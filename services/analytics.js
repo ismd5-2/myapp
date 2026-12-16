@@ -56,73 +56,60 @@ function durationSince(createdAt) {
   return Math.max(0, Math.min(Date.now() - created, 12 * 60 * 60 * 1000));
 }
 
-async function updateActivity({
-  visitorId,
-  sessionId,
-  visitId,
-  userId = null,
-  path = "",
-  pageTitle = "",
-  client = {}
-}) {
-  if (!tracking.enabled()) return;
+async function updateActivity(
+  {
+    visitorId,
+    sessionId,
+    visitId,
+    userId = null,
+    path = "",
+    pageTitle = "",
+    client = {},
+    span = null,
+    valid = () => true
+  },
+  leaving = false
+) {
+  if (!tracking.enabled() || !visitorId || !sessionId || !visitId) return;
   const now = new Date();
-  const normalizedClient = normalizeClient(client);
-  const visitorUpdate = {
-    lastSeen: now,
-    lastPath: cleanText(path, 500),
-    client: normalizedClient
+  const identity = { _id: visitId, visitorId, sessionId };
+  // Socket hello can arrive before the response writer commits the page.
+  let visit;
+  for (const delay of [0, 60, 200, 600]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (!tracking.enabled() || !valid()) return;
+    visit = await Visit.findOne(identity).select("createdAt path").lean();
+    if (visit) break;
+  }
+  if (!visit || !tracking.enabled() || !valid()) return;
+  const normalized = normalizeClient(client);
+  const update = {
+    $max: { lastActivityAt: now, durationMs: durationSince(visit.createdAt) },
+    $set: { pageTitle: cleanText(pageTitle, 300), client: normalized }
   };
-  visitorUpdate.userId = userId;
-
-  const tasks = [];
-  if (visitorId)
-    tasks.push(
-      Visitor.updateOne(
-        { visitorId },
-        { $set: visitorUpdate, ...(userId ? { $addToSet: { knownUserIds: userId } } : {}) }
-      )
-    );
-  if (sessionId) {
-    const sessionUpdate = {
-      lastActivity: now,
-      currentPath: cleanText(path, 500),
-      client: normalizedClient
-    };
-    sessionUpdate.userId = userId;
-    tasks.push(Session.updateOne({ sessionId }, { $set: sessionUpdate }));
-  }
-  if (visitId) {
-    const visit = await Visit.findById(visitId).select("_id createdAt visitorId");
-    if (visit && (!visitorId || visit.visitorId === visitorId)) {
-      tasks.push(
-        Visit.updateOne(
-          { _id: visit._id },
-          {
-            $set: {
-              lastActivityAt: now,
-              durationMs: durationSince(visit.createdAt),
-              pageTitle: cleanText(pageTitle, 300),
-              client: normalizedClient
-            }
-          }
-        )
-      );
-    }
-  }
-  await Promise.all(tasks);
+  if (leaving) update.$max.endedAt = now;
+  if (span) update.$push = { visibleSpans: { $each: [span], $slice: -3000 } };
+  const guard = { $or: [{ lastVisitAt: { $lte: visit.createdAt } }, { lastVisitAt: null }] };
+  const common = { client: normalized, userId };
+  await Promise.all([
+    Visit.updateOne(identity, update),
+    Visitor.updateOne(
+      { visitorId, ...guard },
+      {
+        $max: { lastSeen: now },
+        $set: { ...common, lastPath: visit.path },
+        ...(userId ? { $addToSet: { knownUserIds: userId } } : {})
+      }
+    ),
+    Session.updateOne(
+      { visitorId, sessionId, ...guard },
+      { $max: { lastActivity: now }, $set: { ...common, currentPath: visit.path } }
+    )
+  ]);
+  return visit.path;
 }
-
-async function endVisit({ visitorId, sessionId, visitId, userId = null, path = "", pageTitle = "", client = {} }) {
-  if (!tracking.enabled()) return;
-  await updateActivity({ visitorId, sessionId, visitId, userId, path, pageTitle, client });
-  if (!visitId) return;
-  const visit = await Visit.findById(visitId).select("_id createdAt visitorId");
-  if (!visit || (visitorId && visit.visitorId !== visitorId)) return;
-  await Visit.updateOne(
-    { _id: visit._id },
-    { $set: { endedAt: new Date(), durationMs: durationSince(visit.createdAt) } }
-  );
+function endVisit(data) {
+  return updateActivity(data, true);
 }
 
 function identity(user) {
@@ -323,8 +310,7 @@ function onlineSnapshot() {
 }
 
 function startDate(days) {
-  const allowed = [1, 7, 15, 30];
-  const range = allowed.includes(Number(days)) ? Number(days) : 7;
+  const range = Number.isInteger(Number(days)) && +days >= 1 && +days <= 30 ? Number(days) : 7;
   const now = new Date();
   const local = new Date(now.getTime() + 7 * 60 * 60 * 1000);
   local.setUTCHours(0, 0, 0, 0);

@@ -168,6 +168,65 @@ test(
         createdAt: new Date()
       });
       assert.equal((await analytics.sources(1)).sources.unknown, 1);
+      const reports = require("../../services/analyticsReport");
+      const jobs = require("../../services/analyticsJobs");
+      const now = Date.now();
+      const points = await reports.daily(14);
+      assert.equal(points.data.length, 14);
+      assert.ok(points.data.at(-1).newVisitors >= 3);
+      assert.ok(points.data.at(-1).sessions >= 3);
+      const cookie = Object.entries(one.jar)
+        .map(([k, v]) => k + "=" + v)
+        .join("; ");
+      const goals = require("../../services/analyticsGoals");
+      assert.equal(await goals.registered({ headers: { cookie: "qit_cookie_consent=v1_necessary" } }), false);
+      assert.equal(await goals.registered({ headers: { cookie } }), true);
+      const goal = await Session.findOne({ sessionId: one.jar.session_id }).lean();
+      assert.ok(goal.registeredAt);
+      await goals.registered({ headers: { cookie } });
+      assert.equal(+(await Session.findById(goal._id)).registeredAt, +goal.registeredAt);
+      const window = reports.windowFor({ period: "7" }, now + 1500);
+      const report = await reports.report(window);
+      assert.ok(report.stats.visitors >= 3);
+      assert.ok(report.stats.views >= 1);
+      assert.ok(report.stats.redirects >= 1);
+      assert.equal(
+        report.channels.reduce((n, v) => n + v.sessions, 0),
+        report.stats.sessions
+      );
+      const file = jobs.csv(report);
+      assert.ok(file.includes("sessions"));
+      assert.ok(!file.includes(one.jar.visitor_id));
+      assert.ok(!file.includes("example.invalid"));
+      const tracked = await Visit.findOne({ visitorId: one.jar.visitor_id, contentPage: true });
+      const payload = {
+        visitorId: tracked.visitorId,
+        sessionId: tracked.sessionId,
+        visitId: String(tracked._id),
+        span: [now - 500, now]
+      };
+      await analytics.updateActivity(payload);
+      const updated = await Visit.findById(tracked._id);
+      assert.equal(updated.visibleSpans.length, 1);
+      await analytics.updateActivity({ ...payload, sessionId: "other" });
+      assert.equal((await Visit.findById(tracked._id)).visibleSpans.length, 1);
+      await jobs.backfill({ assertLease() {}, async checkCancellation() {}, async update() {} });
+      await jobs.backfill({ assertLease() {}, async checkCancellation() {}, async update() {} });
+      await assert.rejects(jobs.generate(member, "analytics.export", {}), { statusCode: 403 });
+      const { taskId } = await jobs.generate(admin, "analytics.export", { period: "7" });
+      const Record = require("../../models/AnalyticsRecord");
+      for (let i = 0; i < 200 && !(await Record.exists({ _id: "csv:" + taskId })); i++)
+        await new Promise(r => setTimeout(r, 25));
+      assert.ok((await jobs.download(admin, taskId)).includes("sessions"));
+      await assert.rejects(jobs.download({ ...admin.toObject(), _id: referrer._id }, taskId), { statusCode: 404 });
+      await Record.updateOne({ _id: "csv:" + taskId }, { $set: { until: new Date(0) } });
+      await assert.rejects(jobs.download(admin, taskId), { statusCode: 404 });
+      const settings = { ...jobs.defaults, frequency: "daily" };
+      await jobs.save(admin, settings);
+      const sample = await jobs.bulletin(now, settings);
+      await jobs.deliver(admin, settings, "test", sample);
+      await jobs.deliver(admin, settings, "test", sample);
+      assert.equal(await Record.countDocuments({ kind: "notice", owner: admin._id }), 1);
       const prior = await Visit.countDocuments();
       one.jar.qit_cookie_consent = "v1_necessary";
       await one.get("/");

@@ -163,6 +163,53 @@ async function analytics(days) {
   return promise;
 }
 
+const hostCache = new Map();
+async function hostnameAnalytics(host) {
+  const cfg = configuration();
+  const dates = range(7);
+  if (!cfg) return { state: "unconfigured" };
+  const expected = cfg.property.startsWith("sc-domain:") ? cfg.property.slice(10) : new URL(cfg.property).hostname;
+  if (host !== expected && !(cfg.property.startsWith("sc-domain:") && host.endsWith("." + expected)))
+    return { state: "differentScope" };
+  if (!/^[a-z0-9.-]+$/.test(host)) throw new AppError(400, "errors.validation");
+  const key = cfg.revision + ":" + host;
+  const previous = hostCache.get(key);
+  if (previous?.to === dates.endDate && Date.now() - Date.parse(previous.asOf) < MAX_AGE) return previous;
+  const url =
+    "https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(cfg.property) + "/searchAnalytics/query";
+  try {
+    const data = await post(cfg, url, {
+      ...dates,
+      type: "web",
+      dataState: "final",
+      rowLimit: 1,
+      dimensionFilterGroups: [
+        {
+          filters: [
+            {
+              dimension: "page",
+              operator: "includingRegex",
+              expression: "^https?://" + host.split(".").join("[.]") + "/"
+            }
+          ]
+        }
+      ]
+    });
+    const total = rows(data.rows)[0];
+    const result = {
+      state: total ? "fresh" : "no_data",
+      from: dates.startDate,
+      to: dates.endDate,
+      asOf: new Date().toISOString(),
+      clicks: total?.clicks ?? null
+    };
+    if (hostCache.size >= 64) hostCache.delete(hostCache.keys().next().value);
+    hostCache.set(key, result);
+    return result;
+  } catch (e) {
+    return previous ? { ...previous, state: "stale" } : { state: reason(e) };
+  }
+}
 async function inspect(path, language) {
   const requested = validation.path(path);
   const cfg = configuration();
@@ -197,4 +244,4 @@ async function inspect(path, language) {
   }
 }
 
-module.exports = { analytics, inspect, range, configuration, request: requestJson };
+module.exports = { analytics, hostnameAnalytics, inspect, range, configuration, request: requestJson };

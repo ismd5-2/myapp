@@ -1981,7 +1981,8 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
 // Shared live connection for presence and authenticated notifications.
 (() => {
   const isAuthenticated = document.body?.dataset.appAuthenticated === "true";
-  const trackingEnabled = config?.analytics?.enabled !== false;
+  const consented = () => document.cookie.split(";").some(item => item.trim() === "qit_cookie_consent=v1_analytics");
+  let trackingEnabled = config?.analytics?.enabled !== false && consented();
   let activeVisitId = String(config?.analytics?.visitId || "");
   let activePath = location.pathname;
   let heartbeat = null;
@@ -2015,6 +2016,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   };
 
   const analyticsPayload = () => ({
+    visible: !document.hidden,
     visitId: activeVisitId,
     path: activePath,
     pageTitle: document.title,
@@ -2116,9 +2118,29 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   });
   socket.on("addons:registry-changed", refreshAddonRegistry);
   socket.on("connect", refreshAddonRegistry);
+  const syncConsent = () => {
+    const enabled = config?.analytics?.enabled !== false && consented();
+    if (enabled === trackingEnabled) return;
+    trackingEnabled = enabled;
+    activeVisitId = "";
+    if (!enabled && socket.connected) socket.emit("analytics:revoke");
+    // Renew handshake cookies without changing the authentication session.
+    socket.disconnect().connect();
+  };
+  window.addEventListener("app:cookie-preference", () => {
+    syncConsent();
+    try {
+      localStorage.setItem("qit-consent-revision", String(Date.now()));
+    } catch {}
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === "qit-consent-revision") syncConsent();
+  });
   window.App.setAnalyticsVisitId = (visitId, path = location.pathname) => {
     if (trackingEnabled && socket.connected && activeVisitId) socket.emit("analytics:leave", analyticsPayload());
+    const reconnect = trackingEnabled && !activeVisitId && visitId;
     activeVisitId = String(visitId || "");
+    if (reconnect) socket.disconnect().connect();
     try {
       activePath = new URL(String(path || location.pathname), location.origin).pathname;
     } catch {
@@ -2135,6 +2157,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     if (heartbeat) clearInterval(heartbeat);
     if (isAuthenticated || trackingEnabled)
       heartbeat = setInterval(() => {
+        syncConsent();
         if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
         if (trackingEnabled) socket.emit("analytics:heartbeat", analyticsPayload());
       }, 15000);
@@ -2163,7 +2186,8 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (trackingEnabled && socket.connected && !document.hidden) socket.emit("analytics:heartbeat", analyticsPayload());
+    syncConsent();
+    if (trackingEnabled && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
   });
 
   window.addEventListener("pagehide", () => {

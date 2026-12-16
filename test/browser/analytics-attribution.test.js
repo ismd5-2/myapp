@@ -95,6 +95,31 @@ test(
           await admin.waitForFunction(() =>
             document.querySelector("[data-admin-panel]")?.textContent.includes("Known Member")
           );
+          await admin.waitForSelector("[data-analytics-reports] button[title]", { timeout: 15000 });
+          const inspector = () =>
+            admin.evaluate(() => {
+              const r = document.querySelector("[data-analytics-reports]");
+              return {
+                fits: document.documentElement.scrollWidth <= innerWidth + 1,
+                translated: !r.textContent.includes("analytics_v3.")
+              };
+            });
+          assert.deepEqual(await inspector(), { fits: true, translated: true });
+          if (matrixTheme === "light" && width === 390) {
+            const open = async (key, selector) => {
+              await admin.click('[data-analytics-view="' + key + '"]');
+              await admin.waitForSelector("[data-analytics-reports] " + selector, { timeout: 15000 });
+              assert.deepEqual(await inspector(), { fits: true, translated: true });
+            };
+            await open("channels", "input[type=search]");
+            await open("journeys", "input[type=search]");
+            await open("heat", "table tr");
+            await open("reports", "[name=frequency]");
+            await open("overview", "button[title]");
+            await admin.click("[data-analytics-reports] button[title]");
+            await admin.waitForSelector("[data-analytics-reports] input[type=search]");
+            await admin.click('[data-analytics-view="classic"]');
+          }
           const guest = await gc.newPage();
           await guest.setBypassServiceWorker(true);
           await guest.setViewport({ width, height: 850 });
@@ -134,6 +159,29 @@ test(
             path: "/tmp/analytics-shots/" + lang + "-" + matrixTheme + "-" + width + ".png",
             fullPage: true
           });
+          if (lang === "vi" && matrixTheme === "light" && width === 390) {
+            const second = await pageFor(mc, 1, lang, width, matrixTheme);
+            await second.goto(base + "/", { waitUntil: "domcontentloaded" });
+            await second.waitForFunction(() => App.socket?.connected);
+            const visitorId = (await mc.cookies()).find(c => c.name === "visitor_id").value;
+            const active = () => services.analytics.onlineSnapshot().items.find(v => v.visitorId === visitorId);
+            for (let i = 0; i < 120 && active()?.connections !== 2; i++) await new Promise(r => setTimeout(r, 50));
+            assert.equal(active()?.connections, 2);
+            await member.evaluate(() => {
+              document.cookie = "qit_cookie_consent=v1_necessary; path=/";
+              window.dispatchEvent(
+                new CustomEvent("app:cookie-preference", { detail: { analytics: false, changed: true } })
+              );
+            });
+            for (let i = 0; i < 120 && active(); i++) await new Promise(r => setTimeout(r, 50));
+            assert.equal(active(), undefined);
+            await second.waitForFunction(() => App.socket?.connected);
+            assert.equal(
+              await second.evaluate(async () => (await fetch("/")).headers.get("X-Analytics-Visit-Id")),
+              null
+            );
+            await second.close();
+          }
           assert.deepEqual(errors, []);
           await ac.close();
           await mc.close();

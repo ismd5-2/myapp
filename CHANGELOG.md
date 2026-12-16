@@ -1,3 +1,9 @@
+## 1.123.0 — 2026-12-16
+
+- Thống kê kiểm tra đồng ý cookie khi kết nối và chuyển trang, sửa số phiên, khách mới theo ngày và kỳ 1–30 ngày. Theo dõi chất lượng ghi và giữ tương thích với dashboard cũ.
+- Thêm báo cáo tùy chọn tới 90 ngày, so sánh theo giờ Việt Nam, nguồn đầu phiên, hành trình đăng ký, giờ cao điểm, xem trang chi tiết và bộ lọc cho từng tài khoản.
+- Thêm tính lại dữ liệu qua Trung tâm tác vụ, CSV hết hạn, lịch ngày/tuần, cảnh báo giảm phiên và đối chiếu số liệu SEO, Cloudflare, Nginx. Email và NotifyVN mặc định tắt. Xem [hướng dẫn Thống kê](docs/ANALYTICS_REPORTS.md).
+
 ## 1.122.0 — 2026-12-15
 
 - Chuyển tệp JSON, JSONL, CSV, Excel và GZIP qua worker. Chia tệp, xác minh SHA-256, ánh xạ kiểu dữ liệu, xem trước và tải báo cáo từng dòng. Giữ luồng giao dịch tệp nhỏ.

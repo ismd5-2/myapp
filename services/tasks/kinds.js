@@ -14,6 +14,15 @@ function load() {
   }
   // Supplemental CI observation kinds, outside the frozen 110-activity baseline.
   for (const legacy of [
+    ...["export", "backfill"].map(name => ({
+      id: "ANALYTICS-" + name.toUpperCase(),
+      kind: "analytics." + name,
+      name: "Analytics " + name,
+      category: "application",
+      priority: "P2",
+      riskLevel: "low",
+      telemetryMode: "operation"
+    })),
     {
       id: "DATABASE-TRANSFER",
       kind: "database.transfer",

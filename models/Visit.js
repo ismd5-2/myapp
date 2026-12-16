@@ -43,6 +43,8 @@ const visitSchema = new mongoose.Schema(
     path: { type: String, trim: true, index: true },
     method: { type: String, default: "GET" },
     statusCode: Number,
+    contentPage: Boolean,
+    visibleSpans: { type: [[Number]], default: undefined },
     userAgent: { type: String, trim: true },
     browser: { type: String, default: "Other" },
     browserVersion: { type: String, default: "" },
@@ -68,6 +70,7 @@ const visitSchema = new mongoose.Schema(
 );
 
 visitSchema.index({ createdAt: -1 });
+visitSchema.index({ host: 1, createdAt: 1, _id: 1 }, { collation: { locale: "en", strength: 2 } });
 visitSchema.index({ path: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Visit", visitSchema);
