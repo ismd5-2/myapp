@@ -1,3 +1,13 @@
+## Code Editor · 1.122.0 · 16/12/2026
+
+Bản này tiếp nối bảo vệ tab khi giải quyết xung đột (L01) và thống nhất tìm với thay (L02). Ghi lô có phục hồi (L03) dùng chung cho thay thế có chọn lọc, đổi tên ký hiệu, mốc khôi phục, đề xuất AI và bản sao phòng cộng tác.
+
+- T01–T04, T11 bao gồm chia khung, cây tệp và thùng rác, tìm nâng cao, dự phòng phiên và bàn phím cảm ứng. Trên màn hình hẹp, trình soạn thảo trở về một khung.
+- T05, T08, T10 tách nháp theo nhánh, ghi nhận đúng tập tệp đã duyệt, mở chẩn đoán theo phiên bản và khôi phục mốc riêng. Nhánh nháp là bản sao trên máy chủ. Nhánh GitHub chỉ được tạo khi phát hành.
+- T06, T07 phân tích JS/TS theo yêu cầu và mở bản xem trước ở cửa sổ cách ly. T09 cần Admin và hồ sơ cho phép gửi từng vùng chọn. T12 là thử nghiệm hai người trên một tiến trình, chỉ chia sẻ bản đã lưu của một tệp.
+
+Kiểm thử cách ly dùng MongoDB, Chromium, hai tài khoản có quyền và một tài khoản bị giới hạn. Các ca GitHub App public/private và AI dùng dữ liệu mô phỏng. Kiểm tra thiết bị thật, nhà cung cấp thật và bản đang chạy được ghi riêng theo SHA phát hành.
+
 ## MCP Server · 1.121.0 · 16/12/2026
 
 Mã nguồn có bốn công cụ đọc và một công cụ gửi NotifyVN. Ứng dụng cũ không nhận thêm quyền. Nhóm tác vụ gắn với từng ID và nguồn, trả kết quả khi toàn bộ nhóm còn hợp lệ. Quản trị hỗ trợ cấu hình mẫu, xem thử, lịch sử đã lọc, hạn mức và tạm dừng từng ứng dụng. Lab dùng MongoDB tách riêng, SDK và Chromium với dữ liệu mẫu. Xem [hướng dẫn MCP](MCP_SERVER.md) để xác nhận đúng bản trên môi trường đích.

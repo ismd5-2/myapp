@@ -1,3 +1,9 @@
+## Nghiệm thu Code Editor · 1.122.0 · 16/12/2026
+
+Ba sửa lỗi L01–L03 và mười hai nâng cấp T01–T12 đã có mã và kiểm thử. Khi phát hành, đối chiếu SHA và phiên bản tại health, readiness và biên nhận triển khai. Dùng tài khoản thử được phép để kiểm tra quyền, mở lại phiên, xem khác biệt và xác nhận phạm vi PR mà không phát hành dữ liệu mẫu.
+
+Theo dõi dung lượng bản sao, lỗi phục hồi, thời gian phân tích dự án và kết nối lại sau khi mất mạng. Ghi riêng kết quả gõ tiếng Việt trên điện thoại thật. Giữ thử nghiệm cộng tác ở hai người trên một tiến trình cho đến khi có cơ chế điều phối nhiều máy và kiểm thử thu hồi quyền tương ứng. Chỉ thử nhà cung cấp AI với đoạn mã mẫu đã được phép gửi.
+
 ## Nghiệm thu MCP Server · 1.121.0 · 16/12/2026
 
 Đối chiếu SHA và năm phạm vi OAuth trên bản đã triển khai. Kiểm tra đăng ký cũ chỉ còn đúng công cụ đã cấp. Với tài khoản thử được phép, đối chiếu xem thử với kết quả thực, thử hạn mức, tạm dừng và xin cấp lại. Chỉ kiểm thử nhóm bằng tác vụ mẫu. Xem [quy trình](MCP_SERVER.md).
