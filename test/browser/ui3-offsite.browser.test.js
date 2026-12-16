@@ -73,11 +73,15 @@ test(
             return;
           }
           if (req.method === "HEAD") {
+            const key = decodeURIComponent(url.pathname);
+            if (key === "/fixture" || key === "/fixture/") return res.writeHead(200).end();
+            const item = records.find(row => key === "/fixture/ui3/" + row.id + ".qit.enc");
+            if (!item) return res.writeHead(404).end();
             res
               .writeHead(200, {
                 "Content-Length": 17,
                 ETag: '"fixture"',
-                "Last-Modified": records.at(-1).at.toUTCString()
+                "Last-Modified": item.at.toUTCString()
               })
               .end();
             return;
@@ -389,7 +393,10 @@ test(
         }
       }
 
+      const overview = async () => (await adminClient.request("/api/admin/backups/overview")).payload.data;
+      assert.equal((await overview()).offsite.id, records.at(-1).id);
       records.splice(0);
+      assert.equal((await overview()).offsite, null, "a missing object invalidates its earlier verification");
       const emptyPage = await browser.newPage();
       await emptyPage.setCookie(...(await sessionCookies(base, auth.token)));
       await emptyPage.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
