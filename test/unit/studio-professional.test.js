@@ -403,3 +403,20 @@ test("Studio only enhances bounded documents with the existing code grant", () =
   assert.equal(api.suggestions("javascript", "{{si").length, 0);
   assert.doesNotMatch(fs.readFileSync("admin-assets/js/studio-monaco.js", "utf8"), /\/code-editor\/(?!vendor\/)/);
 });
+
+test("Studio review separates unsaved input, server draft, public scope and refuses stale or normalized input", () => {
+  const published = { css: "a", header: { html: "old" } },
+    saved = { ...published, css: "b" },
+    local = { ...saved, header: { html: "<p onclick='bad'>Việt</p>" } };
+  const diff = studio.reviewScope(published, saved, local);
+  assert.deepEqual(Array.from(diff.unsaved), ["header"]);
+  assert.deepEqual(Array.from(diff.saved), ["css"]);
+  assert.deepEqual(Array.from(diff.total).sort(), ["css", "header"]);
+  assert.equal(studio.sameReview(local, { ...local, header: { html: "<p>Việt</p>" } }, 7, 8), false);
+  assert.equal(studio.sameReview(local, structuredClone(local), 7, 9), false);
+  assert.equal(studio.sameReview(local, structuredClone(local), 7, 8), true);
+  assert.equal(
+    studio.sameReview({ pages: [{ slug: "a" }, { slug: "b" }] }, { pages: [{ slug: "b" }, { slug: "a" }] }, 7, 8),
+    false
+  );
+});

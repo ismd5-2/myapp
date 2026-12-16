@@ -150,6 +150,16 @@ function openPublished(value) {
   }
   return liveSnapshot.content;
 }
+async function withActors(entries) {
+  const ids = [...new Set(entries.map(item => String(item.actor || "")).filter(id => /^[0-9a-f]{24}$/i.test(id)))];
+  if (!ids.length) return entries;
+  const users = await require("../models/User")
+    .find({ _id: { $in: ids } })
+    .select("name")
+    .lean();
+  const names = new Map(users.map(user => [String(user._id), user.name]));
+  return entries.map(item => ({ ...item, actorName: names.get(String(item.actor)) || "" }));
+}
 async function assemble(doc) {
   const published = await openPublished(doc?.published);
   const draft =
@@ -180,16 +190,18 @@ async function assemble(doc) {
         Object.entries(base.legalPages).map(([key, values]) => [key, { ...values, ...published?.legalPages?.[key] }])
       )
     },
-    history: [
-      ...history.map(item => ({
-        id: item._id,
-        at: item.createdAt,
-        actor: item.actor,
-        note: item.note,
-        revision: item.revision
-      })),
-      ...(doc?.history || [])
-    ].slice(0, 20)
+    history: await withActors(
+      [
+        ...history.map(item => ({
+          id: item._id,
+          at: item.createdAt,
+          actor: item.actor,
+          note: item.note,
+          revision: item.revision
+        })),
+        ...(doc?.history || [])
+      ].slice(0, 20)
+    )
   };
 }
 async function versions(before) {
@@ -202,7 +214,26 @@ async function versions(before) {
       ? { $or: [{ createdAt: { $lt: at } }, { createdAt: at, _id: { $lt: id } }] }
       : { createdAt: { $lt: at } }
     : {};
-  return Version.find(query).sort({ createdAt: -1, _id: -1 }).limit(50).select("-layout").lean();
+  return withActors(await Version.find(query).sort({ createdAt: -1, _id: -1 }).limit(50).select("-layout").lean());
+}
+async function historicalLayout(id) {
+  if (typeof id !== "string" || !id || id.length > 128) throw new AppError(404, "layout.version_missing");
+  const old = await Version.findById(id).select("layout").lean();
+  const snapshot =
+    old?.layout ||
+    (await Layout.findById("site").select("history").lean())?.history?.find(item => item.id === id)?.layout;
+  if (!snapshot) throw new AppError(404, "layout.version_missing");
+  return { ...defaults(), ...(await snapshots.open(snapshot)) };
+}
+async function checkedPublication(draft) {
+  const published = normalize(draft);
+  await require("./systemPageAppearance").validateCode(published.systemPages);
+  await Promise.all([
+    customCode.format("css", published.css, { limit: false, checkOnly: true }),
+    customCode.format("js", published.js, { limit: false, checkOnly: true })
+  ]);
+
+  return published;
 }
 async function mutate(input, actor, action) {
   if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw new AppError(400, "layout.invalid");
@@ -214,18 +245,9 @@ async function mutate(input, actor, action) {
     version = null;
   if (action === "save") draft = normalize(input.draft);
   else if (action === "restore") {
-    const old = await Version.findById(String(input.id)).lean();
-    const snapshot =
-      old?.layout || (await Layout.findById("site").lean())?.history?.find(item => item.id === input.id)?.layout;
-    if (!snapshot) throw new AppError(404, "layout.version_missing");
-    draft = normalize({ ...defaults(), ...(await snapshots.open(snapshot)) });
+    draft = normalize(await historicalLayout(input.id));
   } else if (action === "publish") {
-    published = normalize(doc.draft);
-    await require("./systemPageAppearance").validateCode(published.systemPages);
-    await Promise.all([
-      customCode.format("css", published.css, { limit: false, checkOnly: true }),
-      customCode.format("js", published.js, { limit: false, checkOnly: true })
-    ]);
+    published = await checkedPublication(doc.draft);
     version = {
       _id: crypto.randomUUID(),
       revision: doc.revision,
@@ -372,6 +394,8 @@ module.exports = {
   resolve,
   published,
   versions,
+  historicalLayout,
+  checkedPublication,
   publicProject,
   asset
 };

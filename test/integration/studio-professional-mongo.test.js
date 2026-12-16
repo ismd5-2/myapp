@@ -259,6 +259,9 @@ test(
           .status,
         403
       );
+      const review = await approves.request("/api/admin/layout/review?revision=" + state.revision);
+      assert.equal(review.status, 200);
+      assert.equal(review.payload.data.revision, state.revision);
       const authPublished = await approves.request(publish, "POST", {
         revision: state.revision,
         note: "Auth introduction"

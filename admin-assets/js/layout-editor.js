@@ -35,7 +35,7 @@
       try {
         return (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
       } catch (error) {
-        if (error.status === 409 && ["/save", "/publish", "/restore"].includes(path)) {
+        if (error.status === 409 && ["/save", "/publish", "/restore", "/review"].includes(path.split("?")[0])) {
           conflict = true;
           queue.cancel();
           retry.hidden = true;
@@ -371,50 +371,120 @@
         source.value = getSource();
       }
     };
+    const tReview = key => App.t(["studio_pro", key].join("."));
+    const revisionLabel = rev => App.t("frontend.layout_editor.revision") + (rev ?? "—");
     const renderHistory = () => {
+      App.ui.unmount(history);
       history.replaceChildren(el("h3", App.t("frontend.layout_editor.version_history"), "fs-5 mt-8"));
       if (!state.history.length)
         history.append(el("p", App.t("frontend.layout_editor.no_previous_versions"), "text-muted"));
+      else history.append(el("p", tReview("history_snapshot"), "text-muted fs-7"));
       for (const version of state.history) {
-        const row = el("div", "", "d-flex align-items-center justify-content-between border-bottom py-3 gap-4");
-        row.append(el("span", new Date(version.at).toLocaleString() + (version.note ? " · " + version.note : "")));
-        if (allowed("layout.code"))
-          row.append(
-            App.actionMenu(
-              [
-                {
-                  label: App.t("frontend.layout_editor.restore_as_draft"),
-                  action: () =>
-                    run(async () => {
-                      if (!(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version")))) return;
-                      state = await request("/restore", { revision: state.revision, id: version.id });
-                      draft = structuredClone(state.draft);
-                      resetSaveState();
-                      render();
-                      renderHistory();
-                      App.toast(App.t("frontend.layout_editor.restored_as_draft"));
-                    })
-                }
-              ],
-              { label: App.t("login_security.actions") }
-            )
-          );
+        const row = el(
+          "div",
+          "",
+          "d-flex flex-wrap align-items-center justify-content-between border-bottom py-3 gap-3"
+        );
+        row.dataset.studioVersion = version.id;
+        const label =
+          new Date(version.at).toLocaleString(vi ? "vi-VN" : "en-US") + " · " + revisionLabel(version.revision);
+        const caption = el("div", "", "flex-grow-1 text-break min-w-0");
+        caption.append(
+          el("strong", label),
+          el(
+            "div",
+            tReview("history_action") + " · " + (version.actorName || version.actor || tReview("history_unknown")),
+            "text-muted fs-7"
+          )
+        );
+        if (version.note) caption.append(el("div", version.note, "fs-7 text-break"));
+        const actions = [
+          {
+            label: tReview("history_compare"),
+            action: () =>
+              run(async () => {
+                const item = await request("/history/" + encodeURIComponent(version.id));
+                if (disposed || !row.isConnected) return;
+                pro
+                  .showComparison(item.layout, tReview("history_before"), tReview("history_compare") + " · " + label)
+                  .scrollIntoView({ block: "center" });
+              })
+          },
+          {
+            label: tReview("history_preview"),
+            action: () =>
+              run(async () => {
+                previewChanged();
+                const result = await request("/preview", {
+                  historyId: version.id,
+                  slot: "all",
+                  renderMode: "metronic",
+                  theme: pro.previewTheme(),
+                  previewClient,
+                  previewNumber: ++previewNumber
+                });
+                if (disposed || !row.isConnected) return;
+                history.querySelector("[data-version-view]")?.remove();
+                const box = el("section", "", "w-100"),
+                  view = el("iframe", "", "border w-100 rounded bg-white");
+                box.dataset.versionView = version.id;
+                view.dataset.historyPreview = version.id;
+                view.title = tReview("history_snapshot") + " · " + label;
+                view.setAttribute("sandbox", "");
+                view.style.height = "60vh";
+                view.src = result.url;
+                box.append(
+                  el("h4", view.title, "fs-6 mt-3"),
+                  view,
+                  button(tReview("close"), () => box.remove())
+                );
+                row.after(box);
+                box.scrollIntoView({ block: "center" });
+              })
+          }
+        ];
+        if (allowed("layout.code") && allowed("layout.write"))
+          actions.push({
+            label: App.t("frontend.layout_editor.restore_as_draft"),
+            action: () =>
+              run(async () => {
+                if (conflict || !(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version"))))
+                  return;
+                queue.cancel();
+                state = await request("/restore", { revision: state.revision, id: version.id });
+                if (disposed) return;
+                draft = structuredClone(state.draft);
+                resetSaveState();
+                render();
+                renderHistory();
+                App.toast(App.t("frontend.layout_editor.restored_as_draft"));
+              })
+          });
+        row.append(caption, App.actionMenu(actions, { label: App.t("login_security.actions") }));
         history.append(row);
       }
-      history.append(
-        button(App.t("frontend.layout_editor.load_more_versions"), async () => {
-          const last = state.history.at(-1);
-          const oldest = last ? last.at + "~" + last.id : null;
-          const items = await request("/history" + (oldest ? "?before=" + encodeURIComponent(oldest) : ""));
-          const seen = new Set(state.history.map(v => v.id));
-          state.history.push(
-            ...items
-              .filter(v => !seen.has(v._id))
-              .map(v => ({ id: v._id, at: v.createdAt, note: v.note, revision: v.revision }))
-          );
-          renderHistory();
-        })
-      );
+      if (state.history.length >= 20 && !state.historyEnd)
+        history.append(
+          button(App.t("frontend.layout_editor.load_more_versions"), async () => {
+            const last = state.history.at(-1);
+            const items = await request("/history?before=" + encodeURIComponent(last.at + "~" + last.id));
+            const seen = new Set(state.history.map(v => v.id));
+            for (const v of items)
+              if (!seen.has(v._id)) {
+                seen.add(v._id);
+                state.history.push({
+                  id: v._id,
+                  at: v.createdAt,
+                  actor: v.actor,
+                  actorName: v.actorName,
+                  note: v.note,
+                  revision: v.revision
+                });
+              }
+            state.historyEnd = items.length < 50 || last === state.history.at(-1);
+            renderHistory();
+          })
+        );
     };
     async function save(automatic = false) {
       queue.cancel();
@@ -632,22 +702,219 @@
       status
     );
     header.append(title);
+    let cancelReview = null;
+    function reviewPublication() {
+      const { reviewScope, sameReview } = window.LayoutStudioProfessional;
+      let scope = reviewScope(state.published, state.draft, draft);
+      const shell = el("section", "", "card card-bordered p-5 mb-5 min-w-0");
+      shell.dataset.studioReview = "1";
+      shell.tabIndex = -1;
+      shell.setAttribute("aria-label", tReview("review_stepper"));
+      const trackerNav = el("div", "", "stepper-nav d-flex flex-wrap gap-3 mb-5");
+      const names = ["review_scope", "review_checks", "review_note"];
+      for (const [i, key] of names.entries()) {
+        const item = el("span", i + 1 + " · " + tReview(key), "stepper-item rounded px-3 py-2");
+        item.dataset.ktStepperElement = "nav";
+        trackerNav.append(item);
+      }
+      const body = el("div", "", "mb-5"),
+        controls = el("div", "", "d-flex flex-wrap align-items-center gap-3");
+      const action = (key, caption, tone = "light-primary") => {
+        const node = el("button", tReview(caption), "btn btn-sm btn-" + tone);
+        node.dataset.reviewAction = key;
+        node.type = "button";
+        return node;
+      };
+      const cancel = action("cancel", "review_cancel", "light"),
+        previous = action("back", "review_back"),
+        next = action("next", "review_next"),
+        saveDraft = action("save", "review_save"),
+        confirm = action("publish", "review_confirm", "primary");
+      next.dataset.ktStepperAction = "next";
+      previous.dataset.ktStepperAction = "previous";
+      confirm.dataset.ktStepperAction = "submit";
+      const note = el("input", "", "form-control");
+      note.type = "text";
+      note.dataset.reviewNote = "1";
+      const heading = el("h3", "", "fs-4 mb-4");
+      heading.setAttribute("aria-live", "polite");
+      controls.append(cancel, previous, saveDraft, next, confirm);
+      shell.append(el("h2", tReview("review_stepper"), "fs-3"), trackerNav, heading, body, controls);
+      host.before(shell);
+      let stepper;
+      try {
+        if (window.KTStepper) stepper = new window.KTStepper(shell);
+      } catch {
+        shell.remove();
+        throw new Error(App.t("frontend.admin.unable_to_load_admin_module"));
+      }
+      let step = 1,
+        reviewed = null,
+        working = false,
+        closed = false;
+      const stamp = () => ({ revision: state.revision, edit: editVersion });
+      let snapshot = stamp();
+      const current = () =>
+        !closed &&
+        !disposed &&
+        shell.isConnected &&
+        !conflict &&
+        snapshot.revision === state.revision &&
+        snapshot.edit === editVersion &&
+        !pro.isDirty();
+      const addScope = (name, areas) => {
+        const label = el("h4", tReview(name) + " · " + areas.length, "fs-6 fw-bold");
+        const list = el("ul", "", "mb-4 ps-5 text-break");
+        for (const key of areas) list.append(el("li", pro.compareLabel?.(key) || key));
+        body.append(label, list);
+      };
+      const draw = () => {
+        shell.dataset.reviewStep = String(step);
+        stepper?.goTo(step);
+        [...trackerNav.children].forEach((item, i) => {
+          item.classList.toggle("bg-light-primary", i === step - 1);
+          item.classList.toggle("fw-bold", i === step - 1);
+          if (i === step - 1) item.setAttribute("aria-current", "step");
+          else item.removeAttribute("aria-current");
+        });
+        heading.textContent = tReview(names[step - 1]) + " · " + revisionLabel(snapshot.revision);
+        body.replaceChildren();
+        previous.hidden = step === 1;
+        confirm.hidden = step !== 3;
+        next.hidden = step === 3;
+        saveDraft.hidden = step !== 2 || !dirty || !allowed("layout.write");
+        next.textContent = tReview(step === 1 ? "review_next" : "review_check");
+        next.disabled = step === 2 && dirty;
+        if (step === 1) {
+          addScope("review_unsaved", scope.unsaved);
+          addScope("review_saved", scope.saved);
+          addScope("review_total", scope.total);
+        } else if (step === 2) {
+          const ready = tracker.ready() && !lastPreview?.edit;
+          body.append(
+            el(
+              "p",
+              ready ? tReview("review_preview") + " · " + lastPreview.slot : tReview("review_preview_missing"),
+              ready ? "text-success" : "text-muted"
+            )
+          );
+          if (dirty) body.append(el("p", tReview("review_pending"), "text-warning"));
+          else addScope("review_saved", scope.saved);
+        } else {
+          addScope("review_total", scope.total);
+          body.append(el("p", tReview("review_approved"), "text-success"));
+          field(App.t("frontend.layout_editor.version_note_optional"), note, body);
+          body.append(el("p", tReview("history_snapshot"), "text-muted fs-7"));
+        }
+        shell.focus({ preventScroll: true });
+        shell.scrollIntoView({ block: "center" });
+      };
+      return new Promise((resolve, reject) => {
+        const finish = (result, error) => {
+          if (closed) return;
+          closed = true;
+          cancelReview = null;
+          stepper?.destroy();
+          shell.remove();
+          if (error) reject(error);
+          else resolve(result);
+        };
+        cancelReview = () => finish(null);
+        const act = async fn => {
+          if (working || closed) return;
+          working = true;
+          controls.inert = true;
+          try {
+            if (!current())
+              throw new Error(App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving"));
+            await fn();
+          } catch (error) {
+            finish(null, error);
+          } finally {
+            working = false;
+            controls.inert = false;
+          }
+        };
+        cancel.onclick = () => {
+          if (!working) finish(null);
+        };
+        shell.onkeydown = event => {
+          if (!working && event.key === "Escape") finish(null);
+        };
+        const back = () =>
+          act(async () => {
+            if (step > 1) {
+              reviewed = null;
+              step--;
+              draw();
+            }
+          });
+        const advance = () =>
+          act(async () => {
+            if (step === 2) {
+              if (dirty) return;
+              const check = await request("/review?revision=" + snapshot.revision);
+              if (!current() || snapshot.revision !== check.revision || check.normalized)
+                throw new Error(tReview("review_normalized"));
+              reviewed = check.revision;
+            }
+            if (step < 3) {
+              step++;
+              draw();
+            }
+          });
+        if (stepper) {
+          stepper.on("kt.stepper.next", advance);
+          stepper.on("kt.stepper.previous", back);
+        } else {
+          next.onclick = advance;
+          previous.onclick = back;
+        }
+        saveDraft.onclick = () =>
+          act(async () => {
+            if (!allowed("layout.write") || step !== 2 || !dirty) return;
+            const before = structuredClone(draft);
+            if (!(await save()) || closed) {
+              finish(null);
+              return;
+            }
+            if (!sameReview(before, state.draft, snapshot.revision, state.revision)) {
+              finish(null);
+              pro
+                .showComparison(before, tReview("review_prior"), tReview("review_compare"))
+                .scrollIntoView({ block: "center" });
+              App.toast(tReview("review_normalized"), true);
+              return;
+            }
+            snapshot = stamp();
+            scope = reviewScope(state.published, state.draft, draft);
+            draw();
+          });
+        confirm.onclick = () =>
+          act(async () => {
+            if (step === 3 && !dirty && reviewed === snapshot.revision)
+              finish({ revision: reviewed, note: note.value });
+          });
+        try {
+          draw();
+        } catch (error) {
+          finish(null, error);
+        }
+      });
+    }
     const publish = button(
       App.t("frontend.layout_editor.publish"),
       async () => {
         queue.cancel();
-        if (
-          conflict ||
-          !(await validDesign()) ||
-          !(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design")))
-        )
-          return;
-        const note = await App.prompt(App.t("frontend.layout_editor.version_note_optional"), "");
-        if (note === null) return;
+        if (conflict || !allowed("layout.publish") || !(await validDesign())) return;
+        if (pro.isDirty()) throw new Error(tReview("review_rich"));
         syncVisual();
-        if ((dirty || pro?.isDirty()) && (await save()) === false) return;
+        queue.cancel();
+        const approval = await reviewPublication();
+        if (!approval || disposed || conflict || dirty || state.revision !== approval.revision) return;
         const submitted = editVersion;
-        state = await request("/publish", { revision: state.revision, note });
+        state = await request("/publish", approval);
+        if (disposed) return;
         previewChanged();
         if (submitted === editVersion) {
           draft = structuredClone(state.draft);
@@ -1846,6 +2113,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      cancelReview?.();
       releaseCode();
       previewChanged();
       queue.cancel();

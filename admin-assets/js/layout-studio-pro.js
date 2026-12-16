@@ -116,7 +116,22 @@
       }
     };
   }
-  window.LayoutStudioProfessional = { createHistory, validUrl, createAutosave, compareDrafts, createPreviewTracker };
+  const areas = (a, b) => compareDrafts(a, b).map(item => item.path);
+  function reviewScope(published, saved, local) {
+    return { unsaved: areas(saved, local), saved: areas(published, saved), total: areas(published, local) };
+  }
+  function sameReview(local, saved, previous, revision) {
+    return revision === previous + 1 && areas(local, saved).length === 0;
+  }
+  window.LayoutStudioProfessional = {
+    reviewScope,
+    sameReview,
+    createHistory,
+    validUrl,
+    createAutosave,
+    compareDrafts,
+    createPreviewTracker
+  };
   // Keep document editors on their shared inline layout.
   window.LayoutStudioProfessional.workspace = ctx => {
     const { host, header, navigation, content, actions, previewControls, contextControls, preview, history } = ctx;
@@ -449,97 +464,102 @@
       clearLines();
       owned.querySelector("[data-studio-comparison]")?.remove();
     };
+    function showComparison(previous, leftTitle, heading) {
+      const changes = compareDrafts(previous, ctx.getDraft(), ctx.compareKeys);
+      const labels = {
+        added: App.t("code_editor.change_added"),
+        modified: App.t("code_editor.change_modified"),
+        deleted: App.t("code_editor.change_deleted")
+      };
+      closeComparison();
+      const box = n("details", "", "card card-bordered p-4 mb-4");
+      box.dataset.studioComparison = "1";
+      box.ontoggle = () => {
+        if (!box.open && box.isConnected) clearLines();
+      };
+      box.open = true;
+      box.append(n("summary", heading + " · " + changes.length, "fw-bold"));
+      if (richDirty) box.append(n("p", t("rich_unsaved"), "text-warning mt-3"));
+      if (!changes.length) box.append(n("p", App.t("frontend.data_transfer.unchanged_2"), "text-muted mt-3"));
+      for (const { path, kind, before, after } of changes) {
+        const details = n("details", "", "mt-4");
+        details.dataset.studioDiff = path;
+        const label = ctx.compareLabel?.(path) || path;
+        details.append(n("summary", labels[kind] + " · " + label, "fw-semibold text-break"));
+        details.ontoggle = () => {
+          if (!details.open) {
+            if (details.contains(owned.querySelector("[data-studio-line-diff]"))) clearLines();
+            return;
+          }
+          if (details.childElementCount > 1) return;
+          const row = n("div", "", "row g-3");
+          for (const [title, value] of [
+            [leftTitle, before],
+            [t("draft"), after]
+          ]) {
+            const col = n("div", "", "col-12 col-lg-6"),
+              pre = n(
+                "pre",
+                typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "—"),
+                "bg-light p-3 rounded fs-8"
+              );
+            pre.style.cssText = "max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
+            col.append(n("h4", title, "fs-6"), pre);
+            row.append(col);
+          }
+          details.append(row);
+          if (!ctx.monacoService) return;
+          const html = ["homepage", "header", "footer"].includes(path) || path.startsWith("pages.");
+          const read = value =>
+            html ? (value?.html ?? "") : typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "");
+          const left = read(before),
+            right = read(after);
+          if (
+            left === right ||
+            left.length + right.length > 256 * 1024 ||
+            new TextEncoder().encode(left + right).length > 256 * 1024
+          )
+            return;
+          const open = button("line_diff", async () => {
+            clearLines();
+            const version = lineRevision;
+            const area = n("div", "", "border rounded overflow-hidden mt-3");
+            area.dataset.studioLineDiff = "1";
+            details.append(area);
+            try {
+              const api = await ctx.monacoService(left, right);
+              if (!active() || !details.open || !box.open || !area.isConnected || version !== lineRevision) {
+                area.remove();
+                return;
+              }
+              if (!api) {
+                area.remove();
+                return;
+              }
+              lineView = api.diff(area, left, right, html ? "html" : api.language(path) || "plaintext");
+            } catch {
+              area.remove();
+              if (active() && version === lineRevision) App.toast(t("diff_fallback"), true);
+            }
+          });
+          if (html) open.textContent += " · HTML";
+          details.append(open);
+        };
+        box.append(details);
+      }
+      box.append(button("close", closeComparison));
+      owned.append(box);
+
+      return box;
+    }
     const undo = button("undo", () => applyHistory("undo"), true),
       redo = button("redo", () => applyHistory("redo"), true);
     toolbar.append(
       undo,
       redo,
-      button("compare_published", async () => {
-        const changes = compareDrafts(ctx.getState().published || {}, ctx.getDraft(), ctx.compareKeys);
-        const labels = {
-          added: App.t("code_editor.change_added"),
-          modified: App.t("code_editor.change_modified"),
-          deleted: App.t("code_editor.change_deleted")
-        };
-        closeComparison();
-        const box = n("details", "", "card card-bordered p-4 mb-4");
-        box.dataset.studioComparison = "1";
-        box.ontoggle = () => {
-          if (!box.open && box.isConnected) clearLines();
-        };
-        box.open = true;
-        box.append(n("summary", t("draft_published") + " · " + changes.length, "fw-bold"));
-        if (richDirty) box.append(n("p", t("rich_unsaved"), "text-warning mt-3"));
-        if (!changes.length) box.append(n("p", App.t("frontend.data_transfer.unchanged_2"), "text-muted mt-3"));
-        for (const { path, kind, before, after } of changes) {
-          const details = n("details", "", "mt-4");
-          details.dataset.studioDiff = path;
-          const label = ctx.compareLabel?.(path) || path;
-          details.append(n("summary", labels[kind] + " · " + label, "fw-semibold text-break"));
-          details.ontoggle = () => {
-            if (!details.open) {
-              if (details.contains(owned.querySelector("[data-studio-line-diff]"))) clearLines();
-              return;
-            }
-            if (details.childElementCount > 1) return;
-            const row = n("div", "", "row g-3");
-            for (const [title, value] of [
-              [t("published"), before],
-              [t("draft"), after]
-            ]) {
-              const col = n("div", "", "col-12 col-lg-6"),
-                pre = n(
-                  "pre",
-                  typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "—"),
-                  "bg-light p-3 rounded fs-8"
-                );
-              pre.style.cssText = "max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
-              col.append(n("h4", title, "fs-6"), pre);
-              row.append(col);
-            }
-            details.append(row);
-            if (!ctx.monacoService) return;
-            const html = ["homepage", "header", "footer"].includes(path) || path.startsWith("pages.");
-            const read = value =>
-              html ? (value?.html ?? "") : typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "");
-            const left = read(before),
-              right = read(after);
-            if (
-              left === right ||
-              left.length + right.length > 256 * 1024 ||
-              new TextEncoder().encode(left + right).length > 256 * 1024
-            )
-              return;
-            const open = button("line_diff", async () => {
-              clearLines();
-              const version = lineRevision;
-              const area = n("div", "", "border rounded overflow-hidden mt-3");
-              area.dataset.studioLineDiff = "1";
-              details.append(area);
-              try {
-                const api = await ctx.monacoService(left, right);
-                if (!active() || !details.open || !box.open || !area.isConnected || version !== lineRevision) {
-                  area.remove();
-                  return;
-                }
-                if (!api) {
-                  area.remove();
-                  return;
-                }
-                lineView = api.diff(area, left, right, html ? "html" : api.language(path) || "plaintext");
-              } catch {
-                area.remove();
-                if (active() && version === lineRevision) App.toast(t("diff_fallback"), true);
-              }
-            });
-            if (html) open.textContent += " · HTML";
-            details.append(open);
-          };
-          box.append(details);
-        }
-        box.append(button("close", closeComparison));
-        owned.append(box);
-      }),
+      button("compare_published", () =>
+        showComparison(ctx.getState().published || {}, t("published"), t("draft_published"))
+      ),
       button("audit", audit),
       button("library", library)
     );
@@ -1121,6 +1141,8 @@
     }
     return {
       record,
+      showComparison,
+      compareLabel: ctx.compareLabel,
       flushHistory,
       onRender,
       serialize,

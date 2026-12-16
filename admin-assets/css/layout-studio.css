@@ -148,3 +148,9 @@
   min-width: 0;
   height: clamp(18rem, 48vh, 38rem);
 }
+
+[data-studio-review] [data-review-action][hidden] { display: none !important; }
+[data-studio-review] :is(.stepper-item,h3,h4,li,button) { overflow-wrap: anywhere; }
+[data-studio-review] [data-review-action] { white-space: normal; }
+[data-studio-review] [data-review-action="publish"]:not([hidden]) { display: inline-flex; }
+[data-studio-version] .dropdown { max-width: 100%; }

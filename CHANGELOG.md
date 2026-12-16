@@ -8,6 +8,7 @@
 - Studio 10 · Thiết kế màu, khoảng đệm, viền, bóng và chiều rộng riêng cho chế độ sáng, tối hoặc theo hệ thống. Xem trước thẻ, nút, ô nhập, bảng và cảnh báo tương phản. Đặt lại từng giá trị hoặc áp dụng mẫu QuangIT vào nháp.
 - Studio 11 · Chèn từ cùng một danh sách 13 mẫu qua menu hoặc thư viện. Lọc theo nhóm, xem hình thu nhỏ, đổi nội dung, số cột và màu nền. Chèn mẫu giữ nguyên chế độ HTML hiện tại.
 - Studio 12 · Dùng chung Monaco cho vùng mã Website, định dạng vùng chọn, gợi ý và so sánh từng dòng chỉ đọc. Giữ ô nhập thường và so sánh cơ bản khi thiếu quyền hoặc nguồn lớn.
+- Studio 13 · Duyệt phạm vi, trạng thái xem trước, quyền và cú pháp trước khi chốt đúng revision. Tách lưu nháp và xem lịch sử trước lần xuất bản.
 
 ## 1.116.2 — 2026-12-15
 

@@ -8,7 +8,7 @@ Mở **Admin → Website → Giao diện**. Admin có toàn quyền chỉnh ph�
 2. Chỉnh mã nguồn hoặc chọn **Công cụ chỉnh sửa → Chỉnh sửa trực quan**. Có khối mẫu, sửa chữ, thuộc tính, màu và kéo/di chuyển khối. Ctrl/Cmd+S lưu nháp, Ctrl/Cmd+Enter xem trước, Tab thụt mã.
 3. **Lưu nháp** hoặc bật tự lưu. Nháp chưa thay đổi website đang chạy.
 4. Xem trước máy tính/tablet/điện thoại hoặc nhập chiều rộng riêng. Xem trước trực quan không chạy script; chế độ chạy JavaScript dùng iframe với origin riêng và không được truy cập trang quản trị cha.
-5. **Xuất bản**, xác nhận và nhập ghi chú phiên bản. Hủy ở một trong hai hộp thoại không gửi lệnh lưu/xuất bản. CSS/JS được kiểm tra cú pháp trước khi áp dụng.
+5. Chọn **Xuất bản** để xem riêng phần chưa lưu, phần đã lưu và toàn bộ chênh lệch với bản công khai. Áp dụng thay đổi CKEditor trước khi duyệt. Nếu nháp còn thay đổi, chọn **Lưu nháp riêng**. Bản đã lưu được giữ lại khi hủy. Kiểm tra trạng thái xem trước và cú pháp, nhập ghi chú rồi xác nhận đúng revision. Nếu chuẩn hóa thay đổi nội dung hoặc có xung đột, dừng để duyệt lại.
 
 Chọn **HTML đầy đủ** để dùng class/style bất kỳ, script, iframe, form và SVG. Chế độ an toàn vẫn có bộ lọc cũ cho người chỉ được giao sửa nội dung. Domain bên ngoài cho script/style/ảnh/font/kết nối/frame/media/form được thêm trong Thiết kế → CSP và chỉ áp dụng sau xuất bản.
 
@@ -16,7 +16,7 @@ Biến trong HTML: `{{siteName}}`, `{{siteDescription}}`, `{{year}}`, `{{logo}}`
 
 Trang riêng có URL `/p/<slug>`, tiêu đề/mô tả SEO và lựa chọn công khai/chỉ người đăng nhập. Tệp Studio là tài nguyên **công khai của website**, khác kho file riêng của từng tài khoản. Người không có quyền code chỉ tải ảnh bitmap; admin/code editor được tải loại tệp khác. Tên file do server sinh, không ghi đè file core.
 
-Lịch sử lưu trong collection riêng, không bị cắt còn 10 phiên bản. Mỗi lần xuất bản giữ lại giao diện trước đó. **Khôi phục** đưa phiên bản cũ vào nháp; xem trước và xuất bản để áp dụng. Nhập/xuất JSON dùng định dạng `app-appearance-v1`. Khi có phiên khác sửa, API trả 409; tải lại nháp hoặc xuất JSON trước để giữ thay đổi của mình.
+Lịch sử lưu trong collection riêng, không bị cắt còn 10 phiên bản. Mỗi lần xuất bản giữ lại giao diện trước đó. **Khôi phục** đưa phiên bản cũ vào nháp; xem trước và xuất bản để áp dụng. Nhập/xuất JSON dùng định dạng `app-appearance-v1`. Khi có phiên khác sửa, API trả 409; tải lại nháp hoặc xuất JSON trước để giữ thay đổi của mình. Thời gian, tên người thao tác, revision và ghi chú mô tả lần xuất bản. Nội dung là giao diện ngay trước lần đó. Xem trước lịch sử không chạy script và không thay đổi nháp.
 
 Nháp, xuất bản và lịch sử nằm trong MongoDB; CSS/JS mới được phục vụ từ bản đã xuất bản. CSS/JS trên volume cũ vẫn được đọc làm điểm khởi đầu, không bị ghi đè khi chỉ lưu nháp. Admin dùng giao diện gốc; trang xác thực/bảo trì có phần trình bày riêng trong tab Auth & bảo trì, không nạp CSS/JS công khai. Xem [hướng dẫn](AUTH_SYSTEM_STUDIO.md). Muốn quay về mặc định: **Thao tác bản nháp → Tắt toàn bộ tùy chỉnh → Xuất bản**.
 
@@ -31,8 +31,9 @@ Admin → Người dùng → Sửa tài khoản → Quyền quản trị đượ
 | Quyền | Công việc |
 | --- | --- |
 | `layout.read` | Xem nháp/lịch sử, xem trước và xuất cấu hình. |
-| `layout.write` | Sửa và xuất bản nội dung an toàn; bao gồm đọc. |
-| `layout.code` + `layout.write` | Sửa/xuất bản HTML đầy đủ, CSS/JS/head/CSP, phục hồi phiên bản. |
+| `layout.write` | Sửa và lưu nháp nội dung an toàn, bao gồm đọc. |
+| `layout.read` + `layout.publish` | Duyệt và xuất bản nháp đã lưu. Không cần `layout.write`. Khi thay đổi mã cần thêm `layout.code`. |
+| `layout.code` + `layout.write` | Sửa và lưu HTML đầy đủ, CSS/JS/head/CSP, phục hồi phiên bản về nháp. Khi xuất bản cần thêm `layout.publish`. |
 | `users.read/write` | Xem/sửa tài khoản theo phạm vi; chỉ admin đổi role/grant hoặc quản lý tài khoản admin. |
 | `settings`, `languages`, `email`, `backups`, `system`, `updates`, `cron` với `.read/.write` | Đọc/ghi từng phân hệ. Quyền ghi bao gồm đọc. |
 | `audit.read`, `analytics.read` | Xem nhật ký hoặc thống kê. |

@@ -168,6 +168,34 @@ test(
           assert.match(await (await fetch(base + "/p/info")).text(), /Custom page/);
           assert.equal((await call("/p/private", "GET", undefined, null)).status, 302);
           assert.equal((await call("/p/private")).status, 200);
+          const version = state.history[0];
+          assert.ok(version.actorName);
+          const detail = await call("/api/admin/layout/history/" + version.id, "GET", undefined, viewerSession.token);
+          assert.equal(detail.status, 200);
+          assert.doesNotMatch(detail.json.data.layout.css, /--studio-test/);
+          assert.equal((await call("/api/admin/layout/history/absent")).status, 404);
+          assert.equal((await call("/api/admin/layout/review?revision=" + (state.revision - 1))).status, 409);
+          const oldPreview = await call(
+            "/api/admin/layout/preview",
+            "POST",
+            { historyId: version.id, slot: "all", renderMode: "metronic" },
+            viewerSession.token
+          );
+          assert.equal(oldPreview.status, 200);
+          assert.equal((await call(oldPreview.json.data.url, "GET", undefined, viewerSession.token)).status, 200);
+          assert.equal(
+            (
+              await call(
+                "/api/admin/layout/preview",
+                "POST",
+                { historyId: version.id, runScripts: true },
+                viewerSession.token
+              )
+            ).status,
+            400
+          );
+          assert.deepEqual((await layout.get()).draft, state.draft);
+          assert.equal((await layout.get()).revision, state.revision);
           const restored = await call("/api/admin/layout/restore", "POST", {
             revision: state.revision,
             id: state.history[0].id

@@ -177,45 +177,23 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await page.waitForSelector("[data-studio-source]");
       await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
     }
-    async function respond(cancel = false, value, note = false) {
-      try {
-        await page.waitForFunction(
-          message =>
-            window.Swal?.isVisible() && document.querySelector(".swal2-html-container")?.textContent === message,
-          {},
-          note ? "Ghi chú phiên bản (có thể để trống)" : "Xuất bản toàn bộ giao diện này?"
-        );
-      } catch (error) {
-        t.diagnostic(
-          JSON.stringify({
-            note,
-            errors,
-            dialog: await page.evaluate(() => ({
-              visible: window.Swal?.isVisible(),
-              popup: document.querySelector(".swal2-popup")?.textContent,
-              inert: document.querySelector("[data-appearance-studio]")?.inert,
-              toast: document.querySelector(".app-toast-host")?.textContent
-            }))
-          })
-        );
-        throw error;
-      }
-      if (value !== undefined)
-        await page.$eval(
-          ".swal2-input",
-          (input, value) => {
-            input.value = value;
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-          },
-          value
-        );
-      const popup = await page.$(".swal2-popup");
-      await page.locator(cancel ? ".swal2-cancel" : ".swal2-confirm").click();
-      await page.waitForFunction(popup => !popup.isConnected, {}, popup);
-      await popup.dispose();
-    }
+    const reviewAction = async key => {
+      const selector = '[data-review-action="' + key + '"]';
+      await page.waitForFunction(
+        selector => {
+          const item = document.querySelector(selector);
+          return item && !item.disabled && item.offsetHeight > 0;
+        },
+        {},
+        selector
+      );
+      await page.$eval(selector, el => el.click());
+    };
+    const step = async number => {
+      await page.waitForSelector('[data-studio-review][data-review-step="' + number + '"]');
+    };
     await t.test(
-      "save keeps public assets unchanged, and cancelling either publish dialog sends no mutation",
+      "save keeps public assets unchanged, and cancelling at each review step sends no mutation",
       async () => {
         await page.goto(base + "/admin?tab=layout&editor=css", { waitUntil: "domcontentloaded" });
         await ready();
@@ -230,29 +208,64 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
         await ready();
         assert.equal(await (await fetch(base + "/custom/custom.css")).text(), original);
         const count = mutations.length;
-        await click("Xuất bản");
-        await respond(true);
-        await ready();
-        assert.equal(mutations.length, count);
+        for (const target of [1, 2, 3]) {
+          await click("Xuất bản");
+          await step(1);
+          for (let i = 1; i < target; i++) {
+            await reviewAction("next");
+            await step(i + 1);
+          }
+          await reviewAction("cancel");
+          await ready();
+          assert.equal(mutations.length, count);
+        }
         await page.$eval("[data-studio-source]", source => {
           source.value = "body { --browser-studio: published; }";
           source.dispatchEvent(new Event("input", { bubbles: true }));
         });
         await click("Xuất bản");
-        await respond();
-        await respond(true, undefined, true);
+        await reviewAction("next");
+        await step(2);
+        assert.equal(await page.$eval('[data-review-action="next"]', el => el.disabled), true);
+        await reviewAction("cancel");
         await ready();
         assert.equal(mutations.length, count);
-        const published = page.waitForResponse(response => response.url().endsWith("/layout/publish"));
         await click("Xuất bản");
-        await respond();
-        await respond(false, "Browser publication", true);
+        await reviewAction("next");
+        await step(2);
+        await reviewAction("save");
+        await reviewAction("next");
+        await step(3);
+        const reviewed = (await layout.get()).revision;
+        assert.equal(mutations.length, count + 1);
+        await page.$eval("[data-review-note]", el => (el.value = "Browser publication"));
+        const published = page.waitForResponse(response => response.url().endsWith("/layout/publish"));
+        await reviewAction("publish");
         const publicationResponse = await published;
         if (publicationResponse.status() !== 200)
           t.diagnostic(JSON.stringify({ code: (await layout.get()).draft, errors }));
         assert.equal(publicationResponse.status(), 200);
         await ready();
         assert.match(await (await fetch(base + "/custom/custom.css")).text(), /--browser-studio: published/);
+        assert.deepEqual(JSON.parse(publicationResponse.request().postData()), {
+          revision: reviewed,
+          note: "Browser publication"
+        });
+        assert.match(await page.$eval("[data-studio-version]", row => row.textContent), /Browser publication/);
+        const unchanged = await layout.get();
+        await page.$eval(
+          "[data-studio-version] .dropdown-toggle, [data-studio-version] [data-bs-toggle=dropdown]",
+          el => el.click()
+        );
+        await page.evaluate(() =>
+          [...document.querySelectorAll("[data-studio-version] button, [data-studio-version] a")]
+            .find(el => el.textContent.trim() === App.t("studio_pro.history_preview"))
+            .click()
+        );
+        await page.waitForSelector("iframe[data-history-preview]");
+        await ready();
+        assert.deepEqual((await layout.get()).draft, unchanged.draft);
+        assert.equal((await layout.get()).revision, unchanged.revision);
       }
     );
     await t.test("visual editing uses a script-free sandbox and saves clean HTML", async () => {

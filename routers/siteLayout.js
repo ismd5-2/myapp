@@ -42,6 +42,21 @@ router.use(
 );
 router.get("/", async (req, res) => res.apiSuccess(await layout.get()));
 router.get("/history", async (req, res) => res.apiSuccess(await layout.versions(req.query.before)));
+router.get("/history/:id", async (req, res) =>
+  res.apiSuccess({ layout: await layout.historicalLayout(req.params.id) })
+);
+router.get("/review", async (req, res) => {
+  if (!permissions.can(req.user, "layout.publish")) throw new AppError(403, "errors.forbidden");
+  const state = await layout.get();
+  if (req.query.revision !== String(state.revision)) throw new AppError(409, "layout.conflict");
+  if (appearance.codeChanged(state.draft, state.published) && !permissions.can(req.user, "layout.code"))
+    throw new AppError(403, "errors.forbidden");
+  const candidate = await layout.checkedPublication(state.draft);
+  res.apiSuccess({
+    revision: state.revision,
+    normalized: !require("node:util").isDeepStrictEqual(candidate, state.draft)
+  });
+});
 router.get("/export", async (req, res) => {
   const state = await layout.get();
   res
@@ -67,8 +82,22 @@ router.post("/format", async (req, res) => {
   }
 });
 router.post("/preview", async (req, res) => {
-  const draft = layout.normalize(req.body?.draft);
-  if (appearance.codeChanged(draft, (await layout.get()).draft) && !permissions.can(req.user, "layout.code"))
+  const historical = req.body?.historyId !== undefined;
+  if (
+    historical &&
+    (req.body.edit ||
+      req.body.runScripts ||
+      req.body.draft !== undefined ||
+      req.body.slot !== "all" ||
+      req.body.renderMode !== "metronic")
+  )
+    throw new AppError(400, "layout.invalid");
+  const draft = layout.normalize(historical ? await layout.historicalLayout(req.body.historyId) : req.body?.draft);
+  if (
+    !historical &&
+    appearance.codeChanged(draft, (await layout.get()).draft) &&
+    !permissions.can(req.user, "layout.code")
+  )
     throw new AppError(403, "errors.forbidden");
   const systemPreview = String(req.body.slot || "").startsWith("system:");
   const legalPreview = /^legal:(about|terms|privacy):(vi|en)$/.test(String(req.body.slot || ""));
