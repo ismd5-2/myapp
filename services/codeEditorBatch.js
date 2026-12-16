@@ -23,6 +23,7 @@ module.exports = function createBatches({
   fail,
   assertWritable,
   sourceScope,
+  verifyProject,
   maxUpload,
   maxEntries,
   maxFile
@@ -143,10 +144,20 @@ module.exports = function createBatches({
     if (hash(bytes) !== file[side]) fail("batch_recovery", 503);
     return bytes;
   }
-  async function prepare(owner, dir, kind, changes, skipped = 0) {
+  async function prepare(owner, dir, kind, changes, skipped = 0, projectRevision) {
     const retained = await prune(dir);
     const id = crypto.randomBytes(16).toString("hex");
-    const plan = { id, scope: await scope(owner), kind, created: Date.now(), count: 0, skipped, bytes: 0, files: [] };
+    const plan = {
+      id,
+      scope: await scope(owner),
+      kind,
+      projectRevision,
+      created: Date.now(),
+      count: 0,
+      skipped,
+      bytes: 0,
+      files: []
+    };
     const location = folder(dir, id);
     await privateDir(store(dir));
     await fs.mkdir(location, { mode: 0o700 });
@@ -482,6 +493,7 @@ module.exports = function createBatches({
       if (batch.status !== (undo ? "committed" : "preview")) return summary(batch);
       const conflicts = await preflight(owner, batch, action);
       if (conflicts.length) return summary(batch, { conflicts });
+      if (!undo && batch.plan.kind === "rename") await verifyProject(owner, batch.plan.projectRevision);
       const manifest = await stage(owner, dir, batch, action);
       try {
         await install(owner, dir, batch, manifest);
@@ -495,6 +507,7 @@ module.exports = function createBatches({
   }
   return {
     barrier,
+    scope,
     prepare,
     protect,
     clear: dir => fs.rm(store(dir), { recursive: true, force: true }),

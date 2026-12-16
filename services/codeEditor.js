@@ -115,12 +115,14 @@ function createService(
     maxEntries: MAX_ENTRIES,
     maxUpload: MAX_UPLOAD,
     maxFile: MAX_FILE,
+    verifyProject: (owner, revision) => project.verify(owner, revision),
     sourceScope: async owner => [
       usesRepository() ? await require("./ciEconomy").currentSource() : "local",
       branchContext.id(),
       await workspaceBase(owner)
     ]
   });
+  const project = require("./codeEditorProject")({ entries, read, relative, fail, batches, hash, maxFile: MAX_FILE });
   const branches = branchContext.create({ base, fail, hash, source: verifiedSource, batches, entries, resolve });
   const sessions = require("./codeEditorSession")({
     barrier: batches.barrier,
@@ -1294,6 +1296,7 @@ function createService(
     });
   }
   return {
+    ...project.api,
     ...diagnostics.api,
     ...branches.api,
     ...batches.api,

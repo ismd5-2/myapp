@@ -190,12 +190,24 @@ router.get("/export", requireAction, async (req, res) => {
 });
 for (const action of ["check", "format"])
   router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
+router.post("/project", rateLimit({ windowMs: 60000, max: 35, scope: "editor-project" }), async (req, res) =>
+  res.apiSuccess(await editor.projectLookup(owner(req), req.body || {}, requestSignal(res)))
+);
 const verifiedDevice = req => String(req.adminActionContext?.device || "");
 router.get("/session", async (req, res) => res.apiSuccess(await editor.sessionInfo(owner(req), verifiedDevice(req))));
 router.use(recentAuth);
 router.get("/diagnostics/checked", async (req, res) =>
   res.apiSuccess(await editor.checkedContent(owner(req), req.query.id, req.query.path))
 );
+router.post("/project/rename", rateLimit({ windowMs: 60000, max: 12, scope: "editor-rename" }), async (req, res) => {
+  const receipt = await audit.record(req, {
+    action: "code-editor.project.rename",
+    resource: "code-editor",
+    target: owner(req)
+  });
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  res.apiSuccess(await editor.previewRename(owner(req), req.body || {}, requestSignal(res)));
+});
 router.post("/git/branches", async (req, res) => {
   const receipt = await audit.record(req, {
     action: "code-editor.branch.create",

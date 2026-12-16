@@ -123,6 +123,8 @@ test(
       await require("../helpers/editor-problems")({ directory, owner: String(owner._id), pageFor, api });
       stage = "touch shortcuts, Vietnamese input, switching files and rotating while editing";
       await require("../helpers/editor-mobile")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "cross-file IntelliSense, definitions and reviewing semantic rename";
+      await require("../helpers/editor-project")({ directory, owner: String(owner._id), pageFor, api });
       stage = "split editors share model, selection, undo, resize and keyboard navigation";
       await require("../helpers/editor-layout")({ directory, owner: String(owner._id), pageFor });
       stage = "private recovery across a disconnection, reload and a newer saved draft";

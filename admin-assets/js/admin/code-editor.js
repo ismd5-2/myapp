@@ -409,6 +409,10 @@
           mjs: "javascript",
           cjs: "javascript",
           ts: "typescript",
+          mts: "typescript",
+          cts: "typescript",
+          jsx: "javascript",
+          tsx: "typescript",
           ejs: "ejs",
           php: "php",
           css: "css",
@@ -1229,7 +1233,7 @@
         scrollBeyondLastLine: false
       });
       await Promise.all(
-        ["tools", "session", "layout", "tree", "history", "git", "problems", "mobile"].map(name =>
+        ["tools", "session", "layout", "tree", "history", "git", "problems", "mobile", "project"].map(name =>
           ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
         )
       );
@@ -1394,7 +1398,27 @@
         monaco,
         notify
       });
-      main.append(center.panel, toolsUi.element);
+      const project = window.createCodeEditorProject({
+        App,
+        monaco,
+        node,
+        button,
+        t,
+        perform,
+        active: () => active,
+        current: () => editor,
+        changed,
+        alive,
+        request,
+        mutate,
+        base,
+        signal: signal.signal,
+        open,
+        tabs,
+        applyBatch,
+        center
+      });
+      main.append(project.panel, center.panel, toolsUi.element);
       function select(view) {
         if (!alive() || view === editor) return;
         recovery?.capture(active);
@@ -1427,7 +1451,11 @@
             view.onDidChangeCursorPosition(() => recovery?.schedule()),
             view.onDidScrollChange(() => recovery?.schedule())
           );
-        return () => events.forEach(event => event.dispose());
+        const removeProject = project.attach(view);
+        return () => {
+          removeProject();
+          events.forEach(event => event.dispose());
+        };
       }
       editorChange = attach(primary);
       layout = window.createCodeEditorLayout({
