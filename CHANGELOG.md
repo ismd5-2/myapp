@@ -2,6 +2,7 @@
 
 - Advisor hiển thị 7 và 30 ngày đo theo nút, khoảng thiếu, đặt lại bộ đếm, tín hiệu trùng khóa, ít dùng, tăng dung lượng và dạng truy vấn chậm trong 24 giờ.
 - Diễn tập tạo và xóa chỉ mục trên MongoDB cô lập, đo trước và sau trên cùng dữ liệu. Workbench đối chiếu chỉ mục sau thao tác đã xác nhận. Xem [DB11](docs/DATABASE_EXPLORER_DB11.md).
+- Trung tâm sửa lỗi đối chiếu quy tắc so sánh chuỗi của chỉ mục theo giá trị mặc định của MongoDB. Chỉ mục Thống kê hợp lệ không còn bị báo nhầm là xung đột.
 
 ## 1.124.0 — 2026-12-16
 

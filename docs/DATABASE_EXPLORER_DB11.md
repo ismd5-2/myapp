@@ -27,6 +27,12 @@ Khi thấy `review_required`, kiểm tra chỉ mục thực và Audit trước k
 
 Bản ghi `database.index_rehearsal` có tên collection thử, không chứa URI và giá trị truy vấn. Nếu tiến trình dừng đột ngột, kiểm tra các yêu cầu còn `requested` hoặc `cleanup_required`. Cô lập vùng thử, xác nhận phiên đã kết thúc và chỉ dọn collection `trial_…` có tên khớp chính xác trong nhật ký. Theo dõi riêng các bản sao lưu của vùng thử nếu có.
 
+## Đối chiếu chỉ mục trong Trung tâm sửa lỗi
+
+MongoDB có thể bổ sung các tùy chọn mặc định theo ngôn ngữ vào `collation`. Nếu các tùy chọn được khai báo đều khớp, Trung tâm sửa lỗi dùng `explain` ở chế độ `queryPlanner` để lấy cấu hình đầy đủ từ chính máy chủ. Bước này không chạy truy vấn lấy bản ghi. Ví dụ, chỉ mục trên `host`, `createdAt` và `_id` của Visit dùng tiếng Anh và mức so sánh 2.
+
+Khi cài đặt khác nhau hoặc máy chủ không trả đủ thông tin, mục xung đột được giữ nguyên và công cụ không sửa TTL của chỉ mục đó. Kiểm tra quyền đọc kế hoạch, quy tắc so sánh và kết quả xem trước trước khi xác nhận lại.
+
 ## Bằng chứng có thể chạy lại
 
 Dùng các bài `database-trends` trong unit, integration và browser. Bài tích hợp cần hai MongoDB 8 thử nghiệm trên loopback với replica set khác tên. `DB3_TEST_MONGO_URI` trỏ vào fixture DB3. `DB11_TEST_MONGO_URI` trỏ vào `mongodb://127.0.0.1:37119/myapp_db11_lab?directConnection=true`.
