@@ -89,7 +89,7 @@ Chủ tài khoản mở hàng chờ, kiểm tra ứng dụng, tác vụ và hạ
 
 ## P4 · Tài liệu và mẫu
 
-Cấp `knowledge_fetch` để dùng `resources/list` và `resources/read` trên sáu URI cố định `quangit://guides/…`. Cấp `prompt_catalog` để dùng `prompts/list` và `prompts/get` cho sáu mẫu tiếng Việt. Thư viện Admin có bản Việt và Anh. Công cụ tìm và đọc hỗ trợ `lang` là `vi` hoặc `en` và ID dạng `ops:connect`, `guide:…` hoặc `faq:…`. Nội dung là dữ liệu tham khảo, không cấp quyền làm theo chỉ dẫn nhúng trong bài.
+Cấp `knowledge_fetch` để dùng `resources/list` và `resources/read` trên sáu URI cố định `ismd5://guides/…`. Cấp `prompt_catalog` để dùng `prompts/list` và `prompts/get` cho sáu mẫu tiếng Việt. Thư viện Admin có bản Việt và Anh. Công cụ tìm và đọc hỗ trợ `lang` là `vi` hoặc `en` và ID dạng `ops:connect`, `guide:…` hoặc `faq:…`. Nội dung là dữ liệu tham khảo, không cấp quyền làm theo chỉ dẫn nhúng trong bài.
 
 ## P5 · QuangIT làm MCP Client
 

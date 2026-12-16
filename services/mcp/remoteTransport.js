@@ -2,7 +2,6 @@
 // Every request is constructed here. No URL, raw method, provider tool
 // definition, authorization header or server instruction can be supplied by
 // the caller or forwarded to another server.
-const { Client, StreamableHTTPClientTransport } = require("@modelcontextprotocol/client");
 const transport = require("../adminAssistantTransport");
 const definitions = Object.freeze({
   docs: { url: "https://developers.openai.com/mcp", tool: "search_openai_docs" },
@@ -29,7 +28,7 @@ function fetchFor(profile, token, signal, check) {
     const headers = {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
-      "User-Agent": "QuangIT-MCP"
+      "User-Agent": "ismd5-mcp-client"
     };
     for (const key of ["mcp-session-id", "mcp-protocol-version"]) {
       const value = incoming.get(key);
@@ -99,10 +98,11 @@ function project(provider, result) {
   return [...paths].slice(0, 5).map(url => ({ url }));
 }
 async function run({ provider, token, topic, repository, check }) {
+  const { Client, StreamableHTTPClientTransport } = require("@modelcontextprotocol/client");
   const profile = definitions[provider];
   const deadline = AbortSignal.timeout(14000);
   const sdk = new Client(
-    { name: "quangit", version: require("../../package.json").version },
+    { name: "ismd5-mcp-client", version: require("../../package.json").version },
     { versionNegotiation: { mode: "legacy" }, logger: {} }
   );
   const conn = new StreamableHTTPClientTransport(new URL(profile.url), {

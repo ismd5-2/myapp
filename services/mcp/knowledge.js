@@ -48,7 +48,7 @@ const articles = Object.entries(notes).map(([key, [title, text]]) => ({
   id: "ops:" + key,
   title,
   text,
-  uri: "quangit://guides/" + key
+  uri: "ismd5://guides/" + key
 }));
 const templates = Object.entries(prompts).map(([name, text]) => ({ name, text: text + safeguard }));
 const english = {
@@ -149,7 +149,7 @@ function install(add) {
   add(
     "prompt_catalog",
     ["system.read"],
-    "Read the fixed QuangIT reporting prompts. Does not execute them.",
+    "Read the predefined reporting prompts. Does not execute them.",
     z.strictObject({}),
     z.strictObject({ items: z.array(z.strictObject({ name: z.string(), text })).max(6) }),
     async () => ({ items: templates })

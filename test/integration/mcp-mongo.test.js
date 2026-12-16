@@ -499,7 +499,7 @@ for (const platform of [false, true])
               try {
                 const { resources } = await sdk.listResources();
                 assert.equal(resources.length, 6);
-                const { contents } = await sdk.readResource({ uri: "quangit://guides/connect" });
+                const { contents } = await sdk.readResource({ uri: "ismd5://guides/connect" });
                 assert.match(contents[0].text, /PKCE S256/);
                 const { prompts } = await sdk.listPrompts();
                 assert.equal(prompts.length, 6);
@@ -509,7 +509,7 @@ for (const platform of [false, true])
                 assert.ok(search.structuredContent.items.some(row => row.id === "ops:connect"));
                 const fetched = await sdk.callTool({ name: "knowledge_fetch", arguments: { id: "ops:connect" } });
                 assert.equal(fetched.structuredContent.text, contents[0].text);
-                await assert.rejects(sdk.readResource({ uri: "quangit://guides/unknown" }));
+                await assert.rejects(sdk.readResource({ uri: "ismd5://guides/unknown" }));
               } finally {
                 await sdk.close();
               }
