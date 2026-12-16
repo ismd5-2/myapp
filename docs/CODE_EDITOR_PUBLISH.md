@@ -153,3 +153,23 @@ Expired data becomes unavailable at expiry. Physical cleanup of private files ca
 Project IntelliSense analyzes saved JS, JSX, TS and TSX files on demand. Each worker is limited to 600 files, 3 MiB of source, 15 seconds and a 256 MiB old-generation heap. Up to two can run per process. Partial analysis or unsupported path resolution prevents automatic cross-file rename. The worker never loads custom project plugins. Search accepts RE2 and whole words. Separate exclusion patterns with commas. Use `*` within a path segment, `**` for nested paths and `?` for one character. Replacement text is literal.
 
 Preview beside code uses a separate origin and one-use POST ticket. The phone, tablet and desktop frames are 390×844, 768×1024 and 1280×800 CSS pixels. The preview gateway hosts the frame. Admin retains its framing policy. Verify the displayed revision and pending files after each save. Browser assets and templates reload. Server changes can restart the preview process. Closing Admin attempts to revoke this tab’s grants. Explicitly stop preview when finished.
+
+## Editor operations
+
+Dùng quy trình triển khai hiện có để cập nhật cùng phiên bản ứng dụng Node 22 có `node:sqlite`, tài nguyên trình duyệt, bộ cập nhật, trình xử lý phát hành, công cụ Git và gateway xem trước. Cài từ lockfile để có TypeScript, diff và Yjs, rồi dựng lại tài nguyên Code Editor. Kiểm tra cả máy chính và máy dự phòng trước khi chuyển lưu lượng. Không cần tạo khóa, mở cổng hoặc cấp thêm quyền GitHub cho tính năng soạn thảo. Khi dùng xem trước, cập nhật gateway đang phục vụ theo mục [Code Editor live preview](../DEPLOYMENT.md#code-editor-live-preview).
+
+Giữ `CODE_EDITOR_ROOT` trên volume riêng chỉ ghi tại máy chính. Thư mục tài khoản, `.workspace` và `.branches` cần cùng hệ thống tệp cục bộ hỗ trợ khóa SQLite, liên kết cứng, đổi tên nguyên tử và đồng bộ dữ liệu xuống đĩa. Sao lưu cả ba cùng thời điểm khi đã dừng ghi. Đặt quyền đọc tương đương mã nguồn riêng. Không đưa dữ liệu này vào web root hoặc Git. Dành chỗ cho mỗi nhánh nháp, các mốc khôi phục, hai phiên bản của từng lô và tệp tạm. Kiểm tra dung lượng trước khi tạo bản sao lớn. Xem [thời hạn và phục hồi](#batch-recovery).
+
+Các biến dưới đây tùy chọn. Đặt trên tiến trình ứng dụng, hoặc truyền rõ vào dịch vụ qua tệp Compose bổ sung của máy chủ rồi tạo lại container. Đặt giá trị `off` để giới hạn từng chức năng.
+
+| Biến | Tác dụng khi tắt |
+| --- | --- |
+| `CODE_EDITOR_ADVANCED_SEARCH` | Giữ tìm văn bản cơ bản, từ chối biểu thức, nguyên từ và bộ lọc nâng cao. |
+| `CODE_EDITOR_TRASH` | Ngăn xóa tệp mới, giữ khôi phục tệp còn hạn. |
+| `CODE_EDITOR_PARTIAL_PUBLISH` | Ngăn gửi một phần. Muốn gửi tất cả phải quay lại duyệt trọn lô. |
+| `CODE_EDITOR_CHECKPOINTS` | Ngăn tạo mốc mới, vẫn đọc và phục hồi mốc còn hạn. |
+| `CODE_EDITOR_COLLABORATION` | Ngăn tạo phòng thử nghiệm mới. Khởi động lại kết thúc các phòng đang mở. |
+
+Mỗi tiến trình phục vụ phòng cộng tác có trạng thái riêng trong bộ nhớ. Chỉ thử trên một tiến trình khi hai người cùng kết nối tới đó. Báo người dùng khóa phòng và lưu bản cần giữ trước khi triển khai. Cấp quyền AI riêng trong từng hồ sơ, mặc định tắt. Đọc [hướng dẫn AI](ADMIN_AI_ASSISTANT_V2.md) trước khi cho phép gửi mã.
+
+Nếu có lỗi ghi hoặc nhận sai phiên bản, dừng thao tác trên vùng bị ảnh hưởng và sao lưu cả nhật ký. Giữ bản tương thích để khôi phục giao dịch và đối soát biên nhận với nội dung trước khi quay lui. Chỉ chuyển sang bản cũ sau khi không còn giao dịch dở, đã giữ các nháp trên nhánh riêng và đã kết thúc các phiên xem trước. Bản cũ không đọc được mốc, phiên và nhánh mới. Xác minh lại SHA, health, readiness, quyền và nháp của tài khoản thử.
