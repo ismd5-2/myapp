@@ -31,9 +31,8 @@ for (const groupName of ["browser", "panels", "bundle"])
       const panelsOnly = groupName === "panels";
       t.after(() => require("../../middleware/rateLimit").reset());
       await mongoose.connect(process.env.MONGO_URI, {
-        dbName: "app_ci_mcp_" + groupName
+        dbName: "app_ci_mcp_" + groupName + "_" + randomBytes(8).toString("hex")
       });
-      await mongoose.connection.dropDatabase();
       globalThis.configs = Object.freeze({
         setup_completed: true,
         analytics_enabled: false,
@@ -524,6 +523,7 @@ for (const groupName of ["browser", "panels", "bundle"])
         await browser?.close();
         realtime.close();
         await new Promise(resolve => server.close(resolve));
+        await require("../../services/eventDeliveries").stop();
         await mongoose.connection.dropDatabase();
         await mongoose.disconnect();
       }

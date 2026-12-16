@@ -65,8 +65,11 @@ for (const platform of [false, true])
       // Each app fixture has its own database and HTTP limiter lifetime. All
       // of its requests still share the normal IP, Auth and Mongo quota checks.
       t.after(() => require("../../middleware/rateLimit").reset());
-      await mongoose.connect(process.env.MONGO_URI, { dbName: platform ? "app_ci_mcp_platform" : "app_ci_mcp" });
-      await mongoose.connection.dropDatabase();
+      // Drop only at teardown. Dropping a just-opened database races Mongoose index creation.
+      const fixture = platform ? "platform" : "legacy";
+      await mongoose.connect(process.env.MONGO_URI, {
+        dbName: "app_ci_mcp_" + fixture + "_" + randomBytes(8).toString("hex")
+      });
       globalThis.configs = Object.freeze({
         setup_completed: true,
         analytics_enabled: false,
@@ -1320,6 +1323,7 @@ for (const platform of [false, true])
         sockets.forEach(s => s.ws.close());
         services.realtime.close();
         await new Promise(resolve => server.close(resolve));
+        await require("../../services/eventDeliveries").stop();
         await mongoose.connection.dropDatabase();
         await mongoose.disconnect();
       }
@@ -1338,8 +1342,7 @@ test(
     const Profile = require("../../models/AdminAssistantProfile");
     const Usage = require("../../models/AdminAssistantUsage");
     t.after(() => require("../../middleware/rateLimit").reset());
-    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_mcp_reports" });
-    await mongoose.connection.dropDatabase();
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_mcp_reports_" + randomBytes(8).toString("hex") });
     globalThis.configs = Object.freeze({
       setup_completed: true,
       analytics_enabled: false,
@@ -1508,6 +1511,7 @@ test(
     } finally {
       services.realtime.close();
       await new Promise(resolve => server.close(resolve));
+      await require("../../services/eventDeliveries").stop();
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
     }
