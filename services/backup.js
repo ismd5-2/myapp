@@ -358,7 +358,7 @@ async function list({ readOnly = false, includeSize = true } = {}) {
 
 // The legacy list remains for recovery/retention consumers. Inventory only
 // measures the selected page, rather than recursively sizing every archive.
-async function page({ limit = 10, cursor = null, offset = null, pattern = null } = {}) {
+async function page({ limit = 10, cursor = null, offset = null, pattern = null, filters = null } = {}) {
   await ensureDir(BACKUP_ROOT);
   const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
   const ids = entries
@@ -366,20 +366,29 @@ async function page({ limit = 10, cursor = null, offset = null, pattern = null }
     .map(entry => entry.name)
     .sort((a, b) => b.localeCompare(a))
     .filter(id => (!cursor || id.localeCompare(cursor) < 0) && (!pattern || pattern.test(id)));
+  const inventory = require("./backupInventory");
+  const filter = filters ? inventory.filters(filters) : null;
   const items = [];
   const start = offset ?? 0;
-  for (const id of ids.slice(start, start + limit)) {
-    const dir = path.join(BACKUP_ROOT, id);
-    let item;
-    try {
-      item = JSON.parse(await fs.readFile(path.join(dir, "backup.json"), "utf8"));
-    } catch {
-      item = {};
+  let total = 0;
+  for (const id of ids) {
+    if (!filter && (total < start || items.length >= limit)) {
+      total++;
+      continue;
     }
-    items.push({ ...item, id, sizeBytes: await directoryBytes(dir).catch(() => 0) });
+    const dir = path.join(BACKUP_ROOT, id);
+    const item = await inventory.metadata(dir, id);
+    if (!inventory.matches(item, filter)) continue;
+    if (total++ < start) continue;
+    if (items.length >= limit) {
+      if (offset === null) break;
+      continue;
+    }
+    const [sizeBytes, evidence] = await Promise.all([directoryBytes(dir).catch(() => 0), inventory.evidence(id)]);
+    items.push({ ...item, sizeBytes, evidence });
   }
-  if (offset !== null) return { items, total: ids.length };
-  return { items, nextCursor: ids.length > limit ? items.at(-1).id : null };
+  if (offset !== null) return { items, total };
+  return { items, nextCursor: total > limit ? items.at(-1).id : null };
 }
 
 async function pruneUnlocked(
@@ -474,12 +483,35 @@ async function cleanupPlan({ before = null, keep = 1, assert = () => {} } = {}) 
   return { candidates, retained, replacement };
 }
 
-async function cleanLocal({ before = null, keep, assert, limit = Infinity }) {
+async function reviewPrune(keep, assert, approve) {
   const control = require("./backupControl");
-  const { candidates, retained, replacement } = await cleanupPlan({ before, keep, assert });
-  const removed = [];
-  for (const { id } of candidates.slice(0, limit)) {
+  const limit = require("./backupRetentionPlan").batch;
+  const plan = await cleanupPlan({ keep, assert });
+  const receipt = plan.replacement && (await control.verificationReceipt(plan.replacement));
+  plan.proof = receipt?.digest || null;
+  for (const item of plan.candidates.slice(0, limit)) {
     assert();
+    item.bytes = await directoryBytes(backupDirectory(item.id));
+    item.identity = await control.archiveFingerprint(item.id);
+    if (!item.identity) throw new (require("./appError"))(409, "recovery_center.prune_changed");
+  }
+  const preview = await approve(plan);
+  if (preview) return preview;
+  return cleanLocal({ keep, assert, limit, approved: plan });
+}
+
+async function cleanLocal({ before = null, keep, assert, limit = Infinity, approved = null }) {
+  const control = require("./backupControl");
+  const { candidates, retained, replacement } = approved || (await cleanupPlan({ before, keep, assert }));
+  const removed = [];
+  for (const { id, identity } of candidates.slice(0, limit)) {
+    assert();
+    if (
+      approved &&
+      ((await control.archiveFingerprint(id)) !== identity ||
+        (await control.verificationReceipt(replacement))?.digest !== approved.proof)
+    )
+      throw new (require("./appError"))(409, "recovery_center.prune_changed");
     if (id === control.lastVerifiedLocal() || !(await control.canReplaceArchivedBackup(replacement)))
       throw new (require("./appError"))(409, "admin.backup_not_restorable");
     if (await removeUnlocked(id, assert)) removed.push(id);
@@ -631,6 +663,7 @@ async function createUnlocked(
     await fs.rename(dir, target);
     reserved = false;
     onPublished(info);
+    require("./realtime").emitLocalPermission("backups.read", "backup:changed", {});
     if (pruneAfter) {
       try {
         await pruneUnlocked(undefined, assert);
@@ -854,13 +887,20 @@ async function markTaskCenterRestoreBoundary(lease) {
   // restored native engines. The marker is not a user-editable setting.
   const db = mongoose.connection.db;
   lease?.assert();
-  await db
-    .collection("taskcentersettings")
-    .updateOne(
-      { _id: TASK_CENTER_RESTORE_NOTICE_ID },
-      { $set: { policy: DATABASE_RESTORE_POLICY, lastAttemptAt: new Date() } },
-      { upsert: true }
-    );
+  await db.collection("taskcentersettings").updateOne(
+    { _id: TASK_CENTER_RESTORE_NOTICE_ID },
+    {
+      $set: {
+        policy: DATABASE_RESTORE_POLICY,
+        lastAttemptAt: new Date(),
+        dispatchPolicy: require("./recoveryDispatch").policy,
+        dispatchState: "held",
+        dispatchId: crypto.randomBytes(16).toString("hex")
+      },
+      $unset: { reviewedFor: "", reviewedBy: "", reviewedAt: "", releasedAt: "", releasedBy: "", releaseAuditId: "" }
+    },
+    { upsert: true }
+  );
   lease?.assert();
   // Preserve IDs, counters, history and indexes, but visibly distinguish all
   // retained projections from authoritative native state after a rewind.
@@ -1285,7 +1325,8 @@ async function restoreRuntime(id, lease, beforeWrite = () => {}) {
       assert();
       const stat = await fs.lstat(source);
       if (stat.isDirectory()) {
-        await fs.mkdir(target, { recursive: true, mode: publicFiles ? 0o755 : 0o700 });
+        const created = await fs.mkdir(target, { recursive: true, mode: publicFiles ? 0o755 : 0o700 });
+        if (created && publicFiles) await fs.chmod(target, 0o755);
         for (const name of await fs.readdir(source))
           await copyContent(path.join(source, name), path.join(target, name), publicFiles);
       } else if (stat.isFile()) {
@@ -1303,6 +1344,8 @@ async function restoreRuntime(id, lease, beforeWrite = () => {}) {
             await handle.writeFile(chunk);
             written += chunk.length;
           }
+          // A restrictive service umask must not make public uploads unreadable by the static server.
+          if (publicFiles) await handle.chmod(0o644);
         } finally {
           await handle.close();
         }
@@ -1315,7 +1358,8 @@ async function restoreRuntime(id, lease, beforeWrite = () => {}) {
       await fs.access(source);
       beforeWrite();
       // Volume mount points must stay in place. Only replace their contents.
-      await fs.mkdir(live, { recursive: true, mode: directory.startsWith("public/") ? 0o755 : 0o700 });
+      const created = await fs.mkdir(live, { recursive: true, mode: directory.startsWith("public/") ? 0o755 : 0o700 });
+      if (created && directory.startsWith("public/")) await fs.chmod(live, 0o755);
       const item = stats.paths.find(item => item.path === directory);
       await diskBudget(live, item.bytes);
       async function emptyDirectory(directory) {
@@ -1371,7 +1415,11 @@ async function createUnderLease(options, lease, onPublished) {
     }
     if (prior.length) return prior[0];
   }
-  const result = await createUnlocked(options, lease.assert, onPublished);
+  const result = await createUnlocked(
+    options.cronJobId && !options.reason ? { ...options, reason: "scheduled" } : options,
+    lease.assert,
+    onPublished
+  );
   if (require("./backupOffsite").settings().enabled)
     await require("./systemTasks")
       .run({ kind: "backup_offsite", title: "Upload offsite " + result.id }, task =>
@@ -1500,6 +1548,7 @@ module.exports = {
   removeOlderThan,
   cleanupCandidates,
   cleanupPlan,
+  reviewPrune,
   pruneDetails,
   archive,
   archiveUnlocked,

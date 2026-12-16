@@ -469,10 +469,10 @@ function forRequest(req) {
       return "backups.write";
     if (/^\/api\/admin\/backups\/[^/]+\/download\/?$/.test(url)) return "backups.download";
     if (/\/uploads(?:\/|$)/.test(url)) return "backups.upload";
-    if (/\/(?:recover|restore|plan|prepare(?:\/[a-f0-9]{24})?)\/?$/.test(url)) return "backups.restore";
+    if (/\/(?:recover|restore|plan|diff|prepare(?:\/[a-f0-9]{24})?)\/?$/.test(url)) return "backups.restore";
     if (req.method === "POST" && /\/backups\/offsite\/trash\/[^/]+$/.test(url)) return "backups.delete";
     if (req.method === "POST" && /\/backups\/(?:offsite\/)?trash\/[^/]+\/purge$/.test(url)) return "backups.delete";
-    if (/\/verify$/.test(url)) return "backups.verify";
+    if (/\/verify$/.test(url) || /\/backups\/disaster-recovery\/acceptance\/?$/.test(url)) return "backups.verify";
     if (req.method === "DELETE" || /\/prune$/.test(url)) return "backups.delete";
     if (req.method === "POST" && /\/backups\/?$/.test(url)) return "backups.create";
   }

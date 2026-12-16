@@ -42,6 +42,52 @@ test("repair index tool creates missing indexes and repairs TTL drift without dr
   assert.match(source, /skippedConflicts/);
 });
 
+test("repair recognizes expanded English collation defaults without hiding changed index options", async () => {
+  const keys = { host: 1, createdAt: 1, _id: 1 };
+  const desired = { locale: "en", strength: 2 };
+  const expanded = {
+    strength: 2,
+    locale: "en",
+    caseFirst: "off",
+    caseLevel: false,
+    numericOrdering: false,
+    alternate: "non-ignorable",
+    maxVariable: "punct",
+    normalization: false,
+    backwards: false,
+    version: "57.1"
+  };
+  const inspect = (actual, expected = desired, effective = expanded) =>
+    repair.indexPlan({
+      schema: { indexes: () => [[keys, { collation: expected }]] },
+      collection: { name: "visits", indexes: async () => [{ name: "byHost", key: keys, collation: actual }] },
+      db: { db: { command: async () => ({ queryPlanner: { collation: effective } }) } }
+    });
+  // ICU versions vary across servers. Only accept the defaults confirmed by the same server.
+  for (const version of ["57.1", "74.2"]) {
+    const plan = await inspect({ ...expanded, version }, desired, { ...expanded, version });
+    assert.deepEqual(plan.conflicts, []);
+    assert.deepEqual(plan.missing, []);
+  }
+  assert.deepEqual((await inspect({ strength: 2, locale: "en" })).conflicts, []);
+  for (const actual of [
+    undefined,
+    { ...expanded, version: "74.2" },
+    { ...expanded, strength: 3 },
+    { ...expanded, locale: "fr" },
+    { ...expanded, numericOrdering: true },
+    { ...expanded, caseFirst: "upper" },
+    { ...expanded, extraOption: true }
+  ]) {
+    assert.deepEqual((await inspect(actual)).conflicts, [{ name: "byHost", keys, option: "collation" }]);
+  }
+  assert.equal((await inspect(expanded, null)).conflicts[0].option, "collation");
+  assert.equal(
+    (await inspect({ ...expanded, locale: "fr_CA" }, { locale: "fr_CA", strength: 2 })).conflicts[0].option,
+    "collation"
+  );
+});
+
 test("a database TTL on a non-TTL schema index is a conflict, including expireAfterSeconds zero", async () => {
   const keys = { expiresAt: 1 };
   const plan = await repair.indexPlan({

@@ -61,9 +61,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     Date.now() - Math.max(Date.parse(task.heartbeatAt) || 0, Date.parse(task.lastSeenAt || task.updatedAt) || 0) >=
       300000;
   const taskStatusText = task =>
-    task.kind === "update.check" && task.status === "blocked" && task.isTerminal
-      ? t("update_check_release_blocked")
-      : statusText(task.status);
+    isDeploy(task) && task.nativeStatus === "recovery_coordinator_pending"
+      ? App.t("recovery_center.coordinator_pending")
+      : task.kind === "update.check" && task.status === "blocked" && task.isTerminal
+        ? t("update_check_release_blocked")
+        : statusText(task.status);
   const blockedReasonText = task => {
     if (isDeploy(task) && task.blockedReason) return deployReason(task) || task.blockedReason;
     if (task.kind !== "update.check" || !task.blockedReason) return task.blockedReason;
@@ -173,6 +175,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const searchLabel = node("label", t("search"), "form-label fw-semibold");
   const search = node("input", "", "form-control form-control-sm");
   search.type = "search";
+  const deploySource = new URLSearchParams(location.search).get("deploySource");
+  if (!github && /^[1-9]\d{0,15}:[1-9]\d{0,15}:[1-9]\d{0,4}$/.test(deploySource || "")) search.value = deploySource;
   search.autocomplete = "off";
   search.maxLength = 80;
   search.setAttribute("aria-label", t("search"));
@@ -550,8 +554,51 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (!active() || controller.signal.aborted) return;
       for (const key of ["active", "stale", "failed24h"])
         metricValues[key].textContent = String(Number(data[key]) || 0);
-      restoreWarning.hidden = data.restoreReviewRequired !== true;
+      const dispatch = data.recoveryDispatch;
+      restoreWarning.hidden = data.restoreReviewRequired !== true && !dispatch?.held;
       reviewDetails.replaceChildren();
+      if (dispatch?.held) {
+        reviewDetails.append(node("p", App.t("recovery_center.dispatch_held"), "fw-semibold mb-3"));
+        if (dispatch.canRelease && dispatch.counts) {
+          const counts = App.t("recovery_center.backlog", dispatch.counts);
+          reviewDetails.append(node("p", counts, "text-break"));
+          const resume = node("button", App.t("recovery_center.resume"), "btn btn-sm btn-warning");
+          resume.type = "button";
+          resume.dataset.resumeDispatch = "";
+          resume.onclick = async () => {
+            if (resume.disabled || !active()) return;
+            resume.disabled = true;
+            try {
+              if (
+                !(await App.confirm(counts + " " + App.t("recovery_center.resume_confirm"))) ||
+                !active() ||
+                !(await App.ensureRecentAuth()) ||
+                !active()
+              )
+                return;
+              await api("/api/admin/system/tasks/restore-resume", {
+                method: "POST",
+                body: {
+                  confirmed: true,
+                  reviewedExternal: true,
+                  boundary: dispatch.boundary,
+                  counts: dispatch.counts
+                }
+              });
+              if (active()) App.toast(App.t("recovery_center.resumed"));
+              if (active()) await refreshSummary();
+            } catch (error) {
+              if (active()) {
+                App.toast(error.message, true);
+                await refreshSummary();
+              }
+            } finally {
+              resume.disabled = false;
+            }
+          };
+          reviewDetails.append(resume);
+        }
+      }
       const review = data.restoreReview;
       if (review?.sources?.length) {
         const list = node("ul", "", "mb-2");
@@ -1056,6 +1103,33 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
             content.append(
               node("div", t(item.step ? "ci_progress_job_step" : "ci_progress_job_running", item), "text-muted")
             );
+        }
+        if (isDeploy(task) && task.metadata?.activation) {
+          const receipt = task.metadata;
+          const status = receipt.workflowConclusion || "pending";
+          const label = App.t(`update_management.labels.${status}`);
+          content.append(
+            node(
+              "p",
+              App.t("recovery_center.receipt", {
+                workflow: label === "update_management.labels." + status ? status : label,
+                activation: App.t(["recovery_center", receipt.activation].join(".")),
+                at: receipt.observedAt ? date(receipt.observedAt) : ""
+              }),
+              "fw-semibold text-break my-2"
+            )
+          );
+        }
+        if (isDeploy(task) && task.nativeStatus === "recovery_coordinator_pending") {
+          content.append(
+            node(
+              "p",
+              task.metadata?.activation === "verified"
+                ? App.t("recovery_center.verified_pending")
+                : App.t("recovery_center.unverified_pending"),
+              "text-warning-emphasis fw-semibold"
+            )
+          );
         }
         if (task.metadata && Object.keys(task.metadata).length) {
           content.append(node("h4", t("safe_metadata"), "fs-6 fw-bold mt-5"));

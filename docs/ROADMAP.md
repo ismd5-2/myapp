@@ -1,3 +1,7 @@
+## Nghiệm thu cập nhật và khôi phục · 1.126.0 · 16/12/2026
+
+Sau phát hành, đối chiếu SHA, health, readiness, Fleet, kiểm tra nhà cung cấp và đồng bộ bộ điều phối. Khi thay điểm sao lưu, kho lưu hoặc bộ khóa, vận hành cần diễn tập lại trên đích mới cách ly theo [hướng dẫn](RECOVERY_CENTER.md). Ghi thời gian thực tế và kết quả đối soát trong biên nhận có chữ ký. Giữ trạng thái chưa xác minh khi thiếu bằng chứng từ môi trường vận hành.
+
 ## DB11 · Hiệu năng và vòng đời chỉ mục · 1.125.0 · 16/12/2026
 
 DB11 đã bổ sung phân tích theo phạm vi quan sát, thử chỉ mục và đối chiếu trạng thái. Cần tích lũy đủ lịch sử thực tế trước khi đánh giá cả kỳ 30 ngày. DB12 mở rộng Backups tới từng collection và diễn tập phục hồi.

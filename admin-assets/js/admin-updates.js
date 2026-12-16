@@ -164,7 +164,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     return label === key ? String(status).replaceAll("_", " ") : label;
   };
   const deploymentStatus = run =>
-    run.outcome || (run.conclusion === "success" ? "success_unverified" : run.conclusion) || run.status || "pending";
+    run.assessment?.outcome ||
+    run.outcome ||
+    (run.conclusion === "success" ? "success_unverified" : run.conclusion) ||
+    run.status ||
+    "pending";
   const failedStatuses = new Set([
     "failure",
     "timed_out",
@@ -179,6 +183,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     "success_unverified",
     "post_verification_pending",
     "recovery_coordinator_pending",
+    "rollback_unverified",
     "dispatch_not_found"
   ]);
   const deploymentStepKeys = new Map([
@@ -392,11 +397,50 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       content.append(timeline.element);
       const link = githubRunLink(run);
       if (link) content.append(link);
+      const assessment = run.assessment;
+      const centerText = (key, vars) => App.t(["recovery_center", key].join("."), vars);
+      if (assessment) {
+        const line = node("p", "", "my-3 text-break fw-semibold");
+        line.dataset.activation = assessment.activation;
+        line.textContent = centerText("receipt", {
+          workflow: productionStatusLabel({ status: run.conclusion || run.status }),
+          activation: centerText(assessment.activation),
+          at: date(assessment.observedAt || run.updatedAt)
+        });
+        content.append(line);
+        if (assessment.coordinator)
+          content.append(
+            node(
+              "p",
+              centerText(assessment.activation === "verified" ? "verified_pending" : "unverified_pending"),
+              "text-warning-emphasis"
+            )
+          );
+      }
+      if (
+        options.canReadTasks &&
+        [run.repositoryId, run.runId, run.attempt].every(id => Number.isSafeInteger(id) && id > 0)
+      ) {
+        const task = node("a", centerText("task"), "btn btn-sm btn-light-primary me-2 my-1");
+        task.href =
+          "/admin?" +
+          new URLSearchParams({ tab: "tasks", deploySource: [run.repositoryId, run.runId, run.attempt].join(":") });
+        content.append(task);
+      }
+      if (options.canReadBackups && assessment?.backupId) {
+        const checkpoint = node(
+          "a",
+          centerText("checkpoint") + " · " + assessment.backupId,
+          "btn btn-sm btn-light me-2 my-1 text-break"
+        );
+        checkpoint.href = "/admin?" + new URLSearchParams({ tab: "backups", backupId: assessment.backupId });
+        content.append(checkpoint);
+      }
       if (
         options.canReadLogs &&
-        status === "deployed" &&
+        assessment?.activation === "verified" &&
         run.host?.baselineSha &&
-        run.host?.runtime?.deployedSha === run.sha
+        assessment.observedSha === run.sha
       ) {
         const compare = node("a", App.t("admin_journal_v2.compare"), "btn btn-sm btn-light ms-2");
         compare.href =
@@ -499,6 +543,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const renderProduction = data => {
     if (!active() || !data) return;
     productionSnapshot = data;
+    overview?.update(state, productionSnapshot);
+    showCandidates();
     patchProductionConnection();
     productionNotice.textContent = data.transportError
       ? App.t("update_management.action_error", {
@@ -963,8 +1009,20 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   economyBody.append(economyTitle, coordinator, costDetails, registryDetails);
   economyCard.append(economyBody);
 
+  const overviewController = new AbortController();
+  const overview = progressUI.recoveryOverview?.({
+    tab: "updates",
+    vi,
+    canReadUpdates: true,
+    refreshRelease: load,
+    canReadBackups: options.canReadBackups,
+    canReadTasks: options.canReadTasks,
+    active,
+    signal: overviewController.signal
+  });
   panel.replaceChildren(
     header,
+    ...(overview ? [overview.element] : []),
     unavailable,
     summary,
     productionCard,
@@ -1156,6 +1214,15 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const historyItems = new Map();
   historyBody.append(historyTitle, historyEmpty, historyList);
 
+  const centerLabel = (key, vars) => App.t(["recovery_center", key].join("."), vars);
+  const countsText = counts => (counts ? centerLabel("impact", counts) : centerLabel("impact_unknown"));
+  const knownDeployments = () =>
+    new Set((productionSnapshot?.runs || []).filter(run => run.assessment?.eligibleHistory).map(run => run.sha));
+  const impactLine = node("p", "", "text-break text-muted fs-7 mb-3");
+  const matchReceipt = node("div", "", "mb-3 d-flex flex-wrap align-items-center gap-2");
+  versionsBody.prepend(matchReceipt);
+  scopeCounts.after(impactLine);
+  const recoveryBlocked = () => Boolean(state.safety?.blocker);
   const updateControls = () => {
     const ok = state.available !== false;
     unavailable.classList.toggle("d-none", ok);
@@ -1170,13 +1237,15 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         ? "frontend.admin_updates.waiting"
         : !ok
           ? "frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host"
-          : releaseState !== "UPDATE_AVAILABLE"
-            ? "update_management.release_scope." + releaseState
-            : state.ci?.verified !== true || !!productionSnapshot?.transportError || !!productionSnapshot?.error
-              ? "frontend.admin_updates.target_ci_not_verified"
-              : isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true
-                ? "update_management.labels.already_running"
-                : "";
+          : recoveryBlocked()
+            ? "recovery_center." + state.safety.blocker
+            : releaseState !== "UPDATE_AVAILABLE"
+              ? "update_management.release_scope." + releaseState
+              : state.ci?.verified !== true || !!productionSnapshot?.transportError || !!productionSnapshot?.error
+                ? "frontend.admin_updates.target_ci_not_verified"
+                : isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true
+                  ? "update_management.labels.already_running"
+                  : "";
     deployButton.disabled = Boolean(blockedReason);
     deployBlockReason.textContent = blockedReason
       ? blockedReason === "updates.write"
@@ -1186,7 +1255,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     deployBlockReason.classList.toggle("d-none", releaseState !== "UPDATE_AVAILABLE" || !blockedReason);
     for (const button of versionsBody.querySelectorAll("[data-rollback]")) {
       button.disabled =
-        !canWrite || actionBusy || isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true;
+        !canWrite ||
+        actionBusy ||
+        recoveryBlocked() ||
+        isRunning(state) ||
+        productionSnapshot?.runs?.some(productionActive) === true;
     }
   };
 
@@ -1196,6 +1269,18 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     const analysis = release?.analysis;
     const runtime = release?.runtime;
     const displayed = displayedScope(release);
+    const free = data.safety?.backupFreeBytes;
+    const impact =
+      data.impact?.targetSha === data.latest?.sha && data.impact?.baselineSha === data.current?.sha
+        ? data.impact
+        : null;
+    impactLine.textContent = [
+      countsText(impact?.counts),
+      Number.isSafeInteger(free) ? centerLabel("space", { gb: (free / 1024 ** 3).toFixed(1) }) : "",
+      data.safety?.blocker ? centerLabel(data.safety.blocker) : centerLabel("repeat_checks")
+    ]
+      .filter(Boolean)
+      .join(" · ");
     const putSha = (key, value, extra) => {
       const ref = summaryRefs[key];
       ref.value.textContent = short(value);
@@ -1333,31 +1418,79 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     actionBusy = true;
     updateControls();
     try {
-      await request("/rollback/" + item.sha + "/check");
+      const responseCheck = await request("/rollback/" + item.sha + "/check");
+      const check = responseCheck?.data || responseCheck;
       if (!active()) return;
+      if (
+        !check?.eligible ||
+        check.target !== item.sha ||
+        (check.baselineSha && check.baselineSha !== state.current?.sha)
+      ) {
+        const reason =
+          check?.blocker === "rollback_migration_incompatible"
+            ? App.t("update_management.reasons.rollback_migration_incompatible")
+            : App.t("update_management.reasons.rollback_context_changed");
+        toast(reason + " " + centerLabel("patch_first"), true);
+        return;
+      }
       if (
         !(await App.confirm(
           App.t("frontend.admin_updates.roll_back_source_to_a_data_backup_will_be_created_first_and_servi", {
             value: short(item.sha)
-          })
+          }) +
+            " " +
+            countsText(check.counts) +
+            " " +
+            centerLabel(check.migration === "compatible" ? "migration_ok" : "migration_pending") +
+            " " +
+            centerLabel("keep_database")
         ))
       )
         return;
       if (!active() || !(await App.ensureRecentAuth()) || !active()) return;
-      const response = await request("/rollback", { method: "POST", body: { commit: item.sha, confirm: "ROLLBACK" } });
+      if (recoveryBlocked() || (check.baselineSha && check.baselineSha !== state.current?.sha)) {
+        toast(App.t("update_management.reasons.rollback_context_changed"), true);
+        return;
+      }
+      const response = await request("/rollback", {
+        method: "POST",
+        body: {
+          commit: item.sha,
+          confirm: "ROLLBACK",
+          ...(check.baselineSha ? { baselineSha: check.baselineSha } : {})
+        }
+      });
       const result = response?.data || response;
       if (result?.started === false && result.reason === "already_on_target") {
         toast(App.t("frontend.admin_updates.rollback_already_running", { sha: short(item.sha) }));
       } else toast(App.t("frontend.admin_updates.rollback_started"));
     } catch (error) {
       toast(error.message || App.t("frontend.admin_updates.rollback_failed"), true);
+      if (active() && (!error.status || error.status >= 500)) await load();
     } finally {
       actionBusy = false;
       if (active()) updateControls();
     }
   };
 
+  function showCandidates() {
+    const known = knownDeployments();
+    const matches = (state.versions || []).filter(item => item.sha !== state.current?.sha && known.has(item.sha));
+    matchReceipt.replaceChildren(
+      node("span", centerLabel(matches.length ? "past_releases" : "no_candidate"), "text-muted fs-7")
+    );
+    for (const item of matches) {
+      const reference = node(
+        "a",
+        (item.version || "") + " · " + short(item.sha),
+        "badge badge-light-success text-break"
+      );
+      reference.href = "/admin?" + new URLSearchParams({ tab: "updates", rollbackSha: item.sha });
+      matchReceipt.append(reference);
+    }
+  }
   const patchVersions = (items, currentSha) => {
+    showCandidates();
     const values = (Array.isArray(items) ? items : []).map(item => ({ ...item, current: item.sha === currentSha }));
     if (/^[a-f0-9]{40}$/.test(rollbackSha || "")) {
       const candidate = values.find(item => item.sha === rollbackSha && !item.current);
@@ -1369,7 +1502,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         button.type = "button";
         button.dataset.rollback = candidate.sha;
         button.onclick = () => void rollback(candidate);
-        button.disabled = actionBusy || isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true;
+        button.disabled =
+          actionBusy ||
+          recoveryBlocked() ||
+          isRunning(state) ||
+          productionSnapshot?.runs?.some(productionActive) === true;
         rollbackSelection.append(button);
       } else if (!candidate) {
         rollbackSelection.append(node("p", App.t("code_editor.release_rollback_unavailable"), "text-muted"));
@@ -1423,7 +1560,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
             button.type = "button";
             button.dataset.rollback = item.sha;
             button.disabled =
-              !canWrite || actionBusy || isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true;
+              !canWrite ||
+              actionBusy ||
+              recoveryBlocked() ||
+              isRunning(state) ||
+              productionSnapshot?.runs?.some(productionActive) === true;
             button.addEventListener("click", () => rollback(item));
             action.append(button);
           }
@@ -1577,6 +1718,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     const { state: ignoredState, history: ignoredHistory, ...meta } = data;
     metaVersion = ++liveVersion;
     state = { ...state, ...meta };
+    overview?.update(state, productionSnapshot);
     patchSummary(state);
     patchChanges(state.changes);
     patchVersions(state.versions, state.current?.sha);
@@ -1622,8 +1764,23 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     actionBusy = true;
     updateControls();
     try {
-      if (!(await App.confirm(App.t("update_management.confirm_deploy", { sha: short(sha) }))) || !active()) return;
+      if (
+        !(await App.confirm(
+          App.t("update_management.confirm_deploy", { sha: short(sha) }) + " " + impactLine.textContent
+        )) ||
+        !active()
+      )
+        return;
       if (!(await App.ensureRecentAuth()) || !active()) return;
+      if (
+        state.latest?.sha !== sha ||
+        recoveryBlocked() ||
+        displayedScope(state.release) !== "UPDATE_AVAILABLE" ||
+        state.ci?.verified !== true
+      ) {
+        toast(App.t("frontend.admin_updates.target_ci_not_verified"), true);
+        return;
+      }
       const version = productionVersion;
       const response = await request("/deploy", { method: "POST", body: { confirm: "DEPLOY", sha } });
       const result = response?.data || response;
@@ -1632,18 +1789,21 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         (version === productionVersion ||
           !productionSnapshot?.runs?.some(
             run =>
-              (result.job.runId && run.runId === result.job.runId) ||
+              (result.job.runId && run.runId === result.job.runId && run.attempt === result.job.attempt) ||
               (result.job.correlation && run.correlation === result.job.correlation)
           ))
       ) {
         const runs = (productionSnapshot?.runs || []).filter(run =>
-          result.job.runId ? run.runId !== result.job.runId : run.correlation !== result.job.correlation
+          result.job.runId
+            ? run.runId !== result.job.runId || run.attempt !== result.job.attempt
+            : run.correlation !== result.job.correlation
         );
         onProduction({ ...productionSnapshot, runs: [result.job, ...runs] });
       }
       toast(productionLabel(result.started ? "requested" : result.reason || "up_to_date"));
     } catch (error) {
       toast(error.message || App.t("frontend.admin_updates.unable_to_start_deployment"), true);
+      if (active() && (!error.status || error.status >= 500)) await load();
     } finally {
       actionBusy = false;
       if (active()) updateControls();
@@ -1744,6 +1904,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   return () => {
     disposed = true;
+    overviewController.abort();
     versionsPager?.destroy();
     registryPager?.destroy();
     clearTimeout(registrySearchTimer);

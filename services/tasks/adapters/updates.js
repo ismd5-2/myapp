@@ -10,16 +10,7 @@ const id = "updates";
 const sha = /^[a-f0-9]{40}$/;
 const hash = /^[a-f0-9]{64}$/;
 const safeReason = value => (/^[a-z0-9_:-]{1,100}$/.test(value || "") ? value : "");
-const statuses = {
-  no_app_changes: "skipped",
-  up_to_date: "skipped",
-  deployed: "success",
-  rolled_back: "rolled_back",
-  recovery_required: "blocked",
-  post_verification_pending: "blocked",
-  success_unverified: "blocked",
-  scope_blocked: "blocked"
-};
+const { assess } = require("../../releaseAssessment");
 
 function map(run, snapshot) {
   if (
@@ -35,29 +26,38 @@ function map(run, snapshot) {
   )
     return null;
   const completed = run.status === "completed";
-  const status = completed
-    ? statuses[run.outcome] || (run.conclusion === "cancelled" ? "cancelled" : "failed")
-    : run.status === "in_progress"
-      ? "running"
-      : "queued";
+  const assessment = assess(run, snapshot);
+  const { status, activation, coordinator, outcome } = assessment;
+  const evidence = assessment.bound ? run.host : null;
+  // Old unversioned progress messages carry no proof of activation.
+  const progress =
+    evidence ||
+    (run.host?.version == null &&
+    run.host?.sha === run.sha &&
+    ["repositoryId", "repository", "runId", "attempt"].every(key => run.host[key] == null || run.host[key] === run[key])
+      ? run.host
+      : null);
   const sourceId = run.repositoryId + ":" + run.runId + ":" + run.attempt;
-  const hostAt = run.host?.sha === run.sha ? Date.parse(run.host.observedAt) : NaN;
+  const hostAt = Date.parse(assessment.observedAt || progress?.observedAt);
   const observedAt = Math.max(Date.parse(run.updatedAt), Number.isFinite(hostAt) ? hostAt : 0);
   const version = observedAt * 4 + (status === "success" ? 3 : completed ? 2 : 1);
-  const reason = safeReason(run.host?.reason) || safeReason(run.conclusion);
+  const reason = coordinator
+    ? "recovery_coordinator_sync_failed"
+    : safeReason(progress?.reason) || safeReason(status === "blocked" ? outcome : run.conclusion);
   const correlationId = /^[a-f0-9]{24}$/.test(run.correlation || "") ? run.correlation : "";
   const githubActor = /^[a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?$/i.test(run.githubActor || "") ? run.githubActor : "";
-  const evidence = run.host?.version === 1 ? run.host : null;
   return {
     kind: run.source === "auto" ? "update.deploy.auto" : "update.deploy.manual",
     source: "github",
     sourceId,
     correlationId,
     sourceVersion: version,
-    nativeStatus: safeReason(run.outcome || run.status),
+    nativeStatus: safeReason(outcome || run.status),
     status,
-    outcome: safeReason(run.outcome || run.conclusion),
-    stage: safeReason(run.host?.phase || run.status),
+    outcome: safeReason(outcome || run.conclusion),
+    stage: safeReason(
+      coordinator ? "recovery_coordinator_pending" : status === "blocked" ? outcome : progress?.phase || run.status
+    ),
     startedAt: run.startedAt,
     occurredAt: new Date(observedAt),
     finishedAt: completed && status !== "blocked" ? run.updatedAt : null,
@@ -66,7 +66,7 @@ function map(run, snapshot) {
       status === "failed"
         ? reason || "deployment_failed"
         : status === "rolled_back"
-          ? safeReason(run.host?.reason)
+          ? safeReason(progress?.reason)
           : "",
     attempt: run.attempt,
     maxAttempts: run.attempt,
@@ -76,10 +76,13 @@ function map(run, snapshot) {
       runId: run.runId,
       runAttempt: run.attempt,
       sha: run.sha,
+      activation,
+      workflowConclusion: safeReason(run.conclusion),
       dispatchSource: ["admin", "auto", "github"].includes(run.source) ? run.source : "github",
       githubActor,
       baselineSha: sha.test(evidence?.baselineSha || "") ? evidence.baselineSha : null,
-      observedSha: sha.test(evidence?.runtime?.deployedSha || "") ? evidence.runtime.deployedSha : null,
+      observedSha: assessment.observedSha,
+      observedAt: assessment.observedAt,
       analysisHash: hash.test(evidence?.analysisHash || "") ? evidence.analysisHash : null
     }
   };

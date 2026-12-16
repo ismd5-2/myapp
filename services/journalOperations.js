@@ -34,6 +34,8 @@ function taskQuery(entry, type) {
       kind: "update.deploy.manual",
       "metadata.dispatchSource": "admin",
       "metadata.sha": entry.target,
+      ...(Number.isSafeInteger(metadata.repositoryId) ? { "metadata.repositoryId": metadata.repositoryId } : {}),
+      ...(Number.isSafeInteger(metadata.runAttempt) ? { "metadata.runAttempt": metadata.runAttempt } : {}),
       ...(/^[0-9]{1,15}$/.test(metadata.jobId || "") ? { "metadata.runId": Number(metadata.jobId) } : {})
     };
   }
@@ -63,7 +65,22 @@ function present(task, type, entry, user) {
       ? task.status === "success" && task.stage !== "complete" && metadata.verified !== true
       : task.status === "success" && (!targetSha || runtimeSha !== targetSha);
   const detailsAllowed = access.canReadLogs(user, task);
+  const receipt =
+    type === "deploy" && detailsAllowed && metadata.activation
+      ? {
+          activation:
+            ["verified", "restored", "unchanged"].includes(metadata.activation) &&
+            runtimeSha &&
+            runtimeSha === (metadata.activation === "verified" ? targetSha : sha(metadata.baselineSha))
+              ? metadata.activation
+              : "unverified",
+          coordinator: task.nativeStatus === "recovery_coordinator_pending",
+          workflowConclusion: code(metadata.workflowConclusion),
+          observedAt: Number.isFinite(Date.parse(metadata.observedAt)) ? metadata.observedAt : null
+        }
+      : null;
   return {
+    ...(receipt ? { receipt } : {}),
     taskId: String(task._id),
     status:
       requiresVerification || ["success_unverified", "post_verification_pending"].includes(task.nativeStatus)
@@ -95,7 +112,7 @@ async function resolve(entry, user) {
   const candidate = candidates[0];
   if (
     candidate &&
-    (candidates.length === 1 || candidate.resourceId === candidates[1].resourceId) &&
+    (candidates.length === 1 || (type !== "deploy" && candidate.resourceId === candidates[1].resourceId)) &&
     access.canReadTask(user, candidate)
   )
     return present(candidate, type, linked, user);

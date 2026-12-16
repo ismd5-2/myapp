@@ -1,5 +1,10 @@
 "use strict";
 (() => {
+  const recoveryText = (key, values) => window.App.t(["recovery_center", key].join("."), values);
+  function duration(ms) {
+    const minutes = Math.ceil(ms / 60000);
+    return recoveryText("hours_minutes", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+  }
   window.renderBackupRecovery = async function (host, { request, active, canUpload, reload }) {
     const App = window.App;
     const t = key => {
@@ -91,6 +96,9 @@
     history.append(table);
     const retry = node("button", t("refresh"), "btn btn-sm btn-light-primary mb-3");
     retry.type = "button";
+    const focusId = new URLSearchParams(location.search).get("recoveryId");
+    const recoveryId = /^[a-f0-9]{32}$/.test(focusId || "") ? focusId : "";
+    let initialFocus = recoveryId;
     let pager = null,
       expanded = null,
       focused = null,
@@ -136,7 +144,15 @@
           [t("backup"), item.backupId],
           [t("operation_id"), item.id],
           [t("target"), item.targetSha],
-          [t("checkpoint"), item.rollbackId]
+          [t("checkpoint"), item.rollbackId],
+          [recoveryText("writes_stopped"), item.writesStoppedAt && App.formatDateTime(item.writesStoppedAt)],
+          [
+            recoveryText("final_window"),
+            item.scope !== "code" &&
+              Date.parse(item.writesStoppedAt) >= Date.parse(item.dataAt) &&
+              (item.scope !== "custom" || item.components?.some(value => value !== "code")) &&
+              duration(Date.parse(item.writesStoppedAt) - Date.parse(item.dataAt))
+          ]
         ]
           .filter(([, value]) => value)
           .map(([label, value]) => node("div", label + " · " + value))
@@ -227,6 +243,10 @@
         expanded.diagnostics.setAttribute("role", "status");
         paint();
       });
+      if (initialFocus && item.id === initialFocus) {
+        initialFocus = null;
+        summary.click();
+      }
       cell.append(entry);
       row.append(cell);
       return row;
@@ -248,6 +268,7 @@
         }
         pager = App.ui.dataTable({
           tableId: "admin.backup-recovery",
+          query: { q: recoveryId },
           search: true,
           target: rows,
           mode: "cursor",
@@ -736,10 +757,12 @@
       title: t("restore"),
       input: "select",
       inputOptions: { full: t("full"), ...labels, custom: t("custom") },
-      inputValue: "full",
+      inputPlaceholder: recoveryText("choose_scope"),
+      inputValidator: value => (value ? undefined : recoveryText("choose_scope")),
       showCancelButton: true
     });
-    if (!mode.isConfirmed || !active()) return;
+    if (!mode.isConfirmed || !active() || !["code", "database", "runtime-files", "custom", "full"].includes(mode.value))
+      return;
     let components = null;
     if (mode.value === "custom") {
       const inputs = [];
@@ -796,11 +819,49 @@
     if (databaseSelected) {
       // Do not submit if an older/mismatched server cannot describe the
       // boundary the operator is being asked to approve.
-      if (plan.databaseRestorePolicy !== "preserve-live-task-center-v1") {
+      if (
+        plan.databaseRestorePolicy !== "preserve-live-task-center-v1" ||
+        plan.dispatchPolicy !== "review-before-dispatch-v1"
+      ) {
         await App.alert(t("database_policy_changed"));
         return;
       }
-      summary.push(t("task_center_preserved"));
+      summary.push(t("task_center_preserved"), recoveryText("review_business"));
+    }
+    const impact = plan.impact;
+    if (impact) {
+      if (impact.database || impact.files) {
+        summary.push(
+          Number.isFinite(impact.lossWindowMs)
+            ? recoveryText("window", {
+                at: App.formatDateTime(plan.dataAt),
+                elapsed: duration(impact.lossWindowMs)
+              })
+            : recoveryText("window_unknown")
+        );
+      }
+      if (impact.database) {
+        if (impact.backupData) summary.push(recoveryText("database_size", impact.backupData));
+      } else summary.push(recoveryText("keep_live_database"));
+      if (impact.sessionsRevoked) summary.push(recoveryText("revoke_sessions"));
+      if (impact.code) {
+        summary.push(impact.changes ? recoveryText("impact", impact.changes) : recoveryText("impact_unknown"));
+        const migration = impact.migrations;
+        if (migration)
+          summary.push(
+            recoveryText("migrations", {
+              added: migration.added.length,
+              removed: migration.removed.length,
+              changed: migration.changed.length
+            })
+          );
+      }
+      for (const row of impact.runtime || []) {
+        const counts = Number.isFinite(row.files)
+          ? recoveryText("runtime_files", { files: row.files, mb: (row.bytes / 1024 ** 2).toFixed(2) })
+          : "";
+        summary.push([row.path, recoveryText("runtime_" + row.state), counts].filter(Boolean).join(" · "));
+      }
     }
     if (Number.isFinite(plan.capacity?.requiredBytes) && Number.isFinite(plan.capacity?.availableBytes)) {
       const gib = bytes => (bytes / 1024 ** 3).toFixed(2) + " GiB";
@@ -833,7 +894,9 @@
       );
     } else summary.push(t("host_capacity_unverified"));
     if (!plan.allowed) {
-      await App.alert(summary.concat(plan.blockers.map(t)).join("\n"));
+      await App.alert(
+        summary.concat(plan.blockers.map(key => (key === "dispatch_held" ? recoveryText(key) : t(key)))).join("\n")
+      );
       return;
     }
     const result = await window.Swal.fire({

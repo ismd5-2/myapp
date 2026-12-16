@@ -344,6 +344,10 @@ test(
           schedule: { type: "interval", intervalMinutes: 1440, timezone: "UTC" }
         });
         const before = new Set((await backup.list()).map(item => item.id));
+        const blocked = await call("/api/admin/cron/" + job._id + "/run", "POST", {});
+        assert.equal(blocked.status, 409);
+        assert.equal(blocked.json.messageKey, "recovery_center.dispatch_held");
+        await require("../helpers/review-restored-queues.cjs")(owner);
         const result = await call("/api/admin/cron/" + job._id + "/run", "POST", {});
         assert.equal(result.status, 200);
         assert.equal(result.json.data.lastStatus, "success");

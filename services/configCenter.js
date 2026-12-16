@@ -291,6 +291,8 @@ async function apply(req, planId, input) {
   if (found.status === "applied") return found.result;
   if (found.version !== version || found.expiresAt <= new Date()) throw new AppError(409, "layout.conflict");
   const proposed = JSON.parse(secret.decrypt(found.encrypted));
+  if (proposed.some(item => item.key === "maintenance" && item.after?.value !== true))
+    await require("./recoveryDispatch").assertReleased();
   return audit.transaction(
     req,
     result => ({

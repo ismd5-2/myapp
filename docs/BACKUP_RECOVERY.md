@@ -44,13 +44,15 @@ lock is held. If a crashed writer leaves an unresolved registration, the drain f
 inspect its owner and prove it cannot resume before any manual recovery of that lock.
 This coordination covers the registered reconciliation path, not every native worker.
 
-**Maintenance is an HTTP access gate, not a complete worker or external-effects fence.**
-Recovery starts the app before an operator can inspect the restored database; queued or
-scheduled work may run and previously delivered external actions may be replayed. Before
-a real restore, arrange independent isolation of outbound effects and reconcile native
-queues and provider-side receipts, then permit effects only after review. An isolation that
-blocks provider smoke may cause recovery to fail closed; plan that maintenance procedure
-with the service owner. The Task Center warning does not guarantee exactly-once execution.
+**Maintenance gates HTTP access. Database recovery also holds dispatch.**
+Before replacing business collections, the restore path records a fresh
+`review-before-dispatch-v1` boundary in preserved Task Center settings. The
+application's queue, scheduler, mail, webhook and delivery paths check this
+hold independently of maintenance. The hold survives restart and checkpoint
+rollback. Plan independent isolation for external writers, custom processes
+and providers, keeping approved smoke checks available. Reconcile every
+uncertain external receipt before allowing delivery. The hold alone cannot
+establish exactly-once execution.
 
 Code excludes dependencies, Git, environment files, backup storage and runtime paths.
 Runtime covers uploads, custom code, addon-data and runtime translations. The original
@@ -141,11 +143,14 @@ can be queued; the backup itself is not modified.
 
 ## Recovery operation
 
-Recover offers Full, Database-only, Code-only, Runtime-files-only and a custom component
-selection. Preview shows the selected components, source/target identities, an estimated
-space requirement and blockers. Type the exact confirmation and reauthenticate. The
+Choose Full, Database-only, Code-only, Runtime-files-only or a nonempty
+custom selection explicitly. The preview identifies the data point, potential
+loss window, runtime paths, document counts, target code, estimated space and
+known migration blockers. Bounded comparisons label incomplete measurements
+as unknown. The host records the actual write cutoff. The preview lasts 15
+minutes and belongs to the requesting account. Type the exact confirmation and reauthenticate. The
 authenticated preview binds the backup digest, current and selected target SHAs, scope,
-exact components and database restore policy. A replacement, scope/policy change or
+exact components, database restore policy and dispatch policy. A replacement, scope/policy change or
 deployment requires a fresh preview; previews issued before the policy upgrade must be
 reviewed again. The host refuses database requests that lack this policy, including those
 submitted by older application images. The host records each approved data phase in
@@ -283,6 +288,12 @@ files are copied, not unlisted app-owned files. Terminal jobs remove both privat
 a job needing manual recovery retains them. The service reconciles leftover terminal
 copies after interruption and refuses to replace its controller while a job is unfinished.
 
+For a database operation, the coordinator, immutable tool, candidate and
+fallback images must also advertise the separate `dispatch-policy` capability.
+Older v4 tools retain their existing protocol response. A missing capability
+blocks this operation before mutation. Keep the compatible worker in place
+while dispatch is held.
+
 When the Dashboard is down or a job is recovery_required:
 
     systemctl stop ismd5-backup-recovery.service
@@ -311,6 +322,15 @@ Socket.IO invalidates the view on journal changes; reconnect/Refresh reconciles 
 HTTP mutation results are not retried automatically. Closing the page pauses browser
 upload work but does not cancel an accepted host recovery. Active source/checkpoint
 backups are protected from deletion/pruning.
+
+Use UTC dates, origin and release SHA to filter inventory. The overview shows
+the last off-site copy separately from a verified object. A provider HEAD checks
+the destination, object identity and timestamp before the overview reuses that
+verification. A manual prune previews up to 50 deletions, protected items,
+the replacement point and estimated bytes. Confirm within ten minutes as the
+same operator. The server rebuilds the plan under the lock, compares the
+approved identities and rechecks the replacement. Review any remaining batch
+separately. An expired or changed plan requires another preview.
 
 ## Acceptance
 
@@ -409,6 +429,13 @@ acknowledge the current boundary using recent authentication. The acknowledgment
 is audited. It does not clear individual stale tasks, release maintenance,
 start jobs or approve external effects.
 
+Use the separate **Allow queue processing** action after checking payments,
+wallets, orders, mail, webhook receipts and schedules. It requires `system.read`,
+`system.write`, `backups.restore` and recent authentication. The server validates
+the acknowledged boundary, scans, backlog counts and active operations, records
+the authorization and conditionally releases the same hold. Check a safe worker
+operation before separately disabling maintenance and permitting traffic.
+
 ## Fresh-target R2 drill
 
 On a separately provisioned target, use the trusted matching application image
@@ -433,3 +460,13 @@ Its receipt reports the backup point, verified digest, observed RPO and elapsed
 data/files recovery time. Service activation, HTTPS/login, worker execution
 and full-service RTO require separate acceptance. The CI fixture substitutes
 the R2 transport and cannot certify a real Cloudflare bucket or external escrow.
+
+Use [the service acceptance procedure](RECOVERY_CENTER.md) for key provisioning,
+evidence fields and the signing command. Save the single `R2_FRESH_RECOVERY`
+line as a file. Supply it, the independent recipient's `receipt.json` and the
+approved review to `scripts/recovery-acceptance.cjs` on the offline signer.
+Import only the signed result. The API requires recent authentication and
+both read and verify grants. The off-site drill must match the latest object,
+manifest digest, source and recovered key set. Signatures are checked on read.
+Lab evidence stays separate. Expired, mismatched or missing evidence leaves
+service recovery unverified.

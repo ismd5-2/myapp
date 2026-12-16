@@ -78,6 +78,15 @@ test("recovery component dialogs bind the visible preview to the submitted selec
                 allowed,
                 blockers: allowed ? [] : ["insufficient_capacity"],
                 components: selection.components || null,
+                dispatchPolicy: "review-before-dispatch-v1",
+                dataAt: "2026-12-11T08:00:00Z",
+                impact: {
+                  database: true,
+                  files: true,
+                  lossWindowMs: 9000000,
+                  backupData: { documents: 735, collections: 28 },
+                  sessionsRevoked: true
+                },
                 databaseRestorePolicy:
                   ["full", "database"].includes(selection.scope) || selection.components?.includes("database")
                     ? "preserve-live-task-center-v1"
@@ -125,6 +134,7 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           });
           const loseFirstReply = lang === "en" && theme === "dark" && width === 390;
           await start(page, true, loseFirstReply);
+          assert.equal(await page.$eval(".swal2-select", el => el.value), "", "no destructive default");
           await page.select(".swal2-select", "custom");
           await page.click(".swal2-confirm");
           await page.waitForSelector('.recovery-components input[value="database"]');
@@ -149,6 +159,14 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           assert.ok(summary.includes(labels[lang].backup_recovery.component_database));
           assert.ok(summary.includes(labels[lang].backup_recovery.component_runtime));
           assert.ok(summary.includes(labels[lang].backup_recovery.task_center_preserved));
+          assert.ok(summary.includes(labels[lang].recovery_center.review_business));
+          assert.ok(
+            summary.includes(
+              labels[lang].recovery_center.hours_minutes.replace("{{hours}}", "2").replace("{{minutes}}", "30")
+            )
+          );
+          assert.ok(summary.includes("735"));
+          assert.ok(summary.includes("2026-12-11T08:00:00Z"));
           assert.ok(summary.includes(labels[lang].backup_recovery.host_capacity_unverified));
           assert.match(summary, /2\.00 GiB \/ 4\.00 GiB/);
           assert.equal(

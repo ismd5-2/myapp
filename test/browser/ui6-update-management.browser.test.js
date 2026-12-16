@@ -382,6 +382,7 @@ async function mount(page, base, lang, theme, width, writable = true) {
       });
       const disposeUpdates = window.renderSystemUpdates(document.querySelector("#updates"), lang === "vi", {
         canWrite: writable,
+        canReadTasks: true,
         canManageSecrets: writable
       });
       window.disposeUpdates = () => {
@@ -689,6 +690,21 @@ test(
         }),
         run(817, { outcome: "no_app_changes", host: { phase: "no_app_changes", reason: "non_runtime_changes" } })
       ];
+      const coordinator = run(818, {
+        repositoryId: 727,
+        outcome: "recovery_coordinator_pending",
+        conclusion: "failure",
+        host: { phase: "deployed", observedAt: now, recoveryCoordinator: { state: "failed" } },
+        assessment: {
+          status: "blocked",
+          outcome: "recovery_coordinator_pending",
+          activation: "verified",
+          coordinator: true,
+          observedAt: now,
+          observedSha: sha,
+          eligibleHistory: false
+        }
+      });
       try {
         for (const lang of ["vi", "en"]) {
           const page = await browser.newPage();
@@ -730,6 +746,25 @@ test(
             const blocked = await readRun(816);
             assert.match(blocked.detail, lang === "vi" ? /nhật ký GitHub/ : /GitHub Actions log/);
             assert.doesNotMatch(blocked.text, /unknown_future_host_reason/);
+            // The host sends a bounded recent window. Follow a new receipt over the live channel.
+            realtime.emit("system:updates:production", {
+              repository: canonical,
+              runs: [coordinator, ...state.runs.slice(0, 5)]
+            });
+            await page.waitForSelector('[data-production-run="818-1"] [data-activation="verified"]', { timeout: 5000 });
+            const pending = await readRun(818);
+            const dict = locales[lang];
+            assert.equal(pending.success, undefined);
+            assert.ok(pending.text.includes(dict.recovery_center.verified_pending));
+            assert.ok(pending.text.includes(dict.update_management.labels.failure));
+            assert.ok(pending.text.includes(dict.recovery_center.verified));
+            assert.equal(
+              await page.$eval('[data-production-run="818-1"] a[href*="deploySource"]', el =>
+                new URL(el.href).searchParams.get("deploySource")
+              ),
+              "727:818:1"
+            );
+            assert.doesNotMatch(pending.text, /recovery_center\./);
           } finally {
             await page.close();
           }

@@ -132,6 +132,7 @@ function tick() {
     .run(
       "upload-jobs",
       async lease => {
+        if (await require("./recoveryDispatch").held()) return;
         for (const item of await transfer.pendingImports()) {
           if (stopped) break;
           lease.assert();
