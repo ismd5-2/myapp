@@ -1,5 +1,6 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { isDeepStrictEqual } = require("node:util");
 const mongoose = require("mongoose");
 const Config = require("../models/Config");
 const User = require("../models/User");
@@ -139,16 +140,35 @@ function indexKeySignature(value) {
   return JSON.stringify(Object.entries(value || {}));
 }
 
-function indexOptionConflict(current, desired) {
+async function sameIndexCollation(Model, actual, requested) {
+  if (isDeepStrictEqual(actual ?? null, requested ?? null)) return true;
+  if (!actual || !requested?.locale || Object.keys(requested).some(key => requested[key] !== actual[key])) return false;
+
+  // listIndexes includes ICU defaults that vary by locale. Ask the same server to
+  // expand the schema options without running a query or changing an index.
+  try {
+    const { queryPlanner } = await Model.db.db.command({
+      explain: { find: Model.collection.name, filter: {}, limit: 1, collation: requested },
+      verbosity: "queryPlanner",
+      maxTimeMS: 2500
+    });
+    return isDeepStrictEqual(queryPlanner?.collation, actual);
+  } catch {
+    // An unavailable planner cannot authorize a TTL change on this index.
+    return false;
+  }
+}
+
+async function indexOptionConflict(Model, current, desired) {
   if (current.expireAfterSeconds !== undefined && desired.expireAfterSeconds === undefined) return "expireAfterSeconds";
   for (const key of ["unique", "sparse"]) {
     if (Boolean(current?.[key]) !== Boolean(desired?.[key])) return key;
   }
-  for (const key of ["partialFilterExpression", "collation"]) {
-    const left = current?.[key] === undefined ? null : current[key];
-    const right = desired?.[key] === undefined ? null : desired[key];
-    if (JSON.stringify(left) !== JSON.stringify(right)) return key;
-  }
+  if (
+    JSON.stringify(current.partialFilterExpression ?? null) !== JSON.stringify(desired.partialFilterExpression ?? null)
+  )
+    return "partialFilterExpression";
+  if (!(await sameIndexCollation(Model, current.collation, desired.collation))) return "collation";
   return "";
 }
 
@@ -173,7 +193,7 @@ async function indexPlan(Model) {
       continue;
     }
 
-    const option = indexOptionConflict(current, options);
+    const option = await indexOptionConflict(Model, current, options);
     if (option) {
       conflicts.push({ name: current.name, keys, option });
       continue;

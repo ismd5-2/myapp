@@ -1,3 +1,9 @@
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.125.0 · 16/12/2026
+
+Advisor dùng dữ liệu DB8 và lưu dạng truy vấn theo phạm vi database. Đã thử đặt lại bộ đếm, mất quyền, thiếu lịch sử và thay đổi chỉ mục ngoài dự kiến. Diễn tập trên replica set riêng cho cùng kết quả khi số tài liệu đọc giảm từ 3.200 xuống 1. Thời gian đo thử và giới hạn được ghi trong [DB11](DATABASE_EXPLORER_DB11.md).
+
+Trên MongoDB 7, đã kiểm tra quy tắc so sánh chuỗi của chỉ mục Visit và một chỉ mục tiếng Việt. Trung tâm sửa lỗi nhận đúng giá trị mặc định do máy chủ cung cấp và giữ xung đột nếu không xác minh được.
+
 ## Code Editor · 1.124.0 · 16/12/2026
 
 Bản này tiếp nối bảo vệ tab khi giải quyết xung đột (L01) và thống nhất tìm với thay (L02). Ghi lô có phục hồi (L03) dùng chung cho thay thế có chọn lọc, đổi tên ký hiệu, mốc khôi phục, đề xuất AI và bản sao phòng cộng tác.

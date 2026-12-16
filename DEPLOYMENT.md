@@ -1,3 +1,7 @@
+## [DB11 · Diễn tập chỉ mục](docs/DATABASE_EXPLORER_DB11.md) · 1.125.0 · 16/12/2026
+
+Để trống `DATABASE_INDEX_LAB_URI`. Chỉ cấp cho web URI của `myapp_db11_lab` trên replica set riêng khác tên, được phép nhận dữ liệu gốc. Kiểm tra bản sao tạm sau sự cố.
+
 ## Code Editor · 1.124.0 · 16/12/2026
 
 Cập nhật đồng bộ ứng dụng Node 22 có `node:sqlite`, tài nguyên trình duyệt, trình cập nhật, công cụ máy chủ và [gateway xem trước](#code-editor-live-preview). Dựng từ lockfile. Không cần khóa hoặc cổng mới. Trước khi khởi động lại, lưu bản cần giữ trong phòng cộng tác.

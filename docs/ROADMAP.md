@@ -1,3 +1,7 @@
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.125.0 · 16/12/2026
+
+DB11 đã bổ sung phân tích theo phạm vi quan sát, thử chỉ mục và đối chiếu trạng thái. Cần tích lũy đủ lịch sử thực tế trước khi đánh giá cả kỳ 30 ngày. DB12 mở rộng Backups tới từng collection và diễn tập phục hồi.
+
 ## Nghiệm thu Code Editor · 1.124.0 · 16/12/2026
 
 Ba sửa lỗi L01–L03 và mười hai nâng cấp T01–T12 đã có mã và kiểm thử. Khi phát hành, đối chiếu SHA và phiên bản tại health, readiness và biên nhận triển khai. Dùng tài khoản thử được phép để kiểm tra quyền, mở lại phiên, xem khác biệt và xác nhận phạm vi PR mà không phát hành dữ liệu mẫu.

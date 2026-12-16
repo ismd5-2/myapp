@@ -239,7 +239,7 @@ function start() {
   if (timer) return;
   const sample = () =>
     inspect({ force: true })
-      .then(() => indexSampling.tick())
+      .then(() => Promise.all([indexSampling.tick(), require("./databasePerformance").sampleShapes()]))
       .catch(error => require("./logger").warn("database_health.sample_failed", { code: error?.code }));
   sample();
   timer = setInterval(sample, INTERVAL_MS);
