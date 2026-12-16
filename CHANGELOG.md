@@ -9,6 +9,7 @@
 - Studio 11 · Chèn từ cùng một danh sách 13 mẫu qua menu hoặc thư viện. Lọc theo nhóm, xem hình thu nhỏ, đổi nội dung, số cột và màu nền. Chèn mẫu giữ nguyên chế độ HTML hiện tại.
 - Studio 12 · Dùng chung Monaco cho vùng mã Website, định dạng vùng chọn, gợi ý và so sánh từng dòng chỉ đọc. Giữ ô nhập thường và so sánh cơ bản khi thiếu quyền hoặc nguồn lớn.
 - Studio 13 · Duyệt phạm vi, trạng thái xem trước, quyền và cú pháp trước khi chốt đúng revision. Tách lưu nháp và xem lịch sử trước lần xuất bản.
+- Studio 14 · Dừng tự lưu khi có xung đột, giữ bản cá nhân và CKEditor, cho chọn theo vùng trước khi lưu đúng revision và xem trước lại.
 
 ## 1.116.2 — 2026-12-15
 

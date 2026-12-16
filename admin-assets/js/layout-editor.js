@@ -31,17 +31,35 @@
     const host = el("div");
     host.dataset.appearanceStudio = "1";
     panel.replaceChildren(host);
+    let pendingRevision = null,
+      observedRevision = 0,
+      mergePanel = null,
+      cancelMerge = null,
+      personal = null;
     const request = async (path = "", body) => {
+      const writing = ["/save", "/publish", "/restore"].includes(path);
+      if (writing) pendingRevision = body.revision + 1;
       try {
-        return (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
+        const result = (
+          await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })
+        ).data;
+        // A later read after a successful CAS must never become an unreviewed base.
+        if (writing && (result.revision !== pendingRevision || observedRevision > result.revision))
+          throw Object.assign(
+            new Error(App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving")),
+            { status: 409 }
+          );
+        return result;
       } catch (error) {
-        if (error.status === 409 && ["/save", "/publish", "/restore", "/review"].includes(path.split("?")[0])) {
-          conflict = true;
-          queue.cancel();
-          retry.hidden = true;
-          dirtyStatus();
-        }
+        if (
+          (writing || path.startsWith("/review?")) &&
+          !disposed &&
+          (error.status === 409 || (writing && observedRevision > state.revision))
+        )
+          markConflict();
         throw error;
+      } finally {
+        if (writing) pendingRevision = null;
       }
     };
     const blockLabel = key => App.t(["studio_pro", key].join("."));
@@ -242,6 +260,7 @@
     const resetSaveState = () => {
       queue.cancel();
       conflict = false;
+      renderConflict();
       retry.hidden = true;
       savedAt = "";
       dirty = false;
@@ -498,7 +517,7 @@
         state = await request("/save", { revision: state.revision, draft: structuredClone(draft) });
       } catch (error) {
         queue.cancel();
-        retry.hidden = error.status === 409 || !allowed("layout.write");
+        retry.hidden = conflict || error.status === 409 || !allowed("layout.write");
         dirtyStatus();
         throw error;
       }
@@ -939,6 +958,129 @@
     }
     header.append(publish);
     host.append(header, navigation, content);
+    const conflictBox = el("section", "", "card card-bordered p-4 mb-4 min-w-0");
+    conflictBox.dataset.studioConflict = "1";
+    conflictBox.hidden = true;
+    const conflictText = key => App.t(["studio_pro", key].join("."));
+    function localCopy() {
+      syncVisual();
+      return {
+        format: "app-appearance-v1",
+        revision: state.revision,
+        draft: structuredClone(draft),
+        rich: pro?.unapplied() || null
+      };
+    }
+    const exportCopy = copy => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(copy)], { type: "application/json" }));
+      const a = el("a");
+      a.href = url;
+      a.download = "studio-personal-" + copy.revision + ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    function renderConflict() {
+      conflictBox.replaceChildren();
+      conflictBox.hidden = !conflict && !personal;
+      autosave.disabled = conflict || !allowed("layout.write");
+      publish.disabled = conflict || !allowed("layout.publish");
+      if (conflict) {
+        const message = el("p", conflictText("merge_paused"), "mb-3 text-break fw-semibold");
+        message.setAttribute("role", "alert");
+        const actions = el("div", "", "d-flex flex-wrap gap-3");
+        const download = button(conflictText("merge_download"), () => exportCopy(localCopy()));
+        download.dataset.conflictAction = "download";
+        actions.append(download);
+        if (
+          allowed("layout.write") &&
+          loadScript &&
+          new URLSearchParams(location.search).get("studioMerge") !== "classic"
+        ) {
+          const review = button(conflictText("merge_title"), resolveConflicts);
+          review.dataset.conflictAction = "review";
+          actions.append(review);
+        }
+        conflictBox.append(message, actions);
+      }
+      if (personal) {
+        const previous = el("div", "", "mt-3");
+        const copy = button(conflictText("merge_personal"), () => exportCopy(personal));
+        copy.dataset.conflictAction = "personal";
+        previous.append(copy);
+        if (personal.rich) {
+          const rich = el("details", "", "mt-3");
+          rich.append(el("summary", conflictText("merge_rich") + " · " + personal.rich.slot, "text-break"));
+          const source = el("textarea", "", "form-control font-monospace mt-2");
+          source.readOnly = true;
+          source.value = personal.rich.html;
+          source.rows = 6;
+          source.setAttribute("aria-label", conflictText("merge_local"));
+          rich.append(source);
+          previous.append(rich);
+        }
+        conflictBox.append(previous);
+      }
+    }
+    function markConflict() {
+      if (disposed || !host.isConnected) return;
+      queue.cancel();
+      retry.hidden = true;
+      conflict = true;
+      autosave.checked = false;
+      cancelReview?.();
+      previewChanged();
+      if (mergePanel && observedRevision > mergePanel.revision) mergePanel.invalidate();
+      dirtyStatus();
+      renderConflict();
+    }
+    async function resolveConflicts() {
+      if (!conflict || !allowed("layout.write") || disposed) return;
+      if (errorManagerCleanup?.isDirty()) throw new Error(conflictText("merge_separate"));
+      queue.cancel();
+      await loadScript("/api/admin/assets/js/studio-conflicts.js");
+      const latest = await request();
+      if (disposed || !host.isConnected) return;
+      if (latest.revision < observedRevision) throw new Error(conflictText("merge_stale"));
+      const mine = localCopy(),
+        edit = editVersion;
+      const combined = await new Promise(resolve => {
+        cancelMerge = () => resolve(null);
+        mergePanel = window.StudioConflicts.review({
+          host,
+          base: state.draft,
+          draft: mine.draft,
+          localRevision: mine.revision,
+          latest,
+          personal: mine,
+          label: path => (path === "pages[]" ? conflictText("merge_order") : pro.compareLabel(path)),
+          onClose: resolve
+        });
+      }).finally(() => {
+        mergePanel?.dispose();
+        mergePanel = null;
+        cancelMerge = null;
+      });
+      if (!combined || disposed || !host.isConnected) return;
+      const unchanged = () => edit === editVersion && mine.rich?.html === pro.unapplied()?.html;
+      if (latest.revision < observedRevision || !unchanged()) throw new Error(conflictText("merge_stale"));
+      const result = await request("/save", { revision: latest.revision, draft: combined });
+      if (disposed || !host.isConnected) return;
+      if (!unchanged()) {
+        markConflict();
+        return;
+      }
+      personal = mine;
+      state = result;
+      draft = structuredClone(result.draft);
+      resetSaveState();
+      editVersion++;
+      render();
+      renderHistory();
+      pro.flushHistory();
+      App.toast(conflictText("merge_saved"));
+      await showPreview(false, true, "all");
+    }
+
     const mainActions = [
       { label: App.t("frontend.layout_editor.save_draft"), action: () => run(save) },
       {
@@ -948,6 +1090,7 @@
       {
         label: App.t("frontend.layout_editor.export_json"),
         action: () => {
+          if (conflict) return exportCopy(localCopy());
           const blob = new Blob([JSON.stringify({ format: "app-appearance-v1", draft }, null, 2)], {
             type: "application/json"
           });
@@ -991,11 +1134,15 @@
         action: () =>
           run(async () => {
             if (
-              (dirty || pro?.isDirty() || errorManagerCleanup?.isDirty()) &&
+              (conflict || dirty || pro?.isDirty() || errorManagerCleanup?.isDirty()) &&
               !(await App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes")))
             )
               return;
-            state = await request();
+            const before = conflict ? localCopy() : null;
+            const latest = await request();
+            if (disposed || !host.isConnected) return;
+            if (before) personal = before;
+            state = latest;
             draft = structuredClone(state.draft);
             resetSaveState();
             canvas = false;
@@ -1144,6 +1291,7 @@
         history
       });
     }
+    header.after(conflictBox);
     App.ui.mount(contextControls);
     function render() {
       updatePages();
@@ -2101,8 +2249,10 @@
       }
     };
     const updated = data => {
-      if (data.revision <= state.revision || !host.isConnected) return;
-      status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
+      if (!Number.isSafeInteger(data?.revision) || data.revision <= state.revision || disposed || !host.isConnected)
+        return;
+      observedRevision = Math.max(observedRevision, data.revision);
+      if (pendingRevision === null) markConflict();
     };
     const connected = () => {
       if (host.isConnected)
@@ -2114,6 +2264,7 @@
       if (disposed) return;
       disposed = true;
       cancelReview?.();
+      cancelMerge?.();
       releaseCode();
       previewChanged();
       queue.cancel();

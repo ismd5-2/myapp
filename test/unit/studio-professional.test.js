@@ -420,3 +420,66 @@ test("Studio review separates unsaved input, server draft, public scope and refu
     false
   );
 });
+
+test("Studio merges separate areas and pages by slug while requiring explicit overlapping choices", () => {
+  const env = { window: {}, structuredClone };
+  vm.runInNewContext(fs.readFileSync("admin-assets/js/studio-conflicts.js", "utf8"), env);
+  const { plan, combine } = env.window.StudioConflicts;
+  const a = { slug: "a", html: "old" },
+    b = { slug: "b", html: "old" },
+    fresh = { slug: "new", html: "new" };
+  const base = {
+    pages: [a, b],
+    css: "old",
+    js: "old",
+    navigation: [{ label: "old" }],
+    systemPages: { login: { title: "old" }, register: { title: "old" } }
+  };
+  const local = {
+    ...base,
+    pages: [{ ...a, html: "local" }, b, fresh],
+    css: "local",
+    navigation: [{ label: "local" }],
+    systemPages: { ...base.systemPages, login: { title: "mine" } }
+  };
+  const remote = {
+    ...base,
+    pages: [b],
+    js: "remote",
+    navigation: [{ label: "remote" }],
+    systemPages: { ...base.systemPages, register: { title: "theirs" } }
+  };
+  const rows = plan(base, local, remote);
+  assert.deepEqual(
+    Array.from(
+      rows.filter(item => item.both),
+      item => item.path
+    ).sort(),
+    ["navigation", "pages.a"]
+  );
+  assert.throws(() => combine(remote, rows, {}));
+  const picks = Object.fromEntries(rows.map(item => [item.path, item.choice]));
+  picks.navigation = "remote";
+  picks["pages.a"] = "local";
+  const result = combine(remote, rows, picks);
+  assert.equal(result.css, "local");
+  assert.equal(result.js, "remote");
+  assert.deepEqual(result.systemPages, { login: { title: "mine" }, register: { title: "theirs" } });
+  assert.deepEqual(result.navigation, remote.navigation);
+  assert.deepEqual(Array.from(result.pages), local.pages);
+  picks["pages.a"] = "remote";
+  assert.deepEqual(Array.from(combine(remote, rows, picks).pages), [b, fresh]);
+  assert.deepEqual(remote.pages, [b]);
+  assert.equal(plan(base, local, local).length, 0);
+  const updated = { ...base, pages: [{ ...a, html: "server" }, b] };
+  assert.equal(plan(base, local, updated).find(item => item.path === "pages.a").both, true);
+  const reordered = { ...base, pages: [b, a] };
+  assert.deepEqual(Array.from(combine(base, plan(base, reordered, base), {}).pages), [b, a]);
+  const start = { ...base, pages: [a, b, fresh] },
+    end = { ...base, pages: [fresh, b, a] };
+  assert.equal(plan(start, { ...base, pages: [b, a, fresh] }, end).find(item => item.path === "pages[]").both, true);
+  assert.equal(
+    plan(base, { ...base, css: "a".repeat(1024 * 1024) }, { ...base, css: "b".repeat(1024 * 1024) })[0].both,
+    true
+  );
+});

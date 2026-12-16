@@ -154,3 +154,7 @@
 [data-studio-review] [data-review-action] { white-space: normal; }
 [data-studio-review] [data-review-action="publish"]:not([hidden]) { display: inline-flex; }
 [data-studio-version] .dropdown { max-width: 100%; }
+
+[data-studio-conflict][hidden], [data-merge-stale][hidden] { display: none !important; }
+:is([data-studio-merge],[data-studio-conflict]) :is(button,summary,legend,label) { white-space: normal; overflow-wrap: anywhere; }
+[data-studio-merge] fieldset { min-inline-size: 0; }

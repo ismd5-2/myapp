@@ -227,6 +227,7 @@ const files = {
     grants: ["system.read"]
   },
   "js/studio-blocks.js": { grants: ["layout.read"] },
+  "js/studio-conflicts.js": { grants: ["layout.read"] },
   "js/studio-monaco.js": { grants: ["layout.code"] },
   "js/studio-theme.js": {
     grants: ["layout.read"]

@@ -495,6 +495,8 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await type("/* local */");
       await new Promise(resolve => setTimeout(resolve, 1450));
       assert.equal((await writes()).length, 5);
+      assert.ok(await page.$("[data-studio-conflict] [data-conflict-action=download]"));
+      assert.equal(await page.$eval("[data-studio-autosave]", el => el.disabled), true);
       assert.equal(await page.$eval("[data-studio-source]", el => el.value), "/* local */");
       assert.equal((await layout.get()).draft.css, "/* retry */");
       page.once("dialog", dialog => dialog.accept());
@@ -553,6 +555,73 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await page.goto(base + "/admin?tab=layout&studioMonaco=classic", { waitUntil: "domcontentloaded" });
       await ready();
       assert.equal(await page.evaluate(() => !!window.monaco), false);
+    });
+    await t.test("a second real session must resolve concurrent edits and cannot publish by merging", async () => {
+      const collaborator = await User.create({
+        name: "Second Editor",
+        username: "studio_collaborator",
+        email: "collaborator@example.invalid",
+        passwordHash,
+        role: "admin",
+        settings: { loginAlerts: false }
+      });
+      const other = await auth.createSession(collaborator, context);
+      const alternate = await browser.createBrowserContext();
+      try {
+        await alternate.setCookie(...(await sessionCookies(base, other.token)));
+        const peer = await alternate.newPage();
+        await peer.goto(base + "/admin?tab=layout&editor=css", { waitUntil: "domcontentloaded" });
+        await peer.waitForSelector("[data-studio-source]");
+        await page.goto(base + "/admin?tab=layout&editor=css", { waitUntil: "domcontentloaded" });
+        await ready();
+        await page.waitForFunction(() => window.App.socket?.connected === true);
+        const original = await layout.get();
+        const write = (p, value) =>
+          p.$eval(
+            "[data-studio-source]",
+            (el, code) => {
+              el.value = code;
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            },
+            value
+          );
+        const savePeer = async value => {
+          await write(peer, value);
+          const saved = peer.waitForResponse(r => r.url().endsWith("/layout/save"));
+          await peer.$eval('[data-studio-command="save"]', el => el.click());
+          assert.equal((await saved).status(), 200);
+          await peer.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+        };
+        const resolve = async () => {
+          await page.waitForSelector('[data-studio-conflict] [data-conflict-action="review"]', { visible: true });
+          await page.$eval('[data-conflict-action="review"]', el => el.click());
+          await page.waitForSelector('[data-merge-field="css"]');
+          assert.equal(await page.$eval('[data-merge-action="save"]', btn => btn.disabled), true);
+          await page.$eval('[data-merge-field="css"] input[value="local"]', radio => radio.click());
+        };
+        await write(page, "/* personal */");
+        await savePeer("/* other */");
+        await resolve();
+        await savePeer("/* third revision */");
+        await page.waitForSelector("[data-merge-stale]", { visible: true });
+        assert.equal(await page.$eval('[data-merge-action="save"]', btn => btn.disabled), true);
+        await page.$eval('[data-merge-action="cancel"]', btn => btn.click());
+        await ready();
+        await resolve();
+        const saved = page.waitForResponse(r => r.url().endsWith("/layout/save"));
+        const preview = page.waitForResponse(r => r.url().endsWith("/layout/preview"));
+        await page.$eval('[data-merge-action="save"]', btn => btn.click());
+        assert.equal((await saved).status(), 200);
+        assert.equal((await preview).status(), 200);
+        await ready();
+        const result = await layout.get();
+        assert.equal(result.draft.css, "/* personal */");
+        assert.deepEqual(result.published, original.published);
+        assert.equal(result.revision, original.revision + 3);
+        assert.ok(await page.$('[data-conflict-action="personal"]'));
+      } finally {
+        await alternate.close();
+      }
     });
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
       await page.setCookie(...(await sessionCookies(base, viewerSession.token)));

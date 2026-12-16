@@ -1156,6 +1156,8 @@
       setMode,
       undo: () => applyHistory("undo"),
       redo: () => applyHistory("redo"),
+      unapplied: () =>
+        richDirty && rich ? { slot: ctx.getSlot(), selected: !!richTarget, html: rich.getData() } : null,
       isDirty: () => richDirty,
       applyRich,
       changedCanvas() {
