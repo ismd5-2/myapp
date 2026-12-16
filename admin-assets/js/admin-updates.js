@@ -438,9 +438,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       }
       if (
         options.canReadLogs &&
-        (status === "deployed" || assessment?.activation === "verified") &&
+        assessment?.activation === "verified" &&
         run.host?.baselineSha &&
-        run.host?.runtime?.deployedSha === run.sha
+        assessment.observedSha === run.sha
       ) {
         const compare = node("a", App.t("admin_journal_v2.compare"), "btn btn-sm btn-light ms-2");
         compare.href =

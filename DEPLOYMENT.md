@@ -1,3 +1,9 @@
+## Trung tâm cập nhật và khôi phục · 1.122.0 · 16/12/2026
+
+Triển khai đồng bộ API, tài nguyên Admin, worker, trình triển khai và bộ điều phối khôi phục theo [quy trình AWS](docs/AWS_SOURCE_RELEASE.md). Đối chiếu App, VPS Manager, SHA, image, health, readiness, nhà cung cấp, Fleet và lần đồng bộ cuối. Khi đã kích hoạt đúng bản mà đồng bộ lỗi, kiểm tra biên nhận đúng lần thử và xử lý bước đồng bộ. Giữ nguyên các khóa khi có tác vụ cần cứu hộ.
+
+Giữ volume sao lưu và thư mục `.control` qua lần phát hành. Khôi phục MongoDB yêu cầu bộ điều phối, công cụ, image đích và image dự phòng hiểu `review-before-dispatch-v1`. Khi hàng đợi đang bị giữ, duy trì cách ly và phiên bản tương thích đến khi hoàn tất đối soát. Tránh chuyển thủ công về worker cũ trong khoảng này. Chỉ cài khóa công khai Ed25519 để nghiệm thu diễn tập theo [quy trình](docs/RECOVERY_CENTER.md). Thiếu khóa hoặc biên nhận giữ trạng thái chưa xác minh. Các kiểm tra sau phát hành chỉ đọc, không dùng dữ liệu thật để thử ghi đè hay quay lui.
+
 ## MCP Server · 1.121.0 · 16/12/2026
 
 Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố năm phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).

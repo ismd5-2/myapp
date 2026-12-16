@@ -120,13 +120,16 @@ test("Legacy offsite list and retention still use all provider pages and newest-
   t.after(() => {
     globalThis.configs = previous;
   });
+  globalThis.configs.backup_offsite_enabled = true;
   const removed = [];
+  let modified = new Date("2026-10-22");
   t.mock.method(S3Client.prototype, "send", async command => {
     if (command.constructor.name === "DeleteObjectCommand") {
       removed.push(command.input.Key);
       return {};
     }
-    if (command.constructor.name === "HeadObjectCommand") return { ContentLength: 17, ETag: '"fixture"' };
+    if (command.constructor.name === "HeadObjectCommand")
+      return { ContentLength: 17, ETag: '"fixture"', LastModified: modified };
     const number = command.input.ContinuationToken ? 2 : 1;
     return {
       Contents: [
@@ -152,11 +155,17 @@ test("Legacy offsite list and retention still use all provider pages and newest-
     recoveryReady: true,
     scope: "isolated-data-files-credentials",
     id: "2026-10-22T00-00-00-000Z",
+    checkedAt: "2026-10-23T00:00:00Z",
+    evidenceVersion: 2,
+    recoveryDigest: "a".repeat(64),
     remoteEvidence: {
       scope: remote.scope(offsite.settings()),
       identity: remote.identity({ ContentLength: 17, ETag: '"fixture"' })
     }
   };
+  modified = new Date("2026-10-24");
+  assert.deepEqual((await offsite.pruneUnlocked(1)).removed, [], "a later upload invalidates the old verification");
+  modified = new Date("2026-10-22");
   assert.deepEqual((await offsite.pruneUnlocked(1)).removed, ["2026-10-21T00-00-00-000Z"]);
   assert.deepEqual(removed, ["ui3/2026-10-21T00-00-00-000Z.qit.enc"]);
 });

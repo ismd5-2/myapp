@@ -36,7 +36,7 @@ function fixture() {
       return {
         Contents: [...objects]
           .filter(([key]) => key.startsWith(Prefix))
-          .map(([Key, obj]) => ({ Key, Size: obj.ContentLength, LastModified: obj.LastModified }))
+          .map(([Key, obj]) => ({ Key, Size: obj.ContentLength, ETag: obj.ETag, LastModified: obj.LastModified }))
       };
     if (name === "PutObjectCommand") {
       if ((IfNoneMatch === "*" && objects.has(Key)) || (IfMatch && objects.get(Key)?.ETag !== IfMatch))
@@ -227,7 +227,12 @@ test("R2 service purge blocks unbound verification and protects a newer verified
     body: { deletion: item.deletion, scope: item.scope, confirm: "PURGE " + older + " " + item.deletion }
   };
   const run = () => offsite.trashPurge(req, older);
+  globalThis.configs.backup_offsite_enabled = true;
   globalThis.configs.backup_offsite_last_verification = {
+    scope: "isolated-data-files-credentials",
+    checkedAt: "2043-01-04T00:00:00Z",
+    evidenceVersion: 2,
+    recoveryDigest: "f".repeat(64),
     id: newer,
     source: "offsite",
     success: true,
@@ -293,7 +298,12 @@ test("R2 scheduled retention requires pinned scope, fresh verification and stric
   assert.equal((await run()).reason, "scope_mismatch");
   process.env.BACKUP_TRASH_R2_SCOPE = item.scope;
   assert.equal((await run()).blocked, 1);
+  globalThis.configs.backup_offsite_enabled = true;
   globalThis.configs.backup_offsite_last_verification = {
+    scope: "isolated-data-files-credentials",
+    checkedAt: "2043-01-04T00:00:00Z",
+    evidenceVersion: 2,
+    recoveryDigest: "f".repeat(64),
     id: newer,
     source: "offsite",
     success: true,

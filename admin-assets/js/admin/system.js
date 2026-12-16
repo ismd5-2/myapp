@@ -1111,7 +1111,7 @@
 
         const grid = node("div", "", "row g-4");
         const metric = (label, value, ok, detail) => {
-          const col = node("div", "", "col-12 col-md-6 col-xl-3");
+          const col = node("div", "", "col-12 col-md-6 col-xl-4");
           const box = node("div", "", "border rounded p-4 h-100");
           const top = node("div", "", "d-flex align-items-center justify-content-between gap-2 mb-2");
           top.append(
@@ -1195,7 +1195,7 @@
                   files: timeMs(acceptance.dataFilesRtoMs)
                 })
               : App.t("frontend.system.full_service_rto_not_measured_decryptability_on_this_vps_does_not"),
-            "text-muted mt-4 mb-2"
+            "text-muted mt-4 mb-2 text-break"
           )
         );
         const blockerLabels = {

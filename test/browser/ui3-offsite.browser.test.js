@@ -73,7 +73,13 @@ test(
             return;
           }
           if (req.method === "HEAD") {
-            res.writeHead(200, { "Content-Length": 17, ETag: '"fixture"' }).end();
+            res
+              .writeHead(200, {
+                "Content-Length": 17,
+                ETag: '"fixture"',
+                "Last-Modified": records.at(-1).at.toUTCString()
+              })
+              .end();
             return;
           }
           if (req.method === "DELETE") {
@@ -332,7 +338,11 @@ test(
       const provider = require("../../services/backupR2Trash");
       globalThis.configs = Object.freeze({
         ...globalThis.configs,
+        backup_offsite_enabled: true,
         backup_offsite_last_verification: {
+          checkedAt: "2034-01-28T00:00:00Z",
+          evidenceVersion: 2,
+          recoveryDigest: "a".repeat(64),
           success: true,
           source: "offsite",
           scope: "isolated-data-files-credentials",

@@ -1,3 +1,10 @@
+## 1.122.0 — 2026-12-16
+
+- Cập nhật, Trung tâm tác vụ và Nhật ký cùng phân biệt kết quả workflow, bản ứng dụng đã kích hoạt và bước đồng bộ bộ điều phối. Quay lui có danh sách phiên bản đã xác minh và kiểm tra lịch sử migration.
+- Sao lưu có bộ lọc theo nguồn, ngày UTC và SHA, hiển thị riêng bản tại máy, bản sao ngoài máy và biên nhận nhập thử. Xem trước danh sách giữ và dọn, kiểm tra lại tệp và bản thay thế trước khi xóa.
+- Khôi phục yêu cầu chọn phạm vi, hiển thị mốc dữ liệu, tệp và khoảng thay đổi có thể mất. Sau khi ghi MongoDB, giữ hàng đợi qua khởi động lại cho đến khi người trực đối soát và cho phép xử lý.
+- Bổ sung [quy trình cứu hộ và diễn tập trên máy mới](docs/RECOVERY_CENTER.md), biên nhận ký độc lập và cách đo thời gian phục hồi toàn dịch vụ. Kết quả lab có nhãn riêng.
+
 ## 1.121.0 — 2026-12-16
 
 - MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ. Xem thử chỉ áp dụng cho bốn công cụ đọc, không gửi tin NotifyVN. Đăng ký cũ giữ nguyên quyền.

@@ -11,7 +11,9 @@ const policy = "review-before-dispatch-v1";
 function isHeld(marker) {
   return Boolean(marker?.dispatchPolicy && marker.dispatchState !== "released");
 }
-async function held(db = mongoose.connection.db) {
+async function held(db = mongoose.connection.readyState === 1 ? mongoose.connection.db : null) {
+  // Mongoose can retain its last db handle during shutdown. Never dispatch
+  // against that stale handle or interpret a disconnect as an empty marker.
   if (!db) return true;
   const value = await db
     .collection("taskcentersettings")

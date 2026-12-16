@@ -271,6 +271,17 @@ async function list() {
   }
 }
 
+async function verifiedObject(s3, current, proof, signal = AbortSignal.timeout(30000)) {
+  if (!safeBackupId(proof?.id) || proof.remoteEvidence?.scope !== r2Trash.scope(current)) return false;
+  await r2Trash.assertActive(s3, current, proof.id, signal);
+  const head = await s3.send(
+    new HeadObjectCommand({ Bucket: current.bucket, Key: current.prefix + proof.id + ".qit.enc" }),
+    { abortSignal: signal }
+  );
+  const row = { id: proof.id, etag: head.ETag, bytes: head.ContentLength, at: head.LastModified };
+  return require("./recoveryEvidence").matchesObject(row, proof, settings());
+}
+
 // The dashboard needs a single object and its quarantine marker. Never load
 // the entire remote inventory just to display a past verification.
 async function currentVerification() {
@@ -287,15 +298,7 @@ async function currentVerification() {
   const s3 = client(current);
   const signal = AbortSignal.timeout(4000);
   try {
-    await r2Trash.assertActive(s3, current, proof.id, signal);
-    const head = await s3.send(
-      new HeadObjectCommand({ Bucket: current.bucket, Key: current.prefix + proof.id + ".qit.enc" }),
-      { abortSignal: signal }
-    );
-    const row = { id: proof.id, etag: head.ETag, bytes: head.ContentLength, at: head.LastModified };
-    return require("./recoveryEvidence").matchesObject(row, proof, settings())
-      ? { id: proof.id, checkedAt: proof.checkedAt }
-      : null;
+    return (await verifiedObject(s3, current, proof, signal)) ? { id: proof.id, checkedAt: proof.checkedAt } : null;
   } finally {
     s3.destroy();
   }
@@ -405,13 +408,8 @@ async function offsitePlan(s3, current, items, keep) {
     proof = null;
   if (
     index >= 0 &&
-    verified.success === true &&
-    verified.recoveryReady === true &&
-    verified.source === "offsite" &&
-    verified.scope === "isolated-data-files-credentials" &&
-    verified.remoteEvidence?.scope === scope &&
-    verified.remoteEvidence.identity &&
-    (await r2Trash.headIdentity(s3, current, verified.id)) === verified.remoteEvidence.identity
+    require("./recoveryEvidence").matchesObject(items[index], verified, current) &&
+    (await verifiedObject(s3, current, verified))
   ) {
     replacement = verified.id;
     proof = verified.remoteEvidence.identity;
@@ -465,7 +463,7 @@ async function pruneUnlocked(
         plan.scope !== r2Trash.scope(settings()) ||
         (await require("./backupControl").protectedBackup(item.id)) ||
         (await r2Trash.headIdentity(s3, current, item.id)) !== item.identity ||
-        (await r2Trash.headIdentity(s3, current, plan.replacement)) !== plan.proof
+        !(await verifiedObject(s3, current, verified))
       )
         throw new AppError(409, "recovery_center.prune_changed");
       assertLease();
@@ -804,16 +802,15 @@ async function trashPurgeInternal(req, id, input, automatic = null) {
           const verified = config.get("backup_offsite_last_verification", null);
           const items = await listWithClient(s3, current);
           if (
-            !verified?.success ||
-            verified.source !== "offsite" ||
-            !verified.recoveryReady ||
-            !safeBackupId(verified.id) ||
+            !verified ||
             verified.id <= id ||
-            verified.remoteEvidence?.scope !== r2Trash.scope(current) ||
-            !items.some(item => item.id === verified.id)
+            !require("./recoveryEvidence").matchesObject(
+              items.find(item => item.id === verified.id),
+              verified,
+              current
+            ) ||
+            !(await verifiedObject(s3, current, verified))
           )
-            throw new AppError(409, "admin.backup_not_restorable");
-          if ((await r2Trash.headIdentity(s3, current, verified.id)) !== verified.remoteEvidence.identity)
             throw new AppError(409, "admin.backup_not_restorable");
           if (await require("./backupControl").protectedBackup(id)) throw new AppError(409, "admin.backup_busy");
           await require("./audit").record(

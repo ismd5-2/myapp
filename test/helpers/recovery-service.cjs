@@ -70,7 +70,7 @@ async function create(db) {
   }
   await db.dropDatabase();
 }
-async function login() {
+async function login(check) {
   const cert = await fs.readFile(path.join(root, "ca.pem"));
   const server = https.createServer(
     { cert, key: await fs.readFile(path.join(root, "tls.pem")) },
@@ -131,6 +131,7 @@ async function login() {
     const access = await request("/api/auth/admin-access/password", { currentPassword: password });
     assert.equal(access.status, 200, "restored administrator access");
     assert.equal((await request("/api/admin/backups/overview")).status, 200);
+    if (check) await check(request);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -138,7 +139,6 @@ async function login() {
 async function exercise(db) {
   await config.load();
   const actor = await User.findOne({ email: "drill@example.invalid" }).lean();
-  const req = { user: actor, ip: "127.0.0.1", get: () => "", body: {} };
   assert.equal(config.get("maintenance"), true);
   assert.equal(await dispatch.held(), true);
   assert.equal(
@@ -161,30 +161,50 @@ async function exercise(db) {
   await queue.init();
   await email.tick();
   await hook.recover();
-  await login();
   await tasks.init({ runOnStart: true, intervalMs: 60000 });
-  await delay(1700);
   const probe = () => Job.findOne({ dedupeKey: "probe" }).lean();
   assert.equal((await probe()).attempts, 0);
   assert.ok(await db.collection("emailoutboxes").findOne({ status: "pending", attempts: 0 }));
   assert.ok(await db.collection("webhookdeliveries").findOne({ status: "queued", jobId: null }));
-  req.body = { boundary: marker.lastAttemptAt.toISOString(), reviewed: true };
-  await review.acknowledge(req);
-  assert.equal(await dispatch.held(), true);
-  const state = await dispatch.summary(await review.notice(), actor);
-  assert.equal(state.canRelease, true);
-  assert.ok(state.counts.mail >= 1 && state.counts.hooks >= 1);
-  req.body = { boundary: state.boundary, counts: state.counts, confirmed: true, reviewedExternal: false };
-  await assert.rejects(dispatch.resume(req));
-  req.body.reviewedExternal = true;
-  // The external fixture already acknowledged these two side effects.
-  // Cancel both while still isolated, then require an updated backlog.
-  await db.collection("emailoutboxes").updateMany({ status: "pending" }, { $set: { status: "cancelled" } });
-  await db.collection("webhookdeliveries").updateMany({ status: "queued" }, { $set: { status: "cancelled" } });
-  await assert.rejects(dispatch.resume(req));
-  req.body.counts = await dispatch.backlog();
-  await dispatch.resume(req);
-  await assert.rejects(dispatch.resume(req));
+  await login(async request => {
+    const base = "/api/admin/system/tasks/";
+    const status = async () => {
+      const res = await request(base + "summary");
+      assert.equal(res.status, 200);
+      return res.body.data;
+    };
+    let pending = await status();
+    assert.equal(pending.restoreReviewRequired, true);
+    assert.equal(pending.recoveryDispatch.canRelease, false);
+    for (let tries = 0; tries < 40 && !pending.restoreReview?.canAcknowledge; tries++) {
+      await delay(250);
+      pending = await status();
+    }
+    assert.equal(pending.restoreReview?.canAcknowledge, true);
+    assert.equal(pending.restoreReview.boundary, marker.lastAttemptAt.toISOString());
+    const ack = await request(base + "restore-review", { boundary: pending.restoreReview.boundary, reviewed: true });
+    assert.equal(ack.status, 200);
+    assert.equal(ack.body.data.acknowledged, true);
+    assert.equal(await dispatch.held(), true);
+    const state = (await status()).recoveryDispatch;
+    assert.equal(state.canRelease, true);
+    assert.ok(state.counts.mail >= 1 && state.counts.hooks >= 1);
+    const body = { boundary: state.boundary, counts: state.counts, confirmed: true, reviewedExternal: false };
+    const resume = () => request(base + "restore-resume", body);
+    assert.equal((await resume()).status, 400);
+    body.reviewedExternal = true;
+    // The external fixture already acknowledged these two side effects.
+    // Cancel both while still isolated, then require an updated backlog.
+    await db.collection("emailoutboxes").updateMany({ status: "pending" }, { $set: { status: "cancelled" } });
+    await db.collection("webhookdeliveries").updateMany({ status: "queued" }, { $set: { status: "cancelled" } });
+    assert.equal((await resume()).status, 409);
+    body.counts = (await status()).recoveryDispatch.counts;
+    const released = await resume();
+    assert.equal(released.status, 200);
+    assert.equal(released.body.data.released, true);
+    assert.equal((await resume()).status, 409);
+    assert.equal((await status()).recoveryDispatch, null);
+  });
   assert.equal(await dispatch.held(), false);
   assert.equal(config.get("maintenance"), true);
   for (let tries = 0; tries < 80 && (await probe()).status !== "completed"; tries++) await delay(100);
@@ -219,7 +239,6 @@ async function accept() {
   await config.load();
   const user = await User.findOne({ email: "drill@example.invalid" }).lean();
   const dr = require("../../services/disasterRecovery");
-  const evidence = require("../../services/recoveryEvidence");
   const req = {
     user,
     body: JSON.parse(await fs.readFile(path.join(root, "acceptance.json"), "utf8")),
@@ -228,8 +247,16 @@ async function accept() {
   };
   await dr.drill({ source: "offsite", backupId: req.body.proof.backupId, actor: user._id, request: req });
   assert.equal((await dr.status()).operations.acceptance, null);
-  await evidence.accept(req);
-  await assert.rejects(evidence.accept(req));
+  await login(async request => {
+    const endpoint = "/api/admin/backups/disaster-recovery/acceptance";
+    const signed = await request(endpoint, req.body);
+    assert.equal(signed.status, 200);
+    assert.equal(signed.body.data.backupId, req.body.proof.backupId);
+    assert.equal((await request(endpoint, req.body)).status, 409);
+    const observed = await request("/api/admin/backups/disaster-recovery/status");
+    assert.equal(observed.status, 200);
+    assert.equal(observed.body.data.operations.serviceRto.state, "lab");
+  });
   const status = await dr.status();
   assert.equal(status.escrow.externallyVerified, false);
   assert.equal(status.operations.serviceRto.state, "lab");

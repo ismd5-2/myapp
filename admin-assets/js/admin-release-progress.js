@@ -219,10 +219,12 @@
       if (signature === key) return;
       signature = key;
       const cell = (k, v, detail, params) => {
-        const column = node("div", "col-12 col-sm-6 col-xl");
+        const column = node("div", "col-12 col-sm-6 col-xl-4");
+        column.dataset.recoveryMetric = k;
         const content = node("div", "bg-light rounded p-4 h-100");
         content.append(node("div", "fs-8 text-muted fw-semibold mb-2", label(k)));
         const value = v && params ? link(v, params) : node("div", "text-gray-900", v || label("unknown"));
+        if (v) value.title = v;
         value.classList.add("d-block", "fs-6", "fw-bold", "text-break");
         content.append(value, node("div", "mt-1 fs-8 text-muted text-break", detail || ""));
         column.append(content);

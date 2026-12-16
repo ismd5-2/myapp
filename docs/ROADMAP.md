@@ -1,3 +1,7 @@
+## Nghiệm thu cập nhật và khôi phục · 1.122.0 · 16/12/2026
+
+Sau phát hành, đối chiếu SHA, health, readiness, Fleet, kiểm tra nhà cung cấp và đồng bộ bộ điều phối. Khi thay điểm sao lưu, kho lưu hoặc bộ khóa, vận hành cần diễn tập lại trên đích mới cách ly theo [hướng dẫn](RECOVERY_CENTER.md). Ghi thời gian thực tế và kết quả đối soát trong biên nhận có chữ ký. Giữ trạng thái chưa xác minh khi thiếu bằng chứng từ môi trường vận hành.
+
 ## Nghiệm thu MCP Server · 1.121.0 · 16/12/2026
 
 Đối chiếu SHA và năm phạm vi OAuth trên bản đã triển khai. Kiểm tra đăng ký cũ chỉ còn đúng công cụ đã cấp. Với tài khoản thử được phép, đối chiếu xem thử với kết quả thực, thử hạn mức, tạm dừng và xin cấp lại. Chỉ kiểm thử nhóm bằng tác vụ mẫu. Xem [quy trình](MCP_SERVER.md).

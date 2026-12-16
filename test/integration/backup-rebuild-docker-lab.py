@@ -574,7 +574,10 @@ def main():
             notice = actual.pop("notice")
             stale = actual["docs"][0].pop("stale", False) if actual["docs"][0] else False
             if (actual != expected_task_boundary or bool(notice) != database_affected or stale != database_affected
-                    or (notice and notice.get("policy") != "preserve-live-task-center-v1")):
+                    or (notice and (notice.get("policy") != "preserve-live-task-center-v1"
+                                    or notice.get("dispatchPolicy") != "review-before-dispatch-v1"
+                                    or notice.get("dispatchState") != "held"
+                                    or not re.fullmatch(r"[0-9a-f]{32}", notice.get("dispatchId", ""))))):
                 raise RuntimeError("lab_task_boundary_mismatch:" + stage)
         # Probe both real containers: the current image supports the boundary,
         # whereas an otherwise identical synthetic old-protocol layer must be
