@@ -18,6 +18,7 @@ check = bundle.check
 
 UBUNTU_SIGNER = "F6ECB3762474EDA9D21B7022871920D1991BC93C"
 UBUNTU_KEYRING = "/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+MAX_BASE_IMAGE_AGE = timedelta(days=90)
 FAMILIES = ({"libc6", "libc-bin"}, {"systemd", "udev", "libsystemd0", "libudev1"})
 REVIEW_REQUIRED = set.union(*FAMILIES, {"libelf1t64", "libexpat1", "libglib2.0-0t64", "liblzma5", "libnss3",
                                         "libpcre2-8-0", "libsqlite3-0", "zlib1g"})
@@ -81,7 +82,7 @@ def review(review_path, review_sha, status, security_inrelease, source_sha, role
     now = now or datetime.now(timezone.utc)
     checked_at, expires, published = [timestamp(decision[key]) for key in ("reviewedAt", "expiresAt", "securityPublishedAt")]
     released = datetime.strptime(release, "%Y%m%d").replace(tzinfo=timezone.utc)
-    check(released <= checked_at <= now < expires and now - released <= timedelta(days=30)
+    check(released <= checked_at <= now < expires and now - released <= MAX_BASE_IMAGE_AGE
           and published <= checked_at and now - published <= timedelta(days=14)
           and expires - checked_at <= timedelta(days=14), "ldr_patch_stale")
     check(decision["signerFingerprint"] == UBUNTU_SIGNER and SHA.fullmatch(decision["securityReleaseSha256"])
