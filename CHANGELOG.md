@@ -1,3 +1,9 @@
+## 1.127.0 — 2026-12-16
+
+- MCP Server hỗ trợ gói 1–12 công cụ đọc, tối đa 5 phiên độc lập, giới hạn theo IP, phút, giờ và ngày. Gói chạy nền cần đồng ý riêng. Các đăng ký cũ giữ nguyên quyền. Access token tối đa 5 phút, luôn xoay refresh token.
+- Admin có biểu đồ 24 giờ, xem thử tham số JSON, chẩn đoán, phiên, hàng chờ duyệt xác minh lại sao lưu, thư viện tài liệu và mẫu báo cáo. Bổ sung các nguồn tác vụ, GitHub, Fleet, sao lưu, thông báo, Android, Cloudflare và tiện ích theo quyền.
+- Bổ sung MCP Client cho hai đích chỉ đọc, SDK khai báo báo cáo tiện ích và năm loại lịch báo cáo. Có thể chọn AI xếp ưu tiên với ngân sách sẵn có và thông báo NotifyVN. Mặc định không kết nối hoặc đặt lịch mới. Xem [hướng dẫn MCP](docs/MCP_SERVER.md).
+
 ## 1.126.0 — 2026-12-16
 
 - Cập nhật, Trung tâm tác vụ và Nhật ký cùng phân biệt kết quả workflow, bản ứng dụng đã kích hoạt và bước đồng bộ bộ điều phối. Quay lui có danh sách phiên bản đã xác minh và kiểm tra lịch sử migration.

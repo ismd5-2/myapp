@@ -30,6 +30,7 @@ function capabilitySnapshot(manifest = {}) {
   return {
     access: manifest.access || "admin",
     permissions: [...(manifest.permissions || [])].sort(),
+    ...(manifest.mcp ? { mcp: manifest.mcp } : {}),
     native: Boolean(manifest.native),
     execution: !manifest.native ? "worker" : manifest.native.execution || "in_process",
     homepage: Boolean(manifest.native?.homepage),
@@ -57,7 +58,9 @@ function capabilityDiff(currentManifest, incomingManifest) {
   const homepageAdded = Boolean(before && !before.homepage && after.homepage);
   const publicAssetsAdded = after.publicAssets.filter(value => !new Set(before?.publicAssets || []).has(value));
   const dataVersionChanged = Boolean(before && before.dataVersion !== after.dataVersion);
+  const mcpChanged = Boolean(before && fingerprint(before.mcp || null) !== fingerprint(after.mcp || null));
   const change = {
+    ...(mcpChanged ? { mcpChanged: true, mcpFingerprint: fingerprint(after.mcp || null) } : {}),
     addedPermissions,
     removedPermissions,
     addedRoutes,
@@ -73,7 +76,8 @@ function capabilityDiff(currentManifest, incomingManifest) {
   };
   const requiresApproval = Boolean(
     before &&
-    (addedPermissions.length ||
+    (mcpChanged ||
+      addedPermissions.length ||
       addedRoutes.length ||
       publicAssetsAdded.length ||
       accessExpanded ||

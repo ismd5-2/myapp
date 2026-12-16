@@ -5,6 +5,7 @@ const { Client, Flow } = require("../../models/Mcp");
 const AppError = require("../appError");
 const catalog = require("./catalog");
 const access = require("./policy");
+const sessions = require("./sessions");
 const { view } = require("./management");
 const { hash, nonce } = access;
 const tokenSeconds = 300;
@@ -56,6 +57,11 @@ function check(schema, input) {
   if (!result.success) throw new OAuthError("invalid_request");
   return result.data;
 }
+function matchesScope(client, value) {
+  const expected = catalog.scope(client);
+  if (!expected || !catalog.names(client).every(name => Object.hasOwn(catalog.scopes, name))) return false;
+  return expected.split(" ").sort().join(" ") === value.split(" ").sort().join(" ");
+}
 function metadata(origin, resource) {
   const supported = Object.values(catalog.scopes);
   if (resource)
@@ -91,7 +97,7 @@ async function authorize(req, origin) {
   )
     throw new OAuthError("invalid_request");
   if (body.resource !== origin + "/mcp") throw new OAuthError("invalid_target");
-  if (body.scope !== catalog.scopes[client.tool]) throw new OAuthError("invalid_scope");
+  if (!matchesScope(client, body.scope)) throw new OAuthError("invalid_scope");
   if (
     (await Flow.countDocuments({
       client: client._id,
@@ -117,7 +123,9 @@ async function authorize(req, origin) {
 async function consent(req, decide = false) {
   access.requireGrant(req.user);
   const parsed = z
-    .strictObject(decide ? { request: secret, accept: z.boolean() } : { request: secret })
+    .strictObject(
+      decide ? { request: secret, accept: z.boolean(), background: z.literal(true).optional() } : { request: secret }
+    )
     .safeParse(req.body);
   if (!parsed.success) throw new AppError(400, "mcp.invalid");
   const { request, accept } = parsed.data;
@@ -126,11 +134,12 @@ async function consent(req, decide = false) {
   const client =
     flow &&
     (await Client.findOne({ _id: flow.client, owner: req.user._id, generation: flow.generation })
-      .select("+binding")
+      .select("+binding +bindings")
       .lean());
   if (!client || !(await access.current(client, flow.revision)) || !(await catalog.authorized(req.user, client)))
     throw new AppError(404, "mcp.request_expired");
   if (!decide) return { client: view(client), expiresAt: flow.expiresAt };
+  if (accept && sessions.background(client) !== Boolean(parsed.data.background)) throw new AppError(400, "mcp.invalid");
   const callback = new URL(client.redirectUri);
   const code = nonce();
   await access.receipt(req, "consent", client, accept ? "admit" : "deny", accept ? "verified" : "declined");
@@ -160,13 +169,16 @@ async function consent(req, decide = false) {
 
 async function exchange(req, origin) {
   const body = check(tokenRequest, req.body);
-  const client = await Client.findById(body.client_id).select("+grant +binding").lean();
+  const client = await Client.findById(body.client_id).select("+grant +sessions +binding +bindings").lean();
   const server = await access.policy();
   const invalid = () => new OAuthError("invalid_grant");
   if (!client || client.paused || !server.enabled || client.origin !== origin) throw invalid();
   if (body.resource !== origin + "/mcp") throw new OAuthError("invalid_target");
-  const scope = catalog.scopes[client.tool];
-  if (body.scope !== undefined && body.scope !== scope) throw new OAuthError("invalid_scope");
+  if (!sessions.permittedIp(req, client)) throw invalid();
+  const managed = sessions.managed(client);
+  const issuing = body.grant_type === "authorization_code";
+  const scope = catalog.scope(client);
+  if (body.scope !== undefined && !matchesScope(client, body.scope)) throw new OAuthError("invalid_scope");
   const match = { _id: client._id, generation: client.generation, paused: { $ne: true } };
   let binding;
   if (body.grant_type === "authorization_code") {
@@ -182,7 +194,12 @@ async function exchange(req, origin) {
       expiresAt: { $gt: new Date() }
     }).lean();
     if (!flow) {
-      if (client.grant?.codeHash === codeHash) {
+      const reused = managed && client.sessions?.find(g => g.codeHash === codeHash);
+      if (reused) {
+        await sessions.drop(client, reused.ref);
+        await access.receipt(req, "replay", client, "deny", "code_reused");
+        access.changed(client.owner);
+      } else if (client.grant?.codeHash === codeHash) {
         await access.disconnect({ ...match, "grant.codeHash": codeHash });
         await access.receipt(req, "replay", client, "deny", "code_reused");
         access.changed(client.owner);
@@ -196,8 +213,25 @@ async function exchange(req, origin) {
       revision: server.revision,
       codeHash,
       usedRefresh: [],
-      refreshUntil: new Date(Date.now() + renewalMs)
+      refreshUntil: new Date(Date.now() + renewalMs),
+      ...(managed ? sessions.newSession(client, Date.now(), nonce) : {})
     };
+  } else if (managed) {
+    const grant = sessions.active(client, server.revision).find(g => sessions.family(g, body.refresh_token));
+    if (!grant) throw invalid();
+    if (grant.refreshHash !== hash(body.refresh_token)) {
+      await sessions.drop(client, grant.ref);
+      access.changed(client.owner);
+      await access.receipt(req, "replay", client, "deny", "refresh_reused");
+      throw invalid();
+    }
+    // Generation changes on another session's successful consent. The
+    // exact family and rotating digest are the fence for renewal.
+    delete match.generation;
+    match.sessions = {
+      $elemMatch: { ref: grant.ref, refreshHash: grant.refreshHash, refreshUntil: { $gt: new Date() } }
+    };
+    binding = { ...grant, renewedAt: new Date() };
   } else {
     const grant = client.grant;
     const refreshHash = hash(body.refresh_token);
@@ -215,14 +249,17 @@ async function exchange(req, origin) {
     match["grant.refreshHash"] = refreshHash;
     binding = { ...grant, usedRefresh: [...grant.usedRefresh, refreshHash] };
   }
-  const actor = await access.principal(client, binding);
-  if (!actor) throw invalid();
+  const actor = await access.principal(client, binding, { issuing });
+  if (!actor) {
+    if (managed && !issuing) await sessions.drop(client, binding.ref);
+    throw invalid();
+  }
   const now = Date.now();
-  const until = Math.min(actor.until, binding.refreshUntil.getTime());
+  const until = managed ? sessions.expiry(binding, actor, now) : Math.min(actor.until, binding.refreshUntil.getTime());
   const ttl = Math.min(tokenSeconds, Math.floor((until - now) / 1000));
   if (ttl <= 0) throw invalid();
   const token = nonce(),
-    renew = nonce();
+    renew = managed ? sessions.rotate(binding.familyKey) : nonce();
   const grant = {
     ...binding,
     accessHash: hash(token),
@@ -234,9 +271,19 @@ async function exchange(req, origin) {
   // A new code supersedes every pending code for this registration. A
   // simultaneous reuse of the same refresh token invalidates its family.
   const update = body.grant_type === "authorization_code" ? { grant, generation: nonce() } : { grant };
-  const persisted = await Client.updateOne(match, { $set: update });
+  const persisted = !managed
+    ? await Client.updateOne(match, { $set: update })
+    : issuing
+      ? await sessions.insert(match, grant, now)
+      : await Client.updateOne(match, { $set: { "sessions.$": grant } });
   if (!persisted.matchedCount) {
-    if (body.grant_type === "refresh_token") {
+    if (managed && !issuing) {
+      const duplicate = await sessions.drop(client, binding.ref);
+      if (duplicate) {
+        access.changed(client.owner);
+        await access.receipt(req, "replay", client, "deny", "refresh_reused");
+      }
+    } else if (body.grant_type === "refresh_token") {
       const duplicate = await access.disconnect({
         _id: client._id,
         generation: client.generation,
@@ -260,10 +307,20 @@ async function revoke(req) {
     req.body
   );
   const digest = hash(data.token);
-  const client = await access.disconnect({
-    _id: data.client_id,
-    $or: [{ "grant.accessHash": digest }, { "grant.refreshHash": digest }]
-  });
+  const bundle = await Client.findOneAndUpdate(
+    {
+      _id: data.client_id,
+      tool: "bundle",
+      sessions: { $elemMatch: { $or: [{ accessHash: digest }, { refreshHash: digest }] } }
+    },
+    { $pull: { sessions: { $or: [{ accessHash: digest }, { refreshHash: digest }] } } }
+  ).lean();
+  const client =
+    bundle ||
+    (await access.disconnect({
+      _id: data.client_id,
+      $or: [{ "grant.accessHash": digest }, { "grant.refreshHash": digest }]
+    }));
   if (client) {
     access.changed(client.owner);
     await access.receipt(req, "revoke", client, "allow", "oauth");

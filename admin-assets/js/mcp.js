@@ -1,6 +1,6 @@
 "use strict";
 
-/** The registration is bound to one tool. Only the client receives OAuth tokens. */
+/** Every registration has a fixed permission set. Only the client receives OAuth tokens. */
 window.renderMcp = (panel, active) => {
   const t = key => App.t(["mcp", key].join("."));
   const el = (tag, text = "", cls = "") => {
@@ -52,7 +52,10 @@ window.renderMcp = (panel, active) => {
     message = box("");
   for (const item of [review, summary, editor, inspector, list, message]) item.hidden = true;
   message.setAttribute("role", "status");
-  root.append(review, message, summary, editor, inspector, list);
+  const workspace = box("min-w-0");
+  const clients = box("d-flex flex-column gap-5 min-w-0");
+  clients.append(editor, inspector, list);
+  root.append(review, message, summary, workspace);
   panel.replaceChildren(root);
   const handle = /^#mcp-request=([\w-]{43})$/.exec(location.hash)?.[1];
   if (handle) history.replaceState(history.state, "", location.pathname + location.search);
@@ -77,7 +80,13 @@ window.renderMcp = (panel, active) => {
   const connected = client =>
     data.enabled && !client.paused && !client.originChanged && Date.parse(client.authorizedUntil) > Date.now();
   const canPreview = client =>
-    data.canManage && data.enabled && !client.paused && !client.originChanged && data.tools.includes(client.tool);
+    data.canManage &&
+    data.enabled &&
+    !client.paused &&
+    !client.originChanged &&
+    client.tools.every(name => data.readTools.includes(name) || (name === "addon_report" && data.tools.includes(name)));
+  const reportLabel = item =>
+    [item.id + " @ " + item.version, item.name, t("projection_" + item.projection)].join(" · ");
   function metrics(entries) {
     const grid = box("row g-3 mt-1");
     for (const [key, value, tone] of entries) {
@@ -207,6 +216,60 @@ window.renderMcp = (panel, active) => {
     const options = box("row g-3");
     choices.append(options);
     fields.append(choices);
+    const bundle = box("col-12");
+    bundle.id = "mcp-bundle-options";
+    const nested = box("rounded border p-4 p-md-5");
+    const checkList = box("row g-3");
+    nested.append(el("h4", t("readTools"), "fs-5 mb-2"), el("p", t("readCount"), "text-gray-600 mb-4"), checkList);
+    const controls = [];
+    for (const name of data.readTools) {
+      const column = box("col-12 col-lg-6 min-w-0");
+      const check = el("input", "", "form-check-input flex-shrink-0");
+      check.type = "checkbox";
+      check.value = name;
+      check.id = "mcp-read-" + name;
+      const label = el(
+        "label",
+        "",
+        "form-check form-check-custom form-check-solid align-items-start gap-3 cursor-pointer"
+      );
+      label.htmlFor = check.id;
+      const description = box("min-w-0 " + wrap);
+      description.append(
+        el("div", t(name), "fw-semibold text-gray-900"),
+        el("div", t(name + "Hint"), "fs-7 text-gray-600")
+      );
+      label.append(check, description);
+      column.append(label);
+      checkList.append(column);
+      controls.push(check);
+    }
+    const selected = () => controls.filter(c => c.checked).map(c => c.value);
+    const duration = box("d-flex flex-wrap gap-2 mt-2");
+    const warning = note("longWarning");
+    warning.classList.add("mt-3");
+    warning.hidden = true;
+    for (const hours of data.canSwitch ? [8, 24, 168, 720, 2160, 0] : [8]) {
+      const opt = el("input", "", "btn-check");
+      opt.type = "radio";
+      opt.name = "durationHours";
+      opt.id = "mcp-duration-" + hours;
+      opt.value = String(hours);
+      opt.checked = hours === 8;
+      opt.addEventListener("change", () => {
+        warning.hidden = hours === 8;
+      });
+      const label = el(
+        "label",
+        t("duration" + hours),
+        "btn btn-sm btn-light btn-active-light-primary border border-dashed text-wrap"
+      );
+      label.htmlFor = opt.id;
+      duration.append(opt, label);
+    }
+    nested.append(el("h4", t("duration"), "fs-5 mt-6"), duration, warning);
+    bundle.append(nested);
+    fields.append(bundle);
     const task = input("taskId", 24);
     task.pattern = "[a-f0-9]{24}";
     hint(task, "taskHint");
@@ -242,24 +305,83 @@ window.renderMcp = (panel, active) => {
     quota.max = quota.value = "30";
     quota.step = "1";
     hint(quota, "quotaHint");
+    const hourly = input("perHour", null, "number"),
+      daily = input("perDay", null, "number"),
+      ips = input("allowedIps", 380);
+    for (const [control, maximum] of [
+      [hourly, 1800],
+      [daily, 43200]
+    ]) {
+      control.min = "1";
+      control.max = String(maximum);
+      control.placeholder = t("optional");
+    }
+    hint(ips, "ipHint");
+    for (const field of [hourly, daily, ips]) {
+      field.required = false;
+      field.parentElement.querySelector("label").classList.remove("required");
+    }
+    const alertRow = box("col-12");
+    const alertBox = el("input", "", "form-check-input flex-shrink-0");
+    alertBox.type = "checkbox";
+    alertBox.id = "mcp-alertRequests";
+    const alertLabel = el("label", "", "form-check form-check-custom form-check-solid gap-3");
+    alertLabel.append(alertBox, el("span", t("alertRequests")));
+    alertRow.append(alertLabel);
+    fields.append(alertRow);
+    const reports = data.extensions || [];
+    const reportRow = box("col-12");
+    const reportLabelNode = el("label", t("extensionSelect"), "form-label required");
+    const report = el("select", "", "form-select form-select-solid");
+    report.id = reportLabelNode.htmlFor = "mcp-addon-report";
+    report.name = "report";
+    const placeholder = el("option", t("extensionChoose"));
+    placeholder.value = "";
+    report.append(placeholder);
+    for (const item of reports) {
+      const option = el("option", reportLabel(item));
+      option.value = item.revision;
+      report.append(option);
+    }
+    reportRow.append(reportLabelNode, report, el("p", t("extensionHint"), "fs-7 mt-2 text-gray-600"));
+    fields.append(reportRow);
     const choose = tool => {
-      task.disabled = tool !== "task_status";
+      reportRow.hidden = report.disabled = tool !== "addon_report";
+      report.required = !report.disabled;
+      alertRow.hidden = tool !== "task_retry_request" || !data.tools.includes("notifyvn_send");
+      const many = tool === "bundle";
+      bundle.hidden = !many;
+      for (const field of bundle.querySelectorAll("input")) field.disabled = !many;
+      for (const field of [hourly, daily, ips]) {
+        field.parentElement.hidden = !many;
+        field.disabled = !many;
+      }
+      const chosen = many ? selected() : [tool];
+      task.disabled = !chosen.includes("task_status") && tool !== "task_retry_request";
       task.parentElement.hidden = task.disabled;
       task.required = !task.disabled;
-      ids.disabled = tool !== "task_watchlist";
+      ids.disabled = !chosen.includes("task_watchlist");
       groupIds.hidden = ids.disabled;
       ids.required = !ids.disabled;
       validateIds();
       if (!ids.disabled) window.autosize?.update?.(ids);
     };
-    for (const tool of data.tools) {
+    for (const check of controls) check.addEventListener("change", () => choose("bundle"));
+    const direct = data.tools.filter(name =>
+      name === "addon_report"
+        ? reports.length > 0
+        : !data.readTools.includes(name) ||
+          ["task_status", "task_watchlist", "system_health", "system_version"].includes(name)
+    );
+    if (data.readTools.length) direct.push("bundle");
+    for (const tool of direct) {
       const group = box("col-12 col-md-6");
       const control = el("input", "", "btn-check");
       control.type = "radio";
       control.name = "tool";
       control.id = "mcp-" + tool;
       control.value = tool;
-      control.checked = tool === data.tools[0];
+      control.checked = tool === direct[0];
       control.addEventListener("change", () => choose(tool));
       const label = el(
         "label",
@@ -279,11 +401,11 @@ window.renderMcp = (panel, active) => {
         system_version: "code",
         notifyvn_send: "notification"
       };
-      label.append(icon(glyphs[tool]), text);
+      label.append(icon(glyphs[tool] || "category"), text);
       group.append(control, label);
       options.append(group);
     }
-    choose(data.tools[0]);
+    choose(direct[0]);
     const actions = box("d-flex flex-wrap justify-content-end gap-3 mt-5");
     const submit = button("register", "primary");
     submit.type = "submit";
@@ -301,7 +423,27 @@ window.renderMcp = (panel, active) => {
       values.name = values.name.trim();
       values.redirectUri = values.redirectUri.trim();
       values.perMinute = Number(values.perMinute);
-      if (values.tool === "task_watchlist") values.taskIds = parseIds();
+      if (!ids.disabled) values.taskIds = parseIds();
+      if (values.tool === "addon_report") {
+        const binding = reports.find(item => item.revision === values.report);
+        if (!binding) return App.toast(t("extensionStale"), true);
+        const { id, name, revision } = binding;
+        values.extension = { id, name, revision };
+        delete values.report;
+      }
+      if (values.tool === "task_retry_request") values.alertRequests = !alertRow.hidden && alertBox.checked;
+      if (values.tool === "bundle") {
+        values.tools = selected();
+        if (!values.tools.length || values.tools.length > 12) return App.toast(t("readCount"), true);
+        values.durationHours = Number(values.durationHours);
+        values.allowedIps = ips.value
+          .trim()
+          .split(/[\s,]+/)
+          .filter(Boolean);
+        for (const key of ["perHour", "perDay"])
+          if (values[key]) values[key] = Number(values[key]);
+          else delete values[key];
+      }
       act({
         perform: async () => {
           await request("/clients", "POST", values);
@@ -322,12 +464,23 @@ window.renderMcp = (panel, active) => {
       line("redirectUri", client.redirectUri, true),
       line("scope", client.scope, true)
     );
+    if (client.extension) fields.append(line("extensionSelect", reportLabel(client.extension), true));
     if (client.taskId) fields.append(line("taskId", client.taskId, true));
+    if (client.alertRequests) fields.append(note("alertRequests", "info"));
     if (client.taskIds?.length) {
       const selected = box("d-flex flex-column gap-1");
       selected.append(el("span", t("taskIds"), "fs-7 fw-semibold text-gray-600"));
       for (const id of client.taskIds) selected.append(el("code", id, "text-gray-900 fs-7 " + wrap));
       fields.append(selected);
+    }
+    if (client.tool === "bundle") {
+      fields.append(
+        line("readTools", client.tools.map(t).join(" · ")),
+        line("duration", t("duration" + client.durationHours))
+      );
+      if (client.allowedIps?.length) fields.append(line("allowedIps", client.allowedIps.join(", "), true));
+      if (client.perHour) fields.append(line("perHour", client.hourlyUsed + " / " + client.perHour));
+      if (client.perDay) fields.append(line("perDay", client.dailyUsed + " / " + client.perDay));
     }
     fields.append(line("perMinute", String(client.perMinute)));
     return fields;
@@ -360,11 +513,18 @@ window.renderMcp = (panel, active) => {
       client.paused,
       client.originChanged,
       client.authorizedUntil,
+      client.sessions?.map(g => g.id),
       data.revision,
       data.canAudit,
       canPreview(client),
       data.endpoint
     ]);
+  }
+  function toolArgs(client, name) {
+    if (name === "task_retry_request") return { eventId: "example-1" };
+    if (name === "knowledge_fetch") return { id: "ops:connect" };
+    if (name === "dns_list") return { zoneRef: "0000000000000000" };
+    return name === "task_status" ? { taskId: client.taskId } : {};
   }
   function showInspector(client) {
     if (busy) return;
@@ -432,7 +592,7 @@ window.renderMcp = (panel, active) => {
         token_endpoint_auth_method: "none",
         code_challenge_method: "S256"
       };
-      const example = { name: client.tool, arguments: client.taskId ? { taskId: client.taskId } : {} };
+      const example = { name: client.tools[0], arguments: toolArgs(client, client.tools[0]) };
       if (sending) {
         example.arguments = { eventId: "example-1", message: t("exampleMessage") };
         config.append(note("notifyvn_sendHint"));
@@ -454,7 +614,66 @@ window.renderMcp = (panel, active) => {
         configBlock("exampleCall", example)
       );
     }
-    if (data.canManage && !sending) {
+    const guide = el("details", "", "mt-5");
+    guide.append(
+      el("summary", t("guide"), "cursor-pointer text-primary fw-semibold"),
+      el("p", t("guideClients"), "mt-3"),
+      el("p", t("guideTest"), "mb-0")
+    );
+    config.append(guide);
+    if (data.canManage) {
+      const check = box("mt-3");
+      check.setAttribute("role", "status");
+      config.append(
+        button(
+          "diagnose",
+          "light-primary mt-4",
+          () =>
+            act({
+              secure: false,
+              perform: async () => {
+                const result = await request(path + "/diagnostics");
+                if (attached())
+                  check.replaceChildren(
+                    note(
+                      result.connected ? "preflightLive" : result.ready ? "preflightOk" : "preflightMissing",
+                      result.ready ? "success" : "warning"
+                    )
+                  );
+              }
+            }),
+          "verify"
+        ),
+        check
+      );
+    }
+    if (client.tool === "bundle") {
+      const pane = tab("sessions");
+      pane.append(el("p", t("sessionLimit"), "text-gray-600"));
+      if (!client.sessions.length) pane.append(note("noSessions", "info"));
+      for (const session of client.sessions) {
+        const container = box("d-flex flex-wrap gap-5 py-4 border-top align-items-end");
+        container.append(
+          line("sessionStart", date(session.issuedAt)),
+          line("sessionRenewed", date(session.renewedAt)),
+          line("lastCall", date(session.lastRequestAt)),
+          line("until", date(session.authorizedUntil))
+        );
+        if (data.canManage)
+          container.append(
+            button("revokeSession", "light-danger", () =>
+              act({
+                secure: false,
+                confirm: "confirmSession",
+                perform: () => request(path + "/sessions/" + encodeURIComponent(session.id), "DELETE"),
+                success: "revoked"
+              })
+            )
+          );
+        pane.append(container);
+      }
+    }
+    if (data.canManage && !sending && client.tool !== "task_retry_request") {
       const preview = tab("preview");
       if (canPreview(client)) {
         const result = box("mt-4");
@@ -465,6 +684,36 @@ window.renderMcp = (panel, active) => {
           clearTimeout(clearPreview);
           result.replaceChildren();
         };
+        const edit = box("mb-4");
+        const tools = box("d-flex gap-2 flex-wrap mb-4");
+        let selected = client.tools[0];
+        const json = el("textarea", "", "form-control form-control-solid font-monospace fs-7");
+        json.id = "mcp-arguments";
+        json.rows = 3;
+        json.maxLength = 1500;
+        json.spellcheck = false;
+        json.value = JSON.stringify(toolArgs(client, selected), null, 2);
+        const label = el("label", t("arguments"), "form-label");
+        label.htmlFor = json.id;
+        for (const tool of client.tools) {
+          const opt = el("input", "", "btn-check");
+          opt.type = "radio";
+          opt.name = "previewTool";
+          opt.value = tool;
+          opt.checked = tool === selected;
+          opt.id = "mcp-test-" + tool;
+          const item = el("label", t(tool), "btn btn-sm btn-outline btn-outline-dashed btn-active-light-primary");
+          item.htmlFor = opt.id;
+          opt.addEventListener("change", () => {
+            clear();
+            selected = tool;
+            json.value = JSON.stringify(toolArgs(client, selected), null, 2);
+          });
+          tools.append(opt, item);
+        }
+        if (client.tools.length > 1) edit.append(el("div", t("selectTool"), "form-label"), tools);
+        json.addEventListener("input", clear);
+        edit.append(label, json);
         const run = button(
           "runPreview",
           "light-primary",
@@ -478,12 +727,25 @@ window.renderMcp = (panel, active) => {
                 run.disabled = true;
                 result.replaceChildren(el("span", t("loading"), "text-gray-600"));
                 try {
-                  const sample = await request(path + "/preview", "POST", {});
+                  let args;
+                  try {
+                    args = JSON.parse(json.value);
+                    if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error();
+                  } catch {
+                    throw new Error(t("jsonError"));
+                  }
+                  const started = performance.now();
+                  const sample = await request(path + "/preview", "POST", { tool: selected, arguments: args });
+                  const elapsed = Math.round(performance.now() - started);
                   if (!attached() || activePreview !== sequence) return;
                   const code = format(sample.result);
                   code.dataset.mcpPreview = "result";
                   const caption = box(row + " mb-3");
-                  caption.append(line("sampleTime", date(sample.observedAt)), button("clear", "light", clear));
+                  caption.append(
+                    line("sampleTime", date(sample.observedAt)),
+                    line("elapsed", elapsed),
+                    button("clear", "light", clear)
+                  );
                   result.replaceChildren(caption, code);
                   clearPreview = setTimeout(clear, 60000);
                 } catch (err) {
@@ -497,7 +759,7 @@ window.renderMcp = (panel, active) => {
           },
           "eye"
         );
-        preview.append(el("p", t("previewHint"), "text-gray-600 mb-4"), run, result);
+        preview.append(el("p", t("previewHint"), "text-gray-600 mb-4"), edit, run, result);
         tabs.querySelector("#mcp-tab-preview").addEventListener("hidden.bs.tab", clear);
       } else preview.append(note("previewDenied"));
     }
@@ -673,6 +935,30 @@ window.renderMcp = (panel, active) => {
     if (clients.length >= limit) list.append(note("limit"));
     list.hidden = false;
   }
+  const pages = window.mcpWorkspace({
+    workspace,
+    clients,
+    t,
+    el,
+    box,
+    button,
+    icon,
+    line,
+    row,
+    wrap,
+    act,
+    metrics,
+    request,
+    live,
+    date,
+    note,
+    signal,
+    snapshot: () => data,
+    dismiss: () => {
+      closeForm();
+      closeInspector();
+    }
+  });
   async function refresh() {
     if (!live()) return;
     if (reading || busy || list.querySelector(".dropdown-menu.show")) {
@@ -684,10 +970,14 @@ window.renderMcp = (panel, active) => {
     try {
       const snapshot = await request();
       if (!live()) return;
-      if (busy) {
+      if (busy || list.querySelector(".dropdown-menu.show")) {
         queued = true;
         return;
       }
+      // A socket echo may arrive while the administrator is using a menu.
+      // Avoid replacing focused controls with an identical snapshot.
+      if (data && !list.hidden && workspace.childElementCount && JSON.stringify(snapshot) === JSON.stringify(data))
+        return;
       data = snapshot;
       if (inspected) {
         const current = data.clients.find(client => client.id === inspected.id);
@@ -699,11 +989,13 @@ window.renderMcp = (panel, active) => {
       feedback(null);
       showSummary();
       showClients();
+      pages.update();
       if (!data.enabled || !data.canManage) expireReview();
     } catch {
       if (!live()) return;
       closeForm();
       closeInspector();
+      pages.clear();
       list.hidden = summary.hidden = true;
       list.replaceChildren();
       summary.replaceChildren();
@@ -713,7 +1005,7 @@ window.renderMcp = (panel, active) => {
       feedback(retry);
     } finally {
       reading = false;
-      if (live() && queued && !busy) changed();
+      if (live() && queued && !busy && !list.querySelector(".dropdown-menu.show")) changed();
     }
   }
   function expireReview() {
@@ -742,13 +1034,29 @@ window.renderMcp = (panel, active) => {
         line("expires", date(expiresAt))
       );
       const sending = client.tool === "notifyvn_send";
+      const proposing = client.tool === "task_retry_request";
+      if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
+      const background = client.tool === "bundle" && client.durationHours !== 8;
+      card.append(note(background ? "longWarning" : "loginWarning", background ? "warning" : "info"));
       const decide = accept =>
         act({
           secure: accept,
-          confirm: accept ? (sending ? "confirmSend" : "confirmApprove") : null,
+          confirm: accept
+            ? proposing
+              ? "confirmRequests"
+              : background
+                ? "confirmBackground"
+                : sending
+                  ? "confirmSend"
+                  : "confirmApprove"
+            : null,
           perform: async () => {
-            const { redirect } = await request("/consent/decide", "POST", { request: handle, accept });
+            const { redirect } = await request("/consent/decide", "POST", {
+              request: handle,
+              accept,
+              ...(accept && background ? { background: true } : {})
+            });
             if (!live()) return;
             const url = new URL(redirect);
             if (
@@ -766,7 +1074,7 @@ window.renderMcp = (panel, active) => {
       const actions = box("d-flex flex-wrap gap-3");
       actions.append(
         button("decline", "light-danger", () => decide(false)),
-        button(sending ? "approveSend" : "approve", "primary", () => decide(true))
+        button(proposing ? "allowRequests" : sending ? "approveSend" : "approve", "primary", () => decide(true))
       );
       card.append(actions);
       review.replaceChildren(card);
@@ -777,6 +1085,7 @@ window.renderMcp = (panel, active) => {
   }
   function changed() {
     if (!live()) return;
+    if (!busy) pages.changed();
     clearTimeout(timer);
     timer = setTimeout(refresh, 250);
   }
@@ -784,6 +1093,7 @@ window.renderMcp = (panel, active) => {
     if (queued) changed();
   });
   const permissionsChanged = () => {
+    pages.clear();
     closeInspector();
     closeForm();
     expireReview();
@@ -796,6 +1106,7 @@ window.renderMcp = (panel, active) => {
   refresh().then(inspect);
   return () => {
     controller.abort();
+    pages.clear();
     closeInspector();
     socket?.off("permissions:changed", permissionsChanged);
     clearTimeout(timer);

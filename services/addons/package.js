@@ -282,6 +282,7 @@ function manifest(input) {
     dataVersion,
     dataCompatibility: [...dataCompatibility].sort((a, b) => a - b),
     settings,
+    ...(input.mcp !== undefined ? { mcp: require("./mcp").parse(input.mcp) } : {}),
     ...(input.limits !== undefined ? { limits: limitDefinitions(input.limits) } : {}),
     ...(input.native !== undefined ? { native: nativeDefinition(input.native, input.id) } : {}),
     ...(input.display !== undefined ? { display: displayDefinition(input.display, input.id) } : {}),

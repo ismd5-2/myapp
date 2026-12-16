@@ -1,3 +1,9 @@
+## Nghiệm thu MCP P0–P7 · 1.127.0 · 16/12/2026
+
+Sau phát hành, kiểm tra SHA, hai tài liệu OAuth đủ 36 phạm vi và việc chặn truy cập chưa xác thực. Trong phiên Admin được phép, xác minh đăng ký cũ, phân quyền nguồn, làm mới tuần tự, thu hồi một phiên và ngắt toàn bộ kết nối vào. Dùng dữ liệu mẫu trong Lab để kiểm tra đề nghị trùng, bản cài tiện ích thay đổi, báo cáo chạy đồng thời, dừng khi đổi quyền và hết ngân sách. Các tài khoản thử bên ngoài, phê duyệt thực thi và thông báo thật cần được cấp riêng cho môi trường định kiểm tra.
+
+Các đợt tiếp theo chỉ cân nhắc thêm nhà cung cấp, mẫu báo cáo và thao tác mới sau khi có yêu cầu, chính sách quyền và kiểm thử riêng. Xem [hướng dẫn](MCP_SERVER.md).
+
 ## Nghiệm thu cập nhật và khôi phục · 1.126.0 · 16/12/2026
 
 Sau phát hành, đối chiếu SHA, health, readiness, Fleet, kiểm tra nhà cung cấp và đồng bộ bộ điều phối. Khi thay điểm sao lưu, kho lưu hoặc bộ khóa, vận hành cần diễn tập lại trên đích mới cách ly theo [hướng dẫn](RECOVERY_CENTER.md). Ghi thời gian thực tế và kết quả đối soát trong biên nhận có chữ ký. Giữ trạng thái chưa xác minh khi thiếu bằng chứng từ môi trường vận hành.

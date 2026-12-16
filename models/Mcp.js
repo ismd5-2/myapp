@@ -26,7 +26,15 @@ const grant = new Schema(
     refreshHash: String,
     refreshUntil: Date,
     usedRefresh: [String],
-    codeHash: String
+    codeHash: String,
+    // Only explicitly registered read bundles may have parallel sessions.
+    ref: String,
+    issuedAt: Date,
+    renewedAt: Date,
+    lastRequestAt: Date,
+    absoluteUntil: Date,
+    familyKey: String,
+    background: Boolean
   },
   { _id: false }
 );
@@ -41,9 +49,28 @@ const client = new Schema(
     redirectUri: { type: String, required: true, maxlength: 512 },
     tool: {
       type: String,
-      enum: ["task_status", "system_health", "task_watchlist", "system_version", "notifyvn_send"],
+      enum: [
+        "task_status",
+        "system_health",
+        "task_watchlist",
+        "system_version",
+        "notifyvn_send",
+        "task_retry_request",
+        "addon_report",
+        "bundle"
+      ],
       required: true
     },
+    tools: { type: [String], default: undefined },
+    bindings: { type: Map, of: String, select: false },
+    durationHours: Number,
+    alertRequests: Boolean,
+    extension: { type: Schema.Types.Mixed },
+    allowedIps: { type: [String], default: undefined },
+    perHour: Number,
+    perDay: Number,
+    quota: { type: Schema.Types.Mixed, select: false },
+    sessions: { type: [grant], default: undefined, select: false },
     taskId: id,
     taskIds: { type: [id], default: undefined },
     paused: { type: Boolean, default: false },
@@ -61,6 +88,8 @@ const client = new Schema(
 client.index({ owner: 1, slot: 1 }, { unique: true });
 
 client.index({ "grant.accessHash": 1 }, { unique: true, sparse: true });
+
+client.index({ "sessions.accessHash": 1 }, { sparse: true });
 
 // The browser receives only an opaque, single-use request handle. Never
 // persist a bearer token, authorization code, verifier or browser cookie.
@@ -82,7 +111,71 @@ const flow = new Schema(
 );
 flow.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 flow.index({ client: 1, codeHash: 1 });
+const approval = new Schema(
+  {
+    _id: String,
+    owner: { type: id, required: true },
+    client: String,
+    generation: String,
+    revision: String,
+    taskId: id,
+    snapshot: String,
+    state: { type: String, enum: ["pending", "declined", "expired", "running", "done", "unknown", "invalid"] },
+    notified: Boolean,
+    expiresAt: Date,
+    retainUntil: { type: Date, expires: 0 }
+  },
+  options
+);
+approval.index({ owner: 1, createdAt: -1 });
+approval.index({ client: 1, generation: 1 }, { unique: true, partialFilterExpression: { state: "pending" } });
+const remote = new Schema(
+  {
+    owner: { type: id, required: true },
+    provider: { type: String, enum: ["docs", "github"], required: true },
+    encrypted: { type: String, select: false },
+    binding: { type: String, select: false },
+    revision: String,
+    lastUsedAt: Date,
+    ok: Boolean,
+    calls: { type: Number, default: 0 }
+  },
+  options
+);
+remote.index({ owner: 1, provider: 1 }, { unique: true });
+// One independently revocable background rule per owner and report kind.
+// Only typed aggregates and finite status codes survive a run.
+const agent = new Schema(
+  {
+    owner: { type: id, required: true },
+    kind: { type: String, required: true },
+    revision: { type: String, required: true },
+    enabled: { type: Boolean, default: false },
+    device: { type: id, select: false },
+    origin: String,
+    profile: String,
+    profileRevision: Number,
+    notify: Boolean,
+    lang: String,
+    hour: Number,
+    interval: Number,
+    nextAt: Date,
+    lastAt: Date,
+    lastManual: Date,
+    runRef: { type: String, select: false },
+    leaseUntil: Date,
+    state: String,
+    lastAlert: String,
+    history: { type: [Schema.Types.Mixed], default: [] }
+  },
+  options
+);
+agent.index({ owner: 1, kind: 1 }, { unique: true });
+agent.index({ enabled: 1, nextAt: 1 });
 module.exports = {
+  Agent: mongoose.model("McpAgent", agent),
+  Remote: mongoose.model("McpRemote", remote),
+  Approval: mongoose.model("McpApproval", approval),
   Policy: mongoose.model("McpPolicy", policy),
   Client: mongoose.model("McpClient", client),
   Flow: mongoose.model("McpFlow", flow)

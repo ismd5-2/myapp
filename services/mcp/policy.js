@@ -8,6 +8,7 @@ const account = require("../accountControl");
 const permissions = require("../adminPermissions");
 const audit = require("../audit");
 const catalog = require("./catalog");
+const sessions = require("./sessions");
 const AppError = require("../appError");
 const nonce = () => randomBytes(32).toString("base64url");
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -58,22 +59,46 @@ function changed(owner) {
   if (owner) realtime.emitLocalUser(String(owner), "mcp:changed", {});
   else realtime.emitLocalPermission("mcp.read", "mcp:changed", {});
 }
-async function principal(client, grant) {
+async function principal(client, grant, { issuing = false } = {}) {
+  // A background grant is a separate, explicitly consented delegation.
+  // It still requires the original trusted device, account and source permissions.
+  const detached = !issuing && sessions.background(client) && grant?.background === true && !!grant?.ref;
   if (client.paused || !grant?.session || !grant.device) return null;
-  const active = { user: client.owner, revokedAt: null, expiresAt: { $gt: new Date() } };
+  const identity = await actor(client.owner, grant, detached);
+  if (!identity || !(await catalog.authorized(identity.user, client))) return null;
+  const { user, device, session } = identity;
+  return {
+    user,
+    until:
+      sessions.background(client) && grant.background
+        ? device.expiresAt.getTime()
+        : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime())
+  };
+}
+async function actor(owner, grant, detached) {
+  if (!owner || !grant?.device || (!detached && !grant.session)) return null;
+  const active = { user: owner, revokedAt: null, expiresAt: { $gt: new Date() } };
   const [session, device, user] = await Promise.all([
-    Session.findOne({ ...active, _id: grant.session, adminDevice: grant.device, adminTrustVersion: grant.trustVersion })
-      .select("expiresAt")
-      .lean(),
+    detached
+      ? null
+      : Session.findOne({
+          ...active,
+          _id: grant.session,
+          adminDevice: grant.device,
+          adminTrustVersion: grant.trustVersion
+        })
+          .select("expiresAt")
+          .lean(),
     Device.findOne({ ...active, _id: grant.device, verificationVersion: 1 })
       .select("expiresAt")
       .lean(),
-    User.findById(client.owner)
+    User.findById(owner)
       .select("role permissions active status archivedAt accountControl emailVerification +activeSessionId")
       .lean()
   ]);
-  if (!user || !session || !device) return null;
+  if (!user || (!detached && !session) || !device) return null;
   if (
+    !detached &&
     require("../sessionPolicy").singleSession() &&
     user.activeSessionId &&
     String(user.activeSessionId) !== String(grant.session)
@@ -84,8 +109,22 @@ async function principal(client, grant) {
   } catch {
     return null;
   }
-  if (!(await catalog.authorized(user, client))) return null;
-  return { user, until: Math.min(session.expiresAt.getTime(), device.expiresAt.getTime()) };
+  return { user, device, session };
+}
+async function adminActor(req) {
+  const identity = await actor(
+    req.user._id,
+    {
+      session: req.authSessionId,
+      device: req.adminActionContext?.device,
+      trustVersion: req.adminActionContext?.version ?? 0
+    },
+    false
+  );
+  return identity?.user || null;
+}
+async function backgroundActor(owner, device) {
+  return (await actor(owner, { device }, true))?.user || null;
 }
 async function current(client, revision) {
   const p = await policy();
@@ -94,7 +133,7 @@ async function current(client, revision) {
 async function disconnect(filter) {
   return Client.findOneAndUpdate(
     filter,
-    { $unset: { grant: 1 }, $set: { generation: nonce() } },
+    { $unset: { grant: 1, sessions: 1 }, $set: { generation: nonce() } },
     { returnDocument: "before" }
   ).lean();
 }
@@ -112,6 +151,8 @@ module.exports = {
   receipt,
   changed,
   principal,
+  backgroundActor,
+  adminActor,
   current,
   disconnect
 };

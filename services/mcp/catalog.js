@@ -14,12 +14,17 @@ const taskIds = z
   .min(2)
   .max(5)
   .refine(ids => new Set(ids).size === ids.length);
+const observations = require("./observations");
+const extensions = require("./extensions");
 const scopes = Object.freeze({
+  addon_report: "mcp.addon.report.read",
   task_status: "mcp.tasks.status.read",
   system_health: "mcp.system.health.read",
   task_watchlist: "mcp.tasks.watchlist.read",
   system_version: "mcp.system.version.read",
-  notifyvn_send: "mcp.notifyvn.send"
+  notifyvn_send: "mcp.notifyvn.send",
+  task_retry_request: "mcp.tasks.retry.request",
+  ...Object.fromEntries(Object.entries(observations.tools).map(([name, spec]) => [name, spec.scope]))
 });
 const taskOutput = z.strictObject({
   taskId: objectId,
@@ -31,6 +36,13 @@ const taskOutput = z.strictObject({
 });
 const empty = z.strictObject({});
 const definitions = {
+  addon_report: extensions.definition,
+  ...Object.fromEntries(
+    Object.entries(observations.tools).map(([name, { description, inputSchema, outputSchema }]) => [
+      name,
+      { description, inputSchema, outputSchema }
+    ])
+  ),
   task_status: {
     description: "Read the current status of the single task authorized for this client.",
     inputSchema: z.strictObject({ taskId: objectId }),
@@ -65,6 +77,23 @@ const definitions = {
     })
   }
 };
+const bundleTools = Object.keys(definitions).filter(name => name !== "addon_report");
+const names = client => (client.tool === "bundle" ? client.tools || [] : [client.tool]);
+const scope = client =>
+  names(client)
+    .map(name => scopes[name])
+    .join(" ");
+function single(client, name) {
+  return client.tool === "bundle" ? { ...client, tool: name, binding: client.bindings?.[name] } : client;
+}
+function bundleAllowed(user, client) {
+  const tools = names(client);
+  return (
+    !!tools.length &&
+    tools.every(name => bundleTools.includes(name) && permitted(user, name)) &&
+    (client.durationHours === 8 || permissions.can(user, "system.write"))
+  );
+}
 const annotations = Object.freeze({
   readOnlyHint: true,
   destructiveHint: false,
@@ -73,13 +102,23 @@ const annotations = Object.freeze({
 });
 function permitted(user, tool) {
   if (!permissions.can(user, "mcp.write")) return false;
+  if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
   switch (tool) {
+    case "addon_report":
+      return permissions.can(user, "addons.manage");
     case "system_health":
     case "system_version":
       return permissions.can(user, "system.read");
     case "task_status":
     case "task_watchlist":
       return access.canRead(user);
+    case "task_retry_request":
+      return (
+        access.canRead(user) &&
+        access.canAct(user) &&
+        permissions.can(user, "backups.read") &&
+        permissions.can(user, "backups.verify")
+      );
     case send:
       return permissions.can(user, "notifications.write");
     default:
@@ -112,6 +151,22 @@ async function visible(user, taskId) {
 // The ordered digest covers both IDs and their source bindings. A missing,
 // archived, replaced or forbidden member makes the entire selection unavailable.
 async function selection(user, client) {
+  if (client.tool === "task_retry_request") {
+    const value = await visible(user, String(client.taskId));
+    if (
+      !value ||
+      value.doc.kind !== "backup_verify" ||
+      !value.doc.metadata?.backupId ||
+      !require("../tasks/nativeActions").adapter(value.doc)?.id(value.doc)
+    )
+      return null;
+    return {
+      binding: createHash("sha256")
+        .update(JSON.stringify([value.binding, value.doc.metadata.backupId]))
+        .digest("hex"),
+      docs: [value.doc]
+    };
+  }
   if (client.tool === "task_status") {
     const value = await visible(user, String(client.taskId));
     return value && { binding: value.binding, docs: [value.doc] };
@@ -125,7 +180,19 @@ async function selection(user, client) {
   return { binding: createHash("sha256").update(JSON.stringify(identity)).digest("hex"), docs: values.map(v => v.doc) };
 }
 async function authorized(user, client) {
+  if (client.tool === "bundle") {
+    if (!bundleAllowed(user, client)) return false;
+    return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
+  }
   if (!permitted(user, client.tool)) return false;
+  if (client.tool === "addon_report")
+    return (
+      !!client.owner &&
+      String(client.owner) === String(user._id) &&
+      !!(await extensions.resolve(extensions.key(client)))
+    );
+  if (Object.hasOwn(observations.tools, client.tool))
+    return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === send) return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === "system_health" || client.tool === "system_version") return true;
   const picked = await selection(user, client);
@@ -147,6 +214,13 @@ async function read(user, client, args, now = Date.now) {
   if (!Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
   const { inputSchema, outputSchema } = definitions[client.tool];
   if (!inputSchema.safeParse(args).success) return null;
+  if (client.tool === "addon_report")
+    return client.owner && String(client.owner) === String(user._id) ? extensions.read(client) : null;
+  if (Object.hasOwn(observations.tools, client.tool)) {
+    if (!client.owner || String(client.owner) !== String(user._id)) return null;
+    const result = await observations.tools[client.tool].read(user, args, now());
+    return result ? outputSchema.parse(result) : null;
+  }
   if (client.tool === "system_health") {
     const { ready, timestamp } = require("../health").ready();
     const age = now() - Date.parse(timestamp);
@@ -176,7 +250,40 @@ async function read(user, client, args, now = Date.now) {
   });
 }
 function register(server, user, client, beforeSend) {
+  if (client.tool === "bundle") {
+    if (!bundleAllowed(user, client)) throw new Error("unavailable");
+    for (const name of names(client)) register(server, user, single(client, name), beforeSend);
+    return;
+  }
   if (!permitted(user, client.tool)) throw new Error("unavailable");
+  if (client.tool === "task_retry_request") {
+    server.registerTool(
+      client.tool,
+      {
+        description:
+          "Propose retrying verification of the one registered backup task. Only the owner may approve it in Admin. Reuse eventId on retries. No restore.",
+        annotations: { ...annotations, readOnlyHint: false, openWorldHint: true },
+        inputSchema: z.strictObject({ eventId: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/) }),
+        outputSchema: z.strictObject({
+          id: z.string().regex(/^[a-f0-9]{64}$/),
+          state: z.enum(["pending", "expired", "declined", "running", "done", "invalid", "unknown"]),
+          expiresAt: z.iso.datetime()
+        })
+      },
+      async args => {
+        try {
+          if ((await authorized(user, client)) && (await beforeSend())) {
+            const result = await require("./approvals").propose(user, client, args);
+            return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+          }
+        } catch {
+          /* Reject without echoing source errors. */
+        }
+        return { isError: true, content: [{ type: "text", text: "unavailable" }] };
+      }
+    );
+    return;
+  }
   if (client.tool === send) {
     server.registerTool(
       send,
@@ -201,14 +308,36 @@ function register(server, user, client, beforeSend) {
     );
     return;
   }
-  server.registerTool(client.tool, { ...definitions[client.tool], annotations }, async args => {
-    try {
-      const safe = await read(user, client, args);
-      if (safe) return { structuredContent: safe, content: [{ type: "text", text: JSON.stringify(safe) }] };
-    } catch {
-      /* Do not forward private errors or echo untrusted arguments. */
+  server.registerTool(
+    client.tool,
+    {
+      ...definitions[client.tool],
+      annotations: client.tool === "dns_list" ? { ...annotations, openWorldHint: true } : annotations
+    },
+    async args => {
+      try {
+        const safe = await read(user, client, args);
+        if (safe) return { structuredContent: safe, content: [{ type: "text", text: JSON.stringify(safe) }] };
+      } catch {
+        /* Do not forward private errors or echo untrusted arguments. */
+      }
+      return { isError: true, content: [{ type: "text", text: "unavailable" }] };
     }
-    return { isError: true, content: [{ type: "text", text: "unavailable" }] };
-  });
+  );
 }
-module.exports = { scopes, taskIds, permitted, visible, selection, authorized, read, register };
+module.exports = {
+  names,
+  scope,
+  single,
+  bundleAllowed,
+  bundleTools,
+  definitions,
+  scopes,
+  taskIds,
+  permitted,
+  visible,
+  selection,
+  authorized,
+  read,
+  register
+};

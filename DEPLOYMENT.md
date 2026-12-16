@@ -1,3 +1,5 @@
+## [MCP 1.127.0 · 36 phạm vi OAuth và quay lui](docs/MCP_SERVER.md)
+
 ## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026
 
 Giữ volume sao lưu và `.control`. Khi khôi phục MongoDB, giữ hàng đợi đến khi đối soát. Xem [điều kiện triển khai, quay lui và cứu hộ](docs/RECOVERY_CENTER.md).
