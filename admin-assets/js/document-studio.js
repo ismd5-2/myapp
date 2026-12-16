@@ -512,7 +512,7 @@
         b.setAttribute("aria-selected", String(b.dataset.section === value));
       });
       let next;
-      if (value === "website") next = await window.renderLayoutEditor(sectionHost, ctx.vi);
+      if (value === "website") next = await window.renderLayoutEditor(sectionHost, ctx.vi, ctx.loadScript);
       else if (value === "email") next = await window.renderDocumentStudio(sectionHost, { ...ctx, section: "email" });
       else {
         const layout = el("div", "", "mb-5"),

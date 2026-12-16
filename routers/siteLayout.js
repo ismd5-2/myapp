@@ -57,7 +57,13 @@ router.post("/format", async (req, res) => {
     res.apiSuccess({ code: await prettier.format(req.body.code, { parser: parsers[req.body.type], tabWidth: 2 }) });
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw new AppError(400, "admin.custom_code_invalid");
+    const line = error.loc?.start?.line;
+    throw new AppError(
+      400,
+      "admin.custom_code_invalid",
+      {},
+      Number.isSafeInteger(line) && line > 0 ? { diagnosticCode: "STUDIO_FORMAT_LINE_" + line } : {}
+    );
   }
 });
 router.post("/preview", async (req, res) => {

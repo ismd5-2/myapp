@@ -140,3 +140,11 @@
 [data-website-blocks] .studio-block-thumb { display: flex; gap: .25rem; align-items: center; min-height: 3.5rem; }
 [data-website-blocks] .studio-block-thumb > div > div { height: .35rem; }
 [data-website-blocks] :is(.form-control,.form-select,.btn) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+[data-appearance-studio] [data-studio-source][hidden] { display: none !important; }
+[data-appearance-studio] :is([data-studio-monaco], [data-studio-line-diff]) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: clamp(18rem, 48vh, 38rem);
+}

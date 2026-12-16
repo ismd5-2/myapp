@@ -7,6 +7,7 @@ on:
       - ".github/workflows/code-editor.yml"
       - "admin-assets/js/admin/code-editor.js"
       - "admin-assets/js/admin/code-editor-tools.js"
+      - "admin-assets/js/studio-monaco.js"
       - "services/codeEditorTools.js"
       - "services/codeEditorPreview.js"
       - "services/codeEditorPreviewConfig.js"

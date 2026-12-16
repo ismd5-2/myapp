@@ -1,6 +1,6 @@
 /** Full website studio: one draft, isolated previews, explicit publication and revision conflicts. */
 (() => {
-  window.renderLayoutEditor = async (panel, vi) => {
+  window.renderLayoutEditor = async (panel, vi, loadScript) => {
     if (!panel.isConnected) return;
     window.__layoutEditorCleanup?.();
     if (!window.createStudioProfessional) {
@@ -144,6 +144,58 @@
     source.wrap = "off";
     source.style.tabSize = "2";
     source.dataset.studioSource = "1";
+    const useMonaco =
+      allowed("layout.code") && !!loadScript && new URLSearchParams(location.search).get("studioMonaco") !== "classic";
+    const monacoService = useMonaco
+      ? async (...values) => {
+          if (values.some(v => typeof v !== "string" || v.length > 256 * 1024)) return null;
+          await loadScript("/api/admin/assets/js/studio-monaco.js");
+          const api = window.StudioMonaco;
+          if (!api.supports(...values)) return null;
+          await api.load({ App });
+          return api;
+        }
+      : null;
+    let codeView = null,
+      codeRevision = 0,
+      codeHost = null;
+    function releaseCode() {
+      codeRevision++;
+      codeView?.dispose();
+      codeView = null;
+      codeHost?.remove();
+      codeHost = null;
+    }
+    async function codeMode(visible) {
+      releaseCode();
+      if (!visible || !monacoService || disposed || !content.contains(source)) return;
+      const revision = codeRevision;
+      const current = () => !disposed && revision === codeRevision && source.isConnected;
+      const fallback = () => {
+        if (!current()) return;
+        const focused = codeHost?.contains(document.activeElement);
+        releaseCode();
+        if (focused) source.focus();
+      };
+      try {
+        const api = await monacoService(source.value);
+        if (!api || !current() || !api.supports(source.value) || !api.language(slot)) return;
+        codeHost = el("div", "", "min-w-0");
+        const host = el("div", "", "rounded border overflow-hidden");
+        host.dataset.studioMonaco = slot;
+        const plain = el("button", App.t("studio_pro.plain_source"), "btn btn-sm btn-light mt-2");
+        plain.type = "button";
+        plain.onclick = () => {
+          fallback();
+          source.focus();
+        };
+        codeHost.append(host, plain);
+        source.after(codeHost);
+        codeView = api.attach({ host, source, slot, onLarge: fallback });
+      } catch {
+        fallback();
+      }
+    }
     const dirtyStatus = () => {
       status.dataset.studioSaveState = conflict ? "conflict" : dirty ? "unsaved" : "saved";
       if (conflict) {
@@ -294,6 +346,7 @@
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
     const getSource = () => (isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "");
     const setSource = value => {
+      codeView?.sync();
       sourceMeter?.refresh();
       if (value === getSource()) return;
       if (isHtml()) section().html = value;
@@ -391,6 +444,7 @@
       draft = structuredClone(state.draft);
       dirty = false;
       source.value = getSource();
+      codeView?.sync();
       sourceMeter?.refresh();
       pro?.flushHistory();
       dirtyStatus();
@@ -835,6 +889,7 @@
       themeCleanup = null;
       legalEditorCleanup?.();
       legalEditorCleanup = null;
+      releaseCode();
       const currentRender = ++renderRevision;
       uploadSelection?.destroy();
       uploadSelection = null;
@@ -944,25 +999,50 @@
             label: App.t("frontend.layout_editor.format"),
             action: () =>
               run(async () => {
-                const result = await request("/format", {
-                  type: isHtml() || slot === "head" ? "html" : slot,
-                  code: source.value
-                });
-                source.value = result.code;
+                if (source.readOnly) return;
+                const initial = source.value,
+                  start = source.selectionStart,
+                  end = source.selectionEnd,
+                  partial = start !== end;
+                const code = partial ? initial.slice(start, end) : initial;
+                let result;
+                try {
+                  result = await request("/format", { type: isHtml() || slot === "head" ? "html" : slot, code });
+                } catch (error) {
+                  const match = /^STUDIO_FORMAT_LINE_(\d+)$/.exec(error.data?.errorCode);
+                  if (match && currentRender === renderRevision && source.value === initial)
+                    codeView?.mark(
+                      Number(match[1]) + (partial ? initial.slice(0, start).split("\n").length - 1 : 0),
+                      App.t("admin.custom_code_invalid")
+                    );
+                  throw error;
+                }
+                if (disposed || currentRender !== renderRevision || source.value !== initial) return;
+                if (partial)
+                  source.setRangeText(
+                    code.endsWith("\n") ? result.code : result.code.replace(/\n$/, ""),
+                    start,
+                    end,
+                    "select"
+                  );
+                else source.value = result.code;
                 setSource(source.value);
               })
           },
           {
             label: App.t("frontend.layout_editor.find_and_replace"),
             action: () =>
-              run(async () => {
-                const find = await App.prompt(App.t("frontend.layout_editor.find_text"), "");
-                if (!find) return;
-                const value = await App.prompt(App.t("frontend.layout_editor.replace_with"), "");
-                if (value === null) return;
-                source.value = source.value.split(find).join(value);
-                setSource(source.value);
-              })
+              codeView
+                ? codeView.find()
+                : run(async () => {
+                    if (source.readOnly) return;
+                    const find = await App.prompt(App.t("frontend.layout_editor.find_text"), "");
+                    if (!find) return;
+                    const value = await App.prompt(App.t("frontend.layout_editor.replace_with"), "");
+                    if (value === null || disposed || currentRender !== renderRevision) return;
+                    source.value = source.value.split(find).join(value);
+                    setSource(source.value);
+                  })
           },
           { label: App.t("frontend.layout_editor.preview"), action: () => run(() => showPreview(false)) }
         ];
@@ -1018,7 +1098,7 @@
         }
         content.append(
           App.actionMenu(
-            allowed("layout.write")
+            !source.readOnly
               ? editorActions
               : editorActions.filter(item => item.label === App.t("frontend.layout_editor.preview")),
             { label: App.t("frontend.layout_editor.editing_tools") }
@@ -1723,6 +1803,9 @@
     navigation.addEventListener("keydown", navigationKeydown);
     const keydown = event => {
       if (!host.isConnected || slot === "errorPages" || window.Swal?.isVisible()) return;
+      const inMonaco = event.target.closest?.("[data-studio-monaco], [data-studio-line-diff]");
+      if (inMonaco && (event.ctrlKey || event.metaKey) && ["s", "enter"].includes(event.key.toLowerCase()))
+        event.stopPropagation();
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         if (allowed("layout.write")) run(save);
@@ -1731,6 +1814,7 @@
         run(() => showPreview(false));
       } else if (
         (event.ctrlKey || event.metaKey) &&
+        !inMonaco &&
         event.key.toLowerCase() === "z" &&
         !event.target.closest("input,textarea,[contenteditable=true],.ck")
       ) {
@@ -1762,6 +1846,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      releaseCode();
       previewChanged();
       queue.cancel();
       reads.abort();
@@ -1789,6 +1874,8 @@
       frame,
       preview,
       source,
+      codeMode,
+      monacoService,
       vi,
       canWrite: () => allowed("layout.write"),
       getDraft: () => draft,

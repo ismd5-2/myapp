@@ -437,6 +437,18 @@
         updateStatus();
       }
     };
+    let lineView = null,
+      lineRevision = 0;
+    function clearLines() {
+      lineRevision++;
+      lineView?.dispose();
+      lineView = null;
+      owned.querySelector("[data-studio-line-diff]")?.remove();
+    }
+    const closeComparison = () => {
+      clearLines();
+      owned.querySelector("[data-studio-comparison]")?.remove();
+    };
     const undo = button("undo", () => applyHistory("undo"), true),
       redo = button("redo", () => applyHistory("redo"), true);
     toolbar.append(
@@ -449,9 +461,12 @@
           modified: App.t("code_editor.change_modified"),
           deleted: App.t("code_editor.change_deleted")
         };
-        owned.querySelector("[data-studio-comparison]")?.remove();
+        closeComparison();
         const box = n("details", "", "card card-bordered p-4 mb-4");
         box.dataset.studioComparison = "1";
+        box.ontoggle = () => {
+          if (!box.open && box.isConnected) clearLines();
+        };
         box.open = true;
         box.append(n("summary", t("draft_published") + " · " + changes.length, "fw-bold"));
         if (richDirty) box.append(n("p", t("rich_unsaved"), "text-warning mt-3"));
@@ -462,7 +477,11 @@
           const label = ctx.compareLabel?.(path) || path;
           details.append(n("summary", labels[kind] + " · " + label, "fw-semibold text-break"));
           details.ontoggle = () => {
-            if (!details.open || details.childElementCount > 1) return;
+            if (!details.open) {
+              if (details.contains(owned.querySelector("[data-studio-line-diff]"))) clearLines();
+              return;
+            }
+            if (details.childElementCount > 1) return;
             const row = n("div", "", "row g-3");
             for (const [title, value] of [
               [t("published"), before],
@@ -479,10 +498,46 @@
               row.append(col);
             }
             details.append(row);
+            if (!ctx.monacoService) return;
+            const html = ["homepage", "header", "footer"].includes(path) || path.startsWith("pages.");
+            const read = value =>
+              html ? (value?.html ?? "") : typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "");
+            const left = read(before),
+              right = read(after);
+            if (
+              left === right ||
+              left.length + right.length > 256 * 1024 ||
+              new TextEncoder().encode(left + right).length > 256 * 1024
+            )
+              return;
+            const open = button("line_diff", async () => {
+              clearLines();
+              const version = lineRevision;
+              const area = n("div", "", "border rounded overflow-hidden mt-3");
+              area.dataset.studioLineDiff = "1";
+              details.append(area);
+              try {
+                const api = await ctx.monacoService(left, right);
+                if (!active() || !details.open || !box.open || !area.isConnected || version !== lineRevision) {
+                  area.remove();
+                  return;
+                }
+                if (!api) {
+                  area.remove();
+                  return;
+                }
+                lineView = api.diff(area, left, right, html ? "html" : api.language(path) || "plaintext");
+              } catch {
+                area.remove();
+                if (active() && version === lineRevision) App.toast(t("diff_fallback"), true);
+              }
+            });
+            if (html) open.textContent += " · HTML";
+            details.append(open);
           };
           box.append(details);
         }
-        box.append(button("close", () => box.remove()));
+        box.append(button("close", closeComparison));
         owned.append(box);
       }),
       button("audit", audit),
@@ -712,6 +767,7 @@
       }
       const sourceField = source.parentElement;
       if (sourceField) sourceField.hidden = next !== "code";
+      ctx.codeMode?.(next === "code");
       richHost.hidden = next !== "rich";
       showWorkbench(next === "canvas");
       if (next === "code") {
@@ -1043,6 +1099,7 @@
     previewTools.append(theme, zoom);
     if (!ctx.workspace) preview.before(previewTools);
     function onRender() {
+      closeComparison();
       flushHistory();
       selected = null;
       treeRoot = null;
@@ -1059,6 +1116,7 @@
         tab.hidden = !ctx.isHtml() && !isCode;
       }
       if (source.parentElement) source.parentElement.hidden = false;
+      ctx.codeMode?.(true);
       updateStatus();
     }
     return {
@@ -1105,6 +1163,7 @@
       },
       cleanup() {
         disposed = true;
+        closeComparison();
         selected = null;
         treeRoot = null;
         clearTimeout(recordTimer);

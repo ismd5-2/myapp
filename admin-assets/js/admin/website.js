@@ -1412,7 +1412,7 @@
       await loadScript("/api/admin/assets/js/admin/error-pages.js");
       await loadScript("/api/admin/assets/js/document-studio.js");
       if (disposed || generation !== layoutGeneration || !ctx.isActive("layout")) return;
-      const cleanup = await window.renderStudioHub(panel, { App, vi, request, hasGrant });
+      const cleanup = await window.renderStudioHub(panel, { App, vi, request, hasGrant, loadScript });
       if (disposed || generation !== layoutGeneration || !ctx.isActive("layout")) {
         cleanup?.();
         return;

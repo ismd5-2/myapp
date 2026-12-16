@@ -8764,6 +8764,9 @@
     "deployments": "Deployment timeline"
   },
   "studio_pro": {
+    "line_diff": "Compare lines",
+    "plain_source": "Use plain text editor",
+    "diff_fallback": "Could not load line comparison. Both versions are displayed above.",
     "block_grid": "Grid",
     "block_card": "Card",
     "block_hero": "Hero banner",

@@ -7,6 +7,7 @@
 - Studio 09 · Ghim Lưu nháp, Xem trước và Xuất bản trên cùng một thanh. Chuyển giữa trang, lớp và thuộc tính bằng ngăn trượt trên màn hình nhỏ. Gộp công cụ kích thước, thu phóng và màu xem trước.
 - Studio 10 · Thiết kế màu, khoảng đệm, viền, bóng và chiều rộng riêng cho chế độ sáng, tối hoặc theo hệ thống. Xem trước thẻ, nút, ô nhập, bảng và cảnh báo tương phản. Đặt lại từng giá trị hoặc áp dụng mẫu QuangIT vào nháp.
 - Studio 11 · Chèn từ cùng một danh sách 13 mẫu qua menu hoặc thư viện. Lọc theo nhóm, xem hình thu nhỏ, đổi nội dung, số cột và màu nền. Chèn mẫu giữ nguyên chế độ HTML hiện tại.
+- Studio 12 · Dùng chung Monaco cho vùng mã Website, định dạng vùng chọn, gợi ý và so sánh từng dòng chỉ đọc. Giữ ô nhập thường và so sánh cơ bản khi thiếu quyền hoặc nguồn lớn.
 
 ## 1.116.2 — 2026-12-15
 

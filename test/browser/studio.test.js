@@ -488,11 +488,72 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await page.reload({ waitUntil: "domcontentloaded" });
       await ready();
     });
+    await t.test("Monaco keeps one active website model, formats selections and releases read-only diffs", async () => {
+      const code = slot =>
+        page.waitForSelector('[data-studio-monaco="' + slot + '"] .monaco-editor', { visible: true });
+      const tab = async slot => {
+        await page.$eval("#studio-tab-" + slot, el => el.click());
+        await ready();
+        await code(slot);
+      };
+      await code("css");
+      const text = "/* Tiếng Việt 🌐 */\n.a{color:red}\n/* còn nguyên */";
+      await page.evaluate(value => {
+        const [ed] = monaco.editor.getEditors();
+        ed.setValue(value);
+        ed.setSelection(new monaco.Range(2, 1, 2, 14));
+      }, text);
+      await editorAction("Định dạng");
+      await page.waitForFunction(() => document.querySelector("[data-studio-source]").value.includes("color: red;"));
+      const current = await page.evaluate(() => monaco.editor.getModels()[0].getValue());
+      assert.match(current, /^\/\* Tiếng Việt 🌐 \*\/\n\.a \{[\s\S]+\}\n\/\* còn nguyên \*\/$/);
+      await page.$eval('[data-studio-action="compare_published"]', el => el.click());
+      await page.$eval('[data-studio-diff="css"]', el => (el.open = true));
+      await page.waitForSelector('[data-studio-action="line_diff"]');
+      await page.$eval('[data-studio-action="line_diff"]', el => el.click());
+      await page.waitForFunction(() => monaco.editor.getDiffEditors().length === 1);
+      assert.equal(
+        await page.evaluate(() => {
+          const d = monaco.editor.getDiffEditors()[0];
+          return (
+            [d.getOriginalEditor(), d.getModifiedEditor()].every(e =>
+              e.getOption(monaco.editor.EditorOption.readOnly)
+            ) && d.getModel().modified.getValue() === document.querySelector("[data-studio-source]").value
+          );
+        }),
+        true
+      );
+      await page.$eval("[data-studio-comparison]", el => (el.open = false));
+      await page.waitForFunction(() => monaco.editor.getModels().length === 1);
+      await tab("js");
+      await page.evaluate(() => monaco.editor.getEditors()[0].setValue("const ok = 1;\nconst = ;"));
+      await page.waitForFunction(() => monaco.editor.getModelMarkers({}).some(m => m.startLineNumber === 2));
+      await tab("head");
+      assert.equal(await page.evaluate(() => monaco.editor.getModels()[0].getLanguageId()), "html");
+      await tab("css");
+      assert.deepEqual(await page.evaluate(() => monaco.editor.getModels().map(m => m.getValue())), [current]);
+      await page.evaluate(() => monaco.editor.getEditors()[0].setValue("ế".repeat(100000)));
+      await page.waitForSelector("[data-studio-source]", { visible: true });
+      assert.equal(await page.$eval("[data-studio-source]", el => el.value), "ế".repeat(100000));
+      assert.equal(await page.evaluate(() => monaco.editor.getModels().length), 0);
+      page.once("dialog", dialog => dialog.accept());
+      await page.goto(base + "/admin?tab=layout&studioMonaco=classic", { waitUntil: "domcontentloaded" });
+      await ready();
+      assert.equal(await page.evaluate(() => !!window.monaco), false);
+    });
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
       await page.setCookie(...(await sessionCookies(base, viewerSession.token)));
       await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
       await ready();
       assert.equal(await page.$eval("[data-studio-source]", source => source.readOnly), true);
+      assert.equal(
+        await page.evaluate(() => !!window.monaco || !!document.querySelector('script[src*="studio-monaco"]')),
+        false
+      );
+      await page.$eval('[data-studio-action="compare_published"]', el => el.click());
+      await page.$eval("[data-studio-diff]", el => (el.open = true));
+      await page.waitForSelector("[data-studio-diff] pre");
+      assert.equal(await page.$$eval('[data-studio-action="line_diff"]', list => list.length), 0);
       await page.$eval('[data-studio-action="library"]', el => el.click());
       assert.ok(
         await page.$eval(

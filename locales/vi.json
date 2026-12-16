@@ -8764,6 +8764,9 @@
     "deployments": "Lịch sử triển khai"
   },
   "studio_pro": {
+    "line_diff": "So sánh theo dòng",
+    "plain_source": "Dùng ô nhập thường",
+    "diff_fallback": "Không tải được so sánh theo dòng. Hai phiên bản vẫn hiển thị phía trên.",
     "block_grid": "Lưới",
     "block_card": "Thẻ",
     "block_hero": "Giới thiệu",

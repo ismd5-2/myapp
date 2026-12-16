@@ -377,3 +377,29 @@ test("Website blocks declare compatible HTML modes, retain Metronic classes and 
     /other|unknown|g-88|h-77/
   );
 });
+
+test("Studio only enhances bounded documents with the existing code grant", () => {
+  const env = { window: {}, TextEncoder };
+  vm.runInNewContext(fs.readFileSync("admin-assets/js/studio-monaco.js", "utf8"), env);
+  const api = env.window.StudioMonaco;
+  assert.deepEqual(require("../../services/adminBrowserAssets").lookup("js/studio-monaco.js").grants, ["layout.code"]);
+  for (const [slot, language] of Object.entries({
+    css: "css",
+    js: "javascript",
+    header: "html",
+    homepage: "html",
+    footer: "html",
+    head: "html",
+    "page:tin": "html"
+  }))
+    assert.equal(api.language(slot), language);
+  assert.equal(api.language("assets"), null);
+  assert.equal(api.supports("Tiếng Việt 🌐"), true);
+  assert.equal(api.supports("ế".repeat(100000)), false);
+  assert.equal(api.supports("x".repeat(16 * 1024 * 1024)), false);
+  assert.equal(api.supports("x".repeat(160000), "y".repeat(160000)), false);
+  assert.ok(api.suggestions("html", "<p>{{si").includes("{{siteName}}"));
+  assert.ok(api.suggestions("html", '<div class="card-').includes("card-bordered"));
+  assert.equal(api.suggestions("javascript", "{{si").length, 0);
+  assert.doesNotMatch(fs.readFileSync("admin-assets/js/studio-monaco.js", "utf8"), /\/code-editor\/(?!vendor\/)/);
+});
