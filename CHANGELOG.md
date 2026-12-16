@@ -1,7 +1,18 @@
-## 1.123.0 — 2026-12-15
+## 1.124.0 — 2026-12-16
 
 - Advisor hiển thị 7 và 30 ngày đo theo nút, khoảng thiếu, đặt lại bộ đếm, tín hiệu trùng khóa, ít dùng, tăng dung lượng và dạng truy vấn chậm trong 24 giờ.
 - Diễn tập tạo và xóa chỉ mục trên MongoDB cô lập, đo trước và sau trên cùng dữ liệu. Workbench đối chiếu chỉ mục sau thao tác đã xác nhận. Xem [DB11](docs/DATABASE_EXPLORER_DB11.md).
+
+## 1.123.1 — 2026-12-16
+
+- Trang công khai do addon dựng riêng, gồm trang chủ Personal Profile, đồng bộ kết nối Thống kê khi đã đồng ý cookie. Dùng lại mã lượt do máy chủ cấp, không cần cài lại addon.
+- Rút đồng ý từ trang addon dừng theo dõi giữa các tab. Bổ sung kiểm thử trình duyệt với một trang giao diện chính và một trang addon cho cùng khách.
+
+## 1.123.0 — 2026-12-16
+
+- Thống kê kiểm tra đồng ý cookie khi kết nối và chuyển trang, sửa số phiên, khách mới theo ngày và kỳ 1–30 ngày. Theo dõi chất lượng ghi và giữ tương thích với dashboard cũ.
+- Thêm báo cáo tùy chọn tới 90 ngày, so sánh theo giờ Việt Nam, nguồn đầu phiên, hành trình đăng ký, giờ cao điểm, xem trang chi tiết và bộ lọc cho từng tài khoản.
+- Thêm tính lại dữ liệu qua Trung tâm tác vụ, CSV hết hạn, lịch ngày/tuần, cảnh báo giảm phiên và đối chiếu số liệu SEO, Cloudflare, Nginx. Email và NotifyVN mặc định tắt. Xem [hướng dẫn Thống kê](docs/ANALYTICS_REPORTS.md).
 
 ## 1.122.0 — 2026-12-15
 

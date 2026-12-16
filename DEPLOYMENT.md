@@ -1,4 +1,4 @@
-## DB11 · Diễn tập chỉ mục · 1.123.0 · 15/12/2026
+## DB11 · Diễn tập chỉ mục · 1.124.0 · 16/12/2026
 
 Mặc định không cấu hình `DATABASE_INDEX_LAB_URI`. Chỉ cấp biến bí mật này cho web nếu có MongoDB riêng được phép nhận dữ liệu gốc, replica set khác tên và database `myapp_db11_lab`. Sau khi dừng bất thường, kiểm tra nhật ký và bản sao tạm theo [DB11](docs/DATABASE_EXPLORER_DB11.md).
 

@@ -436,6 +436,7 @@
     "test/unit/ai-voice-studio.test.js",
     "test/unit/analytics-attribution.test.js",
     "test/unit/analytics-realtime.test.js",
+    "test/unit/analytics-report.test.js",
     "test/unit/analytics-writer.test.js",
     "test/unit/android-a3-announcement.test.js",
     "test/unit/android-a3-expanded.test.js",

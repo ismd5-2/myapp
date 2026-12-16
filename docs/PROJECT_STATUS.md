@@ -1,4 +1,4 @@
-## DB11 · Hiệu năng và vòng đời chỉ mục · 1.123.0 · 15/12/2026
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.124.0 · 16/12/2026
 
 Advisor dùng dữ liệu DB8 và lưu dạng truy vấn theo phạm vi database. Đã thử đặt lại bộ đếm, mất quyền, thiếu lịch sử và thay đổi chỉ mục ngoài dự kiến. Diễn tập trên replica set riêng cho cùng kết quả khi số tài liệu đọc giảm từ 3.200 xuống 1. Thời gian đo thử và giới hạn được ghi trong [DB11](DATABASE_EXPLORER_DB11.md).
 

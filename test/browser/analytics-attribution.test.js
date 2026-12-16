@@ -21,7 +21,16 @@ test(
     else assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
     await mongoose.connect(uri, { dbName: "app_ci_analytics_browser" });
     await mongoose.connection.dropDatabase();
-    const server = createApp().listen(0, "127.0.0.1");
+    const fixture = require("express")();
+    fixture.get("/analytics-native-test", require("../../middleware/analytics"), async (req, res) => {
+      const data = require("../../services/view").commonData(req);
+      const html = await require("../../services/standaloneCookieUi").decorate(
+        '<!doctype html><html><head><title>Standalone</title></head><body><footer><nav class="footer-legal-links"></nav></footer></body></html>',
+        data
+      );
+      res.send(require("../../services/frontendI18n").finalize(html, req));
+    });
+    const server = fixture.use(createApp()).listen(0, "127.0.0.1");
     let browser, activeAdmin;
     const oldUrl = process.env.APP_URL;
     try {
@@ -95,6 +104,31 @@ test(
           await admin.waitForFunction(() =>
             document.querySelector("[data-admin-panel]")?.textContent.includes("Known Member")
           );
+          await admin.waitForSelector("[data-analytics-reports] button[title]", { timeout: 15000 });
+          const inspector = () =>
+            admin.evaluate(() => {
+              const r = document.querySelector("[data-analytics-reports]");
+              return {
+                fits: document.documentElement.scrollWidth <= innerWidth + 1,
+                translated: !r.textContent.includes("analytics_v3.")
+              };
+            });
+          assert.deepEqual(await inspector(), { fits: true, translated: true });
+          if (matrixTheme === "light" && width === 390) {
+            const open = async (key, selector) => {
+              await admin.click('[data-analytics-view="' + key + '"]');
+              await admin.waitForSelector("[data-analytics-reports] " + selector, { timeout: 15000 });
+              assert.deepEqual(await inspector(), { fits: true, translated: true });
+            };
+            await open("channels", "input[type=search]");
+            await open("journeys", "input[type=search]");
+            await open("heat", "table tr");
+            await open("reports", "[name=frequency]");
+            await open("overview", "button[title]");
+            await admin.click("[data-analytics-reports] button[title]");
+            await admin.waitForSelector("[data-analytics-reports] input[type=search]");
+            await admin.click('[data-analytics-view="classic"]');
+          }
           const guest = await gc.newPage();
           await guest.setBypassServiceWorker(true);
           await guest.setViewport({ width, height: 850 });
@@ -134,6 +168,56 @@ test(
             path: "/tmp/analytics-shots/" + lang + "-" + matrixTheme + "-" + width + ".png",
             fullPage: true
           });
+          if (lang === "vi" && matrixTheme === "light" && width === 390) {
+            const second = await pageFor(mc, 1, lang, width, matrixTheme);
+            await second.goto(base + "/", { waitUntil: "domcontentloaded" });
+            await second.waitForFunction(() => App.socket?.connected);
+            const visitorId = (await mc.cookies()).find(c => c.name === "visitor_id").value;
+            const active = () => services.analytics.onlineSnapshot().items.find(v => v.visitorId === visitorId);
+            for (let i = 0; i < 120 && active()?.connections !== 2; i++) await new Promise(r => setTimeout(r, 50));
+            assert.equal(active()?.connections, 2);
+            await member.evaluate(() => {
+              document.cookie = "qit_cookie_consent=v1_necessary; path=/";
+              window.dispatchEvent(
+                new CustomEvent("app:cookie-preference", { detail: { analytics: false, changed: true } })
+              );
+            });
+            for (let i = 0; i < 120 && active(); i++) await new Promise(r => setTimeout(r, 50));
+            assert.equal(active(), undefined);
+            await second.waitForFunction(() => App.socket?.connected);
+            assert.equal(
+              await second.evaluate(async () => (await fetch("/")).headers.get("X-Analytics-Visit-Id")),
+              null
+            );
+            await second.close();
+          }
+          if (lang === "vi" && matrixTheme === "light" && width === 390) {
+            await guest.goto(base + "/", { waitUntil: "domcontentloaded" });
+            await guest.waitForFunction(() => App.socket?.connected);
+            const second = await gc.newPage();
+            await second.setUserAgent("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36");
+            await second.setViewport({ width, height: 850 });
+            await second.setBypassServiceWorker(true);
+            second.on("pageerror", e => errors.push(e.message));
+            await second.goto(base + "/analytics-native-test", { waitUntil: "domcontentloaded" });
+            await second.waitForSelector("script[data-qit-standalone-visit]");
+            const visitorId = (await gc.cookies()).find(c => c.name === "visitor_id").value;
+            const active = () => services.analytics.onlineSnapshot().items.find(v => v.visitorId === visitorId);
+            for (let i = 0; i < 120 && active()?.connections !== 2; i++) await new Promise(r => setTimeout(r, 50));
+            assert.equal(active()?.connections, 2);
+            await second.click("[data-cookie-settings]");
+            await second.click('[data-cookie-action="necessary"]');
+            for (let i = 0; i < 120 && active(); i++) await new Promise(r => setTimeout(r, 50));
+            assert.equal(active(), undefined);
+            await guest.waitForFunction(() => App.socket?.connected);
+            await second.reload({ waitUntil: "domcontentloaded" });
+            assert.equal(await second.$("script[data-qit-standalone-visit]"), null);
+            assert.equal(
+              await second.evaluate(async () => (await fetch("/")).headers.get("X-Analytics-Visit-Id")),
+              null
+            );
+            await second.close();
+          }
           assert.deepEqual(errors, []);
           await ac.close();
           await mc.close();

@@ -186,7 +186,27 @@ const cron = {
   }
 };
 
+const analyticsBackfill = {
+  grant: "system.write",
+  id: task => String(task._id || task.id || ""),
+  cancel: ["running"],
+  retry: ["failed", "cancelled", "interrupted", "success"],
+  eligible(task, action, user) {
+    return (
+      permissions.can(user, "analytics.read") &&
+      (action === "retry" ||
+        (!task.cancelRequestedAt && task.capabilities?.cooperativeCancel && new Date(task.leaseUntil) > new Date()))
+    );
+  },
+  async run(req, id, action, task, admitRetry) {
+    if (action === "cancel") return require("../systemTasks").requestCancellation(id, task.kind);
+    await admitRetry();
+    await require("../analyticsJobs").generate(req.user, "analytics.backfill");
+    return "running";
+  }
+};
 function adapter(task) {
+  if (task.kind === "analytics.backfill" && task.sourceNamespace === "system-task") return analyticsBackfill;
   if (task.kind === "cron" && (!task.sourceNamespace || task.sourceNamespace === "system-task")) return cron;
   if (task.kind === "cron.run" && task.sourceNamespace === "cron-run") return cron;
   if (task.sourceNamespace === "core-job" && task.kind === coreJob.kind) return coreJob;

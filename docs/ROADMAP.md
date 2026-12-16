@@ -1,4 +1,4 @@
-## DB11 · Hiệu năng và vòng đời chỉ mục · 1.123.0 · 15/12/2026
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.124.0 · 16/12/2026
 
 DB11 đã bổ sung phân tích theo phạm vi quan sát, thử chỉ mục và đối chiếu trạng thái. Cần tích lũy đủ lịch sử thực tế trước khi đánh giá cả kỳ 30 ngày. DB12 mở rộng Backups tới từng collection và diễn tập phục hồi.
 
