@@ -104,12 +104,19 @@ router.get("/database/history", check("database.performance.read"), async (req, 
 router.get("/source", check("layout.code"), async (req, res) =>
   res.apiSuccess(await require("../services/adminSourceOperations").snapshot())
 );
+router.use(["/source/compare", "/source/resolve"], check("layout.code"), async (req, _res, next) => {
+  const branch = req.get("X-Editor-Branch");
+  if (!branch) return next();
+  return require("../services/codeEditor").withBranch(String(req.user._id), branch, next);
+});
 router.post("/source/compare", check("layout.code"), async (req, res) =>
   res.apiSuccess(await require("../services/adminSourceOperations").comparison(req, req.body || {}))
 );
-router.post("/source/resolve", check("layout.code"), async (req, res) =>
-  res.apiSuccess(await require("../services/adminSourceOperations").resolve(req, req.body || {}))
-);
+router.post("/source/resolve", check("layout.code"), require("../middleware/recentAuth"), async (req, res) => {
+  const result = await require("../services/adminSourceOperations").resolve(req, req.body || {});
+  require("../services/codeEditorPreview").changed(req.user, req.authSessionId);
+  res.apiSuccess(result);
+});
 router.post("/source/dependencies", check("layout.code"), async (req, res) =>
   res.apiSuccess(await bridge.run("primary", "dependency-scan"))
 );

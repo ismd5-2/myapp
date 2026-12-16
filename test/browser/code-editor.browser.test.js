@@ -44,6 +44,7 @@ test(
       await services.config.load();
       services.realtime.init(server);
       require("../../services/codeEditorTools").attach(services.realtime.io);
+      require("../../services/codeEditor").rooms.attach(services.realtime.io);
       const createUser = (name, role, grants) =>
         User.create({
           name,
@@ -64,17 +65,18 @@ test(
       );
       for (const session of sessions) await sessionCookies(base, session.token);
       await require("../helpers/admin-action")(sessions[0].token);
+      await require("../helpers/admin-action")(sessions[1].token);
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const errors = [];
-      async function pageFor(index, lang = "en", mode = "light", width = 1280) {
+      async function pageFor(index, lang = "en", mode = "light", width = 1280, hasTouch = false) {
         limiter.reset();
         const context = await browser.createBrowserContext(),
           page = modalEditorInteractions(await context.newPage());
-        await page.setViewport({ width, height: 900 });
+        await page.setViewport({ width, height: 900, hasTouch });
         await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), mode);
         await page.setCookie(...(await sessionCookies(base, sessions[index].token)), {
           name: "lang",
@@ -113,6 +115,32 @@ test(
           method
         );
       }
+      stage = "lazy directory, context menu, pins, recent files and trash";
+      await require("../helpers/editor-tree")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "review a private named checkpoint, restore, undo and compare retained versions";
+      await require("../helpers/editor-checkpoints")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "branch isolation, partial release selection, blame and Monaco merge hunks";
+      await require("../helpers/editor-branches")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "syntax diagnostics for unopened files and stale version comparison";
+      await require("../helpers/editor-problems")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "touch shortcuts, Vietnamese input, switching files and rotating while editing";
+      await require("../helpers/editor-mobile")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "cross-file IntelliSense, definitions and reviewing semantic rename";
+      await require("../helpers/editor-project")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "approved selection, isolated provider fixture and partial draft suggestions";
+      await require("../helpers/editor-assistant")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "two private accounts, simultaneous editing, offline merge, snapshot and view-only membership";
+      await require("../helpers/editor-room")({
+        directory,
+        owner: String(owner._id),
+        other: String(outsider._id),
+        pageFor,
+        api
+      });
+      stage = "split editors share model, selection, undo, resize and keyboard navigation";
+      await require("../helpers/editor-layout")({ directory, owner: String(owner._id), pageFor });
+      stage = "private recovery across a disconnection, reload and a newer saved draft";
+      await require("../helpers/editor-session")({ directory, owner: String(owner._id), pageFor, api });
       stage = "sync resolution with unsaved siblings and in-flight edits";
       await require("../helpers/editor-sync-tabs")({ directory, owner: String(owner._id), pageFor });
       stage = "case matching, range preview and replacement";
@@ -1049,7 +1077,17 @@ test(
         const startButton = '[data-editor-action="preview_start"]';
         for (const repository of [null, "another-org/new-repository"]) {
           previewSetup.status = async () => ({ automatic: true, repository });
-          await own.page.locator(startButton + ":enabled").click();
+          await own.page.waitForSelector(".swal2-container", { hidden: true });
+          await own.page.waitForSelector(startButton + ":enabled", { visible: true });
+          const setupRequested = own.page.waitForResponse(
+            r => r.url().endsWith("/code-editor/preview/setup") && r.status() === 200
+          );
+          if (repository) await own.page.locator(startButton + ":enabled").click();
+          else {
+            await own.page.focus(startButton);
+            await own.page.keyboard.press("Enter");
+          }
+          await setupRequested;
           await own.page.waitForSelector(".swal2-deny", { visible: true });
           await own.page.click(".swal2-deny");
           await own.page.waitForSelector(".swal2-html-container ol", { visible: true });
@@ -1135,10 +1173,21 @@ test(
           (await api(page, "/upload", { path: file, base64: Buffer.from(before).toString("base64") })).status,
           200
         );
+        assert.equal(
+          (
+            await api(page, "/upload", {
+              path: "preview-not-supported.txt",
+              base64: Buffer.from("outside").toString("base64")
+            })
+          ).status,
+          200
+        );
         const current = await api(page, "/file?path=" + file, null, "GET");
         await page.waitForSelector(controls("start"), { visible: true });
         await page.click(controls("start"));
         await statusReady();
+        await page.waitForSelector(controls("start"), { hidden: true });
+        await page.waitForSelector(controls("stop"), { visible: true });
         assert.equal((await api(other.page, "/preview", null, "GET")).json.data.enabled, false);
         assert.equal((await api(other.page, "/preview/ticket", {})).status, 409);
         assert.equal(
@@ -1158,6 +1207,56 @@ test(
           )
         );
 
+        assert.match(
+          await page.$eval("[data-editor-preview-pending]", el => el.textContent),
+          /preview-not-supported\.txt/
+        );
+        await page.waitForSelector(controls("beside"), { visible: true });
+        assert.equal(
+          await page.$eval(
+            "[data-editor-preview-refresh]",
+            el => el.textContent === App.t("code_editor.preview_reload_done")
+          ),
+          true
+        );
+        await page.select("[data-editor-preview-size]", "tablet");
+        await page.evaluate(() => {
+          window.open = (_url, _name, features) => {
+            const doc = document.implementation.createHTMLDocument("preview");
+            const box = {
+              opener: window,
+              closed: false,
+              document: doc,
+              close() {
+                this.closed = true;
+              }
+            };
+            const create = doc.createElement.bind(doc);
+            doc.createElement = tag => {
+              const el = create(tag);
+              if (tag === "form")
+                el.submit = () => {
+                  window.handoff = {
+                    features,
+                    isolated: !box.opener,
+                    action: el.action,
+                    method: el.method,
+                    size: el.elements.size.value,
+                    ticket: el.elements.ticket.value
+                  };
+                };
+              return el;
+            };
+            return box;
+          };
+        });
+        await page.$eval(controls("beside"), el => el.click());
+        await page.waitForFunction(() => window.handoff?.size === "tablet");
+        const handoff = await page.evaluate(() => window.handoff);
+        assert.match(handoff.features, /popup=yes/);
+        assert.ok(handoff.isolated);
+        assert.equal(handoff.action, previewOrigin + "/__editor-preview/session");
+        assert.equal(handoff.method, "post");
         const { json: issued } = await api(page, "/preview/ticket", {});
         assert.match(issued.data.ticket, /^[a-f0-9]{64}$/);
         const exchange = (kind, token) =>
@@ -1166,7 +1265,13 @@ test(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ kind, token })
           });
+        const view = await (await exchange("ticket", handoff.ticket)).json();
+        assert.equal((await exchange("grant", view.grant)).status, 200);
         const { grant } = await (await exchange("ticket", issued.data.ticket)).json();
+        const revoke = page.waitForResponse(r => r.url().endsWith("/preview/leave") && r.status() === 200);
+        await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+        await revoke;
+        assert.equal((await exchange("grant", view.grant)).status, 403);
         assert.equal((await exchange("ticket", issued.data.ticket)).status, 403);
         assert.equal((await exchange("grant", grant)).status, 200);
         const authSession = await require("../../models/AuthSession").findById(sessions[0].sessionId).lean();

@@ -1,9 +1,17 @@
-## 1.124.0 — 2026-12-16
+## 1.125.0 — 2026-12-16
 
 - Cập nhật, Trung tâm tác vụ và Nhật ký cùng phân biệt kết quả workflow, bản ứng dụng đã kích hoạt và bước đồng bộ bộ điều phối. Quay lui có danh sách phiên bản đã xác minh và kiểm tra lịch sử migration.
 - Sao lưu có bộ lọc theo nguồn, ngày UTC và SHA, hiển thị riêng bản tại máy, bản sao ngoài máy và biên nhận nhập thử. Xem trước danh sách giữ và dọn, kiểm tra lại tệp và bản thay thế trước khi xóa.
 - Khôi phục yêu cầu chọn phạm vi, hiển thị mốc dữ liệu, tệp và khoảng thay đổi có thể mất. Sau khi ghi MongoDB, giữ hàng đợi qua khởi động lại cho đến khi người trực đối soát và cho phép xử lý.
 - Bổ sung [quy trình cứu hộ và diễn tập trên máy mới](docs/RECOVERY_CENTER.md), biên nhận ký độc lập và cách đo thời gian phục hồi toàn dịch vụ. Kết quả lab có nhãn riêng.
+
+## 1.124.0 — 2026-12-16
+
+- Code Editor giữ phiên riêng theo tài khoản và thiết bị, cho chia đôi khung, sắp xếp tab, mở cây thư mục, ghim tệp, khôi phục từ thùng rác và dùng phím cảm ứng khi gõ tiếng Việt.
+- Tìm nguyên từ hoặc theo biểu thức RE2, lọc đường dẫn và chọn từng vị trí cần thay. Máy chủ kiểm tra trọn lô, giữ nhật ký phục hồi, biên nhận và cho hoàn tác. Có thể so sánh lịch sử hoặc tạo mốc khôi phục nhiều tệp.
+- Tạo nhánh nháp riêng, xem Git Blame, gộp từng đoạn trong Monaco và chọn tệp để kiểm tra hoặc tạo PR. Các tệp chưa chọn vẫn chờ gửi. Áp dụng Docker luôn yêu cầu duyệt toàn bộ bản nháp đã lưu.
+- Thêm IntelliSense cho JavaScript và TypeScript, danh sách lỗi theo phiên bản và cửa sổ xem trước cạnh mã với ba kích thước. Trợ lý AI chỉ nhận đoạn đã duyệt sau khi quản trị viên cho phép trên hồ sơ. Phòng thử nghiệm dành cho hai người, có quyền xem hoặc sửa và bước duyệt riêng để chép vào nháp.
+- Vận hành cần cập nhật ứng dụng, tài nguyên Monaco, trợ lý và các trình xử lý trên máy chủ cùng phiên bản. Xem `DEPLOYMENT.md` về dữ liệu riêng, dung lượng, dừng tính năng và quay lui.
 
 ## 1.123.1 — 2026-12-16
 

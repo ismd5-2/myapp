@@ -1,8 +1,18 @@
-## Trung tâm cập nhật và khôi phục · 1.124.0 · 16/12/2026
+## Trung tâm cập nhật và khôi phục · 1.125.0 · 16/12/2026
 
 Năm phần đã có trong mã nguồn gồm tổng quan và lịch sử theo lần thử, kiểm tra cập nhật và quay lui, danh mục và lưu giữ, khôi phục theo phạm vi, diễn tập mất máy chủ. Ứng dụng phân biệt bản đã kích hoạt với kết quả đồng bộ bộ điều phối. Tác vụ có tác động bên ngoài chờ đối soát sau khi khôi phục MongoDB.
 
 Lab dùng kho mô phỏng, khóa độc lập dùng một lần và đích HTTPS cách ly. Việc nghiệm thu với kho và khóa vận hành cần biên nhận riêng cho đúng điểm khôi phục. Xem [quy trình vận hành](RECOVERY_CENTER.md) và [phạm vi kiểm thử](CI_POLICY.md).
+
+## Code Editor · 1.124.0 · 16/12/2026
+
+Bản này tiếp nối bảo vệ tab khi giải quyết xung đột (L01) và thống nhất tìm với thay (L02). Ghi lô có phục hồi (L03) dùng chung cho thay thế có chọn lọc, đổi tên ký hiệu, mốc khôi phục, đề xuất AI và bản sao phòng cộng tác.
+
+- T01–T04, T11 bao gồm chia khung, cây tệp và thùng rác, tìm nâng cao, dự phòng phiên và bàn phím cảm ứng. Trên màn hình hẹp, trình soạn thảo trở về một khung.
+- T05, T08, T10 tách nháp theo nhánh, ghi nhận đúng tập tệp đã duyệt, mở chẩn đoán theo phiên bản và khôi phục mốc riêng. Nhánh nháp là bản sao trên máy chủ. Nhánh GitHub chỉ được tạo khi phát hành.
+- T06, T07 phân tích JS/TS theo yêu cầu và mở bản xem trước ở cửa sổ cách ly. T09 cần Admin và hồ sơ cho phép gửi từng vùng chọn. T12 là thử nghiệm hai người trên một tiến trình, chỉ chia sẻ bản đã lưu của một tệp.
+
+Kiểm thử cách ly dùng MongoDB, Chromium, hai tài khoản có quyền và một tài khoản bị giới hạn. Các ca GitHub App public/private và AI dùng dữ liệu mô phỏng. Kiểm tra thiết bị thật, nhà cung cấp thật và bản đang chạy được ghi riêng theo SHA phát hành.
 
 ## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
 

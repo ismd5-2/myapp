@@ -985,11 +985,17 @@ function ciEconomyJobs(int $id, int $attempt, ?callable $api = null, ?callable $
                 $annotationBudget--;
                 try {
                     $notes = $annotations('read_ci_annotations', '/check-runs/'.$job['id'].'/annotations?per_page=10');
+                    $row['locations'] = [];
+                    $row['annotationsTruncated'] = count($notes) >= 10;
                     foreach (array_slice($notes, 0, 10) as $note) {
                         if (($note['annotation_level'] ?? null) !== 'failure') continue;
                         $message = ciProgressText($note['message'] ?? null, 1000);
-                        if ($message !== '') $row['errors'][] = $message;
-                        if (count($row['errors']) >= 3) break;
+                        if ($message === '') continue;
+                        if (count($row['errors']) >= 3) { $row['annotationsTruncated'] = true; break; }
+                        $row['errors'][] = $message;
+                        $row['locations'][] = is_string($note['path'] ?? null) && strlen($note['path']) <= 500
+                            ? ['path' => $note['path'], 'line' => $note['start_line'] ?? null, 'column' => $note['start_column'] ?? 1]
+                            : null;
                     }
                 } catch (RuntimeException) {
                     // A Checks permission or API error leaves the job and failed step available.

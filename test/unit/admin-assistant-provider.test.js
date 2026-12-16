@@ -276,6 +276,9 @@ test("profile validation supports custom model names without URL credentials or 
     network: "trusted"
   };
   assert.equal(profiles.validate(valid).model, valid.model);
+  assert.equal(profiles.validate(valid).editorAllowed, false);
+  assert.equal(profiles.validate({ ...valid, editorAllowed: true }).editorAllowed, true);
+  assert.throws(() => profiles.validate({ ...valid, editorAllowed: "true" }));
   for (const update of [
     { model: "bad\nmodel" },
     { timeoutSeconds: 999 },

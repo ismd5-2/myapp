@@ -752,6 +752,12 @@ try {
         if (!is_array($input)) throw new RuntimeException('invalid_input');
         outputJson(aoDispatch($match[1], $input));
     }
+    if (preg_match('/^editor-blame ([a-f0-9]{40}) ([1-9][0-9]{0,8})$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-tools.php';
+        $input = json_decode((string) file_get_contents('php://stdin', false, null, 0, 4097), true);
+        if (!is_string($input['path'] ?? null)) throw new RuntimeException('invalid_input');
+        outputJson(editorGitBlame($match[1], $input['path'], (int) $match[2]));
+    }
     if (preg_match('/^editor-git ([a-f0-9]{40})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-tools.php';
         outputJson(editorGitHistory($match[1]));

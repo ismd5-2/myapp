@@ -12,6 +12,7 @@ module.exports = mongoose.model(
       revision: { type: Number, default: 0 },
       timeoutSeconds: { type: Number, default: 60 },
       maxOutputTokens: { type: Number, default: 2200 },
+      editorAllowed: { type: Boolean, default: false },
       maxRepairTokens: { type: Number, default: 8192 },
       temperature: { type: Number, default: null },
       dailyRequests: { type: Number, default: 0 },
