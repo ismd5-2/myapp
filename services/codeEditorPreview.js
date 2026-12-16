@@ -51,6 +51,14 @@ function snapshot(source, runtimeSha) {
   return { baseSha, runtimeSha, files, revision, releaseRevision, pending };
 }
 
+function backendRevision(files) {
+  const modules = files
+    .filter(f => !/^(?:public|views|admin-assets)\//.test(f.path))
+    .map(f => [f.path, sha256(f.base64 ?? "deleted")])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return modules.length ? sha256(JSON.stringify(modules)) : "base";
+}
+
 function state(item) {
   return {
     enabled: true,
@@ -62,6 +70,8 @@ function state(item) {
     releaseRevision: item.releaseRevision,
     expiresAt: item.expires,
     pending: item.pending,
+    update: item.update,
+    previousRestored: item.previousRestored,
     error: item.error
   };
 }
@@ -134,6 +144,7 @@ function queue(item) {
 
 async function reconcile(item) {
   item.dirty = false;
+  item.update = undefined;
   item.status = item.started ? "syncing" : "starting";
   emit(item);
   try {
@@ -144,7 +155,10 @@ async function reconcile(item) {
       (item.baseSha && (next.baseSha !== item.baseSha || next.runtimeSha !== item.runtimeSha))
     )
       fail("source_changed");
+    const backend = backendRevision(next.files);
     if (!item.started || next.revision !== item.revision) {
+      item.update = backend !== (item.backend || "base") ? "restart" : "reload";
+      emit(item);
       const value = await host(item, item.started ? "sync" : "start", {
         ...next,
         ...(runtime.sourceDigest ? { runtimeDigest: runtime.sourceDigest } : {})
@@ -165,6 +179,7 @@ async function reconcile(item) {
         runtimeSha: next.runtimeSha,
         expires: Math.min(item.expires, value.expiresAtUnix * 1000),
         revision: next.revision,
+        backend,
         started: true
       });
     }
@@ -175,6 +190,7 @@ async function reconcile(item) {
     item.previousRestored = false;
   } catch (error) {
     item.status = "failed";
+    item.update = undefined;
     item.previousRestored = error.message === "preview_previous_restored";
     item.error =
       error.i18nKey === "code_editor.preview_source_changed" ||
@@ -284,20 +300,30 @@ function prune() {
     if (value.expires <= Date.now() || !current(value.item.session)) grants.delete(key);
 }
 
-function issue(item, kind, ttl) {
+function issue(item, kind, ttl, client) {
   prune();
   if (grants.size >= 32) fail("busy");
   const token = randomBytes(32).toString("hex");
-  grants.set(sha256(token), { kind, expires: Math.min(item.expires, Date.now() + ttl), item });
+  grants.set(sha256(token), { kind, expires: Math.min(item.expires, Date.now() + ttl), item, client });
   return token;
 }
 
-function ticket(user, session) {
+const clientKey = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
+function leave(user, session, client) {
+  if (!clientKey(client)) fail("forbidden", 403);
+  const item = current(session);
+  if (item?.account === String(user._id) && sameBranch(item)) {
+    for (const [key, value] of grants) if (value.item === item && value.client === client) grants.delete(key);
+  }
+  return { closed: true };
+}
+function ticket(user, session, client) {
+  if (client !== undefined && !clientKey(client)) fail("forbidden", 403);
   if (!can(user)) fail("forbidden", 403);
   const item = current(session);
   if (!item || !sameBranch(item) || item.closing || !item.address || item.account !== String(user._id))
     fail("unavailable");
-  return { origin: item.origin, ticket: issue(item, "ticket", 45000) };
+  return { origin: item.origin, ticket: issue(item, "ticket", 45000, client) };
 }
 
 async function authorize(kind, token) {
@@ -307,11 +333,15 @@ async function authorize(kind, token) {
   const key = sha256(token),
     binding = grants.get(key);
   if (binding?.kind !== kind) fail("forbidden", 403);
-  if (kind === "ticket") grants.delete(key);
+
   const item = binding.item;
-  if (!(await active(item))) fail("forbidden", 403);
+  if (!(await active(item)) || grants.get(key) !== binding || Date.now() >= binding.expires) {
+    grants.delete(key);
+    fail("forbidden", 403);
+  }
+  if (kind === "ticket") grants.delete(key);
   return {
-    ...(kind === "ticket" ? { grant: issue(item, "grant", 30 * 60000) } : {}),
+    ...(kind === "ticket" ? { grant: issue(item, "grant", 30 * 60000, binding.client) } : {}),
     status: item.previousRestored ? "ready" : item.status,
     address: item.address,
     origin: item.origin,
@@ -320,4 +350,4 @@ async function authorize(kind, token) {
   };
 }
 
-module.exports = { snapshot, can, settings, start, stop, changed, ticket, authorize, emit };
+module.exports = { leave, backendRevision, snapshot, can, settings, start, stop, changed, ticket, authorize, emit };

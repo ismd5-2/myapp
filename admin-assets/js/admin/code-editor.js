@@ -99,7 +99,21 @@
       previewStop,
       previewRetry,
       previewDetails,
-      previewExpiry;
+      previewExpiry,
+      previewBeside,
+      previewSize,
+      previewFiles,
+      previewMethod,
+      previewClient;
+    const previewScreens = { phone: [390, 844], tablet: [768, 1024], desktop: [1280, 800] };
+    function leavePreview() {
+      if (!previewClient) return;
+      const client = previewClient;
+      previewClient = null;
+      // COOP separates the window handles. Revoke this page's grants on
+      // the server instead of relying on cross-origin window access.
+      void request(base + "/preview/leave", { method: "POST", body: { client }, keepalive: true }).catch(() => {});
+    }
     function onPreviewSocket(value) {
       if ((value.workspace || "") === workspace) onPreview(value);
     }
@@ -114,11 +128,35 @@
       previewStatus = value;
       if (!previewControls) return;
       const active = value.status && !["stopped", "expired"].includes(value.status);
-      previewOpen.classList.toggle("d-none", !active);
+      const openable = active && Boolean(value.revision && (value.status === "ready" || value.previousRestored));
+      for (const el of [previewOpen, previewBeside, previewSize]) el.classList.toggle("d-none", !openable);
+      if (!active) previewClient = null;
+      previewMethod.textContent = !navigator.onLine
+        ? t("preview_offline")
+        : value.previousRestored
+          ? t("preview_prior")
+          : active && value.update
+            ? t("preview_" + value.update + (value.status === "ready" ? "_done" : ""))
+            : "";
+      previewFiles.replaceChildren();
+      previewFiles.hidden = !active || !value.pending?.length;
+      if (!previewFiles.hidden) {
+        previewFiles.append(
+          node("summary", t("preview_review_pending") + " (" + value.pending.length + ")", "fw-semibold")
+        );
+        const list = node("ul", "", "overflow-auto mt-2 text-break");
+        list.style.maxHeight = "180px";
+        for (const name of value.pending) list.append(node("li", name));
+        previewFiles.append(list);
+      }
       previewStop.classList.toggle("d-none", !active);
       previewRetry.classList.toggle("d-none", value.status !== "failed");
       previewDetails.textContent = active
-        ? [t("preview_" + (value.error || value.status)), value.baseSha?.slice(0, 12), value.revision?.slice(0, 12)]
+        ? [
+            t(value.error?.startsWith("preview_") ? value.error : "preview_" + (value.error || value.status)),
+            value.baseSha?.slice(0, 12),
+            value.revision?.slice(0, 12)
+          ]
             .filter(Boolean)
             .join(" · ")
         : value.status === "expired"
@@ -269,14 +307,36 @@
       const value = await previewRequest("stop");
       if (value) onPreview(value);
     }
-    async function openPreview() {
+    async function openPreview(beside = false) {
+      if (!navigator.onLine) return App.toast(t("preview_offline"), true);
+      const size = beside ? previewSize.value : "auto";
       const origin = previewStatus.origin;
       if (!origin || !previewStatus.revision) return App.toast(t("preview_not_ready"), true);
-      const popup = window.open("", "_blank");
+      let features;
+      if (beside) {
+        const [w, h] = previewScreens[size];
+        const width = Math.min(w + 24, Math.floor(screen.availWidth * 0.52)),
+          height = Math.min(h + 96, screen.availHeight);
+        const left = (screen.availLeft || 0) + screen.availWidth - width;
+        features = [
+          "popup=yes",
+          "resizable=yes",
+          "scrollbars=yes",
+          "width=" + width,
+          "height=" + height,
+          "left=" + left,
+          "top=" + (screen.availTop || 0)
+        ].join(",");
+      }
+      const popup = window.open("", "_blank", features);
       if (!popup) return App.toast(t("preview_popup_blocked"), true);
       try {
-        const value = await previewRequest("ticket");
-        if (!alive() || value?.origin !== origin || popup.closed) {
+        previewClient ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
+          byte.toString(16).padStart(2, "0")
+        ).join("");
+        const client = previewClient;
+        const value = await mutate("preview/ticket", { client });
+        if (!alive() || !navigator.onLine || previewClient !== client || value?.origin !== origin || popup.closed) {
           popup.close();
           return;
         }
@@ -287,7 +347,11 @@
         field.type = "hidden";
         field.name = "ticket";
         field.value = value.ticket;
-        form.append(field);
+        const mode = popup.document.createElement("input");
+        mode.type = "hidden";
+        mode.name = "size";
+        mode.value = size;
+        form.append(field, mode);
         popup.document.body.append(form);
         popup.opener = null;
         form.submit();
@@ -302,7 +366,9 @@
         .then(value => {
           if (alive()) onPreview(value);
         })
-        .catch(() => {});
+        .catch(error => {
+          if (alive() && [401, 403].includes(error.status)) onPreview({});
+        });
     }
 
     const actions = [];
@@ -948,13 +1014,32 @@
       publicationHost.dataset.editorRelease = "";
       previewControls = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
       previewStart = addAction(previewControls, "preview_start", startPreview);
-      previewOpen = addAction(previewControls, "preview_open", openPreview);
+      previewSize = node("select", "", "form-select form-select-sm w-auto mw-100");
+      previewSize.dataset.editorPreviewSize = "1";
+      previewSize.setAttribute("aria-label", t("preview_size"));
+      for (const [name, [width, height]] of Object.entries(previewScreens)) {
+        const option = node("option", t("preview_" + name) + " · " + width + " × " + height);
+        option.value = name;
+        previewSize.append(option);
+      }
+      previewSize.value = innerWidth >= 1200 ? "desktop" : "phone";
+      previewControls.append(previewSize);
+      previewBeside = addAction(previewControls, "preview_beside", () => openPreview(true));
+      previewBeside.title = t("preview_separate");
+      previewOpen = addAction(previewControls, "preview_open", () => openPreview());
       previewStop = addAction(previewControls, "preview_stop", stopPreview);
       previewRetry = addAction(previewControls, "preview_retry", startPreview);
       previewDetails = node("span", "", "text-muted fs-7");
       previewDetails.dataset.editorPreviewStatus = "";
       previewDetails.setAttribute("role", "status");
-      previewControls.append(previewDetails);
+      previewFiles = node("details", "", "w-100 fs-7");
+      previewFiles.dataset.editorPreviewPending = "1";
+      previewMethod = node("span", "", "text-muted text-break fs-7");
+      previewMethod.dataset.editorPreviewRefresh = "1";
+      previewControls.append(previewDetails, previewMethod, previewFiles);
+      window.addEventListener("offline", () => onPreview(previewStatus), { signal: signal.signal });
+      window.addEventListener("online", loadPreview, { signal: signal.signal });
+      window.addEventListener("pagehide", leavePreview, { signal: signal.signal });
       onPreview({});
       body.append(versionHost, previewControls, releaseTools, changesHost, publicationHost);
       App.socket?.on("code-editor:preview", onPreviewSocket);
@@ -2265,6 +2350,7 @@
     return {
       views: { codeEditor: render },
       cleanup() {
+        leavePreview();
         disposed = true;
         App.socket?.off("code-editor:publication", onPublication);
         App.socket?.off("code-editor:preview", onPreviewSocket);

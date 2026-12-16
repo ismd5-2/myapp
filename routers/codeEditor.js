@@ -195,6 +195,13 @@ router.post("/project", rateLimit({ windowMs: 60000, max: 35, scope: "editor-pro
 );
 const verifiedDevice = req => String(req.adminActionContext?.device || "");
 router.get("/session", async (req, res) => res.apiSuccess(await editor.sessionInfo(owner(req), verifiedDevice(req))));
+// Unload may outlive a recent-auth challenge. This only revokes this page's
+// existing view grants for its own authenticated workspace and session.
+router.post("/preview/leave", async (req, res) => {
+  const closed = preview.leave(req.user, req.authSessionId, req.body?.client);
+  await audit.record(req, { action: "code-editor.preview.leave", resource: "code-editor", target: owner(req) });
+  res.apiSuccess(closed);
+});
 router.use(recentAuth);
 router.get("/diagnostics/checked", async (req, res) =>
   res.apiSuccess(await editor.checkedContent(owner(req), req.query.id, req.query.path))
@@ -402,7 +409,7 @@ router.post("/preview/:action", async (req, res) => {
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
   const run = action === "setup" ? previewSetup.start : preview[action];
-  res.apiSuccess(await run(req.user, req.authSessionId));
+  res.apiSuccess(await run(req.user, req.authSessionId, action === "ticket" ? req.body?.client : undefined));
 });
 router.post(
   "/tools",

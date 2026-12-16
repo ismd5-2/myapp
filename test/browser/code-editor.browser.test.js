@@ -1161,6 +1161,15 @@ test(
           (await api(page, "/upload", { path: file, base64: Buffer.from(before).toString("base64") })).status,
           200
         );
+        assert.equal(
+          (
+            await api(page, "/upload", {
+              path: "preview-not-supported.txt",
+              base64: Buffer.from("outside").toString("base64")
+            })
+          ).status,
+          200
+        );
         const current = await api(page, "/file?path=" + file, null, "GET");
         await page.waitForSelector(controls("start"), { visible: true });
         await page.click(controls("start"));
@@ -1184,6 +1193,56 @@ test(
           )
         );
 
+        assert.match(
+          await page.$eval("[data-editor-preview-pending]", el => el.textContent),
+          /preview-not-supported\.txt/
+        );
+        await page.waitForSelector(controls("beside"), { visible: true });
+        assert.equal(
+          await page.$eval(
+            "[data-editor-preview-refresh]",
+            el => el.textContent === App.t("code_editor.preview_reload_done")
+          ),
+          true
+        );
+        await page.select("[data-editor-preview-size]", "tablet");
+        await page.evaluate(() => {
+          window.open = (_url, _name, features) => {
+            const doc = document.implementation.createHTMLDocument("preview");
+            const box = {
+              opener: window,
+              closed: false,
+              document: doc,
+              close() {
+                this.closed = true;
+              }
+            };
+            const create = doc.createElement.bind(doc);
+            doc.createElement = tag => {
+              const el = create(tag);
+              if (tag === "form")
+                el.submit = () => {
+                  window.handoff = {
+                    features,
+                    isolated: !box.opener,
+                    action: el.action,
+                    method: el.method,
+                    size: el.elements.size.value,
+                    ticket: el.elements.ticket.value
+                  };
+                };
+              return el;
+            };
+            return box;
+          };
+        });
+        await page.$eval(controls("beside"), el => el.click());
+        await page.waitForFunction(() => window.handoff?.size === "tablet");
+        const handoff = await page.evaluate(() => window.handoff);
+        assert.match(handoff.features, /popup=yes/);
+        assert.ok(handoff.isolated);
+        assert.equal(handoff.action, previewOrigin + "/__editor-preview/session");
+        assert.equal(handoff.method, "post");
         const { json: issued } = await api(page, "/preview/ticket", {});
         assert.match(issued.data.ticket, /^[a-f0-9]{64}$/);
         const exchange = (kind, token) =>
@@ -1192,7 +1251,13 @@ test(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ kind, token })
           });
+        const view = await (await exchange("ticket", handoff.ticket)).json();
+        assert.equal((await exchange("grant", view.grant)).status, 200);
         const { grant } = await (await exchange("ticket", issued.data.ticket)).json();
+        const revoke = page.waitForResponse(r => r.url().endsWith("/preview/leave") && r.status() === 200);
+        await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+        await revoke;
+        assert.equal((await exchange("grant", view.grant)).status, 403);
         assert.equal((await exchange("ticket", issued.data.ticket)).status, 403);
         assert.equal((await exchange("grant", grant)).status, 200);
         const authSession = await require("../../models/AuthSession").findById(sessions[0].sessionId).lean();
