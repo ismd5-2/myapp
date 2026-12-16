@@ -487,3 +487,28 @@ test("MCP legacy registrations retain their original limit, with no credential m
   for (const name of ["activity", "preview", "pause", "resume"])
     assert.ok(monitor.protectedRoute("/api/admin/core/mcp/clients/:id/" + name));
 });
+
+test("MCP scheduling skips missed occurrences and rejects unsupported AI decisions", async t => {
+  const { next } = require("../../services/mcp/agents");
+  const { prioritize } = require("../../services/mcp/report");
+  assert.equal(
+    next({ kind: "daily", hour: 8 }, Date.parse("2026-12-02T01:00:00Z")).toISOString(),
+    "2026-12-03T01:00:00.000Z"
+  );
+  assert.equal(
+    next({ kind: "daily", hour: 0 }, Date.parse("2026-12-02T16:59:59Z")).toISOString(),
+    "2026-12-02T17:00:00.000Z"
+  );
+  assert.equal(next({ kind: "health", interval: 6 }, 0).getTime(), 21600000);
+  t.mock.method(require("../../services/adminAssistantUsage"), "run", async () => ({
+    content: '{"focus":"delete","command":"do not execute"}',
+    calls: []
+  }));
+  const choice = await prioritize(
+    {},
+    {},
+    { metrics: { failed24h: 5 }, issues: ["failures"] },
+    { signal: AbortSignal.timeout(5000) }
+  );
+  assert.deepEqual(choice, { focus: "failures", mode: "fallback" });
+});

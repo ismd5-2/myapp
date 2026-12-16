@@ -64,7 +64,20 @@ async function principal(client, grant, { issuing = false } = {}) {
   // It still requires the original trusted device, account and source permissions.
   const detached = !issuing && sessions.background(client) && grant?.background === true && !!grant?.ref;
   if (client.paused || !grant?.session || !grant.device) return null;
-  const active = { user: client.owner, revokedAt: null, expiresAt: { $gt: new Date() } };
+  const identity = await actor(client.owner, grant, detached);
+  if (!identity || !(await catalog.authorized(identity.user, client))) return null;
+  const { user, device, session } = identity;
+  return {
+    user,
+    until:
+      sessions.background(client) && grant.background
+        ? device.expiresAt.getTime()
+        : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime())
+  };
+}
+async function actor(owner, grant, detached) {
+  if (!owner || !grant?.device || (!detached && !grant.session)) return null;
+  const active = { user: owner, revokedAt: null, expiresAt: { $gt: new Date() } };
   const [session, device, user] = await Promise.all([
     detached
       ? null
@@ -79,7 +92,7 @@ async function principal(client, grant, { issuing = false } = {}) {
     Device.findOne({ ...active, _id: grant.device, verificationVersion: 1 })
       .select("expiresAt")
       .lean(),
-    User.findById(client.owner)
+    User.findById(owner)
       .select("role permissions active status archivedAt accountControl emailVerification +activeSessionId")
       .lean()
   ]);
@@ -96,14 +109,10 @@ async function principal(client, grant, { issuing = false } = {}) {
   } catch {
     return null;
   }
-  if (!(await catalog.authorized(user, client))) return null;
-  return {
-    user,
-    until:
-      sessions.background(client) && grant.background
-        ? device.expiresAt.getTime()
-        : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime())
-  };
+  return { user, device, session };
+}
+async function backgroundActor(owner, device) {
+  return (await actor(owner, { device }, true))?.user || null;
 }
 async function current(client, revision) {
   const p = await policy();
@@ -130,6 +139,7 @@ module.exports = {
   receipt,
   changed,
   principal,
+  backgroundActor,
   current,
   disconnect
 };

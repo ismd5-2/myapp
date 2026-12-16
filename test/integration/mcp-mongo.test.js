@@ -1295,3 +1295,191 @@ for (const platform of [false, true])
       }
     }
   );
+
+test(
+  "MCP agent requires affirmative scheduling, isolates profiles and claims each due observation once",
+  {
+    timeout: 60000,
+    skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci MongoDB"
+  },
+  async t => {
+    const { Agent } = require("../../models/Mcp");
+    const agents = require("../../services/mcp/agents");
+    const Profile = require("../../models/AdminAssistantProfile");
+    const Usage = require("../../models/AdminAssistantUsage");
+    t.after(() => require("../../middleware/rateLimit").reset());
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_mcp_reports" });
+    await mongoose.connection.dropDatabase();
+    globalThis.configs = Object.freeze({
+      setup_completed: true,
+      analytics_enabled: false,
+      single_login_session: false
+    });
+    const server = createApp().listen(0, "127.0.0.1");
+    services.realtime.init(server);
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
+      const make = async role => {
+        const user = await User.create({
+          name: role,
+          role,
+          username: "mcp_report_" + role,
+          email: role + "@example.invalid",
+          passwordHash: "unused",
+          permissions: { admin: ["mcp.write", "system.write"] },
+          settings: { loginAlerts: false }
+        });
+        const { token } = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "MCP reports" });
+        const { request } = await httpClient(base, token);
+        const { sessionId } = await services.auth.verifySession(token);
+        return {
+          user,
+          token,
+          sessionId,
+          call: (path = "", method, body) => request(admin + "/agents" + path, method, body)
+        };
+      };
+      const owner = await make("admin"),
+        other = await make("user");
+      let ready = false;
+      t.mock.method(require("../../services/health"), "ready", () => ({ ready, timestamp: new Date().toISOString() }));
+      t.mock.method(require("../../services/backup"), "list", async () => []);
+      const notify = t.mock.method(require("../../services/notifyVn"), "send", async () => ({ id: otherId() }));
+      const provider = t.mock.method(require("../../services/adminAssistantProvider"), "complete", async () => ({
+        content: JSON.stringify({ focus: "readiness" }),
+        calls: [],
+        usage: { known: true, inputTokens: 90, outputTokens: 5 }
+      }));
+      const profile = await Profile.create({
+        name: "Testing",
+        model: "lab",
+        protocol: "responses",
+        baseUrl: "https://example.invalid",
+        authMode: "none",
+        enabled: true,
+        revision: 1,
+        dailyRequests: 1,
+        dailyTokens: 10000
+      });
+      const ai = { id: String(profile._id), revision: 1, shareAggregates: true };
+      const args = { revision: null, background: true, interval: 1, notify: true, ai };
+      const view = async kind => (await owner.call()).payload.data.items.find(r => r.kind === kind);
+      const due = kind => Agent.updateOne({ kind }, { $set: { nextAt: new Date(Date.now() - 1000) } });
+      assert.equal(await Agent.countDocuments(), 0);
+      assert.equal((await owner.call("/health", "PUT", args)).status, 403);
+      for (const user of [owner, other]) {
+        await approve(user.token);
+        await Session.updateOne({ _id: user.sessionId }, { $set: { reauthenticatedAt: new Date() } });
+      }
+      assert.equal((await other.call()).payload.data.profiles.length, 0);
+      assert.equal((await other.call("/health", "PUT", args)).status, 403);
+      assert.equal((await other.call("/health", "PUT", { ...args, notify: false })).status, 409);
+      assert.equal((await other.call("/backups", "PUT", { ...args, notify: false, ai: undefined })).status, 403);
+      assert.equal((await owner.call("/health", "PUT", { ...args, background: false })).status, 400);
+      assert.equal(
+        (await owner.call("/health", "PUT", { ...args, ai: { ...ai, shareAggregates: false } })).status,
+        400
+      );
+      assert.equal((await owner.call("/health", "PUT", { ...args, ai: { ...ai, revision: 2 } })).status, 409);
+      assert.equal((await owner.call("/health", "PUT", args)).status, 200);
+      assert.equal((await owner.call("/health", "PUT", args)).status, 409);
+      assert.equal(await Policy.countDocuments(), 0);
+      assert.equal(provider.mock.callCount(), 0);
+      const { revision } = await view("health");
+      assert.equal((await other.call("/health/" + revision, "DELETE")).status, 409);
+      await due("health");
+      await Promise.all([agents.tick(), agents.tick()]);
+      const health = await view("health");
+      assert.equal(health.state, "done");
+      assert.equal(health.history.length, 1);
+      assert.equal(health.history[0].mode, "ai");
+      assert.equal(health.history[0].focus, "readiness");
+      assert.equal(health.history[0].delivery, "sent");
+      assert.equal(provider.mock.callCount(), 1);
+      const input = provider.mock.calls[0].arguments[1];
+      assert.deepEqual(input.tools, []);
+      assert.deepEqual(JSON.parse(input.messages[0].content), { metrics: { ready: false }, issues: ["readiness"] });
+      assert.equal((await Usage.findOne({ owner: owner.user._id }).lean()).chargedTokens, 95);
+      assert.equal(notify.mock.callCount(), 1);
+      assert.equal(String(notify.mock.calls[0].arguments[0]), String(owner.user._id));
+      await due("health");
+      await agents.tick();
+      assert.equal((await view("health")).history[0].mode, "budget");
+      assert.equal(provider.mock.callCount(), 1);
+      assert.equal(notify.mock.callCount(), 1);
+      ready = true;
+      const runs = await Promise.all([1, 2].map(() => owner.call("/health/run", "POST", { revision })));
+      assert.deepEqual(runs.map(x => x.status).sort(), [200, 409]);
+      assert.equal(notify.mock.callCount(), 2);
+      assert.equal((await view("health")).history[0].focus, "clear");
+      assert.equal(
+        (await other.call()).payload.data.items.some(i => i.enabled),
+        false
+      );
+      await Profile.updateOne({ _id: profile._id }, { $inc: { revision: 1 } });
+      await due("health");
+      await agents.tick();
+      assert.equal((await view("health")).state, "revoked");
+      assert.equal(provider.mock.callCount(), 1);
+      const daily = { background: true, notify: false, hour: 8, revision: null };
+      assert.equal((await owner.call("/daily", "PUT", daily)).status, 200);
+      const summary = await view("daily");
+      assert.equal(new Date(summary.nextAt).getUTCHours(), 1);
+      await due("daily");
+      await agents.tick();
+      const report = (await view("daily")).history[0];
+      assert.equal(report.mode, "local");
+      assert.equal(report.focus, "backup");
+      assert.equal(report.metrics.backups, 0);
+      assert.equal(report.metrics.expiring, 0);
+      assert.equal(report.metrics.active, 0);
+      assert.equal((await owner.call("/daily/" + summary.revision, "DELETE")).status, 200);
+      assert.equal((await owner.call("/daily/run", "POST", { revision: summary.revision })).status, 409);
+      assert.equal((await owner.call("/daily", "PUT", { ...daily, revision: summary.revision })).status, 409);
+      const pauseProfile = await Profile.create({
+        name: "Stop",
+        model: "lab",
+        protocol: "responses",
+        baseUrl: "https://example.invalid",
+        authMode: "none",
+        enabled: true,
+        revision: 1,
+        dailyRequests: 5
+      });
+      assert.equal(
+        (await owner.call("/backups", "PUT", { ...args, ai: { ...ai, id: String(pauseProfile._id) } })).status,
+        200
+      );
+      const stopping = await view("backups");
+      let paused;
+      provider.mock.mockImplementationOnce(async () => {
+        paused = await owner.call("/backups/" + stopping.revision, "DELETE");
+        return { content: '{"focus":"backup"}', calls: [], usage: { known: true, inputTokens: 80, outputTokens: 5 } };
+      });
+      await due("backups");
+      await agents.tick();
+      assert.equal(paused.status, 200);
+      assert.equal((await view("backups")).state, "paused");
+      assert.deepEqual((await view("backups")).history, []);
+      assert.equal(notify.mock.callCount(), 2);
+      assert.equal((await owner.call("/connections", "PUT", { ...args, ai: undefined })).status, 200);
+      const { adminDevice } = await Session.findById(owner.sessionId).lean();
+      await Device.updateOne({ _id: adminDevice }, { $set: { revokedAt: new Date() } });
+      await due("connections");
+      await agents.tick();
+      assert.equal((await Agent.findOne({ kind: "connections" }).lean()).enabled, false);
+      assert.equal(notify.mock.callCount(), 2);
+      assert.doesNotMatch(
+        JSON.stringify(await Audit.find({ action: /^mcp\.agent/ }).lean()),
+        /profileRevision|apiKey|example.invalid|PRIVATE/
+      );
+    } finally {
+      services.realtime.close();
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

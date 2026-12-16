@@ -15,6 +15,17 @@ router.use((_req, res, next) => {
 });
 const remotes = require("../services/mcp/remotes");
 const recent = require("../middleware/recentAuth");
+const agents = require("../services/mcp/agents");
+router.get("/agents", async (req, res) => res.apiSuccess(await agents.list(req)));
+router.put("/agents/:kind", requireAction, recent, async (req, res) => res.apiSuccess(await agents.save(req)));
+router.delete("/agents/:kind/:revision", async (req, res) => res.apiSuccess(await agents.disable(req)));
+router.post(
+  "/agents/:kind/run",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "mcp-report-run" }),
+  async (req, res) => res.apiSuccess(await agents.run(req))
+);
 router.get("/extensions", async (req, res) => {
   const access = require("../services/mcp/policy");
   access.requireGrant(req.user);

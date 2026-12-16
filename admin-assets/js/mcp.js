@@ -1085,6 +1085,7 @@ window.renderMcp = (panel, active) => {
   }
   function changed() {
     if (!live()) return;
+    if (!busy) pages.changed();
     clearTimeout(timer);
     timer = setTimeout(refresh, 250);
   }

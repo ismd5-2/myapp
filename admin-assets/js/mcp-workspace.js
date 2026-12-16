@@ -363,7 +363,177 @@ window.mcpWorkspace = context => {
     );
     host.append(sample);
   }
-  const panels = { traffic, approvals, library, remotes, extensions };
+  function selector(key, values) {
+    const label = el("label", t(key), "form-label w-100 mb-0 " + wrap);
+    const input = el("select", "", "form-select form-select-solid mt-2");
+    input.name = key;
+    for (const [value, caption] of values) {
+      const option = el("option", caption);
+      option.value = String(value);
+      input.append(option);
+    }
+    label.append(input);
+    return { label, input };
+  }
+  function reportHistory(history) {
+    const area = box("min-w-0");
+    if (!history.length) return area;
+    for (const [i, entry] of history.entries()) {
+      const details = el("details", "", "border-top pt-3 mt-3 min-w-0");
+      details.open = i === 0;
+      const heading = el(
+        "summary",
+        date(entry.at) + " · " + t("focus_" + entry.focus),
+        "fw-semibold cursor-pointer text-" + (entry.issues.length ? "warning" : "success") + " " + wrap
+      );
+      const group = box("row g-3 my-2");
+      for (const [key, value] of Object.entries(entry.metrics)) {
+        const col = box("col-12 col-sm-6");
+        col.append(
+          line("metric_" + key, typeof value === "boolean" ? t(value ? "metricYes" : "metricNo") : String(value))
+        );
+        group.append(col);
+      }
+      details.append(
+        heading,
+        group,
+        el(
+          "p",
+          t("analysis_" + entry.mode) + " · " + t("delivery_" + entry.delivery),
+          "fs-7 text-gray-600 mb-1 " + wrap
+        )
+      );
+      if (entry.issues.length)
+        details.append(
+          el("p", entry.issues.map(issue => t("focus_" + issue)).join(" · "), "fs-7 text-gray-700 " + wrap)
+        );
+      area.append(details);
+    }
+    return area;
+  }
+  async function agents(host, current, open) {
+    const { items, profiles, canNotify } = await request("/agents");
+    if (!current()) return;
+    if (!items.length) {
+      host.append(note("agentNone", "info"));
+      return;
+    }
+    host.append(el("p", t("agentIntro"), "text-gray-600"), note("agentPrivacy", "info"));
+    const grid = box("row g-5 mt-1");
+    for (const item of items) {
+      const { kind, enabled, revision } = item,
+        path = "/agents/" + kind;
+      const daily = kind === "daily";
+      const col = box("col-12 col-xxl-6 min-w-0"),
+        card = box("border rounded p-5 h-100 d-flex flex-column gap-4 min-w-0");
+      card.dataset.mcpAgent = kind;
+      const head = box(row);
+      head.append(
+        el("h4", t("agent_" + kind), "fs-5 mb-0 " + wrap),
+        el(
+          "span",
+          t("agentState_" + (item.state || (enabled ? "scheduled" : "off"))),
+          "badge badge-light-" + (enabled ? "primary" : "secondary") + " " + wrap
+        )
+      );
+      card.append(head, el("p", t("agentHint_" + kind), "text-gray-600 mb-0"));
+      const buttons = box("d-flex gap-3 flex-wrap mt-auto justify-content-end");
+      const action = (confirm, method, suffix, body, success) =>
+        context.act({
+          confirm,
+          success,
+          secure: method !== "DELETE",
+          perform: async () => {
+            if (!current()) return;
+            try {
+              await request(path + suffix, method, body);
+            } finally {
+              if (current()) await open();
+            }
+          }
+        });
+      if (enabled) {
+        if (item.canUse) {
+          const meta = box(row);
+          const profile = profiles.find(p => p.id === item.profile);
+          meta.append(
+            line("agentNext", date(item.nextAt)),
+            line("agentLast", date(item.lastAt)),
+            line("agentMode", item.profile ? profile?.name || t("agentMissing") : t("agentLocal")),
+            line("agentNotify", t(item.notify ? "metricYes" : "metricNo"))
+          );
+          card.append(meta);
+          if (item.state !== "running")
+            buttons.append(
+              button(
+                "agentRun",
+                "light-primary",
+                () => action("agentRunConfirm", "POST", "/run", { revision }, "agentFinished"),
+                "play"
+              )
+            );
+        } else card.append(note("agentDenied"));
+        buttons.append(
+          button(
+            "agentPause",
+            "light-danger",
+            () => action("agentStopConfirm", "DELETE", "/" + encodeURIComponent(revision), undefined, "agentStopped"),
+            "cross-circle"
+          )
+        );
+      } else if (item.canUse) {
+        if (item.state === "revoked") card.append(note("agentRevoked"));
+        const time = daily
+          ? selector(
+              "agentHour",
+              Array.from({ length: 24 }, (_, i) => [i, String(i).padStart(2, "0") + ":00"])
+            )
+          : selector("agentInterval", [
+              [1, t("agentHourly")],
+              [6, t("agentSix")]
+            ]);
+        time.input.value = String(daily ? (item.hour ?? 8) : item.interval || 1);
+        const ai = selector("agentMode", [
+          ["", t("agentLocal")],
+          ...profiles.map(p => [p.id, [p.name, p.model, p.dailyRequests + " " + t("agentPerDay")].join(" · ")])
+        ]);
+        card.append(time.label, ai.label);
+        if (!profiles.length) card.append(el("span", t("agentHelp"), "text-gray-600 fs-7"));
+        const notify = el("input", "", "form-check-input flex-shrink-0");
+        notify.type = "checkbox";
+        notify.name = "notify";
+        if (canNotify) {
+          const check = el("label", "", "form-check form-check-custom form-check-solid gap-3");
+          check.append(notify, el("span", t(daily ? "agentDailyNotify" : "agentAlert"), "fs-7 " + wrap));
+          card.append(check);
+        }
+        buttons.append(
+          button(
+            "agentSave",
+            "primary",
+            () => {
+              const profile = profiles.find(p => p.id === ai.input.value);
+              const body = {
+                revision,
+                background: true,
+                notify: notify.checked,
+                [daily ? "hour" : "interval"]: Number(time.input.value)
+              };
+              if (profile) body.ai = { id: profile.id, revision: profile.revision, shareAggregates: true };
+              return action(profile ? "agentConfirmAI" : "agentConfirm", "PUT", "", body, "agentSaved");
+            },
+            "calendar"
+          )
+        );
+      }
+      if (item.history?.length) card.append(reportHistory(item.history));
+      card.append(buttons);
+      col.append(card);
+      grid.append(col);
+    }
+    host.append(grid);
+  }
+  const panels = { traffic, approvals, library, remotes, extensions, agents };
   function update() {
     const data = snapshot();
     const keys = [
@@ -371,7 +541,7 @@ window.mcpWorkspace = context => {
       ...(data.canAudit ? ["traffic"] : []),
       ...(data.tools.includes("task_retry_request") ? ["approvals"] : []),
       ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
-      ...(data.canManage ? ["remotes"] : []),
+      ...(data.canManage ? ["remotes", "agents"] : []),
       ...(data.tools.includes("addon_report") ? ["extensions"] : [])
     ];
     const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
@@ -414,6 +584,11 @@ window.mcpWorkspace = context => {
         const shell = box("card card-flush border p-5 p-md-7");
         const title = box(row + " mb-5");
         title.append(el("h3", t(key), "fs-4 mb-0"), button("refreshPanel", "light", open, "arrows-circle"));
+        const changed = el("span", t("updatedElsewhere"), "text-primary fs-7 fw-semibold " + wrap);
+        changed.hidden = true;
+        changed.setAttribute("role", "status");
+        changed.dataset.mcpChanged = "true";
+        title.append(changed);
         const body = box("min-w-0");
         const loading = el("div", t("loading"), "text-gray-600");
         shell.append(title, loading, body);
@@ -436,5 +611,10 @@ window.mcpWorkspace = context => {
     }
     nav.hidden = keys.length === 1;
   }
-  return { update, clear };
+  function changed() {
+    if (selected === "clients") return;
+    const mark = workspace.querySelector("[data-mcp-changed]");
+    if (mark) mark.hidden = false;
+  }
+  return { update, clear, changed };
 };

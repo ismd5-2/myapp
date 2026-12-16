@@ -143,7 +143,37 @@ const remote = new Schema(
   options
 );
 remote.index({ owner: 1, provider: 1 }, { unique: true });
+// One independently revocable background rule per owner and report kind.
+// Only typed aggregates and finite status codes survive a run.
+const agent = new Schema(
+  {
+    owner: { type: id, required: true },
+    kind: { type: String, required: true },
+    revision: { type: String, required: true },
+    enabled: { type: Boolean, default: false },
+    device: { type: id, select: false },
+    origin: String,
+    profile: String,
+    profileRevision: Number,
+    notify: Boolean,
+    lang: String,
+    hour: Number,
+    interval: Number,
+    nextAt: Date,
+    lastAt: Date,
+    lastManual: Date,
+    runRef: { type: String, select: false },
+    leaseUntil: Date,
+    state: String,
+    lastAlert: String,
+    history: { type: [Schema.Types.Mixed], default: [] }
+  },
+  options
+);
+agent.index({ owner: 1, kind: 1 }, { unique: true });
+agent.index({ enabled: 1, nextAt: 1 });
 module.exports = {
+  Agent: mongoose.model("McpAgent", agent),
   Remote: mongoose.model("McpRemote", remote),
   Approval: mongoose.model("McpApproval", approval),
   Policy: mongoose.model("McpPolicy", policy),
