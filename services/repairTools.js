@@ -1,5 +1,6 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { isDeepStrictEqual } = require("node:util");
 const mongoose = require("mongoose");
 const Config = require("../models/Config");
 const User = require("../models/User");
@@ -139,16 +140,36 @@ function indexKeySignature(value) {
   return JSON.stringify(Object.entries(value || {}));
 }
 
+// listIndexes expands the Visit index's English collation and reports the ICU
+// version. Defaults vary by locale, so don't infer them for other locales.
+const englishCollationDefaults = {
+  caseLevel: false,
+  caseFirst: "off",
+  strength: 3,
+  numericOrdering: false,
+  alternate: "non-ignorable",
+  maxVariable: "punct",
+  normalization: false,
+  backwards: false
+};
+
+function indexCollation(value) {
+  if (value == null) return null;
+  const options = { ...value };
+  delete options.version;
+  return options.locale === "en" ? { ...englishCollationDefaults, ...options } : options;
+}
+
 function indexOptionConflict(current, desired) {
   if (current.expireAfterSeconds !== undefined && desired.expireAfterSeconds === undefined) return "expireAfterSeconds";
   for (const key of ["unique", "sparse"]) {
     if (Boolean(current?.[key]) !== Boolean(desired?.[key])) return key;
   }
-  for (const key of ["partialFilterExpression", "collation"]) {
-    const left = current?.[key] === undefined ? null : current[key];
-    const right = desired?.[key] === undefined ? null : desired[key];
-    if (JSON.stringify(left) !== JSON.stringify(right)) return key;
-  }
+  if (
+    JSON.stringify(current.partialFilterExpression ?? null) !== JSON.stringify(desired.partialFilterExpression ?? null)
+  )
+    return "partialFilterExpression";
+  if (!isDeepStrictEqual(indexCollation(current.collation), indexCollation(desired.collation))) return "collation";
   return "";
 }
 
