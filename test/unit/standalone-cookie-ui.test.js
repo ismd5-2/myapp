@@ -69,3 +69,24 @@ test("native document dispatcher applies shared decorator to already installed p
   assert.match(source, /navigation\.sendHtml\(req, res, html, \{ layout: "standalone" \}\);/);
   assert.match(read("examples/addons/personal-profile/views/public.ejs"), /footer-legal-links/);
 });
+
+test("standalone analytics only attaches one eligible server visit without exporting identity", async () => {
+  const visitId = "0123456789abcdef01234567";
+  const render = (enabled, id, html = example) =>
+    decorate(html, {
+      systemData: { analytics: { enabled, visitId: id, visitorId: "private-browser", sessionId: "private-session" } }
+    });
+  for (const html of [
+    await render(false, visitId),
+    await render(true, ""),
+    await render(true, visitId + '"><script>'),
+    await render(true, visitId, example.replace("</head>", '<script src="/js/scripts.js?v=1"></script></head>'))
+  ]) {
+    assert.doesNotMatch(html, /data-qit-standalone-visit|socket\.io\/socket\.io/);
+  }
+  const allowed = await render(true, visitId);
+  assert.match(allowed, /data-qit-standalone-visit="0123456789abcdef01234567"/);
+  assert.doesNotMatch(allowed, /private-browser|private-session/);
+  assert.equal((allowed.match(/socket\.io\/socket\.io/g) || []).length, 1);
+  assert.equal(await render(true, visitId, allowed), allowed);
+});
