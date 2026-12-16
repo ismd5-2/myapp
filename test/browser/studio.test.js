@@ -21,7 +21,8 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
   let browser;
   try {
     await new Promise(resolve => server.once("listening", resolve));
-    const base = "http://localhost:" + server.address().port;
+    // Use the address the fixture actually bound, including on IPv6-first hosts.
+    const base = "http://127.0.0.1:" + server.address().port;
     process.env.APP_URL = base;
     globalThis.configs = Object.freeze({
       setup_completed: true,

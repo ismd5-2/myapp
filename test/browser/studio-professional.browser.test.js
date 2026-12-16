@@ -191,9 +191,9 @@ async function checkWorkspace(page, width) {
     const bar = document.querySelector("[data-studio-bar]");
     return bar && getComputedStyle(bar).position === "sticky";
   });
-  assert.equal(await page.$eval("[data-studio-devices]", nodes => nodes.length), 1);
-  assert.equal(await page.$eval("[data-studio-devices] [data-studio-action^=device_]", nodes => nodes.length), 5);
-  assert.equal(await page.$eval(toolbar + " [data-studio-command]", nodes => nodes.length), 3);
+  assert.equal(await page.$$eval("[data-studio-devices]", nodes => nodes.length), 1);
+  assert.equal(await page.$$eval("[data-studio-devices] [data-studio-action^=device_]", nodes => nodes.length), 5);
+  assert.equal(await page.$$eval(toolbar + " [data-studio-command]", nodes => nodes.length), 3);
   const focus = "[data-studio-expand]";
   await page.focus(focus);
   await page.keyboard.press("Enter");
