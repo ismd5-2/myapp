@@ -1,4 +1,4 @@
-## Code Editor · 1.122.0 · 16/12/2026
+## Code Editor · 1.123.0 · 16/12/2026
 
 Bản này tiếp nối bảo vệ tab khi giải quyết xung đột (L01) và thống nhất tìm với thay (L02). Ghi lô có phục hồi (L03) dùng chung cho thay thế có chọn lọc, đổi tên ký hiệu, mốc khôi phục, đề xuất AI và bản sao phòng cộng tác.
 
@@ -7,6 +7,10 @@ Bản này tiếp nối bảo vệ tab khi giải quyết xung đột (L01) và 
 - T06, T07 phân tích JS/TS theo yêu cầu và mở bản xem trước ở cửa sổ cách ly. T09 cần Admin và hồ sơ cho phép gửi từng vùng chọn. T12 là thử nghiệm hai người trên một tiến trình, chỉ chia sẻ bản đã lưu của một tệp.
 
 Kiểm thử cách ly dùng MongoDB, Chromium, hai tài khoản có quyền và một tài khoản bị giới hạn. Các ca GitHub App public/private và AI dùng dữ liệu mô phỏng. Kiểm tra thiết bị thật, nhà cung cấp thật và bản đang chạy được ghi riêng theo SHA phát hành.
+
+## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
+
+Worker xử lý tệp lớn và hỗ trợ kiểm tra lại sau gián đoạn. Tệp JSONL thử nghiệm 20.816.256 byte có 50.000 dòng, gồm 4 lỗi chủ động. Sau khi ngắt cả hai tiến trình kiểm tra và ghi, việc gửi lại yêu cầu cho cùng biên nhận. Đã đối chiếu 49.996 bản ghi, 4 dòng bị loại và 100 lô. Xem [DB10](DATABASE_EXPLORER_DB10.md).
 
 ## MCP Server · 1.121.0 · 16/12/2026
 

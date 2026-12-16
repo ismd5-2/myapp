@@ -1,8 +1,12 @@
-## Code Editor · 1.122.0 · 16/12/2026
+## Code Editor · 1.123.0 · 16/12/2026
 
 Cập nhật đồng bộ ứng dụng Node 22 có `node:sqlite`, tài nguyên trình duyệt, trình cập nhật, công cụ máy chủ và [gateway xem trước](#code-editor-live-preview). Dựng từ lockfile. Không cần khóa hoặc cổng mới. Trước khi khởi động lại, lưu bản cần giữ trong phòng cộng tác.
 
 Dùng volume riêng ở máy chính cho `CODE_EDITOR_ROOT`, `.workspace` và `.branches` trên cùng hệ thống tệp hỗ trợ khóa SQLite, liên kết cứng, đổi tên nguyên tử và đồng bộ xuống đĩa. Dừng ghi và sao lưu cùng lúc. Khi lỗi, giữ nhật ký và hoàn tất khôi phục trước khi quay lui. Xác minh SHA, health, readiness và quyền sau triển khai. Xem [cấu hình, dung lượng và phục hồi](docs/CODE_EDITOR_PUBLISH.md#editor-operations).
+
+## DB10 · Tệp lớn · 1.122.0 · 15/12/2026
+
+Cài dependency từ lockfile, gồm csv-parse và saxes. Đồng bộ web và worker, dùng replica set và kiểm tra TTL của `databasetransferparts`. Dự trù dung lượng cho tệp, BSON trung gian và dữ liệu đích. Worker đọc Excel cần thư mục tạm riêng ghi được. Dừng tác vụ và đối chiếu báo cáo trước khi đổi phiên bản. Xem [giới hạn và quay lui DB10](docs/DATABASE_EXPLORER_DB10.md).
 
 ## MCP Server · 1.121.0 · 16/12/2026
 

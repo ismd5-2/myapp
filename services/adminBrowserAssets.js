@@ -187,6 +187,9 @@ const files = {
   "js/database-batches.js": {
     grants: ["database.read"]
   },
+  "js/database-streams.js": {
+    grants: ["database.read"]
+  },
   "js/database-records.js": {
     grants: ["database.read"]
   },
