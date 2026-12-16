@@ -308,6 +308,7 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
           progressCompleted: counters.completed,
           progressTotal: counters.total,
           progressUnit: unit,
+          ...(sample.metadata ? { metadata: { ...safeMetadata(doc.metadata), ...safeMetadata(sample.metadata) } } : {}),
           stage,
           message: safeMessage,
           heartbeatAt: new Date(),

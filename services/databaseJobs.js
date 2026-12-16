@@ -23,8 +23,13 @@ function check(ok, status = 400) {
   if (!ok)
     throw new AppError(
       status,
-      { 403: "errors.forbidden", 404: "errors.not_found", 409: "errors.conflict", 413: "errors.validation" }[status] ||
-        "errors.validation"
+      {
+        403: "errors.forbidden",
+        404: "errors.not_found",
+        409: "errors.conflict",
+        413: "errors.validation",
+        429: "errors.rate_limited"
+      }[status] || "errors.validation"
     );
 }
 function objectId(id) {
@@ -55,7 +60,7 @@ function seal(job) {
         job.collectionName,
         job.review,
         job.validUntil.toISOString(),
-        job.total,
+        adapter(job.kind).dynamic?.(job) ? null : job.total,
         job.payload
       ])
     )
@@ -115,12 +120,24 @@ function describe(job, user, detail = false) {
     skipped: job.skipped,
     taskId: job.taskId,
     error: job.error,
+    counting: Boolean(adapter(job.kind).dynamic?.(job) && !job.total && !["completed", "partial"].includes(job.status)),
     ...adapter(job.kind).describe(job, detail)
   };
 }
 async function create(
   user,
-  { kind, database, collection, payload, review = false, total, dedupeKey, validFor = DAY, retention = 30 * DAY }
+  {
+    kind,
+    database,
+    collection,
+    payload,
+    review = false,
+    total,
+    dedupeKey,
+    validFor = DAY,
+    retention = 30 * DAY,
+    autoStart = false
+  }
 ) {
   await Promise.all([Job.init(), Audit.init(), CoreJob.init()]);
   const job = new Job({
@@ -131,15 +148,17 @@ async function create(
     payload: JSON.parse(JSON.stringify(payload)),
     review,
     total,
-    status: review ? "pending" : "preview",
+    status: review ? "pending" : autoStart ? "queued" : "preview",
     validUntil: new Date(Date.now() + validFor),
     expiresAt: new Date(Date.now() + retention),
     dedupeKey
   });
+  check(!autoStart || !review);
   job.digest = seal(job);
   await atomic(async session => {
+    if (autoStart) job.queueId = await enqueue(job, session);
     await job.save({ session });
-    await audit(job, review ? "requested" : "previewed", user._id, session, { total });
+    await audit(job, review ? "requested" : autoStart ? "queued" : "previewed", user._id, session, { total });
   });
   notify(job);
   return describe(job.toObject(), user, true);
@@ -280,15 +299,30 @@ function filter(job, context) {
 // This checkpoint is written in the same transaction as business data, revisions and audit events.
 async function checkpoint(job, context, session, result) {
   const { processed, applied = 0, skipped = 0, results = [], checkpoint = job.checkpoint } = result;
-  check(Number.isSafeInteger(processed) && processed > 0 && processed + job.processed <= job.total, 409);
-  const done = processed + job.processed === job.total;
+  const dynamic = adapter(job.kind).dynamic?.(job);
+  const done = dynamic ? result.done === true : processed + job.processed === job.total;
+  check(
+    Number.isSafeInteger(processed) &&
+      processed >= 0 &&
+      (processed > 0 || (dynamic && done)) &&
+      (dynamic || processed + job.processed <= job.total) &&
+      applied >= 0 &&
+      skipped >= 0 &&
+      applied + skipped === processed,
+    409
+  );
   const status = done ? (job.skipped + skipped ? "partial" : "completed") : "running";
   context.assertLease();
   const saved = await Job.findOneAndUpdate(
     filter(job, context),
     {
       $inc: { processed, applied, skipped },
-      $set: { checkpoint, status, ...(done ? { command: "" } : {}) },
+      $set: {
+        checkpoint,
+        status,
+        ...(done ? { command: "" } : {}),
+        ...(dynamic && done ? { total: job.processed + processed } : {})
+      },
       ...(results.length ? { $push: { results: { $each: results } } } : {})
     },
     { session, returnDocument: "after" }
@@ -333,7 +367,12 @@ async function run({ id }, context) {
     return { status: first.status };
   await verifyLease(context, null);
   const handler = adapter(first.kind);
-  const task = await tasks.start({ kind: first.kind, title: first.kind, actor: first.owner, metadata: { jobId: id } });
+  const task = await tasks.start({
+    kind: first.kind,
+    title: first.kind,
+    actor: first.owner,
+    metadata: { jobId: id, ...handler.taskInfo?.(first) }
+  });
   let job = first;
   const started = Date.now();
   try {
@@ -350,8 +389,18 @@ async function run({ id }, context) {
     while (job.status === "running") {
       job = await workBatch(job, context, task);
       await task.update(
-        { completed: job.processed, total: job.total, unit: "rows", stage: job.status },
-        job.applied + " / " + job.total + " · " + job.skipped
+        {
+          completed: job.processed,
+          total: job.total || null,
+          unit: "rows",
+          stage: job.status,
+          metadata: {
+            applied: job.applied,
+            skipped: job.skipped,
+            remaining: job.total ? job.total - job.processed : null
+          }
+        },
+        job.applied + " / " + (job.total || "…") + " · " + job.skipped
       );
       notify(job);
       if (job.status === "running" && Date.now() - started >= 120000) {
@@ -373,7 +422,7 @@ async function run({ id }, context) {
       {
         applied: job.applied,
         skipped: job.skipped,
-        remaining: job.total - job.processed
+        remaining: job.total ? job.total - job.processed : null
       },
       job.status === "completed" ? "success" : job.status === "cancelled" ? "cancelled" : "partial_success"
     );
@@ -381,13 +430,14 @@ async function run({ id }, context) {
     return { status: job.status, processed: job.processed };
   } catch (error) {
     const code =
-      error?.statusCode === 403
+      handler.failure?.(error) ||
+      (error?.statusCode === 403
         ? "forbidden"
         : error?.statusCode === 409
           ? "conflict"
           : error?.code === 11000
             ? "duplicate"
-            : "failed";
+            : "failed");
     await task.fail(Object.assign(new Error(code), { code })).catch(() => {});
     if (context.signal.aborted) throw new Error(code);
     const failed = await atomic(async session => {
@@ -403,6 +453,8 @@ async function run({ id }, context) {
       throw Object.assign(new Error(code), { code: "database_job_stopped" });
     }
     throw new Error(code);
+  } finally {
+    await handler.close?.(context);
   }
 }
 queue.register(QUEUE, run);

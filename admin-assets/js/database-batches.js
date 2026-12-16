@@ -114,14 +114,16 @@ window.databaseJobControls = ({
     );
     const line = el(
       "div",
-      t("counts", { all: job.total, done: job.applied, skipped: job.skipped, waiting: job.total - job.processed }),
+      job.counting
+        ? t("counting", { done: job.processed, skipped: job.skipped })
+        : t("counts", { all: job.total, done: job.applied, skipped: job.skipped, waiting: job.total - job.processed }),
       "fw-semibold fs-7 mt-3"
     );
     line.setAttribute("role", "status");
     detail.append(line);
     const meter = el("progress", "", "w-100 my-2");
     meter.max = Math.max(1, job.total);
-    meter.value = job.processed;
+    if (!job.counting) meter.value = job.processed;
     meter.setAttribute("aria-label", t("progress"));
     detail.append(meter);
     if (job.review) detail.append(el("p", t(job.approved ? "approved" : "review"), "fs-8 text-muted mb-2"));
@@ -197,6 +199,7 @@ window.databaseJobControls = ({
       box.open = true;
       show(job);
       void list();
+      if (["running", "queued"].includes(job.status)) changed({ kind });
       return job;
     } catch (error) {
       failure(error);

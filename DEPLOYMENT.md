@@ -1,8 +1,12 @@
-## MCP Server · 1.122.0 · 16/12/2026
+## MCP Server · 1.124.0 · 16/12/2026
 
 Cập nhật đồng bộ ứng dụng, worker, Admin, bản dịch và lockfile. SDK Client 2.5.0 cần ở runtime. Không thêm biến môi trường hay cổng. Giữ URL chính HTTPS, proxy tin cậy và khóa mã hóa hiện có. Theo [mô hình](models/Mcp.js), kiểm tra chỉ mục phiên trên `mcpclients`, chỉ mục duy nhất trên `mcpapprovals`, `mcpremotes`, `mcpagents` và TTL đề nghị. Không cấp thêm quyền mặc định.
 
 Đối chiếu SHA, health, ready, phiên bản di động, 36 phạm vi OAuth và chặn truy cập trái phép theo [hướng dẫn MCP](docs/MCP_SERVER.md). Không tự bật dịch vụ hoặc tạo quyền để thử. Lịch báo cáo chạy ở tiến trình web, độc lập với máy chủ MCP. Khi cô lập hay quay lui, dừng lịch, ngắt kết nối vào, kiểm tra thao tác đang chạy và xóa kết nối ra ngoài. Thu hồi PAT tại GitHub khi cần. Dùng pipeline về bản tốt đã xác minh. Ngăn lịch và kết nối cũ hoạt động sau phục hồi dữ liệu đến khi đã rà soát quyền.
+
+## DB10 · Tệp lớn · 1.122.0 · 15/12/2026
+
+Cài dependency từ lockfile, gồm csv-parse và saxes. Đồng bộ web và worker, dùng replica set và kiểm tra TTL của `databasetransferparts`. Dự trù dung lượng cho tệp, BSON trung gian và dữ liệu đích. Worker đọc Excel cần thư mục tạm riêng ghi được. Dừng tác vụ và đối chiếu báo cáo trước khi đổi phiên bản. Xem [giới hạn và quay lui DB10](docs/DATABASE_EXPLORER_DB10.md).
 
 ## MCP Server · 1.121.0 · 16/12/2026
 

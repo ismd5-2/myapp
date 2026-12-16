@@ -1,8 +1,12 @@
-## MCP Server · 1.122.0 · 16/12/2026
+## MCP Server · 1.124.0 · 16/12/2026
 
 Mã nguồn triển khai P0–P7 trong [quản trị MCP](MCP_SERVER.md). Danh mục có 36 phạm vi, gồm 33 công cụ dùng được trong gói đọc và ba đăng ký riêng cho gửi NotifyVN, đề nghị xác minh lại sao lưu, báo cáo tiện ích. Phiên nền, thông tin xác thực kết nối ra ngoài, AI và lịch đều cần lựa chọn rõ ràng. Gói liên tục yêu cầu xoay token, chịu giới hạn không hoạt động và thời hạn tin cậy thiết bị.
 
 Các bộ kiểm thử dùng MongoDB, OAuth và MCP SDK trong môi trường tách biệt, Chromium qua Admin và phản hồi nhà cung cấp mô phỏng. Đối chiếu bản chạy bằng SHA và các kiểm tra trong [hướng dẫn phát hành](../DEPLOYMENT.md). Kiểm thử tự động không xác lập quyền máy chủ ở production hay khả năng kết nối đến tài khoản bên thứ ba.
+
+## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
+
+Worker xử lý tệp lớn và hỗ trợ kiểm tra lại sau gián đoạn. Tệp JSONL thử nghiệm 20.816.256 byte có 50.000 dòng, gồm 4 lỗi chủ động. Sau khi ngắt cả hai tiến trình kiểm tra và ghi, việc gửi lại yêu cầu cho cùng biên nhận. Đã đối chiếu 49.996 bản ghi, 4 dòng bị loại và 100 lô. Xem [DB10](DATABASE_EXPLORER_DB10.md).
 
 ## MCP Server · 1.121.0 · 16/12/2026
 

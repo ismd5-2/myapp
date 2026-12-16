@@ -1,8 +1,12 @@
-## Nghiệm thu MCP P0–P7 · 1.122.0 · 16/12/2026
+## Nghiệm thu MCP P0–P7 · 1.124.0 · 16/12/2026
 
 Sau phát hành, kiểm tra SHA, hai tài liệu OAuth đủ 36 phạm vi và việc chặn truy cập chưa xác thực. Trong phiên Admin được phép, xác minh đăng ký cũ, phân quyền nguồn, làm mới tuần tự, thu hồi một phiên và ngắt toàn bộ kết nối vào. Dùng dữ liệu mẫu trong Lab để kiểm tra đề nghị trùng, bản cài tiện ích thay đổi, báo cáo chạy đồng thời, dừng khi đổi quyền và hết ngân sách. Các tài khoản thử bên ngoài, phê duyệt thực thi và thông báo thật cần được cấp riêng cho môi trường định kiểm tra.
 
 Các đợt tiếp theo chỉ cân nhắc thêm nhà cung cấp, mẫu báo cáo và thao tác mới sau khi có yêu cầu, chính sách quyền và kiểm thử riêng. Xem [hướng dẫn](MCP_SERVER.md).
+
+## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
+
+DB10 hỗ trợ nhập theo lô, xuất theo bộ lọc và sao chép chèn mới giữa hai database. Bước tiếp theo dùng lịch sử đo được của DB8 để phân tích hiệu năng và diễn tập chỉ mục trên bản sao cô lập.
 
 ## Nghiệm thu MCP Server · 1.121.0 · 16/12/2026
 

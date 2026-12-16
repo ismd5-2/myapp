@@ -253,7 +253,8 @@ async function analyticsEstimate(before = cutoff("analytics")) {
   const entries = [
     [require("../models/Visit"), { createdAt: { $lt: before } }],
     [require("../models/Session"), { lastActivity: { $lt: before } }],
-    [require("../models/Visitor"), { lastSeen: { $lt: before } }]
+    [require("../models/Visitor"), { lastSeen: { $lt: before } }],
+    [require("../models/AnalyticsRecord"), { kind: { $in: ["gap", "notice", "csv", "node"] }, at: { $lt: before } }]
   ];
   let candidateCount = 0;
   let estimatedBytes = 0;
