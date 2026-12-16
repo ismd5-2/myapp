@@ -297,6 +297,7 @@ async function emitWindow(
   return eventId;
 }
 async function schedule() {
+  if (await require("./recoveryDispatch").held()) return;
   const policies = await Policy.find({ enabled: true, paused: false }).limit(200).lean();
   for (const policy of policies) {
     const node = await target(policy);

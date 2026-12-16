@@ -146,5 +146,7 @@ module.exports = {
   databaseIndexSampling: require("./databaseIndexSampling"),
   databaseGovernance: require("./databaseGovernance"),
   databaseAdvisor: require("./databaseAdvisor"),
+  databaseTrends: require("./databaseTrends"),
+  databaseIndexLab: require("./databaseIndexLab"),
   addons
 };

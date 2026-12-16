@@ -130,7 +130,7 @@ async function deliver(item, owner, { manual = false } = {}) {
   }
 }
 async function work() {
-  if (Outbox.db.readyState !== 1) return;
+  if (Outbox.db.readyState !== 1 || (await require("./recoveryDispatch").held())) return;
   const now = new Date();
   await Outbox.updateMany(
     {
@@ -253,6 +253,7 @@ async function details(id) {
   };
 }
 async function sendNow(id) {
+  await require("./recoveryDispatch").assertReleased();
   if (await Outbox.exists({ _id: id, batch: { $exists: true } }))
     throw new AppError(409, "email_service.outbox_conflict");
   if (await Outbox.exists({ _id: id, batchParent: { $type: "objectId" } }))

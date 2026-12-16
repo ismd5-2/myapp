@@ -34,6 +34,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     generation = 0,
     infinite = null,
     advisorInput = null,
+    labQuery = null,
+    closeTrends = null,
     closeQuery = null;
   const libraryText = (key, vars) => App.t(["database_library", key].join("."), vars);
   const periods = ["today", "last24h", "last7d", "last30d"];
@@ -58,6 +60,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     generation++;
     closeQuery?.();
     closeQuery = null;
+    closeTrends?.();
+    closeTrends = null;
     infinite?.destroy();
     infinite = null;
     area.replaceChildren();
@@ -430,6 +434,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           DatabaseRecords.learn(records, items);
           grid.append(items, target);
           records.querySpec = { ...query, q: filters.q || "" };
+          labQuery = records.querySpec;
           exportButton.disabled = !items.length;
           const note = result.capped
             ? App.adminUI.tableText("query_result_cap")
@@ -519,8 +524,11 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     let plan = null;
     let busy = false;
     const canWrite = has("database.index.write");
+    const lab = window.DatabaseTrends?.lab({ el, btn, has, active, host: parent, query: labQuery, request, clock });
+    closeTrends = lab?.reset;
     function invalidate() {
       revision++;
+      lab?.reset();
       plan = null;
       create.hidden = true;
       review.replaceChildren();
@@ -668,9 +676,15 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
                 !currentIndex()
               )
                 return;
-              await request("index/drop", { name: index.name, confirm: index.name });
+              const outcome = await request("index/drop", {
+                name: index.name,
+                confirm: index.name,
+                revision: index.revision
+              });
               if (currentIndex()) {
-                App.toast(t("index_success"));
+                if (window.DatabaseTrends) await window.DatabaseTrends.outcome(outcome);
+                else App.toast(t("index_success"));
+                invalidate();
                 await refresh();
               }
             } catch (error) {
@@ -680,6 +694,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
             }
           });
           actions.append(drop);
+          lab?.button(actions, { operation: "drop", name: index.name, revision: index.revision });
         } else actions.append(el("span", t("protected_index"), "text-muted fs-8"));
         tr.append(actions);
         target.append(tr);
@@ -689,6 +704,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       try {
         const data = await listIndexes();
         if (!active() || epoch !== generation) return;
+        lab?.configure(data.labConfigured);
         truncated.hidden = !data.truncated;
         await infinite.setItems(data.items);
       } catch (error) {
@@ -711,6 +727,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         showReview(result);
         plan = { result, keys, generation: selectedGeneration };
         create.hidden = result.status !== "ready";
+        if (!create.hidden)
+          lab?.button(review, { operation: "create", keys, name: result.name, revision: result.revision });
       } catch (error) {
         notify(error);
       } finally {
@@ -733,9 +751,14 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           !currentPlan()
         )
           return;
-        await request("index/create", { keys: confirmed.keys, confirm: confirmed.result.name });
+        const outcome = await request("index/create", {
+          keys: confirmed.keys,
+          confirm: confirmed.result.name,
+          revision: confirmed.result.revision
+        });
         if (active() && generation === confirmed.generation) {
-          App.toast(t("index_success"));
+          if (window.DatabaseTrends) await window.DatabaseTrends.outcome(outcome);
+          else App.toast(t("index_success"));
           invalidate();
           await refresh();
         }
@@ -787,6 +810,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         });
         const report = response.data;
         if (!active() || epoch !== generation) return;
+        labQuery = query;
         details.replaceChildren();
         const plan = report.plan;
         const status = el("div", "", "d-flex flex-wrap gap-2 mb-4");
@@ -825,6 +849,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     box.append(planner);
 
     const usageSection = el("div", "", "col-12");
+    usageSection.dataset.dbIndexUsage = "";
     usageSection.append(el("h5", tr("usage_title"), "fw-bold fs-5"));
     usageSection.append(el("p", tr("usage_note"), "text-muted fs-8"));
     const scroll = el("div", "", "table-responsive");
@@ -886,6 +911,20 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     };
     refresh.addEventListener("click", reset);
     reset();
+    const epoch = generation;
+    void infinite.ready
+      .catch(() => {})
+      .then(() => {
+        if (!active() || epoch !== generation) return;
+        closeTrends = window.DatabaseTrends?.mount({
+          host: box,
+          el,
+          btn,
+          database,
+          collection,
+          active: () => active() && epoch === generation
+        });
+      });
     if (selectedQuery) run.click();
   }
   function activate(id) {

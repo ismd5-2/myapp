@@ -16,6 +16,7 @@ const schema = new mongoose.Schema(
     authMode: { type: String, enum: ["key", "none"], default: "key" },
     timeoutSeconds: { type: Number, default: 60, min: 5, max: 300 },
     maxOutputTokens: { type: Number, default: 2200, min: 128, max: 16384 },
+    editorAllowed: { type: Boolean, default: false },
     maxRepairTokens: { type: Number, default: 8192, min: 128, max: 16384 },
     temperature: { type: Number, default: null, min: 0, max: 2 },
     dailyRequests: { type: Number, default: 100, min: 0, max: 10000 },

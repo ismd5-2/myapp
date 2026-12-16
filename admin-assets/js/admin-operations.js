@@ -313,8 +313,19 @@
                     for (const item of items) {
                       const row = node("tr");
                       row.dataset.offsiteItem = item.id;
+                      const point = node("td", item.id, "text-break");
+                      if (item.verifiedAt)
+                        point.append(
+                          node(
+                            "div",
+                            App.t("recovery_center.checked") +
+                              " · " +
+                              App.formatDateTime(item.verifiedAt, vi ? "vi-VN" : "en-US"),
+                            "text-success fs-8 fw-semibold"
+                          )
+                        );
                       row.append(
-                        node("td", item.id, "text-break"),
+                        point,
                         node("td", App.formatDateTime(item.at, vi ? "vi-VN" : "en-US")),
                         node("td", String(item.bytes || 0) + " B")
                       );
@@ -368,6 +379,7 @@
                                         "frontend.admin_operations.the_offsite_backup_decrypted_and_restored_successfully_in_isolati"
                                       )
                                     );
+                                    if (current()) await remotePager.refresh();
                                   })
                               },
                               { divider: true },
@@ -594,14 +606,10 @@
             action: async () => {
               try {
                 const keep = Math.max(1, Math.min(365, Number(controls.retentionCount.value) || 30));
-                const result = await request("/api/admin/backups/offsite/prune", {
-                  method: "POST",
-                  body: { keep }
-                });
-                if (active()) await remotePager?.reload();
-                notify(
-                  App.t("frontend.admin_operations.remote_retention_pruned") + String(result.data?.removed?.length || 0)
-                );
+                const result = await window.AdminReleaseProgress.reviewPrune({ keep, offsite: true, request, active });
+                if (!result || !active()) return;
+                await remotePager?.reload();
+                notify(App.t("frontend.admin_operations.remote_retention_pruned") + String(result.removed.length));
               } catch (error) {
                 notify(error.message, true);
               }
@@ -1090,6 +1098,8 @@
         ["memory", "%"],
         ["backup", t("monitor_hour_unit")],
         ["offsite_backup", t("monitor_hour_unit")],
+        ["local_drill", t("monitor_hour_unit")],
+        ["offsite_drill", t("monitor_hour_unit")],
         ["certificate", t("monitor_day_unit")],
         ["mail", ""]
       ]) {

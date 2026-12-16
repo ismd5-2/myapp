@@ -493,6 +493,23 @@ router.get("/database-explorer/advisor/usage", async (req, res) => {
   );
 });
 
+router.get("/database-explorer/advisor/trends", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseTrends.report(req.query));
+});
+router.post("/database-explorer/workbench/index/rehearse", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once("close", abort);
+  try {
+    const report = await services.databaseIndexLab.rehearse(req, undefined, controller.signal);
+    if (!controller.signal.aborted) return res.apiSuccess(report);
+  } finally {
+    res.off("close", abort);
+  }
+});
+
 // DB4 guarded workflow: a request, a different approver, then single-use execution.
 for (const [path, action] of [
   ["overview", "overview"],

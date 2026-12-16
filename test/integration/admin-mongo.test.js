@@ -1039,6 +1039,14 @@ test(
       assert.equal(probeAfterRollback.status, 200);
       assert.equal((await probeAfterRollback.json()).data.value, "after");
 
+      const deniedOff = await fetch(base + "/api/admin/configs/maintenance", {
+        method: "PUT",
+        headers: authorized,
+        body: JSON.stringify({ value: false, type: "boolean", revision: await revision("maintenance") })
+      });
+      assert.equal(deniedOff.status, 409);
+      assert.equal((await deniedOff.json()).messageKey, "recovery_center.dispatch_held");
+      await require("../helpers/review-restored-queues.cjs")(admin);
       const maintenanceOff = await fetch(base + "/api/admin/configs/maintenance", {
         method: "PUT",
         headers: authorized,

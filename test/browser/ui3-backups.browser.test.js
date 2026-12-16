@@ -242,6 +242,13 @@ test(
                 status.querySelector("button").click();
               });
             await page.waitForSelector(rows);
+            const point = '[data-recovery-overview="backups"] [data-recovery-metric="latest_local"] a';
+            await page.waitForSelector(point);
+            assert.equal(await page.$eval(point, el => new URL(el.href).searchParams.get("backupId")), ids[0]);
+            assert.equal(
+              await page.$eval("[data-recovery-overview]", el => el.textContent.includes("recovery_center.")),
+              false
+            );
             assert.equal(
               await page.$eval("[data-backup-items]", el => el.closest("table").dataset.appInfiniteRemote),
               "1"

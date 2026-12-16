@@ -161,6 +161,10 @@ test("private preview includes runtime paths and marks infrastructure changes as
   const baseline = { baseSha: "c".repeat(40), files };
   const result = preview.snapshot(baseline, baseline.baseSha);
   assert.deepEqual(result.files, files.slice(0, 4));
+  const backend = preview.backendRevision(result.files);
+  assert.equal(preview.backendRevision(result.files.slice(1)), backend);
+  assert.equal(preview.backendRevision(result.files.slice(2)), "base");
+  assert.notEqual(preview.backendRevision([{ ...files[1], base64: "YQ==" }]), backend);
   assert.deepEqual(
     result.pending,
     files.slice(4).map(file => file.path)
@@ -287,7 +291,12 @@ test("preview gateway requires a one-use handoff and revalidates the session", a
   const post = origin => request(prefix + "session", { origin }, "ticket=" + ticket);
   assert.equal((await request(prefix + "view")).status, 403);
   assert.equal((await post("https://other.example.com")).status, 403);
+  assert.equal(
+    (await request(prefix + "session", { origin: adminOrigin }, "ticket=" + ticket + "&size=other")).status,
+    400
+  );
   const first = await post(adminOrigin);
+  assert.match(first.headers["content-security-policy"], /frame-ancestors 'none'/);
   assert.equal(first.status, 200);
   assert.match(first.headers["set-cookie"][0], /HttpOnly; Secure; SameSite=Lax/);
   assert.equal(first.headers["cache-control"], "private, no-store");

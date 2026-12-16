@@ -68,8 +68,9 @@ test(
         assert.equal(task.progressMode, "indeterminate");
       });
       await t.test("actual index repair preserves extra indexes and changes TTL without dropping", async () => {
-        const schema = new mongoose.Schema({ expiresAt: Date, value: String });
+        const schema = new mongoose.Schema({ expiresAt: Date, value: String, title: String });
         schema.index({ expiresAt: 1 }, { expireAfterSeconds: 60 });
+        schema.index({ title: 1 }, { collation: { locale: "vi", strength: 2 } });
         const Fixture = mongoose.model("RepairFixture", schema);
         await Fixture.createCollection();
         await Fixture.collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 10 });
@@ -81,6 +82,18 @@ test(
         const indexes = await Fixture.collection.indexes();
         assert.equal(indexes.find(x => x.key.expiresAt).expireAfterSeconds, 60);
         assert.ok(indexes.some(x => x.name === "operator_extra"));
+        const title = indexes.find(x => x.key.title);
+        assert.equal(title.collation.locale, "vi");
+        assert.equal(title.collation.strength, 2);
+        const verified = await services.repairTools.indexPlan(Fixture);
+        assert.deepEqual(verified.conflicts, []);
+        assert.deepEqual(verified.missing, []);
+        const changed = await services.repairTools.indexPlan({
+          db: Fixture.db,
+          collection: Fixture.collection,
+          schema: { indexes: () => [[{ title: 1 }, { collation: { locale: "vi" } }]] }
+        });
+        assert.deepEqual(changed.conflicts, [{ name: title.name, keys: { title: 1 }, option: "collation" }]);
       });
       await t.test("new Config exposure during execution is not silently added to approval", async () => {
         const plan = await center.preview(req, "config_repair");

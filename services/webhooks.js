@@ -206,6 +206,7 @@ async function testEndpoint(id, actor) {
   return makeDelivery(endpoint, entry, "test:" + crypto.randomUUID());
 }
 async function deliver(payload, context) {
+  await require("./recoveryDispatch").assertReleased();
   const delivery = await Delivery.findById(payload.deliveryId).lean();
   if (!delivery || ["delivered", "cancelled"].includes(delivery.status)) return { skipped: true };
   const endpoint = await Endpoint.findById(delivery.endpoint).select("+secretEncrypted").lean();
@@ -372,7 +373,7 @@ async function retry(id) {
   );
 }
 async function recover() {
-  if (recovering) return;
+  if (recovering || (await require("./recoveryDispatch").held())) return;
   recovering = true;
   try {
     const entries = await CoreEvent.find({ webhookPending: true }).sort({ createdAt: 1 }).limit(50).lean();

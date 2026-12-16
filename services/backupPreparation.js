@@ -50,7 +50,7 @@ async function prepare(task, id) {
 async function start(req) {
   const id = req.params.id;
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
-  const selected = control.selection(req.body?.scope || "full", req.body?.components ?? null);
+  const selected = control.explicitSelection(req.body);
   const componentKey = selected.components?.join(",") || "";
   const query = {
     kind: KIND,
@@ -123,7 +123,8 @@ async function status(req) {
     const plan = await control.plan(
       id,
       task.metadata.scope,
-      task.metadata.componentKey ? task.metadata.componentKey.split(",") : null
+      task.metadata.componentKey ? task.metadata.componentKey.split(",") : null,
+      { includeImpact: true }
     );
     result.plan = control.prepareApproval(plan, req.user._id, task);
   }

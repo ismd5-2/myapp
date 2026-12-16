@@ -4,7 +4,12 @@ const active = new Map();
 
 // One immutable slot per timer, plus an execution lease, avoids both duplicate ticks and overlap.
 async function run(key, seconds, handler, now = Date.now()) {
-  if (require("./nodeLifecycle").isDraining() || (await require("./operationLock").active())) return false;
+  if (
+    require("./nodeLifecycle").isDraining() ||
+    (await require("./operationLock").active()) ||
+    (await require("./recoveryDispatch").held())
+  )
+    return false;
   const slot = Math.floor(now / (seconds * 1000));
   let item;
   try {

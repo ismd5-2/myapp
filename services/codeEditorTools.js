@@ -1,6 +1,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const editor = require("./codeEditor");
+const branches = require("./codeEditorBranches");
 const editorPolicy = require("./adminEditorPolicy");
 const updates = require("./systemUpdates");
 const realtime = require("./realtime");
@@ -36,11 +37,11 @@ function emitState(owner, value, io = realtime.io) {
       permissions.can(data.user, "layout.code") &&
       permissions.can(data.user, "system.write")
     )
-      socket.emit("code-editor:tools", value);
+      socket.emit("code-editor:tools", branches.id() ? { ...value, workspace: branches.id() } : value);
   }
 }
 function watch(owner) {
-  if (watchers.has(owner)) return;
+  if (watchers.has(branches.key(owner))) return;
   let running = false,
     last = -1;
   const timer = setInterval(async () => {
@@ -60,14 +61,14 @@ function watch(owner) {
   timer.unref?.();
   const expiry = setTimeout(() => unwatch(owner), 60 * 60000);
   expiry.unref?.();
-  watchers.set(owner, { timer, expiry });
+  watchers.set(branches.key(owner), { timer, expiry });
 }
 function unwatch(owner) {
-  const item = watchers.get(owner);
+  const item = watchers.get(branches.key(owner));
   if (item) {
     clearInterval(item.timer);
     clearTimeout(item.expiry);
-    watchers.delete(owner);
+    watchers.delete(branches.key(owner));
   }
 }
 async function action(owner, data) {
@@ -157,6 +158,15 @@ async function terminalInput(socket, input) {
   )
     throw new AppError(400, "errors.validation");
   const owner = String(data.userId);
+  const { workspace, ...payload } = input;
+  if (workspace)
+    return editorPolicy.run(data.user, () =>
+      editor.withBranch(owner, workspace, () => sendTerminal(socket, owner, payload, req))
+    );
+  return sendTerminal(socket, owner, payload, req);
+}
+async function sendTerminal(socket, owner, input, req) {
+  const data = socket.data;
   if (terminalQueues.has(owner)) throw new AppError(409, "code_editor.busy");
   terminalQueues.set(owner, true);
   try {

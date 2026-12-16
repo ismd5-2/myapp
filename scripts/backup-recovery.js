@@ -18,6 +18,10 @@ async function main() {
   const [action, id, rollbackId, componentList] = process.argv.slice(2);
   // The coordinator mounts one root-owned frozen input at this fixed path.
   // Checkpoints and control files continue to use the ordinary backup volume.
+  if (action === "dispatch-policy") {
+    output({ dispatchPolicy: require("../services/recoveryDispatch").policy });
+    return;
+  }
   if (action === "protocol") {
     output({
       protocol: "ismd5-backup-recovery",

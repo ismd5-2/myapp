@@ -103,6 +103,7 @@ async function bootstrap() {
   backupUploadJobs.start();
   adminOperations.start();
   require("./services/codeEditorTools").attach(services.realtime.io);
+  require("./services/codeEditor").rooms.attach(services.realtime.io);
   await services.databaseHealth.init();
   await services.moduleAutoRecovery.init();
   automationRules.start();

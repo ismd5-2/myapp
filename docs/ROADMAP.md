@@ -1,8 +1,22 @@
-## Nghiệm thu MCP P0–P7 · 1.124.0 · 16/12/2026
+## Nghiệm thu MCP P0–P7 · 1.127.0 · 16/12/2026
 
 Sau phát hành, kiểm tra SHA, hai tài liệu OAuth đủ 36 phạm vi và việc chặn truy cập chưa xác thực. Trong phiên Admin được phép, xác minh đăng ký cũ, phân quyền nguồn, làm mới tuần tự, thu hồi một phiên và ngắt toàn bộ kết nối vào. Dùng dữ liệu mẫu trong Lab để kiểm tra đề nghị trùng, bản cài tiện ích thay đổi, báo cáo chạy đồng thời, dừng khi đổi quyền và hết ngân sách. Các tài khoản thử bên ngoài, phê duyệt thực thi và thông báo thật cần được cấp riêng cho môi trường định kiểm tra.
 
 Các đợt tiếp theo chỉ cân nhắc thêm nhà cung cấp, mẫu báo cáo và thao tác mới sau khi có yêu cầu, chính sách quyền và kiểm thử riêng. Xem [hướng dẫn](MCP_SERVER.md).
+
+## Nghiệm thu cập nhật và khôi phục · 1.126.0 · 16/12/2026
+
+Sau phát hành, đối chiếu SHA, health, readiness, Fleet, kiểm tra nhà cung cấp và đồng bộ bộ điều phối. Khi thay điểm sao lưu, kho lưu hoặc bộ khóa, vận hành cần diễn tập lại trên đích mới cách ly theo [hướng dẫn](RECOVERY_CENTER.md). Ghi thời gian thực tế và kết quả đối soát trong biên nhận có chữ ký. Giữ trạng thái chưa xác minh khi thiếu bằng chứng từ môi trường vận hành.
+
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.125.0 · 16/12/2026
+
+DB11 đã bổ sung phân tích theo phạm vi quan sát, thử chỉ mục và đối chiếu trạng thái. Cần tích lũy đủ lịch sử thực tế trước khi đánh giá cả kỳ 30 ngày. DB12 mở rộng Backups tới từng collection và diễn tập phục hồi.
+
+## Nghiệm thu Code Editor · 1.124.0 · 16/12/2026
+
+Ba sửa lỗi L01–L03 và mười hai nâng cấp T01–T12 đã có mã và kiểm thử. Khi phát hành, đối chiếu SHA và phiên bản tại health, readiness và biên nhận triển khai. Dùng tài khoản thử được phép để kiểm tra quyền, mở lại phiên, xem khác biệt và xác nhận phạm vi PR mà không phát hành dữ liệu mẫu.
+
+Theo dõi dung lượng bản sao, lỗi phục hồi, thời gian phân tích dự án và kết nối lại sau khi mất mạng. Ghi riêng kết quả gõ tiếng Việt trên điện thoại thật. Giữ thử nghiệm cộng tác ở hai người trên một tiến trình cho đến khi có cơ chế điều phối nhiều máy và kiểm thử thu hồi quyền tương ứng. Chỉ thử nhà cung cấp AI với đoạn mã mẫu đã được phép gửi.
 
 ## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
 

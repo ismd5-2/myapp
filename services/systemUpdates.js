@@ -108,6 +108,7 @@ function allowed(command) {
     /^editor-log [a-f0-9]{24} (runner|checks|tests|build|rollout|push) [0-9]{1,6}$/.test(command) ||
     /^editor-tools [a-f0-9]{24} (start|state|input|resize|interrupt|debug|file|stop)$/.test(command) ||
     /^editor-git [a-f0-9]{40}$/.test(command) ||
+    /^editor-blame [a-f0-9]{40} [1-9][0-9]{0,8}$/.test(command) ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
     command === "docker-resources" ||
     command === "docker-signals" ||
@@ -502,6 +503,7 @@ async function run(command, input = "") {
       !["github-center-issue", "github-center-action", "github-center-detail"].includes(command) &&
       !command.startsWith("assistant-patch ") &&
       !command.startsWith("editor-tools ") &&
+      !command.startsWith("editor-blame ") &&
       !/^production-app (save|test|apply|restore)$/.test(command) &&
       !command.startsWith("admin-operations "))
   )
@@ -659,7 +661,13 @@ async function status() {
   }
   try {
     const [data, production] = await Promise.all([run("status"), github]);
-    last = normalized({ ...data, production });
+    last = normalized({
+      ...data,
+      production,
+      safety: await require("./releaseAssessment")
+        .safety()
+        .catch(() => null)
+    });
     if (last.fullCi)
       last.fullCi.live = await require("./systemCiLive")
         .snapshot(last.fullCi)
@@ -685,7 +693,7 @@ async function readProduction(force = false) {
   pendingProduction = (async () => {
     let result;
     try {
-      result = await run("production-status");
+      result = require("./releaseAssessment").describe(await run("production-status"));
     } catch (error) {
       result = { ...cachedProduction, transportError: productionTransport(error).vars };
     }
@@ -814,6 +822,8 @@ function metaPayload(data) {
     release: data?.release || null,
     changeSummary: data?.changeSummary || null,
     changes: Array.isArray(data?.changes) ? data.changes : [],
+    impact: data?.impact || null,
+    safety: data?.safety || null,
     versions: Array.isArray(data?.versions) ? data.versions : [],
     ci: data?.ci || null,
     fullCi: data?.fullCi || null
@@ -912,7 +922,12 @@ async function publishChanges(data, { forceMeta = false } = {}) {
 async function check() {
   let data;
   try {
-    data = normalized(await run("check"));
+    data = normalized({
+      ...(await run("check")),
+      safety: await require("./releaseAssessment")
+        .safety()
+        .catch(() => null)
+    });
   } catch (error) {
     throw productionTransport(error, "check_git_origin");
   }
@@ -923,6 +938,8 @@ async function check() {
 }
 
 async function trigger(action, target = "") {
+  const safety = await require("./releaseAssessment").safety();
+  if (safety.blocker) throw new AppError(409, "recovery_center." + safety.blocker);
   if (action === "deploy" && /^[a-f0-9]{40}$/.test(target)) {
     return productionAction("production-deploy " + target);
   }
@@ -936,11 +953,15 @@ async function trigger(action, target = "") {
 }
 
 async function checkRollback(target) {
+  let check;
   try {
-    return await run("rollback-check " + target);
+    check = await run("rollback-check " + target);
   } catch (error) {
     throw productionTransport(error, "verify_recovery_run");
   }
+  if (check?.target !== target || check.eligible !== true)
+    throw productionError({ step: "verify_recovery_run", reason: "rollback_evidence_changed", httpStatus: 409 });
+  return require("./releaseAssessment").rollback(check, require("mongoose").connection.db);
 }
 
 async function refreshAndPublish() {

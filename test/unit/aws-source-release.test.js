@@ -23,6 +23,9 @@ test("production image explicitly includes every assistant runbook while other d
   const dockerignore = fs.readFileSync(path.join(root, ".dockerignore"), "utf8");
   assert.match(dockerignore, /^docs\/\*\*$/m);
   assert.ok(builtin.docs.length > 0);
+  assert.ok(
+    entries.some(entry => entry.file === "docs/RECOVERY_CENTER.md" && entry.text.includes("review-before-dispatch-v1"))
+  );
   for (const { file: document } of builtin.docs) {
     assert.ok(fs.existsSync(path.join(root, document)), document);
     assert.ok(

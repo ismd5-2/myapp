@@ -1,8 +1,18 @@
-## MCP Server · 1.124.0 · 16/12/2026
+## [MCP 1.127.0 · 36 phạm vi OAuth và quay lui](docs/MCP_SERVER.md)
 
-Cập nhật đồng bộ ứng dụng, worker, Admin, bản dịch và lockfile. SDK Client 2.5.0 cần ở runtime. Không thêm biến môi trường hay cổng. Giữ URL chính HTTPS, proxy tin cậy và khóa mã hóa hiện có. Theo [mô hình](models/Mcp.js), kiểm tra chỉ mục phiên trên `mcpclients`, chỉ mục duy nhất trên `mcpapprovals`, `mcpremotes`, `mcpagents` và TTL đề nghị. Không cấp thêm quyền mặc định.
+## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026
 
-Đối chiếu SHA, health, ready, phiên bản di động, 36 phạm vi OAuth và chặn truy cập trái phép theo [hướng dẫn MCP](docs/MCP_SERVER.md). Không tự bật dịch vụ hoặc tạo quyền để thử. Lịch báo cáo chạy ở tiến trình web, độc lập với máy chủ MCP. Khi cô lập hay quay lui, dừng lịch, ngắt kết nối vào, kiểm tra thao tác đang chạy và xóa kết nối ra ngoài. Thu hồi PAT tại GitHub khi cần. Dùng pipeline về bản tốt đã xác minh. Ngăn lịch và kết nối cũ hoạt động sau phục hồi dữ liệu đến khi đã rà soát quyền.
+Giữ volume sao lưu và `.control`. Khi khôi phục MongoDB, giữ hàng đợi đến khi đối soát. Xem [điều kiện triển khai, quay lui và cứu hộ](docs/RECOVERY_CENTER.md).
+
+## [DB11 · Diễn tập chỉ mục](docs/DATABASE_EXPLORER_DB11.md) · 1.125.0 · 16/12/2026
+
+Để trống `DATABASE_INDEX_LAB_URI`. Chỉ cấp cho web URI của `myapp_db11_lab` trên replica set riêng khác tên, được phép nhận dữ liệu gốc. Kiểm tra bản sao tạm sau sự cố.
+
+## Code Editor · 1.124.0 · 16/12/2026
+
+Cập nhật đồng bộ ứng dụng Node 22 có `node:sqlite`, tài nguyên trình duyệt, trình cập nhật, công cụ máy chủ và [gateway xem trước](#code-editor-live-preview). Dựng từ lockfile. Không cần khóa hoặc cổng mới. Trước khi khởi động lại, lưu bản cần giữ trong phòng cộng tác.
+
+Dùng volume riêng ở máy chính cho `CODE_EDITOR_ROOT`, `.workspace` và `.branches` trên cùng hệ thống tệp hỗ trợ khóa SQLite, liên kết cứng, đổi tên nguyên tử và đồng bộ xuống đĩa. Dừng ghi và sao lưu cùng lúc. Khi lỗi, giữ nhật ký và hoàn tất khôi phục trước khi quay lui. Xác minh SHA, health, readiness và quyền sau triển khai. Xem [cấu hình, dung lượng và phục hồi](docs/CODE_EDITOR_PUBLISH.md#editor-operations).
 
 ## DB10 · Tệp lớn · 1.122.0 · 15/12/2026
 

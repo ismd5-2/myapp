@@ -1,4 +1,4 @@
-# MCP Server · 1.124.0
+# MCP Server · 1.127.0
 
 Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Server** tại `/admin?tab=core&coreTab=mcp`. Bản cài và bản nâng cấp chưa có cấu hình đều bắt đầu ở trạng thái tắt. Có thể tạo đăng ký trước khi bật. Không cần thêm tiến trình, cổng, thông tin đăng nhập dùng chung hoặc nhà cung cấp AI.
 
@@ -171,6 +171,14 @@ Các API còn lại dùng tiền tố `/api/admin/core/mcp`. Thay đổi trạng
 | `POST /remotes/:provider/read` | Kiểm tra theo `revision` hoặc gọi công cụ với `topic` cố định |
 | `GET /agents`, `PUT /agents/:kind`, `DELETE /agents/:kind/:revision` | Xem lịch sử, bật hoặc dừng lịch |
 | `POST /agents/:kind/run` | Chạy một lượt với `revision` hiện tại |
+
+## Triển khai 1.127.0
+
+Cập nhật đồng bộ ứng dụng, worker, Admin, bản dịch và tệp khóa. Gói chạy chính thức cần SDK Client 2.5.0. Giữ URL chính HTTPS, proxy tin cậy và khóa mã hóa hiện có. Không cần thêm biến môi trường hay cổng.
+
+Đối chiếu [mô hình MCP](../models/Mcp.js) với chỉ mục phiên trên `mcpclients`, chỉ mục duy nhất trên `mcpapprovals`, `mcpremotes`, `mcpagents` và thời hạn TTL của đề nghị. Giữ nguyên quyền đã cấp. Không tự bật dịch vụ hoặc tạo kết nối để thử.
+
+Lịch báo cáo chạy ở tiến trình web, độc lập với máy chủ MCP. Khi cô lập hoặc quay lui, dừng lịch, ngắt kết nối vào, kiểm tra thao tác đang chạy và xóa kết nối ra ngoài. Thu hồi PAT tại GitHub khi cần. Làm theo các bước xác minh và phục hồi bên dưới.
 
 ## Vận hành và nghiệm thu
 

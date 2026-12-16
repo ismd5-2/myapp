@@ -13,26 +13,56 @@ const isSandboxAddress = address =>
 const viewClient = `
 history.replaceState(null, "", "/__editor-preview/view");
 const frame = document.querySelector("iframe");
+const space = document.querySelector("main");
+const size = document.querySelector("select");
+const version = document.querySelector("output");
+const status = document.querySelector("[role=status]");
 const connection = new EventSource("/__editor-preview/events");
-connection.onmessage = event => {
-  if (event.data === "expired") {
-    connection.close();
-    frame.remove();
-    document.querySelector("[role=status]").hidden = false;
-    return;
-  }
-  if (!/^[a-f0-9]{64}$/.test(event.data)) return;
-  if (!frame.getAttribute("src")) frame.src = "/";
-  else if (frame.dataset.revision !== event.data) {
-    try { frame.contentWindow.location.reload(); }
-    catch { frame.src = "/"; }
-  }
-  frame.dataset.revision = event.data;
-};
-document.querySelector("button").addEventListener("click", () => {
+const screens={ phone:[390,844], tablet:[768,1024], desktop:[1280,800] };
+function resize(){
+  const dimensions = screens[size.value];
+  const width=space.clientWidth;
+  const height=space.clientHeight;
+  const scale=dimensions ? Math.min(1,width/dimensions[0],height/dimensions[1]):1;
+  const [w,h]=dimensions || [width,height];
+  frame.style.width=w+"px";
+  frame.style.height=h+"px";
+  frame.style.transform="scale("+scale+")";
+  frame.style.left=Math.max(0,(width-w*scale)/2)+"px";
+  frame.style.top=Math.max(0,(height-h*scale)/2)+"px";
+}
+function clearFrame(expired){
+  frame.hidden=true;
+  frame.removeAttribute("src");
+  version.textContent="";
+  status.textContent=expired ? "Phiên đã hết hạn / Preview expired" : "Đang kết nối lại / Reconnecting";
+  status.hidden=false;
+  if(expired)connection.close();
+}
+function reload(){
+  if(frame.hidden)return;
   try { frame.contentWindow.location.reload(); }
   catch { frame.src = "/"; }
-});
+}
+size.value=document.body.dataset.size;
+size.addEventListener("change",resize);
+new ResizeObserver(resize).observe(space);
+resize();
+window.addEventListener("offline",()=>clearFrame(false));
+connection.onerror=()=>clearFrame(connection.readyState===EventSource.CLOSED);
+connection.onmessage = event => {
+  if (event.data === "expired") return clearFrame(true);
+  if (!/^[a-f0-9]{64}$/.test(event.data)) return;
+  status.hidden=true;
+  frame.hidden=false;
+  if (!frame.getAttribute("src")) frame.src = "/";
+  else if (frame.dataset.revision !== event.data) reload();
+  frame.dataset.revision=event.data;
+  version.textContent=event.data.slice(0,12);
+  version.title=event.data;
+  resize();
+};
+document.querySelector("button").addEventListener("click",reload);
 `;
 
 function documentPage(body, script) {
@@ -46,7 +76,7 @@ function documentPage(body, script) {
   );
 }
 
-function renderView(res) {
+function renderView(res, size) {
   res.setHeader(
     "Content-Security-Policy",
     "default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
@@ -54,7 +84,13 @@ function renderView(res) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   return res.end(
     documentPage(
-      '<body style="margin:0"><button>Tải lại / Reload</button><p role="status" hidden>Phiên đã hết hạn / Preview expired</p><iframe style="display:block;width:100%;height:calc(100dvh - 30px);border:0" title="ISMD5 preview"></iframe></body>',
+      '<body data-size="' +
+        size +
+        '" style="margin:0;height:100dvh;display:flex;flex-direction:column;background:#e5e7eb;font:14px system-ui">' +
+        '<header style="display:flex;align-items:center;justify-content:center;gap:8px;padding:6px;flex-wrap:wrap;background:#172033;color:white">' +
+        '<select aria-label="Khung xem / Viewport"><option value="auto">Vừa cửa sổ / Fit</option><option value="phone">390 × 844</option><option value="tablet">768 × 1024</option><option value="desktop">1280 × 800</option></select>' +
+        '<button>Tải lại / Reload</button><output></output></header><p role="status" style="text-align:center">Đang kết nối / Connecting</p>' +
+        '<main style="position:relative;flex:1;overflow:hidden"><iframe hidden style="position:absolute;border:0;background:white;transform-origin:top left" title="ISMD5 preview"></iframe></main></body>',
       "view.js"
     )
   );
@@ -176,9 +212,12 @@ function createGateway({ adminOrigin, previewOrigin, control }) {
         let body = "";
         for await (const chunk of req) {
           body += chunk;
-          if (body.length > 80) return res.writeHead(400).end();
+          if (body.length > 112) return res.writeHead(400).end();
         }
-        const token = new URLSearchParams(body).get("ticket");
+        const fields = new URLSearchParams(body);
+        const token = fields.get("ticket");
+        const size = fields.get("size") || "auto";
+        if (!["auto", "phone", "tablet", "desktop"].includes(size)) return res.writeHead(400).end();
         if (!hex.test(token)) return res.writeHead(403).end();
         const value = await control("ticket", token);
         if (!value || value.origin !== previewOrigin || expired(value) || !hex.test(value.grant))
@@ -186,15 +225,15 @@ function createGateway({ adminOrigin, previewOrigin, control }) {
         for (const [key, lease] of sessions) if (expired(lease)) sessions.delete(key);
         if (sessions.size >= 32) return res.writeHead(429).end();
         const id = randomBytes(32).toString("hex");
-        sessions.set(id, { grant: value.grant, expires: value.expires });
+        sessions.set(id, { grant: value.grant, expires: value.expires, size });
         res.setHeader("Set-Cookie", cookieName + "=" + id + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1800");
-        return renderView(res);
+        return renderView(res, size);
       }
       const lease = session(req);
       const access = await authorized(lease);
       if (!access) return res.writeHead(403).end();
 
-      if (req.method === "GET" && route === prefix + "view") return renderView(res);
+      if (req.method === "GET" && route === prefix + "view") return renderView(res, lease.size);
       if (req.method === "GET" && route === prefix + "events") {
         lease.stream?.end();
         lease.stream = res;

@@ -69,6 +69,7 @@ function cookieValue(header, name) {
 }
 
 function clearAdminSubscriptions(socket) {
+  if (socket.data.editorRoom) require("./codeEditor").rooms.revoke(socket);
   socket.data.apiMonitorWatching = false;
   syncApiMonitorWatch();
   nginxLive.unsubscribe(socket);
@@ -107,6 +108,7 @@ function adminChannel() {
 
 function notifyReplaced(socket) {
   if (socket.data.sessionInvalid && socket.data.invalidationSent) return;
+  if (socket.data.editorRoom) require("./codeEditor").rooms.revoke(socket);
   socket.data.sessionInvalid = true;
   socket.data.invalidationSent = true;
   socket.data.role = "guest";
@@ -197,6 +199,11 @@ async function resyncCluster() {
           require("./adminDeviceTrust").socketRequest(user, verified.sessionId, socket)
         );
         if (user.role !== "admin" || !socket.data.adminAccessVerified) socket.leave(adminChannel());
+        if (
+          socket.data.editorRoom &&
+          (!socket.data.adminAccessVerified || !require("./adminPermissions").can(user, "layout.code"))
+        )
+          require("./codeEditor").rooms.revoke(socket);
         socket.emit("permissions:changed", {
           grants: require("./permissionEngine").effective(user).grants,
           roles: user.permissions?.roles || []

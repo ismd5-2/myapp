@@ -9,6 +9,7 @@ const documents = require("./databaseDocuments");
 const explorer = require("./databaseExplorer");
 const queryPage = require("./databaseQueryCursor");
 const Audit = require("../models/AuditLog");
+const indexPlan = require("./databaseIndexPlan");
 
 const QUERY_MS = 2000;
 const MAX_RESULT_BYTES = 2 * 1024 * 1024;
@@ -385,9 +386,10 @@ async function previewIndex(input, connection = mongoose.connection) {
   const key = keys(body.keys);
   const name = generatedName(key);
   if (body.database === undefined && body.collection === undefined) return { name };
-  const { col, collection, name: database } = await documents.target(body, connection);
-  const [existing, count] = await Promise.all([
-    col.listIndexes({ maxTimeMS: QUERY_MS }).toArray(),
+  const target = await documents.target(body, connection);
+  const { col, collection, name: database } = target;
+  const [{ indexes: existing, revision }, count] = await Promise.all([
+    indexPlan.inspect(target),
     col.estimatedDocumentCount({ maxTimeMS: QUERY_MS })
   ]);
   const entries = Object.entries(key);
@@ -418,6 +420,7 @@ async function previewIndex(input, connection = mongoose.connection) {
   return {
     name,
     namespace: { database, collection },
+    revision,
     fields: body.keys,
     estimatedDocuments: Number.isSafeInteger(count) && count >= 0 ? count : null,
     maximumDocuments: MAX_INDEX_DOCUMENTS,
@@ -436,9 +439,10 @@ async function previewIndex(input, connection = mongoose.connection) {
   };
 }
 async function indexes(query, connection = mongoose.connection) {
-  const { col, db, collection } = await documents.target(query, connection);
-  const [result, stats] = await Promise.all([
-    col.listIndexes({ maxTimeMS: QUERY_MS }).toArray(),
+  const target = await documents.target(query, connection);
+  const { db, collection } = target;
+  const [{ indexes: result, revision }, stats] = await Promise.all([
+    indexPlan.inspect(target),
     db.command({ collStats: collection, scale: 1, maxTimeMS: QUERY_MS }).catch(() => null)
   ]);
   return {
@@ -452,27 +456,32 @@ async function indexes(query, connection = mongoose.connection) {
       hidden: !!index.hidden,
       collation: index.collation?.locale ?? null,
       sizeBytes: Number.isSafeInteger(stats?.indexSizes?.[index.name]) ? stats.indexSizes[index.name] : null,
+      revision,
       managed: managed(index)
     })),
+    labConfigured: !!process.env.DATABASE_INDEX_LAB_URI,
     truncated: result.length > 100
   };
 }
-async function log(req, operation, name, collection, index, status) {
+async function log(req, operation, name, collection, index, status, revision) {
   return Audit.create({
     actor: req.user._id,
     requestId: String(req.id || "").slice(0, 160),
     action: "database.index_" + operation + "_requested",
     resource: "database",
     target: name + "." + collection,
-    metadata: { index, status }
+    metadata: { index, status, revision }
   });
 }
 async function modify(req, operation, connection = mongoose.connection) {
   const body = bounded(req.body || {});
   valid(req.user?._id, 403);
   valid(["create", "drop"].includes(operation));
-  const { name, collection, col } = await documents.target(body, connection, true);
-  const indexesBefore = await col.listIndexes({ maxTimeMS: QUERY_MS }).toArray();
+  const target = await documents.target(body, connection, true);
+  const { name, collection, col } = target;
+  const before = await indexPlan.inspect(target);
+  indexPlan.assertRevision(body.revision, before);
+  const indexesBefore = before.indexes;
   let index,
     specification = null;
   if (operation === "create") {
@@ -489,7 +498,7 @@ async function modify(req, operation, connection = mongoose.connection) {
     valid(managed(existing), 403);
   }
   valid(body.confirm === index);
-  const record = await log(req, operation, name, collection, index, "requested");
+  const record = await log(req, operation, name, collection, index, "requested", before.revision);
   try {
     if (operation === "create")
       await col.createIndex(specification, { name: index, unique: false, maxTimeMS: QUERY_MS });
@@ -498,11 +507,21 @@ async function modify(req, operation, connection = mongoose.connection) {
     await Audit.updateOne({ _id: record._id }, { $set: { "metadata.status": "failed" } }).catch(() => {});
     throw error;
   }
-  // Audit "requested" is retained even if marking the completed state fails.
-  const update = await Audit.updateOne({ _id: record._id }, { $set: { "metadata.status": "completed" } }).catch(
-    () => null
-  );
-  return { name: index, auditRecorded: !!update, status: "completed" };
+  // Acknowledgement alone is insufficient. Never undo a concurrent operator's changes.
+  const after = await indexPlan.inspect(target).catch(() => null);
+  const verified = !!after && indexPlan.matches(before, after, operation, index, specification);
+  const status = verified ? "completed" : "review_required";
+  const update = await Audit.updateOne(
+    { _id: record._id },
+    {
+      $set: {
+        "metadata.status": status,
+        "metadata.verified": verified,
+        "metadata.resultRevision": after?.revision || null
+      }
+    }
+  ).catch(() => null);
+  return { name: index, auditRecorded: update?.matchedCount === 1, status, verified };
 }
 module.exports = {
   filter,
@@ -511,6 +530,7 @@ module.exports = {
   typed,
   keys,
   generatedName,
+  managed,
   query,
   queryOptions,
   maskedProjection,

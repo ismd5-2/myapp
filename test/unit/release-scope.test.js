@@ -380,6 +380,7 @@ test("the audited Docker contract keeps shipped docs and changed exclusions in r
 
   const shipped = fs.readFileSync(path.join(repo, ".dockerignore"), "utf8").match(/^!docs\/[^/\n]+\.md$/gm);
   assert.ok(shipped.includes("!docs/DOCKER_ADMIN_OPERATIONS.md"));
+  assert.ok(shipped.includes("!docs/RECOVERY_CENTER.md"));
   for (const file of shipped) write(file.slice(1));
   const runbooks = analyze(commit("all shipped runbooks"), deployment);
   assert.equal(runbooks.state, "UPDATE_AVAILABLE");

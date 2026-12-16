@@ -121,3 +121,26 @@ function editorGitHistory(string $sha): array {
         return ['sha' => $parts[0], 'date' => $parts[1] ?? '', 'subject' => $parts[2] ?? ''];
     }, array_filter(explode("\n", $raw)))];
 }
+
+function editorGitBlame(string $sha, string $path, int $start): array {
+    if (!preg_match('/^[a-f0-9]{40}$/D', $sha) || !editorPath($path) || $start < 1 || $start > 999999999 ||
+        !in_array($sha, editorSourceHead(), true)) throw new RuntimeException('publish_stale');
+    $raw = editorGit(['--literal-pathspecs', 'blame', '--line-porcelain', '-L', $start . ',+101', $sha, '--', $path]);
+    $rows = [];
+    $record = null;
+    foreach (explode("\n", $raw) as $line) {
+        if (preg_match('/^([a-f0-9]{40}) [0-9]+ ([0-9]+)(?: [0-9]+)?$/D', $line, $m)) {
+            $record = ['sha' => $m[1], 'number' => (int) $m[2]];
+        } elseif ($record !== null && str_starts_with($line, 'author ')) {
+            $record['author'] = substr($line, 7, 160);
+        } elseif ($record !== null && preg_match('/^author-time ([0-9]+)$/D', $line, $m)) {
+            $record['date'] = gmdate('c', (int) $m[1]);
+        } elseif ($record !== null && str_starts_with($line, "filename ")) {
+            if ($record['number'] !== $start + count($rows)) throw new RuntimeException('publish_stale');
+            $rows[] = $record;
+            $record = null;
+        }
+    }
+    return ['sha' => $sha, 'path' => $path, 'lines' => array_slice($rows, 0, 100),
+        'next' => count($rows) > 100 ? $start + 100 : null];
+}
