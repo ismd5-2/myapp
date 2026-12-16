@@ -6,7 +6,6 @@ window.createCodeEditorTools = ctx => {
     button,
     input,
     monaco,
-    editor,
     base,
     request,
     mutate,
@@ -45,7 +44,10 @@ window.createCodeEditorTools = ctx => {
     lastSequence = -1,
     currentState,
     selected = "git";
-  const decoration = editor.createDecorationsCollection();
+  let editor = ctx.editor,
+    decoration,
+    mouse,
+    modelChanged;
   const aliveHere = () => !disposed && alive();
   const run = work =>
     perform(async () => {
@@ -347,8 +349,10 @@ window.createCodeEditorTools = ctx => {
       if (!App.socket?.connected) return resolve({ error: "unavailable" });
       App.socket
         .timeout(12000)
-        .emit("code-editor:terminal-input", payload, (error, value) =>
-          resolve(error ? { error: "unknown" } : value || { error: "unknown" })
+        .emit(
+          "code-editor:terminal-input",
+          ctx.workspace ? { ...payload, workspace: ctx.workspace } : payload,
+          (error, value) => resolve(error ? { error: "unknown" } : value || { error: "unknown" })
         );
     });
   }
@@ -544,22 +548,32 @@ window.createCodeEditorTools = ctx => {
       ": " +
       [...breakpoints].flatMap(([path, lines]) => [...lines].map(line => path + ":" + line)).join(", ");
   }
-  editor.updateOptions({ glyphMargin: true });
-  const mouse = editor.onMouseDown(event => {
-    if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !event.target.position) return;
-    const path = ctx.activePath();
-    if (!path || !/\.(?:js|mjs|cjs)$/.test(path)) return;
-    const points = breakpoints.get(path) || new Set(),
-      line = event.target.position.lineNumber;
-    points.has(line) ? points.delete(line) : points.add(line);
-    breakpoints.set(path, points);
-    paintBreakpoints();
-  });
-  const modelChanged = editor.onDidChangeModel(() => {
-    entry.value = ctx.activePath() || "";
-    importPath.value = ctx.activePath() || "";
-    paintBreakpoints();
-  });
+  function setEditor(view) {
+    mouse?.dispose();
+    modelChanged?.dispose();
+    decoration?.clear();
+    editor = view;
+    decoration = editor.createDecorationsCollection();
+    editor.updateOptions({ glyphMargin: true });
+    mouse = editor.onMouseDown(event => {
+      if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !event.target.position) return;
+      const path = ctx.activePath();
+      if (!path || !/\.(?:js|mjs|cjs)$/.test(path)) return;
+      const points = breakpoints.get(path) || new Set(),
+        line = event.target.position.lineNumber;
+      points.has(line) ? points.delete(line) : points.add(line);
+      breakpoints.set(path, points);
+      paintBreakpoints();
+    });
+    const changedModel = () => {
+      entry.value = ctx.activePath() || "";
+      importPath.value = ctx.activePath() || "";
+      paintBreakpoints();
+    };
+    modelChanged = editor.onDidChangeModel(changedModel);
+    changedModel();
+  }
+  setEditor(editor);
   function renderState(data) {
     if (!aliveHere()) return;
     if (data.id === currentState?.id && data.sequence !== undefined && data.sequence < lastSequence) return;
@@ -609,16 +623,20 @@ window.createCodeEditorTools = ctx => {
   const onConnect = () => {
     if (selected !== "git") loadState().catch(() => {});
   };
-  App.socket?.on("code-editor:tools", renderState);
+  const onTools = value => {
+    if ((value.workspace || "") === (ctx.workspace || "")) renderState(value);
+  };
+  App.socket?.on("code-editor:tools", onTools);
   App.socket?.on("connect", onConnect);
   return {
     element: root,
     openComparison,
+    setEditor,
     reviewChange,
     cleanup() {
       disposed = true;
       reads.abort();
-      App.socket?.off("code-editor:tools", renderState);
+      App.socket?.off("code-editor:tools", onTools);
       App.socket?.off("connect", onConnect);
       clearTimeout(keyTimer);
       clearTimeout(resizeTimer);

@@ -1,6 +1,16 @@
-## DB11 · Hiệu năng và vòng đời chỉ mục · 1.124.0 · 16/12/2026
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.125.0 · 16/12/2026
 
 Advisor dùng dữ liệu DB8 và lưu dạng truy vấn theo phạm vi database. Đã thử đặt lại bộ đếm, mất quyền, thiếu lịch sử và thay đổi chỉ mục ngoài dự kiến. Diễn tập trên replica set riêng cho cùng kết quả khi số tài liệu đọc giảm từ 3.200 xuống 1. Thời gian đo thử và giới hạn được ghi trong [DB11](DATABASE_EXPLORER_DB11.md).
+
+## Code Editor · 1.124.0 · 16/12/2026
+
+Bản này tiếp nối bảo vệ tab khi giải quyết xung đột (L01) và thống nhất tìm với thay (L02). Ghi lô có phục hồi (L03) dùng chung cho thay thế có chọn lọc, đổi tên ký hiệu, mốc khôi phục, đề xuất AI và bản sao phòng cộng tác.
+
+- T01–T04, T11 bao gồm chia khung, cây tệp và thùng rác, tìm nâng cao, dự phòng phiên và bàn phím cảm ứng. Trên màn hình hẹp, trình soạn thảo trở về một khung.
+- T05, T08, T10 tách nháp theo nhánh, ghi nhận đúng tập tệp đã duyệt, mở chẩn đoán theo phiên bản và khôi phục mốc riêng. Nhánh nháp là bản sao trên máy chủ. Nhánh GitHub chỉ được tạo khi phát hành.
+- T06, T07 phân tích JS/TS theo yêu cầu và mở bản xem trước ở cửa sổ cách ly. T09 cần Admin và hồ sơ cho phép gửi từng vùng chọn. T12 là thử nghiệm hai người trên một tiến trình, chỉ chia sẻ bản đã lưu của một tệp.
+
+Kiểm thử cách ly dùng MongoDB, Chromium, hai tài khoản có quyền và một tài khoản bị giới hạn. Các ca GitHub App public/private và AI dùng dữ liệu mô phỏng. Kiểm tra thiết bị thật, nhà cung cấp thật và bản đang chạy được ghi riêng theo SHA phát hành.
 
 ## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
 

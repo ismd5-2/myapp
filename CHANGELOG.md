@@ -1,7 +1,15 @@
-## 1.124.0 — 2026-12-16
+## 1.125.0 — 2026-12-16
 
 - Advisor hiển thị 7 và 30 ngày đo theo nút, khoảng thiếu, đặt lại bộ đếm, tín hiệu trùng khóa, ít dùng, tăng dung lượng và dạng truy vấn chậm trong 24 giờ.
 - Diễn tập tạo và xóa chỉ mục trên MongoDB cô lập, đo trước và sau trên cùng dữ liệu. Workbench đối chiếu chỉ mục sau thao tác đã xác nhận. Xem [DB11](docs/DATABASE_EXPLORER_DB11.md).
+
+## 1.124.0 — 2026-12-16
+
+- Code Editor giữ phiên riêng theo tài khoản và thiết bị, cho chia đôi khung, sắp xếp tab, mở cây thư mục, ghim tệp, khôi phục từ thùng rác và dùng phím cảm ứng khi gõ tiếng Việt.
+- Tìm nguyên từ hoặc theo biểu thức RE2, lọc đường dẫn và chọn từng vị trí cần thay. Máy chủ kiểm tra trọn lô, giữ nhật ký phục hồi, biên nhận và cho hoàn tác. Có thể so sánh lịch sử hoặc tạo mốc khôi phục nhiều tệp.
+- Tạo nhánh nháp riêng, xem Git Blame, gộp từng đoạn trong Monaco và chọn tệp để kiểm tra hoặc tạo PR. Các tệp chưa chọn vẫn chờ gửi. Áp dụng Docker luôn yêu cầu duyệt toàn bộ bản nháp đã lưu.
+- Thêm IntelliSense cho JavaScript và TypeScript, danh sách lỗi theo phiên bản và cửa sổ xem trước cạnh mã với ba kích thước. Trợ lý AI chỉ nhận đoạn đã duyệt sau khi quản trị viên cho phép trên hồ sơ. Phòng thử nghiệm dành cho hai người, có quyền xem hoặc sửa và bước duyệt riêng để chép vào nháp.
+- Vận hành cần cập nhật ứng dụng, tài nguyên Monaco, trợ lý và các trình xử lý trên máy chủ cùng phiên bản. Xem `DEPLOYMENT.md` về dữ liệu riêng, dung lượng, dừng tính năng và quay lui.
 
 ## 1.123.1 — 2026-12-16
 

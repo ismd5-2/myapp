@@ -1137,8 +1137,15 @@ async function mountAssistantWorkspace(ctx) {
     editor.append(group);
   }
   const isEnabled = checkbox("enabled"),
+    editorAllowed = checkbox("editor_allowed"),
     clearKey = checkbox("clear_key");
   isEnabled.input.dataset.assistantProfile = "enabled";
+  editorAllowed.input.dataset.assistantProfile = "editorAllowed";
+  for (const name of ["protocol", "network", "baseUrl", "model", "authMode"]) {
+    controls[name].addEventListener("input", () => {
+      editorAllowed.input.checked = false;
+    });
+  }
   clearKey.input.dataset.assistantProfile = "clearKey";
   const footer = node("div", "", "col-12 d-flex flex-wrap align-items-center gap-4");
   const save = button("save", "btn btn-sm btn-primary"),
@@ -1153,7 +1160,7 @@ async function mountAssistantWorkspace(ctx) {
     [remove, "delete"]
   ])
     element.dataset.assistantProfile = name;
-  footer.append(isEnabled.wrapper, clearKey.wrapper, save, probe, makeDefault, remove);
+  footer.append(isEnabled.wrapper, editorAllowed.wrapper, clearKey.wrapper, save, probe, makeDefault, remove);
   const requestTarget = node("p", "", "col-12 text-muted fs-7 mb-0");
   const requestUrl = node("code");
   requestUrl.dataset.assistantProfile = "requestUrl";
@@ -1207,6 +1214,7 @@ async function mountAssistantWorkspace(ctx) {
             "");
     for (const name of ["protocol", "baseUrl", "network", "authMode"]) controls[name].disabled = editing === "legacy";
     isEnabled.input.checked = profile?.enabled ?? true;
+    editorAllowed.input.checked = profile?.editorAllowed === true;
     clearKey.input.checked = false;
     probe.disabled = !editing || !profile?.enabled || !profile?.configured;
     makeDefault.disabled = !editing || !profile?.enabled || info.defaultProfile === editing;
@@ -1321,7 +1329,11 @@ async function mountAssistantWorkspace(ctx) {
                 ? null
                 : Number(input.value)
               : input.value.trim();
-        Object.assign(body, { enabled: isEnabled.input.checked, clearKey: clearKey.input.checked });
+        Object.assign(body, {
+          enabled: isEnabled.input.checked,
+          editorAllowed: editorAllowed.input.checked,
+          clearKey: clearKey.input.checked
+        });
         if (editing) body.revision = info.profiles.find(item => item.id === editing).revision;
         value = await request("/profiles" + (editing ? "/" + encodeURIComponent(editing) : ""), {
           method: editing ? "PUT" : "POST",

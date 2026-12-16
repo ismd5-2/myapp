@@ -47,7 +47,7 @@ test("actual editor router protects mixed-case Express paths and local vendor as
   try {
     for (const prefix of ["/api/admin/code-editor", "/API/ADMIN/CODE-EDITOR"]) {
       for (const actor of ["", "monitor"]) {
-        for (const suffix of ["/vendor/editor.js", "/file?path=server.js"]) {
+        for (const suffix of ["/vendor/editor.js", "/file?path=server.js", "/session"]) {
           const result = await fetch(base + prefix + suffix, { headers: { "x-test-actor": actor } });
           assert.equal(result.status, actor ? 403 : 401);
         }

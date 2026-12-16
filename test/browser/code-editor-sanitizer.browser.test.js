@@ -115,3 +115,116 @@ test(
     }
   }
 );
+
+test(
+  "the isolated preview gateway keeps accurate viewport sizes and removes the draft when offline or revoked",
+  {
+    skip: !browserBin && "requires Chromium",
+    timeout: 40000
+  },
+  async t => {
+    const { createGateway } = require("../../scripts/code-editor-preview-gateway.cjs");
+    const http = require("node:http");
+    const adminOrigin = "https://admin.example.test",
+      previewOrigin = "https://preview.example.test";
+    const server = createGateway({
+      adminOrigin,
+      previewOrigin,
+      async control(kind) {
+        return kind === "ticket" ? { origin: previewOrigin, expires: Date.now() + 60000, grant: "c".repeat(64) } : null;
+      }
+    });
+    server.listen(0, "127.0.0.1");
+    await new Promise(resolve => server.once("listening", resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const gateway = (url, body) =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            host: "127.0.0.1",
+            port: server.address().port,
+            path: url,
+            method: body ? "POST" : "GET",
+            headers: { host: "preview.example.test", origin: adminOrigin }
+          },
+          res => {
+            const chunks = [];
+            res.on("data", chunk => chunks.push(chunk));
+            res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+          }
+        );
+        req.on("error", reject);
+        req.end(body);
+      });
+    const view = await gateway("/__editor-preview/session", "ticket=" + "a".repeat(64) + "&size=phone");
+    const client = await gateway("/__editor-preview/view.js");
+    assert.equal(view.status, 200);
+    assert.match(view.headers["content-security-policy"], /frame-ancestors 'none'/);
+    const browser = await require("puppeteer-core").launch({
+      executablePath: browserBin,
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setViewport({ width: 520, height: 660 });
+    await page.setRequestInterception(true);
+    page.on("request", async req => {
+      const url = new URL(req.url());
+      if (url.origin !== previewOrigin) return req.abort();
+      const resource =
+        url.pathname === "/__editor-preview/view" ? view : url.pathname === "/__editor-preview/view.js" ? client : null;
+      if (!resource) return req.respond({ status: 200, contentType: "text/html", body: "<p>Draft</p>" });
+      await req.respond({
+        status: resource.status,
+        body: resource.body,
+        headers: {
+          "Content-Type": resource.headers["content-type"],
+          ...(resource === view ? { "Content-Security-Policy": resource.headers["content-security-policy"] } : {})
+        }
+      });
+    });
+    await page.evaluateOnNewDocument(() => {
+      window.EventSource = class {
+        constructor() {
+          window.testStream = this;
+        }
+        close() {
+          this.closed = true;
+        }
+      };
+    });
+    await page.goto(previewOrigin + "/__editor-preview/view");
+    const announce = revision => page.evaluate(data => window.testStream.onmessage({ data }), revision);
+    await announce("b".repeat(64));
+    for (const [device, width, height] of [
+      ["phone", 390, 844],
+      ["tablet", 768, 1024],
+      ["desktop", 1280, 800]
+    ]) {
+      if (device !== "phone") await page.select("select", device);
+      await page.waitForFunction(
+        ([w, h]) => {
+          const frame = document.querySelector("iframe");
+          return (
+            !frame.hidden &&
+            frame.contentWindow.innerWidth === w &&
+            frame.contentWindow.innerHeight === h &&
+            frame.getBoundingClientRect().width <= innerWidth + 1
+          );
+        },
+        {},
+        [width, height]
+      );
+    }
+    assert.equal(await page.$eval("output", el => el.textContent), "b".repeat(12));
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    const closed = () => page.$eval("iframe", el => el.hidden && !el.hasAttribute("src"));
+    assert.equal(await closed(), true);
+    await announce("d".repeat(64));
+    assert.equal(await closed(), false);
+    await announce("expired");
+    assert.equal(await closed(), true);
+    assert.equal(await page.evaluate(() => window.testStream.closed), true);
+  }
+);

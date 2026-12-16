@@ -108,6 +108,7 @@ function allowed(command) {
     /^editor-log [a-f0-9]{24} (runner|checks|tests|build|rollout|push) [0-9]{1,6}$/.test(command) ||
     /^editor-tools [a-f0-9]{24} (start|state|input|resize|interrupt|debug|file|stop)$/.test(command) ||
     /^editor-git [a-f0-9]{40}$/.test(command) ||
+    /^editor-blame [a-f0-9]{40} [1-9][0-9]{0,8}$/.test(command) ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
     command === "docker-resources" ||
     command === "docker-signals" ||
@@ -502,6 +503,7 @@ async function run(command, input = "") {
       !["github-center-issue", "github-center-action", "github-center-detail"].includes(command) &&
       !command.startsWith("assistant-patch ") &&
       !command.startsWith("editor-tools ") &&
+      !command.startsWith("editor-blame ") &&
       !/^production-app (save|test|apply|restore)$/.test(command) &&
       !command.startsWith("admin-operations "))
   )
