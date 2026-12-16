@@ -83,7 +83,9 @@
     nextCursor = null;
     trashPage = 1;
     trashTotal = 0;
-    list.replaceChildren();
+    // Keep the current rows in place until their replacements are ready.
+    // A filter change must not briefly look like an empty inbox.
+    list.inert = true;
     list.scrollTop = 0;
     loadError.hidden = true;
     updateActions();
@@ -413,7 +415,7 @@
     const options = { signal: controller.signal };
     loadError.hidden = true;
     list.setAttribute("aria-busy", "true");
-    if (append || !list.childElementCount) {
+    if (append || list.inert || !list.childElementCount) {
       loadingMore.textContent = App.t(append ? "notifications.loading_more" : "notifications.loading");
       loadingMore.hidden = false;
     }
@@ -499,9 +501,11 @@
       nextCursor = result.nextCursor;
     } catch (error) {
       if (started !== revision || error.name === "AbortError") return;
+      if (list.inert) list.replaceChildren();
       retryAppend = append;
       loadError.hidden = false;
     } finally {
+      if (started === revision) list.inert = false;
       list.setAttribute("aria-busy", "false");
       loading = false;
       loadingMore.hidden = true;
