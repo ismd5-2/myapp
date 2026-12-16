@@ -406,6 +406,7 @@
       if (!hasGrant("layout.code") || !alive()) return null;
       const sensitive =
         ["publish", "apply"].includes(action) ||
+        action.startsWith("assistant/") ||
         (action === "tools" && !["stop", "interrupt"].includes(payload?.action));
       if (!(await App.ensureRecentAuth({ sensitive, signal: signal.signal })) || !alive() || !ready()) return null;
       return request(base + "/" + action, { method: "POST", body: payload, signal: requestSignal });
@@ -1318,8 +1319,8 @@
         scrollBeyondLastLine: false
       });
       await Promise.all(
-        ["tools", "session", "layout", "tree", "history", "git", "problems", "mobile", "project"].map(name =>
-          ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
+        ["tools", "session", "layout", "tree", "history", "git", "problems", "mobile", "project", "assistant"].map(
+          name => ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
         )
       );
       if (!alive()) return;
@@ -1503,7 +1504,27 @@
         applyBatch,
         center
       });
-      main.append(project.panel, center.panel, toolsUi.element);
+      main.append(project.panel, center.panel);
+      if (hasGrant("*"))
+        main.append(
+          window.createCodeEditorAssistant({
+            App,
+            node,
+            button,
+            t,
+            perform,
+            active: () => active,
+            current: () => editor,
+            changed,
+            alive,
+            request,
+            mutate,
+            base,
+            signal: signal.signal,
+            applyBatch
+          })
+        );
+      main.append(toolsUi.element);
       function select(view) {
         if (!alive() || view === editor) return;
         recovery?.capture(active);

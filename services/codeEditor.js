@@ -122,6 +122,7 @@ function createService(
       await workspaceBase(owner)
     ]
   });
+  const assistant = require("./codeEditorAssistant")({ read, batches, source: verifiedSource, hash, fail });
   const project = require("./codeEditorProject")({ entries, read, relative, fail, batches, hash, maxFile: MAX_FILE });
   const branches = branchContext.create({ base, fail, hash, source: verifiedSource, batches, entries, resolve });
   const sessions = require("./codeEditorSession")({
@@ -1296,6 +1297,7 @@ function createService(
     });
   }
   return {
+    assistant,
     ...project.api,
     ...diagnostics.api,
     ...branches.api,

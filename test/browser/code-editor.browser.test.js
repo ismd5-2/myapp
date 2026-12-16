@@ -125,6 +125,8 @@ test(
       await require("../helpers/editor-mobile")({ directory, owner: String(owner._id), pageFor, api });
       stage = "cross-file IntelliSense, definitions and reviewing semantic rename";
       await require("../helpers/editor-project")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "approved selection, isolated provider fixture and partial draft suggestions";
+      await require("../helpers/editor-assistant")({ directory, owner: String(owner._id), pageFor, api });
       stage = "split editors share model, selection, undo, resize and keyboard navigation";
       await require("../helpers/editor-layout")({ directory, owner: String(owner._id), pageFor });
       stage = "private recovery across a disconnection, reload and a newer saved draft";

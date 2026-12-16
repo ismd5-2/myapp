@@ -8,6 +8,7 @@ const recentAuth = require("../middleware/recentAuth");
 const { requireAction } = require("../middleware/adminAction");
 const rateLimit = require("../middleware/rateLimit");
 const editor = require("../services/codeEditor");
+const liveAccess = require("../services/codeEditorAccess");
 const publisher = require("../services/codeEditorPublish");
 const studio = require("../services/workflowStudio");
 const selected = require("../services/ciSelection");
@@ -203,6 +204,23 @@ router.post("/preview/leave", async (req, res) => {
   res.apiSuccess(closed);
 });
 router.use(recentAuth);
+router.post(
+  "/assistant/:operation",
+  requireAction,
+  rateLimit({ windowMs: 60000, max: 24, scope: "editor-assistant", keyBy: req => owner(req) }),
+  async (req, res) => {
+    const op = req.params.operation;
+    if (req.user.role !== "admin" || !["review", "send", "select", "reject"].includes(op))
+      return res.apiError(403, "errors.forbidden");
+    const logged = await audit.record(req, {
+      action: "code-editor.assistant." + op,
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    res.apiSuccess(await editor.assistant(req, op, req.body || {}, requestSignal(res)));
+  }
+);
 router.get("/diagnostics/checked", async (req, res) =>
   res.apiSuccess(await editor.checkedContent(owner(req), req.query.id, req.query.path))
 );
@@ -270,7 +288,9 @@ for (const operation of ["preview", "apply", "undo"]) {
     const result =
       operation === "preview"
         ? await editor.previewReplacement(owner(req), req.body || {}, requestSignal(res))
-        : await editor.commitBatch(owner(req), req.body?.id, operation === "undo");
+        : await editor.commitBatch(owner(req), req.body?.id, operation === "undo", async kind => {
+            if (kind === "assistant") await liveAccess.verify(req, { admin: true });
+          });
     if (result.changed) preview.changed(req.user, req.authSessionId);
     res.apiSuccess(result);
   });

@@ -44,6 +44,7 @@ async function saveSettings(req, body = {}) {
       "baseUrl",
       "model",
       "enabled",
+      "editorAllowed",
       "network",
       "authMode",
       "timeoutSeconds",

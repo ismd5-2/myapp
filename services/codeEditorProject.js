@@ -123,7 +123,7 @@ module.exports = function create({ entries, read, relative, fail, batches, hash,
         return batches.barrier(owner, true, async dir => {
           await verify(owner, fingerprint, check);
           check();
-          return batches.prepare(owner, dir, "rename", result.changes, 0, fingerprint);
+          return batches.prepare(owner, dir, "rename", result.changes, 0, { projectRevision: fingerprint });
         });
       return {
         ...result,

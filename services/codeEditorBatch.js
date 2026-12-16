@@ -75,7 +75,7 @@ module.exports = function createBatches({
     const applied = await optional(fs.stat(path.join(location, "apply.done")));
     const undone = await optional(fs.stat(path.join(location, "undo.done")));
     const status = undone ? "undone" : applied ? "committed" : "preview";
-    const expiresAt = applied ? applied.mtimeMs + UNDO : plan.created + PREVIEW;
+    const expiresAt = applied ? applied.mtimeMs + UNDO : Math.min(plan.expiresAt ?? Infinity, plan.created + PREVIEW);
     return { plan, location, status, expiresAt, digest: hash(raw) };
   }
   async function authorized(owner, dir, id) {
@@ -144,7 +144,7 @@ module.exports = function createBatches({
     if (hash(bytes) !== file[side]) fail("batch_recovery", 503);
     return bytes;
   }
-  async function prepare(owner, dir, kind, changes, skipped = 0, projectRevision) {
+  async function prepare(owner, dir, kind, changes, skipped = 0, { projectRevision, expiresAt } = {}) {
     const retained = await prune(dir);
     const id = crypto.randomBytes(16).toString("hex");
     const plan = {
@@ -152,6 +152,7 @@ module.exports = function createBatches({
       scope: await scope(owner),
       kind,
       projectRevision,
+      expiresAt,
       created: Date.now(),
       count: 0,
       skipped,
@@ -485,7 +486,7 @@ module.exports = function createBatches({
       fail("batch_recovery", 503);
     }
   }
-  async function commitBatch(owner, id, undo = false) {
+  async function commitBatch(owner, id, undo = false, beforeApply) {
     return barrier(owner, true, async dir => {
       const action = undo ? "undo" : "apply";
       const batch = await authorized(owner, dir, id);
@@ -494,6 +495,8 @@ module.exports = function createBatches({
       const conflicts = await preflight(owner, batch, action);
       if (conflicts.length) return summary(batch, { conflicts });
       if (!undo && batch.plan.kind === "rename") await verifyProject(owner, batch.plan.projectRevision);
+      if (!undo) await beforeApply?.(batch.plan.kind);
+      if (!undo && Date.now() >= batch.expiresAt) fail("batch_expired", 410);
       const manifest = await stage(owner, dir, batch, action);
       try {
         await install(owner, dir, batch, manifest);
