@@ -26,6 +26,11 @@ const docs = Object.freeze([
     tags: "cai dat trien khai deploy backup sao luu khoi phuc restore database"
   },
   {
+    id: "recovery",
+    file: "docs/RECOVERY_CENTER.md",
+    tags: "backup restore recovery rollback sao luu khoi phuc quay lui hang doi rpo rto"
+  },
+  {
     id: "docker",
     file: "docs/DOCKER_ADMIN_OPERATIONS.md",
     tags: "docker container restart agent lich su tai nguyen su co 502 503"

@@ -2,6 +2,12 @@
 
 Áp dụng từ 1.125.0. Giữ hai lối vào **Hệ thống → Phát hành → Cập nhật** và **Hệ thống → Sao lưu & khôi phục → Sao lưu**. Người trực cần ghi lại mã tác vụ, bản ứng dụng, điểm dữ liệu và người duyệt trong hồ sơ sự cố. Dùng giờ UTC để đối chiếu các máy.
 
+## Điều kiện triển khai
+
+Triển khai đồng bộ API, tài nguyên Admin, worker, trình triển khai và bộ điều phối khôi phục theo [quy trình AWS](AWS_SOURCE_RELEASE.md). Đối chiếu App, VPS Manager, SHA, image, health, readiness, nhà cung cấp, Fleet và lần đồng bộ cuối. Khi đã kích hoạt đúng bản mà đồng bộ lỗi, kiểm tra biên nhận đúng lần thử và xử lý bước đồng bộ. Giữ nguyên các khóa khi có tác vụ cần cứu hộ.
+
+Giữ volume sao lưu và thư mục `.control` qua lần phát hành. Khôi phục MongoDB yêu cầu bộ điều phối, công cụ, image đích và image dự phòng hiểu `review-before-dispatch-v1`. Khi hàng đợi đang bị giữ, duy trì cách ly và phiên bản tương thích đến khi hoàn tất đối soát. Tránh chuyển thủ công về worker cũ trong khoảng này. Chỉ cài khóa công khai Ed25519 để nghiệm thu diễn tập theo quy trình bên dưới. Thiếu khóa hoặc biên nhận giữ trạng thái chưa xác minh. Các kiểm tra sau phát hành chỉ đọc, không dùng dữ liệu thật để thử ghi đè hay quay lui.
+
 ## 1. Đọc tổng quan và tìm đúng lượt
 
 | Quan sát | Việc cần làm |
