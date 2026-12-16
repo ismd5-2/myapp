@@ -100,6 +100,7 @@ router.post("/preview", async (req, res) => {
     viewer: simulation?.viewer === "member" ? "member" : "guest",
     lang: ["vi", "en"].includes(simulation?.lang) ? simulation.lang : req.lang === "en" ? "en" : "vi",
     theme,
+    themePreference: req.body.themePreference === "system" ? "system" : theme,
     client,
     sequence,
     token,
@@ -122,7 +123,9 @@ router.get("/preview-document/:token", async (req, res) => {
     throw new AppError(404, "layout.version_missing");
   const base = new URL(process.env.APP_URL || "http://localhost").origin;
   const { draft, scripts } = item;
-  const themeAttribute = item.theme ? ' data-bs-theme="' + item.theme + '"' : "";
+  const themeAttribute = item.theme
+    ? ' data-bs-theme="' + item.theme + '" data-bs-theme-mode="' + item.themePreference + '"'
+    : "";
   const extras = draft.design.csp;
   const systemPreview = String(item.slot).startsWith("system:");
   const policy = [

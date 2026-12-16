@@ -226,6 +226,9 @@ const files = {
   "js/slo-capacity.js": {
     grants: ["system.read"]
   },
+  "js/studio-theme.js": {
+    grants: ["layout.read"]
+  },
   "js/studio-legal-pages.js": {
     grants: ["layout.read"]
   },

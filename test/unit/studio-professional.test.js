@@ -109,7 +109,13 @@ test("Asset reference scans cover packed Studio revisions and fail closed on a m
 test("Scoped Admin dictionaries include the Studio and operations namespaces", () => {
   const service = require("../../services/frontendI18n");
   const keys = service.select(["/api/admin/assets/js/admin.js"]);
-  for (const key of ["studio_pro.mode_rich", "studio_pro.help", "admin_ops.title", "admin_ops.browser_title"])
+  for (const key of [
+    "studio_pro.mode_rich",
+    "studio_pro.help",
+    "studio_pro.theme_title",
+    "admin_ops.title",
+    "admin_ops.browser_title"
+  ])
     assert.ok(keys.includes(key), key);
 });
 
@@ -281,5 +287,68 @@ test("Studio normalizes HEX including alpha and validates design units for old a
       assert.throws(() => layout.normalize(draft));
     }
     draft.design[key] = "";
+  }
+});
+
+test("Theme tokens keep legacy CSS byte-for-byte and normalize only explicit v1 overrides", () => {
+  const appearance = require("../../services/appearance");
+  const layout = require("../../services/siteLayout");
+  const draft = layout.defaults();
+  assert.equal(appearance.css(draft), ":root{--bs-primary:#1b84ff;--bs-primary-rgb:27,132,255;}body{}\n");
+  Object.assign(draft.design, { primary: "#123456", width: "80rem", color: "#eee", background: "#222", radius: "8px" });
+  draft.css = "/* user */";
+  const old =
+    ":root{--bs-primary:#123456;--bs-primary-rgb:18,52,86;--bs-border-radius:8px;}body{background:#222222;color:#eeeeee;}.app-container{max-width:80rem;margin-inline:auto}\n/* user */";
+  assert.equal(appearance.css(layout.normalize(draft)), old);
+  draft.design.tokens = { light: {}, dark: { color: "" } };
+  assert.equal(appearance.css(layout.normalize(draft)), old);
+  assert.equal(Object.hasOwn(layout.normalize(draft).design, "tokens"), false);
+  const before = layout.normalize(draft);
+  draft.design.tokens = {
+    light: { primary: "#afc", width: "60rem", spacing: "1.25rem", border: "#abc8" },
+    dark: { primary: "#125", background: "#012", color: "#eee", radius: "4px", shadow: "soft" },
+    system: { primary: "#f408", spacing: "2em" }
+  };
+  const src = JSON.stringify({ format: "app-appearance-v1", draft });
+  const saved = layout.normalize(JSON.parse(src).draft);
+  assert.equal(saved.design.tokens.system.primary, "#ff440088");
+  assert.deepEqual(layout.normalize(saved), saved);
+  assert.equal(appearance.codeChanged(saved, before), false);
+  const css = appearance.css(saved);
+  assert.equal(appearance.css(draft), css);
+  assert.ok(css.startsWith(old.split("\n")[0]));
+  assert.ok(css.includes("--bs-primary:#aaffcc;--bs-primary-rgb:170,255,204;"));
+  assert.ok(css.includes("--bs-border-color:#aabbcc88;"));
+  assert.ok(css.includes("--bs-box-shadow:"));
+  assert.ok(css.includes("max-width:60rem"));
+  assert.ok(css.indexOf('data-bs-theme-mode="system"') > css.indexOf('data-bs-theme="dark"'));
+  assert.ok(css.endsWith("\n/* user */"));
+  assert.equal(appearance.css(saved, { tokens: false }), old);
+  delete saved.design.tokens.dark;
+  assert.doesNotMatch(appearance.css(saved), /data-bs-theme="dark"/);
+  assert.ok(appearance.css(saved).includes("#aaffcc"));
+});
+
+test("Theme tokens allow only known modes, fields, lengths and shadow names", () => {
+  const layout = require("../../services/siteLayout"),
+    appearance = require("../../services/appearance");
+  for (const tokens of [
+    null,
+    [],
+    { sepia: {} },
+    { dark: null },
+    { light: { shadow: "url(a)" } },
+    { system: { other: "0" } },
+    { dark: { primary: "#11" } },
+    { light: { radius: "-3px" } },
+    { light: { spacing: "0;position:fixed" } },
+    { light: { width: "4vh" } },
+    { light: { border: 1 } },
+    { dark: { color: {} } }
+  ]) {
+    const draft = layout.defaults();
+    draft.design.tokens = tokens;
+    assert.throws(() => layout.normalize(draft), { i18nKey: "layout.invalid" });
+    assert.equal(appearance.css(draft), appearance.css(layout.defaults()));
   }
 });

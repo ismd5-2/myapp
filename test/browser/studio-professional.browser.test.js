@@ -185,6 +185,49 @@ async function checkStudioContrast(page, theme) {
   }
 }
 
+async function checkThemeCascade(page) {
+  const draft = layout.defaults();
+  draft.design.tokens = {
+    light: { primary: "#134ca0", spacing: "13px", shadow: "soft", border: "#457aa1", radius: "9px", width: "745px" },
+    dark: { primary: "#def", spacing: "17px" },
+    system: { spacing: "21px" }
+  };
+  draft.css = ".card .card-body { padding-right: 7px; }";
+  await page.setContent(
+    '<html data-bs-theme="light"><body><div class="app-container"><div class="card card-bordered"><div class="card-body"><button class="btn btn-primary">Theme</button></div></div></div></body></html>'
+  );
+  await page.addStyleTag({ path: "public/css/style.bundle.css" });
+  await page.addStyleTag({ content: "*{transition:none!important}" + require("../../services/appearance").css(draft) });
+  const values = await page.evaluate(() => {
+    const root = document.documentElement;
+    const css = selector => getComputedStyle(document.querySelector(selector));
+    const body = css(".card-body"),
+      card = css(".card"),
+      button = css(".btn");
+    const first = [
+      body.paddingLeft,
+      body.paddingRight,
+      card.borderTopColor,
+      card.borderTopLeftRadius,
+      card.boxShadow !== "none",
+      css(".app-container").maxWidth,
+      button.backgroundColor
+    ];
+    root.dataset.bsThemeMode = "system";
+    const system = body.paddingLeft;
+    root.dataset.bsTheme = "dark";
+    const dark = [body.paddingLeft, button.backgroundColor];
+    root.dataset.bsThemeMode = "dark";
+    return { first, system, dark, explicit: body.paddingLeft };
+  });
+  assert.deepEqual(values, {
+    first: ["13px", "7px", "rgb(69, 122, 161)", "9px", true, "745px", "rgb(19, 76, 160)"],
+    system: "21px",
+    dark: ["21px", "rgb(221, 238, 255)"],
+    explicit: "17px"
+  });
+}
+
 async function checkWorkspace(page, width) {
   const toolbar = "[data-studio-bar]";
   await page.waitForFunction(() => {
@@ -293,6 +336,58 @@ async function checkDesign(page) {
   await page.$eval('[data-studio-clear-color="primary"]', el => el.click());
   await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
   assert.equal(await page.$eval('[data-studio-design] [name="primary"]', el => el.value), "");
+  const result = await page.$eval("[data-theme-designer]", host => {
+    const choose = mode => host.querySelector("[data-theme-mode=" + mode + "]").click();
+    const field = key => host.querySelector("[data-theme-field=" + key + "]");
+    const set = (key, value) => {
+      const control = field(key);
+      control.value = value;
+      control.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const reset = key => host.querySelector("[data-theme-reset=" + key + "]").click();
+    const before = localStorage.getItem("data-bs-theme");
+    choose("dark");
+    host.querySelector("[data-theme-preset]").click();
+    const primary = field("primary").value;
+    const sample = host.querySelector("[data-theme-sample]");
+    const hasControls =
+      !!sample.querySelector("button") && !!sample.querySelector("input") && !!sample.querySelector("table");
+    set("color", field("background").value);
+    const warning = !host.querySelector("[data-theme-contrast]").hidden;
+    reset("color");
+    const cleared = field("color").value;
+    choose("system");
+    set("spacing", "2rem");
+    choose("light");
+    set("primary", "#113355");
+    choose("dark");
+    const other = field("primary").value;
+    host.querySelector("[data-theme-clear]").click();
+    const dark = field("primary").value;
+    choose("light");
+    const light = field("primary").value;
+    reset("primary");
+    choose("system");
+    const spacing = field("spacing").value;
+    reset("spacing");
+    return {
+      hasControls,
+      warning,
+      primary,
+      other,
+      cleared,
+      dark,
+      light,
+      spacing,
+      untouched: before === localStorage.getItem("data-bs-theme")
+    };
+  });
+  assert.ok(result.hasControls && result.warning && result.untouched);
+  assert.ok(result.primary && result.other === result.primary);
+  assert.equal(result.cleared, "");
+  assert.equal(result.dark, "");
+  assert.equal(result.light, "#113355");
+  assert.equal(result.spacing, "2rem");
   await page.$eval("#studio-tab-homepage", el => el.click());
   await page.waitForSelector("[data-studio-source]");
 }
@@ -341,6 +436,7 @@ async function checkSimulation(page, lang, theme) {
       expected
     );
     assert.equal(await frame.evaluate(() => document.documentElement.dataset.bsTheme), expected);
+    assert.equal(await frame.evaluate(() => document.documentElement.dataset.bsThemeMode), "system");
     assert.deepEqual(await before(), initial);
   };
   await expectScheme(scheme);
@@ -562,6 +658,7 @@ test(
       try {
         await navigation.setCookie(...cookies);
         const probe = await navigation.newPage();
+        await checkThemeCascade(probe);
         await probe.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
         await probe.waitForSelector("[data-studio-bar]");
         await checkNavigation(probe);

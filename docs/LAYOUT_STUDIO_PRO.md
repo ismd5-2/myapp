@@ -73,3 +73,13 @@ Open `/admin?tab=layout&studio=website&editor=homepage`. The URL keeps the chose
 At 1200 CSS pixels and above, use the left column for pages and Canvas layers, the center for editing and the right column for properties and preview settings. At narrower widths, press Enter on either panel button to open its Metronic drawer. Escape closes the panel and returns focus to its trigger. Escape also exits the full-screen workspace when no panel or dialog is open. Resizing the preview does not modify the draft.
 
 For a layout rollback, save or export pending work, then reload with `&studioLayout=classic`. This restores the inline panels and original toolbars without migrating data. Email and HTTP retain their document editors. Navigating away disposes the panels, media listener and keyboard handlers.
+
+## Theme Designer
+
+Open Design in the website editor. The shared design still supplies the defaults. Each optional `design.tokens` entry in an `app-appearance-v1` export contains just the overrides for `light`, `dark` or `system`. The website reads the visitor's existing preference. System uses the current OS palette followed by explicit System overrides. Changes in OS appearance never update the stored draft. Choose System for the preview to follow the OS without writing to the administrator's preference.
+
+Use the QuangIT preset for the selected mode, edit individual values or reset them to inherit. The System preset sets spacing, radius, width and shadow, keeping adaptive colors. Sample cards, buttons, fields and tables update locally. The text warning uses the draft foreground and background including alpha, with a 4.5 to 1 target. Verify the final result in full-page preview because custom CSS is applied last and may affect contrast.
+
+The server accepts HEX colors, non-negative dimensions in px, rem, em, percent or vw, and the named shadows none, soft and raised. Invalid overrides are rejected on write. No migration is needed. Empty entries are omitted and older projects generate the same CSS. The website's existing appearance boundary excludes Admin and Auth. Saving or previewing does not publish changes.
+
+For rollback, export a full v1 copy before switching editors. Open the editor with `&studioTheme=classic` to modify only shared values. Set `STUDIO_THEME_TOKENS_DISABLED=1` on a test instance to rehearse serving legacy CSS without deleting the extensions. Remove the flag to resume rendering them. Do not save over an extended draft using an older release. If a published theme is incorrect, restore the chosen revision into the draft, review it, then publish with authorization.

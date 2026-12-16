@@ -117,6 +117,7 @@ test(
               mode: "full",
               html: '<h1 class="own-class" onclick="window.demo=true">Studio published</h1><svg viewBox="0 0 1 1"></svg>'
             },
+            design: { ...state.draft.design, tokens: { dark: { primary: "#a742c0" }, system: { spacing: "1.5rem" } } },
             css: "body { --studio-test: published; }",
             js: "window.studioTest = true;",
             navigation: [{ label: "Info", href: "/p/info", newTab: false }],
@@ -142,7 +143,8 @@ test(
           const saved = await call("/api/admin/layout/save", "POST", { revision: state.revision, draft });
           assert.equal(saved.status, 200);
           state = saved.json.data;
-          assert.doesNotMatch(await (await fetch(base + "/custom/custom.css")).text(), /--studio-test/);
+          assert.equal(state.draft.design.tokens.dark.primary, "#a742c0");
+          assert.doesNotMatch(await (await fetch(base + "/custom/custom.css")).text(), /--studio-test|#a742c0/);
           assert.equal((await call("/api/admin/layout/save", "POST", { revision: 0, draft })).status, 409);
           const preview = await call("/api/admin/layout/preview", "POST", { draft });
           assert.equal(preview.status, 200);
@@ -154,7 +156,14 @@ test(
           });
           assert.equal(published.status, 200);
           state = published.json.data;
-          assert.match(await (await fetch(base + "/custom/custom.css")).text(), /--studio-test/);
+          const css = await (await fetch(base + "/custom/custom.css")).text();
+          assert.match(css, /--studio-test/);
+          assert.ok(css.includes("#a742c0") && css.indexOf("#a742c0") < css.indexOf("--studio-test"));
+          for (const path of ["/admin?tab=layout", "/auth/login"]) {
+            const view = await call(path, "GET", undefined, path.startsWith("/admin") ? ownerSession.token : null);
+            assert.equal(view.status, 200);
+            assert.doesNotMatch(await view.response.text(), /\/custom\/custom\.css|#a742c0/);
+          }
           assert.match(await (await fetch(base + "/")).text(), /own-class.*onclick="window.demo=true"/);
           assert.match(await (await fetch(base + "/p/info")).text(), /Custom page/);
           assert.equal((await call("/p/private", "GET", undefined, null)).status, 302);

@@ -354,6 +354,10 @@ async function publicProject() {
 }
 async function asset(type) {
   const project = await publicProject();
+  if (type === "css" && project.design?.tokens) {
+    const css = typeof project.css === "string" ? project.css : await customCode.read("css");
+    return appearance.css({ ...project, css });
+  }
   if (typeof project[type] !== "string") return customCode.read(type);
   return type === "css" ? appearance.css(project) : project.js;
 }

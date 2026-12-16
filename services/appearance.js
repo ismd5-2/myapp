@@ -91,6 +91,95 @@ function expandHex(value) {
   const hex = value.slice(1).toLowerCase();
   return "#" + (hex.length < 5 ? hex.replace(/./g, "$&$&") : hex);
 }
+const themeModes = ["light", "dark", "system"];
+const themeColors = [...colorKeys, "border"];
+const themeSizes = ["spacing", "radius", "width"];
+const themeShadows = { none: "none", soft: "0 2px 10px rgba(0,0,0,.1)", raised: "0 8px 28px rgba(0,0,0,.2)" };
+function normalizeTokens(input) {
+  const out = {};
+  const invalid = () => {
+    throw new AppError(400, "layout.invalid");
+  };
+  const record = value => value && typeof value === "object" && !Array.isArray(value);
+  if (!record(input)) invalid();
+  for (const [mode, fields] of Object.entries(input)) {
+    if (!themeModes.includes(mode) || !record(fields)) invalid();
+    const values = {};
+    for (const [key, raw] of Object.entries(fields)) {
+      if (typeof raw !== "string" || (!themeColors.includes(key) && !themeSizes.includes(key) && key !== "shadow"))
+        invalid();
+      if (!raw) continue;
+      if (themeColors.includes(key)) {
+        const color = expandHex(raw);
+        if (!color) invalid();
+        values[key] = color;
+      } else if (themeSizes.includes(key)) {
+        if (!/^\d{1,5}(?:\.\d{1,4})?(px|rem|em|%|vw)$/.test(raw)) invalid();
+        values[key] = raw;
+      } else {
+        if (!Object.hasOwn(themeShadows, raw)) invalid();
+        values.shadow = raw;
+      }
+    }
+    if (Object.keys(values).length) out[mode] = values;
+  }
+  return out;
+}
+
+function themeCss(input) {
+  if (!input) return "";
+  let tokens;
+  try {
+    tokens = normalizeTokens(input);
+  } catch (error) {
+    // An invalid historical extension must not break a published v1 layout.
+    if (error.i18nKey === "layout.invalid") return "";
+    throw error;
+  }
+  let result = "";
+  for (const mode of themeModes) {
+    const t = tokens[mode];
+    if (!t) continue;
+    // Match the resolved palette first. System preferences can then override
+    // individual values, including after an OS color change.
+    const attr = mode === "system" ? "data-bs-theme-mode" : "data-bs-theme";
+    const when = ":where([" + attr + '="' + mode + '"])';
+    const vars = [];
+    if (t.primary) {
+      const rgb = t.primary
+        .slice(1, 7)
+        .match(/../g)
+        .map(value => parseInt(value, 16))
+        .join(",");
+      vars.push("--bs-primary:" + t.primary, "--bs-primary-rgb:" + rgb);
+    }
+    if (t.color) vars.push("--bs-body-color:" + t.color);
+    if (t.background) vars.push("--bs-body-bg:" + t.background);
+    if (t.border) vars.push("--bs-border-color:" + t.border);
+    if (t.radius) vars.push("--bs-border-radius:" + t.radius);
+    if (t.spacing) vars.push("--studio-spacing:" + t.spacing);
+    if (t.shadow) vars.push("--bs-box-shadow:" + themeShadows[t.shadow]);
+    if (vars.length) result += ":root" + when + "{" + vars.join(";") + ";}";
+    const scope = ":where(html[" + attr + '="' + mode + '"]) ';
+    if (t.background || t.color)
+      result +=
+        scope +
+        "body{" +
+        (t.background ? "background:var(--bs-body-bg);" : "") +
+        (t.color ? "color:var(--bs-body-color);" : "") +
+        "}";
+    if (t.primary)
+      result += scope + ".btn-primary{--bs-btn-bg:var(--bs-primary);--bs-btn-border-color:var(--bs-primary);}";
+    if (t.width) result += scope + ".app-container{max-width:" + t.width + ";margin-inline:auto}";
+    if (t.spacing) result += scope + ".card .card-body{padding:var(--studio-spacing)}";
+    if (t.border)
+      result +=
+        scope + ":is(.card,.form-control,.table)," + scope + ".card.card-bordered{border-color:var(--bs-border-color)}";
+    if (t.radius) result += scope + ":is(.card,.btn,.form-control){border-radius:var(--bs-border-radius)}";
+    if (t.shadow) result += scope + ".card," + scope + ".card.card-bordered{box-shadow:var(--bs-box-shadow)}";
+  }
+  return result;
+}
 function normalize(input, section) {
   const base = defaults();
   const design = { ...base.design, ...input.design };
@@ -106,6 +195,11 @@ function normalize(input, section) {
   design.bodyClass = text(design.bodyClass);
   design.toolbar = design.toolbar !== false;
   design.csp = sources(design.csp);
+  if (Object.hasOwn(design, "tokens")) {
+    const tokens = normalizeTokens(design.tokens);
+    if (Object.keys(tokens).length) design.tokens = tokens;
+    else delete design.tokens;
+  }
   const navigation = input.navigation ?? [];
   if (!Array.isArray(navigation)) throw new AppError(400, "layout.invalid");
   const menu = navigation.map(item => ({
@@ -171,7 +265,7 @@ function variables(html, project, context = {}) {
     (_, key) => (key === "navigation" ? menu : escape(values[key]))
   );
 }
-function css(project) {
+function css(project, { tokens = process.env.STUDIO_THEME_TOKENS_DISABLED !== "1" } = {}) {
   const d = { ...defaults().design, ...project?.design };
   let style = ":root{";
   // Published layouts from before normalization can still contain short HEX.
@@ -186,6 +280,7 @@ function css(project) {
     (d.font ? `font-family:${d.font};` : "") +
     "}";
   if (d.width) style += `.app-container{max-width:${d.width};margin-inline:auto}`;
+  if (tokens) style += themeCss(d.tokens);
   return style + "\n" + (project?.css || "");
 }
 function codeChanged(next, previous) {

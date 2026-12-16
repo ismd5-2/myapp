@@ -5,6 +5,7 @@
 - Studio 07 · Xem toàn trang theo khung Metronic của website, gồm trang chủ, đầu trang, thanh công cụ, chân trang và CSS bản nháp. Có thể chuyển về xem nhanh.
 - Studio 08 · Xem trang chủ hoặc trang riêng dưới vai trò khách và thành viên mẫu. Đổi ngôn ngữ và giao diện theo hệ thống ngay trong bản xem trước.
 - Studio 09 · Ghim Lưu nháp, Xem trước và Xuất bản trên cùng một thanh. Chuyển giữa trang, lớp và thuộc tính bằng ngăn trượt trên màn hình nhỏ. Gộp công cụ kích thước, thu phóng và màu xem trước.
+- Studio 10 · Thiết kế màu, khoảng đệm, viền, bóng và chiều rộng riêng cho chế độ sáng, tối hoặc theo hệ thống. Xem trước thẻ, nút, ô nhập, bảng và cảnh báo tương phản. Đặt lại từng giá trị hoặc áp dụng mẫu QuangIT vào nháp.
 
 ## 1.116.2 — 2026-12-15
 

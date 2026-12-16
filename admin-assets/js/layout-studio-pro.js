@@ -1113,12 +1113,15 @@
         }, 250);
       },
       previewTheme,
+      themePreference: () => theme.value,
       previewMode: () => mode,
       bindFrame(next) {
         frame = next;
       },
       onPreview(editing) {
         frame.contentDocument?.documentElement.setAttribute("data-bs-theme", previewTheme());
+        if (ctx.changePreviewTheme)
+          frame.contentDocument?.documentElement.setAttribute("data-bs-theme-mode", theme.value);
         if (!editing) {
           selected = null;
           treeRoot = null;

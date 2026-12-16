@@ -67,6 +67,8 @@
     let workspace = null;
     let pro = null;
     let sourceMeter = null;
+    let themeCleanup = null;
+    let designMode = "light";
     let errorManagerCleanup = null;
     let legalEditorCleanup = null;
     let systemSelection = "login";
@@ -236,6 +238,11 @@
     async function validDesign(automatic = false) {
       const form = content.querySelector("[data-studio-design]");
       if (form && !automatic && !(await App.forms.validate(form))) return false;
+      const problem = window.StudioTheme?.invalid(draft.design.tokens);
+      if (problem) {
+        if (!automatic) App.toast(App.t("frontend.layout_editor.design") + " · " + problem, true);
+        return false;
+      }
       const invalid = [...colorFields, "radius", "width"].find(key => {
         const value = draft.design[key];
         return value && !designPattern(key).test(value);
@@ -452,7 +459,14 @@
       displayedTheme = pro.previewTheme();
       const ticket = tracker.begin();
       const renderMode = target === "all" && !edit && !scripts && !quick.checked ? "metronic" : "quick";
-      const options = { slot: target, edit, runScripts: scripts, theme: displayedTheme, renderMode };
+      const options = {
+        slot: target,
+        edit,
+        runScripts: scripts,
+        theme: displayedTheme,
+        themePreference: pro.themePreference(),
+        renderMode
+      };
       if (renderMode === "metronic") options.simulation = { ...simulation };
       lastPreview = options;
       let result;
@@ -549,6 +563,7 @@
       if (preview.hidden || !previous) return;
       if (frame.contentDocument && !previous.runScripts && wasReady) {
         frame.contentDocument.documentElement.setAttribute("data-bs-theme", theme);
+        frame.contentDocument.documentElement.setAttribute("data-bs-theme-mode", pro.themePreference());
         tracker.loaded(tracker.begin());
         frame.dataset.studioStale = "false";
         previewHint.hidden = true;
@@ -824,6 +839,8 @@
       canvas = false;
       errorManagerCleanup?.();
       errorManagerCleanup = null;
+      themeCleanup?.();
+      themeCleanup = null;
       legalEditorCleanup?.();
       legalEditorCleanup = null;
       const currentRender = ++renderRevision;
@@ -1287,6 +1304,19 @@
           ["width", App.t("frontend.layout_editor.content_width_px")]
         ])
           designField(form, key, label);
+        if (window.StudioTheme && new URLSearchParams(location.search).get("studioTheme") !== "classic") {
+          themeCleanup = window.StudioTheme.mount({
+            form,
+            el,
+            read: () => draft.design,
+            changed,
+            writable: allowed("layout.write"),
+            mode: designMode,
+            select: next => {
+              designMode = next;
+            }
+          });
+        }
         App.ui.mount(form);
         for (const [key, label, type] of [
           ["font", App.t("frontend.layout_editor.font_family"), "text"],
@@ -1747,6 +1777,7 @@
       uploadSelection?.destroy();
       errorManagerCleanup?.();
       legalEditorCleanup?.();
+      themeCleanup?.();
       workspace?.cleanup();
       pro?.cleanup();
       guard?.();

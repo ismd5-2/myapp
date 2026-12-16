@@ -1404,6 +1404,7 @@
       layoutCleanup?.();
       layoutCleanup = null;
       await loadScript("/api/admin/assets/js/layout-studio-pro.js");
+      if (hasGrant("layout.read")) await loadScript("/api/admin/assets/js/studio-theme.js");
       await loadScript("/api/admin/assets/js/layout-editor.js");
       await loadScript("/api/admin/assets/js/admin/error-pages.js");
       await loadScript("/api/admin/assets/js/document-studio.js");
