@@ -10,7 +10,11 @@ function enabled() {
 
 async function setEnabled(value) {
   await config.set("analytics_enabled", value, "boolean", "Collect traffic and online analytics");
+  require("./analyticsReport").invalidate();
   if (!value) {
+    await require("./analyticsJobs")
+      .gap(Date.now())
+      .catch(() => require("./logger").warn("analytics.gap_failed"));
     require("./analyticsWriter").clearPending();
     require("./analytics").clearPresence();
   }

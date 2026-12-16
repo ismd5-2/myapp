@@ -68,6 +68,731 @@
             : "";
       return at(kind) + (extra ? " · " + extra : "");
     };
+    // Keep the existing IP history and its permissions separate from period reports.
+    function mountReports({ header, legacy, online, days, refreshLegacy, owner }) {
+      const tr = k => App.t(["analytics_v3", k].join("."));
+      const locale = document.documentElement.lang === "en" ? "en" : "vi";
+
+      const pref = "qit-report-v3-" + owner;
+      const api = "/api/admin/analytics/";
+      const root = node("section", "", "mb-6");
+      root.dataset.analyticsReports = "1";
+      header.after(root);
+      const nav = node("div", "", "d-flex flex-wrap gap-2 mb-4");
+      const toolbar = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-4");
+      const filter = node("details", "", "card card-body p-4 mb-4");
+      const fields = node("div", "", "row g-3 mt-1");
+      filter.append(node("summary", tr("filters"), "fw-bold text-primary cursor-pointer"), fields);
+      const state = node("div", "", "text-muted fs-7 mb-3 text-break");
+      state.setAttribute("role", "status");
+      const body = node("div");
+      root.append(nav, toolbar, filter, state, body);
+      const defaults = {
+        period: String(days),
+        compare: "previous",
+        unit: "",
+        host: "",
+        campaign: "",
+        source: "",
+        device: "",
+        identity: "",
+        landing: "",
+        path: "",
+        from: "",
+        to: ""
+      };
+      let options = { ...defaults };
+      try {
+        const stored = owner && JSON.parse(sessionStorage.getItem(pref) || "null");
+        if (stored) for (const k of Object.keys(defaults)) if (typeof stored[k] === "string") options[k] = stored[k];
+      } catch {}
+      let view = "overview",
+        metric = "views",
+        paused = false,
+        disposed = false,
+        seq = 0,
+        pending = null,
+        page = 1,
+        search = "",
+        stack = [],
+        timer = 0,
+        dirty = false;
+      const active = () => !disposed && root.isConnected && ctx.isActive("analytics");
+      const fmt = value =>
+        new Date(value).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB", {
+          timeZone: "Asia/Ho_Chi_Minh",
+          dateStyle: "short",
+          timeStyle: "short"
+        });
+      const iso = value => new Date(value + 7 * 3600000).toISOString().slice(0, 16);
+      const action = fn => async () => {
+        try {
+          await fn();
+        } catch (e) {
+          if (active() && e.name !== "AbortError") note(e.message, true);
+        }
+      };
+      const btn = (key, fn, style = "light") => button(tr(key), action(fn), "btn btn-sm btn-" + style);
+      const box = () => node("div", "", "card card-body border border-gray-200 p-4 p-md-6 mb-4 min-w-0");
+      const label = (key, control) => {
+        const wrap = node("label", "", "d-flex flex-column gap-1 fw-semibold fs-7 min-w-0");
+        wrap.append(node("span", tr(key)), control);
+        return wrap;
+      };
+      const control = (key, values, value, type = "text") => {
+        const el = node(
+          values ? "select" : "input",
+          "",
+          values ? "form-select form-select-sm" : "form-control form-control-sm"
+        );
+        el.name = key;
+        if (values)
+          for (const v of values) {
+            const caption = !v
+              ? tr(key === "unit" ? "auto" : "all")
+              : key === "source"
+                ? at(v)
+                : tr(v === "week" && key === "compare" ? "weekAgo" : v);
+            el.add(new Option(caption, v));
+          }
+        else el.type = type;
+        el.value = value ?? "";
+        return el;
+      };
+      const inputs = {};
+      for (const [key, values, type] of [
+        ["period", ["1", "yesterday", "7", "15", "30", "90", "custom"]],
+        ["unit", ["", "hour", "day", "week"]],
+        ["compare", ["previous", "week"]],
+        ["from", null, "datetime-local"],
+        ["to", null, "datetime-local"],
+        ["host"],
+        ["source", ["", "google", "facebook", "zalo", "affiliate", "direct", "other", "unknown"]],
+        ["campaign"],
+        ["landing"],
+        ["path"],
+        ["device", ["", "Mobile", "Desktop", "Tablet", "Other"]],
+        ["identity", ["", "guest", "member"]]
+      ]) {
+        const el = (inputs[key] = control(key, values, options[key], type));
+        if (["period", "unit", "compare"].includes(key)) toolbar.append(label(key, el));
+        else {
+          const col = node("div", "", "col-12 col-md-6 col-xl-3");
+          col.append(label(key, el));
+          fields.append(col);
+        }
+      }
+      const sync = () => {
+        for (const k of Object.keys(inputs)) inputs[k].value = options[k];
+        for (const k of ["from", "to"]) inputs[k].closest(".col-12").hidden = options.period !== "custom";
+      };
+      const remember = () => {
+        if (!owner) return;
+        try {
+          sessionStorage.setItem(pref, JSON.stringify(options));
+        } catch {}
+      };
+      const apply = () => {
+        options = Object.fromEntries(Object.entries(inputs).map(([key, el]) => [key, el.value.trim()]));
+        page = 1;
+        search = "";
+        stack = [];
+        remember();
+        sync();
+        if (options.period !== "custom" || (options.from && options.to)) load();
+      };
+      inputs.period.onchange = () => {
+        if (inputs.period.value === "custom") {
+          filter.open = true;
+          for (const k of ["from", "to"]) inputs[k].closest(".col-12").hidden = false;
+          inputs.from.value ||= iso(Date.now() - 86400000);
+          inputs.to.value ||= iso(Date.now());
+        } else apply();
+      };
+      inputs.unit.onchange = inputs.compare.onchange = apply;
+      const pauseButton = btn("pause", () => {
+        paused = !paused;
+        pauseButton.textContent = tr(paused ? "resume" : "pause");
+        if (!paused) {
+          load();
+          if (!legacy.hidden) refreshLegacy();
+        } else {
+          seq++;
+          pending?.abort();
+          pending = null;
+          state.textContent = tr("pause");
+        }
+      });
+      const back = btn("back", async () => {
+        const saved = stack.pop();
+        if (!saved) return;
+        ({ options, view, page, search, metric } = saved);
+        sync();
+        await load();
+        if (active()) window.scrollTo(0, saved.y);
+      });
+      const reset = () => {
+        options = { ...defaults };
+        sync();
+        apply();
+      };
+      toolbar.append(btn("apply", apply, "primary"), btn("reset", reset), back, pauseButton);
+      const submit = node("div", "", "d-flex gap-2 mt-3");
+      submit.append(btn("apply", apply, "primary"), btn("reset", reset));
+      filter.append(submit);
+      const tabs = new Map();
+      for (const key of ["overview", "live", "pages", "channels", "journeys", "heat", "reports", "classic"]) {
+        const el = btn(key, () => {
+          view = key;
+          page = 1;
+          search = "";
+          stack = [];
+          load();
+        });
+        el.dataset.analyticsView = key;
+        nav.append(el);
+        tabs.set(key, el);
+      }
+      function drill(changes, next) {
+        stack.push({ options, view, page, search, metric, y: window.scrollY });
+        options = { ...options, ...changes };
+        sync();
+        page = 1;
+        search = "";
+        view = next;
+        load();
+      }
+      const show = (k, v) =>
+        v == null
+          ? "—"
+          : k === "averageMs" || k === "visibleMs" || k === "oldestMs"
+            ? durationText(v)
+            : k === "rate"
+              ? v.toFixed(1) + "%"
+              : k === "source" || k === "kind"
+                ? at(v)
+                : k === "evidence"
+                  ? tr(v)
+                  : typeof v === "number"
+                    ? v.toLocaleString(locale)
+                    : String(v);
+      function lines(target, pairs) {
+        const row = node("div", "", "d-flex flex-wrap gap-3 mb-3");
+        for (const [k, value] of pairs) {
+          const line = node("span", "", "text-muted fs-7 text-break");
+          line.append(document.createTextNode(tr(k) + " "), node("strong", show(k, value), "text-gray-900"));
+          row.append(line);
+        }
+        target.append(row);
+      }
+      function health(target, quality) {
+        if (!quality) return;
+        const card = box();
+        const lost = quality.nodes.some(n => n.lastLoss > Date.now() - 1800000 || n.oldestMs > 60000);
+        if (lost) card.append(node("p", tr("loss"), "text-danger fw-bold"));
+        const details = node("details");
+        details.open = lost;
+        details.append(node("summary", tr("health"), "fw-bold"));
+        for (const n of quality.nodes) {
+          details.append(node("div", n.node + " · " + fmt(n.at), "fw-semibold my-2"));
+          lines(
+            details,
+            ["received", "written", "failed", "dropped", "cancelled", "active", "pending", "oldestMs"].map(k => [
+              k,
+              n[k]
+            ])
+          );
+        }
+        if (hasGrant("tasks.read") || hasGrant("system.read")) {
+          const link = node("a", tr("tasks"), "link-primary fw-bold");
+          link.href = "/admin?tab=tasks";
+          details.append(link);
+        }
+        card.append(details);
+        target.append(card);
+      }
+      function summary(d) {
+        const grid = node("div", "", "row g-3 mb-4");
+        for (const key of ["visitors", "sessions", "views", "averageMs"]) {
+          const wrap = node("div", "", "col-6 col-lg-3");
+          const tile = node(
+            "button",
+            "",
+            "btn text-start border w-100 h-100 p-4 " +
+              (key === metric ? "btn-light-primary border-primary" : "bg-body border-gray-200")
+          );
+          tile.type = "button";
+          tile.setAttribute("aria-pressed", String(key === metric));
+          const change = d.change[key];
+          const value = d.stats[key];
+          const prefix = change?.absolute > 0 ? "+" : "";
+          const detail = change
+            ? prefix +
+              change.absolute.toLocaleString(locale) +
+              (key === "averageMs" ? " ms" : "") +
+              " · " +
+              (change.percent == null ? tr("zero") : prefix + change.percent.toFixed(1) + "%")
+            : "—";
+          tile.append(
+            node("div", tr(key), "fs-7 fw-semibold"),
+            node(
+              "div",
+              !d.measured && key === "views" ? tr("missing") : show(key, value),
+              "fs-2 fw-bold my-2 text-break"
+            ),
+            node("div", detail, "fs-8 " + (change?.absolute < 0 ? "text-danger" : "text-muted"))
+          );
+          tile.onclick = () => {
+            metric = key;
+            render(d);
+          };
+          wrap.append(tile);
+          grid.append(wrap);
+        }
+        body.append(grid);
+        const chart = box();
+        chart.append(node("h3", tr(metric), "fs-4"), node("p", tr("drill"), "text-muted fs-7"));
+        const bars = node("div", "", "d-flex align-items-end gap-1 overflow-auto pb-2");
+        const max = Math.max(1, ...d.series.map(b => b[metric] || 0));
+        const detail = node("span", "", "text-muted fs-7 mt-2");
+        for (const b of d.series) {
+          const bar = node("button", "", "d-flex flex-grow-1 align-items-end p-0 bg-transparent border-0 rounded");
+          bar.type = "button";
+          bar.style.height = "150px";
+          bar.style.minWidth = "12px";
+          const value = b.missing ? null : b[metric];
+          const amount = node(
+            "span",
+            "",
+            "d-block w-100 rounded-top " + (value == null ? "bg-gray-300" : b.complete ? "bg-primary" : "bg-info")
+          );
+          amount.style.height = (value == null ? 3 : Math.max(1, Math.round((100 * value) / max))) + "%";
+          bar.append(amount);
+          const title = fmt(b.start) + " · " + (b.missing ? tr("missing") : show(metric, value));
+          bar.title = title;
+          bar.setAttribute("aria-label", title);
+          bar.onfocus = bar.onmouseenter = () => {
+            detail.textContent = title;
+          };
+          bar.onclick = () =>
+            drill({ period: "custom", from: iso(b.start), to: iso(Math.ceil(b.end / 60000) * 60000) }, "pages");
+          bars.append(bar);
+        }
+        const axis = node("div", "", "d-flex flex-wrap justify-content-between text-muted fs-8");
+        axis.append(node("span", fmt(d.window.start)), node("span", fmt(d.window.end)));
+        chart.append(
+          bars,
+          axis,
+          detail,
+          node("p", tr("prior") + " · " + fmt(d.prior.start) + " – " + fmt(d.prior.end), "text-muted fs-8")
+        );
+        lines(
+          chart,
+          [
+            "newVisitors",
+            "returning",
+            "unknownVisitors",
+            "redirects",
+            "errors4",
+            "errors5",
+            "legacy",
+            "visibleMs",
+            "measured"
+          ].map(k => [
+            k === "measured" ? "durationSamples" : k,
+            k === "measured" ? d.stats.measured + " / " + d.stats.views : d.stats[k]
+          ])
+        );
+        body.append(chart);
+      }
+      function conversion(d) {
+        const card = box();
+        card.append(node("h3", tr("funnel"), "fs-4"));
+        if (!d.measured) card.append(node("div", tr("missing")));
+        else {
+          const { entered, opened, completed, rate } = d.stats;
+          const ratio = (n, m) => (m ? " · " + ((n * 100) / m).toFixed(1) + "%" : "");
+          lines(card, [
+            ["entered", entered],
+            ["opened", opened + ratio(opened, entered)],
+            ["completed", completed + ratio(completed, opened)],
+            ["rate", rate]
+          ]);
+        }
+        card.append(node("div", tr("sourceByHit"), "fs-7 text-muted mb-2"));
+        const list = node("div", "", "d-flex flex-wrap gap-3");
+        for (const [source, count] of Object.entries(d.byHit))
+          list.append(node("span", at(source) + " · " + count, "badge badge-light-primary"));
+        card.append(list);
+        body.append(card);
+      }
+      function heat(d) {
+        const card = box(),
+          wrap = node("div", "", "table-responsive");
+        const t = node("table", "", "table table-sm text-center align-middle");
+        const head = node("tr");
+        head.append(node("th"));
+        for (let h = 0; h < 24; h++) head.append(node("th", String(h), "px-2"));
+        t.append(head);
+        const max = Math.max(1, ...d.heat.flat());
+        const names = tr("weekdays").split(",");
+        d.heat.forEach((hours, i) => {
+          const row = node("tr");
+          row.append(node("th", names[i]));
+          hours.forEach(n => {
+            const cell = node("td", d.measured ? String(n) : "—", "px-2");
+            cell.style.backgroundColor = "rgba(62,151,255," + (0.03 + (0.65 * n) / max) + ")";
+            row.append(cell);
+          });
+          t.append(row);
+        });
+        wrap.append(t);
+        card.append(node("h3", tr("heatHint"), "fs-5"), wrap);
+        body.append(card);
+      }
+      function rows(d) {
+        const card = box(),
+          controls = node("form", "", "d-flex flex-wrap gap-2 mb-4");
+        const term = control("search", null, search, "search");
+        term.placeholder = tr("search");
+        term.setAttribute("aria-label", tr("search"));
+        controls.onsubmit = e => {
+          e.preventDefault();
+          page = 1;
+          search = term.value.trim();
+          load();
+        };
+        controls.append(
+          term,
+          btn("apply", () => controls.requestSubmit())
+        );
+        card.append(controls);
+        if (!d.total) card.append(node("div", tr("none"), "text-muted py-4"));
+        for (const row of d.items) {
+          const item = node("div", "", "py-3 border-bottom border-gray-200 text-break");
+          if (view === "journeys") {
+            const details = node("details");
+            details.append(
+              node(
+                "summary",
+                fmt(row.at) + " · " + at(row.kind) + " · " + (row.landing || "—") + " → " + row.last,
+                "fw-semibold text-primary cursor-pointer"
+              )
+            );
+            lines(details, [
+              ["host", row.host],
+              ["device", row.device],
+              ["visibleMs", row.visibleMs],
+              ["campaign", row.campaign]
+            ]);
+            const list = node("ol");
+            for (const step of row.steps)
+              list.append(
+                node(
+                  "li",
+                  [fmt(step.at), step.path, at(step.source), tr(step.type), show("averageMs", step.ms)].join(" · "),
+                  "mb-1"
+                )
+              );
+            details.append(list);
+            if (row.truncated) details.append(node("p", tr("truncated")));
+            item.append(details);
+          } else {
+            const source = view === "channels";
+            const caption = source
+              ? [at(row.source), row.campaign, show("evidence", row.evidence)].filter(Boolean).join(" · ")
+              : row.path;
+            const pick = button(
+              caption,
+              () => drill(source ? { source: row.source, campaign: row.campaign } : { path: row.path }, "journeys"),
+              "btn btn-link text-start py-1 text-break"
+            );
+            item.append(pick);
+            lines(
+              item,
+              (source
+                ? ["sessions", "visitors", "views", "completed", "rate"]
+                : ["views", "visitors", "sessions", "entries", "exits", "errors4", "errors5", "redirects"]
+              ).map(k => [k, k === "rate" ? row[k] : (row[k] ?? 0)])
+            );
+          }
+          card.append(item);
+        }
+        const pager = node("div", "", "d-flex flex-wrap align-items-center gap-2 mt-4");
+        const pages = Math.max(1, Math.ceil(d.total / d.limit));
+        const go = n => {
+          page = n;
+          load();
+        };
+        const prev = btn("prev", () => go(page - 1)),
+          next = btn("next", () => go(page + 1));
+        prev.disabled = page <= 1;
+        next.disabled = page >= pages;
+        const atPage = control("page", null, page, "number");
+        atPage.min = 1;
+        atPage.max = pages;
+        atPage.style.width = "85px";
+        atPage.setAttribute("aria-label", tr("page"));
+        atPage.onchange = () => {
+          if (atPage.checkValidity() && atPage.value) go(Number(atPage.value));
+        };
+        pager.append(prev, atPage, node("span", "/ " + pages + " · " + d.total), next);
+        card.append(pager);
+        body.append(card);
+      }
+      function reports(d) {
+        const { settings: s, available } = d;
+        const card = box(),
+          form = node("div", "", "row g-3"),
+          fields = {};
+        const preview = node("p", "", "my-4 text-break");
+        const add = (k, el, key = k) => {
+          fields[k] = el;
+          const col = node("div", "", "col-12 col-md-6 col-xl-3");
+          col.append(label(key, el));
+          form.append(col);
+        };
+        add("frequency", control("frequency", ["off", "daily", "weekly"], s.frequency));
+        for (const k of ["alerts", "email", "notify"]) {
+          const el = control(k, null, "", "checkbox");
+          el.className = "form-check-input";
+          el.checked = s[k];
+          el.disabled = available[k] === false;
+          add(k, el);
+        }
+        for (const k of ["drop", "minimum", "cooldown"])
+          add(k, control(k, null, s[k], "number"), k === "drop" ? "threshold" : k);
+        const actions = node("div", "", "d-flex flex-wrap gap-2 mt-4");
+        actions.append(
+          btn(
+            "save",
+            async () => {
+              const settings = { lang: locale };
+              for (const [k, el] of Object.entries(fields))
+                settings[k] =
+                  el.type === "checkbox"
+                    ? el.checked && !el.disabled
+                    : el.type === "number"
+                      ? Number(el.value)
+                      : el.value;
+              await request(api + "reports", { method: "PUT", body: settings });
+              if (active()) note(tr("saved"));
+            },
+            "primary"
+          ),
+          btn("preview", async () => {
+            const sample = await request(api + "digest?frequency=" + fields.frequency.value + "&lang=" + locale);
+            preview.textContent = sample.title + " · " + sample.message;
+          })
+        );
+        const job = async kind => {
+          const result = await request(api + kind, { method: "POST", body: kind === "export" ? options : {} });
+          if (active()) note(tr("queued") + " · " + result.taskId);
+        };
+        actions.append(btn("export", () => job("export")));
+        if (d.backfill) actions.append(btn("backfill", () => job("backfill")));
+        card.append(
+          node("h3", tr("reports"), "fs-4"),
+          node("p", tr("scheduleHint"), "text-muted"),
+          form,
+          actions,
+          preview,
+          node("p", tr("expiry"), "text-muted fs-7")
+        );
+        const files = node("div");
+        files.dataset.analyticsFiles = "1";
+        card.append(files);
+        for (const event of d.events)
+          card.append(
+            node("p", [fmt(event.at), event.title, event.message, tr(event.state)].join(" · "), "text-break")
+          );
+        body.append(card);
+        listFiles(d);
+        health(body, d.quality);
+        const provider = box(),
+          field = control("host", null, options.host),
+          result = node("div", "", "mt-4");
+        provider.append(
+          node("h3", tr("providers"), "fs-4"),
+          node("p", tr("providerHint"), "text-muted"),
+          label("host", field),
+          btn("check", async () => {
+            const v = await request(api + "compare?host=" + encodeURIComponent(field.value.trim()));
+            result.replaceChildren(node("h4", v.host, "fs-5"));
+            lines(result, [
+              ["sessions", v.sessions],
+              ["from", fmt(v.from)],
+              ["ready", fmt(v.asOf)]
+            ]);
+            for (const [k, name] of [
+              ["google", "Search Console"],
+              ["nginx", "Nginx"],
+              ["cloudflare", "Cloudflare"]
+            ]) {
+              const r = v[k];
+              result.append(node("strong", name));
+              if (!r || !Number.isFinite(r.count ?? r.clicks))
+                result.append(node("p", tr(r?.state === "differentScope" ? "differentScope" : "unavailable")));
+              else {
+                const description = [
+                  r.estimated ? tr("estimated") : "",
+                  ["stale", "partial"].includes(r.state) ? tr("partial") : "",
+                  r.from,
+                  r.to,
+                  r.asOf ? fmt(r.asOf) : ""
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                result.append(node("p", description, "text-muted"));
+                lines(result, [[k === "google" ? "clicks" : "blocks", r.count ?? r.clicks]]);
+              }
+            }
+          }),
+          result
+        );
+        body.append(provider);
+      }
+      function listFiles(d) {
+        const list = body.querySelector("[data-analytics-files]");
+        if (!list) return;
+        list.replaceChildren();
+        for (const item of d.files) {
+          const link = node("a", tr("download") + " · " + fmt(item.at), "d-block link-primary mb-2");
+          link.href = api + "files/" + encodeURIComponent(item._id.slice(4));
+          link.download = "";
+          list.append(link);
+        }
+      }
+      function render(d) {
+        body.replaceChildren();
+        const quality = d.quality;
+        state.textContent = [
+          paused
+            ? tr("pause")
+            : !App.socket?.connected
+              ? tr("offline")
+              : tr("ready") + " " + fmt(d.window?.asOf || Date.now()),
+          !quality.enabled ? tr("disabled") : "",
+          quality.local ? tr("local") : "",
+          d.complete === false || d.prior?.complete === false ? tr("partial") : "",
+          d.measuredAt ? tr("coverage") + " " + fmt(d.measuredAt) : ""
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        if (view === "reports") return reports(d);
+        if (view === "overview") {
+          summary(d);
+          conversion(d);
+          health(body, quality);
+        }
+        if (view === "heat") heat(d);
+        if (view === "channels") conversion(d);
+        if (["pages", "journeys", "channels"].includes(view)) rows(d);
+      }
+      async function load(background = false) {
+        if (!active()) return;
+        if (background && (paused || document.hidden || view === "live" || view === "classic" || view === "reports"))
+          return;
+        const own = ++seq;
+        pending?.abort();
+        pending = new AbortController();
+        const live = view === "live",
+          classic = view === "classic";
+        const basic = view === "overview" && Object.keys(defaults).every(k => options[k] === defaults[k]);
+        legacy.hidden = !(classic || basic);
+        online.hidden = !(live || classic || basic);
+        if (live || classic) nav.append(pauseButton);
+        else toolbar.append(pauseButton);
+        if (live) root.after(online);
+        else legacy.before(online);
+        back.hidden = !stack.length;
+        toolbar.hidden = filter.hidden = live || classic;
+        toolbar.classList.toggle("d-none", live || classic);
+        filter.classList.toggle("d-none", live || classic);
+        for (const [key, b] of tabs) {
+          b.classList.toggle("btn-primary", key === view);
+          b.classList.toggle("btn-light", key !== view);
+          b.setAttribute("aria-pressed", String(key === view));
+        }
+        if (!background) body.replaceChildren();
+        if (live || classic) {
+          pending = null;
+          state.textContent = classic ? tr("classicHint") : tr("live");
+          refreshLegacy();
+          return;
+        }
+        if (!background) state.textContent = tr("waiting");
+        try {
+          const query = new URLSearchParams({
+            ...options,
+            view: view === "reports" ? "overview" : view,
+            page: String(page),
+            limit: "50",
+            search
+          });
+          const data = await request(api + (view === "reports" ? "reports" : "report?" + query), {
+            signal: pending.signal
+          });
+          if (own === seq && active()) render(data);
+        } catch (e) {
+          if (own === seq && active() && e.name !== "AbortError") {
+            state.textContent = e.message;
+            note(e.message, true);
+          }
+        } finally {
+          if (own === seq) {
+            pending = null;
+            if (dirty) schedule();
+          }
+        }
+      }
+      function schedule() {
+        if (!active() || paused || document.hidden) return;
+        dirty = true;
+        if (timer || pending) return;
+        timer = setTimeout(() => {
+          timer = 0;
+          dirty = false;
+          load(true);
+        }, 1000);
+      }
+      const jobs = action(async () => {
+        if (!active() || paused || view !== "reports") return;
+        const data = await request(api + "reports");
+        if (active() && view === "reports") listFiles(data);
+      });
+      const wake = () => {
+        if (!document.hidden && !paused) {
+          schedule();
+          jobs();
+        }
+      };
+      const lost = () => {
+        state.textContent = tr("offline");
+      };
+      sync();
+      App.socket?.on("analytics:changed", schedule);
+      App.socket?.on("analytics:jobs", jobs);
+      App.socket?.on("connect", wake);
+      App.socket?.on("disconnect", lost);
+      document.addEventListener("visibilitychange", wake);
+      load();
+      return {
+        paused: () => paused,
+        legacy: () => !legacy.hidden,
+        close() {
+          disposed = true;
+          seq++;
+          pending?.abort();
+          clearTimeout(timer);
+          App.socket?.off("analytics:changed", schedule);
+          App.socket?.off("analytics:jobs", jobs);
+          App.socket?.off("connect", wake);
+          App.socket?.off("disconnect", lost);
+          document.removeEventListener("visibilitychange", wake);
+        }
+      };
+    }
     let analyticsDataCleanup = null;
     let analyticsOnlineHandler = null;
     let analyticsConnectHandler = null;
@@ -123,6 +848,7 @@
       destroyAnalyticsChart();
 
       let header = panel.querySelector("[data-analytics-header]");
+      if (header && !header.querySelector("[role=group]")) header = null;
       if (!header) panel.replaceChildren();
       panel.setAttribute("aria-busy", "true");
       const current = generation;
@@ -209,6 +935,7 @@
       header.querySelector("[data-analytics-tracking]")?.remove();
       header.append(controls);
 
+      let reportsView = null;
       const statValues = [];
       const stats = node("div", "", "row g-4 mb-6");
       const cards = [
@@ -477,6 +1204,7 @@
       };
       analyticsOnlineHandler = event => {
         if (!ctx.isActive("analytics")) return;
+        if (reportsView?.paused()) return;
         setAnalyticsConnection(true);
         renderOnline(event.detail);
       };
@@ -855,12 +1583,35 @@
         }
       };
       const changed = () => {
-        clearTimeout(liveTimer);
-        liveTimer = setTimeout(refreshLive, 200);
+        if (liveTimer || reportsView?.paused() || (reportsView && !reportsView.legacy()) || document.hidden) return;
+        liveTimer = setTimeout(() => {
+          liveTimer = null;
+          refreshLive();
+        }, 1500);
       };
       window.App?.socket?.on("analytics:changed", changed);
       window.App?.socket?.on("connect", changed);
+      const legacy = node("section");
+      legacy.append(
+        node("h3", App.t("analytics_v3.classic"), "fs-4 mt-6"),
+        node("p", App.t("analytics_v3.classicHint"), "text-muted")
+      );
+      for (const el of [...panel.children]) if (el !== header && el !== onlineCard) legacy.append(el);
+      legacy.prepend(header.querySelector("[role=group]"));
+      panel.append(legacy);
+      if (tracking.reports !== false)
+        reportsView = mountReports({
+          header,
+          owner: tracking.owner,
+          legacy,
+          online: onlineCard,
+          days,
+          refreshLegacy: () => {
+            if (ctx.isActive("analytics")) refreshLive();
+          }
+        });
       analyticsDataCleanup = () => {
+        reportsView?.close();
         disposed = true;
         onlinePager.destroy();
         pagesPager.destroy();

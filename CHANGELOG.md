@@ -1,3 +1,9 @@
+## 1.122.0 — 2026-12-16
+
+- Thống kê kiểm tra đồng ý cookie khi kết nối và chuyển trang, sửa số phiên, khách mới theo ngày và kỳ 1–30 ngày. Theo dõi chất lượng ghi và giữ tương thích với dashboard cũ.
+- Thêm báo cáo tùy chọn tới 90 ngày, so sánh theo giờ Việt Nam, nguồn đầu phiên, hành trình đăng ký, giờ cao điểm, xem trang chi tiết và bộ lọc cho từng tài khoản.
+- Thêm tính lại dữ liệu qua Trung tâm tác vụ, CSV hết hạn, lịch ngày/tuần, cảnh báo giảm phiên và đối chiếu số liệu SEO, Cloudflare, Nginx. Email và NotifyVN mặc định tắt. Xem [hướng dẫn Thống kê](docs/ANALYTICS_REPORTS.md).
+
 ## 1.121.0 — 2026-12-16
 
 - MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ. Xem thử chỉ áp dụng cho bốn công cụ đọc, không gửi tin NotifyVN. Đăng ký cũ giữ nguyên quyền.
