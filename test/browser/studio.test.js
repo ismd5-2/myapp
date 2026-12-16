@@ -623,6 +623,60 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
         await alternate.close();
       }
     });
+
+    await t.test(
+      "Only a confirmed page switches to blocks and direct source edits archive its previous tree",
+      async () => {
+        const before = await layout.get();
+        const html = "<p>{{pageTitle}} ♫</p>";
+        before.draft.pages.push({ slug: "chosen", enabled: true, mode: "safe", title: "Chosen", html });
+        await layout.mutate({ revision: before.revision, draft: before.draft }, owner._id, "save");
+        await page.goto(base + "/admin?tab=layout&editor=page:chosen&studioMonaco=classic", {
+          waitUntil: "domcontentloaded"
+        });
+        await ready();
+        const act = async (key, confirm) => {
+          await page.$eval('[data-tree-action="' + key + '"]', el => el.click());
+          const selector = confirm ? ".swal2-confirm" : ".swal2-cancel";
+          await page.waitForSelector(selector, { visible: true });
+          await page.$eval(selector, el => el.click());
+          await page.waitForSelector(".swal2-container", { hidden: true });
+          await ready();
+        };
+        const save = async () => {
+          const saved = page.waitForResponse(r => r.url().endsWith("/layout/save"));
+          await page.keyboard.down("Control");
+          await page.keyboard.press("s");
+          await page.keyboard.up("Control");
+          assert.equal((await saved).status(), 200);
+          await ready();
+        };
+        await act("tree_convert", false);
+        assert.ok(await page.$('[data-studio-tree="legacy"]'));
+        await act("tree_convert", true);
+        assert.equal(await page.$eval("[data-studio-source]", el => el.readOnly), true);
+        await save();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await ready();
+        assert.ok(await page.$('[data-studio-tree="active"]'));
+        await act("tree_archive", true);
+        assert.equal(await page.$eval("[data-studio-source]", el => el.readOnly), false);
+        await page.$eval("[data-studio-source]", el => {
+          el.value = "<p>Manual</p>";
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await save();
+        const saved = await layout.get(),
+          chosen = saved.draft.pages.find(p => p.slug === "chosen");
+        assert.equal(chosen.html, "<p>Manual</p>");
+        assert.equal(chosen.builder.state, "archived");
+        assert.equal(chosen.builder.original, html);
+        await act("tree_resume", true);
+        await save();
+        assert.equal((await layout.get()).draft.pages.find(p => p.slug === "chosen").html, html);
+        assert.deepEqual((await layout.get()).published, before.published);
+      }
+    );
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
       await page.setCookie(...(await sessionCookies(base, viewerSession.token)));
       await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });

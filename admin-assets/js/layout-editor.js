@@ -187,7 +187,7 @@
     }
     async function codeMode(visible) {
       releaseCode();
-      if (!visible || !monacoService || disposed || !content.contains(source)) return;
+      if (!visible || !monacoService || disposed || !content.contains(source) || treeActive()) return;
       const revision = codeRevision;
       const current = () => !disposed && revision === codeRevision && source.isConnected;
       const fallback = () => {
@@ -365,7 +365,60 @@
     const isHtml = () => ["header", "footer", "homepage"].includes(slot) || slot.startsWith("page:");
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
     const getSource = () => (isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "");
+
+    const treeActive = () => slot.startsWith("page:") && section()?.builder?.state === "active";
+    function treeControls() {
+      const tools = window.StudioBlocks?.tree;
+      const data = section().builder;
+      if (!tools || (!data && !allowed("layout.write"))) return;
+      const box = el("div", "", "d-flex gap-2 align-items-center flex-wrap mb-4");
+      box.dataset.studioTree = data?.state || "legacy";
+      box.append(
+        el(
+          "span",
+          blockLabel(!data ? "tree_legacy" : data.state === "active" ? "tree_linked" : "tree_kept"),
+          "text-muted fs-7"
+        )
+      );
+      const change = (key, act) => {
+        const control = button(blockLabel(key), async () => {
+          const revision = renderRevision;
+          if (!(await App.confirm(blockLabel(key + "_ask"))) || disposed || revision !== renderRevision) return;
+          if (pro?.isDirty() && !(await pro.applyRich())) return;
+          syncVisual();
+          pro?.flushHistory();
+          act(section());
+          canvas = false;
+          changed();
+          render();
+          pro?.flushHistory();
+        });
+        control.dataset.treeAction = key;
+        box.append(control);
+      };
+      if (state.blockWrites === false) box.append(el("span", blockLabel("tree_frozen"), "text-warning"));
+      else if (allowed("layout.write") && (section().mode !== "full" || allowed("layout.code"))) {
+        if (!data) change("tree_convert", page => (page.builder = tools.fromHtml(page.html, crypto.randomUUID())));
+        else {
+          if (data.state === "active") change("tree_archive", page => (page.builder.state = "archived"));
+          else
+            change("tree_resume", page => {
+              page.html = tools.render(page.builder);
+              page.builder.state = "active";
+            });
+          change("tree_original", page => {
+            page.builder.state = "archived";
+            page.html = page.builder.original;
+          });
+        }
+      }
+      content.append(box);
+    }
     const setSource = value => {
+      if (treeActive()) {
+        source.value = getSource();
+        return;
+      }
       codeView?.sync();
       sourceMeter?.refresh();
       if (value === getSource()) return;
@@ -515,7 +568,14 @@
       const submitted = editVersion;
       retry.hidden = true;
       try {
-        state = await request("/save", { revision: state.revision, draft: structuredClone(draft) });
+        const replaceBlockPages = state.draft.pages
+          .filter(old => old.builder && draft.pages.some(p => p.slug === old.slug && !p.builder))
+          .map(p => p.slug);
+        state = await request("/save", {
+          revision: state.revision,
+          draft: structuredClone(draft),
+          ...(replaceBlockPages.length ? { replaceBlockPages } : {})
+        });
       } catch (error) {
         queue.cancel();
         retry.hidden = conflict || error.status === 409 || !allowed("layout.write");
@@ -560,6 +620,7 @@
       }
     }
     async function insertBlock(html, activate) {
+      if (treeActive()) throw new Error(blockLabel("tree_linked"));
       if (!allowed("layout.write") || !isHtml() || !(await pro.prepareBlock())) return false;
       const root = canvas && frame.contentDocument?.querySelector("#appearance-preview-content");
       if (canvas && !root?.isContentEditable) throw new Error(App.t("studio_pro.preview_required"));
@@ -1480,6 +1541,7 @@
               },
               "checkbox"
             );
+            full.disabled = treeActive();
             full.dataset.studioFull = "1";
             field(
               App.t("frontend.layout_editor.full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles"),
@@ -1506,7 +1568,8 @@
           }
         }
         source.value = getSource();
-        source.readOnly = !allowed("layout.write") || (!isHtml() && !allowed("layout.code"));
+        if (slot.startsWith("page:")) treeControls();
+        source.readOnly = treeActive() || !allowed("layout.write") || (!isHtml() && !allowed("layout.code"));
         source.oninput = () => {
           canvas = false;
           setSource(source.value);
@@ -1603,7 +1666,7 @@
             label: App.t("frontend.layout_editor.visual_editing"),
             action: () => run(() => (pro ? pro.setMode("canvas") : showPreview(true)))
           });
-          if (allowed("layout.write") && websiteBlocks.length) {
+          if (!treeActive() && allowed("layout.write") && websiteBlocks.length) {
             const templates = App.actionMenu(
               websiteBlocks.map(item => ({
                 label: blockLabel("block_" + item.key),
@@ -1980,7 +2043,7 @@
                       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || draft.pages.some(p => p.slug === slug))
                         throw new Error(App.t("frontend.layout_editor.invalid_or_duplicate_page_name"));
                       const current = draft.pages.find(p => p.slug === pageSlug);
-                      draft.pages.push({ ...current, slug });
+                      draft.pages.push({ ...structuredClone(current), slug });
                       changed();
                       render();
                     })
@@ -2427,7 +2490,8 @@
       getSource,
       setSource,
       websiteBlocks,
-      htmlMode: () => (!isHtml() ? "" : section().mode === "full" ? "full" : "safe"),
+      treeActive,
+      htmlMode: () => (!isHtml() || treeActive() ? "" : section().mode === "full" ? "full" : "safe"),
       insertBlock: html => run(() => insertBlock(html)),
       isHtml,
       getSlot: () => slot,

@@ -12,6 +12,7 @@
 - Studio 14 · Dừng tự lưu khi có xung đột, giữ bản cá nhân và CKEditor, cho chọn theo vùng trước khi lưu đúng revision và xem trước lại.
 - Studio 15 · Giảm thời gian và dung lượng ghi Undo của Website, Email và HTTP bằng phần thay đổi có thể đảo ngược, giữ giới hạn lịch sử và nội dung mới nhất.
 - Studio 16 · So sánh ảnh nháp đã lưu với bản công khai của cùng trang và thiết bị trong Chromium, đánh dấu khác biệt và cảnh báo khi quét chưa đủ.
+- Studio 17 · Chuyển từng trang được chọn thành cây khối có phiên bản, giữ HTML tương thích và cho lưu riêng cây khi sửa tay.
 
 ## 1.116.2 — 2026-12-15
 

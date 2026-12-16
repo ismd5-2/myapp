@@ -8764,6 +8764,18 @@
     "deployments": "Deployment timeline"
   },
   "studio_pro": {
+    "tree_legacy": "This page uses HTML.",
+    "tree_linked": "Blocks control this HTML. Keep a copy of the tree before editing the source.",
+    "tree_kept": "Editing HTML. The block tree is archived.",
+    "tree_frozen": "Block trees are read-only.",
+    "tree_convert": "Use blocks on this page",
+    "tree_convert_ask": "Keep the original and turn this page into a free HTML block?",
+    "tree_archive": "Keep tree and edit HTML",
+    "tree_archive_ask": "Archive the tree and edit the HTML separately? You can also cancel and keep using blocks.",
+    "tree_resume": "Resume saved tree",
+    "tree_resume_ask": "Replace the current HTML with the saved tree? Export the draft first to keep manual edits.",
+    "tree_original": "Restore original HTML",
+    "tree_original_ask": "Replace this page with its original HTML and archive the tree?",
     "visual_check": "Compare images",
     "visual_progress": "Capturing saved versions…",
     "visual_busy": "A comparison is already running. Try again shortly.",

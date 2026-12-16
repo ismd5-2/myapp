@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const Layout = require("../models/SiteLayout");
 const Version = require("../models/SiteLayoutVersion");
 const appearance = require("./appearance");
+const blocks = require("./studioBlocks");
 const customCode = require("./customCode");
 const config = require("./config");
 const logger = require("./logger");
@@ -67,6 +68,7 @@ function cleanHtml(source) {
     },
     allowedClasses: {
       "*": [
+        /^sb-(?:grid|flex|(?:xs|md|lg)-(?:[1-9]|1[0-2]|gap-(?:[0-9]|10)|column|row|hide|show))$/,
         /^(card-bordered|h-100|g-4|border-top|bg-light-(?:primary|success)|container(-fluid)?|row|col(-(?:sm|md|lg|xl))?(-(?:[1-9]|1[0-2]|auto))?|card(-body|-header|-title|-footer)?|d-(flex|block|grid|none)|flex-(wrap|column|row)|align-items-(center|start|end)|justify-content-(center|between|start|end)|text-(start|center|end|break|muted|primary|gray-[1-9]00)|fw-(bold|normal|semibold)|fs-[1-7]|btn(-sm|-primary|-secondary|-light|-light-primary)?|rounded(-[0-9])?|border|shadow-sm|w-(100|auto)|(?:m|p)[tbsexy]?-[0-9]|gap-[0-9])$/
       ]
     },
@@ -173,6 +175,7 @@ async function assemble(doc) {
     _id: "site",
     revision: 0,
     ...doc,
+    blockWrites: !blocks.readonly(),
     sourceLimits: { fragment: MAX_HTML, code: snapshots.sourceLimit },
     draft: {
       ...base,
@@ -243,9 +246,12 @@ async function mutate(input, actor, action) {
   let draft = doc.draft,
     published = doc.published,
     version = null;
-  if (action === "save") draft = normalize(input.draft);
-  else if (action === "restore") {
+  if (action === "save") {
+    draft = normalize(input.draft);
+    blocks.guard(doc.draft, draft, input.replaceBlockPages);
+  } else if (action === "restore") {
     draft = normalize(await historicalLayout(input.id));
+    if (blocks.readonly()) blocks.guard(doc.draft, draft);
   } else if (action === "publish") {
     published = await checkedPublication(doc.draft);
     version = {

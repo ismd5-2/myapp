@@ -929,6 +929,7 @@
     async function setMode(next) {
       if (!active()) return;
       if (next === mode && (next !== "rich" || rich)) return;
+      if (next !== "code" && ctx.treeActive?.()) throw new Error(t("tree_linked"));
       if (next !== "code" && !ctx.isHtml()) throw new Error(t("choose_html"));
       if (richDirty && next !== mode) {
         if (!(await App.confirm(t("discard_rich")))) return;
@@ -1291,7 +1292,7 @@
         const isCode = tab.dataset.studioMode === "code";
         tab.classList.toggle("active", isCode);
         tab.setAttribute("aria-selected", String(isCode));
-        tab.hidden = !ctx.isHtml() && !isCode;
+        tab.hidden = (!ctx.isHtml() || ctx.treeActive?.()) && !isCode;
       }
       if (source.parentElement) source.parentElement.hidden = false;
       ctx.codeMode?.(true);

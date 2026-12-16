@@ -215,7 +215,7 @@ function normalize(input, section) {
       throw new AppError(400, "layout.invalid");
     slugs.add(item.slug);
     return {
-      ...section(item),
+      ...require("./studioBlocks").section(item, section),
       slug: item.slug,
       title: text(item.title),
       description: text(item.description || ""),
@@ -281,6 +281,7 @@ function css(project, { tokens = process.env.STUDIO_THEME_TOKENS_DISABLED !== "1
     "}";
   if (d.width) style += `.app-container{max-width:${d.width};margin-inline:auto}`;
   if (tokens) style += themeCss(d.tokens);
+  if (project?.pages?.some(p => p.builder)) style += require("./studioBlocks").styles();
   return style + "\n" + (project?.css || "");
 }
 function codeChanged(next, previous) {

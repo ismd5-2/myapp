@@ -8764,6 +8764,18 @@
     "deployments": "Lịch sử triển khai"
   },
   "studio_pro": {
+    "tree_legacy": "Trang này dùng HTML.",
+    "tree_linked": "Cây khối tạo HTML này. Giữ lại cây trước khi sửa mã nguồn.",
+    "tree_kept": "Đang sửa HTML. Cây khối đã được lưu riêng.",
+    "tree_frozen": "Cây khối đang ở chế độ chỉ đọc.",
+    "tree_convert": "Dùng khối trên trang này",
+    "tree_convert_ask": "Giữ bản gốc và chuyển riêng trang này thành một khối HTML tự do?",
+    "tree_archive": "Giữ cây và sửa HTML",
+    "tree_archive_ask": "Lưu riêng cây để sửa HTML độc lập? Chọn Hủy để tiếp tục dùng khối.",
+    "tree_resume": "Dùng lại cây đã lưu",
+    "tree_resume_ask": "Thay HTML hiện tại bằng cây đã lưu? Hãy xuất bản nháp ra tệp trước nếu cần giữ phần sửa tay.",
+    "tree_original": "Khôi phục HTML gốc",
+    "tree_original_ask": "Thay nội dung trang này bằng HTML gốc và lưu riêng cây khối?",
     "visual_check": "So sánh hình ảnh",
     "visual_progress": "Đang chụp các phiên bản đã lưu…",
     "visual_busy": "Đang có phép so sánh khác. Hãy thử lại sau.",

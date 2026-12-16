@@ -273,5 +273,40 @@
     filter();
     search.focus({ preventScroll: true });
   }
-  window.StudioBlocks = { catalog, mount };
+
+  // One deterministic HTML projection in the editor and the server. The service
+  // validates all input and applies the normal section policy before storage.
+  const breakpoints = ["mobile", "tablet", "desktop"];
+  const node = (kind, id, props = {}) => ({ id, kind, props, children: [], responsive: {} });
+  const tree = {
+    node,
+    breakpoints,
+    fromHtml(html, id) {
+      return { version: 1, state: "active", original: html, roots: [node("html", id, { html })] };
+    },
+    render(builder) {
+      const emit = item => {
+        const classes = [];
+        if (item.kind === "grid" || item.kind === "flex") classes.push("sb-" + item.kind);
+        if (item.props.tone) classes.push("bg-light-" + item.props.tone);
+        for (const [index, key] of breakpoints.entries()) {
+          const rule = item.responsive[key];
+          if (!rule) continue;
+          const prefix = "sb-" + ["xs", "md", "lg"][index] + "-";
+          if (rule.columns) classes.push(prefix + rule.columns);
+          if (rule.direction) classes.push(prefix + rule.direction);
+          if (rule.gap !== undefined) classes.push(prefix + "gap-" + rule.gap);
+          if (rule.hidden !== undefined) classes.push(prefix + (rule.hidden ? "hide" : "show"));
+        }
+        let body;
+        if (item.kind === "html") body = item.props.html || "";
+        else if (item.kind === "text") body = "<p>" + escape(item.props.text || "") + "</p>";
+        else body = item.children.map(emit).join("");
+        return classes.length ? '<div class="' + classes.join(" ") + '">' + body + "</div>" : body;
+      };
+      return builder.roots.map(emit).join("");
+    }
+  };
+  if (typeof module === "object" && module.exports) module.exports = { tree };
+  else window.StudioBlocks = { catalog, mount, tree };
 })();

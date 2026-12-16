@@ -208,6 +208,71 @@ test(
           );
         }
       );
+
+      await t.test(
+        "v1 export, selected conversion, read-only fallback and explicit HTML editing preserve the tree",
+        async () => {
+          const { tree } = require("../../admin-assets/js/studio-blocks");
+          const load = async () => (await call("/api/admin/layout")).json.data;
+          const save = async (state, draft = state.draft) =>
+            call("/api/admin/layout/save", "POST", { revision: state.revision, draft });
+          const start = await load();
+          const before = structuredClone(start.published);
+          const original =
+            '<section data-id="arbitrary">{{pageTitle}} <img src="/uploads/site/studio/only-in-block-tree.png"></section>';
+          start.draft.pages = ["manual", "unchanged"].map(slug => ({
+            slug,
+            title: slug,
+            enabled: true,
+            mode: "full",
+            html: original
+          }));
+          assert.equal((await save(start)).status, 200);
+          const old = (await call("/api/admin/layout/export")).json;
+          assert.equal(old.format, "app-appearance-v1");
+          assert.equal((await save(await load(), old.draft)).status, 200);
+          const current = await load();
+          assert.deepEqual(current.draft, old.draft);
+          current.draft.pages[0].builder = tree.fromHtml(original, "manual");
+          assert.equal((await save(current)).status, 200);
+          const copy = (await call("/api/admin/layout/export")).json;
+          assert.equal(copy.draft.pages[0].html, original);
+          assert.deepEqual(copy.draft.pages[1], old.draft.pages[1]);
+          const preview = await call("/api/admin/layout/preview", "POST", { draft: copy.draft });
+          assert.equal(preview.status, 200);
+          assert.equal((await save(await load(), preview.json.data.draft)).status, 200);
+          const manual = await load();
+          assert.deepEqual(manual.draft, copy.draft);
+          manual.draft.pages[0].html = "manual";
+          assert.equal((await save(manual)).status, 400);
+          const previous = process.env.STUDIO_BLOCKS_READ_ONLY;
+          try {
+            process.env.STUDIO_BLOCKS_READ_ONLY = "1";
+            const seen = await load();
+            assert.equal(seen.blockWrites, false);
+            assert.equal(seen.draft.pages[0].html, original);
+            manual.draft.pages[0].builder.state = "archived";
+            assert.equal((await save(manual)).status, 409);
+          } finally {
+            if (previous === undefined) delete process.env.STUDIO_BLOCKS_READ_ONLY;
+            else process.env.STUDIO_BLOCKS_READ_ONLY = previous;
+          }
+          assert.equal((await save(manual)).status, 200);
+          const result = await load();
+          assert.equal(result.draft.pages[0].html, "manual");
+          assert.equal(tree.render(result.draft.pages[0].builder), original);
+          assert.ok(
+            (await require("../../services/repairTools").referencedMedia()).has(
+              "/uploads/site/studio/only-in-block-tree.png"
+            )
+          );
+          const legacyWriter = structuredClone(result);
+          delete legacyWriter.draft.pages[0].builder;
+          assert.equal((await save(legacyWriter)).status, 400);
+          assert.deepEqual((await load()).draft, result.draft);
+          assert.deepEqual(result.published, before);
+        }
+      );
       await t.test("delegated read access cannot write layouts, change accounts or grant permissions", async () => {
         assert.equal((await call("/api/admin/layout", "GET", undefined, viewerSession.token)).status, 200);
         assert.equal(

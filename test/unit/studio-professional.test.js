@@ -562,3 +562,92 @@ test("Studio keeps reversible character edits at 16 MiB without retaining a seco
   tiny.record({ css: "x".repeat(1000) + "y" });
   assert.equal(tiny.undo().css, "x".repeat(1000));
 });
+
+test("Only selected pages opt in to a versioned tree. The v1 renderer still sees HTML after a round trip", () => {
+  const layout = require("../../services/siteLayout"),
+    { tree } = require("../../admin-assets/js/studio-blocks"),
+    appearance = require("../../services/appearance");
+  const arbitrary = '<aside data-a="1">{{pageTitle}} <img src="/media/sample.webp"></aside>\n<!-- untouched -->';
+  const old = layout.normalize({
+    ...layout.defaults(),
+    pages: ["one", "two"].map(slug => ({ slug, enabled: true, title: "Chào", html: arbitrary, mode: "full" }))
+  });
+  const round = project =>
+    layout.normalize(JSON.parse(JSON.stringify({ format: "app-appearance-v1", draft: project })).draft);
+  assert.deepEqual(round(old), old);
+  const next = structuredClone(old);
+  const page = next.pages[0];
+  page.builder = tree.fromHtml(page.html, "intro");
+  assert.deepEqual(round(next), next);
+  assert.deepEqual(round(next).pages[1], old.pages[1]);
+  const legacy = ({ html, mode, enabled, slug, title }) => ({ html, mode, enabled, slug, title });
+  assert.deepEqual(legacy(round(next).pages[0]), legacy(old.pages[0]));
+  const render = p => appearance.variables(p.html, next, { title: p.title });
+  assert.equal(render(round(next).pages[0]), render(old.pages[0]));
+  const row = tree.node("grid", "row");
+  row.responsive = { mobile: { columns: 1 }, tablet: { columns: 2 }, desktop: { columns: 4, hidden: true } };
+  row.children.push(...page.builder.roots, tree.node("text", "body", { text: "<b>Xin chào</b>" }));
+  page.builder.roots = [row];
+  page.html = tree.render(page.builder);
+  assert.match(page.html, /&lt;b&gt;Xin chào/);
+  assert.match(page.html, /sb-md-2/);
+  assert.deepEqual(round(next), next);
+  assert.equal(round(next).pages[0].builder.original, arbitrary);
+  assert.throws(
+    () => round({ ...next, pages: [{ ...page, html: "manual" }] }),
+    e => e.statusCode === 400
+  );
+  page.builder.state = "archived";
+  page.html = "manual";
+  assert.deepEqual(round(next), next);
+  assert.equal(tree.render(round(next).pages[0].builder), tree.render(page.builder));
+});
+
+test("Block trees reject invalid versions, identifiers, resource exhaustion and conflicting safe HTML", () => {
+  const layout = require("../../services/siteLayout"),
+    { tree } = require("../../admin-assets/js/studio-blocks");
+  const make = () => tree.fromHtml("<p>A</p>", "a");
+  const read = (builder, html = "<p>A</p>") =>
+    layout.normalize({
+      ...layout.defaults(),
+      pages: [{ slug: "test", title: "Test", enabled: true, mode: "safe", html, builder }]
+    }).pages[0];
+  for (const bad of [
+    b => (b.version = 2),
+    b => (b.state = "unknown"),
+    b => b.roots.push(b.roots[0]),
+    b => (b.roots[0].id = "bad id"),
+    b => (b.roots[0].kind = "iframe"),
+    b => (b.roots[0].props.unknown = "src"),
+    b => (b.roots[0].responsive = { desktop: { columns: 100 } }),
+    b => b.roots[0].children.push(tree.node("text", "leaf")),
+    b => {
+      let list = b.roots;
+      for (let i = 0; i < 34; i++) {
+        const row = tree.node("grid", "r" + i);
+        list.push(row);
+        list = row.children;
+      }
+    },
+    b => {
+      b.roots = Array.from({ length: 2001 }, (_, i) => tree.node("html", "a" + i));
+    }
+  ]) {
+    const builder = make();
+    bad(builder);
+    assert.throws(
+      () => read(builder),
+      e => e.statusCode === 400
+    );
+  }
+  const builder = tree.fromHtml('<img src="/media/p.webp" onerror="bad()"><script>bad()</script>', "hero");
+  const safe = read(builder, tree.render(builder));
+  assert.doesNotMatch(safe.html, /script|onerror/);
+  assert.match(safe.html, /loading="lazy"/);
+  assert.deepEqual(read(safe.builder, safe.html), safe);
+  const row = tree.node("grid", "g");
+  row.responsive = { mobile: { columns: 1 }, desktop: { columns: 2 } };
+  row.children = [make().roots[0]];
+  const grid = { ...make(), roots: [row] };
+  assert.equal(read(grid, tree.render(grid)).html, tree.render(grid));
+});
