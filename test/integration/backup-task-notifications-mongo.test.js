@@ -98,6 +98,7 @@ test(
     assert.equal((await inbox.inbox(outsider.id, "en", {}, outsider)).unread, 0);
 
     const ready = {
+      repository: "fixture/myapp",
       repositoryId: REPO_ID,
       runId: 42,
       attempt: 1,
@@ -109,8 +110,31 @@ test(
       outcome: "deployed",
       updatedAt: new Date().toISOString()
     };
-    const deploy = updates.map(ready);
+    const pending = updates.map(ready);
+    assert.equal(pending.status, "blocked");
+    assert.equal(pending.outcome, "success_unverified");
+    const waiting = await projector.apply(updates.id, pending);
+    const deploy = updates.map({
+      ...ready,
+      host: {
+        version: 1,
+        environment: "production",
+        repository: ready.repository,
+        repositoryId: ready.repositoryId,
+        runId: ready.runId,
+        attempt: ready.attempt,
+        sha: ready.sha,
+        targetSha: ready.sha,
+        baselineSha: "d".repeat(40),
+        phase: "deployed",
+        observedAt: ready.updatedAt,
+        deploymentPerformed: true,
+        runtime: { state: "VERIFIED", deployedSha: ready.sha, image: "sha256:" + "c".repeat(64) }
+      }
+    });
     const dispatched = await projector.apply(updates.id, deploy);
+    assert.equal(dispatched.task.status, "success");
+    assert.equal(String(dispatched.task._id), String(waiting.task._id));
     await notifications.deliver(updates.id, dispatched.task, deploy, firstEnable, () => {});
     assert.equal(await Notification.countDocuments(), 1);
     await Audit.create({
@@ -120,6 +144,8 @@ test(
       target: ready.sha,
       metadata: { started: true, correlationId: ready.correlation }
     });
+    await notifications.deliver(updates.id, waiting.task, pending, firstEnable, () => {});
+    assert.equal(await Notification.countDocuments(), 1);
     await Promise.all(
       [1, 2].map(() => notifications.deliver(updates.id, dispatched.task, deploy, firstEnable, () => {}))
     );
