@@ -26,7 +26,7 @@
     <!--begin::Global Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet" type="text/css" data-app-core-style="plugins" />
     <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css" data-app-core-style="theme" />
-    <link href="/css/notifications.css" rel="stylesheet" type="text/css" data-app-core-style="notifications" />
+    <link href="/css/notifications.css?v=<%=assetRevision%>" rel="stylesheet" type="text/css" data-app-core-style="notifications" />
     <!--end::Global Stylesheets Bundle-->
     <link href="/css/mobile-shell.css?v=<%=assetRevision%>" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
     <%-include("shared/consent-assets", { placement: "head" })%>

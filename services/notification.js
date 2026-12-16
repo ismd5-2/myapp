@@ -7,6 +7,8 @@ const i18n = require("./i18n");
 const realtime = require("./realtime");
 const preferences = require("./notificationPreferences");
 const logger = require("./logger");
+const validation = require("./validation");
+const AppError = require("./appError");
 const taskAccess = require("./tasks/access");
 
 function visibleTo(userId, user) {
@@ -66,7 +68,7 @@ function serialize(item, lang = "vi") {
         : {
             type: "system",
             name: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5"),
-            avatar: globalThis.configs?.site_logo || "/media/logos/logo-2.svg"
+            avatar: globalThis.configs?.site_logo || ""
           },
     title: item.title || i18n.translate(lang, item.titleKey, item.params),
     message:
@@ -216,20 +218,69 @@ async function list(userId, lang, { limit = 30, unreadOnly = false } = {}, user)
   return (await approvalStates(items, userId)).map(item => serialize(item, lang));
 }
 
-async function markRead(userId, id, user) {
-  return Notification.findOneAndUpdate(
+async function markRead(userId, id, user, read = true) {
+  const item = await Notification.findOneAndUpdate(
     { _id: id, ...visibleTo(userId, user) },
-    { $set: { readAt: new Date() } },
+    { $set: { readAt: read ? new Date() : null } },
     { returnDocument: "after" }
   );
+  if (item) await refreshInbox(userId);
+  return item;
+}
+
+async function refreshInbox(userId) {
+  await realtime.emit(realtime.userChannel(userId), "notifications:refresh", {}).catch(error => {
+    logger.warn("notification.refresh_failed", { code: error.code });
+  });
 }
 
 async function markAllRead(userId, user) {
-  return Notification.updateMany({ ...visibleTo(userId, user), readAt: null }, { $set: { readAt: new Date() } });
+  const result = await Notification.updateMany(
+    { ...visibleTo(userId, user), readAt: null },
+    { $set: { readAt: new Date() } }
+  );
+  if (result.modifiedCount) await refreshInbox(userId);
+  return result;
+}
+
+// Search literal text and the localized templates used by core producers.
+// Never match a stored login approval body that serialize() would redact.
+function searchFilter(value, lang) {
+  if (value === undefined || value === "") return {};
+  if (typeof value !== "string" || value.length > 100 || value.includes("\0"))
+    throw new AppError(400, "errors.validation");
+  const text = value.trim();
+  if (!text) return {};
+  const pattern = new RegExp(validation.escapeRegex(text), "i");
+  const keys = [
+    "notifications.system_title",
+    "notifications.system_message",
+    ...Object.keys(i18n.baseDictionary("vi").notifications)
+      .filter(key => key.startsWith("task_"))
+      .map(key => "notifications." + key),
+    "admin_journal_v2.test_alert",
+    "admin_journal_v2.test_alert_message",
+    "admin_journal_v2.alert_message",
+    ...require("./journalAlerts").eventNames.map(event => "admin_journal_v2.alert_" + event),
+    "login_security.request_message"
+  ];
+  const translations = i18n.bundle(lang, keys);
+  const matches = keys.filter(key => pattern.test(translations[key]));
+  const approval = {
+    $or: [{ "data.approvalId": { $exists: true } }, { source: { $ne: "user" }, title: "Yêu cầu phê duyệt đăng nhập" }]
+  };
+  const messages = [{ message: pattern }];
+  const alternatives = [{ title: pattern }];
+  if (matches.length) {
+    alternatives.push({ title: { $in: [null, ""] }, titleKey: { $in: matches } });
+    messages.push({ message: { $in: [null, ""] }, messageKey: { $in: matches } });
+    if (matches.includes("login_security.request_message")) alternatives.push(approval);
+  }
+  alternatives.push({ $nor: [approval], $or: messages });
+  return { $or: alternatives };
 }
 
 async function inbox(userId, lang, params = {}, user) {
-  const AppError = require("./appError");
   const apiPagination = require("./apiPagination");
   const { limit, before } = apiPagination.parse(params, { defaultLimit: 20, maxLimit: 50 });
   if (
@@ -245,6 +296,7 @@ async function inbox(userId, lang, params = {}, user) {
   const important = params.important === "1" ? { category: { $in: ["security", "system"] } } : {};
   const query = {
     ...visibleTo(userId, user),
+    ...searchFilter(params.q, lang),
     ...(params.unread === "1" ? { readAt: null } : {}),
     ...(before ? { _id: { $lt: before } } : {}),
     ...(params.category ? { category: params.category } : {}),
