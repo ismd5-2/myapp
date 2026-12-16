@@ -3,18 +3,19 @@
   <div data-admin-access role="status" class="py-8 text-center"><%=t("common.loading")%></div>
   <div data-admin-content class="d-none">
   <div class="admin-workspace-header d-flex flex-wrap align-items-center gap-3 mb-5">
-    <h1 class="fs-2 mb-0 me-auto"><%=t("nav.admin")%></h1>
+    <h1 class="fs-2 mb-0 me-auto"><i class="ki-outline ki-shield-tick" aria-hidden="true"></i><%=t("nav.admin")%></h1>
     <button class="btn btn-sm btn-light-primary d-lg-none" type="button" data-admin-mobile-toggle
-      aria-controls="admin-mobile-navigation" aria-expanded="false" aria-haspopup="dialog"><%=t("admin_p0.mobile_navigation")%></button>
+      aria-controls="admin-mobile-navigation" aria-expanded="false" aria-haspopup="dialog"><i class="ki-outline ki-element-11" aria-hidden="true"></i><%=t("admin_p0.mobile_navigation")%></button>
     <div class="admin-feature-search position-relative" data-admin-feature-search>
+      <i class="ki-outline ki-magnifier" aria-hidden="true"></i>
       <input class="form-control form-control-sm form-control-solid" type="search" autocomplete="off"
         placeholder="<%=t('admin_navigation.search')%>" aria-label="<%=t('admin_navigation.search')%>"
         aria-controls="admin-feature-results">
       <div id="admin-feature-results" class="card shadow border position-absolute top-100 start-0 end-0 mt-1 p-2" hidden></div>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-      <button class="btn btn-sm btn-light-primary" type="button" data-admin-refresh><%=t("admin.refresh")%></button>
-      <button type="button" class="btn btn-sm btn-light-warning" data-admin-forget><%=t("admin_device.forget")%></button>
+    <div class="admin-workspace-actions d-flex flex-wrap gap-2">
+      <button class="btn btn-sm btn-light-primary" type="button" data-admin-refresh><i class="ki-outline ki-arrows-circle" aria-hidden="true"></i><%=t("admin.refresh")%></button>
+      <button type="button" class="btn btn-sm btn-light-warning" data-admin-forget><i class="ki-outline ki-shield-cross" aria-hidden="true"></i><%=t("admin_device.forget")%></button>
     </div>
   </div>
   <div id="admin-mobile-navigation" class="offcanvas offcanvas-start admin-mobile-navigation" tabindex="-1"
@@ -28,8 +29,14 @@
   <div class="alert d-none" role="status" data-admin-message></div>
   <div class="admin-workspace">
   <nav class="nav nav-pills admin-primary-nav d-none d-lg-flex gap-1" role="tablist" aria-label="<%=t("nav.admin")%>" data-admin-primary-tabs>
-    <% for (const tab of ["overview","system","users","commerce","support","site","analytics","android","core","addons"]) { %>
-      <a href="/admin?tab=<%=tab%>" class="nav-link <%=tab === "overview" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "overview" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "overview" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></a>
+    <%
+      const tabs = {
+        overview: "element-11", system: "setting-2", users: "people", commerce: "shop",
+        support: "message-text", site: "devices", analytics: "chart-simple",
+        android: "android", core: "data", addons: "category"
+      };
+      for (const [tab, icon] of Object.entries(tabs)) { %>
+      <a href="/admin?tab=<%=tab%>" class="nav-link <%=tab === "overview" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "overview" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "overview" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><i class="ki-outline ki-<%=icon%>" aria-hidden="true"></i><%=t("admin." + tab)%></a>
     <% } %>
   </nav>
   <div class="admin-workspace-main">

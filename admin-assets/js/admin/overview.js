@@ -3,6 +3,11 @@
   window.AdminModuleRegistry.define("overview", ctx => {
     const { App, root, panel, node, button, hasGrant, canView } = ctx;
     const t = key => App.t(["admin_ops", key].join("."));
+    const icon = name => {
+      const item = node("i", "", (name === "pause" || name === "play" ? "fa-solid fa-" : "ki-outline ki-") + name);
+      item.setAttribute("aria-hidden", "true");
+      return item;
+    };
     let disposed = false,
       generation = 0,
       revision = -1,
@@ -74,11 +79,11 @@
       const workspace = node("div");
       workspace.dataset.operationOverview = "1";
       panel.append(workspace);
-      const heading = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
-      const toolbar = node("div", "", "admin-operation-toolbar d-flex flex-wrap align-items-end gap-3 mb-5");
+      const heading = node("div", "", "ops-heading d-flex flex-wrap align-items-center gap-3");
+      const toolbar = node("div", "", "admin-operation-toolbar");
       const environment = ctx.select(["production", "test", "staging"], "production"),
         release = node("span", "", "fs-8 text-muted text-break");
-      const connection = node("span", "", "badge");
+      const connection = node("span", "", "badge ops-connection");
       connection.setAttribute("role", "status");
       const connectionStatus = state => {
         const label = t(state);
@@ -87,14 +92,14 @@
         connection.classList.toggle("badge-light-warning", state !== "live");
       };
       connectionStatus("connecting");
-      heading.append(node("h2", t("title"), "fs-2 fw-bold me-auto mb-0"));
+      heading.append(node("h2", t("title"), "fs-2 fw-bold mb-0"), connection);
+      heading.append(release);
       if (hasGrant("jobs.read")) {
         const workers = node("a", App.t("worker_overview.title"), "btn btn-sm btn-light-primary");
         workers.href = "/admin?tab=tasks&taskTab=workers";
         heading.append(workers);
       }
-      heading.append(connection);
-      workspace.append(heading, release);
+      workspace.append(heading);
       const nodeFilter = ctx.select(["local"], "local"),
         windowFilter = ctx.select(["15", "60", "1440"], "15");
       nodeFilter.dataset.operationNode = "1";
@@ -104,6 +109,7 @@
       const pauseButton = button(t("pause"), () => {
         paused = !paused;
         pauseButton.textContent = t(paused ? "resume" : "pause");
+        pauseButton.prepend(icon(paused ? "play" : "pause"));
         if (paused) {
           unsubscribe();
           refresh?.abort();
@@ -111,13 +117,14 @@
         connectionStatus(paused ? "paused" : "connecting");
       });
       ctx.field(toolbar, t("environment"), environment);
-      toolbar.append(
-        pauseButton,
-        button(t("resync"), () => resync())
-      );
+      pauseButton.prepend(icon("pause"));
+      const resyncButton = button(t("resync"), () => resync(), "btn btn-sm btn-light-primary");
+      resyncButton.prepend(icon("arrows-circle"));
+      toolbar.append(pauseButton, resyncButton);
       const error = node("div", "", "alert alert-warning d-none");
       error.setAttribute("role", "status");
-      const priority = node("div", "", "admin-operation-signals mt-4 mb-5");
+      const priority = node("div", "", "admin-operation-signals");
+      const releases = node("div", "", "admin-operation-signals ops-releases");
       const deploymentOutcome = run => {
         if (!run?.status) return t("deployment_unverified");
         const key = `update_management.labels.${run.status}`;
@@ -138,7 +145,8 @@
       const loading = node("p", App.t("common.loading"), "text-muted");
       loading.setAttribute("role", "status");
       const kpis = node("div", "", "row g-4 mb-5"),
-        strip = node("div", "", "d-flex flex-wrap gap-3 mb-5");
+        strip = node("div", "", "ops-services");
+      strip.hidden = true;
       const incidentUrl = destinations.get("incidents");
       const attentionVisible = Boolean(
         incidentUrl ||
@@ -149,37 +157,94 @@
         destinations.get("support") ||
         destinations.get("deposits")
       );
-      const attention = node("section", "", "col-12 col-xl-6");
-      const attentionCard = node("div", "", "card card-bordered h-100 p-4");
+      const attention = node("section", "", "ops-attention card card-bordered");
       const attentionRows = node("ul", "", "list-unstyled mb-0");
       attentionRows.dataset.operationAttention = "1";
-      attentionCard.append(node("h3", t("attention"), "fs-4"), attentionRows);
-      attention.append(attentionCard);
-      const chartColumn = node("section", "", attentionVisible ? "col-12 col-xl-6" : "col-12");
-      const chartCard = node("details", "", "admin-operation-section card card-bordered");
+      const attentionCount = node("span", "", "badge badge-light-danger");
+      const attentionTitle = node("h3", t("attention"));
+      attentionTitle.prepend(icon("notification-status"));
+      attentionTitle.append(attentionCount);
+      attention.append(attentionTitle, attentionRows);
+
+      const chartColumn = node("section", "", "ops-resources card card-bordered");
+      const chartCard = node("details", "", "admin-operation-section");
       chartCard.dataset.operationChart = "1";
-      const chartSummary = node("p", t("insufficient_data"), "text-muted px-4 mt-2");
+      const chartSummary = node("div", "", "ops-samples");
       const chartHost = node("div", "", "min-w-0");
       chartHost.setAttribute("aria-hidden", "true");
-      chartCard.append(
-        node("summary", t("charts"), "d-flex align-items-center gap-2 p-4 fw-semibold cursor-pointer"),
-        chartHost
-      );
-      chartColumn.append(chartCard);
-      const activity = node("div", "", "row g-4 mb-6");
-      if (attentionVisible) activity.append(attention);
+      chartCard.append(node("summary", t("charts")), chartHost);
+      const resourceTitle = node("h3", t("resources"));
+      resourceTitle.prepend(icon("graph-up"));
+      const sampleTime = node("small", "", "text-muted");
+      resourceTitle.append(sampleTime);
+      const gauges = node("div", "", "ops-gauges");
+      chartColumn.append(resourceTitle, gauges, chartSummary, chartCard);
+      const activity = node("div", "", "ops-activity");
+      activity.hidden = true;
       if (hasGrant("system.read") || hasGrant("api.read")) activity.append(chartColumn);
+      if (attentionVisible) activity.append(attention);
+
+      // Reuse the snapshot for these gauges. Never infer used RAM from free bytes alone.
+      const readings = new Map();
+      function renderResources(value) {
+        for (const [name, label, symbol] of [
+          ["cpu", "kpi_cpu", "pulse"],
+          ["disk", "disk_used", "data"],
+          ["ram", "kpi_ram", "element-11"]
+        ]) {
+          const metric = value.kpis?.[name];
+          let item = readings.get(name);
+          if (!metric) {
+            item?.box.remove();
+            readings.delete(name);
+            continue;
+          }
+          if (!item) {
+            const box = node("div", "", "ops-reading");
+            box.dataset.resource = name;
+            const dial = node("span", "", "ops-dial");
+            dial.append(icon(symbol));
+            const number = node("strong");
+            const caption = node("span", t(label));
+            const content = node("div");
+            content.append(caption, number);
+            box.append(dial, content);
+            gauges.append(box);
+            item = { box, dial, number };
+            readings.set(name, item);
+          }
+          const percent = name === "disk" ? metric.usedPercent : name === "cpu" ? metric.value : null;
+          item.dial.classList.toggle("has-percent", Number.isFinite(percent));
+          item.dial.style.setProperty(
+            "--percent",
+            (Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0) + "%"
+          );
+          item.number.textContent =
+            name === "ram"
+              ? bytes(metric.value)
+              : Number.isFinite(percent)
+                ? percent.toLocaleString(undefined, { maximumFractionDigits: 1 }) + "%"
+                : "—";
+          const status = metric.state === "available" ? "" : t(metric.state);
+          item.box.title = [status, metric.measuredAt && App.formatDateTime(metric.measuredAt)]
+            .filter(Boolean)
+            .join(" · ");
+          item.number.classList.toggle("text-warning", Boolean(status));
+          item.number.setAttribute("aria-label", [item.number.textContent, status].filter(Boolean).join(" · "));
+        }
+      }
+
       const telemetry = node("details", "", "admin-operation-section card card-bordered");
       const telemetryBody = node("div", "", "card-body p-4");
       const sectionHost = node("div", "", "row g-4");
-      telemetryBody.append(node("p", t("scope_note"), "text-muted fs-8"), strip, kpis, sectionHost);
+      telemetryBody.append(node("p", t("scope_note"), "text-muted fs-8"), kpis, sectionHost);
       telemetry.append(
         node("summary", t("technical"), "d-flex align-items-center gap-2 p-4 fw-semibold cursor-pointer"),
         telemetryBody
       );
-      workspace.append(error, loading, priority, activity, toolbar, telemetry);
+      workspace.append(error, loading, priority, activity, releases, toolbar, strip, telemetry);
       const reviewText = (key, vars) => App.t(["admin_roadmap", key].join("."), vars);
-      const rolePanel = node("div", "", "card card-bordered p-4 mb-4");
+      const rolePanel = node("div", "", "ops-workspace");
       const opsPanel = node("details", "", "card card-bordered p-4 mb-4");
       const integrationRows = node("div");
       const releaseRows = node("div");
@@ -238,14 +303,14 @@
       }
       if (hasGrant("system.read") || hasGrant("updates.read") || hasGrant("backups.read") || hasGrant("capacity.read"))
         workspace.append(opsPanel);
-      workspace.prepend(rolePanel);
+      heading.after(rolePanel);
       ctx
         .request("/api/admin/core/operations/workspace")
         .then(data => {
           if (disposed || !rolePanel.isConnected) return;
           const choose = node("select", "", "form-select form-select-sm w-auto");
           choose.setAttribute("aria-label", reviewText("workspace_view"));
-          const links = node("div", "", "d-flex flex-wrap gap-2");
+          const links = node("div", "", "ops-shortcuts d-flex flex-wrap gap-2");
           const setLinks = key => {
             const urls = {
               incidents: "/admin?tab=core&coreTab=incidents",
@@ -261,6 +326,7 @@
             for (const id of data.presets[key] || []) {
               const link = node("a", reviewText("workspace_" + id), "btn btn-sm btn-light-primary");
               link.href = destinations.get(id) || urls[id];
+              link.append(icon("arrow-up-right"));
               links.append(link);
             }
           };
@@ -293,13 +359,14 @@
               choose.disabled = false;
             }
           });
-          rolePanel.append(node("h3", reviewText("workspace_view"), "fs-5"), choose, links);
+          rolePanel.append(node("h3", reviewText("workspace_view"), "fs-6 mb-0"), choose, links);
         })
         .catch(() => rolePanel.remove());
       if (hasGrant("analytics.read")) {
         const analytics = deepLink(App.t("admin.analytics"), "analytics");
-        analytics.classList.add("d-inline-block", "mt-4");
-        workspace.append(analytics);
+        analytics.classList.add("ops-analytics");
+        analytics.append(icon("arrow-up-right"));
+        heading.append(analytics);
       }
       const links = {
         hosts: ["core", "vpsCapacity"],
@@ -348,23 +415,31 @@
               : null
         ]
       ];
+      const signalIcons = {
+        health: "pulse",
+        incidents: "information-2",
+        failedJobs: "shield-cross",
+        runtime: "devices",
+        release: "rocket",
+        backup: "cloud-download"
+      };
       const signals = new Map();
       for (const [source, destination, getValue, query] of priorityCards) {
         const href = destinations.get(destination);
         if (!href) continue;
         const card = node("div", "", "admin-operation-card card card-bordered h-100");
-        const link = node(source === "release" ? "div" : "a", "", "card-body d-block px-4 py-3 text-body");
+        const link = node(source === "release" ? "div" : "a", "", "card-body ops-signal");
         if (link.tagName === "A") link.href = href + (query ? "&" + query : "");
         link.dataset.operationSignal = source;
-        const value = node(
-          source === "release" ? "a" : "strong",
-          App.t("common.loading"),
-          "d-block fs-3 my-1 fw-bold text-break"
-        );
-        const freshness = node("span", "", "d-block fs-8 text-muted text-break");
-        link.append(node("span", t("signal_" + source), "fw-semibold text-break"), value, freshness);
+        const value = node(source === "release" ? "a" : "strong", App.t("common.loading"), "ops-value text-break");
+        const freshness = node("span", "", "ops-freshness text-break");
+        const label = node("span", t("signal_" + source), "ops-label");
+        const symbol = icon(signalIcons[source]);
+        symbol.classList.add("ops-symbol");
+        link.append(symbol, label, value, freshness);
+        if (link.tagName === "A") link.append(icon("arrow-up-right"));
         card.append(link);
-        priority.append(card);
+        (source === "runtime" || source === "release" || source === "backup" ? releases : priority).append(card);
         signals.set(source, { value, freshness, getValue, href });
       }
       function renderPriority(snapshot) {
@@ -373,7 +448,8 @@
           const value = signal.getValue(section);
           const data = section?.data;
           if (source === "runtime") {
-            signal.value.textContent = value || t("runtime_unverified");
+            signal.value.textContent = value || t("unverified");
+            signal.value.title = value || t("runtime_unverified");
             signal.freshness.textContent = value
               ? [
                   t(data.runtime.source === "editor" ? "runtime_source_editor" : "runtime_source_process"),
@@ -388,6 +464,8 @@
             if (exactRun) signal.value.href = signal.href + "&deployRun=" + encodeURIComponent(run.runKey);
             else signal.value.removeAttribute("href");
             signal.value.textContent =
+              value ?? (data?.deploymentHistoryAvailable ? t("no_deployments") : t("unverified"));
+            signal.value.title =
               value ?? (data?.deploymentHistoryAvailable ? t("deployment_empty") : t("deployment_unverified"));
             signal.value.classList.toggle("text-danger", failedDeployment(run));
             signal.freshness.textContent = [
@@ -400,12 +478,13 @@
             continue;
           }
           signal.value.textContent = value ?? t("unavailable");
+          if (source === "health") signal.value.dataset.health = data?.status || "unknown";
           signal.value.classList.toggle(
             "text-danger",
             (typeof value === "number" && value > 0) || (source === "health" && section?.data?.status === "down")
           );
           signal.freshness.textContent = [
-            value == null ? "" : t(section.state),
+            value == null || section.state === "available" ? "" : t(section.state),
             section?.measuredAt ? App.formatDateTime(section.measuredAt) : ""
           ]
             .filter(Boolean)
@@ -485,12 +564,20 @@
         if (attentionSignature === signature) return;
         attentionSignature = signature;
         attentionRows.replaceChildren();
-        if (!incidentItems.length && !alerts.length)
-          attentionRows.append(node("li", App.t("admin_roadmap.no_priority_items"), "text-muted"));
+        const total = incidentItems.length + alerts.length;
+        attentionCount.hidden = !total;
+        attentionCount.textContent = String(total);
+        if (!incidentItems.length && !alerts.length) {
+          const empty = node("li", App.t("admin_roadmap.no_priority_items"), "ops-clear text-muted");
+          empty.prepend(icon("check-circle"));
+          attentionRows.append(empty);
+        }
         for (const [destination, , label, query] of alerts) {
           const row = node("li", "", "border-top py-2");
           const link = node("a", label, "fw-semibold text-break");
           link.href = destinations.get(destination) + (query ? "&" + query : "");
+          link.prepend(icon("information-2"));
+          link.append(icon("arrow-right"));
           row.append(link);
           attentionRows.append(row);
         }
@@ -503,6 +590,8 @@
             (item.groupKey ? "group=" + encodeURIComponent(item.groupKey) : "focus=" + encodeURIComponent(item.id));
           const state = [App.t(`incidents_v2.severity_${item.severity}`), App.t(`incidents_v2.status_${item.status}`)];
           if (item.lastSeenAt) state.push(App.formatDateTime(item.lastSeenAt));
+          link.prepend(icon("notification-status"));
+          link.append(icon("arrow-right"));
           row.append(link, node("div", state.join(" · "), "fs-8 text-muted"));
           attentionRows.append(row);
         }
@@ -651,7 +740,6 @@
         );
       }
       let latest;
-      chartColumn.append(chartSummary);
       chartCard.addEventListener("toggle", () => {
         if (latest) renderChart(latest);
       });
@@ -673,6 +761,7 @@
         loading.hidden = true;
         activity.hidden = false;
         renderPriority(value);
+        renderResources(value);
         environment.value = filters.environment || value.release.environment;
         const catalog = value.hosts ?? value.sections.hosts?.data?.items?.map(item => item.host);
         if (catalog) {
@@ -696,15 +785,24 @@
           }
           nodeFilter.value = filters.node;
         }
-        release.textContent =
-          "v" + value.release.coreVersion + " · " + (value.release.releaseSha?.slice(0, 12) || t("unavailable"));
+        release.textContent = ["v" + value.release.coreVersion, value.release.releaseSha?.slice(0, 12)]
+          .filter(Boolean)
+          .join(" · ");
         connectionStatus(paused ? "paused" : socket?.connected ? "live" : "offline");
         for (const [name, metric] of Object.entries(value.kpis || {})) renderCard(name, metric, kpis);
+        strip.hidden = !value.services?.length;
         strip.replaceChildren(
+          node("strong", t("services")),
           ...(value.services || []).map(service => {
             const badge = node(
               "span",
-              service.name + ": " + service.status,
+              service.name +
+                " · " +
+                (service.status === "up"
+                  ? t("available")
+                  : ["disabled", "stopped", "unavailable", "not_configured", "blocked"].includes(service.status)
+                    ? t(service.status)
+                    : service.status),
               "badge text-wrap text-start " +
                 (service.state === "available" && service.status === "up"
                   ? "badge-light-success"
@@ -733,12 +831,30 @@
         const points = value.points || [];
         const latestPoint = points.at(-1);
         const samples = [];
-        if (Number.isFinite(latestPoint?.rps)) samples.push(t("rps") + " " + latestPoint.rps);
-        if (Number.isFinite(latestPoint?.p95Ms)) samples.push(t("p95Ms") + " " + latestPoint.p95Ms);
-        if (Number.isFinite(latestPoint?.cpu)) samples.push(t("kpi_cpu") + " " + latestPoint.cpu + "%");
-        chartSummary.textContent = samples.length
-          ? [t("latest_sample"), App.formatDateTime(latestPoint.at), ...samples].join(" · ")
-          : t("insufficient_data");
+        if (value.sections.api) {
+          for (const [key, name] of [
+            ["rps", "rps"],
+            ["p95", "p95Ms"],
+            ["errors", "serverErrors"]
+          ]) {
+            const metric = value.kpis?.[key];
+            if (!metric) continue;
+            const cell = node("div", t(name));
+            const reading = node(
+              "strong",
+              Number.isFinite(metric.value) ? metric.value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"
+            );
+            if (metric.state !== "available") {
+              reading.title = t(metric.state);
+              reading.classList.add("text-warning");
+            }
+            cell.append(reading);
+            samples.push(cell);
+          }
+        }
+        chartSummary.replaceChildren(...samples);
+        sampleTime.textContent = latestPoint ? App.formatDateTime(latestPoint.at) : t("insufficient_data");
+        sampleTime.title = t("latest_sample");
         if (!chartCard.open || disposed || !window.ApexCharts) return;
         const markers = (value.sections.release?.data?.deployments?.items || [])
           .filter(item => item.completedAt && item.target)
@@ -762,7 +878,9 @@
               toolbar: { show: false },
               foreColor: "var(--bs-gray-600)"
             },
+            colors: ["#3175ee", "#f5a342", "#14b8a6"],
             stroke: { width: 2 },
+            grid: { borderColor: "var(--bs-border-color)" },
             noData: { text: t("insufficient_data") },
             xaxis: { type: "datetime" },
             yaxis: [{ title: { text: "RPS / CPU %" } }, { opposite: true, title: { text: "p95 ms" } }],

@@ -9539,6 +9539,13 @@
     }
   },
   "admin_ops": {
+    "disabled": "Disabled",
+    "stopped": "Stopped",
+    "resources": "System resources",
+    "disk_used": "Disk used",
+    "unverified": "Unverified",
+    "no_deployments": "No deployments",
+    "services": "Services",
     "signal_runtime": "Serving release",
     "runtime_source_process": "Source: serving application process",
     "runtime_source_editor": "Source: source editor release",

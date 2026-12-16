@@ -9539,6 +9539,13 @@
     }
   },
   "admin_ops": {
+    "disabled": "Đã tắt",
+    "stopped": "Đã dừng",
+    "resources": "Tài nguyên hệ thống",
+    "disk_used": "Ổ đĩa đã dùng",
+    "unverified": "Chưa xác minh",
+    "no_deployments": "Chưa có lượt triển khai",
+    "services": "Dịch vụ",
     "signal_runtime": "Bản đang phục vụ",
     "runtime_source_process": "Nguồn: tiến trình ứng dụng đang phục vụ",
     "runtime_source_editor": "Nguồn: bản từ trình chỉnh sửa mã nguồn",
