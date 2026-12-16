@@ -139,6 +139,7 @@ module.exports = {
   databaseDocuments: require("./databaseDocuments"),
   databaseJobs: require("./databaseJobs"),
   databaseBatches: require("./databaseBatches"),
+  databaseStreams: require("./databaseStreams"),
   databaseWorkbench: require("./databaseWorkbench"),
   databaseQueryLibrary: require("./databaseQueryLibrary"),
   databaseProfile: require("./databaseProfile"),

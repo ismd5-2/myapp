@@ -1,8 +1,12 @@
-## Trung tâm cập nhật và khôi phục · 1.122.0 · 16/12/2026
+## Trung tâm cập nhật và khôi phục · 1.123.0 · 16/12/2026
 
 Năm phần đã có trong mã nguồn gồm tổng quan và lịch sử theo lần thử, kiểm tra cập nhật và quay lui, danh mục và lưu giữ, khôi phục theo phạm vi, diễn tập mất máy chủ. Ứng dụng phân biệt bản đã kích hoạt với kết quả đồng bộ bộ điều phối. Tác vụ có tác động bên ngoài chờ đối soát sau khi khôi phục MongoDB.
 
 Lab dùng kho mô phỏng, khóa độc lập dùng một lần và đích HTTPS cách ly. Việc nghiệm thu với kho và khóa vận hành cần biên nhận riêng cho đúng điểm khôi phục. Xem [quy trình vận hành](RECOVERY_CENTER.md) và [phạm vi kiểm thử](CI_POLICY.md).
+
+## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
+
+Worker xử lý tệp lớn và hỗ trợ kiểm tra lại sau gián đoạn. Tệp JSONL thử nghiệm 20.816.256 byte có 50.000 dòng, gồm 4 lỗi chủ động. Sau khi ngắt cả hai tiến trình kiểm tra và ghi, việc gửi lại yêu cầu cho cùng biên nhận. Đã đối chiếu 49.996 bản ghi, 4 dòng bị loại và 100 lô. Xem [DB10](DATABASE_EXPLORER_DB10.md).
 
 ## MCP Server · 1.121.0 · 16/12/2026
 

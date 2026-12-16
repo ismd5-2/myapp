@@ -15,6 +15,15 @@ function load() {
   // Supplemental CI observation kinds, outside the frozen 110-activity baseline.
   for (const legacy of [
     {
+      id: "DATABASE-TRANSFER",
+      kind: "database.transfer",
+      name: "Database transfer",
+      category: "database",
+      priority: "P1",
+      riskLevel: "high",
+      telemetryMode: "operation"
+    },
+    {
       id: "URL-BLOCKLIST-SYNC",
       kind: "security.url_blocklist.sync",
       name: "URL Blocklist sync",

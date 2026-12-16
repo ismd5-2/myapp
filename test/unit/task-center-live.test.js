@@ -251,3 +251,37 @@ test("shared task realtime store resubscribes once after socket reconnect", () =
   assert.equal(commands.filter(item => item.event === "task-center:watch" && item.enabled === false).length, 1);
   assert.equal(socket.listenerCount("task-center:connect"), 0);
 });
+
+test("database task progress separates accepted, written, rejected and remaining rows in both languages", () => {
+  const { live } = createClient();
+  for (const code of ["vi", "en"]) {
+    const strings = require("../../locales/" + code + ".json").frontend.task_center_v2;
+    const t = key => {
+      assert.ok(strings[key], key);
+      return strings[key];
+    };
+    const task = {
+      kind: "database.transfer",
+      status: "running",
+      stage: "running",
+      progressCompleted: 10,
+      progressTotal: 25,
+      progressUnit: "rows",
+      metadata: { phase: "apply", operation: "import", applied: 8, skipped: 2, remaining: 15 }
+    };
+    assert.ok(live.taskTitle(task, t).includes(strings.db_import));
+    let view = live.progressView(task, t);
+    for (const [key, value] of [
+      ["db_applied", 8],
+      ["db_rejected", 2],
+      ["db_remaining", 15]
+    ])
+      assert.ok(view.value.includes(t(key) + " " + value));
+    task.metadata.phase = "scan";
+    task.metadata.remaining = null;
+    task.progressTotal = null;
+    view = live.progressView(task, t);
+    assert.ok(view.value.includes(t("db_valid") + " 8"));
+    assert.ok(!view.value.includes(t("db_remaining")));
+  }
+});

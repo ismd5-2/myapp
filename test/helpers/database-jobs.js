@@ -57,7 +57,7 @@ async function crashAfterFirst(job) {
   assert.equal(code, 77, log);
   const row = await jobs.get(job.id);
   assert.equal(row.status, "running");
-  assert.ok(row.processed > 0 && row.processed < row.total);
+  assert.ok(row.processed > 0 && (!row.total || row.processed < row.total));
   const expired = await CoreJob.updateOne(
     { _id: row.queueId, status: "running" },
     { $set: { leaseUntil: new Date(0) } }
@@ -88,6 +88,7 @@ async function drain(job, expect, timeout = 90000) {
 async function worker() {
   await connect(process.argv[2]);
   require("../../services/databaseBatches");
+  require("../../services/databaseStreams");
   const tasks = require("../../services/systemTasks");
   const start = tasks.start;
   tasks.start = async options => {

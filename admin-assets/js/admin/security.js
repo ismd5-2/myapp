@@ -34,6 +34,7 @@
             explorer: [
               "/api/admin/assets/js/database-profile.js",
               "/api/admin/assets/js/database-batches.js",
+              "/api/admin/assets/js/database-streams.js",
               "/api/admin/assets/js/database-records.js",
               "/api/admin/assets/js/database-explorer.js",
               "/api/admin/assets/js/database-documents.js",

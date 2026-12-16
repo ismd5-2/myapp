@@ -1,6 +1,10 @@
-## Nghiệm thu cập nhật và khôi phục · 1.122.0 · 16/12/2026
+## Nghiệm thu cập nhật và khôi phục · 1.123.0 · 16/12/2026
 
 Sau phát hành, đối chiếu SHA, health, readiness, Fleet, kiểm tra nhà cung cấp và đồng bộ bộ điều phối. Khi thay điểm sao lưu, kho lưu hoặc bộ khóa, vận hành cần diễn tập lại trên đích mới cách ly theo [hướng dẫn](RECOVERY_CENTER.md). Ghi thời gian thực tế và kết quả đối soát trong biên nhận có chữ ký. Giữ trạng thái chưa xác minh khi thiếu bằng chứng từ môi trường vận hành.
+
+## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
+
+DB10 hỗ trợ nhập theo lô, xuất theo bộ lọc và sao chép chèn mới giữa hai database. Bước tiếp theo dùng lịch sử đo được của DB8 để phân tích hiệu năng và diễn tập chỉ mục trên bản sao cô lập.
 
 ## Nghiệm thu MCP Server · 1.121.0 · 16/12/2026
 

@@ -1,9 +1,15 @@
-## 1.122.0 — 2026-12-16
+## 1.123.0 — 2026-12-16
 
 - Cập nhật, Trung tâm tác vụ và Nhật ký cùng phân biệt kết quả workflow, bản ứng dụng đã kích hoạt và bước đồng bộ bộ điều phối. Quay lui có danh sách phiên bản đã xác minh và kiểm tra lịch sử migration.
 - Sao lưu có bộ lọc theo nguồn, ngày UTC và SHA, hiển thị riêng bản tại máy, bản sao ngoài máy và biên nhận nhập thử. Xem trước danh sách giữ và dọn, kiểm tra lại tệp và bản thay thế trước khi xóa.
 - Khôi phục yêu cầu chọn phạm vi, hiển thị mốc dữ liệu, tệp và khoảng thay đổi có thể mất. Sau khi ghi MongoDB, giữ hàng đợi qua khởi động lại cho đến khi người trực đối soát và cho phép xử lý.
 - Bổ sung [quy trình cứu hộ và diễn tập trên máy mới](docs/RECOVERY_CENTER.md), biên nhận ký độc lập và cách đo thời gian phục hồi toàn dịch vụ. Kết quả lab có nhãn riêng.
+
+## 1.122.0 — 2026-12-15
+
+- Chuyển tệp JSON, JSONL, CSV, Excel và GZIP qua worker. Chia tệp, xác minh SHA-256, ánh xạ kiểu dữ liệu, xem trước và tải báo cáo từng dòng. Giữ luồng giao dịch tệp nhỏ.
+- Dùng bộ lọc của Workbench để xuất dữ liệu đã che hoặc sao chép giá trị gốc sang database khác có quyền nhập. Chỉ chèn mới, đọc lại BSON và đối chiếu từng lô.
+- Trung tâm tác vụ hiển thị riêng số dòng hợp lệ, đã ghi, đã loại và còn lại. Thêm csv-parse và saxes, kho tạm MongoDB và hướng dẫn [DB10](docs/DATABASE_EXPLORER_DB10.md).
 
 ## 1.121.0 — 2026-12-16
 

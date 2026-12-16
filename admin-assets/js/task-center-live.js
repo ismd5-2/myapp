@@ -248,9 +248,12 @@
   function progressView(task, t) {
     const stage = task.stage || task.message || "";
     const phase =
-      task.sourceNamespace === "github-actions" && task.status
-        ? task.metadata?.ciCurrentStep || t("status_" + task.status)
-        : phaseLabel(stage, t, task.sourceNamespace);
+      ["database.transfer", "database.documents.batch"].includes(task.kind) &&
+      ["running", "completed", "partial", "paused", "cancelled", "failed", "queued"].includes(stage)
+        ? t("db_" + stage)
+        : task.sourceNamespace === "github-actions" && task.status
+          ? task.metadata?.ciCurrentStep || t("status_" + task.status)
+          : phaseLabel(stage, t, task.sourceNamespace);
     const terminal = task.isTerminal || ended.has(task.status);
     const measured =
       task.progressMode === "determinate" && Number.isFinite(task.progress)
@@ -268,6 +271,20 @@
           (Number.isFinite(task.progressTotal) ? done + " / " + format.format(task.progressTotal) : done) +
           " " +
           t("progress_unit_" + task.progressUnit);
+    }
+    if (
+      ["database.transfer", "database.documents.batch"].includes(task.kind) &&
+      Number.isSafeInteger(task.metadata?.applied)
+    ) {
+      const { applied, skipped, remaining, phase } = task.metadata;
+      value = [
+        value,
+        t(phase === "scan" ? "db_valid" : "db_applied") + " " + applied,
+        t("db_rejected") + " " + skipped,
+        Number.isSafeInteger(remaining) ? t("db_remaining") + " " + remaining : ""
+      ]
+        .filter(Boolean)
+        .join(" · ");
     }
     if (percent !== null) value = value ? value + " · " + percent + "%" : percent + "%";
     if (terminal && value) value = t("progress_last") + " · " + value;
@@ -346,6 +363,18 @@
     };
   }
   const taskTitle = (task, t) =>
-    task.liveOnly && task.kind === "update.check" ? t("update_check_task") : task.title || task.kind || t("unknown");
+    task.kind === "database.documents.batch"
+      ? t("db_batch")
+      : task.kind === "database.transfer"
+        ? [
+            t("db_transfer"),
+            ["import", "copy", "export"].includes(task.metadata?.operation) ? t("db_" + task.metadata.operation) : "",
+            task.metadata?.phase === "scan" ? t("db_scan") : ""
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : task.liveOnly && task.kind === "update.check"
+          ? t("update_check_task")
+          : task.title || task.kind || t("unknown");
   window.TaskCenterLive = Object.freeze({ acquire, phaseLabel, progressView, rowList, taskTitle });
 })();

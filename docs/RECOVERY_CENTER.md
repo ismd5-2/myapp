@@ -1,6 +1,6 @@
 # Cập nhật, quay lui và khôi phục trên một máy ứng dụng
 
-Áp dụng từ 1.122.0. Giữ hai lối vào **Hệ thống → Phát hành → Cập nhật** và **Hệ thống → Sao lưu & khôi phục → Sao lưu**. Người trực cần ghi lại mã tác vụ, bản ứng dụng, điểm dữ liệu và người duyệt trong hồ sơ sự cố. Dùng giờ UTC để đối chiếu các máy.
+Áp dụng từ 1.123.0. Giữ hai lối vào **Hệ thống → Phát hành → Cập nhật** và **Hệ thống → Sao lưu & khôi phục → Sao lưu**. Người trực cần ghi lại mã tác vụ, bản ứng dụng, điểm dữ liệu và người duyệt trong hồ sơ sự cố. Dùng giờ UTC để đối chiếu các máy.
 
 ## 1. Đọc tổng quan và tìm đúng lượt
 
