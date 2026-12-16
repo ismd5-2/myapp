@@ -13,6 +13,22 @@ router.use((_req, res, next) => {
   res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
   next();
 });
+const remotes = require("../services/mcp/remotes");
+const recent = require("../middleware/recentAuth");
+router.get("/remotes", async (req, res) => res.apiSuccess(await remotes.list(req)));
+router.post("/remotes/:provider", requireAction, recent, async (req, res) =>
+  res.apiSuccess(await remotes.add(req), 201)
+);
+router.delete("/remotes/:provider/:revision", requireAction, async (req, res) =>
+  res.apiSuccess(await remotes.remove(req))
+);
+router.post(
+  "/remotes/:provider/read",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "mcp-external-read" }),
+  async (req, res) => res.apiSuccess(await remotes.run(req))
+);
 router.get("/approvals", async (req, res) => res.apiSuccess(await approvals.list(req)));
 const acceptOnly = handler => (req, res, next) => (req.body?.accept === false ? next() : handler(req, res, next));
 router.post(

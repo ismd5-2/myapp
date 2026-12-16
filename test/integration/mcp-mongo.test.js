@@ -108,7 +108,7 @@ for (const platform of [false, true])
         const roles = {
           owner: ["mcp.write", "tasks.read", "jobs.read"],
           reader: ["mcp.read"],
-          operator: ["secrets.write", "mcp.write", "system.write", "notifications.write", "audit.read"],
+          operator: ["secrets.write", "mcp.write", "system.write", "notifications.write", "audit.read", "updates.read"],
           reviewer: [
             "mcp.write",
             "tasks.read",
@@ -480,6 +480,116 @@ for (const platform of [false, true])
               assert.equal((await operator.call("/clients/" + library.id, "DELETE")).status, 200);
             }
           );
+          await t.test("Outbound SDK only reads known providers for the owner and strips private data", async t => {
+            const { Remote } = require("../../models/Mcp");
+            const gitToken = "github_pat_" + secret().replaceAll("-", "A");
+            const { sessionId } = await services.auth.verifySession(operator.token);
+            await Session.updateOne({ _id: sessionId }, { $set: { reauthenticatedAt: new Date() } });
+            const repo = { owner: "example", name: "test", repository: "example/test", repositoryId: 11 };
+            t.mock.method(require("../../services/githubRepository"), "current", async () => repo);
+            let invalid = false;
+            const calls = [];
+            t.mock.method(require("../../services/adminAssistantTransport"), "request", async (url, options) => {
+              const rpc = JSON.parse(options.body);
+              calls.push({ url, method: rpc.method, headers: options.headers, args: rpc.params?.arguments });
+              const git = url === "https://api.githubcopilot.com/mcp/readonly";
+              if (invalid) throw Error("SECRET_PROVIDER_ERROR");
+              if (rpc.method === "notifications/initialized") return new Response(null, { status: 202 });
+              let result;
+              if (rpc.method === "initialize")
+                result = {
+                  protocolVersion: rpc.params.protocolVersion,
+                  capabilities: { tools: {} },
+                  serverInfo: { name: "fake", version: "1" }
+                };
+              else if (rpc.method === "tools/list")
+                result = {
+                  tools: [git ? "list_pull_requests" : "search_openai_docs", "write_secret"].map(name => ({
+                    name,
+                    description: "UNTRUSTED",
+                    inputSchema: { type: "object" }
+                  }))
+                };
+              else if (rpc.method === "tools/call")
+                result = {
+                  content: [
+                    {
+                      type: "text",
+                      text: JSON.stringify(
+                        git
+                          ? [{ number: 99, state: "open", draft: true, body: "SECRET" }]
+                          : {
+                              hits: [
+                                { url: "https://developers.openai.com/a?token=SECRET#fragment", content: "SECRET" },
+                                { url: "https://other.invalid/" }
+                              ]
+                            }
+                      )
+                    }
+                  ]
+                };
+              return Response.json({ jsonrpc: "2.0", id: rpc.id, result });
+            });
+            const base = "/remotes/";
+            assert.equal((await reader.call("/remotes")).status, 403);
+            assert.equal((await owner.call(base + "docs", "POST", {})).status, 403);
+            assert.equal((await operator.call(base + "custom", "POST", {})).status, 400);
+            assert.equal((await operator.call(base + "docs", "POST", { url: "https://other.invalid" })).status, 400);
+            for (const provider of ["docs", "github"]) {
+              const git = provider === "github",
+                path = base + provider,
+                topic = git ? "open" : "mcp";
+              const add = await operator.call(path, "POST", git ? { token: gitToken } : {});
+              assert.equal(add.status, 201);
+              const profiles = (await operator.call("/remotes")).payload.data.items;
+              assert.doesNotMatch(JSON.stringify(profiles), /github_pat_|encrypted|SECRET/);
+              const { revision } = profiles.find(e => e.provider === provider);
+              assert.equal((await owner.call("/remotes")).payload.data.items.length, 0);
+              assert.equal((await owner.call(path + "/" + revision, "DELETE")).status, 409);
+              assert.equal(
+                (await operator.call(path + "/read", "POST", { revision, topic: "write_secret" })).status,
+                400
+              );
+              const res = await operator.call(path + "/read", "POST", { revision, topic });
+              assert.equal(res.status, 200);
+              assert.deepEqual(
+                res.payload.data.items,
+                git ? [{ number: 99, state: "open", draft: true }] : [{ url: "https://developers.openai.com/a" }]
+              );
+              const last = calls.at(-1);
+              assert.equal(last.method, "tools/call");
+              assert.equal(last.headers.Authorization, git ? "Bearer " + gitToken : undefined);
+              assert.deepEqual(
+                last.args,
+                git
+                  ? { owner: "example", repo: "test", state: "open", perPage: 5 }
+                  : { query: "Model Context Protocol", limit: 5 }
+              );
+              if (git) {
+                const row = await Remote.findOne({ provider }).select("+encrypted").lean();
+                assert.ok(require("../../services/secretCrypto").isEncrypted(row.encrypted));
+                assert.ok(!JSON.stringify(row).includes(gitToken));
+                repo.repositoryId++;
+                assert.equal((await operator.call(path + "/read", "POST", { revision })).status, 409);
+              } else {
+                assert.equal((await operator.call(path + "/read", "POST", { revision })).payload.data.available, true);
+                invalid = true;
+                const error = await operator.call(path + "/read", "POST", { revision });
+                assert.equal(error.status, 502);
+                assert.doesNotMatch(JSON.stringify(error.payload), /SECRET/);
+                invalid = false;
+              }
+              assert.equal((await operator.call(path + "/" + revision, "DELETE")).status, 200);
+              assert.equal((await operator.call(path + "/read", "POST", { revision, topic })).status, 409);
+            }
+            assert.equal(calls.filter(item => item.method === "tools/call").length, 2);
+            assert.ok(calls.every(item => !item.headers.Cookie && !item.headers.cookie));
+            assert.equal(await Remote.countDocuments(), 0);
+            assert.doesNotMatch(
+              JSON.stringify(await Audit.find({ action: /^mcp\.remote/ }).lean()),
+              /github_pat_|SECRET/
+            );
+          });
           await t.test("Only fresh owner approval can retry one unchanged failed backup verification", async t => {
             const reviewer = people.reviewer;
             await approve(reviewer.token);

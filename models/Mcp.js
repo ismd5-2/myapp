@@ -127,7 +127,22 @@ const approval = new Schema(
 );
 approval.index({ owner: 1, createdAt: -1 });
 approval.index({ client: 1, generation: 1 }, { unique: true, partialFilterExpression: { state: "pending" } });
+const remote = new Schema(
+  {
+    owner: { type: id, required: true },
+    provider: { type: String, enum: ["docs", "github"], required: true },
+    encrypted: { type: String, select: false },
+    binding: { type: String, select: false },
+    revision: String,
+    lastUsedAt: Date,
+    ok: Boolean,
+    calls: { type: Number, default: 0 }
+  },
+  options
+);
+remote.index({ owner: 1, provider: 1 }, { unique: true });
 module.exports = {
+  Remote: mongoose.model("McpRemote", remote),
   Approval: mongoose.model("McpApproval", approval),
   Policy: mongoose.model("McpPolicy", policy),
   Client: mongoose.model("McpClient", client),

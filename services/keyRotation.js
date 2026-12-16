@@ -25,6 +25,7 @@ const scopes = [
   ["notifyvnfcmconfigs", "encrypted"],
   ["apikeys", "fcm.encrypted"],
   ["adminassistantprofiles", "apiKey"],
+  ["mcpremotes", "encrypted"],
   ["adminoperationhosts", "keyEncrypted"],
   ["vpsnodes", "connectionEncrypted"],
   ["vpsnodes", "desiredEncrypted"],

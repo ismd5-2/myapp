@@ -174,14 +174,177 @@ window.mcpWorkspace = context => {
     }
     host.append(grid);
   }
-  const panels = { traffic, approvals, library };
+  async function remotes(host, current, open) {
+    const { items } = await request("/remotes");
+    if (!current()) return;
+    if (!items.length) {
+      host.append(note("remoteNone", "info"));
+      return;
+    }
+    host.append(el("p", t("remoteIntro"), "text-gray-600 mb-5"));
+    const grid = box("row g-5");
+    for (const item of items) {
+      const { provider, revision } = item;
+      const git = provider === "github",
+        path = "/remotes/" + provider;
+      const col = box("col-12 col-xxl-6 min-w-0"),
+        card = box("rounded border p-5 h-100 d-flex flex-column gap-4 min-w-0");
+      card.dataset.mcpRemote = provider;
+      const head = box(row);
+      head.append(
+        el("h4", t("provider_" + provider), "fs-5 mb-0"),
+        el(
+          "span",
+          t(revision ? "remoteSaved" : "remoteOff"),
+          "badge badge-light-" + (revision ? "primary" : "secondary")
+        )
+      );
+      card.append(
+        head,
+        el("code", item.url, "bg-light text-gray-700 " + wrap),
+        line("remoteTool", item.tool, true),
+        el("p", t(git ? "remoteGitHint" : "remoteDocsHint"), "text-gray-600 mb-0")
+      );
+      const buttons = box("d-flex gap-3 flex-wrap mt-auto justify-content-end");
+      const output = box("min-w-0");
+      output.setAttribute("role", "status");
+      if (!revision) {
+        let token;
+        if (git) {
+          const label = el("label", t("remoteToken"), "form-label w-100 mb-0");
+          token = el("input", "", "form-control form-control-solid mt-2");
+          token.type = "password";
+          token.autocomplete = "new-password";
+          token.maxLength = 220;
+          token.spellcheck = false;
+          label.append(token);
+          card.append(label);
+        }
+        buttons.append(
+          button(
+            "remoteSave",
+            "primary",
+            () =>
+              context.act({
+                confirm: "remoteConfirm",
+                success: "remoteSaved",
+                perform: async () => {
+                  if (!current()) return;
+                  const params = git ? { token: token.value.trim() } : {};
+                  if (token) token.value = "";
+                  await request(path, "POST", params);
+                  if (current()) await open();
+                }
+              }),
+            "plus"
+          )
+        );
+      } else {
+        const details = box(row);
+        const stats = (at, ok, calls) =>
+          details.replaceChildren(
+            line("lastUsed", date(at)),
+            line("calls", calls),
+            line("remoteOutcome", t(at ? (ok ? "remoteOk" : "remoteFailed") : "never"))
+          );
+        stats(item.lastUsedAt, item.ok, item.calls);
+        card.append(details);
+        if (item.canUse) {
+          const topic = el("select", "", "form-select form-select-solid");
+          if (!git) {
+            const label = el("label", t("remoteTopic"), "form-label w-100 mb-0");
+            for (const value of ["mcp", "oauth", "tools", "resources", "safety"]) {
+              const option = el("option", t("topic_" + value));
+              option.value = value;
+              topic.append(option);
+            }
+            label.append(topic);
+            card.append(label);
+          }
+          const run = read =>
+            context.act({
+              confirm: "remoteCallConfirm",
+              perform: async () => {
+                if (!current()) return;
+                output.replaceChildren(el("span", t("loading"), "text-gray-600"));
+                try {
+                  const data = await request(path + "/read", "POST", {
+                    revision,
+                    ...(read ? { topic: git ? "open" : topic.value } : {})
+                  });
+                  if (!current()) return;
+                  stats(new Date(), true, ++item.calls);
+                  output.replaceChildren(
+                    note(
+                      data.available ? "remoteAvailable" : data.items.length ? "remoteResults" : "remoteEmpty",
+                      "info"
+                    )
+                  );
+                  for (const result of data.items || []) {
+                    const node = el(
+                      git ? "div" : "a",
+                      git ? "#" + result.number + " · " + t(result.draft ? "remoteDraft" : "remoteOpen") : result.url,
+                      "d-block mt-3 " + wrap
+                    );
+                    if (!git) {
+                      node.href = result.url;
+                      node.target = "_blank";
+                      node.rel = "noopener noreferrer";
+                    }
+                    output.append(node);
+                  }
+                } catch (error) {
+                  if (current()) {
+                    output.replaceChildren(note("remoteError", "danger"));
+                    const info = await request("/remotes").catch(() => null);
+                    const latest = info?.items.find(row => row.revision === revision);
+                    if (latest && current()) {
+                      item.calls = latest.calls;
+                      stats(latest.lastUsedAt, latest.ok, item.calls);
+                    }
+                  }
+                  throw error;
+                }
+              }
+            });
+          buttons.append(
+            button("remoteTest", "light-primary", () => run(false)),
+            button(git ? "remotePr" : "remoteSearch", "primary", () => run(true))
+          );
+        }
+        buttons.append(
+          button(
+            "remove",
+            "light-danger",
+            () =>
+              context.act({
+                confirm: "remoteRemove",
+                success: "removed",
+                perform: async () => {
+                  if (!current()) return;
+                  await request(path + "/" + encodeURIComponent(revision), "DELETE");
+                  if (current()) await open();
+                }
+              }),
+            "trash"
+          )
+        );
+      }
+      card.append(buttons, output);
+      col.append(card);
+      grid.append(col);
+    }
+    host.append(grid);
+  }
+  const panels = { traffic, approvals, library, remotes };
   function update() {
     const data = snapshot();
     const keys = [
       "clients",
       ...(data.canAudit ? ["traffic"] : []),
       ...(data.tools.includes("task_retry_request") ? ["approvals"] : []),
-      ...(data.tools.includes("knowledge_fetch") ? ["library"] : [])
+      ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
+      ...(data.canManage ? ["remotes"] : [])
     ];
     const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
     if (signature === next) return;
