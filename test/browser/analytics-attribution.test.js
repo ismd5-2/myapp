@@ -21,7 +21,16 @@ test(
     else assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
     await mongoose.connect(uri, { dbName: "app_ci_analytics_browser" });
     await mongoose.connection.dropDatabase();
-    const server = createApp().listen(0, "127.0.0.1");
+    const fixture = require("express")();
+    fixture.get("/analytics-native-test", require("../../middleware/analytics"), async (req, res) => {
+      const data = require("../../services/view").commonData(req);
+      const html = await require("../../services/standaloneCookieUi").decorate(
+        '<!doctype html><html><head><title>Standalone</title></head><body><footer><nav class="footer-legal-links"></nav></footer></body></html>',
+        data
+      );
+      res.send(require("../../services/frontendI18n").finalize(html, req));
+    });
+    const server = fixture.use(createApp()).listen(0, "127.0.0.1");
     let browser, activeAdmin;
     const oldUrl = process.env.APP_URL;
     try {
@@ -176,6 +185,33 @@ test(
             for (let i = 0; i < 120 && active(); i++) await new Promise(r => setTimeout(r, 50));
             assert.equal(active(), undefined);
             await second.waitForFunction(() => App.socket?.connected);
+            assert.equal(
+              await second.evaluate(async () => (await fetch("/")).headers.get("X-Analytics-Visit-Id")),
+              null
+            );
+            await second.close();
+          }
+          if (lang === "vi" && matrixTheme === "light" && width === 390) {
+            await guest.goto(base + "/", { waitUntil: "domcontentloaded" });
+            await guest.waitForFunction(() => App.socket?.connected);
+            const second = await gc.newPage();
+            await second.setUserAgent("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36");
+            await second.setViewport({ width, height: 850 });
+            await second.setBypassServiceWorker(true);
+            second.on("pageerror", e => errors.push(e.message));
+            await second.goto(base + "/analytics-native-test", { waitUntil: "domcontentloaded" });
+            await second.waitForSelector("script[data-qit-standalone-visit]");
+            const visitorId = (await gc.cookies()).find(c => c.name === "visitor_id").value;
+            const active = () => services.analytics.onlineSnapshot().items.find(v => v.visitorId === visitorId);
+            for (let i = 0; i < 120 && active()?.connections !== 2; i++) await new Promise(r => setTimeout(r, 50));
+            assert.equal(active()?.connections, 2);
+            await second.click("[data-cookie-settings]");
+            await second.click('[data-cookie-action="necessary"]');
+            for (let i = 0; i < 120 && active(); i++) await new Promise(r => setTimeout(r, 50));
+            assert.equal(active(), undefined);
+            await guest.waitForFunction(() => App.socket?.connected);
+            await second.reload({ waitUntil: "domcontentloaded" });
+            assert.equal(await second.$("script[data-qit-standalone-visit]"), null);
             assert.equal(
               await second.evaluate(async () => (await fetch("/")).headers.get("X-Analytics-Visit-Id")),
               null

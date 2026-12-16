@@ -1,3 +1,8 @@
+## 1.123.1 — 2026-12-16
+
+- Trang công khai do addon dựng riêng, gồm trang chủ Personal Profile, đồng bộ kết nối Thống kê khi đã đồng ý cookie. Dùng lại mã lượt do máy chủ cấp, không cần cài lại addon.
+- Rút đồng ý từ trang addon dừng theo dõi giữa các tab. Bổ sung kiểm thử trình duyệt với một trang giao diện chính và một trang addon cho cùng khách.
+
 ## 1.123.0 — 2026-12-16
 
 - Thống kê kiểm tra đồng ý cookie khi kết nối và chuyển trang, sửa số phiên, khách mới theo ngày và kỳ 1–30 ngày. Theo dõi chất lượng ghi và giữ tương thích với dashboard cũ.

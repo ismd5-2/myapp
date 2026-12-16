@@ -2190,8 +2190,20 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     if (trackingEnabled && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
   });
 
+  let resumePageSocket = false;
   window.addEventListener("pagehide", () => {
-    if (trackingEnabled && socket.connected) socket.emit("analytics:leave", analyticsPayload());
+    if (!trackingEnabled || !activeVisitId) return;
+    if (socket.connected) socket.emit("analytics:leave", analyticsPayload());
+    // A frozen document may keep its socket alive in the back/forward cache.
+    // Release this page's transport without changing the sign-in session.
+    resumePageSocket = true;
+    socket.disconnect();
+  });
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted || !resumePageSocket) return;
+    resumePageSocket = false;
+    syncConsent();
+    socket.connect();
   });
 
   let resizeTimer = null;

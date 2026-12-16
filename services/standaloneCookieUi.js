@@ -33,7 +33,16 @@ async function decorate(html, data = {}) {
 
   let output = html.replace(/<\/head\s*>/i, headAssets + "\n</head>");
   output = output.replace(/<body\b[^>]*>/i, match => match + "\n" + noJavaScript);
-  output = output.replace(/<\/body\s*>/i, footerAssets + "\n</body>");
+  // The standalone page does not load the application shell. Attach only the
+  // server-issued visit, without serializing a session or a visitor identifier.
+  const measurement = data.systemData?.analytics;
+  const visit = String(measurement?.visitId || "");
+  const existing = /<script\b[^>]*\bsrc=["'][^"']*\/(?:js\/scripts|socket\.io\/socket\.io)\.js(?:\?[^"']*)?["']/i;
+  const socket =
+    measurement?.enabled === true && /^[a-f0-9]{24}$/i.test(visit) && !existing.test(html)
+      ? '<script src="/socket.io/socket.io.js" data-qit-standalone-visit="' + visit + '" defer></script>\n'
+      : "";
+  output = output.replace(/<\/body\s*>/i, socket + footerAssets + "\n</body>");
 
   // Personal Profile and other independently rendered pages own their footers.
   // Make withdrawing consent possible on subsequent visits without repackaging
