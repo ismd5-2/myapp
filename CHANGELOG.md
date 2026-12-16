@@ -10,6 +10,7 @@
 - Studio 12 · Dùng chung Monaco cho vùng mã Website, định dạng vùng chọn, gợi ý và so sánh từng dòng chỉ đọc. Giữ ô nhập thường và so sánh cơ bản khi thiếu quyền hoặc nguồn lớn.
 - Studio 13 · Duyệt phạm vi, trạng thái xem trước, quyền và cú pháp trước khi chốt đúng revision. Tách lưu nháp và xem lịch sử trước lần xuất bản.
 - Studio 14 · Dừng tự lưu khi có xung đột, giữ bản cá nhân và CKEditor, cho chọn theo vùng trước khi lưu đúng revision và xem trước lại.
+- Studio 15 · Giảm thời gian và dung lượng ghi Undo của Website, Email và HTTP bằng phần thay đổi có thể đảo ngược, giữ giới hạn lịch sử và nội dung mới nhất.
 
 ## 1.116.2 — 2026-12-15
 

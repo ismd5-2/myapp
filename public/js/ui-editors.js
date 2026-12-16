@@ -145,8 +145,15 @@
     const descriptions = (input.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
     input.setAttribute("aria-describedby", [...descriptions, output.id].join(" "));
     const encoder = new TextEncoder();
+    let previous, bytes;
     function refresh() {
-      const bytes = encoder.encode(input.value).byteLength;
+      // Input listeners and the draft controller can both refresh one edit.
+      // Re-evaluate the relevant limit even when the content is unchanged.
+      const value = input.value;
+      if (value !== previous) {
+        bytes = encoder.encode(value).byteLength;
+        previous = value;
+      }
       const max = limit();
       const format = value => {
         const mib = value >= 1024 * 1024;

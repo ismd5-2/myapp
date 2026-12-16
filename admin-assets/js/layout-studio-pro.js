@@ -1,6 +1,160 @@
 "use strict";
 (() => {
-  function createHistory(initial, { maxSteps = 100, maxBytes = 16 * 1024 * 1024 } = {}) {
+  // Only the current working value needs all fields. Copy mutable containers,
+  // sharing immutable strings, and retain serialized edits instead of old drafts.
+  function copyDraft(value) {
+    if (Array.isArray(value)) return value.map(item => copyDraft(item) ?? null);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, item]) => item !== undefined)
+        .map(([key, item]) => [key, copyDraft(item)])
+    );
+  }
+  function spliceText(before, after) {
+    const limit = Math.min(before.length, after.length),
+      block = 32768;
+    let start = 0,
+      end = 0;
+    while (start + block <= limit && before.slice(start, start + block) === after.slice(start, start + block))
+      start += block;
+    while (start < limit && before.charCodeAt(start) === after.charCodeAt(start)) start++;
+    while (
+      end + block <= limit - start &&
+      before.slice(before.length - end - block, before.length - end) ===
+        after.slice(after.length - end - block, after.length - end)
+    )
+      end += block;
+    while (
+      end < limit - start &&
+      before.charCodeAt(before.length - end - 1) === after.charCodeAt(after.length - end - 1)
+    )
+      end++;
+    return [start, before.slice(start, before.length - end), after.slice(start, after.length - end)];
+  }
+  function edits(before, after, path, output) {
+    if (before === after) return;
+    const location = path.length === 1 && typeof path[0] === "string" ? path[0] : path;
+    if (typeof before === "string" && typeof after === "string") {
+      output.push([location, ...spliceText(before, after)]);
+    } else if (Array.isArray(before) && Array.isArray(after)) {
+      const length = Math.min(before.length, after.length);
+      for (let i = 0; i < length; i++) edits(before[i], after[i], [...path, i], output);
+      if (before.length !== after.length) output.push([location, length, before.slice(length), after.slice(length)]);
+    } else if (
+      before &&
+      after &&
+      typeof before === "object" &&
+      typeof after === "object" &&
+      !Array.isArray(before) &&
+      !Array.isArray(after)
+    ) {
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)]))
+        edits(
+          Object.hasOwn(before, key) ? before[key] : undefined,
+          Object.hasOwn(after, key) ? after[key] : undefined,
+          [...path, key],
+          output
+        );
+    } else output.push([location, before === undefined ? [] : [before], after === undefined ? [] : [after]]);
+  }
+  function replayEdits(current, encoded, forward) {
+    const root = { draft: current };
+    for (const change of JSON.parse(encoded)) {
+      const path = ["draft"].concat(change[0]),
+        key = path.pop();
+      let target = root;
+      for (const field of path) target = target[field];
+      if (change.length === 3) {
+        const replacement = change[forward ? 2 : 1];
+        if (replacement.length)
+          Object.defineProperty(target, key, {
+            value: replacement[0],
+            writable: true,
+            enumerable: true,
+            configurable: true
+          });
+        else delete target[key];
+      } else {
+        const at = change[1],
+          removed = change[forward ? 2 : 3],
+          inserted = change[forward ? 3 : 2],
+          value = target[key];
+        target[key] = value.slice(0, at).concat(inserted, value.slice(at + removed.length));
+      }
+    }
+    return root.draft;
+  }
+  function packHistory(value, budget) {
+    // Avoid encoding huge pastes/checkpoints just to learn they exceed the budget.
+    let remaining = budget / 2;
+    const fits = item => {
+      if (typeof item === "string") remaining -= item.length;
+      else if (item && typeof item === "object") return Object.values(item).every(fits);
+      return remaining >= 0;
+    };
+    if (!fits(value)) return null;
+    const text = JSON.stringify(value);
+    return text.length * 2 <= budget ? text : null;
+  }
+  function createHistory(initial, { maxSteps = 100, maxBytes = 16 * 1024 * 1024, classic = false } = {}) {
+    if (classic) return createSnapshotHistory(initial, { maxSteps, maxBytes });
+    let current = copyDraft(initial),
+      position = 0,
+      bytes = 0,
+      limited = false,
+      serial = 0;
+    const steps = [];
+    function record(value) {
+      const next = copyDraft(value),
+        patch = [];
+      edits(current, next, [], patch);
+      if (!patch.length) return false;
+      current = next;
+      for (const discarded of steps.splice(position)) bytes -= discarded.bytes;
+      const delta = packHistory(patch, maxBytes);
+      if (!delta || maxSteps < 1) {
+        steps.length = position = bytes = serial = 0;
+        limited = true;
+        return true;
+      }
+      const size = delta.length * 2;
+      const checkpoint =
+        ++serial % 16 === 0 ? packHistory(current, Math.min(maxBytes / 4, maxBytes - size - bytes)) : null;
+      const cost = size + (checkpoint?.length || 0) * 2;
+      steps.push({ delta, checkpoint, bytes: cost });
+      bytes += cost;
+      limited = false;
+      while (steps.length > maxSteps || bytes > maxBytes) {
+        bytes -= steps.shift().bytes;
+        limited = true;
+      }
+      position = steps.length;
+      return true;
+    }
+    function move(forward) {
+      const step = steps[forward ? position : position - 1];
+      if (!step) return null;
+      const target = position + (forward ? 1 : -1),
+        checkpoint = steps[target - 1]?.checkpoint;
+      current = checkpoint ? JSON.parse(checkpoint) : replayEdits(current, step.delta, forward);
+      position = target;
+      return copyDraft(current);
+    }
+    return {
+      record,
+      undo: () => move(false),
+      redo: () => move(true),
+      state: () => ({
+        undo: position,
+        redo: steps.length - position,
+        bytes,
+        limited,
+        checkpoints: steps.filter(entry => entry.checkpoint).length
+      })
+    };
+  }
+  function createSnapshotHistory(initial, { maxSteps = 100, maxBytes = 16 * 1024 * 1024 } = {}) {
     let values = [JSON.stringify(initial)],
       index = 0,
       bytes = values[0].length * 2,
@@ -339,7 +493,9 @@
       treeRoot = null,
       mode = "code";
     const active = () => !disposed && host.isConnected;
-    const history = createHistory(ctx.getDraft());
+    const history = createHistory(ctx.getDraft(), {
+      classic: new URLSearchParams(location.search).get("studioHistory") === "classic"
+    });
     const marker = "data-q-studio-selected-" + crypto.randomUUID().slice(0, 8),
       marks = new WeakMap();
     const owned = n("section", "", "studio-professional mb-5");

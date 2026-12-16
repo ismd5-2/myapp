@@ -2337,7 +2337,8 @@
       },
       dragAttribute: element => ({ present: dragAttributes.has(element), value: dragAttributes.get(element) }),
       replaceDraft: value => {
-        draft = structuredClone(value);
+        // History returns an isolated draft, including mutable lists.
+        draft = value;
         dirty = true;
         canvas = false;
         source.value = getSource();

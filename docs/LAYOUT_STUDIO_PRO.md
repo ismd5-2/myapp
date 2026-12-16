@@ -107,3 +107,19 @@ History lists the actor, note and draft revision of the publication event. Its s
 An incoming higher revision or a 409 stops autosave, invalidates the preview and disables publication. The latest snapshot is fetched when the user opens resolution. Original, personal and server content are available on demand. Simultaneous changes to the same area require a choice, including page edits versus deletion. Match pages by slug and handle ordering independently. The menu and design are each selected as a whole.
 
 Download your personal JSON before leaving. It includes an independent rich field for unapplied CKEditor HTML. The pre-merge copy remains available in memory on this screen. Select Save to submit only the selected draft against the displayed server revision. A further update requires fresh choices. Success refreshes the safe preview and keeps autosave off. Open with studioMerge=classic to retain download and confirmed reload while disabling the merge UI. Server permissions, revision guards and snapshots are unchanged.
+
+## Reversible edits and history checkpoints
+
+Website, Email and HTTP editors share reversible changes. Strings store one removed and inserted span, measured in UTF-16 offsets so the same offsets work in both directions. Lists and fields track structural changes. The current working draft shares immutable strings, with independent mutable fields. Retained edits and optional checkpoints share the 100 step and 16 MiB history budget. Every sixteenth edit can add a complete checkpoint when it fits within one quarter of the budget and does not evict prior steps. A single oversized change resets local Undo to the latest input. Server version history is independent. Open with studioHistory=classic to start a fresh full-snapshot stack with the current saved content. Export or save pending changes before reloading.
+
+Run `node --expose-gc scripts/studio-history-benchmark.js` in a development checkout. The fixture makes 24 one-character replacements near the beginning, middle and end of each CSS field. It measures history recording in Node, excluding the DOM, layout, debounce and network time. Heap deltas after forced GC include working strings and are approximate. Round-trip checks verify that all retained undo steps can be replayed to the same final value.
+
+Same-machine comparison on Node 22.23.3 with baseline 66e27bce. Each pair lists full snapshots followed by reversible edits.
+
+| CSS size | Median ms | p95 ms | Undo steps | Heap delta in bytes |
+| --- | --- | --- | --- | --- |
+| 1 KiB | 0.012 → 0.178 | 0.180 → 0.667 | 24 → 24 | 140632 → 44704 |
+| 1 MiB | 12.886 → 0.564 | 14.480 → 6.253 | 6 → 24 | 15574856 → 3165016 |
+| 16 MiB | 120.307 → 6.127 | 202.891 → 8.504 | 0 → 24 | 49299152 → 16825152 |
+
+The smallest input costs more per edit. The large inputs retain all 24 steps in this fixture. The 16 MiB input exceeds the checkpoint allowance, so only reversible changes are retained alongside the working value.

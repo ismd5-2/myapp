@@ -483,3 +483,82 @@ test("Studio merges separate areas and pages by slug while requiring explicit ov
     true
   );
 });
+
+test("Studio reversible edits match complete copies for nested, multilingual and normalized drafts", () => {
+  const base = {
+    homepage: { html: "<p>Chào 🌱</p>" },
+    pages: [],
+    navigation: [],
+    css: "",
+    html: { en: "One", vi: "Hai" },
+    js: "base"
+  };
+  const history = studio.createHistory(base),
+    copies = [structuredClone(base)];
+  const edit = structuredClone(base);
+  for (let i = 0; i < 65; i++) {
+    switch (i % 7) {
+      case 0:
+        edit.pages.unshift({ slug: "id-" + i, html: "<b>" + i + "</b>" });
+        break;
+      case 1:
+        edit.html.vi += "🇻🇳ế\n" + i;
+        break;
+      case 2:
+        edit.homepage.html = edit.homepage.html.replace("🌱", "🌏") + i;
+        break;
+      case 3:
+        edit.navigation.push({ label: "/\u0000" + i });
+        break;
+      case 4:
+        edit.css = "a".repeat(i) + "💡" + i;
+        break;
+      case 5:
+        edit.pages.reverse();
+        edit.html.en = String(i);
+        break;
+      case 6:
+        if (i % 2) delete edit.js;
+        else edit.js = i;
+        edit.pages[0].html = String(i);
+        break;
+    }
+    assert.ok(history.record(edit));
+    copies.push(structuredClone(edit));
+    assert.equal(history.record(edit), false);
+  }
+  assert.ok(history.state().checkpoints >= 2);
+  for (let i = copies.length - 2; i >= 0; i--) {
+    const actual = history.undo();
+    assert.deepEqual(JSON.parse(JSON.stringify(actual)), copies[i]);
+    actual.html.vi = "outside";
+  }
+  assert.equal(history.undo(), null);
+  for (const expected of copies.slice(1)) assert.deepEqual(JSON.parse(JSON.stringify(history.redo())), expected);
+  assert.equal(history.redo(), null);
+  history.undo();
+  history.undo();
+  history.record({ html: { en: "branch" }, css: "other" });
+  assert.equal(history.redo(), null);
+  assert.deepEqual(JSON.parse(JSON.stringify(history.undo())), copies.at(-3));
+});
+test("Studio keeps reversible character edits at 16 MiB without retaining a second full history or losing current input", () => {
+  const large = "x".repeat(16 * 1024 * 1024 - 8);
+  const state = { css: large + " Việt", pages: [] };
+  const history = studio.createHistory(state);
+  state.css = large + " Nhật";
+  history.record(state);
+  state.css = "a" + state.css.slice(1);
+  history.record(state);
+  assert.equal(history.state().undo, 2);
+  assert.ok(history.state().bytes < 500);
+  assert.equal(history.undo().css, large + " Nhật");
+  assert.equal(history.undo().css, large + " Việt");
+  assert.equal(history.redo().css, large + " Nhật");
+  assert.equal(history.redo().css, state.css);
+  const tiny = studio.createHistory({ css: "a" }, { maxBytes: 100 });
+  tiny.record({ css: "x".repeat(1000) });
+  assert.equal(tiny.state().undo, 0);
+  tiny.record({ css: "x".repeat(1000) + "y" });
+  assert.equal(tiny.undo().css, "x".repeat(1000));
+});
