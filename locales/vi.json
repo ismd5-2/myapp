@@ -2499,6 +2499,11 @@
     "credentials_managed": "Quản lý key của kho đang hoạt động tại Core Platform > Storage."
   },
   "public_home": {
+    "available": "Sẵn sàng hợp tác",
+    "intro": "Khám phá các tiện ích trực tuyến, xem hướng dẫn và nhận hỗ trợ từ {{appName}}.",
+    "contact": "Liên hệ với tôi",
+    "connect": "Kết nối với tôi",
+    "about": "Giới thiệu",
     "description": "{{appName}} cung cấp các tiện ích trực tuyến và hỗ trợ sử dụng dịch vụ. Đăng nhập để truy cập tài khoản hoặc vào Trung tâm hỗ trợ để xem hướng dẫn.",
     "actions": "Truy cập {{appName}}"
   },

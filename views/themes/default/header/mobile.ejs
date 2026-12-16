@@ -4,10 +4,10 @@
   <i class="fa-solid fa-bars fs-2" aria-hidden="true"></i>
 </button>
 <% } %>
-<a href="<%=systemData.loggedin ? "/app" : "/"%>" class="mobile-shell-brand d-flex d-lg-none align-items-center gap-2 text-decoration-none text-gray-900 min-w-0">
+<a href="<%=systemData.loggedin ? "/app" : "/"%>" <% if (!systemData.loggedin) { %>data-native-navigation<% } %> class="mobile-shell-brand d-flex <%=systemData.loggedin ? "d-lg-none" : "public-brand"%> align-items-center gap-2 text-decoration-none text-gray-900 min-w-0">
   <img alt="" src="<%=systemData.dynamicConfig.site_logo%>" class="mobile-shell-logo" />
   <span class="mobile-shell-brand-text d-flex flex-column min-w-0">
     <span class="fw-bold fs-5 text-truncate"><%=systemData.dynamicConfig.site_name || systemData.dynamicConfig.site_title%></span>
-    <span class="text-muted fs-8 text-truncate"><%=t(systemData.loggedin ? 'mobile.welcome' : 'mobile.guest')%></span>
+    <% if (systemData.loggedin) { %><span class="text-muted fs-8 text-truncate"><%=t('mobile.welcome')%></span><% } %>
   </span>
 </a>
