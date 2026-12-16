@@ -128,6 +128,7 @@
       previewStatus = value;
       if (!previewControls) return;
       const active = value.status && !["stopped", "expired"].includes(value.status);
+      previewStart.classList.toggle("d-none", Boolean(active));
       const openable = active && Boolean(value.revision && (value.status === "ready" || value.previousRestored));
       for (const el of [previewOpen, previewBeside, previewSize]) el.classList.toggle("d-none", !openable);
       if (!active) previewClient = null;
@@ -1014,7 +1015,9 @@
       changesHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.dataset.editorRelease = "";
-      previewControls = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
+      // Reserve the space while Monaco, the conflict list and the release header settle.
+      // Otherwise an early tap on a phone can land on a different action mid-layout.
+      previewControls = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3 invisible");
       previewStart = addAction(previewControls, "preview_start", startPreview);
       previewSize = node("select", "", "form-select form-select-sm w-auto mw-100");
       previewSize.dataset.editorPreviewSize = "1";
@@ -1653,6 +1656,7 @@
       await loadSyncStatus().catch(notify);
       await loadPublication().catch(notify);
       await loadIdentity().catch(() => {});
+      if (alive()) previewControls.classList.remove("invisible");
     }
     const releaseText = key => App.t(["release_progress", key].join("."));
     const logPhases = receipt => [

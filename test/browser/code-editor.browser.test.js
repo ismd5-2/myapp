@@ -1186,6 +1186,8 @@ test(
         await page.waitForSelector(controls("start"), { visible: true });
         await page.click(controls("start"));
         await statusReady();
+        await page.waitForSelector(controls("start"), { hidden: true });
+        await page.waitForSelector(controls("stop"), { visible: true });
         assert.equal((await api(other.page, "/preview", null, "GET")).json.data.enabled, false);
         assert.equal((await api(other.page, "/preview/ticket", {})).status, 409);
         assert.equal(
