@@ -173,10 +173,6 @@ body[data-mobile-shell="true"] .admin-mobile-navigation {
   --ops-tint: #233d65;
   --ops-soft: #151f33;
 }
-#kt_app_main:has([data-admin-root]) { background: #f4f7fc; }
-[data-bs-theme="dark"] #kt_app_main:has([data-admin-root]) { background: #101826; }
-#kt_app_body:has([data-admin-root]) .app-sidebar-logo-default { display: block !important; height: 34px !important; }
-#kt_app_body:has([data-admin-root]) .app-sidebar .menu-icon i { color: #b2c3e0; font-size: 21px !important; }
 .admin-workspace-header h1 {
   display: flex;
   align-items: center;
@@ -490,4 +486,21 @@ body[data-mobile-shell="true"] .admin-mobile-navigation {
   .ops-activity h3 small { margin-left: 0; }
   .ops-gauges { gap: 6px; }
   .ops-samples { padding: 10px; font-size: 11px; }
+}
+
+/* Keep localized status values readable when two cards share a row. */
+@media (min-width: 360px) and (max-width: 575.98px) {
+  .admin-operation-signals:not(.ops-releases) .ops-signal:not([data-operation-signal="health"]) .ops-value {
+    grid-column: 1 / -1;
+    font-size: 17px;
+    padding-top: 4px;
+  }
+  .admin-operation-signals:not(.ops-releases) .ops-signal:not([data-operation-signal="health"]) .ops-symbol {
+    grid-row: 1;
+  }
+}
+@media (max-width: 359.98px) {
+  .admin-operation-signals { grid-template-columns: minmax(0, 1fr); }
+  .admin-operation-card .ops-signal { gap: 3px 10px; }
+  .ops-value { font-size: 18px; }
 }

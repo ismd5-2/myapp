@@ -114,9 +114,9 @@ body[data-app-authenticated="true"] .home-intro {
 .home-actions .btn .ki-send { font-size: 21px; }
 
 .home-connect {
-  max-width: 1020px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 38px 26px 46px;
+  padding: 30px 26px 34px;
 }
 
 .home-connect h2 {
@@ -129,7 +129,7 @@ body[data-app-authenticated="true"] .home-intro {
   font-size: 13px;
   font-weight: 700;
   color: var(--home-muted);
-  margin-bottom: 23px;
+  margin-bottom: 20px;
 }
 
 .home-connect h2::before, .home-connect h2::after {
@@ -156,7 +156,7 @@ body[data-app-authenticated="true"] .home-intro {
   background: var(--home-panel);
   border-radius: 16px;
   color: var(--home-ink);
-  box-shadow: 0 4px 12px #10234406;
+  box-shadow: 0 4px 12px #10234408;
 }
 
 .home-links .portfolio-social-btn:hover {
@@ -225,8 +225,8 @@ body[data-app-authenticated="true"] .home-intro {
 @media (max-width: 700px) {
   .home-intro {
     background-image: url("/media/illustrations/lake-mobile.png");
-    min-height: 520px;
-    padding: 54px 16px 138px;
+    min-height: clamp(435px, 54svh, 520px);
+    padding: 42px 16px 114px;
   }
   [data-bs-theme="dark"] .home-intro { background-image: url("/media/illustrations/lake-mobile-night.png"); }
   .home-name { font-size: clamp(34px, 9.5vw, 48px); max-width: 8em; margin: 16px 0 10px; }
@@ -250,4 +250,18 @@ body[data-app-authenticated="true"] .home-intro {
   .home-links .ki-arrow-up-right { display: none; }
   .home-connect { padding-inline: 10px; }
   .home-links { gap: 8px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-links .portfolio-social-btn,
+  .home-links .ki-arrow-up-right,
+  .home-actions .btn {
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, color .18s ease;
+  }
+  .home-links .portfolio-social-btn:is(:hover, :focus-visible),
+  .home-actions .btn:is(:hover, :focus-visible) { transform: translateY(-3px); }
+  .home-links .portfolio-social-btn:is(:hover, :focus-visible) .ki-arrow-up-right {
+    color: var(--home-accent);
+    transform: translate(2px, -2px);
+  }
 }

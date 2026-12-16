@@ -1,3 +1,7 @@
+## Nghiệm thu giao diện QuangIT sau phát hành
+
+Đối chiếu SHA, kiểm tra tải CSS khi mở trực tiếp và chuyển trang. Kiểm tra logo, màu chủ đạo, nội dung Studio đã xuất bản và menu theo quyền trên bản cài thực tế. Thử bàn phím, thanh điều hướng dưới, chế độ sáng và tối trên điện thoại, nhất là khi mở biểu mẫu và chuyển từ cửa hàng sang ví.
+
 ## Nghiệm thu MCP P0–P7 · 1.127.0 · 16/12/2026
 
 Sau phát hành, kiểm tra SHA, hai tài liệu OAuth đủ 36 phạm vi và việc chặn truy cập chưa xác thực. Trong phiên Admin được phép, xác minh đăng ký cũ, phân quyền nguồn, làm mới tuần tự, thu hồi một phiên và ngắt toàn bộ kết nối vào. Dùng dữ liệu mẫu trong Lab để kiểm tra đề nghị trùng, bản cài tiện ích thay đổi, báo cáo chạy đồng thời, dừng khi đổi quyền và hết ngân sách. Các tài khoản thử bên ngoài, phê duyệt thực thi và thông báo thật cần được cấp riêng cho môi trường định kiểm tra.

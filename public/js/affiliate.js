@@ -216,20 +216,26 @@
         link.readOnly = true;
         link.value = location.origin + summary.path;
         link.dataset.affiliateLink = "1";
-        header.append(link);
-        header.append(
+        link.setAttribute("aria-label", t("copy"));
+        const share = node("div", "", "affiliate-share");
+        share.append(
+          link,
           button(t("copy"), async () => {
             await App.copyText(() => link.value, {
               isActive: () => !disposed && link.isConnected && header.contains(link)
             });
           })
         );
+        header.append(share);
         header.append(node("p", t("stats", { clicks: summary.clicks, users: summary.users }), "mt-5 text-muted"));
-        for (const status of ["pending", "available", "paid", "canceled"]) {
-          const total = summary.totals.find(x => x._id === status)?.amount || 0;
-          header.append(node("p", t(status) + ": " + money(total)));
+        const totals = node("dl", "", "affiliate-totals");
+        for (const status of ["pending", "available", "paid", "canceled", "debt"]) {
+          const total = status === "debt" ? summary.debt : summary.totals.find(x => x._id === status)?.amount || 0;
+          const item = node("div");
+          item.append(node("dt", t(status)), node("dd", money(total), status === "debt" ? "text-danger" : ""));
+          totals.append(item);
         }
-        header.append(node("p", t("debt") + ": " + money(summary.debt), "text-danger"));
+        header.append(totals);
       }
       header.append(button(t("refresh"), () => refresh().catch(fail)));
     }

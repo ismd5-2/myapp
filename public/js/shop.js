@@ -87,7 +87,14 @@
       pending = JSON.parse(sessionStorage.getItem(storageKey) || "null");
     } catch (_) {}
     host.replaceChildren();
-    const tabs = node("nav", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 gap-3 mb-5"),
+    const emptyNotice = key => {
+      const notice = node("p", App.t(key), "shop-empty text-muted");
+      const icon = node("i", "", "ki-outline ki-package");
+      icon.setAttribute("aria-hidden", "true");
+      notice.prepend(icon);
+      return notice;
+    };
+    const tabs = node("nav", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 gap-3"),
       body = node("div"),
       ordersList = node("div", "", "d-flex flex-column gap-3"),
       productsList = node("div", "", productId ? "" : "shop-product-grid");
@@ -108,7 +115,7 @@
     }
     const reload = button(App.t("shop.refresh"), () => refresh().catch(fail));
     reload.dataset.shopRefresh = "";
-    const toolbar = node("div", "", "d-flex justify-content-end mb-3");
+    const toolbar = node("div", "", "d-flex justify-content-end gap-2");
     toolbar.append(reload);
     const filters = node("div", "", "offcanvas-lg offcanvas-end mb-4");
     filters.id = "shop-catalog-filters";
@@ -212,7 +219,9 @@
     openFilters.dataset.bsTarget = "#" + filters.id;
     openFilters.setAttribute("aria-controls", filters.id);
     if (view === "catalog" && !productId) toolbar.prepend(openFilters);
-    host.append(tabs, toolbar);
+    const controls = node("div", "", "shop-controls");
+    controls.append(tabs, toolbar);
+    host.append(controls);
     if (view === "catalog" && !productId) host.append(filters);
     host.append(body);
     function syncTabs() {
@@ -365,7 +374,7 @@
         return request(base + "/products?" + query, { signal });
       },
       append: items => items.forEach(item => renderProduct(item)),
-      onEmpty: () => productsList.append(node("p", App.t("shop.empty_products"), "text-muted")),
+      onEmpty: () => productsList.append(emptyNotice("shop.empty_products")),
       onError: fail
     });
     function renderOrder(order, detail = false) {
@@ -415,7 +424,7 @@
         return { items: result.items, nextCursor: result.next };
       },
       append: items => items.forEach(item => renderOrder(item)),
-      onEmpty: () => ordersList.append(node("p", App.t("shop.empty_orders"), "text-muted")),
+      onEmpty: () => ordersList.append(emptyNotice("shop.empty_orders")),
       onError: fail
     });
     function render() {
@@ -442,7 +451,7 @@
         }
         if (cart?.limitsExceeded) body.append(node("p", App.t("shop.total_limit"), "text-danger"));
         if (!cart) body.append(node("p", App.t("mobile.loading"), "text-muted"));
-        else if (!cart.items.length && !pending) body.append(node("p", App.t("shop.empty_cart"), "text-muted"));
+        else if (!cart.items.length && !pending) body.append(emptyNotice("shop.empty_cart"));
         for (const item of cart?.items || []) {
           const card = node("article", "", "card card-body mb-4");
           card.dataset.shopCartItem = item.productId;

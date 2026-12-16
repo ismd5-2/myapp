@@ -948,3 +948,52 @@
     grid-area: auto;
   }
 }
+
+/* Keep tickets, articles and public support forms aligned with the shared shell. */
+.help-center, .ticket-route, #kt_app_content_container > .help-nav {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.ticket-workspace {
+  --ticket-text: var(--web-ink);
+  --ticket-surface: var(--web-panel);
+  --ticket-muted: var(--web-muted);
+  --ticket-line: var(--web-line);
+  --ticket-radius: var(--web-radius);
+}
+.help-nav.nav {
+  border: none;
+  padding-block: 5px;
+  gap: 5px;
+}
+.help-nav.nav .nav-link {
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: var(--web-muted);
+  font-size: 14px;
+}
+.help-nav.nav .nav-link:is(:hover, .active) {
+  background: var(--web-panel);
+  color: var(--web-accent);
+  box-shadow: inset 0 0 0 1px var(--web-line), var(--web-shadow);
+}
+.help-hero {
+  background: linear-gradient(95deg, #102960, #143d7de6 36%, #15346522 92%),
+              url("/media/illustrations/lake-night.png") center 80% / cover;
+  gap: 14px;
+}
+.help-link-card { padding: 22px; gap: 9px; }
+.help-link-card h2, .help-panel h2 { font-size: 17px; letter-spacing: -.02em; }
+.help-link-card p, .help-page-header p, .help-panel p { font-size: 14px; }
+.help-icon { width: 42px; height: 42px; background: var(--web-tint); color: var(--web-accent); border-radius: 12px; }
+.help-icon i { font-size: 23px; }
+.help-link-card:nth-child(2) .help-icon { color: #067f72; background: #dcf8ed; }
+.help-link-card:nth-child(3) .help-icon { color: #7144db; background: #eee6ff; }
+.help-panel { padding: clamp(16px, 2.5vw, 28px); }
+.help-question summary { padding-block: 5px; color: var(--web-ink); }
+.help-question[open] summary { color: var(--web-accent); }
+@media (max-width: 575.98px) {
+  .help-nav.nav .nav-link { padding: 9px 10px; font-size: 13px; }
+  .help-hero { background-position: 65% 80%; background-color: #123568; background-blend-mode: normal, soft-light; }
+  .help-card-grid { grid-template-columns: minmax(0, 1fr); }
+}

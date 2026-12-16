@@ -1,0 +1,366 @@
+/* Shared Metronic shell. Keep the Studio stylesheet last and published content independent. */
+:root {
+  --web-ink: #132749;
+  --web-muted: #526582;
+  --web-accent: #1759ce;
+  --web-action: #195de1;
+  --web-tint: #eaf2ff;
+  --web-canvas: #f4f7fc;
+  --web-panel: #fff;
+  --web-line: #dfe7f2;
+  --web-shadow: 0 3px 10px #173b7506, 0 1px 2px #173b7505;
+  --web-radius: 16px;
+  --web-lake: url("/media/illustrations/lake.png");
+}
+[data-bs-theme="dark"] {
+  --web-ink: #edf3ff;
+  --web-muted: #b2c3de;
+  --web-accent: #91bdff;
+  --web-tint: #233d65;
+  --web-canvas: #101826;
+  --web-panel: #1b2539;
+  --web-line: #32425e;
+  --web-shadow: 0 4px 12px #060b151a;
+  --web-lake: url("/media/illustrations/lake-night.png");
+}
+
+#kt_app_main:not(:has([data-custom-homepage], .home-landscape)) {
+  background: var(--web-canvas);
+}
+#kt_app_header:has(#kt_app_header_container),
+#kt_app_footer {
+  background: var(--web-panel);
+  color: var(--web-ink);
+  box-shadow: 0 1px 0 var(--web-line);
+}
+#kt_app_footer {
+  border-top: 1px solid var(--web-line);
+  padding-block: 5px;
+  overflow-wrap: anywhere;
+}
+#kt_app_footer :is(.text-muted, .footer-legal-links a) { color: var(--web-muted) !important; }
+#kt_app_header_container .app-navbar-item > [data-kt-menu-trigger] {
+  border-radius: 11px;
+  background: var(--web-canvas);
+}
+#kt_header_user_menu_toggle .symbol-label {
+  color: var(--web-accent);
+  background: var(--web-tint);
+}
+#kt_header_user_menu_toggle .menu-content { overflow-wrap: anywhere; }
+#kt_app_header_menu .menu-link .menu-title { color: inherit; }
+#kt_app_header_menu .menu-link {
+  border-radius: 10px;
+  font-weight: 570;
+  color: var(--web-muted);
+}
+#kt_app_header_menu .menu-link:is(:hover, .active, .current-section) {
+  color: var(--web-accent);
+  background-color: var(--web-tint);
+}
+#kt_app_header_container :is(button, a):focus-visible,
+#kt_app_sidebar :is(button, a):focus-visible {
+  outline: 3px solid #689fff;
+  outline-offset: -2px;
+}
+#kt_app_sidebar { background-color: #102243; }
+#kt_app_sidebar_logo { border-bottom: 1px solid #ffffff1a; }
+#kt_app_sidebar_logo .app-sidebar-logo-default {
+  display: block !important;
+  object-fit: contain;
+  height: 34px !important;
+  max-width: 100%;
+}
+#kt_app_sidebar_logo a { max-width: calc(100% - 4px); }
+#kt_app_sidebar .menu-link {
+  border-radius: 11px;
+  margin-block: 2px;
+  min-height: 44px;
+}
+#kt_app_sidebar .menu-link :is(.menu-title, .menu-icon i) { color: #bcd0ed; }
+#kt_app_sidebar .menu-link:hover { background: #ffffff12; }
+#kt_app_sidebar .menu-link:is(.active, .current-section) { background: #235ed0; }
+#kt_app_sidebar .menu-link:is(.active, .current-section, :hover) :is(.menu-title, .menu-icon i) { color: #fff; }
+@media (min-width: 992px) {
+  body[data-app-authenticated="true"] #kt_app_header_menu {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 2px;
+  }
+  body[data-app-authenticated="true"] #kt_app_header_menu .menu-link {
+    padding: 10px clamp(7px, .84vw, 15px);
+    font-size: clamp(12px, 1.02vw, 14px);
+  }
+}
+/* Target the core views, leaving custom pages and embedded editors to their own themes. */
+:where(#kt_app_content_container) > :is(
+  [data-mobile-dashboard], [data-account-tabs], [data-addon-catalog], [data-addon-manage],
+  [data-shop-page], [data-wallet-page], [data-deposit-page], [data-affiliate-page], [data-open-api]
+) {
+  max-width: 1200px;
+  margin-inline: auto;
+  color: var(--web-ink);
+  overflow-wrap: anywhere;
+}
+:where(#kt_app_content_container) > :is([data-mobile-dashboard], [data-account-tabs], [data-open-api]) {
+  max-width: 1080px;
+}
+#kt_app_content_container > :where(:not([data-custom-homepage], [data-addon-page], .home-landscape)) {
+  --bs-text-muted: var(--web-muted);
+}
+#kt_app_content_container > :where(:not([data-custom-homepage], [data-addon-page], .home-landscape)) :where(.card) {
+  --bs-card-border-radius: var(--web-radius);
+  --bs-card-inner-border-radius: var(--web-radius);
+  --bs-card-border-color: var(--web-line);
+  --bs-card-bg: var(--web-panel);
+}
+:where([data-mobile-dashboard], [data-account-tabs], [data-wallet-page], [data-shop-page],
+  [data-affiliate-page], [data-deposit-page], [data-open-api], [data-addon-manage],
+  [data-addon-catalog], [data-legal-page], [data-admin-content], [data-admin-panel]) .card:not(.mobile-dashboard-wallet) {
+  border-radius: var(--web-radius);
+  box-shadow: var(--web-shadow);
+}
+:where(#kt_app_content_container > :not([data-custom-homepage], [data-addon-page], .home-landscape)) :is(.form-control, .form-select) {
+  border-radius: 10px;
+  --bs-input-solid-bg: var(--web-canvas);
+}
+#kt_app_content_container > :where(:not([data-custom-homepage], [data-addon-page], .home-landscape))
+  :is(.form-control, .form-select):focus:not(.is-invalid) {
+  border-color: var(--web-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--web-accent) 13%, transparent);
+}
+:where([data-mobile-dashboard], [data-account-tabs], [data-wallet-page], [data-shop-page],
+  [data-affiliate-page], [data-deposit-page], [data-open-api], [data-addon-manage],
+  [data-addon-catalog], [data-legal-page], [data-admin-root], [data-help-center], [data-support-root]) {
+  --bs-primary: var(--web-action);
+  --bs-primary-light: var(--web-tint);
+  --bs-primary-active: #124cbf;
+  --bs-text-primary: var(--web-accent);
+  --bs-text-muted: var(--web-muted);
+}
+:where(#kt_app_content_container > :not([data-custom-homepage], [data-addon-page], .home-landscape)) .btn.btn-light-primary:not([data-admin-refresh]):not(:hover, :active, :focus, .active) {
+  color: var(--web-accent);
+}
+:where(#kt_app_content_container > :not([data-custom-homepage], [data-addon-page], .home-landscape)) .btn:not(.btn-link, .btn-icon, .rounded-pill) {
+  border-radius: 10px;
+}
+:where([data-account-tabs], [data-wallet-page], [data-affiliate-page], [data-deposit-page], [data-admin-panel], [data-open-api], [data-shop-page]) .table {
+  font-variant-numeric: tabular-nums;
+  --bs-table-hover-bg: var(--web-tint);
+}
+:where([data-account-tabs], [data-wallet-page], [data-affiliate-page], [data-deposit-page], [data-admin-panel], [data-open-api], [data-shop-page]) .table > thead > tr > th {
+  background-color: var(--web-canvas);
+  color: var(--web-muted);
+  font-weight: 650;
+  vertical-align: middle;
+}
+:where([data-admin-root], [data-wallet-page], [data-account-tabs]) .table-responsive { scrollbar-color: var(--web-muted) transparent; scrollbar-width: thin; }
+.page-heading-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--web-panel);
+  border: 1px solid var(--web-line);
+  border-radius: 12px;
+  color: var(--web-accent);
+  font-size: 22px;
+  vertical-align: middle;
+  margin-inline-end: 11px;
+}
+:where([data-mobile-dashboard], [data-account-tabs], [data-shop-page], [data-wallet-page],
+ [data-deposit-page], [data-affiliate-page], [data-addon-catalog], [data-addon-manage], [data-open-api]) h1 {
+  color: var(--web-ink);
+  letter-spacing: -.035em;
+  line-height: 1.3;
+}
+@media (max-width: 575.98px) {
+  .page-heading-icon { width: 32px; height: 32px; font-size: 19px; margin-inline-end: 7px; }
+  :where([data-account-tabs], [data-mobile-dashboard], [data-wallet-page], [data-deposit-page], [data-shop-page]) .card > .card-body { padding: 16px; }
+}
+
+/* Member overview and wallet share the same balance treatment. */
+[data-user-quick-access] .btn {
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 58px;
+}
+[data-user-quick-access] .btn.btn-light-primary:not(:hover, :focus) {
+  border: 1px solid var(--web-line) !important;
+  background: var(--web-panel);
+  box-shadow: var(--web-shadow);
+}
+[data-user-quick-access] .btn i { font-size: 17px; }
+[data-user-quick-access] .btn.btn-light-primary:not(:hover, :focus) i { color: var(--web-accent); }
+.mobile-dashboard .mobile-dashboard-wallet,
+[data-wallet-host] > .card:has([data-wallet-balance]) {
+  border: 0 !important;
+  border-radius: 18px;
+  background: linear-gradient(95deg, #102960 2%, #153b80ee 30%, #14346d44 80%), url("/media/illustrations/lake-night.png") center 81% / cover !important;
+  color: white;
+  box-shadow: 0 5px 16px #0d34731a !important;
+}
+.mobile-dashboard-wallet .card-body,
+[data-wallet-host] > .card:has([data-wallet-balance]) {
+  padding: clamp(20px, 3vw, 34px) !important;
+}
+.mobile-dashboard-wallet .fa-wallet { color: #fff; }
+.mobile-dashboard-wallet [data-mobile-wallet-balance],
+[data-wallet-host] [data-wallet-balance] {
+  display: block;
+  color: #fff !important;
+  font-size: clamp(27px, 3vw, 38px) !important;
+  letter-spacing: -.035em;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+[data-wallet-host] .card:has([data-wallet-balance]) .text-gray-700,
+.mobile-dashboard-wallet [data-mobile-wallet-status] {
+  color: #e8f3ff !important;
+  font-size: 13px !important;
+}
+[data-wallet-host] [role="status"] { max-width: 100%; }
+[data-wallet-host] .card:has([data-wallet-balance]) button:not(:hover) { background: white; color: #174fb8 !important; }
+.dashboard-metrics .card:hover { border-color: var(--web-accent) !important; }
+.dashboard-metrics strong { font-size: 24px !important; letter-spacing: -.03em; }
+@media (min-width: 992px) {
+  .mobile-dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 18px;
+  }
+  .mobile-dashboard > :is(div, nav) { grid-column: 1 / -1; margin-bottom: 0 !important; }
+  .mobile-dashboard > .mobile-dashboard-wallet { grid-column: 1; }
+  .mobile-dashboard > .dashboard-metrics { grid-column: 2; }
+  .dashboard-metrics .card-body { display: flex; flex-direction: column; justify-content: space-between; }
+  .dashboard-metrics .symbol-label { border-radius: 12px; }
+  .mobile-dashboard h1 { font-size: 26px !important; }
+  .mobile-dashboard [data-mobile-addons-list] > p { padding-block: 22px; text-align: center; }
+}
+@media (max-width: 575.98px) {
+  [data-user-quick-access] .btn { min-height: 46px; }
+  .dashboard-metrics .card-body { padding: 13px !important; }
+}
+
+/* Profile identity and section navigation. */
+.account-overview.card,
+.app-legal-page > header,
+[data-open-api] > header.card {
+  background: linear-gradient(90deg, var(--web-panel) 40%, transparent 90%),
+              var(--web-lake) right 78% / auto 190% no-repeat, var(--web-panel);
+}
+.account-overview .symbol-label {
+  background: var(--web-tint);
+  color: var(--web-accent);
+  font-size: 28px !important;
+}
+.account-overview .symbol { box-shadow: 0 0 0 4px var(--web-panel), 0 4px 18px #14326517; border-radius: 50%; }
+.account-overview.card .card-body { padding: 24px 24px 0; }
+.account-overview .nav, .shop-controls > .nav {
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  background: var(--web-canvas);
+  border: 1px solid var(--web-line) !important;
+  border-radius: 13px;
+  gap: 3px !important;
+}
+.account-overview .nav { margin-bottom: 20px; }
+.account-overview .nav .nav-link, .shop-controls > .nav .nav-link {
+  flex: 1 1 auto;
+  justify-content: center;
+  text-align: center;
+  margin: 0;
+  padding: 10px 16px !important;
+  font-size: 14px;
+  font-weight: 570;
+  color: var(--web-muted);
+  border: none !important;
+  border-radius: 9px;
+}
+.account-overview .nav .nav-link:is(.active, :hover),
+.shop-controls > .nav .nav-link:is(.active, :hover) {
+  background: var(--web-panel);
+  color: var(--web-accent) !important;
+  box-shadow: 0 1px 5px #0c326015;
+}
+@media (max-width: 767.98px) {
+  .account-overview.card, [data-open-api] > header.card { background: var(--web-panel); }
+  .account-overview.card .card-body { padding: 16px 14px 0; }
+  .account-overview .nav { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
+  .account-overview .nav .nav-link, .shop-controls > .nav .nav-link { padding: 10px 6px !important; font-size: 13px; }
+  [data-force-password-change="1"] .account-overview .nav .nav-link { grid-column: 1 / -1; }
+}
+
+/* Reading pages */
+.app-legal-page > header, [data-open-api] > header.card {
+  background-size: 100% 100%, auto 175%;
+  border-radius: var(--web-radius);
+  overflow-wrap: anywhere;
+  box-shadow: var(--web-shadow);
+}
+.app-legal-page > header {
+  padding: clamp(22px, 4vw, 44px);
+  border: 1px solid var(--web-line);
+  margin-bottom: 20px !important;
+}
+.app-legal-page > header h1 { letter-spacing: -.04em; line-height: 1.28; }
+.app-legal-page .legal-prose { color: var(--web-muted); font-size: 15px; line-height: 1.8; }
+.app-legal-page .legal-prose h2 { font-size: 19px; letter-spacing: -.025em; color: var(--web-ink); }
+.app-legal-page .legal-prose > :last-child { margin-bottom: 0; }
+[data-open-api] > header .card-body { max-width: 65%; }
+[data-open-api] section { scroll-margin-top: calc(var(--bs-app-header-height, 74px) + 16px); }
+[data-open-api] pre { font-size: 13px; line-height: 1.7; }
+@media (max-width: 767.98px) {
+  [data-open-api] > header .card-body { max-width: 100%; }
+  .app-legal-page > header { background: linear-gradient(90deg, var(--web-panel), color-mix(in srgb, var(--web-panel) 72%, transparent)), var(--web-lake) center 80% / cover; }
+}
+
+[data-deposit-host], [data-affiliate-host] > div {
+  padding: clamp(16px, 2.5vw, 28px);
+  background: var(--web-panel);
+  border-radius: var(--web-radius);
+  border: 1px solid var(--web-line);
+  box-shadow: var(--web-shadow);
+}
+.affiliate-share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.affiliate-share input { flex: 1 1 210px; min-width: 0; margin-bottom: 0 !important; }
+.affiliate-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
+  gap: 10px;
+  margin-block: 20px;
+}
+.affiliate-totals > div { padding: 16px; background: var(--web-canvas); border-radius: 12px; }
+.affiliate-totals dt { color: var(--web-muted); font-weight: 500; }
+.affiliate-totals dd { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 20px; margin: 6px 0 0; }
+[data-affiliate-host] > div > h2 { margin-top: 0 !important; }
+[data-affiliate-host] > div > p:first-child { line-height: 1.65; }
+[data-deposit-host] > div > p:only-child, [data-ui3-affiliate-commissions] > p:only-child {
+  border-radius: 12px;
+  background: var(--web-canvas);
+  padding: 24px;
+  text-align: center;
+}
+
+#kt_app_header_container .mobile-shell-drawer { align-self: center; }
+#kt_app_header_container .app-navbar-item > .btn-icon i,
+#kt_app_header_container .mobile-shell-drawer i,
+#kt_app_header_container .app-navbar-item > .btn-icon [class*="path"]::before { color: var(--web-muted); }
+body[data-mobile-shell="true"] .mobile-shell-bottom .mobile-shell-tab {
+  font-size: clamp(10px, 2.7vw, 12px);
+  color: var(--web-muted);
+}
+body[data-mobile-shell="true"] .mobile-shell-bottom .mobile-shell-tab.active {
+  color: var(--web-accent);
+  background: var(--web-tint);
+}
+body[data-mobile-shell="true"] .mobile-shell-bottom .mobile-shell-tab i { color: inherit; }
+@media (max-width: 359.98px) {
+  #kt_app_header:has([data-task-center-header]) .mobile-shell-brand-text { display: none !important; }
+}
