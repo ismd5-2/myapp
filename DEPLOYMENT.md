@@ -1,4 +1,4 @@
-## Trung tâm cập nhật và khôi phục · 1.123.0 · 16/12/2026
+## Trung tâm cập nhật và khôi phục · 1.124.0 · 16/12/2026
 
 Triển khai đồng bộ API, tài nguyên Admin, worker, trình triển khai và bộ điều phối khôi phục theo [quy trình AWS](docs/AWS_SOURCE_RELEASE.md). Đối chiếu App, VPS Manager, SHA, image, health, readiness, nhà cung cấp, Fleet và lần đồng bộ cuối. Khi đã kích hoạt đúng bản mà đồng bộ lỗi, kiểm tra biên nhận đúng lần thử và xử lý bước đồng bộ. Giữ nguyên các khóa khi có tác vụ cần cứu hộ.
 

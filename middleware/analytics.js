@@ -108,8 +108,8 @@ module.exports = (req, res, next) => {
       if (!tracking.enabled()) return;
       const statusCode = res.statusCode;
       writer.enqueue(async () => {
-        if (!tracking.enabled()) return;
-        await require("../services/analyticsRecorder").record({
+        if (!tracking.enabled()) return false;
+        return require("../services/analyticsRecorder").record({
           now,
           visitorId,
           sessionId,
@@ -128,6 +128,12 @@ module.exports = (req, res, next) => {
           referer,
           headers,
           statusCode,
+          contentPage:
+            statusCode >= 200 &&
+            statusCode < 300 &&
+            ![204, 205].includes(statusCode) &&
+            /^(?:text\/html|application\/xhtml\+xml)\b/i.test(String(res.getHeader("content-type") || "")) &&
+            String(res.getHeader("content-length")) !== "0",
           sourceInput
         });
       });

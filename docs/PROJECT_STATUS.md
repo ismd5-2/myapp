@@ -1,4 +1,4 @@
-## Trung tâm cập nhật và khôi phục · 1.123.0 · 16/12/2026
+## Trung tâm cập nhật và khôi phục · 1.124.0 · 16/12/2026
 
 Năm phần đã có trong mã nguồn gồm tổng quan và lịch sử theo lần thử, kiểm tra cập nhật và quay lui, danh mục và lưu giữ, khôi phục theo phạm vi, diễn tập mất máy chủ. Ứng dụng phân biệt bản đã kích hoạt với kết quả đồng bộ bộ điều phối. Tác vụ có tác động bên ngoài chờ đối soát sau khi khôi phục MongoDB.
 
