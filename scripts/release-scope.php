@@ -9,7 +9,7 @@ const RELEASE_SCOPE_OPERATIONS_CI = [
 const RELEASE_SCOPE_RUNTIME_DOCS = [
     'ADMIN_AI_ASSISTANT_V2.md', 'CORE_CACHE.md', 'ADDON_EXTERNAL_API.md', 'ADDONS.md',
     'VPS_LIFECYCLE_AUTOMATION.md', 'CI_POLICY.md', 'ADMIN_EMAIL_BATCHES.md',
-    'DATABASE_HEALTH.md', 'ADMIN_AI_ASSISTANT.md', 'DOCKER_ADMIN_OPERATIONS.md',
+    'DATABASE_HEALTH.md', 'ADMIN_AI_ASSISTANT.md', 'DOCKER_ADMIN_OPERATIONS.md', 'RECOVERY_CENTER.md',
 ];
 // These files run in the GHCR evidence, admission or lab workflows. They
 // require their independent workflow contract and do not rebuild AWS source.
@@ -30,7 +30,9 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
-    // The current Dockerfile also packages the Docker operations runbook.
+    // The assistant image also ships the recovery and queue review runbook.
+    ['7490d8983156c8d13db9005449489aebc50da581', 'ef1371cf973a0e126fbe5adb1eab683fe1f72870'],
+    // The assistant image also ships the Docker operations runbook.
     ['7490d8983156c8d13db9005449489aebc50da581', '690e4833411bfe5471bf282f452080d895e62e56'],
     // Same build inputs, new product label.
     ['7490d8983156c8d13db9005449489aebc50da581', 'edceca4161d93a94042f0b8da94bc3b76633a184'],
