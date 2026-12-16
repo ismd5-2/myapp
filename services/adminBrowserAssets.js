@@ -100,6 +100,19 @@ const files = {
   "js/admin/code-editor-tools.js": {
     grants: ["layout.code"]
   },
+  "js/admin/code-editor-problems.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-git.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-search.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-history.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-tree.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-mobile.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-assistant.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-room.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-project.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-layout.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-session.js": {
+    grants: ["layout.code"]
+  },
   "js/admin/code-editor.js": {
     grants: ["layout.code"]
   },

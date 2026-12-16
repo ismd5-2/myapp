@@ -1,4 +1,13 @@
 # Trợ lý AI 1.73.0 — bốn đợt nâng cấp
+## Cho phép gửi mã từ Code Editor · 1.124.0
+
+Trong **Kết nối AI**, chọn hồ sơ mặc định đã bật và hỗ trợ JSON. Chỉ bật quyền dùng trong Code Editor nếu nhà cung cấp được phép xử lý mã nguồn. Hồ sơ cũ mặc định tắt quyền này. Tắt lại và lưu để chặn yêu cầu mới. Việc tắt quyền không thu hồi dữ liệu nhà cung cấp đã nhận.
+
+Trong trình soạn thảo, Admin lưu tệp JavaScript được hỗ trợ, chọn tối đa 12.000 byte, chọn tác vụ rồi kiểm tra mã sắp gửi, nhà cung cấp, mô hình và dự toán nếu có đơn giá. Máy chủ kiểm tra cả tệp tối đa 24.000 ký tự để phát hiện dữ liệu có thể nhạy cảm. Cần tự rà lại trước khi đồng ý gửi. Phần mã gửi đi chỉ gồm vùng chọn. Có thêm chỉ dẫn tác vụ, ngôn ngữ trả lời và định dạng JSON.
+
+Duyệt từng phần khác biệt trong 10 phút. Với tác vụ viết kiểm thử, phần đề xuất được thêm sau vùng chọn. Đọc lại vị trí chèn trước khi chấp nhận. Từ chối hoặc đóng để bỏ đề xuất. Khi áp dụng, kiểm tra lại quyền, phiên bản và hồ sơ. Chỉ bản nháp riêng được cập nhật. Có thể hoàn tác lô, chạy kiểm thử và duyệt PR riêng. Trợ lý không chạy lệnh hoặc tự phát hành. Khi mất kết nối, kiểm tra lịch sử sử dụng trước khi gửi lại để tránh tính phí hai lần.
+
+## Hướng dẫn ban đầu
 
 Phạm vi Website/Admin, Hệ thống nâng cao → Trợ lý AI. Giao diện có sáu tab:
 Tổng quan, Trò chuyện, Công cụ, Hồ sơ công việc, Lịch sử, Kết nối AI.

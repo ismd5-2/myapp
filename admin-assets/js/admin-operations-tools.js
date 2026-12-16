@@ -11,6 +11,7 @@
     host,
     {
       kind,
+      showMerge,
       has,
       isAdmin = false,
       alive = () => true,
@@ -22,6 +23,7 @@
       generation = 0,
       data = null,
       modal = null,
+      disposeMerge,
       disposeTrends;
     const pagers = new Map(),
       controllers = new Set(),
@@ -172,6 +174,8 @@
     };
     const cleanupView = () => {
       generation++;
+      disposeMerge?.();
+      disposeMerge = null;
       disposeTrends?.();
       disposeTrends = null;
       modal?.dispose();
@@ -726,6 +730,8 @@
             item.committedAt,
             button(t("select_branch"), async () => {
               branchTarget.value = item.sha;
+              branchTarget.dataset.branch = item.branch;
+              branchTarget.dataset.sha = item.sha;
               branchTarget.scrollIntoView({ block: "center" });
             })
           ])
@@ -755,13 +761,39 @@
       );
       const merge = box(t("three_way_merge")),
         path = field(merge, t("path"), input());
+      path.dataset.editorComparePath = "1";
+      branchTarget.dataset.editorCompareTarget = "1";
       field(merge, t("branch_target_optional"), branchTarget);
       merge.append(
         button(t("compare"), async () => {
           const result = await api("/source/compare", {
             method: "POST",
-            body: { path: path.value, ...(branchTarget.value ? { targetSha: branchTarget.value } : {}) }
+            body: {
+              path: path.value,
+              ...(branchTarget.value ? { targetSha: branchTarget.value } : {}),
+              ...(branchTarget.value === branchTarget.dataset.sha ? { targetBranch: branchTarget.dataset.branch } : {})
+            }
           });
+          const save = content =>
+            api("/source/resolve", {
+              method: "POST",
+              body: {
+                path: result.path,
+                baseSha: result.baseSha,
+                comparisonSha: result.comparisonSha,
+                comparisonKey: result.comparisonKey,
+                targetBranch: result.targetBranch,
+                runtimeSha: result.runtimeSha,
+                revision: result.ours.revision,
+                theirsHash: result.theirsHash,
+                content
+              }
+            });
+          if (showMerge) {
+            disposeMerge?.();
+            disposeMerge = showMerge(merge, result, save);
+            return;
+          }
           const comparisons = n("div", "", "row g-3");
           for (const [label, content] of [
             ["base", result.base],
@@ -782,18 +814,7 @@
               if (/^(<<<<<<<|=======|>>>>>>>)/m.test(area.value) && !(await App.confirm(t("conflict_markers_warning"))))
                 return;
               if (!(await App.confirm(t("confirm_merge")))) return;
-              await api("/source/resolve", {
-                method: "POST",
-                body: {
-                  path: result.path,
-                  baseSha: result.baseSha,
-                  comparisonSha: result.comparisonSha,
-                  runtimeSha: result.runtimeSha,
-                  revision: result.ours.revision,
-                  theirsHash: result.theirsHash,
-                  content: area.value
-                }
-              });
+              await save(area.value);
               App.toast(t("saved"));
               area.disabled = true;
             })

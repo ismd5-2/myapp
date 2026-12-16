@@ -47,6 +47,12 @@ router.use(
 );
 router.use(rateLimit({ windowMs: 60000, max: 90, scope: "code-editor" }));
 const owner = req => String(req.user._id);
+router.use(async (req, _res, next) => {
+  const branch = req.get("X-Editor-Branch");
+  if (!branch) return next();
+  return editor.withBranch(owner(req), branch, next);
+});
+router.get("/git/branches", async (req, res) => res.apiSuccess(await editor.listBranches(owner(req))));
 router.get("/", async (req, res) =>
   res.apiSuccess({
     entries: await editor.entries(owner(req), String(req.query.path || "")),
@@ -107,6 +113,9 @@ router.get("/publication/target", async (req, res) => {
   res.apiSuccess(await publisher.target());
 });
 router.get("/git/diff", async (req, res) => res.apiSuccess(await editor.diff(owner(req), req.query.path)));
+router.get("/git/blame", async (req, res) =>
+  res.apiSuccess(await editor.blame(owner(req), req.query.path, Number(req.query.start ?? 1)))
+);
 router.get("/git/history", async (req, res) => res.apiSuccess(await tools.history()));
 router.get("/tools", async (req, res) => {
   if (!permissions.can(req.user, "system.write")) return res.apiError(403, "errors.forbidden");
@@ -115,21 +124,49 @@ router.get("/tools", async (req, res) => {
   res.apiSuccess(data);
 });
 router.get("/preview", async (req, res) => res.apiSuccess(await preview.settings(req.user, req.authSessionId)));
+router.get("/diagnostics/draft", async (req, res) =>
+  res.apiSuccess(
+    await editor.scanDraft(owner(req), req.query.folder || "", Number(req.query.cursor || 0), requestSignal(res))
+  )
+);
+router.get("/diagnostics/report", async (req, res) => {
+  if (req.query.id !== undefined && (typeof req.query.id !== "string" || !/^[a-f0-9]{24}$/.test(req.query.id)))
+    return res.apiError(400, "errors.bad_request");
+  const ci = req.query.ci === "1";
+  if (ci && !permissions.can(req.user, "updates.read")) return res.apiError(403, "errors.forbidden");
+  res.apiSuccess(await editor.reportDiagnostics(owner(req), req.query.id, ci));
+});
 router.get("/changes", async (req, res) => res.apiSuccess(await publisher.changes(owner(req))));
 router.get("/sync-status", async (req, res) => res.apiSuccess(await editor.syncStatus(owner(req))));
 router.get("/file", async (req, res) => res.apiSuccess(await editor.read(owner(req), req.query.path)));
+router.get("/checkpoints", async (req, res) => res.apiSuccess(await editor.checkpoints(owner(req))));
+router.get("/library", async (req, res) => res.apiSuccess(await editor.library(owner(req))));
 router.get("/history", async (req, res) => res.apiSuccess(await editor.history(owner(req), req.query.path)));
 router.get("/version", async (req, res) =>
   res.apiSuccess(await editor.version(owner(req), req.query.path, req.query.id))
 );
+function requestSignal(res) {
+  const control = new AbortController();
+  res.once("close", () => control.abort());
+  return control.signal;
+}
 router.get("/search", async (req, res) => {
   const mode = req.query.mode ?? "content";
   if (!["content", "path"].includes(mode)) return res.apiError(400, "errors.bad_request");
-  if (req.query.matchCase !== undefined && !["0", "1"].includes(req.query.matchCase))
+  if (
+    [req.query.matchCase, req.query.word, req.query.regex].some(
+      value => value !== undefined && !["0", "1"].includes(value)
+    )
+  )
     return res.apiError(400, "errors.bad_request");
   res.apiSuccess(
     await editor.search(owner(req), req.query.q, mode, {
       matchCase: req.query.matchCase === "1",
+      word: req.query.word === "1",
+      regex: req.query.regex === "1",
+      folder: req.query.folder,
+      exclude: req.query.exclude,
+      signal: requestSignal(res),
       cursor: req.query.cursor
     })
   );
@@ -153,7 +190,125 @@ router.get("/export", requireAction, async (req, res) => {
 });
 for (const action of ["check", "format"])
   router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
+router.post("/project", rateLimit({ windowMs: 60000, max: 35, scope: "editor-project" }), async (req, res) =>
+  res.apiSuccess(await editor.projectLookup(owner(req), req.body || {}, requestSignal(res)))
+);
+const verifiedDevice = req => String(req.adminActionContext?.device || "");
+router.get("/session", async (req, res) => res.apiSuccess(await editor.sessionInfo(owner(req), verifiedDevice(req))));
+// Unload may outlive a recent-auth challenge. This only revokes this page's
+// existing view grants for its own authenticated workspace and session.
+router.post("/preview/leave", async (req, res) => {
+  const closed = preview.leave(req.user, req.authSessionId, req.body?.client);
+  await audit.record(req, { action: "code-editor.preview.leave", resource: "code-editor", target: owner(req) });
+  res.apiSuccess(closed);
+});
 router.use(recentAuth);
+router.post(
+  "/assistant/:operation",
+  requireAction,
+  rateLimit({ windowMs: 60000, max: 24, scope: "editor-assistant", keyBy: req => owner(req) }),
+  async (req, res) => {
+    const op = req.params.operation;
+    if (req.user.role !== "admin" || !["review", "send", "select", "reject"].includes(op))
+      return res.apiError(403, "errors.forbidden");
+    const logged = await audit.record(req, {
+      action: "code-editor.assistant." + op,
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    res.apiSuccess(await editor.assistant(req, op, req.body || {}, requestSignal(res)));
+  }
+);
+router.post(
+  "/rooms/:operation",
+  requireAction,
+  rateLimit({ windowMs: 60000, max: 30, scope: "editor-rooms", keyBy: req => owner(req) }),
+  async (req, res) => {
+    const op = req.params.operation;
+    if (!["create", "join", "lock", "copy", "revoke", "close", "leave"].includes(op))
+      return res.apiError(400, "errors.validation");
+    const logged = await audit.record(req, {
+      action: "code-editor.room." + op,
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    res.apiSuccess(await editor.rooms.action(req, op, req.body || {}));
+  }
+);
+router.get("/diagnostics/checked", async (req, res) =>
+  res.apiSuccess(await editor.checkedContent(owner(req), req.query.id, req.query.path))
+);
+router.post("/project/rename", rateLimit({ windowMs: 60000, max: 12, scope: "editor-rename" }), async (req, res) => {
+  const receipt = await audit.record(req, {
+    action: "code-editor.project.rename",
+    resource: "code-editor",
+    target: owner(req)
+  });
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  res.apiSuccess(await editor.previewRename(owner(req), req.body || {}, requestSignal(res)));
+});
+router.post("/git/branches", async (req, res) => {
+  const receipt = await audit.record(req, {
+    action: "code-editor.branch.create",
+    resource: "code-editor",
+    target: owner(req)
+  });
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  res.apiSuccess(await editor.createBranch(owner(req), req.body || {}));
+});
+router.post("/changes/selection", async (req, res) => {
+  if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
+  res.apiSuccess(await publisher.changes(owner(req), req.body || {}));
+});
+for (const action of ["save", "restore"]) {
+  router.post("/session/" + action, async (req, res) => {
+    const logged = await audit.record(req, {
+      action: "code-editor.session." + (action === "save" && req.body?.clear === true ? "clear" : action),
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    const operation = action === "save" ? editor.saveSession : editor.restoreSession;
+    res.apiSuccess(await operation(owner(req), verifiedDevice(req), req.body || {}));
+  });
+}
+for (const [action, operation] of Object.entries({
+  save: "saveCheckpoint",
+  preview: "previewCheckpoint",
+  drop: "dropCheckpoint"
+})) {
+  router.post("/checkpoints/" + action, async (req, res) => {
+    const logged = await audit.record(req, {
+      action: "code-editor.checkpoints." + action,
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    res.apiSuccess(await editor[operation](owner(req), req.body || {}));
+  });
+}
+router.get("/batch", async (req, res) => res.apiSuccess(await editor.batchStatus(owner(req), req.query.id, req)));
+router.get("/batch/diff", async (req, res) =>
+  res.apiSuccess(await editor.batchDiff(owner(req), req.query.id, req.query.path, req.query.conflict === "1", req))
+);
+for (const operation of ["preview", "apply", "undo"]) {
+  router.post("/batch/" + operation, async (req, res) => {
+    const receipt = await audit.record(req, {
+      action: "code-editor.batch." + operation,
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+    const result =
+      operation === "preview"
+        ? await editor.previewReplacement(owner(req), req.body || {}, requestSignal(res))
+        : await editor.commitBatch(owner(req), req.body?.id, operation === "undo", req);
+    if (result.changed) preview.changed(req.user, req.authSessionId);
+    res.apiSuccess(result);
+  });
+}
 router.post(
   "/workflows/state",
   requireAction,
@@ -288,7 +443,7 @@ router.post("/preview/:action", async (req, res) => {
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
   const run = action === "setup" ? previewSetup.start : preview[action];
-  res.apiSuccess(await run(req.user, req.authSessionId));
+  res.apiSuccess(await run(req.user, req.authSessionId, action === "ticket" ? req.body?.client : undefined));
 });
 router.post(
   "/tools",
@@ -319,11 +474,19 @@ router.post("/publish", requireAction, async (req, res) => {
     metadata: { revision: req.body?.revision || "" }
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  const { revision, repository, commitMessage, commitDescription } = req.body ?? {};
-  res.apiSuccess(await publisher.publish(owner(req), revision, { repository, commitMessage, commitDescription }));
+  const { revision, repository, commitMessage, commitDescription, selected } = req.body ?? {};
+  res.apiSuccess(
+    await publisher.publish(owner(req), revision, {
+      repository,
+      commitMessage,
+      commitDescription,
+      ...(selected === undefined ? {} : { selected })
+    })
+  );
 });
 router.post("/apply", requireAction, async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
+  if (req.body?.selected !== undefined) return res.apiError(409, "code_editor.apply_full");
   if (req.body?.runTests !== undefined && typeof req.body.runTests !== "boolean")
     return res.apiError(400, "errors.bad_request");
   const receipt = await audit.record(req, {
@@ -344,7 +507,12 @@ router.post("/check-release", async (req, res) => {
     metadata: { revision: req.body?.revision || "" }
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  res.apiSuccess(await publisher.publish(owner(req), req.body?.revision, { check: true }));
+  res.apiSuccess(
+    await publisher.publish(owner(req), req.body?.revision, {
+      check: true,
+      ...(req.body?.selected === undefined ? {} : { selected: req.body.selected })
+    })
+  );
 });
 for (const action of [
   "seed",
@@ -355,6 +523,8 @@ for (const action of [
   "copy",
   "remove",
   "removeDirectory",
+  "restoreTrash",
+  "pin",
   "extract",
   "source",
   "sync",
@@ -370,12 +540,14 @@ for (const action of [
     });
     if (!receipt) throw new AppError(503, "code_editor.audit_failed");
     const result = await editor[action](owner(req), ...(["seed", "sync"].includes(action) ? [] : [req.body || {}]));
-    preview.changed(req.user, req.authSessionId);
+    if (action !== "pin") preview.changed(req.user, req.authSessionId);
     res.apiSuccess(result);
   });
 }
 router.use((error, req, res, next) => {
   const codes = {
+    ENOSPC: [507, "quota"],
+    EDQUOT: [507, "quota"],
     ENOENT: [404, "missing"],
     ENOTDIR: [400, "invalid_path"],
     EISDIR: [400, "invalid_path"],

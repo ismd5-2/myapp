@@ -116,6 +116,13 @@ async function comparison(req, input) {
   const targetSha = input.targetSha || current.runtimeSha;
   if (!/^[a-f0-9]{40}$/.test(targetSha) || (targetSha !== current.runtimeSha && current.baseSha !== current.runtimeSha))
     throw new AppError(409, "code_editor.publish_stale");
+  let targetBranch;
+  if (input.targetBranch !== undefined) {
+    const branches = await bridge.run("primary", "branches");
+    const expected = branches.items?.find(entry => entry.branch === input.targetBranch);
+    if (!expected || expected.sha !== targetSha) throw new AppError(409, "code_editor.release_target_changed");
+    targetBranch = expected.branch;
+  }
   const result = await bridge.run("primary", "compare", {
     baseSha: current.baseSha,
     targetSha,
@@ -163,8 +170,25 @@ async function comparison(req, input) {
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+  const source = process.env.UPDATE_SSH_ENABLED === "true" ? await require("./ciEconomy").currentSource() : "local";
+  const comparisonKey = digest([
+    owner,
+    require("./codeEditorBranches").id(),
+    source,
+    current.path,
+    current.baseSha,
+    current.runtimeSha,
+    current.ours.revision,
+    current.theirsHash,
+    result.baseSha,
+    result.theirs.sha256,
+    targetSha,
+    targetBranch
+  ]);
   return {
     ...current,
+    comparisonKey,
+    targetBranch,
     theirs,
     comparisonBaseSha: result.baseSha,
     comparisonSha: targetSha,
@@ -175,8 +199,13 @@ async function comparison(req, input) {
   };
 }
 async function resolve(req, input) {
-  const result = await editor.resolveConflict(String(req.user._id), input);
-  await require("./audit").record(req, {
+  const fresh = await comparison(req, {
+    path: input.path,
+    targetSha: input.comparisonSha,
+    targetBranch: input.targetBranch
+  });
+  if (fresh.comparisonKey !== input.comparisonKey) throw new AppError(409, "code_editor.release_target_changed");
+  const receipt = await require("./audit").record(req, {
     action: "operations.source.resolve",
     resource: "code-editor",
     target: input.path,
@@ -184,10 +213,11 @@ async function resolve(req, input) {
       comparisonSha: /^[a-f0-9]{40}$/.test(input.comparisonSha || "") ? input.comparisonSha : undefined,
       baseSha: input.baseSha,
       runtimeSha: input.runtimeSha,
-      revision: result.revision
+      revision: fresh.ours.revision
     }
   });
-  return result;
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  return editor.resolveConflict(String(req.user._id), input);
 }
 async function staging(req, hostId, action, input) {
   const hosts = await bridge.list(),
