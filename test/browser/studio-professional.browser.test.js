@@ -238,7 +238,9 @@ async function checkNavigation(page) {
     window.studioNavigationProof = true;
   });
   for (let i = 0; i < 2; i++) {
-    await page.evaluate(() => App.navigate("/"));
+    // The public homepage uses another CSP shell and requires a new document.
+    await page.evaluate(() => App.navigate("/admin?tab=users"));
+    await page.waitForSelector("[data-admin-users-body]");
     await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]"));
     await page.evaluate(() => App.navigate("/admin?tab=layout&editor=css"));
     await page.waitForSelector("[data-studio-bar]");
