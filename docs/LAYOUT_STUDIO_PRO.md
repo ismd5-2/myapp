@@ -123,3 +123,9 @@ Same-machine comparison on Node 22.23.3 with baseline 66e27bce. Each pair lists 
 | 16 MiB | 120.307 → 6.127 | 202.891 → 8.504 | 0 → 24 | 49299152 → 16825152 |
 
 The smallest input costs more per edit. The large inputs retain all 24 steps in this fixture. The 16 MiB input exceeds the checkpoint allowance, so only reversible changes are retained alongside the working value.
+
+## Visual comparison of saved revisions
+
+Use Compare images in the simulation controls after saving. The check uses the same revision, slug, sample viewer, language, theme and width for both passive templates. Fit uses the available width, or the viewport when the preview is hidden. Choose 320 to 1440 px. The comparison captures at most 2400 px of height at 1x. The output highlights 32 px tiles when a color channel differs by at least 12. Reports include pixel counts, missing images, layout overflow, simple contrast checks, unresolved page links or anchors and render timings. The scan does not visit links. Other internal routes, unsupported backgrounds, unavailable assets, large inputs and truncated captures are not certified. Warnings never replace or bypass publish checks.
+
+Chromium runs offline with scripts disabled, no session cookies and only local static distribution files. The published sample is rendered in memory and never overwritten. Only saved server layouts are accepted. A revision change invalidates results. The server admits one scan at a time per process, rate limits requests and returns thumbnails without persisting screenshots. If sandboxed Chromium is unavailable or a layout exceeds 4 MiB of rendered markup, keep using structural checks and the ordinary preview. Disable scans with STUDIO_VISUAL_DISABLED=1. Run the isolated fixture via scripts/studio-visual-check.js in the disposable Chromium lab.

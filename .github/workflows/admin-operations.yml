@@ -264,6 +264,25 @@ jobs:
             test/unit/email-layout.test.js \
             test/unit/error-pages-ep3.test.js \
             test/integration/studio-large-source-mongo.test.js
+      - name: Studio 16 Visual comparison of saved revisions
+        if: github.base_ref == 'codex/studio-batch-29f13dc3' && startsWith(github.head_ref, 'codex/studio-16-')
+        run: |
+          set -euo pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+          export CHROME_PATH="$PASSKEY_BROWSER_BIN"
+          node --require ./test/helpers/env.js --test --test-concurrency=1 test/unit/files-layout-roles.test.js \
+            test/unit/admin-editor-policy.test.js \
+            test/unit/studio-legal-pages.test.js \
+            test/unit/frontend-i18n.test.js \
+            test/unit/page-i18n.test.js \
+            test/unit/admin-browser-assets.test.js \
+            test/unit/action-ui.test.js \
+            test/browser/admin-modularization.test.js \
+            test/browser/ui6-admin-components.browser.test.js \
+            test/browser/studio.test.js \
+            test/unit/site-settings.test.js \
+            test/unit/theme-system-mode.test.js \
+            test/unit/home-page.test.js
       - name: Remove test replica
         if: always()
         run: docker rm -fv ismd5-full-ci-mongo || true

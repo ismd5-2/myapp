@@ -987,3 +987,12 @@ test(
     }
   }
 );
+
+test(
+  "Studio visual checks repeat a frozen baseline and detect spacing, visibility and missing assets",
+  { timeout: 120000 },
+  async t => {
+    const metrics = await require("../../scripts/studio-visual-check").verify();
+    t.diagnostic(JSON.stringify(metrics));
+  }
+);

@@ -450,6 +450,7 @@
       start: start.node,
       end: end.node,
       devices: previewControls,
+      close,
       cleanup() {
         controller.abort();
         for (const entry of sides) destroy(entry);
@@ -1231,6 +1232,7 @@
     }
     const previewTools = ctx.workspace?.devices || n("div", "", "d-flex flex-wrap gap-3 mb-4");
     const setWidth = width => {
+      ctx.clearVisual?.();
       frame.style.width = width;
       const custom = previewTools.querySelector('input[type="number"]');
       if (custom) custom.value = "";

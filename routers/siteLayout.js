@@ -81,6 +81,15 @@ router.post("/format", async (req, res) => {
     );
   }
 });
+router.post("/visual-check", rateLimit({ windowMs: 60000, max: 3, scope: "layout-visual-check" }), async (req, res) => {
+  if (!permissions.can(req.user, "layout.read")) throw new AppError(403, "errors.forbidden");
+  try {
+    res.apiSuccess(await require("../services/studioVisualCheck").run(req.body));
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(503, "studio_pro.visual_unavailable", {}, { cause: error });
+  }
+});
 router.post("/preview", async (req, res) => {
   const historical = req.body?.historyId !== undefined;
   if (

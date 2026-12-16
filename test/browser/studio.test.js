@@ -628,6 +628,23 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
       await ready();
       assert.equal(await page.$eval("[data-studio-source]", source => source.readOnly), true);
+      const visualState = await layout.get();
+      await page.$eval('[data-studio-action="device_390"]', el => el.click());
+      const checked = page.waitForResponse(r => r.url().endsWith("/layout/visual-check"), { timeout: 40000 });
+      await page.$eval("[data-studio-visual-check]", el => el.click());
+      const response = await checked;
+      assert.equal(response.status(), 200);
+      const result = (await response.json()).data;
+      assert.equal(result.revision, visualState.revision);
+      assert.equal(result.width, 390);
+      assert.ok(result.changedPixels > 0);
+      await page.waitForFunction(
+        () =>
+          [...document.querySelectorAll("[data-studio-visual-report] img")].filter(img => img.naturalWidth).length === 3
+      );
+      await page.$eval('[data-studio-action="device_768"]', el => el.click());
+      assert.equal(await page.$("[data-studio-visual-report]"), null);
+      assert.equal((await layout.get()).revision, visualState.revision);
       assert.equal(
         await page.evaluate(() => !!window.monaco || !!document.querySelector('script[src*="studio-monaco"]')),
         false

@@ -28,7 +28,7 @@ function passive(html, stylesOnly = false) {
   return serialize(doc.children, { encodeEntities: "utf8" });
 }
 
-async function render({ draft, theme, lang, slug, viewer }) {
+async function render({ draft, theme, lang, slug, viewer, visual = false }) {
   const t = require("./i18n").translator(lang);
   const user = viewer === "member" ? { name: t("studio_pro.sample_member"), role: "user" } : null;
   const originalUrl = slug ? "/p/" + slug : "/";
@@ -57,6 +57,11 @@ async function render({ draft, theme, lang, slug, viewer }) {
       }
     }
   );
+  if (visual) {
+    // Use the same isolated, local static origin in both captures.
+    data.systemData.dynamicConfig.site_url = "";
+    data.systemData.analytics.enabled = false;
+  }
   if (!selection) return view.renderPageFull("home", data);
   // Match view.content without sending a redirect or loading the live page.
   data.systemData.render_content = "addons/page";

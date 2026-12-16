@@ -52,7 +52,7 @@
         return result;
       } catch (error) {
         if (
-          (writing || path.startsWith("/review?")) &&
+          (writing || path.startsWith("/review?") || path === "/visual-check") &&
           !disposed &&
           (error.status === 409 || (writing && observedRevision > state.revision))
         )
@@ -143,6 +143,7 @@
       runScripts.checked
     ]);
     function previewChanged() {
+      clearVisual();
       tracker.clear();
       cancelLoad?.();
       previewHint.hidden = preview.hidden;
@@ -810,6 +811,8 @@
           addScope("review_total", scope.total);
         } else if (step === 2) {
           const ready = tracker.ready() && !lastPreview?.edit;
+          if (visual && visual.dataset.studioVisualReport === String(snapshot.revision))
+            body.append(el("p", visual.dataset.summary, "text-break"));
           body.append(
             el(
               "p",
@@ -1208,6 +1211,7 @@
       ])
         previewControls.append(
           button(label, () => {
+            clearVisual();
             frame.style.width = width;
           })
         );
@@ -1216,6 +1220,7 @@
     customWidth.min = "1";
     customWidth.max = "8192";
     customWidth.oninput = () => {
+      clearVisual();
       if (customWidth.value && customWidth.validity.valid) frame.style.width = customWidth.value + "px";
     };
     customWidth.style.width = "120px";
@@ -1244,6 +1249,7 @@
       contextControls.append(column);
       select.addEventListener("change", () => {
         if (simulation[key] === select.value) return;
+        clearVisual();
         simulation[key] = select.value;
         if (lastPreview?.renderMode === "metronic") previewChanged();
       });
@@ -1275,7 +1281,111 @@
     });
     simulate.dataset.studioSimulate = "1";
     const simulateBox = el("div", "", "col-12 col-sm-6 col-xl-3");
+    simulateBox.classList.add("d-flex", "flex-wrap", "gap-2");
     simulateBox.append(simulate);
+    let visual = null,
+      visualGeneration = 0;
+    function clearVisual() {
+      visualGeneration++;
+      visual?.remove();
+      visual = null;
+    }
+    const visualCheck = button(tReview("visual_check"), async () => {
+      syncVisual();
+      if (dirty || conflict || pro.isDirty()) throw new Error(tReview("visual_save"));
+      const width = frame.style.width.endsWith("px")
+        ? parseInt(frame.style.width, 10)
+        : Math.min(1440, Math.max(320, Math.round(preview.clientWidth || innerWidth)));
+      if (width < 320 || width > 1440) throw new Error(tReview("visual_width"));
+      const scope = { ...simulation, revision: state.revision, width, theme: pro.previewTheme() };
+      clearVisual();
+      const generation = visualGeneration;
+      visualCheck.textContent = tReview("visual_progress");
+      let result;
+      try {
+        result = await request("/visual-check", scope);
+      } finally {
+        visualCheck.textContent = tReview("visual_check");
+      }
+      if (
+        disposed ||
+        !host.isConnected ||
+        dirty ||
+        conflict ||
+        generation !== visualGeneration ||
+        result.revision !== state.revision ||
+        scope.theme !== pro.previewTheme() ||
+        Object.keys(simulation).some(k => scope[k] !== simulation[k])
+      )
+        return;
+      if (result.unavailable) throw new Error(tReview("visual_unavailable"));
+      visual = el("section", "", "card card-bordered p-4 my-4 min-w-0");
+      visual.dataset.studioVisualReport = String(result.revision);
+      const summary =
+        (result.complete ? tReview("visual_complete") : tReview("visual_missing")) +
+        " · " +
+        tReview("visual_changed") +
+        " " +
+        result.changedPixels +
+        " · " +
+        tReview("visual_regions") +
+        " " +
+        result.regions;
+      visual.dataset.summary = summary;
+      visual.append(
+        el("h3", tReview("visual_check") + " · " + revisionLabel(result.revision), "fs-4"),
+        el(
+          "p",
+          [
+            scope.slug ? "/p/" + scope.slug : "/",
+            scope.lang,
+            scope.viewer === "member" ? tReview("sample_member") : tReview("simulation_guest"),
+            scope.theme,
+            width + " px"
+          ].join(" · "),
+          "text-muted text-break"
+        ),
+        el("p", summary, "fw-semibold text-break"),
+        el("p", tReview("visual_warn"), "text-muted")
+      );
+      const row = el("div", "", "row g-3");
+      for (const [caption, item] of [
+        [tReview("published"), result.published],
+        [tReview("draft"), result.draft],
+        [tReview("visual_marked"), { image: result.marked }]
+      ]) {
+        const column = el("div", "", "col-12 col-lg-4 min-w-0"),
+          detail = el("details", "", "mb-3"),
+          image = el("img", "", "w-100 border rounded");
+        detail.open = true;
+        detail.append(el("summary", caption, "fw-semibold mb-2"));
+        image.alt = caption;
+        image.src = item.image;
+        detail.append(image);
+        column.append(detail);
+        if (item.issues) {
+          const list = el("ul", "", "fs-7 ps-5");
+          const stats = {
+            time: item.ms,
+            height: item.captured + " / " + item.fullHeight,
+            blocked: item.blocked,
+            ...item.issues
+          };
+          for (const [key, value] of Object.entries(stats))
+            list.append(el("li", tReview("visual_" + key) + " · " + value, "text-break"));
+          column.append(list);
+        }
+        row.append(column);
+      }
+      visual.append(row, button(tReview("close"), clearVisual));
+      preview.before(visual);
+      workspace?.close();
+      visual.tabIndex = -1;
+      visual.scrollIntoView({ block: "center" });
+    });
+    visualCheck.dataset.studioVisualCheck = "1";
+    simulateBox.append(visualCheck);
+
     contextControls.append(simulateBox);
     host.append(previewControls, contextControls, preview, history);
     if (modern) {
@@ -2325,6 +2435,7 @@
       render,
       showPreview,
       previewChanged,
+      clearVisual,
       previewReady: tracker.ready,
       auditRoot,
       changePreviewTheme,
