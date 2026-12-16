@@ -117,6 +117,43 @@ test(
       assert.equal(n2.items.length, 5);
       assert.equal(new Set([...n1.items, ...n2.items].map(n => String(n.id))).size, 10);
       assert.equal((await notifications.inbox(other, "vi")).items.length, 0);
+
+      // Literal matches beyond the first page, with the same visibility rules as the inbox.
+      const target = notices[1]._id;
+      await Notification.updateOne({ _id: target }, { $set: { message: "Cập nhật (v1.2)+" } });
+      const extra = await Notification.insertMany(
+        [
+          { visible: false },
+          { taskScope: "backup" },
+          { journalScope: "credential_change" },
+          { data: { approvalId: String(new mongoose.Types.ObjectId()) } },
+          { title: "", message: "", titleKey: "notifications.task_update_success" }
+        ].map(fields => ({
+          user: actor,
+          category: "account",
+          title: "Test",
+          message: "Cập nhật (v1.2)+",
+          titleKey: "notifications.system_title",
+          messageKey: "notifications.system_message",
+          ...fields
+        }))
+      );
+      noticeIds.push(...extra.map(item => item._id));
+      const filter = { q: "  CẬP NHẬT (v1.2)+ ", category: "account", unread: "1" };
+      const filteredInbox = await notifications.inbox(actor, "vi", filter);
+      assert.deepEqual(
+        filteredInbox.items.map(item => item.id),
+        [target]
+      );
+      assert.equal(filteredInbox.unread, 28);
+      assert.equal((await notifications.inbox(other, "vi", filter)).items.length, 0);
+      assert.equal((await notifications.inbox(actor, "vi", { q: "Triển khai thành công" })).items.length, 1);
+      assert.equal((await notifications.inbox(actor, "vi", { q: ".*" })).items.length, 0);
+      assert.equal(await notifications.markRead(other, target, null, false), null);
+      await notifications.markRead(actor, target);
+      assert.equal((await notifications.inbox(actor, "vi", filter)).items.length, 0);
+      await notifications.markRead(actor, target, null, false);
+      assert.equal((await notifications.inbox(actor, "vi", filter)).items.length, 1);
     } finally {
       // Delete only the fixture documents created during this run.
       if (ids.length) await Order.deleteMany({ _id: { $in: ids } });

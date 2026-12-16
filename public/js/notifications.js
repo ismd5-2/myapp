@@ -8,8 +8,6 @@
   const words = {
     empty: App.t("frontend.notifications.no_notifications_yet"),
     unread: App.t("frontend.notifications.unread"),
-    read: App.t("frontend.notifications.read"),
-    system: App.t("admin.system"),
     justNow: App.t("frontend.notifications.just_now"),
     caughtUp: App.t("frontend.notifications.you_are_all_caught_up"),
     unreadCount: count => App.t("frontend.notifications.unread_notifications", { count: count }),
@@ -58,29 +56,109 @@
     if (cls) el.className = cls;
     return el;
   };
-  const trashToggle = node("button", App.t("frontend.trash.notification_trash"), "btn btn-sm btn-light ms-2");
-  const unreadToggle = node("button", App.t("notifications.unread_only"), "btn btn-sm btn-light ms-2");
-  unreadToggle.type = "button";
-  unreadToggle.dataset.notificationUnreadOnly = "";
-  unreadToggle.setAttribute("aria-pressed", "false");
-  unreadToggle.addEventListener("click", () => {
-    unreadOnly = !unreadOnly;
-    unreadToggle.setAttribute("aria-pressed", String(unreadOnly));
+  const readAll = root.querySelector("[data-notification-read-all]");
+  const filters = root.querySelector("[data-notification-filters]");
+  const search = root.querySelector("[data-notification-search]");
+  const categoryToggle = root.querySelector("[data-notification-filter-toggle]");
+  const categories = root.querySelector("#notification-categories");
+  const views = root.querySelectorAll("[data-notification-view]");
+  const loadError = root.querySelector("[data-notification-error]");
+  const bell = root.querySelector("[data-notification-toggle]");
+  let category = "",
+    query = "",
+    debounce,
+    controller,
+    retryAppend = false,
+    markingAll = false;
+
+  function updateActions() {
+    readAll.hidden = trashMode || Boolean(category || query || search.value.trim());
+    readAll.disabled = !unread || markingAll;
+  }
+  function changeFilter() {
+    clearTimeout(debounce);
+    query = search.value.trim();
     revision++;
-    refresh();
-  });
-  trashToggle.type = "button";
-  status.parentElement.append(unreadToggle, trashToggle);
-  trashToggle.addEventListener("click", () => {
-    trashMode = !trashMode;
-    unreadToggle.hidden = trashMode;
+    controller?.abort();
+    nextCursor = null;
     trashPage = 1;
-    revision++;
-    trashToggle.textContent = App.t(
-      trashMode ? "frontend.trash.notification_inbox" : "frontend.trash.notification_trash"
-    );
-    refresh();
+    trashTotal = 0;
+    // Keep the current rows in place until their replacements are ready.
+    // A filter change must not briefly look like an empty inbox.
+    list.inert = true;
+    list.scrollTop = 0;
+    loadError.hidden = true;
+    updateActions();
+    void refresh();
+  }
+  for (const tab of views)
+    tab.addEventListener("click", event => {
+      event.preventDefault();
+      if (tab.classList.contains("active")) return;
+      for (const link of views) {
+        link.classList.toggle("active", link === tab);
+        if (link === tab) link.setAttribute("aria-current", "true");
+        else link.removeAttribute("aria-current");
+      }
+      trashMode = tab.dataset.notificationView === "trash";
+      unreadOnly = tab.dataset.notificationView === "unread";
+      filters.hidden = trashMode;
+      changeFilter();
+    });
+  search.addEventListener("input", () => {
+    clearTimeout(debounce);
+    updateActions();
+    debounce = setTimeout(changeFilter, 300);
   });
+  search.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) changeFilter();
+  });
+  function toggleCategories(show) {
+    categories.hidden = !show;
+    categoryToggle.setAttribute("aria-expanded", String(show));
+  }
+  categoryToggle.addEventListener("click", () => toggleCategories(categories.hidden));
+  function selectCategory(value) {
+    category = value;
+    for (const button of categories.children) {
+      const selected = button.dataset.notificationCategory === category;
+      button.setAttribute("aria-pressed", String(selected));
+      if (selected)
+        categoryToggle.querySelector("span").textContent = category
+          ? button.textContent
+          : App.t("notifications.filter");
+    }
+    categoryToggle.classList.toggle("btn-light-primary", Boolean(category));
+    categoryToggle.classList.toggle("btn-light", !category);
+    toggleCategories(false);
+    categoryToggle.focus({ preventScroll: true });
+    changeFilter();
+  }
+  for (const button of categories.children)
+    button.addEventListener("click", () => selectCategory(button.dataset.notificationCategory));
+  loadError.querySelector("button").addEventListener("click", () => refresh(retryAppend));
+  function closeMenu() {
+    window.bootstrap?.Dropdown.getInstance(bell)?.hide();
+  }
+  root.querySelector("[data-notification-settings]").addEventListener("click", closeMenu);
+  function emptyState(message, icon, reset = false) {
+    const empty = node("div", "", "text-center py-10 px-4");
+    const glyph = node("i", "", "fa-solid fa-" + icon + " fs-2x text-primary mb-4");
+    glyph.setAttribute("aria-hidden", "true");
+    empty.setAttribute("role", "status");
+    empty.append(glyph, node("p", message, "text-gray-600 mb-0"));
+    if (reset) {
+      const clear = node("button", App.t("notifications.reset"), "btn btn-sm btn-light-primary mt-3");
+      clear.type = "button";
+      clear.addEventListener("click", () => {
+        search.value = "";
+        selectCategory("");
+        search.focus();
+      });
+      empty.append(clear);
+    }
+    list.append(empty);
+  }
   function safePath(value) {
     if (
       typeof value !== "string" ||
@@ -99,6 +177,7 @@
     unread = Math.max(0, value);
     count.textContent = unread > 99 ? "99+" : String(unread);
     count.hidden = !unread;
+    updateActions();
     status.textContent = unread ? words.unreadCount(unread) : words.caughtUp;
   }
   function relativeTime(value) {
@@ -124,7 +203,47 @@
     const indicator = box.querySelector("[data-unread-indicator]");
     indicator.hidden = read;
   }
+  function groupByDate(value) {
+    const midnight = new Date();
+    const today = midnight.setHours(0, 0, 0, 0);
+    const yesterday = midnight.setDate(midnight.getDate() - 1);
+    const date = new Date(value);
+    const label =
+      date >= today
+        ? App.t("notifications.today")
+        : date >= yesterday
+          ? App.t("notifications.yesterday")
+          : App.t("notifications.earlier");
+    if (list.lastElementChild?.dataset.day !== label)
+      list.append(node("h4", label, "notification-day fs-8 fw-bold text-gray-600 px-5 py-2 m-0"));
+    return label;
+  }
+  function iconButton(label, icon, color) {
+    const button = node("button", "", "btn btn-icon btn-sm btn-active-light-" + color);
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.append(node("i", "", "fa-regular fa-" + icon));
+    return button;
+  }
+  const groups = {
+    security: ["danger", "shield-halved"],
+    system: ["primary", "server"],
+    account: ["info", "user"],
+    messages: ["success", "comment-dots"],
+    addons: ["warning", "puzzle-piece"]
+  };
   function render(item) {
+    const wrapper = node("div", "", "notification-row");
+    wrapper.dataset.day = groupByDate(item.createdAt);
+    const tools = node("div", "", "notification-tools");
+    const mark = item.read
+      ? iconButton(App.t("notifications.mark_unread"), "envelope", "primary")
+      : iconButton(App.t("notifications.mark_read"), "envelope-open", "primary");
+    mark.dataset.notificationMark = item.read ? "unread" : "read";
+    tools.append(mark);
+    const category = Object.hasOwn(groups, item.category) ? item.category : "system";
+    const [color, icon] = groups[category];
     const path = safePath(item.data?.url);
     const box = node("button", "", "notification-item w-100 d-flex align-items-start gap-3 text-start");
     box.type = "button";
@@ -132,12 +251,14 @@
     box.dataset.hasLink = path ? "1" : "0";
     const sender = item.sender || { type: "system", name: root.dataset.systemName, avatar: root.dataset.systemLogo };
     const user = sender.type === "user";
-    const avatar = node("span", "", "symbol symbol-45px symbol-circle flex-shrink-0");
+    const avatar = node("span", "", "symbol symbol-40px symbol-circle flex-shrink-0");
     const fallback = node(
       "span",
-      (sender.name || root.dataset.systemName || "?").charAt(0).toUpperCase(),
-      "symbol-label bg-light-primary text-primary fw-bold"
+      user ? (sender.name || "?").charAt(0).toUpperCase() : "",
+      "symbol-label bg-light-" + color + " text-" + color + " fw-bold"
     );
+    avatar.setAttribute("aria-hidden", "true");
+    if (!user) fallback.append(node("i", "", "fa-solid fa-" + icon + " fs-3 text-" + color));
     avatar.append(fallback);
     const imagePath = safePath(sender.avatar);
     if (imagePath) {
@@ -158,16 +279,17 @@
       avatar.append(image);
     }
     const content = node("span", "", "flex-grow-1 min-w-0");
-    const top = node("span", "", "d-flex align-items-start justify-content-between gap-2 mb-1");
-    top.append(node("strong", item.title, "notification-title text-gray-900 fs-7 fw-semibold"));
-    const dot = node("span", "", "notification-unread-dot flex-shrink-0 mt-2");
+    const badge = node("span", App.t(`notifications.group_${category}`), "badge badge-light-" + color);
+    const top = node("span", "", "notification-category d-flex align-items-center gap-1 mb-1");
+    top.append(badge);
+    const dot = node("span", "", "notification-unread-dot flex-shrink-0");
     dot.dataset.unreadIndicator = "1";
     dot.setAttribute("role", "img");
     dot.setAttribute("aria-label", words.unread);
     top.append(dot);
     const body = node("span", item.message, "notification-message d-block text-gray-700 fs-7 mb-2");
-    const meta = node("span", "", "d-flex flex-wrap align-items-center gap-2 text-muted fs-8");
-    meta.append(node("span", user ? sender.name : words.system + " · " + (sender.name || root.dataset.systemName)));
+    const meta = node("span", "", "d-flex flex-wrap align-items-center gap-2 text-gray-600 fs-8");
+    meta.append(node("span", sender.name || root.dataset.systemName, "text-break"));
     const time = node("time", relativeTime(item.createdAt));
     const date = new Date(item.createdAt);
     if (Number.isFinite(date.getTime())) {
@@ -175,37 +297,46 @@
       time.title = App.formatDateTime(date, vi ? "vi-VN" : "en-US");
     }
     meta.append(node("span", "·"), time);
-    content.append(top, body, meta);
+    const title = node("strong", item.title, "notification-title d-block text-gray-900 fs-6 fw-semibold mb-1");
+    if (path) title.append(node("i", "", "fa-solid fa-arrow-up-right-from-square fs-9 text-primary ms-2"));
+    content.append(top, title, body, meta);
     box.append(avatar, content);
     paintRead(box, item.read);
-    box.addEventListener("click", async () => {
+    wrapper.append(box, tools);
+    list.append(wrapper);
+    box.addEventListener("click", () => openItem(true));
+    mark.addEventListener("click", () => openItem(false));
+    async function openItem(navigate) {
       if (opening.has(item.id)) return;
       opening.add(item.id);
       revision++; // Ignore inbox responses started before this row was opened.
       box.setAttribute("aria-busy", "true");
-      box.disabled = true;
+      box.disabled = mark.disabled = true;
       try {
-        if (box.dataset.read !== "1") {
-          await request("/api/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH" });
+        const wasRead = box.dataset.read === "1";
+        if (!navigate || !wasRead) {
+          await request("/api/notifications/" + encodeURIComponent(item.id) + (wasRead ? "/unread" : "/read"), {
+            method: "PATCH"
+          });
           revision++;
-          item.read = true;
-          for (const row of list.querySelectorAll("[data-notification-id]"))
-            if (row.dataset.notificationId === String(item.id)) paintRead(row, true);
-          updateCount(unread - 1);
+          paintRead(box, !wasRead);
+          updateCount(unread + (wasRead ? 1 : -1));
         }
-        if (path) await App.navigate(path);
+        if (navigate && path) {
+          closeMenu();
+          await App.navigate(path);
+        }
       } catch (error) {
         App.toast(error.message || words.failed, true);
       } finally {
         opening.delete(item.id);
-        box.disabled = false;
+        box.disabled = mark.disabled = false;
         box.removeAttribute("aria-busy");
         if (root.isConnected) void refresh();
       }
-    });
+    }
     if (item.data?.approvalId && /^[a-f0-9]{24}$/i.test(item.data.approvalId)) {
       // Approval controls are siblings of the row button, never nested interactive elements.
-      const wrapper = node("div", "", "border-bottom");
       const actions = node("div", "", "d-flex flex-wrap gap-2 px-5 pb-3");
       let deciding = false;
       if (item.data.approvalState === "pending" && new Date(item.data.expiresAt) > new Date()) {
@@ -257,16 +388,9 @@
         });
         actions.append(detail);
       }
-      wrapper.append(box, actions);
-      list.append(wrapper);
+      wrapper.append(actions);
     } else if (item.trashable) {
-      const wrapper = node("div", "", "border-bottom");
-      const discard = node(
-        "button",
-        App.t("frontend.trash.notification_move"),
-        "btn btn-sm btn-light-danger ms-5 mb-2"
-      );
-      discard.type = "button";
+      const discard = iconButton(App.t("frontend.trash.notification_move"), "trash-can", "danger");
       discard.addEventListener("click", async () => {
         if (!(await App.confirm(App.t("frontend.trash.notification_confirm")))) return;
         discard.disabled = true;
@@ -280,27 +404,35 @@
           discard.disabled = false;
         }
       });
-      wrapper.append(box, discard);
-      list.append(wrapper);
-    } else list.append(box);
+      tools.append(discard);
+    }
   }
   async function refresh(append = false) {
-    if (loading || opening.size || (append && !nextCursor && !trashMode)) return;
+    if (loading || opening.size || markingAll || (append && !nextCursor && !trashMode)) return;
     loading = true;
     const started = revision;
-    if (append) loadingMore.hidden = false;
+    controller = new AbortController();
+    const options = { signal: controller.signal };
+    loadError.hidden = true;
+    list.setAttribute("aria-busy", "true");
+    if (append || list.inert || !list.childElementCount) {
+      loadingMore.textContent = App.t(append ? "notifications.loading_more" : "notifications.loading");
+      loadingMore.hidden = false;
+    }
     try {
       if (trashMode) {
-        const result = await request(
-          "/api/auth/trash?resource=core.notifications&limit=10&page=" + (append ? trashPage + 1 : 1)
-        );
+        const [result, inbox] = await Promise.all([
+          request("/api/auth/trash?resource=core.notifications&limit=10&page=" + (append ? trashPage + 1 : 1), options),
+          append ? null : request("/api/notifications/inbox?limit=1", options)
+        ]);
         if (started !== revision) return;
+        if (inbox) updateCount(inbox.unread);
         trashPage = append ? trashPage + 1 : 1;
         trashTotal = result.total;
         nextCursor = null;
         if (!append) list.replaceChildren();
         for (const item of result.items) {
-          const row = node("div", "", "border-bottom p-3");
+          const row = node("div", "", "border-bottom p-5");
           row.append(
             node(
               "div",
@@ -313,7 +445,7 @@
             const button = node(
               "button",
               App.t(action === "restore" ? "admin.restore" : "frontend.trash.delete_forever"),
-              "btn btn-sm btn-light mt-2 me-2"
+              "btn btn-sm mt-3 me-2 " + (action === "restore" ? "btn-light-primary" : "btn-light-danger")
             );
             button.type = "button";
             button.addEventListener("click", async () => {
@@ -347,33 +479,34 @@
           }
           list.append(row);
         }
-        if (!list.childElementCount)
-          list.append(
-            node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "p-4 text-muted")
-          );
+        if (!list.childElementCount) emptyState(App.t("notifications.empty_trash"), "trash-can");
         return;
       }
       const result = await request(
         "/api/notifications/inbox?limit=20" +
           (unreadOnly ? "&unread=1" : "") +
-          (append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : "")
+          (category ? "&category=" + encodeURIComponent(category) : "") +
+          (query ? "&q=" + encodeURIComponent(query) : "") +
+          (append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : ""),
+        options
       );
       if (started !== revision) return;
       if (!append) list.replaceChildren();
       result.items.forEach(render);
       if (!list.childElementCount) {
-        const empty = node("div", "", "text-center py-8 px-4");
-        empty.append(
-          node("span", "✓", "symbol-label fs-1 text-primary d-block mb-3"),
-          node("p", unreadOnly ? words.caughtUp : words.empty, "text-muted mb-0")
-        );
-        list.append(empty);
+        if (query || category) emptyState(App.t("notifications.no_matches"), "magnifying-glass", true);
+        else emptyState(unreadOnly ? words.caughtUp : words.empty, unreadOnly ? "circle-check" : "inbox");
       }
       updateCount(result.unread);
       nextCursor = result.nextCursor;
     } catch (error) {
-      App.toast(error.message || words.failed, true);
+      if (started !== revision || error.name === "AbortError") return;
+      if (list.inert) list.replaceChildren();
+      retryAppend = append;
+      loadError.hidden = false;
     } finally {
+      if (started === revision) list.inert = false;
+      list.setAttribute("aria-busy", "false");
       loading = false;
       loadingMore.hidden = true;
       if (started !== revision) queueMicrotask(() => refresh());
@@ -392,21 +525,22 @@
     },
     { passive: true }
   );
-  root.querySelector("[data-notification-toggle]").addEventListener("click", () => refresh());
-  root.querySelector("[data-notification-read-all]").addEventListener("click", async event => {
-    if (trashMode) return;
-    const button = event.currentTarget;
-    button.disabled = true;
+  bell.addEventListener("shown.bs.dropdown", () => refresh());
+  readAll.addEventListener("click", async () => {
+    if (trashMode || query || category || markingAll) return;
+    markingAll = true;
+    updateActions();
     try {
       await request("/api/notifications/read-all", { method: "POST" });
       revision++;
       for (const row of list.querySelectorAll("[data-notification-id]")) paintRead(row, true);
       updateCount(0);
-      await refresh();
     } catch (error) {
       App.toast(error.message, true);
     } finally {
-      button.disabled = false;
+      markingAll = false;
+      updateActions();
+      void refresh();
     }
   });
   const supported =
@@ -415,6 +549,10 @@
     const full = subscribed ? words.disable : words.enable;
     toggle.setAttribute("aria-label", full);
     toggle.title = full;
+    toggle.setAttribute("aria-pressed", String(subscribed));
+    toggle.classList.toggle("btn-light-success", subscribed);
+    toggle.classList.toggle("btn-light", !subscribed);
+    pushStatus.textContent = "";
     toggle.querySelector("[data-push-label-full]").textContent = full;
     toggle.querySelector("[data-push-label-short]").textContent = subscribed
       ? App.t("notifications.push_short_disable")
@@ -498,11 +636,12 @@
       toggle.disabled = false;
     }
   });
-  window.addEventListener("notification:new", () => {
+  function sync() {
     revision++;
     void refresh();
-  });
-  window.addEventListener("notifications:refresh", () => refresh());
+  }
+  window.addEventListener("notification:new", sync);
+  window.addEventListener("notifications:refresh", sync);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refresh();
   });
@@ -513,7 +652,8 @@
   }, 60000);
   refresh();
   if (new URLSearchParams(location.search).get("notifications") === "1") {
-    const button = root.querySelector("[data-notification-toggle]");
-    if (window.bootstrap?.Dropdown) bootstrap.Dropdown.getOrCreateInstance(button).show();
+    const mobileTab = document.querySelector('[data-mobile-tab="notifications"]');
+    if (mobileTab && window.matchMedia("(max-width: 991.98px)").matches) mobileTab.click();
+    else if (window.bootstrap?.Dropdown) bootstrap.Dropdown.getOrCreateInstance(bell).show();
   }
 })();

@@ -38,7 +38,8 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     const session = await services.auth.createSession(user, { get: () => "browser", ip: "127.0.0.1" });
     const unread = 105;
     await Notification.insertMany(
-      Array.from({ length: unread }, () => ({
+      Array.from({ length: unread }, (_, index) => ({
+        ...(index === 0 ? { category: "account", title: "Inbox fixture", data: { url: "/profile" } } : {}),
         user: user._id,
         titleKey: "notifications.system_title",
         messageKey: "notifications.system_message"
@@ -163,6 +164,26 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     await page.setViewport({ width: 320, height: 844 });
     await page.click(mobileNotifications);
     await page.waitForSelector(".mobile-notifications-layer [data-notification-status]", { visible: true });
+    await page.type("[data-notification-search]", "inbox fixture");
+    await page.waitForFunction(() => document.querySelector(".notification-title")?.textContent === "Inbox fixture");
+    await page.click("[data-notification-filter-toggle]");
+    await page.click('[data-notification-category="account"]');
+    await page.waitForSelector('#notification-inbox[aria-busy="false"] [data-notification-mark="read"]');
+    assert.equal(await page.$eval("[data-notification-read-all]", button => button.hidden), true);
+    await page.click('[data-notification-mark="read"]');
+    await page.waitForSelector('[data-notification-mark="unread"]');
+    assert.equal(new URL(page.url()).pathname, "/admin");
+    await page.click('[data-notification-mark="unread"]');
+    await page.waitForSelector('#notification-inbox[aria-busy="false"] [data-notification-mark="read"]');
+    await page.click('[data-notification-view="trash"]');
+    await page.waitForSelector('#notification-inbox [role="status"]');
+    await page.click('[data-notification-view="unread"]');
+    await page.waitForSelector('#notification-inbox[aria-busy="false"] [data-notification-mark="read"]');
+    assert.equal(await page.$eval("[data-notification-search]", el => el.value), "inbox fixture");
+    await page.type("[data-notification-search]", " missing");
+    await page.waitForSelector('#notification-inbox [role="status"] button');
+    await page.click('#notification-inbox [role="status"] button');
+    await page.waitForFunction(() => document.querySelectorAll(".notification-item").length === 20);
     await page.click(".mobile-notifications-layer [data-notification-read-all]");
     await page.waitForSelector("[data-mobile-notification-count][hidden]");
     await page.keyboard.press("Escape");

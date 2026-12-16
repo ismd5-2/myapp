@@ -1,8 +1,21 @@
 # In-app notifications and Web Push
 
-Signed-in users open the bell in the header to see their own notifications, unread
-count, older pages and read controls. New events refresh via the existing Socket.IO
-connection, with refresh when visible and polling as a fallback.
+Open the header bell or the Notifications tab in the mobile footer. All and
+Unread share a search field and five category filters. Trash has its own list.
+The badge always counts all unread notifications visible to the signed-in user.
+Opening a row marks it read and follows its same-site link, if present. Use the
+envelope to change read status without following the link. Read all applies to
+the entire inbox and is hidden during search, category filtering and in Trash.
+The gear opens channel preferences at `/profile?tab=notifications`.
+
+`GET /api/notifications/inbox` accepts an optional `q` of up to 100 characters.
+It matches literal, case-insensitive text in stored titles and messages and
+localized core notification templates. It excludes hidden login approval text.
+Search runs before cursor pagination and combines with `category` and `unread=1`.
+The list loads older pages on scroll. Retry repeats the failed request.
+`PATCH /api/notifications/:id/read` and `PATCH /api/notifications/:id/unread`
+use the same owner and visibility checks. Read changes invalidate the user's
+inbox via Socket.IO. The client also refreshes on reconnect and visibility changes.
 
 Admins use the Notifications tab to search for and select one account, then send a
 title, message and optional same-site path. The message is persisted before delivery.
@@ -20,8 +33,8 @@ Subscriptions are bound to the current authentication session. Delivery checks
 session expiration, revocation, the user's active session and account status.
 After logout/session replacement, no new pushes are submitted for the stale
 session; an already submitted packet can still arrive (TTL 60 seconds).
-To avoid exposing private content on a lock screen, pushes contain a generic
-message. Clicking opens the authenticated inbox. Full content stays in the app.
+Pushes may display the title and message on the lock screen, depending on OS
+settings. Clicking opens the authenticated inbox.
 After a new login, enable push again. Disabling removes all bindings for the
 current session and unsubscribes the current browser. Revoked endpoints are
 removed on delivery; subscriptions also expire via a MongoDB TTL index.

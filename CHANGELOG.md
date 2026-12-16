@@ -1,3 +1,8 @@
+## 1.128.0 — 2026-12-16
+
+- Hộp thông báo trên web và điện thoại có ba mục Tất cả, Chưa đọc và Thùng rác. Tin được nhóm theo ngày, có thể tìm theo tiêu đề hoặc nội dung và lọc theo năm nhóm thông báo.
+- Dùng biểu tượng phong bì để đánh dấu đã đọc hoặc chưa đọc mà không mở liên kết. Số chưa đọc được đồng bộ giữa các phiên đang mở. Có nút thử lại khi tải lỗi và lối tắt đến tùy chọn thông báo.
+
 ## 1.127.0 — 2026-12-16
 
 - MCP Server hỗ trợ gói 1–12 công cụ đọc, tối đa 5 phiên độc lập, giới hạn theo IP, phút, giờ và ngày. Gói chạy nền cần đồng ý riêng. Các đăng ký cũ giữ nguyên quyền. Access token tối đa 5 phút, luôn xoay refresh token.

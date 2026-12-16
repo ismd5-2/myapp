@@ -203,6 +203,8 @@ test("API2 notifications retain owner/read boundaries, add category cursor with 
     assert.equal(new Set([...first.items, ...second.items].map(x => String(x.id))).size, 10);
     assert.equal(first.hasMore, true);
     assert.ok(filters.every(f => f.user === user && f.visible.$ne === false));
+    for (const q of [{ $ne: "" }, ["term"], "a".repeat(101), "a\0b"])
+      await assert.rejects(() => notification.inbox(user, "vi", { q }), { statusCode: 400 });
     for (const category of [{ $ne: "security" }, "invalid", ["security"]])
       await assert.rejects(() => notification.inbox(user, "vi", { category }), { statusCode: 400 });
   } finally {
