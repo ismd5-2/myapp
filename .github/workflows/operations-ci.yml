@@ -441,7 +441,10 @@ jobs:
       run: |
         set -o pipefail
         export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
-        if node --test --test-concurrency=1 test/browser/nc-*.browser.test.js test/browser/document-studio.browser.test.js test/browser/backup-dropzone.browser.test.js test/browser/ui3-configs.browser.test.js 2>&1 | tee nc-operational-browser.log; then
+        export CHROME_PATH="$PASSKEY_BROWSER_BIN"
+        # Browser files use separate databases and ephemeral ports. Overlap the real
+        # upload cooldown with UI checks, keeping the storage/fault suite serial.
+        if node --test --test-concurrency=2 test/browser/nc-*.browser.test.js test/browser/document-studio.browser.test.js test/browser/backup-dropzone.browser.test.js test/browser/ui3-configs.browser.test.js 2>&1 | tee nc-operational-browser.log; then
           :
         else
           status=$?

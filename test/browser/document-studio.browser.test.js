@@ -216,12 +216,14 @@ test(
               assert.match(saved.draft.html.vi, /name="fixture"/);
               assert.doesNotMatch(saved.draft.html.vi, /example.com\/preview|data-studio/);
             }
-            await page.goto(base + "/admin?tab=layout&studio=http", { waitUntil: "networkidle0" });
+            await page.goto(base + "/admin?tab=layout&studio=http", { waitUntil: "load" });
             await waitForStudioSelector(page, "[data-http-pages-studio] [data-studio-mode=canvas]", diagnostics);
-            await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
-            await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
             assert.equal(
-              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+              await page.evaluate(async value => {
+                document.documentElement.setAttribute("data-bs-theme", value);
+                await document.fonts.ready;
+                return document.documentElement.scrollWidth <= innerWidth + 1;
+              }, mode),
               true,
               "HTTP Studio " + lang + "/" + mode + "/" + width
             );

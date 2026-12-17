@@ -130,9 +130,16 @@ test(
               }
               return request.continue();
             });
-            await page.goto(base + "/addons/file-manager", { waitUntil: "networkidle0" });
+            await page.goto(base + "/addons/file-manager", { waitUntil: "load" });
             const zone = '[data-addon-page="file-manager"] .dropzone';
-            await page.waitForSelector(zone);
+            await page.waitForFunction(
+              selector => {
+                const element = document.querySelector(selector);
+                return Boolean(element?.dropzone && element.querySelector('input[type="file"]'));
+              },
+              {},
+              zone
+            );
             await page.evaluate(
               ({ zone, tag }) => {
                 const data = new DataTransfer();
@@ -173,7 +180,13 @@ test(
               zone
             );
             assert.equal(uploads.length, 4, "retry resends only the failed file");
-            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+            assert.equal(
+              await page.evaluate(async () => {
+                await document.fonts.ready;
+                return document.documentElement.scrollWidth <= innerWidth + 1;
+              }),
+              true
+            );
             assert.deepEqual(errors, []);
             await context.close();
             console.log(`Installed File Manager ${lang}/${theme}/${width} PASS`);

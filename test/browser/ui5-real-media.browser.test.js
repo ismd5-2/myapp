@@ -104,7 +104,7 @@ test(
               }
               return request.continue();
             });
-            await page.goto(base + "/profile", { waitUntil: "networkidle0" });
+            await page.goto(base + "/profile", { waitUntil: "load" });
             await page.waitForFunction(() => !!window.App?.profileInfoRegistered);
             await choose(page, "[data-profile-avatar-input]", [
               { name: "avatar.png", type: "image/png", content: "test-only-image" }
@@ -113,7 +113,8 @@ test(
             if (lang === "vi" && mode === "dark" && width === 390)
               await page.screenshot({ path: "/tmp/ui5-profile-390.png", fullPage: true });
             assert.equal(
-              await page.evaluate(() => {
+              await page.evaluate(async () => {
+                await document.fonts.ready;
                 const save = document.querySelector("[data-profile-avatar-save]").getBoundingClientRect();
                 const cancel = document.querySelector('[data-kt-image-input-action="cancel"]').getBoundingClientRect();
                 return cancel.left >= save.right && Math.abs(cancel.top - save.top) < 1;
@@ -139,8 +140,10 @@ test(
             await new Promise(resolve => setTimeout(resolve, 550));
             assert.match(page.url(), /tab=security/);
             limiter.reset();
-            await page.goto(base + "/admin?tab=layout&editor=assets", { waitUntil: "networkidle0" });
-            await page.waitForSelector("[data-appearance-studio] .dropzone");
+            await page.goto(base + "/admin?tab=layout&editor=assets", { waitUntil: "load" });
+            await page.waitForFunction(
+              () => !!document.querySelector('[data-admin-view="layout"] [data-appearance-studio] .dropzone')?.dropzone
+            );
             const [chooseFiles, richBlock] = await page.evaluate(() => [
               App.t("ui_media.choose_files"),
               App.t("ui_media.rich_block")
@@ -204,7 +207,13 @@ test(
             assert.match(await page.$eval("[data-studio-source]", e => e.value), /<strong>UI5<\/strong> rich block/);
             assert.equal(await page.$("[data-rich-block]"), null);
             assert.equal(writes.length, 4, "draft change does not publish");
-            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+            assert.equal(
+              await page.evaluate(async () => {
+                await document.fonts.ready;
+                return document.documentElement.scrollWidth <= innerWidth + 1;
+              }),
+              true
+            );
             assert.deepEqual(errors, []);
             await ctx.close();
             console.log(`UI5 actual media ${lang}/${mode}/${width} PASS`);

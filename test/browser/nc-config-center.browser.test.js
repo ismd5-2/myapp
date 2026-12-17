@@ -59,8 +59,11 @@ test(
         value: "v1_necessary",
         url: base
       });
-      await page.goto(base + "/admin?tab=configs", { waitUntil: "networkidle0" });
-      await page.waitForSelector("[data-config-center]");
+      const openConfigs = async () => {
+        await page.goto(base + "/admin?tab=configs", { waitUntil: "load" });
+        await page.waitForSelector('[data-admin-view="configs"] [data-config-center] [data-config-table] tbody tr');
+      };
+      await openConfigs();
       const click = key =>
         page.evaluate(
           key =>
@@ -83,8 +86,7 @@ test(
             await page.setViewport({ width, height: 900, hasTouch: true });
             await page.setCookie({ name: "lang", value: lang, url: base });
             const beforeHistory = historyRequests;
-            await page.goto(base + "/admin?tab=configs", { waitUntil: "networkidle0" });
-            await page.waitForSelector("[data-config-table] tbody tr");
+            await openConfigs();
             await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
             assert.equal(historyRequests, beforeHistory, "history is fetched only on demand");
             await page.evaluate(() => {
@@ -93,7 +95,8 @@ test(
               input.dispatchEvent(new Event("input", { bubbles: true }));
             });
             await page.waitForFunction(() => document.querySelectorAll("[data-config-key^=nc_mobile]").length === 3);
-            const layout = await page.evaluate(() => {
+            const layout = await page.evaluate(async () => {
+              await document.fonts.ready;
               const root = document.querySelector("[data-config-center]"),
                 table = root.querySelector("[data-config-table]"),
                 value = root.querySelector('[data-config-key="nc_mobile_long_text"] td:nth-child(3)');

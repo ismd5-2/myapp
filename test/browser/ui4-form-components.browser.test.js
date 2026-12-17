@@ -69,7 +69,7 @@ test(
               if (message.type() === "error") errors.push(message.text());
             });
             await page.goto("http://127.0.0.1:" + server.address().port + "/?lang=" + lang + "&mode=" + mode, {
-              waitUntil: "networkidle0"
+              waitUntil: "load"
             });
             await page.evaluate(html => {
               document.querySelector("#slot").innerHTML = html;
@@ -126,7 +126,10 @@ test(
             assert.ok(state.notesHeight > 70);
             assert.equal(state.foreign, 1);
             assert.equal(
-              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+              await page.evaluate(async () => {
+                await document.fonts.ready;
+                return document.documentElement.scrollWidth <= innerWidth + 1;
+              }),
               true,
               "no horizontal overflow"
             );
@@ -247,7 +250,7 @@ test(
             await page.close();
           }
       const pendingPage = modalEditorInteractions(await browser.newPage());
-      await pendingPage.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "networkidle0" });
+      await pendingPage.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "load" });
       const pendingResults = await pendingPage.evaluate(async html => {
         const slot = document.querySelector("#slot");
         const original = FormValidation.formValidation;
@@ -291,7 +294,7 @@ test(
       const fallback = modalEditorInteractions(await browser.newPage());
       const failures = [];
       fallback.on("pageerror", e => failures.push(e.message));
-      await fallback.goto("http://127.0.0.1:" + server.address().port + "/?fallback=1", { waitUntil: "networkidle0" });
+      await fallback.goto("http://127.0.0.1:" + server.address().port + "/?fallback=1", { waitUntil: "load" });
       await fallback.evaluate(html => {
         document.querySelector("#slot").innerHTML = html;
         App.forms.mount(document.querySelector("#slot"));

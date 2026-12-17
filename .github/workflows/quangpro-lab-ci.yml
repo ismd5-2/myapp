@@ -115,6 +115,9 @@ jobs:
 
       - name: Unit and static checks
         if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'unit' }}
+        env:
+          # Reuse compiled modules across test processes only on this disposable runner.
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/lab-node-compile
         run: |
           set -euo pipefail
           report=()
