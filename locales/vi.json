@@ -4574,7 +4574,7 @@
       "retention_preview": "Xem trước lưu giữ tự động",
       "retention_preview_result": "Chế độ: {{mode}} · {{days}} ngày · Đã quét: {{scanned}} · Đủ tuổi: {{eligible}} · Thử lại thủ công: {{pending}}",
       "retention_preview_blocked": "Chính sách, mô hình máy chủ, scope hoặc giới hạn quét chặn tự động thực thi.",
-      "local_backup_note": "Bản sao lưu cách ly vẫn chiếm dung lượng. Xóa vĩnh viễn cần bản mới hơn đã xác minh và tối thiểu 30 ngày. Dọn tự động mặc định tắt; chính sách do máy chủ quản lý.",
+      "local_backup_note": "Bản sao lưu cách ly vẫn chiếm dung lượng. Xóa thông thường cần chờ 30 ngày. Xóa sớm thủ công cần xác thực mạnh. Cả hai đều cần bản mới hơn đã xác minh. Dọn tự động mặc định tắt; chính sách do máy chủ quản lý.",
       "backup_purge_pending": "Xóa vĩnh viễn bị gián đoạn — hãy thử lại; không thể khôi phục.",
       "local_backup_restore_confirm": "Đưa bản sao lưu trở lại danh sách? Không khôi phục database hoặc mã nguồn đang chạy.",
       "local_backup_move": "Đưa backup vào thùng rác",
