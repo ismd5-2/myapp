@@ -28,6 +28,7 @@
   </div>
   <div class="alert d-none" role="status" data-admin-message></div>
   <div class="admin-workspace">
+  <div class="admin-workspace-rail">
   <nav class="nav nav-pills admin-primary-nav d-none d-lg-flex gap-1" role="tablist" aria-label="<%=t("nav.admin")%>" data-admin-primary-tabs>
     <%
       const tabs = {
@@ -39,11 +40,12 @@
       <a href="/admin?tab=<%=tab%>" class="nav-link <%=tab === "overview" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "overview" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "overview" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><i class="ki-outline ki-<%=icon%>" aria-hidden="true"></i><%=t("admin." + tab)%></a>
     <% } %>
   </nav>
+  </div>
   <div class="admin-workspace-main">
   <nav class="mb-4" aria-label="<%=t('admin_navigation.breadcrumb')%>" data-admin-breadcrumb></nav>
-  <div class="admin-group-layout d-flex flex-column flex-lg-row gap-5 align-items-start">
-  <div class="d-none mb-5" data-admin-subtabs-container></div>
-  <div class="card flex-grow-1 w-100" style="min-width:0"><div id="admin-main-panel" class="card-body p-4 p-lg-6" role="tabpanel" aria-labelledby="admin-tab-overview" data-admin-panel></div></div>
+  <div class="admin-group-layout">
+  <div class="d-none" data-admin-subtabs-container></div>
+  <div class="card admin-view-card"><div id="admin-main-panel" class="card-body p-4 p-lg-6" role="tabpanel" aria-labelledby="admin-tab-overview" data-admin-panel></div></div>
   </div>
   <details class="mt-5" data-admin-business-summary><summary class="text-muted mb-3"><%=t("admin_ops.business")%></summary><div class="row g-3" data-admin-summary></div></details>
   </div>

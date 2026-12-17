@@ -330,6 +330,44 @@
     event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
   const areaLabel = id => App.t(["admin", id].join("."));
 
+  const icons = {
+    monitoring: "pulse",
+    logs: "document",
+    tasks: "calendar-tick",
+    email: "sms",
+    releases: "rocket",
+    backups: "cloud",
+    infrastructure: "technology-2",
+    data: "folder",
+    integrations: "abstract-26",
+    development: "code",
+    database: "data",
+    maintenance: "setting-2",
+    users: "people",
+    wallets: "wallet",
+    deposits: "bank",
+    affiliate: "graph-up",
+    permissions: "key",
+    android: "android",
+    automation: "click",
+    addons: "category",
+    osint: "shield-tick",
+    site: "devices",
+    seo: "chart-line-up",
+    languages: "text-align-center",
+    configs: "setting-2",
+    notifications: "notification-bing",
+    layout: "element-11",
+    errorPages: "file-deleted",
+    mobileApp: "screen"
+  };
+  function icon(name) {
+    const element = document.createElement("i");
+    element.className = "ki-outline ki-" + name;
+    element.setAttribute("aria-hidden", "true");
+    return element;
+  }
+
   function mountPrimary({ root, groups, canView, hasGrant, node, show }) {
     const primary = root.querySelector("[data-admin-primary-tabs]");
     const desktop = window.matchMedia("(min-width: 992px)");
@@ -384,7 +422,9 @@
         addLink(nav, landing ? url(landing) : href, label, landing ? landing.id : parent);
         continue;
       }
-      section.append(node("summary", label, "fw-semibold py-2 px-3 cursor-pointer text-break"));
+      const summary = node("summary", label, "fw-semibold py-2 px-3 cursor-pointer text-break");
+      summary.prepend(primaryLink.querySelector("i").cloneNode());
+      section.append(summary);
       if (!landing) addLink(section, href, label, parent);
       for (const [url, [text, id]] of destinations) addLink(section, url, text, id);
       nav.append(section);
@@ -507,6 +547,7 @@
     toggle.type = "button";
     toggle.className = "btn btn-light-primary d-lg-none mb-3";
     toggle.textContent = App.t("admin_navigation.menu");
+    toggle.prepend(icon("category"));
     const menu = document.createElement("nav");
     menu.className = "offcanvas offcanvas-start admin-group-menu border rounded bg-body p-4";
     menu.tabIndex = -1;
@@ -515,7 +556,10 @@
     close.type = "button";
     close.className = "btn btn-sm btn-light d-lg-none align-self-end mb-3";
     close.textContent = App.t("common.close");
-    menu.append(close);
+    const heading = document.createElement("h2");
+    heading.className = "admin-group-title";
+    heading.textContent = menu.getAttribute("aria-label");
+    menu.append(close, heading);
     let drawer,
       visible = false,
       closing = false;
@@ -550,10 +594,11 @@
     for (const group of [...new Set(sectionItems.map(item => item.group))]) {
       const detail = document.createElement("details");
       detail.className = "mb-3";
-      detail.open = sectionItems.some(item => item.group === group && item.id === current) || !current;
+      detail.open = sectionItems.some(item => item.group === group && item.id === current);
       const summary = document.createElement("summary");
       summary.className = "fw-semibold py-2 cursor-pointer";
       summary.textContent = App.t(["admin_navigation", group].join("."));
+      summary.prepend(icon(icons[group]));
       detail.append(summary);
       for (const item of sectionItems.filter(item => item.group === group)) {
         const link = document.createElement("a");
@@ -592,7 +637,7 @@
     title.textContent = App.t("admin_navigation.overview");
     panel.replaceChildren(title);
     const grid = document.createElement("div");
-    grid.className = "row g-4";
+    grid.className = "row g-4 admin-tool-grid";
     panel.append(grid);
     for (const group of [...new Set(items.filter(item => item.area === "core").map(item => item.group))]) {
       const card = document.createElement("section");
@@ -601,12 +646,14 @@
       body.className = "card border h-100 p-5";
       const heading = document.createElement("h3");
       heading.textContent = App.t(["admin_navigation", group].join("."));
+      heading.prepend(icon(icons[group]));
       body.append(heading);
       for (const item of items.filter(item => item.area === "core" && item.group === group)) {
         const link = document.createElement("a");
         link.href = url(item);
         link.className = "d-block py-2";
         link.textContent = App.t(item.label);
+        link.append(icon("arrow-right"));
         body.append(link);
       }
       card.append(body);
@@ -620,6 +667,8 @@
       item => item.id === (current === "core" ? window.AdminNavigation.selected() : current)
     );
     const breadcrumb = root.querySelector("[data-admin-breadcrumb]");
+    const rail = root.querySelector(".admin-workspace-rail");
+    const layout = root.querySelector(".admin-group-layout");
     breadcrumb.hidden = current === "overview";
     const crumbs = node("ol", "", "breadcrumb breadcrumb-dot text-break mb-0");
     const addCrumb = (label, href, currentPage = false) => {
@@ -636,14 +685,20 @@
     if (entry || section !== current) addCrumb(areaLabel(section), "/admin?tab=" + section);
     if (entry) addCrumb(App.t(["admin_navigation", entry.group].join(".")));
     addCrumb(
-      entry ? App.t(entry.label) : groups[section]?.tabs.find(([id]) => id === current)?.[1] || areaLabel(current),
+      entry
+        ? App.t(entry.label)
+        : current === "core" && selected() === "guide"
+          ? App.t("core_help.title")
+          : groups[section]?.tabs.find(([id]) => id === current)?.[1] || areaLabel(current),
       null,
       true
     );
+    crumbs.lastElementChild.id = "admin-current-page";
     breadcrumb.replaceChildren(crumbs);
     if (["system", "core"].includes(section)) {
       subtabs.classList.remove("d-none");
       subtabs.classList.add("admin-group-sidebar");
+      rail.prepend(subtabs);
       return window.AdminNavigation.mount(
         subtabs,
         section,
@@ -652,6 +707,7 @@
       );
     }
     subtabs.classList.remove("admin-group-sidebar");
+    if (subtabs.parentElement !== layout) layout.prepend(subtabs);
     const parent = parentTab(current);
     const group = groups[parent];
     subtabs.replaceChildren();
@@ -708,8 +764,23 @@
       item.onclick = () => show("mobileApp");
       nav.append(item);
     }
+    for (const item of nav.children) item.prepend(icon(icons[item.dataset.adminSubtab]));
     scroll.append(nav);
     subtabs.append(scroll);
+    // Keep the current deep link visible without scrolling the whole document.
+    const active = nav.querySelector(".active");
+    if (!active) return;
+    const reveal = () => {
+      const bounds = scroll.getBoundingClientRect();
+      const tab = active.getBoundingClientRect();
+      if (tab.left < bounds.left || tab.right > bounds.right)
+        scroll.scrollLeft += tab.left - bounds.left - (bounds.width - tab.width) / 2;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(scroll);
+    observer.observe(nav);
+    return () => observer.disconnect();
   }
 
   function initialRedirect(requested, has, role) {

@@ -239,11 +239,8 @@
       ]);
 
       if (disposed || !ctx.isActive("site")) return;
-      const header = node("div", "", "mb-6");
-      header.append(
-        node("h2", App.t("admin.site_settings"), "fs-2 fw-bold mb-1"),
-        node("p", App.t("frontend.website.each_tab_has_its_own_save_action_and_result_alert"), "text-muted mb-0")
-      );
+      const header = node("div", "", "admin-view-heading mb-5");
+      header.append(node("h2", App.t("admin.site_settings"), "me-auto mb-0"));
       panel.append(header);
 
       const localAlert = () => node("div", "", "alert d-none mb-5");
@@ -1171,9 +1168,9 @@
       emailPane.append(studioLink);
 
       if (hasGrant("retention.read")) {
-        const link = node("a", App.t("cleanup_manager.title"), "btn btn-light-primary mb-5");
+        const link = node("a", App.t("cleanup_manager.title"), "btn btn-sm btn-light-primary");
         link.href = "/admin?tab=retention";
-        panel.prepend(link);
+        header.append(link);
       }
 
       for (const [type, pane] of [

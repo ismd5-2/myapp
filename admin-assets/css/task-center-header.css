@@ -1,5 +1,7 @@
 [data-task-center-header] {
   position: relative;
+  --bs-text-muted: var(--web-muted);
+  --bs-border-color: var(--web-line);
 }
 
 .task-center-header-panel[hidden],
@@ -9,7 +11,28 @@
 
 .task-center-header-toggle {
   min-height: 38px;
+  border-radius: 11px;
 }
+[data-task-center-header] .btn.task-center-header-toggle:not(:hover, :focus-visible) {
+  background-color: var(--web-canvas);
+  color: var(--web-ink);
+}
+[data-task-center-header] .btn.task-center-header-toggle[aria-expanded="true"] {
+  background-color: var(--web-tint);
+  color: var(--web-accent);
+}
+.task-center-header-toggle i { color: inherit; }
+.task-center-header-panel.card {
+  border-radius: var(--web-radius);
+  background: var(--web-panel);
+  color: var(--web-ink);
+}
+.task-center-header-list.list-group {
+  --bs-list-group-bg: var(--web-panel);
+  --bs-list-group-action-hover-bg: var(--web-tint);
+  --bs-list-group-color: var(--web-ink);
+}
+.task-center-header-list .task-center-header-row { overflow-wrap: anywhere; }
 
 .task-center-header-panel {
   position: absolute;

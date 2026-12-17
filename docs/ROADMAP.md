@@ -1,3 +1,7 @@
+## Nghiệm thu giao diện quản trị QuangIT
+
+Sau khi triển khai, kiểm tra SHA và trạng thái dịch vụ. Với tài khoản được cấp quyền, mở trực tiếp và chuyển qua lại giữa Người dùng, Website, Hệ thống và Hệ thống nâng cao. Kiểm tra danh mục theo quyền, tab đang chọn, bộ lọc, bảng rộng và hộp thoại trên điện thoại thật. Riêng SSH, Nginx và Studio cần kiểm tra với kết nối hoặc bản nháp thử riêng, tránh thay đổi cấu hình đang dùng.
+
 ## Nghiệm thu giao diện QuangIT sau phát hành
 
 Đối chiếu SHA, kiểm tra tải CSS khi mở trực tiếp và chuyển trang. Kiểm tra logo, màu chủ đạo, nội dung Studio đã xuất bản và menu theo quyền trên bản cài thực tế. Thử bàn phím, thanh điều hướng dưới, chế độ sáng và tối trên điện thoại, nhất là khi mở biểu mẫu và chuyển từ cửa hàng sang ví.
