@@ -503,9 +503,10 @@ $good['run_attempt']=2;
 $noApp=['version'=>1,'repositoryId'=>78102345,'environment'=>'production','repository'=>'sample-team/widget',
     'phase'=>'no_app_changes','sha'=>$sha,'targetSha'=>$sha,'runId'=>$good['id'],'attempt'=>2,
     'deploymentPerformed'=>false,'baselineSha'=>$runtimeSha,'runtime'=>['state'=>'VERIFIED','deployedSha'=>$runtimeSha]];
-check(editorNoAppChangeReceipt($noApp,$good,$sha,'sample-team/widget'));
+check(editorNoAppChangeReceipt($noApp,$good,$sha,'sample-team/widget',78102345));
+check(!editorNoAppChangeReceipt($noApp,$good,$sha,'sample-team/widget',987654321));
 foreach (['attempt'=>3,'phase'=>'deployed','targetSha'=>$runtimeSha,'deploymentPerformed'=>true,'baselineSha'=>$sha] as $key=>$value)
-    check(!editorNoAppChangeReceipt(array_replace($noApp,[$key=>$value]),$good,$sha,'sample-team/widget'));
+    check(!editorNoAppChangeReceipt(array_replace($noApp,[$key=>$value]),$good,$sha,'sample-team/widget',78102345));
 $ready=['ready'=>true,'release'=>['releaseSha'=>$sha]]; $health=['status'=>'ok','release'=>['releaseSha'=>$sha]];
 check(editorReady($ready,$health,$sha));
 $health['release']['releaseSha']=str_repeat('b',40); check(!editorReady($ready,$health,$sha));
@@ -566,6 +567,8 @@ check(editorFailure(['status'=>'pushing'],new RuntimeException('github_evidence_
 check(editorFailure(['status'=>'merging'],new RuntimeException('github_evidence_unavailable',401))['status']==='failed');
 check(editorFailure(['status'=>'merging'],new RuntimeException('github_evidence_unavailable'))['status']==='unknown');
 check(editorFailure(['status'=>'checking','step'=>'github_app'],new RuntimeException('github_app_permissions',422)) === ['status'=>'failed','code'=>'github_app_permissions']);
+check(editorFailure(['status'=>'checking','step'=>'source_base'],new RuntimeException('publish_main_changed')) === ['status'=>'failed','code'=>'publish_main_changed']);
+check(editorFailure(['status'=>'pushing','step'=>'pushing'],new RuntimeException('publish_main_changed')) === ['status'=>'failed','code'=>'publish_main_changed']);
 echo "HOST_CONTRACT_PASS";
 `;
     assert.match(

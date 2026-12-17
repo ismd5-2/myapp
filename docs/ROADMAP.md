@@ -1,3 +1,7 @@
+## Nghiệm thu Code Editor · 1.130.1
+
+Sau deploy, đối chiếu SHA main, origin/main và nguồn của bản nháp trên phiên Admin thử; xác minh kết nối host mặc định không cần biến SSH khai báo rõ, đồng bộ nháp cũ và giữ file sửa, kiểm tra xung đột và bước xác minh SHA riêng. Không đẩy mã thử lên production. Quay lui theo pipeline hiện có nếu health/readiness không đạt.
+
 ## Theo dõi khả năng phục hồi sau chuyển máy
 
 Đối chiếu hai mốc dữ liệu đã khôi phục thử với RPO. Kiểm tra lần chạy tiếp theo sau khi thay kho hoặc đổi RPO. Tiếp tục kiểm chứng việc lấy khóa từ nơi lưu giữ độc lập và thời gian dựng toàn bộ dịch vụ trên máy sạch.

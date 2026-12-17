@@ -1,3 +1,7 @@
+## Code Editor 1.130.1 · 18/12/2026
+
+- Sửa nhận diện kết nối host mặc định khi UPDATE_SSH_ENABLED không được khai báo; đồng bộ toàn bộ cây Git trên main, giữ bản nháp và dừng trước khi ghi nếu xung đột. Tách lỗi SHA main khỏi quyền GitHub App. Giữ nguyên kill-switch, kiểm tra CI và triển khai.
+
 ## 1.130.0 — 2026-12-17
 
 - Studio 05 · Xem trước toàn trang, từng vùng, trang hệ thống và pháp lý dùng chung trạng thái tải. Khi bản nháp đổi, Kiểm tra giao diện đọc lại nội dung mới. Giữ màu sáng hoặc tối, mức thu phóng và phím chuyển tab sau khi mở toàn trang.

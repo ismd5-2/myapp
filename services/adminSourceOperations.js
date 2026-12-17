@@ -8,6 +8,7 @@ const { promisify } = require("node:util");
 const exec = promisify(execFile);
 const bridge = require("./adminHostBridge");
 const editor = require("./codeEditor");
+const repository = require("./codeEditorRepository");
 const capacity = require("./adminCapacity");
 const AppError = require("./appError");
 const release = require("./releaseIdentity");
@@ -170,7 +171,7 @@ async function comparison(req, input) {
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
-  const source = process.env.UPDATE_SSH_ENABLED === "true" ? await require("./ciEconomy").currentSource() : "local";
+  const source = repository.connected() ? await require("./ciEconomy").currentSource() : "local";
   const comparisonKey = digest([
     owner,
     require("./codeEditorBranches").id(),

@@ -128,8 +128,21 @@ async function snapshot(workspace, sha, validatePath, run = require("./systemUpd
   return pending.get(target);
 }
 
-async function main(run = require("./systemUpdates").run) {
-  if (!headLookup || Date.now() >= headExpires) {
+// Match the updater's default-enabled switch, but retain local/standalone mode
+// when no host connection is configured. An explicitly enabled connection must
+// fail closed if its configured host is unavailable.
+function connected() {
+  const updates = require("./systemUpdates");
+  const sha = process.env.SOURCE_EDITOR_BASE_SHA || process.env.RELEASE_SHA || "";
+  return (
+    updates.hostAgentEnabled() &&
+    (process.env.UPDATE_SSH_ENABLED === "true" || !!String(process.env.UPDATE_SSH_FINGERPRINT || "").trim()) &&
+    /^[a-f0-9]{40}$/.test(sha)
+  );
+}
+
+async function main(run = require("./systemUpdates").run, fresh = false) {
+  if (fresh || !headLookup || Date.now() >= headExpires) {
     headExpires = Date.now() + 5000;
     headLookup = run("editor-source-head")
       .then(value => {
@@ -144,4 +157,4 @@ async function main(run = require("./systemUpdates").run) {
   return headLookup;
 }
 
-module.exports = { snapshot, main };
+module.exports = { snapshot, main, connected };
