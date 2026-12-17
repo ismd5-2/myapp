@@ -54,7 +54,7 @@ Keep the backup ID and checksum-bound evidence together. A new release backup mu
 
 ## Scheduling and resources
 
-No existing schedule is enabled, disabled or rewritten by R3. For a new seeded weekly job, DR_DRILL_ENABLED only enables it when a checksum-valid recovery point within RPO and the resource preflight both pass. Scheduled runs recheck eligibility, fail visibly through the existing task/log/Incident path and do not silently run against invalid data.
+As of 1.128.2, an enabled offsite destination with bucket and credentials activates the built-in schedules. DR_DRILL_ENABLED=true also permits local-only setup. The scheduler adopts only enabled, unmodified legacy defaults. It preserves custom, disabled and archived jobs. Managed jobs run every half RPO (maximum 24 hours). Successful scheduled backups bring the drill forward. Interrupted or failed runs retry with bounded backoff. Local and remote evidence must independently match the current recovery point. See [scheduling](DISASTER_RECOVERY.md#lịch-drill).
 
 The preflight reserves at least 512 MiB or ten times compressed backup size and requires at least 128 MiB host free memory. This is a conservative estimate, not protection against arbitrary archive expansion or a cgroup memory guarantee. Operators must size clean-host resources from observed extracted byte counts. Do not enable a new schedule merely because a unit test passes.
 

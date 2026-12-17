@@ -170,3 +170,67 @@ test(
     }
   }
 );
+
+test(
+  "automatic drill restores encrypted offsite data separately and reuses only matching evidence",
+  { skip: !canRun && "requires disposable app_ci MongoDB", timeout: 240000 },
+  async t => {
+    const offsite = require("../../services/backupOffsite");
+    const config = require("../../services/config");
+    const { S3Client } = require("@aws-sdk/client-s3");
+    await mongoose.connect(uri, { dbName: "app_ci_automatic_recovery" });
+    let backupId, archive, encrypted;
+    try {
+      await mongoose.connection.dropDatabase();
+      await config.refresh();
+      await mongoose.connection.db
+        .collection("dr_probe")
+        .insertOne({ name: "probe", payload: Buffer.alloc(256 * 1024) });
+      backupId = (await backup.create({ pruneAfter: false, reason: "automatic-drill-test" })).id;
+      archive = await backup.archive(backupId);
+      encrypted = archive.path + ".enc";
+      await offsite.encrypt(archive.path, encrypted);
+      const size = (await fs.stat(encrypted)).size;
+      const at = new Date();
+      let downloads = 0;
+      const settings = {
+        backup_offsite_enabled: true,
+        backup_s3_bucket: "example",
+        backup_s3_access_key: "test",
+        backup_s3_secret_key: "test",
+        backup_s3_prefix: "fixture/",
+        backup_s3_endpoint: ""
+      };
+      const get = config.get;
+      t.mock.method(config, "get", (k, f) => settings[k] ?? get(k, f));
+      t.mock.method(S3Client.prototype, "send", async command => {
+        const head = { LastModified: at, ETag: '"fixture"', ContentLength: size };
+        if (command.constructor.name === "ListObjectsV2Command")
+          return { Contents: [{ ...head, Key: "fixture/" + backupId + ".qit.enc", Size: size }] };
+        assert.equal(command.input.Key, "fixture/" + backupId + ".qit.enc");
+        if (command.constructor.name === "HeadObjectCommand") return head;
+        assert.equal(command.constructor.name, "GetObjectCommand");
+        downloads++;
+        return { ...head, Body: require("node:fs").createReadStream(encrypted) };
+      });
+      const first = await disasterRecovery.automaticDrill(() => {});
+      assert.equal(first.offsite.status, "success");
+      assert.equal(first.local.status, "success");
+      const next = await disasterRecovery.automaticDrill(() => {});
+      assert.equal(next.offsite.status, "already_verified");
+      assert.equal(next.local.status, "already_verified");
+      assert.equal(downloads, 1);
+      assert.equal(await SystemTask.countDocuments({ kind: "disaster_recovery_drill", status: "success" }), 2);
+      assert.equal(await mongoose.connection.db.collection("dr_probe").countDocuments(), 1);
+    } finally {
+      t.mock.restoreAll();
+      if (encrypted) await fs.rm(encrypted, { force: true });
+      if (archive) await archive.cleanup();
+      if (backupId) await backup.remove(backupId).catch(() => {});
+      await realtimeCluster.stop().catch(() => {});
+      await cache.stop().catch(() => {});
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

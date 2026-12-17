@@ -1196,6 +1196,11 @@ router.patch("/cron/:id", async (req, res) => {
   const job = await CronJob.findOne({ _id: req.params.id, _trash: { $exists: false } });
   if (!job) throw new AppError(404, "admin.cron_not_found");
   if (job.lastStatus === "running") throw new AppError(409, "errors.validation");
+  // Editing a seeded schedule hands timing back to its administrator.
+  if (job.recoveryPolicy || ["backup", "disaster_recovery_drill"].includes(job.task)) {
+    job.recoveryPolicy = "manual";
+    job.recoveryFailures = 0;
+  }
   if (req.body.name !== undefined) {
     const name = validation.text(req.body.name, { min: 1, max: 120 });
     if (!name) throw new AppError(400, "errors.validation");

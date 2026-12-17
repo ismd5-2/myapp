@@ -33,6 +33,7 @@ const base = {
   perMinute: z.number().int().min(1).max(30).default(30)
 };
 const registration = z.discriminatedUnion("tool", [
+  z.strictObject({ ...base, tool: z.literal("mika_task_propose"), mikaDevice: z.string().regex(/^[a-f0-9]{24}$/) }),
   z.strictObject({
     ...base,
     ...sessions.options,
@@ -73,6 +74,7 @@ function view(client, revision) {
     name: client.name,
     redirectUri: client.redirectUri,
     tool: client.tool,
+    ...(client.mikaDevice && { mikaDevice: String(client.mikaDevice) }),
     ...(client.tool === "addon_report" ? { extension: client.extension } : {}),
     alertRequests: client.alertRequests === true,
     scope: catalog.scope(client),
@@ -191,6 +193,13 @@ async function register(req) {
   } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
+  if (data.tool === "mika_task_propose") {
+    const c = await require("../../models/Mika")
+      .Connection.findOne({ device: data.mikaDevice, owner: req.user._id, confirmed: true, verifiedAt: { $ne: null } })
+      .lean();
+    if (!c) throw new AppError(409, "mika.invalid");
+    binding = require("../mika/policy").binding(c);
+  }
   if (data.tool === "addon_report") {
     const item = await extensions.resolve(data.extension);
     if (!item) throw new AppError(409, "mcp.extensionStale");

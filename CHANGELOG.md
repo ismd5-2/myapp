@@ -1,4 +1,4 @@
-## 1.129.0 — 2026-12-17
+## 1.130.0 — 2026-12-17
 
 - Studio 05 · Xem trước toàn trang, từng vùng, trang hệ thống và pháp lý dùng chung trạng thái tải. Khi bản nháp đổi, Kiểm tra giao diện đọc lại nội dung mới. Giữ màu sáng hoặc tối, mức thu phóng và phím chuyển tab sau khi mở toàn trang.
 - Studio 06 · Nhập mã HEX hoặc chọn màu và giữ độ trong suốt. Xóa từng màu hoặc kiểm tra đơn vị ngay tại ô nhập. Mã màu ngắn có alpha cho đúng ba kênh RGB cả ở bản xem trước và trang công khai. Tăng tương phản chữ phụ, trạng thái lưu, gợi ý nhập và nút bị vô hiệu hóa ở cả hai chế độ màu.
@@ -21,6 +21,18 @@
 - Studio 23 · Gửi duyệt bản cố định, phân tách người sửa và người duyệt, kiểm tra phiên bản và quyền lại khi xuất bản.
 - Studio 24 · Hẹn giờ và đổi lịch qua hàng đợi hiện có, chống áp dụng hai lần và dừng khi bản duyệt hoặc quyền thay đổi.
 
+## 1.128.2 · 17/12/2026
+
+- Tự lên lịch sao lưu và khôi phục thử khi kho ngoài máy chủ đã được cấu hình. Chuyển lịch mặc định đang bật sang chu kỳ theo RPO và giữ các lịch tùy chỉnh hoặc đã tắt.
+- Tự thử lại khi mất quyền chạy hoặc xác minh thất bại. Kiểm tra riêng dữ liệu cục bộ và bản mã hóa ngoài máy chủ. Giảm tải khi kiểm tra tệp nhị phân lớn.
+
+## 1.128.1 · 17/12/2026
+
+- Email sự cố hiển thị cảnh báo vận hành bằng tiếng Việt hoặc tiếng Anh theo từ điển của trang quản trị. Giữ nguyên mã trong nhật ký và giữ nội dung gốc khi thiếu bản dịch.
+- Cập nhật 11 mẫu email mặc định và khung thư chung. Chi tiết sự cố xếp dọc trên điện thoại, hỗ trợ giao diện tối, làm nổi bật mã phê duyệt và giữ liên kết trong bản văn bản thuần.
+
+## Chưa phát hành
+
 - Đồng bộ giao diện cả 10 nhóm quản trị. Menu Hệ thống và Hệ thống nâng cao dùng chung một cột để mở rộng vùng làm việc. Các tab con giữ mục đang chọn trong tầm nhìn trên điện thoại. Bảng, biểu mẫu, thẻ thống kê, Studio và bảng tác vụ dùng chung màu sắc ở chế độ sáng và tối.
 
 - Đồng bộ giao diện sáng và tối cho trang công khai, đăng nhập, khu vực thành viên và quản trị. Thanh điều hướng đánh dấu mục hiện tại cả khi mở liên kết trực tiếp và khi chuyển trang. Hộp cookie dành chỗ cho các liên kết cuối trang của khách.
@@ -29,11 +41,6 @@
 - Dashboard quản trị hiển thị tình trạng hệ thống, sự cố và tác vụ lỗi ở đầu trang. Có thể xem nhanh CPU, ổ đĩa, RAM và số liệu API, mở việc cần xử lý và kiểm tra bản đang chạy, triển khai và sao lưu theo quyền hiện có.
 
 - Trang chủ mặc định có phong cảnh ngày và đêm, nút liên hệ và bốn kênh kết nối. Khách có thể mở phần giới thiệu, hướng dẫn và liên hệ từ thanh điều hướng hoặc menu trên điện thoại. Bố cục trang chủ đã xuất bản trong Studio và lối tắt thành viên được giữ nguyên.
-
-## 1.128.1 · 17/12/2026
-
-- Email sự cố hiển thị cảnh báo vận hành bằng tiếng Việt hoặc tiếng Anh theo từ điển của trang quản trị. Giữ nguyên mã trong nhật ký và giữ nội dung gốc khi thiếu bản dịch.
-- Cập nhật 11 mẫu email mặc định và khung thư chung. Chi tiết sự cố xếp dọc trên điện thoại, hỗ trợ giao diện tối, làm nổi bật mã phê duyệt và giữ liên kết trong bản văn bản thuần.
 
 ## 1.128.0 — 2026-12-16
 

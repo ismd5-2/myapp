@@ -34,7 +34,9 @@ function checkSecrets(doc, counters, collection = "") {
       } catch {
         throw new Error("Recovery credential decryptability failed");
       }
-    } else if (value && typeof value === "object") {
+    } else if (value && typeof value === "object" && !ArrayBuffer.isView(value)) {
+      // BSON binary payloads contain bytes, never nested credential fields.
+      // Enumerating large GridFS buffers creates an array per chunk and delays heartbeats.
       for (const child of Object.values(value)) visit(child);
     }
   };
@@ -45,9 +47,14 @@ function checkSecrets(doc, counters, collection = "") {
 
 async function perform(
   id,
-  { directory = backup.backupDirectory(id), source = "local", remoteEvidence = null } = {},
-  lease
+  { directory = backup.backupDirectory(id), source = "local", remoteEvidence = null, assertLease = () => {} } = {},
+  operation
 ) {
+  const check = () => {
+    operation?.assert();
+    assertLease();
+  };
+  check();
   const started = Date.now();
   const info = await backup.inspectDirectory(directory, id);
   if (!info.restorable) throw new AppError(409, "admin.backup_not_restorable");
@@ -59,22 +66,22 @@ async function perform(
 
   let sourceArchive = null;
   if (info.sourceRestorable) {
-    lease?.assert();
+    check();
     sourceArchive = await backup.verifyArchive(path.join(directory, "source.tar.gz"), {
       kind: "source",
       extract: true,
-      assert: () => lease?.assert()
+      assert: check
     });
   }
 
   let runtimeArchive = null;
   if (info.filesRestorable) {
-    lease?.assert();
+    check();
     runtimeArchive = await backup.verifyArchive(path.join(directory, "files.tar.gz"), {
       kind: "runtime",
       runtimePaths,
       extract: true,
-      assert: () => lease?.assert()
+      assert: check
     });
   }
 
@@ -112,7 +119,7 @@ async function perform(
 
   try {
     for (const item of info.collections) {
-      lease?.assert();
+      check();
       await connection.db.createCollection(item.name, EJSON.deserialize(item.options || {}));
       const reader = readline.createInterface({
         input: fs.createReadStream(path.join(directory, "mongodb", item.name + ".ndjson")),
@@ -122,8 +129,9 @@ async function perform(
       let batchBytes = 0;
       const flush = async () => {
         if (!batch.length) return;
-        lease?.assert();
+        check();
         await require("./backupUploadPolicy").databaseSpace(connection.db, Math.max(batchBytes, 8 * 1024 ** 2));
+        check();
         await connection.db.collection(item.name).insertMany(batch);
         batch = [];
         batchBytes = 0;
@@ -145,8 +153,13 @@ async function perform(
       // Re-read the restored BSON, preserving EJSON types and insertion order.
       const digest = crypto.createHash("sha256");
       let bytes = 0;
-      for await (const doc of connection.db.collection(item.name).find({})) {
-        lease?.assert();
+      let yieldAt = Date.now() + 100;
+      for await (const doc of connection.db.collection(item.name).find({}).batchSize(128)) {
+        if (Date.now() >= yieldAt) {
+          await new Promise(resolve => setImmediate(resolve));
+          yieldAt = Date.now() + 100;
+        }
+        check();
         const line = Buffer.from(EJSON.stringify(doc, { relaxed: false }) + "\n");
         digest.update(line);
         bytes += line.length;
@@ -158,12 +171,13 @@ async function perform(
         if (index.name === "_id_") continue;
         const { key, v, ns, ...options } = index;
         await require("./backupUploadPolicy").databaseSpace(connection.db, Math.max(item.bytes || 0, 8 * 1024 ** 2));
+        check();
         await connection.db.collection(item.name).createIndex(key, options);
       }
       result.collections++;
       result.documents += count;
     }
-    lease?.assert();
+    check();
     result.credentials.status = result.credentials.encrypted ? "verified" : "not_applicable";
     result.success = true;
     result.checkedAt = new Date().toISOString();

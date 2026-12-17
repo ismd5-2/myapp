@@ -2052,9 +2052,7 @@ docker compose exec -T app node scripts/dr-operations.js drill --source local
 
 A successful isolated drill measures data/file/credential verification, not full-service RTO. Offsite disabled is BLOCKED; local key availability does not prove external escrow. Keep JWT_SECRET, TOTP_ENCRYPTION_KEY and a separate BACKUP_ENCRYPTION_KEY outside this VPS, then test independent retrieval on a clean host. No secret is included in evidence.
 
-New recovery points include exact release identity and locales/runtime. Older recovery points remain inspectable but do not contain changes made after their creation. Daily backup and retention are independent policies; age cleanup can remove a point before the next weekly drill. Do not call the newest backup verified until its exact ID/manifest digest has a fresh version-2 drill.
-
-Existing administrator schedules are preserved. Newly seeded/enabled-by-env drill only starts eligible with a fresh valid point and resource preflight; scheduled runs recheck. Capacity reservation is an estimate (at least 512 MiB or ten times compressed size, 128 MiB free host memory), not a cgroup or expansion guarantee.
+Since 1.128.2, enable offsite with bucket and credentials and retain the original keys when moving hosts. Use DR_DRILL_ENABLED=true for local-only setup. Enabled legacy defaults migrate automatically. Custom, disabled and archived jobs stay unchanged. Jobs run every half RPO (maximum 24h) and retry after 5–60 min. Check disk space, retention and both drill results. After rollback, adjust intervals in Admin if needed.
 
 Offsite/escrow setup, isolation evidence and clean-host exercise: [docs/VERIFIED_RECOVERY_OPERATIONS.md](docs/VERIFIED_RECOVERY_OPERATIONS.md). R3 full disaster-recovery readiness remains BLOCKED until those real operational checks complete.
 

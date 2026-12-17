@@ -144,6 +144,7 @@ const definitions = {
   "admin.android-automation-triggers": ["operations", "android.read"],
   "admin.android-network-history": ["operations", "android.read"],
   "admin.android-notification-history": ["operations", "android.read"],
+  "admin.mika-runs": ["operations", "mika.read"],
   "admin.android-devices": ["operations", "android.read"],
   "admin.android-command-history": ["operations", "android.read"],
   "admin.fcm-devices": ["operations", "secrets.read"],

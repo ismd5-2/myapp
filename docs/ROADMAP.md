@@ -1,3 +1,7 @@
+## Theo dõi khả năng phục hồi sau chuyển máy
+
+Đối chiếu hai mốc dữ liệu đã khôi phục thử với RPO. Kiểm tra lần chạy tiếp theo sau khi thay kho hoặc đổi RPO. Tiếp tục kiểm chứng việc lấy khóa từ nơi lưu giữ độc lập và thời gian dựng toàn bộ dịch vụ trên máy sạch.
+
 ## Nghiệm thu email sau phát hành
 
 Kiểm tra email mới trên Gmail di động và Outlook ở chế độ sáng và tối. Đối chiếu dòng Thông báo với trang giám sát vận hành, thời gian UTC và mã phát hành. Kiểm tra liên kết xác thực và mã phê duyệt bằng tài khoản thử. Kiểm tra riêng lịch diễn tập khôi phục so với RPO nếu vẫn còn cảnh báo.

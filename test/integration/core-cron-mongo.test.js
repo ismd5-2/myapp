@@ -130,3 +130,89 @@ test(
     }
   }
 );
+
+test(
+  "automatic recovery survives install, restore, repeated initialization and an interrupted lease",
+  {
+    skip: !/^mongodb:\/\/127\.0\.0\.1:(?:27017|37099)\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
+  },
+  async t => {
+    const plan = require("../../services/recoverySchedule");
+    const dr = require("../../services/disasterRecovery");
+    await mongoose.connect(uri.replace(/app_ci$/, "app_ci_dr_schedule"));
+    try {
+      await mongoose.connection.dropDatabase();
+      await CronJob.createIndexes();
+      t.mock.method(require("../../services/backup"), "list", async () => []);
+      const now = new Date();
+      const settings = { enabled: true, rpoHours: 24, now };
+      await plan.reconcile({ ...settings, enabled: false });
+      assert.equal(await CronJob.countDocuments({ enabled: false, recoveryPolicy: "waiting" }), 2);
+      await plan.reconcile(settings);
+      await plan.reconcile(settings);
+      assert.equal(await CronJob.countDocuments({}), 2);
+      assert.equal(await CronJob.countDocuments({ enabled: true, recoveryPolicy: "managed" }), 2);
+      const job = await CronJob.findOne({ task: plan.DRILL });
+      assert.equal(job.nextRunAt - now, 180000);
+      await plan.afterBackup(now);
+      assert.equal((await CronJob.findById(job._id)).nextRunAt - now, 60000);
+      await CronJob.updateOne(
+        { _id: job._id },
+        {
+          $set: {
+            lastStatus: "running",
+            runId: "interrupted",
+            runOwner: "old",
+            leaseExpiresAt: new Date(now - 1000),
+            runStartedAt: new Date(now - 200000)
+          }
+        }
+      );
+      await cron.recoverExpired();
+      const failed = await CronJob.findById(job._id);
+      assert.equal(failed.recoveryFailures, 1);
+      assert.equal(failed.nextRunAt - failed.lastRunAt, 300000);
+      assert.equal(await CronRun.countDocuments({ status: "interrupted" }), 1);
+      await cron.init();
+      await CronJob.updateOne({ _id: job._id }, { $set: { nextRunAt: new Date(now - 1000) } });
+      const auto = t.mock.method(dr, "automaticDrill", async guard => {
+        guard();
+        return { offsite: { status: "success" } };
+      });
+      const done = await cron.execute(failed, { scheduled: true });
+      assert.equal(done.lastStatus, "success");
+      assert.equal(done.recoveryFailures, 0);
+      assert.equal(await cron.execute(failed, { scheduled: true }), null);
+      assert.equal(auto.mock.callCount(), 1);
+      await cron.stop();
+      await CronJob.updateOne({ _id: job._id }, { $set: { enabled: false, recoveryPolicy: "manual" } });
+      await plan.reconcile({ ...settings, rpoHours: 6 });
+      assert.equal((await CronJob.findById(job._id)).enabled, false);
+      assert.equal((await CronJob.findOne({ task: "backup" })).schedule.intervalMinutes, 180);
+
+      await CronJob.deleteMany({});
+      await CronJob.create({
+        task: plan.DRILL,
+        name: "Weekly disaster recovery drill",
+        enabled: true,
+        lastStatus: "failed",
+        schedule: { type: "weekly", time: "04:30", timezone: "Asia/Ho_Chi_Minh", weekdays: [0], intervalMinutes: 10080 }
+      });
+      await CronJob.create({
+        task: "backup",
+        name: "Daily backup",
+        enabled: true,
+        schedule: { type: "daily", time: "03:00", timezone: "UTC", intervalMinutes: 1440 }
+      });
+      await plan.reconcile(settings);
+      assert.equal(await CronJob.countDocuments({ recoveryPolicy: "managed", "schedule.intervalMinutes": 720 }), 2);
+      assert.equal((await CronJob.findOne({ task: plan.DRILL })).lastStatus, "failed");
+      await plan.reconcile(settings);
+      assert.equal(await CronJob.countDocuments(), 2);
+    } finally {
+      await cron.stop();
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

@@ -8,6 +8,7 @@ const backup = require("./backup");
 const http = require("./cronHttp");
 const tmproxy = require("./tmproxy");
 const schedule = require("./cronSchedule");
+const recoverySchedule = require("./recoverySchedule");
 const logger = require("./logger");
 const systemTasks = require("./systemTasks");
 const liveChecks = require("./tasks/liveChecks");
@@ -39,13 +40,14 @@ async function recoverExpired() {
   const jobs = await CronJob.find(expiredLease(now)).limit(100).lean();
   for (const job of jobs) {
     const recovered = await CronJob.findOneAndUpdate(
-      { _id: job._id, ...expiredLease(now) },
+      { _id: job._id, runId: job.runId ?? null, ...expiredLease(now) },
       {
         $set: {
           lastStatus: "failed",
           lastMessage: "Interrupted run: lease expired",
           lastRunAt: now,
-          nextRunAt: schedule.nextRun(job, now),
+          nextRunAt: recoverySchedule.next(job, now, true),
+          ...recoverySchedule.result(job, true),
           runId: null,
           runOwner: "",
           leaseExpiresAt: null,
@@ -187,7 +189,7 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
         { _id: locked._id, runId, runOwner: OWNER, lastStatus: "running", leaseExpiresAt: { $gt: now } },
         { $set: { leaseExpiresAt: new Date(now.getTime() + LEASE_MS) } }
       );
-      if (result.modifiedCount !== 1) {
+      if (result.matchedCount !== 1) {
         leaseLost = true;
         controller.abort();
       } else validUntil = now.getTime() + LEASE_MS;
@@ -238,8 +240,13 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
       onStarted?.({ runId, taskId: displayedTask.id, jobId: String(locked._id), status: "running" });
       assertLease();
       if (locked.task === "disaster_recovery_drill") {
+        const dr = require("./disasterRecovery");
         const source = require("./backupOffsite").settings().enabled ? "offsite" : "local";
-        response = JSON.stringify(await require("./disasterRecovery").drill({ source, scheduled: true }));
+        response = JSON.stringify(
+          scheduled && locked.recoveryPolicy === "managed"
+            ? await dr.automaticDrill(assertLease)
+            : await dr.drill({ source, scheduled: true, assertLease })
+        );
       } else if (locked.task === "backup_verify") {
         await displayedTask.update({ stage: "backup_verifying" });
         const latest = (await backup.list())[0];
@@ -247,7 +254,11 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
         response = JSON.stringify(await require("./backupVerification").verify(latest.id));
       } else if (locked.task === "backup") {
         await displayedTask.update({ stage: "backup_exporting" });
-        await backup.create({ cronJobId: String(locked._id), request });
+        await backup.create({ cronJobId: String(locked._id), request }, { assert: assertLease });
+        assertLease();
+        await recoverySchedule
+          .afterBackup(new Date())
+          .catch(error => logger.warn("cron.drill_wakeup_failed", { error }));
         locked.lastHttpStatus = null;
       } else if (locked.task === "http") {
         const result = await http.runHttp(locked.request, { signal: controller.signal });
@@ -312,7 +323,8 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
     }
     locked.lastDurationMs = Date.now() - started;
     locked.lastRunAt = new Date();
-    locked.nextRunAt = scheduled ? schedule.nextRun(locked, locked.lastRunAt) : locked.nextRunAt;
+    const failed = locked.lastStatus === "failed";
+    locked.nextRunAt = scheduled ? recoverySchedule.next(locked, locked.lastRunAt, failed) : locked.nextRunAt;
     if (scheduled && !locked.nextRunAt) locked.enabled = false;
     assertCapacity();
     if (leaseLost || Date.now() >= validUntil) {
@@ -329,6 +341,7 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
           lastDurationMs: locked.lastDurationMs,
           lastRunAt: locked.lastRunAt,
           nextRunAt: locked.nextRunAt,
+          ...(scheduled ? recoverySchedule.result(locked, failed) : {}),
           ...(scheduled && !locked.nextRunAt ? { enabled: false } : {}),
           runId: null,
           runOwner: "",
@@ -379,12 +392,26 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
   }
 }
 
+let nextRecoveryCheck = 0;
+async function reconcileRecovery() {
+  const remote = require("./backupOffsite").settings();
+  const requested = ["1", "true", "yes", "on"].includes(String(process.env.DR_DRILL_ENABLED || "").toLowerCase());
+  const enabled = Boolean(remote.enabled ? remote.bucket && remote.hasCredentials : requested);
+  const { rpoHours } = require("./disasterRecovery").targets();
+  const changes = await recoverySchedule.reconcile({ enabled, rpoHours });
+  if (changes.length) logger.info("cron.recovery_schedule_updated", { changes, rpoHours, enabled });
+}
+
 async function tick() {
   if (ticking || stopping) return;
   ticking = true;
   try {
     if ((await require("./operationLock").active()) || (await require("./recoveryDispatch").held())) return;
     await recoverExpired();
+    if (!stopping && Date.now() >= nextRecoveryCheck) {
+      nextRecoveryCheck = Date.now() + 60000;
+      await reconcileRecovery().catch(error => logger.warn("cron.recovery_schedule_failed", { error }));
+    }
     if (stopping) return;
     const now = new Date();
     const jobs = await CronJob.find({
@@ -427,42 +454,7 @@ async function tick() {
 
 async function init() {
   stopping = false;
-  await CronJob.findOneAndUpdate(
-    { name: "Daily backup" },
-    {
-      $setOnInsert: {
-        task: "backup",
-        enabled: false,
-        schedule: { type: "daily", time: "03:00", timezone: "UTC", intervalMinutes: 1440 }
-      }
-    },
-    { upsert: true, returnDocument: "after" }
-  );
-  const requestedDrill = ["1", "true", "yes", "on"].includes(String(process.env.DR_DRILL_ENABLED || "").toLowerCase());
-  const drillEligible = requestedDrill
-    ? await require("./disasterRecovery")
-        .status()
-        .then(report => report.operations.scheduledDrillEligible)
-        .catch(() => false)
-    : false;
-  await CronJob.findOneAndUpdate(
-    { task: "disaster_recovery_drill" },
-    {
-      $setOnInsert: {
-        name: "Weekly disaster recovery drill",
-        task: "disaster_recovery_drill",
-        enabled: drillEligible,
-        schedule: {
-          type: "weekly",
-          time: "04:30",
-          timezone: "Asia/Ho_Chi_Minh",
-          weekdays: [0],
-          intervalMinutes: 10080
-        }
-      }
-    },
-    { upsert: true, returnDocument: "after" }
-  );
+  nextRecoveryCheck = 0;
   await CronJob.findOneAndUpdate(
     { name: "TMProxy refresh" },
     {

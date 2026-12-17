@@ -16,7 +16,11 @@ const taskIds = z
   .refine(ids => new Set(ids).size === ids.length);
 const observations = require("./observations");
 const extensions = require("./extensions");
+const mika = require("../mika/delegation");
 const scopes = Object.freeze({
+  mika_task_propose: "mcp.mika.propose",
+  mika_task_status: "mcp.mika.status",
+  mika_task_cancel: "mcp.mika.cancel",
   addon_report: "mcp.addon.report.read",
   task_status: "mcp.tasks.status.read",
   system_health: "mcp.system.health.read",
@@ -78,7 +82,8 @@ const definitions = {
   }
 };
 const bundleTools = Object.keys(definitions).filter(name => name !== "addon_report");
-const names = client => (client.tool === "bundle" ? client.tools || [] : [client.tool]);
+const names = client =>
+  client.tool === "mika_task_propose" ? mika.tools : client.tool === "bundle" ? client.tools || [] : [client.tool];
 const scope = client =>
   names(client)
     .map(name => scopes[name])
@@ -103,6 +108,7 @@ const annotations = Object.freeze({
 function permitted(user, tool) {
   if (!permissions.can(user, "mcp.write")) return false;
   if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
+  if (tool === "mika_task_propose") return mika.permitted(user);
   switch (tool) {
     case "addon_report":
       return permissions.can(user, "addons.manage");
@@ -185,6 +191,7 @@ async function authorized(user, client) {
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
   }
   if (!permitted(user, client.tool)) return false;
+  if (client.tool === "mika_task_propose") return !!(await mika.resolve(user, client));
   if (client.tool === "addon_report")
     return (
       !!client.owner &&
@@ -256,6 +263,7 @@ function register(server, user, client, beforeSend) {
     return;
   }
   if (!permitted(user, client.tool)) throw new Error("unavailable");
+  if (client.tool === "mika_task_propose") return mika.register(server, user, client, beforeSend);
   if (client.tool === "task_retry_request") {
     server.registerTool(
       client.tool,

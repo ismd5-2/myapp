@@ -55,6 +55,7 @@ const client = new Schema(
         "task_watchlist",
         "system_version",
         "notifyvn_send",
+        "mika_task_propose",
         "task_retry_request",
         "addon_report",
         "bundle"
@@ -72,6 +73,7 @@ const client = new Schema(
     quota: { type: Schema.Types.Mixed, select: false },
     sessions: { type: [grant], default: undefined, select: false },
     taskId: id,
+    mikaDevice: { type: id },
     taskIds: { type: [id], default: undefined },
     paused: { type: Boolean, default: false },
     perMinute: { type: Number, min: 1, max: 30, default: 30 },

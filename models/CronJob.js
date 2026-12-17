@@ -25,6 +25,8 @@ const cronJobSchema = new mongoose.Schema(
     },
     archivedAt: { type: Date, default: null },
     misfirePolicy: { type: String, enum: ["once", "skip"], default: "once" },
+    recoveryPolicy: { type: String, enum: ["waiting", "managed", "manual"] },
+    recoveryFailures: { type: Number, min: 0, max: 5 },
     enabled: { type: Boolean, default: true, index: true },
     schedule: {
       type: { type: String, enum: ["interval", "daily", "weekly", "monthly"], default: "daily" },
