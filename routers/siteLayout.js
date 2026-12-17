@@ -127,7 +127,9 @@ router.post("/visual-check", rateLimit({ windowMs: 60000, max: 3, scope: "layout
   }
 });
 router.post("/preview", async (req, res) => {
-  const historical = req.body?.historyId !== undefined;
+  const themePreview = req.body.themeVersion;
+  const historical = req.body.historyId !== undefined || !!themePreview;
+  if (themePreview && req.body.historyId !== undefined) throw new AppError(400, "layout.invalid");
   if (
     historical &&
     (req.body.edit ||
@@ -137,7 +139,13 @@ router.post("/preview", async (req, res) => {
       req.body.renderMode !== "metronic")
   )
     throw new AppError(400, "layout.invalid");
-  const draft = layout.normalize(historical ? await layout.historicalLayout(req.body.historyId) : req.body?.draft);
+  const draft = layout.normalize(
+    themePreview
+      ? (await themes.get(themePreview.id, themePreview.version)).draft
+      : historical
+        ? await layout.historicalLayout(req.body.historyId)
+        : req.body?.draft
+  );
   if (
     !historical &&
     appearance.codeChanged(draft, (await layout.get()).draft) &&
@@ -302,7 +310,7 @@ for (const action of ["save", "publish", "restore"])
   router.post("/" + action, async (req, res) => {
     const previous = await layout.get();
     if (["save", "publish"].includes(action)) {
-      const next = action === "save" ? layout.normalize(req.body.draft) : previous.draft;
+      const next = action === "save" ? layout.normalize(req.body.draft) : await layout.candidate(req.body, previous);
       if (
         appearance.codeChanged(next, action === "publish" ? previous.published : previous.draft) &&
         !permissions.can(req.user, "layout.code")

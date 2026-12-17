@@ -1583,6 +1583,7 @@
         ["pages", App.t("frontend.layout_editor.pages")],
         ["navigation", App.t("frontend.layout_editor.menu")],
         ["design", App.t("frontend.layout_editor.design")],
+        ...(loadScript ? [["themes", blockLabel("themes_title")]] : []),
         ["assets", App.t("frontend.layout_editor.assets")],
         ["systemPages", App.t("system_studio.tab")],
         ["legalPages", App.t("legal.studio_tab")],
@@ -2039,6 +2040,53 @@
           })
           .catch(error => {
             if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
+          });
+      } else if (slot === "themes") {
+        const active = () => !disposed && host.isConnected && currentRender === renderRevision;
+        loadScript("/api/admin/assets/js/studio-themes.js")
+          .then(
+            () =>
+              active() &&
+              window.StudioThemes.mount({
+                el,
+                button,
+                box: content,
+                request,
+                active,
+                allowed,
+                read: () => state,
+                getDraft: () => draft,
+                use: value => {
+                  pro.flushHistory();
+                  draft = value;
+                  changed();
+                  render();
+                  pro.flushHistory();
+                },
+                activate: async row => {
+                  if (conflict || dirty || pro.isDirty()) throw new Error(blockLabel("themes_pending"));
+                  if (
+                    !(await App.confirm(blockLabel("themes_confirm") + " " + row.name + " · v" + row.version)) ||
+                    !active()
+                  )
+                    return;
+                  state = await request("/publish", {
+                    revision: state.revision,
+                    theme: { id: row.id, version: row.version },
+                    confirmTheme: row.id + "." + row.version,
+                    note: row.name + " · v" + row.version
+                  });
+                  if (!active()) return;
+                  draft = structuredClone(state.draft);
+                  resetSaveState();
+                  render();
+                  renderHistory();
+                  App.toast(App.t("frontend.layout_editor.appearance_published"));
+                }
+              })
+          )
+          .catch(error => {
+            if (active()) App.toast(error.message, true);
           });
       } else if (slot === "design") {
         const form = el("form");

@@ -259,6 +259,7 @@ const files = {
   "js/studio-builder.js": { grants: ["layout.read"] },
   "js/studio-conflicts.js": { grants: ["layout.read"] },
   "js/studio-monaco.js": { grants: ["layout.code"] },
+  "js/studio-themes.js": { grants: ["layout.read"] },
   "js/studio-theme.js": {
     grants: ["layout.read"]
   },

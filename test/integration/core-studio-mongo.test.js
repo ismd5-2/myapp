@@ -427,6 +427,81 @@ test(
           );
         }
       );
+
+      await t.test(
+        "Theme preview, confirmation, concurrent activation and rollback keep shared drafts isolated",
+        async () => {
+          const themes = require("../../services/studioThemes"),
+            initial = await layout.get();
+          const create = async name =>
+            themes.save(
+              {
+                name,
+                pack: {
+                  format: "app-appearance-v1",
+                  draft: {
+                    ...layout.defaults(),
+                    header: { enabled: true, html: "<p>" + name + "</p>" },
+                    css: "/*" + name + "*/",
+                    js: "/*" + name + "*/"
+                  }
+                }
+              },
+              owner._id,
+              true
+            );
+          const a = await create("Alpha"),
+            b = await create("Beta");
+          const body = (row, revision) => ({
+            revision,
+            theme: { id: row.id, version: row.version },
+            confirmTheme: row.id + "." + row.version,
+            note: row.name
+          });
+          const activate = (row, rev) => call("/api/admin/layout/publish", "POST", body(row, rev));
+          assert.equal(
+            (await call("/api/admin/layout/publish", "POST", { ...body(a, initial.revision), confirmTheme: "wrong" }))
+              .status,
+            400
+          );
+          const first = await activate(a, initial.revision);
+          assert.equal(first.status, 200);
+          const one = first.json.data;
+          const preview = await call("/api/admin/layout/preview", "POST", {
+            themeVersion: { id: b.id, version: 1 },
+            theme: "dark",
+            slot: "all",
+            renderMode: "metronic"
+          });
+          assert.equal(preview.status, 200);
+          assert.match(preview.json.data.draft.css, /Beta/);
+          assert.equal((await layout.get()).published.header.html, "<p>Alpha</p>");
+          const model = require("../../models/SiteLayout");
+          const write = model.findOneAndUpdate;
+          try {
+            model.findOneAndUpdate = () => {
+              throw new Error("fixture interruption");
+            };
+            await assert.rejects(layout.mutate(body(b, one.revision), owner._id, "publish"), /fixture interruption/);
+          } finally {
+            model.findOneAndUpdate = write;
+          }
+          assert.equal((await layout.get()).history.length, one.history.length);
+          const attempts = await Promise.all([activate(b, one.revision), activate(b, one.revision)]);
+          assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
+          const second = await layout.get();
+          assert.equal(second.activeTheme.id, b.id);
+          assert.equal(second.publicationRevision, second.revision);
+          assert.equal((await layout.published()).header, "<p>Beta</p>");
+          for (const ext of ["css", "js"])
+            assert.match(await (await fetch(base + "/custom/custom." + ext + "?v=" + second.revision)).text(), /Beta/);
+          assert.deepEqual(second.draft, initial.draft);
+          assert.equal((await activate(a, second.revision)).status, 200);
+          assert.match(await layout.asset("css"), /Alpha/);
+          assert.equal((await themes.get(b.id, 1)).draft.js, "/*Beta*/");
+          assert.deepEqual((await layout.get()).draft, initial.draft);
+        }
+      );
       await t.test("delegated read access cannot write layouts, change accounts or grant permissions", async () => {
         assert.equal((await call("/api/admin/layout", "GET", undefined, viewerSession.token)).status, 200);
         assert.equal(

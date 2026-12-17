@@ -239,6 +239,15 @@ async function checkedPublication(draft) {
 
   return published;
 }
+async function candidate(input, state) {
+  if (!input.theme) return state.draft;
+  const { id, version } = input.theme;
+  const themes = require("./studioThemes");
+  if (input.confirmTheme !== id + "." + version) throw new AppError(400, "layout.invalid");
+  if (!themes.writable() || process.env.STUDIO_THEME_ACTIVATION_DISABLED === "1")
+    throw new AppError(409, "studio_pro.theme_changed");
+  return (await themes.verify(id, version)).draft;
+}
 async function mutate(input, actor, action) {
   if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw new AppError(400, "layout.invalid");
   const stored = await Layout.findById("site").lean();
@@ -254,10 +263,11 @@ async function mutate(input, actor, action) {
     draft = normalize(await historicalLayout(input.id));
     if (blocks.readonly()) blocks.guard(doc.draft, draft);
   } else if (action === "publish") {
-    published = await checkedPublication(doc.draft);
+    published = await checkedPublication(await candidate(input, doc));
     version = {
       _id: crypto.randomUUID(),
       revision: doc.revision,
+      theme: doc.activeTheme || null,
       actor,
       note: String(input.note || ""),
       layout: snapshots.isStored(stored?.published) ? stored.published : doc.published
@@ -276,7 +286,7 @@ async function mutate(input, actor, action) {
             : await snapshots.pack(draft, session);
         const nextPublished =
           action === "publish"
-            ? snapshots.isStored(nextDraft)
+            ? !input.theme && snapshots.isStored(nextDraft)
               ? nextDraft
               : await snapshots.pack(published, session)
             : snapshots.isStored(stored?.published)
@@ -292,6 +302,12 @@ async function mutate(input, actor, action) {
           draft: nextDraft,
           published: nextPublished,
           history: [],
+          ...(action === "publish"
+            ? {
+                publicationRevision: doc.revision + 1,
+                activeTheme: input.theme ? { id: input.theme.id, version: input.theme.version } : null
+              }
+            : {}),
           updatedBy: actor,
           revision: doc.revision + 1
         };
@@ -321,7 +337,8 @@ async function mutate(input, actor, action) {
           session
         );
         return result;
-      }
+      },
+      action === "publish" && !!input.theme
     );
     committed = true;
     if (action === "publish") {
@@ -366,13 +383,14 @@ function resolve(layout = {}, context = {}) {
 }
 async function published(context = {}) {
   if (Layout.db.readyState !== 1) return resolve({});
-  const doc = await Layout.findById("site").select("published revision").lean();
+  const doc = await Layout.findById("site").select("published revision publicationRevision").lean();
   const project = (await openPublished(doc?.published)) || {};
   return {
     ...resolve(project, context),
     head: appearance.variables(project.head, project, context),
     design: project.design || {},
     legalPages: appearance.normalizeLegalPages(project.legalPages || {}),
+    publicationRevision: doc?.publicationRevision,
     revision: doc?.revision || 0
   };
 }
@@ -403,6 +421,7 @@ module.exports = {
   versions,
   historicalLayout,
   checkedPublication,
+  candidate,
   publicProject,
   asset
 };

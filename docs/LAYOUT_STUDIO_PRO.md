@@ -153,3 +153,7 @@ StudioComponent stores immutable revisions per owner, using snapshot chunks for 
 ## Theme library and manifest
 
 No automatic migration. Each StudioTheme revision owns its draft and a manifest of shared site uploads. The studio-theme-v1 JSON contains the configuration, embedded blocks and SHA-256 manifest. Uploaded files stay in managed storage. Restore the site media and snapshot chunks with the database before importing elsewhere. Missing or changed uploads, unsupported versions and stale edits fail closed. Legacy app-appearance-v1 remains supported. Core Data Transfer retains its safe slot-only contract. Normal backups include all versions before snapshot chunks. Archive retains earlier versions and assets. STUDIO_THEMES_READ_ONLY=1 disables new revisions. The live site does not select templates by name or file path.
+
+## Theme activation
+
+Open Theme library, select a revision and preview it. Activation requires publication permission, code rights for changes to executable content, an explicit version confirmation and the current site revision. A MongoDB transaction switches the projection, active pointer and cache revision while retaining the old publication and the independent shared draft. Roll back by selecting and confirming the previous known-good version. STUDIO_THEME_ACTIVATION_DISABLED=1 blocks new switches.

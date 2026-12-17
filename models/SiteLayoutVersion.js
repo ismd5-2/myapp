@@ -3,6 +3,7 @@ const schema = new mongoose.Schema(
   {
     _id: { type: String, required: true },
     revision: Number,
+    theme: mongoose.Schema.Types.Mixed,
     actor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     note: { type: String, default: "" },
     layout: { type: mongoose.Schema.Types.Mixed, required: true }

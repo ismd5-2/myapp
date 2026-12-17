@@ -193,6 +193,8 @@ function page(pageName, title, options = {}) {
         !AUTH_MAP[pageName]
       )
         data.siteLayout = await require("./siteLayout").published({ user: req.user, title: resolvedTitle });
+      if (data.siteLayout?.publicationRevision)
+        data.systemData.dynamicConfig.custom_code_version = data.siteLayout.publicationRevision;
       const standalone = Boolean(AUTH_MAP[pageName]) || pageName === "maintenance";
       const partial = navigation.fragment(req, res, !standalone && !["setup", "404", "500"].includes(pageName));
       data.appPageFragment = partial;
@@ -220,6 +222,8 @@ function content(title, options, renderer) {
         "addons/page"
       );
       data.siteLayout = await require("./siteLayout").published({ user: req.user, title: data.title });
+      if (data.siteLayout?.publicationRevision)
+        data.systemData.dynamicConfig.custom_code_version = data.siteLayout.publicationRevision;
       const body = await renderer(data, req);
       const partial = navigation.fragment(req, res);
       return navigation.sendHtml(req, res, partial ? body : await renderLayout(body, data), {
