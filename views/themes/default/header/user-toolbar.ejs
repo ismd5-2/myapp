@@ -22,11 +22,6 @@
       </div>
     </div>
     <div class="separator my-2 d-lg-none"></div>
-    <div class="menu-item px-5 d-lg-none"><div class="menu-content px-5 py-2 d-flex flex-wrap gap-2" role="group">
-      <% for (const mode of ["light", "dark", "system"]) { %>
-        <button type="button" class="btn btn-sm btn-light" data-kt-element="mode" data-kt-value="<%=mode%>" data-theme-mobile-option aria-pressed="false"><%=i18n.t(mode)%></button>
-      <% } %>
-    </div></div>
     <div class="separator my-2"></div>
     <div class="menu-item px-5"><a href="/support" class="menu-link px-5"><%=t("support.title")%></a></div>
     <div class="menu-item px-5"><a href="/profile" class="menu-link px-5"><%=t("nav.profile")%></a></div>

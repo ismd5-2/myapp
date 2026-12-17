@@ -1664,6 +1664,7 @@
   "get_notified_when_we_launch": "Nhận thông báo khi chúng tôi ra mắt!",
   "light": "Sáng",
   "dark": "Tối",
+  "theme_system": "Hệ thống",
   "system": {
     "unsupported_language": "Ngôn ngữ không được hỗ trợ",
     "ci_token_missing": "Cần cấu hình token GitHub có quyền Actions đọc/ghi trên máy chủ.",

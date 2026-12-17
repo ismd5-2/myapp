@@ -1664,6 +1664,7 @@
   "get_notified_when_we_launch": "Get notified when we Launch!",
   "light": "Light",
   "dark": "Dark",
+  "theme_system": "System",
   "system": {
     "unsupported_language": "Unsupported language",
     "ci_token_missing": "Configure a host GitHub token with Actions read/write permission.",
