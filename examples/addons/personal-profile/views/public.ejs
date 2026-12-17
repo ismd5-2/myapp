@@ -13,6 +13,10 @@
     const visibleLinks = profile.links.filter(row => row.visible);
     const visibleSections = profile.sections.filter(row => row.visible);
     const visibleVideos = profile.videos.filter(row => row.visible);
+    const contents = [
+      ["information", visibleInfo], ["skills", visibleSkills],
+      ["sections", visibleSections], ["videos", visibleVideos]
+    ].filter(([, items]) => items.length);
     const linkIcon = url => {
       if (/^mailto:/i.test(url)) return "fas fa-envelope";
       if (/^tel:/i.test(url)) return "fas fa-phone";
@@ -33,6 +37,7 @@
   <meta property="og:description" content="<%= profile.bio.slice(0,160) || profile.title %>">
   <% if (profile.avatar) { %><meta property="og:image" content="<%= profile.avatar %>"><% } %>
   <% if (preview) { %><meta name="robots" content="noindex,nofollow"><% } %>
+  <link rel="stylesheet" href="/fonts/inter-5.2.8/inter.css">
   <link rel="stylesheet" href="/plugins/global/plugins.bundle.css">
   <link rel="stylesheet" href="/css/style.bundle.css">
   <link rel="stylesheet" href="/css/home.css">
@@ -40,10 +45,10 @@
   <link rel="stylesheet" href="/api/addons/personal-profile/assets/assets/profile.css">
 </head>
 <body data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" class="profile-public" style="--profile-accent:<%= profile.accent %>">
-  <main class="profile-page container py-5 py-lg-8">
-    <nav class="d-flex flex-wrap justify-content-center gap-3 mb-5" aria-label="<%=t('mobile.navigation')%>">
-      <a href="<%= user ? '/app' : '/' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><%=t("mobile.home")%></a>
-      <a href="<%= user ? '/profile' : '/auth/login' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><%=t(user ? "mobile.account" : "pages.login_title")%></a>
+  <main id="profile-top" class="profile-page container py-5 py-lg-8">
+    <nav class="profile-nav d-flex flex-wrap justify-content-between gap-3 mb-4" aria-label="<%=t('mobile.navigation')%>">
+      <a href="<%= user ? '/app' : '/' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><i class="ki-outline ki-home fs-3 me-1" aria-hidden="true"></i><%=t("mobile.home")%></a>
+      <a href="<%= user ? '/profile' : '/auth/login' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><i class="ki-outline ki-profile-circle fs-3 me-1" aria-hidden="true"></i><%=t(user ? "mobile.account" : "pages.login_title")%></a>
     </nav>
     <% if (preview) { %>
       <div class="profile-preview card border-0 shadow-sm mb-6 reveal">
@@ -57,69 +62,48 @@
       </div>
     <% } %>
 
-    <section class="portfolio-home position-relative overflow-hidden">
+    <section class="portfolio-home position-relative">
       <div class="portfolio-shell position-relative">
-        <header class="portfolio-hero card border-0 shadow-sm reveal mb-7">
-          <div class="card-body p-8 p-md-10 p-xl-12">
-            <div class="row align-items-center g-8 g-xl-12">
+        <header class="portfolio-hero card border-0 shadow-sm mb-7">
+          <div class="profile-cover" data-cover="<%= profile.cover || 'none' %>" aria-hidden="true"></div>
+          <div class="card-body p-6 p-md-9 p-xl-10">
+            <div class="row align-items-start g-6 g-lg-9">
               <div class="col-12 col-lg-auto">
                 <div class="portfolio-avatar-wrap mx-auto">
                   <div class="portfolio-avatar-ring"></div>
                   <div class="portfolio-avatar-inner">
-                    <% if (profile.avatar) { %>
-                      <img
-                        src="<%= profile.avatar %>"
-                        alt="<%= profile.name %>"
-                        data-portfolio-avatar
-                        data-avatar-fallback="<%= siteLogo %>"
-                      >
-                    <% } else { %>
-                      <img
-                        src="<%= siteLogo %>"
-                        alt="<%= profile.name %>"
-                        data-portfolio-avatar
-                        data-avatar-fallback="<%= siteLogo %>"
-                      >
-                    <% } %>
+                    <img src="<%= profile.avatar || siteLogo %>" alt="<%= profile.name %>"
+                      data-portfolio-avatar data-avatar-fallback="<%= siteLogo %>">
                   </div>
                 </div>
               </div>
-
-              <div class="col">
+              <div class="col-12 col-lg">
                 <div class="portfolio-copy text-center text-lg-start">
-                  <% if (profile.status) { %>
-                    <span class="badge badge-light-success portfolio-status mb-5">
-                      <span class="portfolio-status-dot"></span>
-                      <%= profile.status %>
-                    </span>
-                  <% } %>
-
-                  <h1 class="portfolio-name text-gray-900 fw-bolder mb-3"><%= profile.name %></h1>
-
-                  <% if (profile.title) { %>
-                    <div class="portfolio-title text-gray-700 fw-semibold mb-4">
-                      <i class="fas fa-code me-2 text-primary"></i>
-                      <%= profile.title %>
+                  <div class="profile-heading">
+                    <h1 class="portfolio-name text-gray-900 fw-bolder mb-0"><%= profile.name %></h1>
+                    <% if (profile.status) { %>
+                      <span class="badge badge-light-success portfolio-status profile-status">
+                        <span class="portfolio-status-dot"></span><%= profile.status %>
+                      </span>
+                    <% } %>
+                  </div>
+                  <% if (profile.title || profile.location) { %>
+                    <div class="profile-meta d-flex flex-wrap align-items-center justify-content-center justify-content-lg-start gap-3 mt-3 text-gray-700 fw-semibold">
+                      <% if (profile.title) { %><span class="portfolio-title"><%= profile.title %></span><% } %>
+                      <% if (profile.location) { %>
+                        <span><i class="ki-outline ki-geolocation fs-4 me-1" aria-hidden="true"></i><%= profile.location %></span>
+                      <% } %>
                     </div>
                   <% } %>
-
-                  <% if (profile.location) { %>
-                    <div class="profile-location text-muted fw-semibold mb-4">
-                      <i class="fas fa-location-dot me-2 text-primary"></i>
-                      <%= profile.location %>
-                    </div>
-                  <% } %>
-
                   <% if (profile.bio) { %>
-                    <p class="portfolio-bio profile-paragraph text-muted fs-5 mb-6"><%= profile.bio %></p>
+                    <p class="portfolio-bio profile-paragraph text-muted fs-5 mt-5 mb-0"><%= profile.bio %></p>
                   <% } %>
-
                   <% if (visibleLinks.length) { %>
-                    <nav class="portfolio-socials d-flex flex-wrap justify-content-center justify-content-lg-start gap-3" aria-label="<%=t("public_profile.links")%>">
+                    <nav class="portfolio-socials mt-5 d-flex flex-wrap justify-content-center justify-content-lg-start gap-3" aria-label="<%=t("public_profile.links")%>">
                       <% for (const item of visibleLinks) { %>
                         <a
                           href="<%= item.url %>"
-                          class="btn btn-light-primary btn-flex align-items-center portfolio-social-btn"
+                          class="btn btn-light-primary btn-flex align-items-center portfolio-social-btn profile-link"
                           <% if (/^https:/i.test(item.url)) { %>target="_blank" rel="noopener noreferrer"<% } %>
                         >
                           <i class="<%= linkIcon(item.url) %> fs-4 me-2"></i>
@@ -132,14 +116,21 @@
               </div>
             </div>
           </div>
+          <% if (contents.length > 1) { %>
+            <nav class="profile-jump" aria-label="<%= tAddon('jump') %>">
+              <% for (const [key] of contents) { %>
+                <a class="fw-semibold" href="#profile-<%= key %>"><%= tAddon(key) %></a>
+              <% } %>
+            </nav>
+          <% } %>
         </header>
 
-        <% if (visibleInfo.length || visibleSkills.length || visibleSections.length || visibleVideos.length) { %>
+        <% if (contents.length) { %>
           <div class="row g-7 profile-content-grid">
             <% if (visibleInfo.length || visibleSkills.length) { %>
-              <aside class="col-12 col-lg-4">
+              <aside class="col-12 <%= visibleSections.length || visibleVideos.length ? 'col-lg-4' : 'profile-facts' %>">
                 <% if (visibleInfo.length) { %>
-                  <section class="card profile-content-card border-0 shadow-sm mb-7 reveal">
+                  <section id="profile-information" class="card profile-content-card border-0 shadow-sm mb-7">
                     <div class="card-body p-7">
                       <div class="d-flex align-items-center gap-3 mb-6">
                         <span class="profile-section-icon"><i class="fas fa-address-card"></i></span>
@@ -158,7 +149,7 @@
                 <% } %>
 
                 <% if (visibleSkills.length) { %>
-                  <section class="card profile-content-card border-0 shadow-sm mb-7 reveal">
+                  <section id="profile-skills" class="card profile-content-card border-0 shadow-sm mb-7">
                     <div class="card-body p-7">
                       <div class="d-flex align-items-center gap-3 mb-6">
                         <span class="profile-section-icon"><i class="fas fa-chart-line"></i></span>
@@ -181,9 +172,10 @@
               </aside>
             <% } %>
 
+            <% if (visibleSections.length || visibleVideos.length) { %>
             <div class="col-12 <%= visibleInfo.length || visibleSkills.length ? 'col-lg-8' : '' %>">
-              <% for (const item of visibleSections) { %>
-                <section class="card profile-content-card border-0 shadow-sm mb-7 reveal">
+              <% for (const [index, item] of visibleSections.entries()) { %>
+                <section id="profile-sections<%= index ? '-' + index : '' %>" class="card profile-content-card border-0 shadow-sm mb-7">
                   <div class="card-body p-7 p-lg-8">
                     <div class="d-flex align-items-center gap-3 mb-5">
                       <span class="profile-section-icon"><i class="fas fa-layer-group"></i></span>
@@ -194,8 +186,8 @@
                 </section>
               <% } %>
 
-              <% for (const video of visibleVideos) { %>
-                <section class="card profile-content-card border-0 shadow-sm mb-7 reveal">
+              <% for (const [index, video] of visibleVideos.entries()) { %>
+                <section id="profile-videos<%= index ? '-' + index : '' %>" class="card profile-content-card border-0 shadow-sm mb-7">
                   <div class="card-body p-7 p-lg-8">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
                       <div class="d-flex align-items-center gap-3">
@@ -225,10 +217,14 @@
                 </section>
               <% } %>
             </div>
+            <% } %>
           </div>
         <% } %>
 
-        <footer class="portfolio-footer reveal text-center">
+        <footer class="portfolio-footer text-center">
+          <% if (contents.length > 1) { %>
+            <a href="#profile-top" class="btn btn-sm btn-light-primary mb-5"><i class="ki-outline ki-arrow-up" aria-hidden="true"></i><%= tAddon("backTop") %></a>
+          <% } %>
           <div class="text-muted fw-semibold fs-7">
             <%=t("public_profile.made_by")%>
             <a href="<%= siteUrl %>" class="link-primary fw-bold"><%= profile.name %></a>

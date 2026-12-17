@@ -1,0 +1,243 @@
+"use strict";
+const { sessionCookies, httpClient } = require("../helpers/core-client");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+
+const services = require("../../services");
+const manager = require("../../services/addons/manager");
+const native = require("../../services/addons/native");
+const cache = require("../../services/cache");
+const cluster = require("../../services/realtimeCluster");
+const limiter = require("../../middleware/rateLimit");
+
+test("personal profile editor and public page", { timeout: 150000 }, async () => {
+  assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci$/);
+  const oldRoot = process.env.ADDON_ROOT,
+    oldUrl = process.env.APP_URL;
+  const addonRoot = await fs.mkdtemp(path.join(os.tmpdir(), "profile-browser-"));
+  process.env.ADDON_ROOT = addonRoot;
+  await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_personal_profile_browser" });
+  await mongoose.connection.dropDatabase();
+  const server = createApp().listen(0, "127.0.0.1");
+  let browser;
+  try {
+    await new Promise(resolve => server.once("listening", resolve));
+    const base = "http://localhost:" + server.address().port;
+    process.env.APP_URL = base;
+    await Config.create([
+      { key: "setup_completed", value: true, type: "boolean" },
+      { key: "analytics_enabled", value: false, type: "boolean" },
+      { key: "single_login_session", value: false, type: "boolean" },
+      { key: "site_url", value: base, type: "string" },
+      { key: "site_language", value: "vi", type: "string" },
+      { key: "site_logo", value: "/media/logos/favicon.ico", type: "string" }
+    ]);
+    await services.config.load();
+    const owner = await User.create({
+      name: "Nguyễn Minh Anh",
+      username: "profile_owner",
+      email: "profile_owner@example.invalid",
+      passwordHash: "unused",
+      role: "admin",
+      settings: { loginAlerts: false }
+    });
+    const session = await services.auth.createSession(owner, { get: () => "Profile browser", ip: "127.0.0.1" });
+    services.realtime.init(server);
+    browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN || process.env.CHROME_PATH || "/usr/bin/chromium",
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    const errors = [];
+    async function open(width, lang, theme) {
+      limiter.reset();
+      await services.config.set("site_theme", theme);
+      const context = await browser.createBrowserContext(),
+        page = await context.newPage();
+      await page.setViewport({ width, height: 850, deviceScaleFactor: 1 });
+      await page.evaluateOnNewDocument(theme => {
+        if (window !== window.top) return;
+
+        window.violations = [];
+        localStorage.setItem("data-bs-theme", theme);
+        document.addEventListener("securitypolicyviolation", e => window.violations.push(e.violatedDirective));
+      }, theme);
+      page.on("pageerror", e => errors.push(e.message));
+      await page.setCookie({ name: "lang", value: lang, url: base }, ...(await sessionCookies(base, session.token)));
+      await page.goto(base + "/addons/personal-profile", { waitUntil: "networkidle0" });
+      await page.evaluate(() => document.fonts.ready);
+      return { page, context };
+    }
+    const archive = await require("../../services/addons/example")("personal-profile");
+    const inspected = await manager.inspect(archive.toString("base64"));
+    await manager.install(
+      {
+        archive: archive.toString("base64"),
+        digest: inspected.digest,
+        capabilityApproval: inspected.capabilityDiff.fingerprint
+      },
+      owner._id,
+      { source: "library" }
+    );
+    await manager.enabled("personal-profile", true);
+    const client = await httpClient(base, session.token);
+    let state = (await client.request("/api/addons/personal-profile/me")).payload.data;
+    state.draft.slug = "original-profile";
+    state.draft.links = [
+      { label: "Portfolio", url: "https://example.org" },
+      { label: "Private", url: "tel:123456", visible: false }
+    ];
+    state = (
+      await client.request("/api/addons/personal-profile/draft", "PUT", {
+        version: state.version,
+        content: state.draft
+      })
+    ).payload.data;
+    assert.equal(
+      (await client.request("/api/addons/personal-profile/publish", "POST", { version: state.version, confirm: true }))
+        .status,
+      200
+    );
+    for (const [width, lang, theme] of [
+      [320, "en", "light"],
+      [390, "vi", "dark"],
+      [1280, "vi", "light"]
+    ]) {
+      const { page, context } = await open(width, lang, theme);
+      await page.waitForSelector("[data-profile-editor]:not([hidden])");
+      const labels = require("../../examples/addons/personal-profile/locales/" + lang + ".json");
+      assert.equal(await page.$eval("#pp-tab-design", el => el.textContent.trim()), labels.design);
+      const live = "[data-profile-live]";
+      assert.doesNotMatch(await page.$eval(live, el => el.textContent), /Private/);
+      const checkLayout = async () => {
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        assert.deepEqual(await page.evaluate(() => window.violations), []);
+      };
+      await checkLayout();
+      await page.locator("#pp-tab-design").click();
+      await page.locator("input[name=cover][value=night]").click();
+      await page.locator('[data-color="#0d9488"]').click();
+      await page.waitForSelector(live + " [data-cover=night]");
+      await checkLayout();
+      if (width < 768) {
+        const themeMenu = '[data-kt-element="theme-mode-menu"]';
+        const trigger = `div:has(> ${themeMenu}) > [data-kt-menu-trigger]`;
+        for (const mode of ["system", theme === "light" ? "dark" : "light", theme]) {
+          await page.locator(trigger).click();
+          await page.locator(`${themeMenu} [data-kt-value="${mode}"]`).click();
+          await page.waitForFunction(
+            selected => {
+              const { bsThemeMode, bsTheme } = document.documentElement.dataset;
+              const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+              return bsThemeMode === selected && bsTheme === (selected === "system" ? system : selected);
+            },
+            { timeout: 5000 },
+            mode
+          );
+          assert.equal(await page.$eval("input[name=cover]:checked", el => el.value), "night");
+          await checkLayout();
+        }
+        await page.locator("[data-profile-jump]").click();
+        assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-profile-live")), true);
+        await context.close();
+        continue;
+      }
+      await page.locator("#pp-tab-basic").click();
+      await (
+        await page.$("[data-profile-upload]")
+      ).uploadFile(path.resolve(__dirname, "../../public/media/avatars/300-11.jpg"));
+      await page.waitForSelector('[data-profile-live] img[src^="data:image/webp"]');
+      await page.locator("[data-profile-slug]").click();
+      assert.equal(await page.$eval("[data-field=slug]", el => el.value), "nguyen-minh-anh");
+      await page.locator("[data-field=bio]").fill("<img src=x onerror=bad()>");
+      await page.waitForFunction(() => document.querySelector("[data-profile-live]").textContent.includes("<img"));
+      assert.equal(await page.$(live + " img[src=x]"), null);
+      assert.equal((await client.request("/api/addons/personal-profile/me")).payload.data.draft.bio, "");
+      await page.evaluate(() => {
+        void App.navigate("/app");
+      });
+      await page.locator(".swal2-cancel").click();
+      await page.waitForSelector(".swal2-container", { hidden: true });
+      assert.equal(new URL(page.url()).pathname, "/addons/personal-profile");
+      await page.locator("#pp-tab-content").click();
+      const links = "[data-profile-group=links]";
+      await page.locator(links + " summary").click();
+      await page.locator(links + " .dropdown-toggle").click();
+      await page.locator(links + " .show .dropdown-item:nth-child(3)").click();
+      const added = links + " [data-profile-row]:nth-child(2)";
+      await page.locator(added + " [data-field=label]").fill("Another link");
+      await page.locator(added + " [data-field=url]").fill("javascript:alert(1)");
+      await page.locator(links + " summary").click();
+      await page.locator("#pp-tab-design").click();
+      await page.locator("[data-profile-save]").click();
+      await page.waitForSelector(links + "[open] [data-field=url]:invalid", { visible: true });
+      await page.locator(added + " [data-field=url]").fill("https://example.com/");
+      await page.locator(added + " .dropdown-toggle").click();
+      await page.locator(added + " .show .dropdown-item:first-child").click();
+      const saved = page.waitForResponse(
+        res => res.url().endsWith("/personal-profile/draft") && res.request().method() === "PUT"
+      );
+      await page.locator("[data-profile-save]").click();
+      const response = await saved;
+      assert.equal(response.status(), 200);
+      const { data } = await response.json();
+      assert.match(data.draft.avatar, /^data:image\/webp;base64,/);
+      assert.equal(data.draft.cover, "night");
+      assert.equal(data.draft.accent, "#0d9488");
+      assert.deepEqual(
+        data.draft.links.map(item => item.label),
+        ["Another link", "Portfolio", "Private"]
+      );
+      assert.equal(data.draft.links[2].visible, false);
+      assert.equal(data.hasUnpublishedChanges, true);
+      assert.equal(
+        await page.$eval("[data-profile-public] a", el => el.pathname),
+        "/share/personal-profile/original-profile"
+      );
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          value: { writeText: async text => (window.copiedProfile = text) }
+        });
+      });
+      await page.locator("[data-profile-public] button").click();
+      assert.equal(await page.evaluate(() => window.copiedProfile), base + "/share/personal-profile/original-profile");
+      const menu = "[data-profile-menu]";
+      await page.locator(menu + " .dropdown-toggle").click();
+      await page.locator(menu + " .dropdown-item:first-child").click();
+      await page.waitForSelector(".swal2-confirm");
+      assert.ok((await page.$eval(".swal2-popup", el => el.textContent)).includes(labels.confirmChange));
+      const published = page.waitForResponse(res => res.url().endsWith("/personal-profile/publish"));
+      await page.locator(".swal2-confirm").click();
+      assert.equal((await published).status(), 200);
+      await page.waitForSelector('[data-profile-public] a[href="/share/personal-profile/nguyen-minh-anh"]');
+      await page.goto(base + "/share/personal-profile/nguyen-minh-anh", { waitUntil: "networkidle0" });
+      await page.waitForSelector(".portfolio-hero [data-cover=night]");
+      assert.doesNotMatch(await page.$eval("body", el => el.innerText), /Private/);
+      await checkLayout();
+      await context.close();
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await native.stop();
+    services.realtime.close();
+    await cluster.stop();
+    await cache.stop();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await mongoose.connection.dropDatabase().catch(() => {});
+    await mongoose.disconnect();
+    if (oldRoot === undefined) delete process.env.ADDON_ROOT;
+    else process.env.ADDON_ROOT = oldRoot;
+    if (oldUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = oldUrl;
+    await fs.rm(addonRoot, { recursive: true, force: true });
+  }
+});

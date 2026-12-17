@@ -19,8 +19,8 @@ const addonManager = require("../services/addons/manager");
 const officialExample = require("../services/addons/example");
 
 const ID = "personal-profile";
-const FROM_VERSION = "1.1.0";
-const TO_VERSION = "1.1.1";
+const FROM_VERSIONS = ["1.1.0", "1.1.1"];
+const TO_VERSION = "1.2.0";
 
 async function main() {
   const flag = process.argv[2] || "--check";
@@ -39,13 +39,13 @@ async function main() {
       console.log(JSON.stringify({ result: "ALREADY_CURRENT", addon: ID, version: currentVersion }));
       return;
     }
-    if (currentVersion !== FROM_VERSION) throw new Error("Unexpected installed Personal Profile version");
+    if (!FROM_VERSIONS.includes(currentVersion)) throw new Error("Unexpected installed Personal Profile version");
     if (!current.enabled || !current.homepage) throw new Error("Installed add-on is not the active homepage");
 
     const archive = (await officialExample(ID)).toString("base64");
     const inspected = await addonManager.inspect(archive);
     if (
-      inspected.installedVersion !== FROM_VERSION ||
+      inspected.installedVersion !== currentVersion ||
       inspected.manifest.id !== ID ||
       inspected.manifest.version !== TO_VERSION ||
       inspected.trust?.trusted !== true ||
@@ -92,7 +92,7 @@ async function main() {
         enabled: persisted.enabled,
         homepage: persisted.homepage,
         backup: Boolean(persisted.lastBackup),
-        previousVersionInHistory: persisted.history?.some(item => item.manifest?.version === FROM_VERSION)
+        previousVersionInHistory: persisted.history?.some(item => item.manifest?.version === currentVersion)
       })
     );
   } finally {

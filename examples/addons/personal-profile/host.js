@@ -16,7 +16,8 @@ module.exports = host => {
         });
       res.apiSuccess(result);
     } catch (error) {
-      if (error instanceof v.ProfileError) return res.apiError(error.statusCode, error.message);
+      if (error instanceof v.ProfileError)
+        return res.apiError(error.statusCode, await host.i18n.translate(req.lang, error.key));
       next(error);
     }
   };
