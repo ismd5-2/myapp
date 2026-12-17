@@ -222,11 +222,8 @@
         ctx.fill();
         pro?.onRender();
       },
-      replaceDraft: value => {
-        ctx.setDraft(value);
-        ctx.fill();
-        changed();
-      },
+      // The history controller calls changed and render once after replacement.
+      replaceDraft: value => ctx.setDraft(value),
       showPreview,
       syncVisual,
       select: () => {},

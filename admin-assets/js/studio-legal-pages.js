@@ -56,6 +56,7 @@
     language = "vi",
     active,
     request,
+    selectionChanged,
     preview
   }) => {
     let disposed = false;
@@ -128,6 +129,7 @@
     };
     const refresh = async () => {
       const token = ++generation;
+      selectionChanged?.(page, lang);
       closeEditor();
       editorHost.replaceChildren();
       fallback.hidden = false;
@@ -194,7 +196,7 @@
       try {
         await preview(page, lang);
       } catch (error) {
-        if (alive()) App.toast(error.message, true);
+        if (alive() && error.name !== "AbortError") App.toast(error.message, true);
       } finally {
         previewButton.disabled = false;
       }

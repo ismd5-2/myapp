@@ -21,7 +21,8 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
   let browser;
   try {
     await new Promise(resolve => server.once("listening", resolve));
-    const base = "http://localhost:" + server.address().port;
+    // Use the address the fixture actually bound, including on IPv6-first hosts.
+    const base = "http://127.0.0.1:" + server.address().port;
     process.env.APP_URL = base;
     globalThis.configs = Object.freeze({
       setup_completed: true,
@@ -134,6 +135,20 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       clickSelector(
         `xpath///*[@data-appearance-studio]//*[self::button or self::a][normalize-space(.)=${JSON.stringify(text)}]`
       );
+    async function openPanel(side) {
+      const toggle = "[data-studio-open=" + side + "]";
+      if (await page.$eval(toggle, el => el.getClientRects().length)) {
+        await clickSelector(toggle);
+        await page.waitForSelector("[data-studio-panel=" + side + "].drawer-on");
+        return true;
+      }
+      return false;
+    }
+    async function choosePage(label) {
+      const narrow = await openPanel("start");
+      await click(label);
+      if (narrow) await page.waitForFunction(() => !document.querySelector("[data-studio-panel].drawer-on"));
+    }
     async function menuAction(label, text) {
       await click(label);
       const toggle = await page.$(
@@ -162,45 +177,23 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await page.waitForSelector("[data-studio-source]");
       await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
     }
-    async function respond(cancel = false, value, note = false) {
-      try {
-        await page.waitForFunction(
-          message =>
-            window.Swal?.isVisible() && document.querySelector(".swal2-html-container")?.textContent === message,
-          {},
-          note ? "Ghi chú phiên bản (có thể để trống)" : "Xuất bản toàn bộ giao diện này?"
-        );
-      } catch (error) {
-        t.diagnostic(
-          JSON.stringify({
-            note,
-            errors,
-            dialog: await page.evaluate(() => ({
-              visible: window.Swal?.isVisible(),
-              popup: document.querySelector(".swal2-popup")?.textContent,
-              inert: document.querySelector("[data-appearance-studio]")?.inert,
-              toast: document.querySelector(".app-toast-host")?.textContent
-            }))
-          })
-        );
-        throw error;
-      }
-      if (value !== undefined)
-        await page.$eval(
-          ".swal2-input",
-          (input, value) => {
-            input.value = value;
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-          },
-          value
-        );
-      const popup = await page.$(".swal2-popup");
-      await page.locator(cancel ? ".swal2-cancel" : ".swal2-confirm").click();
-      await page.waitForFunction(popup => !popup.isConnected, {}, popup);
-      await popup.dispose();
-    }
+    const reviewAction = async key => {
+      const selector = '[data-review-action="' + key + '"]';
+      await page.waitForFunction(
+        selector => {
+          const item = document.querySelector(selector);
+          return item && !item.disabled && item.offsetHeight > 0;
+        },
+        {},
+        selector
+      );
+      await page.$eval(selector, el => el.click());
+    };
+    const step = async number => {
+      await page.waitForSelector('[data-studio-review][data-review-step="' + number + '"]');
+    };
     await t.test(
-      "save keeps public assets unchanged, and cancelling either publish dialog sends no mutation",
+      "save keeps public assets unchanged, and cancelling at each review step sends no mutation",
       async () => {
         await page.goto(base + "/admin?tab=layout&editor=css", { waitUntil: "domcontentloaded" });
         await ready();
@@ -215,35 +208,70 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
         await ready();
         assert.equal(await (await fetch(base + "/custom/custom.css")).text(), original);
         const count = mutations.length;
-        await click("Xuất bản");
-        await respond(true);
-        await ready();
-        assert.equal(mutations.length, count);
+        for (const target of [1, 2, 3]) {
+          await click("Xuất bản");
+          await step(1);
+          for (let i = 1; i < target; i++) {
+            await reviewAction("next");
+            await step(i + 1);
+          }
+          await reviewAction("cancel");
+          await ready();
+          assert.equal(mutations.length, count);
+        }
         await page.$eval("[data-studio-source]", source => {
           source.value = "body { --browser-studio: published; }";
           source.dispatchEvent(new Event("input", { bubbles: true }));
         });
         await click("Xuất bản");
-        await respond();
-        await respond(true, undefined, true);
+        await reviewAction("next");
+        await step(2);
+        assert.equal(await page.$eval('[data-review-action="next"]', el => el.disabled), true);
+        await reviewAction("cancel");
         await ready();
         assert.equal(mutations.length, count);
-        const published = page.waitForResponse(response => response.url().endsWith("/layout/publish"));
         await click("Xuất bản");
-        await respond();
-        await respond(false, "Browser publication", true);
+        await reviewAction("next");
+        await step(2);
+        await reviewAction("save");
+        await reviewAction("next");
+        await step(3);
+        const reviewed = (await layout.get()).revision;
+        assert.equal(mutations.length, count + 1);
+        await page.$eval("[data-review-note]", el => (el.value = "Browser publication"));
+        const published = page.waitForResponse(response => response.url().endsWith("/layout/publish"));
+        await reviewAction("publish");
         const publicationResponse = await published;
         if (publicationResponse.status() !== 200)
           t.diagnostic(JSON.stringify({ code: (await layout.get()).draft, errors }));
         assert.equal(publicationResponse.status(), 200);
         await ready();
         assert.match(await (await fetch(base + "/custom/custom.css")).text(), /--browser-studio: published/);
+        assert.deepEqual(JSON.parse(publicationResponse.request().postData()), {
+          revision: reviewed,
+          note: "Browser publication"
+        });
+        assert.match(await page.$eval("[data-studio-version]", row => row.textContent), /Browser publication/);
+        const unchanged = await layout.get();
+        await page.$eval(
+          "[data-studio-version] .dropdown-toggle, [data-studio-version] [data-bs-toggle=dropdown]",
+          el => el.click()
+        );
+        await page.evaluate(() =>
+          [...document.querySelectorAll("[data-studio-version] button, [data-studio-version] a")]
+            .find(el => el.textContent.trim() === App.t("studio_pro.history_preview"))
+            .click()
+        );
+        await page.waitForSelector("iframe[data-history-preview]");
+        await ready();
+        assert.deepEqual((await layout.get()).draft, unchanged.draft);
+        assert.equal((await layout.get()).revision, unchanged.revision);
       }
     );
     await t.test("visual editing uses a script-free sandbox and saves clean HTML", async () => {
       // Reproduce the pointer remaining over feedback after a publish dialog closes.
       await page.locator(".app-toast-host .app-toast:last-child").hover();
-      await click("Trang chủ");
+      await choosePage("Trang chủ");
       await editorAction("Chỉnh sửa trực quan");
       await page.waitForFunction(() =>
         document
@@ -302,7 +330,9 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
             .contentDocument?.querySelector("#appearance-preview-content")?.isContentEditable
       );
       await page.$eval("#studio-main-panel", panel =>
-        [...panel.querySelectorAll(".dropdown-item")].find(el => el.textContent.trim() === "footer").click()
+        [...panel.querySelectorAll(".dropdown-item")]
+          .find(el => el.textContent.trim() === App.t("studio_pro.block_footer"))
+          .click()
       );
       await ready();
       const saved = page.waitForResponse(r => r.url().endsWith("/layout/save"));
@@ -330,8 +360,42 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await action("redo");
       assert.doesNotMatch(await read(), /replace/);
     });
+    await t.test("The website catalog filters and inserts without switching safe HTML to full HTML", async () => {
+      await ready();
+      const result = await page.evaluate(async () => {
+        const full = document.querySelector("[data-studio-full]");
+        if (full.checked) full.click();
+        document.querySelector('[data-studio-action="library"]').click();
+        const box = document.querySelector("[data-website-blocks]");
+        const search = box.querySelector("input[type=search]");
+        search.value = App.t("studio_pro.block_grid");
+        search.dispatchEvent(new Event("input"));
+        const found = [...box.querySelectorAll("[data-block-key]")]
+          .filter(el => !el.hidden)
+          .map(el => el.dataset.blockKey);
+        search.value = "";
+        search.dispatchEvent(new Event("input"));
+        box.querySelector('[data-block-category="layout"]').click();
+        const filtered = box.querySelector("[data-block-key=faq]").hidden;
+        box.querySelector('[data-block-category="all"]').click();
+        const item = box.querySelector("[data-block-key=grid]");
+        item.querySelector("[data-block-field=columns]").value = "4";
+        item.querySelector("[data-block-field=title]").value = "Studio grid";
+        item.querySelector('[data-studio-action="block_grid"]').click();
+        return { found, filtered };
+      });
+      await ready();
+      assert.deepEqual(result, { found: ["grid"], filtered: true });
+      assert.equal(await page.$eval("[data-studio-full]", el => el.checked), false);
+      const source = await page.$eval("[data-studio-source]", el => el.value);
+      assert.match(source, /Studio grid/);
+      assert.equal((source.match(/col-md-3/g) || []).length, 4);
+      page.once("dialog", dialog => dialog.accept());
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await ready();
+    });
     await t.test("JavaScript preview runs in an opaque sandbox and cannot access the admin page", async () => {
-      await click("JavaScript");
+      await choosePage("JavaScript");
       await page.$eval("[data-studio-source]", source => {
         source.value = `
           window.studioPreviewRan = true;
@@ -342,7 +406,9 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       });
       const scriptToggle =
         'xpath///*[@data-appearance-studio]//label[normalize-space(.)="Chạy JavaScript trong xem trước"]/input';
+      const close = await openPanel("end");
       await clickSelector(scriptToggle);
+      if (close) await page.keyboard.press("Escape");
       assert.equal(await page.$eval(scriptToggle, input => input.checked), true);
       const previewed = page.waitForResponse(response => response.url().endsWith("/layout/preview"));
       await editorAction("Xem trước");
@@ -429,17 +495,336 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await type("/* local */");
       await new Promise(resolve => setTimeout(resolve, 1450));
       assert.equal((await writes()).length, 5);
+      assert.ok(await page.$("[data-studio-conflict] [data-conflict-action=download]"));
+      assert.equal(await page.$eval("[data-studio-autosave]", el => el.disabled), true);
       assert.equal(await page.$eval("[data-studio-source]", el => el.value), "/* local */");
       assert.equal((await layout.get()).draft.css, "/* retry */");
       page.once("dialog", dialog => dialog.accept());
       await page.reload({ waitUntil: "domcontentloaded" });
       await ready();
     });
+    await t.test("Monaco keeps one active website model, formats selections and releases read-only diffs", async () => {
+      const code = slot =>
+        page.waitForSelector('[data-studio-monaco="' + slot + '"] .monaco-editor', { visible: true });
+      const tab = async slot => {
+        await page.$eval("#studio-tab-" + slot, el => el.click());
+        await ready();
+        await code(slot);
+      };
+      await code("css");
+      const text = "/* Tiếng Việt 🌐 */\n.a{color:red}\n/* còn nguyên */";
+      await page.evaluate(value => {
+        const [ed] = monaco.editor.getEditors();
+        ed.setValue(value);
+        ed.setSelection(new monaco.Range(2, 1, 2, 14));
+      }, text);
+      await editorAction("Định dạng");
+      await page.waitForFunction(() => document.querySelector("[data-studio-source]").value.includes("color: red;"));
+      const current = await page.evaluate(() => monaco.editor.getModels()[0].getValue());
+      assert.match(current, /^\/\* Tiếng Việt 🌐 \*\/\n\.a \{[\s\S]+\}\n\/\* còn nguyên \*\/$/);
+      await page.$eval('[data-studio-action="compare_published"]', el => el.click());
+      await page.$eval('[data-studio-diff="css"]', el => (el.open = true));
+      await page.waitForSelector('[data-studio-action="line_diff"]');
+      await page.$eval('[data-studio-action="line_diff"]', el => el.click());
+      await page.waitForFunction(() => monaco.editor.getDiffEditors().length === 1);
+      assert.equal(
+        await page.evaluate(() => {
+          const d = monaco.editor.getDiffEditors()[0];
+          return (
+            [d.getOriginalEditor(), d.getModifiedEditor()].every(e =>
+              e.getOption(monaco.editor.EditorOption.readOnly)
+            ) && d.getModel().modified.getValue() === document.querySelector("[data-studio-source]").value
+          );
+        }),
+        true
+      );
+      await page.$eval("[data-studio-comparison]", el => (el.open = false));
+      await page.waitForFunction(() => monaco.editor.getModels().length === 1);
+      await tab("js");
+      await page.evaluate(() => monaco.editor.getEditors()[0].setValue("const ok = 1;\nconst = ;"));
+      await page.waitForFunction(() => monaco.editor.getModelMarkers({}).some(m => m.startLineNumber === 2));
+      await tab("head");
+      assert.equal(await page.evaluate(() => monaco.editor.getModels()[0].getLanguageId()), "html");
+      await tab("css");
+      assert.deepEqual(await page.evaluate(() => monaco.editor.getModels().map(m => m.getValue())), [current]);
+      await page.evaluate(() => monaco.editor.getEditors()[0].setValue("ế".repeat(100000)));
+      await page.waitForSelector("[data-studio-source]", { visible: true });
+      assert.equal(await page.$eval("[data-studio-source]", el => el.value), "ế".repeat(100000));
+      assert.equal(await page.evaluate(() => monaco.editor.getModels().length), 0);
+      page.once("dialog", dialog => dialog.accept());
+      await page.goto(base + "/admin?tab=layout&studioMonaco=classic", { waitUntil: "domcontentloaded" });
+      await ready();
+      assert.equal(await page.evaluate(() => !!window.monaco), false);
+    });
+    await t.test("a second real session must resolve concurrent edits and cannot publish by merging", async () => {
+      const collaborator = await User.create({
+        name: "Second Editor",
+        username: "studio_collaborator",
+        email: "collaborator@example.invalid",
+        passwordHash,
+        role: "admin",
+        settings: { loginAlerts: false }
+      });
+      const other = await auth.createSession(collaborator, context);
+      const alternate = await browser.createBrowserContext();
+      try {
+        await alternate.setCookie(...(await sessionCookies(base, other.token)));
+        const peer = await alternate.newPage();
+        await peer.goto(base + "/admin?tab=layout&editor=css", { waitUntil: "domcontentloaded" });
+        await peer.waitForSelector("[data-studio-source]");
+        await page.goto(base + "/admin?tab=layout&editor=css", { waitUntil: "domcontentloaded" });
+        await ready();
+        await page.waitForFunction(() => window.App.socket?.connected === true);
+        const original = await layout.get();
+        const write = (p, value) =>
+          p.$eval(
+            "[data-studio-source]",
+            (el, code) => {
+              el.value = code;
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            },
+            value
+          );
+        const savePeer = async value => {
+          await write(peer, value);
+          const saved = peer.waitForResponse(r => r.url().endsWith("/layout/save"));
+          await peer.$eval('[data-studio-command="save"]', el => el.click());
+          assert.equal((await saved).status(), 200);
+          await peer.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+        };
+        const resolve = async () => {
+          await page.waitForSelector('[data-studio-conflict] [data-conflict-action="review"]', { visible: true });
+          await page.$eval('[data-conflict-action="review"]', el => el.click());
+          await page.waitForSelector('[data-merge-field="css"]');
+          assert.equal(await page.$eval('[data-merge-action="save"]', btn => btn.disabled), true);
+          await page.$eval('[data-merge-field="css"] input[value="local"]', radio => radio.click());
+        };
+        await write(page, "/* personal */");
+        await savePeer("/* other */");
+        await resolve();
+        await savePeer("/* third revision */");
+        await page.waitForSelector("[data-merge-stale]", { visible: true });
+        assert.equal(await page.$eval('[data-merge-action="save"]', btn => btn.disabled), true);
+        await page.$eval('[data-merge-action="cancel"]', btn => btn.click());
+        await ready();
+        await resolve();
+        const saved = page.waitForResponse(r => r.url().endsWith("/layout/save"));
+        const preview = page.waitForResponse(r => r.url().endsWith("/layout/preview"));
+        await page.$eval('[data-merge-action="save"]', btn => btn.click());
+        assert.equal((await saved).status(), 200);
+        assert.equal((await preview).status(), 200);
+        await ready();
+        const result = await layout.get();
+        assert.equal(result.draft.css, "/* personal */");
+        assert.deepEqual(result.published, original.published);
+        assert.equal(result.revision, original.revision + 3);
+        assert.ok(await page.$('[data-conflict-action="personal"]'));
+      } finally {
+        await alternate.close();
+      }
+    });
+
+    await t.test(
+      "Only a confirmed page switches to blocks and direct source edits archive its previous tree",
+      async () => {
+        const before = await layout.get();
+        const html = "<p>{{pageTitle}} ♫</p>";
+        before.draft.pages.push({ slug: "chosen", enabled: true, mode: "safe", title: "Chosen", html });
+        await layout.mutate({ revision: before.revision, draft: before.draft }, owner._id, "save");
+        await page.goto(base + "/admin?tab=layout&editor=page:chosen&studioMonaco=classic", {
+          waitUntil: "domcontentloaded"
+        });
+        await ready();
+        const act = async (key, confirm) => {
+          await page.$eval('[data-tree-action="' + key + '"]', el => el.click());
+          const selector = confirm ? ".swal2-confirm" : ".swal2-cancel";
+          await page.waitForSelector(selector, { visible: true });
+          await page.$eval(selector, el => el.click());
+          await page.waitForSelector(".swal2-container", { hidden: true });
+          await ready();
+        };
+        const save = async () => {
+          const saved = page.waitForResponse(r => r.url().endsWith("/layout/save"));
+          await page.keyboard.down("Control");
+          await page.keyboard.press("s");
+          await page.keyboard.up("Control");
+          assert.equal((await saved).status(), 200);
+          await ready();
+        };
+        await act("tree_convert", false);
+        assert.ok(await page.$('[data-studio-tree="legacy"]'));
+        await act("tree_convert", true);
+        assert.equal(await page.$eval("[data-studio-source]", el => el.readOnly), true);
+        await save();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await ready();
+        assert.ok(await page.$('[data-studio-tree="active"]'));
+        await act("tree_archive", true);
+        assert.equal(await page.$eval("[data-studio-source]", el => el.readOnly), false);
+        await page.$eval("[data-studio-source]", el => {
+          el.value = "<p>Manual</p>";
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await save();
+        const saved = await layout.get(),
+          chosen = saved.draft.pages.find(p => p.slug === "chosen");
+        assert.equal(chosen.html, "<p>Manual</p>");
+        assert.equal(chosen.builder.state, "archived");
+        assert.equal(chosen.builder.original, html);
+        await act("tree_resume", true);
+        await save();
+        assert.equal((await layout.get()).draft.pages.find(p => p.slug === "chosen").html, html);
+        assert.deepEqual((await layout.get()).published, before.published);
+      }
+    );
+
+    await t.test("Canvas drag, touch, keyboard, responsive options and history survive reload", async () => {
+      const { tree } = require("../../admin-assets/js/studio-blocks");
+      const builder = tree.fromHtml("<p>Content</p>", "copy");
+      builder.roots.unshift(tree.node("grid", "grid"), tree.node("flex", "flex"));
+      const before = await layout.get();
+      before.draft.pages.push({
+        slug: "canvas",
+        enabled: true,
+        mode: "safe",
+        title: "Canvas",
+        builder,
+        html: tree.render(builder)
+      });
+      await layout.mutate({ revision: before.revision, draft: before.draft }, owner._id, "save");
+      const editor = await browser.newPage();
+      try {
+        await editor.setViewport({ width: 1280, height: 980, hasTouch: true });
+        editor.setDefaultTimeout(15000);
+        editor.on("pageerror", e => errors.push(e.message));
+        await editor.goto(base + "/admin?tab=layout&editor=page:canvas&studioMonaco=classic", {
+          waitUntil: "domcontentloaded"
+        });
+        const canvas = "[data-builder-canvas]";
+        const choose = id => '[data-builder-select="' + id + '"]';
+        const click = selector => editor.$eval(selector, el => el.click());
+        const command = key => click('[data-builder-command="' + key + '"]');
+        const inside = async (child, parent) =>
+          editor
+            .$eval(
+              choose(child),
+              el =>
+                el
+                  .closest("section")
+                  .parentElement.closest("section.studio-structure-block")
+                  ?.querySelector("[data-builder-row]").dataset.builderRow || "root"
+            )
+            .then(id => assert.equal(id, parent));
+        const drag = async (from, to, touch) => {
+          await editor.$eval(canvas, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          const center = selector =>
+            editor.$eval(selector, el => {
+              const r = el.getBoundingClientRect();
+              return [Math.floor(r.left + r.width / 2), Math.floor(r.top + r.height / 2)];
+            });
+          const start = await center('[data-builder-drag="' + from + '"]'),
+            end = await center(choose(to));
+          if (touch) {
+            await editor.touchscreen.touchStart(...start);
+            await editor.touchscreen.touchMove(...end);
+            await editor.touchscreen.touchEnd();
+          } else {
+            await editor.mouse.move(...start);
+            await editor.mouse.down();
+            await editor.mouse.move(...end, { steps: 5 });
+            await editor.mouse.up();
+          }
+        };
+        await editor.waitForSelector(canvas);
+        await drag("copy", "flex", false);
+        await inside("copy", "flex");
+        await editor.focus(choose("copy"));
+        await editor.keyboard.down("Alt");
+        await editor.keyboard.press("ArrowLeft");
+        await inside("copy", "root");
+        await editor.keyboard.press("ArrowRight");
+        await editor.keyboard.up("Alt");
+        await inside("copy", "flex");
+        await drag("flex", "grid", true);
+        await inside("flex", "grid");
+        const history = async key => {
+          await click('[data-studio-action="' + key + '"]');
+          await editor.waitForSelector(canvas);
+        };
+        await history("undo");
+        await inside("flex", "root");
+        await history("redo");
+        await inside("flex", "grid");
+        await click(choose("grid"));
+        await command("tablet");
+        await editor.select('[data-builder-field="columns"]', "3");
+        await editor.select('[data-builder-field="gap"]', "2");
+        await command("desktop");
+        await editor.select('[data-builder-field="visibility"]', "hidden");
+        await editor.type('[data-builder-field="name"]', "Sections");
+        await command("lock");
+        assert.equal(await editor.$eval('[data-builder-drag="copy"]', el => el.disabled), true);
+        const save = editor.waitForResponse(r => r.url().endsWith("/layout/save"));
+        await editor.keyboard.down("Control");
+        await editor.keyboard.press("s");
+        await editor.keyboard.up("Control");
+        assert.equal((await save).status(), 200);
+        await editor.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+        await editor.reload({ waitUntil: "domcontentloaded" });
+        await editor.waitForSelector(canvas);
+        await inside("copy", "flex");
+        await inside("flex", "grid");
+        const after = await layout.get(),
+          result = after.draft.pages.find(p => p.slug === "canvas");
+        const grid = result.builder.roots[0];
+        assert.equal(grid.name, "Sections");
+        assert.equal(grid.locked, true);
+        assert.deepEqual(grid.responsive, { tablet: { columns: 3, gap: 2 }, desktop: { hidden: true } });
+        assert.equal(result.html, tree.render(result.builder));
+        assert.deepEqual(after.published, before.published);
+      } finally {
+        await editor.close();
+      }
+    });
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
       await page.setCookie(...(await sessionCookies(base, viewerSession.token)));
       await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
       await ready();
       assert.equal(await page.$eval("[data-studio-source]", source => source.readOnly), true);
+      const visualState = await layout.get();
+      await page.$eval('[data-studio-action="device_390"]', el => el.click());
+      const checked = page.waitForResponse(r => r.url().endsWith("/layout/visual-check"), { timeout: 40000 });
+      await page.$eval("[data-studio-visual-check]", el => el.click());
+      const response = await checked;
+      assert.equal(response.status(), 200);
+      const result = (await response.json()).data;
+      assert.equal(result.revision, visualState.revision);
+      assert.equal(result.width, 390);
+      assert.ok(result.changedPixels > 0);
+      await page.waitForFunction(
+        () =>
+          [...document.querySelectorAll("[data-studio-visual-report] img")].filter(img => img.naturalWidth).length === 3
+      );
+      await page.$eval('[data-studio-action="device_768"]', el => el.click());
+      assert.equal(await page.$("[data-studio-visual-report]"), null);
+      assert.equal((await layout.get()).revision, visualState.revision);
+      assert.equal(
+        await page.evaluate(() => !!window.monaco || !!document.querySelector('script[src*="studio-monaco"]')),
+        false
+      );
+      await page.$eval('[data-studio-action="compare_published"]', el => el.click());
+      await page.$eval("[data-studio-diff]", el => (el.open = true));
+      await page.waitForSelector("[data-studio-diff] pre");
+      assert.equal(await page.$$eval('[data-studio-action="line_diff"]', list => list.length), 0);
+      await page.$eval('[data-studio-action="library"]', el => el.click());
+      assert.ok(
+        await page.$eval(
+          "[data-website-blocks]",
+          box =>
+            box.querySelectorAll("[data-block-key]").length === 13 &&
+            [...box.querySelectorAll('[data-studio-action^="block_"]')].every(btn => btn.disabled)
+        )
+      );
       assert.equal(
         await page.$eval(
           "[data-appearance-studio]",

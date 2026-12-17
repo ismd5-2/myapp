@@ -122,8 +122,8 @@ async function retire(previous, kept, session) {
     );
 }
 
-function transaction(previous, additions, callback) {
-  if (!previous.some(isStored) && !additions.some(needsStorage)) return callback(undefined);
+function transaction(previous, additions, callback, force = false) {
+  if (!force && !previous.some(isStored) && !additions.some(needsStorage)) return callback(undefined);
   return Chunk.db.transaction(callback);
 }
 

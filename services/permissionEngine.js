@@ -411,8 +411,12 @@ function forRequest(req) {
   if (/^\/api\/admin\/system\/health\/smtp\/acknowledge$/.test(url)) return "system.write";
   if (/^\/api\/bff\/v1\/admin\/dashboard$/i.test(url)) return null;
   if (/^\/api\/admin\/code-editor(?:\/|$)/i.test(url)) return "layout.code";
+  if (req.method === "POST" && /^\/api\/admin\/layout\/reviews\/(?:policy|[a-f0-9-]+\/decision)\/?$/i.test(url))
+    return "layout.publish";
+  if (req.method === "POST" && /^\/api\/admin\/layout\/schedules\/[a-f0-9-]+(?:\/cancel)?\/?$/i.test(url))
+    return "layout.publish";
   if (req.method === "POST" && /^\/api\/admin\/layout\/publish\/?$/.test(url)) return "layout.publish";
-  if (req.method === "POST" && /^\/api\/admin\/layout\/preview\/?$/.test(url)) return "layout.read";
+  if (req.method === "POST" && /^\/api\/admin\/layout\/(?:preview|visual-check)\/?$/.test(url)) return "layout.read";
   if (url === "/api/admin/table-presentation") return null; // The router checks the table or settings grant.
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;

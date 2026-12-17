@@ -1,3 +1,26 @@
+## 1.130.0 — 2026-12-17
+
+- Studio 05 · Xem trước toàn trang, từng vùng, trang hệ thống và pháp lý dùng chung trạng thái tải. Khi bản nháp đổi, Kiểm tra giao diện đọc lại nội dung mới. Giữ màu sáng hoặc tối, mức thu phóng và phím chuyển tab sau khi mở toàn trang.
+- Studio 06 · Nhập mã HEX hoặc chọn màu và giữ độ trong suốt. Xóa từng màu hoặc kiểm tra đơn vị ngay tại ô nhập. Mã màu ngắn có alpha cho đúng ba kênh RGB cả ở bản xem trước và trang công khai. Tăng tương phản chữ phụ, trạng thái lưu, gợi ý nhập và nút bị vô hiệu hóa ở cả hai chế độ màu.
+- Studio 07 · Xem toàn trang theo khung Metronic của website, gồm trang chủ, đầu trang, thanh công cụ, chân trang và CSS bản nháp. Có thể chuyển về xem nhanh.
+- Studio 08 · Xem trang chủ hoặc trang riêng dưới vai trò khách và thành viên mẫu. Đổi ngôn ngữ và giao diện theo hệ thống ngay trong bản xem trước.
+- Studio 09 · Ghim Lưu nháp, Xem trước và Xuất bản trên cùng một thanh. Chuyển giữa trang, lớp và thuộc tính bằng ngăn trượt trên màn hình nhỏ. Gộp công cụ kích thước, thu phóng và màu xem trước.
+- Studio 10 · Thiết kế màu, khoảng đệm, viền, bóng và chiều rộng riêng cho chế độ sáng, tối hoặc theo hệ thống. Xem trước thẻ, nút, ô nhập, bảng và cảnh báo tương phản. Đặt lại từng giá trị hoặc áp dụng mẫu QuangIT vào nháp.
+- Studio 11 · Chèn từ cùng một danh sách 13 mẫu qua menu hoặc thư viện. Lọc theo nhóm, xem hình thu nhỏ, đổi nội dung, số cột và màu nền. Chèn mẫu giữ nguyên chế độ HTML hiện tại.
+- Studio 12 · Dùng chung Monaco cho vùng mã Website, định dạng vùng chọn, gợi ý và so sánh từng dòng chỉ đọc. Giữ ô nhập thường và so sánh cơ bản khi thiếu quyền hoặc nguồn lớn.
+- Studio 13 · Duyệt phạm vi, trạng thái xem trước, quyền và cú pháp trước khi chốt đúng revision. Tách lưu nháp và xem lịch sử trước lần xuất bản.
+- Studio 14 · Dừng tự lưu khi có xung đột, giữ bản cá nhân và CKEditor, cho chọn theo vùng trước khi lưu đúng revision và xem trước lại.
+- Studio 15 · Giảm thời gian và dung lượng ghi Undo của Website, Email và HTTP bằng phần thay đổi có thể đảo ngược, giữ giới hạn lịch sử và nội dung mới nhất.
+- Studio 16 · So sánh ảnh nháp đã lưu với bản công khai của cùng trang và thiết bị trong Chromium, đánh dấu khác biệt và cảnh báo khi quét chưa đủ.
+- Studio 17 · Chuyển từng trang được chọn thành cây khối có phiên bản, giữ HTML tương thích và cho lưu riêng cây khi sửa tay.
+- Studio 18 · Di chuyển khối bằng chuột, cảm ứng và bàn phím, đặt thuộc tính theo thiết bị và tải thêm từng nhánh.
+- Studio 19 · Mẫu riêng có phiên bản, sao chép khối và kiểu dáng, liệt kê trang nháp bị ảnh hưởng trước khi đồng bộ.
+- Studio 20 · Tạo bản sao độc lập với lịch sử và gói cấu hình có danh sách tài nguyên được kiểm tra trước khi nhập.
+- Studio 21 · Quản lý phiên bản, xem thử cách ly và chuyển theme qua luồng xuất bản mà không thay nháp chung.
+- Studio 22 · Nháp riêng theo người hoặc chiến dịch, bình luận theo phiên bản khối và gộp ba bên vào nháp chung.
+- Studio 23 · Gửi duyệt bản cố định, phân tách người sửa và người duyệt, kiểm tra phiên bản và quyền lại khi xuất bản.
+- Studio 24 · Hẹn giờ và đổi lịch qua hàng đợi hiện có, chống áp dụng hai lần và dừng khi bản duyệt hoặc quyền thay đổi.
+
 ## 1.128.2 · 17/12/2026
 
 - Tự lên lịch sao lưu và khôi phục thử khi kho ngoài máy chủ đã được cấu hình. Chuyển lịch mặc định đang bật sang chu kỳ theo RPO và giữ các lịch tùy chỉnh hoặc đã tắt.

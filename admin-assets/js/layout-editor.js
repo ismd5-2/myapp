@@ -1,16 +1,7 @@
 /** Full website studio: one draft, isolated previews, explicit publication and revision conflicts. */
 (() => {
-  const BLOCKS = {
-    hero: App.t("frontend.layout_editor.preset_4"),
-    cards: App.t("frontend.layout_editor.preset_6"),
-    image: App.t("frontend.layout_editor.preset_8"),
-    faq: App.t("frontend.layout_editor.preset_9"),
-    contact: App.t("frontend.layout_editor.preset_11"),
-    menu: '<nav class="d-flex align-items-center flex-wrap gap-4 p-4"><a class="fw-bold fs-3" href="/">{{siteName}}</a>{{navigation}}</nav>',
-    footer:
-      '<footer class="border-top py-8"><div class="d-flex flex-wrap justify-content-between gap-4"><span>© {{year}} {{siteName}}</span><nav class="d-flex gap-3">{{navigation}}</nav></div></footer>'
-  };
-  window.renderLayoutEditor = async (panel, vi) => {
+  window.renderLayoutEditor = async (panel, vi, loadScript) => {
+    if (!panel.isConnected) return;
     window.__layoutEditorCleanup?.();
     if (!window.createStudioProfessional) {
       if (!window.__studioProfessionalReady)
@@ -40,28 +31,68 @@
     const host = el("div");
     host.dataset.appearanceStudio = "1";
     panel.replaceChildren(host);
+    let pendingRevision = null,
+      observedRevision = 0,
+      mergePanel = null,
+      cancelMerge = null,
+      personal = null;
+    const workspaceId = new URLSearchParams(location.search).get("workspace");
+    if (workspaceId && !/^[a-f0-9-]{36}$/.test(workspaceId)) throw new Error(App.t("layout.invalid"));
+    let sharedContext,
+      sharing = false,
+      presenceTimer;
     const request = async (path = "", body) => {
+      if (workspaceId && ["/publish", "/restore", "/visual-check"].includes(path))
+        throw new Error(App.t("studio_pro.work_private"));
+      const privateRequest = workspaceId && (path === "" || path === "/save");
+      if (privateRequest && !sharedContext) sharedContext = (await App.request("/api/admin/layout")).data;
+      const endpoint = privateRequest ? "/workspaces/" + workspaceId + path : path;
+      const writing = ["/save", "/publish", "/restore"].includes(path);
+      if (writing) pendingRevision = body.revision + 1;
       try {
-        return (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
-      } catch (error) {
-        if (error.status === 409 && ["/save", "/publish", "/restore"].includes(path)) {
-          conflict = true;
-          queue.cancel();
-          retry.hidden = true;
-          dirtyStatus();
+        const result = (
+          await App.request("/api/admin/layout" + endpoint, body === undefined ? {} : { method: "POST", body })
+        ).data;
+        // A later read after a successful CAS must never become an unreviewed base.
+        if (writing && (result.revision !== pendingRevision || observedRevision > result.revision))
+          throw Object.assign(
+            new Error(App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving")),
+            { status: 409 }
+          );
+        if (privateRequest) {
+          if (!result.own) throw new Error(App.t("errors.forbidden"));
+          return { ...sharedContext, ...result, history: [], historyEnd: true };
         }
+        return result;
+      } catch (error) {
+        if (
+          (writing || path.startsWith("/review?") || path === "/visual-check") &&
+          !disposed &&
+          (error.status === 409 || (writing && observedRevision > state.revision))
+        )
+          markConflict();
         throw error;
+      } finally {
+        if (writing) pendingRevision = null;
       }
     };
+    const blockLabel = key => App.t(["studio_pro", key].join("."));
+    const websiteBlocks = window.StudioBlocks?.catalog(blockLabel) || [];
     const grants = (await App.request("/api/admin/permissions")).data.allowed;
+    if (!host.isConnected) return;
     const allowed = grant => grants.includes("*") || grants.includes(grant);
     let state = await request(),
       draft = structuredClone(state.draft),
       dirty = false,
       busy = false,
       disposed = false;
+    if (!host.isConnected) return;
+    const modern = new URLSearchParams(location.search).get("studioLayout") !== "classic" && !!window.KTDrawer;
+    let workspace = null;
     let pro = null;
     let sourceMeter = null;
+    let themeCleanup = null;
+    let designMode = "light";
     let errorManagerCleanup = null;
     let legalEditorCleanup = null;
     let systemSelection = "login";
@@ -75,17 +106,19 @@
       savedAt = "",
       selected = null,
       canvas = false;
-    const status = el("span", "", "badge badge-light-info"),
+    const status = el("span", "", "badge text-wrap text-start"),
       content = el("div"),
       history = el("div"),
       preview = el("div", "", "mt-6 overflow-auto");
-    const frame = el("iframe", "", "border rounded bg-white");
+    let frame = el("iframe", "", "border rounded bg-white");
     frame.dataset.studioPrimaryPreview = "1";
     frame.title = App.t("frontend.layout_editor.appearance_preview");
     frame.style.width = "100%";
     frame.style.height = "650px";
     preview.hidden = true;
-    preview.append(frame);
+    const previewHint = el("div", App.t("studio_pro.preview_required"), "text-warning small mb-2");
+    previewHint.hidden = true;
+    preview.append(previewHint, frame);
     const autosave = el("input", "", "form-check-input");
     autosave.type = "checkbox";
     autosave.dataset.studioAutosave = "1";
@@ -100,6 +133,39 @@
     };
     const runScripts = el("input", "", "form-check-input");
     runScripts.type = "checkbox";
+    const quick = el("input", "", "form-check-input");
+    quick.type = "checkbox";
+    quick.dataset.studioQuick = "1";
+    const simulation = { slug: "", viewer: "guest", lang: vi ? "vi" : "en" };
+    const previewClient = crypto.randomUUID();
+    let previewNumber = 0,
+      displayedTheme = "light",
+      legalSelection = "legal:about:" + (vi ? "vi" : "en"),
+      lastPreview = null,
+      cancelLoad = null;
+    const tracker = window.LayoutStudioProfessional.createPreviewTracker(() => [
+      editVersion,
+      state.revision,
+      renderRevision,
+      slot,
+      systemSelection,
+      legalSelection,
+      vi,
+      pro?.previewMode(),
+      displayedTheme,
+      quick.checked,
+      runScripts.checked
+    ]);
+    function previewChanged() {
+      clearVisual();
+      tracker.clear();
+      cancelLoad?.();
+      previewHint.hidden = preview.hidden;
+      frame.dataset.studioStale = "true";
+      host.querySelector("[data-studio-audit]")?.remove();
+    }
+    quick.onchange = previewChanged;
+    runScripts.onchange = previewChanged;
     const navigation = el("nav", "", "nav nav-tabs gap-2 flex-nowrap overflow-auto text-nowrap mb-5");
     navigation.setAttribute("role", "tablist");
     navigation.setAttribute("aria-label", App.t("ui_admin.layout_tabs"));
@@ -111,7 +177,60 @@
     source.wrap = "off";
     source.style.tabSize = "2";
     source.dataset.studioSource = "1";
+    const useMonaco =
+      allowed("layout.code") && !!loadScript && new URLSearchParams(location.search).get("studioMonaco") !== "classic";
+    const monacoService = useMonaco
+      ? async (...values) => {
+          if (values.some(v => typeof v !== "string" || v.length > 256 * 1024)) return null;
+          await loadScript("/api/admin/assets/js/studio-monaco.js");
+          const api = window.StudioMonaco;
+          if (!api.supports(...values)) return null;
+          await api.load({ App });
+          return api;
+        }
+      : null;
+    let codeView = null,
+      codeRevision = 0,
+      codeHost = null;
+    function releaseCode() {
+      codeRevision++;
+      codeView?.dispose();
+      codeView = null;
+      codeHost?.remove();
+      codeHost = null;
+    }
+    async function codeMode(visible) {
+      releaseCode();
+      if (!visible || !monacoService || disposed || !content.contains(source) || treeActive()) return;
+      const revision = codeRevision;
+      const current = () => !disposed && revision === codeRevision && source.isConnected;
+      const fallback = () => {
+        if (!current()) return;
+        const focused = codeHost?.contains(document.activeElement);
+        releaseCode();
+        if (focused) source.focus();
+      };
+      try {
+        const api = await monacoService(source.value);
+        if (!api || !current() || !api.supports(source.value) || !api.language(slot)) return;
+        codeHost = el("div", "", "min-w-0");
+        const host = el("div", "", "rounded border overflow-hidden");
+        host.dataset.studioMonaco = slot;
+        const plain = el("button", App.t("studio_pro.plain_source"), "btn btn-sm btn-light mt-2");
+        plain.type = "button";
+        plain.onclick = () => {
+          fallback();
+          source.focus();
+        };
+        codeHost.append(host, plain);
+        source.after(codeHost);
+        codeView = api.attach({ host, source, slot, onLarge: fallback });
+      } catch {
+        fallback();
+      }
+    }
     const dirtyStatus = () => {
+      status.dataset.studioSaveState = conflict ? "conflict" : dirty ? "unsaved" : "saved";
       if (conflict) {
         status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
         return;
@@ -124,6 +243,7 @@
     };
     const changed = () => {
       editVersion++;
+      previewChanged();
       dirty = true;
       pro?.record();
       dirtyStatus();
@@ -155,6 +275,7 @@
     const resetSaveState = () => {
       queue.cancel();
       conflict = false;
+      renderConflict();
       retry.hidden = true;
       savedAt = "";
       dirty = false;
@@ -182,10 +303,228 @@
       n.disabled = !allowed("layout.write");
       return n;
     };
+    const colorFields = ["primary", "background", "color"];
+    const hex = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    const size = /^\d+(?:\.\d+)?(?:px|rem|em|%|vw)$/;
+    const expandHex = value => {
+      if (!hex.test(value)) return "";
+      return value.length <= 5 ? "#" + value.slice(1).replace(/./g, "$&$&") : value;
+    };
+    const designPattern = key => (colorFields.includes(key) ? hex : size);
+    const designHint = key =>
+      colorFields.includes(key) ? App.t("frontend.layout_editor.hex_hint") : App.t("frontend.layout_editor.size_hint");
+    async function validDesign(automatic = false) {
+      const form = content.querySelector("[data-studio-design]");
+      if (form && !automatic && !(await App.forms.validate(form))) return false;
+      const problem = window.StudioTheme?.invalid(draft.design.tokens);
+      if (problem) {
+        if (!automatic) App.toast(App.t("frontend.layout_editor.design") + " · " + problem, true);
+        return false;
+      }
+      const invalid = [...colorFields, "radius", "width"].find(key => {
+        const value = draft.design[key];
+        return value && !designPattern(key).test(value);
+      });
+      if (invalid && !automatic && !form)
+        App.toast(App.t("frontend.layout_editor.design") + " · " + designHint(invalid), true);
+      return !invalid;
+    }
+    function designField(form, key, label) {
+      const value = input(draft.design[key], next => (draft.design[key] = next));
+      value.name = key;
+      value.pattern = designPattern(key).source;
+      value.autocomplete = "off";
+      field(label, value, form);
+      const row = value.parentElement;
+      row.classList.add("fv-row");
+      const help = el("div", designHint(key), "form-text");
+      help.id = value.id + "-hint";
+      value.setAttribute("aria-describedby", help.id);
+      const refresh = () => {
+        const invalid = !value.validity.valid;
+        value.setAttribute("aria-invalid", String(invalid));
+        value.classList.toggle("is-invalid", invalid);
+        help.classList.toggle("text-danger", invalid);
+      };
+      value.addEventListener("input", refresh);
+      if (colorFields.includes(key)) {
+        const group = el("div", "", "d-flex align-items-center flex-wrap gap-2");
+        value.before(group);
+        const picker = el("input", "", "form-control form-control-color form-control-sm");
+        picker.type = "color";
+        picker.disabled = value.disabled;
+        picker.setAttribute("aria-label", label);
+        picker.dataset.studioColor = key;
+        const update = next => {
+          value.value = next;
+          value.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        const sync = () => {
+          picker.value = expandHex(value.value).slice(0, 7) || "#000000";
+          picker.classList.toggle("opacity-50", !value.value);
+        };
+        picker.oninput = () => update(picker.value + expandHex(value.value).slice(7));
+        value.addEventListener("input", sync);
+        value.classList.add("flex-grow-1", "w-auto");
+        value.style.minWidth = "0";
+        const clear = button(App.t("frontend.layout_editor.clear_color"), () => update(""));
+        clear.disabled = value.disabled;
+        clear.dataset.studioClearColor = key;
+        group.append(picker, value, clear);
+        sync();
+      }
+      row.append(help);
+      refresh();
+    }
     const isHtml = () => ["header", "footer", "homepage"].includes(slot) || slot.startsWith("page:");
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
     const getSource = () => (isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "");
+
+    const builderMemory = new Map(),
+      componentCache = {};
+    async function mountBuilder(container, revision) {
+      const page = section().slug;
+      const alive = () =>
+        !disposed && container.isConnected && renderRevision === revision && treeActive() && section().slug === page;
+      try {
+        await loadScript("/api/admin/assets/js/studio-builder.js");
+        if (!alive()) return;
+        if (!builderMemory.has(page)) builderMemory.set(page, {});
+        window.StudioBuilder.mount({
+          box: container,
+          memo: builderMemory.get(page),
+          library:
+            state.componentWrites === false
+              ? null
+              : {
+                  cache: componentCache,
+                  request,
+                  run,
+                  project: () => draft,
+                  apply: async record => {
+                    if (!alive()) return;
+                    const components = window.StudioBlocks.components;
+                    const slugs = components.affected(draft, record.id);
+                    if (!slugs.length) throw new Error(blockLabel("component_no_pages"));
+                    if (!allowed("layout.code") && draft.pages.some(p => slugs.includes(p.slug) && p.mode === "full"))
+                      throw new Error(App.t("errors.forbidden"));
+                    const edit = editVersion;
+                    const targets = slugs.map(slug => "/p/" + slug);
+                    if (
+                      !(await App.confirm(
+                        blockLabel("component_apply_confirm") +
+                          " " +
+                          record.name +
+                          " · v" +
+                          record.version +
+                          "\n" +
+                          targets.join(", ")
+                      ))
+                    )
+                      return;
+                    if (!alive() || edit !== editVersion || conflict) return;
+                    let pages;
+                    try {
+                      pages = components.update(draft, record);
+                    } catch {
+                      throw new Error(blockLabel("component_locked"));
+                    }
+                    // Validate all affected pages under the current grant before touching the editor.
+                    const result = await request("/preview", { draft: { ...draft, pages } });
+                    if (!alive() || edit !== editVersion || conflict) return;
+                    pro.flushHistory();
+                    draft.pages = result.draft.pages;
+                    changed();
+                    render();
+                    pro.flushHistory();
+                    App.toast(blockLabel("component_applied"));
+                  }
+                },
+          read: section,
+          canWrite:
+            allowed("layout.write") &&
+            state.blockWrites !== false &&
+            (section().mode !== "full" || allowed("layout.code")),
+          preview: () => run(() => showPreview(false, true)),
+          write: (builder, html, continuous) => {
+            if (
+              !alive() ||
+              state.blockWrites === false ||
+              !allowed("layout.write") ||
+              (section().mode === "full" && !allowed("layout.code"))
+            )
+              throw new Error(blockLabel("tree_frozen"));
+            if (!continuous) pro?.flushHistory();
+            Object.assign(section(), { builder, html });
+            source.value = html;
+            sourceMeter?.refresh();
+            changed();
+            if (!continuous) pro?.flushHistory();
+          }
+        });
+      } catch {
+        if (alive()) container.textContent = blockLabel("builder_unavailable");
+      }
+    }
+    const treeActive = () => slot.startsWith("page:") && section()?.builder?.state === "active";
+    function treeControls() {
+      const tools = window.StudioBlocks?.tree;
+      const data = section().builder;
+      if (!tools || (!data && !allowed("layout.write"))) return;
+      const box = el("div", "", "d-flex gap-2 align-items-center flex-wrap mb-4");
+      box.dataset.studioTree = data?.state || "legacy";
+      box.append(
+        el(
+          "span",
+          blockLabel(!data ? "tree_legacy" : data.state === "active" ? "tree_linked" : "tree_kept"),
+          "text-muted fs-7"
+        )
+      );
+      const change = (key, act) => {
+        const control = button(blockLabel(key), async () => {
+          const revision = renderRevision;
+          if (!(await App.confirm(blockLabel(key + "_ask"))) || disposed || revision !== renderRevision) return;
+          if (pro?.isDirty() && !(await pro.applyRich())) return;
+          syncVisual();
+          pro?.flushHistory();
+          act(section());
+          canvas = false;
+          changed();
+          render();
+          pro?.flushHistory();
+        });
+        control.dataset.treeAction = key;
+        box.append(control);
+      };
+      if (state.blockWrites === false) box.append(el("span", blockLabel("tree_frozen"), "text-warning"));
+      else if (allowed("layout.write") && (section().mode !== "full" || allowed("layout.code"))) {
+        if (!data) change("tree_convert", page => (page.builder = tools.fromHtml(page.html, crypto.randomUUID())));
+        else {
+          if (data.state === "active") change("tree_archive", page => (page.builder.state = "archived"));
+          else
+            change("tree_resume", page => {
+              page.html = tools.render(page.builder);
+              page.builder.state = "active";
+            });
+          change("tree_original", page => {
+            page.builder.state = "archived";
+            page.html = page.builder.original;
+          });
+        }
+      }
+      content.append(box);
+      if (treeActive() && loadScript && new URLSearchParams(location.search).get("studioBuilder") !== "classic") {
+        const area = el("section", "", "mb-5 min-w-0");
+        content.append(area);
+        mountBuilder(area, renderRevision);
+      }
+    }
     const setSource = value => {
+      if (treeActive()) {
+        source.value = getSource();
+        return;
+      }
+      codeView?.sync();
       sourceMeter?.refresh();
       if (value === getSource()) return;
       if (isHtml()) section().html = value;
@@ -210,69 +549,147 @@
         source.value = getSource();
       }
     };
+    const tReview = key => App.t(["studio_pro", key].join("."));
+    const revisionLabel = rev => App.t("frontend.layout_editor.revision") + (rev ?? "—");
     const renderHistory = () => {
+      App.ui.unmount(history);
       history.replaceChildren(el("h3", App.t("frontend.layout_editor.version_history"), "fs-5 mt-8"));
       if (!state.history.length)
         history.append(el("p", App.t("frontend.layout_editor.no_previous_versions"), "text-muted"));
+      else history.append(el("p", tReview("history_snapshot"), "text-muted fs-7"));
       for (const version of state.history) {
-        const row = el("div", "", "d-flex align-items-center justify-content-between border-bottom py-3 gap-4");
-        row.append(el("span", new Date(version.at).toLocaleString() + (version.note ? " · " + version.note : "")));
-        if (allowed("layout.code"))
-          row.append(
-            App.actionMenu(
-              [
-                {
-                  label: App.t("frontend.layout_editor.restore_as_draft"),
-                  action: () =>
-                    run(async () => {
-                      if (!(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version")))) return;
-                      state = await request("/restore", { revision: state.revision, id: version.id });
-                      draft = structuredClone(state.draft);
-                      resetSaveState();
-                      render();
-                      renderHistory();
-                      App.toast(App.t("frontend.layout_editor.restored_as_draft"));
-                    })
-                }
-              ],
-              { label: App.t("login_security.actions") }
-            )
-          );
+        const row = el(
+          "div",
+          "",
+          "d-flex flex-wrap align-items-center justify-content-between border-bottom py-3 gap-3"
+        );
+        row.dataset.studioVersion = version.id;
+        const label =
+          new Date(version.at).toLocaleString(vi ? "vi-VN" : "en-US") + " · " + revisionLabel(version.revision);
+        const caption = el("div", "", "flex-grow-1 text-break min-w-0");
+        caption.append(
+          el("strong", label),
+          el(
+            "div",
+            tReview("history_action") + " · " + (version.actorName || version.actor || tReview("history_unknown")),
+            "text-muted fs-7"
+          )
+        );
+        if (version.note) caption.append(el("div", version.note, "fs-7 text-break"));
+        const actions = [
+          {
+            label: tReview("history_compare"),
+            action: () =>
+              run(async () => {
+                const item = await request("/history/" + encodeURIComponent(version.id));
+                if (disposed || !row.isConnected) return;
+                pro
+                  .showComparison(item.layout, tReview("history_before"), tReview("history_compare") + " · " + label)
+                  .scrollIntoView({ block: "center" });
+              })
+          },
+          {
+            label: tReview("history_preview"),
+            action: () =>
+              run(async () => {
+                previewChanged();
+                const result = await request("/preview", {
+                  historyId: version.id,
+                  slot: "all",
+                  renderMode: "metronic",
+                  theme: pro.previewTheme(),
+                  previewClient,
+                  previewNumber: ++previewNumber
+                });
+                if (disposed || !row.isConnected) return;
+                history.querySelector("[data-version-view]")?.remove();
+                const box = el("section", "", "w-100"),
+                  view = el("iframe", "", "border w-100 rounded bg-white");
+                box.dataset.versionView = version.id;
+                view.dataset.historyPreview = version.id;
+                view.title = tReview("history_snapshot") + " · " + label;
+                view.setAttribute("sandbox", "");
+                view.style.height = "60vh";
+                view.src = result.url;
+                box.append(
+                  el("h4", view.title, "fs-6 mt-3"),
+                  view,
+                  button(tReview("close"), () => box.remove())
+                );
+                row.after(box);
+                box.scrollIntoView({ block: "center" });
+              })
+          }
+        ];
+        if (allowed("layout.code") && allowed("layout.write"))
+          actions.push({
+            label: App.t("frontend.layout_editor.restore_as_draft"),
+            action: () =>
+              run(async () => {
+                if (conflict || !(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version"))))
+                  return;
+                queue.cancel();
+                state = await request("/restore", { revision: state.revision, id: version.id });
+                if (disposed) return;
+                draft = structuredClone(state.draft);
+                resetSaveState();
+                render();
+                renderHistory();
+                App.toast(App.t("frontend.layout_editor.restored_as_draft"));
+              })
+          });
+        row.append(caption, App.actionMenu(actions, { label: App.t("login_security.actions") }));
         history.append(row);
       }
-      history.append(
-        button(App.t("frontend.layout_editor.load_more_versions"), async () => {
-          const last = state.history.at(-1);
-          const oldest = last ? last.at + "~" + last.id : null;
-          const items = await request("/history" + (oldest ? "?before=" + encodeURIComponent(oldest) : ""));
-          const seen = new Set(state.history.map(v => v.id));
-          state.history.push(
-            ...items
-              .filter(v => !seen.has(v._id))
-              .map(v => ({ id: v._id, at: v.createdAt, note: v.note, revision: v.revision }))
-          );
-          renderHistory();
-        })
-      );
+      if (state.history.length >= 20 && !state.historyEnd)
+        history.append(
+          button(App.t("frontend.layout_editor.load_more_versions"), async () => {
+            const last = state.history.at(-1);
+            const items = await request("/history?before=" + encodeURIComponent(last.at + "~" + last.id));
+            const seen = new Set(state.history.map(v => v.id));
+            for (const v of items)
+              if (!seen.has(v._id)) {
+                seen.add(v._id);
+                state.history.push({
+                  id: v._id,
+                  at: v.createdAt,
+                  actor: v.actor,
+                  actorName: v.actorName,
+                  note: v.note,
+                  revision: v.revision
+                });
+              }
+            state.historyEnd = items.length < 50 || last === state.history.at(-1);
+            renderHistory();
+          })
+        );
     };
     async function save(automatic = false) {
       queue.cancel();
-      if (conflict || disposed) return false;
+      if (conflict || disposed || !(await validDesign(automatic))) return false;
       if (pro?.isDirty() && (automatic || !(await pro.applyRich()))) return false;
       syncVisual();
       queue.cancel();
       const submitted = editVersion;
       retry.hidden = true;
       try {
-        state = await request("/save", { revision: state.revision, draft: structuredClone(draft) });
+        const replaceBlockPages = state.draft.pages
+          .filter(old => old.builder && draft.pages.some(p => p.slug === old.slug && !p.builder))
+          .map(p => p.slug);
+        state = await request("/save", {
+          revision: state.revision,
+          draft: structuredClone(draft),
+          ...(replaceBlockPages.length ? { replaceBlockPages } : {})
+        });
       } catch (error) {
         queue.cancel();
-        retry.hidden = error.status === 409 || !allowed("layout.write");
+        retry.hidden = conflict || error.status === 409 || !allowed("layout.write");
         dirtyStatus();
         throw error;
       }
       if (disposed || !host.isConnected) return false;
       savedAt = new Date().toLocaleTimeString(vi ? "vi-VN" : "en-US");
+      previewChanged();
       renderHistory();
       // Keep the returned revision, but never replace newer local input.
       if (submitted !== editVersion) {
@@ -282,6 +699,7 @@
       draft = structuredClone(state.draft);
       dirty = false;
       source.value = getSource();
+      codeView?.sync();
       sourceMeter?.refresh();
       pro?.flushHistory();
       dirtyStatus();
@@ -307,6 +725,7 @@
       }
     }
     async function insertBlock(html, activate) {
+      if (treeActive()) throw new Error(blockLabel("tree_linked"));
       if (!allowed("layout.write") || !isHtml() || !(await pro.prepareBlock())) return false;
       const root = canvas && frame.contentDocument?.querySelector("#appearance-preview-content");
       if (canvas && !root?.isContentEditable) throw new Error(App.t("studio_pro.preview_required"));
@@ -325,39 +744,140 @@
       pro.flushHistory();
       return true;
     }
-    async function showPreview(edit = false, forceSafe = false) {
+    const previewSlot = () =>
+      slot === "legalPages"
+        ? legalSelection
+        : slot === "systemPages"
+          ? "system:" + systemSelection
+          : isHtml()
+            ? slot
+            : "all";
+    async function showPreview(edit = false, forceSafe = false, target = previewSlot()) {
+      if (disposed || !host.isConnected || !(await validDesign())) return false;
+      if (!edit && pro.previewMode() === "canvas") await pro.setMode("code");
       syncVisual();
-      canvas = edit;
-      selected = null;
-      const result = await request("/preview", {
-        draft,
-        slot: slot === "systemPages" ? "system:" + systemSelection : isHtml() ? slot : "all",
+      previewChanged();
+      const scripts = !edit && !forceSafe && !target.startsWith("legal:") && runScripts.checked;
+      displayedTheme = pro.previewTheme();
+      const ticket = tracker.begin();
+      const renderMode = target === "all" && !edit && !scripts && !quick.checked ? "metronic" : "quick";
+      const options = {
+        slot: target,
         edit,
-        runScripts: !edit && !forceSafe && runScripts.checked
-      });
-      frame.setAttribute("sandbox", !edit && !forceSafe && runScripts.checked ? "allow-scripts" : "allow-same-origin");
-      frame.setAttribute("aria-busy", "true");
-      frame.onload = () => {
-        frame.removeAttribute("aria-busy");
-        pro?.onPreview(canvas);
-        frame.contentDocument?.addEventListener("keydown", keydown);
-        if (!canvas || disposed) return;
-        const root = frame.contentDocument?.querySelector("#appearance-preview-content");
-        if (!root) return;
-        root.contentEditable = "true";
-        root.oninput = syncVisual;
-        root.onclick = event => {
-          event.preventDefault();
-          selected = event.target === root ? null : event.target;
-        };
-        pro?.onCanvas(root);
-        enableDragging(root);
+        runScripts: scripts,
+        theme: displayedTheme,
+        themePreference: pro.themePreference(),
+        renderMode
       };
-      frame.src = result.url;
-      preview.hidden = false;
+      if (renderMode === "metronic") options.simulation = { ...simulation };
+      lastPreview = options;
+      let result;
+      try {
+        result = await request("/preview", {
+          draft: structuredClone(draft),
+          ...options,
+          previewClient,
+          previewNumber: ++previewNumber
+        });
+      } catch (error) {
+        if (!tracker.current(ticket)) return false;
+        throw error;
+      }
+      if (!tracker.current(ticket) || disposed || !host.isConnected) return false;
+      // A separate browsing context prevents an earlier load from satisfying this request.
+      const next = frame.cloneNode(false);
+      next.setAttribute("sandbox", scripts ? "allow-scripts" : "allow-same-origin");
+      next.setAttribute("aria-busy", "true");
+      next.src = result.url;
+      frame.contentDocument?.removeEventListener("keydown", keydown);
+      selected = null;
+      canvas = false;
+      return new Promise((resolve, reject) => {
+        const finish = ok => {
+          clearTimeout(timer);
+          cancelLoad = null;
+          next.onload = null;
+          next.removeAttribute("aria-busy");
+          resolve(ok);
+        };
+        const timer = setTimeout(() => {
+          reject(new Error(App.t("studio_pro.preview_required")));
+          finish(false);
+        }, 15000);
+        cancelLoad = () => finish(false);
+        next.onload = () => {
+          if (disposed || !host.isConnected || frame !== next || !tracker.current(ticket)) return finish(false);
+          const doc = next.contentDocument;
+          if (!scripts && doc?.URL !== next.src) return;
+          const root = doc?.querySelector(
+            renderMode === "metronic" ? "body[data-studio-full-preview]" : "#appearance-preview-content"
+          );
+          if (!scripts && !root && !target.startsWith("system:")) {
+            reject(new Error(App.t("studio_pro.preview_required")));
+            return finish(false);
+          }
+          canvas = edit;
+          pro.onPreview(edit);
+          if (!scripts && displayedTheme !== pro.previewTheme()) {
+            displayedTheme = pro.previewTheme();
+            tracker.loaded(tracker.begin());
+          }
+          doc?.addEventListener("keydown", keydown);
+          if (edit && root) {
+            root.contentEditable = "true";
+            root.oninput = syncVisual;
+            root.onclick = event => {
+              event.preventDefault();
+              selected = event.target === root ? null : event.target;
+            };
+            pro.onCanvas(root);
+            enableDragging(root);
+          }
+          if (tracker.current(ticket)) tracker.loaded(ticket);
+          next.dataset.studioStale = "false";
+          previewHint.hidden = true;
+          finish(true);
+        };
+        frame.replaceWith(next);
+        frame = next;
+        pro.bindFrame(next);
+        preview.hidden = false;
+      });
+    }
+    async function auditRoot() {
+      const target = lastPreview?.slot || previewSlot();
+      if (!tracker.ready() || !frame.contentDocument) {
+        if (!(await showPreview(canvas && isHtml(), true, target))) return null;
+      }
+      const doc = frame.contentDocument;
+      return target.startsWith("system:") || lastPreview?.renderMode === "metronic"
+        ? doc?.body
+        : doc?.querySelector("#appearance-preview-content");
+    }
+    function changePreviewTheme(theme, systemChange = false) {
+      // A media query can change during a POST or iframe navigation. The
+      // passive frame reads the effective color again in onPreview.
+      if (systemChange && !tracker.ready()) return;
+      const previous = lastPreview,
+        wasReady = tracker.ready();
+      displayedTheme = theme;
+      previewChanged();
+      if (preview.hidden || !previous) return;
+      if (frame.contentDocument && !previous.runScripts && wasReady) {
+        frame.contentDocument.documentElement.setAttribute("data-bs-theme", theme);
+        frame.contentDocument.documentElement.setAttribute("data-bs-theme-mode", pro.themePreference());
+        tracker.loaded(tracker.begin());
+        frame.dataset.studioStale = "false";
+        previewHint.hidden = true;
+      } else if (!previous.runScripts || (wasReady && runScripts.checked)) {
+        run(() => showPreview(previous.edit && pro.previewMode() === "canvas", !previous.runScripts, previous.slot));
+      }
     }
     const header = el("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-4 mb-5");
+    header.dataset.studioSummary = "1";
+    header.classList.add("rounded", "p-4");
     const title = el("div");
+    title.classList.add("flex-grow-1", "min-w-0");
     title.append(
       el("h2", App.t("frontend.layout_editor.website_studio"), "fw-bold fs-2"),
       el(
@@ -368,18 +888,222 @@
       status
     );
     header.append(title);
+    let cancelReview = null;
+    function reviewPublication() {
+      const { reviewScope, sameReview } = window.LayoutStudioProfessional;
+      let scope = reviewScope(state.published, state.draft, draft);
+      const shell = el("section", "", "card card-bordered p-5 mb-5 min-w-0");
+      shell.dataset.studioReview = "1";
+      shell.tabIndex = -1;
+      shell.setAttribute("aria-label", tReview("review_stepper"));
+      const trackerNav = el("div", "", "stepper-nav d-flex flex-wrap gap-3 mb-5");
+      const names = ["review_scope", "review_checks", "review_note"];
+      for (const [i, key] of names.entries()) {
+        const item = el("span", i + 1 + " · " + tReview(key), "stepper-item rounded px-3 py-2");
+        item.dataset.ktStepperElement = "nav";
+        trackerNav.append(item);
+      }
+      const body = el("div", "", "mb-5"),
+        controls = el("div", "", "d-flex flex-wrap align-items-center gap-3");
+      const action = (key, caption, tone = "light-primary") => {
+        const node = el("button", tReview(caption), "btn btn-sm btn-" + tone);
+        node.dataset.reviewAction = key;
+        node.type = "button";
+        return node;
+      };
+      const cancel = action("cancel", "review_cancel", "light"),
+        previous = action("back", "review_back"),
+        next = action("next", "review_next"),
+        saveDraft = action("save", "review_save"),
+        confirm = action("publish", "review_confirm", "primary");
+      next.dataset.ktStepperAction = "next";
+      previous.dataset.ktStepperAction = "previous";
+      confirm.dataset.ktStepperAction = "submit";
+      const note = el("input", "", "form-control");
+      note.type = "text";
+      note.dataset.reviewNote = "1";
+      const heading = el("h3", "", "fs-4 mb-4");
+      heading.setAttribute("aria-live", "polite");
+      controls.append(cancel, previous, saveDraft, next, confirm);
+      shell.append(el("h2", tReview("review_stepper"), "fs-3"), trackerNav, heading, body, controls);
+      host.before(shell);
+      let stepper;
+      try {
+        if (window.KTStepper) stepper = new window.KTStepper(shell);
+      } catch {
+        shell.remove();
+        throw new Error(App.t("frontend.admin.unable_to_load_admin_module"));
+      }
+      let step = 1,
+        reviewed = null,
+        working = false,
+        closed = false;
+      const stamp = () => ({ revision: state.revision, edit: editVersion });
+      let snapshot = stamp();
+      const current = () =>
+        !closed &&
+        !disposed &&
+        shell.isConnected &&
+        !conflict &&
+        snapshot.revision === state.revision &&
+        snapshot.edit === editVersion &&
+        !pro.isDirty();
+      const addScope = (name, areas) => {
+        const label = el("h4", tReview(name) + " · " + areas.length, "fs-6 fw-bold");
+        const list = el("ul", "", "mb-4 ps-5 text-break");
+        for (const key of areas) list.append(el("li", pro.compareLabel?.(key) || key));
+        body.append(label, list);
+      };
+      const draw = () => {
+        shell.dataset.reviewStep = String(step);
+        stepper?.goTo(step);
+        [...trackerNav.children].forEach((item, i) => {
+          item.classList.toggle("bg-light-primary", i === step - 1);
+          item.classList.toggle("fw-bold", i === step - 1);
+          if (i === step - 1) item.setAttribute("aria-current", "step");
+          else item.removeAttribute("aria-current");
+        });
+        heading.textContent = tReview(names[step - 1]) + " · " + revisionLabel(snapshot.revision);
+        body.replaceChildren();
+        previous.hidden = step === 1;
+        confirm.hidden = step !== 3;
+        next.hidden = step === 3;
+        saveDraft.hidden = step !== 2 || !dirty || !allowed("layout.write");
+        next.textContent = tReview(step === 1 ? "review_next" : "review_check");
+        next.disabled = step === 2 && dirty;
+        if (step === 1) {
+          addScope("review_unsaved", scope.unsaved);
+          addScope("review_saved", scope.saved);
+          addScope("review_total", scope.total);
+        } else if (step === 2) {
+          const ready = tracker.ready() && !lastPreview?.edit;
+          if (visual && visual.dataset.studioVisualReport === String(snapshot.revision))
+            body.append(el("p", visual.dataset.summary, "text-break"));
+          body.append(
+            el(
+              "p",
+              ready ? tReview("review_preview") + " · " + lastPreview.slot : tReview("review_preview_missing"),
+              ready ? "text-success" : "text-muted"
+            )
+          );
+          if (dirty) body.append(el("p", tReview("review_pending"), "text-warning"));
+          else addScope("review_saved", scope.saved);
+        } else {
+          addScope("review_total", scope.total);
+          body.append(el("p", tReview("review_approved"), "text-success"));
+          field(App.t("frontend.layout_editor.version_note_optional"), note, body);
+          body.append(el("p", tReview("history_snapshot"), "text-muted fs-7"));
+        }
+        shell.focus({ preventScroll: true });
+        shell.scrollIntoView({ block: "center" });
+      };
+      return new Promise((resolve, reject) => {
+        const finish = (result, error) => {
+          if (closed) return;
+          closed = true;
+          cancelReview = null;
+          stepper?.destroy();
+          shell.remove();
+          if (error) reject(error);
+          else resolve(result);
+        };
+        cancelReview = () => finish(null);
+        const act = async fn => {
+          if (working || closed) return;
+          working = true;
+          controls.inert = true;
+          try {
+            if (!current())
+              throw new Error(App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving"));
+            await fn();
+          } catch (error) {
+            finish(null, error);
+          } finally {
+            working = false;
+            controls.inert = false;
+          }
+        };
+        cancel.onclick = () => {
+          if (!working) finish(null);
+        };
+        shell.onkeydown = event => {
+          if (!working && event.key === "Escape") finish(null);
+        };
+        const back = () =>
+          act(async () => {
+            if (step > 1) {
+              reviewed = null;
+              step--;
+              draw();
+            }
+          });
+        const advance = () =>
+          act(async () => {
+            if (step === 2) {
+              if (dirty) return;
+              const check = await request("/review?revision=" + snapshot.revision);
+              if (!current() || snapshot.revision !== check.revision || check.normalized)
+                throw new Error(tReview("review_normalized"));
+              reviewed = check.revision;
+            }
+            if (step < 3) {
+              step++;
+              draw();
+            }
+          });
+        if (stepper) {
+          stepper.on("kt.stepper.next", advance);
+          stepper.on("kt.stepper.previous", back);
+        } else {
+          next.onclick = advance;
+          previous.onclick = back;
+        }
+        saveDraft.onclick = () =>
+          act(async () => {
+            if (!allowed("layout.write") || step !== 2 || !dirty) return;
+            const before = structuredClone(draft);
+            if (!(await save()) || closed) {
+              finish(null);
+              return;
+            }
+            if (!sameReview(before, state.draft, snapshot.revision, state.revision)) {
+              finish(null);
+              pro
+                .showComparison(before, tReview("review_prior"), tReview("review_compare"))
+                .scrollIntoView({ block: "center" });
+              App.toast(tReview("review_normalized"), true);
+              return;
+            }
+            snapshot = stamp();
+            scope = reviewScope(state.published, state.draft, draft);
+            draw();
+          });
+        confirm.onclick = () =>
+          act(async () => {
+            if (step === 3 && !dirty && reviewed === snapshot.revision)
+              finish({ revision: reviewed, note: note.value });
+          });
+        try {
+          draw();
+        } catch (error) {
+          finish(null, error);
+        }
+      });
+    }
     const publish = button(
       App.t("frontend.layout_editor.publish"),
       async () => {
         queue.cancel();
-        if (conflict || !(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design"))))
-          return;
-        const note = await App.prompt(App.t("frontend.layout_editor.version_note_optional"), "");
-        if (note === null) return;
+        if (conflict || !allowed("layout.publish") || !(await validDesign())) return;
+        if (pro.isDirty()) throw new Error(tReview("review_rich"));
         syncVisual();
-        if ((dirty || pro?.isDirty()) && (await save()) === false) return;
+        queue.cancel();
+        const approval = await reviewPublication();
+        if (!approval || disposed || conflict || dirty || state.revision !== approval.revision) return;
         const submitted = editVersion;
-        state = await request("/publish", { revision: state.revision, note });
+        state = await request("/publish", approval);
+        if (disposed) return;
+        previewChanged();
         if (submitted === editVersion) {
           draft = structuredClone(state.draft);
           resetSaveState();
@@ -390,29 +1114,178 @@
       },
       "primary"
     );
-    publish.disabled = !allowed("layout.publish");
+    publish.disabled = !!workspaceId || !allowed("layout.publish");
+    if (modern) {
+      header.dataset.studioBar = "1";
+      const saveCommand = button(App.t("frontend.layout_editor.save_draft"), save, "light-success");
+      saveCommand.disabled = !allowed("layout.write");
+      const previewCommand = button(App.t("frontend.layout_editor.preview"), () => showPreview(false));
+      saveCommand.dataset.studioCommand = "save";
+      previewCommand.dataset.studioCommand = "preview";
+      publish.dataset.studioCommand = "publish";
+      header.append(saveCommand, previewCommand);
+    }
     header.append(publish);
+    if (workspaceId)
+      header.append(el("span", blockLabel("work_private") + " · " + state.name, "badge badge-light-warning text-wrap"));
+    const presence = el("span", "", "text-muted fs-7");
+    header.append(presence);
+    const client = crypto.randomUUID();
+    const pulse = async () => {
+      if (!sharing || disposed || document.hidden || !host.isConnected) return;
+      try {
+        const other = await request("/presence", { slot, client });
+        if (sharing && !disposed) presence.textContent = other.map(entry => entry.name + " · " + entry.slot).join(", ");
+      } catch {
+        presence.textContent = "";
+      }
+    };
+    const toggleSharing = () => {
+      sharing = !sharing;
+      clearInterval(presenceTimer);
+      presence.textContent = "";
+      if (sharing) {
+        pulse();
+        presenceTimer = setInterval(pulse, 15000);
+      }
+      return sharing;
+    };
     host.append(header, navigation, content);
+    const conflictBox = el("section", "", "card card-bordered p-4 mb-4 min-w-0");
+    conflictBox.dataset.studioConflict = "1";
+    conflictBox.hidden = true;
+    const conflictText = key => App.t(["studio_pro", key].join("."));
+    function localCopy() {
+      syncVisual();
+      return {
+        format: "app-appearance-v1",
+        revision: state.revision,
+        draft: structuredClone(draft),
+        rich: pro?.unapplied() || null
+      };
+    }
+    const exportCopy = copy => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(copy)], { type: "application/json" }));
+      const a = el("a");
+      a.href = url;
+      a.download = "studio-personal-" + copy.revision + ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    function renderConflict() {
+      conflictBox.replaceChildren();
+      conflictBox.hidden = !conflict && !personal;
+      autosave.disabled = conflict || !allowed("layout.write");
+      publish.disabled = !!workspaceId || conflict || !allowed("layout.publish");
+      if (conflict) {
+        const message = el("p", conflictText("merge_paused"), "mb-3 text-break fw-semibold");
+        message.setAttribute("role", "alert");
+        const actions = el("div", "", "d-flex flex-wrap gap-3");
+        const download = button(conflictText("merge_download"), () => exportCopy(localCopy()));
+        download.dataset.conflictAction = "download";
+        actions.append(download);
+        if (
+          allowed("layout.write") &&
+          loadScript &&
+          new URLSearchParams(location.search).get("studioMerge") !== "classic"
+        ) {
+          const review = button(conflictText("merge_title"), resolveConflicts);
+          review.dataset.conflictAction = "review";
+          actions.append(review);
+        }
+        conflictBox.append(message, actions);
+      }
+      if (personal) {
+        const previous = el("div", "", "mt-3");
+        const copy = button(conflictText("merge_personal"), () => exportCopy(personal));
+        copy.dataset.conflictAction = "personal";
+        previous.append(copy);
+        if (personal.rich) {
+          const rich = el("details", "", "mt-3");
+          rich.append(el("summary", conflictText("merge_rich") + " · " + personal.rich.slot, "text-break"));
+          const source = el("textarea", "", "form-control font-monospace mt-2");
+          source.readOnly = true;
+          source.value = personal.rich.html;
+          source.rows = 6;
+          source.setAttribute("aria-label", conflictText("merge_local"));
+          rich.append(source);
+          previous.append(rich);
+        }
+        conflictBox.append(previous);
+      }
+    }
+    function markConflict() {
+      if (disposed || !host.isConnected) return;
+      queue.cancel();
+      retry.hidden = true;
+      conflict = true;
+      autosave.checked = false;
+      cancelReview?.();
+      previewChanged();
+      if (mergePanel && observedRevision > mergePanel.revision) mergePanel.invalidate();
+      dirtyStatus();
+      renderConflict();
+    }
+    async function resolveConflicts(proposal = null) {
+      if ((!proposal && !conflict) || !allowed("layout.write") || disposed) return;
+      if (errorManagerCleanup?.isDirty()) throw new Error(conflictText("merge_separate"));
+      queue.cancel();
+      await loadScript("/api/admin/assets/js/studio-conflicts.js");
+      const latest = await request();
+      if (disposed || !host.isConnected) return;
+      if (latest.revision < observedRevision) throw new Error(conflictText("merge_stale"));
+      const mine = proposal
+          ? { format: "app-appearance-v1", draft: proposal.draft, revision: proposal.revision }
+          : localCopy(),
+        edit = editVersion;
+      const combined = await new Promise(resolve => {
+        cancelMerge = () => resolve(null);
+        mergePanel = window.StudioConflicts.review({
+          host,
+          base: proposal?.base || state.draft,
+          draft: mine.draft,
+          localRevision: mine.revision,
+          latest,
+          personal: mine,
+          label: path => (path === "pages[]" ? conflictText("merge_order") : pro.compareLabel(path)),
+          onClose: resolve
+        });
+      }).finally(() => {
+        mergePanel?.dispose();
+        mergePanel = null;
+        cancelMerge = null;
+      });
+      if (!combined || disposed || !host.isConnected) return;
+      const unchanged = () => edit === editVersion && mine.rich?.html === pro.unapplied()?.html;
+      if (latest.revision < observedRevision || !unchanged()) throw new Error(conflictText("merge_stale"));
+      const result = await request("/save", { revision: latest.revision, draft: combined });
+      if (disposed || !host.isConnected) return;
+      if (!unchanged()) {
+        markConflict();
+        return;
+      }
+      personal = mine;
+      state = result;
+      draft = structuredClone(result.draft);
+      resetSaveState();
+      editVersion++;
+      render();
+      renderHistory();
+      pro.flushHistory();
+      App.toast(conflictText("merge_saved"));
+      await showPreview(false, true, "all");
+    }
+
     const mainActions = [
       { label: App.t("frontend.layout_editor.save_draft"), action: () => run(save) },
       {
         label: App.t("frontend.layout_editor.preview_entire_page"),
-        action: () =>
-          run(async () => {
-            syncVisual();
-            const result = await request("/preview", { draft, slot: "all", runScripts: runScripts.checked });
-            canvas = false;
-            frame.setAttribute("sandbox", runScripts.checked ? "allow-scripts" : "allow-same-origin");
-            navigation.removeEventListener("keydown", navigationKeydown);
-            frame.contentDocument?.removeEventListener("keydown", keydown);
-            frame.onload = null;
-            frame.src = result.url;
-            preview.hidden = false;
-          })
+        action: () => run(() => showPreview(false, false, "all"))
       },
       {
         label: App.t("frontend.layout_editor.export_json"),
         action: () => {
+          if (conflict) return exportCopy(localCopy());
           const blob = new Blob([JSON.stringify({ format: "app-appearance-v1", draft }, null, 2)], {
             type: "application/json"
           });
@@ -456,11 +1329,15 @@
         action: () =>
           run(async () => {
             if (
-              (dirty || pro?.isDirty() || errorManagerCleanup?.isDirty()) &&
+              (conflict || dirty || pro?.isDirty() || errorManagerCleanup?.isDirty()) &&
               !(await App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes")))
             )
               return;
-            state = await request();
+            const before = conflict ? localCopy() : null;
+            const latest = await request();
+            if (disposed || !host.isConnected) return;
+            if (before) personal = before;
+            state = latest;
             draft = structuredClone(state.draft);
             resetSaveState();
             canvas = false;
@@ -518,23 +1395,26 @@
     actions.append(autoLabel, retry);
     host.append(actions);
     const previewControls = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-3");
-    for (const [width, label] of [
-      ["100%", App.t("frontend.layout_editor.desktop")],
-      ["768px", App.t("frontend.layout_editor.tablet")],
-      ["390px", App.t("frontend.layout_editor.mobile")]
-    ])
-      previewControls.append(
-        button(label, () => {
-          frame.style.width = width;
-        })
-      );
-    const customWidth = input(
-      "",
-      value => {
-        if (/^\d+$/.test(value)) frame.style.width = value + "px";
-      },
-      "number"
-    );
+    if (!modern)
+      for (const [width, label] of [
+        ["100%", App.t("frontend.layout_editor.desktop")],
+        ["768px", App.t("frontend.layout_editor.tablet")],
+        ["390px", App.t("frontend.layout_editor.mobile")]
+      ])
+        previewControls.append(
+          button(label, () => {
+            clearVisual();
+            frame.style.width = width;
+          })
+        );
+    const customWidth = el("input", "", "form-control form-control-sm");
+    customWidth.type = "number";
+    customWidth.min = "1";
+    customWidth.max = "8192";
+    customWidth.oninput = () => {
+      clearVisual();
+      if (customWidth.value && customWidth.validity.valid) frame.style.width = customWidth.value + "px";
+    };
     customWidth.style.width = "120px";
     customWidth.placeholder = "px";
     customWidth.setAttribute("aria-label", App.t("frontend.layout_editor.preview_width"));
@@ -544,14 +1424,189 @@
       runScripts,
       el("span", App.t("frontend.layout_editor.run_javascript_in_preview"), "form-check-label")
     );
-    previewControls.append(scriptLabel);
-    host.append(previewControls, preview, history);
+    const quickLabel = el("label", "", "form-check");
+    quickLabel.append(quick, el("span", App.t("frontend.layout_editor.quick_preview"), "form-check-label"));
+    previewControls.append(quickLabel, scriptLabel);
+    const contextControls = el("fieldset", "", "row g-3 align-items-end mb-4");
+    contextControls.append(el("legend", App.t("studio_pro.simulation"), "fs-6 fw-semibold mb-0"));
+    const picker = (key, caption, marker, choices) => {
+      const select = el("select", "", "form-select form-select-sm");
+      select.dataset[marker] = "1";
+      select.dataset.uiSelect = key === "slug" ? "search" : "";
+      const column = el("div", "", "col-12 col-sm-6 col-xl-3");
+      const label = el("label", caption, "form-label");
+      select.id = "studio-simulation-" + key;
+      label.htmlFor = select.id;
+      column.append(label, select);
+      contextControls.append(column);
+      select.addEventListener("change", () => {
+        if (simulation[key] === select.value) return;
+        clearVisual();
+        simulation[key] = select.value;
+        if (lastPreview?.renderMode === "metronic") previewChanged();
+      });
+      for (const [value, text] of choices) select.add(new Option(text, value));
+      select.value = simulation[key];
+      return select;
+    };
+    const pagePicker = picker("slug", App.t("studio_pro.simulation_page"), "studioPage", []);
+    const updatePages = () => {
+      if (!draft.pages.some(page => page.slug === simulation.slug)) simulation.slug = "";
+      pagePicker.replaceChildren(
+        new Option(App.t("studio_pro.simulation_home"), ""),
+        ...draft.pages.map(page => new Option("/p/" + page.slug, page.slug))
+      );
+      pagePicker.value = simulation.slug;
+    };
+    picker("viewer", App.t("studio_pro.simulation_viewer"), "studioViewer", [
+      ["guest", App.t("studio_pro.simulation_guest")],
+      ["member", App.t("studio_pro.sample_member")]
+    ]);
+    picker("lang", App.t("studio_pro.simulation_language"), "studioLanguage", [
+      ["vi", App.t("legal.language_vi")],
+      ["en", App.t("legal.language_en")]
+    ]);
+    const simulate = button(App.t("studio_pro.simulation_open"), () => {
+      quick.checked = false;
+      runScripts.checked = false;
+      return showPreview(false, true, "all");
+    });
+    simulate.dataset.studioSimulate = "1";
+    const simulateBox = el("div", "", "col-12 col-sm-6 col-xl-3");
+    simulateBox.classList.add("d-flex", "flex-wrap", "gap-2");
+    simulateBox.append(simulate);
+    let visual = null,
+      visualGeneration = 0;
+    function clearVisual() {
+      visualGeneration++;
+      visual?.remove();
+      visual = null;
+    }
+    const visualCheck = button(tReview("visual_check"), async () => {
+      syncVisual();
+      if (dirty || conflict || pro.isDirty()) throw new Error(tReview("visual_save"));
+      const width = frame.style.width.endsWith("px")
+        ? parseInt(frame.style.width, 10)
+        : Math.min(1440, Math.max(320, Math.round(preview.clientWidth || innerWidth)));
+      if (width < 320 || width > 1440) throw new Error(tReview("visual_width"));
+      const scope = { ...simulation, revision: state.revision, width, theme: pro.previewTheme() };
+      clearVisual();
+      const generation = visualGeneration;
+      visualCheck.textContent = tReview("visual_progress");
+      let result;
+      try {
+        result = await request("/visual-check", scope);
+      } finally {
+        visualCheck.textContent = tReview("visual_check");
+      }
+      if (
+        disposed ||
+        !host.isConnected ||
+        dirty ||
+        conflict ||
+        generation !== visualGeneration ||
+        result.revision !== state.revision ||
+        scope.theme !== pro.previewTheme() ||
+        Object.keys(simulation).some(k => scope[k] !== simulation[k])
+      )
+        return;
+      if (result.unavailable) throw new Error(tReview("visual_unavailable"));
+      visual = el("section", "", "card card-bordered p-4 my-4 min-w-0");
+      visual.dataset.studioVisualReport = String(result.revision);
+      const summary =
+        (result.complete ? tReview("visual_complete") : tReview("visual_missing")) +
+        " · " +
+        tReview("visual_changed") +
+        " " +
+        result.changedPixels +
+        " · " +
+        tReview("visual_regions") +
+        " " +
+        result.regions;
+      visual.dataset.summary = summary;
+      visual.append(
+        el("h3", tReview("visual_check") + " · " + revisionLabel(result.revision), "fs-4"),
+        el(
+          "p",
+          [
+            scope.slug ? "/p/" + scope.slug : "/",
+            scope.lang,
+            scope.viewer === "member" ? tReview("sample_member") : tReview("simulation_guest"),
+            scope.theme,
+            width + " px"
+          ].join(" · "),
+          "text-muted text-break"
+        ),
+        el("p", summary, "fw-semibold text-break"),
+        el("p", tReview("visual_warn"), "text-muted")
+      );
+      const row = el("div", "", "row g-3");
+      for (const [caption, item] of [
+        [tReview("published"), result.published],
+        [tReview("draft"), result.draft],
+        [tReview("visual_marked"), { image: result.marked }]
+      ]) {
+        const column = el("div", "", "col-12 col-lg-4 min-w-0"),
+          detail = el("details", "", "mb-3"),
+          image = el("img", "", "w-100 border rounded");
+        detail.open = true;
+        detail.append(el("summary", caption, "fw-semibold mb-2"));
+        image.alt = caption;
+        image.src = item.image;
+        detail.append(image);
+        column.append(detail);
+        if (item.issues) {
+          const list = el("ul", "", "fs-7 ps-5");
+          const stats = {
+            time: item.ms,
+            height: item.captured + " / " + item.fullHeight,
+            blocked: item.blocked,
+            ...item.issues
+          };
+          for (const [key, value] of Object.entries(stats))
+            list.append(el("li", tReview("visual_" + key) + " · " + value, "text-break"));
+          column.append(list);
+        }
+        row.append(column);
+      }
+      visual.append(row, button(tReview("close"), clearVisual));
+      preview.before(visual);
+      workspace?.close();
+      visual.tabIndex = -1;
+      visual.scrollIntoView({ block: "center" });
+    });
+    visualCheck.dataset.studioVisualCheck = "1";
+    simulateBox.append(visualCheck);
+
+    contextControls.append(simulateBox);
+    host.append(previewControls, contextControls, preview, history);
+    if (modern) {
+      workspace = window.LayoutStudioProfessional.workspace({
+        host,
+        header,
+        navigation,
+        content,
+        actions,
+        previewControls,
+        contextControls,
+        preview,
+        history
+      });
+    }
+    header.after(conflictBox);
+    App.ui.mount(contextControls);
     function render() {
+      updatePages();
+      previewChanged();
+      lastPreview = null;
       canvas = false;
       errorManagerCleanup?.();
       errorManagerCleanup = null;
+      themeCleanup?.();
+      themeCleanup = null;
       legalEditorCleanup?.();
       legalEditorCleanup = null;
+      releaseCode();
       const currentRender = ++renderRevision;
       uploadSelection?.destroy();
       uploadSelection = null;
@@ -568,6 +1623,9 @@
         ["pages", App.t("frontend.layout_editor.pages")],
         ["navigation", App.t("frontend.layout_editor.menu")],
         ["design", App.t("frontend.layout_editor.design")],
+        ...(loadScript && !workspaceId ? [["approvals", blockLabel("approval_title")]] : []),
+        ...(loadScript ? [["workspaces", blockLabel("work_title")]] : []),
+        ...(loadScript ? [["themes", blockLabel("themes_title")]] : []),
         ["assets", App.t("frontend.layout_editor.assets")],
         ["systemPages", App.t("system_studio.tab")],
         ["legalPages", App.t("legal.studio_tab")],
@@ -617,6 +1675,7 @@
               },
               "checkbox"
             );
+            full.disabled = treeActive();
             full.dataset.studioFull = "1";
             field(
               App.t("frontend.layout_editor.full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles"),
@@ -643,7 +1702,8 @@
           }
         }
         source.value = getSource();
-        source.readOnly = !allowed("layout.write") || (!isHtml() && !allowed("layout.code"));
+        if (slot.startsWith("page:")) treeControls();
+        source.readOnly = treeActive() || !allowed("layout.write") || (!isHtml() && !allowed("layout.code"));
         source.oninput = () => {
           canvas = false;
           setSource(source.value);
@@ -661,25 +1721,50 @@
             label: App.t("frontend.layout_editor.format"),
             action: () =>
               run(async () => {
-                const result = await request("/format", {
-                  type: isHtml() || slot === "head" ? "html" : slot,
-                  code: source.value
-                });
-                source.value = result.code;
+                if (source.readOnly) return;
+                const initial = source.value,
+                  start = source.selectionStart,
+                  end = source.selectionEnd,
+                  partial = start !== end;
+                const code = partial ? initial.slice(start, end) : initial;
+                let result;
+                try {
+                  result = await request("/format", { type: isHtml() || slot === "head" ? "html" : slot, code });
+                } catch (error) {
+                  const match = /^STUDIO_FORMAT_LINE_(\d+)$/.exec(error.data?.errorCode);
+                  if (match && currentRender === renderRevision && source.value === initial)
+                    codeView?.mark(
+                      Number(match[1]) + (partial ? initial.slice(0, start).split("\n").length - 1 : 0),
+                      App.t("admin.custom_code_invalid")
+                    );
+                  throw error;
+                }
+                if (disposed || currentRender !== renderRevision || source.value !== initial) return;
+                if (partial)
+                  source.setRangeText(
+                    code.endsWith("\n") ? result.code : result.code.replace(/\n$/, ""),
+                    start,
+                    end,
+                    "select"
+                  );
+                else source.value = result.code;
                 setSource(source.value);
               })
           },
           {
             label: App.t("frontend.layout_editor.find_and_replace"),
             action: () =>
-              run(async () => {
-                const find = await App.prompt(App.t("frontend.layout_editor.find_text"), "");
-                if (!find) return;
-                const value = await App.prompt(App.t("frontend.layout_editor.replace_with"), "");
-                if (value === null) return;
-                source.value = source.value.split(find).join(value);
-                setSource(source.value);
-              })
+              codeView
+                ? codeView.find()
+                : run(async () => {
+                    if (source.readOnly) return;
+                    const find = await App.prompt(App.t("frontend.layout_editor.find_text"), "");
+                    if (!find) return;
+                    const value = await App.prompt(App.t("frontend.layout_editor.replace_with"), "");
+                    if (value === null || disposed || currentRender !== renderRevision) return;
+                    source.value = source.value.split(find).join(value);
+                    setSource(source.value);
+                  })
           },
           { label: App.t("frontend.layout_editor.preview"), action: () => run(() => showPreview(false)) }
         ];
@@ -715,28 +1800,27 @@
             label: App.t("frontend.layout_editor.visual_editing"),
             action: () => run(() => (pro ? pro.setMode("canvas") : showPreview(true)))
           });
-          const templates = App.actionMenu(
-            Object.entries(BLOCKS).map(([name, html]) => ({
-              label: name,
-              action: () =>
-                run(() =>
-                  insertBlock(html, () => {
-                    section().enabled = true;
-                    content.querySelector("[data-studio-enabled]").checked = true;
-                    if (allowed("layout.code")) {
-                      section().mode = "full";
-                      content.querySelector("[data-studio-full]").checked = true;
-                    }
+          if (!treeActive() && allowed("layout.write") && websiteBlocks.length) {
+            const templates = App.actionMenu(
+              websiteBlocks.map(item => ({
+                label: blockLabel("block_" + item.key),
+                action: () =>
+                  run(() => {
+                    if (!item.modes.includes(section().mode === "full" ? "full" : "safe")) return;
+                    return insertBlock(item.render(), () => {
+                      section().enabled = true;
+                      content.querySelector("[data-studio-enabled]").checked = true;
+                    });
                   })
-                )
-            })),
-            { label: App.t("frontend.layout_editor.insert_block") }
-          );
-          content.append(templates);
+              })),
+              { label: App.t("frontend.layout_editor.insert_block") }
+            );
+            content.append(templates);
+          }
         }
         content.append(
           App.actionMenu(
-            allowed("layout.write")
+            !source.readOnly
               ? editorActions
               : editorActions.filter(item => item.label === App.t("frontend.layout_editor.preview")),
             { label: App.t("frontend.layout_editor.editing_tools") }
@@ -838,18 +1922,12 @@
             language: vi ? "vi" : "en",
             active: () => !disposed && currentRender === renderRevision,
             request,
-            preview: async (key, lang) => {
-              const result = await request("/preview", {
-                draft,
-                slot: "legal:" + key + ":" + lang,
-                runScripts: false
-              });
-              if (disposed || currentRender !== renderRevision) return;
-              preview.hidden = false;
-              frame.onload = null;
-              frame.setAttribute("sandbox", "allow-same-origin");
-              frame.src = result.url;
-            }
+            selectionChanged(key, lang) {
+              legalSelection = "legal:" + key + ":" + lang;
+              lastPreview = null;
+              previewChanged();
+            },
+            preview: (key, lang) => showPreview(false, true, "legal:" + key + ":" + lang)
           });
           if (disposed || currentRender !== renderRevision) cleanup?.();
           else legalEditorCleanup = cleanup;
@@ -1005,14 +2083,147 @@
           .catch(error => {
             if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
           });
+      } else if (slot === "approvals") {
+        const active = () => !disposed && host.isConnected && currentRender === renderRevision;
+        loadScript("/api/admin/assets/js/studio-reviews.js")
+          .then(
+            () =>
+              active() &&
+              window.StudioReviews.mount({
+                box: content,
+                active,
+                request,
+                el,
+                button,
+                allowed,
+                read: () => state,
+                clean: () => !dirty && !pro.isDirty() && !conflict,
+                reload: async () => {
+                  state = await request();
+                  if (active()) {
+                    draft = structuredClone(state.draft);
+                    resetSaveState();
+                    render();
+                    renderHistory();
+                  }
+                },
+                publish: async input => {
+                  state = await request("/publish", input);
+                  if (active()) {
+                    draft = structuredClone(state.draft);
+                    resetSaveState();
+                    render();
+                    renderHistory();
+                    App.toast(App.t("frontend.layout_editor.appearance_published"));
+                  }
+                }
+              })
+          )
+          .catch(error => {
+            if (active()) App.toast(error.message, true);
+          });
+      } else if (slot === "workspaces") {
+        const active = () => !disposed && host.isConnected && currentRender === renderRevision;
+        loadScript("/api/admin/assets/js/studio-workspaces.js")
+          .then(
+            () =>
+              active() &&
+              window.StudioWorkspaces.mount({
+                box: content,
+                active,
+                request,
+                el,
+                button,
+                allowed,
+                read: () => state,
+                workspaceId,
+                exportCopy,
+                toggleSharing,
+                sharing: () => sharing,
+                clean: () => !dirty && !pro.isDirty() && !conflict,
+                combine: resolveConflicts
+              })
+          )
+          .catch(error => {
+            if (active()) App.toast(error.message, true);
+          });
+      } else if (slot === "themes") {
+        const active = () => !disposed && host.isConnected && currentRender === renderRevision;
+        loadScript("/api/admin/assets/js/studio-themes.js")
+          .then(
+            () =>
+              active() &&
+              window.StudioThemes.mount({
+                el,
+                button,
+                box: content,
+                request,
+                active,
+                allowed,
+                read: () => state,
+                getDraft: () => draft,
+                use: value => {
+                  pro.flushHistory();
+                  draft = value;
+                  changed();
+                  render();
+                  pro.flushHistory();
+                },
+                activate: async row => {
+                  if (conflict || dirty || pro.isDirty()) throw new Error(blockLabel("themes_pending"));
+                  if (
+                    !(await App.confirm(blockLabel("themes_confirm") + " " + row.name + " · v" + row.version)) ||
+                    !active()
+                  )
+                    return;
+                  state = await request("/publish", {
+                    revision: state.revision,
+                    theme: { id: row.id, version: row.version },
+                    confirmTheme: row.id + "." + row.version,
+                    note: row.name + " · v" + row.version
+                  });
+                  if (!active()) return;
+                  draft = structuredClone(state.draft);
+                  resetSaveState();
+                  render();
+                  renderHistory();
+                  App.toast(App.t("frontend.layout_editor.appearance_published"));
+                }
+              })
+          )
+          .catch(error => {
+            if (active()) App.toast(error.message, true);
+          });
       } else if (slot === "design") {
+        const form = el("form");
+        form.dataset.studioDesign = "1";
+        form.dataset.uiValidate = "1";
+        form.onsubmit = event => event.preventDefault();
+        content.append(form);
+        for (const [key, label] of [
+          ["primary", App.t("frontend.layout_editor.primary_color")],
+          ["background", App.t("frontend.layout_editor.background")],
+          ["color", App.t("frontend.layout_editor.text_color")],
+          ["radius", App.t("frontend.layout_editor.radius_px_rem")],
+          ["width", App.t("frontend.layout_editor.content_width_px")]
+        ])
+          designField(form, key, label);
+        if (window.StudioTheme && new URLSearchParams(location.search).get("studioTheme") !== "classic") {
+          themeCleanup = window.StudioTheme.mount({
+            form,
+            el,
+            read: () => draft.design,
+            changed,
+            writable: allowed("layout.write"),
+            mode: designMode,
+            select: next => {
+              designMode = next;
+            }
+          });
+        }
+        App.ui.mount(form);
         for (const [key, label, type] of [
-          ["primary", App.t("frontend.layout_editor.primary_color"), "color"],
-          ["background", App.t("frontend.layout_editor.background"), "text"],
-          ["color", App.t("frontend.layout_editor.text_color"), "text"],
           ["font", App.t("frontend.layout_editor.font_family"), "text"],
-          ["radius", App.t("frontend.layout_editor.radius_px_rem"), "text"],
-          ["width", App.t("frontend.layout_editor.content_width_px"), "text"],
           ["bodyClass", App.t("frontend.layout_editor.body_classes"), "text"],
           ["toolbar", App.t("frontend.layout_editor.show_account_toolbar"), "checkbox"]
         ])
@@ -1077,7 +2288,7 @@
                       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || draft.pages.some(p => p.slug === slug))
                         throw new Error(App.t("frontend.layout_editor.invalid_or_duplicate_page_name"));
                       const current = draft.pages.find(p => p.slug === pageSlug);
-                      draft.pages.push({ ...current, slug });
+                      draft.pages.push({ ...structuredClone(current), slug });
                       changed();
                       render();
                     })
@@ -1402,6 +2613,14 @@
     const navigationKeydown = event => {
       const tabs = [...navigation.querySelectorAll('[role="tab"]')],
         index = tabs.indexOf(event.target);
+      if (workspace && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+        if (index < 0) return;
+        event.preventDefault();
+        const next = tabs[(index + (event.key === "ArrowDown" ? 1 : -1) + tabs.length) % tabs.length];
+        next.click();
+        queueMicrotask(() => document.getElementById(next.id)?.focus());
+        return;
+      }
       if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       const next =
@@ -1417,6 +2636,9 @@
     navigation.addEventListener("keydown", navigationKeydown);
     const keydown = event => {
       if (!host.isConnected || slot === "errorPages" || window.Swal?.isVisible()) return;
+      const inMonaco = event.target.closest?.("[data-studio-monaco], [data-studio-line-diff]");
+      if (inMonaco && (event.ctrlKey || event.metaKey) && ["s", "enter"].includes(event.key.toLowerCase()))
+        event.stopPropagation();
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         if (allowed("layout.write")) run(save);
@@ -1425,6 +2647,7 @@
         run(() => showPreview(false));
       } else if (
         (event.ctrlKey || event.metaKey) &&
+        !inMonaco &&
         event.key.toLowerCase() === "z" &&
         !event.target.closest("input,textarea,[contenteditable=true],.ck")
       ) {
@@ -1444,8 +2667,11 @@
       }
     };
     const updated = data => {
-      if (data.revision <= state.revision || !host.isConnected) return;
-      status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
+      if (workspaceId && !data?.own) return;
+      if (!Number.isSafeInteger(data?.revision) || data.revision <= state.revision || disposed || !host.isConnected)
+        return;
+      observedRevision = Math.max(observedRevision, data.revision);
+      if (pendingRevision === null) markConflict();
     };
     const connected = () => {
       if (host.isConnected)
@@ -1456,11 +2682,18 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      clearInterval(presenceTimer);
+      cancelReview?.();
+      cancelMerge?.();
+      releaseCode();
+      previewChanged();
       queue.cancel();
       reads.abort();
       uploadSelection?.destroy();
       errorManagerCleanup?.();
       legalEditorCleanup?.();
+      themeCleanup?.();
+      workspace?.cleanup();
       pro?.cleanup();
       guard?.();
       App.ui.unmount(host);
@@ -1474,11 +2707,14 @@
       if (window.__layoutEditorCleanup === cleanup) window.__layoutEditorCleanup = null;
     };
     pro = window.createStudioProfessional({
+      workspace,
       host,
       content,
       frame,
       preview,
       source,
+      codeMode,
+      monacoService,
       vi,
       canWrite: () => allowed("layout.write"),
       getDraft: () => draft,
@@ -1500,12 +2736,20 @@
       },
       getSource,
       setSource,
+      websiteBlocks,
+      treeActive,
+      htmlMode: () => (!isHtml() || treeActive() ? "" : section().mode === "full" ? "full" : "safe"),
       insertBlock: html => run(() => insertBlock(html)),
       isHtml,
       getSlot: () => slot,
       changed,
       render,
       showPreview,
+      previewChanged,
+      clearVisual,
+      previewReady: tracker.ready,
+      auditRoot,
+      changePreviewTheme,
       syncVisual,
       select: element => {
         selected = element;
@@ -1515,7 +2759,8 @@
       },
       dragAttribute: element => ({ present: dragAttributes.has(element), value: dragAttributes.get(element) }),
       replaceDraft: value => {
-        draft = structuredClone(value);
+        // History returns an isolated draft, including mutable lists.
+        draft = value;
         dirty = true;
         canvas = false;
         source.value = getSource();

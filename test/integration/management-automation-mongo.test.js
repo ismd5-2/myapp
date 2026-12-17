@@ -20,12 +20,22 @@ test(
     const Node = require("../../models/ManagementNode");
     const Run = require("../../models/AutomationRun");
     const Policy = require("../../models/AutomationPolicy");
+    const AuditLog = require("../../models/AuditLog");
     const rules = require("../../services/automationRules");
     const identity = require("../../services/runtimeIdentity");
     const oldNode = process.env.VPS_NODE_ID,
       oldRole = process.env.APP_PROCESS_ROLE;
     try {
-      await Promise.all([State.init(), Event.init(), Job.init(), Node.init(), Policy.init(), Run.init()]);
+      // Finish creating the audit collection and its indexes before the first transactional policy write.
+      await Promise.all([
+        State.init(),
+        Event.init(),
+        Job.init(),
+        Node.init(),
+        Policy.init(),
+        Run.init(),
+        AuditLog.init()
+      ]);
       await t.test(
         "two nodes cannot reset each other's live recovery lease; expired and old tokens cannot finish",
         async () => {

@@ -185,7 +185,7 @@ window.createCodeEditorTools = ctx => {
       monaco.editor.createModel(original, language(path)),
       monaco.editor.createModel(modified, language(path))
     ];
-    diffEditor = monaco.editor.createDiffEditor(diffHost, {
+    diffEditor = window.StudioMonaco.createDiff(diffHost, {
       automaticLayout: true,
       readOnly: true,
       originalEditable: false,

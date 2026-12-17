@@ -1,6 +1,160 @@
 "use strict";
 (() => {
-  function createHistory(initial, { maxSteps = 100, maxBytes = 16 * 1024 * 1024 } = {}) {
+  // Only the current working value needs all fields. Copy mutable containers,
+  // sharing immutable strings, and retain serialized edits instead of old drafts.
+  function copyDraft(value) {
+    if (Array.isArray(value)) return value.map(item => copyDraft(item) ?? null);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, item]) => item !== undefined)
+        .map(([key, item]) => [key, copyDraft(item)])
+    );
+  }
+  function spliceText(before, after) {
+    const limit = Math.min(before.length, after.length),
+      block = 32768;
+    let start = 0,
+      end = 0;
+    while (start + block <= limit && before.slice(start, start + block) === after.slice(start, start + block))
+      start += block;
+    while (start < limit && before.charCodeAt(start) === after.charCodeAt(start)) start++;
+    while (
+      end + block <= limit - start &&
+      before.slice(before.length - end - block, before.length - end) ===
+        after.slice(after.length - end - block, after.length - end)
+    )
+      end += block;
+    while (
+      end < limit - start &&
+      before.charCodeAt(before.length - end - 1) === after.charCodeAt(after.length - end - 1)
+    )
+      end++;
+    return [start, before.slice(start, before.length - end), after.slice(start, after.length - end)];
+  }
+  function edits(before, after, path, output) {
+    if (before === after) return;
+    const location = path.length === 1 && typeof path[0] === "string" ? path[0] : path;
+    if (typeof before === "string" && typeof after === "string") {
+      output.push([location, ...spliceText(before, after)]);
+    } else if (Array.isArray(before) && Array.isArray(after)) {
+      const length = Math.min(before.length, after.length);
+      for (let i = 0; i < length; i++) edits(before[i], after[i], [...path, i], output);
+      if (before.length !== after.length) output.push([location, length, before.slice(length), after.slice(length)]);
+    } else if (
+      before &&
+      after &&
+      typeof before === "object" &&
+      typeof after === "object" &&
+      !Array.isArray(before) &&
+      !Array.isArray(after)
+    ) {
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)]))
+        edits(
+          Object.hasOwn(before, key) ? before[key] : undefined,
+          Object.hasOwn(after, key) ? after[key] : undefined,
+          [...path, key],
+          output
+        );
+    } else output.push([location, before === undefined ? [] : [before], after === undefined ? [] : [after]]);
+  }
+  function replayEdits(current, encoded, forward) {
+    const root = { draft: current };
+    for (const change of JSON.parse(encoded)) {
+      const path = ["draft"].concat(change[0]),
+        key = path.pop();
+      let target = root;
+      for (const field of path) target = target[field];
+      if (change.length === 3) {
+        const replacement = change[forward ? 2 : 1];
+        if (replacement.length)
+          Object.defineProperty(target, key, {
+            value: replacement[0],
+            writable: true,
+            enumerable: true,
+            configurable: true
+          });
+        else delete target[key];
+      } else {
+        const at = change[1],
+          removed = change[forward ? 2 : 3],
+          inserted = change[forward ? 3 : 2],
+          value = target[key];
+        target[key] = value.slice(0, at).concat(inserted, value.slice(at + removed.length));
+      }
+    }
+    return root.draft;
+  }
+  function packHistory(value, budget) {
+    // Avoid encoding huge pastes/checkpoints just to learn they exceed the budget.
+    let remaining = budget / 2;
+    const fits = item => {
+      if (typeof item === "string") remaining -= item.length;
+      else if (item && typeof item === "object") return Object.values(item).every(fits);
+      return remaining >= 0;
+    };
+    if (!fits(value)) return null;
+    const text = JSON.stringify(value);
+    return text.length * 2 <= budget ? text : null;
+  }
+  function createHistory(initial, { maxSteps = 100, maxBytes = 16 * 1024 * 1024, classic = false } = {}) {
+    if (classic) return createSnapshotHistory(initial, { maxSteps, maxBytes });
+    let current = copyDraft(initial),
+      position = 0,
+      bytes = 0,
+      limited = false,
+      serial = 0;
+    const steps = [];
+    function record(value) {
+      const next = copyDraft(value),
+        patch = [];
+      edits(current, next, [], patch);
+      if (!patch.length) return false;
+      current = next;
+      for (const discarded of steps.splice(position)) bytes -= discarded.bytes;
+      const delta = packHistory(patch, maxBytes);
+      if (!delta || maxSteps < 1) {
+        steps.length = position = bytes = serial = 0;
+        limited = true;
+        return true;
+      }
+      const size = delta.length * 2;
+      const checkpoint =
+        ++serial % 16 === 0 ? packHistory(current, Math.min(maxBytes / 4, maxBytes - size - bytes)) : null;
+      const cost = size + (checkpoint?.length || 0) * 2;
+      steps.push({ delta, checkpoint, bytes: cost });
+      bytes += cost;
+      limited = false;
+      while (steps.length > maxSteps || bytes > maxBytes) {
+        bytes -= steps.shift().bytes;
+        limited = true;
+      }
+      position = steps.length;
+      return true;
+    }
+    function move(forward) {
+      const step = steps[forward ? position : position - 1];
+      if (!step) return null;
+      const target = position + (forward ? 1 : -1),
+        checkpoint = steps[target - 1]?.checkpoint;
+      current = checkpoint ? JSON.parse(checkpoint) : replayEdits(current, step.delta, forward);
+      position = target;
+      return copyDraft(current);
+    }
+    return {
+      record,
+      undo: () => move(false),
+      redo: () => move(true),
+      state: () => ({
+        undo: position,
+        redo: steps.length - position,
+        bytes,
+        limited,
+        checkpoints: steps.filter(entry => entry.checkpoint).length
+      })
+    };
+  }
+  function createSnapshotHistory(initial, { maxSteps = 100, maxBytes = 16 * 1024 * 1024 } = {}) {
     let values = [JSON.stringify(initial)],
       index = 0,
       bytes = values[0].length * 2,
@@ -95,9 +249,218 @@
     for (const key of ["systemPages", "legalPages"]) localized(key, published[key] || {}, draft[key] || {});
     return changes;
   }
-  window.LayoutStudioProfessional = { createHistory, validUrl, createAutosave, compareDrafts };
+  function createPreviewTracker(read) {
+    let latest = null;
+    const stamp = () => JSON.stringify(read());
+    const current = ticket => !!ticket && latest === ticket && ticket.stamp === stamp();
+    return {
+      begin() {
+        latest = { stamp: stamp(), loaded: false };
+        return latest;
+      },
+      current,
+      loaded(ticket) {
+        if (!current(ticket)) return false;
+        ticket.loaded = true;
+        return true;
+      },
+      ready: () => current(latest) && latest.loaded,
+      clear() {
+        latest = null;
+      }
+    };
+  }
+  const areas = (a, b) => compareDrafts(a, b).map(item => item.path);
+  function reviewScope(published, saved, local) {
+    return { unsaved: areas(saved, local), saved: areas(published, saved), total: areas(published, local) };
+  }
+  function sameReview(local, saved, previous, revision) {
+    return revision === previous + 1 && areas(local, saved).length === 0;
+  }
+  window.LayoutStudioProfessional = {
+    reviewScope,
+    sameReview,
+    createHistory,
+    validUrl,
+    createAutosave,
+    compareDrafts,
+    createPreviewTracker
+  };
+  // Keep document editors on their shared inline layout.
+  window.LayoutStudioProfessional.workspace = ctx => {
+    const { host, header, navigation, content, actions, previewControls, contextControls, preview, history } = ctx;
+    const compact = window.matchMedia("(max-width: 1199.98px)");
+    const controller = new AbortController();
+    const { signal } = controller;
+    const make = (tag, cls) => {
+      const node = document.createElement(tag);
+      node.className = cls;
+      return node;
+    };
+    const iconButton = (label, icon) => {
+      const b = make("button", "btn btn-sm btn-icon btn-light-primary");
+      b.type = "button";
+      b.setAttribute("aria-label", label);
+      b.title = label;
+      const glyph = make("i", "ki-solid ki-" + icon + " fs-3");
+      glyph.setAttribute("aria-hidden", "true");
+      b.append(glyph);
+      return b;
+    };
+    const grid = make("div", "studio-grid");
+    const center = make("div", "min-w-0");
+    const expand = iconButton(App.t("studio_pro.workspace_expand"), "maximize");
+    expand.dataset.studioExpand = "1";
+    expand.setAttribute("aria-pressed", "false");
+    header.append(expand);
+    host.dataset.studioWorkspace = "1";
+    const setExpanded = value => {
+      host.classList.toggle("studio-expanded", value);
+      expand.setAttribute("aria-pressed", String(value));
+      expand.title = value ? App.t("studio_pro.workspace_exit") : App.t("studio_pro.workspace_expand");
+      expand.setAttribute("aria-label", expand.title);
+      expand.firstChild.className = value ? "ki-solid ki-minimize fs-3" : "ki-solid ki-maximize fs-3";
+    };
+    expand.addEventListener("click", () => setExpanded(!host.classList.contains("studio-expanded")), { signal });
+    let active = null;
+    const close = () => active?.drawer.hide();
+    const panel = (side, label, icon) => {
+      const node = make("aside", "studio-side bg-body rounded p-3");
+      const toggle = iconButton(label, icon);
+      const dismiss = iconButton(App.t("studio_pro.close"), "cross");
+      const heading = make("div", "d-flex align-items-center justify-content-between mb-3 gap-2");
+      const title = make("h3", "fs-6 mb-0");
+      title.textContent = label;
+      heading.append(title, dismiss);
+      node.append(heading);
+      node.dataset.studioPanel = side;
+      node.id = "studio-panel-" + side;
+      node.setAttribute("aria-label", label);
+      toggle.dataset.studioOpen = side;
+      toggle.setAttribute("aria-controls", node.id);
+      toggle.setAttribute("aria-expanded", "false");
+      header.insertBefore(toggle, expand);
+      const entry = { node, toggle, dismiss, drawer: null, hiddenId: null };
+      toggle.addEventListener(
+        "click",
+        () => {
+          if (!entry.drawer) return;
+          close();
+          active = entry;
+          node.inert = false;
+          toggle.setAttribute("aria-expanded", "true");
+          entry.drawer.show();
+          dismiss.focus({ preventScroll: true });
+        },
+        { signal }
+      );
+      dismiss.addEventListener("click", close, { signal });
+      return entry;
+    };
+    const start = panel("start", App.t("studio_pro.workspace_pages"), "element-11");
+    const end = panel("end", App.t("studio_pro.workspace_tools"), "setting-2");
+    const sides = [start, end];
+    navigation.classList.remove("flex-nowrap", "text-nowrap");
+    navigation.classList.add("flex-column");
+    navigation.setAttribute("aria-orientation", "vertical");
+    navigation.addEventListener(
+      "click",
+      event => {
+        if (event.detail && event.target.closest('[role="tab"]')) close();
+      },
+      { signal }
+    );
+    start.node.append(navigation);
+    center.append(actions, content, preview, history);
+    previewControls.setAttribute("role", "group");
+    previewControls.setAttribute("aria-label", App.t("studio_pro.workspace_devices"));
+    previewControls.dataset.studioDevices = "1";
+    end.node.append(previewControls, contextControls);
+    grid.append(start.node, center, end.node);
+    host.append(grid);
+    const destroy = entry => {
+      if (!entry.drawer) return;
+      if (active === entry) close();
+      entry.drawer.off("kt.drawer.after.hidden", entry.hiddenId);
+      entry.drawer.destroy();
+      entry.drawer = null;
+      const node = entry.node;
+      node.removeAttribute("data-kt-drawer");
+      node.classList.remove("drawer", "drawer-start", "drawer-end", "drawer-on");
+      node.removeAttribute("role");
+      node.removeAttribute("aria-modal");
+      node.style.removeProperty("width");
+    };
+    const resize = () => {
+      for (const entry of sides) {
+        const { node, toggle, dismiss } = entry;
+        if (!compact.matches) destroy(entry);
+        toggle.hidden = dismiss.hidden = !compact.matches;
+        node.inert = compact.matches && active !== entry;
+        if (!compact.matches || entry.drawer) continue;
+        node.dataset.ktDrawerName = "studio-" + node.dataset.studioPanel;
+        node.dataset.ktDrawerActivate = "true";
+        node.dataset.ktDrawerDirection = node.dataset.studioPanel;
+        node.dataset.ktDrawerEscape = "false";
+        node.setAttribute("role", "dialog");
+        node.setAttribute("aria-modal", "true");
+        entry.drawer = new window.KTDrawer(node, { width: "340px" });
+        entry.hiddenId = entry.drawer.on("kt.drawer.after.hidden", () => {
+          node.inert = compact.matches;
+          toggle.setAttribute("aria-expanded", "false");
+          if (active !== entry) return;
+          active = null;
+          if (host.isConnected && !signal.aborted) toggle.focus({ preventScroll: true });
+        });
+      }
+    };
+    const keydown = event => {
+      if (
+        window.Swal?.isVisible() ||
+        event.defaultPrevented ||
+        event.target.closest?.(".ck-balloon-panel,.select2-container--open")
+      )
+        return;
+      if (event.key === "Escape") {
+        if (active) close();
+        else if (host.classList.contains("studio-expanded")) {
+          setExpanded(false);
+          expand.focus();
+        } else return;
+        event.preventDefault();
+      } else if (active && event.key === "Tab") {
+        const elements = [...active.node.querySelectorAll("button,a[href],input,select,textarea,[tabindex]")].filter(
+          el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length
+        );
+        const first = elements[0],
+          last = elements.at(-1);
+        if (
+          !active.node.contains(document.activeElement) ||
+          document.activeElement === (event.shiftKey ? first : last)
+        ) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", keydown, { signal });
+    compact.addEventListener("change", resize, { signal });
+    resize();
+    return {
+      start: start.node,
+      end: end.node,
+      devices: previewControls,
+      close,
+      cleanup() {
+        controller.abort();
+        for (const entry of sides) destroy(entry);
+        setExpanded(false);
+      }
+    };
+  };
   window.createStudioProfessional = ctx => {
-    const { host, content, frame, preview, source } = ctx;
+    const { host, content, preview, source } = ctx;
+    let frame = ctx.frame;
     const runtimeBase = ctx.runtimeBase || "/api/admin/layout",
       rootSelector = ctx.rootSelector || "#appearance-preview-content";
     if (!document.querySelector("link[data-studio-pro-css]")) {
@@ -131,7 +494,9 @@
       treeRoot = null,
       mode = "code";
     const active = () => !disposed && host.isConnected;
-    const history = createHistory(ctx.getDraft());
+    const history = createHistory(ctx.getDraft(), {
+      classic: new URLSearchParams(location.search).get("studioHistory") === "classic"
+    });
     const marker = "data-q-studio-selected-" + crypto.randomUUID().slice(0, 8),
       marks = new WeakMap();
     const owned = n("section", "", "studio-professional mb-5");
@@ -156,7 +521,14 @@
     propsColumn.append(props);
     workbench.append(layersColumn, propsColumn);
     owned.append(toolbar, modes, richHost, status);
-    preview.after(workbench);
+    if (ctx.workspace) {
+      layersColumn.className = propsColumn.className = "min-w-0 mb-4";
+      ctx.workspace.start.append(layersColumn);
+      ctx.workspace.end.insertBefore(propsColumn, ctx.workspace.devices);
+    } else preview.after(workbench);
+    const showWorkbench = show => {
+      workbench.hidden = layersColumn.hidden = propsColumn.hidden = !show;
+    };
     const controls = new Set(),
       menus = new Set(),
       aborts = new Set();
@@ -237,54 +609,114 @@
         updateStatus();
       }
     };
+    let lineView = null,
+      lineRevision = 0;
+    function clearLines() {
+      lineRevision++;
+      lineView?.dispose();
+      lineView = null;
+      owned.querySelector("[data-studio-line-diff]")?.remove();
+    }
+    const closeComparison = () => {
+      clearLines();
+      owned.querySelector("[data-studio-comparison]")?.remove();
+    };
+    function showComparison(previous, leftTitle, heading) {
+      const changes = compareDrafts(previous, ctx.getDraft(), ctx.compareKeys);
+      const labels = {
+        added: App.t("code_editor.change_added"),
+        modified: App.t("code_editor.change_modified"),
+        deleted: App.t("code_editor.change_deleted")
+      };
+      closeComparison();
+      const box = n("details", "", "card card-bordered p-4 mb-4");
+      box.dataset.studioComparison = "1";
+      box.ontoggle = () => {
+        if (!box.open && box.isConnected) clearLines();
+      };
+      box.open = true;
+      box.append(n("summary", heading + " · " + changes.length, "fw-bold"));
+      if (richDirty) box.append(n("p", t("rich_unsaved"), "text-warning mt-3"));
+      if (!changes.length) box.append(n("p", App.t("frontend.data_transfer.unchanged_2"), "text-muted mt-3"));
+      for (const { path, kind, before, after } of changes) {
+        const details = n("details", "", "mt-4");
+        details.dataset.studioDiff = path;
+        const label = ctx.compareLabel?.(path) || path;
+        details.append(n("summary", labels[kind] + " · " + label, "fw-semibold text-break"));
+        details.ontoggle = () => {
+          if (!details.open) {
+            if (details.contains(owned.querySelector("[data-studio-line-diff]"))) clearLines();
+            return;
+          }
+          if (details.childElementCount > 1) return;
+          const row = n("div", "", "row g-3");
+          for (const [title, value] of [
+            [leftTitle, before],
+            [t("draft"), after]
+          ]) {
+            const col = n("div", "", "col-12 col-lg-6"),
+              pre = n(
+                "pre",
+                typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "—"),
+                "bg-light p-3 rounded fs-8"
+              );
+            pre.style.cssText = "max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
+            col.append(n("h4", title, "fs-6"), pre);
+            row.append(col);
+          }
+          details.append(row);
+          if (!ctx.monacoService) return;
+          const html = ["homepage", "header", "footer"].includes(path) || path.startsWith("pages.");
+          const read = value =>
+            html ? (value?.html ?? "") : typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "");
+          const left = read(before),
+            right = read(after);
+          if (
+            left === right ||
+            left.length + right.length > 256 * 1024 ||
+            new TextEncoder().encode(left + right).length > 256 * 1024
+          )
+            return;
+          const open = button("line_diff", async () => {
+            clearLines();
+            const version = lineRevision;
+            const area = n("div", "", "border rounded overflow-hidden mt-3");
+            area.dataset.studioLineDiff = "1";
+            details.append(area);
+            try {
+              const api = await ctx.monacoService(left, right);
+              if (!active() || !details.open || !box.open || !area.isConnected || version !== lineRevision) {
+                area.remove();
+                return;
+              }
+              if (!api) {
+                area.remove();
+                return;
+              }
+              lineView = api.diff(area, left, right, html ? "html" : api.language(path) || "plaintext");
+            } catch {
+              area.remove();
+              if (active() && version === lineRevision) App.toast(t("diff_fallback"), true);
+            }
+          });
+          if (html) open.textContent += " · HTML";
+          details.append(open);
+        };
+        box.append(details);
+      }
+      box.append(button("close", closeComparison));
+      owned.append(box);
+
+      return box;
+    }
     const undo = button("undo", () => applyHistory("undo"), true),
       redo = button("redo", () => applyHistory("redo"), true);
     toolbar.append(
       undo,
       redo,
-      button("compare_published", async () => {
-        const changes = compareDrafts(ctx.getState().published || {}, ctx.getDraft(), ctx.compareKeys);
-        const labels = {
-          added: App.t("code_editor.change_added"),
-          modified: App.t("code_editor.change_modified"),
-          deleted: App.t("code_editor.change_deleted")
-        };
-        owned.querySelector("[data-studio-comparison]")?.remove();
-        const box = n("details", "", "card card-bordered p-4 mb-4");
-        box.dataset.studioComparison = "1";
-        box.open = true;
-        box.append(n("summary", t("draft_published") + " · " + changes.length, "fw-bold"));
-        if (richDirty) box.append(n("p", t("rich_unsaved"), "text-warning mt-3"));
-        if (!changes.length) box.append(n("p", App.t("frontend.data_transfer.unchanged_2"), "text-muted mt-3"));
-        for (const { path, kind, before, after } of changes) {
-          const details = n("details", "", "mt-4");
-          details.dataset.studioDiff = path;
-          const label = ctx.compareLabel?.(path) || path;
-          details.append(n("summary", labels[kind] + " · " + label, "fw-semibold text-break"));
-          details.ontoggle = () => {
-            if (!details.open || details.childElementCount > 1) return;
-            const row = n("div", "", "row g-3");
-            for (const [title, value] of [
-              [t("published"), before],
-              [t("draft"), after]
-            ]) {
-              const col = n("div", "", "col-12 col-lg-6"),
-                pre = n(
-                  "pre",
-                  typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "—"),
-                  "bg-light p-3 rounded fs-8"
-                );
-              pre.style.cssText = "max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
-              col.append(n("h4", title, "fs-6"), pre);
-              row.append(col);
-            }
-            details.append(row);
-          };
-          box.append(details);
-        }
-        box.append(button("close", () => box.remove()));
-        owned.append(box);
-      }),
+      button("compare_published", () =>
+        showComparison(ctx.getState().published || {}, t("published"), t("draft_published"))
+      ),
       button("audit", audit),
       button("library", library)
     );
@@ -483,7 +915,7 @@
     function onCanvas(root) {
       treeRoot = root;
       selected = null;
-      workbench.hidden = false;
+      showWorkbench(true);
       const style = root.ownerDocument.createElement("style");
       style.textContent = "[" + marker + "=active]{outline:2px solid #1b84ff!important;outline-offset:2px!important}";
       root.ownerDocument.head.append(style);
@@ -497,12 +929,15 @@
     async function setMode(next) {
       if (!active()) return;
       if (next === mode && (next !== "rich" || rich)) return;
+      if (next !== "code" && ctx.treeActive?.()) throw new Error(t("tree_linked"));
       if (next !== "code" && !ctx.isHtml()) throw new Error(t("choose_html"));
       if (richDirty && next !== mode) {
         if (!(await App.confirm(t("discard_rich")))) return;
         await destroyRich();
       }
+      if (mode === "canvas" && ctx.previewChanged) ctx.syncVisual();
       mode = next;
+      ctx.previewChanged?.();
       for (const tab of modes.children) {
         const selected = tab.dataset.studioMode === next;
         tab.classList.toggle("active", selected);
@@ -510,8 +945,9 @@
       }
       const sourceField = source.parentElement;
       if (sourceField) sourceField.hidden = next !== "code";
+      ctx.codeMode?.(next === "code");
       richHost.hidden = next !== "rich";
-      workbench.hidden = next !== "canvas";
+      showWorkbench(next === "canvas");
       if (next === "code") {
         ctx.canvas(false);
         if (treeRoot) treeRoot.contentEditable = "false";
@@ -639,52 +1075,24 @@
       const box = n("details", "", "card card-bordered p-4 my-4");
       box.open = true;
       box.append(n("summary", t("library"), "fw-bold"), n("p", t("library_note"), "text-muted"));
-      const values = [
-        [
-          "cta",
-          '<section class="card bg-light-primary"><div class="card-body p-8 text-center"><h2>{{siteName}}</h2><p>{{siteDescription}}</p><a class="btn btn-primary" href="/addons">' +
-            App.escapeHtml(t("explore")) +
-            "</a></div></section>"
-        ],
-        [
-          "stats",
-          '<section class="row g-4 py-6">' +
-            [1, 2, 3]
-              .map(
-                i =>
-                  '<div class="col-12 col-md-4"><div class="card card-bordered"><div class="card-body text-center"><strong class="fs-1">' +
-                  i +
-                  "00+</strong><p>" +
-                  App.escapeHtml(t("stat_label")) +
-                  "</p></div></div></div>"
-              )
-              .join("") +
-            "</section>"
-        ],
-        [
-          "testimonial",
-          '<section class="card"><div class="card-body"><blockquote class="fs-4">' +
-            App.escapeHtml(t("testimonial_text")) +
-            '</blockquote><p class="text-muted">' +
-            App.escapeHtml(t("customer")) +
-            "</p></div></section>"
-        ],
-        [
-          "pricing",
-          '<section class="row g-4 py-6">' +
-            [t("plan_basic"), t("plan_pro"), t("plan_team")]
-              .map(
-                name =>
-                  '<div class="col-12 col-md-4"><article class="card card-bordered h-100"><div class="card-body"><h3>' +
-                  App.escapeHtml(name) +
-                  '</h3><p>{{siteDescription}}</p><a class="btn btn-light-primary" href="/contact">' +
-                  App.escapeHtml(t("contact")) +
-                  "</a></div></article></div>"
-              )
-              .join("") +
-            "</section>"
-        ]
-      ];
+      if (ctx.websiteBlocks?.length && new URLSearchParams(location.search).get("studioBlocks") !== "classic") {
+        owned.querySelector("[data-website-blocks]")?.remove();
+        owned.append(box);
+        window.StudioBlocks.mount({
+          box,
+          n,
+          t,
+          button,
+          items: ctx.websiteBlocks,
+          insert: ctx.insertBlock,
+          canWrite: ctx.canWrite,
+          htmlMode: ctx.htmlMode
+        });
+        box.append(button("close", () => box.remove()));
+        box.scrollIntoView({ block: "start" });
+        return;
+      }
+      const values = (ctx.websiteBlocks || []).map(item => [item.key, item.render()]);
       const search = input(
         t("search_blocks"),
         "",
@@ -748,10 +1156,16 @@
       }
     }
     async function audit() {
-      if (preview.hidden || !frame.contentDocument?.querySelector(rootSelector)) await ctx.showPreview(false, true);
-      await waitFrame();
-      const doc = frame.contentDocument,
-        root = doc?.querySelector(rootSelector);
+      let root;
+      if (ctx.auditRoot) {
+        root = await ctx.auditRoot();
+        if (!root || !active() || !ctx.previewReady()) return;
+      } else {
+        if (preview.hidden || !frame.contentDocument?.querySelector(rootSelector)) await ctx.showPreview(false, true);
+        await waitFrame();
+        root = frame.contentDocument?.querySelector(rootSelector);
+      }
+      const doc = root?.ownerDocument;
       if (!root) throw new Error(t("preview_required"));
       const findings = [],
         ids = new Set(),
@@ -795,6 +1209,8 @@
         if (findings.length >= 100) break;
       }
       const box = n("details", "", "card card-bordered p-4 mt-4");
+      owned.querySelector("[data-studio-audit]")?.remove();
+      box.dataset.studioAudit = "1";
       box.open = true;
       box.append(
         n("summary", t("audit"), "fw-bold"),
@@ -815,18 +1231,27 @@
       );
       owned.append(box);
     }
-    const previewTools = n("div", "", "d-flex flex-wrap gap-3 mb-4");
+    const previewTools = ctx.workspace?.devices || n("div", "", "d-flex flex-wrap gap-3 mb-4");
+    const setWidth = width => {
+      ctx.clearVisual?.();
+      frame.style.width = width;
+      const custom = previewTools.querySelector('input[type="number"]');
+      if (custom) custom.value = "";
+    };
+    if (ctx.workspace) previewTools.prepend(button("device_fit", () => setWidth("100%")));
     for (const width of [320, 390, 768, 1280])
       previewTools.append(
         button("device_" + width, () => {
-          frame.style.width = width + "px";
+          setWidth(width + "px");
         })
       );
     const theme = n("select", "", "form-select form-select-sm w-auto"),
       zoom = n("select", "", "form-select form-select-sm w-auto");
     theme.setAttribute("aria-label", t("preview_theme"));
     zoom.setAttribute("aria-label", t("zoom"));
-    for (const value of ["light", "dark"]) {
+    const system = ctx.changePreviewTheme ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    const previewTheme = () => (theme.value === "system" ? (system.matches ? "dark" : "light") : theme.value);
+    for (const value of system ? ["light", "dark", "system"] : ["light", "dark"]) {
       const option = n("option", t(value));
       option.value = value;
       theme.append(option);
@@ -837,17 +1262,27 @@
       zoom.append(option);
     }
     zoom.value = "100";
-    theme.onchange = () => frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
+    theme.dataset.studioTheme = "1";
+    zoom.dataset.studioZoom = "1";
+    const onSystemTheme = () => {
+      if (active() && theme.value === "system") ctx.changePreviewTheme(previewTheme(), true);
+    };
+    system?.addEventListener("change", onSystemTheme);
+    theme.onchange = () => {
+      if (ctx.changePreviewTheme) ctx.changePreviewTheme(previewTheme());
+      else frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
+    };
     zoom.onchange = () => {
       frame.style.zoom = Number(zoom.value) / 100;
     };
     previewTools.append(theme, zoom);
-    preview.before(previewTools);
+    if (!ctx.workspace) preview.before(previewTools);
     function onRender() {
+      closeComparison();
       flushHistory();
       selected = null;
       treeRoot = null;
-      workbench.hidden = true;
+      showWorkbench(false);
       richGeneration++;
       destroyRich().catch(() => {});
       richHost.replaceChildren();
@@ -857,13 +1292,16 @@
         const isCode = tab.dataset.studioMode === "code";
         tab.classList.toggle("active", isCode);
         tab.setAttribute("aria-selected", String(isCode));
-        tab.hidden = !ctx.isHtml() && !isCode;
+        tab.hidden = (!ctx.isHtml() || ctx.treeActive?.()) && !isCode;
       }
       if (source.parentElement) source.parentElement.hidden = false;
+      ctx.codeMode?.(true);
       updateStatus();
     }
     return {
       record,
+      showComparison,
+      compareLabel: ctx.compareLabel,
       flushHistory,
       onRender,
       serialize,
@@ -877,6 +1315,8 @@
       setMode,
       undo: () => applyHistory("undo"),
       redo: () => applyHistory("redo"),
+      unapplied: () =>
+        richDirty && rich ? { slot: ctx.getSlot(), selected: !!richTarget, html: rich.getData() } : null,
       isDirty: () => richDirty,
       applyRich,
       changedCanvas() {
@@ -885,19 +1325,28 @@
           if (active() && treeRoot) renderTree();
         }, 250);
       },
+      previewTheme,
+      themePreference: () => theme.value,
+      previewMode: () => mode,
+      bindFrame(next) {
+        frame = next;
+      },
       onPreview(editing) {
-        frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
+        frame.contentDocument?.documentElement.setAttribute("data-bs-theme", previewTheme());
+        if (ctx.changePreviewTheme)
+          frame.contentDocument?.documentElement.setAttribute("data-bs-theme-mode", theme.value);
         if (!editing) {
           selected = null;
           treeRoot = null;
           ctx.select(null);
-          workbench.hidden = true;
+          showWorkbench(false);
           renderTree();
           renderProperties();
         }
       },
       cleanup() {
         disposed = true;
+        closeComparison();
         selected = null;
         treeRoot = null;
         clearTimeout(recordTimer);
@@ -907,7 +1356,10 @@
         for (const controller of aborts) controller.abort();
         for (const menu of menus) menu.cleanup?.();
         owned.remove();
+        layersColumn.remove();
+        propsColumn.remove();
         workbench.remove();
+        system?.removeEventListener("change", onSystemTheme);
         previewTools.remove();
         controls.clear();
       }

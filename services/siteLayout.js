@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const Layout = require("../models/SiteLayout");
 const Version = require("../models/SiteLayoutVersion");
 const appearance = require("./appearance");
+const blocks = require("./studioBlocks");
 const customCode = require("./customCode");
 const config = require("./config");
 const logger = require("./logger");
@@ -67,7 +68,8 @@ function cleanHtml(source) {
     },
     allowedClasses: {
       "*": [
-        /^(container(-fluid)?|row|col(-(?:sm|md|lg|xl))?(-(?:[1-9]|1[0-2]|auto))?|card(-body|-header|-title|-footer)?|d-(flex|block|grid|none)|flex-(wrap|column|row)|align-items-(center|start|end)|justify-content-(center|between|start|end)|text-(start|center|end|break|muted|primary|gray-[1-9]00)|fw-(bold|normal|semibold)|fs-[1-7]|btn(-sm|-primary|-secondary|-light|-light-primary)?|rounded(-[0-9])?|border|shadow-sm|w-(100|auto)|(?:m|p)[tbsexy]?-[0-9]|gap-[0-9])$/
+        /^sb-(?:grid|flex|(?:xs|md|lg)-(?:[1-9]|1[0-2]|gap-(?:[0-9]|10)|column|row|hide|show))$/,
+        /^(card-bordered|h-100|g-4|border-top|bg-light-(?:primary|success)|container(-fluid)?|row|col(-(?:sm|md|lg|xl))?(-(?:[1-9]|1[0-2]|auto))?|card(-body|-header|-title|-footer)?|d-(flex|block|grid|none)|flex-(wrap|column|row)|align-items-(center|start|end)|justify-content-(center|between|start|end)|text-(start|center|end|break|muted|primary|gray-[1-9]00)|fw-(bold|normal|semibold)|fs-[1-7]|btn(-sm|-primary|-secondary|-light|-light-primary)?|rounded(-[0-9])?|border|shadow-sm|w-(100|auto)|(?:m|p)[tbsexy]?-[0-9]|gap-[0-9])$/
       ]
     },
     allowedStyles: {
@@ -150,6 +152,16 @@ function openPublished(value) {
   }
   return liveSnapshot.content;
 }
+async function withActors(entries) {
+  const ids = [...new Set(entries.map(item => String(item.actor || "")).filter(id => /^[0-9a-f]{24}$/i.test(id)))];
+  if (!ids.length) return entries;
+  const users = await require("../models/User")
+    .find({ _id: { $in: ids } })
+    .select("name")
+    .lean();
+  const names = new Map(users.map(user => [String(user._id), user.name]));
+  return entries.map(item => ({ ...item, actorName: names.get(String(item.actor)) || "" }));
+}
 async function assemble(doc) {
   const published = await openPublished(doc?.published);
   const draft =
@@ -163,6 +175,8 @@ async function assemble(doc) {
     _id: "site",
     revision: 0,
     ...doc,
+    componentWrites: process.env.STUDIO_COMPONENTS_READ_ONLY !== "1",
+    blockWrites: !blocks.readonly(),
     sourceLimits: { fragment: MAX_HTML, code: snapshots.sourceLimit },
     draft: {
       ...base,
@@ -180,16 +194,18 @@ async function assemble(doc) {
         Object.entries(base.legalPages).map(([key, values]) => [key, { ...values, ...published?.legalPages?.[key] }])
       )
     },
-    history: [
-      ...history.map(item => ({
-        id: item._id,
-        at: item.createdAt,
-        actor: item.actor,
-        note: item.note,
-        revision: item.revision
-      })),
-      ...(doc?.history || [])
-    ].slice(0, 20)
+    history: await withActors(
+      [
+        ...history.map(item => ({
+          id: item._id,
+          at: item.createdAt,
+          actor: item.actor,
+          note: item.note,
+          revision: item.revision
+        })),
+        ...(doc?.history || [])
+      ].slice(0, 20)
+    )
   };
 }
 async function versions(before) {
@@ -202,33 +218,58 @@ async function versions(before) {
       ? { $or: [{ createdAt: { $lt: at } }, { createdAt: at, _id: { $lt: id } }] }
       : { createdAt: { $lt: at } }
     : {};
-  return Version.find(query).sort({ createdAt: -1, _id: -1 }).limit(50).select("-layout").lean();
+  return withActors(await Version.find(query).sort({ createdAt: -1, _id: -1 }).limit(50).select("-layout").lean());
 }
-async function mutate(input, actor, action) {
+async function historicalLayout(id) {
+  if (typeof id !== "string" || !id || id.length > 128) throw new AppError(404, "layout.version_missing");
+  const old = await Version.findById(id).select("layout").lean();
+  const snapshot =
+    old?.layout ||
+    (await Layout.findById("site").select("history").lean())?.history?.find(item => item.id === id)?.layout;
+  if (!snapshot) throw new AppError(404, "layout.version_missing");
+  return { ...defaults(), ...(await snapshots.open(snapshot)) };
+}
+async function checkedPublication(draft) {
+  const published = normalize(draft);
+  await require("./systemPageAppearance").validateCode(published.systemPages);
+  await Promise.all([
+    customCode.format("css", published.css, { limit: false, checkOnly: true }),
+    customCode.format("js", published.js, { limit: false, checkOnly: true })
+  ]);
+
+  return published;
+}
+async function candidate(input, state) {
+  if (!input.theme) return state.draft;
+  const { id, version } = input.theme;
+  const themes = require("./studioThemes");
+  if (input.confirmTheme !== id + "." + version) throw new AppError(400, "layout.invalid");
+  if (!themes.writable() || process.env.STUDIO_THEME_ACTIVATION_DISABLED === "1")
+    throw new AppError(409, "studio_pro.theme_changed");
+  return (await themes.verify(id, version)).draft;
+}
+async function mutate(input, actor, action, worker = null) {
   if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw new AppError(400, "layout.invalid");
   const stored = await Layout.findById("site").lean();
   const doc = await assemble(stored);
   if (doc.revision !== input.revision) throw new AppError(409, "layout.conflict");
+  let review = null;
   let draft = doc.draft,
     published = doc.published,
     version = null;
-  if (action === "save") draft = normalize(input.draft);
-  else if (action === "restore") {
-    const old = await Version.findById(String(input.id)).lean();
-    const snapshot =
-      old?.layout || (await Layout.findById("site").lean())?.history?.find(item => item.id === input.id)?.layout;
-    if (!snapshot) throw new AppError(404, "layout.version_missing");
-    draft = normalize({ ...defaults(), ...(await snapshots.open(snapshot)) });
+  if (action === "save") {
+    draft = normalize(input.draft);
+    blocks.guard(doc.draft, draft, input.replaceBlockPages);
+  } else if (action === "restore") {
+    draft = normalize(await historicalLayout(input.id));
+    if (blocks.readonly()) blocks.guard(doc.draft, draft);
   } else if (action === "publish") {
-    published = normalize(doc.draft);
-    await require("./systemPageAppearance").validateCode(published.systemPages);
-    await Promise.all([
-      customCode.format("css", published.css, { limit: false, checkOnly: true }),
-      customCode.format("js", published.js, { limit: false, checkOnly: true })
-    ]);
+    published = await checkedPublication(await candidate(input, doc));
+    review = await require("./studioReviews").authorize(doc, input, published);
     version = {
       _id: crypto.randomUUID(),
       revision: doc.revision,
+      theme: doc.activeTheme || null,
       actor,
       note: String(input.note || ""),
       layout: snapshots.isStored(stored?.published) ? stored.published : doc.published
@@ -247,7 +288,7 @@ async function mutate(input, actor, action) {
             : await snapshots.pack(draft, session);
         const nextPublished =
           action === "publish"
-            ? snapshots.isStored(nextDraft)
+            ? !input.theme && snapshots.isStored(nextDraft)
               ? nextDraft
               : await snapshots.pack(published, session)
             : snapshots.isStored(stored?.published)
@@ -263,10 +304,18 @@ async function mutate(input, actor, action) {
           draft: nextDraft,
           published: nextPublished,
           history: [],
+          ...(action !== "publish" ? { draftBy: actor } : {}),
+          ...(action === "publish"
+            ? {
+                publicationRevision: doc.revision + 1,
+                activeTheme: input.theme ? { id: input.theme.id, version: input.theme.version } : null
+              }
+            : {}),
           updatedBy: actor,
           revision: doc.revision + 1
         };
         limitDocument({ _id: "site", ...next });
+        if (review) await require("./studioReviews").consume(review, session, next.revision, worker);
         if (version) {
           const entry = { ...version, layout: await snapshots.pack(version.layout, session) };
           if (session) await Version.create([entry], { session });
@@ -275,6 +324,7 @@ async function mutate(input, actor, action) {
             writtenVersion = true;
           }
         }
+        worker?.assertLease?.();
         const result = await Layout.findOneAndUpdate(
           { _id: "site", revision: doc.revision },
           { $set: next },
@@ -292,9 +342,11 @@ async function mutate(input, actor, action) {
           session
         );
         return result;
-      }
+      },
+      action === "publish" && (!!input.theme || !!review)
     );
     committed = true;
+    if (review) await require("./studioReviews").notify({ ...review, status: "published" });
     if (action === "publish") {
       await config
         .setMany([
@@ -337,13 +389,14 @@ function resolve(layout = {}, context = {}) {
 }
 async function published(context = {}) {
   if (Layout.db.readyState !== 1) return resolve({});
-  const doc = await Layout.findById("site").select("published revision").lean();
+  const doc = await Layout.findById("site").select("published revision publicationRevision").lean();
   const project = (await openPublished(doc?.published)) || {};
   return {
     ...resolve(project, context),
     head: appearance.variables(project.head, project, context),
     design: project.design || {},
     legalPages: appearance.normalizeLegalPages(project.legalPages || {}),
+    publicationRevision: doc?.publicationRevision,
     revision: doc?.revision || 0
   };
 }
@@ -354,6 +407,10 @@ async function publicProject() {
 }
 async function asset(type) {
   const project = await publicProject();
+  if (type === "css" && project.design?.tokens) {
+    const css = typeof project.css === "string" ? project.css : await customCode.read("css");
+    return appearance.css({ ...project, css });
+  }
   if (typeof project[type] !== "string") return customCode.read(type);
   return type === "css" ? appearance.css(project) : project.js;
 }
@@ -368,6 +425,9 @@ module.exports = {
   resolve,
   published,
   versions,
+  historicalLayout,
+  checkedPublication,
+  candidate,
   publicProject,
   asset
 };

@@ -91,5 +91,10 @@
   <% } %>
 </section>
 
+<% if (typeof studioFrame !== "undefined" && studioFrame) { %>
+<style>.portfolio-home .reveal { opacity: 1; transform: none; }</style>
+<% } else { %>
 <script src="/js/home.js?v=<%=revision%>" data-page-script="portfolio-home"></script>
+<% } %>
+
 <% } %>

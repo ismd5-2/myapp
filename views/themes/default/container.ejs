@@ -1,6 +1,6 @@
-<% const navigationScope = typeof cspScope === "string" && cspScope ? cspScope : /^\/(?:app|admin|wallet|shop|affiliate|support)(?:\/|$)|^\/(?:profile|addons\/manage)\/?$/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance"; const assetRevision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); const allowCustomAppearance = navigationScope !== "protected" && systemData.render_content !== "users/content"; %>
+<% const framePreview = typeof studioFrame !== "undefined" && studioFrame; const navigationScope = typeof cspScope === "string" && cspScope ? cspScope : /^\/(?:app|admin|wallet|shop|affiliate|support)(?:\/|$)|^\/(?:profile|addons\/manage)\/?$/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance"; const assetRevision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); const allowCustomAppearance = navigationScope !== "protected" && systemData.render_content !== "users/content"; %>
 <!DOCTYPE html>
-<html lang="<%=i18n.language || systemData.systemConfig.app.lang%>" data-configured-theme="<%=systemData.dynamicConfig.site_theme || "system"%>">
+<html<% if (framePreview) { %> data-bs-theme="<%=framePreview.theme%>"<% } %> lang="<%=i18n.language || systemData.systemConfig.app.lang%>" data-configured-theme="<%=systemData.dynamicConfig.site_theme || "system"%>">
 <!--begin::Head-->
 
 <head>
@@ -18,8 +18,10 @@
     <meta property="og:title" content="<%=systemData.dynamicConfig.site_title%>" />
     <meta property="og:url" content="<%=systemData.dynamicConfig.site_url%>" />
     <meta property="og:site_name" content="<%=systemData.dynamicConfig.site_name%>" />
+    <% if (!framePreview) { %>
     <meta name="csrf-token" content="<%=csrfToken%>">
     <script src="/js/theme-bootstrap.js?v=<%=assetRevision%>"></script>
+    <% } %>
     <link rel="canonical" href="" />
     <link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>" />
     <link rel="stylesheet" href="/fonts/inter-5.2.8/inter.css" data-app-core-style="fonts" />
@@ -29,22 +31,24 @@
     <link href="/css/notifications.css?v=<%=assetRevision%>" rel="stylesheet" type="text/css" data-app-core-style="notifications" />
     <!--end::Global Stylesheets Bundle-->
     <link href="/css/mobile-shell.css?v=<%=assetRevision%>" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
-    <%-include("shared/consent-assets", { placement: "head" })%>
+    <% if (!framePreview) { %><%-include("shared/consent-assets", { placement: "head" })%><% } %>
     <!--begin::Custom Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css?v=<%=assetRevision%>" rel="stylesheet" type="text/css" data-app-core-style="custom" />
     <link href="/css/web-ui.css?v=<%=assetRevision%>" rel="stylesheet" data-app-core-style="web-ui" />
-    <% if (allowCustomAppearance) { %>
+    <% if (framePreview) { %>
+    <style data-studio-draft-css><%-framePreview.css%></style>
+    <% } else if (allowCustomAppearance) { %>
     <link href="<%=systemData.dynamicConfig.site_url%>/custom/custom.css?v=<%=systemData.dynamicConfig.custom_code_version%>" rel="stylesheet" type="text/css" />
     <% } %>
     <!--end::Custom Stylesheets Bundle-->
   <% if (allowCustomAppearance && typeof siteLayout !== "undefined") { %><%-siteLayout.head || ""%><% } %>
-  <%-include('pwa/head')%>
+  <% if (!framePreview) { %><%-include('pwa/head')%><% } %>
 </head>
 <!--end::Head-->
 <!--begin::Body-->
 
-<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="<%=systemData.loggedin%>" data-kt-app-sidebar-fixed="<%=systemData.loggedin%>" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-full-admin="<%=systemData.loggedin && systemData.dataUser.role === "admin" ? "true" : "false"%>" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" data-mobile-shell="<%=systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && allowCustomAppearance ? siteLayout.design?.bodyClass || '' : ''%>">
-    <%-include('shared/javascript-required')%>
+<body id="kt_app_body"<% if (framePreview) { %> data-studio-full-preview inert<% } %> data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="<%=systemData.loggedin%>" data-kt-app-sidebar-fixed="<%=systemData.loggedin%>" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-full-admin="<%=systemData.loggedin && systemData.dataUser.role === "admin" ? "true" : "false"%>" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" data-mobile-shell="<%=systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && allowCustomAppearance ? siteLayout.design?.bodyClass || '' : ''%>">
+    <% if (!framePreview) { %><%-include('shared/javascript-required')%><% } %>
     <!--begin::Main-->
     <!--begin::Root-->
     <div class="d-flex flex-column flex-root app-root" id="kt_app_root">
@@ -92,6 +96,11 @@
     <!--end::Root-->
     <!--end::Main-->
     <%-include('footer/scrolltop')%>
+    <% if (framePreview) { %>
+    <link rel="stylesheet" href="/css/ui-feedback.css">
+    <link rel="stylesheet" href="/css/ui-media.css?v=<%=assetRevision%>">
+    <link rel="stylesheet" href="/css/ui-editors.css?v=<%=assetRevision%>">
+    <% } else { %>
     <!--begin::Page loader-->
     <%-include("shared/page-loader")%>
     <script src="/js/page-loader.js?v=<%=assetRevision%>" async></script>
@@ -137,6 +146,7 @@
     <% } %>
     <!--end::Global Custom Bundle-->
     <!--end::Javascript-->
+    <% } %>
 </body>
 <!--end::Body-->
 

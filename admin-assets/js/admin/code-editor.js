@@ -1,58 +1,5 @@
 "use strict";
 (() => {
-  let monacoReady;
-  function loadMonaco(ctx) {
-    if (window.monaco?.editor) return Promise.resolve(window.monaco);
-    if (!monacoReady)
-      monacoReady = (async () => {
-        const base = "/api/admin/code-editor/vendor/";
-        const shell = document.querySelector('script[src*="/js/scripts.js?v="]');
-        const release = shell ? new URL(shell.src).searchParams.get("v") : "dev";
-        const query = "?v=" + encodeURIComponent(release || "dev");
-        window.MonacoEnvironment = {
-          getWorker(_id, label) {
-            const worker =
-              {
-                javascript: "ts",
-                typescript: "ts",
-                css: "css",
-                scss: "css",
-                less: "css",
-                json: "json",
-                html: "html",
-                handlebars: "html",
-                razor: "html"
-              }[label] || "editor";
-            return new Worker(base + worker + ".worker.js" + query, { type: "module", name: label });
-          }
-        };
-        await new Promise((resolve, reject) => {
-          const existing = document.querySelector("link[data-code-editor-style]");
-          if (existing?.sheet) return resolve();
-          const link = existing || document.createElement("link");
-          link.rel = "stylesheet";
-          link.href = base + "editor.css" + query;
-          link.dataset.codeEditorStyle = "true";
-          link.addEventListener("load", resolve, { once: true });
-          link.addEventListener(
-            "error",
-            () => {
-              link.remove();
-              reject(new Error(ctx.App.t("frontend.admin.unable_to_load_admin_module")));
-            },
-            { once: true }
-          );
-          if (!existing) document.head.append(link);
-        });
-        const api = await import(base + "editor.js" + query);
-        window.monaco = api;
-        return api;
-      })().catch(error => {
-        monacoReady = null;
-        throw error;
-      });
-    return monacoReady;
-  }
   const createEditor = ctx => {
     const { App, panel, node, button, input, hasGrant } = ctx;
     const workspace = new URLSearchParams(location.search).get("editorBranch") || "";
@@ -1290,7 +1237,9 @@
       shell.append(body);
       panel.append(shell);
       try {
-        monaco = await loadMonaco(ctx);
+        await ctx.loadScript("/api/admin/assets/js/studio-monaco.js");
+        if (!alive()) return;
+        monaco = await window.StudioMonaco.load(ctx);
       } catch (error) {
         host.append(node("p", t("load_failed"), "text-danger p-3"));
         throw error;
@@ -1322,7 +1271,7 @@
         });
       }
       const theme = () => (document.documentElement.getAttribute("data-bs-theme") === "dark" ? "vs-dark" : "vs");
-      editor = monaco.editor.create(primaryHost, {
+      editor = window.StudioMonaco.create(primaryHost, {
         ariaLabel: t("primary_editor"),
         automaticLayout: true,
         theme: theme(),
@@ -2061,7 +2010,7 @@
           diffHost.style.height = "280px";
           const original = monaco.editor.createModel(content.original, "plaintext");
           const modified = monaco.editor.createModel(content.modified, "plaintext");
-          const view = monaco.editor.createDiffEditor(diffHost, {
+          const view = window.StudioMonaco.createDiff(diffHost, {
             automaticLayout: true,
             readOnly: true,
             renderSideBySide: false,

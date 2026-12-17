@@ -279,10 +279,9 @@ router.get("/p/:slug", async (req, res, next) => {
     const layout = require("../services/siteLayout");
     const appearance = require("../services/appearance");
     const project = await layout.publicProject();
-    const custom = project.pages?.find(item => item.slug === req.params.slug && item.enabled);
-    if (!custom) return next(new (require("../services/appError"))(404, "errors.page_not_found"));
-    if (custom.visibility === "authenticated" && !req.user)
-      return res.redirect("/auth/login?redirect=" + encodeURIComponent(req.originalUrl));
+    const { status, page: custom } = appearance.selectPage(project, req.params.slug, req.user);
+    if (status === "missing") return next(new (require("../services/appError"))(404, "errors.page_not_found"));
+    if (status === "login") return res.redirect("/auth/login?redirect=" + encodeURIComponent(req.originalUrl));
     return require("../services/view").content(custom.title, { pageDescription: custom.description }, () =>
       appearance.variables(custom.html, project, { user: req.user, title: custom.title })
     )(req, res, next);

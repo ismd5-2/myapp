@@ -30,6 +30,7 @@
     let configsCleanup = null;
     let configsGeneration = 0;
     let layoutCleanup = null;
+    let layoutGeneration = 0;
     let errorPagesCleanup = null;
     let disposed = false;
     const formDrafts = [];
@@ -1396,13 +1397,20 @@
       return window.renderLanguageEditor(panel, vi);
     };
     const layout = async () => {
+      const generation = ++layoutGeneration;
+      layoutCleanup?.();
+      layoutCleanup = null;
       await loadScript("/api/admin/assets/js/layout-studio-pro.js");
+      if (hasGrant("layout.read")) {
+        await loadScript("/api/admin/assets/js/studio-theme.js");
+        await loadScript("/api/admin/assets/js/studio-blocks.js");
+      }
       await loadScript("/api/admin/assets/js/layout-editor.js");
       await loadScript("/api/admin/assets/js/admin/error-pages.js");
       await loadScript("/api/admin/assets/js/document-studio.js");
-      if (disposed || !ctx.isActive("layout")) return;
-      const cleanup = await window.renderStudioHub(panel, { App, vi, request, hasGrant });
-      if (disposed || !ctx.isActive("layout")) {
+      if (disposed || generation !== layoutGeneration || !ctx.isActive("layout")) return;
+      const cleanup = await window.renderStudioHub(panel, { App, vi, request, hasGrant, loadScript });
+      if (disposed || generation !== layoutGeneration || !ctx.isActive("layout")) {
         cleanup?.();
         return;
       }
@@ -1439,6 +1447,7 @@
         imageTasks.clear();
         formDrafts.forEach(draft => draft.destroy());
         window.__layoutEditorCleanup?.();
+        layoutGeneration++;
         if (typeof layoutCleanup === "function") layoutCleanup();
         layoutCleanup = null;
         errorPagesCleanup?.();

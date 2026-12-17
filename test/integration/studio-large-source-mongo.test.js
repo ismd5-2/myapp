@@ -61,8 +61,11 @@ test(
       const pad = (prefix, suffix = "") =>
         prefix + " ".repeat(sourceLimit - Buffer.byteLength(prefix + suffix)) + suffix;
       const initial = await ok("layout");
+      const original = "<article>{{pageTitle}}" + "ế".repeat(180000) + "</article>";
+      const builder = require("../../admin-assets/js/studio-blocks").tree.fromHtml(original, "large");
       const draft = {
         ...initial.draft,
+        pages: [{ title: "Large", slug: "large", enabled: true, mode: "full", html: original, builder }],
         header: { enabled: true, mode: "full", html: pad("<header>Studio HTML</header>") },
         css: pad('body{background-image:url("/uploads/site/studio/studio-fixture.png")}/* CSS ', "*/"),
         js: pad("/* JS ", "*/")
@@ -88,6 +91,8 @@ test(
         id: replacedLive.history[0].id
       });
       assert.equal(Buffer.byteLength(restored.draft.css), sourceLimit);
+      assert.deepEqual(restored.draft.pages[0].builder, builder);
+      assert.equal(restored.draft.pages[0].html, original);
 
       const defense = "error-pages/403-defense";
       const before = await ok(defense);

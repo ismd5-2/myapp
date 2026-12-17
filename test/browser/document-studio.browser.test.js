@@ -171,6 +171,20 @@ test(
                   '<!doctype html><html><head><meta name="fixture" content="retained"></head><body><p>{{name}}</p><a href="{{link}}">Go</a></body></html>';
                 html.dispatchEvent(new Event("input", { bubbles: true }));
               });
+              await page.waitForSelector('[data-studio-action="undo"]:not(:disabled)');
+              const sample = await page.$eval("#document-studio-studio_html", el => el.value);
+              await page.$eval('[data-studio-action="undo"]', el => el.click());
+              await page.waitForFunction(
+                before => document.querySelector("#document-studio-studio_html").value !== before,
+                {},
+                sample
+              );
+              await page.$eval('[data-studio-action="redo"]', el => el.click());
+              await page.waitForFunction(
+                before => document.querySelector("#document-studio-studio_html").value === before,
+                {},
+                sample
+              );
               await page.click("[data-studio-mode=canvas]");
               await page.waitForFunction(() =>
                 document

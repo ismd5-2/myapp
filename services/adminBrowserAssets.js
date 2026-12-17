@@ -255,6 +255,16 @@ const files = {
   "js/slo-capacity.js": {
     grants: ["system.read"]
   },
+  "js/studio-blocks.js": { grants: ["layout.read"] },
+  "js/studio-builder.js": { grants: ["layout.read"] },
+  "js/studio-conflicts.js": { grants: ["layout.read"] },
+  "js/studio-monaco.js": { grants: ["layout.code"] },
+  "js/studio-themes.js": { grants: ["layout.read"] },
+  "js/studio-workspaces.js": { grants: ["layout.read"] },
+  "js/studio-reviews.js": { grants: ["layout.read"] },
+  "js/studio-theme.js": {
+    grants: ["layout.read"]
+  },
   "js/studio-legal-pages.js": {
     grants: ["layout.read"]
   },

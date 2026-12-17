@@ -26,6 +26,12 @@ on:
       - 'services/redisInspector.js'
       - 'services/browserStorageDiagnostics.js'
       - 'services/studioEditorVendor.js'
+      - 'services/studio*.js'
+      - 'models/Studio*.js'
+      - 'admin-assets/js/studio*.js'
+      - 'admin-assets/js/layout-*.js'
+      - 'test/integration/core-studio-mongo.test.js'
+      - 'test/browser/studio.test.js'
       - 'services/siteLayout.js'
       - 'routers/adminOperations.js'
       - 'routers/siteLayout.js'
@@ -107,6 +113,19 @@ jobs:
           STUDIO_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_studio_professional_browser_20261101
           AD_OPERATIONS_SCREENSHOT_DIR: /tmp/admin-operations-proof
           STUDIO_SCREENSHOT_DIR: /tmp/studio-professional-proof
+      - name: Studio publication, collaboration, scheduling and restore
+        run: |
+          set -euo pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+          test -x "$PASSKEY_BROWSER_BIN"
+          export CHROME_PATH="$PASSKEY_BROWSER_BIN"
+          node --require ./test/helpers/env.js --test --test-concurrency=1 \
+            test/unit/studio-asset-retention.test.js test/unit/studio-asset-trash.test.js \
+            test/browser/studio.test.js \
+            test/integration/core-studio-mongo.test.js \
+            test/integration/studio-large-source-mongo.test.js \
+            test/integration/data-transfer-mongo.test.js 2>&1 | tee studio-publication.log
+          grep -Fx '# skipped 0' studio-publication.log
       - name: Remove test replica
         if: always()
         run: docker rm -fv ismd5-full-ci-mongo || true
@@ -117,6 +136,7 @@ jobs:
           path: |
             admin-operations-integration.log
             admin-operations-browser.log
+            studio-publication.log
             /tmp/ui3-defense35-*.png
             /tmp/admin-operations-proof
             /tmp/studio-professional-proof
