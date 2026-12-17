@@ -68,6 +68,7 @@ test("public profile escapes user content, hides disabled rows and renders video
     {
       profile,
       t: key => require("../../services/i18n").translate("vi", key),
+      tAddon: key => require("../../examples/addons/personal-profile/locales/vi.json")[key],
       cspScope: "appearance",
       lang: "vi",
       preview: true,
@@ -78,6 +79,10 @@ test("public profile escapes user content, hides disabled rows and renders video
   );
   assert.ok(!html.includes("<script>bad()"));
   assert.ok(!html.includes("HIDDEN VALUE"));
+  assert.match(html, /data-cover="lake"/);
+  assert.match(html, /href="#profile-sections"/);
+  assert.match(html, /href="#profile-videos"/);
+  assert.doesNotMatch(html, /href="#profile-information"/);
   assert.ok(html.includes("&lt;img src=x onerror=bad()&gt;"));
   assert.ok(html.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&amp;mute=1"));
   assert.ok(html.includes("noindex,nofollow"));
@@ -124,4 +129,36 @@ test("standalone profile legal footer localizes in English without duplicating t
   assert.ok(html.includes(">Terms of Service</a>"));
   assert.ok(html.includes(">Privacy Policy</a>"));
   for (const path of ["/about", "/terms", "/privacy"]) assert.equal(html.split('href="' + path + '"').length - 1, 1);
+});
+
+test("profile cover is a preset, with a stable no-cover fallback for existing drafts", () => {
+  const input = v.defaults();
+  assert.equal(input.cover, "lake");
+  for (const cover of ["none", "lake", "night", "gradient"]) assert.equal(v.content({ ...input, cover }).cover, cover);
+  for (const cover of [null, "url(https://example.org)", "../image.jpg", "Lake", ["night"]])
+    assert.throws(() => v.content({ ...input, cover }), v.ProfileError);
+  delete input.cover;
+  assert.equal(v.content(input).cover, "none");
+});
+
+test("both editor languages have the same keys and the three working tabs", async () => {
+  const vi = require("../../examples/addons/personal-profile/locales/vi.json");
+  const en = require("../../examples/addons/personal-profile/locales/en.json");
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(vi).sort());
+  for (const dictionary of [vi, en]) {
+    const html = await ejs.renderFile(
+      path.resolve(__dirname, "../../examples/addons/personal-profile/views/manage.ejs"),
+      {
+        addon: require("../../examples/addons/personal-profile/addon.json"),
+        systemData: { dynamicConfig: {} },
+        tAddon: key => {
+          assert.ok(dictionary[key], key);
+          return dictionary[key];
+        }
+      }
+    );
+    assert.equal((html.match(/role="tabpanel"/g) || []).length, 3);
+    assert.ok(html.includes(dictionary.live));
+    assert.ok(html.includes(dictionary.preview));
+  }
 });

@@ -1,8 +1,111 @@
-<div data-personal-profile class="pb-8">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-6">
-    <div><h2 class="mb-2">Profile cá nhân</h2><p class="text-muted mb-0">Lưu bản nháp → xem trước → xuất bản. Thông tin công khai chỉ thay đổi khi xuất bản.</p></div>
-    <div data-profile-actions class="d-flex gap-2"></div>
-  </div>
-  <div data-profile-state class="text-muted mb-5" aria-live="polite"></div>
-  <form data-profile-editor data-edit-modal="admin.edit"></form>
+<div data-personal-profile
+  data-profile-description="<%= addon.description === "Thiết kế trang cá nhân với ảnh bìa, liên kết, kỹ năng và video. Xem nhanh khi chỉnh sửa và xuất bản khi sẵn sàng." ? 'default' : 'custom' %>"
+  data-logo="<%= systemData.dynamicConfig.site_logo || '/media/logos/logo-2.svg' %>">
+  <div data-profile-load role="status"><%= tAddon("loading") %></div>
+  <form data-profile-editor novalidate hidden>
+    <header class="profile-toolbar">
+      <div>
+        <h1 class="fs-2 fw-bold mb-2"><%= addon.name && addon.name !== "Profile cá nhân" ? addon.name : tAddon("headingProfile") %></h1>
+        <div class="d-flex align-items-center flex-wrap gap-2" data-profile-state aria-live="polite"></div>
+      </div>
+      <div data-profile-actions class="d-flex align-items-center flex-wrap gap-2">
+        <button type="submit" class="btn btn-sm btn-primary" data-profile-save>
+          <i class="ki-outline ki-check fs-3" aria-hidden="true"></i><%= tAddon("save") %>
+        </button>
+        <span data-profile-menu></span>
+        <button type="button" data-profile-jump class="btn btn-sm btn-icon btn-light-primary" aria-label="<%= tAddon('live') %>" title="<%= tAddon('live') %>">
+          <i class="ki-outline ki-eye fs-2" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+    <div data-profile-public></div>
+    <div class="profile-workspace">
+      <div class="profile-settings">
+        <nav class="nav nav-tabs nav-line-tabs nav-line-tabs-2x fw-semibold" role="tablist" aria-label="<%= tAddon('editor') %>">
+          <% for (const [id, icon] of [["basic", "profile-circle"], ["content", "element-3"], ["design", "brush"]]) { %>
+            <div class="nav-item" role="presentation">
+              <button type="button" id="pp-tab-<%=id%>" role="tab" class="nav-link <%=id === 'basic' ? 'active' : ''%>"
+                data-bs-toggle="tab" data-bs-target="#pp-<%=id%>" aria-controls="pp-<%=id%>" aria-selected="<%=id === 'basic'%>">
+                <i class="ki-outline ki-<%=icon%> fs-3 me-2" aria-hidden="true"></i><%= tAddon(id) %>
+              </button>
+            </div>
+          <% } %>
+        </nav>
+        <div class="tab-content pt-6">
+          <section class="tab-pane active" role="tabpanel" id="pp-basic" aria-labelledby="pp-tab-basic" data-profile-basic>
+            <div class="d-flex align-items-center gap-5 mb-6 flex-wrap">
+              <img class="profile-editor-avatar" data-profile-avatar alt="<%= tAddon('avatar') %>">
+              <div>
+                <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-profile-upload>
+                <button class="btn btn-sm btn-light-primary" type="button" data-profile-choose><%= tAddon("choose") %></button>
+                <button class="btn btn-sm btn-light-danger" type="button" data-profile-remove><%= tAddon("remove") %></button>
+                <div class="form-text"><%= tAddon("imageHint") %></div>
+              </div>
+            </div>
+            <div class="profile-fields">
+              <% for (const [key, max] of [["name", 100], ["title", 150], ["status", 100], ["location", 150]]) { %>
+                <label>
+                  <span class="form-label <%=key === 'name' ? 'required' : ''%>"><%= tAddon(key) %></span>
+                  <input class="form-control" data-field="<%=key%>" maxlength="<%=max%>" data-ui-maxlength <%=key === 'name' ? 'required' : ''%>>
+                </label>
+              <% } %>
+            </div>
+            <label class="d-block mt-5">
+              <span class="form-label"><%= tAddon("bio") %></span>
+              <textarea class="form-control" data-field="bio" maxlength="5000" rows="3" data-ui-autosize data-ui-maxlength></textarea>
+            </label>
+            <div class="mt-5">
+              <label class="form-label required" for="pp-slug"><%= tAddon("slug") %></label>
+              <div class="d-flex gap-2">
+                <input id="pp-slug" class="form-control" data-field="slug" pattern="[a-z][a-z0-9\-]{2,49}" maxlength="50"
+                  required autocapitalize="none" spellcheck="false" aria-describedby="pp-slug-hint">
+                <button class="btn btn-light-primary btn-sm flex-shrink-0" type="button" data-profile-slug><%= tAddon("fromName") %></button>
+              </div>
+              <div class="form-text" id="pp-slug-hint"><%= tAddon("slugHint") %></div>
+              <div class="text-gray-700 fs-7 mt-2 text-break" data-profile-url></div>
+            </div>
+          </section>
+          <section class="tab-pane" role="tabpanel" id="pp-content" aria-labelledby="pp-tab-content"></section>
+          <section class="tab-pane" role="tabpanel" id="pp-design" aria-labelledby="pp-tab-design">
+            <fieldset>
+              <legend class="fs-5 fw-bold mb-4"><%= tAddon("cover") %></legend>
+              <div class="profile-covers">
+                <% for (const style of ["lake", "night", "gradient", "none"]) { %>
+                  <label>
+                    <span class="profile-cover" data-cover="<%=style%>"></span>
+                    <span class="d-flex align-items-center gap-2 p-3 fw-semibold">
+                      <input class="form-check-input m-0" type="radio" name="cover" value="<%=style%>">
+                      <%= tAddon(style) %>
+                    </span>
+                  </label>
+                <% } %>
+              </div>
+            </fieldset>
+            <fieldset class="mt-7">
+              <legend class="fs-5 fw-bold mb-4"><%= tAddon("accent") %></legend>
+              <div class="d-flex flex-wrap align-items-center gap-3">
+                <% for (const color of ["#6366f1","#2563eb","#0d9488","#d97706","#e11d48","#9333ea"]) { %>
+                  <button type="button" class="profile-swatch" data-color="<%=color%>" style="--swatch:<%=color%>"
+                    aria-label="<%= tAddon('accent') %> <%=color%>"></button>
+                <% } %>
+                <label class="d-flex align-items-center gap-2">
+                  <input type="color" class="form-control form-control-color" data-field="accent" aria-label="<%= tAddon('custom') %>">
+                  <output data-profile-color></output>
+                </label>
+              </div>
+            </fieldset>
+          </section>
+        </div>
+      </div>
+      <aside class="profile-peek">
+        <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-4">
+          <h2 class="fs-5 mb-0 d-flex gap-2 align-items-center"><i class="ki-outline ki-eye fs-3" aria-hidden="true"></i><%= tAddon("live") %></h2>
+          <a data-profile-preview href="/api/addons/personal-profile/preview" target="_blank" rel="noopener" class="fw-semibold fs-7">
+            <%= tAddon("preview") %> <i class="ki-outline ki-arrow-up-right text-primary" aria-hidden="true"></i>
+          </a>
+        </div>
+        <div class="profile-sample" data-profile-live tabindex="0" role="region" aria-label="<%= tAddon('live') %>"></div>
+      </aside>
+    </div>
+  </form>
 </div>

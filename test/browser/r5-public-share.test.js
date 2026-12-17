@@ -10,7 +10,7 @@ const securityHeaders = require("../../middleware/securityHeaders");
 test(
   "R5 published addon share is mobile-safe, separates drafts and keeps allowed embed CSP",
   { timeout: 90000 },
-  async () => {
+  async t => {
     assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_r5_share_browser" });
     await mongoose.connection.dropDatabase();
@@ -31,6 +31,10 @@ test(
         addon.settings = value;
       }
     };
+    // Resolve the package's own locale files from the fixture just like an installed package.
+    t.mock.method(require("../../services/addons/manager"), "directory", () =>
+      path.resolve(__dirname, "../../examples/addons/personal-profile")
+    );
     const instance = require("../../examples/addons/personal-profile/host")(host);
     const profileService = require("../../examples/addons/personal-profile/services/profile")({
       host,
