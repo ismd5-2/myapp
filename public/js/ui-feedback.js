@@ -111,7 +111,7 @@
   }
 
   function dialog(options) {
-    const { signal, ...dialogOptions } = options;
+    const { signal, waitForClose = false, ...dialogOptions } = options;
     const task = dialogQueue.then(async () => {
       if (signal?.aborted) return { isConfirmed: false };
       try {
@@ -126,6 +126,12 @@
         return { isConfirmed: false };
       }
       const target = document.querySelector("dialog[open]") || document.querySelector(".modal.show") || document.body;
+      let resolveDestroyed;
+      const destroyed =
+        waitForClose &&
+        new Promise(resolve => {
+          resolveDestroyed = resolve;
+        });
       const result = window.Swal.fire({
         target,
         text: "",
@@ -138,7 +144,8 @@
           cancelButton: "btn btn-light",
           input: "form-control"
         },
-        ...dialogOptions
+        ...dialogOptions,
+        ...(waitForClose ? { didDestroy: resolveDestroyed } : {})
       });
       const popup = signal ? window.Swal.getPopup() : null;
       const cancel = () => {
@@ -147,6 +154,7 @@
       signal?.addEventListener("abort", cancel, { once: true });
       try {
         const response = await result;
+        if (destroyed) await destroyed;
         return signal?.aborted ? { isConfirmed: false } : response;
       } finally {
         signal?.removeEventListener("abort", cancel);
@@ -159,14 +167,15 @@
   window.App = Object.assign(window.App || {}, {
     toast,
     alert: message => dialog({ text: String(message ?? ""), icon: "info" }),
-    confirm: async (message, { signal } = {}) =>
+    confirm: async (message, { signal, waitForClose } = {}) =>
       (
         await dialog({
           text: String(message ?? ""),
           icon: "warning",
           showCancelButton: true,
           focusCancel: true,
-          signal
+          signal,
+          waitForClose
         })
       ).isConfirmed === true,
     prompt: async (message, initialValue = "", options = {}) => {

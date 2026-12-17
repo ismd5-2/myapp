@@ -65,7 +65,7 @@ test(
           purgeAt: expire
         }))
       );
-      await EmailLog.create({
+      const sentEmail = await EmailLog.create({
         status: "sent",
         transportOutcome: "accepted",
         to: ["ui3-sent@example.invalid"],
@@ -140,15 +140,30 @@ test(
       assert.ok(requests.some(url => new URL(url).searchParams.get("q") === "ui3-1@example.invalid"));
 
       await page.$eval('[data-admin-subtab="emails"]', link => link.click());
-      await page.waitForSelector("[data-email-rows] tr button");
-      await page.locator("[data-email-rows] tr button").click();
+      await page.waitForFunction(() => document.querySelector("[data-admin-root]")?.dataset.adminView === "emails");
+      const sentDetail = `[data-email-rows] tr[data-email-id="${sentEmail._id}"] button`;
+      await page.waitForSelector(sentDetail, { visible: true });
+      // A user can scroll the horizontally overflowing mobile table. Center the
+      // exact control rather than clicking under a sticky header during navigation.
+      await page.$eval(sentDetail, button => button.scrollIntoView({ block: "center", inline: "center" }));
+      await page.waitForFunction(
+        selector => {
+          const button = document.querySelector(selector);
+          if (!button) return false;
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        },
+        {},
+        sentDetail
+      );
+      await page.locator(sentDetail).click();
       await page.waitForFunction(() =>
         document.querySelector("[data-sent-email-detail].show")?.textContent.includes("Sent message body")
       );
       assert.equal(await page.$eval("[data-sent-email-detail] iframe", frame => frame.getAttribute("sandbox")), "");
       await page.keyboard.press("Escape");
       await page.waitForSelector("[data-sent-email-detail]", { hidden: true });
-      assert.ok(await page.evaluate(() => document.activeElement.closest("[data-email-rows]")));
+      assert.ok(await page.$eval(sentDetail, button => document.activeElement === button));
       await page.$eval('[data-admin-subtab="outbox"]', link => link.click());
       await page.waitForSelector("[data-ui3-outbox]");
       // Outbox already owns the System sidebar. Opening its parent starts an

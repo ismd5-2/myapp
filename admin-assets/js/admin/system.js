@@ -1865,6 +1865,7 @@
       const appendEmails = (items, { target }) => {
         for (const item of items) {
           const row = node("tr");
+          row.dataset.emailId = String(item._id);
           const outcome = window.AdminEmail.transportOutcome(item);
           cell(row, formatted(item.createdAt));
           cell(
