@@ -49,7 +49,7 @@ test(
               errors = [];
             page.on("pageerror", e => errors.push(e.message));
             await page.setViewport({ width, height: 844 });
-            await page.goto(origin + "/?lang=" + lang + "&mode=" + mode, { waitUntil: "networkidle0" });
+            await page.goto(origin + "/?lang=" + lang + "&mode=" + mode, { waitUntil: "load" });
             await page.evaluate(() => {
               const panel = document.querySelector("#panel");
               panel.innerHTML =
@@ -183,7 +183,13 @@ test(
               return panel.querySelectorAll(".select2-container").length === 0;
             });
             assert.ok(cycles);
-            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+            assert.equal(
+              await page.evaluate(async () => {
+                await document.fonts.ready;
+                return document.documentElement.scrollWidth <= innerWidth + 1;
+              }),
+              true
+            );
             assert.deepEqual(errors, []);
             await page.close();
             console.log(`UI6 boundary ${lang}/${mode}/${width} PASS`);

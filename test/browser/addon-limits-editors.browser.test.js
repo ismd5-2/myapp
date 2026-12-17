@@ -88,8 +88,10 @@ test(
               value: lang,
               url: base
             });
-            await page.goto(base + "/addons/file-manager", { waitUntil: "networkidle0" });
-            await page.waitForSelector('[data-addon-page="file-manager"] .dropzone');
+            await page.goto(base + "/addons/file-manager", { waitUntil: "load" });
+            await page.waitForFunction(
+              () => !!document.querySelector('[data-addon-page="file-manager"] .dropzone')?.dropzone
+            );
             await page.evaluate(() => {
               const input = document.querySelector('[data-addon-page="file-manager"] input[type="file"]'),
                 transfer = new DataTransfer();
@@ -104,7 +106,10 @@ test(
               22
             );
             assert.equal(
-              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+              await page.evaluate(async () => {
+                await document.fonts.ready;
+                return document.documentElement.scrollWidth <= innerWidth + 1;
+              }),
               true,
               lang + theme + width + " horizontal overflow"
             );
@@ -117,7 +122,8 @@ test(
               )
             );
             assert.equal(await page.$$eval(".dz-hidden-input", nodes => nodes.length), 0);
-            await page.goto(base + "/profile?tab=info", { waitUntil: "networkidle0" });
+            await page.goto(base + "/profile?tab=info", { waitUntil: "load" });
+            await page.waitForFunction(() => !!window.App?.profileInfoRegistered);
             await page.waitForSelector("[data-profile-form]", { visible: true });
             assert.equal(await page.$eval("[data-profile-form]", form => form.hidden), false);
             await page.type('[data-profile-form] [name="name"]', " draft");
@@ -154,7 +160,7 @@ test(
               input.dispatchEvent(new Event("input", { bubbles: true }));
             });
             if (lang === "en" && theme === "light" && width === 1280) {
-              await page.goto(base + "/admin?tab=addons", { waitUntil: "networkidle0" });
+              await page.goto(base + "/admin?tab=addons", { waitUntil: "load" });
               await page.waitForFunction(() =>
                 [...document.querySelectorAll("button")].some(
                   button => button.textContent === App.t("addon_limits.global")

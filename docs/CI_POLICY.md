@@ -1,3 +1,13 @@
+## Thời gian chạy Lab, Operations, UI và Security CI
+
+Lab dùng `NODE_COMPILE_CACHE` của Node.js 22 tại thư mục tạm của runner trong bước `Unit and static checks`. Các tiến trình dùng lại mã đã biên dịch trong cùng job. Lab vẫn chạy từng file unit tuần tự, không lưu kết quả test vào cache và không chia sẻ cache giữa các lượt chạy.
+
+Job `NC operational Mongo and browser acceptance` chạy tối đa hai file kiểm thử Chromium cùng lúc trên một runner. Mỗi file dùng cổng tự cấp và tên database riêng khi cần MongoDB. Bài tải bản sao lưu 260 MiB dùng thư mục tạm riêng và vẫn phải nhận HTTP 429, chờ đủ `Retry-After`, xác minh số byte và kiểm tra tệp lỗi không kích hoạt khôi phục. Các bài tích hợp về lưu trữ và phục hồi vẫn chạy tuần tự.
+
+Khi thêm file `test/browser/nc-*.browser.test.js`, chọn tên database riêng, dùng cổng 0 cho máy chủ thử nghiệm và tách thư mục ghi dữ liệu. Khi điều tra lỗi chạy song song, chạy lại cùng danh sách file với `--test-concurrency=1` để đối chiếu.
+
+Các bài giao diện tải tệp, cấu hình, Studio, biểu mẫu và clipboard chờ trang tải xong và kiểm tra thành phần cần thao tác. Khi đo kích thước, chờ `document.fonts.ready` để tránh đo trước khi phông chữ hiển thị. Giữ nguyên các tổ hợp ngôn ngữ, giao diện và kích thước màn hình.
+
 ## Nguồn CI từ GitHub App · 1.109.0
 
 CI đối chiếu ID repo, nhánh và SHA theo GitHub, hỗ trợ repo public và private của cá nhân hoặc tổ chức. Chỉ dùng runner nội bộ cho luồng đã được cấp quyền. Xem [nguồn, quyền và đường chạy](ISMD5_REPOSITORY.md).

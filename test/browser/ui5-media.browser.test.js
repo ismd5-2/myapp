@@ -46,7 +46,7 @@ test(
             const errors = [];
             page.on("pageerror", error => errors.push(error.message));
             await page.setViewport({ width, height: 900 });
-            await page.goto(origin + "/?lang=" + lang + "&mode=" + mode, { waitUntil: "networkidle0" });
+            await page.goto(origin + "/?lang=" + lang + "&mode=" + mode, { waitUntil: "load" });
             await page.waitForSelector(".ql-editor");
             const uploaded = await page.evaluate(() => {
               const el = document.querySelector("#upload"),
@@ -208,7 +208,10 @@ test(
               true,
               "missing editor/image vendors preserve native controls"
             );
-            const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+            const overflow = await page.evaluate(async () => {
+              await document.fonts.ready;
+              return document.documentElement.scrollWidth > innerWidth + 1;
+            });
             assert.equal(overflow, false);
             assert.deepEqual(errors, []);
             await page.close();

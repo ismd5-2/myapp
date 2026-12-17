@@ -50,7 +50,7 @@ test(
             await page.setViewport({ width, height: 844 });
             const errors = [];
             page.on("pageerror", e => errors.push(e.message));
-            await page.goto(origin + "/?lang=" + lang + "&mode=" + mode, { waitUntil: "networkidle0" });
+            await page.goto(origin + "/?lang=" + lang + "&mode=" + mode, { waitUntil: "load" });
             await page.waitForFunction(() => !!App.copyText);
             assert.equal(await page.evaluate(() => typeof ClipboardJS.copy), "function");
             // Real pointer copy and actual clipboard readback.
@@ -228,7 +228,13 @@ test(
               return { success, temp: document.querySelectorAll("textarea").length };
             });
             assert.deepEqual(noVendor, { success: true, temp: 0 });
-            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+            assert.equal(
+              await page.evaluate(async () => {
+                await document.fonts.ready;
+                return document.documentElement.scrollWidth <= innerWidth + 1;
+              }),
+              true
+            );
             assert.deepEqual(errors, []);
             console.log("UI5 Clipboard PASS", lang, mode, width);
             await page.close();
