@@ -979,7 +979,7 @@
       );
       chartHead.append(chartTitle);
       const chartBody = node("div", "", "card-body pt-2");
-      const chartHost = node("div", "", "min-h-250px");
+      const chartHost = node("div", "", "min-h-250px admin-analytics-chart");
       chartBody.append(chartHost);
       chartCard.append(chartHead, chartBody);
       panel.append(chartCard);

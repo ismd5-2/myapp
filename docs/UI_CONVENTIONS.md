@@ -89,4 +89,6 @@ Dùng `App.media.upload` với Dropzone chọn nhiều file và transport `App.r
 
 ## Admin — UI6
 
+Giữ menu nhóm trong `.admin-workspace-rail`, các tab ngang trong `.admin-group-layout` và nội dung tính năng trong `#admin-main-panel`. Dùng `.admin-view-heading` cho tiêu đề đi kèm thao tác. Màu nền, chữ, đường viền và trạng thái trong khu vực quản trị dùng các biến `--ops-*` của `admin-assets/css/admin-navigation.css`. Bảng rộng cuộn bên trong `.table-responsive`. Không áp quy tắc màu lên nội dung xem trước, văn bản terminal hay vùng soạn mã.
+
 Admin dùng boundary `[data-admin-root]` / `ui-admin.js` để áp dụng và dọn component cho form động; không tự gửi API khi khởi tạo/đồng bộ model. Dùng `[data-ui-native]` cho widget đặc thù; không biến editor JSON/HTML/JS/EJSON thành rich text hoặc tự suy luận mask tiền/điện thoại. Pane ẩn dùng `data-ui-inactive` + unmount; mở lại gọi `App.adminUI.refresh(pane)`. Ngày giờ giữ giá trị lịch cục bộ; controller chuyển UTC theo `data-ui-date` khi cần. Các tab dài cuộn trong vùng nav và có keyboard/ARIA. Chi tiết, ngoại lệ, ma trận và phạm vi: [UI6_ADMIN_ADOPTION.md](UI6_ADMIN_ADOPTION.md).

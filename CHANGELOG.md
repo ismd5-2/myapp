@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- Đồng bộ giao diện cả 10 nhóm quản trị. Menu Hệ thống và Hệ thống nâng cao dùng chung một cột để mở rộng vùng làm việc. Các tab con giữ mục đang chọn trong tầm nhìn trên điện thoại. Bảng, biểu mẫu, thẻ thống kê, Studio và bảng tác vụ dùng chung màu sắc ở chế độ sáng và tối.
+
 - Đồng bộ giao diện sáng và tối cho trang công khai, đăng nhập, khu vực thành viên và quản trị. Thanh điều hướng đánh dấu mục hiện tại cả khi mở liên kết trực tiếp và khi chuyển trang. Hộp cookie dành chỗ cho các liên kết cuối trang của khách.
 - Trang thành viên nhóm số dư, giỏ hàng và lượt giới thiệu. Hồ sơ có thẻ điều hướng mới, cửa hàng có thanh bộ lọc gọn hơn và trang hoa hồng tách số tiền theo trạng thái. Các trang trợ giúp, tài liệu và trang lỗi dùng chung nhận diện của website.
 

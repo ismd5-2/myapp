@@ -1,3 +1,9 @@
+## Giao diện quản trị QuangIT
+
+Mười nhóm quản trị dùng cùng khung Metronic trong `views/themes/default/users/content.ejs`. Hệ thống và Hệ thống nâng cao dùng một cột bên trái cho cả danh mục công cụ và menu chính. Trên điện thoại, danh mục mở trong ngăn riêng. Bảng, bộ lọc, thẻ số liệu, biểu mẫu, cửa sổ chỉnh sửa và Studio dùng bảng màu sáng/tối của QuangIT. CSS quản trị vẫn được phân phối qua đường dẫn có kiểm soát quyền.
+
+Bài kiểm tra `test/browser/ui6-admin-adoption.browser.test.js` kiểm tra nhãn của vùng nội dung, tab hiện tại trong vùng cuộn và vị trí menu sau chuyển trang. Không thay đổi quyền, API, dữ liệu, đường dẫn hay thao tác nghiệp vụ.
+
 ## Giao diện web QuangIT · Chưa phát hành
 
 Giao diện Metronic dùng `public/css/web-ui.css` cho khung điều hướng và các thành phần dùng chung, nạp trước CSS do quản trị viên xuất bản. Trang đăng nhập, đăng ký và khôi phục mật khẩu dùng `auth-system.css`. Phong cảnh trên trang mặc định dùng lại bốn ảnh hồ nước có sẵn. Giữ bố cục do Studio xuất bản, đường dẫn, API, phân quyền và dữ liệu.

@@ -102,7 +102,10 @@ window.verifyAdminEntry = async root => {
         !status.passkey || !window.isSecureContext || !window.SimpleWebAuthnBrowser?.browserSupportsWebAuthn();
       actions.append(submit, passkey);
       form.append(actions);
+      const shield = el("i", "", "ki-outline ki-shield-tick admin-access-icon");
+      shield.setAttribute("aria-hidden", "true");
       body.append(
+        shield,
         el("h2", t("title"), "fs-2 mb-4"),
         el("p", t("description"), "text-muted mb-6"),
         form,
