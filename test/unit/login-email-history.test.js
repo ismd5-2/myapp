@@ -5,7 +5,11 @@ const templates = require("../../services/emailTemplates");
 const config = require("../../services/config");
 const nodemailer = require("nodemailer");
 const EmailLog = require("../../models/EmailLog");
-test("approval email stores the full delivered body in admin email history", async () => {
+const systemHealth = require("../../services/systemHealth");
+
+test("approval email stores the full delivered body in admin email history", async t => {
+  // Keep SMTP reporting, but avoid polling unrelated services on each delivery.
+  const refresh = t.mock.method(systemHealth, "refresh", async () => {});
   const originalGet = config.get;
   const originalTransport = nodemailer.createTransport;
   const originalCreate = EmailLog.create;
@@ -47,6 +51,7 @@ test("approval email stores the full delivered body in admin email history", asy
     await email.sendTest("admin@example.invalid");
     assert.match(messages[2].text, /^Test at /);
     assert.match(messages[2].subject, /^SMTP /);
+    assert.equal(refresh.mock.callCount(), messages.length);
   } finally {
     config.get = originalGet;
     nodemailer.createTransport = originalTransport;
