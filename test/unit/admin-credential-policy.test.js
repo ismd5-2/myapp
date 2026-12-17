@@ -25,6 +25,33 @@ test("step-up requires a credential within the last five minutes, independent of
   assert.equal(error.i18nKey, "auth.reauthentication_required");
 });
 
+test("Admin session opt-out cannot substitute for strict proof or an unverified device", () => {
+  const { fresh, optional, requireAction, requireConfiguredAction } = require("../../middleware/adminAction");
+  const call = (middleware, req) => new Promise(resolve => middleware(req, {}, resolve));
+  const optedOut = {
+    authSessionId: "session",
+    adminAccessVerified: true,
+    adminActionContext: { device: "device", reauthRequired: false, at: new Date(0) }
+  };
+  assert.equal(optional(optedOut), true);
+  assert.equal(fresh(optedOut), false);
+  return (async () => {
+    assert.equal(await call(requireConfiguredAction, optedOut), undefined);
+    assert.equal((await call(requireAction, optedOut)).i18nKey, "auth.reauthentication_required");
+    assert.equal(await call(recentAuth, { ...optedOut, originalUrl: "/api/admin/table-presentation" }), undefined);
+    for (const req of [
+      { ...optedOut, authSessionId: null },
+      { ...optedOut, adminAccessVerified: false },
+      { ...optedOut, adminActionContext: { reauthRequired: false } },
+      { ...optedOut, adminActionContext: { device: "device" } },
+      { ...optedOut, adminActionContext: { device: "device", reauthRequired: true } }
+    ]) {
+      assert.equal(optional(req), false);
+      assert.equal((await call(requireConfiguredAction, req)).i18nKey, "auth.reauthentication_required");
+    }
+  })();
+});
+
 test("backup contents require a distinct download grant, including HEAD and the permission explanation", () => {
   for (const method of ["GET", "HEAD"]) {
     assert.equal(permissions.forRequest({ method, path: "/api/admin/backups/example/download/" }), "backups.download");

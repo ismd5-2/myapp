@@ -150,7 +150,11 @@ router.get("/:device/runs/:id", async (req, res) => {
   });
 });
 router.get("/:device/batch/:batch", async (req, res) => send(res, await batchStatus(await findBatch(req))));
-router.use((req, res, next) => limit(req, res, next), require("../middleware/adminAction").requireAction, recent);
+router.use(
+  (req, res, next) => limit(req, res, next),
+  require("../middleware/adminAction").requireConfiguredAction,
+  recent
+);
 router.post("/:device/pair", async (req, res) => {
   p.enabled();
   p.allowed(req.user, "pair");

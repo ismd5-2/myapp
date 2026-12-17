@@ -38,7 +38,7 @@ window.renderUrlBlocklist = panel => {
     if (
       method !== "GET" &&
       !preview &&
-      (!(await App.ensureRecentAuth({ sensitive: true, signal })) || life.signal.aborted)
+      (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || life.signal.aborted)
     )
       throw new DOMException("Cancelled", "AbortError");
     return (await App.request(endpoint + path, { method, body, signal })).data;

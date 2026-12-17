@@ -1,6 +1,6 @@
 "use strict";
 const router = require("express").Router();
-const { requireAction } = require("../middleware/adminAction");
+const { requireConfiguredAction: requireAction } = require("../middleware/adminAction");
 const permissions = require("../services/adminPermissions");
 const fcm = require("../services/notifyVnFcm");
 

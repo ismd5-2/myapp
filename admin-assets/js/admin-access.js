@@ -42,11 +42,16 @@ window.verifyAdminEntry = async root => {
     return item;
   };
   const t = key => App.t(["admin_device", key].join("."));
-  const open = (refreshSocket = false) => {
+  const open = (refreshSocket = false, reauthRequired = true) => {
     if (!live()) return;
     host.replaceChildren();
     host.classList.add("d-none");
     content.classList.remove("d-none");
+    const policy = root.querySelector("[data-admin-reauth]");
+    if (policy) {
+      policy.setAttribute("aria-pressed", String(reauthRequired));
+      policy.querySelector("span").textContent = t(reauthRequired ? "policy_on" : "policy_off");
+    }
     // The shared connection may have opened before this device was verified.
     if (refreshSocket && App.socket) {
       App.socket.disconnect();
@@ -67,7 +72,7 @@ window.verifyAdminEntry = async root => {
     try {
       const status = await api("/status");
       if (!live()) return;
-      if (status.verified) return open(status.refreshSocket);
+      if (status.verified) return open(status.refreshSocket, status.reauthRequired !== false);
       host.replaceChildren();
       host.className = "card card-flush border border-gray-200 mx-auto mw-600px mb-8";
       const body = el("div", "", "card-body p-6 p-lg-8 text-start");

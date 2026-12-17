@@ -371,7 +371,7 @@ window.createCodeEditorTools = ctx => {
     try {
       let response = await terminalPacket({ action: "input", text });
       if (response.error === "reauthentication_required") {
-        if ((await App.ensureRecentAuth({ sensitive: true, signal: reads.signal })) && aliveHere())
+        if ((await App.ensureRecentAuth({ sensitive: true, strict: true, signal: reads.signal })) && aliveHere())
           response = await terminalPacket({ action: "input", text });
       }
       if (response.error === "busy") {

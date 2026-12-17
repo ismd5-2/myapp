@@ -32,6 +32,7 @@ router.get("/status", async (req, res) => {
   res.apiSuccess({
     verified,
     refreshSocket: req.adminDeviceEnrolled === true,
+    reauthRequired: req.adminActionContext?.reauthRequired !== false,
     passkey: Boolean(data?.available && data.items.length),
     twoFactor: req.user.settings?.f2a?.active === true
   });
@@ -42,13 +43,43 @@ router.use("/action", async (req, res, next) => {
   next();
 });
 router.get("/action/status", async (req, res) => {
-  if (fresh(req)) return res.apiSuccess({ recent: true });
   const data = await passkeys.list(req.user._id);
   res.apiSuccess({
-    recent: false,
+    recent: fresh(req),
+    credentialRecent: fresh(req) || req.adminActionContext.credentialRecent === true,
+    reauthRequired: req.adminActionContext.reauthRequired !== false,
+    passwordAvailable: req.user.passwordSet !== false,
     passkey: Boolean(data.available && data.items.length),
     twoFactor: req.user.settings?.f2a?.active === true
   });
+});
+// Changing the preference never bypasses its own fresh, strong verification.
+router.put("/action/policy", async (req, res) => {
+  const required = req.body?.required;
+  if (typeof required !== "boolean") throw new AppError(400, "admin_device.policy_invalid");
+  if (!required && !fresh(req)) throw new AppError(403, "auth.reauthentication_required");
+  const { device, version, at } = req.adminActionContext;
+  await audit.transaction(
+    req,
+    { action: "admin.action_policy", resource: "auth", target: String(req.authSessionId), metadata: { required } },
+    async ({ session }) => {
+      const result = await AuthSession.updateOne(
+        {
+          _id: req.authSessionId,
+          user: req.user._id,
+          revokedAt: null,
+          expiresAt: { $gt: new Date() },
+          adminDevice: device,
+          adminTrustVersion: version === undefined ? { $exists: false } : version,
+          ...(!required ? { adminActionAt: { $eq: at, $gt: new Date(Date.now() - 5 * 60000) } } : {})
+        },
+        { $set: { adminReauthRequired: required } },
+        { session }
+      );
+      if (result.matchedCount !== 1) throw new AppError(403, "admin_device.required");
+    }
+  );
+  res.apiSuccess({ reauthRequired: required });
 });
 router.post("/action/passkey/options", async (req, res) =>
   res.apiSuccess(await passkeys.adminOptions(req, "admin-action"))

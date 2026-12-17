@@ -11,11 +11,43 @@
     window.__adminPageCleanup?.();
     const previousAuth = App.ensureRecentAuth;
     const adminAuth = async options => {
-      if (!options?.sensitive) return previousAuth(options);
       await loadScript("/api/admin/assets/js/admin-operations.js");
       return window.ensureRecentAdminAuth(options);
     };
     App.ensureRecentAuth = adminAuth;
+    const policy = root.querySelector("[data-admin-reauth]");
+    if (policy) {
+      const updatePolicy = required => {
+        policy.setAttribute("aria-pressed", String(required));
+        policy.querySelector("span").textContent = App.t(
+          required ? "admin_device.policy_on" : "admin_device.policy_off"
+        );
+      };
+      policy.disabled = false;
+      policy.addEventListener("click", async () => {
+        if (policy.disabled || !root.isConnected) return;
+        policy.disabled = true;
+        try {
+          const base = "/api/auth/admin-access/action/";
+          const { data: status } = await App.request(base + "status");
+          const required = status.reauthRequired === false;
+          if (!root.isConnected) return;
+          updatePolicy(!required);
+          if (!(await App.confirm(App.t(required ? "admin_device.policy_enable" : "admin_device.policy_disable"))))
+            return;
+          if (!required && !(await adminAuth({ sensitive: true, strict: true }))) return;
+          if (!root.isConnected) return;
+          const { data } = await App.request(base + "policy", { method: "PUT", body: { required } });
+          if (!root.isConnected) return;
+          updatePolicy(data.reauthRequired !== false);
+          App.toast(App.t("admin_device.policy_saved"));
+        } catch (error) {
+          if (root.isConnected) App.toast(error.message, true);
+        } finally {
+          policy.disabled = false;
+        }
+      });
+    }
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
     const words = {

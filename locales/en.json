@@ -9448,6 +9448,13 @@
     "label_externalRuntimeMs": "External API runtime"
   },
   "admin_device": {
+    "action_hint_general": "Choose Passkey or your password (with a verification code if 2FA is enabled). Verification is valid for 5 minutes on this session.",
+    "policy_on": "Reauthentication: On",
+    "policy_off": "Reauthentication: Off",
+    "policy_enable": "Require reauthentication again for this Admin session?",
+    "policy_disable": "Disable reauthentication for ordinary Admin operations, NotifyVN and Mika in this session and device? Advanced security actions, MCP and Code Editor still require strong verification. Signing out, switching devices or revoking trust restores the requirement. Only continue on a private device.",
+    "policy_saved": "Reauthentication preference saved for this session.",
+    "policy_invalid": "Invalid reauthentication preference.",
     "action_hint": "Use a passkey or your password and an authenticator code. Approval lasts five minutes on this device and session.",
     "action_setup": "Register a passkey or enable two-factor authentication in Account Security before continuing.",
     "action_totp": "Password and authenticator code",

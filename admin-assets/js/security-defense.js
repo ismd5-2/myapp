@@ -51,7 +51,10 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const readController = new AbortController();
   const request = async (url, options = {}) => {
     const read = ["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
-    if (!read && (!(await App.ensureRecentAuth({ sensitive: true, signal: readController.signal })) || destroyed))
+    if (
+      !read &&
+      (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal: readController.signal })) || destroyed)
+    )
       throw new DOMException("Cancelled", "AbortError");
     const data = (
       await App.request(
