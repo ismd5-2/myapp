@@ -161,6 +161,38 @@ def without_crawler_pilot(app: dict) -> dict:
     }
 
 
+def mika_gateway(variables: dict) -> str | None:
+    """Accept only an app-side pilot for one device through the private Docker gateway."""
+    pilot = {key: value for key, value in variables.items() if key.startswith("MIKA_")}
+    if not pilot:
+        return None
+    raw = pilot.get("MIKA_ENDPOINTS")
+    if (set(pilot) != {"MIKA_ENABLED", "MIKA_ENDPOINTS"} or pilot["MIKA_ENABLED"] != "1"
+            or not isinstance(raw, str) or len(raw) > 128):
+        raise TemplateError("invalid Mika pilot overlay")
+    # Require a canonical document. Reject duplicate keys, alternate transports and credentials.
+    try:
+        routes = json.loads(raw)
+    except ValueError:
+        raise TemplateError("invalid Mika pilot overlay") from None
+    if not isinstance(routes, dict) or len(routes) != 1:
+        raise TemplateError("invalid Mika pilot overlay")
+    device, route = next(iter(routes.items()))
+    gateway = route.get("ip") if isinstance(route, dict) else None
+    if (not re.fullmatch(r"[a-f0-9]{24}", device) or not isinstance(gateway, str)
+            or not re.fullmatch(r"172\.(?:1[6-9]|2[0-9]|3[01])\.0\.1", gateway)
+            or raw != json.dumps({device: {"ip": gateway, "port": 8765, "vpn": True}}, separators=(",", ":"))):
+        raise TemplateError("invalid Mika pilot overlay")
+    return gateway
+
+
+def without_mika_pilot(app: dict) -> dict:
+    variables = app["environment"]
+    if mika_gateway(variables) is None:
+        return app
+    return {**app, "environment": {k: v for k, v in variables.items() if k not in ("MIKA_ENABLED", "MIKA_ENDPOINTS")}}
+
+
 def transform(source: dict) -> dict:
     if not isinstance(source, dict) or set(source) != ALLOWED_TOP_LEVEL:
         raise TemplateError("unexpected Compose top-level keys")
@@ -171,6 +203,7 @@ def transform(source: dict) -> dict:
         raise TemplateError("unexpected service inventory")
     services = without_task_journal(canonical_overlays(services))
     services = {**services, "app": without_crawler_pilot(without_ci_observation(services["app"]))}
+    services["app"] = without_mika_pilot(services["app"])
     source = {**source, "services": services}
     defs = source.get("volumes")
     if not isinstance(defs, dict) or not defs:

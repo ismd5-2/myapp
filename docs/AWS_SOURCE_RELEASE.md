@@ -29,6 +29,24 @@ up/restart/recreate for either database. Preserve the migration init-file path
 until a separate data-plane transition is reviewed. The eight named production
 volumes retain their names, mounts and contents.
 
+## Single-device Mika pilot
+
+The default configuration keeps Mika off. The optional pilot applies to the app service only.
+The operator must first restrict the relay to the app container and pin its single destination
+to the approved phone on the private network. Check that an unauthenticated request from the
+app to the Mika API returns HTTP 401 and that an unrelated container cannot reach the relay.
+
+Use only `MIKA_ENABLED=1` and `MIKA_ENDPOINTS` in the private host configuration. Generate the
+second value with compact JSON serialization of one lowercase 24-hex Android device ID mapped
+to the fields `ip`, `port`, `vpn`, in that order. The IP must match the app network gateway
+in the 172.16–31 range ending in .0.1, the port must be the integer 8765, and VPN must be true.
+No tokens belong in this mapping. Enter the phone token in the dashboard pairing form.
+
+Provision after the release with this check is active. Save the original Compose file privately,
+validate the candidate, recreate only the app service and check private readiness on the same SHA.
+A release preserves the entire mapping. Remove both fields together and restore the app before
+rolling back to a version without this check. Stop new work and reconcile any open tasks first.
+
 ## Transaction and verification
 
 `scripts/ci/aws-source-release.py` holds `/tmp/quangit-deploy.lock`, rejects a
