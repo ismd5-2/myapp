@@ -128,6 +128,23 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       await page.waitForSelector(live + " [data-cover=night]");
       await checkLayout();
       if (width < 768) {
+        const themeMenu = '[data-kt-element="theme-mode-menu"]';
+        const trigger = `div:has(> ${themeMenu}) > [data-kt-menu-trigger]`;
+        for (const mode of ["system", theme === "light" ? "dark" : "light", theme]) {
+          await page.locator(trigger).click();
+          await page.locator(`${themeMenu} [data-kt-value="${mode}"]`).click();
+          await page.waitForFunction(
+            selected => {
+              const { bsThemeMode, bsTheme } = document.documentElement.dataset;
+              const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+              return bsThemeMode === selected && bsTheme === (selected === "system" ? system : selected);
+            },
+            { timeout: 5000 },
+            mode
+          );
+          assert.equal(await page.$eval("input[name=cover]:checked", el => el.value), "night");
+          await checkLayout();
+        }
         await page.locator("[data-profile-jump]").click();
         assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-profile-live")), true);
         await context.close();
