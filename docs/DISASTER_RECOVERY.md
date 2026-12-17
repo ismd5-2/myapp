@@ -88,13 +88,13 @@ Không có dữ liệu production nào bị thay đổi trong restore drill.
 
 ## Lịch drill
 
-Cron task mới: disaster_recovery_drill.
+Bộ lập lịch trong ứng dụng tự kiểm tra cấu hình mỗi phút, không cần thêm cron của hệ điều hành. Khi kho ngoài máy được bật và đã có bucket cùng thông tin truy cập, bản cài mới tự lên lịch sao lưu và diễn tập. Có thể đặt `DR_DRILL_ENABLED=true` cho máy chỉ dùng bản cục bộ. Giá trị mặc định `false` không bật chế độ chỉ dùng bản cục bộ. Nếu kho chưa sẵn sàng, tác vụ mới chờ cấu hình. Phải chuyển đúng khóa mã hóa và thông tin truy cập kho qua kênh bí mật khi chuyển máy.
 
-Seed mặc định mỗi Chủ nhật lúc 04:30, timezone Asia/Ho_Chi_Minh. Task mới chỉ tự bật khi DR_DRILL_ENABLED=true, recovery point trong RPO hợp lệ và resource preflight đạt; không thay lựa chọn job đã tồn tại.
+Hai lịch mặc định chạy sau một nửa RPO, tối đa 24 giờ. Với RPO 24 giờ, chu kỳ là 12 giờ tính từ khi hoàn thành. Khi kích hoạt, hệ thống tính lịch sao lưu đầu tiên theo tuổi bản gần nhất. Khi chưa có dữ liệu, lần sao lưu đầu tiên được đặt sau một phút. Sau mỗi lần sao lưu qua cron, hệ thống đưa lần diễn tập tới về trong vòng một phút. Cần tính dung lượng, thời gian hạn chế ghi khi sao lưu và thời gian lưu thực tế theo số bản giữ lại.
 
-Nếu offsite đang bật, scheduled drill ưu tiên bản offsite mới nhất. Nếu không, dùng local backup mới nhất.
+Hệ thống chỉ chuyển lịch cũ đang bật nếu trùng mẫu mặc định Daily backup hoặc Weekly disaster recovery drill. Lịch riêng, lịch đã tắt, lưu trữ hoặc có nhiều tác vụ cùng loại được giữ nguyên. Khi quản trị viên sửa lịch, chu kỳ do quản trị viên quyết định. Muốn tạm dừng, tắt tác vụ trong quản lý cron. Khi quay về bản cũ, các lịch đã lưu vẫn là lịch khoảng lặp thông thường.
 
-Không ép bật task mỗi lần restart; admin vẫn có toàn quyền tắt/sửa lịch trong Cronjob Center.
+Tác vụ kiểm tra dung lượng và điểm khôi phục rồi xác minh bản ngoài máy và bản cục bộ lần lượt trong cơ sở dữ liệu riêng. Chỉ dùng lại kết quả còn hạn và khớp đúng bản. Khi thất bại hoặc hết quyền chạy, lịch tự quản thử lại sau 5, 10, 20, 40 rồi tối đa 60 phút, không dài hơn chu kỳ chính. Thành công đặt lại thời gian chờ. Kiểm tra kết quả từng nguồn ở Trung tâm khôi phục. Nếu thiếu dung lượng, lỗi khóa hoặc kho không truy cập được, xử lý nguyên nhân được ghi trong lịch sử. Không nới RPO để bỏ qua cảnh báo.
 
 ## Clean-machine restore CLI
 
@@ -203,8 +203,8 @@ Sau rollout production P3 cần:
 1. tạo một backup 1.36.0;
 2. chạy local restore drill;
 3. nếu offsite có cấu hình, upload + offsite drill;
-4. bật Daily backup;
-5. bật weekly DR drill khi recovery point đã ổn định.
+4. kiểm tra hai lịch tự động sau khi kết nối kho;
+5. xác minh kết quả cục bộ và ngoài máy sau lần chạy đầu tiên.
 
 ## Những thứ không cần backup
 

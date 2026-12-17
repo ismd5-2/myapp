@@ -261,7 +261,42 @@ async function chooseBackup(source, requestedId) {
   return item.id;
 }
 
-async function drill({ source = "local", backupId = "", actor = null, request = null, scheduled = false } = {}) {
+// Read the current inventory on every retry. Never label the remote object as
+// verified from a local restore (or vice versa), even if both IDs match.
+async function automaticDrill(assertLease) {
+  const report = await status();
+  assertLease();
+  const sources = report.offsite.enabled ? ["offsite", "local"] : ["local"];
+  const results = {};
+  let failure;
+  for (const source of sources) {
+    assertLease();
+    const point = report[source];
+    if (source === "local" ? point.verifiedRpoMet : point.rpoMet) {
+      results[source] = { status: "already_verified", backupId: point.latest.id };
+      continue;
+    }
+    try {
+      const result = await drill({ source, scheduled: true, assertLease, report });
+      results[source] = { status: result.status, backupId: result.backupId, checkedAt: result.checkedAt };
+    } catch (error) {
+      assertLease();
+      failure ??= error;
+    }
+  }
+  if (failure) throw failure;
+  return results;
+}
+
+async function drill({
+  source = "local",
+  backupId = "",
+  actor = null,
+  request = null,
+  scheduled = false,
+  assertLease = () => {},
+  report = null
+} = {}) {
   const normalizedSource = source === "offsite" ? "offsite" : "local";
   if (backupId && !safeBackupId(backupId)) throw new AppError(400, "errors.validation");
   const policy = targets();
@@ -275,25 +310,32 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
     },
     async task => {
       const started = Date.now();
+      const guard = () => {
+        assertLease();
+        task.assertLease();
+      };
       let selectedId = backupId;
       try {
         await task.update(10, "Selecting recovery point");
-        selectedId = await chooseBackup(normalizedSource, backupId);
-
+        guard();
         if (scheduled) {
-          const report = await status();
-          if (!report.operations.scheduledDrillEligible)
+          const current = report || (await status());
+          if (!current.operations.scheduledDrillEligible)
             throw new Error("Scheduled recovery drill blocked: recovery point or resource budget");
-          if (normalizedSource === "offsite" && !report.offsite.configured)
+          if (normalizedSource === "offsite" && (!current.offsite.enabled || !current.offsite.configured))
             throw new Error("Scheduled recovery drill blocked: offsite configuration");
-        }
+          selectedId = current[normalizedSource].latest?.id;
+          if (!selectedId || (backupId && backupId !== selectedId)) throw new AppError(404, "admin.backup_not_found");
+        } else selectedId = await chooseBackup(normalizedSource, backupId);
 
         await task.update(25, "Validating manifests and encrypted backup");
+        guard();
         const verification =
           normalizedSource === "offsite"
-            ? await backupOffsite.verify(selectedId)
-            : await backupVerification.verify(selectedId, { source: "local" });
+            ? await backupOffsite.verify(selectedId, { assertLease: guard })
+            : await backupVerification.verify(selectedId, { source: "local", assertLease: guard });
 
+        guard();
         await task.update(90, "Checking recovery objectives");
         const durationMs = Date.now() - started;
         const result = {
@@ -319,8 +361,20 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
             code: "DR_BACKUP_NOT_READY"
           });
 
-        await config.set("dr_last_drill", result, "object", "Last disaster recovery drill");
-        await config.set("dr_last_" + normalizedSource + "_drill", result, "object", "Verified recovery point");
+        if (scheduled && !fresh(result.recoveryCreatedAt, policy.rpoHours))
+          throw new Error("Scheduled recovery point outside RPO");
+        if (scheduled && normalizedSource === "offsite" && !(await backupOffsite.currentVerification(verification)))
+          throw new Error("Offsite recovery evidence unavailable");
+        guard();
+        await config.setMany([
+          { key: "dr_last_drill", value: result, type: "object", description: "Last disaster recovery drill" },
+          {
+            key: "dr_last_" + normalizedSource + "_drill",
+            value: result,
+            type: "object",
+            description: "Verified recovery point"
+          }
+        ]);
         await audit.record(request, {
           action: "disaster_recovery.drill",
           resource: "backup",
@@ -354,6 +408,8 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
         });
         return result;
       } catch (error) {
+        // A replaced worker must not invalidate the successor's evidence.
+        guard();
         const failed = {
           status: "failed",
           source: normalizedSource,
@@ -399,4 +455,15 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
   );
 }
 
-module.exports = { targets, status, validRemoteDrill, drill, chooseBackup, ageHours, fresh, matchesDrill, resources };
+module.exports = {
+  automaticDrill,
+  targets,
+  status,
+  validRemoteDrill,
+  drill,
+  chooseBackup,
+  ageHours,
+  fresh,
+  matchesDrill,
+  resources
+};

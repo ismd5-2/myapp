@@ -284,8 +284,7 @@ async function verifiedObject(s3, current, proof, signal = AbortSignal.timeout(3
 
 // The dashboard needs a single object and its quarantine marker. Never load
 // the entire remote inventory just to display a past verification.
-async function currentVerification() {
-  const proof = config.get("backup_offsite_last_verification", null);
+async function currentVerification(proof = config.get("backup_offsite_last_verification", null)) {
   const current = settings({ secrets: true });
   if (
     !current.enabled ||
@@ -661,10 +660,10 @@ async function importBackup(id) {
   );
 }
 
-async function verify(id) {
+async function verify(id, { assertLease } = {}) {
   return operationLock.run("offsite-verify", lease =>
     downloaded(id, (directory, validation, remoteEvidence) =>
-      require("./backupVerification").perform(id, { directory, source: "offsite", remoteEvidence }, lease)
+      require("./backupVerification").perform(id, { directory, source: "offsite", remoteEvidence, assertLease }, lease)
     )
   );
 }

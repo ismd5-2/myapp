@@ -1,3 +1,8 @@
+## 1.128.2 · 17/12/2026
+
+- Tự lên lịch sao lưu và khôi phục thử khi kho ngoài máy chủ đã được cấu hình. Chuyển lịch mặc định đang bật sang chu kỳ theo RPO và giữ các lịch tùy chỉnh hoặc đã tắt.
+- Tự thử lại khi mất quyền chạy hoặc xác minh thất bại. Kiểm tra riêng dữ liệu cục bộ và bản mã hóa ngoài máy chủ. Giảm tải khi kiểm tra tệp nhị phân lớn.
+
 ## 1.128.1 · 17/12/2026
 
 - Email sự cố hiển thị cảnh báo vận hành bằng tiếng Việt hoặc tiếng Anh theo từ điển của trang quản trị. Giữ nguyên mã trong nhật ký và giữ nội dung gốc khi thiếu bản dịch.

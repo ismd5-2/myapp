@@ -1,3 +1,7 @@
+## Diễn tập khôi phục tự động · 1.128.2
+
+Bộ lập lịch của ứng dụng quản lý hai tác vụ mặc định theo RPO. Khi chuyển máy, kết nối lại kho và cung cấp đúng khóa. Lịch tự nhận cấu hình sau khi khởi động. Kết quả cục bộ và ngoài máy được xác minh độc lập trong cơ sở dữ liệu tạm. Xem [quy trình khôi phục](DISASTER_RECOVERY.md#lịch-drill).
+
 ## Email hệ thống · 1.128.1
 
 Email sự cố dùng bản dịch `frontend.admin_operations.monitor_issue` khi dựng nội dung từ mã `operations.*`. HTML, văn bản thuần và trường tin nhắn trong mẫu tùy chỉnh dùng chung ngôn ngữ. Mã nhóm sự cố, lịch gửi và chính sách sao lưu giữ nguyên. Cảnh báo diễn tập ngoài máy chủ so tuổi của điểm dữ liệu đã thử khôi phục với RPO. Một bản sao mới tải lên chưa chứng minh khả năng phục hồi.
