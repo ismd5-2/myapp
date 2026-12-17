@@ -6,6 +6,8 @@ const schema = new mongoose.Schema(
     revision: { type: Number, default: 0 },
     draft: { type: mongoose.Schema.Types.Mixed, default: {} },
     published: { type: mongoose.Schema.Types.Mixed, default: {} },
+    draftBy: mongoose.Schema.Types.ObjectId,
+    reviewScopes: { type: [String], default: [] },
     publicationRevision: Number,
     activeTheme: { type: mongoose.Schema.Types.Mixed, default: null },
     history: { type: [mongoose.Schema.Types.Mixed], default: [] },

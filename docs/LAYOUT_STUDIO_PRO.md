@@ -161,3 +161,7 @@ Open Theme library, select a revision and preview it. Activation requires public
 ## Draft workspaces
 
 Shared editing remains the default. A workspace retains an immutable copy of the shared base, its active theme and revision. Private saves use owner-scoped revision checks, including autosave. Return to shared before publication. Proposing shares only that immutable revision with layout readers. Comments are keyed to revision, page and block ID. A proposal enters the existing three-way merge UI and shared revision check. Sharing an editing area is optional. Presence expires after 45 seconds, even if the tab never disconnects. STUDIO_WORKSPACES_READ_ONLY=1 freezes new writes. Export existing drafts as v1 files without auto-merging.
+
+## Fixed publication reviews
+
+Reviews are optional until a publisher explicitly enables a theme scope or the site-wide requirement. Save edits before submitting to a separate layout.publish user. The selected revision, current publication, content digest, editor and publisher are checked at decision and publication. An approval is consumed in the same transaction as the publication. Requested changes require a new submission. In-app notices use deduplication keys and can be retried. Backup includes pending snapshots. Pause publication and reconcile pending decisions before reverting to an older writer.

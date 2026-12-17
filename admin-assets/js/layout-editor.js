@@ -1623,6 +1623,7 @@
         ["pages", App.t("frontend.layout_editor.pages")],
         ["navigation", App.t("frontend.layout_editor.menu")],
         ["design", App.t("frontend.layout_editor.design")],
+        ...(loadScript && !workspaceId ? [["approvals", blockLabel("approval_title")]] : []),
         ...(loadScript ? [["workspaces", blockLabel("work_title")]] : []),
         ...(loadScript ? [["themes", blockLabel("themes_title")]] : []),
         ["assets", App.t("frontend.layout_editor.assets")],
@@ -2081,6 +2082,45 @@
           })
           .catch(error => {
             if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
+          });
+      } else if (slot === "approvals") {
+        const active = () => !disposed && host.isConnected && currentRender === renderRevision;
+        loadScript("/api/admin/assets/js/studio-reviews.js")
+          .then(
+            () =>
+              active() &&
+              window.StudioReviews.mount({
+                box: content,
+                active,
+                request,
+                el,
+                button,
+                allowed,
+                read: () => state,
+                clean: () => !dirty && !pro.isDirty() && !conflict,
+                reload: async () => {
+                  state = await request();
+                  if (active()) {
+                    draft = structuredClone(state.draft);
+                    resetSaveState();
+                    render();
+                    renderHistory();
+                  }
+                },
+                publish: async input => {
+                  state = await request("/publish", input);
+                  if (active()) {
+                    draft = structuredClone(state.draft);
+                    resetSaveState();
+                    render();
+                    renderHistory();
+                    App.toast(App.t("frontend.layout_editor.appearance_published"));
+                  }
+                }
+              })
+          )
+          .catch(error => {
+            if (active()) App.toast(error.message, true);
           });
       } else if (slot === "workspaces") {
         const active = () => !disposed && host.isConnected && currentRender === renderRevision;

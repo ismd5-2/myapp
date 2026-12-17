@@ -120,6 +120,27 @@ router.post("/presence", async (req, res) =>
   res.apiSuccess(await workspaces.presence(req.user, req.body.slot, req.body.client))
 );
 router.get("/presence", async (req, res) => res.apiSuccess(await workspaces.present(req.user._id)));
+const reviews = require("../services/studioReviews");
+router.get("/reviews", async (req, res) => res.apiSuccess(await reviews.list(req.user._id)));
+router.get("/reviews/:id", async (req, res) => res.apiSuccess(await reviews.detail(req.user._id, req.params.id)));
+router.post("/reviews", async (req, res) => res.apiSuccess(await reviews.submit(req.user._id, req.body)));
+router.post("/reviews/policy", async (req, res) => {
+  const result = await reviews.policy(req.user._id, req.body);
+  await audit.record(req, {
+    action: "layout.review.policy",
+    resource: "layout",
+    target: req.body.scope,
+    metadata: { enabled: req.body.enabled, revision: result.revision }
+  });
+  res.apiSuccess(result);
+});
+router.post("/reviews/:id/decision", async (req, res) =>
+  res.apiSuccess(await reviews.decide(req.user._id, req.params.id, req.body.status, req.body.reason))
+);
+router.post("/reviews/:id/withdraw", async (req, res) =>
+  res.apiSuccess(await reviews.decide(req.user._id, req.params.id, "cancelled"))
+);
+router.post("/reviews/:id/retry", async (req, res) => res.apiSuccess(await reviews.retry(req.user._id, req.params.id)));
 router.get("/export", async (req, res) => {
   const state = await layout.get();
   res
@@ -155,7 +176,9 @@ router.post("/visual-check", rateLimit({ windowMs: 60000, max: 3, scope: "layout
 });
 router.post("/preview", async (req, res) => {
   const themePreview = req.body.themeVersion;
-  const historical = req.body.historyId !== undefined || !!themePreview;
+  const reviewPreview = req.body.reviewId;
+  if (reviewPreview && (themePreview || req.body.historyId !== undefined)) throw new AppError(400, "layout.invalid");
+  const historical = req.body.historyId !== undefined || !!themePreview || !!reviewPreview;
   if (themePreview && req.body.historyId !== undefined) throw new AppError(400, "layout.invalid");
   if (
     historical &&
@@ -167,11 +190,13 @@ router.post("/preview", async (req, res) => {
   )
     throw new AppError(400, "layout.invalid");
   const draft = layout.normalize(
-    themePreview
-      ? (await themes.get(themePreview.id, themePreview.version)).draft
-      : historical
-        ? await layout.historicalLayout(req.body.historyId)
-        : req.body?.draft
+    reviewPreview
+      ? (await reviews.detail(req.user._id, reviewPreview)).draft
+      : themePreview
+        ? (await themes.get(themePreview.id, themePreview.version)).draft
+        : historical
+          ? await layout.historicalLayout(req.body.historyId)
+          : req.body?.draft
   );
   if (
     !historical &&

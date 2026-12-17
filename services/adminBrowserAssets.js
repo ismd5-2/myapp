@@ -261,6 +261,7 @@ const files = {
   "js/studio-monaco.js": { grants: ["layout.code"] },
   "js/studio-themes.js": { grants: ["layout.read"] },
   "js/studio-workspaces.js": { grants: ["layout.read"] },
+  "js/studio-reviews.js": { grants: ["layout.read"] },
   "js/studio-theme.js": {
     grants: ["layout.read"]
   },

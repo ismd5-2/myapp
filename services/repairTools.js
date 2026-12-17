@@ -325,6 +325,8 @@ async function referencedMedia() {
   for (const item of versions) await collectSnapshotUrls(item.layout, refs, seen);
   for await (const item of require("../models/StudioWorkspace").find().select("draft base").lean().cursor())
     await collectSnapshotUrls(item, refs, seen);
+  for await (const item of require("../models/StudioReview").find().select("snapshot").lean().cursor())
+    await collectSnapshotUrls(item.snapshot, refs, seen);
   // Every theme revision, including inactive and archived copies, owns its media.
   for await (const item of require("../models/StudioTheme").find().select("cover assets draft").lean().cursor())
     await collectSnapshotUrls(item, refs, seen);

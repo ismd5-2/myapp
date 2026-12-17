@@ -253,6 +253,7 @@ async function mutate(input, actor, action) {
   const stored = await Layout.findById("site").lean();
   const doc = await assemble(stored);
   if (doc.revision !== input.revision) throw new AppError(409, "layout.conflict");
+  let review = null;
   let draft = doc.draft,
     published = doc.published,
     version = null;
@@ -264,6 +265,7 @@ async function mutate(input, actor, action) {
     if (blocks.readonly()) blocks.guard(doc.draft, draft);
   } else if (action === "publish") {
     published = await checkedPublication(await candidate(input, doc));
+    review = await require("./studioReviews").authorize(doc, input, published);
     version = {
       _id: crypto.randomUUID(),
       revision: doc.revision,
@@ -302,6 +304,7 @@ async function mutate(input, actor, action) {
           draft: nextDraft,
           published: nextPublished,
           history: [],
+          ...(action !== "publish" ? { draftBy: actor } : {}),
           ...(action === "publish"
             ? {
                 publicationRevision: doc.revision + 1,
@@ -312,6 +315,7 @@ async function mutate(input, actor, action) {
           revision: doc.revision + 1
         };
         limitDocument({ _id: "site", ...next });
+        if (review) await require("./studioReviews").consume(review, session, next.revision);
         if (version) {
           const entry = { ...version, layout: await snapshots.pack(version.layout, session) };
           if (session) await Version.create([entry], { session });
@@ -338,9 +342,10 @@ async function mutate(input, actor, action) {
         );
         return result;
       },
-      action === "publish" && !!input.theme
+      action === "publish" && (!!input.theme || !!review)
     );
     committed = true;
+    if (review) await require("./studioReviews").notify({ ...review, status: "published" });
     if (action === "publish") {
       await config
         .setMany([

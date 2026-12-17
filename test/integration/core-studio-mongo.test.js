@@ -566,6 +566,70 @@ test(
         assert.equal((await svc.read(owner._id, alpha.id)).baseRevision, shared.revision);
         assert.deepEqual(external.published, shared.published);
       });
+
+      await t.test(
+        "Frozen reviews separate editing and approval, reject stale decisions and revoked rights",
+        async () => {
+          const svc = require("../../services/studioReviews");
+          const reviewer = await User.create({
+            name: "Studio approver",
+            username: "studio_approval",
+            email: "review_only@example.invalid",
+            role: "admin",
+            passwordHash: owner.passwordHash || (await bcrypt.hash(password, 8))
+          });
+          const endpoint = "/api/admin/layout";
+          let state = await layout.get();
+          await svc.policy(owner._id, { revision: state.revision, scope: "site", enabled: true });
+          state = await layout.get();
+          const send = async () => svc.submit(owner._id, { revision: state.revision, reviewer: reviewer.username });
+          await assert.rejects(
+            svc.submit(owner._id, { revision: state.revision, reviewer: owner.username }),
+            e => e.statusCode === 403
+          );
+          assert.equal((await call(endpoint + "/publish", "POST", { revision: state.revision })).status, 409);
+          const first = await send();
+          await assert.rejects(svc.decide(owner._id, first.id, "approved"), e => e.statusCode === 403);
+          const votes = await Promise.allSettled(
+            ["approved", "changes"].map(status => svc.decide(reviewer._id, first.id, status, "Check"))
+          );
+          assert.equal(votes.filter(v => v.status === "fulfilled").length, 1);
+          const vote = await send();
+          await svc.decide(reviewer._id, vote.id, "approved");
+          const snapshot = await svc.detail(owner._id, vote.id);
+          assert.deepEqual(snapshot.draft, state.draft);
+          const old = state;
+          state = await layout.mutate(
+            { revision: state.revision, draft: { ...state.draft, css: "/* after approval */" } },
+            owner._id,
+            "save"
+          );
+          assert.equal(
+            (await call(endpoint + "/publish", "POST", { revision: state.revision, reviewId: vote.id })).status,
+            409
+          );
+          assert.deepEqual((await svc.detail(owner._id, vote.id)).draft, old.draft);
+          const next = await send();
+          await svc.decide(reviewer._id, next.id, "approved");
+          await User.updateOne({ _id: reviewer._id }, { $set: { status: "disabled" } });
+          const publish = () => call(endpoint + "/publish", "POST", { revision: state.revision, reviewId: next.id });
+          assert.equal((await publish()).status, 403);
+          await User.updateOne({ _id: reviewer._id }, { $set: { status: "active" } });
+          assert.equal((await publish()).status, 200);
+          assert.equal((await svc.detail(owner._id, next.id)).status, "published");
+          state = await layout.get();
+          const withdrawn = await send();
+          await svc.decide(owner._id, withdrawn.id, "cancelled");
+          await assert.rejects(svc.decide(reviewer._id, withdrawn.id, "approved"), e => e.statusCode === 409);
+          const pending = await send();
+          const notices = require("../../models/Notification"),
+            marker = "studio.review." + pending.id + ".pending";
+          await svc.retry(owner._id, pending.id);
+          await svc.retry(owner._id, pending.id);
+          assert.equal(await notices.countDocuments({ dedupeKey: marker }), 1);
+          await svc.policy(owner._id, { revision: state.revision, scope: "site", enabled: false });
+        }
+      );
       await t.test("delegated read access cannot write layouts, change accounts or grant permissions", async () => {
         assert.equal((await call("/api/admin/layout", "GET", undefined, viewerSession.token)).status, 200);
         assert.equal(
