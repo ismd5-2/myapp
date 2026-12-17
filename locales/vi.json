@@ -10065,7 +10065,7 @@
     "block_group_navigation": "Điều hướng",
     "theme_title": "Thiết kế giao diện",
     "theme_intro": "Ô trống dùng thiết kế chung. Các giá trị đặt riêng cho Hệ thống được áp dụng sau bảng màu sáng hoặc tối hiện tại.",
-    "theme_preset": "Áp dụng mẫu QuangIT",
+    "theme_preset": "Áp dụng mẫu {{appName}}",
     "theme_reset": "Đặt lại",
     "theme_clear": "Đặt lại chế độ này",
     "theme_border": "Màu viền",

@@ -10065,7 +10065,7 @@
     "block_group_navigation": "Navigation",
     "theme_title": "Theme Designer",
     "theme_intro": "Empty values inherit the shared design. System applies changes on top of the current light or dark theme.",
-    "theme_preset": "Apply QuangIT preset",
+    "theme_preset": "Apply {{appName}} preset",
     "theme_reset": "Reset",
     "theme_clear": "Reset this mode",
     "theme_border": "Border color",
