@@ -72,6 +72,27 @@ router.post("/components", async (req, res) => {
   });
   res.apiSuccess(result);
 });
+const themes = require("../services/studioThemes");
+router.get("/themes", async (req, res) => res.apiSuccess({ items: await themes.list(), writable: themes.writable() }));
+router.get("/themes/:id/:version", async (req, res) =>
+  res.apiSuccess(await themes.get(req.params.id, Number(req.params.version)))
+);
+router.post("/themes/check", async (req, res) => {
+  const { name, description, cover, assets, draft } = await themes.inspect(req.body);
+  res.apiSuccess({ name, description, cover, assets, pages: draft.pages.length });
+});
+for (const action of ["save", "clone", "archive"])
+  router.post("/themes/" + action, async (req, res) => {
+    const args = [req.body, req.user._id, permissions.can(req.user, "layout.code")];
+    const result = action === "clone" ? await themes.clone(...args) : await themes.save(...args, action === "archive");
+    await audit.record(req, {
+      action: "layout.theme." + action,
+      resource: "layout",
+      target: result.id,
+      metadata: { version: result.version }
+    });
+    res.apiSuccess(result);
+  });
 router.get("/export", async (req, res) => {
   const state = await layout.get();
   res

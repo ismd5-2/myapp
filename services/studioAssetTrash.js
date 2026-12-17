@@ -371,4 +371,19 @@ const retentionInventory = () =>
   });
 const retentionPurge = (row, assert) =>
   withActiveStore((store, guard, settings) => purgeFromStore(null, row.id, store, guard, settings, { row, assert }));
-module.exports = { createStore, list, archive, recover, purge, retentionInventory, retentionPurge };
+// Read the active generation only. Never follow a symbolic link in a package path.
+async function fingerprint(ns, name, maxBytes) {
+  const cap = Math.min(MAX_BYTES, maxBytes);
+  storage.assertTopology();
+  if (storage.driver() === "s3") {
+    const s3 = require("./storageS3"),
+      obj = await s3.open(ns, name);
+    if (!obj) throw new AppError(409, "storage.source_changed");
+    return { bytes: obj.ContentLength, hash: await s3.digest(obj.Body, cap) };
+  }
+  const root = storage.localRoot(),
+    dir = storage.directory(ns);
+  if ((await fs.realpath(dir)) !== dir || !dir.startsWith(root + path.sep)) throw new AppError(409, "storage.conflict");
+  return digest(storage.filePath(ns, name), cap);
+}
+module.exports = { fingerprint, createStore, list, archive, recover, purge, retentionInventory, retentionPurge };

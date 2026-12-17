@@ -354,6 +354,79 @@ test(
           assert.equal((await call(url + "/" + record.id + "/1")).status, 200);
         }
       );
+
+      await t.test(
+        "Theme packages isolate draft copies, verify shared media and retain inactive snapshots",
+        async () => {
+          const themes = require("../../services/studioThemes"),
+            storage = require("../../services/storage");
+          const basePath = "/api/admin/layout/themes";
+          const current = await layout.get(),
+            key = crypto.randomUUID() + "-cover.png";
+          const file = storage.filePath("site/studio", key),
+            url = storage.url("site/studio", key);
+          await fs.mkdir(path.dirname(file), { recursive: true });
+          await fs.writeFile(file, Buffer.from("theme-media-fixture"), { flag: "wx" });
+          try {
+            const project = layout.normalize({
+              ...layout.defaults(),
+              css: "/*" + "x".repeat(400000) + "*/",
+              homepage: { enabled: true, html: '<img src="' + url + '">' }
+            });
+            const legacy = { format: "app-appearance-v1", draft: project };
+            const input = { pack: legacy, name: "Summer", description: "Local", cover: url };
+            const check = await call(basePath + "/check", "POST", input);
+            assert.equal(check.status, 200);
+            assert.equal(check.json.data.assets.length, 1);
+            assert.equal((await themes.list()).length, 0);
+            assert.equal((await call(basePath + "/save", "POST", input, viewerSession.token)).status, 403);
+            const saved = await call(basePath + "/save", "POST", input);
+            assert.equal(saved.status, 200);
+            const theme = saved.json.data,
+              exported = (await call(basePath + "/" + theme.id + "/1")).json.data;
+            assert.equal(exported.format, "studio-theme-v1");
+            assert.equal(exported.assets[0].url, url);
+            assert.deepEqual(exported.draft, project);
+            assert.equal(
+              (await call(basePath + "/save", "POST", { pack: { ...exported, format: "studio-theme-v9" } })).status,
+              400
+            );
+            assert.equal((await call(basePath + "/save", "POST", { pack: { ...exported, assets: [] } })).status, 409);
+            const copy = await call(basePath + "/clone", "POST", { id: theme.id, version: 1, name: "Winter" });
+            assert.equal(copy.status, 200);
+            const clone = copy.json.data;
+            assert.notEqual(clone.id, theme.id);
+            const change = {
+              id: clone.id,
+              version: 1,
+              pack: { ...exported, name: "Winter", draft: { ...project, css: "h1{color:blue}" } }
+            };
+            assert.equal((await call(basePath + "/save", "POST", change)).status, 200);
+            assert.equal((await call(basePath + "/save", "POST", change)).status, 409);
+            assert.deepEqual((await themes.get(theme.id, 1)).draft, project);
+            assert.deepEqual((await themes.get(clone.id, 1)).draft, project);
+            assert.equal((await themes.get(clone.id, 2)).draft.css, "h1{color:blue}");
+            assert.equal((await call(basePath + "/archive", "POST", { id: clone.id, version: 2 })).status, 200);
+            assert.ok((await require("../../services/repairTools").referencedMedia()).has(url));
+            assert.deepEqual((await layout.get()).published, current.published);
+            assert.equal((await layout.get()).revision, current.revision);
+            await fs.writeFile(file, "unexpected");
+            assert.equal((await call(basePath + "/check", "POST", { pack: exported })).status, 409);
+          } finally {
+            await fs.unlink(file);
+          }
+          assert.equal(
+            (
+              await call(basePath + "/save", "POST", {
+                pack: { format: "app-appearance-v1", draft: layout.defaults() },
+                name: "Missing",
+                cover: url
+              })
+            ).status,
+            409
+          );
+        }
+      );
       await t.test("delegated read access cannot write layouts, change accounts or grant permissions", async () => {
         assert.equal((await call("/api/admin/layout", "GET", undefined, viewerSession.token)).status, 200);
         assert.equal(
@@ -504,7 +577,11 @@ test(
         await fs.mkdir(path.dirname(file), { recursive: true });
         await fs.writeFile(file, "Original file");
         try {
+          const themeStore = require("../../services/studioThemes");
+          const themeRows = await themeStore.list(),
+            example = themeRows.find(row => row.name === "Summer");
           const snapshot = await backup.create({ pruneAfter: false });
+          if (example) assert.ok(snapshot.database.collections.some(c => c.name === "studiothemes"));
           artifacts.push(snapshot.id);
           assert.equal((await backup.inspect(snapshot.id)).filesRestorable, true);
           assert.equal((await verification.verify(snapshot.id)).success, true);
@@ -512,6 +589,10 @@ test(
           const restored = await backup.restore(snapshot.id, "RESTORE " + snapshot.id, { files: true });
           artifacts.push(restored.rollbackId);
           assert.equal(await fs.readFile(file, "utf8"), "Original file");
+          if (example) {
+            assert.deepEqual(await themeStore.list(), themeRows);
+            assert.equal((await themeStore.get(example.id, 1)).draft.css.length, 400004);
+          }
           assert.equal(await require("../../services/operationLock").active(), null);
           assert.equal(globalThis.configs.maintenance, true);
         } finally {

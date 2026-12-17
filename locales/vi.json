@@ -9793,6 +9793,8 @@
     "deployments": "Lịch sử triển khai"
   },
   "studio_pro": {
+    "theme_changed": "Theme đã thay đổi hoặc được lưu trữ. Hãy làm mới danh sách.",
+    "theme_missing": "Tài nguyên bắt buộc bị thiếu hoặc đã thay đổi.",
     "component_title": "Khối của tôi và bản liên kết",
     "component_copy": "Sao chép khối",
     "component_paste": "Dán bản sao",

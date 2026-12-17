@@ -12,6 +12,7 @@ const tooLarge = () => new AppError(413, "errors.payload_too_large");
 const invalid = () => new AppError(400, "layout.transfer_invalid");
 
 function targetGrant(target) {
+  if (["/api/admin/layout/themes/check", "/api/admin/layout/themes/save"].includes(target)) return "layout.write";
   if (target === "/api/admin/layout/components") return "layout.write";
   const website = /^\/api\/admin\/layout\/(save|preview|format)$/.exec(target);
   if (website) return website[1] === "save" ? "layout.write" : "layout.read";

@@ -9793,6 +9793,8 @@
     "deployments": "Deployment timeline"
   },
   "studio_pro": {
+    "theme_changed": "The theme changed or is archived. Refresh the list.",
+    "theme_missing": "A required asset is missing or changed.",
     "component_title": "My blocks and linked copies",
     "component_copy": "Copy block",
     "component_paste": "Paste copy",
