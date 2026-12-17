@@ -131,10 +131,13 @@ test(
                     writes.push(request.url());
                 };
               page.on("request", listener);
-              await page.goto(base + owner.route, { waitUntil: "networkidle0" });
-              await page.waitForSelector(owner.input);
+              // Background requests can continue after the Admin view and uploader are ready.
+              await page.goto(base + owner.route, { waitUntil: "load" });
               await page.waitForFunction(
-                input => !!document.querySelector(input)?.closest(".dropzone")?.dropzone,
+                input =>
+                  document.querySelector("[data-admin-root]")?.dataset.adminView ===
+                    new URLSearchParams(location.search).get("tab") &&
+                  !!document.querySelector(input)?.closest(".dropzone")?.dropzone,
                 {},
                 owner.input
               );
@@ -186,7 +189,10 @@ test(
               }
               await page.waitForFunction(input => document.querySelector(input).files.length === 0, {}, owner.input);
               assert.equal(
-                await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+                await page.evaluate(async () => {
+                  await document.fonts.ready;
+                  return document.documentElement.scrollWidth <= innerWidth + 1;
+                }),
                 true,
                 `${owner.id}/${lang}/${theme}/${width}`
               );

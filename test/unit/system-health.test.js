@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const health = require("../../services/systemHealth");
 const email = require("../../services/email");
+const disasterRecovery = require("../../services/disasterRecovery");
 
 test("disk health uses 70/80/90 used-space alert boundaries", () => {
   assert.equal(health.diskStatus(100, 31), "up");
@@ -33,6 +34,10 @@ test("CPU and RAM resource helpers use explicit utilization boundaries", () => {
 });
 
 test("SMTP checks are explicit, shared, redact credentials and reset after settings change", async t => {
+  // Simulate the offline recovery service without waiting for MongoDB on every snapshot.
+  t.mock.method(disasterRecovery, "status", async () => {
+    throw new Error("Recovery database offline");
+  });
   const settings = {
     host: "smtp.example.invalid",
     port: 587,
@@ -42,24 +47,23 @@ test("SMTP checks are explicit, shared, redact credentials and reset after setti
     secure: false
   };
   t.mock.method(email, "smtpSettings", () => ({ ...settings }));
-  let verifyCount = 0,
-    resolve;
-  t.mock.method(email, "verify", () => {
-    verifyCount++;
-    return new Promise(done => {
-      resolve = done;
-    });
+  const started = Promise.withResolvers();
+  const verification = Promise.withResolvers();
+  const verify = t.mock.method(email, "verify", () => {
+    started.resolve();
+    return verification.promise;
   });
   try {
     let data = await health.snapshot({ force: true });
+    assert.equal(data.recovery.reason, "recovery_check_failed");
     assert.equal(data.smtp.status, "unchecked");
-    assert.equal(verifyCount, 0);
-    const first = health.checkSmtp(),
-      second = health.checkSmtp();
-    while (!resolve) await new Promise(done => setImmediate(done));
-    resolve(true);
+    assert.equal(verify.mock.callCount(), 0);
+    const first = health.checkSmtp();
+    await started.promise;
+    const second = health.checkSmtp();
+    verification.resolve(true);
     const results = await Promise.all([first, second]);
-    assert.equal(verifyCount, 1);
+    assert.equal(verify.mock.callCount(), 1);
     for (const result of results) {
       assert.equal(result.smtp.status, "up");
       assert.doesNotMatch(JSON.stringify(result), /private-user|private-password|smtp.example.invalid|fingerprint/);

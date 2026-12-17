@@ -5,6 +5,7 @@ const email = require("../../services/email");
 const config = require("../../services/config");
 const nodemailer = require("nodemailer");
 const EmailLog = require("../../models/EmailLog");
+const systemHealth = require("../../services/systemHealth");
 
 test("SMTP sender supports separate display name and email with legacy compatibility", async () => {
   assert.deepEqual(email.parseFrom("ISMD5 <noreply@quangit.pro>"), {
@@ -54,7 +55,8 @@ test("SMTP sender supports separate display name and email with legacy compatibi
   }
 });
 
-test("SMTP delivery passes sender name and address separately to Nodemailer", async () => {
+test("SMTP delivery passes sender name and address separately to Nodemailer", async t => {
+  const refresh = t.mock.method(systemHealth, "refresh", async () => {});
   const originalGet = config.get;
   const originalTransport = nodemailer.createTransport;
   const originalCreate = EmailLog.create;
@@ -84,6 +86,7 @@ test("SMTP delivery passes sender name and address separately to Nodemailer", as
       name: "ISMD5",
       address: "noreply@quangit.pro"
     });
+    assert.equal(refresh.mock.callCount(), 1);
   } finally {
     config.get = originalGet;
     nodemailer.createTransport = originalTransport;
