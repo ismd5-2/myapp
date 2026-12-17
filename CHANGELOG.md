@@ -1,3 +1,8 @@
+## 1.128.1 · 17/12/2026
+
+- Email sự cố hiển thị cảnh báo vận hành bằng tiếng Việt hoặc tiếng Anh theo từ điển của trang quản trị. Giữ nguyên mã trong nhật ký và giữ nội dung gốc khi thiếu bản dịch.
+- Cập nhật 11 mẫu email mặc định và khung thư chung. Chi tiết sự cố xếp dọc trên điện thoại, hỗ trợ giao diện tối, làm nổi bật mã phê duyệt và giữ liên kết trong bản văn bản thuần.
+
 ## Chưa phát hành
 
 - Đồng bộ giao diện cả 10 nhóm quản trị. Menu Hệ thống và Hệ thống nâng cao dùng chung một cột để mở rộng vùng làm việc. Các tab con giữ mục đang chọn trong tầm nhìn trên điện thoại. Bảng, biểu mẫu, thẻ thống kê, Studio và bảng tác vụ dùng chung màu sắc ở chế độ sáng và tối.

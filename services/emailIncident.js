@@ -68,9 +68,24 @@ const labels = {
     open: "Open system incidents"
   }
 };
-function render(entry = {}) {
-  const t = labels[config.get("site_language", "vi") === "en" ? "en" : "vi"];
+// Operational alerts use a stable log identifier, while the dashboard owns their translations.
+function message(value, language) {
+  if (typeof value !== "string" || !/^[a-z][\w]*(?:\.[\w]+)+$/i.test(value)) return value;
+  const i18n = require("./i18n");
+  const key = value.replace(/^operations\./, "frontend.admin_operations.monitor_issue.");
+  if (!i18n.has(language, key)) return value;
+  const translation = i18n.translate(language, key);
+  return translation && !translation.includes("{{") ? translation : value;
+}
+
+function render(entry = {}, language = config.get("site_language", "vi")) {
+  const t = labels[language === "en" ? "en" : "vi"];
   const safe = logger.clean(entry);
+  safe.message = message(safe.message, language);
+  const summary =
+    (safe.message || t.missing) +
+    (safe.requestId ? " (" + safe.requestId + ")" : "") +
+    (safe.error?.message ? ": " + safe.error.message : "");
   const current = identity.current();
   const print = value =>
     value === undefined || value === null || value === ""
@@ -84,9 +99,8 @@ function render(entry = {}) {
     sections.push({ title, rows });
   }
   table(t.summary, [
-    [t.level, t.critical],
-    [t.time, safe.time],
     [t.message, safe.message],
+    [t.time, safe.time],
     [t.environment, current.environment || process.env.NODE_ENV],
     [t.host, os.hostname()],
     [t.node, process.env.VPS_NODE_ID || "primary"],
@@ -132,26 +146,23 @@ function render(entry = {}) {
   );
   const h = layout.escapeHtml;
   let html =
-    '<div style="border-left:4px solid #f1416c;background:#fff5f8;padding:14px 16px;margin:20px 0;color:#b42346;font-weight:700">' +
+    '<div class="mail-critical" style="display:inline-block;border-radius:6px;background:#ffebef;padding:5px 12px;color:#aa183d;font-size:13px;line-height:20px;font-weight:700">' +
     h(t.critical) +
     "</div>";
-  let text = "";
+  let text = "\n\n" + t.level + ": " + t.critical;
   for (const section of sections) {
     html +=
-      '<h2 style="font-size:17px;margin:26px 0 10px;color:#181c32">' +
+      '<h2 class="mail-heading" style="font-size:17px;line-height:24px;margin:20px 0 10px;color:#152541">' +
       h(section.title) +
-      '</h2><table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e4e6ef;table-layout:fixed">';
+      '</h2><table class="mail-panel" width="100%" cellspacing="0" cellpadding="0" style="border-spacing:0;border:1px solid #dce5ef;border-radius:10px;table-layout:fixed">';
     text += "\n\n" + section.title + "\n";
     section.rows.forEach(([key, value], i) => {
       const v = print(value);
-      html +=
-        '<tr style="background:' +
-        (i % 2 ? "#ffffff" : "#f5f8fa") +
-        '"><th scope="row" align="left" valign="top" width="34%" style="padding:11px 12px;border-bottom:1px solid #e4e6ef;font-size:12px;color:#5e6278;overflow-wrap:anywhere">' +
-        h(key) +
-        '</th><td valign="top" style="padding:11px 12px;border-bottom:1px solid #e4e6ef;font-size:13px;color:#181c32;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere">' +
-        h(v) +
-        "</td></tr>";
+      const edge = i ? "border-top:1px solid #dce5ef;" : "";
+      html += `<tr>
+        <th scope="row" class="mail-key" align="left" valign="top" width="32%" style="${edge}padding:12px 14px;font-size:13px;line-height:21px;color:#50617a;word-break:break-word;overflow-wrap:anywhere">${h(key)}</th>
+        <td class="mail-value" valign="top" style="${edge}padding:12px 14px;font-size:15px;line-height:22px;color:#152541;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere">${h(v)}</td>
+      </tr>`;
       text += key + ": " + v + "\n";
     });
     html += "</table>";
@@ -166,6 +177,6 @@ function render(entry = {}) {
       "</pre>";
     text += "\n" + t.stack + "\n" + stack;
   }
-  return { html, text };
+  return { html, text, summary };
 }
-module.exports = { render };
+module.exports = { render, message };

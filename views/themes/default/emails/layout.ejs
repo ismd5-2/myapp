@@ -3,33 +3,58 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="supported-color-schemes" content="light dark">
     <title><%=subject%></title>
+    <style>
+      .mail-copy img { max-width:100% !important;height:auto !important }
+      .mail-copy table { max-width:100% }
+      @media only screen and (max-width:540px) {
+        .mail-outer { padding:14px 8px !important }
+        .mail-card { padding:22px 16px !important }
+        .mail-title { font-size:21px !important;line-height:28px !important }
+        .mail-key,.mail-value { display:block !important;width:auto !important;text-align:left !important }
+        .mail-key { padding:10px 12px 2px !important }
+        .mail-value { padding:0 12px 11px !important;border-top:0 !important }
+        .mail-action { width:100% !important }
+      }
+      @media (prefers-color-scheme:dark) {
+        .mail-page { background:#101827 !important }
+        .mail-card { background:#192538 !important;border-color:#354661 !important;border-top-color:#59baff !important }
+        .mail-title,.mail-heading,.mail-value,.mail-brand { color:#f3f7ff !important }
+        .mail-copy,.mail-footer,.mail-key { color:#c1cfe1 !important }
+        .mail-panel { background:#131e30 !important }
+        .mail-panel,.mail-key,.mail-value,.mail-field { border-color:#384b64 !important }
+        .mail-link { color:#8ecbff !important }
+        .mail-code,.mail-info { background:#203c62 !important;color:#b5daff !important }
+        .mail-critical { background:#482439 !important;color:#ffb5c4 !important }
+        .mail-success { background:#123c34 !important;color:#98f0c5 !important }
+        .mail-warning { background:#48321d !important;color:#ffda98 !important }
+      }
+    </style>
   </head>
-  <body style="margin:0;padding:0;background:#f5f8fa;font-family:Arial,Helvetica,sans-serif;color:#181c32">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f5f8fa">
+  <body class="mail-page" style="margin:0;padding:0;background:#f5f8fa;font-family:Arial,Helvetica,sans-serif;color:#152541">
+    <table role="presentation" class="mail-page" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f5f8fa;table-layout:fixed">
       <tr>
-        <td align="center" style="padding:32px 16px">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:620px">
+        <td class="mail-outer" align="center" style="padding:32px 16px;word-break:break-word;overflow-wrap:anywhere">
+          <!--[if mso]><table role="presentation" width="620" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:620px;table-layout:fixed">
             <tr>
-              <td align="center" style="padding:0 0 24px">
-                <% if (logo) { %>
-                  <a href="<%=siteUrl%>" style="text-decoration:none">
-                    <img src="<%=logo%>" alt="<%=appName%>" style="display:block;max-width:180px;max-height:56px;width:auto;height:auto;border:0">
-                  </a>
-                <% } else { %>
-                  <a href="<%=siteUrl%>" style="font-size:22px;font-weight:700;color:#181c32;text-decoration:none"><%=appName%></a>
-                <% } %>
-              </td>
-            </tr>
-            <tr>
-              <td style="background:#ffffff;border:1px solid #eff2f5;border-radius:12px;padding:36px 32px;box-shadow:0 2px 8px rgba(0,0,0,.04)">
-                <h1 style="margin:0 0 20px;font-size:24px;line-height:1.35;color:#181c32;font-weight:700"><%=subject%></h1>
-                <div style="font-size:15px;line-height:1.75;color:#5e6278"><%-bodyHtml%></div>
+              <td class="mail-card" style="background:#ffffff;border:1px solid #dce5ef;border-top:4px solid #009ef7;border-radius:16px;padding:30px 34px 34px">
+                <a class="mail-brand" href="<%=siteUrl%>" style="display:inline-block;font-size:18px;line-height:26px;font-weight:700;color:#152541;text-decoration:none">
+                  <% if (logo) { %>
+                    <img src="<%=logo%>" alt="<%=appName%>" style="display:block;max-width:168px;max-height:46px;width:auto;height:auto;border:0">
+                  <% } else { %>
+                    <%=appName%>
+                  <% } %>
+                </a>
+                <h1 class="mail-title" style="margin:22px 0 16px;font-size:25px;line-height:33px;color:#152541;font-weight:700"><%=subject%></h1>
+                <div class="mail-copy" style="font-size:16px;line-height:25px;color:#40526a;word-wrap:break-word;overflow-wrap:anywhere"><%-bodyHtml%></div>
                 <% if (actionUrl && actionLabel) { %>
-                  <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 0">
+                  <table role="presentation" class="mail-action" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 0">
                     <tr>
-                      <td bgcolor="#009ef7" style="border-radius:8px">
-                        <a href="<%=actionUrl%>" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700"><%=actionLabel%></a>
+                      <td align="center" bgcolor="#194db5" style="border-radius:10px;mso-padding-alt:13px 22px">
+                        <a href="<%=actionUrl%>" style="display:block;padding:13px 22px;color:#ffffff;text-decoration:none;font-size:15px;line-height:22px;font-weight:700"><%=actionLabel%></a>
                       </td>
                     </tr>
                   </table>
@@ -37,12 +62,13 @@
               </td>
             </tr>
             <tr>
-              <td align="center" style="padding:20px 16px 0;color:#a1a5b7;font-size:12px;line-height:1.6">
-                <div><%=description%></div>
-                <div style="margin-top:4px">© <%=year%> <%=appName%></div>
+              <td class="mail-footer" align="center" style="padding:18px 16px 0;color:#566881;font-size:13px;line-height:20px">
+                <% if (description && description !== appName) { %><div><%=description%></div><% } %>
+                <div>© <%=year%> <%=appName%></div>
               </td>
             </tr>
           </table>
+          <!--[if mso]></td></tr></table><![endif]-->
         </td>
       </tr>
     </table>
