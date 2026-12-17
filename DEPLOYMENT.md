@@ -2052,9 +2052,7 @@ docker compose exec -T app node scripts/dr-operations.js drill --source local
 
 A successful isolated drill measures data/file/credential verification, not full-service RTO. Offsite disabled is BLOCKED; local key availability does not prove external escrow. Keep JWT_SECRET, TOTP_ENCRYPTION_KEY and a separate BACKUP_ENCRYPTION_KEY outside this VPS, then test independent retrieval on a clean host. No secret is included in evidence.
 
-From 1.128.2 the application maintains default backup and restore drill schedules without a host timer. On a new or moved installation, supply the original encryption keys and enable the offsite destination with its bucket and credentials. The scheduler detects the settings within a minute. DR_DRILL_ENABLED=true also activates local-only schedules. Existing custom, disabled and archived schedules stay under administrator control. The two enabled legacy defaults migrate automatically. Managed jobs run every half RPO, capped at a day. A 24-hour RPO gives a 12-hour interval. Review count-based retention and available disk space when increasing frequency. Automatic backup uses the existing write gate.
-
-The scheduler retries failed or interrupted managed runs after 5 to 60 minutes. Check local and offsite results separately. Keep the minimum memory and storage preflight and verify the actual recovery timestamp. For rollback, managed intervals remain valid cron schedules on older versions. Restore the prior timing through Admin if needed.
+Since 1.128.2, enable offsite with bucket and credentials and retain the original keys when moving hosts. Use DR_DRILL_ENABLED=true for local-only setup. Enabled legacy defaults migrate automatically. Custom, disabled and archived jobs stay unchanged. Jobs run every half RPO (maximum 24h) and retry after 5–60 min. Check disk space, retention and both drill results. After rollback, adjust intervals in Admin if needed.
 
 Offsite/escrow setup, isolation evidence and clean-host exercise: [docs/VERIFIED_RECOVERY_OPERATIONS.md](docs/VERIFIED_RECOVERY_OPERATIONS.md). R3 full disaster-recovery readiness remains BLOCKED until those real operational checks complete.
 
