@@ -696,7 +696,9 @@ body[data-mobile-shell="true"] .admin-mobile-navigation {
   color: var(--ops-ink);
   background-color: var(--ops-soft);
 }
-[data-admin-panel] .badge:not(.text-nowrap) { white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
+/* The maxlength plugin positions its counter across the bottom edge of the input. */
+[data-admin-panel] .badge:not(.text-nowrap, .bootstrap-maxlength) { white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
+[data-admin-panel] [data-ui-maxlength] ~ .form-text { margin-top: 1.75rem !important; }
 [data-admin-panel] :is(.badge-light-success, .text-success) { color: var(--ops-green) !important; }
 [data-admin-panel] :is(.badge-light-warning, .text-warning) { color: var(--ops-amber) !important; }
 [data-admin-panel] :is(.badge-light-danger, .text-danger) { color: var(--ops-red) !important; }
