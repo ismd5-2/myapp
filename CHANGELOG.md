@@ -1,3 +1,8 @@
+## 1.130.3 · 18/12/2026
+
+- Ngừng phụ thuộc VPS Lab: Observer đọc metadata GitHub Actions trực tiếp từ GitHub App đang áp dụng; định tuyến CI trên GitHub-hosted, không kích hoạt runner Lab cũ. Giữ nguyên các check bắt buộc và bằng chứng phát hành; Full CI chỉ chạy theo yêu cầu rõ ràng.
+- Khi phát hành thường, loại bỏ đúng overlay quan sát Lab đã được xác minh khỏi Compose app; bảo toàn cấu hình database, dữ liệu, bản sao lưu và khả năng khôi phục.
+
 ## 1.130.2 · 18/12/2026
 
 - Thêm xóa sớm từng bản backup Local đã cách ly, có xem trước dung lượng, xác thực mạnh và kiểm tra bản thay thế. Không đổi mốc mặc định 30 ngày, lịch tự động hoặc Cloudflare R2.

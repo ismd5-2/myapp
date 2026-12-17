@@ -55,11 +55,18 @@ test("only a current exact-run lease with DR and readiness can choose isolated a
   ])
     assert.equal(selectBackend({ ...env, ADMISSION_LEASE: JSON.stringify({ ...lease, ...patch }) }, now), "hosted");
 });
-test("all new automatic routing is fenced by disaster recovery signoff", () => {
-  for (const file of ["ci.yml", "ui-ci.yml", "full-ci.yml", "admission-shadow.yml"]) {
+test("automatic CI routing cannot activate a retired Lab runner", () => {
+  for (const file of ["ci.yml", "ui-ci.yml"]) {
     const s = fs.readFileSync(path.join(__dirname, "../../.github/workflows", file), "utf8");
-    assert.match(s, /ISMD5_LAB_DR_READY/);
+    assert.match(s, /ISOLATED: "false"/);
+    assert.match(s, /DR_READY: "false"/);
+    assert.match(s, /ADMISSION_LEASE: ""/);
   }
+  const full = fs.readFileSync(path.join(__dirname, "../../.github/workflows/full-ci.yml"), "utf8");
+  assert.match(full, /options: \[hosted\]/);
+  assert.doesNotMatch(full, /self-hosted/);
+  const probe = fs.readFileSync(path.join(__dirname, "../../.github/workflows/admission-runner-probe.yml"), "utf8");
+  assert.match(probe, /if: \$\{\{ false \}\}/);
 });
 
 test("actual isolated job must run on the reserved runner and exact attempt", () => {

@@ -92,7 +92,7 @@ test("UI preserves hosted DB coverage and runs only seven distinct browser files
   ]);
   assert.deepEqual([...after].sort(), [...before].sort());
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/ui-ci.yml"), "utf8");
-  assert.match(workflow, /ISMD5_UI_RUNNER_LEASE/);
+  assert.match(workflow, /ADMISSION_LEASE: ""/);
   assert.match(workflow, /npm ci --offline/);
   assert.match(workflow, /cat \/etc\/ismd5-ci-ui-lock.sha256/);
   assert.match(workflow, /Verify reserved UI runner identity/);

@@ -120,5 +120,7 @@ module.exports = {
   map,
   scan,
   get,
-  available: () => process.env.CI_COORDINATOR_OBSERVE === "true"
+  // Hosted workflows are imported by the GitHub Actions task adapter. Do not
+  // project historical Lab reservations as live tasks or fabricate recovery plans.
+  available: () => false
 };

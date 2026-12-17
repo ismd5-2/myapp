@@ -137,7 +137,7 @@ test("shadow workflow includes every current required-suite completion and has n
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/admission-shadow.yml"), "utf8");
   for (const suite of require("../../ops/ci-required-suites.json").suites)
     assert.ok(workflow.includes("- " + suite.name), suite.name);
-  assert.match(workflow, /ISMD5_ADMISSION_SHADOW_READY \|\| vars\.QUANGIT_ADMISSION_SHADOW_READY\) == 'true'/);
+  assert.doesNotMatch(workflow, /ISMD5_ADMISSION_SHADOW_READY|ISMD5_LAB_DR_READY/);
   assert.match(workflow, /ref: \$\{\{ github.sha \}\}/);
   assert.doesNotMatch(workflow, /\b(?:contents|actions|pull-requests|statuses|checks): write/);
   assert.doesNotMatch(workflow, /gh pr merge|gh workflow run|pull_request_target:/);

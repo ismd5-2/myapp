@@ -14,8 +14,10 @@ key/pin, exact-main/manual publication, image/source checks, transparency,
 readiness and migration gates. Historical releases keep their historical issuer;
 never relabel old proofs. Owner authorized ordinary merges after required CI and
 the existing production pipeline. Full CI still requires explicit owner request.
-Quangpro is the active standalone lab; ismd52 is maintained by the owner.
-Preserve Phase16 volumes and existing lab users/nine volumes. No agents requested.
+VPS Lab (Quangpro) is retired as of 2026-12-18. All active CI execution and
+observation use GitHub-hosted Actions; retain historical receipts and signatures.
+Do not re-enable isolated runners or Lab sync timers. ismd52 is maintained by the owner.
+Preserve any historical backups and volumes. No agents requested.
 
 ## Archify — 2026-10-24
 

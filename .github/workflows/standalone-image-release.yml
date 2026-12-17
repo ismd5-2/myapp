@@ -23,7 +23,6 @@ on:
         type: choice
         options:
           - test.quangit.pro
-          - lab.quangit.pro
         default: test.quangit.pro
         required: true
       evidence_transport:

@@ -350,7 +350,7 @@ function report({ env = process.env, now = Math.floor(Date.now() / 1000), desire
     return unavailable("unavailable_or_invalid");
   }
 }
-async function observed(options = {}, load = () => require("./githubAppConfig").read()) {
+async function historicalObserved(options = {}, load = () => require("./githubAppConfig").read()) {
   const initial = report(options);
   if (!["observer_context_unavailable", "unavailable_or_invalid"].includes(initial.reason) && !initial.available)
     return initial;
@@ -361,4 +361,85 @@ async function observed(options = {}, load = () => require("./githubAppConfig").
     return report({ ...options, desired: { available: false, reason: "observer_desired_unavailable" } });
   }
 }
-module.exports = { normalize, signedPayload, report, observed, observerState, MAX_AGE };
+// The hosted runner is the CI authority. The production updater already exposes
+// a bounded, read-only GitHub Actions catalog, using the active source credential.
+// A Lab heartbeat is neither required nor accepted as current evidence here.
+async function observed({
+  load = () => require("./githubAppConfig").read(),
+  read = () => require("./ciEconomy").runs(),
+  now = () => Math.floor(Date.now() / 1000)
+} = {}) {
+  const unavailable = (reason, observerDesired = null) => ({
+    available: false,
+    provider: "github_actions",
+    reason,
+    billingVerified: false,
+    runtimeVerified: false,
+    ...(observerDesired ? { observerDesired } : {})
+  });
+  let desired;
+  try {
+    const before = await load();
+    desired = observerState(before.observerDesired);
+    if (before.pending || !before.configured || !desired?.available)
+      return unavailable("observer_context_unavailable", desired);
+    const result = await read();
+    const after = await load();
+    const current = observerState(after.observerDesired);
+    if (
+      after.pending ||
+      !after.configured ||
+      !current?.available ||
+      Object.keys(desired).some(key => current[key] !== desired[key]) ||
+      result.repositoryId !== desired.repositoryId ||
+      result.repository !== desired.repository
+    )
+      return unavailable("observer_sync_pending", current);
+    const observedAt = Math.floor(Date.parse(result.checkedAt) / 1000);
+    const time = now();
+    if (!Number.isSafeInteger(observedAt) || observedAt > time || time - observedAt > MAX_AGE)
+      return unavailable("stale", desired);
+    if (!Array.isArray(result.runs) || result.runs.length > 30 || typeof result.truncated !== "boolean")
+      return unavailable("unavailable_or_invalid", desired);
+    const statuses = new Set(["queued", "in_progress", "requested", "waiting", "pending", "completed"]);
+    const seen = new Set();
+    const runs = result.runs.map(row => {
+      const key = row.id + ":" + row.attempt;
+      assert(
+        row.repositoryId === desired.repositoryId &&
+          id(row.id) &&
+          id(row.attempt) &&
+          !seen.has(key) &&
+          /^[a-f0-9]{40}$/.test(row.sha) &&
+          /^\.github\/workflows\/[a-zA-Z0-9_.-]+\.ya?ml$/.test(row.path) &&
+          statuses.has(row.status) &&
+          (row.conclusion === null || conclusions.has(row.conclusion))
+      );
+      assert(Number.isFinite(Date.parse(row.updatedAt)));
+      seen.add(key);
+      return Object.fromEntries(
+        ["id", "attempt", "path", "sha", "status", "conclusion", "updatedAt"].map(k => [k, row[k]])
+      );
+    });
+    return {
+      available: true,
+      schema: 3,
+      provider: "github_actions",
+      authority: "observation_only",
+      observedAt,
+      repositoryId: desired.repositoryId,
+      context: { ...desired, verifiedAt: observedAt },
+      observerDesired: desired,
+      observerSync: "applied",
+      runs,
+      truncated: result.truncated,
+      queue: [],
+      recovery: null,
+      billingVerified: false,
+      runtimeVerified: false
+    };
+  } catch {
+    return unavailable("unavailable_or_invalid", desired);
+  }
+}
+module.exports = { normalize, signedPayload, report, historicalObserved, observed, observerState, MAX_AGE };

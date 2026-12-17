@@ -210,9 +210,9 @@ jobs:
       - name: Select exact-head admission backend
         id: admission-route
         env:
-          ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && steps.scope.outputs.hosted_admission == 'false' && (vars.ISMD5_ADMISSION_RUNNER_READY || vars.QUANGIT_ADMISSION_RUNNER_READY) == 'true' && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner }}
-          DR_READY: ${{ (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) }}
-          ADMISSION_LEASE: ${{ (vars.ISMD5_ADMISSION_RUNNER_LEASE || vars.QUANGIT_ADMISSION_RUNNER_LEASE) }}
+          ISOLATED: "false"
+          DR_READY: "false"
+          ADMISSION_LEASE: ""
           EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

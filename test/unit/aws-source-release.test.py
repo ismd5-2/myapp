@@ -436,6 +436,28 @@ class SourceReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
             release.contract(raw, blueprint)
 
+    def test_forward_only_observation_retirement_preserves_every_other_field(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                base = copy.deepcopy(raw)
+                app = base["services"]["app"]
+                mapping = lambda value: value.replace("ismd5", "quangit") if legacy else value
+                app["environment"].update({key: mapping(value) for key, value in template.OBSERVATION_ENV.items()})
+                app["volumes"].append(mapping(template.OBSERVATION_MOUNT))
+                release.contract(base, blueprint)
+                before = copy.deepcopy(base)
+                proposed = release.candidate(base, IMAGE, retire_observation=True)
+                release.scope(base, proposed, IMAGE, retire_observation=True)
+                self.assertEqual(proposed, release.candidate(raw, IMAGE))
+                self.assertEqual(base, before)
+                with self.assertRaisesRegex(release.Blocked, "non_application"):
+                    release.scope(base, proposed, IMAGE)
+                proposed["services"]["app"]["environment"]["JWT_SECRET"] = "unexpected"
+                with self.assertRaisesRegex(release.Blocked, "non_application"):
+                    release.scope(base, proposed, IMAGE, retire_observation=True)
+
     def test_legacy_overlays_are_recognized_as_complete_sets_but_never_rewritten(self):
         raw, blueprint = fixture()
         template = release.module("production-compose-template")

@@ -1,9 +1,6 @@
 name: Archive signed Standalone Lab release
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
   workflow_dispatch:
     inputs:
       commit:
@@ -11,15 +8,9 @@ on:
         required: true
         type: string
         default: b86cf76334dcf05e128007b7035eeab832ebba88
-      source:
-        description: Runner used to retrieve the already-public source assets
-        required: true
-        type: choice
-        default: hosted
-        options: [hosted, quangpro]
       artifact_run:
-        description: Completed archive run ID with a retained source artifact
-        required: false
+        description: Completed archive run ID with a retained source artifact (required; Lab retired)
+        required: true
         type: string
 
 concurrency:
@@ -30,53 +21,11 @@ permissions:
   contents: read
 
 jobs:
-  prepare:
-    if: >-
-      github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' && (github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id)) &&
-      inputs.source == 'quangpro' && inputs.artifact_run == ''
-    runs-on: [self-hosted, Linux, X64, ismd5-builder]
-    timeout-minutes: 35
-    permissions:
-      contents: read
-    env:
-      ARCHIVE_COMMIT: ${{ inputs.commit }}
-    steps:
-      - name: Verify the source host and requested commit
-        run: |
-          set -euo pipefail
-          test "$(hostname -s)" = quangpro
-          test "$(id -un)" = ismd5-builder
-          [[ "$ARCHIVE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Prepare the signed archive from the source host
-        run: |
-          python3 standalone-installer/archive_lab_release.py \
-            --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive" \
-            --source-layout "/srv/ismd5-standalone-public/releases/$ARCHIVE_COMMIT/oci"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: standalone-lab-source-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/standalone-lab-archive/
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 1
-
   archive:
-    needs: prepare
     if: >-
-      !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') &&
       github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && (github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id))) ||
-       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_repository.id == github.event.repository.id &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_sha == github.sha &&
-        contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      (github.actor_id == github.repository_owner_id || (github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -99,36 +48,26 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$ARCHIVE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
-          if [[ -n "$ARCHIVE_RUN" ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$ARCHIVE_RUN" =~ ^[1-9][0-9]*$ ]]
-            attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARCHIVE_RUN" |
-              jq -er --arg owner "$REPO_OWNER" --arg actor "$GITHUB_ACTOR" --argjson repo_id "$GITHUB_REPOSITORY_ID" '
-                select(.repository.id == $repo_id and .head_repository.id == $repo_id and
-                  .path == ".github/workflows/standalone-lab-archive.yml" and
-                  .event == "workflow_dispatch" and .head_branch == "main" and
-                  (.actor.login == $owner or .actor.login == $actor) and .status == "completed") | .run_attempt')"
-            [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
-            echo "artifact_attempt=$attempt" >> "$GITHUB_OUTPUT"
-          fi
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
-             git diff --name-only HEAD^ HEAD -- .github/workflows/standalone-lab-archive.yml | grep -q .; then
-            echo 'archive=true' >> "$GITHUB_OUTPUT"
-          fi
-      - name: Verify publisher, provenance and the complete public OCI graph
-        if: steps.select.outputs.archive == 'true' && needs.prepare.result == 'skipped' && steps.select.outputs.artifact_attempt == ''
-        run: |
-          python3 standalone-installer/archive_lab_release.py \
-            --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive"
+          [[ "$ARCHIVE_RUN" =~ ^[1-9][0-9]*$ ]]
+          attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARCHIVE_RUN" |
+            jq -er --arg owner "$REPO_OWNER" --arg actor "$GITHUB_ACTOR" --argjson repo_id "$GITHUB_REPOSITORY_ID" '
+              select(.repository.id == $repo_id and .head_repository.id == $repo_id and
+                .path == ".github/workflows/standalone-lab-archive.yml" and
+                .event == "workflow_dispatch" and .head_branch == "main" and
+                (.actor.login == $owner or .actor.login == $actor) and .status == "completed") | .run_attempt')"
+          [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
+          echo "artifact_attempt=$attempt" >> "$GITHUB_OUTPUT"
+          echo 'archive=true' >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
-        if: steps.select.outputs.archive == 'true' && (needs.prepare.result == 'success' || steps.select.outputs.artifact_attempt != '')
+        if: steps.select.outputs.archive == 'true' && steps.select.outputs.artifact_attempt != ''
         with:
-          name: standalone-lab-source-${{ steps.select.outputs.artifact_attempt || github.run_attempt }}
+          name: standalone-lab-source-${{ steps.select.outputs.artifact_attempt }}
           path: ${{ runner.temp }}/standalone-lab-archive
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.artifact_run || github.run_id }}
+          run-id: ${{ inputs.artifact_run }}
       - name: Reverify the source host artifact on GitHub
-        if: steps.select.outputs.archive == 'true' && (needs.prepare.result == 'success' || steps.select.outputs.artifact_attempt != '')
+        if: steps.select.outputs.archive == 'true' && steps.select.outputs.artifact_attempt != ''
         run: |
           python3 standalone-installer/archive_lab_release.py \
             --commit "$ARCHIVE_COMMIT" --verify-archive "$RUNNER_TEMP/standalone-lab-archive"

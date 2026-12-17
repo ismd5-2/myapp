@@ -10,14 +10,8 @@ permissions:
 jobs:
   probe:
     name: Isolated admission runner acceptance
-    if: >-
-      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
-      github.event.repository.private == true &&
-      github.event.pull_request.head.repo.id == github.repository_id &&
-      github.event.pull_request.head.repo.private == true &&
-      github.event.pull_request.user.id == github.repository_owner_id &&
-      github.event.pull_request.head.ref == 'ci/admission-runner-probe' &&
-      !github.event.pull_request.draft
+    # Retired VPS Lab; retained only so historical job references remain resolvable.
+    if: ${{ false }}
     runs-on: [self-hosted, Linux, X64, ismd5-admission-isolated]
     timeout-minutes: 5
     steps:
