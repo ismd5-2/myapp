@@ -1,3 +1,7 @@
+## Code Editor · 1.130.1
+
+Code Editor dùng chung chính sách host agent với Cập nhật, giữ chế độ local khi không cấu hình kết nối. Nháp được đối chiếu với cây Git đầy đủ và SHA nguồn mới nhất đã có trên host; Push dừng trước khi thay đổi nháp nếu xung đột. Tách bước xác minh SHA khỏi App. Kiểm thử hồi quy bao gồm biến SSH không khai báo, bản nháp image cũ, file main thêm mới và xung đột. Nghiệm thu runtime và CI theo SHA phát hành.
+
 ## Diễn tập khôi phục tự động · 1.128.2
 
 Bộ lập lịch của ứng dụng quản lý hai tác vụ mặc định theo RPO. Khi chuyển máy, kết nối lại kho và cung cấp đúng khóa. Lịch tự nhận cấu hình sau khi khởi động. Kết quả cục bộ và ngoài máy được xác minh độc lập trong cơ sở dữ liệu tạm. Xem [quy trình khôi phục](DISASTER_RECOVERY.md#lịch-drill).

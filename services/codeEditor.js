@@ -445,10 +445,10 @@ function createService(
     return { path: filename, content: bytes.toString("utf8"), revision: hash(bytes) };
   }
   function usesRepository(source) {
-    return !source && process.env.UPDATE_SSH_ENABLED === "true" && /^[a-f0-9]{40}$/.test(canonicalEditorSha());
+    return !source && repository.connected();
   }
-  async function sourceSha(source) {
-    return usesRepository(source) ? repository.main() : canonicalEditorSha();
+  async function sourceSha(source, fresh = false) {
+    return usesRepository(source) ? repository.main(undefined, fresh) : canonicalEditorSha();
   }
   async function sourceDirectory(source, sha) {
     return usesRepository(source)
@@ -458,8 +458,8 @@ function createService(
   async function baselineHashes(source, sourceRoot, hashes) {
     return usesRepository(source) ? hashes : gitBaselineHashes(sourceRoot, hashes);
   }
-  async function sourceCatalog(source) {
-    const sha = await sourceSha(source);
+  async function sourceCatalog(source, sha) {
+    sha ??= await sourceSha(source, true);
     const sourceRoot = await sourceDirectory(source, sha);
     const full = usesRepository(source);
     const files = Object.create(null);
@@ -525,10 +525,11 @@ function createService(
           path.join(dir, ".baseline.json"),
           JSON.stringify({
             sha,
+            repository: usesRepository(source),
             hashes: await baselineHashes(source, sourceRoot, hashes)
           })
         );
-        return { count: Object.keys(files).length, size: bytes, source: process.env.RELEASE_SHA || "development" };
+        return { count: Object.keys(files).length, size: bytes, source: sha || "development" };
       } finally {
         await fs.rm(staging, { recursive: true, force: true });
       }
@@ -538,126 +539,127 @@ function createService(
   // Reconcile a saved, owner-private draft against the currently deployed source.
   // A dirty draft is NEVER silently replaced. Conflicts require explicit resolution.
   async function sync(owner, source) {
-    return lock(owner, async dir => {
-      const publication = JSON.parse(
-        await fs.readFile(path.join(dir, ".publication.json"), "utf8").catch(e => {
+    return lock(owner, dir => syncLocked(owner, source, dir));
+  }
+  async function syncLocked(owner, source, dir, { strict = false, pinnedSha } = {}) {
+    const publication = JSON.parse(
+      await fs.readFile(path.join(dir, ".publication.json"), "utf8").catch(e => {
+        if (e.code !== "ENOENT") throw e;
+        return "{}";
+      })
+    );
+    if (["queued", "checking", "pushing", "ci", "merging", "deploying", "unknown"].includes(publication.result?.status))
+      fail("busy", 409);
+    const tools = JSON.parse(
+      await fs.readFile(path.join(dir, ".tools.json"), "utf8").catch(e => {
+        if (e.code !== "ENOENT") throw e;
+        return "{}";
+      })
+    );
+    if (tools.status === "running") fail("busy", 409);
+    const stage = path.join(dir, ".staging");
+    await fs.mkdir(stage);
+    try {
+      const { sourceRoot, sha, files: current } = await sourceCatalog(source, pinnedSha);
+      const basePath = path.join(dir, ".baseline.json");
+      const previous = JSON.parse(
+        await fs.readFile(basePath, "utf8").catch(e => {
           if (e.code !== "ENOENT") throw e;
-          return "{}";
+          return "null";
+        })
+      ) || { sha: "", hashes: {} };
+      const oldConflicts = JSON.parse(
+        await fs.readFile(path.join(dir, ".sync-conflicts.json"), "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "[]";
         })
       );
-      if (
-        ["queued", "checking", "pushing", "ci", "merging", "deploying", "unknown"].includes(publication.result?.status)
-      )
-        fail("busy", 409);
-      const tools = JSON.parse(
-        await fs.readFile(path.join(dir, ".tools.json"), "utf8").catch(e => {
-          if (e.code !== "ENOENT") throw e;
-          return "{}";
-        })
-      );
-      if (tools.status === "running") fail("busy", 409);
-      const stage = path.join(dir, ".staging");
-      await fs.mkdir(stage);
+      const draftEntries = (await entries(owner, "", true)).filter(e => !e.directory);
+      const drafts = Object.create(null);
+      for (const entry of draftEntries) {
+        const disk = await resolve(owner, entry.path);
+        drafts[entry.path] = { disk, size: entry.size, hash: hash(await fs.readFile(disk)) };
+      }
+      const updatedHashes = Object.create(null);
+      const updates = [],
+        conflicts = [];
+      for (const name of new Set([
+        ...Object.keys(current),
+        ...Object.keys(previous.hashes),
+        ...oldConflicts.map(c => c.path)
+      ])) {
+        const deployed = current[name] || null;
+        const before = Object.hasOwn(previous.hashes, name) ? previous.hashes[name] : null;
+        const local = drafts[name] || null;
+        const runtimeHash = deployed?.hash ?? null;
+        const draftHash = local?.hash ?? null;
+        if (deployed !== null) updatedHashes[name] = runtimeHash;
+        // File changed in the workspace while deployed source stayed the same: keep it.
+        const localChanged = draftHash !== before;
+        const runtimeChanged = runtimeHash !== before;
+        if (oldConflicts.some(c => c.path === name) && draftHash !== runtimeHash) {
+          conflicts.push({ path: name, kind: "both_changed", revision: draftHash });
+        } else if (localChanged && runtimeChanged && draftHash !== runtimeHash) {
+          conflicts.push({ path: name, kind: "both_changed", revision: draftHash });
+        } else if (!localChanged && runtimeChanged) {
+          updates.push({ name, data: deployed });
+        } else if (before === null && local === null && deployed !== null) {
+          updates.push({ name, data: deployed });
+        }
+      }
+      if (strict && conflicts.length) fail("publish_stale", 409);
+      // Keep locally created files, even when absent from the deployed source.
+      const afterCount =
+        draftEntries.length +
+        updates.filter(u => u.data && !drafts[u.name]).length -
+        updates.filter(u => !u.data && drafts[u.name]).length;
+      const afterBytes =
+        draftEntries.reduce((n, e) => n + e.size, 0) +
+        updates.reduce((n, u) => n + (u.data?.size || 0) - (drafts[u.name]?.size || 0), 0);
+      if (afterCount > editorPolicy.cap(MAX_ENTRIES) || afterBytes > editorPolicy.cap(MAX_TOTAL)) fail("quota", 413);
+      // Apply from a validated plan and roll back on any write failure.
+      const applied = [];
       try {
-        const { sourceRoot, sha, files: current } = await sourceCatalog(source);
-        const basePath = path.join(dir, ".baseline.json");
-        const previous = JSON.parse(
-          await fs.readFile(basePath, "utf8").catch(e => {
-            if (e.code !== "ENOENT") throw e;
-            return "null";
-          })
-        ) || { sha: "", hashes: {} };
-        const oldConflicts = JSON.parse(
-          await fs.readFile(path.join(dir, ".sync-conflicts.json"), "utf8").catch(e => {
-            if (e.code !== "ENOENT") throw e;
-            return "[]";
+        for (const { name, data } of updates) {
+          const target = await resolve(owner, name);
+          const prior = drafts[name] ? path.join(stage, String(applied.length)) : null;
+          if (prior) {
+            await fs.copyFile(target, prior);
+            await backup(owner, name, await fs.readFile(prior));
+          }
+          if (data === null) await fs.rm(target, { force: true });
+          else {
+            await fs.mkdir(path.dirname(target), { recursive: true });
+            await atomic(target, await fs.readFile(data.disk), data.mode);
+          }
+          applied.push({ name, prior });
+        }
+        await atomic(
+          basePath,
+          JSON.stringify({
+            sha: sha || previous.sha,
+            repository: usesRepository(source),
+            hashes: await baselineHashes(source, sourceRoot, updatedHashes)
           })
         );
-        const draftEntries = (await entries(owner, "", true)).filter(e => !e.directory);
-        const drafts = Object.create(null);
-        for (const entry of draftEntries) {
-          const disk = await resolve(owner, entry.path);
-          drafts[entry.path] = { disk, size: entry.size, hash: hash(await fs.readFile(disk)) };
+        await atomic(path.join(dir, ".sync-conflicts.json"), JSON.stringify(conflicts));
+      } catch (error) {
+        for (const { name, prior } of applied.reverse()) {
+          const target = await resolve(owner, name);
+          if (prior === null) await fs.rm(target, { force: true });
+          else await fs.rename(prior, target);
         }
-        const updatedHashes = Object.create(null);
-        const updates = [],
-          conflicts = [];
-        for (const name of new Set([
-          ...Object.keys(current),
-          ...Object.keys(previous.hashes),
-          ...oldConflicts.map(c => c.path)
-        ])) {
-          const deployed = current[name] || null;
-          const before = Object.hasOwn(previous.hashes, name) ? previous.hashes[name] : null;
-          const local = drafts[name] || null;
-          const runtimeHash = deployed?.hash ?? null;
-          const draftHash = local?.hash ?? null;
-          if (deployed !== null) updatedHashes[name] = runtimeHash;
-          // File changed in the workspace while deployed source stayed the same: keep it.
-          const localChanged = draftHash !== before;
-          const runtimeChanged = runtimeHash !== before;
-          if (oldConflicts.some(c => c.path === name) && draftHash !== runtimeHash) {
-            conflicts.push({ path: name, kind: "both_changed", revision: draftHash });
-          } else if (localChanged && runtimeChanged && draftHash !== runtimeHash) {
-            conflicts.push({ path: name, kind: "both_changed", revision: draftHash });
-          } else if (!localChanged && runtimeChanged) {
-            updates.push({ name, data: deployed });
-          } else if (before === null && local === null && deployed !== null) {
-            updates.push({ name, data: deployed });
-          }
-        }
-        // Keep locally created files, even when absent from the deployed source.
-        const afterCount =
-          draftEntries.length +
-          updates.filter(u => u.data && !drafts[u.name]).length -
-          updates.filter(u => !u.data && drafts[u.name]).length;
-        const afterBytes =
-          draftEntries.reduce((n, e) => n + e.size, 0) +
-          updates.reduce((n, u) => n + (u.data?.size || 0) - (drafts[u.name]?.size || 0), 0);
-        if (afterCount > editorPolicy.cap(MAX_ENTRIES) || afterBytes > editorPolicy.cap(MAX_TOTAL)) fail("quota", 413);
-        // Apply from a validated plan and roll back on any write failure.
-        const applied = [];
-        try {
-          for (const { name, data } of updates) {
-            const target = await resolve(owner, name);
-            const prior = drafts[name] ? path.join(stage, String(applied.length)) : null;
-            if (prior) {
-              await fs.copyFile(target, prior);
-              await backup(owner, name, await fs.readFile(prior));
-            }
-            if (data === null) await fs.rm(target, { force: true });
-            else {
-              await fs.mkdir(path.dirname(target), { recursive: true });
-              await atomic(target, await fs.readFile(data.disk), data.mode);
-            }
-            applied.push({ name, prior });
-          }
-          await atomic(
-            basePath,
-            JSON.stringify({
-              sha: sha || previous.sha,
-              hashes: await baselineHashes(source, sourceRoot, updatedHashes)
-            })
-          );
-          await atomic(path.join(dir, ".sync-conflicts.json"), JSON.stringify(conflicts));
-        } catch (error) {
-          for (const { name, prior } of applied.reverse()) {
-            const target = await resolve(owner, name);
-            if (prior === null) await fs.rm(target, { force: true });
-            else await fs.rename(prior, target);
-          }
-          throw error;
-        }
-        return {
-          updated: updates.length,
-          conflicts,
-          kept: draftEntries.length - updates.filter(u => u.data === null).length,
-          source: process.env.RELEASE_SHA || "development"
-        };
-      } finally {
-        await fs.rm(stage, { recursive: true, force: true });
+        throw error;
       }
-    });
+      return {
+        updated: updates.length,
+        conflicts,
+        kept: draftEntries.length - updates.filter(u => u.data === null).length,
+        source: sha || "development"
+      };
+    } finally {
+      await fs.rm(stage, { recursive: true, force: true });
+    }
   }
   async function syncStatus(owner) {
     const dir = await root(owner);
@@ -920,7 +922,14 @@ function createService(
         })
       );
       let all = (await entries(owner, "", true)).filter(e => !e.directory);
-      const sha = await sourceSha(source);
+      const sha = await sourceSha(source, true);
+      // Reconcile the complete Git tree, including paths absent from older
+      // image-only baselines. Conflicting drafts remain untouched.
+      if (usesRepository(source) && (!baseline || baseline.sha !== sha || baseline.repository !== true)) {
+        await syncLocked(owner, source, dir, { strict: true, pinnedSha: sha });
+        baseline = JSON.parse(await fs.readFile(baseFile, "utf8"));
+        all = (await entries(owner, "", true)).filter(e => !e.directory);
+      }
       if (!baseline) {
         // Upgrade v1 drafts against the exact repository snapshot.
         const sourceRoot = await sourceDirectory(source, sha);
@@ -1307,7 +1316,7 @@ function createService(
       if (!/^[a-f0-9]{40}$/.test(state.result?.mergeSha || "")) fail("publish_stale", 409);
       await atomic(
         path.join(dir, ".baseline.json"),
-        JSON.stringify({ sha: state.result.mergeSha, hashes: state.hashes })
+        JSON.stringify({ sha: state.result.mergeSha, repository: !!state.binding, hashes: state.hashes })
       );
     });
   }

@@ -80,6 +80,75 @@ test("Code Editor syncs the Git tree and replaces binary files with a revision c
   await assert.rejects(editor.create(owner, { path: ".env" }), /invalid_path/);
 });
 
+test("connected production refreshes legacy image drafts when the SSH switch is unset", async t => {
+  const { editor, root } = await fixture(t);
+  const base = "1".repeat(40),
+    main = "2".repeat(40);
+  const keys = ["RELEASE_SHA", "SOURCE_EDITOR_BASE_SHA", "UPDATE_SSH_ENABLED", "UPDATE_SSH_FINGERPRINT"];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (old[key] === undefined) delete process.env[key];
+      else process.env[key] = old[key];
+    }
+  });
+  process.env.RELEASE_SHA = base;
+  delete process.env.SOURCE_EDITOR_BASE_SHA;
+  delete process.env.UPDATE_SSH_ENABLED;
+  delete process.env.UPDATE_SSH_FINGERPRINT;
+  const repository = require("../../services/codeEditorRepository");
+  assert.equal(repository.connected(), false, "standalone with no host connection remains local");
+  process.env.UPDATE_SSH_FINGERPRINT = "SHA256:fixture";
+  assert.equal(repository.connected(), true, "the default-enabled host agent is also used by Code Editor");
+  process.env.UPDATE_SSH_ENABLED = "false";
+  assert.equal(repository.connected(), false, "the explicit host-agent kill switch wins");
+  delete process.env.UPDATE_SSH_ENABLED;
+  const source = path.join(root, "image");
+  await fs.mkdir(source);
+  await fs.writeFile(path.join(source, "a.js"), "old-a");
+  await fs.writeFile(path.join(source, "b.js"), "old-b");
+  await editor.seed(owner, source);
+  await editor.seed(other, source);
+  await editor.save(owner, { ...(await editor.read(owner, "a.js")), content: "personal edit" });
+  await editor.save(other, { ...(await editor.read(other, "b.js")), content: "conflicting edit" });
+  const archive = await zip([
+    ["a.js", "old-a"],
+    ["b.js", "remote-b"],
+    ["new.js", "new-main-file"]
+  ]);
+  const digest = crypto.createHash("sha256").update(archive).digest("hex");
+  const updates = require("../../services/systemUpdates");
+  t.mock.method(updates, "readProduction", async () => ({
+    repository: "fixture/app",
+    repositoryId: 17,
+    generation: "f".repeat(64)
+  }));
+  t.mock.method(updates, "run", async command => {
+    if (command === "editor-source-head") return { head: base, main };
+    assert.equal(command, "editor-source " + main + " 0");
+    return { sha: main, offset: 0, size: archive.length, digest, data: archive.toString("base64") };
+  });
+  const snapshot = await editor.publicationSnapshot(owner);
+  assert.equal(snapshot.baseSha, main);
+  assert.deepEqual(
+    snapshot.files.map(f => f.path),
+    ["a.js"]
+  );
+  assert.equal((await editor.read(owner, "a.js")).content, "personal edit");
+  assert.equal((await editor.read(owner, "b.js")).content, "remote-b");
+  assert.equal((await editor.read(owner, "new.js")).content, "new-main-file");
+  assert.equal((await editor.sync(owner)).source, main);
+  await assert.rejects(editor.publicationSnapshot(other), /publish_stale/);
+  assert.equal((await editor.read(other, "b.js")).content, "conflicting edit");
+  await assert.rejects(editor.read(other, "new.js"), /missing/);
+  const synced = await editor.sync(other);
+  assert.equal(synced.source, main);
+  assert.equal(synced.conflicts.length, 1);
+  assert.equal((await editor.read(other, "b.js")).content, "conflicting edit");
+  assert.equal((await editor.read(other, "new.js")).content, "new-main-file");
+  await assert.rejects(editor.publicationSnapshot(other), /publish_stale/);
+});
+
 test("editor files: owner isolation, revision CAS, previous version and atomic concurrent save", async t => {
   const { editor } = await fixture(t);
   await editor.create(owner, { path: "src", directory: true });

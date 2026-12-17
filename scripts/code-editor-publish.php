@@ -371,7 +371,7 @@ function editorGithubToken(bool $workflows = false, ?array $source = null): stri
     return $tokens[$id][$scope];
 }
 
-function editorGithubContext(string $base, ?string $expectedRepository = null, ?int $expectedRepositoryId = null,
+function editorGithubContext(?string $expectedRepository = null, ?int $expectedRepositoryId = null,
                              ?int $expectedRevision = null): array {
     require_once __DIR__ . '/production-app.php';
     $source = releaseEvidenceSource();
@@ -391,7 +391,6 @@ function editorGithubContext(string $base, ?string $expectedRepository = null, ?
     if ($identity['repository'] !== $repository)
         throw new ProductionUpdateFailure('verify_repository', 'repository_name_mismatch', 409);
     $public = productionRequireRepository(editorGithubApi($repository, 'verify_repository', '', source: $source), $repository, source: $source);
-    editorGithubCheckMain($repository, $base, $source);
     return [$repository, $identity, $public, $source];
 }
 
@@ -407,7 +406,7 @@ function editorGithubApi(string $repository, string $step, string $path, ?array 
 function editorGithubCheckMain(string $repository, string $base, ?array $source = null): void {
     $ref = editorGithubApi($repository, 'read_editor_main', '/git/ref/heads/main', source: $source);
     if (($ref['ref'] ?? null) !== 'refs/heads/main' || ($ref['object']['sha'] ?? null) !== $base)
-        throw new RuntimeException('publish_stale');
+        throw new RuntimeException('publish_main_changed');
 }
 
 function editorPush(string $tree, string $id, string $repository, string $token): void {
@@ -729,7 +728,7 @@ function editorFailure(array $state, Throwable $error): array {
             !in_array($error->getCode(), [401, 403, 404, 409, 422], true) ? 'unknown' : 'failed',
             'code' => 'github_preflight', 'failure' => $error->result()];
     }
-    $known = ['publish_limit','publish_path','publish_secret','publish_stale','publish_commit_details','ci_failed','ci_incomplete',
+    $known = ['publish_limit','publish_path','publish_secret','publish_stale','publish_main_changed','publish_commit_details','ci_failed','ci_incomplete',
         'ci_timeout','deploy_failed','deploy_timeout','merge_blocked','github_permission','github_app_permissions','publish_command'];
     $definitive = in_array($error->getCode(), [401, 403], true) || in_array($error->getMessage(), $known, true);
     $unknown = in_array($state['status'] ?? '', ['pushing', 'merging'], true) && !$definitive;
@@ -765,8 +764,9 @@ function editorWorker(string $id, string $base): void {
         $details = null;
         if (($state['resume'] ?? false) === true) {
             $set('checking', ['step' => 'create_pr']);
-            [$repository, $identity, $public, $source] = editorGithubContext($base, $state['repository'],
+            [$repository, $identity, $public, $source] = editorGithubContext($state['repository'],
                 $state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID, $state['sourceRevision'] ?? null);
+            editorGithubCheckMain($repository, $base, $source);
             $sha = $state['sha'];
             $ref = editorGithubApi($repository, 'read_editor_branch', '/git/ref/heads/' . $branch, source: $source);
             if (($ref['ref'] ?? '') !== 'refs/heads/' . $branch || ($ref['object']['sha'] ?? '') !== $sha)
@@ -799,9 +799,11 @@ function editorWorker(string $id, string $base): void {
                         throw new RuntimeException('publish_stale');
                     editorGit(['worktree', 'add', '--detach', $tree, $base]);
                 } else {
-                    [$repository, $identity, $public, $source] = editorGithubContext($base,
+                    [$repository, $identity, $public, $source] = editorGithubContext(
                         $submission['repository'] ?? $state['repository'] ?? null, $state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID,
                         $state['sourceRevision'] ?? null);
+                    $set('checking', ['step' => 'source_base']);
+                    editorGithubCheckMain($repository, $base, $source);
                     $set('checking', ['step' => 'preparing', 'repository' => $repository,
                         'repositoryId' => $source['repositoryId'], 'sourceRevision' => $source['revision'] ?? null, 'branch' => $branch]);
                     editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);

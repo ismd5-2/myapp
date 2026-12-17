@@ -1675,7 +1675,7 @@
         if (stateChanged) {
           const mode = receipt.mode || "push";
           const phases = [
-            ...(mode === "push" ? ["github_app"] : []),
+            ...(mode === "push" ? ["github_app", "source_base"] : []),
             "preparing",
             "runner",
             "checks",
