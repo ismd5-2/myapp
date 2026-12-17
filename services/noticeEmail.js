@@ -161,9 +161,10 @@ function html(notice, link) {
     intro: notice.intro || "",
     heading: notice.heading || "",
     note: notice.note || "",
+    link,
+    tone: ["success", "warning"].includes(notice.tone) ? notice.tone : "info",
     color: { success: "#17633b", warning: "#8b460e" }[notice.tone] || "#194db5",
-    background: { success: "#e9f7ef", warning: "#fff3e2" }[notice.tone] || "#eaf1ff",
-    link
+    background: { success: "#e9f7ef", warning: "#fff3e2" }[notice.tone] || "#eaf1ff"
   });
 }
 

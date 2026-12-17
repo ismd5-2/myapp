@@ -1,3 +1,7 @@
+## Nghiệm thu email sau phát hành
+
+Kiểm tra email mới trên Gmail di động và Outlook ở chế độ sáng và tối. Đối chiếu dòng Thông báo với trang giám sát vận hành, thời gian UTC và mã phát hành. Kiểm tra liên kết xác thực và mã phê duyệt bằng tài khoản thử. Kiểm tra riêng lịch diễn tập khôi phục so với RPO nếu vẫn còn cảnh báo.
+
 ## Nghiệm thu giao diện quản trị QuangIT
 
 Sau khi triển khai, kiểm tra SHA và trạng thái dịch vụ. Với tài khoản được cấp quyền, mở trực tiếp và chuyển qua lại giữa Người dùng, Website, Hệ thống và Hệ thống nâng cao. Kiểm tra danh mục theo quyền, tab đang chọn, bộ lọc, bảng rộng và hộp thoại trên điện thoại thật. Riêng SSH, Nginx và Studio cần kiểm tra với kết nối hoặc bản nháp thử riêng, tránh thay đổi cấu hình đang dùng.

@@ -1,3 +1,7 @@
+## Email hệ thống · 1.128.1
+
+Email sự cố dùng bản dịch `frontend.admin_operations.monitor_issue` khi dựng nội dung từ mã `operations.*`. HTML, văn bản thuần và trường tin nhắn trong mẫu tùy chỉnh dùng chung ngôn ngữ. Mã nhóm sự cố, lịch gửi và chính sách sao lưu giữ nguyên. Cảnh báo diễn tập ngoài máy chủ so tuổi của điểm dữ liệu đã thử khôi phục với RPO. Một bản sao mới tải lên chưa chứng minh khả năng phục hồi.
+
 ## Giao diện quản trị QuangIT
 
 Mười nhóm quản trị dùng cùng khung Metronic trong `views/themes/default/users/content.ejs`. Hệ thống và Hệ thống nâng cao dùng một cột bên trái cho cả danh mục công cụ và menu chính. Trên điện thoại, danh mục mở trong ngăn riêng. Bảng, bộ lọc, thẻ số liệu, biểu mẫu, cửa sổ chỉnh sửa và Studio dùng bảng màu sáng/tối của QuangIT. CSS quản trị vẫn được phân phối qua đường dẫn có kiểm soát quyền.

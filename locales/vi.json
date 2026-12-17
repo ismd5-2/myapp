@@ -2693,7 +2693,7 @@
         "backup_overdue": "Thiếu bản sao lưu cục bộ trong thời hạn.",
         "offsite_backup_overdue": "Thiếu bản sao lưu ngoài máy chủ trong thời hạn.",
         "local_drill_overdue": "Chưa có điểm tại máy đã diễn tập trong ngưỡng RPO.",
-        "offsite_drill_overdue": "Chưa có điểm ngoài máy đã diễn tập trong ngưỡng RPO.",
+        "offsite_drill_overdue": "Chưa có bản sao lưu ngoài máy chủ nào trong ngưỡng RPO được khôi phục thử thành công.",
         "certificate_expired": "Chứng chỉ TLS đã hết hạn.",
         "certificate_expiring": "Chứng chỉ TLS sắp hết hạn.",
         "certificate_unavailable": "Không kiểm tra được chứng chỉ TLS.",

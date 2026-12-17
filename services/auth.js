@@ -431,7 +431,7 @@ async function sendVerificationEmail(user) {
   await emailTemplates.send("verification", user.email, {
     name: user.name || user.username || "",
     link: url,
-    expiry: "24 giờ"
+    expiryMinutes: 24 * 60
   });
 }
 
@@ -483,7 +483,7 @@ async function requestPasswordReset(identifier, options = {}) {
     await emailTemplates.send(
       "reset",
       user.email,
-      { name: user.name || user.username || "", link: url, expiry: "30 phút" },
+      { name: user.name || user.username || "", link: url, expiryMinutes: 30 },
       { queued: true, expiresAt: new Date(Date.now() + 30 * 60000) }
     );
   } catch (error) {

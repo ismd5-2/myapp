@@ -98,7 +98,7 @@ async function begin(user, req, { passkeyId = null, browserHash = undefined, cre
     await emailTemplates.send("login_approval", fresh.email, {
       name: fresh.name || fresh.username || "",
       code,
-      expiry: "10 phút",
+      expiryMinutes: 10,
       ...info,
       time: new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
       link: siteLink("/login-approvals/" + item._id)
