@@ -25,6 +25,7 @@ on:
       - 'test/integration/database-health-mongo.test.js'
       - 'services/redisInspector.js'
       - 'services/browserStorageDiagnostics.js'
+      - 'services/studioEditorVendor.js'
       - 'services/studio*.js'
       - 'models/Studio*.js'
       - 'admin-assets/js/studio*.js'
