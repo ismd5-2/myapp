@@ -276,3 +276,69 @@ test("undo restores checksummed database-only backups and refuses lost original 
   await fs.unlink(path.join(fixtureRoot, ".backup-trash-" + next.handle, "files.tar.gz"));
   await assert.rejects(trash.recover(req, next.handle), { statusCode: 409 });
 });
+
+test("early local purge confirms the exact handle and still requires a readable verified replacement", async t => {
+  const backup = require("../../services/backup");
+  const control = require("../../services/backupControl");
+  const config = require("../../services/config");
+  const req = { user: { role: "admin", _id: "fixture" } };
+  const [old, replacement, changed] = [1, 2, 3].map(day => "2054-01-0" + day + "T00-00-00-000Z");
+  const source = backup.backupDirectory(old);
+  const replacementDir = backup.backupDirectory(replacement);
+  await fs.mkdir(source);
+  await fs.mkdir(replacementDir);
+  t.after(() => fs.rm(replacementDir, { recursive: true, force: true }));
+  await fs.writeFile(path.join(source, "fixture.txt"), "fixture");
+  const record = await createStore(fixtureRoot).move(old);
+  const payload = path.join(fixtureRoot, ".backup-trash-" + record.handle, "fixture.txt");
+  t.mock.method(require("../../services/operationLock"), "run", (_kind, work) => work({ assert() {} }));
+  t.mock.method(require("../../services/systemTasks"), "observe", (_meta, work) => work());
+  t.mock.method(config, "load", async () => {});
+  t.mock.method(control, "lastVerifiedLocal", () => null);
+  t.mock.method(control, "protectedBackupIds", async () => new Set());
+  let verified = false,
+    protectedTarget = false,
+    newest = replacement,
+    auditDenied = false;
+  t.mock.method(control, "protectedBackup", async id => id === old && protectedTarget);
+  t.mock.method(control, "canReplaceArchivedBackup", async () => verified);
+  t.mock.method(control, "verification", async () => (verified ? { result: { success: true } } : null));
+  t.mock.method(backup, "inspect", async () => ({ recoveryReady: true }));
+  t.mock.method(backup, "page", async () => ({ items: [{ id: newest }] }));
+  const audit = t.mock.method(require("../../services/audit"), "record", async (_req, entry) => {
+    if (auditDenied && entry.action === "backup.trash_purge_requested") throw Error("audit unavailable");
+  });
+  const confirm = "PURGE EARLY " + record.handle;
+  const erase = () => trash.earlyPurge(req, record.handle, confirm, replacement);
+  await assert.rejects(trash.purge(req, record.handle, "PURGE " + record.handle), { statusCode: 409 });
+  await assert.rejects(
+    trash.retentionPurge(record, () => {}),
+    { statusCode: 409 }
+  );
+  await assert.rejects(trash.earlyPurge(req, record.handle, "PURGE EARLY wrong", replacement), { statusCode: 400 });
+  await assert.rejects(trash.earlyPurge({ user: { role: "user" } }, record.handle, confirm, replacement), {
+    statusCode: 403
+  });
+  await assert.rejects(trash.previewEarlyPurge(req, record.handle), { statusCode: 409 });
+  await assert.rejects(erase(), { statusCode: 409 });
+  verified = true;
+  const preview = await trash.previewEarlyPurge(req, record.handle);
+  assert.equal(preview.id, old);
+  assert.equal(preview.replacement, replacement);
+  assert.equal(preview.estimatedBytes, (await fs.stat(payload)).blocks * 512);
+  newest = changed;
+  await assert.rejects(erase(), { statusCode: 409 });
+  newest = replacement;
+  protectedTarget = true;
+  await assert.rejects(erase(), { statusCode: 409 });
+  protectedTarget = false;
+  auditDenied = true;
+  await assert.rejects(erase(), /audit unavailable/);
+  assert.equal(await fs.readFile(payload, "utf8"), "fixture");
+  auditDenied = false;
+  assert.equal((await erase()).id, old);
+  await assert.rejects(fs.stat(payload), { code: "ENOENT" });
+  assert.ok(await fs.stat(replacementDir));
+  assert.equal(audit.mock.calls.at(-2).arguments[2].strict, true);
+  assert.equal(audit.mock.calls.at(-1).arguments[1].metadata.early, true);
+});

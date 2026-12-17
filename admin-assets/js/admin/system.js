@@ -1487,6 +1487,51 @@
                 );
                 purgeButton.dataset.localBackupPurge = "";
                 row.append(purgeButton);
+              } else if (hasGrant("backups.delete") && hasGrant("trash.write")) {
+                const earlyButton = button(
+                  App.t("frontend.trash.local_backup_purge_early"),
+                  async () => {
+                    const url = "/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/early-purge";
+                    earlyButton.disabled = true;
+                    try {
+                      const preview = await read(url + "-preview");
+                      const warning = App.t("frontend.trash.local_backup_purge_early_confirm", {
+                        backup: preview.id,
+                        replacement: preview.replacement,
+                        size:
+                          preview.estimatedBytes === null
+                            ? App.t("frontend.trash.local_backup_size_unknown")
+                            : formatBytes(preview.estimatedBytes)
+                      });
+                      if (!(await App.confirm(warning)) || !active()) return;
+                      if (
+                        !(await App.ensureRecentAuth({
+                          sensitive: true,
+                          strict: true,
+                          force: true,
+                          signal: controller.signal
+                        })) ||
+                        !active()
+                      )
+                        return;
+                      await request(url, {
+                        method: "POST",
+                        body: { confirm: "PURGE EARLY " + item.handle, replacement: preview.replacement }
+                      });
+                      if (active()) {
+                        App.toast(App.t("frontend.trash.local_backup_purge_early_done"));
+                        await loadTrash(true);
+                      }
+                    } catch (error) {
+                      if (active()) App.toast(error.message, true);
+                    } finally {
+                      earlyButton.disabled = false;
+                    }
+                  },
+                  "btn btn-sm btn-light-danger"
+                );
+                earlyButton.dataset.localBackupEarlyPurge = "";
+                row.append(earlyButton);
               }
               trashList.append(row);
             }

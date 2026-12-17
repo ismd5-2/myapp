@@ -72,6 +72,8 @@ Chỉ admin với xác thực gần đây có thể đưa vai trò không phải
 - Thùng rác đang mở tự cập nhật. **Hoàn tác** và **Khôi phục** đưa thư mục về danh sách Local sau khi kiểm tra trùng ID và toàn vẹn. Hai thao tác yêu cầu xác thực gần đây, `backups.restore` và `trash.write`. Phục hồi cơ sở dữ liệu và mã nguồn dùng quy trình Backup Recovery riêng.
 - Xóa vĩnh viễn Local thủ công sau ít nhất 30 ngày yêu cầu xác thực gần đây, `backups.delete`, `trash.write` và xác nhận handle. Hệ thống kiểm tra đầy đủ bản thay thế và biên nhận, rồi ghi audit trước khi đổi tên sang `.backup-purging-` và xóa. Bản bị gián đoạn ở bước này vẫn hiện trạng thái chờ xóa vĩnh viễn. Retention backup đang hoạt động bỏ qua thư mục cách ly.
 
+- **Xóa vĩnh viễn ngay** cho phép xử lý từng bản Local đang cách ly trước 30 ngày. Xem ID, bản thay thế và dung lượng dự kiến trước khi xác nhận; dung lượng có thể chưa đo được. Yêu cầu xác thực mạnh trên phiên/thiết bị Admin và hai quyền xóa; tùy chọn tắt nhắc xác thực không áp dụng. Máy chủ kiểm tra lại cùng bản thay thế mới hơn, đủ điều kiện phục hồi, có biên nhận khớp, cùng các bảo vệ và audit hiện có. Không đổi quy tắc 30 ngày cho luồng thường, lịch tự động hay R2.
+
 
 ## Khu cách ly Cloudflare R2
 - R2 sử dụng marker JSON riêng trong prefix .qit-trash/, không di chuyển hay xóa object backup mã hóa. Marker cập nhật bằng conditional PutObject với If-None-Match hoặc If-Match; không dùng conditional DeleteObject. Xem https://developers.cloudflare.com/r2/api/s3/conditional-operations/.

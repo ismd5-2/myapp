@@ -1,3 +1,7 @@
+## 1.130.2 · 18/12/2026
+
+- Thêm xóa sớm từng bản backup Local đã cách ly, có xem trước dung lượng, xác thực mạnh và kiểm tra bản thay thế. Không đổi mốc mặc định 30 ngày, lịch tự động hoặc Cloudflare R2.
+
 ## Code Editor 1.130.1 · 18/12/2026
 
 - Sửa nhận diện kết nối host mặc định khi UPDATE_SSH_ENABLED không được khai báo; đồng bộ toàn bộ cây Git trên main, giữ bản nháp và dừng trước khi ghi nếu xung đột. Tách lỗi SHA main khỏi quyền GitHub App. Giữ nguyên kill-switch, kiểm tra CI và triển khai.
