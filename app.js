@@ -118,7 +118,9 @@ function createApp() {
           : req.method === "POST" &&
               /^\/api\/admin\/core\/database-explorer\/transfer\/(?:preview|apply)\/?$/i.test(req.path)
             ? databaseTransferJson
-            : req.method === "POST" && req.path === "/api/admin/code-editor/upload"
+            : req.method === "POST" &&
+                (req.path === "/api/admin/code-editor/upload" ||
+                  /^\/api\/admin\/android-devices\/mika\/[a-f0-9]{24}\/run$/.test(req.path))
               ? editorJson
               : /^\/api\/admin\/studio-transfer(?:\/|$)/i.test(req.path)
                 ? studioTransferJson

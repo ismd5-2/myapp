@@ -368,11 +368,19 @@ test("UI3 Android Automation Triggers and Package Library use configurable DataT
   }
 });
 
-test("UI3 Admin Android Devices and command history use independent DataTables", () => {
+test("UI3 Admin Android devices, command, network, notification and Mika histories use independent DataTables", () => {
   const src = source("admin-assets/js/admin/android.js");
-  assert.match(src, /tableId: "admin.android-devices"/);
-  assert.match(src, /tableId: "admin.android-command-history"/);
-  assert.equal((src.match(/App\.ui\.dataTable\(/g) || []).length, 4);
+  const tables = [...src.matchAll(/App\.ui\.dataTable\(\{\s*tableId: "([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(tables.sort(), [
+    "admin.android-command-history",
+    "admin.android-devices",
+    "admin.android-network-history",
+    "admin.android-notification-history",
+    "admin.mika-runs"
+  ]);
+  assert.equal((src.match(/App\.ui\.dataTable\(/g) || []).length, tables.length);
+  assert.match(src, /tableId: "admin\.mika-runs",\s*target: body,\s*mode: "cursor",\s*search: true,\s*isActive: live/);
+  assert.match(src, /mikaCleanup = \(\) => \{[^}]*table\?\.destroy\(\)/);
   assert.match(src, /target: body,[\s\S]*?mode: "cursor"/);
   assert.match(src, /nextCursor: result\.cursor/);
   assert.match(src, /historyInfinite\.ready\.catch\(fail\)/);

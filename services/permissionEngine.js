@@ -20,6 +20,13 @@ const CORE_GRANTS = [
 
   "android.read",
   "android.write",
+  "mika.read",
+  "mika.pair",
+  "mika.run",
+  "mika.cancel",
+  "mika.schedule",
+  "mika.approve",
+  "mika.files",
   "users.read",
   "users.write",
   "affiliate.read",

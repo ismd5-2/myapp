@@ -10,6 +10,7 @@ router.use(auth, admin, (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.use("/mika", require("./mika"));
 router.get("/", async (req, res) => res.apiSuccess(await devices.list(req)));
 router.get("/:id/history", async (req, res) => res.apiSuccess(await devices.history(req, req.params.id)));
 router.get("/:id/notifications", async (req, res) => res.apiSuccess(await notifications.history(req, req.params.id)));

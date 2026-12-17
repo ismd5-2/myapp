@@ -121,7 +121,450 @@
         flushRefresh();
       }
     }
+    let mikaCleanup = null,
+      mikaEnabled = false,
+      mikaLinks = [];
+    async function showMika(item) {
+      stopView();
+      if (lastRelease?.id === item.id) await lastRelease.promise;
+      const generationId = ++generation,
+        path = "/mika/" + item.id,
+        abort = new AbortController();
+      let refresh,
+        table,
+        working = false,
+        revision,
+        watching,
+        latest = 0;
+      const live = () => active() && generationId === generation && !abort.signal.aborted;
+      const node = ctx.node;
+      const row = () => node("div", "", "d-flex flex-wrap gap-3 align-items-center");
+      const text = (s, cls = "") => node("div", s, cls + " text-break");
+      const status = r => t("mika_" + (r.phase === "done" ? r.status : r.phase || r.status));
+      const when = x => (x ? App.formatDateTime(x) : t("mikaNone"));
+      const call = (suffix, options = {}) => request(path + suffix, { signal: abort.signal, ...options });
+      const heading = row(),
+        meta = node("div", "", "d-flex flex-column gap-3"),
+        out = node("div", "", "d-flex flex-column gap-3"),
+        history = node("div", "", "mt-4");
+      const section = node("section", "", "border rounded p-5 d-flex flex-column gap-4 my-5");
+      section.dataset.mikaDevice = item.id;
+      heading.append(
+        node("h3", "Mika · " + item.name, "mb-0"),
+        text(item.id, "font-monospace text-muted"),
+        button(
+          t("mikaBack"),
+          () => {
+            stopView();
+            details.replaceChildren();
+          },
+          "btn btn-sm btn-light ms-auto"
+        )
+      );
+      section.append(heading, text(t("mikaGuide"), "text-muted"), meta, out, history);
+      details.replaceChildren(section);
+      mikaCleanup = () => {
+        abort.abort();
+        clearInterval(refresh);
+        table?.destroy();
+        mikaCleanup = null;
+      };
+      const act = (label, fn, cls = "btn btn-sm btn-light-primary") =>
+        button(
+          label,
+          async () => {
+            if (!live() || working) return;
+            working = true;
+            section.setAttribute("aria-busy", "true");
+            try {
+              await fn();
+            } finally {
+              working = false;
+              section.removeAttribute("aria-busy");
+            }
+          },
+          cls
+        );
+      const write = async (suffix, body) => {
+        if (!(await App.ensureRecentAuth()) || !live()) return null;
+        return call(suffix, { method: "POST", body });
+      };
+      const field = (type, placeholder) => {
+        const n = node("input", "", "form-control form-control-sm");
+        n.type = type;
+        n.autocomplete = "off";
+        n.placeholder = placeholder;
+        n.setAttribute("aria-label", placeholder);
+        return n;
+      };
+      const historyList = () => {
+        table?.destroy();
+        const host = node("table", "", "table table-row-dashed align-middle"),
+          body = node("tbody"),
+          wrap = node("div", "", "table-responsive");
+        host.append(tableHead(t("network_time"), t("mikaState"), t("mikaAction")), body);
+        wrap.append(host);
+        history.replaceChildren(node("h4", t("mikaHistory")), wrap);
+        table = App.ui.dataTable({
+          tableId: "admin.mika-runs",
+          target: body,
+          mode: "cursor",
+          search: true,
+          isActive: live,
+          fetchPage: c => deviceTablePage(path + "/runs", c),
+          append: (items, { target }) => {
+            for (const r of items) {
+              const tr = node("tr");
+              ctx.cell(tr, when(r.created));
+              ctx.cell(tr, status(r) + " · " + r.source);
+              ctx.cell(
+                tr,
+                act(t("mikaView"), () => inspect(r.id))
+              );
+              target.append(tr);
+            }
+          },
+          onError: e => {
+            if (live()) fail(e);
+          }
+        });
+      };
+      const run = async (input = {}, images = []) => {
+        if (!(await App.confirm(t("mikaConsent")))) return;
+        const requestId = crypto.randomUUID();
+        const data = { requestId, revision, ...input };
+        if (images.length) {
+          if (images.length > 3 || images.reduce((a, f) => a + f.size, 0) > 10485760) return App.alert(t("mikaFiles"));
+          data.images = await Promise.all(
+            images.map(
+              f =>
+                new Promise((resolve, reject) => {
+                  const fr = new FileReader();
+                  fr.onerror = reject;
+                  fr.onload = () => resolve(String(fr.result).split(",")[1]);
+                  fr.readAsDataURL(f);
+                })
+            )
+          );
+        }
+        try {
+          const result = await write("/run", data);
+          if (!result || !live()) return;
+          await load();
+          await inspect(result.id);
+        } catch (e) {
+          if (live()) {
+            historyList();
+            out.replaceChildren(text(t("mikaCheckAgain"), "text-warning"));
+          }
+          throw e;
+        }
+      };
+      function batchSummary(data, target) {
+        if (!live()) return;
+        target.replaceChildren(
+          text(t("mikaBatch") + " · " + data.done + "/" + data.total + " · " + status(data), "fw-bold"),
+          ...data.items.map(x =>
+            text(x.device + " · " + status(x) + (x.stop && !x.closed ? " · " + t("mikaStop") : ""))
+          )
+        );
+        if (data.unconfirmed) target.append(text(t("mikaCheckAgain"), "text-warning"));
+        const suffix = "/batch/" + data.batch;
+        if (data.done < data.total) {
+          target.append(act(t("mikaRefresh"), async () => batchSummary(await call(suffix), target)));
+          if (ctx.hasGrant("mika.cancel"))
+            target.append(
+              act(t("mikaStopBatch"), async () => {
+                if (await App.confirm(t("mikaStopBatch"))) {
+                  const result = await write(suffix + "/cancel", {});
+                  if (result) batchSummary(result, target);
+                }
+              })
+            );
+        }
+      }
+      async function inspect(id) {
+        const seq = ++latest,
+          r = await call("/runs/" + id);
+        if (!live() || seq !== latest) return;
+        const actions = row();
+        watching = r.closed ? null : id;
+        out.replaceChildren(
+          text(status(r) + (r.step != null ? " · " + t("mikaStep") + " " + r.step : ""), "fw-bold"),
+          text(r.source + " · " + r.id + " · " + when(r.observed), "text-muted")
+        );
+        if (r.stop && !r.closed) out.append(text(t("mikaStop"), "text-warning"));
+        if (r.reason) out.append(text(t("mika_" + r.reason), "text-warning"));
+        if (r.question || r.answer) out.append(text(r.question || r.answer, "bg-light p-3 rounded"));
+        const op = async (name, body = {}) => {
+          const result = await write("/runs/" + id + "/" + name, { version: r.version, ...body });
+          if (!live() || !result) return;
+          await load();
+          if (name !== "archive") await inspect(id);
+          else out.replaceChildren();
+        };
+        if (!r.closed) {
+          actions.append(act(t("mikaRead"), () => op("read")));
+          if (r.channel === "task" && !r.stop && ctx.hasGrant("mika.cancel"))
+            actions.append(
+              act(
+                t("mikaCancel"),
+                async () => {
+                  if (await App.confirm(t("mikaCancel"))) await op("cancel");
+                },
+                "btn btn-sm btn-light-danger"
+              )
+            );
+          if (
+            r.source === "admin" &&
+            meta.dataset.free === "1" &&
+            r.channel === "task" &&
+            !r.stop &&
+            ctx.hasGrant("mika.run") &&
+            ["running", "waiting_for_answer"].includes(r.phase)
+          ) {
+            const answer = r.phase === "waiting_for_answer";
+            actions.append(
+              act(t(answer ? "mikaAnswer" : "mikaSteer"), async () => {
+                const v = await App.prompt(t("mikaText"), "");
+                if (v) await op(answer ? "answer" : "steer", { text: v });
+              })
+            );
+          }
+          if ((item.revoked || ["unknown", "waiting"].includes(r.status)) && meta.dataset.admin === "1")
+            actions.append(
+              act(t("mikaRelease"), async () => {
+                if (await App.confirm(t("mikaWarn"))) await op("release", { confirmed: true });
+              })
+            );
+        } else {
+          if (r.source === "admin" && r.channel === "task" && ctx.hasGrant("mika.run"))
+            actions.append(act(t("mikaRetry"), () => run({ parent: id })));
+          if (ctx.hasGrant("mika.run")) actions.append(act(t("mikaArchive"), () => op("archive")));
+          for (let index = 0; index < r.files; index++)
+            actions.append(
+              act(t("mikaAttachment") + " " + (index + 1), async () => {
+                const result = await write("/runs/" + id + "/file", { index });
+                if (!result || !live()) return;
+                const link = node("a");
+                link.href = "data:image/jpeg;base64," + result.image;
+                link.download = "mika-" + index + ".jpg";
+                link.click();
+              })
+            );
+        }
+        out.append(actions);
+        if (r.batch) {
+          const dest = row();
+          out.append(dest);
+          batchSummary(await call("/batch/" + r.batch), dest);
+        }
+      }
+      async function load() {
+        const d = await call("");
+        if (!live()) return;
+        const c = d.connection,
+          can = k => d.grants.includes(k);
+        meta.dataset.free = d.admin && d.flags.enabled && d.flags.conversation ? "1" : "0";
+        meta.dataset.admin = d.admin ? "1" : "0";
+        revision = c?.revision;
+        const line = row();
+        meta.replaceChildren(line);
+        line.append(
+          text("Agent · " + t(d.agent ? "online" : "offline"), "badge badge-light"),
+          act(t("mikaRefresh"), load)
+        );
+        if (c) {
+          line.append(
+            text("Mika " + c.version + " · " + t("mikaLast") + " " + when(c.checked)),
+            text("MCP · " + (c.mcp ? "✓" : "—")),
+            text(t("mikaTrial") + " " + when(c.verifiedAt))
+          );
+          if (c.busy) line.append(text(t("mikaRunning"), "badge badge-light-warning"));
+        }
+        if (!d.flags.enabled || item.revoked) {
+          line.append(text(t("mikaEmergency"), "text-warning"));
+          if (can("pair") && c && !c.busy)
+            line.append(
+              act(t("mikaForget"), async () => {
+                if ((await App.confirm(t("mikaRevoke"))) && (await write("/unlink", { revision }))) await load();
+              })
+            );
+        } else if (can("pair") && !c?.busy) {
+          const form = node("details", "", "border rounded p-4");
+          form.open = !c;
+          form.append(node("summary", t(c ? "mikaReplace" : "mikaConnect"), "cursor-pointer fw-semibold"));
+          const token = field("password", t("mikaToken")),
+            expected = field("text", t("mikaVersion"));
+          expected.value = c?.expected || "";
+          form.append(
+            token,
+            expected,
+            act(t("mikaConnect"), async () => {
+              const key = token.value.trim();
+              token.value = "";
+              if (await write("/pair", { token: key, expected: expected.value.trim(), previous: revision || null }))
+                await load();
+            })
+          );
+          meta.append(form);
+          if (c) {
+            const controls = row();
+            controls.append(
+              act(t(c.confirmed ? "mikaCheck" : "mikaVerify"), async () => {
+                if (!c.confirmed && !(await App.confirm(t("mikaConfirm")))) return;
+                if (await write(c.confirmed ? "/probe" : "/confirm", { revision })) await load();
+              }),
+              act(
+                t("mikaForget"),
+                async () => {
+                  if ((await App.confirm(t("mikaRevoke"))) && (await write("/unlink", { revision }))) await load();
+                },
+                "btn btn-sm btn-light-danger"
+              )
+            );
+            meta.append(controls);
+          }
+        }
+        if (!item.revoked && c?.confirmed && can("run") && d.flags.enabled && !c.busy) {
+          const actions = row(),
+            images = field("file", t("mikaFiles"));
+          images.accept = "image/png,image/jpeg";
+          images.multiple = true;
+          if (can("files") && d.flags.files && c.actions.includes("task_files"))
+            meta.append(text(t("mikaFiles")), images);
+          actions.append(act(t("mikaRun"), () => run({}, Array.from(images.files || [])), "btn btn-sm btn-primary"));
+          if (d.flags.conversation && d.admin && c.mcp)
+            actions.append(
+              act(t("mikaChat"), async () => {
+                const s = await App.prompt(t("mikaText"), "");
+                if (s) await run({ text: s });
+              })
+            );
+          meta.append(actions);
+          if (d.flags.multiDevice && c.verifiedAt) {
+            const peers = (await request("/mika/", { signal: abort.signal })).items.filter(
+              x => x.id !== item.id && x.verified
+            );
+            if (!live()) return;
+            if (peers.length) {
+              const peer = node("select", "", "form-select form-select-sm");
+              peer.setAttribute("aria-label", t("mikaPeer"));
+              for (const x of peers) peer.add(new Option(x.id, x.id));
+              actions.append(
+                peer,
+                act(t("mikaBatch"), async () => {
+                  if (!(await App.confirm(t("mikaConsent") + " " + peer.value))) return;
+                  const result = await write("/batch", {
+                    requestId: crypto.randomUUID(),
+                    targets: [
+                      { device: item.id, revision },
+                      { device: peer.value, revision: peers.find(x => x.id === peer.value).revision }
+                    ]
+                  });
+                  if (result && live()) {
+                    watching = null;
+                    batchSummary(result, out);
+                    await load();
+                  }
+                })
+              );
+            }
+          }
+        }
+        if (
+          can("schedule") &&
+          c?.confirmed &&
+          ((d.flags.enabled && d.flags.schedules && c.verifiedAt) || d.schedule?.enabled)
+        ) {
+          const controls = row(),
+            hour = field("number", t("mikaSchedule"));
+          hour.min = "0";
+          hour.max = "23";
+          hour.value = String(d.schedule?.hour ?? 8);
+          const on = !!d.schedule?.enabled;
+          hour.disabled = on;
+          controls.append(
+            text(t("mikaSchedule")),
+            hour,
+            act(t(on ? "mikaPause" : "mikaSave"), async () => {
+              if (!on && !(await App.confirm(t("mikaConsent")))) return;
+              if (await write("/schedule", { revision, hour: Number(hour.value), enabled: !on })) await load();
+            })
+          );
+          if (on) controls.append(text(t("mikaNext") + " " + when(d.schedule.next)));
+          meta.append(controls);
+        }
+        for (const x of d.proposals) {
+          const controls = row();
+          controls.append(
+            text(t("mikaClient") + " " + x.client + " · " + t("mikaRun") + " · " + t("mikaUntil") + " " + when(x.until))
+          );
+          for (const approve of [true, false])
+            controls.append(
+              act(t(approve ? "mikaApprove" : "mikaReject"), async () => {
+                if (approve && !(await App.confirm(t("mikaConsent")))) return;
+                const result = await write("/proposals/" + x.id, { approve });
+                if (!result) return;
+                await load();
+                if (result.run) await inspect(result.run.id);
+              })
+            );
+          meta.append(controls);
+        }
+        if (d.counts.length) {
+          meta.append(
+            text(
+              t("mikaDaily") +
+                " · " +
+                d.counts
+                  .map(
+                    x =>
+                      t("mika_" + x._id) +
+                      " " +
+                      x.count +
+                      (x.avgMs != null ? " (" + t("mikaAvg") + " " + Math.round(x.avgMs / 1000) + " s)" : "")
+                  )
+                  .join(" · "),
+              "text-muted"
+            )
+          );
+          meta.append(
+            text(
+              t("mikaWait") +
+                " " +
+                Math.round(d.counts.reduce((n, x) => n + x.waitingMs, 0) / 1000) +
+                " s · " +
+                t("mikaPrompted") +
+                " " +
+                d.counts.reduce((n, x) => n + x.interventions, 0) +
+                " · " +
+                t("mikaNoCost"),
+              "text-muted"
+            )
+          );
+        }
+        historyList();
+      }
+      await load();
+      if (live())
+        refresh = setInterval(async () => {
+          if (!working && live() && watching && !document.hidden) {
+            const id = watching;
+            try {
+              await inspect(id);
+              if (live() && !watching) await load();
+            } catch (e) {
+              if (live()) {
+                watching = null;
+                fail(e);
+              }
+            }
+          }
+        }, 6500);
+    }
     function stopView() {
+      mikaCleanup?.();
       leaseUntil = 0;
       leasePromise = null;
       historyHost = null;
@@ -797,6 +1240,12 @@
             "btn btn-sm btn-primary mb-4"
           )
         );
+      if (ctx.hasGrant("mika.read")) {
+        const features = await request("/mika/").catch(() => ({}));
+        mikaEnabled = !!features.enabled;
+        mikaLinks = features.items || [];
+      }
+      if (!active()) return;
       listHost = ctx.node("div");
       details = ctx.node("div");
       ctx.panel.append(listHost, details);
@@ -830,6 +1279,8 @@
             ctx.cell(row, status);
             const actions = ctx.node("div", "", "d-flex gap-2");
             if (!item.revoked) actions.append(button(t("open"), () => open(item)));
+            if ((mikaEnabled && !item.revoked) || mikaLinks.some(x => x.id === item.id))
+              actions.append(button("Mika AI Agent", () => showMika(item)));
             if (ctx.hasGrant("android.write"))
               actions.append(button(t("delete_device"), () => removeDevice(item.id), "btn btn-sm btn-light-danger"));
             ctx.cell(row, actions);

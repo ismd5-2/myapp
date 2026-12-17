@@ -3,6 +3,7 @@ const permissions = require("../adminPermissions");
 const { Types } = require("mongoose");
 const backupTrashKind = /^backup\.(?:local|r2)\.(?:trash|recover|purge)$/;
 const ownerGrants = Object.freeze({
+  mika: "mika.read",
   "android-batch": "android.read",
   "code-editor": "layout.code",
   "backup-upload": "backups.read",

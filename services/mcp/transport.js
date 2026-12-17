@@ -223,9 +223,13 @@ async function dispatch(req, origin, signal) {
     granted = snapshot(actor.user);
     if (signal.aborted) return error(503, "timeout");
     return sdk(req, origin, actor, client, signal, async () => {
-      if (signal.aborted || method !== "tools/call" || !["notifyvn_send", "task_retry_request"].includes(client.tool))
+      if (
+        signal.aborted ||
+        method !== "tools/call" ||
+        !["notifyvn_send", "task_retry_request", "mika_task_propose"].includes(client.tool)
+      )
         return false;
-      await record("admit", client.tool);
+      await record("admit", tool);
       const fresh = await authenticate(digest, origin, req);
       return Boolean(
         fresh && fresh._id === client._id && (await access.principal(fresh, fresh.grant)) && !signal.aborted
