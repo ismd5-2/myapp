@@ -17,6 +17,7 @@
 - Studio 19 · Mẫu riêng có phiên bản, sao chép khối và kiểu dáng, liệt kê trang nháp bị ảnh hưởng trước khi đồng bộ.
 - Studio 20 · Tạo bản sao độc lập với lịch sử và gói cấu hình có danh sách tài nguyên được kiểm tra trước khi nhập.
 - Studio 21 · Quản lý phiên bản, xem thử cách ly và chuyển theme qua luồng xuất bản mà không thay nháp chung.
+- Studio 22 · Nháp riêng theo người hoặc chiến dịch, bình luận theo phiên bản khối và gộp ba bên vào nháp chung.
 
 - Đồng bộ giao diện cả 10 nhóm quản trị. Menu Hệ thống và Hệ thống nâng cao dùng chung một cột để mở rộng vùng làm việc. Các tab con giữ mục đang chọn trong tầm nhìn trên điện thoại. Bảng, biểu mẫu, thẻ thống kê, Studio và bảng tác vụ dùng chung màu sắc ở chế độ sáng và tối.
 

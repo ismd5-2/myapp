@@ -36,12 +36,22 @@
       mergePanel = null,
       cancelMerge = null,
       personal = null;
+    const workspaceId = new URLSearchParams(location.search).get("workspace");
+    if (workspaceId && !/^[a-f0-9-]{36}$/.test(workspaceId)) throw new Error(App.t("layout.invalid"));
+    let sharedContext,
+      sharing = false,
+      presenceTimer;
     const request = async (path = "", body) => {
+      if (workspaceId && ["/publish", "/restore", "/visual-check"].includes(path))
+        throw new Error(App.t("studio_pro.work_private"));
+      const privateRequest = workspaceId && (path === "" || path === "/save");
+      if (privateRequest && !sharedContext) sharedContext = (await App.request("/api/admin/layout")).data;
+      const endpoint = privateRequest ? "/workspaces/" + workspaceId + path : path;
       const writing = ["/save", "/publish", "/restore"].includes(path);
       if (writing) pendingRevision = body.revision + 1;
       try {
         const result = (
-          await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })
+          await App.request("/api/admin/layout" + endpoint, body === undefined ? {} : { method: "POST", body })
         ).data;
         // A later read after a successful CAS must never become an unreviewed base.
         if (writing && (result.revision !== pendingRevision || observedRevision > result.revision))
@@ -49,6 +59,10 @@
             new Error(App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving")),
             { status: 409 }
           );
+        if (privateRequest) {
+          if (!result.own) throw new Error(App.t("errors.forbidden"));
+          return { ...sharedContext, ...result, history: [], historyEnd: true };
+        }
         return result;
       } catch (error) {
         if (
@@ -1100,7 +1114,7 @@
       },
       "primary"
     );
-    publish.disabled = !allowed("layout.publish");
+    publish.disabled = !!workspaceId || !allowed("layout.publish");
     if (modern) {
       header.dataset.studioBar = "1";
       const saveCommand = button(App.t("frontend.layout_editor.save_draft"), save, "light-success");
@@ -1112,6 +1126,30 @@
       header.append(saveCommand, previewCommand);
     }
     header.append(publish);
+    if (workspaceId)
+      header.append(el("span", blockLabel("work_private") + " · " + state.name, "badge badge-light-warning text-wrap"));
+    const presence = el("span", "", "text-muted fs-7");
+    header.append(presence);
+    const client = crypto.randomUUID();
+    const pulse = async () => {
+      if (!sharing || disposed || document.hidden || !host.isConnected) return;
+      try {
+        const other = await request("/presence", { slot, client });
+        if (sharing && !disposed) presence.textContent = other.map(entry => entry.name + " · " + entry.slot).join(", ");
+      } catch {
+        presence.textContent = "";
+      }
+    };
+    const toggleSharing = () => {
+      sharing = !sharing;
+      clearInterval(presenceTimer);
+      presence.textContent = "";
+      if (sharing) {
+        pulse();
+        presenceTimer = setInterval(pulse, 15000);
+      }
+      return sharing;
+    };
     host.append(header, navigation, content);
     const conflictBox = el("section", "", "card card-bordered p-4 mb-4 min-w-0");
     conflictBox.dataset.studioConflict = "1";
@@ -1138,7 +1176,7 @@
       conflictBox.replaceChildren();
       conflictBox.hidden = !conflict && !personal;
       autosave.disabled = conflict || !allowed("layout.write");
-      publish.disabled = conflict || !allowed("layout.publish");
+      publish.disabled = !!workspaceId || conflict || !allowed("layout.publish");
       if (conflict) {
         const message = el("p", conflictText("merge_paused"), "mb-3 text-break fw-semibold");
         message.setAttribute("role", "alert");
@@ -1188,21 +1226,23 @@
       dirtyStatus();
       renderConflict();
     }
-    async function resolveConflicts() {
-      if (!conflict || !allowed("layout.write") || disposed) return;
+    async function resolveConflicts(proposal = null) {
+      if ((!proposal && !conflict) || !allowed("layout.write") || disposed) return;
       if (errorManagerCleanup?.isDirty()) throw new Error(conflictText("merge_separate"));
       queue.cancel();
       await loadScript("/api/admin/assets/js/studio-conflicts.js");
       const latest = await request();
       if (disposed || !host.isConnected) return;
       if (latest.revision < observedRevision) throw new Error(conflictText("merge_stale"));
-      const mine = localCopy(),
+      const mine = proposal
+          ? { format: "app-appearance-v1", draft: proposal.draft, revision: proposal.revision }
+          : localCopy(),
         edit = editVersion;
       const combined = await new Promise(resolve => {
         cancelMerge = () => resolve(null);
         mergePanel = window.StudioConflicts.review({
           host,
-          base: state.draft,
+          base: proposal?.base || state.draft,
           draft: mine.draft,
           localRevision: mine.revision,
           latest,
@@ -1583,6 +1623,7 @@
         ["pages", App.t("frontend.layout_editor.pages")],
         ["navigation", App.t("frontend.layout_editor.menu")],
         ["design", App.t("frontend.layout_editor.design")],
+        ...(loadScript ? [["workspaces", blockLabel("work_title")]] : []),
         ...(loadScript ? [["themes", blockLabel("themes_title")]] : []),
         ["assets", App.t("frontend.layout_editor.assets")],
         ["systemPages", App.t("system_studio.tab")],
@@ -2040,6 +2081,31 @@
           })
           .catch(error => {
             if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
+          });
+      } else if (slot === "workspaces") {
+        const active = () => !disposed && host.isConnected && currentRender === renderRevision;
+        loadScript("/api/admin/assets/js/studio-workspaces.js")
+          .then(
+            () =>
+              active() &&
+              window.StudioWorkspaces.mount({
+                box: content,
+                active,
+                request,
+                el,
+                button,
+                allowed,
+                read: () => state,
+                workspaceId,
+                exportCopy,
+                toggleSharing,
+                sharing: () => sharing,
+                clean: () => !dirty && !pro.isDirty() && !conflict,
+                combine: resolveConflicts
+              })
+          )
+          .catch(error => {
+            if (active()) App.toast(error.message, true);
           });
       } else if (slot === "themes") {
         const active = () => !disposed && host.isConnected && currentRender === renderRevision;
@@ -2561,6 +2627,7 @@
       }
     };
     const updated = data => {
+      if (workspaceId && !data?.own) return;
       if (!Number.isSafeInteger(data?.revision) || data.revision <= state.revision || disposed || !host.isConnected)
         return;
       observedRevision = Math.max(observedRevision, data.revision);
@@ -2575,6 +2642,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      clearInterval(presenceTimer);
       cancelReview?.();
       cancelMerge?.();
       releaseCode();

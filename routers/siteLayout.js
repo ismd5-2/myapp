@@ -93,6 +93,33 @@ for (const action of ["save", "clone", "archive"])
     });
     res.apiSuccess(result);
   });
+const workspaces = require("../services/studioWorkspaces");
+router.get("/workspaces", async (req, res) => res.apiSuccess(await workspaces.list(req.user._id)));
+router.post("/workspaces", async (req, res) =>
+  res.apiSuccess(await workspaces.create(req.user._id, req.body.name, req.body.revision))
+);
+router.get("/workspaces/:id", async (req, res) =>
+  res.apiSuccess(
+    await workspaces.read(
+      req.user._id,
+      req.params.id,
+      req.query.version === undefined ? undefined : Number(req.query.version)
+    )
+  )
+);
+router.post("/workspaces/:id/save", async (req, res) =>
+  res.apiSuccess(await workspaces.save(req.user._id, req.params.id, req.body, permissions.can(req.user, "layout.code")))
+);
+router.post("/workspaces/:id/propose", async (req, res) =>
+  res.apiSuccess(await workspaces.propose(req.user._id, req.params.id, req.body.revision))
+);
+router.post("/workspaces/:id/comments", async (req, res) =>
+  res.apiSuccess(await workspaces.comment(req.user._id, req.params.id, req.body))
+);
+router.post("/presence", async (req, res) =>
+  res.apiSuccess(await workspaces.presence(req.user, req.body.slot, req.body.client))
+);
+router.get("/presence", async (req, res) => res.apiSuccess(await workspaces.present(req.user._id)));
 router.get("/export", async (req, res) => {
   const state = await layout.get();
   res

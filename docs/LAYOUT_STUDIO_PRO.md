@@ -157,3 +157,7 @@ No automatic migration. Each StudioTheme revision owns its draft and a manifest 
 ## Theme activation
 
 Open Theme library, select a revision and preview it. Activation requires publication permission, code rights for changes to executable content, an explicit version confirmation and the current site revision. A MongoDB transaction switches the projection, active pointer and cache revision while retaining the old publication and the independent shared draft. Roll back by selecting and confirming the previous known-good version. STUDIO_THEME_ACTIVATION_DISABLED=1 blocks new switches.
+
+## Draft workspaces
+
+Shared editing remains the default. A workspace retains an immutable copy of the shared base, its active theme and revision. Private saves use owner-scoped revision checks, including autosave. Return to shared before publication. Proposing shares only that immutable revision with layout readers. Comments are keyed to revision, page and block ID. A proposal enters the existing three-way merge UI and shared revision check. Sharing an editing area is optional. Presence expires after 45 seconds, even if the tab never disconnects. STUDIO_WORKSPACES_READ_ONLY=1 freezes new writes. Export existing drafts as v1 files without auto-merging.

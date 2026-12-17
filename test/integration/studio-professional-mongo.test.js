@@ -161,7 +161,8 @@ test(
       assert.match(homeFrame, /href="\/auth\/login"/);
       const defaultFrame = await homePreview(layout.defaults());
       assert.match(defaultFrame, /id="kt_app_header_container"/);
-      assert.match(defaultFrame, /portfolio-hero/);
+      assert.match(defaultFrame, /<section class="portfolio-home home-landscape">/);
+      assert.match(defaultFrame, /<h1 class="home-name">/);
       assert.match(defaultFrame, /portfolio-footer/);
       assert.doesNotMatch(defaultFrame, /<script\b|csrf-token/i);
       const sample = structuredClone(fullDraft);

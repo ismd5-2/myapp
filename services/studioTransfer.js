@@ -14,6 +14,7 @@ const invalid = () => new AppError(400, "layout.transfer_invalid");
 function targetGrant(target) {
   if (["/api/admin/layout/themes/check", "/api/admin/layout/themes/save"].includes(target)) return "layout.write";
   if (target === "/api/admin/layout/components") return "layout.write";
+  if (/^\/api\/admin\/layout\/workspaces\/[a-f0-9-]{36}\/save$/.test(target)) return "layout.write";
   const website = /^\/api\/admin\/layout\/(save|preview|format)$/.exec(target);
   if (website) return website[1] === "save" ? "layout.write" : "layout.read";
   const http = /^\/api\/admin\/error-pages\/(?:\d{3}|403-defense)\/(save|preview|import-preview)$/.exec(target);

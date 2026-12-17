@@ -502,6 +502,70 @@ test(
           assert.deepEqual((await layout.get()).draft, initial.draft);
         }
       );
+
+      await t.test("Private workspaces keep an immutable merge base and revision-specific conversations", async () => {
+        const svc = require("../../services/studioWorkspaces"),
+          { tree } = require("../../admin-assets/js/studio-blocks");
+        const shared = await layout.get();
+        const alpha = await svc.create(owner._id, "Alpha", shared.revision);
+        const beta = await svc.create(viewer._id, "Beta", shared.revision);
+        await assert.rejects(svc.read(viewer._id, alpha.id), e => e.statusCode === 404);
+        const draft = structuredClone(alpha.draft);
+        draft.pages.push({
+          slug: "campaign",
+          title: "Campaign",
+          html: "<p>Promo</p>",
+          mode: "safe",
+          enabled: true,
+          builder: tree.fromHtml("<p>Promo</p>", "offer")
+        });
+        const next = await svc.save(owner._id, alpha.id, { revision: 1, draft }, true);
+        await assert.rejects(svc.save(owner._id, alpha.id, { revision: 1, draft }, true), e => e.statusCode === 409);
+        assert.deepEqual((await svc.read(viewer._id, beta.id)).draft, shared.draft);
+        await svc.comment(owner._id, alpha.id, {
+          revision: next.revision,
+          page: "campaign",
+          block: "offer",
+          text: "Fix copy"
+        });
+        await assert.rejects(
+          svc.comment(owner._id, alpha.id, {
+            revision: next.revision,
+            page: "campaign",
+            block: "unknown",
+            text: "Bad"
+          }),
+          e => e.statusCode === 400
+        );
+        await svc.propose(owner._id, alpha.id, next.revision);
+        const proposed = await svc.read(viewer._id, alpha.id, 2);
+        assert.deepEqual(proposed.base, shared.draft);
+        assert.equal(proposed.comments[0].text, "Fix copy");
+        const updated = await svc.save(
+          owner._id,
+          alpha.id,
+          { revision: 2, draft: { ...draft, css: "/* private */" } },
+          true
+        );
+        assert.equal(updated.comments.length, 0);
+        assert.equal((await svc.read(viewer._id, alpha.id, 2)).comments.length, 1);
+        await assert.rejects(svc.read(viewer._id, alpha.id, 3), e => e.statusCode === 404);
+        await svc.presence(owner, "page:campaign", "alpha");
+        assert.equal(
+          (await svc.present(viewer._id)).some(row => row.slot === "page:campaign"),
+          true
+        );
+        assert.equal((await svc.present(viewer._id, Date.now() + 90000)).length, 0);
+        assert.deepEqual((await layout.get()).draft, shared.draft);
+        assert.equal((await layout.get()).revision, shared.revision);
+        const external = await layout.mutate(
+          { revision: shared.revision, draft: { ...shared.draft, css: "/* shared change */" } },
+          owner._id,
+          "save"
+        );
+        assert.equal((await svc.read(owner._id, alpha.id)).baseRevision, shared.revision);
+        assert.deepEqual(external.published, shared.published);
+      });
       await t.test("delegated read access cannot write layouts, change accounts or grant permissions", async () => {
         assert.equal((await call("/api/admin/layout", "GET", undefined, viewerSession.token)).status, 200);
         assert.equal(
