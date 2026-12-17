@@ -49,7 +49,7 @@
         return false;
       }
       form = node("div", "", "text-start");
-      password = node("input", "", "form-control");
+      password = node("input", "", "form-control mb-3");
       code = node("input", "", "form-control mb-3");
       const methods = node("select", "", "form-select mb-4");
       methods.setAttribute("aria-label", App.t("admin_device.action_method"));
