@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/api-cache-acceptance.yml'
       - 'services/mcp/**'
+      - 'services/mika/**'
+      - 'services/tasks/adapters/mika.js'
+      - 'models/Mika.js'
+      - 'routers/mika.js'
+      - 'test/integration/mika-mongo.test.js'
       - 'models/Mcp.js'
       - 'routers/mcp*.js'
       - 'admin-assets/js/mcp.js'
@@ -46,13 +51,6 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 12
     services:
-      mongodb:
-        image: mongo:8
-        ports: ['27017:27017']
-        options: >-
-          --ulimit nofile=64000:64000
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
-          --health-interval 5s --health-timeout 5s --health-retries 12
       redis:
         image: redis:8-alpine
         ports: ['6379:6379']
@@ -73,10 +71,34 @@ jobs:
         env:
           CC2_REDIS_URL: redis://127.0.0.1:6379
           CC3_REDIS_URL: redis://127.0.0.1:6379
+      # Mika approves a proposal and reserves a device in one transaction.
+      - name: Start isolated MongoDB replica set for API tests
+        run: |
+          set -euo pipefail
+          docker run -d --name api-cache-mongo --ulimit nofile=64000:64000 \
+            -p 127.0.0.1:27017:27017 mongo:8 mongod --replSet api-ci --bind_ip_all
+          mongo_eval() {
+            docker exec api-cache-mongo mongosh --quiet --eval "$1"
+          }
+          for attempt in {1..45}; do
+            if mongo_eval 'quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)' >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          mongo_eval 'quit(rs.initiate({_id:"api-ci",members:[{_id:0,host:"127.0.0.1:27017"}]}).ok === 1 ? 0 : 1)'
+          for attempt in {1..45}; do
+            if mongo_eval 'quit(db.hello().isWritablePrimary ? 0 : 1)' >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'MongoDB replica set did not elect a primary' >&2
+          exit 1
       - name: Mongo cursor and job compatibility plus two-node shared quota
         run: |
           set -o pipefail
-          node --test --test-concurrency=1 test/integration/api2-cursor-mongo.test.js test/integration/api3-jobs-mongo.test.js test/integration/api-monitor-mongo.test.js test/integration/realtime-cluster-nodes-mongo.test.js test/integration/mcp-mongo.test.js 2>&1 | tee api-cache-mongo.log
+          node --test --test-concurrency=1 test/integration/api2-cursor-mongo.test.js test/integration/api3-jobs-mongo.test.js test/integration/api-monitor-mongo.test.js test/integration/realtime-cluster-nodes-mongo.test.js test/integration/mcp-mongo.test.js test/integration/mika-mongo.test.js 2>&1 | tee api-cache-mongo.log
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci
@@ -111,6 +133,9 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
           API_CACHE_SCREENSHOT_DIR: /tmp/api-cache-proof
+      - name: Remove the disposable API MongoDB instance
+        if: always()
+        run: docker rm -fv api-cache-mongo >/dev/null 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

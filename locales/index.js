@@ -26,6 +26,11 @@ function loadDictionary(lang) {
   const { guide, ...studio } = read(`workflow-studio/${lang}.json`);
   dictionary.core_help.githubCenter.controls += `\n${guide}`;
   Object.assign(dictionary.workflow_studio, studio);
+  const mika = read("mika/" + lang + ".json");
+  Object.assign(dictionary.mcp, mika.mcp);
+  dictionary.mika = mika.messages;
+  Object.assign(dictionary.android_agent, mika.android);
+  dictionary.android_agent.guide += " " + mika.android.mikaGuide;
   return dictionary;
 }
 

@@ -9,6 +9,18 @@ const objectId = value => /^[a-f0-9]{24}$/i.test(String(value || ""));
 const uuid = value => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(value || ""));
 const conflict = () => new AppError(409, "frontend.task_center_v2.native_state_changed");
 
+const mika = {
+  grant: "mika.cancel",
+  id: t => (objectId(t.sourceId) ? t.sourceId : null),
+  cancel: ["queued", "running", "waiting", "unknown"],
+  retry: [],
+  eligible: (t, op, user) =>
+    op === "cancel" && t.capabilities?.cancel === true && require("../mika/policy").permit(user, "cancel"),
+  async run(req, id) {
+    return (await require("../mika/jobs").operate(req, id, "cancel")).status;
+  }
+};
+
 const coreJob = {
   kind: "core.job",
   grant: "jobs.write",
@@ -211,6 +223,7 @@ function adapter(task) {
   if (task.kind === "cron.run" && task.sourceNamespace === "cron-run") return cron;
   if (task.sourceNamespace === "core-job" && task.kind === coreJob.kind) return coreJob;
   if (task.sourceNamespace === "email" && task.kind === email.kind) return email;
+  if (task.sourceNamespace === "mika" && task.kind === "android.mika.run") return mika;
   if (task.sourceNamespace === "android-batch" && task.kind === android.kind) return android;
   if (task.sourceNamespace === "backup-upload" && task.kind === "backup.upload.transfer") return upload;
   if (task.kind === "backup_verify" && (!task.sourceNamespace || task.sourceNamespace === "system-task"))

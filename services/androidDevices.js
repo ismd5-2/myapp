@@ -166,6 +166,12 @@ async function revokeInternal(req, id) {
   if (!(await audit.record(req, { action: "android.revoke", resource: "android-device", target: id })))
     throw new AppError(503, "android_agent.unavailable");
   await Device.updateOne({ _id: id }, { $set: { revokedAt: new Date(), controller: null, connectionId: null } });
+  const mika = require("../models/Mika");
+  await mika.Connection.updateOne(
+    { device: id },
+    { $set: { disabled: true, confirmed: false }, $unset: { secret: 1 } }
+  );
+  await mika.Schedule.updateMany({ device: id }, { $set: { enabled: false } });
   const agent = agents.get(id);
   agents.delete(id);
   agent?.socket.emit("revoked");
@@ -187,6 +193,7 @@ async function claim(req, id) {
     {
       _id: id,
       revokedAt: null,
+      mikaRun: null,
       $or: [{ controller: owner }, { controller: null }, { controllerUntil: { $lt: new Date() } }]
     },
     { $set: { controller: owner, controllerUntil: new Date(Date.now() + 60000) } },
@@ -253,6 +260,7 @@ async function dispatchInternal(req, id) {
       controller: owner,
       controllerUntil: { $gt: new Date() },
       connectionId: agent.socket.id,
+      mikaRun: null,
       busy: null
     },
     { $set: { busy: cmd.requestId } }
@@ -662,7 +670,10 @@ async function removeInternal(req, id) {
   if (!(await Device.exists({ _id: id }))) return { deleted: true };
   if (!(await audit.record(req, { action: "android.delete", resource: "android-device", target: id })))
     throw new AppError(503, "android_agent.unavailable");
+  if (await Device.exists({ _id: id, mikaRun: { $ne: null } })) throw new AppError(409, "mika.busy");
   await revokeInternal(req, id);
+  if (await Device.exists({ _id: id, mikaRun: { $ne: null } })) throw new AppError(409, "mika.busy");
+  await require("../models/Mika").Connection.deleteOne({ device: id });
   await serial(dataOperations, id, async () => {
     await Command.updateMany({ device: id }, receiptUpdate, { timestamps: false, overwriteImmutable: true });
     await NetworkFlow.deleteMany({ device: id });

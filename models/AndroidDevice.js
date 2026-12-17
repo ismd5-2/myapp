@@ -9,6 +9,7 @@ const schema = new mongoose.Schema(
     androidSdk: Number,
     busy: { type: String, default: null },
     connectionId: { type: String, default: null },
+    mikaRun: String,
     controller: { type: String, default: null },
     controllerUntil: Date,
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }

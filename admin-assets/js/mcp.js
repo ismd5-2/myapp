@@ -345,7 +345,15 @@ window.renderMcp = (panel, active) => {
     }
     reportRow.append(reportLabelNode, report, el("p", t("extensionHint"), "fs-7 mt-2 text-gray-600"));
     fields.append(reportRow);
+    const phone = el("input", "", "form-control");
+    phone.name = "mikaDevice";
+    phone.placeholder = t("mikaDevice");
+    phone.pattern = "[a-f0-9]{24}";
+    phone.setAttribute("aria-label", phone.placeholder);
+    fields.append(phone);
     const choose = tool => {
+      phone.hidden = phone.disabled = tool !== "mika_task_propose";
+      phone.required = !phone.disabled;
       reportRow.hidden = report.disabled = tool !== "addon_report";
       report.required = !report.disabled;
       alertRow.hidden = tool !== "task_retry_request" || !data.tools.includes("notifyvn_send");
@@ -1035,6 +1043,8 @@ window.renderMcp = (panel, active) => {
       );
       const sending = client.tool === "notifyvn_send";
       const proposing = client.tool === "task_retry_request";
+      if (client.mikaDevice)
+        card.append(line("mikaDevice", client.mikaDevice), note("mika_task_proposeHint", "warning"));
       if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
       const background = client.tool === "bundle" && client.durationHours !== 8;

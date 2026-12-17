@@ -14,6 +14,15 @@ function load() {
   }
   // Supplemental CI observation kinds, outside the frozen 110-activity baseline.
   for (const legacy of [
+    {
+      id: "MIKA-AGENT",
+      kind: "android.mika.run",
+      name: "Mika AI Agent",
+      category: "application",
+      priority: "P1",
+      riskLevel: "high",
+      telemetryMode: "domain-adapter"
+    },
     ...["export", "backfill"].map(name => ({
       id: "ANALYTICS-" + name.toUpperCase(),
       kind: "analytics." + name,

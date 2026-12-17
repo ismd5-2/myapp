@@ -128,6 +128,17 @@ for (const platform of [false, true])
             "backups.verify",
             "notifications.write"
           ],
+          mika: [
+            "mcp.write",
+            "android.read",
+            "android.write",
+            "mika.read",
+            "mika.pair",
+            "mika.run",
+            "mika.approve",
+            "mika.schedule",
+            "mika.cancel"
+          ],
           none: []
         };
         const people = {};
@@ -281,6 +292,137 @@ for (const platform of [false, true])
         const first = await issue();
         const call = (token, method, params) => rpc(endpoint, token, method, params);
         if (platform) {
+          await t.test("Mika SDK client, PKCE, admin approval, isolation and revocation", async t => {
+            const env = { ...process.env };
+            const flags = ["MIKA_ENABLED", "MIKA_MCP_INBOUND", "MIKA_SCHEDULES", "MIKA_MULTI_DEVICE", "MIKA_ENDPOINTS"];
+            for (const k of flags) process.env[k] = "1";
+            t.after(() => {
+              for (const k of flags)
+                if (env[k] === undefined) delete process.env[k];
+                else process.env[k] = env[k];
+            });
+            const { randomUUID } = require("node:crypto");
+            const account = people.mika;
+            await approve(account.token);
+            const owner = account.user._id;
+            const d = await require("../../models/AndroidDevice").create({
+              name: "SDK test",
+              createdBy: owner,
+              tokenHash: secret()
+            });
+            const device = String(d._id),
+              revision = randomUUID();
+            const { Connection, Run } = require("../../models/Mika");
+            await Connection.create({
+              owner,
+              device,
+              revision,
+              confirmed: true,
+              verifiedAt: new Date(),
+              pin: secret(),
+              expected: "0.6.21"
+            });
+            const options = { name: "Mika test", redirectUri: callback, tool: "mika_task_propose", mikaDevice: device };
+            assert.equal((await register(operator, options)).status, 403);
+            const reg = await register(account, options);
+            assert.equal(reg.status, 201);
+            const client = reg.payload.data;
+            const grant = await issue(account, client);
+            const sdk = await connect(endpoint, grant.access_token);
+            const { request } = await httpClient(base, account.token);
+            const path = "/api/admin/android-devices/mika/" + device;
+            let starts = 0;
+            let unavailable = null;
+            t.mock.method(require("../../services/mika/transport"), "api", link => ({
+              probe: async () => ({ version: "0.1.65", capabilities: ["tasks", "task_recovery"], mcp: false }),
+              read: async id => ({ task_id: id, status: "done", answer: "0.6.21" }),
+              start: async id => {
+                starts++;
+                if (String(link.device) === unavailable) throw new Error("offline");
+                return { task_id: id, status: "running" };
+              },
+              action: async id => ({ task_id: id, accepted: true })
+            }));
+            try {
+              const names = (await sdk.listTools()).tools.map(x => x.name);
+              assert.deepEqual(names.sort(), ["mika_task_cancel", "mika_task_propose", "mika_task_status"]);
+              const eventId = randomUUID();
+              const propose = () => sdk.callTool({ name: "mika_task_propose", arguments: { eventId } });
+              const first = await propose();
+              assert.equal(first.structuredContent?.state, "pending");
+              const id = first.structuredContent.id;
+              assert.equal((await propose()).structuredContent.id, id);
+              assert.equal(starts, 0);
+              const overview = await request(path);
+              assert.equal(overview.status, 200);
+              assert.equal(overview.payload.data.proposals[0].id, id);
+              assert.equal(
+                (await request(path + "/schedule", "POST", { revision, hour: 8, enabled: true })).status,
+                200
+              );
+              const decision = () => request(path + "/proposals/" + id, "POST", { approve: true });
+              assert.equal((await decision()).status, 200);
+              assert.equal((await decision()).status, 409);
+              assert.equal(starts, 1);
+              assert.equal(await Run.countDocuments({ owner, device }), 1);
+              const poll = await sdk.callTool({ name: "mika_task_status", arguments: { id } });
+              assert.equal(poll.structuredContent.state, "running");
+              assert.equal(JSON.stringify(poll).includes(device), false);
+              const cancel = await sdk.callTool({ name: "mika_task_cancel", arguments: { id } });
+              assert.equal(cancel.structuredContent.stopRequested, true);
+              assert.equal((await account.call("/clients/" + client.id + "/revoke", "POST", {})).status, 200);
+              assert.equal((await call(grant.access_token, "tools/list")).status, 401);
+              const targets = [];
+              for (const i of [1, 2]) {
+                const phone = await require("../../models/AndroidDevice").create({
+                  name: "Lab " + i,
+                  createdBy: owner,
+                  tokenHash: secret()
+                });
+                const device = String(phone._id),
+                  token = secret();
+                const prefix = "/api/admin/android-devices/mika/" + device;
+                process.env.MIKA_ENDPOINTS = JSON.stringify({
+                  [device]: { ip: "100.64.0." + i, vpn: true, port: 8765 }
+                });
+                const paired = await request(prefix + "/pair", "POST", { token, previous: null, expected: "0.6.21" });
+                assert.equal(paired.status, 200);
+                assert.ok(!JSON.stringify(paired.payload).includes(token));
+                const revision = paired.payload.data.revision;
+                const stored = await Connection.findOne({ device }).select("+secret").lean();
+                assert.notEqual(stored.secret, token);
+                assert.equal((await request(prefix + "/confirm", "POST", { revision })).status, 200);
+                const run = await request(prefix + "/run", "POST", { revision, requestId: randomUUID() });
+                assert.equal(run.status, 200);
+                const r = run.payload.data;
+                const completed = await request(prefix + "/runs/" + r.id + "/read", "POST", { version: r.version });
+                assert.equal(completed.payload.data.verified, true);
+                targets.push({ device, revision });
+              }
+              unavailable = targets[0].device;
+              const batchPath = "/api/admin/android-devices/mika/" + unavailable + "/batch";
+              const requestId = randomUUID();
+              const launch = () => request(batchPath, "POST", { targets, requestId });
+              const batch = await launch();
+              assert.equal(batch.status, 200);
+              assert.deepEqual(
+                batch.payload.data.items.map(x => x.status),
+                ["unknown", "running"]
+              );
+              assert.equal((await launch()).status, 200);
+              assert.equal(starts, 5);
+              const stop = await request(batchPath + "/" + requestId + "/cancel", "POST", {});
+              assert.equal(stop.status, 200);
+              assert.ok(stop.payload.data.items.every(x => x.stop));
+              const status = await request(batchPath + "/" + requestId);
+              assert.equal(status.payload.data.done, 0);
+              assert.equal(status.payload.data.total, 2);
+              process.env.MIKA_ENABLED = "0";
+              assert.equal((await launch()).status, 403);
+            } finally {
+              await sdk.close();
+            }
+          });
           await t.test(
             "Read bundles bind every scope, use explicit background consent and isolate rotating sessions",
             async () => {
