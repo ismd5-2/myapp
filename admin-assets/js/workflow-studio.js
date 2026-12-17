@@ -311,7 +311,8 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
               !active()
             )
               return;
-            if (!(await App.ensureRecentAuth({ sensitive: true, signal: ctrl.signal })) || !active()) return;
+            if (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal: ctrl.signal })) || !active())
+              return;
             toggle.disabled = true;
             const { repositoryId, generation, baseSha } = catalog;
             await api(base + "/workflows/state", {
@@ -1620,7 +1621,8 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
               !active()
             )
               return;
-            if (!(await App.ensureRecentAuth({ sensitive: true, signal: ctrl.signal })) || !active()) return;
+            if (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal: ctrl.signal })) || !active())
+              return;
             start.disabled = true;
             try {
               const result = await api(base + "/workflows/selected", {

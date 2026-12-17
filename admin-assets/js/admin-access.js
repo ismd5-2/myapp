@@ -42,11 +42,16 @@ window.verifyAdminEntry = async root => {
     return item;
   };
   const t = key => App.t(["admin_device", key].join("."));
-  const open = (refreshSocket = false) => {
+  const open = (refreshSocket = false, reauthRequired = true) => {
     if (!live()) return;
     host.replaceChildren();
     host.classList.add("d-none");
     content.classList.remove("d-none");
+    const policy = root.querySelector("[data-admin-reauth]");
+    if (policy) {
+      policy.setAttribute("aria-pressed", String(reauthRequired));
+      policy.querySelector("span").textContent = t(reauthRequired ? "policy_on" : "policy_off");
+    }
     // The shared connection may have opened before this device was verified.
     if (refreshSocket && App.socket) {
       App.socket.disconnect();
@@ -67,7 +72,7 @@ window.verifyAdminEntry = async root => {
     try {
       const status = await api("/status");
       if (!live()) return;
-      if (status.verified) return open(status.refreshSocket);
+      if (status.verified) return open(status.refreshSocket, status.reauthRequired !== false);
       host.replaceChildren();
       host.className = "card card-flush border border-gray-200 mx-auto mw-600px mb-8";
       const body = el("div", "", "card-body p-6 p-lg-8 text-start");
@@ -215,3 +220,42 @@ async function startAdminEntry() {
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startAdminEntry, { once: true });
 else startAdminEntry();
+
+// Bind the action policy only after the Admin entry check succeeds.
+window.bindAdminReauthPolicy = (root, adminAuth) => {
+  const policy = root.querySelector("[data-admin-reauth]");
+  if (policy) {
+    const updatePolicy = required => {
+      policy.setAttribute("aria-pressed", String(required));
+      policy.querySelector("span").textContent = App.t(required ? "admin_device.policy_on" : "admin_device.policy_off");
+    };
+    policy.disabled = false;
+    policy.addEventListener("click", async () => {
+      if (policy.disabled || !root.isConnected) return;
+      policy.disabled = true;
+      try {
+        const base = "/api/auth/admin-access/action/";
+        const { data: status } = await App.request(base + "status");
+        const required = status.reauthRequired === false;
+        if (!root.isConnected) return;
+        updatePolicy(!required);
+        if (
+          !(await App.confirm(App.t(required ? "admin_device.policy_enable" : "admin_device.policy_disable"), {
+            waitForClose: true
+          }))
+        )
+          return;
+        if (!required && !(await adminAuth({ sensitive: true, strict: true }))) return;
+        if (!root.isConnected) return;
+        const { data } = await App.request(base + "policy", { method: "PUT", body: { required } });
+        if (!root.isConnected) return;
+        updatePolicy(data.reauthRequired !== false);
+        App.toast(App.t("admin_device.policy_saved"));
+      } catch (error) {
+        if (root.isConnected) App.toast(error.message, true);
+      } finally {
+        policy.disabled = false;
+      }
+    });
+  }
+};

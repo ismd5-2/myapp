@@ -293,7 +293,7 @@ window.createCodeEditorRoom = ctx => {
   async function authorize(s) {
     if (!current(s)) return;
     if (!socket?.connected) return App.toast(t("room_offline"), true);
-    if (await App.ensureRecentAuth({ sensitive: true, signal })) await connect(s);
+    if (await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) await connect(s);
   }
   function onEvent(message) {
     const s = session;

@@ -9452,6 +9452,13 @@
     "label_externalRuntimeMs": "Thời gian API tích hợp"
   },
   "admin_device": {
+    "action_hint_general": "Chọn Passkey hoặc mật khẩu (kèm mã xác thực nếu đã bật 2FA). Xác nhận có hiệu lực 5 phút trên phiên này.",
+    "policy_on": "Xác thực lại: Bật",
+    "policy_off": "Xác thực lại: Tắt",
+    "policy_enable": "Bật yêu cầu xác thực lại cho phiên Admin này?",
+    "policy_disable": "Tắt xác thực lại cho thao tác Admin thông thường, NotifyVN và Mika trong phiên và thiết bị này? Các thao tác bảo mật nâng cao, MCP và Code Editor vẫn yêu cầu xác thực mạnh. Đăng xuất, đổi thiết bị hoặc thu hồi tin cậy sẽ bật lại. Chỉ tiếp tục trên thiết bị riêng tư.",
+    "policy_saved": "Đã lưu tùy chọn xác thực lại cho phiên này.",
+    "policy_invalid": "Tùy chọn xác thực lại không hợp lệ.",
     "action_hint": "Xác nhận bằng Passkey hoặc mật khẩu kèm mã xác thực. Xác nhận có hiệu lực 5 phút trên phiên và thiết bị này.",
     "action_setup": "Hãy đăng ký Passkey hoặc bật xác thực hai bước trong Bảo mật tài khoản trước khi thao tác.",
     "action_totp": "Mật khẩu và mã xác thực",

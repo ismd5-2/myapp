@@ -445,7 +445,7 @@ test(
       }, password);
       for (const cookie of (await page.cookies()).filter(item => item.name.startsWith("admin_device_")))
         await page.deleteCookie({ name: cookie.name, url: base });
-      await login();
+      const passkeySession = await login();
       limiter.reset();
       await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("#admin-device-password");
@@ -460,6 +460,34 @@ test(
       await page.waitForSelector(".swal2-confirm", { visible: true });
       await page.click(".swal2-confirm");
       assert.equal(await verification, true);
+      assert.equal((await actionStatus()).recent, true);
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      await page.waitForSelector("[data-admin-reauth]:not([disabled])");
+      await page.click("[data-admin-reauth]");
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      await page.click(".swal2-confirm");
+      await page.waitForFunction(() => document.querySelector("[data-admin-reauth]").ariaPressed === "false");
+      await require("../../models/AuthSession").updateOne(
+        { _id: passkeySession.sessionId },
+        { $set: { adminActionAt: null, reauthenticatedAt: null, credentialVerifiedAt: null } }
+      );
+      assert.equal(await page.evaluate(() => App.ensureRecentAuth()), true);
+      assert.equal(await page.evaluate(() => App.ensureRecentAuth({ sensitive: true })), true);
+      assert.equal(await page.$(".swal2-popup"), null);
+      const strictCheck = page.evaluate(() => App.ensureRecentAuth({ sensitive: true, strict: true }));
+      await page.waitForSelector("[data-recent-auth-method]", { visible: true });
+      await page.click(".swal2-cancel");
+      assert.equal(await strictCheck, false);
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      await page.click("[data-admin-reauth]");
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      await page.click(".swal2-confirm");
+      await page.waitForFunction(() => document.querySelector("[data-admin-reauth]").ariaPressed === "true");
+      const standardCheck = page.evaluate(() => App.ensureRecentAuth());
+      await page.waitForSelector("[data-recent-auth-method]", { visible: true });
+      assert.equal(await page.$eval("[data-recent-auth-method]", input => input.value), "passkey");
+      await page.click(".swal2-confirm");
+      assert.equal(await standardCheck, true);
       assert.equal((await actionStatus()).recent, true);
       await page.waitForSelector(".swal2-popup", { hidden: true });
       await page.click("[data-admin-forget]");

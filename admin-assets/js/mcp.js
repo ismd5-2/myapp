@@ -114,7 +114,7 @@ window.renderMcp = (panel, active) => {
     root.setAttribute("aria-busy", "true");
     try {
       if (confirm && (!(await App.confirm(t(confirm))) || !live())) return;
-      if (secure && (!(await App.ensureRecentAuth({ sensitive: true, signal })) || !live())) return;
+      if (secure && (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !live())) return;
       await perform();
       if (!live()) return;
       if (success) {

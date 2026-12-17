@@ -37,6 +37,28 @@ test("SweetAlert confirmation gates actions; cancellation and dismissal stay fal
   assert.equal(writes, 1);
 });
 
+test("confirmation can wait for the actual popup teardown before continuing", async () => {
+  const pending = [];
+  const app = setup(options => new Promise(resolve => pending.push({ options, resolve })));
+  let completed = false;
+  const first = app.confirm("Change security policy?", { waitForClose: true }).then(result => {
+    completed = true;
+    return result;
+  });
+  const second = app.confirm("Next action?");
+  await new Promise(resolve => setImmediate(resolve));
+  pending[0].resolve({ isConfirmed: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(completed, false);
+  assert.equal(pending.length, 1);
+  pending[0].options.didDestroy();
+  assert.equal(await first, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2);
+  pending[1].resolve({ isConfirmed: false });
+  assert.equal(await second, false);
+});
+
 test("prompt preserves defaults and confirmed empty input; cancel returns null", async () => {
   let options;
   const app = setup(async value => {

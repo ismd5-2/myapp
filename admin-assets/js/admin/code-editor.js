@@ -357,7 +357,12 @@
         action.startsWith("assistant/") ||
         action.startsWith("rooms/") ||
         (action === "tools" && !["stop", "interrupt"].includes(payload?.action));
-      if (!(await App.ensureRecentAuth({ sensitive, signal: signal.signal })) || !alive() || !ready()) return null;
+      if (
+        !(await App.ensureRecentAuth({ sensitive, strict: sensitive, signal: signal.signal })) ||
+        !alive() ||
+        !ready()
+      )
+        return null;
       return request(base + "/" + action, { method: "POST", body: payload, signal: requestSignal });
     }
     function addAction(host, key, action, cls) {
@@ -730,7 +735,10 @@
     }
     async function download(filename) {
       try {
-        if (!filename && (!(await App.ensureRecentAuth({ sensitive: true, signal: signal.signal })) || !alive()))
+        if (
+          !filename &&
+          (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal: signal.signal })) || !alive())
+        )
           return false;
         const response = await fetch(base + (filename ? "/download?path=" + encodeURIComponent(filename) : "/export"), {
           credentials: "same-origin",

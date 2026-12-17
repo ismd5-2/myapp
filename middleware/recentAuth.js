@@ -1,5 +1,6 @@
 const AuthSession = require("../models/AuthSession");
 const AppError = require("../services/appError");
+const { fresh, optional } = require("./adminAction");
 
 function isRecent(session, now = Date.now()) {
   // Neither session creation nor device enrollment proves a fresh credential.
@@ -11,6 +12,7 @@ function isRecent(session, now = Date.now()) {
 
 module.exports = async (req, res, next) => {
   try {
+    if (/^\/api\/admin(?:\/|$)/i.test(req.originalUrl || "") && (fresh(req) || optional(req))) return next();
     const session =
       req.authSessionId &&
       (await AuthSession.findOne({

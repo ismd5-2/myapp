@@ -27,7 +27,7 @@ async function sessionFor(req) {
 async function bind(req, device, session, verifiedAt = null) {
   // Only an explicit password/passkey check can renew credential freshness.
   // Rebinding an existing cookie must leave the credential timestamps alone.
-  const update = { adminDevice: device._id, adminActionAt: null };
+  const update = { adminDevice: device._id, adminActionAt: null, adminReauthRequired: true };
   if (verifiedAt) update.reauthenticatedAt = verifiedAt;
   const result = await AuthSession.updateOne(
     {
@@ -119,7 +119,9 @@ async function authorize(req, res) {
     req.adminActionContext = {
       device: device._id,
       version: session.adminTrustVersion,
-      at: fromCookie ? null : session.adminActionAt
+      at: fromCookie ? null : session.adminActionAt,
+      reauthRequired: fromCookie || session.adminReauthRequired !== false,
+      credentialRecent: require("../middleware/recentAuth").isRecent(session)
     };
     req.adminAccessVerified = true;
     return true;
@@ -134,7 +136,7 @@ async function revokeAll(userId) {
   await AuthSession.updateMany(
     { user: userId },
     {
-      $set: { credentialVerifiedAt: null, reauthenticatedAt: null, adminActionAt: null },
+      $set: { credentialVerifiedAt: null, reauthenticatedAt: null, adminActionAt: null, adminReauthRequired: true },
       $inc: { adminTrustVersion: 1 }
     }
   );
