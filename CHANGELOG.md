@@ -1,3 +1,9 @@
+## Profile cá nhân 1.2.0 · Chưa phát hành
+
+- Chia trình sửa thành Hồ sơ, Nội dung và Giao diện. Xem nhanh khi nhập, chọn ảnh bìa và màu nhấn, tạo đường dẫn từ tên và nhân đôi mục.
+- Hiển thị riêng trạng thái lưu nháp và xuất bản. Cảnh báo khi rời trang còn thay đổi hoặc xuất bản đường dẫn mới. Nút sao chép luôn dùng liên kết công khai.
+- Cải tiến trang công khai và bản xem trước trên điện thoại, thêm điều hướng theo nhóm đang hiển thị và bản dịch Việt–Anh. Giữ nguyên quyền, đường dẫn API và dữ liệu đã xuất bản.
+
 ## Code Editor 1.130.1 · 18/12/2026
 
 - Sửa nhận diện kết nối host mặc định khi UPDATE_SSH_ENABLED không được khai báo; đồng bộ toàn bộ cây Git trên main, giữ bản nháp và dừng trước khi ghi nếu xung đột. Tách lỗi SHA main khỏi quyền GitHub App. Giữ nguyên kill-switch, kiểm tra CI và triển khai.

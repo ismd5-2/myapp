@@ -20,14 +20,18 @@ test("announcement iframe uses responsive height and live Metronic palette witho
   assert.match(css, /\[data-site-announcement\] \.announcement-frame/);
 });
 
-test("mobile theme switching is always reachable from the user dropdown", () => {
+test("mobile and desktop share the three theme options in the user toolbar", () => {
   const menu = read("views/themes/default/header/user-toolbar.ejs");
   const theme = read("views/themes/default/header/theme-mode.ejs");
   const script = read("public/js/scripts.js");
-  assert.match(menu, /d-lg-none/);
-  assert.match(menu, /data-theme-mobile-option/);
-  assert.match(menu, /data-kt-value="<%=mode%>"/);
-  assert.match(theme, /data-kt-menu-trigger="click"/);
+  assert.match(menu, /include\('theme-mode'\)/);
+  assert.doesNotMatch(theme, /\bd-none\b|\bd-(?:sm|md|lg|xl|xxl)-none\b/);
+  assert.match(theme, /data-kt-menu-trigger="click"[^>]*aria-label=/);
+  assert.match(theme, /data-kt-element="theme-mode-menu"/);
+  for (const mode of ["light", "dark", "system"]) {
+    assert.ok(theme.includes(`data-kt-element="mode" data-kt-value="${mode}"`));
+  }
+  assert.match(theme, /i18n\.t\("theme_system"\)/);
   assert.match(script, /aria-pressed/);
   assert.match(script, /document.documentElement.setAttribute\("data-bs-theme", effective\)/);
 });

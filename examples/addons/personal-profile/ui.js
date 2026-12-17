@@ -1,421 +1,511 @@
 "use strict";
 (() => {
-  async function init() {
-    const root = document.querySelector("[data-personal-profile]");
-    if (!root || root.dataset.ready) return;
-    root.dataset.ready = "1";
-    const form = root.querySelector("[data-profile-editor]");
-    const toolbar = root.querySelector("[data-profile-actions]");
-    const state = root.querySelector("[data-profile-state]");
-    const request = async (path, options = {}) =>
-      (await App.request("/api/addons/personal-profile" + path, options)).data;
-    let data,
-      draft,
-      dirty = false,
-      pending = false;
+  const root = document.querySelector("[data-personal-profile]");
+  if (!root) return;
+  App.mountAddon(root, ctx => {
+    const { t } = ctx;
+    const find = selector => root.querySelector(selector);
+    const form = find("[data-profile-editor]");
+    const loadState = find("[data-profile-load]");
+    const state = find("[data-profile-state]");
+    const sample = find("[data-profile-live]");
+    const upload = find("[data-profile-upload]");
+    const basic = find("[data-profile-basic]");
+    const slug = find("[data-field=slug]");
+    const accent = find("[data-field=accent]");
+    const request = async (path, options) => (await ctx.request("/api/addons/personal-profile" + path, options)).data;
     const node = (tag, text = "", cls = "") => {
-      const e = document.createElement(tag);
-      e.textContent = text;
-      e.className = cls;
-      return e;
+      const element = document.createElement(tag);
+      element.textContent = text;
+      element.className = cls;
+      return element;
     };
+    const icon = cls => {
+      const element = node("i", "", cls);
+      element.setAttribute("aria-hidden", "true");
+      return element;
+    };
+    let data, avatar, frame;
+    let dirty = false,
+      pending = false;
     const run = action => async () => {
-      if (pending) return;
+      if (pending || !ctx.isActive()) return;
       pending = true;
       try {
         await action();
       } catch (error) {
-        App.toast(error.message, true);
+        if (ctx.isActive()) App.toast(error.message, true);
       } finally {
         pending = false;
       }
     };
     function button(label, action, cls = "btn btn-sm btn-light-primary") {
-      const e = node("button", label, cls);
-      e.type = "button";
-      e.addEventListener("click", run(action));
-      return e;
-    }
-    function field(parent, key, caption, value, type = "text", required = false) {
-      const label = node("label", "", "d-block mb-4");
-      label.append(node("span", caption, "form-label"));
-      const input = node(type === "textarea" ? "textarea" : "input", "", "form-control");
-      if (type !== "textarea") input.type = type;
-      input.dataset.field = key;
-      input.value = value ?? "";
-      input.required = required;
-      if (type === "textarea") input.rows = 3;
-      label.append(input);
-      parent.append(label);
-      return input;
-    }
-    function check(parent, key, caption, value) {
-      const label = node("label", "", "form-check form-switch mb-3");
-      const input = node("input", "", "form-check-input");
-      input.type = "checkbox";
-      input.dataset.field = key;
-      input.checked = value;
-      label.append(input, node("span", caption, "form-check-label"));
-      parent.append(label);
-      return input;
+      const el = node("button", label, cls);
+      el.type = "button";
+      el.addEventListener("click", run(action));
+      return el;
     }
     const groups = {
-      information: {
-        title: "Thông tin hiển thị",
-        limit: 30,
-        fields: [
-          ["label", "Tên thông tin", "text", 100],
-          ["value", "Nội dung", "textarea", 500]
-        ],
-        empty: { label: "", value: "", visible: true }
-      },
       links: {
-        title: "Liên kết liên hệ / mạng xã hội",
+        icon: "ki-link",
         limit: 30,
         fields: [
-          ["label", "Tên liên kết", "text", 100],
-          ["url", "Link HTTPS / mailto: / tel: / sms:", "text", 1000]
-        ],
-        empty: { label: "", url: "", visible: true }
+          ["label", "linkName", 100],
+          ["url", "url", 1000]
+        ]
       },
-      sections: {
-        title: "Giới thiệu / kinh nghiệm / dự án",
-        limit: 20,
+      information: {
+        icon: "ki-information-2",
+        limit: 30,
         fields: [
-          ["heading", "Tiêu đề khối", "text", 150],
-          ["body", "Nội dung", "textarea", 5000]
-        ],
-        empty: { heading: "", body: "", visible: true }
+          ["label", "label", 100],
+          ["value", "value", 500, "textarea"]
+        ]
       },
       skills: {
-        title: "Kỹ năng",
+        icon: "ki-chart-simple",
         limit: 30,
         fields: [
-          ["label", "Tên kỹ năng", "text", 100],
-          ["level", "Mức độ (0–100%)", "number", 3]
-        ],
-        empty: { label: "", level: 80, visible: true }
+          ["label", "skill", 100],
+          ["level", "level", 3, "number"]
+        ]
+      },
+      sections: {
+        icon: "ki-briefcase",
+        limit: 20,
+        fields: [
+          ["heading", "heading", 150],
+          ["body", "body", 5000, "textarea"]
+        ]
       },
       videos: {
-        title: "Video YouTube",
+        icon: "ki-youtube",
         limit: 6,
         fields: [
-          ["title", "Tiêu đề video", "text", 150],
-          ["url", "Link YouTube (watch / youtu.be / Shorts / embed)", "url", 1000]
-        ],
-        empty: { title: "", url: "", autoplay: true, loop: false, visible: true }
+          ["title", "videoTitle", 150],
+          ["url", "videoUrl", 1000, "url"]
+        ]
       }
     };
     const values = parent =>
       Object.fromEntries(
         [...parent.querySelectorAll("[data-field]")].map(e => [
           e.dataset.field,
-          e.type === "checkbox" ? e.checked : e.type === "number" ? Number(e.value) : e.value
+          e.type === "checkbox" ? e.checked : e.type === "number" && e.value ? Number(e.value) : e.value
         ])
       );
     function read() {
-      const result = { ...draft, ...values(form.querySelector("[data-profile-basic]")) };
-      for (const key of Object.keys(groups))
-        result[key] = [...form.querySelectorAll('[data-profile-group="' + key + '"] [data-profile-row]')].map(values);
-      return result;
+      const content = { ...values(basic), avatar, accent: accent.value, cover: form.elements.cover.value };
+      for (const key of Object.keys(groups)) {
+        const section = find('[data-profile-group="' + key + '"]');
+        content[key] = [...section.querySelectorAll("[data-profile-row]")].map(values);
+      }
+      return content;
     }
-    async function save() {
-      if (!form.reportValidity()) throw Error("Kiểm tra các ô thông tin trước khi lưu.");
+
+    const sampleAvatar = node("img", "", "profile-editor-avatar");
+    sampleAvatar.alt = "";
+
+    // Unsaved content stays in this document. Never navigate to a draft URL or load a player here.
+    function preview() {
       const content = read();
-      const controls = [...form.querySelectorAll("input,textarea,button")];
-      controls.forEach(e => (e.disabled = true));
-      try {
-        data = await request("/draft", { method: "PUT", body: { version: data.version, content } });
-        draft = data.draft;
-        dirty = false;
-        drawState();
-      } finally {
-        controls.forEach(e => (e.disabled = false));
+      root.style.setProperty("--profile-accent", content.accent);
+      find("[data-profile-color]").textContent = content.accent.toUpperCase();
+      for (const swatch of root.querySelectorAll("[data-color]"))
+        swatch.setAttribute("aria-pressed", String(swatch.dataset.color === content.accent));
+      find("[data-profile-url]").textContent = "/share/personal-profile/" + content.slug;
+      const cover = node("div", "", "profile-cover");
+      cover.dataset.cover = content.cover;
+      const intro = node("div", "", "profile-sample-intro");
+      intro.append(sampleAvatar);
+      if (content.status) intro.append(node("span", content.status, "badge badge-light-success profile-status"));
+      intro.append(node("h3", content.name || t("name"), "fs-2 fw-bolder mt-3 mb-1"));
+      if (content.title) intro.append(node("div", content.title, "fw-semibold fs-6 text-gray-700"));
+      if (content.location) {
+        const place = node("div", content.location, "text-gray-600 mt-2");
+        place.prepend(icon("ki-outline ki-geolocation me-1"));
+        intro.append(place);
       }
-    }
-    function drawState() {
-      state.replaceChildren();
-      state.append(
-        node("span", dirty ? "Có thay đổi chưa lưu. " : data.version ? "Bản nháp đã lưu. " : "Chưa lưu bản nháp. ")
-      );
-      state.append(node("span", data.published ? "Đang công khai bản đã xuất bản. " : "Chưa công khai. "));
-      if (data.homepage) state.append(node("span", "Đang dùng làm trang chủ. ", "text-success"));
-      if (data.publicUrl) {
-        const a = node("a", "Mở trang công khai ↗", "link-primary");
-        a.href = data.publicUrl;
-        a.target = "_blank";
-        a.rel = "noopener";
-        state.append(a);
-      }
-      toolbar.replaceChildren(
-        button(
-          "Lưu bản nháp",
-          async () => {
-            await save();
-            App.toast("Đã lưu bản nháp Profile.");
-          },
-          "btn btn-sm btn-primary"
-        )
-      );
-      const actions = [
-        { label: "Xem trước bản nháp đã lưu ↗", href: "/api/addons/personal-profile/preview", target: "_blank" },
-        {
-          label: "Xuất bản",
-          action: run(async () => {
-            if (dirty || data.version === 0) await save();
-            if (!(await App.confirm("Xuất bản bản nháp đã lưu để mọi người xem?"))) return;
-            data = await request("/publish", { method: "POST", body: { version: data.version, confirm: true } });
-            drawState();
-            App.toast("Đã xuất bản Profile.");
-          })
-        },
-        {
-          label: "Tải lại dữ liệu",
-          action: run(async () => {
-            if (dirty && !(await App.confirm("Bỏ các thay đổi chưa lưu và tải lại?"))) return;
-            await load();
-          })
+      if (content.bio) intro.append(node("p", content.bio, "profile-paragraph text-gray-700 mt-4 mb-0"));
+      const links = node("div", "", "d-flex gap-2 justify-content-center flex-wrap");
+      for (const link of content.links)
+        if (link.visible && link.label) links.append(node("span", link.label, "profile-link mt-4"));
+      intro.append(links);
+      const nodes = [cover, intro];
+      for (const key of ["information", "skills", "sections", "videos"]) {
+        for (const item of content[key]) {
+          const label = item.label || item.heading || item.title;
+          if (!item.visible || !label) continue;
+          const block = node("div", "", "profile-sample-block");
+          if (key === "videos") block.append(icon("fab fa-youtube me-2 text-danger"));
+          block.append(node("strong", label));
+          if (key === "skills") {
+            const level = Math.max(0, Math.min(100, Number(item.level)));
+            const bar = node("div", "", "progress h-6px mt-2");
+            const fill = node("div", "", "progress-bar profile-skill");
+            fill.style.width = level + "%";
+            bar.append(fill);
+            block.append(node("span", " · " + level + "%", "text-gray-600"), bar);
+          } else if (item.body || item.value) {
+            block.append(node("p", item.body || item.value, "profile-paragraph text-gray-700 mt-2 mb-0"));
+          }
+          nodes.push(block);
         }
-      ];
-      if (data.canSetHomepage)
-        actions.push({
-          label: data.homepage ? "Bỏ đặt làm trang chủ" : "Đặt Profile đã xuất bản làm trang chủ",
-          action: run(async () => {
-            if (!data.published && !data.homepage) throw Error("Xuất bản Profile trước khi đặt làm trang chủ.");
-            if (
-              !(await App.confirm(
-                data.homepage
-                  ? "Bỏ Profile khỏi trang chủ?"
-                  : "Dùng Profile đã xuất bản làm trang chủ? Trang chủ đang chọn sẽ được thay thế."
-              ))
-            )
-              return;
-            data = await request("/homepage", { method: "PUT", body: { enabled: !data.homepage, confirm: true } });
-            drawState();
-            App.toast("Đã cập nhật trang chủ.");
-          })
-        });
-      if (data.published)
-        actions.push(
+      }
+      sample.replaceChildren(...nodes);
+    }
+    function changed() {
+      if (!dirty) {
+        dirty = true;
+        drawState();
+      }
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(preview);
+    }
+    function check(parent, key, value) {
+      const label = node("label", "", "form-check form-switch m-0");
+      const input = node("input", "", "form-check-input");
+      input.type = "checkbox";
+      input.dataset.field = key;
+      input.checked = value;
+      label.append(input, node("span", t(key), "form-check-label"));
+      parent.append(label);
+    }
+    function addRow(key, list, item, after) {
+      const group = groups[key];
+      const row = node("div", "", "profile-item");
+      row.dataset.profileRow = "";
+      const head = node("div", "", "d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3");
+      check(head, "visible", item.visible !== false);
+      const move = direction => {
+        const sibling = direction < 0 ? row.previousElementSibling : row.nextElementSibling;
+        if (!sibling) return;
+        if (direction < 0) sibling.before(row);
+        else sibling.after(row);
+        changed();
+        row.querySelector("button").focus();
+      };
+      const menu = App.actionMenu(
+        [
+          { label: t("up"), action: () => move(-1) },
+          { label: t("down"), action: () => move(1) },
+          { label: t("duplicate"), action: run(() => insert(key, list, values(row), row)) },
           { divider: true },
           {
-            label: "Ngừng công khai",
+            label: t("deleteItem"),
             danger: true,
             action: run(async () => {
-              if (
-                !(await App.confirm(
-                  "Ngừng công khai Profile? Nếu đang là trang chủ, website sẽ trở về trang mặc định."
-                ))
-              )
-                return;
-              data = await request("/unpublish", { method: "POST", body: { version: data.version, confirm: true } });
-              drawState();
-              App.toast("Đã ngừng công khai.");
+              if (!(await App.confirm(t("confirmItem"))) || !ctx.isActive()) return;
+              row.remove();
+              count(list);
+              changed();
+              list.nextElementSibling.focus();
             })
           }
+        ],
+        { label: t("actions"), fixed: true }
+      );
+      head.append(menu);
+      row.append(head);
+      const fields = node("div", "", key === "skills" ? "profile-fields" : "d-grid gap-3");
+      for (const [name, caption, max, type = "text"] of group.fields) {
+        const label = node("label");
+        const input = node(type === "textarea" ? "textarea" : "input", "", "form-control");
+        input.dataset.field = name;
+        if (type === "textarea") input.rows = 3;
+        else input.type = type;
+        input.value = item[name] ?? "";
+        input.required = true;
+        if (type === "number") {
+          input.min = "0";
+          input.max = "100";
+        } else {
+          input.maxLength = max;
+          input.dataset.uiMaxlength = "";
+        }
+        label.append(node("span", t(caption), "form-label"), input);
+        fields.append(label);
+      }
+      row.append(fields);
+      if (key === "videos") {
+        const options = node("div", "", "d-flex flex-wrap gap-4 mt-4");
+        check(options, "autoplay", item.autoplay);
+        check(options, "loop", item.loop);
+        row.append(options);
+      }
+      if (after) after.after(row);
+      else list.append(row);
+      return row;
+    }
+    function count(list) {
+      const section = list.closest("details");
+      const limit = groups[section.dataset.profileGroup].limit;
+      section.querySelector(".badge").textContent = list.childElementCount + " / " + limit;
+      list.nextElementSibling.disabled = list.childElementCount >= limit;
+    }
+    function insert(key, list, item, after) {
+      const limit = groups[key].limit;
+      if (list.childElementCount >= limit) throw Error(t("limit", { count: limit }));
+      const row = addRow(key, list, item, after);
+      count(list);
+      changed();
+      row.querySelector("input:not([type=checkbox])").focus();
+    }
+    function drawGroups() {
+      const panel = find("#pp-content");
+      const opened = new Set([...panel.querySelectorAll("details[open]")].map(el => el.dataset.profileGroup));
+      panel.replaceChildren();
+      for (const [key, group] of Object.entries(groups)) {
+        const section = node("details", "", "profile-group");
+        section.dataset.profileGroup = key;
+        section.addEventListener("toggle", () => {
+          if (section.open) window.autosize?.update(section.querySelectorAll("textarea"));
+        });
+        section.open = opened.has(key);
+        const head = node("summary", "", "fw-bold fs-6");
+        head.append(
+          icon("ki-outline " + group.icon + " fs-2 text-primary"),
+          node("span", t(key)),
+          node("span", "", "badge badge-light ms-auto"),
+          icon("ki-outline ki-down fs-4")
         );
-      actions.push(
-        { divider: true },
+        const list = node("div");
+        const add = button(t("add"), () => insert(key, list, { level: 80, autoplay: true }));
+        add.prepend(icon("ki-outline ki-plus fs-3"));
+        section.append(head);
+        if (key === "videos") section.append(node("p", t("videoHint"), "text-gray-600 fs-7"));
+        section.append(list, add);
+        for (const item of data.draft[key]) addRow(key, list, item);
+        count(list);
+        panel.append(section);
+      }
+    }
+    function showField(input) {
+      const pane = input.closest(".tab-pane");
+      if (!pane.classList.contains("active"))
+        bootstrap.Tab.getOrCreateInstance(find("#pp-tab-" + pane.id.slice(3))).show();
+      const group = input.closest("details");
+      if (group) group.open = true;
+      input.focus();
+      input.scrollIntoView({ block: "center" });
+      input.reportValidity();
+    }
+    function validate() {
+      for (const field of form.querySelectorAll("[data-field][required]")) {
+        field.setCustomValidity(!field.value.trim() ? t("required") : "");
+        if (field === slug && field.validity.patternMismatch) field.setCustomValidity(t("slugHint"));
+        if (field.dataset.field === "url" && field.value.trim()) {
+          const video = field.type === "url";
+          const format = video
+            ? /^https:\/\/(?:youtu\.be|(?:(?:www|m)\.)?youtube\.com|www\.youtube-nocookie\.com)\//i
+            : /^(?:https:\/\/|mailto:|tel:|sms:)\S+$/i;
+          if (!format.test(field.value.trim())) field.setCustomValidity(t(video ? "badVideo" : "badLink"));
+        }
+        if (!field.validity.valid) {
+          showField(field);
+          throw Error(t("invalid"));
+        }
+      }
+    }
+    async function save() {
+      validate();
+      const content = read();
+      form.inert = true;
+      form.setAttribute("aria-busy", "true");
+      try {
+        data = await request("/draft", { method: "PUT", body: { version: data.version, content } });
+        draw();
+      } finally {
+        form.inert = false;
+        form.removeAttribute("aria-busy");
+      }
+    }
+    async function publish() {
+      if (dirty || !data.hasDraft) await save();
+      const changedPath = data.publicUrl && data.publicUrl !== "/share/personal-profile/" + data.draft.slug;
+      if (!(await App.confirm(t(changedPath ? "confirmChange" : "confirmPublish")))) return;
+      data = await request("/publish", { method: "POST", body: { version: data.version, confirm: true } });
+      drawState();
+      App.toast(t("published"));
+    }
+    async function homepage() {
+      if (!(await App.confirm(t(data.homepage ? "confirmOff" : "confirmOn")))) return;
+      const result = await request("/homepage", { method: "PUT", body: { enabled: !data.homepage, confirm: true } });
+      // Updating site settings must not advance the revision of a draft open in another tab.
+      data.homepage = result.homepage;
+      drawState();
+      App.toast(t("updatedHome"));
+    }
+    async function unpublish() {
+      if (!(await App.confirm(t("confirmHide")))) return;
+      data = await request("/unpublish", { method: "POST", body: { version: data.version, confirm: true } });
+      drawState();
+      App.toast(t("hidden"));
+    }
+    async function remove() {
+      if (!(await App.confirm(t("confirmDelete")))) return;
+      data = await request("/me", { method: "DELETE", body: { version: data.version, confirm: true } });
+      draw();
+      App.toast(t("deleted"));
+    }
+    const mayDiscard = () => !dirty || App.confirm(t("discard"));
+    function drawState() {
+      const status = dirty
+        ? "dirty"
+        : !data.hasDraft
+          ? "newDraft"
+          : data.published && data.hasUnpublishedChanges
+            ? "unpublished"
+            : "saved";
+      state.replaceChildren(
+        node(
+          "span",
+          t(data.published ? "public" : "private"),
+          "badge " + (data.published ? "badge-light-success" : "badge-light")
+        ),
+        node("span", t(status), "fw-semibold " + (dirty ? "text-warning-emphasis" : "text-gray-600"))
+      );
+      if (data.homepage) state.append(node("span", t("homepage"), "badge badge-light-primary"));
+      find("[data-profile-preview]").hidden = !data.hasDraft;
+      const published = find("[data-profile-public]");
+      published.replaceChildren();
+      if (data.publicUrl) {
+        const link = node("a", data.publicUrl, "link-primary fw-semibold text-break");
+        link.href = data.publicUrl;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.title = t("open");
+        link.append(icon("ki-outline ki-arrow-up-right ms-2"));
+        const copy = button("", () => App.copyText(link.href, ctx));
+        copy.setAttribute("aria-label", t("copy"));
+        copy.title = t("copy");
+        copy.append(icon("ki-outline ki-copy fs-4"), node("span", t("copy")));
+        published.append(link, copy);
+      }
+      const actions = [
+        { label: t("publish"), action: run(publish) },
         {
-          label: "Xóa toàn bộ Profile",
-          danger: true,
+          label: t("reload"),
           action: run(async () => {
-            if (!(await App.confirm("Xóa bản nháp, avatar và Profile đã xuất bản của bạn?"))) return;
-            data = await request("/me", { method: "DELETE", body: { version: data.version, confirm: true } });
-            draft = data.draft;
-            dirty = false;
-            draw();
-            App.toast("Đã xóa Profile.");
+            if (await mayDiscard()) await load();
           })
         }
-      );
-      toolbar.append(App.actionMenu(actions, { label: "Thao tác" }));
+      ];
+      if (data.canSetHomepage && (data.published || data.homepage))
+        actions.push({ label: t(data.homepage ? "homeOff" : "homeOn"), action: run(homepage) });
+      if (data.hasDraft || data.published) actions.push({ divider: true });
+      if (data.published) actions.push({ label: t("unpublish"), danger: true, action: run(unpublish) });
+      if (data.hasDraft) actions.push({ label: t("delete"), danger: true, action: run(remove) });
+      find("[data-profile-menu]").replaceChildren(App.actionMenu(actions, { label: t("actions"), fixed: true }));
     }
-    function card(title) {
-      const c = node("section", "", "card card-bordered mb-6");
-      const body = node("div", "", "card-body p-5 p-lg-7");
-      body.append(node("h3", title, "fs-3 mb-5"));
-      c.append(body);
-      form.append(c);
-      return body;
+    function photo(value) {
+      avatar = value;
+      find("[data-profile-avatar]").src = sampleAvatar.src = avatar || root.dataset.logo;
+      find("[data-profile-remove]").hidden = !avatar;
+    }
+    async function choosePhoto() {
+      const file = upload.files[0];
+      upload.value = "";
+      if (!file) return;
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024)
+        throw Error(t("imageError"));
+      const bitmap = await createImageBitmap(file).catch(() => {
+        throw Error(t("imageError"));
+      });
+      try {
+        if (!ctx.isActive()) return;
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        photo(canvas.toDataURL("image/webp", 0.85));
+        changed();
+      } finally {
+        bitmap.close();
+      }
     }
     function draw() {
-      form.replaceChildren();
-      const basic = card("Thông tin chính");
-      basic.dataset.profileBasic = "1";
-      const image = node("img", "", "profile-editor-avatar mb-4");
-      image.alt = "Ảnh đại diện đang chỉnh sửa";
-      image.src = draft.avatar || "/media/avatars/blank.png";
-      basic.append(image);
-      const upload = field(basic, "upload", "Thay ảnh đại diện (PNG, JPEG, WebP)", "", "file");
-      delete upload.dataset.field;
-      upload.accept = "image/png,image/jpeg,image/webp";
-      upload.addEventListener(
-        "change",
-        run(async () => {
-          const file = upload.files[0];
-          if (!file) return;
-          if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024)
-            throw Error("Chọn ảnh PNG/JPEG/WebP tối đa 10 MB.");
-          const bitmap = await createImageBitmap(file);
-          try {
-            const canvas = document.createElement("canvas");
-            const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
-            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-            canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-            draft.avatar = canvas.toDataURL("image/webp", 0.85);
-            image.src = draft.avatar;
-            dirty = true;
-            drawState();
-          } finally {
-            bitmap.close();
-            upload.value = "";
-          }
-        })
-      );
-      basic.append(
-        button(
-          "Xóa ảnh đại diện",
-          async () => {
-            draft.avatar = "";
-            image.src = "/media/avatars/blank.png";
-            dirty = true;
-            drawState();
-          },
-          "btn btn-sm btn-light-danger mb-5"
-        )
-      );
-      const fields = [
-        ["name", "Tên hiển thị", 100],
-        ["title", "Nghề nghiệp / tiêu đề", 150],
-        ["status", "Trạng thái / lời chào", 100],
-        ["location", "Địa điểm", 150],
-        ["slug", "Đường dẫn riêng", 50],
-        ["bio", "Giới thiệu ngắn", 5000]
-      ];
-      for (const [key, label, max] of fields) {
-        const e = field(
-          basic,
-          key,
-          label,
-          draft[key],
-          key === "bio" ? "textarea" : "text",
-          ["name", "slug"].includes(key)
-        );
-        e.maxLength = max;
-        if (key === "slug") e.pattern = "[a-z][a-z0-9-]{2,49}";
+      dirty = false;
+      for (const field of basic.querySelectorAll("[data-field]")) {
+        field.value = data.draft[field.dataset.field];
+        field.setCustomValidity("");
       }
-      field(basic, "accent", "Màu nhấn", draft.accent, "color");
-      for (const [key, group] of Object.entries(groups)) {
-        const section = card(group.title);
-        section.dataset.profileGroup = key;
-        if (key === "videos")
-          section.append(
-            node(
-              "p",
-              "Nhập link video, không nhập HTML iframe. Tự phát dùng chế độ tắt tiếng; khách có thể bật âm thanh trong trình phát.",
-              "text-muted fs-7"
-            )
-          );
-        draft[key].forEach((item, index) => {
-          const row = node("div", "", "border rounded p-4 mb-4");
-          row.dataset.profileRow = "1";
-          const head = node("div", "", "d-flex justify-content-between align-items-center mb-3");
-          head.append(node("strong", "Mục " + (index + 1)));
-          const change = action => () => {
-            draft = read();
-            action(draft[key]);
-            dirty = true;
-            draw();
-          };
-          head.append(
-            App.actionMenu(
-              [
-                {
-                  label: "Đưa lên",
-                  action: change(rows => {
-                    if (index > 0) [rows[index - 1], rows[index]] = [rows[index], rows[index - 1]];
-                  })
-                },
-                {
-                  label: "Đưa xuống",
-                  action: change(rows => {
-                    if (index < rows.length - 1) [rows[index], rows[index + 1]] = [rows[index + 1], rows[index]];
-                  })
-                },
-                { divider: true },
-                {
-                  label: "Xóa mục",
-                  danger: true,
-                  action: run(async () => {
-                    if (!(await App.confirm("Xóa mục thông tin này khỏi bản nháp?"))) return;
-                    draft = read();
-                    draft[key].splice(index, 1);
-                    dirty = true;
-                    draw();
-                  })
-                }
-              ],
-              { label: "Thao tác" }
-            )
-          );
-          row.append(head);
-          for (const [name, label, type, max] of group.fields) {
-            const input = field(row, name, label, item[name], type, true);
-            input.maxLength = max;
-            if (type === "number") {
-              input.min = "0";
-              input.max = "100";
-              input.step = "1";
-            }
-          }
-          check(row, "visible", "Hiển thị mục này", item.visible !== false);
-          if (key === "videos") {
-            check(row, "autoplay", "Tự động phát (tắt tiếng)", item.autoplay);
-            check(row, "loop", "Phát lặp lại", item.loop);
-          }
-          section.append(row);
-        });
-        section.append(
-          button("Thêm mục", async () => {
-            draft = read();
-            if (draft[key].length >= group.limit) throw Error("Đã đạt giới hạn " + group.limit + " mục.");
-            draft[key].push({ ...group.empty });
-            dirty = true;
-            draw();
-            const rows = form.querySelectorAll('[data-profile-group="' + key + '"] [data-profile-row]');
-            rows[rows.length - 1].querySelector("input")?.focus();
-          })
-        );
-      }
+      form.elements.cover.value = data.draft.cover || "none";
+      accent.value = data.draft.accent;
+      photo(data.draft.avatar);
+      drawGroups();
       drawState();
+      preview();
+      window.autosize?.update(find("[data-field=bio]"));
     }
     async function load() {
-      data = await request("/me");
-      draft = data.draft;
-      dirty = false;
-      draw();
+      if (data) form.inert = true;
+      try {
+        data = await request("/me");
+        loadState.hidden = true;
+        form.hidden = false;
+        draw();
+      } catch (error) {
+        if (!data) loadState.replaceChildren(button(t("retry"), load));
+        throw error;
+      } finally {
+        form.inert = false;
+      }
     }
-    form.addEventListener("input", () => {
-      dirty = true;
-      state.firstChild.textContent = "Có thay đổi chưa lưu. ";
+    ctx.listen(find("[data-profile-jump]"), "click", () => {
+      sample.focus({ preventScroll: true });
+      sample.closest("aside").scrollIntoView({ block: "start" });
     });
-    form.addEventListener("submit", event => {
+    ctx.listen(find("[data-profile-choose]"), "click", () => upload.click());
+    ctx.listen(upload, "change", run(choosePhoto));
+    ctx.listen(find("[data-profile-remove]"), "click", () => {
+      photo("");
+      changed();
+    });
+    ctx.listen(find("[data-profile-slug]"), "click", () => {
+      const suggestion = find("[data-field=name]")
+        .value.toLowerCase()
+        .normalize("NFD")
+        .replace(/đ/g, "d")
+        .replace(/\p{M}/gu, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^[^a-z]+/, "")
+        .slice(0, 50)
+        .replace(/-+$/, "");
+      if (suggestion.length < 3) return App.toast(t("slugHint"), true);
+      slug.value = suggestion;
+      slug.setCustomValidity("");
+      changed();
+    });
+    for (const swatch of root.querySelectorAll("[data-color]"))
+      ctx.listen(swatch, "click", () => {
+        accent.value = swatch.dataset.color;
+        changed();
+      });
+    ctx.listen(form, "input", event => {
+      if (event.target === upload) return;
+      event.target.setCustomValidity?.("");
+      changed();
+    });
+    ctx.listen(form, "submit", event => {
       event.preventDefault();
       run(async () => {
         await save();
-        App.toast("Đã lưu bản nháp Profile.");
+        App.toast(t("saved"));
       })();
     });
-    window.addEventListener("beforeunload", event => {
-      if (dirty && root.isConnected) {
+    ctx.listen(window, "beforeunload", event => {
+      if (dirty) {
         event.preventDefault();
         event.returnValue = "";
       }
     });
-    await run(load)();
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
-  else init();
+    ctx.onCleanup(App.addNavigationGuard(mayDiscard));
+    ctx.onCleanup(() => {
+      cancelAnimationFrame(frame);
+      for (const tab of root.querySelectorAll('[role="tab"]')) bootstrap.Tab.getInstance(tab)?.dispose();
+    });
+    run(load)();
+  });
 })();

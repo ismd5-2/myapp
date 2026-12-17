@@ -1,8 +1,9 @@
 "use strict";
+const { isDeepStrictEqual } = require("node:util");
 const v = require("./validation");
 module.exports = ({ host, Profile, Selection }) => {
   const manager = host.services.manager;
-  const conflict = () => new v.ProfileError("Nội dung đã thay đổi ở cửa sổ khác. Hãy tải lại trước khi lưu.", 409);
+  const conflict = () => new v.ProfileError("conflict", 409);
   const version = value => {
     if (!Number.isSafeInteger(value) || value < 0) throw conflict();
     return value;
@@ -12,11 +13,14 @@ module.exports = ({ host, Profile, Selection }) => {
     const selected = await Selection.findById("homepage").lean();
     return String(selected?.owner || addon.installedBy || "");
   };
+  const withCover = content => content && { cover: "none", ...content };
   async function view(user) {
     const [doc, addon] = await Promise.all([owned(user._id), manager.get(host.id)]);
     return {
       version: doc?.version || 0,
-      draft: doc?.draft || v.defaults(user),
+      hasDraft: Boolean(doc?.draft),
+      hasUnpublishedChanges: Boolean(doc?.draft && !isDeepStrictEqual(withCover(doc.draft), withCover(doc.published))),
+      draft: withCover(doc?.draft) || v.defaults(user),
       publishedAt: doc?.publishedAt || null,
       published: Boolean(doc?.published),
       publicUrl: doc?.published ? "/share/personal-profile/" + doc.published.slug : "",
@@ -38,8 +42,7 @@ module.exports = ({ host, Profile, Selection }) => {
       if (!doc) throw conflict();
       return doc;
     } catch (error) {
-      if (error.code === 11000)
-        throw new v.ProfileError("Đường dẫn đã được dùng hoặc nội dung vừa thay đổi. Hãy tải lại.", 409);
+      if (error.code === 11000) throw new v.ProfileError("unavailable", 409);
       throw error;
     }
   }
@@ -51,9 +54,9 @@ module.exports = ({ host, Profile, Selection }) => {
       return view(user);
     },
     async publish(user, input) {
-      if (input.confirm !== true) throw new v.ProfileError("Cần xác nhận xuất bản.");
+      if (input.confirm !== true) throw new v.ProfileError("publishRequired");
       const doc = await owned(user._id);
-      if (!doc?.draft) throw new v.ProfileError("Lưu bản nháp trước khi xuất bản.", 409);
+      if (!doc?.draft) throw new v.ProfileError("saveFirst", 409);
       await mutate(user._id, input.version, { $set: { published: v.content(doc.draft), publishedAt: new Date() } });
       // Make the first admin publication available to the standard addon homepage menu.
       if (user.role === "admin")
@@ -61,13 +64,13 @@ module.exports = ({ host, Profile, Selection }) => {
       return view(user);
     },
     async unpublish(user, input) {
-      if (input.confirm !== true) throw new v.ProfileError("Cần xác nhận ngừng công khai.");
+      if (input.confirm !== true) throw new v.ProfileError("hideRequired");
       await mutate(user._id, input.version, { $unset: { published: 1, publishedAt: 1 } });
       await clearHomepage(user._id);
       return view(user);
     },
     async remove(user, input) {
-      if (input.confirm !== true) throw new v.ProfileError("Cần xác nhận xóa Profile.");
+      if (input.confirm !== true) throw new v.ProfileError("deleteRequired");
       // Retain only the revision so stale windows cannot overwrite a recreated profile.
       await mutate(user._id, input.version, { $unset: { draft: 1, published: 1, publishedAt: 1 } });
       await clearHomepage(user._id);
@@ -79,22 +82,22 @@ module.exports = ({ host, Profile, Selection }) => {
     },
     async public(slug) {
       const doc = await Profile.findOne({ "published.slug": v.slug(slug) }).lean();
-      if (!doc?.published) throw new v.ProfileError("Profile chưa được xuất bản.", 404);
+      if (!doc?.published) throw new v.ProfileError("missing", 404);
       return doc.published;
     },
     async home() {
       const addon = await manager.get(host.id);
       const owner = await homeOwner(addon);
       const doc = /^[a-f0-9]{24}$/.test(owner || "") ? await owned(owner) : null;
-      if (!doc?.published) throw new v.ProfileError("Chưa chọn Profile đã xuất bản làm trang chủ.", 404);
+      if (!doc?.published) throw new v.ProfileError("noHome", 404);
       return doc.published;
     },
     async setHomepage(user, input) {
-      if (user.role !== "admin") throw new v.ProfileError("Chỉ quản trị viên được đặt trang chủ.", 403);
+      if (user.role !== "admin") throw new v.ProfileError("adminOnly", 403);
       if (typeof input.enabled !== "boolean" || input.confirm !== true) throw new v.ProfileError();
       if (input.enabled) {
         const doc = await owned(user._id);
-        if (!doc?.published) throw new v.ProfileError("Xuất bản Profile trước khi đặt trang chủ.", 409);
+        if (!doc?.published) throw new v.ProfileError("publishFirst", 409);
         await Selection.updateOne({ _id: "homepage" }, { $set: { owner: user._id } }, { upsert: true });
       }
       await manager.homepage(host.id, input.enabled);
