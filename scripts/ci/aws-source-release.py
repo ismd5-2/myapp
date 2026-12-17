@@ -234,6 +234,14 @@ def runtime_semantics(resolved, states):
         require((host.get("PortBindings") or {}) == ports, "actual_published_ports_drift:" + name)
         networks = {resolved["networks"][key]["name"] for key in expected.get("networks", {})}
         require(set(state["NetworkSettings"]["Networks"]) == networks, "actual_network_drift:" + name)
+        mika = {k: v for k, v in env.items() if k.startswith("MIKA_")}
+        configured = {k: str(v) for k, v in expected.get("environment", {}).items() if k.startswith("MIKA_")}
+        require(mika == configured and (not mika or name == "app"), "mika_environment_drift:" + name)
+        if mika:
+            gateway = module("production-compose-template").mika_gateway(mika)
+            attached = state["NetworkSettings"]["Networks"]
+            require(len(attached) == 1 and next(iter(attached.values())).get("Gateway") == gateway,
+                    "mika_gateway_mismatch")
         require(not host.get("Privileged") and not host.get("CapAdd"), "privileged_service:" + name)
 
 

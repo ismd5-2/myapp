@@ -485,6 +485,58 @@ class SourceReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "invalid task journal overlay"):
             release.contract(invalid, blueprint)
 
+    def test_mika_pilot_preserves_one_private_destination_and_rejects_unsafe_variants(self):
+        raw, blueprint = fixture()
+        device = "a" * 24
+        route = {"ip": "172.28.0.1", "port": 8765, "vpn": True}
+
+        def encode(routes):
+            return json.dumps(routes, separators=(",", ":"))
+
+        endpoint = encode({device: route})
+        env = {"MIKA_ENABLED": "1", "MIKA_ENDPOINTS": endpoint}
+        raw["services"]["app"]["environment"].update(env)
+        original = copy.deepcopy(raw)
+        release.contract(raw, blueprint)
+        self.assertEqual(raw, original)
+        candidate = release.candidate(raw, IMAGE)
+        release.scope(raw, candidate, IMAGE)
+        self.assertEqual(candidate["services"]["app"]["environment"]["MIKA_ENDPOINTS"], endpoint)
+        self.assertNotIn("MIKA_", json.dumps(blueprint))
+        self.assertNotIn(device, json.dumps(blueprint))
+        self.assertNotIn(route["ip"], json.dumps(blueprint))
+        bad = [
+            {}, [], {device: []}, {"not-an-id": route}, {device: route, "b" * 24: route},
+            *[{device: {**route, **change}} for change in (
+                {"ip": "203.0.113.9"}, {"ip": "172.32.0.1"}, {"ip": "172.28.0.5"}, {"ip": None},
+                {"port": 22}, {"port": "8765"}, {"vpn": False}, {"vpn": 1},
+                {"host": "example.org"}, {"token": "synthetic-secret"})],
+        ]
+        for value in [None, "invalid", endpoint[:-1] + "," + endpoint[1:], *(encode(x) for x in bad)]:
+            with self.subTest(endpoint=value):
+                invalid = copy.deepcopy(raw)
+                invalid["services"]["app"]["environment"]["MIKA_ENDPOINTS"] = value
+                with self.assertRaisesRegex(Exception, "invalid Mika pilot overlay"):
+                    release.contract(invalid, blueprint)
+        for change in ({"MIKA_SCHEDULES": "1"}, {"MIKA_MCP_INBOUND": "1"}, {"MIKA_ENABLED": "0"},
+                       {"MIKA_ENABLED": 1}, {"MIKA_ENABLED": None}, {"MIKA_ENDPOINTS": None}):
+            invalid = copy.deepcopy(raw)
+            values = invalid["services"]["app"]["environment"]
+            for k, v in change.items():
+                if v is None:
+                    del values[k]
+                else:
+                    values[k] = v
+            with self.assertRaisesRegex(Exception, "invalid Mika pilot overlay"):
+                release.contract(invalid, blueprint)
+        invalid = copy.deepcopy(raw)
+        invalid["services"]["vps-manager"]["environment"].update(env)
+        with self.assertRaisesRegex(Exception, "active_compose_contract_drift"):
+            release.contract(invalid, blueprint)
+        candidate["services"]["app"]["environment"]["MIKA_ENDPOINTS"] = endpoint.replace("a" * 24, "b" * 24)
+        with self.assertRaisesRegex(Exception, "non_application_image_change"):
+            release.scope(raw, candidate, IMAGE)
+
     def test_crawler_pilot_preserves_the_fixed_readonly_socket_for_one_app_user(self):
         raw, blueprint = fixture()
         template = release.module("production-compose-template")
@@ -810,6 +862,23 @@ class SourceReleaseTests(unittest.TestCase):
                           "HostConfig": {"PortBindings": {"3000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "3000"}]}},
                           "NetworkSettings": {"Networks": {"ismd5pro_default": {}}}}}
         return resolved, states
+
+    def test_mika_pilot_must_match_live_gateway_and_exact_runtime_flags(self):
+        resolved, states = self.semantics_fixture()
+        env = {"MIKA_ENABLED": "1", "MIKA_ENDPOINTS": json.dumps(
+            {"b" * 24: {"ip": "172.28.0.1", "port": 8765, "vpn": True}}, separators=(",", ":"))}
+        resolved["services"]["app"]["environment"].update(env)
+        states["app"]["Config"]["Env"].extend(k + "=" + v for k, v in env.items())
+        network = states["app"]["NetworkSettings"]["Networks"]["ismd5pro_default"]
+        for gateway in (None, "172.29.0.1"):
+            network["Gateway"] = gateway
+            with self.assertRaisesRegex(release.Blocked, "mika_gateway_mismatch"):
+                release.runtime_semantics(resolved, states)
+        network["Gateway"] = "172.28.0.1"
+        release.runtime_semantics(resolved, states)
+        states["app"]["Config"]["Env"].append("MIKA_CONVERSATION=1")
+        with self.assertRaisesRegex(release.Blocked, "mika_environment_drift"):
+            release.runtime_semantics(resolved, states)
 
     def test_actual_runtime_semantics_match_without_logging_secrets(self):
         resolved, states = self.semantics_fixture()
