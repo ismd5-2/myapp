@@ -75,7 +75,7 @@ test("P3 offsite lifecycle supports retention, deletion and direct restore verif
   assert.match(source, /DeleteObjectCommand/);
   assert.match(source, /backup_offsite_retention_count/);
   assert.match(source, /async function pruneUnlocked/);
-  assert.match(source, /async function verify\(id\)/);
+  assert.match(source, /async function verify\(id, \{ assertLease \}/);
   assert.match(source, /source: "offsite"/);
   assert.match(source, /BACKUP_OFFSITE_ENABLED/);
   assert.match(source, /BACKUP_S3_PREFIX/);
@@ -124,10 +124,94 @@ test("admin and CLI expose guarded recovery workflows", () => {
   assert.match(admin, /backups\/disaster-recovery\/drill/);
   assert.match(admin, /backups\/offsite\/:id\/verify/);
   assert.match(admin, /backups\/offsite\/prune/);
-  assert.match(cron, /Weekly disaster recovery drill/);
+  assert.match(cron, /recoverySchedule.reconcile/);
   assert.match(cron, /DR_DRILL_ENABLED/);
   assert.match(cli, /RESTORE CLEAN ENVIRONMENT/);
   assert.match(cli, /--apply/);
   assert.match(ui, /Disaster Recovery/);
   assert.match(ui, /addon-data/);
+});
+
+test("recovery schedule reserves time for retries without rewriting custom or disabled jobs", () => {
+  const plan = require("../../services/recoverySchedule");
+  const job = {
+    task: plan.DRILL,
+    name: "Weekly disaster recovery drill",
+    enabled: true,
+    schedule: { type: "weekly", timezone: "Asia/Ho_Chi_Minh", time: "04:30", weekdays: [0], intervalMinutes: 10080 }
+  };
+  assert.equal(plan.legacy(job), true);
+  assert.equal(plan.legacy({ ...job, enabled: false }), false);
+  assert.equal(plan.legacy({ ...job, schedule: { ...job.schedule, weekdays: [1] } }), false);
+  assert.equal(plan.legacy({ ...job, misfirePolicy: "skip" }), false);
+  assert.equal(plan.interval(1).intervalMinutes, 30);
+  assert.equal(plan.interval(24).intervalMinutes, 720);
+  assert.equal(plan.interval(168).intervalMinutes, 1440);
+  const now = new Date();
+  const managed = { ...job, recoveryPolicy: "managed", schedule: plan.interval(24) };
+  for (const delay of [5, 10, 20, 40, 60, 60, 60]) {
+    assert.equal(plan.next(managed, now, true) - now, delay * 60000);
+    Object.assign(managed, plan.result(managed, true));
+  }
+  assert.equal(plan.result(managed, false).recoveryFailures, 0);
+  assert.equal(plan.next(managed, now, false) - now, 12 * 3600000);
+  assert.equal(plan.next({ ...managed, recoveryPolicy: "manual" }, now, true) - now, 12 * 3600000);
+});
+
+test("scheduled restore stops on lost ownership and rejects stale remote data", async t => {
+  const tasks = require("../../services/systemTasks");
+  const offsite = require("../../services/backupOffsite");
+  const config = require("../../services/config");
+  const writes = [];
+  t.mock.method(tasks, "run", async (_, work) => work({ assertLease() {}, async update() {} }));
+  t.mock.method(config, "setMany", async entries => writes.push(...entries));
+  t.mock.method(config, "set", async (key, value) => writes.push({ key, value }));
+  t.mock.method(require("../../services/audit"), "record", async () => {});
+  t.mock.method(require("../../services/eventBus"), "emit", async () => {});
+  t.mock.method(require("../../services/logger"), "error", () => {});
+  const input = {
+    source: "offsite",
+    scheduled: true,
+    report: {
+      operations: { scheduledDrillEligible: true },
+      offsite: { enabled: true, configured: true, latest: { id: "2026-12-17T05-27-15-343Z-830943" } }
+    }
+  };
+  let live = true;
+  const result = { recoveryReady: true, success: true, recoveryCreatedAt: new Date().toISOString() };
+  const verify = t.mock.method(offsite, "verify", async (id, options) => {
+    options.assertLease();
+    live = false;
+    return result;
+  });
+  await assert.rejects(
+    disasterRecovery.drill({
+      ...input,
+      assertLease() {
+        if (!live) throw new Error("lease_lost");
+      }
+    }),
+    /lease_lost/
+  );
+  assert.equal(writes.length, 0);
+  verify.mock.mockImplementation(async () => ({ ...result, recoveryCreatedAt: "2001-01-01T00:00:00Z" }));
+  await assert.rejects(disasterRecovery.drill(input), /outside RPO/);
+  verify.mock.mockImplementation(async () => result);
+  t.mock.method(offsite, "currentVerification", async () => null);
+  await assert.rejects(disasterRecovery.drill(input), /evidence unavailable/);
+  assert.ok(writes.every(row => row.value.status === "failed"));
+  assert.equal(verify.mock.callCount(), 3);
+});
+
+test("binary payloads do not get expanded into arrays when checking restored credentials", () => {
+  const buffer = Buffer.alloc(1024);
+  Object.defineProperty(buffer, "sentinel", {
+    enumerable: true,
+    get() {
+      throw new Error("binary traversed");
+    }
+  });
+  const check = require("../../services/backupVerification").checkSecrets;
+  check({ data: buffer }, {});
+  assert.throws(() => check({ payload: "plaintext" }, {}, "emailoutboxes"), /decryptability/);
 });
