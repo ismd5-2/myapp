@@ -264,6 +264,10 @@ test(
       const verify = input => stranger.request(step + "/verify", "POST", { method: "passkey", ...input });
       assert.equal((await status()).recent, false);
       assert.equal((await status()).passkey, true);
+      assert.equal((await status()).reauthRequired, true);
+      assert.equal((await stranger.request(step + "/policy", "PUT", { required: false })).status, 403);
+      assert.equal((await stranger.request(step + "/policy", "PUT", { required: "false" })).status, 400);
+
       assert.equal(
         (
           await stranger.request(step + "/verify", "POST", {
@@ -293,6 +297,37 @@ test(
       assert.equal((await verify(actionProof)).status, 401);
       assert.equal((await status()).recent, true);
       assert.equal((await stranger.request(settings, "PUT", { enabled: true })).status, 200);
+      assert.equal((await stranger.request(step + "/policy", "PUT", { required: false })).status, 200);
+      assert.equal((await status()).reauthRequired, false);
+      await Session.updateOne(
+        { _id: stranger.sessionId },
+        { $set: { adminActionAt: null, reauthenticatedAt: null, credentialVerifiedAt: null } }
+      );
+      assert.equal((await status()).recent, false, "preference must not manufacture fresh proof");
+      assert.equal((await status()).credentialRecent, false);
+      assert.equal((await stranger.request("/api/auth/reauth-status")).payload.data.recent, false);
+      assert.equal((await stranger.request("/api/auth/api-keys", "POST", { name: "denied" })).status, 403);
+      const fcm = "/api/admin/core/fcm/config";
+      assert.equal(
+        (await stranger.request(fcm, "PUT", {})).status,
+        400,
+        "NotifyVN reaches normal validation without step-up"
+      );
+      assert.equal(
+        (await stranger.request(settings, "PUT", { enabled: false })).status,
+        403,
+        "strict defense action is not opted out"
+      );
+      const copy = await httpClient(base, stranger.token, { deviceProof: false });
+      assert.equal((await copy.request(step + "/status")).status, 403);
+      const newSession = await login(admin);
+      newSession.jar[trust.cookieName(admin)] = stranger.jar[trust.cookieName(admin)];
+      assert.equal((await newSession.request(path + "/status")).payload.data.verified, true);
+      assert.equal((await newSession.request(step + "/status")).payload.data.reauthRequired, true);
+      assert.equal((await stranger.request(step + "/policy", "PUT", { required: true })).status, 200);
+      assert.equal((await status()).reauthRequired, true);
+      assert.equal((await stranger.request(fcm, "PUT", {})).payload.messageKey, "auth.reauthentication_required");
+
       await Session.updateOne(
         { _id: stranger.sessionId },
         { $set: { adminActionAt: new Date(Date.now() - 300000), reauthenticatedAt: new Date() } }
@@ -302,6 +337,7 @@ test(
       assert.equal((await stranger.request(path + "/status")).payload.data.verified, true);
       await require("../../services/accountControl").revokeSessions(admin._id, stranger.sessionId);
       assert.equal((await Session.findById(stranger.sessionId)).adminActionAt, null);
+      assert.equal((await Session.findById(stranger.sessionId)).adminReauthRequired, true);
       assert.equal((await stranger.request("/api/auth/reauth-status")).payload.data.recent, false);
       assert.equal(
         (await stranger.request(path + "/status")).payload.data.verified,

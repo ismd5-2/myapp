@@ -41,6 +41,7 @@ const authSessionSchema = new mongoose.Schema(
     },
     reauthenticatedAt: { type: Date, default: null },
     adminActionAt: { type: Date, default: null },
+    adminReauthRequired: { type: Boolean, default: true },
     adminTrustVersion: { type: Number, default: 0 },
     credentialVerifiedAt: { type: Date, default: null },
     adminDevice: { type: mongoose.Schema.Types.ObjectId, ref: "AdminTrustedDevice", default: null }

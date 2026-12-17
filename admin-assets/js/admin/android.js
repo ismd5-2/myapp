@@ -186,7 +186,7 @@
           cls
         );
       const write = async (suffix, body) => {
-        if (!(await App.ensureRecentAuth()) || !live()) return null;
+        if (!(await App.ensureRecentAuth({ sensitive: true, signal: abort.signal })) || !live()) return null;
         return call(suffix, { method: "POST", body });
       };
       const field = (type, placeholder) => {

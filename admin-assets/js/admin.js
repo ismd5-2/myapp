@@ -11,11 +11,11 @@
     window.__adminPageCleanup?.();
     const previousAuth = App.ensureRecentAuth;
     const adminAuth = async options => {
-      if (!options?.sensitive) return previousAuth(options);
       await loadScript("/api/admin/assets/js/admin-operations.js");
       return window.ensureRecentAdminAuth(options);
     };
     App.ensureRecentAuth = adminAuth;
+    window.bindAdminReauthPolicy(root, adminAuth);
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
     const words = {
