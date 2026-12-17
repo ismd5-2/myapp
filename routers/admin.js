@@ -24,6 +24,7 @@ const cronSchedule = require("../services/cronSchedule");
 const cronHttp = require("../services/cronHttp");
 
 const recentAuth = require("../middleware/recentAuth");
+const { requireAction } = require("../middleware/adminAction");
 const tablePresentation = require("../services/tablePresentation");
 const adminPermissions = require("../services/adminPermissions");
 const downloadLimit = require("../middleware/rateLimit")({
@@ -917,6 +918,19 @@ router.post("/backups/trash/:handle/restore", recentAuth, async (req, res) =>
 );
 router.post("/backups/trash/:handle/purge", recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").purge(req, req.params.handle, req.body?.confirm))
+);
+router.get("/backups/trash/:handle/early-purge-preview", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").previewEarlyPurge(req, req.params.handle))
+);
+router.post("/backups/trash/:handle/early-purge", requireAction, async (req, res) =>
+  res.apiSuccess(
+    await require("../services/backupTrash").earlyPurge(
+      req,
+      req.params.handle,
+      req.body?.confirm,
+      req.body?.replacement
+    )
+  )
 );
 router.get("/backups", async (req, res) => {
   if (req.query.limit === undefined && req.query.cursor === undefined && req.query.page === undefined)

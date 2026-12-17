@@ -569,6 +569,53 @@ test(
         "UI3_BACKUP_FIXTURE"
       );
 
+      // An early purge is a distinct, strict Admin action; its preview is read-only.
+      assert.equal((await client.request("/api/admin/backups/" + ids[6], "DELETE", {})).status, 200);
+      const early = (await client.request("/api/admin/backups/trash")).payload.data.items[0];
+      const earlyPath = "/api/admin/backups/trash/" + encodeURIComponent(early.handle) + "/early-purge";
+      const earlyBody = { confirm: "PURGE EARLY " + early.handle, replacement: ids[0] };
+      assert.equal((await client.request(earlyPath, "POST", earlyBody)).status, 403);
+      await page.reload({ waitUntil: "networkidle0" });
+      await page.waitForSelector("[data-local-backup-trash] summary");
+      await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
+      const earlyButton = openTrash + " [data-local-backup-early-purge]";
+      await page.waitForSelector(earlyButton);
+      await page.evaluate(() => {
+        App.confirm = async text => {
+          window.earlyPurgePrompt = text;
+          return false;
+        };
+      });
+      await page.$eval(earlyButton, el => el.click());
+      await page.waitForFunction(() => Boolean(window.earlyPurgePrompt));
+      const prompt = await page.evaluate(() => window.earlyPurgePrompt);
+      assert.ok(prompt.includes(ids[6]));
+      assert.ok(prompt.includes(ids[0]));
+      const archivedEarly = path.join(backup.BACKUP_ROOT, ".backup-trash-" + early.handle, "payload.txt");
+      assert.ok(await fs.stat(archivedEarly));
+      await page.evaluate(() => {
+        App.confirm = async () => true;
+        App.ensureRecentAuth = async options => {
+          window.earlyPurgeStrict = options.sensitive && options.strict && options.force;
+          return false;
+        };
+      });
+      await page.$eval(earlyButton, el => el.click());
+      await page.waitForFunction(() => window.earlyPurgeStrict === true);
+      assert.ok(await fs.stat(archivedEarly));
+      await require("../helpers/admin-action")(session.token);
+      await page.evaluate(() => {
+        App.ensureRecentAuth = async options => options.sensitive && options.strict && options.force;
+      });
+      const earlyReply = page.waitForResponse(
+        response => new URL(response.url()).pathname === earlyPath && response.request().method() === "POST"
+      );
+      await page.$eval(earlyButton, el => el.click());
+      assert.equal((await earlyReply).status(), 200);
+      await page.waitForFunction(() => !document.querySelector("[data-local-backup-early-purge]"));
+      await assert.rejects(fs.stat(archivedEarly), { code: "ENOENT" });
+      assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ids[0], "payload.txt")));
+
       await page.close();
       for (const user of [reader, outsider]) {
         require("../../middleware/rateLimit").reset();

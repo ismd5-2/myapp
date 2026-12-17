@@ -1,3 +1,7 @@
+## 1.130.2 · 18/12/2026
+
+- Thêm xóa sớm từng bản backup Local đã cách ly, có xem trước dung lượng, xác thực mạnh và kiểm tra bản thay thế. Không đổi mốc mặc định 30 ngày, lịch tự động hoặc Cloudflare R2.
+
 ## Profile cá nhân 1.2.0 · Chưa phát hành
 
 - Chia trình sửa thành Hồ sơ, Nội dung và Giao diện. Xem nhanh khi nhập, chọn ảnh bìa và màu nhấn, tạo đường dẫn từ tên và nhân đôi mục.

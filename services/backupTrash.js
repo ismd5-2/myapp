@@ -9,6 +9,7 @@ const { safeBackupId } = require("./backupFormat");
 const PREFIX = ".backup-trash-";
 const PURGING = ".backup-purging-";
 const GRACE_MS = 30 * 86400000;
+const MANUAL_EARLY_PURGE = Symbol("manual early purge");
 const HANDLE = /^([0-9]{13})-([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})-([0-9T.Z-]{10,64})$/;
 function parse(handle) {
   const match = typeof handle === "string" && HANDLE.exec(handle);
@@ -117,9 +118,32 @@ function createStore(root) {
     await fs.rm(evidence(handle), { force: true }).catch(() => {});
     return record;
   }
-  async function purge(handle, guard, assert = () => {}) {
+  async function estimate(handle) {
+    const source = archived(handle);
+    const pending = purging(handle);
+    const dir = (await stat(pending)) ? pending : source;
+    await directory(dir);
+    const { dev } = await fs.lstat(dir);
+    let bytes = 0;
+    let scanned = 0;
+    const dirs = [dir];
+    while (dirs.length) {
+      const dir = dirs.pop();
+      for await (const entry of await fs.opendir(dir)) {
+        if (++scanned > 10000) return null;
+        const file = path.join(dir, entry.name);
+        const info = await fs.lstat(file);
+        if (info.dev !== dev || info.isSymbolicLink()) continue;
+        if (info.isDirectory()) dirs.push(file);
+        else if (info.isFile() && info.nlink === 1) bytes += info.blocks * 512;
+      }
+    }
+    return bytes;
+  }
+  async function purge(handle, guard, assert = () => {}, permit) {
     const record = parse(handle);
-    if (Date.now() - Date.parse(record.deletedAt) < GRACE_MS) throw new AppError(409, "admin.backup_busy");
+    if (permit !== MANUAL_EARLY_PURGE && Date.now() - Date.parse(record.deletedAt) < GRACE_MS)
+      throw new AppError(409, "admin.backup_busy");
     const source = archived(handle);
     const pending = purging(handle);
     const sourceInfo = await stat(source);
@@ -139,7 +163,7 @@ function createStore(root) {
     await fs.rm(pending, { recursive: true, force: false });
     return record;
   }
-  return { list, move, recover, purge };
+  return { list, move, recover, purge, estimate };
 }
 const backup = () => require("./backup");
 const store = () => createStore(backup().BACKUP_ROOT);
@@ -254,7 +278,49 @@ async function purge(req, handle, confirmation) {
     () => purgeInternal(req, handle)
   );
 }
-async function purgeInternal(req, handle, automatic = null) {
+async function verifyPurgeReplacement(record, expectedReplacement = null) {
+  const control = require("./backupControl");
+  const lastVerified = control.lastVerifiedLocal();
+  const newest = (await backup().page({ limit: 1 })).items[0];
+  if (
+    !newest ||
+    !safeBackupId(newest.id) ||
+    newest.id <= record.id ||
+    lastVerified === record.id ||
+    (await control.protectedBackup(record.id))
+  )
+    throw new AppError(409, "admin.backup_busy");
+  if (
+    expectedReplacement !== null &&
+    (newest.id !== expectedReplacement || !(await control.canReplaceArchivedBackup(newest.id)))
+  )
+    throw new AppError(409, "admin.backup_not_restorable");
+  const alternative = await backup().inspect(newest.id);
+  const evidence = await control.verification(newest.id);
+  if (!alternative.recoveryReady || evidence?.result?.success !== true)
+    throw new AppError(409, "admin.backup_not_restorable");
+  return newest.id;
+}
+async function previewEarlyPurge(req, handle) {
+  authorize(req, "backups.delete", "trash.write");
+  singleNode();
+  const row = parse(handle);
+  const { newest, lastVerified, protectedIds, replacementVerified } = await archivePolicy();
+  if (!newest || newest <= row.id || lastVerified === row.id || protectedIds.has(row.id))
+    throw new AppError(409, "admin.backup_busy");
+  if (!replacementVerified) throw new AppError(409, "frontend.trash.local_backup_replacement_unverified");
+  return { id: row.id, replacement: newest, estimatedBytes: await store().estimate(handle) };
+}
+async function earlyPurge(req, handle, confirmation, replacement) {
+  authorize(req, "backups.delete", "trash.write");
+  if (confirmation !== "PURGE EARLY " + handle || !safeBackupId(replacement))
+    throw new AppError(400, "errors.validation");
+  return require("./systemTasks").observe(
+    { kind: "backup.local.purge", title: "Purge local backup early", actor: req.user._id },
+    () => purgeInternal(req, handle, null, replacement)
+  );
+}
+async function purgeInternal(req, handle, automatic = null, earlyReplacement = null) {
   singleNode();
   const record = parse(handle);
   return require("./operationLock").run("backup-trash-purge", async lease => {
@@ -263,7 +329,6 @@ async function purgeInternal(req, handle, automatic = null) {
       automatic?.assert();
       if (automatic) require("./backupTrashRetention").assertEligible("local", { ...record, purgeAllowed: true });
     };
-    const control = require("./backupControl");
     const result = await store().purge(
       handle,
       async (row, pending) => {
@@ -272,20 +337,7 @@ async function purgeInternal(req, handle, automatic = null) {
           if (pending) throw new AppError(409, "admin.backup_busy");
           assert();
         }
-        const lastVerified = control.lastVerifiedLocal();
-        const newest = (await backup().page({ limit: 1 })).items[0];
-        if (
-          !newest ||
-          !safeBackupId(newest.id) ||
-          newest.id <= record.id ||
-          lastVerified === record.id ||
-          (await control.protectedBackup(record.id))
-        )
-          throw new AppError(409, "admin.backup_busy");
-        const alternative = await backup().inspect(newest.id);
-        const evidence = await control.verification(newest.id);
-        if (!alternative.recoveryReady || evidence?.result?.success !== true)
-          throw new AppError(409, "admin.backup_not_restorable");
+        const verifiedAlternative = await verifyPurgeReplacement(record, earlyReplacement);
         // Record intent before any irreversible mutation; retry has its own audit entry.
         await require("./audit").record(
           req,
@@ -293,22 +345,34 @@ async function purgeInternal(req, handle, automatic = null) {
             action: "backup.trash_purge_requested",
             resource: "backup",
             target: row.id,
-            metadata: { handle, pending, verifiedAlternative: newest.id, automatic: !!automatic }
+            metadata: { handle, pending, verifiedAlternative, automatic: !!automatic, early: earlyReplacement !== null }
           },
           { strict: true }
         );
       },
-      assert
+      assert,
+      earlyReplacement === null ? undefined : MANUAL_EARLY_PURGE
     );
     await require("./audit").record(req, {
       action: "backup.trash_purge",
       resource: "backup",
       target: result.id,
-      metadata: { handle, automatic: !!automatic }
+      metadata: { handle, automatic: !!automatic, early: earlyReplacement !== null }
     });
     return result;
   });
 }
 const retentionPurge = (row, assert) => purgeInternal(null, row.handle, { assert });
 const retentionPage = options => store().list(options);
-module.exports = { list, archive, archiveAvailability, recover, purge, createStore, retentionPage, retentionPurge };
+module.exports = {
+  list,
+  archive,
+  archiveAvailability,
+  recover,
+  purge,
+  previewEarlyPurge,
+  earlyPurge,
+  createStore,
+  retentionPage,
+  retentionPurge
+};
