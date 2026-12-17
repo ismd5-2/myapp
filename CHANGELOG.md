@@ -1,4 +1,4 @@
-## 1.117.0 — Chưa phát hành
+## 1.129.0 — 2026-12-17
 
 - Studio 05 · Xem trước toàn trang, từng vùng, trang hệ thống và pháp lý dùng chung trạng thái tải. Khi bản nháp đổi, Kiểm tra giao diện đọc lại nội dung mới. Giữ màu sáng hoặc tối, mức thu phóng và phím chuyển tab sau khi mở toàn trang.
 - Studio 06 · Nhập mã HEX hoặc chọn màu và giữ độ trong suốt. Xóa từng màu hoặc kiểm tra đơn vị ngay tại ô nhập. Mã màu ngắn có alpha cho đúng ba kênh RGB cả ở bản xem trước và trang công khai. Tăng tương phản chữ phụ, trạng thái lưu, gợi ý nhập và nút bị vô hiệu hóa ở cả hai chế độ màu.
@@ -15,6 +15,101 @@
 - Studio 17 · Chuyển từng trang được chọn thành cây khối có phiên bản, giữ HTML tương thích và cho lưu riêng cây khi sửa tay.
 - Studio 18 · Di chuyển khối bằng chuột, cảm ứng và bàn phím, đặt thuộc tính theo thiết bị và tải thêm từng nhánh.
 - Studio 19 · Mẫu riêng có phiên bản, sao chép khối và kiểu dáng, liệt kê trang nháp bị ảnh hưởng trước khi đồng bộ.
+
+- Đồng bộ giao diện cả 10 nhóm quản trị. Menu Hệ thống và Hệ thống nâng cao dùng chung một cột để mở rộng vùng làm việc. Các tab con giữ mục đang chọn trong tầm nhìn trên điện thoại. Bảng, biểu mẫu, thẻ thống kê, Studio và bảng tác vụ dùng chung màu sắc ở chế độ sáng và tối.
+
+- Đồng bộ giao diện sáng và tối cho trang công khai, đăng nhập, khu vực thành viên và quản trị. Thanh điều hướng đánh dấu mục hiện tại cả khi mở liên kết trực tiếp và khi chuyển trang. Hộp cookie dành chỗ cho các liên kết cuối trang của khách.
+- Trang thành viên nhóm số dư, giỏ hàng và lượt giới thiệu. Hồ sơ có thẻ điều hướng mới, cửa hàng có thanh bộ lọc gọn hơn và trang hoa hồng tách số tiền theo trạng thái. Các trang trợ giúp, tài liệu và trang lỗi dùng chung nhận diện của website.
+
+- Dashboard quản trị hiển thị tình trạng hệ thống, sự cố và tác vụ lỗi ở đầu trang. Có thể xem nhanh CPU, ổ đĩa, RAM và số liệu API, mở việc cần xử lý và kiểm tra bản đang chạy, triển khai và sao lưu theo quyền hiện có.
+
+- Trang chủ mặc định có phong cảnh ngày và đêm, nút liên hệ và bốn kênh kết nối. Khách có thể mở phần giới thiệu, hướng dẫn và liên hệ từ thanh điều hướng hoặc menu trên điện thoại. Bố cục trang chủ đã xuất bản trong Studio và lối tắt thành viên được giữ nguyên.
+
+## 1.128.0 — 2026-12-16
+
+- Hộp thông báo trên web và điện thoại có ba mục Tất cả, Chưa đọc và Thùng rác. Tin được nhóm theo ngày, có thể tìm theo tiêu đề hoặc nội dung và lọc theo năm nhóm thông báo.
+- Dùng biểu tượng phong bì để đánh dấu đã đọc hoặc chưa đọc mà không mở liên kết. Số chưa đọc được đồng bộ giữa các phiên đang mở. Có nút thử lại khi tải lỗi và lối tắt đến tùy chọn thông báo.
+
+## 1.127.0 — 2026-12-16
+
+- MCP Server hỗ trợ gói 1–12 công cụ đọc, tối đa 5 phiên độc lập, giới hạn theo IP, phút, giờ và ngày. Gói chạy nền cần đồng ý riêng. Các đăng ký cũ giữ nguyên quyền. Access token tối đa 5 phút, luôn xoay refresh token.
+- Admin có biểu đồ 24 giờ, xem thử tham số JSON, chẩn đoán, phiên, hàng chờ duyệt xác minh lại sao lưu, thư viện tài liệu và mẫu báo cáo. Bổ sung các nguồn tác vụ, GitHub, Fleet, sao lưu, thông báo, Android, Cloudflare và tiện ích theo quyền.
+- Bổ sung MCP Client cho hai đích chỉ đọc, SDK khai báo báo cáo tiện ích và năm loại lịch báo cáo. Có thể chọn AI xếp ưu tiên với ngân sách sẵn có và thông báo NotifyVN. Mặc định không kết nối hoặc đặt lịch mới. Xem [hướng dẫn MCP](docs/MCP_SERVER.md).
+
+## 1.126.0 — 2026-12-16
+
+- Cập nhật, Trung tâm tác vụ và Nhật ký cùng phân biệt kết quả workflow, bản ứng dụng đã kích hoạt và bước đồng bộ bộ điều phối. Quay lui có danh sách phiên bản đã xác minh và kiểm tra lịch sử migration.
+- Sao lưu có bộ lọc theo nguồn, ngày UTC và SHA, hiển thị riêng bản tại máy, bản sao ngoài máy và biên nhận nhập thử. Xem trước danh sách giữ và dọn, kiểm tra lại tệp và bản thay thế trước khi xóa.
+- Khôi phục yêu cầu chọn phạm vi, hiển thị mốc dữ liệu, tệp và khoảng thay đổi có thể mất. Sau khi ghi MongoDB, giữ hàng đợi qua khởi động lại cho đến khi người trực đối soát và cho phép xử lý.
+- Bổ sung [quy trình cứu hộ và diễn tập trên máy mới](docs/RECOVERY_CENTER.md), biên nhận ký độc lập và cách đo thời gian phục hồi toàn dịch vụ. Kết quả lab có nhãn riêng.
+
+## 1.125.0 — 2026-12-16
+
+- Advisor hiển thị 7 và 30 ngày đo theo nút, khoảng thiếu, đặt lại bộ đếm, tín hiệu trùng khóa, ít dùng, tăng dung lượng và dạng truy vấn chậm trong 24 giờ.
+- Diễn tập tạo và xóa chỉ mục trên MongoDB cô lập, đo trước và sau trên cùng dữ liệu. Workbench đối chiếu chỉ mục sau thao tác đã xác nhận. Xem [DB11](docs/DATABASE_EXPLORER_DB11.md).
+- Trung tâm sửa lỗi đối chiếu quy tắc so sánh chuỗi của chỉ mục theo giá trị mặc định của MongoDB. Chỉ mục Thống kê hợp lệ không còn bị báo nhầm là xung đột.
+
+## 1.124.0 — 2026-12-16
+
+- Code Editor giữ phiên riêng theo tài khoản và thiết bị, cho chia đôi khung, sắp xếp tab, mở cây thư mục, ghim tệp, khôi phục từ thùng rác và dùng phím cảm ứng khi gõ tiếng Việt.
+- Tìm nguyên từ hoặc theo biểu thức RE2, lọc đường dẫn và chọn từng vị trí cần thay. Máy chủ kiểm tra trọn lô, giữ nhật ký phục hồi, biên nhận và cho hoàn tác. Có thể so sánh lịch sử hoặc tạo mốc khôi phục nhiều tệp.
+- Tạo nhánh nháp riêng, xem Git Blame, gộp từng đoạn trong Monaco và chọn tệp để kiểm tra hoặc tạo PR. Các tệp chưa chọn vẫn chờ gửi. Áp dụng Docker luôn yêu cầu duyệt toàn bộ bản nháp đã lưu.
+- Thêm IntelliSense cho JavaScript và TypeScript, danh sách lỗi theo phiên bản và cửa sổ xem trước cạnh mã với ba kích thước. Trợ lý AI chỉ nhận đoạn đã duyệt sau khi quản trị viên cho phép trên hồ sơ. Phòng thử nghiệm dành cho hai người, có quyền xem hoặc sửa và bước duyệt riêng để chép vào nháp.
+- Vận hành cần cập nhật ứng dụng, tài nguyên Monaco, trợ lý và các trình xử lý trên máy chủ cùng phiên bản. Xem `DEPLOYMENT.md` về dữ liệu riêng, dung lượng, dừng tính năng và quay lui.
+
+## 1.123.1 — 2026-12-16
+
+- Trang công khai do addon dựng riêng, gồm trang chủ Personal Profile, đồng bộ kết nối Thống kê khi đã đồng ý cookie. Dùng lại mã lượt do máy chủ cấp, không cần cài lại addon.
+- Rút đồng ý từ trang addon dừng theo dõi giữa các tab. Bổ sung kiểm thử trình duyệt với một trang giao diện chính và một trang addon cho cùng khách.
+
+## 1.123.0 — 2026-12-16
+
+- Thống kê kiểm tra đồng ý cookie khi kết nối và chuyển trang, sửa số phiên, khách mới theo ngày và kỳ 1–30 ngày. Theo dõi chất lượng ghi và giữ tương thích với dashboard cũ.
+- Thêm báo cáo tùy chọn tới 90 ngày, so sánh theo giờ Việt Nam, nguồn đầu phiên, hành trình đăng ký, giờ cao điểm, xem trang chi tiết và bộ lọc cho từng tài khoản.
+- Thêm tính lại dữ liệu qua Trung tâm tác vụ, CSV hết hạn, lịch ngày/tuần, cảnh báo giảm phiên và đối chiếu số liệu SEO, Cloudflare, Nginx. Email và NotifyVN mặc định tắt. Xem [hướng dẫn Thống kê](docs/ANALYTICS_REPORTS.md).
+
+## 1.122.0 — 2026-12-15
+
+- Chuyển tệp JSON, JSONL, CSV, Excel và GZIP qua worker. Chia tệp, xác minh SHA-256, ánh xạ kiểu dữ liệu, xem trước và tải báo cáo từng dòng. Giữ luồng giao dịch tệp nhỏ.
+- Dùng bộ lọc của Workbench để xuất dữ liệu đã che hoặc sao chép giá trị gốc sang database khác có quyền nhập. Chỉ chèn mới, đọc lại BSON và đối chiếu từng lô.
+- Trung tâm tác vụ hiển thị riêng số dòng hợp lệ, đã ghi, đã loại và còn lại. Thêm csv-parse và saxes, kho tạm MongoDB và hướng dẫn [DB10](docs/DATABASE_EXPLORER_DB10.md).
+
+## 1.121.0 — 2026-12-16
+
+- MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ. Xem thử chỉ áp dụng cho bốn công cụ đọc, không gửi tin NotifyVN. Đăng ký cũ giữ nguyên quyền.
+- Trong **Chi tiết và kiểm tra**, sao chép thông số OAuth và mẫu gọi, xem thử kết quả bằng phiên quản trị hoặc xem lịch sử đã lọc khi có quyền nhật ký.
+- Đặt từ 1 đến 30 lượt gọi mỗi phút khi đăng ký. Có thể tạm dừng riêng một ứng dụng và cho phép xin quyền lại. Mã truy cập cũ luôn mất hiệu lực sau khi tạm dừng. Xem [hướng dẫn](docs/MCP_SERVER.md).
+
+## 1.120.0 — 2026-12-16
+
+- Docker hiển thị ảnh chụp từng máy trong Fleet, độ mới của nhịp Worker và trạng thái định tuyến. Báo cáo dành cho Admin liên kết image, volume, mạng với cả container đã dừng và hiển thị dung lượng trống, dịch vụ Compose cùng chính sách khởi động lại.
+- Thêm lịch tạm ngừng giám sát sự cố Docker theo máy. Tùy chọn thử lại có giới hạn cho crawler độc lập mặc định không áp dụng. Không thay quyền điều khiển hoặc khởi động lại dịch vụ từ báo cáo.
+- Công cụ dọn image trong mã nguồn mặc định chỉ xem trước, kiểm tra dữ liệu rollback trước khi xóa. Không tự thay lịch dọn đang cài trên máy. Xem [hướng dẫn vận hành](docs/DOCKER_ADMIN_OPERATIONS.md).
+- Backup Recovery nhận cả mã lỗi mới khi kiểm tra image. Chỉ chuyển sang phương án dựng lại khi danh sách Docker xác nhận thiếu đúng image cần khôi phục.
+
+## 1.119.2 — 2026-12-16
+
+- Code Editor cho phép Admin khởi động Terminal và gỡ lỗi với bản nháp lớn. Bỏ giới hạn số tệp, kích thước từng tệp và tổng dung lượng khi sao chép qua máy chủ. Lỗi khởi động có thông báo riêng, giữ nguyên hạn mức cho tài khoản được ủy quyền và tài nguyên Docker.
+
+## 1.119.1 — 2026-12-16
+
+- Khi Fleet chuẩn bị chuyển phiên bản, ứng dụng kết thúc luồng thông báo trực tiếp NotifyVN và yêu cầu kết nối đến muộn thử lại. Các yêu cầu HTTP thông thường vẫn phải hoàn tất trước khi chuyển.
+
+## 1.119.0 — 2026-12-15
+
+- Quản lý Database cho chọn tối đa 500 bản ghi, so sánh hai phiên bản, khôi phục từng trường và duyệt phương án trước khi ghi. Bản dự phòng DB2 giữ kiểu BSON gốc, kể cả Long nhỏ và Double có giá trị nguyên.
+- Tác vụ nền xử lý 20 dòng mỗi giao dịch, cùng nhật ký, bản dự phòng và mốc tiếp tục. Hỗ trợ tạm dừng, hủy, kiểm tra xung đột và xem trước hoàn tác. Trung tâm tác vụ phân biệt hoàn thành một phần và hủy.
+- Lưu ý vận hành về worker, thời hạn và quay lui trong [DB9](docs/DATABASE_EXPLORER_DB9.md) và DEPLOYMENT.md.
+
+## 1.118.0 — 2026-12-15
+
+- Lấy mẫu giới hạn, thống kê kiểu BSON, trường hiện diện, null và thiếu, đối chiếu model, ref và chỉ mục. So sánh mẫu theo thời gian và bổ sung gợi ý cho Query Builder.
+- Thu thống kê sử dụng chỉ mục theo giờ cho collection mở trong Advisor. Giữ lịch sử cấu trúc 30 ngày và bộ đếm chỉ mục 31 ngày. Hướng dẫn vận hành tại DEPLOYMENT.md.
+
+## 1.117.0 — 2026-12-15
+
+- Lưu mẫu cá nhân, chia sẻ theo quyền, nhân bản, đánh dấu yêu thích và xem lịch sử 30 ngày. Chuyển dữ liệu nhập tự do thành tham số và tính lại khoảng ngày khi chạy.
+- Phân trang theo nhiều trường, xuất JSON đã che dữ liệu theo bộ lọc và hiển thị thời gian đọc ở Workbench.
 
 ## 1.116.2 — 2026-12-15
 

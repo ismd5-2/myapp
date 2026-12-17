@@ -186,13 +186,23 @@ test(
           const unsafeCode = [...scope.querySelectorAll("textarea.font-monospace")].some(element =>
             element.hasAttribute("data-ui-rich-editor")
           );
+          const panel = scope.querySelector("#admin-main-panel");
+          const active = scope.querySelector("[data-admin-subtabs] .active");
+          const tab = active?.getBoundingClientRect();
+          const strip = active?.parentElement.parentElement.getBoundingClientRect();
           return {
+            namedPanel: Boolean(panel && document.getElementById(panel.getAttribute("aria-labelledby"))),
+            visibleTab: !tab || (tab.left >= strip.left - 1 && tab.right <= strip.right + 1),
+            separateRail: !scope.querySelector(".admin-workspace-main .admin-group-menu"),
             missing,
             unsafeCode,
             overflow: document.documentElement.scrollWidth > innerWidth + 1,
             coreCopies: document.querySelectorAll('script[src*="/api/admin/assets/js/ui-admin.js"]').length
           };
         });
+        assert.equal(result.namedPanel, true, label + " panel has a navigation label");
+        assert.equal(result.visibleTab, true, label + " selected tab stays visible after navigation");
+        assert.equal(result.separateRail, true, label + " group menu shares the navigation column");
         assert.deepEqual(result.missing, [], label + " select ownership");
         assert.equal(result.unsafeCode, false, label + " source fidelity");
         assert.equal(result.overflow, false, label + " overflow");

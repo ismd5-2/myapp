@@ -1,15 +1,23 @@
 "use strict";
 (() => {
   const createEditor = ctx => {
-    const { App, panel, node, button, input, request, hasGrant } = ctx;
+    const { App, panel, node, button, input, hasGrant } = ctx;
+    const workspace = new URLSearchParams(location.search).get("editorBranch") || "";
+    const scopedHeaders = workspace ? { "X-Editor-Branch": workspace } : {};
+    const request = (url, options = {}) =>
+      ctx.request(url, workspace ? { ...options, headers: { ...options.headers, ...scopedHeaders } } : options);
     const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
     const base = "/api/admin/code-editor";
     const tabs = new Map();
+    let pendingBatch, batchCheck, room;
     let visibleFiles = new Set();
     let disposed = false,
       busy = false,
       directory = "",
-      selected = null,
+      explorer,
+      versions,
+      git,
+      center,
       active = null,
       editor,
       monaco,
@@ -30,7 +38,7 @@
       sourceOperationsCleanup,
       publicationPending,
       saveAllControl;
-    let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl;
+    let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl, recovery, layout, mobile;
     let previewStatus = {},
       previewControls,
       previewStart,
@@ -38,7 +46,24 @@
       previewStop,
       previewRetry,
       previewDetails,
-      previewExpiry;
+      previewExpiry,
+      previewBeside,
+      previewSize,
+      previewFiles,
+      previewMethod,
+      previewClient;
+    const previewScreens = { phone: [390, 844], tablet: [768, 1024], desktop: [1280, 800] };
+    function leavePreview() {
+      if (!previewClient) return;
+      const client = previewClient;
+      previewClient = null;
+      // COOP separates the window handles. Revoke this page's grants on
+      // the server instead of relying on cross-origin window access.
+      void request(base + "/preview/leave", { method: "POST", body: { client }, keepalive: true }).catch(() => {});
+    }
+    function onPreviewSocket(value) {
+      if ((value.workspace || "") === workspace) onPreview(value);
+    }
     function onPreview(value) {
       clearTimeout(previewExpiry);
       if (value.status && value.status !== "stopped" && Number.isSafeInteger(value.expiresAt)) {
@@ -50,11 +75,36 @@
       previewStatus = value;
       if (!previewControls) return;
       const active = value.status && !["stopped", "expired"].includes(value.status);
-      previewOpen.classList.toggle("d-none", !active);
+      previewStart.classList.toggle("d-none", Boolean(active));
+      const openable = active && Boolean(value.revision && (value.status === "ready" || value.previousRestored));
+      for (const el of [previewOpen, previewBeside, previewSize]) el.classList.toggle("d-none", !openable);
+      if (!active) previewClient = null;
+      previewMethod.textContent = !navigator.onLine
+        ? t("preview_offline")
+        : value.previousRestored
+          ? t("preview_prior")
+          : active && value.update
+            ? t("preview_" + value.update + (value.status === "ready" ? "_done" : ""))
+            : "";
+      previewFiles.replaceChildren();
+      previewFiles.hidden = !active || !value.pending?.length;
+      if (!previewFiles.hidden) {
+        previewFiles.append(
+          node("summary", t("preview_review_pending") + " (" + value.pending.length + ")", "fw-semibold")
+        );
+        const list = node("ul", "", "overflow-auto mt-2 text-break");
+        list.style.maxHeight = "180px";
+        for (const name of value.pending) list.append(node("li", name));
+        previewFiles.append(list);
+      }
       previewStop.classList.toggle("d-none", !active);
       previewRetry.classList.toggle("d-none", value.status !== "failed");
       previewDetails.textContent = active
-        ? [t("preview_" + (value.error || value.status)), value.baseSha?.slice(0, 12), value.revision?.slice(0, 12)]
+        ? [
+            t(value.error?.startsWith("preview_") ? value.error : "preview_" + (value.error || value.status)),
+            value.baseSha?.slice(0, 12),
+            value.revision?.slice(0, 12)
+          ]
             .filter(Boolean)
             .join(" · ")
         : value.status === "expired"
@@ -205,14 +255,36 @@
       const value = await previewRequest("stop");
       if (value) onPreview(value);
     }
-    async function openPreview() {
+    async function openPreview(beside = false) {
+      if (!navigator.onLine) return App.toast(t("preview_offline"), true);
+      const size = beside ? previewSize.value : "auto";
       const origin = previewStatus.origin;
       if (!origin || !previewStatus.revision) return App.toast(t("preview_not_ready"), true);
-      const popup = window.open("", "_blank");
+      let features;
+      if (beside) {
+        const [w, h] = previewScreens[size];
+        const width = Math.min(w + 24, Math.floor(screen.availWidth * 0.52)),
+          height = Math.min(h + 96, screen.availHeight);
+        const left = (screen.availLeft || 0) + screen.availWidth - width;
+        features = [
+          "popup=yes",
+          "resizable=yes",
+          "scrollbars=yes",
+          "width=" + width,
+          "height=" + height,
+          "left=" + left,
+          "top=" + (screen.availTop || 0)
+        ].join(",");
+      }
+      const popup = window.open("", "_blank", features);
       if (!popup) return App.toast(t("preview_popup_blocked"), true);
       try {
-        const value = await previewRequest("ticket");
-        if (!alive() || value?.origin !== origin || popup.closed) {
+        previewClient ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
+          byte.toString(16).padStart(2, "0")
+        ).join("");
+        const client = previewClient;
+        const value = await mutate("preview/ticket", { client });
+        if (!alive() || !navigator.onLine || previewClient !== client || value?.origin !== origin || popup.closed) {
           popup.close();
           return;
         }
@@ -223,7 +295,11 @@
         field.type = "hidden";
         field.name = "ticket";
         field.value = value.ticket;
-        form.append(field);
+        const mode = popup.document.createElement("input");
+        mode.type = "hidden";
+        mode.name = "size";
+        mode.value = size;
+        form.append(field, mode);
         popup.document.body.append(form);
         popup.opener = null;
         form.submit();
@@ -238,24 +314,25 @@
         .then(value => {
           if (alive()) onPreview(value);
         })
-        .catch(() => {});
+        .catch(error => {
+          if (alive() && [401, 403].includes(error.status)) onPreview({});
+        });
     }
 
-    const actions = [],
-      menus = [];
+    const actions = [];
     const signal = new AbortController();
     const alive = () => !disposed && ctx.isActive("codeEditor");
     const dirty = tab => tab.model.getValue() !== tab.saved;
     const changed = () => [...tabs.values()].some(dirty);
     const beforeUnload = event => {
-      if (alive() && changed()) {
+      if (alive() && (changed() || room?.pending())) {
         event.preventDefault();
         event.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", beforeUnload);
     const guard = App.addNavigationGuard?.(
-      () => !alive() || !changed() || App.confirm(App.t("profile.discard_changes"))
+      () => !alive() || (!changed() && !room?.pending()) || App.confirm(App.t("profile.discard_changes"))
     );
     function notify(error) {
       if (alive() && error?.name !== "AbortError") App.toast(error?.message || t("failed"), true);
@@ -273,13 +350,15 @@
         if (alive()) update();
       }
     }
-    async function mutate(action, payload, ready = () => true) {
+    async function mutate(action, payload, ready = () => true, requestSignal) {
       if (!hasGrant("layout.code") || !alive()) return null;
       const sensitive =
         ["publish", "apply"].includes(action) ||
+        action.startsWith("assistant/") ||
+        action.startsWith("rooms/") ||
         (action === "tools" && !["stop", "interrupt"].includes(payload?.action));
       if (!(await App.ensureRecentAuth({ sensitive, signal: signal.signal })) || !alive() || !ready()) return null;
-      return request(base + "/" + action, { method: "POST", body: payload });
+      return request(base + "/" + action, { method: "POST", body: payload, signal: requestSignal });
     }
     function addAction(host, key, action, cls) {
       const control = button(t(key), () => perform(action), cls || "btn btn-sm btn-light-primary");
@@ -319,7 +398,6 @@
           event.preventDefault();
           perform(async () => {
             directory = target;
-            selected = null;
             await refresh();
             update();
           });
@@ -334,6 +412,10 @@
         ? active.path + (active.model.getValue() !== active.saved ? " • " + t("unsaved") : "")
         : t("open_file");
       renderTabs();
+      layout?.present();
+      mobile?.present();
+      center?.update();
+      recovery?.schedule();
     }
     function language(filename) {
       const extension = filename.split(".").pop().toLowerCase();
@@ -343,6 +425,10 @@
           mjs: "javascript",
           cjs: "javascript",
           ts: "typescript",
+          mts: "typescript",
+          cts: "typescript",
+          jsx: "javascript",
+          tsx: "typescript",
           ejs: "ejs",
           php: "php",
           css: "css",
@@ -371,6 +457,7 @@
         );
         link.href = "#";
         link.title = tab.path;
+        layout?.movable(link, tab);
         link.setAttribute("role", "tab");
         link.setAttribute("aria-selected", String(tab === active));
         link.tabIndex = tab === active ? 0 : -1;
@@ -403,10 +490,21 @@
     }
     function activate(tab, line, column = 1) {
       if (!alive()) return;
-      if (active) active.view = editor.saveViewState();
+      recovery?.capture(active);
+      const position = tab.sessionView;
+      if (active) {
+        active.views ||= new WeakMap();
+        active.views.set(editor, editor.saveViewState());
+      }
       active = tab;
+      explorer?.remember(tab.path);
       editor.setModel(tab.model);
-      if (tab.view) editor.restoreViewState(tab.view);
+      const savedView = tab.views?.get(editor);
+      if (savedView) editor.restoreViewState(savedView);
+      else if (position) {
+        tab.sessionView = position;
+        recovery?.place(tab);
+      }
       if (line) {
         editor.setPosition({ lineNumber: line, column });
         editor.revealLineInCenter(line);
@@ -446,66 +544,8 @@
       const data = await request(base + "?path=" + encodeURIComponent(target));
       if (!alive() || id !== treeGeneration || target !== directory) return;
       if (Number.isSafeInteger(data.maxUpload) && data.maxUpload >= 0) uploadOwner?.setMaxBytes(data.maxUpload);
-      menus.splice(0).forEach(menu => menu.cleanup?.());
-      tree.replaceChildren();
       visibleFiles = new Set(data.entries.filter(entry => !entry.directory).map(entry => entry.path));
-      if (!data.entries.length) tree.append(node("p", t("empty"), "text-muted p-3"));
-      for (const entry of data.entries) {
-        const row = node("div", "", "d-flex gap-2 align-items-center border-bottom py-2 min-w-0");
-        const link = node("a", (entry.directory ? "▸ " : "") + entry.name, "text-break flex-grow-1");
-        link.href = "#";
-        link.dataset.editorPath = entry.path;
-        link.addEventListener("click", event => {
-          event.preventDefault();
-          selected = entry;
-          perform(async () => {
-            if (entry.directory) {
-              directory = entry.path;
-              await refresh();
-              update();
-            } else await open(entry.path);
-          });
-        });
-        const menu = App.actionMenu([
-          {
-            label: t("rename"),
-            action: () => {
-              selected = entry;
-              perform(() => rename(entry));
-            }
-          },
-          {
-            label: t("copy"),
-            action: () =>
-              perform(async () => {
-                const to = await App.prompt(t("destination"), entry.path + "-copy");
-                if (!to || !alive()) return;
-                if (await mutate("copy", { path: entry.path, to })) {
-                  await refresh();
-                  App.toast(t("saved"));
-                }
-              })
-          },
-          ...(!entry.directory ? [{ label: t("download"), action: () => download(entry.path) }] : []),
-          ...(!entry.directory && entry.name.toLowerCase().endsWith(".zip")
-            ? [{ label: t("extract"), action: () => perform(() => extract(entry)) }]
-            : []),
-          { divider: true },
-          { label: t("delete"), danger: true, action: () => perform(() => remove(entry)) }
-        ]);
-        const toggle = menu.querySelector('[data-bs-toggle="dropdown"]');
-        if (toggle && window.bootstrap?.Dropdown) {
-          // Keep actions visible above the folder list's scrolling/clipping boundary.
-          const dropdown = new bootstrap.Dropdown(toggle, {
-            boundary: "viewport",
-            popperConfig: defaults => ({ ...defaults, strategy: "fixed" })
-          });
-          menu.cleanup = () => dropdown.dispose();
-        }
-        menus.push(menu);
-        row.append(link, menu.element || menu);
-        tree.append(row);
-      }
+      explorer.render(data.entries);
       update();
     }
     async function create(directoryFlag) {
@@ -529,29 +569,23 @@
       }
     }
     async function remove(entry) {
-      if (tabs.has(entry.path) && tabs.get(entry.path).model.getValue() !== tabs.get(entry.path).saved) {
-        await App.alert(t("close_before_move"));
+      const tab = tabs.get(entry.path);
+      const ready = () => tabs.get(entry.path) === tab && (!tab || !dirty(tab) || protectEdits(tab));
+      if (!ready() || !(await App.confirm(t(entry.directory ? "delete_empty_folder" : "delete_confirm"))) || !alive())
         return;
-      }
-      if (!(await App.confirm(t(entry.directory ? "delete_empty_folder" : "delete_confirm"))) || !alive()) return;
-      const metadata = entry.directory ? {} : await request(base + "/metadata?path=" + encodeURIComponent(entry.path));
+      const metadata = entry.directory
+        ? {}
+        : tab || (await request(base + "/metadata?path=" + encodeURIComponent(entry.path)));
       if (
         !alive() ||
-        !(await mutate(entry.directory ? "removeDirectory" : "remove", {
-          path: entry.path,
-          revision: metadata.revision
-        }))
+        !(await mutate(
+          entry.directory ? "removeDirectory" : "remove",
+          { path: entry.path, revision: metadata.revision },
+          ready
+        ))
       )
         return;
-      if (tabs.has(entry.path)) {
-        const tab = tabs.get(entry.path);
-        tabs.delete(entry.path);
-        if (active === tab) {
-          active = null;
-          editor.setModel(null);
-        }
-        tab.model.dispose();
-      }
+      receiveSource(tab, { removed: true });
       await refresh();
       App.toast(t("deleted"));
     }
@@ -640,6 +674,7 @@
       if (!alive() || id !== generation || active !== tab || tab.model.isDisposed() || tab.model.getValue() !== content)
         return;
       problems.replaceChildren();
+      center?.set(tab.path, content, data.diagnostics || []);
       monaco.editor.setModelMarkers(
         tab.model,
         "server",
@@ -676,6 +711,7 @@
       const list = await request(base + "/history?path=" + encodeURIComponent(tab.path));
       if (!alive() || active !== tab) return;
       historyHost.replaceChildren(node("h4", t("history")));
+      versions.history(historyHost, tab, list);
       if (!list.length) historyHost.append(node("p", t("empty"), "text-muted"));
       for (const item of list)
         historyHost.append(
@@ -698,6 +734,7 @@
           return false;
         const response = await fetch(base + (filename ? "/download?path=" + encodeURIComponent(filename) : "/export"), {
           credentials: "same-origin",
+          headers: scopedHeaders,
           signal: signal.signal
         });
         if (!response.ok) throw new Error(t("failed"));
@@ -823,6 +860,10 @@
       const result = await mutate("clearDraft", { revision: state.revision, confirm: "DELETE" });
       if (!result) return;
       closeWorkspaceTabs();
+      explorer?.reset();
+      versions?.reset();
+      center?.reset();
+      await recovery?.initialize();
       directory = "";
       await refresh();
       await loadSyncStatus();
@@ -836,8 +877,12 @@
         window.localStorage.getItem(preferenceKey) ?? window.localStorage.getItem("quangit.code-editor.preferences")
       );
       if (Number.isInteger(stored?.fontSize)) preferences.fontSize = Math.min(24, Math.max(11, stored.fontSize));
+      if (typeof stored?.mobileKeys === "boolean") preferences.mobileKeys = stored.mobileKeys;
       if (typeof stored?.wrap === "boolean") preferences.wrap = stored.wrap;
       if (typeof stored?.minimap === "boolean") preferences.minimap = stored.minimap;
+      if (["single", "vertical", "horizontal"].includes(stored?.split)) preferences.split = stored.split;
+      if (Number.isInteger(stored?.ratio)) preferences.ratio = Math.min(80, Math.max(20, stored.ratio));
+      if (Number.isInteger(stored?.height)) preferences.height = Math.min(1400, Math.max(280, stored.height));
     } catch {
       // The editor is usable when a browser blocks local storage.
     }
@@ -848,7 +893,7 @@
     });
     function updatePreferences(next) {
       preferences = { ...preferences, ...next };
-      editor?.updateOptions(editorOptions());
+      layout?.configure(editorOptions());
       try {
         window.localStorage.setItem(preferenceKey, JSON.stringify(preferences));
       } catch {
@@ -877,12 +922,15 @@
       syncHost = node("div", "", "mb-3");
       body.append(syncHost);
       await Promise.all(
-        ["/api/admin/assets/js/admin-operations-tools.js", "/api/admin/assets/js/admin-release-progress.js"].map(
-          ctx.loadScript
-        )
+        [
+          "/api/admin/assets/js/admin-operations-tools.js",
+          "/api/admin/assets/js/admin-release-progress.js",
+          "/api/admin/assets/js/admin/code-editor-search.js"
+        ].map(ctx.loadScript)
       );
       if (!alive()) return;
       const sourceOperations = node("details", "", "mb-5");
+      sourceOperations.dataset.editorSource = "1";
       sourceOperations.append(node("summary", App.t("admin_ops.source_title"), "fw-bold py-3"));
       const sourceOperationsHost = node("div");
       sourceOperations.append(sourceOperationsHost);
@@ -893,9 +941,10 @@
         sourceOperationsLoaded = true;
         sourceOperationsCleanup = await window.renderAdminOperationsTool(sourceOperationsHost, {
           kind: "source",
+          showMerge: (...args) => git.merge(...args),
           has: ctx.hasGrant,
           alive: () => !disposed,
-          request: ctx.request
+          request
         });
         if (disposed) sourceOperationsCleanup?.();
       });
@@ -913,18 +962,39 @@
       changesHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.dataset.editorRelease = "";
-      previewControls = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
+      // Reserve the space while Monaco, the conflict list and the release header settle.
+      // Otherwise an early tap on a phone can land on a different action mid-layout.
+      previewControls = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3 invisible");
       previewStart = addAction(previewControls, "preview_start", startPreview);
-      previewOpen = addAction(previewControls, "preview_open", openPreview);
+      previewSize = node("select", "", "form-select form-select-sm w-auto mw-100");
+      previewSize.dataset.editorPreviewSize = "1";
+      previewSize.setAttribute("aria-label", t("preview_size"));
+      for (const [name, [width, height]] of Object.entries(previewScreens)) {
+        const option = node("option", t("preview_" + name) + " · " + width + " × " + height);
+        option.value = name;
+        previewSize.append(option);
+      }
+      previewSize.value = innerWidth >= 1200 ? "desktop" : "phone";
+      previewControls.append(previewSize);
+      previewBeside = addAction(previewControls, "preview_beside", () => openPreview(true));
+      previewBeside.title = t("preview_separate");
+      previewOpen = addAction(previewControls, "preview_open", () => openPreview());
       previewStop = addAction(previewControls, "preview_stop", stopPreview);
       previewRetry = addAction(previewControls, "preview_retry", startPreview);
       previewDetails = node("span", "", "text-muted fs-7");
       previewDetails.dataset.editorPreviewStatus = "";
       previewDetails.setAttribute("role", "status");
-      previewControls.append(previewDetails);
+      previewFiles = node("details", "", "w-100 fs-7");
+      previewFiles.dataset.editorPreviewPending = "1";
+      previewMethod = node("span", "", "text-muted text-break fs-7");
+      previewMethod.dataset.editorPreviewRefresh = "1";
+      previewControls.append(previewDetails, previewMethod, previewFiles);
+      window.addEventListener("offline", () => onPreview(previewStatus), { signal: signal.signal });
+      window.addEventListener("online", loadPreview, { signal: signal.signal });
+      window.addEventListener("pagehide", leavePreview, { signal: signal.signal });
       onPreview({});
       body.append(versionHost, previewControls, releaseTools, changesHost, publicationHost);
-      App.socket?.on("code-editor:preview", onPreview);
+      App.socket?.on("code-editor:preview", onPreviewSocket);
       App.socket?.on("connect", loadPreview);
       loadPreview();
       const upload = node("div", "", "border rounded p-3 mb-4");
@@ -998,74 +1068,26 @@
           App.toast(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
       });
       uploadOwner?.bindAction(uploadAction, { label: App.t("nc.upload_all") });
-      const searchBox = node("form", "", "d-flex flex-wrap gap-2 mt-4 mb-3"),
-        query = input("", "search"),
-        mode = node("select", "", "form-select w-auto mw-100"),
-        results = node("div", "", "d-flex flex-column gap-2 mb-4");
-      query.dataset.editorFileSearch = "1";
-      const caseLabel = node("label", "", "form-check d-flex align-items-center gap-2 mb-0");
-      const matchCase = node("input", "", "form-check-input mt-0");
-      matchCase.type = "checkbox";
-      matchCase.dataset.editorMatchCase = "1";
-      caseLabel.append(matchCase, node("span", t("match_case"), "form-check-label"));
-      caseLabel.classList.add("d-none");
-      const searchParams = () =>
-        new URLSearchParams({
-          mode: mode.value,
-          q: query.value,
-          matchCase: mode.value === "content" && matchCase.checked ? "1" : "0"
-        });
-      query.addEventListener("input", () => results.replaceChildren());
-      matchCase.addEventListener("change", () => results.replaceChildren());
-      query.placeholder = t("search_path_placeholder");
-      query.setAttribute("aria-label", t("search"));
-      query.classList.add("flex-grow-1", "w-auto", "mw-100");
-      results.setAttribute("aria-live", "polite");
-      mode.setAttribute("aria-label", t("search_mode"));
-      for (const name of ["path", "content"]) {
-        const option = node("option", t("search_mode_" + name));
-        option.value = name;
-        mode.append(option);
-      }
-      mode.addEventListener("change", () => {
-        query.placeholder = t(mode.value === "path" ? "search_path_placeholder" : "search_placeholder");
-        caseLabel.classList.toggle("d-none", mode.value !== "content");
-        results.replaceChildren();
+      const { searchBox, results, filters, query, mode, cancel } = window.createCodeEditorSearch({
+        App,
+        node,
+        button,
+        input,
+        t,
+        request,
+        base,
+        signal: signal.signal,
+        alive,
+        perform,
+        open,
+        addAction,
+        searchSummary,
+        replaceInWorkspace
       });
-      const search = async cursor => {
-        if (!query.value.trim()) return;
-        const params = searchParams();
-        const requestParams = new URLSearchParams(params);
-        if (cursor) requestParams.set("cursor", cursor);
-        const data = await request(base + "/search?" + requestParams, { signal: signal.signal });
-        if (!alive() || params.toString() !== searchParams().toString()) return;
-        results.replaceChildren();
-        if (cursor) results.append(button(t("search_start"), () => perform(search), "btn btn-sm btn-light-primary"));
-        if (mode.value === "content") results.append(searchSummary(data));
-        for (const hit of data.matches) {
-          const label = hit.line ? hit.path + ":" + hit.line + ":" + hit.column + " " + hit.text : hit.path;
-          const item = button(
-            label,
-            () => perform(() => open(hit.path, hit.line, hit.column)),
-            "btn btn-sm btn-light text-start text-break"
-          );
-          item.dataset.editorSearchResult = hit.path;
-          results.append(item);
-        }
-        if (!data.matches.length) results.append(node("p", t("empty"), "text-muted"));
-        if (data.next) {
-          const next = button(t("search_next"), () => perform(() => search(data.next)), "btn btn-sm btn-light-primary");
-          results.append(next);
-        } else if (data.limited)
-          results.append(node("p", t(mode.value === "path" ? "search_path_limited" : "search_limited"), "text-muted"));
-      };
-      searchBox.append(mode, query, caseLabel);
-      addAction(searchBox, "search", search);
-      addAction(searchBox, "replace_workspace", () => replaceInWorkspace(searchParams()));
-      searchBox.addEventListener("submit", event => {
-        event.preventDefault();
-        perform(search);
-      });
+      addAction(searchBox, "batch_undo", undoBatch);
+      batchCheck = addAction(searchBox, "batch_check", checkBatch, "btn btn-sm btn-warning");
+      batchCheck.hidden = !pendingBatch;
+      searchBox.append(cancel, filters);
       panel.addEventListener(
         "keydown",
         event => {
@@ -1106,7 +1128,7 @@
               ? links.length - 1
               : (index + (event.key === "ArrowLeft" ? -1 : 1) + links.length) % links.length;
         links[next]?.click();
-        links[next]?.focus();
+        tabBar.querySelectorAll('[role="tab"]')[next]?.focus();
       });
       const toolbar = node("div", "", "d-flex flex-wrap gap-2 py-3");
       addAction(toolbar, "save", save).dataset.needsFile = "1";
@@ -1136,6 +1158,7 @@
         ["check", () => analyze()],
         ["format", () => analyze(true)],
         ["history", showHistory],
+        ["blame", () => git.blame()],
         ["source", () => active && useSource(active.path)],
         [
           "reload",
@@ -1191,6 +1214,10 @@
       host.style.height = "520px";
       host.style.minWidth = "0";
       host.dataset.editorHost = "1";
+      const primaryHost = node("div", "", "min-w-0 h-100 p-1");
+      primaryHost.style.overflow = "hidden";
+      primaryHost.style.minHeight = "0";
+      host.append(primaryHost);
       status = node("div", "", "text-muted text-break fs-7 my-2");
       status.setAttribute("role", "status");
       problems = node("div", "", "d-flex flex-column gap-2 mt-3");
@@ -1236,16 +1263,135 @@
         });
       }
       const theme = () => (document.documentElement.getAttribute("data-bs-theme") === "dark" ? "vs-dark" : "vs");
-      editor = window.StudioMonaco.create(host, {
+      editor = window.StudioMonaco.create(primaryHost, {
+        ariaLabel: t("primary_editor"),
         automaticLayout: true,
         theme: theme(),
         model: null,
         ...editorOptions(),
         scrollBeyondLastLine: false
       });
-      await ctx.loadScript("/api/admin/assets/js/admin/code-editor-tools.js");
+      await Promise.all(
+        [
+          "tools",
+          "session",
+          "layout",
+          "tree",
+          "history",
+          "git",
+          "problems",
+          "mobile",
+          "project",
+          "assistant",
+          "room"
+        ].map(name => ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js"))
+      );
       if (!alive()) return;
+      explorer = window.createCodeEditorTree({
+        App,
+        node,
+        button,
+        t,
+        request,
+        mutate,
+        perform,
+        base,
+        alive,
+        signal: signal.signal,
+        tree,
+        open,
+        refresh,
+        remove,
+        rename,
+        extract,
+        download,
+        enter: name => {
+          directory = name;
+          return refresh();
+        },
+        ready: name => {
+          if (!tabs.has(name)) return true;
+          App.toast(t("close_before_move"), true);
+          return false;
+        },
+        notify
+      });
+      git = window.createCodeEditorGit({
+        App,
+        workspace,
+        node,
+        button,
+        t,
+        request,
+        signal: signal.signal,
+        base,
+        alive,
+        changed,
+        perform,
+        mutate,
+        open,
+        active: () => active,
+        notify,
+        reviewChange: name => toolsUi?.reviewChange(name),
+        monaco,
+        language,
+        canPublish: hasGrant("updates.write"),
+        receive: (name, file) => {
+          receiveSource(tabs.get(name), file);
+          update();
+        }
+      });
+      pathLabel.before(git.panel);
+      versions = window.createCodeEditorHistory({
+        App,
+        node,
+        button,
+        t,
+        request,
+        perform,
+        mutate,
+        changed,
+        active: () => active,
+        alive,
+        base,
+        signal: signal.signal,
+        applyBatch,
+        notify,
+        compare: (...args) => toolsUi?.openComparison(...args)
+      });
+      tree.before(versions.panel);
+      recovery = window.createEditorSession({
+        explorer,
+        currentEditor: () => editor,
+        panes: () => layout?.snapshot(),
+        restorePanes: state => layout?.restore(state),
+        App,
+        editor,
+        base,
+        request,
+        node,
+        button,
+        t,
+        tabs,
+        active: () => active,
+        busy: () => busy,
+        alive,
+        changed,
+        addAction,
+        showDiffReview,
+        mutate,
+        open,
+        activate,
+        update,
+        pauseAutosave: () => {
+          autosaveControl.checked = false;
+          clearTimeout(autosaveTimer);
+        },
+        signal: signal.signal
+      });
+      status.after(recovery.host);
       toolsUi = window.createCodeEditorTools({
+        workspace,
         App,
         loadScript: ctx.loadScript,
         node,
@@ -1283,14 +1429,158 @@
           update();
         }
       });
-      main.append(toolsUi.element);
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => perform(save));
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => perform(saveAll));
-      editorChange = editor.onDidChangeModelContent(() => {
+      center = window.createCodeEditorProblems({
+        node,
+        button,
+        input,
+        t,
+        request,
+        perform,
+        base,
+        alive,
+        signal: signal.signal,
+        App,
+        tabs,
+        open,
+        compare: (...args) => toolsUi?.openComparison(...args),
+        canReadCI: hasGrant("updates.read"),
+        monaco,
+        notify
+      });
+      const project = window.createCodeEditorProject({
+        App,
+        monaco,
+        node,
+        button,
+        t,
+        perform,
+        active: () => active,
+        current: () => editor,
+        changed,
+        alive,
+        request,
+        mutate,
+        base,
+        signal: signal.signal,
+        open,
+        tabs,
+        applyBatch,
+        center
+      });
+      main.append(project.panel, center.panel);
+      if (hasGrant("*"))
+        main.append(
+          window.createCodeEditorAssistant({
+            App,
+            node,
+            button,
+            t,
+            perform,
+            active: () => active,
+            current: () => editor,
+            changed,
+            alive,
+            request,
+            mutate,
+            base,
+            signal: signal.signal,
+            applyBatch
+          })
+        );
+      room = window.createCodeEditorRoom({
+        App,
+        node,
+        button,
+        input,
+        t,
+        perform,
+        active: () => active,
+        alive,
+        mutate,
+        base,
+        signal: signal.signal,
+        monaco,
+        language,
+        changed,
+        applyBatch
+      });
+      main.append(room.panel, toolsUi.element);
+      function select(view) {
+        if (!alive() || view === editor) return;
+        recovery?.capture(active);
+        editor = view;
+        active = [...tabs.values()].find(tab => tab.model === view.getModel()) || null;
+        toolsUi?.setEditor(view);
+        problems.replaceChildren();
+        historyHost.replaceChildren();
         update();
-        clearTimeout(typingTimer);
-        typingTimer = setTimeout(() => analyze(false, true).catch(notify), 1300);
-        scheduleAutosave();
+      }
+      const primary = editor;
+      function attach(view) {
+        view.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+          select(view);
+          return perform(save);
+        });
+        view.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => perform(saveAll));
+        const events = [
+          view.onDidFocusEditorText(() => select(view)),
+          view.onDidChangeModelContent(() => {
+            if (view !== editor || !alive()) return;
+            update();
+            clearTimeout(typingTimer);
+            typingTimer = setTimeout(() => analyze(false, true).catch(notify), 1300);
+            scheduleAutosave();
+          })
+        ];
+        if (view !== primary)
+          events.push(
+            view.onDidChangeCursorPosition(() => recovery?.schedule()),
+            view.onDidScrollChange(() => recovery?.schedule())
+          );
+        const removeProject = project.attach(view);
+        return () => {
+          removeProject();
+          events.forEach(event => event.dispose());
+        };
+      }
+      editorChange = attach(primary);
+      layout = window.createCodeEditorLayout({
+        node,
+        button,
+        t,
+        primary,
+        primaryHost,
+        host,
+        main,
+        toolbar,
+        tabBar,
+        tabs,
+        current: () => editor,
+        active: () => active,
+        select,
+        attach,
+        options: editorOptions,
+        monaco,
+        signal: signal.signal,
+        preferences,
+        setPreferences: updatePreferences,
+        update
+      });
+      mobile = window.createCodeEditorMobile({
+        node,
+        button,
+        t,
+        host,
+        main,
+        sidebar,
+        toolbar,
+        tabBar,
+        primary,
+        signal: signal.signal,
+        save: () => perform(save),
+        active: () => active,
+        preferences,
+        setPreferences: updatePreferences
       });
       themeObserver = new MutationObserver(() => monaco.editor.setTheme(theme()));
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
@@ -1299,6 +1589,7 @@
       App.socket?.on("connect", onPublicationConnect);
       App.socket?.on("disconnect", onPublicationDisconnect);
       await refresh();
+      void recovery.initialize();
       const params = new URLSearchParams(location.search);
       const workflowFile = params.get("ciFile");
       const script = params.get("ciScript");
@@ -1314,6 +1605,7 @@
       await loadSyncStatus().catch(notify);
       await loadPublication().catch(notify);
       await loadIdentity().catch(() => {});
+      if (alive()) previewControls.classList.remove("invisible");
     }
     const releaseText = key => App.t(["release_progress", key].join("."));
     const logPhases = receipt => [
@@ -1612,6 +1904,7 @@
       return publicationPending;
     }
     function onPublication(data) {
+      if ((data.workspace || "") !== workspace) return;
       if (previousReceipts.has(data?.id)) return;
       publicationVersion++;
       renderPublication(data);
@@ -1650,8 +1943,10 @@
         count: data.files.length
       });
       changesHost.replaceChildren(node("div", t("changes_count", { count: data.files.length }), "fw-semibold"));
+      const choice = git.choices(data, changesHost);
       for (const file of data.files) {
         const row = node("div", "", "d-flex flex-wrap align-items-center gap-2 py-1");
+        choice(row, file);
         const diff = button(
           t("git_diff"),
           () => perform(() => toolsUi?.reviewChange(file.path)),
@@ -1663,9 +1958,9 @@
       }
       return data;
     }
-    async function changesForRelease() {
+    async function changesForRelease(apply = false) {
       if (!hasGrant("updates.write") || !alive() || !(await saveBeforeRelease())) return null;
-      const changes = await loadChanges();
+      const changes = await git.selected(loadChanges, apply);
       if (!alive() || !changes) return null;
       if (changed()) {
         App.toast(t("save_all_first"), true);
@@ -1680,7 +1975,10 @@
     async function checkRelease() {
       const changes = await changesForRelease();
       if (!changes) return;
-      await submitPublication("check-release", { revision: changes.revision });
+      await submitPublication("check-release", {
+        revision: changes.revision,
+        ...(changes.selected ? { selected: changes.selected } : {})
+      });
     }
     function showDiffReview(summary, file, diff, reads, disposeDiffs) {
       const detail = node("details", "", "border rounded my-2 p-2");
@@ -1733,91 +2031,178 @@
       if (data.skipped) summary.append(node("span", " · " + t("search_skipped", { count: data.skipped })));
       return summary;
     }
-    function replacementText(original, hits, replacement) {
-      const parts = [];
-      let cursor = 0;
-      for (const hit of hits) {
-        if (
-          hit.revision !== original.revision ||
-          hit.start < cursor ||
-          hit.end > original.content.length ||
-          hit.start >= hit.end
-        )
-          throw new Error(t("conflict"));
-        parts.push(original.content.slice(cursor, hit.start), replacement);
-        cursor = hit.end;
-      }
-      parts.push(original.content.slice(cursor));
-      return parts.join("");
-    }
-    async function replaceInWorkspace(params) {
-      if (params.get("mode") !== "content" || !params.get("q").trim()) {
-        App.toast(t("replace_workspace_search"), true);
-        return;
-      }
-      if (!(await saveBeforeRelease()) || !alive()) return;
-      const replacement = await App.prompt(t("replace_workspace_value"), "");
-      if (typeof replacement !== "string" || !alive()) return;
-      const match = await request(base + "/search?" + params, { signal: signal.signal });
-      if (!alive()) return;
-      if (match.limited) return App.toast(t("search_limited"), true);
-      if (!match.matches.length) return App.toast(t("empty"));
-      const files = new Map();
-      for (const hit of match.matches) {
-        if (!files.has(hit.path)) files.set(hit.path, []);
-        files.get(hit.path).push(hit);
-      }
+    async function reviewBatch(batch, undo = false) {
       const summary = node("div", "", "text-start text-break");
-      summary.append(searchSummary(match));
-      const single = files.size === 1;
-      if (!single) summary.append(node("p", t("replace_review_only"), "text-warning mt-2"));
+      const checkpoint = batch.kind === "checkpoint";
+      const generic = batch.kind !== "replace";
+      const conflict = !!batch.conflicts?.length;
+      if (conflict) {
+        summary.dataset.editorConflicts = "1";
+        summary.append(node("p", t("batch_conflicts"), "text-warning"));
+      } else {
+        summary.append(
+          node(
+            "p",
+            generic
+              ? t(checkpoint ? "checkpoint_warning" : "review_draft", { count: batch.files.length })
+              : t("match_count", { hits: batch.count, files: batch.files.length }),
+            "fw-semibold"
+          )
+        );
+        if (batch.skipped) summary.append(node("p", t("search_skipped", { count: batch.skipped }), "text-muted"));
+      }
       const reads = new AbortController();
-      const disposeDiffs = [];
-      let selected;
-      let confirmed;
+      const disposers = [];
       try {
-        for (const [path, hits] of files) {
-          const load = async () => {
-            const original = await request(base + "/file?" + new URLSearchParams({ path }), { signal: reads.signal });
-            return { ...original, original: original.content, modified: replacementText(original, hits, replacement) };
-          };
-          if (single) selected = await load();
-          if (!alive()) return;
+        for (const file of batch.files) {
+          if (conflict && !batch.conflicts.includes(file.path)) continue;
+          const params = new URLSearchParams({ id: batch.id, path: file.path, conflict: conflict ? "1" : "0" });
           showDiffReview(
             summary,
-            path + " · " + hits.length,
-            single ? async () => selected : load,
+            file.path +
+              " · " +
+              (generic
+                ? t(
+                    (undo ? file.after : file.before) === null
+                      ? "change_added"
+                      : (undo ? file.before : file.after) === null
+                        ? "change_deleted"
+                        : "change_modified"
+                  ) +
+                  (file.beforeExecutable !== file.afterExecutable
+                    ? " · " + t((undo ? file.beforeExecutable : file.afterExecutable) ? "mode_exec" : "mode_plain")
+                    : "")
+                : file.count),
+            () => request(base + "/batch/diff?" + params, { signal: reads.signal }),
             reads,
-            disposeDiffs
+            disposers
           );
         }
-        confirmed = (
+        return (
           await window.Swal.fire({
-            title: t("replace_workspace_preview", { count: files.size }),
+            title: t(
+              conflict ? "conflict" : undo ? "batch_undo" : generic ? "review_draft" : "replace_workspace_preview",
+              {
+                count: batch.files.length
+              }
+            ),
             html: summary,
             showCancelButton: true,
-            showConfirmButton: single && selected.original !== selected.modified,
-            confirmButtonText: t("replace_workspace"),
+            showConfirmButton: !conflict,
+            confirmButtonText: t(undo ? "batch_undo" : generic ? "apply_draft" : "replace_workspace"),
             cancelButtonText: t("apply_cancel")
           })
         ).isConfirmed;
       } finally {
         reads.abort();
-        disposeDiffs.forEach(dispose => dispose());
+        disposers.forEach(dispose => dispose());
       }
-      if (!confirmed || !selected || !alive()) return;
-      const { path, revision, modified: content } = selected;
-      const result = await mutate("save", { path, revision, content }, () => {
+    }
+    async function applyBatch(batch, undo = false) {
+      if (pendingBatch) return checkBatch();
+      if (!alive() || !(await reviewBatch(batch, undo)) || !alive()) return;
+      const ready = () => {
         if (!changed()) return true;
         App.toast(t("save_all_first"), true);
         return false;
-      });
+      };
+      let result;
+      try {
+        result = await mutate("batch/" + (undo ? "undo" : "apply"), { id: batch.id }, ready);
+      } catch (error) {
+        if (!alive() || (error.status && error.status < 500)) throw error;
+        // Reconcile the server receipt. Never re-submit a mutation automatically.
+        pendingBatch = { id: batch.id, undo };
+        batchCheck.hidden = false;
+        return checkBatch();
+      }
       if (!result || !alive()) return;
-      const applied = receiveSource(tabs.get(path), { ...result, content }) !== false;
-      await loadChanges().catch(() => {});
-      if (applied) App.toast(t("saved"));
+      if (result.conflicts?.length) return reviewBatch(result, undo);
+      return refreshBatch(result, undo);
     }
-    async function reviewRelease({ files, baseSha, runtimeSha, revision, retry }, target) {
+    async function checkBatch() {
+      if (!pendingBatch || !(await App.ensureRecentAuth({ signal: signal.signal })) || !alive()) return;
+      const { id, undo } = pendingBatch;
+      try {
+        const result = await request(base + "/batch?" + new URLSearchParams({ id }), { signal: signal.signal });
+        if (!alive()) return;
+        pendingBatch = null;
+        batchCheck.hidden = true;
+        if (result.status !== (undo ? "undone" : "committed")) return App.toast(t("batch_unconfirmed"), true);
+        return refreshBatch(result, undo);
+      } catch (error) {
+        if ([404, 410].includes(error.status)) {
+          pendingBatch = null;
+          batchCheck.hidden = true;
+        }
+        throw error;
+      }
+    }
+    async function refreshBatch(result, undo) {
+      if (result.status !== (undo ? "undone" : "committed")) throw new Error(t("conflict"));
+      let preserved = false;
+      if (["checkpoint", "room"].includes(result.kind)) {
+        directory = "";
+        await refresh();
+      }
+      for (const { path, before, after, binary } of result.files) {
+        if (!alive()) return;
+        const tab = tabs.get(path);
+        if (!tab) continue;
+        if ((undo ? before : after) === null) {
+          if (receiveSource(tab, { removed: true }) === false) preserved = true;
+          continue;
+        }
+        const file = await request(base + "/file?" + new URLSearchParams({ path }), { signal: signal.signal }).catch(
+          error => {
+            if (binary && (error.status === 400 || error.status === 413)) return { binary: true };
+            throw error;
+          }
+        );
+        if (!alive()) return;
+        if (receiveSource(tab, file) === false) preserved = true;
+      }
+      if (!alive()) return;
+      await loadChanges().catch(() => {});
+      if (!preserved && alive())
+        App.toast(t(undo ? "batch_undone" : "batch_committed", { count: result.files.length }));
+    }
+    async function undoBatch() {
+      if (pendingBatch) return checkBatch();
+      if (changed()) return App.toast(t("save_all_first"), true);
+      if (!(await App.ensureRecentAuth({ signal: signal.signal })) || !alive()) return;
+      const batch = await request(base + "/batch", { signal: signal.signal });
+      if (!alive()) return;
+      if (!batch.id) return App.toast(t("batch_empty"));
+      return applyBatch(batch, true);
+    }
+    async function replaceInWorkspace(params, selected, scan) {
+      if (pendingBatch) return checkBatch();
+      if (params.get("mode") !== "content" || !params.get("q").trim())
+        return App.toast(t("replace_workspace_search"), true);
+      if (!(await saveBeforeRelease()) || !alive()) return;
+      const replacement = await App.prompt(t("replace_workspace_value"), "");
+      if (typeof replacement !== "string" || !alive()) return;
+      const batch = await scan(controller =>
+        mutate(
+          "batch/preview",
+          {
+            q: params.get("q"),
+            matchCase: params.get("matchCase") === "1",
+            regex: params.get("regex") === "1",
+            word: params.get("word") === "1",
+            folder: params.get("folder"),
+            exclude: params.get("exclude"),
+            selected,
+            replacement
+          },
+          () => !changed() && !controller.aborted,
+          controller
+        )
+      );
+      if (batch) return applyBatch(batch);
+    }
+    async function reviewRelease({ files, baseSha, runtimeSha, revision, retry, selected }, target) {
       const summary = node("div", "", "text-start text-break");
       const reads = new AbortController();
       const disposeDiffs = [];
@@ -1832,6 +2217,7 @@
         )
       );
       if (target) summary.append(node("p", target.repository + " · " + target.branch, "fw-semibold"));
+      if (selected) summary.append(node("p", t("partial_review"), "fw-semibold text-warning"));
       for (const file of files)
         showDiffReview(
           summary,
@@ -1935,7 +2321,7 @@
       await window.Swal.fire({ title: t("publication_history"), html: list });
     }
     async function applyRelease() {
-      const changes = await changesForRelease();
+      const changes = await changesForRelease(true);
       if (!changes) return;
       const selection = await reviewRelease(changes);
       if (!selection?.isConfirmed || !alive()) return;
@@ -1959,15 +2345,17 @@
       await submitPublication("publish", {
         revision: changes.revision,
         repository: target.repository,
+        ...(changes.selected ? { selected: changes.selected } : {}),
         ...selection.value
       });
     }
     return {
       views: { codeEditor: render },
       cleanup() {
+        leavePreview();
         disposed = true;
         App.socket?.off("code-editor:publication", onPublication);
-        App.socket?.off("code-editor:preview", onPreview);
+        App.socket?.off("code-editor:preview", onPreviewSocket);
         App.socket?.off("connect", loadPreview);
         clearTimeout(previewExpiry);
         App.socket?.off("connect", onPublicationConnect);
@@ -1980,13 +2368,15 @@
         window.removeEventListener("beforeunload", beforeUnload);
         guard?.();
         themeObserver?.disconnect();
-        editorChange?.dispose();
+        editorChange?.();
+        recovery?.cleanup();
         toolsUi?.cleanup();
         sourceOperationsCleanup?.();
-        editor?.dispose();
+        if (layout) layout.cleanup();
+        else editor?.dispose();
         tabs.forEach(tab => tab.model.dispose());
         tabs.clear();
-        menus.forEach(menu => menu.cleanup?.());
+        explorer?.cleanup();
         uploadOwner?.destroy?.();
         delete panel.dataset.codeEditor;
       }

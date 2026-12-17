@@ -102,6 +102,8 @@ function fixture(mode, selected = [], allowed = true, interruption = null) {
     allowed,
     blockers: allowed ? [] : ["insufficient_capacity"],
     components: mode === "custom" ? [...selected].sort() : null,
+    dispatchPolicy:
+      mode === "full" || mode === "database" || selected.includes("database") ? "review-before-dispatch-v1" : null,
     databaseRestorePolicy:
       mode === "full" || mode === "database" || selected.includes("database") ? "preserve-live-task-center-v1" : null,
     current: { releaseSha: "a".repeat(40) },
@@ -155,14 +157,15 @@ test("the Task Center warning is shown only for database scopes and unknown poli
     assert.equal(f.calls.length, 2, mode);
     assert.equal(f.prompts[0].includes("task_center_preserved"), expectsWarning, mode);
   }
-  for (const policy of [null, "older", "future"]) {
-    const f = fixture("database");
-    f.plan.databaseRestorePolicy = policy;
-    await f.window.openBackupRestore("ID", { request: f.request, active: () => true });
-    assert.equal(f.calls.length, 1);
-    assert.equal(f.prompts.length, 0);
-    assert.match(f.alerts[0], /database_policy_changed/);
-  }
+  for (const field of ["databaseRestorePolicy", "dispatchPolicy"])
+    for (const policy of [null, "older", "future"]) {
+      const f = fixture("database");
+      f.plan[field] = policy;
+      await f.window.openBackupRestore("ID", { request: f.request, active: () => true });
+      assert.equal(f.calls.length, 1);
+      assert.equal(f.prompts.length, 0);
+      assert.match(f.alerts[0], /database_policy_changed/);
+    }
 });
 
 test("the scoped browser translation bundle includes all durable upload failure messages", () => {

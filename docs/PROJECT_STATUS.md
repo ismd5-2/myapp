@@ -1,3 +1,67 @@
+## Giao diện quản trị QuangIT
+
+Mười nhóm quản trị dùng cùng khung Metronic trong `views/themes/default/users/content.ejs`. Hệ thống và Hệ thống nâng cao dùng một cột bên trái cho cả danh mục công cụ và menu chính. Trên điện thoại, danh mục mở trong ngăn riêng. Bảng, bộ lọc, thẻ số liệu, biểu mẫu, cửa sổ chỉnh sửa và Studio dùng bảng màu sáng/tối của QuangIT. CSS quản trị vẫn được phân phối qua đường dẫn có kiểm soát quyền.
+
+Bài kiểm tra `test/browser/ui6-admin-adoption.browser.test.js` kiểm tra nhãn của vùng nội dung, tab hiện tại trong vùng cuộn và vị trí menu sau chuyển trang. Không thay đổi quyền, API, dữ liệu, đường dẫn hay thao tác nghiệp vụ.
+
+## Giao diện web QuangIT · Chưa phát hành
+
+Giao diện Metronic dùng `public/css/web-ui.css` cho khung điều hướng và các thành phần dùng chung, nạp trước CSS do quản trị viên xuất bản. Trang đăng nhập, đăng ký và khôi phục mật khẩu dùng `auth-system.css`. Phong cảnh trên trang mặc định dùng lại bốn ảnh hồ nước có sẵn. Giữ bố cục do Studio xuất bản, đường dẫn, API, phân quyền và dữ liệu.
+
+Kiểm tra hồi quy trong `test/browser/mobile-footer-ajax.browser.test.js` và `test/browser/commerce.test.js` đối chiếu mục hiện tại khi tải trực tiếp, chuyển trang và quay lại giỏ hàng. Bản chạy cần được đối chiếu sau khi phát hành.
+
+## MCP Server · 1.127.0 · 16/12/2026
+
+Mã nguồn triển khai P0–P7 trong [quản trị MCP](MCP_SERVER.md). Danh mục có 36 phạm vi, gồm 33 công cụ dùng được trong gói đọc và ba đăng ký riêng cho gửi NotifyVN, đề nghị xác minh lại sao lưu, báo cáo tiện ích. Phiên nền, thông tin xác thực kết nối ra ngoài, AI và lịch đều cần lựa chọn rõ ràng. Gói liên tục yêu cầu xoay token, chịu giới hạn không hoạt động và thời hạn tin cậy thiết bị.
+
+Các bộ kiểm thử dùng MongoDB, OAuth và MCP SDK trong môi trường tách biệt, Chromium qua Admin và phản hồi nhà cung cấp mô phỏng. Đối chiếu bản chạy bằng SHA và các kiểm tra trong [hướng dẫn phát hành](../DEPLOYMENT.md). Kiểm thử tự động không xác lập quyền máy chủ ở production hay khả năng kết nối đến tài khoản bên thứ ba.
+
+## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026
+
+Năm phần đã có trong mã nguồn gồm tổng quan và lịch sử theo lần thử, kiểm tra cập nhật và quay lui, danh mục và lưu giữ, khôi phục theo phạm vi, diễn tập mất máy chủ. Ứng dụng phân biệt bản đã kích hoạt với kết quả đồng bộ bộ điều phối. Tác vụ có tác động bên ngoài chờ đối soát sau khi khôi phục MongoDB.
+
+Lab dùng kho mô phỏng, khóa độc lập dùng một lần và đích HTTPS cách ly. Việc nghiệm thu với kho và khóa vận hành cần biên nhận riêng cho đúng điểm khôi phục. Xem [quy trình vận hành](RECOVERY_CENTER.md) và [phạm vi kiểm thử](CI_POLICY.md).
+
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.125.0 · 16/12/2026
+
+Advisor dùng dữ liệu DB8 và lưu dạng truy vấn theo phạm vi database. Đã thử đặt lại bộ đếm, mất quyền, thiếu lịch sử và thay đổi chỉ mục ngoài dự kiến. Diễn tập trên replica set riêng cho cùng kết quả khi số tài liệu đọc giảm từ 3.200 xuống 1. Thời gian đo thử và giới hạn được ghi trong [DB11](DATABASE_EXPLORER_DB11.md).
+
+Trên MongoDB 7, đã kiểm tra quy tắc so sánh chuỗi của chỉ mục Visit và một chỉ mục tiếng Việt. Trung tâm sửa lỗi nhận đúng giá trị mặc định do máy chủ cung cấp và giữ xung đột nếu không xác minh được.
+
+## Code Editor · 1.124.0 · 16/12/2026
+
+Bản này tiếp nối bảo vệ tab khi giải quyết xung đột (L01) và thống nhất tìm với thay (L02). Ghi lô có phục hồi (L03) dùng chung cho thay thế có chọn lọc, đổi tên ký hiệu, mốc khôi phục, đề xuất AI và bản sao phòng cộng tác.
+
+- T01–T04, T11 bao gồm chia khung, cây tệp và thùng rác, tìm nâng cao, dự phòng phiên và bàn phím cảm ứng. Trên màn hình hẹp, trình soạn thảo trở về một khung.
+- T05, T08, T10 tách nháp theo nhánh, ghi nhận đúng tập tệp đã duyệt, mở chẩn đoán theo phiên bản và khôi phục mốc riêng. Nhánh nháp là bản sao trên máy chủ. Nhánh GitHub chỉ được tạo khi phát hành.
+- T06, T07 phân tích JS/TS theo yêu cầu và mở bản xem trước ở cửa sổ cách ly. T09 cần Admin và hồ sơ cho phép gửi từng vùng chọn. T12 là thử nghiệm hai người trên một tiến trình, chỉ chia sẻ bản đã lưu của một tệp.
+
+Kiểm thử cách ly dùng MongoDB, Chromium, hai tài khoản có quyền và một tài khoản bị giới hạn. Các ca GitHub App public/private và AI dùng dữ liệu mô phỏng. Kiểm tra thiết bị thật, nhà cung cấp thật và bản đang chạy được ghi riêng theo SHA phát hành.
+
+## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
+
+Worker xử lý tệp lớn và hỗ trợ kiểm tra lại sau gián đoạn. Tệp JSONL thử nghiệm 20.816.256 byte có 50.000 dòng, gồm 4 lỗi chủ động. Sau khi ngắt cả hai tiến trình kiểm tra và ghi, việc gửi lại yêu cầu cho cùng biên nhận. Đã đối chiếu 49.996 bản ghi, 4 dòng bị loại và 100 lô. Xem [DB10](DATABASE_EXPLORER_DB10.md).
+
+## MCP Server · 1.121.0 · 16/12/2026
+
+Mã nguồn có bốn công cụ đọc và một công cụ gửi NotifyVN. Ứng dụng cũ không nhận thêm quyền. Nhóm tác vụ gắn với từng ID và nguồn, trả kết quả khi toàn bộ nhóm còn hợp lệ. Quản trị hỗ trợ cấu hình mẫu, xem thử, lịch sử đã lọc, hạn mức và tạm dừng từng ứng dụng. Lab dùng MongoDB tách riêng, SDK và Chromium với dữ liệu mẫu. Xem [hướng dẫn MCP](MCP_SERVER.md) để xác nhận đúng bản trên môi trường đích.
+
+## Code Editor · 1.119.2 · 16/12/2026
+
+Đã tái hiện lỗi 413 khi khởi động từ mã nguồn có hơn 1.000 tệp. Bản sửa dùng quyền Admin đã xác thực cho cả ứng dụng và máy chủ. Kiểm thử Docker riêng với 1.002 tệp và dữ liệu truyền hơn 20 MiB xác nhận bản sao đầy đủ, vùng tạm được dọn sau khi môi trường sẵn sàng.
+
+## DB9 · Thay đổi và khôi phục theo lô · 1.119.0 · 15/12/2026
+
+Đã nối giao diện Bản ghi, xét duyệt độc lập và worker CoreJob. Diễn tập MongoDB cô lập với 100 bản ghi, dừng tiến trình sau lô đầu và sửa một bản sau phê duyệt. Khi chạy lại, 99 bản được ghi đúng một lần, một bản được giữ nguyên vì xung đột. Hoàn tác khớp BSON gốc của cả 99 bản. Xem [DB9](DATABASE_EXPLORER_DB9.md) để thử lại và đối soát.
+
+## DB8 · Phân tích cấu trúc collection · 1.118.0 · 15/12/2026
+
+Đã thử replica set với 100 bản ghi, trong đó 85 chuỗi, 5 null và 10 thiếu. Báo cáo ghi đúng 90% hiện diện, nhận diện thay đổi kiểu và không lưu giá trị mẫu. Bộ thu chỉ mục ghi riêng từng nút từ khi xem Advisor. Xem [DB8](DATABASE_EXPLORER_DB8.md).
+
+## DB7 · Thư viện truy vấn · 1.117.0 · 15/12/2026
+
+Thư viện kiểm tra quyền ở mỗi lần mở, chạy và xuất. MongoDB thử nghiệm đối chiếu 79 ID trên thứ tự trộn hai chiều, kể cả trường ẩn, thiếu và null. Thử sao chép mẫu, thu hồi quyền, giới hạn xuất và thay đổi giờ mùa hè. Xem [DB7](DATABASE_EXPLORER_DB7.md).
+
 ## DB6 · Quản lý bản ghi · 1.114.0 · 15/12/2026
 
 Documents và Workbench dùng chung dữ liệu hiển thị đã che trường nhạy cảm. Bộ lọc và thứ tự dùng Query Builder theo quyền. Truy vấn có chọn trường cần đọc lại bản ghi đầy đủ trước khi mở trình sửa. Bài thử dùng MongoDB replica set cô lập và Chromium với tài khoản quản trị và tài khoản được ủy quyền. Xem [DB6](DATABASE_EXPLORER_DB6.md).

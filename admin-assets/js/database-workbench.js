@@ -33,7 +33,23 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     current = "",
     generation = 0,
     infinite = null,
-    advisorInput = null;
+    advisorInput = null,
+    labQuery = null,
+    closeTrends = null,
+    closeQuery = null;
+  const libraryText = (key, vars) => App.t(["database_library", key].join("."), vars);
+  const periods = ["today", "last24h", "last7d", "last30d"];
+  const clock = () => ({ at: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const suggestions = el("datalist");
+  suggestions.id = "db-fields-" + crypto.randomUUID();
+  root.append(suggestions);
+  function suggest(control) {
+    control.setAttribute("list", suggestions.id);
+    control.onfocus = () => {
+      suggestions.replaceChildren();
+      for (const [name, type] of records.hints || []) suggestions.append(new Option(type, name));
+    };
+  }
   const modes = [
     ["query", "database.query.read"],
     ["aggregate", "database.query.read"],
@@ -42,6 +58,10 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   ].filter(([, grant]) => has(grant));
   const clear = () => {
     generation++;
+    closeQuery?.();
+    closeQuery = null;
+    closeTrends?.();
+    closeTrends = null;
     infinite?.destroy();
     infinite = null;
     area.replaceChildren();
@@ -108,7 +128,10 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         row.dataset.queryCondition = "1";
         const field = input(item.field || "", t("field_placeholder"));
         const op = select(
-          opNames.map(x => [x, x === "is_null" || x === "is_missing" ? t(x) : x]),
+          [
+            ...opNames.map(x => [x, x === "is_null" || x === "is_missing" ? t(x) : x]),
+            ...periods.map(x => [x, libraryText(x)])
+          ],
           item.op
         );
         const type = select(
@@ -119,8 +142,18 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           Array.isArray(item.value) ? item.value.join(",") : String(item.value ?? ""),
           t("value_placeholder")
         );
-        const presence = () => op.value === "is_null" || op.value === "is_missing";
+        suggest(field);
+        if (item.parameter) {
+          value.placeholder = libraryText("parameter", { name: item.parameter });
+          value.dataset.parameter = item.parameter;
+        }
+        field.addEventListener("change", () => {
+          const suggested = records.hints?.get(field.value);
+          if (types.includes(suggested) && !type.disabled) type.value = suggested;
+        });
+        const presence = () => op.value === "is_null" || op.value === "is_missing" || periods.includes(op.value);
         function update() {
+          if (periods.includes(op.value)) type.value = "date";
           if (op.value === "exists") type.value = "boolean";
           if (op.value === "prefix") type.value = "string";
           type.disabled = presence() || op.value === "exists" || op.value === "prefix";
@@ -142,6 +175,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           const rule = { field: field.value.trim(), op: op.value };
           if (!rule.field) throw Error(t("invalid_value"));
           if (presence()) return rule;
+          if (item.parameter && !value.value) throw Error(libraryText("parameter", { name: item.parameter }));
           function parse(raw) {
             if (type.value === "boolean") {
               if (!["true", "false"].includes(raw)) throw Error(t("invalid_value"));
@@ -169,7 +203,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       add.addEventListener("click", () => insert());
       if (!depth)
         shortcuts.filter = field => {
-          insert({ field });
+          insert({ field, type: records.hints?.get(field) });
           list.lastElementChild?.querySelectorAll("input")[1]?.focus();
         };
       if (depth < 2) {
@@ -209,6 +243,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       initial.sort?.map(key => (key.direction === -1 ? "-" : "") + key.field).join(", ") || "",
       t("order_example")
     );
+    suggest(fields);
+    suggest(order);
     fields.dataset.queryFields = "";
     order.dataset.queryOrder = "";
     shortcuts.sort = (field, action) => {
@@ -270,7 +306,11 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   }
   function queryView() {
     const parent = el("div");
-    const read = queryForm(parent, {}, shortcuts);
+    const form = el("div");
+    let read = queryForm(form, {}, shortcuts);
+    let templateId;
+    const selected = el("div", "", "fs-7 text-primary fw-semibold text-break mb-2");
+    parent.append(selected, form);
     const run = btn(t("execute"), "btn-primary");
     const table = resultsTable(t("ready"));
     const results = table.tbody.closest("table");
@@ -293,6 +333,49 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     });
     table.card.hidden = true;
     shortcuts.run = () => run.click();
+    run.dataset.runQuery = "";
+    const library = window.DatabaseQueryLibrary({
+      database,
+      collection,
+      has,
+      el,
+      btn,
+      active,
+      request,
+      base,
+      notify,
+      read: () => read(),
+      use(template) {
+        generation++;
+        infinite?.destroy();
+        infinite = null;
+        table.card.hidden = true;
+        grid.reset();
+        table.tbody.replaceChildren();
+        records.querySpec = null;
+        templateId = template.id;
+        selected.textContent = template.name || new Date(template.updatedAt).toLocaleString();
+        form.replaceChildren();
+        read = queryForm(form, template.query, shortcuts);
+        selected.scrollIntoView({ block: "center" });
+        form.querySelector("[data-parameter]")?.focus({ preventScroll: true });
+      }
+    });
+    closeQuery = library.destroy;
+    const exportButton = btn(libraryText("export"), "btn-light-success");
+    exportButton.dataset.exportQuery = "";
+    exportButton.disabled = true;
+    if (has("database.export")) grid.toolbar.append(exportButton);
+    exportButton.onclick = () => {
+      const query = records.querySpec;
+      void window.downloadDatabaseQuery({
+        query,
+        request,
+        notify,
+        button: exportButton,
+        active: () => active() && current === "query" && records.querySpec === query
+      });
+    };
     const actions = el("div", "", "d-flex flex-wrap gap-2");
     actions.append(run);
     if (has("database.performance.read")) {
@@ -314,7 +397,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     run.addEventListener("click", async () => {
       let query;
       try {
-        query = { ...read(), pagination: "keyset" };
+        query = { ...read(), clock: clock(), pagination: "keyset", ...(templateId ? { templateId } : {}) };
       } catch (error) {
         notify(error);
         return;
@@ -324,6 +407,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       infinite?.destroy();
       infinite = null;
       table.tbody.replaceChildren();
+      exportButton.disabled = true;
+      records.querySpec = null;
       table.card.hidden = false;
       infinite = App.ui.dataTable({
         tableId: "admin.database-query",
@@ -335,19 +420,35 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) =>
           request(
             "query",
-            { ...query, limit, q: filters.q || "", ...(numbered ? { page } : { cursor: cursor || "0" }) },
+            {
+              ...query,
+              remember: true,
+              limit,
+              q: filters.q || "",
+              ...(numbered ? { page } : { cursor: cursor || "0" })
+            },
             { signal }
           ),
         beforeRender: grid.reset,
-        append: (items, { target, result }) => {
+        append: (items, { target, result, query: filters }) => {
+          DatabaseRecords.learn(records, items);
           grid.append(items, target);
-          table.count.textContent = result.capped ? App.adminUI.tableText("query_result_cap") : "";
+          records.querySpec = { ...query, q: filters.q || "" };
+          labQuery = records.querySpec;
+          exportButton.disabled = !items.length;
+          const note = result.capped
+            ? App.adminUI.tableText("query_result_cap")
+            : result.nextCursor
+              ? libraryText("more")
+              : libraryText("complete");
+          table.count.textContent =
+            libraryText("timing", { count: items.length, ms: result.elapsedMs || 0 }) + " · " + note;
         },
         onError: notify
       });
       await infinite.ready.catch(() => {});
     });
-    parent.append(el("p", t("query_note"), "text-muted fs-8 mt-3"), actions, table.card);
+    parent.append(el("p", t("query_note"), "text-muted fs-8 mt-3"), actions, library.box, table.card);
     area.append(parent);
   }
   function aggregateView() {
@@ -423,8 +524,11 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     let plan = null;
     let busy = false;
     const canWrite = has("database.index.write");
+    const lab = window.DatabaseTrends?.lab({ el, btn, has, active, host: parent, query: labQuery, request, clock });
+    closeTrends = lab?.reset;
     function invalidate() {
       revision++;
+      lab?.reset();
       plan = null;
       create.hidden = true;
       review.replaceChildren();
@@ -572,9 +676,15 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
                 !currentIndex()
               )
                 return;
-              await request("index/drop", { name: index.name, confirm: index.name });
+              const outcome = await request("index/drop", {
+                name: index.name,
+                confirm: index.name,
+                revision: index.revision
+              });
               if (currentIndex()) {
-                App.toast(t("index_success"));
+                if (window.DatabaseTrends) await window.DatabaseTrends.outcome(outcome);
+                else App.toast(t("index_success"));
+                invalidate();
                 await refresh();
               }
             } catch (error) {
@@ -584,6 +694,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
             }
           });
           actions.append(drop);
+          lab?.button(actions, { operation: "drop", name: index.name, revision: index.revision });
         } else actions.append(el("span", t("protected_index"), "text-muted fs-8"));
         tr.append(actions);
         target.append(tr);
@@ -593,6 +704,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       try {
         const data = await listIndexes();
         if (!active() || epoch !== generation) return;
+        lab?.configure(data.labConfigured);
         truncated.hidden = !data.truncated;
         await infinite.setItems(data.items);
       } catch (error) {
@@ -615,6 +727,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         showReview(result);
         plan = { result, keys, generation: selectedGeneration };
         create.hidden = result.status !== "ready";
+        if (!create.hidden)
+          lab?.button(review, { operation: "create", keys, name: result.name, revision: result.revision });
       } catch (error) {
         notify(error);
       } finally {
@@ -637,9 +751,14 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           !currentPlan()
         )
           return;
-        await request("index/create", { keys: confirmed.keys, confirm: confirmed.result.name });
+        const outcome = await request("index/create", {
+          keys: confirmed.keys,
+          confirm: confirmed.result.name,
+          revision: confirmed.result.revision
+        });
         if (active() && generation === confirmed.generation) {
-          App.toast(t("index_success"));
+          if (window.DatabaseTrends) await window.DatabaseTrends.outcome(outcome);
+          else App.toast(t("index_success"));
           invalidate();
           await refresh();
         }
@@ -687,10 +806,11 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       try {
         const response = await App.request(baseAdvisor + "explain", {
           method: "POST",
-          body: { database, collection, ...query }
+          body: { database, collection, ...query, clock: clock() }
         });
         const report = response.data;
         if (!active() || epoch !== generation) return;
+        labQuery = query;
         details.replaceChildren();
         const plan = report.plan;
         const status = el("div", "", "d-flex flex-wrap gap-2 mb-4");
@@ -729,6 +849,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     box.append(planner);
 
     const usageSection = el("div", "", "col-12");
+    usageSection.dataset.dbIndexUsage = "";
     usageSection.append(el("h5", tr("usage_title"), "fw-bold fs-5"));
     usageSection.append(el("p", tr("usage_note"), "text-muted fs-8"));
     const scroll = el("div", "", "table-responsive");
@@ -790,6 +911,20 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     };
     refresh.addEventListener("click", reset);
     reset();
+    const epoch = generation;
+    void infinite.ready
+      .catch(() => {})
+      .then(() => {
+        if (!active() || epoch !== generation) return;
+        closeTrends = window.DatabaseTrends?.mount({
+          host: box,
+          el,
+          btn,
+          database,
+          collection,
+          active: () => active() && epoch === generation
+        });
+      });
     if (selectedQuery) run.click();
   }
   function activate(id) {

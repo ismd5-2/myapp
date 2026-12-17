@@ -98,7 +98,8 @@ test("GitHub PAX and wrapper normalize into the installed image inventory withou
   assert.equal(checked.files, 3);
   const restored = path.join(f.stage, "unpacked");
   await fs.mkdir(restored);
-  execFileSync("tar", ["-xzf", result.archive, "-C", restored]);
+  // Assert archive modes independently of the runner's private umask.
+  execFileSync("tar", ["--same-permissions", "-xzf", result.archive, "-C", restored]);
   assert.equal(await fs.readFile(path.join(restored, "app.js"), "utf8"), "// installed application\n");
   assert.equal((await fs.stat(path.join(restored, "bin/tool.sh"))).mode & 0o111, 0o111);
   await assert.rejects(fs.stat(path.join(restored, "public/custom/template.js")), { code: "ENOENT" });

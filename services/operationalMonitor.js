@@ -174,8 +174,11 @@ async function check({ trigger = "manual" } = {}) {
       );
     }
     const backupAt = backups.find(item => Number.isFinite(Date.parse(item.createdAt)))?.createdAt ?? null;
-    const offsiteEnabled = require("./backupOffsite").settings().enabled;
-    const offsiteAt = config.get("backup_offsite_last_success", null);
+    const offsite = require("./backupOffsite").settings();
+    const offsiteEnabled = offsite.enabled;
+    const copy = config.get("backup_offsite_last_copy", null);
+    const scope = require("./backupR2Trash").scope(offsite);
+    const offsiteAt = copy ? (copy.scope === scope ? copy.at : null) : config.get("backup_offsite_last_success", null);
     for (const [key, at, available, enabled] of [
       ["backup", backupAt, backupResult.status === "fulfilled" && (!backups.length || !!backupAt), true],
       ["offsite_backup", offsiteAt, !offsiteAt || Number.isFinite(Date.parse(offsiteAt)), offsiteEnabled]
@@ -193,6 +196,40 @@ async function check({ trigger = "manual" } = {}) {
         status,
         { value: Number.isFinite(age) ? Math.round(age * 10) / 10 : null, limit: policy.backupHours },
         status === "warning" ? key + "_overdue" : null
+      );
+    }
+    // Reuse the same incident slots across nodes. Missing or stale backups
+    // already have a primary incident, so omit their dependent drill alert.
+    const objective = require("./disasterRecovery").targets();
+    for (const [location, enabled] of [
+      ["local", true],
+      ["offsite", offsiteEnabled]
+    ]) {
+      const last = config.get("dr_last_" + location + "_drill", null);
+      if (
+        !enabled ||
+        (!last && process.env.DR_DRILL_ENABLED !== "true") ||
+        checks[location === "local" ? "backup" : "offsite_backup"].status !== "ok"
+      )
+        continue;
+      const age = (now - Date.parse(last?.recoveryCreatedAt)) / 3600000;
+      const valid =
+        last?.status === "success" &&
+        last.source === location &&
+        last.recoveryReady &&
+        last.scope === "isolated-data-files-credentials" &&
+        last.evidenceVersion === 2 &&
+        (location === "offsite"
+          ? last.remoteEvidence?.scope === scope
+          : backups.some(row => row.id === last.backupId)) &&
+        age >= 0 &&
+        age <= objective.rpoHours;
+      const key = location + "_drill";
+      add(
+        key,
+        valid ? "ok" : "warning",
+        { value: Number.isFinite(age) ? Math.round(age * 10) / 10 : null, limit: objective.rpoHours },
+        valid ? null : key + "_overdue"
       );
     }
     const certificateIssue =

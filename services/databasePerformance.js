@@ -38,7 +38,54 @@ function shape(value, depth = 0, budget = { left: 256 }) {
   }
   return "?" + typeof value;
 }
-function queryShape(commandName, command = {}) {
+// Existing history has no namespace. Keep it out of scoped Advisor reports.
+function namespaceId(database, collection) {
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify([database, collection]))
+    .digest("hex");
+}
+// Persist only recognized operator names. Unknown operators/field names and literal values stay out.
+const OPERATORS = new Set([
+  "$match",
+  "$sort",
+  "$group",
+  "$project",
+  "$count",
+  "$lookup",
+  "$unwind",
+  "$limit",
+  "$skip",
+  "$or",
+  "$and",
+  "$eq",
+  "$ne",
+  "$gte",
+  "$gt",
+  "$lte",
+  "$lt",
+  "$in",
+  "$nin",
+  "$exists",
+  "$regex",
+  "$set",
+  "$unset",
+  "$inc"
+]);
+function operators(shape) {
+  const names = new Set();
+  function walk(value) {
+    if (!value || typeof value !== "object" || names.size >= 8) return;
+    for (const [key, v] of Object.entries(value)) {
+      if (OPERATORS.has(key)) names.add(key);
+      if (names.size >= 8) break;
+      walk(v);
+    }
+  }
+  walk(shape);
+  return [...names];
+}
+function queryShape(commandName, command = {}, database) {
   const payload =
     command.filter ||
     command.pipeline ||
@@ -46,12 +93,12 @@ function queryShape(commandName, command = {}) {
     command.updates?.map(item => ({ q: item.q, u: item.u })) ||
     command.deletes?.map(item => item.q) ||
     {};
-  const collection = String(command[commandName] || command.collection || "")
-    .replace(/[^A-Za-z0-9_.-]/g, "?")
-    .slice(0, 120);
+  const sourceName = String(command[commandName] || command.collection || "");
+  const collection = sourceName.replace(/[^A-Za-z0-9_.-]/g, "?").slice(0, 120);
   const value = {
     command: commandName,
     collection: SECRET.test(collection) ? "(redacted)" : collection,
+    ...(database && !SECRET.test(sourceName) ? { namespace: namespaceId(database, sourceName) } : {}),
     shape: shape(payload)
   };
   return { ...value, id: crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex") };
@@ -94,6 +141,7 @@ function summary(now = Date.now()) {
     const count = values.reduce((sum, value) => sum + value.count, 0);
     rows.push({
       id: entry.id,
+      ...(entry.namespace ? { namespace: entry.namespace } : {}),
       command: entry.command,
       collection: entry.collection,
       shape: entry.shape,
@@ -121,7 +169,7 @@ function started(event) {
   const now = Date.now();
   for (const [id, value] of inflight) if (now - value.at > 60000) inflight.delete(id);
   if (inflight.size >= 2000) return;
-  inflight.set(event.requestId, { shape: queryShape(event.commandName, event.command), at: now });
+  inflight.set(event.requestId, { shape: queryShape(event.commandName, event.command, event.databaseName), at: now });
 }
 function complete(event, error) {
   const value = inflight.get(event.requestId);
@@ -262,7 +310,7 @@ async function persist(rows) {
   lastPersist = Date.now();
   const collection = mongoose.connection.db.collection("admin_database_performance_history"),
     bucket = Math.floor(Date.now() / 300000);
-  const selected = rows.slice(0, 10).map(({ shape: rawShape, ...row }) => row);
+  const selected = rows.slice(0, 10).map(({ shape: rawShape, ...row }) => ({ ...row, operators: operators(rawShape) }));
   // 288 fixed slots, ten rows without literals or field maps, <= 8KiB each.
   const data = { at: new Date(), bootId: BOOT_ID, rows: selected };
   if (Buffer.byteLength(JSON.stringify(data)) > 8192) {
@@ -280,6 +328,9 @@ async function persist(rows) {
   } catch {
     historyState = "unavailable";
   }
+}
+async function sampleShapes() {
+  if (attached?.options?.monitorCommands) await persist(summary());
 }
 async function snapshot({ force = false } = {}) {
   if (pending) return pending;
@@ -351,6 +402,10 @@ module.exports = {
   snapshot,
   history,
   shape,
+  namespaceId,
+  sampleShapes,
+  operators,
+  allowedOperators: values => (Array.isArray(values) ? values.slice(0, 8).filter(name => OPERATORS.has(name)) : []),
   queryShape,
   record,
   summary,

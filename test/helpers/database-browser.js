@@ -84,4 +84,29 @@ async function databaseBrowser(t, suffix, records) {
   }
   return { open, database, collection, account, base, admin };
 }
-module.exports = { databaseBrowser, browserOptions };
+async function matrix(open, verify, token) {
+  for (const language of ["vi", "en"]) {
+    for (const theme of ["light", "dark"]) {
+      for (const width of [320, 390, 1280]) {
+        const page = await open({ language, theme, width, token });
+        try {
+          await verify(page, { language, theme, width });
+          const layout = await page.evaluate(() => ({
+            width: document.documentElement.scrollWidth,
+            viewport: innerWidth,
+            missing:
+              document.querySelector("[data-db-explorer]")?.innerText.match(/database_[a-z_]+\.[a-z_]{3,}/g) || []
+          }));
+          assert.ok(
+            layout.width <= layout.viewport + 1,
+            language + "/" + theme + "/" + width + " overflows by " + (layout.width - layout.viewport)
+          );
+          assert.deepEqual(layout.missing, []);
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  }
+}
+module.exports = { databaseBrowser, browserOptions, matrix };

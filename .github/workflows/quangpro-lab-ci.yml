@@ -5,7 +5,7 @@ run-name: Lab CI ${{ inputs.sha || github.event.pull_request.head.sha || github.
 # The required suite still accepts only owner PRs and trusted dispatches.
 on:
   pull_request:
-    branches: [main, codex/studio-batch-29f13dc3]
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:

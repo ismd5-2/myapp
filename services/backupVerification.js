@@ -175,6 +175,7 @@ async function perform(
     await config.set("backup_last_verification", result, "object", "Isolated restore verification");
     if (source === "offsite")
       await config.set("backup_offsite_last_verification", result, "object", "Offsite isolated restore verification");
+    require("./realtime").emitLocalPermission("backups.read", "backup:changed", {});
     return result;
   } finally {
     await connection.dropDatabase().catch(() => {});

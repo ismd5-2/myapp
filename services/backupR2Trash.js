@@ -115,9 +115,9 @@ async function entries(s3, current, signal) {
 async function ids(s3, current, signal) {
   return new Set((await markerRows(s3, current, signal)).map(x => x.id));
 }
-async function assertActive(s3, current, id) {
+async function assertActive(s3, current, id, signal = AbortSignal.timeout(30000)) {
   if (current.provider !== "cloudflare-r2") return;
-  const prior = await headMarker(s3, current, id, AbortSignal.timeout(30000));
+  const prior = await headMarker(s3, current, id, signal);
   if (prior && prior.Metadata.state !== "active") throw new AppError(409, "errors.validation");
 }
 async function write(s3, current, id, metadata, prior, signal) {

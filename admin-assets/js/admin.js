@@ -601,7 +601,8 @@
       decorateGroup(viewId);
       panel.setAttribute(
         "aria-labelledby",
-        groups[activeParent] && viewId !== "core" ? "admin-subtab-" + viewId : "admin-tab-" + activeParent
+        root.querySelector("[data-admin-subtabs] .active")?.id ||
+          (viewId === "overview" ? "admin-tab-overview" : "admin-current-page")
       );
       if (syncUrl) syncTabUrl(viewId);
       renderLoading();
@@ -623,16 +624,16 @@
           (parentTab(viewId) === "system" && viewId !== "systemGuide" && viewId !== "core") ||
           ["defense", "ssh", "mobileApp"].includes(viewId)
         ) {
-          const toolbar = node("div", "", "d-flex justify-content-end align-items-center mb-5");
           const guideLink = node("a", App.t("system_guide.open"), "btn btn-sm btn-light-primary");
           guideLink.href = "/admin?tab=systemGuide&guide=" + encodeURIComponent(viewId);
-          guideLink.prepend(node("i", "", "ki-duotone ki-book-open fs-4 me-1"));
+          const book = node("i", "", "ki-outline ki-book-open");
+          book.setAttribute("aria-hidden", "true");
+          guideLink.prepend(book);
           guideLink.addEventListener("click", event => {
             event.preventDefault();
             App.navigate(guideLink.href);
           });
-          toolbar.append(guideLink);
-          panel.prepend(toolbar);
+          root.querySelector("[data-admin-breadcrumb]").append(guideLink);
         }
         root.dataset.adminView = viewId;
         window.dispatchEvent(new CustomEvent("app:admin-view-loaded", { detail: { tab: viewId, container: panel } }));

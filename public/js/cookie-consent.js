@@ -63,14 +63,67 @@
     return template.content.firstElementChild;
   }
 
+  function standalonePresence() {
+    const visitId = document.querySelector("script[data-qit-standalone-visit]")?.dataset.qitStandaloneVisit;
+    if (
+      !/^[a-f0-9]{24}$/i.test(visitId || "") ||
+      readPreference() !== ANALYTICS ||
+      window.App?.socket ||
+      typeof window.io !== "function"
+    )
+      return;
+    const socket = window.io({ autoConnect: false, forceNew: true });
+    let heartbeat,
+      revoked = false;
+    const revoke = () => {
+      if (readPreference() === ANALYTICS || revoked) return;
+      revoked = true;
+      clearInterval(heartbeat);
+      if (socket.connected) socket.emit("analytics:revoke");
+      socket.disconnect();
+    };
+    const send = event => {
+      revoke();
+      if (revoked || !socket.connected) return;
+      socket.emit(event, {
+        visitId,
+        path: location.pathname,
+        pageTitle: document.title.slice(0, 250),
+        visible: document.visibilityState === "visible"
+      });
+    };
+    socket.on("connect", () => {
+      clearInterval(heartbeat);
+      send("analytics:hello");
+      if (!revoked) heartbeat = setInterval(() => send("analytics:heartbeat"), 15000);
+    });
+    socket.on("disconnect", () => clearInterval(heartbeat));
+    window.addEventListener("app:cookie-preference", revoke);
+    window.addEventListener("storage", event => {
+      if (event.key === "qit-consent-revision") revoke();
+    });
+    document.addEventListener("visibilitychange", () => send("analytics:heartbeat"));
+    window.addEventListener("pagehide", () => {
+      send("analytics:leave");
+      socket.disconnect();
+    });
+    window.addEventListener("pageshow", event => {
+      revoke();
+      if (event.persisted && !revoked) socket.connect();
+    });
+    socket.connect();
+  }
+
   function init() {
+    standalonePresence();
     const dialog = renderDialog();
     const preferences = dialog.querySelector("[data-cookie-preferences]");
     const analyticsCheckbox = dialog.querySelector("[data-cookie-analytics]");
     const customize = dialog.querySelector('[data-cookie-action="customize"]');
     const save = dialog.querySelector('[data-cookie-action="save"]');
     const resizeObserver =
-      document.body.dataset.appAuthenticated === "false" && typeof ResizeObserver === "function"
+      document.body.matches('[data-app-authenticated="false"], .auth-system-page') &&
+      typeof ResizeObserver === "function"
         ? new ResizeObserver(() => {
             document.documentElement.style.setProperty("--app-cookie-consent-height", dialog.offsetHeight + "px");
           })
@@ -93,6 +146,12 @@
     function choose(value) {
       const previous = readPreference();
       storePreference(value);
+      // Pages without the application shell must also notify open dashboard tabs.
+      if (!window.App?.socket && previous !== value) {
+        try {
+          localStorage.setItem("qit-consent-revision", String(Date.now()));
+        } catch {}
+      }
       dialog.hidden = true;
       preferences.hidden = true;
       window.dispatchEvent(

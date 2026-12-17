@@ -7,7 +7,7 @@ const Delivery = require("../../models/WebhookDelivery");
 const Endpoint = require("../../models/WebhookEndpoint");
 const oid = "000000000000000000000123";
 
-test("API3 webhook attempt fence sends only once per claim and retains receiver dedupe id", async () => {
+test("API3 webhook attempt fence sends only once per claim and retains receiver dedupe id", async t => {
   const original = {
     find: Delivery.findById,
     claim: Delivery.findOneAndUpdate,
@@ -58,6 +58,9 @@ test("API3 webhook attempt fence sends only once per claim and retains receiver 
       return { statusCode: 200, response: JSON.stringify({ received: true }) };
     };
     const context = { attempt: 1, maxAttempts: 3, assertLease: () => {} };
+    await assert.rejects(webhooks.deliver({ deliveryId: oid }, context), { i18nKey: "recovery_center.dispatch_held" });
+    assert.equal(sent.length, 0);
+    t.mock.method(require("../../services/recoveryDispatch"), "assertReleased", async () => {});
     const result = await Promise.all([
       webhooks.deliver({ deliveryId: oid }, context),
       webhooks.deliver({ deliveryId: oid }, context)

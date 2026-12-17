@@ -29,7 +29,11 @@ test("auth pages constrain uploaded logo size with a shared responsive class", (
 test("forgot and reset password pages use the login-style Metronic auth shell", () => {
   const source = read("views/themes/default/auth/password-reset.ejs");
   assert.match(source, /bgi-size-cover/);
-  assert.match(source, /media\/auth\/bg4\.jpg/);
+  assert.match(source, /auth\/appearance-head/);
+  const css = read("public/css/auth-system.css");
+  for (const variant of ["", "-night", "-mobile", "-mobile-night"]) {
+    assert.ok(css.includes("/media/illustrations/lake" + variant + ".png"));
+  }
   assert.match(source, /w-lg-50/);
   assert.match(source, /bg-body d-flex flex-column align-items-stretch flex-center rounded-4 w-md-600px/);
   assert.match(source, /site_description/);

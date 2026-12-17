@@ -2,9 +2,12 @@
 const { Client } = require("../../models/Mcp");
 const access = require("./policy");
 const catalog = require("./catalog");
+const sessions = require("./sessions");
 const { metadataPath } = require("./oauth");
 const version = require("../../package.json").version;
+const knowledge = require("./knowledge");
 const methods = new Set([
+  ...knowledge.methods,
   "server/discover",
   "tools/list",
   "tools/call",
@@ -25,11 +28,42 @@ async function reserve(client, digest) {
       cond: { $gt: ["$$time", { $subtract: ["$$NOW", 60000] }] }
     }
   };
+  const checks = [{ $lt: [{ $size: recent }, access.limitFor(client)] }];
+  const updates = {};
+  // UTC calendar quotas complement, but never replace, the sliding minute.
+  for (const [kind, limit] of [
+    ["hour", client.perHour],
+    ["day", client.perDay]
+  ]) {
+    if (limit == null) continue;
+    const window = { $dateTrunc: { date: "$$NOW", unit: kind } };
+    const prefix = "quota." + kind;
+    const used = { $cond: [{ $eq: ["$" + prefix + ".start", window] }, "$" + prefix + ".used", 0] };
+    checks.push({ $lt: [used, limit] });
+    updates[prefix] = { start: window, used: { $add: [used, 1] } };
+  }
+  const managed = sessions.managed(client);
+  if (managed)
+    updates.sessions = {
+      $map: {
+        input: "$sessions",
+        as: "g",
+        in: {
+          $cond: [{ $eq: ["$$g.accessHash", digest] }, { $mergeObjects: ["$$g", { lastRequestAt: "$$NOW" }] }, "$$g"]
+        }
+      }
+    };
   const result = await Client.updateOne(
-    { _id: client._id, "grant.accessHash": digest, $expr: { $lt: [{ $size: recent }, 30] } },
+    {
+      _id: client._id,
+      paused: { $ne: true },
+      [managed ? "sessions.accessHash" : "grant.accessHash"]: digest,
+      $expr: { $and: checks }
+    },
     [
       {
         $set: {
+          ...updates,
           requests: { $concatArrays: [recent, ["$$NOW"]] },
           lastUsedAt: "$$NOW",
           calls: { $add: [{ $ifNull: ["$calls", 0] }, 1] }
@@ -40,17 +74,31 @@ async function reserve(client, digest) {
   );
   return result.matchedCount === 1;
 }
-async function authenticate(digest, origin) {
+async function authenticate(digest, origin, req) {
   const server = await access.policy();
   if (!server.enabled) return null;
-  return Client.findOne({
+  const now = new Date();
+  const live = { revision: server.revision, accessHash: digest, accessUntil: { $gt: now } };
+  const client = await Client.findOne({
     origin,
-    "grant.revision": server.revision,
-    "grant.accessHash": digest,
-    "grant.accessUntil": { $gt: new Date() }
+    paused: { $ne: true },
+    $or: [
+      { "grant.accessHash": digest, "grant.accessUntil": live.accessUntil, "grant.revision": server.revision },
+      { tool: "bundle", sessions: { $elemMatch: live } }
+    ]
   })
-    .select("+grant +binding")
+    .select("+grant +sessions +binding +bindings")
     .lean();
+  if (!client || !sessions.permittedIp(req, client)) return null;
+  if (sessions.managed(client)) {
+    client.grant = sessions.active(client, server.revision).find(g => g.accessHash === digest && g.accessUntil > now);
+    if (!client.grant) return null;
+  }
+  return client;
+}
+async function expire(client, digest) {
+  if (sessions.managed(client)) return sessions.drop(client, client.grant.ref);
+  return access.disconnect({ _id: client._id, "grant.accessHash": digest });
 }
 async function sdk(req, origin, actor, client, signal, beforeSend) {
   // Keep the SDK and its dependency tree out of normal page startup.
@@ -73,6 +121,7 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
       { capabilities: { tools: { listChanged: false } }, logger: {} }
     );
     catalog.register(server, actor.user, client, beforeSend);
+    knowledge.register(server, catalog.names(client));
     return server;
   };
   let close;
@@ -124,17 +173,22 @@ async function dispatch(req, origin, signal) {
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.get("authorization") || "")?.[1];
   if (!token || req.headersDistinct.authorization?.length !== 1) return challenge;
   const digest = access.hash(token);
-  const client = await authenticate(digest, origin);
+  const client = await authenticate(digest, origin, req);
   if (!client) return challenge;
   const body = req.body;
   const method = typeof body?.method === "string" && methods.has(body.method) ? body.method : null;
   const admitted = Date.now();
+  const tool =
+    method === "tools/call" && catalog.names(client).includes(body.params?.name) ? body.params.name : client.tool;
   const record = (decision, reason) =>
     access.receipt(req, "request", client, decision, reason, {
       method: method || "other",
+      tool,
       durationMs: Math.max(0, Date.now() - admitted),
       version
     });
+  let granted;
+  const snapshot = user => JSON.stringify(require("../permissionEngine").effective(user).grants);
   async function run() {
     if (req.originalUrl !== "/mcp" || !req.is("application/json")) return error(415, "content_type");
     const accept = (req.get("accept") || "").split(",").map(v => v.split(";")[0].trim().toLowerCase());
@@ -150,22 +204,29 @@ async function dispatch(req, origin, signal) {
       return error(400, "malformed");
     if (!method)
       return { status: 404, reason: "method", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
-    if (method === "tools/call") {
+    if (!knowledge.granted(catalog.names(client), method))
+      return { status: 200, reason: "forbidden", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
+    if (["tools/call", "prompts/get", "resources/read"].includes(method)) {
       if (!(await reserve(client, digest))) return error(429, "quota", { "Retry-After": "60" });
-      if (body.params?.name !== client.tool || body.params?.task !== undefined)
+      if (
+        (method === "tools/call" && !catalog.names(client).includes(body.params?.name)) ||
+        body.params?.task !== undefined
+      )
         return { status: 200, reason: "unknown_tool", data: { jsonrpc: "2.0", id: body.id, error: invalid() } };
     }
     const actor = await access.principal(client, client.grant);
     if (!actor) {
-      await access.disconnect({ _id: client._id, "grant.accessHash": digest });
+      await expire(client, digest);
       access.changed(client.owner);
       return error(403, "forbidden");
     }
+    granted = snapshot(actor.user);
     if (signal.aborted) return error(503, "timeout");
     return sdk(req, origin, actor, client, signal, async () => {
-      if (signal.aborted || method !== "tools/call" || client.tool !== "notifyvn_send") return false;
-      await record("admit", "notifyvn_send");
-      const fresh = await authenticate(digest, origin);
+      if (signal.aborted || method !== "tools/call" || !["notifyvn_send", "task_retry_request"].includes(client.tool))
+        return false;
+      await record("admit", client.tool);
+      const fresh = await authenticate(digest, origin, req);
       return Boolean(
         fresh && fresh._id === client._id && (await access.principal(fresh, fresh.grant)) && !signal.aborted
       );
@@ -182,16 +243,17 @@ async function dispatch(req, origin, signal) {
   if (result.reason === "ok") {
     // An audit receipt is necessary but insufficient. Check revocation, the
     // device, account and task one last time after every asynchronous write.
-    const fresh = await authenticate(digest, origin);
-    if (!fresh || !(await access.principal(fresh, fresh.grant))) {
+    const fresh = await authenticate(digest, origin, req);
+    const checked = fresh && (await access.principal(fresh, fresh.grant));
+    if (!checked || snapshot(checked.user) !== granted) {
       if (fresh) {
-        await access.disconnect({ _id: client._id, "grant.accessHash": digest });
+        await expire(client, digest);
         access.changed(client.owner);
       }
       await record("deny", "revoked");
       return fresh ? error(403, "forbidden") : challenge;
     }
-    if (method === "tools/call") access.changed(client.owner);
+    if (["tools/call", "prompts/get", "resources/read"].includes(method)) access.changed(client.owner);
   }
   return result;
 }

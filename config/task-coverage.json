@@ -3677,13 +3677,13 @@
     {
       "id": "DB10",
       "kind": "database.documents.batch",
-      "name": "Khôi phục document theo lô",
+      "name": "Thay đổi và khôi phục bản ghi theo lô",
       "category": "database",
       "priority": "P1",
       "riskLevel": "medium",
       "baselineSignal": "V",
-      "disposition": "blocked",
-      "telemetryMode": "verify",
+      "disposition": "partial",
+      "telemetryMode": "operation",
       "enabled": false,
       "capabilities": {
         "cancel": false,
@@ -3700,7 +3700,7 @@
         "AC32",
         "AC35"
       ],
-      "condition": "Revision/approval, batch count, per-item result; nếu chưa hỗ trợ ghi not-implemented",
+      "condition": "DB9 · services/databaseBatches.js và services/databaseJobs.js ghi SystemTask theo lượt chạy. Duyệt, kiểm tra phiên bản, tiến độ lô và kết quả từng dòng trong Quản lý Database.",
       "sourceRefs": [
         "databaseTransfer.js",
         "databaseCollectionClear.js",

@@ -14,6 +14,12 @@ router.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.get(
+  "/resources",
+  rateLimit({ windowMs: 60000, max: 4, scope: "docker-resources", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await require("../services/dockerResources").read(req))
+);
+router.get("/fleet", async (req, res) => res.apiSuccess(await require("../services/dockerFleetView").list(req)));
 router.get("/inventory", async (req, res) => res.apiSuccess(await inventory.list(req)));
 router.get("/containers/:id/detail", async (req, res) => res.apiSuccess(await observe.detail(req, req.params.id)));
 router.get("/containers/:id/metrics", async (req, res) =>

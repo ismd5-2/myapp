@@ -171,12 +171,12 @@ async function serve() {
     }
   }
   async function startDebug(data) {
-    const entry = await regular(data.path);
+    const entry = await regular(data.path, data.unlimited === true);
     if (!/\.(?:js|cjs|mjs)$/.test(entry)) throw Error("debug_javascript_only");
     if (!Array.isArray(data.breakpoints) || data.breakpoints.length > 100) throw Error("invalid_breakpoints");
     const points = [];
     for (const point of data.breakpoints) {
-      await regular(point.path);
+      await regular(point.path, data.unlimited === true);
       if (!Number.isInteger(point.line) || point.line < 1 || point.line > 100000) throw Error("invalid_breakpoints");
       points.push(point);
     }

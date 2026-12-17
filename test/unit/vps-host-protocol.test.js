@@ -15,6 +15,8 @@ const run = body =>
       { encoding: "utf8" }
     )
     .trim();
+// Match the installation independently of the implementation under test.
+const fleetUnit = fs.existsSync("/var/lib/quangit-fleet") ? "quangit-fleet" : "ismd5-fleet";
 const { phpAvailable, skipMessage } = require("../helpers/php");
 test("repeated upgrades retain fleet state and reject two roots", { skip: !phpAvailable && skipMessage }, t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-migration-"));
@@ -513,7 +515,9 @@ test(
       fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Disabled'\n", { mode: 0o700 });
       fs.writeFileSync(
         path.join(dir, "systemd-run"),
-        '#!/bin/sh\nwhile [ "${1#--}" != "$1" ]; do shift; done\n[ "$1" = /bin/sh ] && [ "$2" = -c ] && [ "$3" = \'exec "$@"\' ] && [ "$4" = ismd5-fleet-ssh ] || exit 64\nexec "$@"\n',
+        '#!/bin/sh\nwhile [ "${1#--}" != "$1" ]; do shift; done\n[ "$1" = /bin/sh ] && [ "$2" = -c ] && [ "$3" = \'exec "$@"\' ] && [ "$4" = ' +
+          fleetUnit +
+          '-ssh ] || exit 64\nexec "$@"\n',
         { mode: 0o700 }
       );
       const header =
@@ -532,7 +536,7 @@ test(
         ["-r", header + "echo vnLinkUnit('/usr/bin/ssh -N -T qvf0123456789abcdef0123@192.0.2.1');"],
         { env }
       );
-      assert.ok(unit.stdout.includes("ExecStart=/bin/sh -c 'exec \"$$@\"' ismd5-fleet-ssh /usr/bin/ssh -N -T"));
+      assert.ok(unit.stdout.includes("ExecStart=/bin/sh -c 'exec \"$$@\"' " + fleetUnit + "-ssh /usr/bin/ssh -N -T"));
       assert.match(unit.stdout, /qvf0123456789abcdef0123@192\.0\.2\.1/);
       assert.match(unit.stdout, /Restart=on-failure/);
       assert.match(unit.stdout, /StartLimitIntervalSec=300/);
@@ -606,7 +610,9 @@ test(
     const spawn = await failure((dir, ssh) => {
       fs.writeFileSync(
         path.join(dir, "journalctl"),
-        "#!/bin/sh\ncase \"$1:$2:$3:$4:$5\" in\n  --unit:ismd5-fleet-ssh-preflight-*.service:--no-pager:--output=cat:--lines=8) ;;\n  *) exit 64 ;;\nesac\necho 'Failed at step EXEC spawning /usr/bin/ssh: Permission denied'\n",
+        '#!/bin/sh\ncase "$1:$2:$3:$4:$5" in\n  --unit:' +
+          fleetUnit +
+          "-ssh-preflight-*.service:--no-pager:--output=cat:--lines=8) ;;\n  *) exit 64 ;;\nesac\necho 'Failed at step EXEC spawning /usr/bin/ssh: Permission denied'\n",
         { mode: 0o700 }
       );
       fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
@@ -618,7 +624,7 @@ test(
     });
     assert.equal(spawn.code, "ssh_systemd_spawn_failed");
     assert.match(spawn.detail.cause, /Failed to start transient service unit/);
-    assert.match(spawn.detail.unit, /^ismd5-fleet-ssh-preflight-[a-f0-9]{16}\.service$/);
+    assert.match(spawn.detail.unit, new RegExp("^" + fleetUnit + "-ssh-preflight-[a-f0-9]{16}\\.service$"));
     assert.equal(spawn.detail.journal.state, "available");
     assert.match(spawn.detail.journal.data, /Failed at step EXEC spawning .*Permission denied/);
   }

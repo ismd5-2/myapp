@@ -1,104 +1,71 @@
 #!/usr/bin/env bash
-# BK4: Safe Docker image prune that never removes recovery/rollback images.
-#
-# The host's 72-hour image prune (`docker image prune --all --force
-# --filter 'until=72h'`) can delete the Recovery Tool Image and previously
-# deployed rollback images, which then blocks restores with
-# `recovery_image_missing`. This script prunes only truly unused, unprotected
-# images and is the only prune command operators should schedule.
-#
-# Protected images (never pruned):
-#   - Any image carrying the `io.ismd5.recovery=true` label (built by the
-#     Recovery Coordinator from backup source, BK12).
-#   - Any image referenced by a live container or the active Compose project
-#     (`quangitpro`), including the Recovery Tool Image.
-#   - Any image referenced by a durable release state pointer under
-#     /var/lib/quangit-release/aws-source (deployed/rollback images).
-#
-# Usage: sudo scripts/backup-recovery-image-prune.sh [--dry-run]
+# Only dangling images explicitly eligible after all retention checks.
+# No arguments = preview. --apply requires a separate operator decision.
 set -Eeuo pipefail
+umask 077
+[[ $# -le 1 && ( ${1:---dry-run} == --dry-run || ${1:-} == --apply ) ]] || exit 64
+exec /usr/bin/python3 -I - "${1:---dry-run}" <<'PY'
+import datetime, fcntl, json, os, re, subprocess, sys, time
+from pathlib import Path
 
-PROJECT="${ISMD5_PROJECT:-quangitpro}"
-STATE_DIR="${ISMD5_RELEASE_STATE:-/var/lib/quangit-release/aws-source}"
-DRY_RUN=0
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1
+STATE = Path(os.environ.get("ISMD5_RELEASE_STATE", "/var/lib/quangit-release/aws-source"))
+ID = re.compile(r"sha256:[a-f0-9]{64}")
+def docker(*args):
+    return subprocess.check_output(["/usr/bin/docker", *args], timeout=15, text=True).splitlines()
 
-require_root() {
-  [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: must run as root" >&2; exit 1; }
-}
+def protected():
+    if not STATE.is_absolute() or not STATE.is_dir() or STATE.resolve() != STATE:
+        raise ValueError("Release state unavailable")
+    keep = set()
+    for path in [STATE / "state.json", *STATE.glob("*/state.json")]:
+        if path.is_symlink() or path.parent.is_symlink() or path.stat().st_size > 2097152:
+            raise ValueError("Invalid release state")
+        data = json.loads(path.read_text())
+        images = data["old_images"]
+        if not isinstance(images,dict) or not images:
+            raise ValueError("Missing rollback references")
+        keep.update([data["image"], *images.values()])
+    for label in ["io.ismd5.recovery", "io.quangit.recovery"]:
+        keep.update(docker("image","ls","-aq","--no-trunc","--filter","label="+label))
+    containers = docker("ps","-aq","--no-trunc")
+    if containers:
+        keep.update(docker("inspect","--type","container","-f","{{.Image}}",*containers))
+    if not all(isinstance(key,str) and ID.fullmatch(key) for key in keep):
+        raise ValueError("Invalid protected image ID")
+    return keep
 
-# Collect image IDs that must never be pruned.
-protected_ids=""
-add_protected() {
-  local id="$1"
-  [[ -n "$id" ]] && protected_ids+=" $id"
-}
+def eligible(key, cutoff):
+    if not ID.fullmatch(key):
+        raise ValueError("Invalid candidate")
+    raw, = docker("image","inspect","-f","{{json .RepoTags}}|{{json .RepoDigests}}|{{.Created}}|{{.Id}}",key)
+    tags, digests, created, current = raw.split("|")
+    stamp = datetime.datetime.fromisoformat(created.replace("Z","+00:00"))
+    if not stamp.tzinfo:
+        raise ValueError("Missing image timezone")
+    return current == key and not json.loads(tags) and not json.loads(digests) and stamp.timestamp() < cutoff
 
-collect_protected() {
-  # 1. Recovery-labeled images (BK12 build-from-source + coordinator tool image).
-  while read -r id; do
-    add_protected "$id"
-  done < <(docker image ls --format '{{.ID}} {{.Labels}}' 2>/dev/null \
-            | awk '$0 ~ /io\.(ismd5|quangit)\.recovery=true/ {print $1}')
+def run(apply):
+    keep = protected()
+    cutoff = time.time() - 72 * 3600
+    candidates = set(docker("image","ls","--filter","dangling=true","--no-trunc","-q"))
+    plan = [key for key in sorted(candidates-keep) if eligible(key,cutoff)]
+    print("Protected IDs:",len(keep),"eligible:",len(plan),"mode:","apply" if apply else "preview")
+    for key in plan:
+        if not apply:
+            print("Candidate:",key)
+            continue
+        if key in protected() or not eligible(key,cutoff):
+            raise ValueError("Image changed; stopped")
+        docker("image","rm","--no-prune",key)
+        print("Removed:",key)
 
-  # 2. Images used by live containers of the project.
-  for cid in $(docker ps -aq --filter "label=com.docker.compose.project=${PROJECT}" 2>/dev/null); do
-    add_protected "$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null || true)"
-  done
-  # Also any running container at all (covers the tool image run by the coordinator).
-  for cid in $(docker ps -aq 2>/dev/null); do
-    add_protected "$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null || true)"
-  done
-
-  # 3. Images recorded in durable release state pointers (deployed + rollback).
-  if [[ -d "$STATE_DIR" ]]; then
-    for pointer in "$STATE_DIR"/*/state.json; do
-      [[ -f "$pointer" ]] || continue
-      add_protected "$(jq -r '.image // empty' "$pointer" 2>/dev/null || true)"
-    done
-  fi
-}
-
-prune_one() {
-  local label="$1" filter="$2"
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "[dry-run] docker image prune --all --force --filter '$filter' --filter 'label!=$label' --filter 'label!=io.quangit.recovery'"
-    return
-  fi
-  docker image prune --all --force --filter "$filter" --filter "label!=$label" --filter "label!=io.quangit.recovery"
-}
-
-require_root
-collect_protected
-
-# Normalize protected IDs (strip sha256: prefix) for matching.
-normalized=""
-for id in $protected_ids; do
-  short="${id#sha256:}"
-  normalized+=" $short"
-done
-
-echo "Protected image IDs:${normalized:- (none)}"
-
-# Prune unused images, excluding anything protected. `docker image prune`
-# cannot exclude by arbitrary ID list directly, so we snapshot protected IDs,
-# prune, then verify none were removed; if a protected image disappeared we
-# report it rather than silently continuing.
-before_protected="$normalized"
-
-# Prune dangling + unused, but never images carrying the recovery label.
-prune_one "io.ismd5.recovery" "until=72h"
-
-# Re-check: if any protected image no longer exists, that is a policy violation.
-missing=""
-for id in $before_protected; do
-  if ! docker image inspect "$id" >/dev/null 2>&1; then
-    missing+=" $id"
-  fi
-done
-if [[ -n "$missing" ]]; then
-  echo "ERROR: protected images were pruned:${missing}" >&2
-  exit 1
-fi
-
-echo "Image prune complete; all protected recovery/rollback images intact."
+if __name__ == "__main__":
+    if os.geteuid() != 0:
+        raise SystemExit("Must run as root")
+    locks = []
+    for path in ["/run/lock/quangit-docker-image-prune.lock","/tmp/quangit-deploy.lock"]:
+        fd = os.open(path, os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        locks.append(fd)
+    run(sys.argv[1] == "--apply")
+PY

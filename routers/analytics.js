@@ -23,7 +23,13 @@ router.use(
   admin
 );
 
-router.get("/tracking", (req, res) => res.apiSuccess({ enabled: tracking.enabled() }));
+router.get("/tracking", (req, res) =>
+  res.apiSuccess({
+    enabled: tracking.enabled(),
+    owner: String(req.user._id),
+    reports: require("../services/config").get("analytics_reports_enabled", true) !== false
+  })
+);
 router.put("/tracking", async (req, res, next) => {
   try {
     if (typeof req.body?.enabled !== "boolean") return res.apiError(400, "errors.validation");
@@ -36,7 +42,11 @@ router.put("/tracking", async (req, res, next) => {
 });
 
 function days(req, fallback = 7) {
-  return validation.integer(req.query.days, { min: 1, max: 30, fallback });
+  if (req.query.days === undefined) return fallback;
+  const days = validation.integer(req.query.days, { min: 1, max: 30 });
+  if (!days || typeof req.query.days !== "string")
+    throw new (require("../services/appError"))(400, "errors.validation");
+  return days;
 }
 
 router.get("/dashboard", async (req, res, next) => {
@@ -129,18 +139,7 @@ router.get("/", async (req, res, next) => {
 
 router.get("/daily", async (req, res, next) => {
   try {
-    const data = await analytics.dashboard(days(req));
-    return res.apiSuccess({
-      days: data.days,
-      timezone: data.timezone,
-      data: data.daily.map(item => ({
-        date: item.date,
-        activeVisitors: item.visitors,
-        newVisitors: 0,
-        sessions: 0,
-        pageViews: item.pageViews
-      }))
-    });
+    return res.apiSuccess(await require("../services/analyticsReport").daily(days(req)));
   } catch (error) {
     next(error);
   }
@@ -177,4 +176,81 @@ router.get("/pages", async (req, res, next) => {
   }
 });
 
+const reports = require("../services/analyticsReport");
+const jobs = require("../services/analyticsJobs");
+const permissions = require("../services/adminPermissions");
+const AppError = require("../services/appError");
+router.get("/report", async (req, res) => {
+  const data = await reports.cached(req.query, req.user);
+  return res.apiSuccess({ ...reports.present(data, req.query), quality: await jobs.health() });
+});
+router.get("/reports", async (req, res) => res.apiSuccess(await jobs.status(req.user)));
+router.put("/reports", async (req, res) => {
+  const settings = await jobs.save(req.user, req.body);
+  await audit.record(req, {
+    action: "analytics.settings",
+    resource: "analytics",
+    metadata: { frequency: settings.frequency, alerts: settings.alerts }
+  });
+  return res.apiSuccess(settings);
+});
+router.get("/digest", async (req, res) => {
+  const frequency = req.query.frequency === "weekly" ? "weekly" : "daily";
+  return res.apiSuccess(await jobs.bulletin(Date.now(), { frequency, lang: req.query.lang === "en" ? "en" : "vi" }));
+});
+for (const kind of ["export", "backfill"]) {
+  router.post("/" + kind, async (req, res) => {
+    const job = await jobs.generate(req.user, "analytics." + kind, req.body || {});
+    await audit.record(req, { action: "analytics." + kind, resource: "analytics", metadata: job });
+    return res.apiSuccess(job, 202);
+  });
+}
+router.get("/files/:key", async (req, res) => {
+  const content = await jobs.download(req.user, req.params.key);
+  await audit.record(req, {
+    action: "analytics.download",
+    resource: "analytics",
+    metadata: { taskId: req.params.key }
+  });
+  res
+    .type("text/csv")
+    .attachment("analytics-" + req.params.key + ".csv")
+    .send(content);
+});
+router.get("/compare", async (req, res) => {
+  const host = typeof req.query.host === "string" ? req.query.host.trim().toLowerCase() : "";
+  if (!host || host.length > 253 || !/^[a-z0-9.-]+$/.test(host)) throw new AppError(400, "errors.validation");
+  const now = Date.now();
+  const period = "7d";
+  const stats = await reports.read({ ...reports.windowFor({ period: "7", host }, now) }, true);
+  const result = {
+    host,
+    asOf: now,
+    period,
+    sessions: stats.stats.sessions,
+    from: reports.floor(now) - 6 * reports.day
+  };
+  if (permissions.can(req.user, "security.read")) {
+    try {
+      const { edgeSeries } = await require("../services/urlBlocklist").stats({ host, period });
+      for (const key of ["cloudflare", "nginx"]) {
+        const source = edgeSeries[key],
+          values = (source.series || []).filter(d => Number.isFinite(d.count));
+        result[key] = {
+          state: source.state,
+          estimated: source.estimated === true,
+          asOf: source.asOf,
+          from: source.series?.[0]?.day,
+          count: values.length ? values.reduce((a, b) => a + b.count, 0) : null
+        };
+      }
+    } catch {
+      result.edgeUnavailable = true;
+    }
+  }
+  if (permissions.can(req.user, "seo.read")) {
+    result.google = await require("../services/seoSearchConsole").hostnameAnalytics(host);
+  }
+  return res.apiSuccess(result);
+});
 module.exports = router;

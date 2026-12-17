@@ -9,6 +9,14 @@ on:
       - "routers/admin.js"
       - "services/backup*.js"
       - "services/disasterRecovery.js"
+      - "services/recovery*.js"
+      - "scripts/r2-fresh-recovery.cjs"
+      - "scripts/recovery-acceptance.cjs"
+      - "scripts/recovery-escrow.cjs"
+      - "scripts/portable-recovery.cjs"
+      - "admin-assets/js/admin-release-progress.js"
+      - "test/helpers/recovery-service.cjs"
+      - "test/helpers/r2-fresh-recovery-fixture.cjs"
       - "services/permissionEngine.js"
       - "services/tasks/**"
       - "admin-assets/js/task-center-v2.js"
@@ -30,6 +38,14 @@ on:
       - "routers/admin.js"
       - "services/backup*.js"
       - "services/disasterRecovery.js"
+      - "services/recovery*.js"
+      - "scripts/r2-fresh-recovery.cjs"
+      - "scripts/recovery-acceptance.cjs"
+      - "scripts/recovery-escrow.cjs"
+      - "scripts/portable-recovery.cjs"
+      - "admin-assets/js/admin-release-progress.js"
+      - "test/helpers/recovery-service.cjs"
+      - "test/helpers/r2-fresh-recovery-fixture.cjs"
       - "services/permissionEngine.js"
       - "services/tasks/**"
       - "admin-assets/js/task-center-v2.js"
@@ -111,6 +127,7 @@ jobs:
           node --require ./test/helpers/env.js --test --test-concurrency=1 \
             test/integration/backup-roundtrip-mongo.test.js \
             test/integration/backup-task-boundary-mongo.test.js \
+            test/integration/backup-service-drill-mongo.test.js \
             test/integration/backup-task-notifications-mongo.test.js \
             test/integration/backup-upload-http.test.js \
             test/integration/backup-recovery-preview-http.test.js \
@@ -142,7 +159,7 @@ jobs:
             fi
           done
       - name: Acceptance scope
-        run: echo '::notice title=Disposable backup acceptance::MongoDB 7 roundtrip and HTTP gates; Chromium Admin matrix and fixture dialogs. No host coordinator or production recovery was started.'
+        run: echo '::notice title=Disposable backup acceptance::MongoDB 7 roundtrip, HTTP gates, isolated service drill with simulated R2 and Chromium Admin matrix. No host coordinator or production recovery was started.'
       - name: Remove disposable MongoDB
         if: always()
         run: docker rm -f recovery-acceptance-mongo >/dev/null 2>&1 || true

@@ -515,7 +515,6 @@
     const changed = () => refresh().catch(fail);
     async function commerce() {
       panel.replaceChildren();
-      ctx.heading(t("admin_title"));
       tabs = node("nav", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 gap-3 mb-5");
       tabs.setAttribute("role", "tablist");
       tabs.dataset.uiTablist = "";
@@ -531,7 +530,8 @@
         link.tabIndex = key === view ? 0 : -1;
         tabs.append(link);
       }
-      const toolbar = node("div", "", "d-flex flex-wrap justify-content-end gap-2 mb-3");
+      const toolbar = node("div", "", "admin-view-heading mb-5");
+      toolbar.append(node("h2", t("admin_title"), "me-auto mb-0"));
       toolbar.append(button(t("refresh"), changed));
       if (view === "products" && write) {
         const create = button(t("new_product"), () => openProduct());

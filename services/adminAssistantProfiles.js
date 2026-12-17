@@ -16,6 +16,7 @@ const fields = [
   "baseUrl",
   "model",
   "enabled",
+  "editorAllowed",
   "network",
   "authMode",
   "timeoutSeconds",
@@ -31,6 +32,7 @@ const fields = [
   "revision"
 ];
 const defaults = {
+  editorAllowed: false,
   jsonMode: "schema",
   timeoutSeconds: 60,
   maxOutputTokens: 2200,
@@ -152,6 +154,7 @@ function validate(body) {
     !protocols.includes(result.protocol) ||
     !["schema", "object", "prompt"].includes(result.jsonMode) ||
     typeof result.enabled !== "boolean" ||
+    typeof result.editorAllowed !== "boolean" ||
     !["public", "trusted"].includes(result.network) ||
     !["key", "none"].includes(result.authMode) ||
     typeof result.model !== "string" ||
@@ -231,7 +234,12 @@ async function saveProfile(req, id, body, lease) {
     action: "admin_ai.profile_save",
     resource: "admin-assistant",
     target: id || "new",
-    metadata: { protocol: input.protocol, host: new URL(input.baseUrl).host, keyChanged: "apiKey" in update }
+    metadata: {
+      protocol: input.protocol,
+      editorAllowed: input.editorAllowed,
+      host: new URL(input.baseUrl).host,
+      keyChanged: "apiKey" in update
+    }
   });
   if (!logged) throw new AppError(503, "admin_ai.audit_unavailable");
   lease.assert();

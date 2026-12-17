@@ -1,0 +1,86 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+module.exports = async function editorMobile({ directory, owner, pageFor }) {
+  const service = require("../../services/codeEditor");
+  for (const file of ["mobile.txt", "other.txt"]) await service.create(owner, { path: file });
+  const { page, context } = await pageFor(0, "vi", "dark", 320, true);
+  page.setDefaultTimeout(7000);
+  const tap = async selector => {
+    await page.$eval(selector, el => el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
+    await page.tap(selector);
+  };
+  const value = () => page.evaluate(() => monaco.editor.getEditors()[0].getValue());
+  const focused = () => page.waitForFunction(() => monaco.editor.getEditors()[0].hasTextFocus(), { timeout: 5000 });
+  const resize = async (width, height) => {
+    await page.setViewport({ width, height, hasTouch: true });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  };
+  const key = async name => {
+    await tap('[data-editor-key="' + name + '"]');
+    await focused();
+  };
+  try {
+    const file = name => '[data-editor-path="' + name + '.txt"]';
+    await page.waitForSelector(file("mobile"));
+    await page.waitForSelector('[data-editor-action="refresh"]:enabled');
+    await tap(file("mobile"));
+    await page.waitForSelector("[data-editor-keys]", { visible: true });
+    await focused();
+    await resize(320, 390);
+    const devtools = await page.createCDPSession();
+    const text = "Tiếng Việt";
+    await devtools.send("Input.imeSetComposition", { text: "Tiế", selectionStart: 3, selectionEnd: 3 });
+    await devtools.send("Input.insertText", { text });
+    assert.equal(await value(), text);
+    await key("tab");
+    assert.match(await value(), /^Tiếng Việt\s+$/);
+    await key("ctrl");
+    await key("undo");
+    assert.equal(await value(), text);
+    await key("ctrl");
+    await key("redo");
+    assert.match(await value(), /^Tiếng Việt\s+$/);
+    await key("(");
+    await key("Left");
+    await key("Right");
+    await key("escape");
+    const saved = await value();
+    assert.ok(saved.includes("("));
+    await key("ctrl");
+    await key("save");
+    await page.waitForFunction(() => !document.querySelector("[data-editor-file-tabs]").textContent.includes(" •"));
+    assert.equal((await service.read(owner, "mobile.txt")).content, saved);
+    await resize(390, 600);
+    await tap("[data-editor-drawer]");
+    await page.waitForSelector(file("other"), { visible: true });
+    await tap(file("other"));
+    await page.waitForFunction(() => monaco.editor.getEditors()[0].getModel()?.uri.path === "/other.txt");
+    await tap('[data-editor-file-tabs] [title="mobile.txt"]');
+    await focused();
+    assert.equal(await value(), saved);
+    await resize(740, 320);
+    await page.focus("[data-editor-file-search]");
+    await page.$eval('[data-editor-key="tab"]', key => key.click());
+    assert.equal(await value(), saved);
+    await page.$eval("#editor-tools-tab-terminal", tab => tab.click());
+    await page.waitForSelector("[data-editor-tty] textarea", { timeout: 6000 });
+    await page.focus("[data-editor-tty] textarea");
+    await page.$eval('[data-editor-key="tab"]', key => key.click());
+    assert.equal(await value(), saved);
+    await resize(320, 600);
+    await tap("[data-editor-more]");
+    await tap("[data-editor-keys-toggle]");
+    assert.equal(await page.$eval("[data-editor-keys]", keys => keys.hidden), true);
+    await tap("[data-editor-keys-toggle]");
+    await tap("[data-editor-more]");
+    await page.evaluate(() => monaco.editor.getEditors()[0].focus());
+    await focused();
+  } finally {
+    await context.close();
+    await fs.rm(path.join(directory, owner), { recursive: true, force: true });
+    await fs.rm(path.join(directory, ".workspace", owner), { recursive: true, force: true });
+  }
+};

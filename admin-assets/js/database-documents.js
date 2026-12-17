@@ -460,6 +460,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           );
           line.append(restore);
         }
+        if (item.operation !== "create") batches?.compare(line, current, item, history, controller.signal);
         section.append(line);
       }
       form.append(section);
@@ -606,7 +607,19 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     };
   }
   table.dataset.dbDocumentsTable = "1";
+  const batches = window.renderDatabaseBatches?.({
+    host: body,
+    before: wrap,
+    live,
+    el,
+    button,
+    has,
+    scope: scope(),
+    clearDetail,
+    reload: () => pager.reload()
+  });
   const grid = DatabaseRecords.grid({
+    select: batches?.select,
     table,
     database,
     collection,
@@ -623,6 +636,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       return list;
     }
   });
+  batches?.mount();
   const pager = App.ui.dataTable({
     tableId: "admin.database-documents",
     search: true,
@@ -637,7 +651,10 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         signal
       ),
     beforeRender: grid.reset,
-    append: (items, { target }) => grid.append(items, target),
+    append: (items, { target }) => {
+      DatabaseRecords.learn(records, items);
+      grid.append(items, target);
+    },
     onError: error => {
       if (live()) App.toast(error.message, true);
     }
@@ -787,6 +804,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     });
     context.cleanup = () => deletedPager.destroy();
   });
+  const profile = window.renderDatabaseProfile?.({ host: body, database, collection, records, live, el, button });
   add.addEventListener("click", () => openEditor(null, add));
   close.addEventListener("click", clearDetail);
   refresh.addEventListener("click", () => {
@@ -800,6 +818,8 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     closeDialog();
     resetDetail();
     drawer?.dispose();
+    profile?.();
+    batches?.destroy();
     pager.destroy();
   };
 };

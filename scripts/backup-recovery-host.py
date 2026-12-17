@@ -744,7 +744,7 @@ class Driver:
             raise RuntimeError("recovery_tool_protocol_unsupported") from error
         if not self.supported_protocol(value):
             raise RuntimeError("recovery_tool_protocol_unsupported")
-    def application_protocol(self, image, *, timeout=120):
+    def application_protocol(self, image, *, timeout=120, action="protocol"):
         """Do not activate code that cannot honor or disclose this boundary.
 
         Only after identity/inventory validation, probe the exact immutable image
@@ -754,7 +754,7 @@ class Driver:
         try:
             result = self.runtime.command("docker", "run", "--rm", "--network", "none", "--read-only",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "256m",
-                "--pids-limit", "128", image, "node", "scripts/backup-recovery.js", "protocol", timeout=timeout)
+                "--pids-limit", "128", image, "node", "scripts/backup-recovery.js", action, timeout=timeout)
             prefix = "BACKUP_RECOVERY_RESULT "
             messages = [line[len(prefix):] for line in result.splitlines() if line.startswith(prefix)]
             value = json.loads(messages[0]) if len(messages) == 1 else None
@@ -768,9 +768,49 @@ class Driver:
         if not self.supported_protocol(self.application_protocol(image)):
             raise RuntimeError("recovery_target_protocol_unsupported")
 
+    def ensure_dispatch_policy(self, job, *images):
+        # The selected tool writes the marker. Both the application and its
+        # fallback must understand the hold before any database can be rewound.
+        expected = {"dispatchPolicy": "review-before-dispatch-v1"}
+        try:
+            if self.tools("dispatch-policy", job) != expected:
+                raise RuntimeError()
+            for image in dict.fromkeys(images):
+                if self.application_protocol(image, action="dispatch-policy") != expected:
+                    raise RuntimeError()
+        except Exception as error:
+            raise RuntimeError("recovery_target_protocol_unsupported") from error
+
+    def release_changes(self, current, target):
+        r = self.release
+        if not r.SHA.fullmatch(current) or not r.SHA.fullmatch(target):
+            return None
+        counts = {"source": 0, "configuration": 0, "migration": 0, "image": 0}
+        if current == target:
+            return counts
+        try:
+            names = self.runtime.command("git", "-C", str(r.APP), "diff", "--no-ext-diff", "--no-renames",
+                                         "--name-only", "-z", current, target, "--", raw=True, timeout=8)
+        except Exception:
+            return None
+        if len(names) > 2 * 1024**2 or (names and not names.endswith(b"\0")):
+            return None
+        for name in names.split(b"\0")[:-1]:
+            if name.startswith(b"migrations/"):
+                category = "migration"
+            elif name.startswith((b"Dockerfile", b".dockerignore", b"docker-compose", b"deploy/")):
+                category = "image"
+            elif name.startswith((b"config/", b".env.example")) or name in (b"package.json", b"package-lock.json"):
+                category = "configuration"
+            else:
+                category = "source"
+            counts[category] += 1
+        return counts
+
     def heartbeat(self):
         now = time.time()
         value = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))}
+        value["dispatchPolicy"] = "review-before-dispatch-v1"
         if now - self.preview_at >= 45:
             self.preview_at = now
             try:
@@ -835,7 +875,8 @@ class Driver:
                     manifest = None
                 if manifest is not None:
                     self.preview_manifest[target] = manifest
-            releases.append({"sha": target, "image": status, "migrations": manifest})
+            releases.append({"sha": target, "image": status, "migrations": manifest,
+                             "changes": self.release_changes(sha, target)})
         self.preview_images = {key: self.preview_images[key] for key in [item.get("image") for item in candidates]
                                if key in self.preview_images}
         self.preview_manifest = {item["sha"]: self.preview_manifest[item["sha"]] for item in candidates
@@ -871,7 +912,7 @@ class Driver:
         try:
             data = self.runtime.command("docker", "image", "inspect", image)
         except r.Blocked as error:
-            if str(error) != "command_failed:docker":
+            if str(error) not in ("command_failed:docker", "docker_image_inspect_failed"):
                 raise
             lines = self.runtime.command("docker", "image", "ls", "--all", "--quiet", "--no-trunc").splitlines()
             r.require(all(r.IMAGE.fullmatch(line) for line in lines), "recovery_image_inventory_invalid")
@@ -1091,12 +1132,15 @@ class Driver:
         # bind the new database boundary. Never execute those approvals under
         # changed semantics, even when the pinned tool itself is current.
         policy = "preserve-live-task-center-v1" if selected["database"] else None
+        dispatch = "review-before-dispatch-v1" if selected["database"] else None
         def bind_plan(value):
             plan = value["plan"]
             r.require(plan.get("backupId") == request.get("backupId") and plan.get("scope") == request.get("scope")
                       and plan.get("components") == request.get("components")
                       and request.get("databaseRestorePolicy") == policy
                       and plan.get("databaseRestorePolicy") == policy
+                      and request.get("dispatchPolicy") == dispatch
+                      and plan.get("dispatchPolicy") == dispatch
                       and plan.get("digest") == request.get("digest")
                       and bool(re.fullmatch(r"[a-f0-9]{64}", str(request.get("digest", ""))))
                       and (plan.get("target") or {}).get("release", {}).get("releaseSha") == request.get("targetSha"),
@@ -1110,6 +1154,9 @@ class Driver:
         r.require(bool(r.SHA.fullmatch(target)) and (selected["code"] or target == current),
                   "recovery_source_identity_invalid")
         # Use the active profile's historical evidence for this recovery.
+        data_at = result["plan"].get("dataAt")
+        if isinstance(data_at, str) and re.fullmatch(r"[0-9TZ.:-]{20,32}", data_at):
+            self.job["dataAt"] = data_at
         self.mark(job, phase="release_evidence", progress=2, targetSha=target)
         runtime.command("php", str(r.HOST_UPDATE / "verify-release-ci.php"), target, "--backup-recovery")
         runtime.git("merge-base", "--is-ancestor", target, current)
@@ -1157,6 +1204,8 @@ class Driver:
         # activated app may hide the warning and use pre-boundary restore code.
         # This gate applies even when code is retained rather than selected.
         self.ensure_application_protocol(image)
+        if selected["database"]:
+            self.ensure_dispatch_policy(job, image, runtime.states["app"]["Image"])
         self.check_migration_compat(job, current, "live")
         if selected["database"]:
             self.check_migration_compat(job, target, "backup")
@@ -1193,6 +1242,7 @@ class Driver:
         self.tools("maintenance", job)
         runtime.fleet("begin")
         runtime.compose("stop", "vps-manager", "app")
+        stopped_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds")
         # Live migration state may have changed while the app was running.
         # Recheck after draining/stopping, still before any restore writes.
         self.check_migration_compat(job, journal["current"], "live")
@@ -1200,7 +1250,7 @@ class Driver:
             self.check_migration_compat(job, journal["target"], "backup")
         elif journal["target"] != journal["current"]:
             self.check_migration_compat(job, journal["target"], "live")
-        self.mark(job, phase="checkpoint", progress=20)
+        self.mark(job, phase="checkpoint", progress=20, writesStoppedAt=stopped_at)
         self.capture_source(job, journal["oldImages"]["app"])
         checkpoint = self.tools("checkpoint", job, journal["current"])
         rollback_id, digest = checkpoint.get("rollbackId"), checkpoint.get("digest")

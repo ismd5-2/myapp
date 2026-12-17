@@ -1,0 +1,620 @@
+"use strict";
+// Mounted once per Admin navigation, with lazy permission-scoped panels.
+window.mcpWorkspace = context => {
+  const {
+    workspace,
+    clients,
+    t,
+    el,
+    box,
+    button,
+    line,
+    row,
+    wrap,
+    metrics,
+    request,
+    live,
+    date,
+    note,
+    snapshot,
+    dismiss
+  } = context;
+  let generation = 0,
+    signature = "",
+    selected = "clients",
+    dispose;
+  function clear() {
+    generation++;
+    dispose?.();
+    dispose = null;
+    for (const element of workspace.querySelectorAll("[data-bs-toggle=tab]"))
+      window.bootstrap?.Tab?.getInstance(element)?.dispose();
+    App.ui.unmount(workspace);
+    workspace.replaceChildren();
+    signature = "";
+    selected = "clients";
+  }
+  async function traffic(host, current) {
+    const data = await request("/dashboard");
+    if (!current()) return;
+    host.append(
+      el("p", t("dayHint"), "text-gray-600"),
+      metrics([
+        ["allowed", data.allowed, "success"],
+        ["denied", data.denied, "danger"],
+        ["avgTime", data.averageMs ?? "—", "primary"]
+      ])
+    );
+    if (data.truncated) host.append(note("truncated"));
+    if (!(data.allowed + data.denied)) {
+      host.append(el("div", t("noTraffic"), "text-center text-gray-600 my-8"));
+      return;
+    }
+    if (window.ApexCharts) {
+      const graph = box("mt-5 mw-100");
+      graph.dataset.mcpTraffic = "hour";
+      host.append(graph);
+      const chart = new window.ApexCharts(graph, {
+        chart: {
+          type: "bar",
+          height: 225,
+          stacked: true,
+          toolbar: { show: false },
+          animations: { enabled: false },
+          fontFamily: "inherit",
+          foreColor: "var(--bs-gray-600)"
+        },
+        colors: ["#17C653", "#F8285A"],
+        dataLabels: { enabled: false },
+        grid: { borderColor: "var(--bs-gray-200)" },
+        xaxis: { type: "datetime", labels: { datetimeUTC: false, hideOverlappingLabels: true } },
+        tooltip: { x: { format: "dd/MM HH:mm" } },
+        yaxis: { min: 0, forceNiceScale: true, decimalsInFloat: 0 },
+        series: ["allowed", "denied"].map(key => ({
+          name: t(key),
+          data: data.hours.map(h => [Date.parse(h.at), h[key]])
+        }))
+      });
+      dispose = () => chart.destroy();
+      await chart.render();
+    }
+    if (!current()) return;
+    const grid = box("row g-4 mt-2");
+    const apps = box("col-12 col-lg-6 min-w-0"),
+      tools = box("col-12 col-lg-6 min-w-0");
+    apps.append(el("h4", t("clients"), "fs-6 mb-4"));
+    tools.append(el("h4", t("topTools"), "fs-6 mb-4"));
+    for (const app of data.apps) {
+      const child = box(row + " py-3 border-top");
+      child.append(
+        el("span", app.name, "fw-semibold " + wrap),
+        el("span", t("allowed") + " " + app.allowed + " · " + t("denied") + " " + app.denied, "fs-7 text-gray-700")
+      );
+      apps.append(child);
+    }
+    for (const tool of data.tools) {
+      const child = box(row + " py-3 border-top");
+      child.append(el("span", t(tool.name), "fw-semibold " + wrap), el("strong", tool.count, "text-primary"));
+      tools.append(child);
+    }
+    grid.append(apps, tools);
+    host.append(grid);
+  }
+  async function approvals(host, current, open) {
+    const { items } = await request("/approvals");
+    if (!current()) return;
+    if (!items.length) {
+      host.append(note("approvalEmpty", "info"));
+      return;
+    }
+    host.append(el("p", t("checkImpact"), "text-gray-700"));
+    for (const item of items) {
+      const card = box("rounded border p-4 mt-4 d-flex flex-column gap-4");
+      const heading = box(row);
+      heading.append(
+        el("h4", item.name, "fs-5 mb-0 " + wrap),
+        el("span", t("status_" + item.state), "badge badge-light-primary " + wrap)
+      );
+      const info = box(row);
+      info.append(
+        line("taskId", item.taskId, true),
+        line("sessionStart", date(item.at)),
+        line("expires", date(item.expiresAt))
+      );
+      card.append(heading, info);
+      if (item.notified === false) card.append(note("alertFailed"));
+      if (item.state === "unknown") card.append(note("outcomeUnknown"));
+      if (item.state === "pending") {
+        const answer = accept =>
+          context.act({
+            confirm: accept ? "confirmRetry" : "confirmReject",
+            secure: accept,
+            success: "decided",
+            perform: async () => {
+              if (!current()) return;
+              try {
+                await request("/approvals/" + encodeURIComponent(item.id), "POST", { accept });
+              } finally {
+                if (current()) await open();
+              }
+            }
+          });
+        const buttons = box("d-flex flex-wrap justify-content-end gap-3");
+        buttons.append(
+          button("decline", "light-danger", () => answer(false)),
+          button("approveOnce", "primary", () => answer(true))
+        );
+        card.append(buttons);
+      }
+      host.append(card);
+    }
+  }
+  async function library(host, current) {
+    const { articles, templates } = await request("/library");
+    if (!current()) return;
+    host.append(el("p", t("libraryHint"), "text-gray-600"));
+    const grid = box("row gy-5");
+    for (const [kind, items] of [
+      ["resources", articles],
+      ["prompts", templates]
+    ]) {
+      const col = box("col-12 col-xl-6 min-w-0");
+      col.append(el("h4", t(kind), "fs-5 mb-3"));
+      for (const entry of items) {
+        const details = el("details", "", "py-4 border-top min-w-0");
+        details.append(el("summary", entry.title || entry.name, "fw-semibold text-primary cursor-pointer " + wrap));
+        if (entry.uri) details.append(el("code", entry.uri, "d-block mt-3 bg-light text-gray-700 " + wrap));
+        details.append(
+          el("p", entry.text, "my-3 " + wrap),
+          button("copy", "light-primary", () => App.copyText(entry.text, { isActive: current }), "copy")
+        );
+        col.append(details);
+      }
+      grid.append(col);
+    }
+    host.append(grid);
+  }
+  async function remotes(host, current, open) {
+    const { items } = await request("/remotes");
+    if (!current()) return;
+    if (!items.length) {
+      host.append(note("remoteNone", "info"));
+      return;
+    }
+    host.append(el("p", t("remoteIntro"), "text-gray-600 mb-5"));
+    const grid = box("row g-5");
+    for (const item of items) {
+      const { provider, revision } = item;
+      const git = provider === "github",
+        path = "/remotes/" + provider;
+      const col = box("col-12 col-xxl-6 min-w-0"),
+        card = box("rounded border p-5 h-100 d-flex flex-column gap-4 min-w-0");
+      card.dataset.mcpRemote = provider;
+      const head = box(row);
+      head.append(
+        el("h4", t("provider_" + provider), "fs-5 mb-0"),
+        el(
+          "span",
+          t(revision ? "remoteSaved" : "remoteOff"),
+          "badge badge-light-" + (revision ? "primary" : "secondary")
+        )
+      );
+      card.append(
+        head,
+        el("code", item.url, "bg-light text-gray-700 " + wrap),
+        line("remoteTool", item.tool, true),
+        el("p", t(git ? "remoteGitHint" : "remoteDocsHint"), "text-gray-600 mb-0")
+      );
+      const buttons = box("d-flex gap-3 flex-wrap mt-auto justify-content-end");
+      const output = box("min-w-0");
+      output.setAttribute("role", "status");
+      if (!revision) {
+        let token;
+        if (git) {
+          const label = el("label", t("remoteToken"), "form-label w-100 mb-0");
+          token = el("input", "", "form-control form-control-solid mt-2");
+          token.type = "password";
+          token.autocomplete = "new-password";
+          token.maxLength = 220;
+          token.spellcheck = false;
+          label.append(token);
+          card.append(label);
+        }
+        buttons.append(
+          button(
+            "remoteSave",
+            "primary",
+            () =>
+              context.act({
+                confirm: "remoteConfirm",
+                success: "remoteSaved",
+                perform: async () => {
+                  if (!current()) return;
+                  const params = git ? { token: token.value.trim() } : {};
+                  if (token) token.value = "";
+                  await request(path, "POST", params);
+                  if (current()) await open();
+                }
+              }),
+            "plus"
+          )
+        );
+      } else {
+        const details = box(row);
+        const stats = (at, ok, calls) =>
+          details.replaceChildren(
+            line("lastUsed", date(at)),
+            line("calls", calls),
+            line("remoteOutcome", t(at ? (ok ? "remoteOk" : "remoteFailed") : "never"))
+          );
+        stats(item.lastUsedAt, item.ok, item.calls);
+        card.append(details);
+        if (item.canUse) {
+          const topic = el("select", "", "form-select form-select-solid");
+          if (!git) {
+            const label = el("label", t("remoteTopic"), "form-label w-100 mb-0");
+            for (const value of ["mcp", "oauth", "tools", "resources", "safety"]) {
+              const option = el("option", t("topic_" + value));
+              option.value = value;
+              topic.append(option);
+            }
+            label.append(topic);
+            card.append(label);
+          }
+          const run = read =>
+            context.act({
+              confirm: "remoteCallConfirm",
+              perform: async () => {
+                if (!current()) return;
+                output.replaceChildren(el("span", t("loading"), "text-gray-600"));
+                try {
+                  const data = await request(path + "/read", "POST", {
+                    revision,
+                    ...(read ? { topic: git ? "open" : topic.value } : {})
+                  });
+                  if (!current()) return;
+                  stats(new Date(), true, ++item.calls);
+                  output.replaceChildren(
+                    note(
+                      data.available ? "remoteAvailable" : data.items.length ? "remoteResults" : "remoteEmpty",
+                      "info"
+                    )
+                  );
+                  for (const result of data.items || []) {
+                    const node = el(
+                      git ? "div" : "a",
+                      git ? "#" + result.number + " · " + t(result.draft ? "remoteDraft" : "remoteOpen") : result.url,
+                      "d-block mt-3 " + wrap
+                    );
+                    if (!git) {
+                      node.href = result.url;
+                      node.target = "_blank";
+                      node.rel = "noopener noreferrer";
+                    }
+                    output.append(node);
+                  }
+                } catch (error) {
+                  if (current()) {
+                    output.replaceChildren(note("remoteError", "danger"));
+                    const info = await request("/remotes").catch(() => null);
+                    const latest = info?.items.find(row => row.revision === revision);
+                    if (latest && current()) {
+                      item.calls = latest.calls;
+                      stats(latest.lastUsedAt, latest.ok, item.calls);
+                    }
+                  }
+                  throw error;
+                }
+              }
+            });
+          buttons.append(
+            button("remoteTest", "light-primary", () => run(false)),
+            button(git ? "remotePr" : "remoteSearch", "primary", () => run(true))
+          );
+        }
+        buttons.append(
+          button(
+            "remove",
+            "light-danger",
+            () =>
+              context.act({
+                confirm: "remoteRemove",
+                success: "removed",
+                perform: async () => {
+                  if (!current()) return;
+                  await request(path + "/" + encodeURIComponent(revision), "DELETE");
+                  if (current()) await open();
+                }
+              }),
+            "trash"
+          )
+        );
+      }
+      card.append(buttons, output);
+      col.append(card);
+      grid.append(col);
+    }
+    host.append(grid);
+  }
+  async function extensions(host, current) {
+    const items = (await request("/extensions")).items;
+    if (!current()) return;
+    host.append(
+      el("p", t("extensionHint"), "text-gray-600"),
+      note(items.length ? "extensionSetup" : "extensionEmpty", "info")
+    );
+    for (const item of items) {
+      const card = box(row + " py-4 border-bottom");
+      card.append(
+        line("extensionName", item.id + " @ " + item.version, true),
+        line("remoteTool", item.name, true),
+        line("extensionProjection", t("projection_" + item.projection))
+      );
+      host.append(card);
+    }
+    const sample = el("details", "", "mt-5");
+    sample.append(
+      el("summary", t("extensionSample"), "text-primary fw-semibold cursor-pointer"),
+      el(
+        "pre",
+        JSON.stringify({ mcp: { version: 1, tools: [{ name: "runtime", projection: "health" }] } }, null, 2),
+        "bg-light text-gray-800 rounded p-4 my-3 " + wrap
+      )
+    );
+    host.append(sample);
+  }
+  function selector(key, values) {
+    const label = el("label", t(key), "form-label w-100 mb-0 " + wrap);
+    const input = el("select", "", "form-select form-select-solid mt-2");
+    input.name = key;
+    for (const [value, caption] of values) {
+      const option = el("option", caption);
+      option.value = String(value);
+      input.append(option);
+    }
+    label.append(input);
+    return { label, input };
+  }
+  function reportHistory(history) {
+    const area = box("min-w-0");
+    if (!history.length) return area;
+    for (const [i, entry] of history.entries()) {
+      const details = el("details", "", "border-top pt-3 mt-3 min-w-0");
+      details.open = i === 0;
+      const heading = el(
+        "summary",
+        date(entry.at) + " · " + t("focus_" + entry.focus),
+        "fw-semibold cursor-pointer text-" + (entry.issues.length ? "warning" : "success") + " " + wrap
+      );
+      const group = box("row g-3 my-2");
+      for (const [key, value] of Object.entries(entry.metrics)) {
+        const col = box("col-12 col-sm-6");
+        col.append(
+          line("metric_" + key, typeof value === "boolean" ? t(value ? "metricYes" : "metricNo") : String(value))
+        );
+        group.append(col);
+      }
+      details.append(
+        heading,
+        group,
+        el(
+          "p",
+          t("analysis_" + entry.mode) + " · " + t("delivery_" + entry.delivery),
+          "fs-7 text-gray-600 mb-1 " + wrap
+        )
+      );
+      if (entry.issues.length)
+        details.append(
+          el("p", entry.issues.map(issue => t("focus_" + issue)).join(" · "), "fs-7 text-gray-700 " + wrap)
+        );
+      area.append(details);
+    }
+    return area;
+  }
+  async function agents(host, current, open) {
+    const { items, profiles, canNotify } = await request("/agents");
+    if (!current()) return;
+    if (!items.length) {
+      host.append(note("agentNone", "info"));
+      return;
+    }
+    host.append(el("p", t("agentIntro"), "text-gray-600"), note("agentPrivacy", "info"));
+    const grid = box("row g-5 mt-1");
+    for (const item of items) {
+      const { kind, enabled, revision } = item,
+        path = "/agents/" + kind;
+      const daily = kind === "daily";
+      const col = box("col-12 col-xxl-6 min-w-0"),
+        card = box("border rounded p-5 h-100 d-flex flex-column gap-4 min-w-0");
+      card.dataset.mcpAgent = kind;
+      const head = box(row);
+      head.append(
+        el("h4", t("agent_" + kind), "fs-5 mb-0 " + wrap),
+        el(
+          "span",
+          t("agentState_" + (item.state || (enabled ? "scheduled" : "off"))),
+          "badge badge-light-" + (enabled ? "primary" : "secondary") + " " + wrap
+        )
+      );
+      card.append(head, el("p", t("agentHint_" + kind), "text-gray-600 mb-0"));
+      const buttons = box("d-flex gap-3 flex-wrap mt-auto justify-content-end");
+      const action = (confirm, method, suffix, body, success) =>
+        context.act({
+          confirm,
+          success,
+          secure: method !== "DELETE",
+          perform: async () => {
+            if (!current()) return;
+            try {
+              await request(path + suffix, method, body);
+            } finally {
+              if (current()) await open();
+            }
+          }
+        });
+      if (enabled) {
+        if (item.canUse) {
+          const meta = box(row);
+          const profile = profiles.find(p => p.id === item.profile);
+          meta.append(
+            line("agentNext", date(item.nextAt)),
+            line("agentLast", date(item.lastAt)),
+            line("agentMode", item.profile ? profile?.name || t("agentMissing") : t("agentLocal")),
+            line("agentNotify", t(item.notify ? "metricYes" : "metricNo"))
+          );
+          card.append(meta);
+          if (item.state !== "running")
+            buttons.append(
+              button(
+                "agentRun",
+                "light-primary",
+                () => action("agentRunConfirm", "POST", "/run", { revision }, "agentFinished"),
+                "play"
+              )
+            );
+        } else card.append(note("agentDenied"));
+        buttons.append(
+          button(
+            "agentPause",
+            "light-danger",
+            () => action("agentStopConfirm", "DELETE", "/" + encodeURIComponent(revision), undefined, "agentStopped"),
+            "cross-circle"
+          )
+        );
+      } else if (item.canUse) {
+        if (item.state === "revoked") card.append(note("agentRevoked"));
+        const time = daily
+          ? selector(
+              "agentHour",
+              Array.from({ length: 24 }, (_, i) => [i, String(i).padStart(2, "0") + ":00"])
+            )
+          : selector("agentInterval", [
+              [1, t("agentHourly")],
+              [6, t("agentSix")]
+            ]);
+        time.input.value = String(daily ? (item.hour ?? 8) : item.interval || 1);
+        const ai = selector("agentMode", [
+          ["", t("agentLocal")],
+          ...profiles.map(p => [p.id, [p.name, p.model, p.dailyRequests + " " + t("agentPerDay")].join(" · ")])
+        ]);
+        card.append(time.label, ai.label);
+        if (!profiles.length) card.append(el("span", t("agentHelp"), "text-gray-600 fs-7"));
+        const notify = el("input", "", "form-check-input flex-shrink-0");
+        notify.type = "checkbox";
+        notify.name = "notify";
+        if (canNotify) {
+          const check = el("label", "", "form-check form-check-custom form-check-solid gap-3");
+          check.append(notify, el("span", t(daily ? "agentDailyNotify" : "agentAlert"), "fs-7 " + wrap));
+          card.append(check);
+        }
+        buttons.append(
+          button(
+            "agentSave",
+            "primary",
+            () => {
+              const profile = profiles.find(p => p.id === ai.input.value);
+              const body = {
+                revision,
+                background: true,
+                notify: notify.checked,
+                [daily ? "hour" : "interval"]: Number(time.input.value)
+              };
+              if (profile) body.ai = { id: profile.id, revision: profile.revision, shareAggregates: true };
+              return action(profile ? "agentConfirmAI" : "agentConfirm", "PUT", "", body, "agentSaved");
+            },
+            "calendar"
+          )
+        );
+      }
+      if (item.history?.length) card.append(reportHistory(item.history));
+      card.append(buttons);
+      col.append(card);
+      grid.append(col);
+    }
+    host.append(grid);
+  }
+  const panels = { traffic, approvals, library, remotes, extensions, agents };
+  function update() {
+    const data = snapshot();
+    const keys = [
+      "clients",
+      ...(data.canAudit ? ["traffic"] : []),
+      ...(data.tools.includes("task_retry_request") ? ["approvals"] : []),
+      ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
+      ...(data.canManage ? ["remotes", "agents"] : []),
+      ...(data.tools.includes("addon_report") ? ["extensions"] : [])
+    ];
+    const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
+    if (signature === next) return;
+    clear();
+    signature = next;
+    const nav = el("ul", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x gap-4 flex-wrap fw-semibold mb-5");
+    nav.setAttribute("role", "tablist");
+    const content = box("tab-content");
+    workspace.append(nav, content);
+    for (const key of keys) {
+      const initial = key === "clients";
+      const li = el("li", "", "nav-item");
+      li.setAttribute("role", "presentation");
+      const tab = el("button", t(key), "nav-link mx-0 text-wrap" + (initial ? " active" : ""));
+      tab.id = "mcp-nav-" + key;
+      tab.type = "button";
+      tab.dataset.bsToggle = "tab";
+      tab.dataset.bsTarget = "#mcp-work-" + key;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(initial));
+      tab.setAttribute("aria-controls", "mcp-work-" + key);
+      const pane = box("tab-pane" + (initial ? " show active" : ""));
+      pane.id = "mcp-work-" + key;
+      pane.setAttribute("role", "tabpanel");
+      pane.setAttribute("aria-labelledby", tab.id);
+      li.append(tab);
+      nav.append(li);
+      content.append(pane);
+      if (initial) pane.append(clients);
+      const open = async () => {
+        dispose?.();
+        dispose = null;
+        const id = ++generation;
+        selected = key;
+        const current = () => live() && generation === id && pane.isConnected;
+        if (initial) return;
+        dismiss();
+        App.ui.unmount(pane);
+        const shell = box("card card-flush border p-5 p-md-7");
+        const title = box(row + " mb-5");
+        title.append(el("h3", t(key), "fs-4 mb-0"), button("refreshPanel", "light", open, "arrows-circle"));
+        const changed = el("span", t("updatedElsewhere"), "text-primary fs-7 fw-semibold " + wrap);
+        changed.hidden = true;
+        changed.setAttribute("role", "status");
+        changed.dataset.mcpChanged = "true";
+        title.append(changed);
+        const body = box("min-w-0");
+        const loading = el("div", t("loading"), "text-gray-600");
+        shell.append(title, loading, body);
+        pane.replaceChildren(shell);
+        try {
+          await panels[key](body, current, open);
+          if (current()) App.ui.mount(body);
+        } catch (err) {
+          if (current()) body.replaceChildren(note("failed", "danger"));
+        } finally {
+          loading.remove();
+        }
+      };
+      tab.addEventListener("shown.bs.tab", open);
+      if (!initial)
+        tab.addEventListener("hidden.bs.tab", () => {
+          App.ui.unmount(pane);
+          pane.replaceChildren();
+        });
+    }
+    nav.hidden = keys.length === 1;
+  }
+  function changed() {
+    if (selected === "clients") return;
+    const mark = workspace.querySelector("[data-mcp-changed]");
+    if (mark) mark.hidden = false;
+  }
+  return { update, clear, changed };
+};

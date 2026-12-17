@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/fonts/inter-5.2.8/inter.css">
   <title>401 - <%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.401.title") %> - <%= systemData.dynamicConfig.site_name %></title>
   <link rel="icon" href="<%= systemData.dynamicConfig.site_shortcut_icon %>">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/plugins/global/plugins.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/style.bundle.css">
-  <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css">
+  <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
   <% if ((typeof custom !== "undefined" && custom?.enabled)) { %><style nonce="<%= cspNonce %>">.ep-401{--ep-accent:<%= custom.accent %>}</style><% } %>
   <script nonce="<%= cspNonce %>">
     (()=>{let mode="system";try{mode=localStorage.getItem("data-bs-theme")||<%- JSON.stringify(systemData.dynamicConfig.site_theme) %>}catch(e){}if(mode==="system")mode=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-bs-theme",mode)})();
@@ -16,7 +17,7 @@
 </head>
 <body class="ep-error ep-401 error-center">
   <div class="ep-shell">
-    <header><a class="ep-brand" href="/"><img src="<%= systemData.dynamicConfig.site_shortcut_icon %>" alt=""><span><%= systemData.dynamicConfig.site_name %></span></a></header>
+    <header><a class="ep-brand" href="/"><img src="<%= systemData.dynamicConfig.site_logo %>" alt=""><span><%= systemData.dynamicConfig.site_name %></span></a></header>
     <main class="ep-main"><section class="card card-flush ep-card" aria-labelledby="ep-heading">
       <div class="ep-inner">
         <div class="ep-copy">

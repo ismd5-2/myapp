@@ -47,7 +47,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     return { wrap, table, body };
   };
   const summary = values => {
-    const row = node("div", "", "row g-4 mb-6");
+    const row = node("div", "", "row g-4 mb-6 admin-metrics");
     for (const [label, value, color = "primary"] of values) {
       const col = node("div", "", "col-6 col-xl-3");
       const card = node("div", "", "card card-flush border border-gray-200 h-100");
@@ -81,27 +81,22 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     "backups.read"
   ].some(has);
   if (canInspect) {
-    panel.prepend(inspectorHost);
     await loadScript("/api/admin/assets/js/operation-inspector.js");
   }
   const stopInspector = canInspect ? window.mountOperationInspector(inspectorHost) : null;
 
-  const head = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
-  const title = node("div");
-  title.append(
-    node(
-      "h2",
-      App.t(
-        window.AdminNavigation.entries.find(item => item.id === window.AdminNavigation.selected())?.label ||
-          "admin.core"
-      ),
-      "fs-2 fw-bold mb-1"
-    ),
-    node("div", App.t("admin_navigation.description"), "text-muted fs-7")
+  const head = node("div", "", "admin-view-heading mb-5");
+  const selected = window.AdminNavigation.selected();
+  const entry = window.AdminNavigation.entries.find(item => item.id === selected);
+  const title = node(
+    "h2",
+    App.t(entry?.label || (selected === "guide" ? "core_help.title" : "admin.core")),
+    "me-auto mb-0"
   );
   const helpButton = node("button", App.t("core_help.open"), "btn btn-sm btn-light-primary");
   helpButton.type = "button";
-  const helpIcon = node("i", "", "ki-duotone ki-book-open fs-4 me-1");
+  const helpIcon = node("i", "", "ki-outline ki-book-open");
+  helpIcon.setAttribute("aria-hidden", "true");
   helpButton.prepend(helpIcon);
   helpButton.addEventListener("click", () => {
     if (current === "guide") return;
@@ -111,7 +106,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     url.searchParams.set("guide", current);
     App.navigate(url.href);
   });
-  head.append(title, helpButton);
+  head.append(title);
+  if (canInspect) {
+    inspectorHost.className = "admin-inspector";
+    head.append(inspectorHost);
+  }
+  head.append(helpButton);
   // Context help remains available without a second navigation strip.
   panel.append(head);
 
@@ -237,7 +237,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     add.dataset.lbAdd = "1";
     const reset = node("button", t("cancel_edit"), "btn btn-sm btn-light");
     reset.type = "button";
-    const buttons = node("div", "", "col-12 d-flex gap-3");
+    const buttons = node("div", "", "col-12 d-flex flex-wrap gap-3");
     buttons.append(add, reset);
     grid.append(buttons);
     const inventoryHost = node("div");
@@ -3194,6 +3194,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           own(
             id,
             window.renderDockerInventory(host, {
+              canResources: root?.dataset.adminRole === "admin",
+              canFleet: has("loadbalancer.read"),
               canLogs: has("docker.logs"),
               canOperate: has("docker.operate"),
               canDeploy: has("docker.deploy")
@@ -3267,7 +3269,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderFcm(host, active, tableShell));
       } else if (id === "mcp") {
-        await loadScript("/api/admin/assets/js/mcp.js");
+        await Promise.all([
+          loadScript("/api/admin/assets/js/mcp.js"),
+          loadScript("/api/admin/assets/js/mcp-workspace.js")
+        ]);
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderMcp(host, active));
       } else if (id === "api" || id === "apiMonitor") {

@@ -1,7 +1,7 @@
 name: API and cache acceptance
 on:
   pull_request:
-    branches: [main, codex/studio-batch-29f13dc3]
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/api-cache-acceptance.yml'

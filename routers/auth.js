@@ -164,6 +164,9 @@ router.post("/register", authLimiter, async (req, res, next) => {
       privacyConsent: req.body?.privacyConsent
     });
 
+    require("../services/analyticsGoals")
+      .registered(req)
+      .catch(() => logger.warn("analytics.goal_failed"));
     if (req.cookies?.affiliate_ref) await require("../services/affiliate").attach(user._id, req);
 
     // Tài khoản bắt buộc xác minh đã nhận email trong authService.register().

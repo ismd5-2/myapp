@@ -73,7 +73,17 @@ test(
             return;
           }
           if (req.method === "HEAD") {
-            res.writeHead(200).end();
+            const key = decodeURIComponent(url.pathname);
+            if (key === "/fixture" || key === "/fixture/") return res.writeHead(200).end();
+            const item = records.find(row => key === "/fixture/ui3/" + row.id + ".qit.enc");
+            if (!item) return res.writeHead(404).end();
+            res
+              .writeHead(200, {
+                "Content-Length": 17,
+                ETag: '"fixture"',
+                "Last-Modified": item.at.toUTCString()
+              })
+              .end();
             return;
           }
           if (req.method === "DELETE") {
@@ -98,7 +108,7 @@ test(
                 item =>
                   "<Contents><Key>ui3/" +
                   item.id +
-                  ".qit.enc</Key><Size>17</Size><LastModified>" +
+                  ".qit.enc</Key><Size>17</Size><ETag>&quot;fixture&quot;</ETag><LastModified>" +
                   item.at.toISOString() +
                   "</LastModified></Contents>"
               )
@@ -329,6 +339,25 @@ test(
       await page.$eval("#offsite-retentionCount", el => {
         el.value = "2";
       });
+      const provider = require("../../services/backupR2Trash");
+      globalThis.configs = Object.freeze({
+        ...globalThis.configs,
+        backup_offsite_enabled: true,
+        backup_offsite_last_verification: {
+          checkedAt: "2034-01-28T00:00:00Z",
+          evidenceVersion: 2,
+          recoveryDigest: "a".repeat(64),
+          success: true,
+          source: "offsite",
+          scope: "isolated-data-files-credentials",
+          recoveryReady: true,
+          id: records.at(-1).id,
+          remoteEvidence: {
+            scope: provider.scope(offsite.settings()),
+            identity: provider.identity({ ContentLength: 17, ETag: '"fixture"' })
+          }
+        }
+      });
       await action(page, "frontend.admin_operations.prune_remote_retention");
       await until(() => records.length === 2);
       await page.waitForFunction(() => document.querySelectorAll("[data-offsite-item]").length === 2);
@@ -364,7 +393,10 @@ test(
         }
       }
 
+      const overview = async () => (await adminClient.request("/api/admin/backups/overview")).payload.data;
+      assert.equal((await overview()).offsite.id, records.at(-1).id);
       records.splice(0);
+      assert.equal((await overview()).offsite, null, "a missing object invalidates its earlier verification");
       const emptyPage = await browser.newPage();
       await emptyPage.setCookie(...(await sessionCookies(base, auth.token)));
       await emptyPage.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });

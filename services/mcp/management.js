@@ -4,6 +4,8 @@ const { Policy, Client, Flow } = require("../../models/Mcp");
 const AppError = require("../appError");
 const access = require("./policy");
 const catalog = require("./catalog");
+const sessions = require("./sessions");
+const extensions = require("./extensions");
 
 function validRedirect(value) {
   try {
@@ -27,11 +29,32 @@ const base = {
     .min(1)
     .max(64)
     .regex(/^[^\p{C}]+$/u),
-  redirectUri: z.string().trim().max(512).refine(validRedirect)
+  redirectUri: z.string().trim().max(512).refine(validRedirect),
+  perMinute: z.number().int().min(1).max(30).default(30)
 };
 const registration = z.discriminatedUnion("tool", [
+  z.strictObject({
+    ...base,
+    ...sessions.options,
+    tool: z.literal("bundle"),
+    tools: z.array(z.enum(catalog.bundleTools)).min(1).max(12),
+    taskId: z
+      .string()
+      .regex(/^[0-9a-f]{24}$/)
+      .optional(),
+    taskIds: catalog.taskIds.optional()
+  }),
   z.strictObject({ ...base, tool: z.literal("task_status"), taskId: z.string().regex(/^[0-9a-f]{24}$/) }),
   z.strictObject({ ...base, tool: z.literal("system_health") }),
+  z.strictObject({ ...base, tool: z.literal("addon_report"), extension: extensions.extension }),
+  z.strictObject({ ...base, tool: z.literal("task_watchlist"), taskIds: catalog.taskIds }),
+  z.strictObject({ ...base, tool: z.literal("system_version") }),
+  z.strictObject({
+    ...base,
+    tool: z.literal("task_retry_request"),
+    taskId: z.string().regex(/^[0-9a-f]{24}$/),
+    alertRequests: z.boolean().default(false)
+  }),
   z.strictObject({ ...base, tool: z.literal("notifyvn_send") })
 ]);
 function parse(schema, input) {
@@ -39,26 +62,48 @@ function parse(schema, input) {
   if (!result.success) throw new AppError(400, "mcp.invalid");
   return result.data;
 }
+function count(bucket, span) {
+  return bucket?.start && Math.floor(bucket.start.getTime() / span) === Math.floor(Date.now() / span) ? bucket.used : 0;
+}
 function view(client, revision) {
-  const grant = client.grant;
-  const live = grant && grant.revision === revision && grant.refreshUntil > new Date();
+  const grants = sessions.active(client, revision);
+  const bundle = sessions.managed(client);
   return {
     id: client._id,
     name: client.name,
     redirectUri: client.redirectUri,
     tool: client.tool,
-    scope: catalog.scopes[client.tool],
+    ...(client.tool === "addon_report" ? { extension: client.extension } : {}),
+    alertRequests: client.alertRequests === true,
+    scope: catalog.scope(client),
+    tools: catalog.names(client),
+    durationHours: bundle ? client.durationHours : 8,
+    allowedIps: client.allowedIps || [],
+    perHour: client.perHour,
+    perDay: client.perDay,
+    hourlyUsed: count(client.quota?.hour, 3600000),
+    dailyUsed: count(client.quota?.day, 86400000),
+    sessions: bundle ? grants.map(sessions.project) : [],
     taskId: client.taskId ? String(client.taskId) : null,
+    taskIds: catalog.names(client).includes("task_watchlist") ? client.taskIds?.map(String) : undefined,
+    paused: client.paused === true,
+    pauseId: client.paused ? access.hash(client.generation) : undefined,
+    perMinute: access.limitFor(client),
+    used: client.requests?.filter(time => time.getTime() > Date.now() - 60000).length || 0,
     lastUsedAt: client.lastUsedAt || null,
     calls: client.calls || 0,
-    authorizedUntil: live ? grant.refreshUntil : null
+    authorizedUntil: grants.length ? new Date(Math.max(...grants.map(g => g.refreshUntil.getTime()))) : null
   };
 }
 async function overview(req) {
   access.requireGrant(req.user, "mcp.read");
   const [server, clients] = await Promise.all([
     access.policy(),
-    Client.find({ owner: req.user._id }).sort({ createdAt: -1, _id: -1 }).limit(12).select("+grant +binding").lean()
+    Client.find({ owner: req.user._id })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(12)
+      .select("+grant +sessions +binding +bindings +requests +quota")
+      .lean()
   ]);
   let origin = null;
   try {
@@ -68,9 +113,16 @@ async function overview(req) {
   }
   const items = await Promise.all(
     clients.map(async client => {
+      if (sessions.managed(client)) {
+        const live = server.enabled && origin === client.origin ? sessions.active(client, server.revision) : [];
+        client.sessions = (
+          await Promise.all(live.map(async g => ((await access.principal(client, g)) ? g : null)))
+        ).filter(Boolean);
+      }
       const item = view(client, server.revision);
       item.originChanged = origin !== client.origin;
       if (
+        !sessions.managed(client) &&
         item.authorizedUntil &&
         (!server.enabled || item.originChanged || !(await access.principal(client, client.grant)))
       )
@@ -83,7 +135,10 @@ async function overview(req) {
     revision: server.revision,
     endpoint: origin ? origin + "/mcp" : null,
     canManage: access.scoped(req.user),
+    canAudit: access.scoped(req.user, "audit.read"),
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
+    extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
+    readTools: catalog.bundleTools.filter(name => catalog.permitted(req.user, name)),
     tools: Object.keys(catalog.scopes).filter(name => catalog.permitted(req.user, name)),
     clients: items,
     limit: 12
@@ -117,12 +172,36 @@ async function toggle(req) {
 async function register(req) {
   access.requireGrant(req.user);
   const data = parse(registration, req.body);
-  if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
+  if (sessions.managed(data)) {
+    const tools = new Set(data.tools);
+    if (
+      tools.size !== data.tools.length ||
+      tools.has("task_status") !== Boolean(data.taskId) ||
+      tools.has("task_watchlist") !== Boolean(data.taskIds)
+    )
+      throw new AppError(400, "mcp.invalid");
+    if (!catalog.bundleAllowed(req.user, data)) throw new AppError(403, "errors.forbidden");
+    data.bindings = {};
+    for (const name of ["task_status", "task_watchlist"])
+      if (tools.has(name)) {
+        const selected = await catalog.selection(req.user, catalog.single(data, name));
+        if (!selected) throw new AppError(404, "mcp.task_unavailable");
+        data.bindings[name] = selected.binding;
+      }
+  } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
-  if (data.tool === "task_status") {
-    const task = await catalog.visible(req.user, data.taskId);
-    if (!task) throw new AppError(404, "mcp.task_unavailable");
+  if (data.tool === "addon_report") {
+    const item = await extensions.resolve(data.extension);
+    if (!item) throw new AppError(409, "mcp.extensionStale");
+    data.extension = item.info;
+    binding = item.revision;
+  }
+  if (data.alertRequests) access.requireGrant(req.user, "notifications.write");
+  if (["task_status", "task_watchlist", "task_retry_request"].includes(data.tool)) {
+    const task = await catalog.selection(req.user, data);
+    if (!task || (data.tool === "task_retry_request" && !require("./approvals").eligible(req.user, task.docs[0])))
+      throw new AppError(404, "mcp.task_unavailable");
     binding = task.binding;
   }
   const owner = req.user._id;
@@ -154,4 +233,45 @@ async function remove(req, forget) {
   await Flow.deleteMany({ client: id, generation: client.generation });
   return { id };
 }
-module.exports = { overview, register, remove, toggle, view, validRedirect };
+
+async function owned(req) {
+  const id = req.params.id;
+  if (!access.isClient(id)) throw new AppError(404, "errors.not_found");
+  const client = await Client.findOne({ _id: id, owner: req.user._id }).select("+binding +bindings").lean();
+  if (!client) throw new AppError(404, "errors.not_found");
+  return client;
+}
+
+async function setPaused(req, paused) {
+  access.requireGrant(req.user);
+  const client = await owned(req);
+  const body = parse(
+    paused ? z.strictObject({}) : z.strictObject({ pauseId: z.string().regex(/^[a-f0-9]{64}$/) }),
+    req.body
+  );
+  if (Boolean(client.paused) === paused) throw new AppError(409, "mcp.stale");
+  if (!paused) {
+    // An old open tab cannot resume a later pause, even across a reconnect.
+    if (body.pauseId !== access.hash(client.generation) || access.origin() !== client.origin)
+      throw new AppError(409, "mcp.stale");
+    if (!(await catalog.authorized(req.user, client))) throw new AppError(403, "errors.forbidden");
+    await access.receipt(req, "resume", client, "admit", "verified");
+  }
+  // A pause wins against code exchange. Resume requires an exact generation.
+  const previous = await Client.findOneAndUpdate(
+    {
+      _id: client._id,
+      owner: req.user._id,
+      ...(paused ? { paused: { $ne: true } } : { paused: true, generation: client.generation })
+    },
+    { $unset: { grant: 1, sessions: 1 }, $set: { paused, generation: access.nonce() } },
+    { returnDocument: "before" }
+  ).lean();
+  if (!previous) throw new AppError(409, "mcp.stale");
+  access.changed(previous.owner);
+  if (paused) await access.receipt(req, "pause", previous, "allow", "manual");
+  await Flow.deleteMany({ client: previous._id, generation: previous.generation });
+  return { id: previous._id, paused };
+}
+
+module.exports = { overview, register, remove, toggle, view, validRedirect, owned, setPaused };

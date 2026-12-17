@@ -275,6 +275,7 @@ async function summary({ user } = {}) {
     stale,
     failed24h,
     restoreReviewRequired: restoreReview.pending(restoreNotice),
+    recoveryDispatch: await require("../recoveryDispatch").summary(restoreNotice, user),
     restoreReview: restoreReview.checklist(
       restoreNotice,
       (reconciliation?.adapters || []).map(item => ({ ...item.checkpoint, _id: item.id })),

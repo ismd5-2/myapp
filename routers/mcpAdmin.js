@@ -2,6 +2,9 @@
 const router = require("express").Router();
 const { requireAction } = require("../middleware/adminAction");
 const management = require("../services/mcp/management");
+const inspection = require("../services/mcp/inspection");
+const approvals = require("../services/mcp/approvals");
+const sessions = require("../services/mcp/sessions");
 const oauth = require("../services/mcp/oauth");
 
 // Mounted behind the normal Admin auth, permissions, CSRF and device gate.
@@ -10,6 +13,50 @@ router.use((_req, res, next) => {
   res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
   next();
 });
+const remotes = require("../services/mcp/remotes");
+const recent = require("../middleware/recentAuth");
+const agents = require("../services/mcp/agents");
+router.get("/agents", async (req, res) => res.apiSuccess(await agents.list(req)));
+router.put("/agents/:kind", requireAction, recent, async (req, res) => res.apiSuccess(await agents.save(req)));
+router.delete("/agents/:kind/:revision", async (req, res) => res.apiSuccess(await agents.disable(req)));
+router.post(
+  "/agents/:kind/run",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "mcp-report-run" }),
+  async (req, res) => res.apiSuccess(await agents.run(req))
+);
+router.get("/extensions", async (req, res) => {
+  const access = require("../services/mcp/policy");
+  access.requireGrant(req.user);
+  access.requireGrant(req.user, "addons.manage");
+  res.apiSuccess({ items: await require("../services/mcp/extensions").list() });
+});
+router.get("/remotes", async (req, res) => res.apiSuccess(await remotes.list(req)));
+router.post("/remotes/:provider", requireAction, recent, async (req, res) =>
+  res.apiSuccess(await remotes.add(req), 201)
+);
+router.delete("/remotes/:provider/:revision", requireAction, async (req, res) =>
+  res.apiSuccess(await remotes.remove(req))
+);
+router.post(
+  "/remotes/:provider/read",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "mcp-external-read" }),
+  async (req, res) => res.apiSuccess(await remotes.run(req))
+);
+router.get("/approvals", async (req, res) => res.apiSuccess(await approvals.list(req)));
+const acceptOnly = handler => (req, res, next) => (req.body?.accept === false ? next() : handler(req, res, next));
+router.post(
+  "/approvals/:id",
+  acceptOnly(requireAction),
+  acceptOnly(require("../middleware/recentAuth")),
+  acceptOnly(require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "task-center-native-action" })),
+  async (req, res) => res.apiSuccess(await approvals.decide(req))
+);
+router.get("/library", async (req, res) => res.apiSuccess(await require("../services/mcp/knowledge").library(req)));
+router.get("/dashboard", async (req, res) => res.apiSuccess(await inspection.dashboard(req)));
 router.get("/", async (req, res) => res.apiSuccess(await management.overview(req)));
 router.put(
   "/policy",
@@ -17,6 +64,14 @@ router.put(
   async (req, res) => res.apiSuccess(await management.toggle(req))
 );
 router.post("/clients", requireAction, async (req, res) => res.apiSuccess(await management.register(req), 201));
+router.post("/clients/:id/pause", async (req, res) => res.apiSuccess(await management.setPaused(req, true)));
+router.post("/clients/:id/resume", requireAction, async (req, res) =>
+  res.apiSuccess(await management.setPaused(req, false))
+);
+router.post("/clients/:id/preview", requireAction, async (req, res) => res.apiSuccess(await inspection.preview(req)));
+router.get("/clients/:id/diagnostics", async (req, res) => res.apiSuccess(await inspection.diagnostics(req)));
+router.get("/clients/:id/activity", async (req, res) => res.apiSuccess(await inspection.activity(req)));
+router.delete("/clients/:id/sessions/:ref", async (req, res) => res.apiSuccess(await sessions.revokeOne(req)));
 router.post("/clients/:id/revoke", async (req, res) => res.apiSuccess(await management.remove(req, false)));
 router.delete("/clients/:id", requireAction, async (req, res) => res.apiSuccess(await management.remove(req, true)));
 router.post("/consent/inspect", async (req, res) => res.apiSuccess(await oauth.consent(req)));

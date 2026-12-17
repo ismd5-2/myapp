@@ -29,7 +29,7 @@
     toggle.dataset.taskCenterHeaderToggle = "1";
     toggle.setAttribute("aria-label", t("title"));
     toggle.setAttribute("aria-expanded", "false");
-    const icon = node("i", "", "ki-duotone ki-time fs-4");
+    const icon = node("i", "", "ki-outline ki-time fs-3");
     icon.setAttribute("aria-hidden", "true");
     const buttonLabel = node("span", t("title"), "d-none d-xl-inline");
     const badge = node("span", "", "badge badge-light-primary");

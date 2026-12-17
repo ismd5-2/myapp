@@ -186,7 +186,27 @@ const cron = {
   }
 };
 
+const analyticsBackfill = {
+  grant: "system.write",
+  id: task => String(task._id || task.id || ""),
+  cancel: ["running"],
+  retry: ["failed", "cancelled", "interrupted", "success"],
+  eligible(task, action, user) {
+    return (
+      permissions.can(user, "analytics.read") &&
+      (action === "retry" ||
+        (!task.cancelRequestedAt && task.capabilities?.cooperativeCancel && new Date(task.leaseUntil) > new Date()))
+    );
+  },
+  async run(req, id, action, task, admitRetry) {
+    if (action === "cancel") return require("../systemTasks").requestCancellation(id, task.kind);
+    await admitRetry();
+    await require("../analyticsJobs").generate(req.user, "analytics.backfill");
+    return "running";
+  }
+};
 function adapter(task) {
+  if (task.kind === "analytics.backfill" && task.sourceNamespace === "system-task") return analyticsBackfill;
   if (task.kind === "cron" && (!task.sourceNamespace || task.sourceNamespace === "system-task")) return cron;
   if (task.kind === "cron.run" && task.sourceNamespace === "cron-run") return cron;
   if (task.sourceNamespace === "core-job" && task.kind === coreJob.kind) return coreJob;
@@ -230,7 +250,7 @@ function control(task, user) {
   };
 }
 
-async function execute(req, task, action, writer) {
+async function execute(req, task, action, writer, beforeRetry) {
   const spec = adapter(task);
   if (!spec || !access.canAct(req.user) || !permissions.can(req.user, spec.grant))
     throw new AppError(403, "errors.forbidden");
@@ -259,6 +279,11 @@ async function execute(req, task, action, writer) {
           // Providers that create a new execution keep the original row terminal.
           // Persist admission before dispatch, including when its outcome may be lost.
           const admitRetry = async () => {
+            if (beforeRetry) {
+              await beforeRetry(current);
+              writer.assertLease();
+              guard.assert();
+            }
             const admitted = await require("../../models/SystemTask").updateOne(
               {
                 _id: current._id,

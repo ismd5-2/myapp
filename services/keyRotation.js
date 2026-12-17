@@ -25,6 +25,7 @@ const scopes = [
   ["notifyvnfcmconfigs", "encrypted"],
   ["apikeys", "fcm.encrypted"],
   ["adminassistantprofiles", "apiKey"],
+  ["mcpremotes", "encrypted"],
   ["adminoperationhosts", "keyEncrypted"],
   ["vpsnodes", "connectionEncrypted"],
   ["vpsnodes", "desiredEncrypted"],
@@ -271,6 +272,7 @@ function notify(id, progress) {
 async function pump() {
   if (stopping || pending || mongoose.connection.readyState !== 1) return;
   pending = (async () => {
+    if (await require("./recoveryDispatch").held()) return;
     const row = await Run.findOneAndUpdate(
       { host: os.hostname(), version, $or: [{ status: "queued" }, { status: "running", ...lease.expired() }] },
       { $set: { status: "running", ...lease.identity() } },

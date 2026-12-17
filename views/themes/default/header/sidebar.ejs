@@ -1,23 +1,23 @@
 <div id="kt_app_sidebar" class="app-sidebar flex-column" data-kt-drawer="true" data-kt-drawer-name="app-sidebar" data-kt-drawer-activate="{default: true, lg: false}" data-kt-drawer-overlay="true" data-kt-drawer-width="225px" data-kt-drawer-direction="start" data-kt-drawer-toggle="#kt_app_sidebar_mobile_toggle">
   <div class="app-sidebar-logo px-6" id="kt_app_sidebar_logo">
-    <a href="/"><img alt="Logo" src="<%=systemData.dynamicConfig.site_logo%>" class="h-25px app-sidebar-logo-default" /></a>
-    <div id="kt_app_sidebar_toggle" class="app-sidebar-toggle btn btn-icon btn-shadow btn-sm btn-color-muted btn-active-color-primary h-30px w-30px position-absolute top-50 start-100 translate-middle rotate active" data-kt-toggle="true" data-kt-toggle-state="active" data-kt-toggle-target="body" data-kt-toggle-name="app-sidebar-minimize">
+    <a href="/" aria-label="<%=systemData.dynamicConfig.site_name%>"><img alt="" src="<%=systemData.dynamicConfig.site_logo%>" class="h-25px app-sidebar-logo-default" /></a>
+    <button type="button" aria-label="<%=t('nav.navigation')%>" aria-controls="kt_app_sidebar" id="kt_app_sidebar_toggle" class="app-sidebar-toggle btn btn-icon btn-shadow btn-sm btn-color-muted btn-active-color-primary h-30px w-30px position-absolute top-50 start-100 translate-middle rotate active" data-kt-toggle="true" data-kt-toggle-state="active" data-kt-toggle-target="body" data-kt-toggle-name="app-sidebar-minimize">
       <svg class="h-15px w-15px rotate-180" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5L8 12L15 19" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </div>
+    </button>
   </div>
   <div class="app-sidebar-menu overflow-hidden flex-column-fluid">
     <div class="app-sidebar-wrapper">
       <div class="scroll-y my-5 mx-3">
         <div class="menu menu-column menu-rounded menu-sub-indention fw-semibold fs-6" data-kt-menu="true">
-          <div class="menu-item d-lg-none"><a class="menu-link" href="<%=systemData.loggedin ? "/app" : "/"%>"><span class="menu-icon"><i class="ki-duotone ki-home fs-2"></i></span><span class="menu-title"><%=t("nav.home")%></span></a></div>
-          <div class="menu-item d-none d-lg-block"><a class="menu-link" href="/"><span class="menu-icon"><i class="ki-duotone ki-home fs-2"></i></span><span class="menu-title"><%=t("nav.home")%></span></a></div>
+          <div class="menu-item d-lg-none"><a class="menu-link" href="<%=systemData.loggedin ? "/app" : "/"%>"><span class="menu-icon"><i class="ki-outline ki-home fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("nav.home")%></span></a></div>
+          <div class="menu-item d-none d-lg-block"><a class="menu-link" href="/"><span class="menu-icon"><i class="ki-outline ki-home fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("nav.home")%></span></a></div>
           <% if (systemData.loggedin) { %>
-          <div class="menu-item"><a class="menu-link" href="/profile"><span class="menu-icon"><i class="ki-duotone ki-profile-circle fs-2"></i></span><span class="menu-title"><%=t("nav.profile")%></span></a></div>
-          <div class="menu-item"><a class="menu-link" href="/wallet"><span class="menu-icon"><i class="ki-duotone ki-wallet fs-2"></i></span><span class="menu-title"><%=t("wallet.my_wallet")%></span></a></div>
-          <div class="menu-item"><a class="menu-link" href="/shop"><span class="menu-icon"><i class="ki-duotone ki-wallet fs-2"></i></span><span class="menu-title"><%=t("shop.title")%></span></a></div>
-          <div class="menu-item"><a class="menu-link" href="/affiliate"><span class="menu-icon"><i class="ki-duotone ki-wallet fs-2"></i></span><span class="menu-title"><%=t("affiliate.title")%></span></a></div>
+          <div class="menu-item"><a class="menu-link" href="/profile"><span class="menu-icon"><i class="ki-outline ki-profile-circle fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("nav.profile")%></span></a></div>
+          <div class="menu-item"><a class="menu-link" href="/wallet"><span class="menu-icon"><i class="ki-outline ki-wallet fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("wallet.my_wallet")%></span></a></div>
+          <div class="menu-item"><a class="menu-link" href="/shop"><span class="menu-icon"><i class="ki-outline ki-shop fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("shop.title")%></span></a></div>
+          <div class="menu-item"><a class="menu-link" href="/affiliate"><span class="menu-icon"><i class="ki-outline ki-people fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("affiliate.title")%></span></a></div>
           <% if (systemData.dataUser && systemData.canAdmin === true) { %>
-          <div class="menu-item"><a class="menu-link" href="/admin"><span class="menu-icon"><i class="ki-duotone ki-shield-tick fs-2"></i></span><span class="menu-title"><%=t("nav.admin")%></span></a></div>
+          <div class="menu-item"><a class="menu-link" href="/admin"><span class="menu-icon"><i class="ki-outline ki-shield-tick fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("nav.admin")%></span></a></div>
           <% } %>
           <% } %>
         </div>

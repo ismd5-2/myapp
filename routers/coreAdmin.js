@@ -312,6 +312,60 @@ for (const action of ["export", "preview", "apply"]) {
   });
 }
 
+for (const action of ["open", "upload", "start", "apply"]) {
+  router.post("/database-explorer/streams/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(
+      await services.databaseStreams[action](req.user, req.body || {}),
+      ["start", "apply"].includes(action) ? 202 : 200
+    );
+  });
+}
+router.get("/database-explorer/streams/download", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return services.databaseStreams.download(req.user, req.query, res);
+});
+
+router.get("/database-explorer/profile/history", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseProfile.history(req.user, req.query));
+});
+router.post("/database-explorer/profile", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once("close", abort);
+  try {
+    const result = await services.databaseProfile.sample(req.user, req.body, undefined, controller.signal);
+    if (!controller.signal.aborted) return res.apiSuccess(result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    res.off("close", abort);
+  }
+});
+router.get("/database-explorer/batch/diff", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseBatches.diff(req.user, req.query));
+});
+router.post("/database-explorer/batch/preview", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseBatches.preview(req.user, req.body), 201);
+});
+router.get("/database-explorer/jobs", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseJobs.list(req.user, req.query));
+});
+router.get("/database-explorer/jobs/detail", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseJobs.detail(req.user, req.query));
+});
+for (const action of ["approve", "reject", "execute", "pause", "resume", "cancel"]) {
+  router.post("/database-explorer/jobs/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.databaseJobs.command(req.user, req.body, action));
+  });
+}
 router.get("/database-explorer/documents", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseDocuments.list(req.query));
@@ -357,11 +411,51 @@ router.post("/database-explorer/workbench/query", async (req, res) => {
   const abort = () => controller.abort();
   res.once("close", abort);
   try {
+    const started = performance.now();
+    await services.databaseQueryLibrary.validateRun(req.user, req.body);
     const result = await services.databaseWorkbench.query(req.body, undefined, {
       actor: req.user._id,
       signal: controller.signal
     });
+    result.elapsedMs = Math.round(performance.now() - started);
+    if (
+      !controller.signal.aborted &&
+      req.body.remember === true &&
+      !req.body.q &&
+      (!req.body.page || req.body.page === 1) &&
+      (!req.body.cursor || req.body.cursor === "0")
+    ) {
+      await services.databaseQueryLibrary.remember(req.user, req.body);
+    }
     if (!controller.signal.aborted) return res.apiSuccess(result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    res.off("close", abort);
+  }
+});
+router.get("/database-explorer/workbench/library", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseQueryLibrary.list(req.user, req.query));
+});
+router.get("/database-explorer/workbench/library/open", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseQueryLibrary.open(req.user, req.query));
+});
+for (const action of ["save", "rename", "copy", "favorite", "delete", "share"]) {
+  router.post("/database-explorer/workbench/library/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.databaseQueryLibrary.change(req, action));
+  });
+}
+router.post("/database-explorer/workbench/export", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once("close", abort);
+  try {
+    const data = await services.databaseQueryLibrary.exportSmall(req, undefined, controller.signal);
+    if (!controller.signal.aborted) return res.apiSuccess(data);
   } catch (error) {
     if (!controller.signal.aborted) throw error;
   } finally {
@@ -394,7 +488,26 @@ router.post("/database-explorer/advisor/explain", async (req, res) => {
 });
 router.get("/database-explorer/advisor/usage", async (req, res) => {
   res.set("Cache-Control", "no-store");
-  return res.apiSuccess(await services.databaseAdvisor.usage(req.query));
+  return res.apiSuccess(
+    await services.databaseAdvisor.usage(req.query, undefined, services.databaseIndexSampling.capture)
+  );
+});
+
+router.get("/database-explorer/advisor/trends", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseTrends.report(req.query));
+});
+router.post("/database-explorer/workbench/index/rehearse", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once("close", abort);
+  try {
+    const report = await services.databaseIndexLab.rehearse(req, undefined, controller.signal);
+    if (!controller.signal.aborted) return res.apiSuccess(report);
+  } finally {
+    res.off("close", abort);
+  }
 });
 
 // DB4 guarded workflow: a request, a different approver, then single-use execution.

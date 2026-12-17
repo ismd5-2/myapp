@@ -1,3 +1,55 @@
+## Nghiệm thu giao diện quản trị QuangIT
+
+Sau khi triển khai, kiểm tra SHA và trạng thái dịch vụ. Với tài khoản được cấp quyền, mở trực tiếp và chuyển qua lại giữa Người dùng, Website, Hệ thống và Hệ thống nâng cao. Kiểm tra danh mục theo quyền, tab đang chọn, bộ lọc, bảng rộng và hộp thoại trên điện thoại thật. Riêng SSH, Nginx và Studio cần kiểm tra với kết nối hoặc bản nháp thử riêng, tránh thay đổi cấu hình đang dùng.
+
+## Nghiệm thu giao diện QuangIT sau phát hành
+
+Đối chiếu SHA, kiểm tra tải CSS khi mở trực tiếp và chuyển trang. Kiểm tra logo, màu chủ đạo, nội dung Studio đã xuất bản và menu theo quyền trên bản cài thực tế. Thử bàn phím, thanh điều hướng dưới, chế độ sáng và tối trên điện thoại, nhất là khi mở biểu mẫu và chuyển từ cửa hàng sang ví.
+
+## Nghiệm thu MCP P0–P7 · 1.127.0 · 16/12/2026
+
+Sau phát hành, kiểm tra SHA, hai tài liệu OAuth đủ 36 phạm vi và việc chặn truy cập chưa xác thực. Trong phiên Admin được phép, xác minh đăng ký cũ, phân quyền nguồn, làm mới tuần tự, thu hồi một phiên và ngắt toàn bộ kết nối vào. Dùng dữ liệu mẫu trong Lab để kiểm tra đề nghị trùng, bản cài tiện ích thay đổi, báo cáo chạy đồng thời, dừng khi đổi quyền và hết ngân sách. Các tài khoản thử bên ngoài, phê duyệt thực thi và thông báo thật cần được cấp riêng cho môi trường định kiểm tra.
+
+Các đợt tiếp theo chỉ cân nhắc thêm nhà cung cấp, mẫu báo cáo và thao tác mới sau khi có yêu cầu, chính sách quyền và kiểm thử riêng. Xem [hướng dẫn](MCP_SERVER.md).
+
+## Nghiệm thu cập nhật và khôi phục · 1.126.0 · 16/12/2026
+
+Sau phát hành, đối chiếu SHA, health, readiness, Fleet, kiểm tra nhà cung cấp và đồng bộ bộ điều phối. Khi thay điểm sao lưu, kho lưu hoặc bộ khóa, vận hành cần diễn tập lại trên đích mới cách ly theo [hướng dẫn](RECOVERY_CENTER.md). Ghi thời gian thực tế và kết quả đối soát trong biên nhận có chữ ký. Giữ trạng thái chưa xác minh khi thiếu bằng chứng từ môi trường vận hành.
+
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.125.0 · 16/12/2026
+
+DB11 đã bổ sung phân tích theo phạm vi quan sát, thử chỉ mục và đối chiếu trạng thái. Cần tích lũy đủ lịch sử thực tế trước khi đánh giá cả kỳ 30 ngày. DB12 mở rộng Backups tới từng collection và diễn tập phục hồi.
+
+## Nghiệm thu Code Editor · 1.124.0 · 16/12/2026
+
+Ba sửa lỗi L01–L03 và mười hai nâng cấp T01–T12 đã có mã và kiểm thử. Khi phát hành, đối chiếu SHA và phiên bản tại health, readiness và biên nhận triển khai. Dùng tài khoản thử được phép để kiểm tra quyền, mở lại phiên, xem khác biệt và xác nhận phạm vi PR mà không phát hành dữ liệu mẫu.
+
+Theo dõi dung lượng bản sao, lỗi phục hồi, thời gian phân tích dự án và kết nối lại sau khi mất mạng. Ghi riêng kết quả gõ tiếng Việt trên điện thoại thật. Giữ thử nghiệm cộng tác ở hai người trên một tiến trình cho đến khi có cơ chế điều phối nhiều máy và kiểm thử thu hồi quyền tương ứng. Chỉ thử nhà cung cấp AI với đoạn mã mẫu đã được phép gửi.
+
+## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
+
+DB10 hỗ trợ nhập theo lô, xuất theo bộ lọc và sao chép chèn mới giữa hai database. Bước tiếp theo dùng lịch sử đo được của DB8 để phân tích hiệu năng và diễn tập chỉ mục trên bản sao cô lập.
+
+## Nghiệm thu MCP Server · 1.121.0 · 16/12/2026
+
+Đối chiếu SHA và năm phạm vi OAuth trên bản đã triển khai. Kiểm tra đăng ký cũ chỉ còn đúng công cụ đã cấp. Với tài khoản thử được phép, đối chiếu xem thử với kết quả thực, thử hạn mức, tạm dừng và xin cấp lại. Chỉ kiểm thử nhóm bằng tác vụ mẫu. Xem [quy trình](MCP_SERVER.md).
+
+## Code Editor · 1.119.2 · 16/12/2026
+
+Đã bổ sung kiểm thử khởi động với bản nháp lớn cho Admin và kiểm tra hạn mức riêng của tài khoản được ủy quyền. Khi thay đổi giao thức Terminal, duy trì kiểm tra đồng thời ứng dụng, trình nhận trên máy chủ và môi trường Docker.
+
+## DB9 · Thay đổi và khôi phục theo lô · 1.119.0 · 15/12/2026
+
+DB9 cung cấp chốt phạm vi, phê duyệt theo mã băm, mốc tiếp tục và kiểm tra quyền lại cho mỗi lô. DB10 dùng cùng luồng điều khiển để nhập, xuất và sao chép dữ liệu lớn. Duy trì giới hạn giao dịch riêng cho tệp nhỏ.
+
+## DB8 · Phân tích cấu trúc collection · 1.118.0 · 15/12/2026
+
+DB8 dùng mẫu theo ID, phân biệt kiểu BSON, null và trường thiếu, đối chiếu model và cung cấp gợi ý truy vấn. Đã đặt bộ thu số liệu theo giờ cho DB11. DB9 tập trung phục hồi trường và tác vụ hàng loạt có kiểm soát.
+
+## DB7 · Thư viện truy vấn · 1.117.0 · 15/12/2026
+
+DB7 bổ sung mẫu truy vấn, lịch sử riêng và phân trang theo khóa. DB8 sẽ phân tích kiểu BSON, trường thiếu, quan hệ model và bổ sung gợi ý từ các mẫu đã được phép đọc.
+
 ## DB6 · Quản lý bản ghi · 1.114.0 · 15/12/2026
 
 DB6 bổ sung ba chế độ xem và sửa ô. Tiếp theo là thư viện truy vấn, bộ lọc thời gian và phân trang theo nhiều khóa ở DB7, sau đó đối chiếu cấu trúc và kiểu BSON ở DB8.

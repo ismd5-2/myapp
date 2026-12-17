@@ -100,6 +100,19 @@ const files = {
   "js/admin/code-editor-tools.js": {
     grants: ["layout.code"]
   },
+  "js/admin/code-editor-problems.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-git.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-search.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-history.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-tree.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-mobile.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-assistant.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-room.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-project.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-layout.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-session.js": {
+    grants: ["layout.code"]
+  },
   "js/admin/code-editor.js": {
     grants: ["layout.code"]
   },
@@ -168,7 +181,22 @@ const files = {
   "js/database-governance.js": {
     grants: ["database.read"]
   },
+  "js/database-profile.js": {
+    grants: ["database.read"]
+  },
+  "js/database-batches.js": {
+    grants: ["database.read"]
+  },
+  "js/database-streams.js": {
+    grants: ["database.read"]
+  },
   "js/database-records.js": {
+    grants: ["database.read"]
+  },
+  "js/database-library.js": {
+    grants: ["database.read"]
+  },
+  "js/database-trends.js": {
     grants: ["database.read"]
   },
   "js/database-workbench.js": {
@@ -201,6 +229,7 @@ const files = {
   },
   "js/fcm.js": { grants: ["secrets.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
+  "js/mcp-workspace.js": { grants: ["mcp.read"] },
   "js/management.js": {
     grants: ["modules.read"]
   },

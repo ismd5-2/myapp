@@ -19,6 +19,15 @@
   --ci-paper: var(--bs-gray-100, #191d27);
   --ci-soft: var(--bs-gray-200, #202634);
 }
+[data-admin-panel] .qci {
+  --ci-ink: var(--ops-ink);
+  --ci-sub: var(--ops-muted);
+  --ci-line: var(--ops-line);
+  --ci-paper: var(--ops-card);
+  --ci-soft: var(--ops-soft);
+  --ci-blue: var(--ops-blue);
+  --ci-tint: var(--ops-tint);
+}
 .qci .ci-head {
   display: flex;
   align-items: center;

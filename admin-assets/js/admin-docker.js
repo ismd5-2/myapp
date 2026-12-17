@@ -156,7 +156,158 @@ window.renderDockerInventory = (panel, options = {}) => {
   monitor.hidden = true;
   if (options.canOperate || options.canDeploy) section("history", options.canOperate ? operationHost : buildHost);
   section("configuration", settings);
-  panel.replaceChildren(heading, info, card, detailHost, operationHost, buildHost, settings);
+  const reports = el("div", "", "mb-5");
+  const controllers = new Set();
+  function report(key, render) {
+    const box = el("details", "", "card border mb-3");
+    const title = el("summary", t(key), "p-4 fw-semibold cursor-pointer");
+    const area = el("div", "", "px-4 pb-4 text-break");
+    const button = el("button", t("refresh"), "btn btn-sm btn-light-primary mb-3");
+    button.type = "button";
+    const output = el("div");
+    output.setAttribute("role", "status");
+    area.append(button, output);
+    box.append(title, area);
+    reports.append(box);
+    let current;
+    function cancel() {
+      if (current) {
+        current.abort();
+        controllers.delete(current);
+        current = null;
+      }
+    }
+    async function load() {
+      cancel();
+      output.replaceChildren(el("span", t("loading")));
+      const request = new AbortController();
+      current = request;
+      controllers.add(request);
+      button.disabled = true;
+      try {
+        const response = await App.request("/api/admin/core/docker/" + key, { signal: request.signal });
+        if (!active() || request.signal.aborted || !box.open) return;
+        const fragment = document.createDocumentFragment();
+        render(fragment, response.data);
+        output.replaceChildren(fragment);
+      } catch {
+        if (active() && !request.signal.aborted) output.textContent = t("report_error");
+      } finally {
+        controllers.delete(request);
+        if (current === request) {
+          current = null;
+          button.disabled = false;
+        }
+      }
+    }
+    box.ontoggle = () => {
+      if (box.open && active()) void load();
+      else {
+        cancel();
+        output.replaceChildren();
+      }
+    };
+    button.onclick = () => void load();
+  }
+  const line = (parent, label, detail) => {
+    const row = el("div", "", "py-2 border-bottom");
+    row.append(el("strong", label, "d-block"), el("span", detail, "text-muted"));
+    parent.append(row);
+  };
+  function group(parent, title, items, print) {
+    const box = el("details", "", "py-2");
+    box.append(el("summary", title + " (" + items.length + ")", "fw-bold cursor-pointer"));
+    if (items.length > 8) {
+      const q = el("input", "", "form-control form-control-sm my-2");
+      q.type = "search";
+      q.placeholder = t("search");
+      q.setAttribute("aria-label", title);
+      q.oninput = () => {
+        for (const row of box.querySelectorAll("div"))
+          row.hidden = !row.textContent.toLocaleLowerCase().includes(q.value.trim().toLocaleLowerCase());
+      };
+      box.append(q);
+    }
+    for (const item of items) print(box, item);
+    parent.append(box);
+  }
+  if (options.canFleet)
+    report("fleet", (out, d) => {
+      line(
+        out,
+        t("fleet_worker") + " · " + t(d.worker ? "worker_ok" : "worker_missing"),
+        d.lastWorkerAt ? App.formatDateTime(d.lastWorkerAt) : "—"
+      );
+      out.append(el("p", t("fleet_hint"), "mt-3"));
+      if (!d.nodes.length) out.append(el("p", t("no_peers")));
+      if (d.limited) out.append(el("p", t("partial_report"), "text-warning"));
+      for (const n of d.nodes) {
+        const host = el("div", "", "border rounded p-3 mb-2");
+        line(
+          host,
+          n.label + " · " + n.role + " · " + n.environment,
+          [
+            n.state,
+            n.maintenance ? t("peer_maintenance") : "",
+            t(n.ready == null ? "route_unknown" : n.ready ? "route_ok" : "route_down")
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        );
+        host.append(
+          el(
+            "p",
+            n.collectedAt
+              ? App.formatDateTime(n.collectedAt) + (n.stale ? " · " + t("old_sample") : "")
+              : t("no_snapshot"),
+            n.stale ? "text-warning my-2" : "my-2"
+          )
+        );
+        if (n.limited) host.append(el("p", t("partial_report"), "text-warning"));
+        if (n.collectedAt)
+          group(host, t("peer_containers"), n.items, (box, item) => line(box, item.name, item.state + " · " + item.id));
+        out.append(host);
+      }
+    });
+  if (options.canResources)
+    report("resources", (out, d) => {
+      line(
+        out,
+        d.host + " · " + App.formatDateTime(d.at),
+        t("disk_free") + " " + (d.available == null ? "—" : (d.available / 1073741824).toFixed(2) + " GiB")
+      );
+      if (d.window)
+        line(
+          out,
+          t(d.window.active ? "maintenance_now" : "maintenance_next"),
+          App.formatDateTime(new Date(d.window.start).toISOString()) +
+            " → " +
+            App.formatDateTime(new Date(d.window.end).toISOString())
+        );
+      out.append(el("p", t("resource_hint"), "mt-3"));
+      if (d.limited) out.append(el("p", t("partial_report"), "text-warning"));
+      for (const kind of ["images", "volumes", "networks"])
+        group(out, t(kind), d[kind], (box, item) =>
+          line(box, item.label, item.description + " · " + (item.usedBy.join(", ") || t("not_linked")))
+        );
+      group(out, t("compose_services"), d.compose, (box, item) =>
+        line(
+          box,
+          item.project + " / " + item.service,
+          [
+            item.name,
+            item.state,
+            item.image,
+            t("restart_policy") +
+              " " +
+              item.policy +
+              (item.policy === "on-failure" && item.retries > 0 ? ":" + item.retries : ""),
+            t("restart_count") + " " + item.restarts
+          ].join(" · ")
+        )
+      );
+    });
+  panel.replaceChildren(heading, info, reports, card, detailHost, operationHost, buildHost, settings);
   function currentTarget(item, preview) {
     const valid =
       !disconnected &&
@@ -516,6 +667,8 @@ window.renderDockerInventory = (panel, options = {}) => {
 
   return () => {
     disposed = true;
+    for (const request of controllers) request.abort();
+    controllers.clear();
     detailCleanup?.();
     detailCleanup = null;
     operationUI?.cleanup();

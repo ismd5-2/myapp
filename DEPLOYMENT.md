@@ -1,3 +1,43 @@
+## [MCP 1.127.0 · 36 phạm vi OAuth và quay lui](docs/MCP_SERVER.md)
+
+## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026
+
+Giữ volume sao lưu và `.control`. Khi khôi phục MongoDB, giữ hàng đợi đến khi đối soát. Xem [điều kiện triển khai, quay lui và cứu hộ](docs/RECOVERY_CENTER.md).
+
+## [DB11 · Diễn tập chỉ mục](docs/DATABASE_EXPLORER_DB11.md) · 1.125.0 · 16/12/2026
+
+Để trống `DATABASE_INDEX_LAB_URI`. Chỉ cấp cho web URI của `myapp_db11_lab` trên replica set riêng khác tên, được phép nhận dữ liệu gốc. Kiểm tra bản sao tạm sau sự cố.
+
+## Code Editor · 1.124.0 · 16/12/2026
+
+Cập nhật đồng bộ ứng dụng Node 22 có `node:sqlite`, tài nguyên trình duyệt, trình cập nhật, công cụ máy chủ và [gateway xem trước](#code-editor-live-preview). Dựng từ lockfile. Không cần khóa hoặc cổng mới. Trước khi khởi động lại, lưu bản cần giữ trong phòng cộng tác.
+
+Dùng volume riêng ở máy chính cho `CODE_EDITOR_ROOT`, `.workspace` và `.branches` trên cùng hệ thống tệp hỗ trợ khóa SQLite, liên kết cứng, đổi tên nguyên tử và đồng bộ xuống đĩa. Dừng ghi và sao lưu cùng lúc. Khi lỗi, giữ nhật ký và hoàn tất khôi phục trước khi quay lui. Xác minh SHA, health, readiness và quyền sau triển khai. Xem [cấu hình, dung lượng và phục hồi](docs/CODE_EDITOR_PUBLISH.md#editor-operations).
+
+## DB10 · Tệp lớn · 1.122.0 · 15/12/2026
+
+Cài dependency từ lockfile, gồm csv-parse và saxes. Đồng bộ web và worker, dùng replica set và kiểm tra TTL của `databasetransferparts`. Dự trù dung lượng cho tệp, BSON trung gian và dữ liệu đích. Worker đọc Excel cần thư mục tạm riêng ghi được. Dừng tác vụ và đối chiếu báo cáo trước khi đổi phiên bản. Xem [giới hạn và quay lui DB10](docs/DATABASE_EXPLORER_DB10.md).
+
+## MCP Server · 1.121.0 · 16/12/2026
+
+Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố năm phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).
+
+Trước khi quay lui về bản chưa hỗ trợ tạm dừng và hạn mức riêng, dùng **Ngắt toàn bộ** và xác minh kết nối cũ bị từ chối. Giữ MCP tắt cho tới khi đã xử lý các đăng ký mà bản cũ không hiểu. Không dùng bản cũ để mở lại một ứng dụng đang tạm dừng hoặc cần hạn mức thấp hơn.
+
+## Docker · Kiểm kê Fleet và tài nguyên · 1.120.0 · 16/12/2026
+
+Đồng bộ ứng dụng, Worker và helper máy chính cùng bản. Nâng helper máy phụ theo quy trình Fleet đã duyệt rồi kiểm tra lại máy. Agent cũ không có ảnh chụp. Không yêu cầu thêm quyền Docker. Đối chiếu lịch dọn image đã cài riêng và bảo toàn bản phục hồi trước mọi thao tác. Không tự cài công cụ dọn hoặc áp dụng chính sách crawler. Khi quay lui, đưa ứng dụng và helper về bản tương thích, giữ dữ liệu. Xem [hướng dẫn và điều kiện dừng](docs/DOCKER_ADMIN_OPERATIONS.md).
+
+## DB9 · Tác vụ thay đổi dữ liệu · 1.119.0 · 15/12/2026
+
+Cần replica set có giao dịch và ít nhất một worker CoreJob chạy cùng bản với web. Trước khi mở quyền, kiểm tra hàng đợi, khả năng ghi audit và chỉ mục TTL của `databasejobs` cùng `databasedocumentrevisions`. Kiểm tra dung lượng lưu trước mỗi lô lớn. Tác vụ và bản dự phòng được giữ 30 ngày. Phương án thực thi có hiệu lực 24 giờ.
+
+Khi quay lui ứng dụng, dừng nhận yêu cầu ghi, tạm dừng tác vụ và đối chiếu ID với kết quả từng lô. Dùng bản DB9 để lập phương án hoàn tác nếu cần. Đợi worker nhả quyền xử lý trước khi đổi phiên bản và chặn Explorer cũ đọc kho tác vụ. Không xóa hàng đợi, mốc hoặc bản dự phòng khi còn việc chưa xử lý. Xem [quy trình DB9](docs/DATABASE_EXPLORER_DB9.md).
+
+## DB8 · Mẫu cấu trúc và thống kê chỉ mục · 1.118.0 · 15/12/2026
+
+Không cần thêm dịch vụ hoặc cổng. Kiểm tra hai collection nội bộ `databaseprofilesamples` và `databaseindexsamples` có chỉ mục TTL trên `expiresAt`. Hệ thống thu bộ đếm theo giờ cho tối đa 64 collection vừa mở ở Advisor trong 30 ngày gần nhất. Cần quyền MongoDB đọc `$indexStats` và `$collStats` để có đủ bộ đếm và dung lượng. Không nâng quyền ứng dụng chỉ để bỏ cảnh báo thiếu thống kê. Khi chuyển máy, bắt đầu khoảng quan sát mới cho từng nút. [Chi tiết DB8](docs/DATABASE_EXPLORER_DB8.md).
+
 ## Đối chiếu Deploy Production · 1.116.2 · 15/12/2026
 
 Trong Trung tâm tác vụ, mở chi tiết và đối chiếu ID kho, lượt chạy, lần thử và SHA. Sau 5 phút không có tiến trình mới, bộ đồng bộ tra lại từng lần thử trên GitHub và đọc biên nhận tương ứng trên VPS. Việc kiểm tra chạy cả sau khi khởi động lại, không yêu cầu cài timer. Nếu chưa xác nhận được kết quả, hệ thống giữ tác vụ để kiểm tra lại. Không hủy workflow hoặc gỡ khóa chỉ vì thiếu nhịp. Nếu Fleet yêu cầu khôi phục, dùng quy trình trong [AWS Source Release](docs/AWS_SOURCE_RELEASE.md).

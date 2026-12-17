@@ -103,6 +103,7 @@ const CORE_GRANTS = [
   "database.write",
   "database.delete",
   "database.query.read",
+  "database.query.share",
   "database.index.read",
   "database.index.write",
   "database.governance.read",
@@ -419,14 +420,27 @@ function forRequest(req) {
   if (/\/core\/database-explorer\/governance\/request$/.test(url)) return "database.governance.request";
   if (/\/core\/database-explorer\/governance\/(?:approve|reject)$/.test(url)) return "database.governance.approve";
   if (/\/core\/database-explorer\/governance\/execute$/.test(url)) return "database.governance.execute";
-  if (/\/core\/database-explorer\/advisor\/(?:explain|usage)$/.test(url)) return "database.performance.read";
-  if (/\/core\/database-explorer\/workbench\/(?:query|aggregate)$/.test(url)) return "database.query.read";
+  if (/\/core\/database-explorer\/advisor\/(?:explain|usage|trends)$/.test(url)) return "database.performance.read";
+  if (/\/core\/database-explorer\/profile(?:\/history)?$/.test(url)) return "database.documents.read";
+  if (/\/core\/database-explorer\/streams\/(?:open|upload|apply)$/.test(url)) return "database.import";
+  if (/\/core\/database-explorer\/streams\/(?:start|download)$/.test(url)) return "database.read";
+  if (/\/core\/database-explorer\/batch\/diff$/.test(url)) return "database.documents.read";
+  if (/\/core\/database-explorer\/batch\/preview$/.test(url)) return "database.write";
+  if (/\/core\/database-explorer\/jobs\/(?:approve|reject)$/.test(url)) return "database.governance.approve";
+  if (/\/core\/database-explorer\/jobs(?:\/(?:detail|execute|pause|resume|cancel))?$/.test(url)) return "database.read";
+  if (/\/core\/database-explorer\/workbench\/export$/.test(url)) return "database.export";
+  if (
+    /\/core\/database-explorer\/workbench\/(?:query|aggregate|library(?:\/(?:open|save|rename|copy|favorite|delete|share))?)$/.test(
+      url
+    )
+  )
+    return "database.query.read";
   if (
     /\/core\/database-explorer\/workbench\/indexes$/.test(url) ||
     /\/core\/database-explorer\/workbench\/index\/preview$/.test(url)
   )
     return "database.index.read";
-  if (/\/core\/database-explorer\/workbench\/index\/(?:create|drop)$/.test(url)) return "database.index.write";
+  if (/\/core\/database-explorer\/workbench\/index\/(?:create|drop|rehearse)$/.test(url)) return "database.index.write";
   if (/\/core\/database-explorer\/(?:documents|history|recoverable|document)(?:\/|$)/.test(url)) {
     if (req.method === "DELETE") return "database.delete";
     if (["GET", "HEAD"].includes(req.method)) return "database.documents.read";
@@ -455,10 +469,10 @@ function forRequest(req) {
       return "backups.write";
     if (/^\/api\/admin\/backups\/[^/]+\/download\/?$/.test(url)) return "backups.download";
     if (/\/uploads(?:\/|$)/.test(url)) return "backups.upload";
-    if (/\/(?:recover|restore|plan|prepare(?:\/[a-f0-9]{24})?)\/?$/.test(url)) return "backups.restore";
+    if (/\/(?:recover|restore|plan|diff|prepare(?:\/[a-f0-9]{24})?)\/?$/.test(url)) return "backups.restore";
     if (req.method === "POST" && /\/backups\/offsite\/trash\/[^/]+$/.test(url)) return "backups.delete";
     if (req.method === "POST" && /\/backups\/(?:offsite\/)?trash\/[^/]+\/purge$/.test(url)) return "backups.delete";
-    if (/\/verify$/.test(url)) return "backups.verify";
+    if (/\/verify$/.test(url) || /\/backups\/disaster-recovery\/acceptance\/?$/.test(url)) return "backups.verify";
     if (req.method === "DELETE" || /\/prune$/.test(url)) return "backups.delete";
     if (req.method === "POST" && /\/backups\/?$/.test(url)) return "backups.create";
   }

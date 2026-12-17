@@ -14,6 +14,8 @@ const AppError = require("./appError");
 const exec = promisify(execFile);
 const editorPolicy = require("./adminEditorPolicy");
 const repository = require("./codeEditorRepository");
+const branchContext = require("./codeEditorBranches");
+const selection = require("./codeEditorSelection");
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_UPLOAD = 12 * 1024 * 1024;
 const MAX_TOTAL = 256 * 1024 * 1024;
@@ -77,7 +79,7 @@ function createService(
 ) {
   async function root(owner) {
     if (!/^[a-f0-9]{24}$/i.test(String(owner))) fail("invalid_path");
-    const target = path.join(path.resolve(base), String(owner));
+    const target = branches.directory(owner);
     await fs.mkdir(target, { recursive: true, mode: 0o700 });
     return target;
   }
@@ -95,29 +97,133 @@ function createService(
     }
     return current;
   }
-  async function lock(owner, work) {
+  function assertWritable() {
     if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1 && process.env.VPS_FLEET_PRIMARY !== "true")
       fail("single_node", 503);
-    const dir = await root(owner),
-      target = path.join(dir, ".lock");
-    try {
-      await fs.mkdir(target);
-    } catch (e) {
-      if (e.code === "EEXIST") fail("busy", 409);
-      throw e;
+  }
+  const search = require("./codeEditorSearch")({ relative, fail, entries, read, hash, maxFile: MAX_FILE });
+  const batches = require("./codeEditorBatch")({
+    root,
+    resolve,
+    relative,
+    read,
+    search,
+    capacity,
+    hash,
+    fail,
+    assertWritable,
+    maxEntries: MAX_ENTRIES,
+    maxUpload: MAX_UPLOAD,
+    maxFile: MAX_FILE,
+    async verifyPreview(owner, dir, plan, req, applying) {
+      if (plan.kind === "room") await rooms.verifyCopy(owner, plan.proof, req);
+      if (plan.kind === "assistant") await assistant.verifySelection(owner, plan.proof, req);
+      if (plan.kind === "checkpoint" && applying) await checkpoints.verify(owner, dir, plan);
+    },
+    verifyProject: (owner, revision) => project.verify(owner, revision),
+    sourceScope: async owner => [
+      usesRepository() ? await require("./ciEconomy").currentSource() : "local",
+      branchContext.id(),
+      await workspaceBase(owner)
+    ]
+  });
+  const branches = branchContext.create({ base, fail, hash, source: verifiedSource, batches, entries, resolve });
+  const rooms = require("./codeEditorRooms")({
+    read,
+    relative,
+    fail,
+    hash,
+    source: verifiedSource,
+    batches,
+    workspaceBase,
+    branches
+  });
+  const assistant = require("./codeEditorAssistant")({ read, batches, source: verifiedSource, hash, fail });
+  const project = require("./codeEditorProject")({ entries, read, relative, fail, batches, hash, maxFile: MAX_FILE });
+  const sessions = require("./codeEditorSession")({
+    barrier: batches.barrier,
+    relative,
+    hash,
+    fail,
+    maxFile: MAX_FILE,
+    maxUpload: MAX_UPLOAD,
+    source: async (owner, force) => {
+      const identity = await verifiedSource(owner, force);
+      return branchContext.id() ? [identity, branchContext.id()] : identity;
     }
+  });
+  const library = require("./codeEditorLibrary")({
+    root,
+    resolve,
+    relative,
+    source: verifiedSource,
+    hash,
+    fail,
+    atomic,
+    lock,
+    protect: batches.protect,
+    capacity,
+    maxEntries: MAX_ENTRIES,
+    maxTotal: MAX_TOTAL,
+    maxUpload: MAX_UPLOAD
+  });
+  const checkpoints = require("./codeEditorCheckpoints")({
+    batches,
+    entries,
+    download,
+    source: verifiedSource,
+    relative,
+    hash,
+    fail,
+    maxTotal: MAX_TOTAL
+  });
+  const diagnostics = require("./codeEditorDiagnostics")({
+    relative,
+    entries,
+    read,
+    hash,
+    fail,
+    analyze,
+    source: verifiedSource,
+    root,
+    batches,
+    maxFile: MAX_FILE,
+    publication,
+    workspaceBase
+  });
+  async function verifiedSource(_owner, force) {
+    if (!usesRepository()) return "local";
     try {
-      return await work(dir);
-    } finally {
-      await fs.rm(target, { recursive: true, force: true });
+      const identity = await require("./systemUpdates").readProduction(force);
+      return require("./ciEconomy").sourceKey(identity);
+    } catch {
+      fail("release_target_changed", 409);
     }
   }
-  async function entries(owner, directory = "", recursive = false) {
+  async function lock(owner, work) {
+    assertWritable();
+    return batches.barrier(owner, false, async dir => {
+      const target = path.join(dir, ".lock");
+      try {
+        await fs.mkdir(target);
+      } catch (e) {
+        if (e.code === "EEXIST") fail("busy", 409);
+        throw e;
+      }
+      try {
+        return await work(dir);
+      } finally {
+        await fs.rm(target, { recursive: true, force: true });
+      }
+    });
+  }
+  async function entries(owner, directory = "", recursive = false, check) {
     const start = await resolve(owner, directory, true),
       result = [];
     let total = 0;
     async function walk(dir, prefix) {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+        check?.();
         if (blocked.has(entry.name.toLowerCase()) || entry.isSymbolicLink()) continue;
         const rel = prefix ? prefix + "/" + entry.name : entry.name;
         const stat = await fs.lstat(path.join(dir, entry.name));
@@ -246,7 +352,7 @@ function createService(
     });
   }
   async function move(owner, input) {
-    return lock(owner, async () => {
+    return lock(owner, async dir => {
       const from = await resolve(owner, input.path),
         to = await resolve(owner, input.to);
       if (to.startsWith(from + path.sep) || from === to) fail("invalid_path");
@@ -255,6 +361,12 @@ function createService(
       // History belongs to the full path; migrate all moved files including descendants.
       const history = path.join(await root(owner), ".history");
       const moved = await entries(owner, "", true);
+      const renamed = moved.filter(e => !e.directory && (e.path === input.to || e.path.startsWith(input.to + "/")));
+      await selection.recordMoves(
+        dir,
+        renamed.map(e => [input.path + e.path.slice(input.to.length), e.path]),
+        atomic
+      );
       for (const item of [{ path: input.to }, ...moved.filter(e => e.path.startsWith(input.to + "/"))]) {
         const oldPath = input.path + item.path.slice(input.to.length);
         const oldDir = path.join(history, hash(oldPath));
@@ -300,8 +412,10 @@ function createService(
       const bytes = await download(owner, input.path);
       if (input.revision !== hash(bytes)) fail("conflict", 409);
       await backup(owner, input.path, bytes);
-      await fs.unlink(await resolve(owner, input.path));
-      return { path: input.path };
+      const target = await resolve(owner, input.path);
+      const trash = await library.retain(owner, input.path, bytes, await fs.lstat(target));
+      await fs.unlink(target);
+      return { path: input.path, trash };
     });
   }
   async function removeDirectory(owner, input) {
@@ -327,6 +441,7 @@ function createService(
     relative(filename);
     if (!/^\d{13}-[a-f0-9]{12}$/.test(id)) fail("invalid_path");
     const bytes = await fs.readFile(path.join(await root(owner), ".history", hash(filename), id));
+    if (bytes.includes(0) || !Buffer.from(bytes.toString("utf8")).equals(bytes)) fail("binary");
     return { path: filename, content: bytes.toString("utf8"), revision: hash(bytes) };
   }
   function usesRepository(source) {
@@ -647,6 +762,12 @@ function createService(
       if (tools.status === "running") fail("busy", 409);
       const state = await syncStatus(owner);
       if (!input.revision || input.revision !== state.revision) fail("conflict", 409);
+      await batches.clear(dir);
+      await sessions.clear(dir);
+      await library.clear(dir);
+      await checkpoints.clear(dir);
+      await diagnostics.clear(dir);
+      await selection.clear(dir);
       // Never remove the lock until the operation finishes; other owners are independent.
       for (const name of await fs.readdir(dir)) {
         if (name === ".lock") continue;
@@ -743,93 +864,6 @@ function createService(
     zip.end();
     return result;
   }
-  async function search(owner, query, mode = "content", options = {}) {
-    if (typeof query !== "string" || !query || query.length > editorPolicy.cap(120)) fail("invalid_path");
-    const all = (await entries(owner, "", true)).filter(e => !e.directory);
-    const files = all.filter(e => e.size <= editorPolicy.cap(MAX_FILE));
-    if (mode === "path") {
-      const needle = query.trim().toLowerCase();
-      if (!needle) fail("invalid_path");
-      const matches = files.filter(file => file.path.toLowerCase().includes(needle));
-      const rank = file => {
-        const name = file.name.toLowerCase();
-        if (name === needle) return 0;
-        return name.startsWith(needle) ? 1 : 2;
-      };
-      matches.sort((a, b) => rank(a) - rank(b));
-      return { matches: matches.slice(0, 50).map(file => ({ path: file.path })), limited: matches.length > 50 };
-    }
-    const matches = [];
-    let fileCount = 0,
-      skipped = all.length - files.length;
-    // Pages limit the size of one JSON response, without imposing a result ceiling on Admin.
-    const limit = editorPolicy.unlimited() ? 1000 : 100;
-    const cursorKey = name => hash(JSON.stringify([owner, query, !!options.matchCase, name]));
-    let first = 0,
-      resume;
-    if (options.cursor !== undefined) {
-      if (
-        !editorPolicy.unlimited() ||
-        typeof options.cursor !== "string" ||
-        !/^[a-f0-9]{64}\.[a-f0-9]{64}\.\d{1,12}$/.test(options.cursor)
-      )
-        fail("invalid_path");
-      resume = options.cursor.split(".");
-      first = files.findIndex(entry => cursorKey(entry.path) === resume[0]);
-      if (first < 0) fail("conflict", 409);
-    }
-    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), options.matchCase ? "gu" : "giu");
-    for (const entry of files.slice(first)) {
-      let file;
-      try {
-        file = await read(owner, entry.path);
-      } catch (error) {
-        if (!["code_editor.binary", "code_editor.file_too_large"].includes(error.i18nKey)) throw error;
-        if (resume) fail("conflict", 409);
-        skipped++;
-        continue;
-      }
-      if (resume && file.revision !== resume[1]) fail("conflict", 409);
-      // Offsets are UTF-16 indices, as in the browser and Monaco. Scan only as far as the next page.
-      let line = 1,
-        lineStart = 0,
-        lineEnd = -1,
-        counted = false;
-      pattern.lastIndex = resume ? Number(resume[2]) : 0;
-      for (const hit of file.content.matchAll(pattern)) {
-        const start = hit.index;
-        if (resume && start !== Number(resume[2])) fail("conflict", 409);
-        resume = undefined;
-        if (matches.length >= limit) {
-          const result = { matches, fileCount, skipped, limited: true };
-          if (editorPolicy.unlimited()) result.next = [cursorKey(entry.path), file.revision, start].join(".");
-          return result;
-        }
-        if (!counted) fileCount++;
-        counted = true;
-        if (lineEnd < 0) lineEnd = file.content.indexOf("\n");
-        while (lineEnd >= 0 && lineEnd < start) {
-          line++;
-          lineStart = lineEnd + 1;
-          lineEnd = file.content.indexOf("\n", lineStart);
-        }
-        if (lineEnd < 0) lineEnd = file.content.length;
-        const sample = Math.max(lineStart, start - 80);
-        matches.push({
-          path: entry.path,
-          revision: file.revision,
-          line,
-          column: start - lineStart + 1,
-          start,
-          end: start + hit[0].length,
-          text: file.content.slice(sample, Math.min(lineEnd, sample + 200))
-        });
-      }
-      if (resume) fail("conflict", 409);
-    }
-    return { matches, fileCount, skipped, limited: false };
-  }
-
   async function readState(owner, filename) {
     if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1 && process.env.VPS_FLEET_PRIMARY !== "true")
       fail("single_node", 503);
@@ -843,7 +877,7 @@ function createService(
       })
     );
   }
-  async function publication(owner, value, expectedId) {
+  async function publication(owner, value, expectedId, checked) {
     if (value === undefined) return readState(owner, ".publication.json");
     return lock(owner, async dir => {
       const file = path.join(dir, ".publication.json");
@@ -855,6 +889,7 @@ function createService(
       );
       if (value !== undefined) {
         if (expectedId !== undefined && (current.id || null) !== expectedId) fail("busy", 409);
+        if (checked) await diagnostics.record(dir, owner, value.id, checked);
         const history = current.history || [];
         if (current.id && current.id !== value.id && current.result?.status) history.unshift(current.result);
         const next = history.length ? { ...value, history: history.slice(0, 20) } : value;
@@ -960,7 +995,29 @@ function createService(
       for (const [name, beforeHash] of Object.entries(baseline.hashes))
         if (!Object.hasOwn(hashes, name)) files.push({ path: name, beforeHash, base64: null });
       if (files.length > editorPolicy.cap(100) || total > editorPolicy.cap(MAX_UPLOAD)) fail("publish_limit", 413);
-      return { baseSha: baseline.sha, hashes, files };
+      const binding = usesRepository(source) ? await require("./ciEconomy").currentSource() : undefined;
+      const branch = branchContext.current();
+      if (
+        branch &&
+        branch.scope !==
+          hash(
+            JSON.stringify([
+              String(owner),
+              binding ? require("./ciEconomy").sourceKey(binding) : "local",
+              editorPolicy.unlimited()
+            ])
+          )
+      )
+        fail("release_target_changed", 409);
+      const renames = await selection.detect(dir, files, hashes);
+      return {
+        baseSha: baseline.sha,
+        hashes,
+        files,
+        renames,
+        ...(branch ? { branch: branch.id } : {}),
+        ...(binding ? { binding } : {})
+      };
     });
   }
   async function source(owner, input, source) {
@@ -1113,7 +1170,8 @@ function createService(
         }
         const file = await read(owner, entry.path);
         total += Buffer.byteLength(file.content);
-        if (files.length >= 1000 || total > MAX_UPLOAD) fail("publish_limit", 413);
+        if (files.length >= editorPolicy.cap(1000) || total > editorPolicy.cap(MAX_UPLOAD))
+          fail("tools_snapshot_limit", 413);
         hashes[file.path] = file.revision;
         files.push({ path: file.path, base64: Buffer.from(file.content).toString("base64") });
       }
@@ -1144,6 +1202,25 @@ function createService(
       await atomic(target, input.content);
       return { path: input.path, content: input.content, revision: hash(input.content) };
     });
+  }
+  async function blame(owner, filename, start = 1) {
+    const name = relative(filename);
+    if (!Number.isSafeInteger(start) || start < 1 || start > 999999999) fail("invalid_path");
+    const base = await readState(owner, ".baseline.json");
+    if (!/^[a-f0-9]{40}$/.test(base.sha) || !Object.hasOwn(base.hashes || {}, name)) fail("blame_unavailable", 409);
+    const file = await read(owner, name);
+    const result = await require("./systemUpdates").run(
+      "editor-blame " + base.sha + " " + start,
+      JSON.stringify({ path: name })
+    );
+    if (
+      result.sha !== base.sha ||
+      result.path !== name ||
+      !Array.isArray(result.lines) ||
+      result.lines.some((line, i) => line.number !== start + i || !/^[a-f0-9]{40}$/.test(line.sha))
+    )
+      fail("blame_unavailable", 409);
+    return { ...result, revision: base.hashes[name], modified: file.revision !== base.hashes[name] };
   }
   async function diff(owner, filename) {
     await publicationSnapshot(owner);
@@ -1222,6 +1299,7 @@ function createService(
   }
   async function publicationComplete(owner, state) {
     return lock(owner, async dir => {
+      if (state.binding) await require("./ciEconomy").assertCurrent(state.binding);
       if (state.id) {
         const current = JSON.parse(await fs.readFile(path.join(dir, ".publication.json"), "utf8"));
         if (current.id !== state.id) fail("busy", 409);
@@ -1234,21 +1312,31 @@ function createService(
     });
   }
   return {
+    assistant,
+    rooms,
+    ...project.api,
+    ...diagnostics.api,
+    ...branches.api,
+    ...batches.api,
+    ...sessions.api,
+    ...library.api,
+    ...checkpoints.api,
     toolState,
     toolSnapshot,
     toolImport,
     diff,
+    blame: batches.protect(blame),
     publication,
     workspaceBase,
-    workflowIndex,
-    workflowCases,
+    workflowIndex: batches.protect(workflowIndex),
+    workflowCases: batches.protect(workflowCases),
     publicationSnapshot,
     conflictView,
     resolveConflict,
     publicationComplete,
     source,
-    entries,
-    read,
+    entries: batches.protect(entries),
+    read: batches.protect(read),
     save,
     create,
     upload,
@@ -1256,18 +1344,18 @@ function createService(
     copy,
     remove,
     removeDirectory,
-    history,
-    version,
+    history: batches.protect(history),
+    version: batches.protect(version),
     seed,
     sync,
-    syncStatus,
+    syncStatus: batches.protect(syncStatus),
     resolveSync,
     clearDraft,
     extract,
-    download,
-    metadata,
-    archive,
-    search
+    download: batches.protect(download),
+    metadata: batches.protect(metadata),
+    archive: batches.protect(archive),
+    search: batches.protect(search)
   };
 }
 async function analyze(input, format = false) {
@@ -1293,7 +1381,13 @@ async function analyze(input, format = false) {
           .slice(0, 1000);
         return {
           supported: true,
-          diagnostics: [{ message, line: Number(message.match(/on line (\d+)/)?.[1] || 1), column: 1 }],
+          diagnostics: [
+            {
+              message: require("./codeEditorDiagnostics").message(message),
+              line: Number(message.match(/on line (\d+)/)?.[1] || 1),
+              column: 1
+            }
+          ],
           formatted: false
         };
       } finally {
@@ -1309,7 +1403,7 @@ async function analyze(input, format = false) {
       supported: true,
       diagnostics: [
         {
-          message: String(error.message).slice(0, 1500),
+          message: require("./codeEditorDiagnostics").message(error.message),
           line: error.loc?.start?.line || error.loc?.line || 1,
           column: error.loc?.start?.column || error.loc?.column || 1
         }

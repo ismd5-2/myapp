@@ -351,6 +351,32 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs, canManageAl
       const operation = item.operation;
       const badge = node("p", t("operation_status", { status: t("status_" + operation.status) }), "fw-semibold mb-2");
       content.append(badge);
+      if (operation.receipt) {
+        const receipt = operation.receipt;
+        const status = receipt.workflowConclusion || "pending";
+        const label = App.t(`update_management.labels.${status}`);
+        content.append(
+          node(
+            "p",
+            App.t("recovery_center.receipt", {
+              workflow: label === "update_management.labels." + status ? status : label,
+              activation: App.t(["recovery_center", receipt.activation].join(".")),
+              at: receipt.observedAt ? App.formatDateTime(receipt.observedAt, vi ? "vi-VN" : "en-US") : ""
+            }),
+            "fw-semibold text-break my-2"
+          )
+        );
+        if (receipt.coordinator)
+          content.append(
+            node(
+              "p",
+              receipt.activation === "verified"
+                ? App.t("recovery_center.verified_pending")
+                : App.t("recovery_center.unverified_pending"),
+              "text-warning-emphasis fw-semibold"
+            )
+          );
+      }
       const facts = [
         ["task_started", operation.startedAt && App.formatDateTime(operation.startedAt, vi ? "vi-VN" : "en-US")],
         ["task_finished", operation.finishedAt && App.formatDateTime(operation.finishedAt, vi ? "vi-VN" : "en-US")],

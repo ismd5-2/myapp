@@ -13,6 +13,7 @@ const databasePerformance = require("./services/databasePerformance");
 const emailOutbox = require("./services/emailOutbox");
 const supportDelivery = require("./services/support/delivery");
 const eventDeliveries = require("./services/eventDeliveries");
+const mcpAgents = require("./services/mcp/agents");
 const keyRotation = require("./services/keyRotation");
 const managementNodes = require("./services/managementNodes");
 const operationalMonitor = require("./services/operationalMonitor");
@@ -97,10 +98,12 @@ async function bootstrap() {
   services.cacheMonitoring.start();
   smtpHealth.start();
   keyRotation.start();
+  mcpAgents.start();
   repairDispatch.start();
   backupUploadJobs.start();
   adminOperations.start();
   require("./services/codeEditorTools").attach(services.realtime.io);
+  require("./services/codeEditor").rooms.attach(services.realtime.io);
   await services.databaseHealth.init();
   await services.moduleAutoRecovery.init();
   automationRules.start();
@@ -108,6 +111,7 @@ async function bootstrap() {
   await managementNodes.start();
 
   await listenWeb();
+  require("./services/analyticsJobs").start();
 }
 
 async function startPreviewWeb() {
@@ -157,6 +161,7 @@ function beginDrain() {
   journalAlerts.stop();
   smtpHealth.stop();
   repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
+  mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
   keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
   let outboxPending = true;
   emailOutbox
@@ -216,6 +221,7 @@ async function shutdown(signal) {
   try {
     services.migrations.stop();
     if (!preview) {
+      await require("./services/analyticsJobs").stop();
       await automationRules.stop();
       await eventDeliveries.stop();
       await managementNodes.stop();
@@ -225,6 +231,7 @@ async function shutdown(signal) {
       journalAlerts.stop();
       smtpHealth.stop();
       await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
+      await mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
       await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
       await services.securityDefense.stop();
       await urlBlocklist.stop();

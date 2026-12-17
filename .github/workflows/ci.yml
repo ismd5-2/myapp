@@ -7,7 +7,6 @@ on:
   pull_request:
     branches:
       - main
-      - codex/studio-batch-29f13dc3
     types:
       - opened
       - synchronize
@@ -91,7 +90,6 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           CI_FAIL_FAST: "true"
           CI_STRICT_EVIDENCE: "true"
-          STUDIO_BATCH_BASE: ${{ github.event.pull_request.base.ref }}
           CI_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
@@ -172,7 +170,6 @@ jobs:
           CI_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
           CI_FAIL_FAST: "true"
           CI_STRICT_EVIDENCE: "true"
-          STUDIO_BATCH_BASE: ${{ github.event.pull_request.base.ref }}
         run: |
           set -Eeuo pipefail
           for attempt in {1..40}; do

@@ -665,6 +665,9 @@ function productionObserveRun(array $run, bool $withJournal = false): array
         $release = ($event['phase'] ?? '') === 'post_verification_pending' && function_exists('updateReleaseState')
             ? updateReleaseState() : [];
         $run = productionRunResult($run, $event, $release);
+        if (($run['outcome'] ?? '') === 'deployed' && ($event['phase'] ?? '') === 'post_verification_pending') {
+            $run['reconciledRuntime'] = array_intersect_key($release['runtime'], array_flip(['state', 'deployedSha', 'image', 'verifiedAt']));
+        }
         if ($run['status'] === 'completed' && $run['conclusion'] === 'success' && !isset($run['outcome'])) {
             $run['outcome'] = 'success_unverified';
         }
@@ -916,8 +919,13 @@ function ciEconomyExactRun(int $id, int $attempt, ?callable $api = null): array
             $host = $deploy['host'];
             $deploy['host'] = array_intersect_key($host, array_flip([
                 'sha', 'phase', 'reason', 'observedAt', 'version', 'baselineSha', 'analysisHash',
+                'repositoryId', 'repository', 'runId', 'attempt', 'environment', 'targetSha', 'deploymentPerformed',
             ]));
-            if (isset($host['runtime']['deployedSha'])) $deploy['host']['runtime'] = ['deployedSha' => $host['runtime']['deployedSha']];
+            if (is_array($host['runtime'] ?? null)) {
+                $deploy['host']['runtime'] = array_intersect_key($host['runtime'], array_flip([
+                    'state', 'deployedSha', 'image', 'verifiedAt',
+                ]));
+            }
         }
         $run['deployment'] = $deploy;
     }
@@ -977,11 +985,17 @@ function ciEconomyJobs(int $id, int $attempt, ?callable $api = null, ?callable $
                 $annotationBudget--;
                 try {
                     $notes = $annotations('read_ci_annotations', '/check-runs/'.$job['id'].'/annotations?per_page=10');
+                    $row['locations'] = [];
+                    $row['annotationsTruncated'] = count($notes) >= 10;
                     foreach (array_slice($notes, 0, 10) as $note) {
                         if (($note['annotation_level'] ?? null) !== 'failure') continue;
                         $message = ciProgressText($note['message'] ?? null, 1000);
-                        if ($message !== '') $row['errors'][] = $message;
-                        if (count($row['errors']) >= 3) break;
+                        if ($message === '') continue;
+                        if (count($row['errors']) >= 3) { $row['annotationsTruncated'] = true; break; }
+                        $row['errors'][] = $message;
+                        $row['locations'][] = is_string($note['path'] ?? null) && strlen($note['path']) <= 500
+                            ? ['path' => $note['path'], 'line' => $note['start_line'] ?? null, 'column' => $note['start_column'] ?? 1]
+                            : null;
                     }
                 } catch (RuntimeException) {
                     // A Checks permission or API error leaves the job and failed step available.

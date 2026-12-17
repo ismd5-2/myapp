@@ -51,16 +51,16 @@ router.delete("/:id", rateLimit({ windowMs: 60000, max: 60, scope: "notification
   await notifications.discard(req, req.params.id);
   res.apiSuccess(null);
 });
-router.patch("/:id/read", async (req, res, next) => {
-  try {
+function setReadState(read) {
+  return async (req, res) => {
     validation.objectId(req.params.id);
-    const item = await notifications.markRead(req.user._id, req.params.id, req.user);
+    const item = await notifications.markRead(req.user._id, req.params.id, req.user, read);
     if (!item) return res.apiError(404, "notifications.not_found");
-    return res.apiSuccess(null, 200, "notifications.marked_read");
-  } catch (e) {
-    next(e);
-  }
-});
+    return read ? res.apiSuccess(null, 200, "notifications.marked_read") : res.apiSuccess(null);
+  };
+}
+router.patch("/:id/read", setReadState(true));
+router.patch("/:id/unread", setReadState(false));
 router.post("/read-all", async (req, res, next) => {
   try {
     await notifications.markAllRead(req.user._id, req.user);

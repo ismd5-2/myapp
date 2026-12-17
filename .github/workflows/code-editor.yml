@@ -1,13 +1,13 @@
 name: Code Editor Browser
 on:
   pull_request:
-    branches: [main, codex/studio-batch-29f13dc3]
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/code-editor.yml"
       - "admin-assets/js/admin/code-editor.js"
-      - "admin-assets/js/admin/code-editor-tools.js"
       - "admin-assets/js/studio-monaco.js"
+      - "admin-assets/js/admin/code-editor-tools.js"
       - "services/codeEditorTools.js"
       - "services/codeEditorPreview.js"
       - "services/codeEditorPreviewConfig.js"

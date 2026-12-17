@@ -155,6 +155,9 @@ test(
                 await page.$eval('[data-assistant-profile="requestUrl"]', el => el.textContent),
                 fixture.url + "/fixture/ollama/v1/api/chat"
               );
+              const share = '[data-assistant-profile="editorAllowed"]';
+              assert.equal(await page.$eval(share, el => el.checked), false);
+              await page.$eval(share, el => el.click());
               const saved = responseFor("/profiles");
               await clickControl('[data-assistant-profile="save"]');
               const response = await saved;
@@ -165,6 +168,7 @@ test(
                 {},
                 profileId
               );
+              assert.equal((await Profile.findById(profileId).lean()).editorAllowed, true);
               const probe = responseFor("/profiles/" + profileId + "/probe");
               await clickControl('[data-assistant-profile="probe"]');
               const checked = await probe;
