@@ -10,6 +10,7 @@ const schema = new mongoose.Schema(
     revision: Number,
     liveRevision: Number,
     theme: Mixed,
+    schedule: Mixed,
     snapshot: Mixed,
     digest: String,
     noticePending: Boolean,

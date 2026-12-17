@@ -141,6 +141,27 @@ router.post("/reviews/:id/withdraw", async (req, res) =>
   res.apiSuccess(await reviews.decide(req.user._id, req.params.id, "cancelled"))
 );
 router.post("/reviews/:id/retry", async (req, res) => res.apiSuccess(await reviews.retry(req.user._id, req.params.id)));
+const schedules = require("../services/studioSchedules");
+router.post("/schedules/:id", async (req, res) => {
+  const entry = await schedules.set(req.user._id, req.params.id, req.body);
+  await audit.record(req, {
+    action: "layout.schedule",
+    resource: "layout",
+    target: req.params.id,
+    metadata: { version: entry.version, at: entry.at }
+  });
+  res.apiSuccess(entry);
+});
+router.post("/schedules/:id/cancel", async (req, res) => {
+  const entry = await schedules.cancel(req.user._id, req.params.id, req.body.version);
+  await audit.record(req, {
+    action: "layout.schedule.cancel",
+    resource: "layout",
+    target: req.params.id,
+    metadata: { version: req.body.version }
+  });
+  res.apiSuccess(entry);
+});
 router.get("/export", async (req, res) => {
   const state = await layout.get();
   res

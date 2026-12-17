@@ -248,7 +248,7 @@ async function candidate(input, state) {
     throw new AppError(409, "studio_pro.theme_changed");
   return (await themes.verify(id, version)).draft;
 }
-async function mutate(input, actor, action) {
+async function mutate(input, actor, action, worker = null) {
   if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw new AppError(400, "layout.invalid");
   const stored = await Layout.findById("site").lean();
   const doc = await assemble(stored);
@@ -315,7 +315,7 @@ async function mutate(input, actor, action) {
           revision: doc.revision + 1
         };
         limitDocument({ _id: "site", ...next });
-        if (review) await require("./studioReviews").consume(review, session, next.revision);
+        if (review) await require("./studioReviews").consume(review, session, next.revision, worker);
         if (version) {
           const entry = { ...version, layout: await snapshots.pack(version.layout, session) };
           if (session) await Version.create([entry], { session });
@@ -324,6 +324,7 @@ async function mutate(input, actor, action) {
             writtenVersion = true;
           }
         }
+        worker?.assertLease?.();
         const result = await Layout.findOneAndUpdate(
           { _id: "site", revision: doc.revision },
           { $set: next },

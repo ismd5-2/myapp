@@ -9793,6 +9793,15 @@
     "deployments": "Lịch sử triển khai"
   },
   "studio_pro": {
+    "approval_scheduled": "Đã hẹn giờ",
+    "approval_blocked": "Đã dừng. Kiểm tra lại quyền và phiên bản.",
+    "approval_schedule": "Hẹn giờ",
+    "approval_reschedule": "Đổi lịch",
+    "approval_time": "Giờ xuất bản tại máy này",
+    "approval_cancel_schedule": "Hủy lịch",
+    "approval_cancel_schedule_ask": "Hủy lịch xuất bản này?",
+    "approval_future": "Hãy chọn thời điểm trong tương lai.",
+    "approval_schedule_ask": "Hẹn xuất bản phiên bản đã duyệt này?",
     "approval_title": "Duyệt xuất bản",
     "approval_help": "Mỗi lượt duyệt giữ cố định bản đã lưu. Người duyệt cần có quyền xuất bản và khác người sửa. Nếu bật yêu cầu cho toàn website, mọi lần xuất bản đều phải qua duyệt.",
     "approval_scope": "Phạm vi",

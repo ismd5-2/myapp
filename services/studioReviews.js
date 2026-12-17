@@ -25,6 +25,7 @@ const meta = row => ({
   reason: row.reason,
   createdAt: row.createdAt,
   digest: row.digest,
+  schedule: row.schedule,
   noticePending: row.noticePending
 });
 async function actor(id, grant) {
@@ -194,11 +195,34 @@ async function authorize(state, input, project) {
   if (equal(row.reviewer, row.requester) || equal(row.reviewer, row.author)) throw forbidden();
   return row;
 }
-async function consume(row, session, revision) {
+async function consume(row, session, revision, worker) {
+  if (worker) {
+    worker.assertLease?.();
+    if (
+      !require("./studioSchedules").enabled() ||
+      row.schedule?.status !== "scheduled" ||
+      row.schedule.version !== worker.version
+    )
+      throw stale();
+  }
   if (!session) throw stale();
   const result = await Review.updateOne(
-    { _id: row._id, status: "approved", digest: row.digest },
-    { $set: { status: "published", publication: revision, noticePending: true } },
+    {
+      _id: row._id,
+      status: "approved",
+      digest: row.digest,
+      ...(worker
+        ? { "schedule.version": worker.version, "schedule.status": "scheduled", "schedule.at": { $lte: new Date() } }
+        : { "schedule.status": { $ne: "scheduled" } })
+    },
+    {
+      $set: {
+        status: "published",
+        publication: revision,
+        noticePending: true,
+        ...(worker ? { "schedule.status": "published", "schedule.finishedAt": new Date() } : {})
+      }
+    },
     { session }
   );
   if (!result.modifiedCount) throw stale();

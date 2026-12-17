@@ -165,3 +165,7 @@ Shared editing remains the default. A workspace retains an immutable copy of the
 ## Fixed publication reviews
 
 Reviews are optional until a publisher explicitly enables a theme scope or the site-wide requirement. Save edits before submitting to a separate layout.publish user. The selected revision, current publication, content digest, editor and publisher are checked at decision and publication. An approval is consumed in the same transaction as the publication. Requested changes require a new submission. In-app notices use deduplication keys and can be retried. Backup includes pending snapshots. Pause publication and reconcile pending decisions before reverting to an older writer.
+
+## Scheduled publication
+
+Select a future local time for an approved version. The review stores UTC, the display zone and a monotonically increasing generation. A durable job uses delayMs and a generation-specific dedupeKey. Startup replays incomplete hand-offs. Old or cancelled generations do nothing. At execution the worker verifies current grants, active accounts, digest and site revision. Consuming the generation, using the approval and publishing happen in one MongoDB transaction. Replaying a completed job is a no-op. To halt only Studio scheduling set STUDIO_SCHEDULES_DISABLED=1 on web and workers. Check pending and blocked reviews against publication history before re-enabling. Cancel individual schedules without clearing the shared queue.

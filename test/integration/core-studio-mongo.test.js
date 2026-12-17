@@ -630,6 +630,78 @@ test(
           await svc.policy(owner._id, { revision: state.revision, scope: "site", enabled: false });
         }
       );
+
+      await t.test(
+        "Scheduled UTC publications enforce generations, cancellation, permission changes and exactly-once commit",
+        async () => {
+          const service = require("../../services/studioSchedules"),
+            reviews = require("../../services/studioReviews"),
+            Review = require("../../models/StudioReview");
+          const reviewer = await User.findOne({ username: "studio_approval" });
+          const submit = async () => {
+            const state = await layout.get();
+            const row = await reviews.submit(owner._id, { revision: state.revision, reviewer: reviewer.username });
+            return reviews.decide(reviewer._id, row.id, "approved");
+          };
+          const input = (n, delta = 120000) => ({
+            version: n,
+            at: new Date(Date.now() + delta).toISOString(),
+            zone: "Asia/Ho_Chi_Minh"
+          });
+          const due = async id => Review.updateOne({ _id: id }, { $set: { "schedule.at": new Date(Date.now() - 10) } });
+          const row = await submit(),
+            id = row.id,
+            when = input(0);
+          const request = await call("/api/admin/layout/schedules/" + id, "POST", when);
+          assert.equal(request.status, 200);
+          assert.equal(request.json.data.at, when.at);
+          assert.equal(request.json.data.zone, "Asia/Ho_Chi_Minh");
+          const scheduled = await require("../../models/CoreJob")
+            .findOne({ dedupeKey: "studio.publish." + id + ".1" })
+            .lean();
+          assert.ok(Math.abs(scheduled.runAt.getTime() - Date.parse(when.at)) < 2500);
+          await Review.updateOne({ _id: id }, { $unset: { "schedule.jobId": 1 } });
+          await service.recover();
+          assert.equal(
+            await require("../../models/CoreJob").countDocuments({ dedupeKey: "studio.publish." + id + ".1" }),
+            1
+          );
+          await service.set(owner._id, id, input(1, 240000));
+          assert.equal((await service.run({ id, version: 1 })).skipped, true);
+          await due(id);
+          await service.cancel(owner._id, id, 2);
+          assert.equal((await service.run({ id, version: 2 })).skipped, true);
+          await service.set(owner._id, id, input(3));
+          await due(id);
+          const before = await layout.get();
+          const results = await Promise.all([service.run({ id, version: 4 }), service.run({ id, version: 4 })]);
+          assert.equal(results.filter(result => result.published).length, 1);
+          assert.equal((await service.run({ id, version: 4 })).skipped, true);
+          const after = await layout.get();
+          assert.equal(after.revision, before.revision + 1);
+          assert.equal(after.history.length, before.history.length + 1);
+          assert.equal((await reviews.byId(id)).schedule.status, "published");
+          const stale = await submit();
+          await service.set(owner._id, stale.id, input(0));
+          await due(stale.id);
+          await layout.mutate(
+            { revision: after.revision, draft: { ...after.draft, css: "/* changed after scheduling */" } },
+            owner._id,
+            "save"
+          );
+          assert.equal((await service.run({ id: stale.id, version: 1 })).blocked, true);
+          const revoked = await submit();
+          await service.set(owner._id, revoked.id, input(0));
+          await due(revoked.id);
+          await User.updateOne({ _id: reviewer._id }, { $set: { status: "disabled" } });
+          try {
+            assert.equal((await service.run({ id: revoked.id, version: 1 })).blocked, true);
+          } finally {
+            await User.updateOne({ _id: reviewer._id }, { $set: { status: "active" } });
+          }
+          assert.deepEqual((await layout.get()).published, after.published);
+        }
+      );
       await t.test("delegated read access cannot write layouts, change accounts or grant permissions", async () => {
         assert.equal((await call("/api/admin/layout", "GET", undefined, viewerSession.token)).status, 200);
         assert.equal(

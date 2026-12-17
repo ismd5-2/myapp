@@ -117,6 +117,7 @@ module.exports = {
   permissionEngine,
   eventBus,
   jobQueue,
+  studioSchedules: require("./studioSchedules"),
   languageTranslation: require("./languageTranslation"),
   webhooks: require("./webhooks"),
   apiManagement: require("./apiManagement"),

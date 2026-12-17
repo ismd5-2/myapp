@@ -406,6 +406,8 @@ function forRequest(req) {
   if (/^\/api\/admin\/code-editor(?:\/|$)/i.test(url)) return "layout.code";
   if (req.method === "POST" && /^\/api\/admin\/layout\/reviews\/(?:policy|[a-f0-9-]+\/decision)\/?$/i.test(url))
     return "layout.publish";
+  if (req.method === "POST" && /^\/api\/admin\/layout\/schedules\/[a-f0-9-]+(?:\/cancel)?\/?$/i.test(url))
+    return "layout.publish";
   if (req.method === "POST" && /^\/api\/admin\/layout\/publish\/?$/.test(url)) return "layout.publish";
   if (req.method === "POST" && /^\/api\/admin\/layout\/(?:preview|visual-check)\/?$/.test(url)) return "layout.read";
   if (url === "/api/admin/table-presentation") return null; // The router checks the table or settings grant.

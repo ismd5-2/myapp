@@ -13,7 +13,20 @@
     };
     const inputFor = theme =>
       theme ? { theme: { id: theme.id, version: theme.version }, confirmTheme: theme.id + "." + theme.version } : {};
+    const pickers = new Set();
+    const destroy = () => {
+      for (const picker of pickers) picker.destroy();
+      pickers.clear();
+    };
+    const observer = new MutationObserver(() => {
+      if (!active()) {
+        observer.disconnect();
+        destroy();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
     const redraw = async () => {
+      destroy();
       const [items, library] = await Promise.all([request("/reviews"), request("/themes")]);
       if (!active()) return;
       box.replaceChildren(el("h3", t("title")), el("p", t("help"), "text-muted"));
@@ -132,7 +145,78 @@
               await redraw();
             })
           );
+        const scheduled = row.schedule?.status === "scheduled" && row.status === "approved";
+        const notify = el("p", "", "mt-3 text-muted");
+        if (row.schedule) {
+          const time = new Date(row.schedule.at).toLocaleString(undefined, { timeZone: row.schedule.zone });
+          notify.textContent =
+            t(row.status === "cancelled" ? "cancelled" : row.schedule.status) +
+            " · " +
+            time +
+            " · " +
+            row.schedule.zone;
+          panel.append(notify);
+        }
+        if (scheduled && can)
+          actions.append(
+            cmd(
+              "cancel_schedule",
+              async () => {
+                if (!(await App.confirm(t("cancel_schedule_ask")))) return;
+                await request("/schedules/" + row.id + "/cancel", { version: row.schedule.version });
+                await redraw();
+              },
+              "light-warning"
+            )
+          );
         if (row.status === "approved" && can && !stale) {
+          const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          const zone = localZone === "Asia/Saigon" ? "Asia/Ho_Chi_Minh" : localZone;
+          const slot = el("div", "", "d-flex gap-2 flex-wrap mt-3");
+          const input = el("input", "", "form-control form-control-sm");
+          input.type = "datetime-local";
+          input.setAttribute("aria-label", t("time") + " · " + zone);
+          input.dataset.scheduleTime = "1";
+          input.setAttribute("data-ui-native", "1");
+          slot.append(
+            el("label", t("time") + " · " + zone, "text-muted"),
+            input,
+            cmd(scheduled ? "reschedule" : "schedule", async () => {
+              requireClean();
+              const date = new Date(input.value);
+              if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw new Error(t("future"));
+              if (
+                !(await App.confirm(
+                  t("schedule_ask") + " " + date.toLocaleString() + " · " + zone + " · " + row.digest.slice(0, 12)
+                )) ||
+                !active()
+              )
+                return;
+              await request("/schedules/" + row.id, {
+                version: row.schedule?.version || 0,
+                at: date.toISOString(),
+                zone
+              });
+              await redraw();
+            })
+          );
+          panel.append(slot);
+          if (window.flatpickr) {
+            input.type = "text";
+            pickers.add(
+              window.flatpickr(input, {
+                enableTime: true,
+                time_24hr: true,
+                minDate: "today",
+                dateFormat: "Y-m-d\\TH:i",
+                disableMobile: true,
+                allowInput: true,
+                appendTo: slot
+              })
+            );
+          }
+        }
+        if (row.status === "approved" && can && !stale && !scheduled) {
           actions.append(
             cmd(
               "publish",

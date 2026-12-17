@@ -199,6 +199,10 @@ async function init() {
   register("core.echo", async payload => ({ message: String(payload?.message || "").slice(0, 500) }));
   const cacheRebuild = require("./cacheRebuild");
   register(cacheRebuild.kind, cacheRebuild.runJob);
+  const studio = require("./studioSchedules");
+  register(studio.kind, studio.run);
+  if (!(await require("./recoveryDispatch").held()))
+    await studio.recover().catch(() => console.warn("studio_dispatch_pending"));
   stopped = false;
   schedule(0);
 }

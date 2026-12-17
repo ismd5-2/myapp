@@ -9793,6 +9793,15 @@
     "deployments": "Deployment timeline"
   },
   "studio_pro": {
+    "approval_scheduled": "Scheduled",
+    "approval_blocked": "Stopped. Recheck permissions and revision.",
+    "approval_schedule": "Schedule",
+    "approval_reschedule": "Reschedule",
+    "approval_time": "Local publication time",
+    "approval_cancel_schedule": "Cancel schedule",
+    "approval_cancel_schedule_ask": "Cancel this publication schedule?",
+    "approval_future": "Choose a future time.",
+    "approval_schedule_ask": "Schedule this approved version?",
     "approval_title": "Publication reviews",
     "approval_help": "A review freezes the saved version. A different publisher must approve it. Require reviews only for the selected scope. The site policy covers all publications.",
     "approval_scope": "Scope",
