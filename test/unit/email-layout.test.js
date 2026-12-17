@@ -113,3 +113,87 @@ test("Support Center Studio previews show the structured bilingual email and pre
   assert.match(custom.html, /Edited Ticket number/);
   assert.doesNotMatch(custom.html, /Support has replied/);
 });
+
+test("operational alert delivery localizes the incident and keeps the log key intact", async t => {
+  const settings = {
+    site_language: "vi",
+    system_alert_enabled: true,
+    system_alert_recipient: "admin@example.invalid"
+  };
+  t.mock.method(config, "get", (k, fallback) => settings[k] ?? fallback);
+  const email = require("../../services/email");
+  t.mock.method(email, "smtpSettings", () => ({ host: "smtp.example.invalid" }));
+  t.mock.method(require("../../services/incidentWorkspace"), "alertMuted", async () => false);
+  const send = t.mock.method(email, "send", async () => ({}));
+  const entry = Object.freeze({ message: "operations.offsite_drill_overdue", time: "2026-12-16T23:04:46.730Z" });
+  await require("../../services/systemAlerts").notify(entry);
+  const result = send.mock.calls[0].arguments[0];
+  const i18n = require("../../services/i18n");
+  const key = "frontend.admin_operations.monitor_issue.offsite_drill_overdue";
+  assert.match(result.html, /Thông báo/);
+  for (const content of [result.html, result.text]) {
+    assert.ok(content.includes(i18n.translate("vi", key)));
+    assert.ok(!content.includes(entry.message));
+  }
+  const draft = {
+    subject: "Alert",
+    body: "Details {{message}}",
+    mode: "full",
+    html: { vi: "<p>{{message}}</p>", en: "<p>{{message}}</p>" }
+  };
+  const en = templates.render(
+    "critical",
+    {
+      language: "en",
+      incident: { ...entry, requestId: "req-id", error: { message: "Detail" } }
+    },
+    draft
+  );
+  for (const content of [en.html, en.text]) {
+    assert.ok(content.includes(i18n.translate("en", key) + " (req-id): Detail"));
+    assert.ok(content.includes("Incident overview"));
+    assert.ok(!content.includes(entry.message));
+  }
+});
+
+test("monitor translations cover every issue and preserve unknown messages safely", t => {
+  t.mock.method(config, "get", (k, fallback) => fallback);
+  const i18n = require("../../services/i18n");
+  for (const language of ["vi", "en"]) {
+    const issues = i18n.baseDictionary(language).frontend.admin_operations.monitor_issue;
+    for (const code of Object.keys(issues)) {
+      const message = "operations." + code;
+      const { text, html } = templates.render("critical", { language, message, incident: { message } });
+      assert.ok(text.includes(i18n.translate(language, "frontend.admin_operations.monitor_issue." + code)));
+      assert.ok(!html.includes(message) && !text.includes(message));
+    }
+  }
+  const message = "operations.unmapped";
+  const unknown = templates.render("critical", { incident: { message } });
+  assert.ok(unknown.html.includes(message) && unknown.text.includes(message));
+  const raw = templates.render("critical", { incident: { message: "<b>Oops</b> token=abc123" } });
+  assert.match(raw.html, /&lt;b&gt;Oops/);
+  assert.doesNotMatch(raw.text + raw.html, /abc123/);
+});
+
+test("default emails use one responsive action, localized expiry and a readable approval code", t => {
+  t.mock.method(config, "get", (k, fallback) => fallback);
+  const link = "https://example.invalid/action?token=" + "a".repeat(180);
+  const result = templates.render("login_approval", { language: "en", expiryMinutes: 10, link, code: "012345" });
+  assert.match(result.html, /prefers-color-scheme:dark/);
+  assert.match(result.html, /class="mail-code"[^>]*>012345</);
+  assert.doesNotMatch(result.subject, /012345/);
+  assert.match(result.text, /10 minutes/);
+  assert.ok(result.text.includes(link));
+  assert.equal(result.html.split(link).length, 2);
+  const vi = templates.render("verification", { expiryMinutes: 1440, link });
+  assert.match(vi.text, /24 giờ/);
+  assert.match(vi.html, /class="mail-action"/);
+  t.mock.method(require("../../services/documentTemplates"), "common", () => ({
+    mode: "full",
+    html: { vi: "<main>{{body}}</main>" },
+    css: ""
+  }));
+  const custom = templates.render("reset", { link, expiryMinutes: 30 });
+  assert.ok(custom.html.includes('href="' + link + '"'));
+});

@@ -5,6 +5,7 @@ const editorPolicy = require("./adminEditorPolicy");
 const config = require("./config");
 const email = require("./email");
 const emailLayout = require("./emailLayout");
+const emailIncident = require("./emailIncident");
 const noticeEmail = require("./noticeEmail");
 const AppError = require("./appError");
 const documentHtml = require("./documentHtml");
@@ -33,23 +34,39 @@ const ACTION_LABELS_EN = {
 const DEFAULTS = {
   welcome: {
     subject: "Chào mừng bạn đến với {{appName}}",
-    body: "Xin chào {{name}},\nTài khoản của bạn tại {{appName}} đã được tạo thành công."
+    body: "Xin chào {{name}},\nTài khoản của bạn tại {{appName}} đã được tạo thành công.",
+    subjects: { en: "Welcome to {{appName}}" },
+    bodies: { en: "Hi {{name}},\nYour {{appName}} account is ready." }
   },
   verification: {
     subject: "Xác minh email {{appName}}",
-    body: "Xin chào {{name}},\nMở liên kết để xác minh email: {{link}}\nLiên kết có hiệu lực trong {{expiry}}."
+    body: "Xin chào {{name}},\nMở liên kết để xác minh email: {{link}}\nLiên kết có hiệu lực trong {{expiry}}.",
+    subjects: { en: "Verify your email for {{appName}}" },
+    bodies: { en: "Hi {{name}},\nVerify your email address: {{link}}\nThis link expires in {{expiry}}." }
   },
   reset: {
     subject: "Đặt lại mật khẩu {{appName}}",
-    body: "Bạn vừa yêu cầu đặt lại mật khẩu. Mở liên kết: {{link}}\nLiên kết có hiệu lực trong {{expiry}}. Nếu không phải bạn, hãy bỏ qua email này."
+    body: "Bạn vừa yêu cầu đặt lại mật khẩu. Mở liên kết: {{link}}\nLiên kết có hiệu lực trong {{expiry}}. Nếu không phải bạn, hãy bỏ qua email này.",
+    subjects: { en: "Reset your {{appName}} password" },
+    bodies: {
+      en: "Use this link to reset your password: {{link}}\nThe link expires in {{expiry}}. If you did not request a reset, you can ignore this email."
+    }
   },
   login_alert: {
     subject: "Cảnh báo đăng nhập mới vào {{appName}}",
-    body: "Xin chào {{name}},\nTài khoản của bạn vừa đăng nhập vào {{appName}}.\nThiết bị / Trình duyệt: {{userAgent}}\nIP: {{ip}}\nThời gian: {{time}}\nNếu không phải bạn, hãy đổi mật khẩu và đăng xuất phiên lạ tại: {{link}}"
+    body: "Xin chào {{name}},\nTài khoản của bạn vừa đăng nhập vào {{appName}}.\nThiết bị / Trình duyệt: {{userAgent}}\nIP: {{ip}}\nThời gian: {{time}}\nNếu không phải bạn, hãy đổi mật khẩu và đăng xuất phiên lạ tại: {{link}}",
+    subjects: { en: "New sign-in to {{appName}}" },
+    bodies: {
+      en: "Hi {{name}},\nYour account was used to sign in to {{appName}}.\nDevice / browser: {{userAgent}}\nIP: {{ip}}\nTime: {{time}}\nIf this was not you, change your password and sign out of unfamiliar sessions: {{link}}"
+    }
   },
   login_approval: {
     subject: "Phê duyệt đăng nhập {{appName}}",
-    body: "Xin chào {{name}},\nMã phê duyệt đăng nhập: {{code}}\nMã có hiệu lực trong {{expiry}}.\nThiết bị / Trình duyệt: {{userAgent}}\nIP: {{ip}}\nThời gian: {{time}}\nNếu không phải bạn, không chia sẻ mã. Mở liên kết trên phiên hiện tại để xem chi tiết và từ chối: {{link}}"
+    body: "Xin chào {{name}},\nMã phê duyệt đăng nhập: {{code}}\nMã có hiệu lực trong {{expiry}}.\nThiết bị / Trình duyệt: {{userAgent}}\nIP: {{ip}}\nThời gian: {{time}}\nNếu không phải bạn, không chia sẻ mã. Mở liên kết trên phiên hiện tại để xem chi tiết và từ chối: {{link}}",
+    subjects: { en: "Approve your {{appName}} sign-in" },
+    bodies: {
+      en: "Hi {{name}},\nSign-in approval code: {{code}}\nThis code expires in {{expiry}}.\nDevice / browser: {{userAgent}}\nIP: {{ip}}\nTime: {{time}}\nDo not share this code. Review or reject this request in your current session: {{link}}"
+    }
   },
   support_verify: {
     subject: "[{{appName}}] Xác minh email hỗ trợ",
@@ -65,7 +82,9 @@ const DEFAULTS = {
   },
   smtp_test: {
     subject: "Kiểm tra SMTP {{appName}}",
-    body: "Email kiểm tra được gửi thành công từ {{appName}} lúc {{time}}.\nCấu hình SMTP đang hoạt động."
+    body: "Email kiểm tra được gửi thành công từ {{appName}} lúc {{time}}.\nCấu hình SMTP đang hoạt động.",
+    subjects: { en: "SMTP test for {{appName}}" },
+    bodies: { en: "{{appName}} sent this test email at {{time}}.\nSMTP is working." }
   },
   update_available: {
     subject: "[{{appName}}] Có bản cập nhật mới",
@@ -81,7 +100,9 @@ const DEFAULTS = {
   },
   critical: {
     subject: "[{{appName}}] Sự cố hệ thống",
-    body: "Hệ thống ghi nhận lỗi nghiêm trọng lúc {{time}}:\n{{message}}"
+    body: "Hệ thống ghi nhận lỗi nghiêm trọng lúc {{time}}:\n{{message}}",
+    subjects: { en: "[{{appName}}] System incident" },
+    bodies: { en: "A critical error was recorded at {{time}}:\n{{message}}" }
   }
 };
 const LINK_REQUIRED = [
@@ -190,6 +211,23 @@ function render(kind, variables = {}, override = null) {
     body: base.bodies?.[selectedLanguage] || base.body
   };
   const values = { appName: String(config.get("app_name", process.env.APP_NAME || "ISMD5")), ...variables };
+  if (variables.expiryMinutes) {
+    const minutes = variables.expiryMinutes;
+    const hours = minutes % 60 === 0;
+    values.expiry = new Intl.NumberFormat(selectedLanguage, {
+      style: "unit",
+      unit: hours ? "hour" : "minute",
+      unitDisplay: "long"
+    }).format(hours ? minutes / 60 : minutes);
+  }
+  const detail =
+    kind === "critical" && variables.incident ? emailIncident.render(variables.incident, selectedLanguage) : null;
+  if (kind === "critical") {
+    values.message =
+      values.message == null || (detail && values.message === variables.incident.message)
+        ? (detail?.summary ?? "")
+        : emailIncident.message(values.message, selectedLanguage);
+  }
   const replace = value => value.replace(/\{\{([a-zA-Z]+)\}\}/g, (_, field) => String(values[field] ?? ""));
   const subject = replace(template.subject).replace(/[\r\n]/g, " ");
   const link = String(values.link || "");
@@ -207,29 +245,49 @@ function render(kind, variables = {}, override = null) {
     };
   }
   let text = replace(template.body);
-  let htmlBody = template.body
+  const builtIn = template.body === defaultBody && template.mode !== "full";
+  // Keep the full URL in plain text. Custom layouts still need the inline link.
+  const useButton =
+    builtIn &&
+    actionUrl &&
+    template.body.includes("{{link}}") &&
+    require("./documentTemplates").common("email")?.mode !== "full";
+  const bodySource = useButton ? template.body.replace(/: \{\{link\}\}/g, ".") : template.body;
+  let htmlBody = bodySource
     .split(/(\{\{[a-zA-Z]+\}\})/g)
     .map(part => {
       const match = /^\{\{([a-zA-Z]+)\}\}$/.exec(part);
+      if (builtIn && match?.[1] === "code" && kind === "login_approval")
+        return (
+          '<strong class="mail-code" style="display:block;margin:12px 0 0;padding:14px;background:#eaf1ff;color:#194db5;font:700 26px/34px monospace;letter-spacing:4px;text-align:center;border-radius:10px">' +
+          escapeHtml(values.code) +
+          "</strong>"
+        );
       if (match?.[1] === "link") {
         const link = String(values.link || "");
         if (!/^https:\/\//i.test(link)) return escapeHtml(link);
-        return '<a href="' + escapeHtml(link) + '" style="color:#009ef7">' + escapeHtml(link) + "</a>";
+        return (
+          '<a href="' +
+          escapeHtml(link) +
+          '" class="mail-link" style="color:#194db5;word-break:break-all">' +
+          escapeHtml(link) +
+          "</a>"
+        );
       }
       return escapeHtml(replace(part));
     })
     .join("")
     .replace(/\n/g, "<br>");
-  if (kind === "critical" && variables.incident) {
-    const detail = require("./emailIncident").render(variables.incident);
-    htmlBody += detail.html;
+  if (detail) {
+    // The default overview already contains the time, message and request details.
+    htmlBody = builtIn ? detail.html : htmlBody + detail.html;
     text += detail.text;
   }
   let html = emailLayout.render({
     subject,
     bodyHtml: htmlBody,
     language: selectedLanguage,
-    actionUrl,
+    actionUrl: builtIn && !useButton ? "" : actionUrl,
     actionLabel: actionUrl
       ? selectedLanguage === "en"
         ? ACTION_LABELS_EN[kind] || "Open link"
@@ -251,8 +309,7 @@ function render(kind, variables = {}, override = null) {
       { ...values, subject, language, year: new Date().getFullYear() },
       template.layout === "standalone"
     );
-    if (kind === "critical" && variables.incident)
-      html = html.replace(/<\/body>/i, require("./emailIncident").render(variables.incident).html + "</body>");
+    if (detail) html = html.replace(/<\/body>/i, () => detail.html + "</body>");
   }
   return { subject, text, html };
 }

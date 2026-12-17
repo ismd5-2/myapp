@@ -30,6 +30,11 @@
 
 - Trang chủ mặc định có phong cảnh ngày và đêm, nút liên hệ và bốn kênh kết nối. Khách có thể mở phần giới thiệu, hướng dẫn và liên hệ từ thanh điều hướng hoặc menu trên điện thoại. Bố cục trang chủ đã xuất bản trong Studio và lối tắt thành viên được giữ nguyên.
 
+## 1.128.1 · 17/12/2026
+
+- Email sự cố hiển thị cảnh báo vận hành bằng tiếng Việt hoặc tiếng Anh theo từ điển của trang quản trị. Giữ nguyên mã trong nhật ký và giữ nội dung gốc khi thiếu bản dịch.
+- Cập nhật 11 mẫu email mặc định và khung thư chung. Chi tiết sự cố xếp dọc trên điện thoại, hỗ trợ giao diện tối, làm nổi bật mã phê duyệt và giữ liên kết trong bản văn bản thuần.
+
 ## 1.128.0 — 2026-12-16
 
 - Hộp thông báo trên web và điện thoại có ba mục Tất cả, Chưa đọc và Thùng rác. Tin được nhóm theo ngày, có thể tìm theo tiêu đề hoặc nội dung và lọc theo năm nhóm thông báo.

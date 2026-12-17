@@ -2693,7 +2693,7 @@
         "backup_overdue": "No recent local backup.",
         "offsite_backup_overdue": "No recent offsite backup.",
         "local_drill_overdue": "No local recovery drill covers a point within the RPO.",
-        "offsite_drill_overdue": "No offsite recovery drill covers a point within the RPO.",
+        "offsite_drill_overdue": "No offsite backup within the recovery point objective (RPO) has passed a test restore.",
         "certificate_expired": "The TLS certificate has expired.",
         "certificate_expiring": "The TLS certificate expires soon.",
         "certificate_unavailable": "The TLS certificate could not be checked.",
