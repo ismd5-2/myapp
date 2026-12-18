@@ -21,7 +21,7 @@ async function updateArchive(parsed) {
   for (const [name, content] of parsed.files) {
     if (name === "addon.json") {
       const manifest = JSON.parse(content.toString("utf8"));
-      manifest.version = "2.6.1";
+      manifest.version = "2.7.1";
       zip.addBuffer(Buffer.from(JSON.stringify(manifest)), name);
     } else zip.addBuffer(content, name);
   }
@@ -68,8 +68,8 @@ test(
           actor._id,
           { source: "isolated-lab-test" }
         );
-        assert.equal(installed.manifest.version, "2.6.0");
-        assert.equal(installed.manifest.display.assets.length, 34);
+        assert.equal(installed.manifest.version, "2.7.0");
+        assert.equal(installed.manifest.display.assets.length, 35);
         await manager.access("developer-toolbox", "admin");
         await manager.enabled("developer-toolbox", true);
         const current = await Addon.findById("developer-toolbox").lean();
@@ -89,10 +89,10 @@ test(
           { source: "isolated-lab-test" }
         );
         const after = await Addon.findById("developer-toolbox").lean();
-        assert.equal(after.manifest.version, "2.6.1");
+        assert.equal(after.manifest.version, "2.7.1");
         assert.equal(after.access, "admin");
         assert.equal(after.enabled, true);
-        assert.equal(after.history.at(-1).manifest.version, "2.6.0");
+        assert.equal(after.history.at(-1).manifest.version, "2.7.0");
         assert.ok(after.lastBackup);
         await fs.access(path.join(root, "backups", after.lastBackup));
         await fs.access(path.join(manager.directory(after._id, after.digest), "assets/p2-strength-data-a.js"));

@@ -25,7 +25,7 @@ async function fixtureUpgradeArchive() {
   for (const [name, content] of parsed.files) {
     if (name === "addon.json") {
       const manifest = JSON.parse(content.toString("utf8"));
-      manifest.version = "2.6.1";
+      manifest.version = "2.7.1";
       zip.addBuffer(Buffer.from(JSON.stringify(manifest)), name);
     } else zip.addBuffer(content, name);
   }
@@ -116,8 +116,8 @@ test(
         card
       );
       const installed = await Addon.findById("developer-toolbox").lean();
-      assert.equal(installed.manifest.version, "2.6.0");
-      assert.equal(installed.manifest.display.assets.length, 34);
+      assert.equal(installed.manifest.version, "2.7.0");
+      assert.equal(installed.manifest.display.assets.length, 35);
       assert.equal(installed.enabled, false);
       await page.$eval(card + ' input[type="checkbox"]', element => element.click());
       await page.waitForFunction(
@@ -138,11 +138,16 @@ test(
       assert.equal(pageResponse.headers()["permissions-policy"], "camera=(self), microphone=(self), geolocation=()");
       await page.waitForSelector('[data-addon-page="developer-toolbox"]', { timeout: 20000 });
       await page.waitForFunction(() => document.querySelectorAll("[data-tool-id]").length === 89, { timeout: 20000 });
+      await page.waitForFunction(() => {
+        const catalog = document.querySelector(".dt-catalog-controls");
+        return catalog && getComputedStyle(catalog).display === "none";
+      });
       const liveAssets = await page.evaluate(() =>
         performance.getEntriesByType("resource").map(item => new URL(item.name).pathname)
       );
       assert.ok(liveAssets.includes("/api/addons/developer-toolbox/ui.js"));
       assert.ok(liveAssets.includes("/api/addons/developer-toolbox/assets/assets/workbench.js"));
+      assert.ok(liveAssets.includes("/api/addons/developer-toolbox/assets/assets/workbench.css"));
 
       // Validate P2 lazy dictionary assets through the *installed* addon route.
       const samplePassword = "password123";
@@ -290,7 +295,7 @@ test(
       assert.match(notice, /KHÔNG xác minh|Does NOT validate/i);
 
       // Browser UI upgrade: manual ZIP route, checksum/native trust approval, history + backup.
-      const syntheticZip = path.join(root, "developer-toolbox-2.6.1-qa.zip");
+      const syntheticZip = path.join(root, "developer-toolbox-2.7.1-qa.zip");
       await fs.writeFile(syntheticZip, await fixtureUpgradeArchive());
       const managerPage = await page.goto(base + "/admin?tab=addons", {
         waitUntil: "domcontentloaded"
@@ -306,7 +311,7 @@ test(
         selector => {
           const element = document.querySelector(selector);
           return (
-            element?.textContent.includes("Developer Toolbox · 2.6.1") &&
+            element?.textContent.includes("Developer Toolbox · 2.7.1") &&
             Boolean(element?.querySelector("button.btn-primary"))
           );
         },
@@ -325,13 +330,13 @@ test(
       assert.equal(updateResponse.status(), 200, "browser ZIP update must complete successfully");
       // After the actual successful HTTP response, assert persisted version and backup.
       for (let i = 0; i < 150; i++) {
-        if ((await Addon.findById("developer-toolbox").lean())?.manifest.version === "2.6.1") break;
+        if ((await Addon.findById("developer-toolbox").lean())?.manifest.version === "2.7.1") break;
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       const upgraded = await Addon.findById("developer-toolbox").lean();
-      assert.equal(upgraded.manifest.version, "2.6.1");
+      assert.equal(upgraded.manifest.version, "2.7.1");
       assert.equal(upgraded.enabled, true);
-      assert.equal(upgraded.history.at(-1).manifest.version, "2.6.0");
+      assert.equal(upgraded.history.at(-1).manifest.version, "2.7.0");
       assert.ok(upgraded.lastBackup);
       await fs.access(path.join(root, "backups", upgraded.lastBackup));
       assert.deepEqual(errors, []);
