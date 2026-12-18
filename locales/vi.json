@@ -4143,6 +4143,7 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "task_center_v2": {
+      "search_short": "Tìm theo ID hoặc loại tác vụ",
       "tab_tasks": "Tác vụ",
       "tab_queue": "Hàng đợi hệ thống",
       "tab_github": "GitHub",
@@ -4235,7 +4236,7 @@
       "recovery_phase_rollback_database": "Đã rollback MongoDB",
       "recovery_phase_rollback_complete": "Hoàn tất rollback",
       "recovery_phase_manual_recovery": "Cần xử lý thủ công",
-      "title": "Trung tâm tác vụ hợp nhất",
+      "title": "Trung tâm tác vụ",
       "description": "Theo dõi chỉ đọc các engine tác vụ gốc; chỉ lưu trữ bản ghi thất bại khi đủ quyền.",
       "restore_boundary_warning": "Đã thử khôi phục hoặc rollback Database. Lịch sử tác vụ được giữ lại có thể không khớp với engine gốc sau khôi phục, ngay cả khi đối soát có vẻ bình thường. Hãy kiểm tra công việc gốc và tác động bên ngoài; chế độ bảo trì không nhất thiết dừng worker chạy nền.",
       "unavailable": "Không thể mở chế độ xem tác vụ hợp nhất với quyền hiện tại.",
@@ -4257,7 +4258,7 @@
       "selection_help": "Chọn bản ghi tác vụ thất bại đủ điều kiện để lưu trữ. Thao tác không thay đổi công việc gốc hoặc xóa tài nguyên.",
       "selected": "đã chọn",
       "archive_selected": "Lưu trữ mục đã chọn",
-      "tasks_heading": "Tác vụ",
+      "tasks_heading": "Danh sách tác vụ",
       "read_only_insights": "Giám sát chỉ đọc",
       "settings": "Cài đặt",
       "notification_policy": "Thông báo",

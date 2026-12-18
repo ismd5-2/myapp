@@ -29,7 +29,7 @@
     toggle.dataset.taskCenterHeaderToggle = "1";
     toggle.setAttribute("aria-label", t("title"));
     toggle.setAttribute("aria-expanded", "false");
-    const icon = node("i", "", "ki-outline ki-time fs-3");
+    const icon = node("i", "", "ki-outline ki-pulse fs-3");
     icon.setAttribute("aria-hidden", "true");
     const buttonLabel = node("span", t("title"), "d-none d-xl-inline");
     const badge = node("span", "", "badge badge-light-primary");
@@ -44,22 +44,15 @@
     panel.id = "task-center-header-panel-" + Math.random().toString(36).slice(2, 9);
     toggle.setAttribute("aria-controls", panel.id);
 
-    const panelHeader = node("div", "", "d-flex align-items-start justify-content-between gap-3 p-4 border-bottom");
-    const heading = node("h2", t("running_tasks"), "fs-6 fw-bold mb-0");
-    const connection = node("div", "", "d-flex align-items-center gap-2 text-muted fs-8");
-    const connectionDot = node("span", "", "bullet bullet-dot bg-warning h-8px w-8px");
-    connectionDot.setAttribute("aria-hidden", "true");
-    const connectionText = node("span", t("connection_connecting"));
-    connection.setAttribute("role", "status");
-    connection.append(connectionDot, connectionText);
-    const headingBlock = node("div", "", "d-flex flex-column gap-2");
-    headingBlock.append(heading, connection);
-    const refreshButton = node("button", t("refresh"), "btn btn-sm btn-light-primary");
-    refreshButton.type = "button";
+    const {
+      root: panelHeader,
+      refresh: refreshButton,
+      setConnection,
+      update
+    } = window.TaskCenterLive.overview(node, t, true);
     refreshButton.dataset.taskCenterHeaderRefresh = "1";
-    refreshButton.setAttribute("aria-label", t("refresh"));
-    panelHeader.append(headingBlock, refreshButton);
-
+    const heading = node("h3", t("running_tasks"), "tc-section-title");
+    heading.prepend(window.TaskCenterLive.taskIcon(node, "pulse"));
     const statusMessage = node("div", t("loading"), "px-4 pt-4 text-muted fs-8");
     statusMessage.setAttribute("role", "status");
     statusMessage.setAttribute("aria-live", "polite");
@@ -69,7 +62,8 @@
     const viewAll = node("a", t("header_view_all"), "btn btn-sm btn-light-primary w-100");
     viewAll.href = "/admin?tab=tasks";
     footer.append(viewAll);
-    listView.append(list, footer);
+    viewAll.append(window.TaskCenterLive.taskIcon(node, "arrow-right"));
+    listView.append(heading, list, footer);
     panel.append(panelHeader, statusMessage, listView);
     const modalHost = node("div");
     host.append(toggle, panel, modalHost);
@@ -97,12 +91,8 @@
       if (restoreFocus && active()) toggle.focus({ preventScroll: true });
       scheduleRefresh();
     };
-    const setConnection = state => {
-      const color = state === "online" ? "success" : state === "offline" ? "danger" : "warning";
-      connectionDot.className = "bullet bullet-dot bg-" + color + " h-8px w-8px";
-      connectionText.textContent = t("connection_" + state);
-    };
     const renderSummary = summary => {
+      update(summary);
       const running = (Number(summary?.counts?.running) || 0) + (Number(summary?.liveRunning) || 0);
       badge.textContent = running > 99 ? "99+" : String(running);
       badge.hidden = running === 0;
@@ -111,7 +101,7 @@
     const taskRows = window.TaskCenterLive.rowList(
       list,
       item => {
-        const row = node("div", "", "list-group-item border-0 px-1 py-3 task-center-header-row");
+        const row = node("div", "", "list-group-item px-2 py-4 task-center-header-row");
         row.dataset.taskCenterHeaderRow = item.id;
         const line = node("div", "", "d-flex align-items-start justify-content-between gap-2");
         const title = node(
@@ -122,12 +112,12 @@
         title.type = "button";
         title.addEventListener("click", () => void handleAction(item, "details", title));
         const menu = window.TaskCenterLive.actionMenu(item, t, (verb, button) => handleAction(item, verb, button));
-        line.append(title, menu);
+        line.append(window.TaskCenterLive.categoryIcon(node, item), title, menu);
         row.append(line);
         window.TaskCenterLive.renderProgress(row, item, t, node, "primary", true);
         return row;
       },
-      () => node("div", t("no_running_tasks"), "py-5 text-center text-muted fs-7")
+      () => window.TaskCenterLive.emptyState(node, t("no_running_tasks"))
     );
     const renderRows = items => {
       const focusedId = document.activeElement?.closest("[data-task-center-header-row]")?.dataset.taskCenterHeaderRow;

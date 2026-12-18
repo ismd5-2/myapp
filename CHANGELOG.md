@@ -1,3 +1,8 @@
+## 1.132.0 · 19/12/2026
+
+- Thiết kế lại Trung tâm tác vụ và bảng trên thanh đầu trang với cùng ba chỉ số tổng quan, trạng thái kết nối và phần trăm tiến độ theo từng tác vụ.
+- Gộp điều hướng thành một hàng trên màn hình rộng, đặt các tác vụ đang chạy cạnh nhau và thu gọn danh sách. Lệnh lưu trữ và xóa các mục đã chọn hiện khi chọn bản ghi.
+
 ## 1.131.1 · 18/12/2026
 
 - Trung tâm tác vụ và bảng trên thanh đầu trang hiển thị phần trăm khi tác vụ báo tiến độ hoặc có số lượng đã xử lý và tổng số. Các tác vụ chưa đủ dữ liệu hiển thị “Chưa xác định”.

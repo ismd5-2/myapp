@@ -263,18 +263,19 @@
     const lazyScripts = (window.__adminLazyScripts ||= new Map());
 
     function loadScript(src) {
-      if (lazyScripts.has(src)) return lazyScripts.get(src);
+      const release = root.dataset.release || "dev";
+      const key = /\/(?:system-tasks|task-center-(?:header|live|v2))\.js$/.test(src) ? src + "?v=" + release : src;
+      if (lazyScripts.has(key)) return lazyScripts.get(key);
       const promise = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        const release = root.dataset.release;
-        script.src = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release || "dev");
+        script.src = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release);
         script.async = true;
         script.dataset.adminLazy = src;
         script.addEventListener("load", () => resolve(), { once: true });
         script.addEventListener(
           "error",
           () => {
-            lazyScripts.delete(src);
+            lazyScripts.delete(key);
             script.remove();
             reject(new Error(App.t("frontend.admin.unable_to_load_admin_module") + src));
           },
@@ -282,7 +283,7 @@
         );
         document.head.append(script);
       });
-      lazyScripts.set(src, promise);
+      lazyScripts.set(key, promise);
       return promise;
     }
 

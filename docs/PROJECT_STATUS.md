@@ -1,3 +1,7 @@
+## Trung tâm tác vụ · 1.132.0
+
+Trang quản trị và bảng trên thanh đầu trang dùng chung phần tổng quan theo quyền và cách hiển thị tiến độ. Các thẻ đang chạy tự xếp theo chiều rộng. Danh sách hỗ trợ chọn nhiều bản ghi, còn thông tin nguồn và loại kỹ thuật có trong Chi tiết. Dữ liệu và sự kiện vẫn lấy qua API và kết nối hiện có.
+
 ## Code Editor · 1.130.1
 
 Code Editor dùng chung chính sách host agent với Cập nhật, giữ chế độ local khi không cấu hình kết nối. Nháp được đối chiếu với cây Git đầy đủ và SHA nguồn mới nhất đã có trên host; Push dừng trước khi thay đổi nháp nếu xung đột. Tách bước xác minh SHA khỏi App. Kiểm thử hồi quy bao gồm biến SSH không khai báo, bản nháp image cũ, file main thêm mới và xung đột. Nghiệm thu runtime và CI theo SHA phát hành.

@@ -73,13 +73,6 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     return reason === `update_management.reasons.${task.blockedReason}` ? task.blockedReason : reason;
   };
   const categoryText = category => t("category_" + String(category || "other"));
-  const setConnection = state => {
-    connection.className =
-      "bullet bullet-dot " +
-      (state === "online" ? "bg-success" : state === "offline" ? "bg-danger" : "bg-warning") +
-      " h-10px w-10px";
-    connection.setAttribute("aria-label", t("connection_" + state));
-  };
   const api = async (url, init = {}) => (await App.request(url, init)).data;
   const recoveryPhases = new Set([
     "preflight",
@@ -126,53 +119,27 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     "other"
   ];
 
-  const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
-  const heading = node("div", "", "me-auto");
-  heading.append(node("h2", t("title"), "fs-2 fw-bold mb-1"), node("p", t("description"), "text-muted mb-0"));
-  const headerActions = node("div", "", "d-flex flex-wrap align-items-center gap-3");
-  const connection = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
-  connection.setAttribute("role", "status");
-  const refreshButton = node("button", t("refresh"), "btn btn-sm btn-light-primary");
-  refreshButton.type = "button";
+  const {
+    root: header,
+    refresh: refreshButton,
+    metrics,
+    setConnection,
+    update
+  } = window.TaskCenterLive.overview(node, t);
+  if (github) metrics.remove();
   refreshButton.addEventListener("click", () => void refresh());
-  headerActions.append(refreshButton, connection);
-  header.append(heading, headerActions);
-
-  const metrics = node("div", "", "row g-3 mb-5");
-  const metricValues = {};
-  for (const [key, label] of [
-    ["active", t("active")],
-    ["stale", t("stale")],
-    ["failed24h", t("failed24h")]
-  ]) {
-    const column = node("div", "", "col-4");
-    const card = node("div", "", "card border h-100");
-    const body = node("div", "", "card-body p-4");
-    const value = node("div", "—", "fs-2x fw-bold text-gray-900");
-    value.dataset.taskCenterMetric = key;
-    body.append(value, node("div", label, "text-muted fw-semibold fs-7 mt-1"));
-    card.append(body);
-    column.append(card);
-    metrics.append(column);
-    metricValues[key] = value;
-  }
-
-  const runningCard = node("section", "", "card border mb-5");
-  const runningHeader = node("div", "", "card-header border-0 pt-4");
-  runningHeader.append(node("h3", t("running_tasks"), "card-title fw-bold mb-0"));
-  const runningBody = node("div", "", "card-body pt-0");
+  const runningCard = node("section", "", "tc-running");
+  const runningHeader = node("h3", t("running_tasks"), "tc-section-title");
+  runningHeader.prepend(window.TaskCenterLive.taskIcon(node, "pulse"));
   const runningViewport = node("div", "", "mh-350px overflow-auto");
-  const runningList = node("div", "", "d-flex flex-column gap-3");
+  const runningList = node("div", "", "tc-tiles");
   runningList.dataset.taskCenterRunning = "1";
   runningViewport.append(runningList);
-  runningBody.append(runningViewport);
-  runningCard.append(runningHeader, runningBody);
+  runningCard.append(runningHeader, runningViewport);
 
-  const toolbar = node("div", "", "card border mb-4");
-  const toolbarBody = node("div", "", "card-body p-4");
-  const filterRow = node("div", "", "row g-3 align-items-end");
-  const searchColumn = node("div", "", "col-12 col-lg-5");
-  const searchLabel = node("label", t("search"), "form-label fw-semibold");
+  const toolbar = node("div", "", "tc-toolbar");
+  const filterRow = node("div", "", "tc-filters");
+  const searchColumn = node("div", "", "tc-search");
   const search = node("input", "", "form-control form-control-sm");
   search.type = "search";
   const deploySource = new URLSearchParams(location.search).get("deploySource");
@@ -180,10 +147,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   search.autocomplete = "off";
   search.maxLength = 80;
   search.setAttribute("aria-label", t("search"));
-  searchLabel.htmlFor = "task-center-search-" + Math.random().toString(36).slice(2, 9);
-  search.id = searchLabel.htmlFor;
-  searchColumn.append(searchLabel, search);
-  const statusColumn = node("div", "", "col-6 col-lg-2");
+  search.placeholder = t("search_short");
+  search.title = t("search");
+  searchColumn.append(window.TaskCenterLive.taskIcon(node, "magnifier"), search);
+  const statusColumn = node("div");
   const statusFilter = document.createElement("select");
   statusFilter.className = "form-select form-select-sm";
   statusFilter.setAttribute("aria-label", t("all_statuses"));
@@ -196,7 +163,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     statusFilter.append(option);
   }
   statusColumn.append(statusFilter);
-  const categoryColumn = node("div", "", "col-6 col-lg-2");
+  const categoryColumn = node("div");
   const categoryFilter = document.createElement("select");
   categoryFilter.className = "form-select form-select-sm";
   categoryFilter.setAttribute("aria-label", t("all_categories"));
@@ -209,7 +176,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     categoryFilter.append(option);
   }
   categoryColumn.append(categoryFilter);
-  const archiveColumn = node("div", "", "col-6 col-lg-2");
+  const archiveColumn = node("div");
   const archiveFilter = document.createElement("select");
   archiveFilter.className = "form-select form-select-sm";
   archiveFilter.setAttribute("aria-label", t("archive_filter"));
@@ -223,7 +190,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   }
   archiveColumn.append(archiveFilter);
   filterRow.append(searchColumn, statusColumn, categoryColumn, archiveColumn);
-  toolbarBody.append(filterRow);
+  toolbar.append(filterRow);
   const bulkRow = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4");
   const bulkHint = node("span", t("selection_help"), "text-muted fs-7");
   const bulkActions = node("div", "", "d-flex flex-wrap align-items-center gap-3 mw-100");
@@ -252,8 +219,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   });
   bulkActions.append(selectedCount, selectPage, bulkButton, deleteSelected, deleteFiltered);
   bulkRow.append(bulkHint, bulkActions);
-  toolbarBody.append(bulkRow);
-  toolbar.append(toolbarBody);
+  if (canDiscard) toolbar.append(bulkRow);
 
   const restoreWarning = node("div", t("restore_boundary_warning"), "alert alert-warning mb-4");
   restoreWarning.dataset.taskCenterRestoreWarning = "";
@@ -265,18 +231,16 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   telemetryStatus.setAttribute("role", "status");
   const listStatus = node("div", "", "text-muted fs-7 mb-3");
   listStatus.setAttribute("role", "status");
-  const listCard = node("section", "", "card border shadow-sm");
-  const listHeader = node("div", "", "card-header border-0 pt-5");
-  const listTitle = node("div", "", "card-title flex-column align-items-start");
-  listTitle.append(node("h3", t(github ? "tab_github" : "tasks_heading"), "fw-bold mb-0"));
-  listHeader.append(listTitle);
-  const listBody = node("div", "", "card-body pt-0");
-  const list = node("div", "", "d-flex flex-column gap-3");
+  const listCard = node("section", "", "tc-history");
+  const listHeader = node("h3", t(github ? "tab_github" : "tasks_heading"), "tc-section-title");
+  listHeader.prepend(window.TaskCenterLive.taskIcon(node, "element-11"));
+  const listBody = node("div", "", "tc-records");
+  const list = node("div");
   list.dataset.taskCenterRows = "1";
   const pinned = node("div", "", "mb-3");
   pinned.hidden = true;
   listBody.append(pinned, list);
-  listCard.append(listHeader, listBody);
+  listCard.append(listHeader, toolbar, listStatus, listBody);
 
   const insights = document.createElement("details");
   insights.className = "card border mt-5";
@@ -356,16 +320,18 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   panel.replaceChildren(
     header,
     restoreWarning,
-    ...(github ? [] : [metrics, runningCard]),
-    toolbar,
     telemetryStatus,
-    listStatus,
+    ...(github ? [] : [runningCard]),
     listCard,
     ...(github ? [] : [insights]),
     dialog
   );
 
+  updateSelection();
   function updateSelection() {
+    bulkHint.hidden = !bulkBusy && !selected.size;
+    for (const control of [selectedCount, bulkButton, deleteSelected]) control.hidden = !canDiscard || !selected.size;
+
     for (const input of panel.querySelectorAll("[data-task-record-selection]"))
       input.checked = selected.has(input.dataset.taskRecordSelection);
     selectedCount.textContent = selected.size + " " + t("selected");
@@ -390,32 +356,28 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     });
   }
   function renderTask(item, isRunningList = false) {
-    const card = node("article", "", "border rounded task-center-v2-row " + (github ? "p-3" : "p-4"));
+    const card = node("article", "", "task-center-v2-row " + (isRunningList ? "tc-tile" : "tc-record"));
     if (isRunningList) card.dataset.taskCenterRunningRow = item.id;
     else card.dataset.taskCenterRow = item.id;
     if (focusTask && item.id === focusTask) card.classList.add("border-primary", "bg-light-primary");
-    const top = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3");
-    const main = node("div", "", "flex-grow-1 mw-100");
-    main.style.minWidth = "0";
-    const titleLine = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-1");
-    titleLine.append(
-      node("strong", window.TaskCenterLive.taskTitle(item, t), "text-gray-900 text-break"),
-      node("span", categoryText(item.category), "badge badge-light-secondary"),
-      node("span", taskStatusText(item), "badge badge-light-" + statusColor(item.status) + " text-wrap text-start")
-    );
-    const meta = node("div", "", "text-muted fs-7 text-break");
+    const main = node("div", "", "tc-info");
+    const titleLine = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+    titleLine.append(node("strong", window.TaskCenterLive.taskTitle(item, t), "text-gray-900 text-break"));
+    if (!isRunningList)
+      titleLine.append(
+        node("span", taskStatusText(item), "badge badge-light-" + statusColor(item.status) + " text-wrap text-start")
+      );
     const attempt = item.metadata?.runAttempt || item.attempt;
-    const context = github
-      ? [attempt && t("run_attempt", { number: attempt }), t("created") + ": " + date(item.createdAt)]
-      : [
-          t("kind") + ": " + (item.kind || "—"),
-          t("source") + ": " + (item.source || item.sourceNamespace || "—"),
-          t("created") + ": " + date(item.createdAt)
-        ];
-    meta.textContent = context.filter(Boolean).join(" · ");
+    const meta = node(
+      "div",
+      [github ? attempt && t("run_attempt", { number: attempt }) : categoryText(item.category), date(item.createdAt)]
+        .filter(Boolean)
+        .join(" · "),
+      "text-muted fs-7 text-break mt-1"
+    );
     main.append(titleLine, meta);
-    const actions = node("div", "", "d-flex flex-wrap align-items-center gap-2");
-    if (canDiscard && (item.capabilities?.archive || item.capabilities?.delete)) {
+    const actions = node("div", "", "tc-actions");
+    if (!isRunningList && canDiscard && (item.capabilities?.archive || item.capabilities?.delete)) {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.className = "form-check-input mt-0";
@@ -430,33 +392,31 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       actions.append(checkbox);
     }
     actions.append(taskMenu(item, true));
-    top.append(main, actions);
-    card.append(top);
+    card.append(window.TaskCenterLive.categoryIcon(node, item), main, actions);
     window.TaskCenterLive.renderProgress(card, item, t, node, statusColor(item.status));
     const reason = deployReason(item);
-    if (reason) card.append(node("div", reason, "text-danger fs-7 mt-2 text-break"));
+    if (reason) main.append(node("div", reason, "text-danger fs-7 mt-2 text-break"));
     if (item.sourceNamespace === "github-actions" && Object.hasOwn(item.metadata || {}, "ciCurrentStep")) {
       const estimated = ciEta(item);
       const times = [
         item.startedAt && t("ci_started_at", { time: date(item.startedAt) }),
         estimated && t("ci_eta_at", { time: estimated })
       ].filter(Boolean);
-      if (times.length) card.append(node("div", times.join(" · "), "text-muted fs-7 mt-2"));
+      if (times.length) main.append(node("div", times.join(" · "), "text-muted fs-7 mt-2"));
     }
-    const bottom = node("div", "", "d-flex flex-wrap justify-content-between gap-2 mt-2 fs-7");
-    bottom.append(
-      node("span", window.TaskCenterLive.progressView(item, t).phase, "text-muted text-break"),
-      node(
-        "span",
-        item.stale || deployStale(item)
-          ? t("stale_badge")
-          : item.sourceNamespace === "github-actions"
-            ? t("native_checked") + ": " + date(item.lastReconciledAt || item.lastSeenAt)
-            : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
-        item.stale || deployStale(item) ? "text-warning fw-semibold" : "text-muted"
-      )
-    );
-    card.append(bottom);
+    const stale = item.stale || deployStale(item);
+    const githubTask = item.sourceNamespace === "github-actions";
+    const last = githubTask ? item.lastReconciledAt || item.lastSeenAt : item.heartbeatAt || item.lastSeenAt;
+    const phase = window.TaskCenterLive.progressView(item, t).phase;
+    const note = [
+      phase,
+      stale
+        ? t("stale_badge")
+        : last && !item.isTerminal && t(githubTask ? "native_checked" : "heartbeat") + " " + date(last)
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (note) main.append(node("div", note, (stale ? "text-warning fw-semibold" : "text-muted") + " fs-7 text-break"));
     return card;
   }
   function statusColor(status) {
@@ -520,8 +480,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     try {
       const data = await api("/api/admin/system/tasks/summary", { signal: controller.signal });
       if (!active() || controller.signal.aborted) return;
-      for (const key of ["active", "stale", "failed24h"])
-        metricValues[key].textContent = String(Number(data[key]) || 0);
+      update(data);
       const dispatch = data.recoveryDispatch;
       restoreWarning.hidden = data.restoreReviewRequired !== true && !dispatch?.held;
       reviewDetails.replaceChildren();
@@ -1699,12 +1658,12 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const historyRows = window.TaskCenterLive.rowList(
     list,
     item => renderTask(item),
-    () => node("div", t("no_tasks"), "text-muted py-8 text-center")
+    () => window.TaskCenterLive.emptyState(node, t("no_tasks"), false)
   );
   const runningRows = window.TaskCenterLive.rowList(
     runningList,
     item => renderTask(item, true),
-    () => node("p", t("no_running_tasks"), "text-muted mb-0 py-3")
+    () => window.TaskCenterLive.emptyState(node, t("no_running_tasks"))
   );
   const pinnedRows = window.TaskCenterLive.rowList(pinned, item => renderTask(item));
   function renderHistoryRows(items, append) {

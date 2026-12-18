@@ -1,3 +1,7 @@
+## Nghiệm thu Trung tâm tác vụ · 1.132.0
+
+Đối chiếu phần trăm và trạng thái kết nối giữa trang và bảng trên thanh đầu trang. Kiểm tra khi không có tác vụ, tác vụ chưa có tổng số, tên dài và quyền giới hạn. Xác minh menu, bộ lọc và chọn nhiều bản ghi trên màn hình nhỏ, giao diện sáng và tối.
+
 ## Nghiệm thu Code Editor · 1.130.1
 
 Sau deploy, đối chiếu SHA main, origin/main và nguồn của bản nháp trên phiên Admin thử; xác minh kết nối host mặc định không cần biến SSH khai báo rõ, đồng bộ nháp cũ và giữ file sửa, kiểm tra xung đột và bước xác minh SHA riêng. Không đẩy mã thử lên production. Quay lui theo pipeline hiện có nếu health/readiness không đạt.

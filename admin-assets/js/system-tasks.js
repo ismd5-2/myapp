@@ -314,7 +314,7 @@ window.renderSystemTasks = (panel, vi, options) => {
   const t = key => App.t(`frontend.task_center_v2.${key}`);
   const params = new URLSearchParams(location.search);
   const taskId = params.get("task");
-  const nav = node("nav", "", "nav nav-tabs nav-line-tabs mb-5 flex-wrap");
+  const nav = node("nav", "", "nav nav-pills gap-2 mb-4 tc-nav");
   nav.setAttribute("aria-label", t("title"));
   const host = node("div", "", "task-center-v2");
   panel.replaceChildren(nav, host);
@@ -357,17 +357,12 @@ window.renderSystemTasks = (panel, vi, options) => {
       url.searchParams.set("taskTab", "github");
       history.replaceState(history.state, "", url);
     }
-    if (canReadV2 || canReadQueue)
-      nav.append(tabLink(t("tab_tasks"), canReadV2 ? "" : "queue", !section || section === "queue"));
+    if (canReadV2) nav.append(tabLink(t("tab_tasks"), "", !section));
+    if (canReadQueue) nav.append(tabLink(t("tab_queue"), "queue", section === "queue"));
     if (canReadGithub) nav.append(tabLink(t("tab_github"), "github", section === "github"));
     if (canReadQueue) {
       nav.append(tabLink(t("tab_system_events"), "events", section === "events"));
       nav.append(tabLink(App.t("worker_overview.title"), "workers", section === "workers"));
-    }
-    if (canReadQueue && canReadV2 && (!section || section === "queue")) {
-      const views = node("div", "", "nav nav-pills gap-2 my-4");
-      views.append(tabLink(t("tasks_heading"), "", !section), tabLink(t("tab_queue"), "queue", section === "queue"));
-      host.before(views);
     }
     if (focusError) {
       const alert = node("p", focusError, "text-danger mb-3");
