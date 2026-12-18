@@ -99,6 +99,8 @@ test(
           source: "system",
           title: "Hidden active backup task",
           status: "running",
+          progress: null,
+          progressMode: "indeterminate",
           actor: admin._id
         }
       ]);
@@ -310,7 +312,8 @@ test(
       assert.equal(await page.$('[data-task-center-insight="settings"]'), null);
       assert.equal(await page.$$eval("[data-task-center-row] img", elements => elements.length), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      await page.$eval("[data-task-center-row] button", button => button.click());
+      await page.click("[data-task-center-row] [data-task-center-actions]");
+      await page.click("[data-task-center-row] [data-task-center-view]");
       // The dialog opens with a loading state before its detail request builds
       // the tabs; an open dialog alone is not evidence that the tabs exist.
       await page.waitForFunction(() => document.querySelectorAll("dialog[open] .task-center-v2-tab").length === 4, {
@@ -352,9 +355,29 @@ test(
         await page.$$eval(headerRows, rows => rows.every(row => row.textContent.includes("Running header fixture")))
       );
       const openedId = await page.$eval(headerRows, row => row.dataset.taskCenterHeaderRow);
+      await page.click(headerRows + " [data-task-center-actions]");
+      assert.equal(
+        await page.$$eval(headerRows + " .dropdown-menu.show [data-task-action]", items =>
+          items.map(item => item.dataset.taskAction).join()
+        ),
+        "details"
+      );
+      await services.tasks.update(openedId, { progress: { completed: 3, total: 8 } });
+      await page.waitForFunction(
+        id => {
+          const row = document.querySelector('[data-task-center-header-row="' + id + '"]');
+          return (
+            row?.textContent.includes("37.5%") &&
+            row.querySelector(".dropdown-menu.show") &&
+            row.querySelector('[aria-valuenow="37.5"]')
+          );
+        },
+        { timeout: 10000 },
+        openedId
+      );
       const [detailResponse] = await Promise.all([
         page.waitForResponse(response => response.url().endsWith(`/system/tasks/${openedId}?nativeProgress=true`)),
-        page.click(headerRows)
+        page.click(headerRows + " [data-task-center-view]")
       ]);
       assert.equal(detailResponse.status(), 200);
       await page.waitForSelector(headerDetail, { visible: true });
@@ -437,6 +460,31 @@ test(
           true
         );
       }
+      await personal.keyboard.press("Escape");
+      await personal.waitForSelector("dialog[open]", { hidden: true });
+      await personal.click("[data-task-center-header-toggle]");
+      const headerTask = '[data-task-center-header-row="' + coreTasks[0].id + '"]';
+      await personal.locator(headerTask + " [data-task-center-actions]").click();
+      assert.equal(
+        await personal.$eval(
+          '[data-task-center-header-row="' + backupTasks[1].id + '"]',
+          row =>
+            row.textContent.includes(App.t("frontend.task_center_v2.unknown")) && !row.querySelector("[aria-valuenow]")
+        ),
+        true
+      );
+      assert.deepEqual(
+        await personal.$$eval(headerTask + " .dropdown-menu.show [data-task-action]", buttons =>
+          buttons.map(button => button.dataset.taskAction)
+        ),
+        ["details", "retry", "cancel", "delete"]
+      );
+      assert.equal(await personal.$eval(headerTask, row => row.textContent.includes("37%")), true);
+      await personal.locator(headerTask + " [data-task-record-delete]").click();
+      await personal.waitForSelector(".swal2-cancel", { visible: true });
+      await personal.click(".swal2-cancel");
+      await personal.waitForSelector(".swal2-container", { hidden: true });
+      assert.ok(await SystemTask.exists({ _id: coreTasks[0]._id, erasedAt: null }));
       const deleteUrl = "/api/admin/system/tasks/delete-records";
       const confirmation = "DELETE_TASK_RECORDS";
       const ids = coreTasks.map(row => row.id);
@@ -449,6 +497,8 @@ test(
         assert.equal((await adminApi.request(deleteUrl, "POST", { ids })).status, 400);
         await personal.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
         const single = '[data-task-record-delete="' + waiting.id + '"]';
+        const actions = '[data-task-center-row="' + waiting.id + '"] [data-task-center-actions]';
+        await personal.locator(actions).click();
         await personal.waitForSelector(single, { visible: true });
         await personal.click(single);
         await personal.waitForSelector(".swal2-cancel", { visible: true });
@@ -466,6 +516,7 @@ test(
           await personal.waitForSelector(".swal2-container", { hidden: true });
           return (await response.json()).data;
         }
+        await personal.locator(actions).click();
         assert.equal((await confirmDeletion(single)).deferred, 1);
         await personal.waitForSelector(single, { hidden: true });
         for (const id of ids) await personal.locator('[data-task-record-selection="' + id + '"]').click();

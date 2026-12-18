@@ -285,3 +285,15 @@ test("database task progress separates accepted, written, rejected and remaining
     assert.ok(!view.value.includes(t("db_remaining")));
   }
 });
+
+test("progress uses measured counts, preserves more precise native values and leaves unknown totals unset", () => {
+  const { live } = createClient();
+  const task = { status: "running", progressCompleted: 1, progressTotal: 3 };
+  const view = extra => live.progressView({ ...task, ...extra }, key => key);
+  assert.equal(view({}).percent, 33.33);
+  assert.equal(view({ progress: 49.5 }).percent, 49.5);
+  assert.equal(view({ progressCompleted: 0 }).percent, 0);
+  assert.equal(view({ progressTotal: 0 }).percent, null);
+  assert.equal(view({ progressTotal: null }).animated, true);
+  assert.equal(view({ progressMode: "indeterminate", progress: 1 }).percent, null);
+});

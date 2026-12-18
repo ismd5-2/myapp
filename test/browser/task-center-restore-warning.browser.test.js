@@ -41,6 +41,21 @@ test(
             stale: true
           };
           window.App = {
+            actionMenu: (items, options) => {
+              const group = document.createElement("div");
+              const toggle = document.createElement("button");
+              toggle.className = "dropdown-toggle";
+              toggle.textContent = options.label;
+              group.append(toggle);
+              for (const item of items) {
+                const button = document.createElement("button");
+                button.className = "dropdown-item";
+                button.textContent = item.label;
+                button.onclick = item.action;
+                group.append(button);
+              }
+              return group;
+            },
             t: key => key.split(".").reduce((item, part) => item?.[part], dictionary) || key,
             formatDateTime: () => "now",
             confirm: async () => true,
@@ -150,7 +165,7 @@ test(
           {},
           selector
         );
-        const details = "[data-task-center-row] button.btn-light-primary";
+        const details = "[data-task-center-row] [data-task-center-view]";
         await page.click(details);
         await page.waitForFunction(() =>
           document.querySelector("dialog[open]")?.textContent.includes("Fixture detail error")

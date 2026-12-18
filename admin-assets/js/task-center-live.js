@@ -255,10 +255,14 @@
           ? task.metadata?.ciCurrentStep || t("status_" + task.status)
           : phaseLabel(stage, t, task.sourceNamespace);
     const terminal = task.isTerminal || ended.has(task.status);
-    const measured =
-      task.progressMode === "determinate" && Number.isFinite(task.progress)
-        ? Math.max(0, Math.min(100, task.progress))
-        : null;
+    let measured = null;
+    if (task.progressMode !== "indeterminate") {
+      const { progress, progressCompleted: done, progressTotal: total } = task;
+      // Native percentages may include partial work within a job.
+      if (Number.isFinite(progress)) measured = Math.max(0, Math.min(100, progress));
+      else if (Number.isFinite(done) && done >= 0 && Number.isFinite(total) && total > 0)
+        measured = Math.round(Math.min(1, done / total) * 10000) / 100;
+    }
     const percent = terminal && task.status !== "success" && measured === 100 ? null : measured;
     const animated = !terminal && percent === null && ["running", "rolling_back"].includes(task.status);
     let value = "";
@@ -286,23 +290,115 @@
         .filter(Boolean)
         .join(" · ");
     }
+    const counts = value;
     if (percent !== null) value = value ? value + " · " + percent + "%" : percent + "%";
     if (terminal && value) value = t("progress_last") + " · " + value;
     if (!value && !phase && animated) value = t("status_" + task.status);
-    return { phase, percent, value, animated };
+    return { phase, percent, value, animated, counts, terminal };
   }
+  function renderProgress(container, task, t, node, color = "primary", compact = false) {
+    const { phase, percent, animated, value, counts, terminal } = progressView(task, t);
+    if (compact && phase) container.append(node("div", phase, "text-muted fs-8 mt-1 text-break"));
+    if (percent === null && !animated && !value) return;
+    const wrapper = node("div", "", compact ? "mt-2" : "mt-3");
+    const label = t("progress");
+    const line = node("div", "", "d-flex align-items-center justify-content-between gap-2 mb-1");
+    const caption =
+      percent === null
+        ? value || label
+        : [terminal ? t("progress_last") : "", counts].filter(Boolean).join(" · ") || label;
+    line.append(node("span", caption, "text-muted fs-8 text-break"));
+    if (percent !== null || animated) {
+      const amount = node(
+        "span",
+        percent === null ? t("unknown") : percent + "%",
+        "fw-bold fs-7 text-" + color + " text-nowrap"
+      );
+      amount.style.fontVariantNumeric = "tabular-nums";
+      line.append(amount);
+    }
+    wrapper.append(line);
+    if (percent !== null || animated) {
+      const track = node("div", "", "progress bg-light-" + color + (compact ? " h-5px" : " h-8px"));
+      const bar = node("div", "", "progress-bar bg-" + color);
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-label", label + " · " + t("status_" + task.status));
+      if (percent !== null) {
+        bar.style.width = percent + "%";
+        bar.setAttribute("aria-valuenow", String(percent));
+        bar.setAttribute("aria-valuemin", "0");
+        bar.setAttribute("aria-valuemax", "100");
+      } else {
+        bar.classList.add("progress-bar-striped", "progress-bar-animated");
+        bar.style.width = "100%";
+      }
+      track.append(bar);
+      wrapper.append(track);
+    }
+    container.append(wrapper);
+  }
+
+  function actionMenu(item, t, select, { details = true, github = false, archive = false } = {}) {
+    const caps = item.capabilities || {};
+    const entries = [];
+    if (details) entries.push({ verb: "details", label: t(github ? "view_task" : "details") });
+    if (caps.manage) {
+      for (const verb of ["retry", "cancel"]) {
+        const stopping = verb === "cancel" && caps.stopping;
+        entries.push({
+          verb,
+          label: t(stopping ? "engine_stopping" : "native_" + verb),
+          danger: verb === "cancel",
+          disabled: caps[verb] !== true,
+          reason: caps[verb] !== true ? t(caps.reasons?.[verb] || "native_unavailable") : ""
+        });
+      }
+    }
+    if (archive && caps.archive) entries.push({ verb: "archive", label: t("archive"), danger: true });
+    if (caps.delete) entries.push({ verb: "delete", label: t("delete_record"), danger: true });
+    if (!entries.length) return null;
+    const menu = window.App.actionMenu(
+      entries.map(entry => ({
+        ...entry,
+        action: () => {
+          if (!entry.disabled) void select(entry.verb, toggle);
+        }
+      })),
+      { label: t("actions"), fixed: true }
+    );
+    const toggle = menu.querySelector(".dropdown-toggle");
+    toggle.dataset.taskCenterActions = item.id;
+    toggle.setAttribute("aria-label", toggle.textContent + " · " + taskTitle(item, t));
+    menu.querySelectorAll(".dropdown-item").forEach((button, index) => {
+      const entry = entries[index];
+      button.dataset.taskAction = entry.verb;
+      if (entry.verb === "details") button.dataset.taskCenterView = item.id;
+      if (entry.verb === "delete") button.dataset.taskRecordDelete = item.id;
+      if (entry.disabled) {
+        button.disabled = true;
+        button.title = entry.reason;
+        button.setAttribute("aria-label", entry.label + " · " + entry.reason);
+      }
+    });
+    return menu;
+  }
+
   function rowList(target, renderRow, renderEmpty) {
     const records = new Map();
     const focusSelector = "button, input, a, select, textarea";
     let empty = null;
 
+    function disposeMenu(row) {
+      const toggle = row.querySelector?.("[data-task-center-actions]");
+      if (toggle) window.bootstrap?.Dropdown.getInstance(toggle)?.dispose();
+    }
+
     function reconcile(items, append = false) {
       if (!append) {
         const retained = new Set(items.map(item => item.id));
-        for (const [id, record] of records) {
+        for (const id of records.keys()) {
           if (retained.has(id)) continue;
-          record.row.remove();
-          records.delete(id);
+          remove(id);
         }
       }
       if (items.length) {
@@ -318,6 +414,7 @@
         const signature = JSON.stringify(item);
         let row = previous?.row;
         let focus = null;
+        let reopen = false;
         if (!row || previous.signature !== signature) {
           const currentFocus = document.activeElement;
           const oldRow = row;
@@ -331,12 +428,19 @@
                   ];
           }
           if (oldRow) {
+            reopen = Boolean(oldRow.querySelector?.('[data-task-center-actions][aria-expanded="true"]'));
+            disposeMenu(oldRow);
             oldRow.replaceWith(row);
             if (next === oldRow) next = row;
           } else if (append) target.append(row);
           records.set(item.id, { row, signature });
         } else if (row.contains(document.activeElement)) focus = document.activeElement;
         if (!append && row !== next) target.insertBefore(row, next);
+        if (reopen) {
+          const toggle = row.querySelector("[data-task-center-actions]");
+          toggle?.focus({ preventScroll: true });
+          window.bootstrap?.Dropdown.getInstance(toggle)?.show();
+        }
         if (focus && focus !== document.activeElement) focus.focus({ preventScroll: true });
         if (!append) next = row.nextElementSibling;
       }
@@ -347,7 +451,10 @@
     }
 
     function remove(id) {
-      records.get(id)?.row.remove();
+      const row = records.get(id)?.row;
+      if (!row) return;
+      disposeMenu(row);
+      row.remove();
       records.delete(id);
     }
 
@@ -376,5 +483,13 @@
         : task.liveOnly && task.kind === "update.check"
           ? t("update_check_task")
           : task.title || task.kind || t("unknown");
-  window.TaskCenterLive = Object.freeze({ acquire, phaseLabel, progressView, rowList, taskTitle });
+  window.TaskCenterLive = Object.freeze({
+    acquire,
+    phaseLabel,
+    progressView,
+    renderProgress,
+    actionMenu,
+    rowList,
+    taskTitle
+  });
 })();

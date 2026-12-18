@@ -62,6 +62,9 @@ test("worker reports measured counters, then clears them at the next phase", asy
     await task.update({ completed: 4, total: 10, unit: "files", stage: "storage_copying" });
     await task.update({ stage: "finalizing" });
     await task.update(95, "Legacy stage");
+    await task.update(0);
+    await task.update({ percent: 12.5, stage: "upload" });
+    await task.update({ completed: 7, unit: "items" });
 
     const visible = updates.map(fields => serializeTask({ status: "running", ...fields }));
     assert.deepEqual(
@@ -70,13 +73,20 @@ test("worker reports measured counters, then clears them at the next phase", asy
         ["determinate", 0, 0, 10, "storage_copying"],
         ["determinate", 40, 4, 10, "storage_copying"],
         ["indeterminate", null, null, null, "finalizing"],
-        ["indeterminate", null, null, null, ""]
+        ["determinate", 95, null, null, ""],
+        ["determinate", 0, null, null, ""],
+        ["determinate", 12.5, null, null, "upload"],
+        ["indeterminate", null, 7, null, ""]
       ]
     );
-    assert.equal(updates[3].progress, 95, "legacy snapshots keep their numeric field");
+    await task.update(95);
+    assert.equal(updates.at(-1).progress, 95, "legacy snapshots keep their numeric field");
   } finally {
     await task.success();
   }
+  const finished = serializeTask({ ...updates.at(-2), ...updates.at(-1) });
+  assert.equal(finished.progress, 100);
+  assert.equal(finished.progressMode, "determinate");
 });
 
 test("lease recovery scopes both the scan and write fence to internal tasks", async t => {
@@ -104,4 +114,21 @@ test("lease recovery scopes both the scan and write fence to internal tasks", as
   assert.deepEqual(query.$and[1].$or[0], { sourceNamespace: "system-task" });
   assert.deepEqual(query.$and[1].$or[1].sourceId, { $in: ["", null] });
   assert.equal(expectedFilter.archivedAt, null);
+});
+
+test("scheduled Cron reports flat worker counters and clears measurements on a stage change", async t => {
+  const cron = require("../../services/tasks/liveChecks");
+  const updates = [];
+  t.mock.method(require("../../models/CronRun"), "updateOne", async (_filter, patch) => updates.push(patch.$set));
+  t.mock.method(taskCenter, "notifyAllLocal", async () => {});
+  t.mock.method(require("../../services/realtimeCluster"), "publish", async () => {});
+  const handle = cron.scheduledRun("cron");
+  await handle.update({ stage: "retention_local", completed: 3, total: 8, unit: "items" });
+  await handle.update({ stage: "finalizing" });
+  await handle.update({ progress: 85 });
+  assert.equal(updates[0]["taskCenterProgress.progressUnit"], "items");
+  assert.deepEqual(
+    updates.map(fields => fields["taskCenterProgress.progress"]),
+    [37.5, null, 85]
+  );
 });

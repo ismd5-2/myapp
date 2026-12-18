@@ -72,15 +72,12 @@ function progressPatch(patch = {}, current = {}) {
           : current.progressCompleted,
     total: own(patch, "progressTotal")
       ? patch.progressTotal
-      : supplied && own(supplied, "total")
-        ? supplied.total
+      : own(patch, "progress")
+        ? supplied?.total
         : current.progressTotal,
     percent: supplied ? supplied.percent : own(patch, "progress") ? patch.progress : current.progress,
-    mode: own(patch, "progressMode")
-      ? patch.progressMode
-      : supplied && own(supplied, "mode")
-        ? supplied.mode
-        : current.progressMode
+    // Re-evaluate each new measurement, even when the previous phase had no total.
+    mode: own(patch, "progressMode") ? patch.progressMode : supplied?.mode
   });
 }
 function nativeFields(input = {}) {

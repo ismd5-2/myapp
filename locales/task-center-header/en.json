@@ -1,3 +1,3 @@
 {
-  "controls": "In the header, select a running task to open its detail dialog on the current page. Use Overview, Events and Steps to track progress and read errors as permitted. The dialog keeps the result after the task finishes."
+  "controls": "In the header, click the task name or select Actions → Details. Follow progress in Overview, Events and Steps as permitted. The percentage comes from the task or from the completed count divided by the total for the current phase. When data is insufficient, the animated bar shows Unknown. The dialog keeps the result after the task finishes."
 }

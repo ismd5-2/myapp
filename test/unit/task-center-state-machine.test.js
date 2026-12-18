@@ -78,10 +78,12 @@ test("a CoreJob can enter retry between consecutive observations of the queue", 
   assert.equal(state.assertTransition(retrying, state.mapCoreJob("completed")).changed, true);
 });
 
-test("progress is indeterminate without a measured denominator and bounded when measured", () => {
+test("progress accepts reported percentages and only calculates ratios with a positive total", () => {
+  assert.equal(state.normalizeProgress({ completed: 22 }).percent, null);
+  assert.equal(state.normalizeProgress({ mode: "indeterminate", percent: 65 }).percent, null);
   assert.deepEqual(state.normalizeProgress({ percent: 100 }), {
-    mode: "indeterminate",
-    percent: null,
+    mode: "determinate",
+    percent: 100,
     completed: null,
     total: null
   });

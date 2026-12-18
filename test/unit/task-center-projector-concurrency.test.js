@@ -224,3 +224,17 @@ test("a failed first durable projection can retry while its linked source versio
   assert.equal(fake.task.status, "running");
   assert.ok(fake.task.lastReconciledAt instanceof Date);
 });
+
+test("a new progress sample can leave a previously indeterminate phase", async t => {
+  const fake = fakeModels(baseTask({ status: "running" }));
+  t.after(() => fake.restore());
+  const registry = require("../../services/tasks/registry");
+  await registry.update(fake.task._id, { progress: { completed: 3, total: 8 } });
+  assert.equal(fake.task.progress, 37.5);
+  assert.equal(fake.task.progressMode, "determinate");
+  await registry.update(fake.task._id, { progress: { mode: "indeterminate", total: null } });
+  assert.equal(fake.task.progress, null);
+  await registry.update(fake.task._id, { progress: 42 });
+  assert.equal(fake.task.progress, 42);
+  assert.equal(fake.task.progressMode, "determinate");
+});
