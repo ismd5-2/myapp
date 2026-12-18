@@ -4840,7 +4840,8 @@
       "stored_errors_and_warnings": "Stored errors and warnings",
       "show_error_stack_and_request_context": "Show error, stack and request context",
       "cron_refresh": "Refresh job list",
-      "backup_refresh": "Refresh backups"
+      "backup_refresh": "Refresh backups",
+      "sat": "Sat"
     },
     "users": {
       "clear_filters": "Clear filters",
@@ -7913,12 +7914,12 @@
     "cron": {
       "purpose": "Cron Scheduler creates HTTP(S) requests, backups, backup verification, disaster-recovery drills, TMProxy refresh, and data-retention cleanup on interval/daily/weekly/monthly schedules. It provides previews, enable/disable, manual runs, and history.",
       "prerequisites": "cron.read for viewing, cron.write for creating/editing/running/disabling/removing jobs.\nChoose a correct timezone, retention policy, and suitable low-traffic window.\nFor HTTP jobs, use an approved public HTTP/HTTPS endpoint and safe method/headers/body.",
-      "controls": "Current navigation: System → Tasks & schedules → Cron. Open Feature menu on mobile; use the grouped sidebar on desktop.\nJob type: HTTP, Backup, Backup Verify, Disaster Recovery Drill, TMProxy, and cleanup tasks.\nHTTP options: method, timeout, allow 3xx success, line-based name:value headers, body, and optional response retention up to 1 MB.\nSchedule: interval seconds, daily/weekly/monthly, timezone, run-at time, selected days, stop-after, and enabled.\nPreview Next 5 Runs: confirm computed times before saving.\nJob list: Edit, Enable/Disable, Run Now, History, Remove, and last/next status.\nJobs and history load 10 rows per server page at 80% scroll; failed pages have Retry. Refresh job list preserves the form draft and closes open histories; reopen History for newer runs. Preview accepts only the latest schedule response and cancels on form reset or departure. A cron.read-only account sees lists/history without the form or write menus. Cron has no realtime event; use Refresh job list after scheduled execution.\nChoose Edit on a Table record to open its modal. Creation forms, settings and workspaces remain directly in the page. Permissions, recent authentication and revision checks still apply.\nRun now preserves the automatic schedule. Missed schedules catch up once or skip after one minute. Archive preserves history and Restore returns a disabled job. Schedule preview requires cron.read; cleanup policy is edited in Automatic cleanup. Interrupted does not prove external effects did not happen; HTTP is not automatically retried.\nThe core retention_cleanup task also runs opt-in quarantine retention for Backup Local/R2 and Studio Media. Default OFF; preview reports counts, AUTO requires host configuration, pinned destinations where applicable and valid recovery/reference checks.\nUse search and the status filters to narrow the list. The footer displays the row count and page controls, or Load more when scrolling is enabled. If the Cron table uses the Expandable row details preset, open the history from the job name. Search run history by status or message within that job.",
-      "steps": "Current navigation: System → Tasks & schedules → Cron. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Cron and review existing jobs to avoid overlapping schedules.\nCreate a job with a descriptive name and appropriate task type.\nFor HTTP jobs, select the allowed method and public URL; supply headers/body using the documented format.\nFor cleanup, set retention days in line with operational and audit obligations.\nSelect schedule type, timezone, and time; specify weekdays or month days as needed.\nPreview the Next 5 Runs and check for timezone mistakes or excessive frequency.\nSave the enabled/disabled state and confirm next execution time in the list.\nUse manual Run only if the job is safe to trigger and no scheduled run is already executing.\nOpen History to inspect duration, HTTP response, and errors, then verify backup/DR/retention side effects in their respective modules.\nDisable failed or excessive jobs before editing; remove only when the configuration is no longer needed.",
+      "controls": "Go to System → Tasks & schedules → Cron. Counts cover all managed jobs across pages, including disabled schedules. Select a count to replace existing filters with that group. Enabled counts automatic schedules, Running counts executions in progress, and Last run failed uses the latest result only. Clear filters returns to all managed jobs.\nSearch by name or filter by type, result, scheduling and collection. Use the configured page buttons or load more. Refresh preserves filters and the draft and closes open histories. Changes and reconnects trigger a refresh through Socket.IO. Use Retry after a load error.\nCreate job opens the inline form. Edit opens a dialog. Choose a task, schedule and time zone. Weekly schedules include Saturday. Monthly schedules skip missing dates. Choose one catch-up or skip runs over a minute late. Expiry uses device time. Preview shows up to five times in the schedule zone even if disabled. Create or Save applies changes. Cancel discards them.\nFor HTTP choose the method, URL, timeout, redirect policy, one header per line, body and whether to save up to 1 MB of response. Configure retention under Automatic cleanup. Backup and Media Studio quarantine policies require separate configuration and verification.\nEnable or Disable controls automatic runs. Run submits one background execution. In History, search messages and filter results and manual or scheduled triggers. Expand a saved response when needed. Follow the linked system task when available and permitted. History and latest result times follow the system display settings.\nArchive disables the schedule after confirmation. With trash.write restore HTTP jobs from Trash within the retention period. Restore other archived jobs from Archived jobs, initially disabled. Review the schedule before enabling again. Readers with cron.read can browse, filter, preview and inspect history. Wait for running jobs to finish before editing.\nOn mobile, tap Filters to expand or collapse options. The number next to it counts active filters excluding the search field.",
+      "steps": "Select Create job, enter the name and type, configure the task and choose a schedule.\nPreview, check the time zone and save.\nClear filters and locate the job.\nVerify the next run.\nRun manually only when safe.\nCheck history and the actual outcome.\nDisable a failing schedule and investigate before enabling it again.",
       "scenario": "Example: create a daily backup at 03:00 Asia/Bangkok, then schedule backup verification after the backup normally finishes. Preview the next five executions and avoid placing Verify before snapshot creation. Retention cleanup should run only after a valid recovery point exists.",
       "verification": "Next run previews match the intended timezone and recurrence.\nActual runs appear in history with Success/Fail and duration, not just successful configuration saves.\nInspect source modules for real results such as a new backup, DR evidence, or expected HTTP response.\nCorrelate CronRun and Task center by run ID; running is not a final result.",
       "errors": "No future run: inspect timezone, weekdays/month days, stop-after date, and enabled flag.\nHTTP 3xx/4xx/5xx: check target, method, authentication, redirect-success setting, and timeout.\nInvalid headers: use name: value format and remove duplicates.\nMissed runs: inspect scheduler/worker, Mongo/Redis, and queue backlog.\nDuplicate runs: compare overlapping schedules and manually triggered attempts.\nQuarantine retention failure: inspect the per-kind result in run history; do not force retry pending purge. Verify audit availability, destination scope and current references.",
-      "safety": "HTTP jobs must respect SSRF safeguards; never target metadata endpoints or private internal networks.\nStored responses may expose sensitive content, so enable retention sparingly.\nOverly frequent backup/DR/cleanup jobs can exhaust disk or delete valuable data.\nSaving a schedule does not prove the job actually ran successfully."
+      "safety": "HTTP jobs must respect SSRF safeguards; never target metadata endpoints or private internal networks.\nStored responses may expose sensitive content, so enable retention sparingly.\nOverly frequent backup/DR/cleanup jobs can exhaust disk or delete valuable data.\nSaving a schedule does not prove the job actually ran successfully.\nAn interrupted call may already have reached its destination. Verify before retrying. Editing an automatically managed backup or recovery drill schedule transfers control to the administrator."
     },
     "retention": {
       "purpose": "Manage twelve historical data groups in System → Tasks & schedules → Automatic cleanup. Policies and Cron schedules share one cleanup executor.",
@@ -11204,7 +11205,28 @@
       "partial": "Incomplete",
       "interrupted": "Interrupted"
     },
-    "task": "Open linked system task"
+    "task": "Open linked system task",
+    "subtitle": "Monitor scheduled jobs and their latest results.",
+    "metric_total": "All jobs",
+    "metric_enabled": "Enabled",
+    "metric_running": "Running",
+    "metric_failed": "Last run failed",
+    "reset": "Clear filters",
+    "result": "Latest result",
+    "activation": "Scheduling",
+    "scope": "Collection",
+    "next": "Next run",
+    "trigger": "Trigger",
+    "manual": "Manual",
+    "scheduled": "Scheduled",
+    "all_triggers": "All triggers",
+    "response": "View response",
+    "calculating": "Calculating…",
+    "device_time": "Device time",
+    "confirm_trash": "Move this HTTP job to Trash and disable its schedule?",
+    "confirm_archive": "Disable and archive this job?",
+    "title": "Cron",
+    "filters": "Filters"
   },
   "repair_center": {
     "loading": "Checking…",

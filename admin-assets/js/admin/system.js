@@ -113,29 +113,68 @@
         return item;
       };
       const isCurrent = () => generation === cronGeneration && ctx.isActive("cron");
+      const label = key => App.t(`cron_upgrade.${key}`);
+      const zoneOf = schedule => schedule?.timezone || "UTC";
+      const clocks = new Map();
+      function localTime(value, schedule) {
+        if (!value) return "—";
+        const timeZone = zoneOf(schedule);
+        if (!clocks.has(timeZone)) {
+          try {
+            clocks.set(
+              timeZone,
+              new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", {
+                timeZone,
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hourCycle: "h23"
+              })
+            );
+          } catch {
+            return new Date(value).toISOString();
+          }
+        }
+        return clocks.get(timeZone).format(new Date(value));
+      }
       const icon = (name, text) => {
         const el = node("span", "", "d-inline-flex align-items-center gap-2");
-        const i = node("i", "", "ki-duotone ki-" + name + " fs-4");
+        const i = node("i", "", "ki-outline ki-" + name + " fs-4");
         el.append(i, node("span", text));
         return el;
       };
       panel.replaceChildren();
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
       const title = node("div");
-      title.append(
-        node("h2", words.cron, "fs-2 fw-bold mb-1"),
-        node("p", App.t("frontend.system.schedule_backups_and_http_https_requests"), "text-muted mb-0")
-      );
+      title.append(node("h2", label("title"), "fs-2 fw-bold mb-1"), node("p", label("subtitle"), "text-muted mb-0"));
       toolbar.append(title);
       panel.append(toolbar);
-      const formCard = node("div", "", "card border border-gray-200 shadow-sm mb-8");
+      const formCard = node("div", "", "card border border-gray-200 shadow-sm mt-4");
       const form = document.createElement("form");
       form.className = "card-body p-5 p-lg-8";
       formCard.append(form);
+      formCard.id = "cron-form";
+      formCard.classList.add("d-none", "mb-5");
+      const openForm = button(
+        App.t("frontend.system.create_job"),
+        () => {
+          const expand = formCard.classList.toggle("d-none") === false;
+          openForm.setAttribute("aria-expanded", String(expand));
+          if (expand) name.focus({ preventScroll: true });
+        },
+        "btn btn-sm btn-primary"
+      );
+      openForm.dataset.cronCreate = "1";
+      openForm.setAttribute("aria-expanded", "false");
+      openForm.setAttribute("aria-controls", formCard.id);
+      if (canWrite) toolbar.append(openForm);
       panel.append(formCard);
       const formTitle = node("h3", App.t("frontend.system.create_job"), "fw-bold mb-6");
       formCard.dataset.cronForm = "1";
-      formCard.classList.toggle("d-none", !canWrite);
+
       const top = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
       top.append(formTitle);
       form.append(top);
@@ -146,9 +185,15 @@
         grid.append(col);
         return col;
       }
+      let controlId = 0;
       function control(parent, caption, el, hint) {
         const wrap = node("div", "", "mb-2");
-        wrap.append(node("label", caption, "form-label fw-semibold fs-6"), el);
+        const captionNode = node("label", caption, "form-label fw-semibold fs-6");
+        captionNode.htmlFor = el.id = "cron-field-" + ++controlId;
+        if (el.tagName === "SELECT") el.dataset.uiSelect = el.options.length > 8 ? "search" : "";
+        if (el.tagName === "TEXTAREA") el.dataset.uiAutosize = "";
+        if (el.maxLength > 0) el.dataset.uiMaxlength = "";
+        wrap.append(captionNode, el);
         if (hint) wrap.append(node("div", hint, "form-text"));
         parent.append(wrap);
         return el;
@@ -156,6 +201,7 @@
       const name = control(column(), words.name, input(), App.t("frontend.system.a_recognizable_name"));
       name.required = true;
       name.maxLength = 120;
+      name.dataset.uiMaxlength = "";
       const cleanupTasks = [
         "backup_cleanup",
         "audit_cleanup",
@@ -334,14 +380,16 @@
       control(intervalWrap, App.t("frontend.system.every_seconds"), interval);
       const weekdaysWrap = scheduleCol("col-12 d-none");
       weekdaysWrap.append(node("div", App.t("frontend.system.days_of_week"), "form-label fw-semibold"));
-      const weekdays = [
+      const dayNames = [
         App.t("frontend.system.sun"),
         App.t("frontend.system.mon"),
         App.t("frontend.system.tue"),
         App.t("frontend.system.wed"),
         App.t("frontend.system.thu"),
-        App.t("frontend.system.fri")
-      ].map((day, index) => {
+        App.t("frontend.system.fri"),
+        App.t("frontend.system.sat")
+      ];
+      const weekdays = dayNames.map((day, index) => {
         const item = node("label", "", "btn btn-sm btn-outline btn-outline-primary me-2 mb-2");
         const check = input(index === 1, "checkbox");
         check.className = "form-check-input me-2";
@@ -360,7 +408,12 @@
         return check;
       });
       const expiry = input("", "datetime-local");
-      control(scheduleCol("col-md-6"), App.t("frontend.system.stop_after_optional"), expiry);
+      control(
+        scheduleCol("col-md-6"),
+        App.t("frontend.system.stop_after_optional"),
+        expiry,
+        label("device_time") + " · " + Intl.DateTimeFormat().resolvedOptions().timeZone
+      );
       const enabled = input(true, "checkbox");
       enabled.className = "form-check-input";
       const enabledCol = scheduleCol("col-md-6 d-flex align-items-end pb-3");
@@ -388,7 +441,13 @@
       actions.dataset.cronFormActions = "1";
       const save = node("button", words.create, "btn btn-primary");
       save.type = "submit";
-      const cancel = button(words.cancel, () => resetForm(), "btn btn-light");
+      const cancel = button(
+        words.cancel,
+        () => {
+          resetForm();
+        },
+        "btn btn-light"
+      );
       actions.append(save, cancel);
       form.append(actions);
       let editingId = null;
@@ -401,6 +460,10 @@
         timeWrap.classList.toggle("d-none", isInterval);
         timezoneWrap.classList.toggle("d-none", isInterval);
         dailyTime.required = !isInterval;
+        dailyTime.disabled = isInterval;
+        interval.disabled = !isInterval;
+        interval.required = isInterval;
+        url.disabled = timeout.disabled = task.value !== "http";
         weekdaysWrap.classList.toggle("d-none", scheduleType.value !== "weekly");
         monthWrap.classList.toggle("d-none", scheduleType.value !== "monthly");
         bodyInput.disabled = method.value === "GET" || method.value === "HEAD";
@@ -410,7 +473,7 @@
           type: scheduleType.value,
           timezone: timezone.value,
           time: dailyTime.value || "03:00",
-          intervalSeconds: Number(interval.value),
+          intervalSeconds: Number(interval.value) || (scheduleType.value === "interval" ? 0 : 60),
           weekdays: weekdays.flatMap((el, i) => (el.checked ? [i] : [])),
           monthDays: monthDays.flatMap((el, i) => (el.checked ? [i + 1] : [])),
           expiresAt: expiry.value ? new Date(expiry.value).toISOString() : null
@@ -421,10 +484,12 @@
         cronPreviewController?.abort();
         const controller = new AbortController();
         cronPreviewController = controller;
+        previewItems.textContent = label("calculating");
         try {
+          const schedule = scheduleValue();
           const data = await request("/api/admin/cron/preview", {
             method: "POST",
-            body: { schedule: scheduleValue() },
+            body: { schedule },
             signal: controller.signal
           });
           if (!isCurrent() || controller.signal.aborted) return;
@@ -434,14 +499,15 @@
             previewItems.append(
               node(
                 "span",
-                formatted(time) +
-                  " · " +
-                  (scheduleType.value === "interval" ? App.t("frontend.system.interval_2") : timezone.value),
-                "badge badge-light-primary me-2 mb-2 fs-7"
+                localTime(time, schedule) + " · " + zoneOf(schedule),
+                "badge badge-light-primary me-2 mb-2 fs-7 text-wrap text-start"
               )
             );
         } catch (error) {
-          if (isCurrent() && !controller.signal.aborted) App.toast(error.message || words.failed, true);
+          if (isCurrent() && !controller.signal.aborted) {
+            previewItems.textContent = App.t("frontend.system.select_a_schedule_to_preview");
+            App.toast(error.message || words.failed, true);
+          }
         } finally {
           if (cronPreviewController === controller) cronPreviewController = null;
         }
@@ -451,7 +517,12 @@
         cronPreviewController?.abort();
         cronPreviewController = null;
         editingId = null;
+        formCard.classList.add("d-none");
+        openForm.setAttribute("aria-expanded", "false");
         form.reset();
+        method.value = "GET";
+        timeout.value = "10";
+        advanced.open = false;
         name.value = "";
         task.value = "http";
         scheduleType.value = "daily";
@@ -476,6 +547,7 @@
         updateFields();
       }
       function editJob(job) {
+        formCard.classList.remove("d-none");
         editingId = job._id;
         name.value = job.name;
         task.value = job.task;
@@ -518,7 +590,17 @@
         save.textContent = words.save;
         updateFields();
         refreshPreview();
-        App.editors.open(formCard, { record: true, title: App.t("admin.edit"), onClose: resetForm });
+        App.ui.unmount(formCard);
+        App.editors.open(formCard, {
+          record: true,
+          title: App.t("admin.edit"),
+          onClose: () => {
+            App.ui.unmount(formCard);
+            resetForm();
+            App.ui.mount(formCard);
+          }
+        });
+        App.ui.mount(formCard);
         name.focus({ preventScroll: true });
       }
       task.addEventListener("change", updateFields);
@@ -530,13 +612,14 @@
       for (const el of [timezone, dailyTime, interval, expiry, ...weekdays, ...monthDays])
         el.addEventListener("change", refreshPreview);
       resetForm();
+      App.ui.mount(formCard);
       form.addEventListener("submit", event => {
         event.preventDefault();
         if (!canWrite || !isCurrent()) return;
         perform(
           async () => {
             const headerValues = {};
-            for (const line of headers.value.split("\n")) {
+            for (const line of task.value === "http" ? headers.value.split("\n") : []) {
               if (!line.trim()) continue;
               const at = line.indexOf(":");
               if (at < 1) throw new Error(App.t("frontend.system.use_name_value_for_headers"));
@@ -567,24 +650,26 @@
               method: editingId ? "PATCH" : "POST",
               body: payload
             });
-            if (isCurrent()) await cron();
+            if (!isCurrent()) return;
+            resetForm();
+
+            await reload(true);
           },
           editingId ? words.saved : words.created,
           () => panel.querySelector("[data-cron-form-actions]")
         );
       });
       const listCard = node("div", "", "card border border-gray-200 shadow-sm");
-      const listHead = node("div", "", "card-header border-0 pt-6");
-      listHead.append(node("h3", App.t("frontend.system.scheduled_jobs"), "card-title fw-bold"));
+      listCard.dataset.cronConsole = "1";
+      const listHead = node("div", "", "p-4 p-lg-6");
+      const toolbarRow = node("div", "", "d-flex flex-wrap gap-3 align-items-center justify-content-between mb-4");
       const refresh = button(
         App.t("frontend.system.cron_refresh"),
         async () => {
           if (!isCurrent() || refresh.disabled) return;
           refresh.disabled = true;
-          for (const handle of cronHistoryInfinite.values()) handle.destroy();
-          cronHistoryInfinite.clear();
           try {
-            await cronInfinite?.reload();
+            await reload(true);
           } finally {
             refresh.disabled = false;
           }
@@ -592,10 +677,34 @@
         "btn btn-sm btn-light-primary"
       );
       refresh.dataset.cronRefresh = "1";
+      toolbarRow.append(node("h3", App.t("frontend.system.scheduled_jobs"), "fs-4 fw-bold mb-0"), refresh);
+      listHead.append(toolbarRow);
+      const overview = node("div", "", "cron-overview mb-5");
+      listHead.append(overview);
+      const metrics = new Map();
+      for (const [key, color, symbol] of [
+        ["total", "primary", "calendar-8"],
+        ["enabled", "success", "check-circle"],
+        ["running", "info", "timer"],
+        ["failed", "danger", "information-2"]
+      ]) {
+        const tile = button("", () => applyMetric(key), "btn text-start border border-gray-200 p-3 p-md-4");
+        tile.dataset.cronMetric = key;
+        const caption = icon(symbol, label("metric_" + key));
+        caption.classList.add("fs-7", "fw-semibold", "text-gray-700");
+        caption.firstChild.classList.add("text-" + color);
+        const count = node("strong", "—", "d-block fs-2x text-gray-900");
+        tile.append(caption, count);
+        overview.append(tile);
+        metrics.set(key, { tile, count, color });
+      }
       const search = input();
       search.placeholder = App.t("cron_upgrade.search");
       search.setAttribute("aria-label", search.placeholder);
-      search.className = "form-control mw-250px";
+      search.className = "form-control form-control-sm";
+      search.type = "search";
+      search.maxLength = 100;
+      search.dataset.cronSearch = "1";
       const kindFilter = choices([
         ["", App.t("cron_upgrade.all_types")],
         ...Array.from(task.options).map(opt => [opt.value, opt.textContent])
@@ -617,33 +726,102 @@
         ["0", App.t("cron_upgrade.active")],
         ["1", App.t("cron_upgrade.archived")]
       ]);
-      const filters = node("div", "", "d-flex flex-wrap gap-2 align-items-center w-100 mb-4");
-      filters.append(search, kindFilter, stateFilter, enabledFilter, archived, refresh);
+      function filterControl(el, key, title) {
+        const wrap = node("div", "", "min-w-0");
+        const heading = node("label", title, "fw-semibold fs-7 mb-1 text-gray-700");
+        el.dataset.cronFilter = key;
+        heading.htmlFor = el.id = "cron-filter-" + key;
+        el.classList.remove("w-auto");
+        if (el.tagName === "SELECT") el.dataset.uiSelect = el.options.length > 8 ? "search" : "";
+        wrap.append(heading, el);
+        return wrap;
+      }
+      const reset = button(label("reset"), () => applyMetric("total"), "btn btn-sm btn-light");
+      reset.dataset.cronReset = "1";
+      const filters = node("div", "", "cron-filters");
+      filters.append(
+        filterControl(search, "name", words.name),
+        filterControl(kindFilter, "task", App.t("frontend.system.job_type")),
+        filterControl(stateFilter, "status", label("result")),
+        filterControl(enabledFilter, "enabled", label("activation")),
+        filterControl(archived, "scope", label("scope")),
+        reset
+      );
+      const toggleFilters = button(
+        label("filters"),
+        () => {
+          const expanded = filters.classList.toggle("cron-filters-expanded");
+          toggleFilters.setAttribute("aria-expanded", String(expanded));
+        },
+        "btn btn-sm btn-light-primary cron-filter-toggle"
+      );
+      toggleFilters.setAttribute("aria-expanded", "false");
+      toggleFilters.setAttribute("aria-controls", "cron-filters");
+      filters.id = "cron-filters";
+      filters.firstElementChild.after(toggleFilters);
       listHead.append(filters);
-      const reload = async () => {
+      function updateMetrics(summary) {
+        overview.hidden = archived.value === "1";
+        const activeFilters = [kindFilter.value, stateFilter.value, enabledFilter.value, archived.value === "1"].filter(
+          Boolean
+        ).length;
+        toggleFilters.textContent = label("filters") + (activeFilters ? " (" + activeFilters + ")" : "");
+        const selected =
+          search.value.trim() || kindFilter.value || (stateFilter.value && enabledFilter.value)
+            ? ""
+            : enabledFilter.value === "true"
+              ? "enabled"
+              : enabledFilter.value
+                ? ""
+                : stateFilter.value || "total";
+        for (const [key, { tile, count, color }] of metrics) {
+          if (summary) count.textContent = summary[key] ?? "—";
+          tile.setAttribute("aria-pressed", String(selected === key));
+          tile.classList.toggle("bg-light-" + color, selected === key);
+          tile.classList.toggle("border-" + color, selected === key);
+        }
+      }
+      function applyMetric(key) {
+        search.value = kindFilter.value = "";
+        archived.value = "0";
+        stateFilter.value = ["running", "failed"].includes(key) ? key : "";
+        enabledFilter.value = key === "enabled" ? "true" : "";
+        return reload();
+      }
+      let searchTimer, pending;
+      async function reload(keepPage = false) {
         if (!isCurrent()) return;
-        for (const handle of cronHistoryInfinite.values()) handle.destroy();
-        cronHistoryInfinite.clear();
-        await cronInfinite?.reload();
-      };
-      for (const el of [kindFilter, stateFilter, enabledFilter, archived]) el.addEventListener("change", reload);
-      let searchTimer;
+        clearTimeout(searchTimer);
+        clearTimeout(pending);
+        updateMetrics();
+        if (keepPage) await cronInfinite?.refresh();
+        else await cronInfinite?.reload();
+      }
+      for (const el of [kindFilter, stateFilter, enabledFilter, archived])
+        el.addEventListener("change", () => reload());
       search.addEventListener("input", () => {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(reload, 300);
       });
+      updateMetrics();
       listCard.append(listHead);
-      const listBody = node("div", "", "card-body pt-0");
+      const listBody = node("div", "", "card-body px-4 px-lg-6 pt-0");
       listCard.append(listBody);
       panel.append(listCard);
+      App.ui.mount(listHead);
       const wrap = node("div", "", "table-responsive");
       const t = node("table", "", "table table-row-dashed align-middle gy-5");
-      t.style.minWidth = "740px";
+      t.classList.add("cron-jobs-table");
       const thead = node("thead");
       const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-      [words.name, App.t("frontend.system.schedule_2"), words.next, words.status, words.actions].forEach(text =>
-        tr.append(node("th", text))
-      );
+      const jobColumns = [
+        words.name,
+        App.t("frontend.system.schedule_2"),
+        label("next"),
+        label("result"),
+        words.actions
+      ];
+      jobColumns.forEach(text => tr.append(node("th", text)));
       thead.append(tr);
       t.append(thead);
       const body = node("tbody");
@@ -651,6 +829,10 @@
       t.append(body);
       wrap.append(t);
       listBody.append(wrap);
+      const mobileLabels = (row, labels) =>
+        Array.from(row.cells).forEach((td, i) => {
+          td.dataset.cronLabel = labels[i];
+        });
       const rowFor = job => body.querySelector('[data-cron-job="' + CSS.escape(String(job._id)) + '"]');
       async function showHistory(job) {
         const row = rowFor(job);
@@ -677,14 +859,29 @@
         card.append(cardBody);
         historyCell.append(card);
         row.after(historyRow);
+        const runFilters = node("div", "", "cron-run-filters mb-3");
+        const resultFilter = choices([
+          ["", label("all_states")],
+          ...["running", "success", "failed", "interrupted"].map(state => [state, label("statuses." + state)])
+        ]);
+        const sourceFilter = choices([
+          ["", label("all_triggers")],
+          ["manual", label("manual")],
+          ["scheduled", label("scheduled")]
+        ]);
+        runFilters.append(
+          filterControl(resultFilter, "result-" + job._id, words.status),
+          filterControl(sourceFilter, "trigger-" + job._id, label("trigger"))
+        );
+        cardBody.append(runFilters);
+        App.ui.mount(runFilters);
         const wrap = node("div", "", "table-responsive");
         const historyTable = node("table", "", "table table-sm table-row-dashed align-middle mb-0");
-        historyTable.style.minWidth = "700px";
+        historyTable.classList.add("cron-runs-table");
         const head = node("thead");
         const headerRow = node("tr", "", "text-muted fs-7 text-uppercase");
-        [words.time, words.status, "HTTP", App.t("frontend.system.duration"), words.response].forEach(value =>
-          headerRow.append(node("th", value))
-        );
+        const runColumns = [words.time, words.status, "HTTP", App.t("frontend.system.duration"), words.response];
+        runColumns.forEach(value => headerRow.append(node("th", value)));
         head.append(headerRow);
         historyTable.append(head);
         const historyBody = node("tbody");
@@ -696,7 +893,9 @@
           for (const run of runs) {
             const item = node("tr");
             item.dataset.cronRun = String(run._id);
-            cell(item, formatted(run.finishedAt || run.createdAt));
+            const stamp = node("div", formatted(run.startedAt || run.createdAt));
+            if (run.trigger) stamp.append(node("small", label(run.trigger), "d-block text-muted"));
+            cell(item, stamp);
             const state = node(
               "span",
               run.status === "success"
@@ -706,7 +905,8 @@
                   : run.status === "interrupted"
                     ? App.t("cron_upgrade.interrupted")
                     : App.t("frontend.admin_updates.failed"),
-              "badge badge-light-" + (run.status === "success" ? "success" : "danger")
+              "badge text-wrap badge-light-" +
+                ({ success: "success", running: "info", interrupted: "warning" }[run.status] || "danger")
             );
             const stateBox = node("div");
             stateBox.append(state);
@@ -719,16 +919,19 @@
             cell(item, stateBox);
             cell(item, run.httpStatus || "—");
             cell(item, run.durationMs == null ? "—" : run.durationMs + " ms");
-            const details = node("div", "", "mw-400px");
+            const details = node("div", "", "mw-400px text-break");
             if (run.message)
               details.append(node("div", run.message, run.status === "failed" ? "text-danger" : "text-muted"));
             if (run.response) {
               const pre = node("pre", run.response, "bg-light-primary p-3 rounded mt-2 mb-0 text-wrap");
               pre.style.maxHeight = "180px";
               pre.style.overflow = "auto";
-              details.append(pre);
+              const disclosure = node("details");
+              disclosure.append(node("summary", label("response"), "text-primary cursor-pointer fw-semibold"), pre);
+              details.append(disclosure);
             }
             cell(item, details);
+            mobileLabels(item, runColumns);
             target.append(item);
           }
         };
@@ -740,13 +943,22 @@
           isActive: () => ctx.isActive("cron") && generation === cronGeneration && historyRow.isConnected,
           fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
             const query = new URLSearchParams({ limit, paged: "1", q: filters.q || "" });
+            if (resultFilter.value) query.set("status", resultFilter.value);
+            if (sourceFilter.value) query.set("trigger", sourceFilter.value);
             if (numbered) query.set("page", page);
             else if (cursor) query.set("cursor", cursor);
             return request("/api/admin/cron/" + encodeURIComponent(job._id) + "/runs?" + query, { signal });
           },
           append: appendRuns
         });
-        cronHistoryInfinite.set(String(job._id), handle);
+        for (const el of [resultFilter, sourceFilter]) el.addEventListener("change", () => handle.reload());
+        cronHistoryInfinite.set(String(job._id), {
+          row: historyRow,
+          destroy() {
+            App.ui.unmount(runFilters);
+            handle.destroy();
+          }
+        });
         await handle.ready;
       }
       const appendJobs = (items, { target, preset }) => {
@@ -759,25 +971,19 @@
               ? "HTTP(S) · " + (job.request?.method || "GET")
               : job.task === "tmproxy"
                 ? App.t("frontend.system.tmproxy_refresh")
-                : job.task === "backup_cleanup"
-                  ? App.t("frontend.system.backup_cleanup") + " · " + (job.cleanup?.retentionDays || 30) + "d"
-                  : job.task === "audit_cleanup"
-                    ? App.t("frontend.system.audit_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
-                    : job.task === "analytics_cleanup"
-                      ? App.t("frontend.system.analytics_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
-                      : job.task === "email_cleanup"
-                        ? App.t("frontend.system.email_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
-                        : job.task === "system_log_cleanup"
-                          ? App.t("frontend.system.system_log_cleanup") +
-                            " · " +
-                            (job.cleanup?.retentionDays || 90) +
-                            "d"
-                          : job.task === "retention_cleanup"
-                            ? App.t("frontend.system.core_retention_cleanup_2")
-                            : App.t("frontend.system.backup");
+                : Array.from(task.options).find(opt => opt.value === job.task)?.textContent || job.task;
+          const retention =
+            cleanupTasks.includes(job.task) && job.cleanup?.retentionDays
+              ? " · " + App.t("frontend.system.retention_days") + " " + job.cleanup.retentionDays
+              : "";
           info.append(
             node("div", job.name, "fw-bold text-gray-900 text-break"),
-            node("span", taskLabel, "badge badge-light-primary mt-1")
+            node("span", taskLabel + retention, "text-muted d-block fs-7 mt-1 text-break"),
+            node(
+              "span",
+              job.archivedAt ? label("archived") : App.t(job.enabled ? "activity.enabled" : "activity.disabled"),
+              "badge mt-2 " + (job.enabled && !job.archivedAt ? "badge-light-success" : "badge-light-secondary")
+            )
           );
           if (preset === "subtable") {
             const expand = button(words.history, () => showHistory(job), "btn btn-sm btn-light-primary mt-2");
@@ -799,19 +1005,21 @@
               weekly: App.t("frontend.system.weekly"),
               monthly: App.t("frontend.system.monthly")
             }[job.schedule?.type] || "";
-          const scheduleInfo = node("div");
-          scheduleInfo.append(
-            node("div", scheduleName, "fw-semibold"),
-            node(
-              "small",
-              job.schedule?.type === "interval"
-                ? ""
-                : (job.schedule?.time || "") + " · " + (job.schedule?.timezone || "UTC"),
-              "text-muted"
-            )
-          );
+          const scheduleInfo = node("div", "", "text-break");
+          const schedule = job.schedule;
+          const days =
+            schedule?.type === "weekly"
+              ? schedule.weekdays?.map(day => dayNames[day])
+              : schedule?.type === "monthly"
+                ? schedule.monthDays
+                : [];
+          scheduleInfo.append(node("div", scheduleName, "fw-semibold"));
+          if (days?.length) scheduleInfo.append(node("div", days.join(", "), "fs-7"));
+          if (schedule?.type !== "interval") scheduleInfo.append(node("small", schedule?.time, "text-muted"));
           cell(row, scheduleInfo);
-          cell(row, job.enabled ? formatted(job.nextRunAt) : App.t("common.disabled"));
+          const next = node("div", job.enabled ? localTime(job.nextRunAt, schedule) : "—", "fw-semibold");
+          next.append(node("small", zoneOf(schedule), "text-muted d-block text-break"));
+          cell(row, next);
           const status = node(
             "span",
             {
@@ -825,11 +1033,15 @@
           );
           const statusBox = node("div");
           statusBox.append(status);
-          if (job.lastRunAt)
+          if (job.lastStatus === "running" && job.runStartedAt)
+            statusBox.append(node("small", formatted(job.runStartedAt), "text-muted d-block mt-1"));
+          else if (job.lastRunAt)
             statusBox.append(
               node(
                 "div",
-                formatted(job.lastRunAt) + (job.lastHttpStatus ? " · HTTP " + job.lastHttpStatus : ""),
+                formatted(job.lastRunAt) +
+                  (job.lastHttpStatus ? " · HTTP " + job.lastHttpStatus : "") +
+                  (job.lastDurationMs == null ? "" : " · " + job.lastDurationMs + " ms"),
                 "text-muted fs-8 mt-1"
               )
             );
@@ -849,7 +1061,7 @@
                         method: "PATCH",
                         body: { enabled: !job.enabled }
                       });
-                      if (isCurrent()) await cron();
+                      await reload(true);
                     },
                     words.saved,
                     () => panel.querySelector("[data-cron-form-actions]")
@@ -865,9 +1077,9 @@
                         body: { background: true }
                       });
                       if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
-                      if (isCurrent()) await cron();
+                      await reload(true);
                     },
-                    words.saved,
+                    label("accepted"),
                     () => panel.querySelector("[data-cron-form-actions]")
                   )
               },
@@ -879,7 +1091,12 @@
                     method: "POST",
                     body: { schedule: job.schedule }
                   });
-                  if (isCurrent()) await App.alert(result.times.map(formatted).join("\n"));
+                  if (isCurrent())
+                    await App.alert(
+                      result.times.length
+                        ? [zoneOf(job.schedule), ...result.times.map(time => localTime(time, job.schedule))].join("\n")
+                        : App.t("frontend.system.no_runs_before_expiration")
+                    );
                 }
               },
               ...(job.archivedAt
@@ -902,25 +1119,26 @@
                 label: App.t("cron_upgrade.archive"),
                 danger: true,
                 action: async () => {
-                  if (!(await App.confirm(words.confirm))) return;
+                  const trash = job.task === "http" && hasGrant("trash.write");
+                  if (
+                    !(await App.confirm(label(trash ? "confirm_trash" : "confirm_archive") + " · " + job.name)) ||
+                    !isCurrent()
+                  )
+                    return;
                   perform(
                     async () => {
                       await request("/api/admin/cron/" + job._id, { method: "DELETE" });
                       if (!isCurrent()) return;
-                      cronHistoryInfinite.get(String(job._id))?.destroy();
-                      cronHistoryInfinite.delete(String(job._id));
-                      const details = rowFor(job)?.nextElementSibling;
-                      if (details?.dataset.cronHistory === String(job._id)) details.remove();
-                      await backups();
+                      await reload(true);
                     },
-                    App.t("frontend.trash.moved_to_trash"),
+                    trash ? App.t("frontend.trash.moved_to_trash") : label("archived"),
                     actions
                   );
                 }
               }
             ].filter(
               item =>
-                (canWrite || item.readOnly || item.label === words.history) &&
+                ((canWrite && job.lastStatus !== "running") || item.readOnly || item.label === words.history) &&
                 (!job.archivedAt ||
                   item.readOnly ||
                   item.label === words.history ||
@@ -929,6 +1147,7 @@
             { label: words.actions }
           );
           cell(row, actions);
+          mobileLabels(row, jobColumns);
           target.append(row);
         }
       };
@@ -948,7 +1167,11 @@
           });
           if (numbered) query.set("page", page);
           else if (cursor) query.set("cursor", cursor);
-          return request("/api/admin/cron?" + query, { signal });
+          if (!cursor && archived.value === "0") query.set("overview", "1");
+          return request("/api/admin/cron?" + query, { signal }).then(result => {
+            if (isCurrent() && !signal.aborted && result.summary) updateMetrics(result.summary);
+            return result;
+          });
         },
         beforeRender() {
           for (const handle of cronHistoryInfinite.values()) handle.destroy();
@@ -958,20 +1181,23 @@
         },
         afterRender() {
           for (const [id, handle] of cronHistoryInfinite) {
-            if (body.querySelector('[data-cron-history="' + CSS.escape(id) + '"]')) continue;
+            // DataTables detaches extra detail rows when appending a cursor batch.
+            const owner = rowFor({ _id: id });
+            if (owner) {
+              if (owner.nextElementSibling !== handle.row) owner.after(handle.row);
+              continue;
+            }
             handle.destroy();
             cronHistoryInfinite.delete(id);
-            body.querySelector('[data-cron-expand="' + CSS.escape(id) + '"]')?.setAttribute("aria-expanded", "false");
           }
         },
         append: appendJobs
       });
-      await cronInfinite.ready;
-      let pending = null;
+
       const update = () => {
         clearTimeout(pending);
         pending = setTimeout(() => {
-          if (isCurrent()) reload().catch(error => App.toast(error.message, true));
+          if (isCurrent()) reload(true).catch(error => App.toast(error.message, true));
         }, 150);
       };
       App.socket?.on("cron:changed", update);
@@ -981,7 +1207,11 @@
         clearTimeout(pending);
         App.socket?.off("cron:changed", update);
         App.socket?.off("connect", update);
+        App.editors.close(formCard);
+        App.ui.unmount(formCard);
+        App.ui.unmount(listHead);
       };
+      await cronInfinite.ready;
     }
     async function backups() {
       backupController?.abort();

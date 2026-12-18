@@ -4840,7 +4840,8 @@
       "stored_errors_and_warnings": "Lỗi và cảnh báo đã lưu",
       "show_error_stack_and_request_context": "Xem chi tiết lỗi, stack trace và ngữ cảnh",
       "cron_refresh": "Làm mới danh sách",
-      "backup_refresh": "Làm mới sao lưu"
+      "backup_refresh": "Làm mới sao lưu",
+      "sat": "T7"
     },
     "users": {
       "clear_filters": "Xóa bộ lọc",
@@ -7913,12 +7914,12 @@
     "cron": {
       "purpose": "Cron Scheduler tạo và quản lý tác vụ định kỳ: HTTP(S) GET/POST, backup, backup verify, DR drill, TMProxy refresh và dọn dữ liệu cũ theo chính sách. Hỗ trợ interval/daily/weekly/monthly, múi giờ, preview lịch, bật/tắt, chạy thủ công và lịch sử.",
       "prerequisites": "Cần cron.read để xem; cron.write để tạo/sửa/chạy/tắt/xóa. Chuẩn bị timezone chính xác và chính sách retention.\nNếu là HTTP job, chỉ định endpoint công khai được phép, method, header và body an toàn.\nNếu là backup/drill, xác định thời gian ít tải và nguồn lực đủ dùng.",
-      "controls": "Điều hướng hiện tại: Hệ thống → Tác vụ & lịch chạy → Cron. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nJob type: HTTP, Backup, Backup Verify, Disaster Recovery Drill, TMProxy và cleanup.\nHTTP options: GET/POST, timeout, chấp nhận 3xx hay không, header name:value từng dòng, request body, lưu response tối đa 1 MB.\nSchedule: Interval seconds, Daily, Weekly, Monthly, timezone, run at, day-of-week/day-of-month, stop after và enabled.\nPreview Next 5 Runs: mô phỏng lịch trước khi lưu; phản ánh timezone/DST theo cấu hình.\nDanh sách: Edit, Enable/Disable, Run, History, Remove và trạng thái lần chạy cuối.\nDanh sách và lịch sử tải từng 10 dòng, tự tải tiếp ở 80% vùng cuộn; lỗi tải trang có nút Thử lại. Làm mới danh sách giữ biểu mẫu đang nhập và đóng lịch sử đang mở; mở lại Lịch sử để lấy các lần chạy mới. Xem trước chỉ giữ phản hồi lịch mới nhất và hủy khi Hủy biểu mẫu hoặc rời trang. Tài khoản chỉ có cron.read chỉ xem danh sách/lịch sử, không xem biểu mẫu hoặc menu ghi. Cron chưa có sự kiện realtime; dùng Làm mới danh sách sau khi scheduler chạy.\nChọn Chỉnh sửa ở bản ghi trong Table để mở modal. Các biểu mẫu tạo mới, cấu hình và workspace hiển thị trực tiếp trong trang. Quyền, xác thực lại và kiểm tra phiên bản vẫn áp dụng.\nChạy ngay giữ nguyên lịch tự động. Lịch trễ chọn chạy bù một lần hoặc bỏ qua sau một phút. Lưu trữ giữ lịch sử, có thể đưa lại danh sách ở trạng thái tắt. Xem trước lịch chỉ cần cron.read; dọn dẹp chỉnh chính sách tại Tự động dọn dẹp. Gián đoạn không chứng minh thao tác bên ngoài chưa xảy ra; không tự retry HTTP.\nTác vụ retention_cleanup còn chạy chính sách cách ly Backup Local/R2 và Media Studio nếu được bật. Mặc định OFF; preview chỉ thống kê, AUTO cần cấu hình máy chủ, scope đúng và kiểm tra phục hồi/tham chiếu.\nDùng ô tìm kiếm và bộ lọc trạng thái. Chân bảng có số dòng và nút chọn trang hoặc Tải thêm khi bật chế độ cuộn. Nếu Cron dùng mẫu Mở rộng chi tiết dòng, mở lịch sử ngay cạnh tên công việc. Tìm lịch sử theo trạng thái hoặc thông báo của công việc đó.",
-      "steps": "Điều hướng hiện tại: Hệ thống → Tác vụ & lịch chạy → Cron. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Cron, đọc danh sách job và những lịch trùng nhau đang hoạt động.\nBấm Tạo job, nhập tên dễ nhận biết và chọn đúng loại nghiệp vụ.\nVới HTTP, chọn method và URL công khai phù hợp; nhập header/body theo cú pháp biểu mẫu, không dùng URL nội bộ.\nVới cleanup, chọn retention days đủ lớn theo chính sách, tránh xóa dữ liệu vừa sinh.\nChọn interval/daily/weekly/monthly, timezone và thời điểm; với weekly/monthly chọn ngày phù hợp.\nXem Preview Next 5 Runs để phát hiện thời gian sai và lịch chạy quá dày.\nBật/tắt job rồi lưu; kiểm job xuất hiện với next run và trạng thái.\nNếu muốn kiểm, dùng Run thủ công khi tác vụ an toàn và không trùng lượt tự động sắp diễn ra.\nMở History để xem duration, HTTP response hoặc lỗi; kiểm tác động thực ở backup/outbox/retention/DR.\nKhi job gây tải hoặc lỗi, Disable trước khi sửa; chỉ Remove khi không cần theo dõi cấu hình/lịch sử nữa.",
+      "controls": "Mở Hệ thống → Tác vụ & lịch chạy → Cron. Số liệu bao gồm mọi tác vụ đang quản lý trên tất cả các trang, kể cả lịch đã tắt. Chọn một ô để thay các bộ lọc bằng nhóm tương ứng. Đang bật là lịch tự động được bật, Đang chạy là lượt đang thực thi. Lần cuối thất bại chỉ tính kết quả gần nhất. Xóa bộ lọc để trở lại toàn bộ danh sách đang quản lý.\nTìm theo tên hoặc lọc theo loại, kết quả, lịch tự động và danh sách lưu trữ. Chọn trang hoặc tải thêm theo cài đặt bảng. Làm mới danh sách giữ bộ lọc và bản nháp, đóng lịch sử. Khi có thay đổi hoặc kết nối lại, danh sách được đồng bộ qua Socket.IO. Nếu tải lỗi hãy chọn Thử lại.\nTạo tác vụ mở biểu mẫu ngay trên trang. Chỉnh sửa mở hộp thoại. Chọn loại, lịch và múi giờ. Lịch tuần gồm cả thứ Bảy. Lịch tháng bỏ qua ngày không có trong tháng. Chọn chạy bù một lần hoặc bỏ qua khi trễ hơn một phút. Thời hạn dùng giờ thiết bị. Xem trước tối đa năm mốc theo múi giờ của lịch, kể cả khi lịch đang tắt. Tạo hoặc Lưu để áp dụng, Hủy để bỏ thay đổi.\nVới HTTP, chọn phương thức, URL, thời gian chờ, xử lý chuyển hướng, tiêu đề từng dòng, nội dung và lưu phản hồi tối đa 1 MB. Với tác vụ dọn dẹp, đặt thời hạn tại Tự động dọn dẹp. Chính sách cách ly sao lưu và Media Studio cần được cấu hình và kiểm tra riêng.\nTrong Thao tác, dùng Bật hoặc Tắt để đổi lịch tự động. Chạy ngay gửi một yêu cầu chạy nền riêng. Mở Lịch sử để tìm thông báo, lọc kết quả và nguồn chạy thủ công hoặc theo lịch. Mở Xem phản hồi khi cần đọc nội dung đã lưu. Mở tác vụ hệ thống khi có liên kết và quyền. Giờ lịch sử và kết quả gần nhất theo cài đặt hiển thị của hệ thống.\nLưu trữ sẽ tắt lịch sau khi xác nhận. Với tác vụ HTTP và quyền trash.write, khôi phục từ Thùng rác theo chính sách lưu giữ. Các tác vụ lưu trữ khác có thể đưa lại từ Đã lưu trữ ở trạng thái tắt. Kiểm tra lịch trước khi bật lại. Người chỉ có cron.read được xem, lọc, xem trước và đọc lịch sử. Khi tác vụ đang chạy, chờ kết quả trước khi sửa.\nTrên điện thoại, bấm Bộ lọc để mở hoặc thu gọn các lựa chọn. Con số bên cạnh cho biết số bộ lọc đang áp dụng ngoài ô tìm kiếm.",
+      "steps": "Chọn Tạo tác vụ, đặt tên và loại.\nNhập cấu hình phù hợp và chọn lịch.\nXem trước, kiểm tra múi giờ rồi lưu.\nXóa bộ lọc và tìm lại tác vụ.\nĐối chiếu lần chạy tới.\nChỉ chạy thủ công khi an toàn.\nKiểm tra lịch sử và kết quả thực tế.\nNếu có lỗi, tắt lịch rồi kiểm tra trước khi bật lại.",
       "scenario": "Ví dụ: tạo backup hằng ngày lúc 03:00 Asia/Bangkok và Backup Verify riêng vào thời điểm sau khi backup kết thúc. Xem preview 5 lượt và tránh đặt Verify chạy trước backup hoàn thành. Với retention cleanup, chỉ xóa bản cũ sau khi đã có verified backup hợp lệ.",
       "verification": "Next 5 Runs đúng timezone và kỳ vọng; job enabled hiện trạng thái chờ.\nLượt chạy tạo lịch sử Success/Fail với duration, không chỉ lưu cấu hình thành công.\nJob nguồn tạo kết quả thực: có backup mới, DR evidence hoặc HTTP response hợp lệ.\nTheo dõi CronRun và Tác vụ hệ thống theo cùng mã lần chạy; trạng thái đang chạy chưa phải kết quả cuối.",
       "errors": "Lịch không xuất hiện: kiểm timezone, selected days, stop-after, enable và chu kỳ quá nhỏ.\nHTTP 3xx/4xx/5xx: kiểm endpoint, method, auth, redirect policy và timeout.\nHeader bị từ chối: dùng định dạng `name: value`, loại duplicate key hoặc giá trị sai.\nJob không chạy: kiểm worker scheduler, Mongo/Redis và backlog.\nJob chạy trùng: kiểm lịch khác, thao tác Run thủ công và event/task id.\nRetention cách ly thất bại: xem kết quả theo loại trong lịch sử; không ép thử lại purge đang gián đoạn. Kiểm tra Audit Log, scope đích và tham chiếu hiện tại.",
-      "safety": "Cron HTTP cần tuân thủ chống SSRF: chỉ URL HTTP/HTTPS công khai được phép; không gọi metadata/private network.\nLưu response có thể chứa dữ liệu nhạy cảm; chỉ bật khi cần và có retention phù hợp.\nKhông đặt job backup/DR/cleanup dày gây disk full hoặc mất dữ liệu.\nKhông coi trạng thái 'lưu thành công' là 'job đã chạy thành công'."
+      "safety": "Cron HTTP cần tuân thủ chống SSRF: chỉ URL HTTP/HTTPS công khai được phép; không gọi metadata/private network.\nLưu response có thể chứa dữ liệu nhạy cảm; chỉ bật khi cần và có retention phù hợp.\nKhông đặt job backup/DR/cleanup dày gây disk full hoặc mất dữ liệu.\nKhông coi trạng thái 'lưu thành công' là 'job đã chạy thành công'.\nGián đoạn có thể xảy ra sau khi dịch vụ ngoài đã nhận yêu cầu. Kiểm tra trước khi chạy lại. Sửa lịch sao lưu hoặc diễn tập tự quản lý chuyển lịch sang chế độ thủ công."
     },
     "retention": {
       "purpose": "Quản lý tập trung 12 nhóm dữ liệu lịch sử tại Hệ Thống → Tác vụ & lịch chạy → Tự động dọn dẹp. Chính sách lưu và lịch chạy Cron dùng chung một bộ thực thi.",
@@ -11204,7 +11205,28 @@
       "partial": "Chưa dọn hết",
       "interrupted": "Gián đoạn"
     },
-    "task": "Mở tác vụ hệ thống"
+    "task": "Mở tác vụ hệ thống",
+    "subtitle": "Theo dõi lịch chạy và kết quả của các tác vụ tự động.",
+    "metric_total": "Tất cả tác vụ",
+    "metric_enabled": "Đang bật",
+    "metric_running": "Đang chạy",
+    "metric_failed": "Lần cuối thất bại",
+    "reset": "Xóa bộ lọc",
+    "result": "Kết quả gần nhất",
+    "activation": "Lịch tự động",
+    "scope": "Danh sách",
+    "next": "Lần chạy tới",
+    "trigger": "Nguồn chạy",
+    "manual": "Thủ công",
+    "scheduled": "Theo lịch",
+    "all_triggers": "Mọi nguồn chạy",
+    "response": "Xem phản hồi",
+    "calculating": "Đang tính lịch…",
+    "device_time": "Theo giờ thiết bị",
+    "confirm_trash": "Chuyển tác vụ HTTP vào Thùng rác và tắt lịch?",
+    "confirm_archive": "Tắt lịch và lưu trữ tác vụ này?",
+    "title": "Cron",
+    "filters": "Bộ lọc"
   },
   "repair_center": {
     "loading": "Đang kiểm tra…",

@@ -1053,6 +1053,7 @@ router.get("/cron", async (req, res) => {
     req.query.limit === undefined &&
     req.query.cursor === undefined &&
     req.query.task === undefined &&
+    req.query.overview !== "1" &&
     req.query.page === undefined
   )
     return res.apiSuccess(await CronJob.find({ archivedAt: null }).sort({ name: 1 }).lean());
@@ -1080,6 +1081,24 @@ router.get("/cron", async (req, res) => {
     }
   }
   const filter = { _trash: { $exists: false }, archivedAt: req.query.archived === "1" ? { $ne: null } : null };
+  // Scope counts to the collection before filtering or advancing the cursor.
+  const overview = {};
+  if (req.query.overview === "1" && !after) {
+    const [counts] = await CronJob.aggregate([
+      { $match: { ...filter } },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          enabled: { $sum: { $cond: ["$enabled", 1, 0] } },
+          running: { $sum: { $cond: [{ $eq: ["$lastStatus", "running"] }, 1, 0] } },
+          failed: { $sum: { $cond: [{ $eq: ["$lastStatus", "failed"] }, 1, 0] } }
+        }
+      },
+      { $project: { _id: 0 } }
+    ]);
+    overview.summary = counts || { total: 0, enabled: 0, running: 0, failed: 0 };
+  }
   if (req.query.q)
     filter.name = {
       $regex: String(req.query.q)
@@ -1096,7 +1115,7 @@ router.get("/cron", async (req, res) => {
       CronJob.find(filter).sort({ name: 1, _id: 1 }).skip(offset).limit(limit).lean(),
       CronJob.countDocuments(filter)
     ]);
-    return res.apiSuccess({ items, total });
+    return res.apiSuccess({ items, total, ...overview });
   }
   if (after) filter.$or = [{ name: { $gt: after.name } }, { name: after.name, _id: { $gt: after.id } }];
   const records = await CronJob.find(filter)
@@ -1107,6 +1126,7 @@ router.get("/cron", async (req, res) => {
   const last = items[items.length - 1];
   return res.apiSuccess({
     items,
+    ...overview,
     nextCursor:
       records.length > limit && last
         ? Buffer.from(JSON.stringify({ name: last.name, id: String(last._id) })).toString("base64url")
@@ -1136,6 +1156,15 @@ router.get("/cron/:id/runs", async (req, res) => {
     }
   }
   const filter = { job: req.params.id };
+  for (const [key, allowed] of Object.entries({
+    status: ["running", "success", "failed", "interrupted"],
+    trigger: ["manual", "scheduled"]
+  })) {
+    const value = req.query[key];
+    if (value === undefined || value === "") continue;
+    if (!allowed.includes(value)) throw new AppError(400, "errors.validation");
+    filter[key] = value;
+  }
   const pattern = tablePresentation.pattern(req.query.q);
   if (pattern) filter.$and = [{ $or: [{ status: pattern }, { message: pattern }] }];
   const offset = tablePresentation.offset(req.query, limit);

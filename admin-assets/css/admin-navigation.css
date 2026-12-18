@@ -845,3 +845,79 @@ body[data-mobile-shell="true"] .admin-mobile-navigation {
   [data-user-toolbar] > div:has([data-user-filter="status"]) { flex-grow: 3; }
   [data-admin-panel] [data-table-id] label { flex-wrap: wrap; }
 }
+
+/* Cron keeps the same DataTables rows and controls at every width. */
+[data-cron-console] .cron-overview,
+[data-cron-console] .cron-filters,
+[data-cron-console] .cron-run-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem;
+}
+[data-cron-console] .cron-overview[hidden] { display: none; }
+[data-cron-console] .cron-overview .btn {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-cron-console] .cron-overview .btn:focus-visible { outline: 2px solid var(--bs-primary); }
+[data-cron-console] .cron-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+}
+[data-cron-console] .cron-run-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-cron-console] .select2-container { min-width: 0; max-width: 100%; }
+[data-cron-console] .cron-jobs-table,
+[data-cron-console] .cron-runs-table { width: 100% !important; }
+[data-cron-console] [data-cron-job] > td { max-width: 16rem; overflow-wrap: anywhere; }
+[data-cron-console] [data-cron-run] pre { white-space: pre-wrap !important; overflow-wrap: anywhere; }
+[data-cron-console] { container-type: inline-size; }
+
+@container (max-width: 730px) {
+  [data-cron-console] .cron-overview,
+  [data-cron-console] .cron-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-cron-console] :is(.cron-jobs-table, .cron-runs-table, tbody, tbody > tr, tbody > tr > td) {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+  }
+  [data-cron-console] table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  [data-cron-console] .table tbody > tr:is([data-cron-job], [data-cron-run]) {
+    padding: .75rem;
+    margin-bottom: .75rem;
+    border: 1px solid var(--bs-gray-300);
+    border-radius: .65rem;
+  }
+  [data-admin-panel] [data-cron-console] .table tbody > tr > td {
+    padding: .35rem 0 !important;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  [data-cron-console] td[data-cron-label]:not(:first-child)::before {
+    display: block;
+    content: attr(data-cron-label);
+    color: var(--bs-gray-600);
+    font-size: .85rem;
+    font-weight: 600;
+  }
+  [data-cron-console] [data-cron-job] > td:last-child::before { display: none !important; }
+  [data-cron-console] [data-cron-history] .card-body { padding: .5rem !important; }
+}
+@container (max-width: 420px) {
+  [data-cron-console] .cron-filters, [data-cron-console] .cron-run-filters { grid-template-columns: minmax(0, 1fr); }
+  [data-cron-console] .cron-overview .btn span { flex-wrap: wrap; }
+}
+[data-cron-console] .cron-filter-toggle { display: none; }
+@container (max-width: 520px) {
+  [data-cron-console] .cron-filter-toggle { display: block; }
+  [data-cron-console] .cron-filters:not(.cron-filters-expanded) > :nth-child(n+3) { display: none; }
+}

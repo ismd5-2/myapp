@@ -1,3 +1,7 @@
+## 1.131.0 · 18/12/2026
+
+- Cron có tổng quan, lọc nhanh và lịch sử theo kết quả, nguồn chạy. Bổ sung thứ Bảy, hiển thị đúng múi giờ của lịch và giữ màn hình Cron sau lưu trữ. Cải thiện giao diện di động và giữ bộ lọc khi thao tác.
+
 ## 1.130.3 · 18/12/2026
 
 - Ngừng phụ thuộc VPS Lab: Observer đọc metadata GitHub Actions trực tiếp từ GitHub App đang áp dụng; định tuyến CI trên GitHub-hosted, không kích hoạt runner Lab cũ. Giữ nguyên các check bắt buộc và bằng chứng phát hành; Full CI chỉ chạy theo yêu cầu rõ ràng.
