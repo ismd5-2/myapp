@@ -11,11 +11,11 @@ on:
         default: ""
         type: string
       runner:
-        description: Execution backend (isolated lab requires dedicated runner readiness)
+        description: Execution backend (GitHub-hosted; isolated Lab retired)
         required: false
         default: hosted
         type: choice
-        options: [hosted, isolated-lab]
+        options: [hosted]
       production:
         description: Check production browser and record release evidence
         required: true
@@ -37,7 +37,7 @@ concurrency:
 jobs:
   reject-invalid-isolated:
     name: Reject unavailable isolated Full CI backend
-    if: github.event_name == 'workflow_dispatch' && inputs.runner == 'isolated-lab' && !((vars.ISMD5_ISOLATED_FULL_CI_READY || vars.QUANGIT_ISOLATED_FULL_CI_READY) == 'true' && (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) == 'true' && github.event.repository.private == true && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production)
+    if: github.event_name == 'workflow_dispatch' && inputs.runner == 'isolated-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     permissions: {}
@@ -47,7 +47,7 @@ jobs:
           exit 1
 
   plan:
-    if: github.event_name == 'workflow_dispatch' && (inputs.runner != 'isolated-lab' || ((vars.ISMD5_ISOLATED_FULL_CI_READY || vars.QUANGIT_ISOLATED_FULL_CI_READY) == 'true' && (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) == 'true' && github.event.repository.private == true && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production))
+    if: github.event_name == 'workflow_dispatch' && inputs.runner == 'hosted'
     name: Plan Full CI
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -77,7 +77,7 @@ jobs:
       max-parallel: 1
       matrix:
         suite: ${{ fromJSON(needs.plan.outputs.suites) }}
-    runs-on: ${{ inputs.runner == 'isolated-lab' && fromJSON('["self-hosted","Linux","X64","ismd5-full-ci-isolated"]') || fromJSON('["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 360
 
     permissions:
@@ -98,31 +98,6 @@ jobs:
       APP_NAME: Test Application
       APP_URL: http://localhost:3000
     steps:
-      - name: Validate requested runner backend
-        if: inputs.runner == 'isolated-lab'
-        env:
-          REQUESTED: ${{ inputs.runner }}
-          READY: ${{ (vars.ISMD5_ISOLATED_FULL_CI_READY || vars.QUANGIT_ISOLATED_FULL_CI_READY) }}
-          OWNER: ${{ github.repository_owner }}
-          TARGET: ${{ inputs.sha || github.sha }}
-          PRODUCTION: ${{ inputs.production }}
-        run: |
-          set -euo pipefail
-          if [ "$REQUESTED" = "isolated-lab" ]; then
-            test "$READY" = true
-            test "$GITHUB_ACTOR" = "$OWNER"
-            test "$GITHUB_REF" = refs/heads/main
-            test "$TARGET" = "$GITHUB_SHA"
-            test "$PRODUCTION" = false
-            test "$RUNNER_ENVIRONMENT" = self-hosted
-            test "$(systemd-detect-virt)" = kvm
-            test -f /etc/ismd5-ci-isolated-runner
-            test "$(stat -c %u /etc/ismd5-ci-isolated-runner)" = 0
-            test ! -w /etc/ismd5-ci-isolated-runner
-            grep -qx full-ci /etc/ismd5-ci-isolated-runner
-            test ! -e /home/ismd5-ci
-            test ! -e /www/server/app-update
-          fi
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

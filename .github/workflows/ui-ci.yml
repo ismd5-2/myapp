@@ -171,9 +171,9 @@ jobs:
       run: node scripts/ci-consolidated-scope.js ui "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
     - id: route
       env:
-        ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner && (vars.ISMD5_UI_LAB_READY || vars.QUANGIT_UI_LAB_READY) == 'true' }}
-        DR_READY: ${{ (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) }}
-        ADMISSION_LEASE: ${{ (vars.ISMD5_UI_RUNNER_LEASE || vars.QUANGIT_UI_RUNNER_LEASE) }}
+        ISOLATED: "false"
+        DR_READY: "false"
+        ADMISSION_LEASE: ""
         EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -286,19 +286,8 @@ jobs:
   lab:
     name: UI isolated lab checks
     needs: scope
-    if: >-
-      (vars.ISMD5_UI_LAB_READY || vars.QUANGIT_UI_LAB_READY) == 'true' && (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) == 'true' &&
-      github.event.repository.private == true &&
-      needs.scope.outputs.any == 'true' &&
-      needs.scope.outputs.isolated == 'true' &&
-      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
-      ((github.event_name == 'pull_request' &&
-        !github.event.pull_request.draft &&
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.user.login == github.repository_owner) ||
-       (github.event_name == 'workflow_dispatch' &&
-        github.actor == github.repository_owner &&
-        github.ref == 'refs/heads/main'))
+    # Historical check retained; all browser coverage runs on GitHub-hosted jobs.
+    if: ${{ false }}
     runs-on: [self-hosted, Linux, X64, ismd5-ui-isolated]
     timeout-minutes: 15
     permissions:

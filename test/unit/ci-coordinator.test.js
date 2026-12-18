@@ -244,7 +244,7 @@ test("signed observer state is matched to the desired repository, App and revisi
   assert.equal(state.authority, "observation_only");
   assert.deepEqual(state.queue, []);
   assert.equal(state.recovery, null);
-  const actual = await ci.observed({ env: f.env, now }, async () => ({ observerDesired: desired }));
+  const actual = await ci.historicalObserved({ env: f.env, now }, async () => ({ observerDesired: desired }));
   assert.equal(actual.observerSync, "applied");
   for (const nowDesired of [
     { ...desired, repositoryId: 42 },
@@ -322,4 +322,55 @@ test("Observer exporter reads only the status snapshot for the same application 
   write("scheduler-status.json", { pass_id: "pass-1", queue: { receipts: 1, work: [{ state: "pending" }] } });
   assert.deepEqual(collect().receipts, snapshot.receipts);
   assert.doesNotMatch(JSON.stringify(collect()), /unverified-legacy-data/);
+});
+
+test("hosted observer reads bounded GitHub metadata without Lab files, rejects stale or mismatched evidence", async () => {
+  const app = { configured: true, observerDesired: desired };
+  const row = {
+    repositoryId: desired.repositoryId,
+    id: 123,
+    attempt: 1,
+    sha: "a".repeat(40),
+    path: ".github/workflows/ci.yml",
+    status: "in_progress",
+    conclusion: null,
+    updatedAt: new Date(NOW * 1000).toISOString(),
+    secret: "must-not-leak"
+  };
+  const result = {
+    repositoryId: desired.repositoryId,
+    repository: desired.repository,
+    runs: [row],
+    checkedAt: row.updatedAt,
+    truncated: true
+  };
+  const observe = (read = result, load = async () => app) =>
+    ci.observed({ load, read: async () => read, now: () => NOW });
+  const good = await observe();
+  assert.equal(good.available, true);
+  assert.equal(good.provider, "github_actions");
+  assert.equal(good.authority, "observation_only");
+  assert.equal(good.truncated, true);
+  assert.equal(good.runtimeVerified, false);
+  assert.equal(good.runs[0].id, 123);
+  assert.equal(good.runs[0].secret, undefined);
+  assert.deepEqual(good.queue, []);
+  assert.equal((await observe({ ...result, repositoryId: 42 })).reason, "observer_sync_pending");
+  assert.equal((await observe({ ...result, checkedAt: new Date((NOW - 301) * 1000).toISOString() })).reason, "stale");
+  assert.equal((await observe({ ...result, runs: [row, row] })).available, false);
+  assert.equal((await observe({ ...result, runs: [{ ...row, repositoryId: 42 }] })).available, false);
+  let reads = 0;
+  assert.equal(
+    (
+      await observe(result, async () =>
+        ++reads === 1
+          ? app
+          : {
+              ...app,
+              observerDesired: { ...desired, sourceRevision: desired.sourceRevision + 1 }
+            }
+      )
+    ).reason,
+    "observer_sync_pending"
+  );
 });

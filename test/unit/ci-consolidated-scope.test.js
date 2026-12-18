@@ -111,18 +111,21 @@ test("CI and required lab completion events wake the strict merger; legacy files
     }
 });
 
-test("optional runner routes never silently replace hosted evidence", () => {
+test("retired Lab runner routes cannot replace hosted evidence", () => {
   const ui = fs.readFileSync(path.join(root, ".github/workflows/ui-ci.yml"), "utf8");
-  assert.match(ui, /vars\.ISMD5_UI_LAB_READY \|\| vars\.QUANGIT_UI_LAB_READY\) == 'true'/);
-  assert.match(ui, /github\.event\.pull_request\.user\.login == github\.repository_owner/);
+  assert.match(ui, /ISOLATED: "false"/);
+  assert.match(ui, /if: \$\{\{ false \}\}/);
+  assert.doesNotMatch(ui, /vars\.(?:ISMD5|QUANGIT)_UI_LAB_READY/);
   assert.match(ui, /ismd5-ui-isolated/);
   assert.match(ui, /needs: \[scope, lab\]/);
   assert.match(ui, /needs\.lab\.result == 'success' \|\| needs\.lab\.result == 'skipped'/);
   assert.match(ui, /UI_LAB_PASSED: \$\{\{ needs\.lab\.result == 'success' \}\}/);
   const full = fs.readFileSync(path.join(root, ".github/workflows/full-ci.yml"), "utf8");
   assert.match(full, /default: hosted/);
-  assert.match(full, /vars\.ISMD5_ISOLATED_FULL_CI_READY \|\| vars\.QUANGIT_ISOLATED_FULL_CI_READY\) == 'true'/);
-  assert.match(full, /ismd5-full-ci-isolated/);
-  assert.match(full, /test "\$TARGET" = "\$GITHUB_SHA"/);
-  assert.match(full, /test "\$PRODUCTION" = false/);
+  assert.match(full, /options: \[hosted\]/);
+  assert.match(full, /if: github\.event_name == 'workflow_dispatch' && inputs\.runner == 'hosted'/);
+  assert.match(full, /if: github\.event_name == 'workflow_dispatch' && inputs\.runner == 'isolated-lab'/);
+  assert.doesNotMatch(full, /self-hosted|ISMD5_ISOLATED_FULL_CI_READY/);
+  assert.match(full, /Validate release checkout/);
+  assert.match(full, /\$\(git rev-parse HEAD\)" = "\$EXPECTED_SHA"/);
 });

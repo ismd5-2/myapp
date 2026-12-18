@@ -668,7 +668,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
           observer_sync_pending: "observer_sync_pending",
           observer_context_unavailable: "observer_context_unavailable"
         };
-        showCoordinatorStatus(Object.hasOwn(messages, d.reason) ? messages[d.reason] : "snapshot_untrusted");
+        showCoordinatorStatus(Object.hasOwn(messages, d.reason) ? messages[d.reason] : "coordinator_unavailable");
         if (d.observerDesired?.available)
           coordinatorResult.append(
             node(
@@ -691,6 +691,39 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
               "mt-2 text-warning text-break"
             )
           );
+        return;
+      }
+      if (d.provider === "github_actions" && d.schema === 3) {
+        const running = d.runs.filter(run => run.status !== "completed").length;
+        const failed = d.runs.filter(run =>
+          ["failure", "timed_out", "startup_failure", "action_required"].includes(run.conclusion)
+        ).length;
+        coordinatorResult.replaceChildren(
+          node("div", ciText("hosted_observer_connected"), "badge badge-light-success mb-2"),
+          node(
+            "div",
+            ciText("observer_repository", {
+              repository: d.context.repository,
+              visibility: ciText("observer_" + d.context.visibility),
+              app: d.context.appId
+            }),
+            "text-break"
+          ),
+          node("div", ciText("hosted_observer_sample", { count: d.runs.length, running, failed })),
+          node("div", ciText("checked_at") + date(new Date(d.observedAt * 1000).toISOString()), "text-muted")
+        );
+        coordinatorDetails.hidden = false;
+        coordinatorDiagnostics.replaceChildren(node("div", ciText("observation_only")));
+        if (d.truncated) coordinatorDiagnostics.append(node("div", ciText("hosted_observer_truncated"), "text-muted"));
+        for (const run of d.runs) {
+          const outcome = run.conclusion || run.status;
+          coordinatorDiagnostics.append(
+            node(
+              "div",
+              [run.path.split("/").pop(), run.id + "/" + run.attempt, outcome, run.sha.slice(0, 7)].join(" · ")
+            )
+          );
+        }
         return;
       }
       const fmt = value => (value == null ? ciText("unknown") : String(value));

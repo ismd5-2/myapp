@@ -2,17 +2,12 @@ const { httpClient, sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-const { generateKeyPairSync } = require("node:crypto");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
 const createApp = require("../../app");
 const User = require("../../models/User");
 const Audit = require("../../models/AuditLog");
 const services = require("../../services");
-const { sign } = require("../../scripts/ci-coordinator-export.cjs");
 test(
   "Admin Full CI cold lazy load dispatches once through authenticated API and shows realtime steps/logs",
   { timeout: 90000 },
@@ -29,25 +24,6 @@ test(
       ciStatus: updater.ciStatus
     };
     const oldUrl = process.env.APP_URL;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-browser-coordinator-"));
-    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-    const snapshotFile = path.join(dir, "coordinator.json");
-    const keyFile = path.join(dir, "coordinator.pub");
-    const coordinatorEnv = {
-      CI_COORDINATOR_OBSERVE: "true",
-      CI_COORDINATOR_SNAPSHOT: snapshotFile,
-      CI_COORDINATOR_PUBLIC_KEY: keyFile
-    };
-    const saved = Object.fromEntries(Object.keys(coordinatorEnv).map(key => [key, process.env[key]]));
-    t.after(() => {
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-      fs.rmSync(dir, { recursive: true, force: true });
-    });
-    Object.assign(process.env, coordinatorEnv);
-    fs.writeFileSync(keyFile, publicKey.export({ type: "spki", format: "pem" }), { mode: 0o600 });
     const desired = {
       available: true,
       repository: "ismd5-fixture/public-source",
@@ -62,40 +38,33 @@ test(
       configDigest: "e".repeat(64)
     };
     t.mock.method(require("../../services/githubAppConfig"), "read", async () => ({
+      configured: true,
       revision: desired.appRevision,
       observerDesired: desired
     }));
-    const runtimeSha = "f".repeat(40);
-    const writeSnapshot = (age, { tampered = false, sourceRevision = desired.sourceRevision } = {}) => {
-      const observedAt = Math.floor(Date.now() / 1000) - age;
-      const body = {
-        schema: 2,
+    let catalog;
+    t.mock.method(require("../../services/ciEconomy"), "runs", async () => catalog);
+    const observedSha = "f".repeat(40);
+    const writeCatalog = (age, { malformed = false, mismatched = false } = {}) => {
+      const checkedAt = new Date(Date.now() - age * 1000).toISOString();
+      const row = {
+        id: 123,
+        attempt: 1,
+        path: ".github/workflows/ci.yml",
+        sha: observedSha,
         repositoryId: desired.repositoryId,
-        context: { ...desired, sourceRevision, verifiedAt: observedAt },
-        source: "ismd5-ci-coordinator",
-        observedAt,
-        receiver: "active",
-        scheduler: {
-          status: "ok",
-          attemptedAt: observedAt - 1,
-          finishedAt: observedAt,
-          lastSuccessAt: observedAt,
-          stage: "complete",
-          reasonCode: null,
-          retryAt: null,
-          runtimeSha,
-          remaining: 0,
-          quarantined: 0,
-          historical: 0
-        },
-        schedulerUnit: { active: "inactive", sub: "dead", result: "success", exit: 0 },
-        timer: { active: "active", sub: "waiting", fileState: "enabled" },
-        receipts: null
+        status: "completed",
+        conclusion: "success",
+        updatedAt: checkedAt,
+        createdAt: checkedAt
       };
-      const envelope = sign(body, privateKey.export({ type: "pkcs8", format: "pem" }));
-      if (tampered)
-        envelope.payload = Buffer.from(JSON.stringify({ ...body, receiver: "inactive" })).toString("base64");
-      fs.writeFileSync(snapshotFile, JSON.stringify(envelope), { mode: 0o600 });
+      catalog = {
+        repository: desired.repository,
+        repositoryId: mismatched ? desired.repositoryId + 1 : desired.repositoryId,
+        checkedAt,
+        truncated: true,
+        runs: malformed ? [row, row] : [row]
+      };
     };
     let browser,
       calls = 0;
@@ -175,12 +144,15 @@ test(
           });
           const waitForCoordinator = () =>
             page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/updates/ci/coordinator"));
-          writeSnapshot(0);
+          writeCatalog(0);
           const [initialObservation] = await Promise.all([
             waitForCoordinator(),
             page.goto(base + "/admin?tab=updates", { waitUntil: "domcontentloaded" })
           ]);
-          assert.equal((await initialObservation.json()).data.available, true);
+          const initial = (await initialObservation.json()).data;
+          assert.equal(initial.available, true);
+          assert.equal(initial.provider, "github_actions");
+          assert.equal(initial.schema, 3);
           assert.equal(await page.$("[data-ci-jobs]"), null, "Full CI belongs to the GitHub page");
           const coordinatorStatus = "[data-ci-coordinator-status]";
           await page.waitForSelector(coordinatorStatus);
@@ -200,7 +172,7 @@ test(
             false
           );
           const observe = async (age, expected, options = {}) => {
-            writeSnapshot(age, options);
+            writeCatalog(age, options);
             const [response] = await Promise.all([
               waitForCoordinator(),
               page.$eval(coordinatorStatus, el => el.closest("section").querySelector("button").click())
@@ -227,17 +199,21 @@ test(
             await page.$eval(coordinatorStatus, el => el.closest("section").querySelector("details").open),
             true
           );
-          const fresh = await observe(0, runtimeSha, { diagnostics: true });
+          const fresh = await observe(0, observedSha.slice(0, 7), { diagnostics: true });
           assert.equal(fresh.authority, "observation_only");
           assert.equal(fresh.runtimeVerified, false);
           assert.equal(fresh.billingVerified, false);
-          assert.equal(fresh.schedulerWaiting, true);
+          assert.equal(fresh.runs.length, 1);
+          assert.equal(fresh.runs[0].sha, observedSha);
+          assert.equal(fresh.truncated, true);
+          assert.equal(fresh.schedulerWaiting, undefined);
+          assert.deepEqual(fresh.queue, []);
           const mismatched = await observe(
             0,
             lang === "vi"
-              ? "Quangpro chưa xác nhận cấu hình đang áp dụng."
-              : "Quangpro has yet to confirm the applied configuration.",
-            { sourceRevision: desired.sourceRevision - 1 }
+              ? "Nguồn GitHub hoặc cấu hình App vừa thay đổi. Hãy làm mới."
+              : "The GitHub source or App configuration changed. Refresh.",
+            { mismatched: true }
           );
           assert.equal(mismatched.reason, "observer_sync_pending");
           assert.equal(mismatched.context, undefined);
@@ -248,10 +224,8 @@ test(
           assert.equal(stale.reason, "stale");
           const untrusted = await observe(
             0,
-            lang === "vi"
-              ? "Không có snapshot điều phối đáng tin cậy."
-              : "No trusted coordinator snapshot is available.",
-            { tampered: true }
+            lang === "vi" ? "Không đọc được trạng thái điều phối." : "Coordinator status unavailable.",
+            { malformed: true }
           );
           assert.equal(untrusted.reason, "unavailable_or_invalid");
           assert.equal(
@@ -261,7 +235,7 @@ test(
                 const details = el.closest("section").querySelector("details");
                 return details.hidden && !details.textContent.includes(sha);
               },
-              runtimeSha
+              observedSha.slice(0, 7)
             ),
             true
           );

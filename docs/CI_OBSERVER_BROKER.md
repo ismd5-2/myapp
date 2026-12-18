@@ -1,5 +1,7 @@
 # Broker GitHub App cho CI scheduler
 
+> **Lịch sử — VPS Lab đã nghỉ từ 18/12/2026.** Không cài lại broker/sync Lab theo tài liệu bên dưới. Observer hiện hành đọc catalog Actions read-only qua updater; giữ guard SSH cũ và bằng chứng lịch sử, không nới quyền. Xem [chính sách mới](CI_POLICY.md).
+
 Broker Production cung cấp bằng chứng GitHub cho observer trên quangpro. Nguồn cấu hình là **Admin Dashboard → GitHub → Cấu hình GitHub → Repository Production**. Hồ sơ đã áp dụng phải có danh tính nguồn và biên nhận kết nối hợp lệ. Bản nháp App và repository không ảnh hưởng đến phiên đang quan sát. Khi có giao dịch kích hoạt chưa đối soát hoặc hồ sơ thiếu danh tính, broker trả mã lỗi và dừng.
 
 ## Đối chiếu trước triển khai

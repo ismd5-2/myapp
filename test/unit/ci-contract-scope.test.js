@@ -46,7 +46,10 @@ test("workflow routes Fast CI and the Assistant without starting Gradle", () => 
   assert.match(ci, /needs: native-contract/);
   assert.doesNotMatch(ci, /setup-gradle|setup-java|:core:test/);
   assert.match(ci, /needs\.native-contract\.outputs\.assistant != 'false'/);
-  assert.match(ci, /ISOLATED: .*steps\.scope\.outputs\.hosted_admission == 'false'/);
+  assert.match(ci, /ISOLATED: "false"/);
+  assert.match(ci, /DR_READY: "false"/);
+  assert.match(ci, /ADMISSION_LEASE: ""/);
+  assert.match(ci, /Verify required exact-head feature suites/);
   assert.match(ci, /uses: \.\/\.github\/workflows\/assistant-ci\.yml/);
 });
 

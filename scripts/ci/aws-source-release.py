@@ -189,17 +189,29 @@ def atomic(path, content, mode=0o600):
             os.unlink(temporary)
 
 
-def candidate(base, image):
+def candidate(base, image, retire_observation=False):
     require(bool(IMAGE.fullmatch(image)), "candidate_image_id_invalid")
     result = copy.deepcopy(base)
     for name in APPLICATION:
         result["services"][name]["image"] = image
+    if retire_observation:
+        template = module("production-compose-template")
+        # Validate the complete approved overlay before removing exactly its
+        # app-only variables and read-only mount. Do not normalize other overlays.
+        normalized = template.canonical_overlays(base["services"])["app"]
+        if template.without_ci_observation(normalized) != normalized:
+            app = result["services"]["app"]
+            for key in template.OBSERVATION_ENV:
+                del app["environment"][key]
+            approved = (template.OBSERVATION_MOUNT, template.OBSERVATION_MOUNT.replace("ismd5", "quangit"))
+            app["volumes"] = [mount for mount in app["volumes"] if mount not in approved]
     return result
 
 
-def scope(base, proposed, image):
-    # Equality of the ENTIRE document except the two intentional image fields.
-    require(proposed == candidate(base, image), "non_application_image_change")
+def scope(base, proposed, image, retire_observation=False):
+    # Equality of the ENTIRE document except the two image fields and, on
+    # a forward hosted release only, the explicitly retired telemetry overlay.
+    require(proposed == candidate(base, image, retire_observation), "non_application_image_change")
 
 
 def contract(raw, blueprint):
@@ -780,8 +792,9 @@ class Production:
             os.umask(previous)
 
     def activate_compose(self, image):
-        proposed = candidate(self.base, image)
-        scope(self.base, proposed, image)
+        retire_observation = not self.rollback_from and not self.editor
+        proposed = candidate(self.base, image, retire_observation)
+        scope(self.base, proposed, image, retire_observation)
         atomic(COMPOSE, json.dumps(proposed, indent=2).encode())
 
     def start(self, service):
@@ -822,7 +835,7 @@ class Production:
         resolved = json.loads(self.compose("config", "--format", "json"))
         guard.verify_actual(resolved, states)
         runtime_semantics(resolved, states)
-        scope(self.base, json.loads(COMPOSE.read_text()), image)
+        scope(self.base, json.loads(COMPOSE.read_text()), image, not self.rollback_from and not self.editor)
         require(self.git("rev-parse", "HEAD") == (self.sha if self.editor else sha), "checkout_runtime_mismatch")
         if self.editor:
             for service in APPLICATION:

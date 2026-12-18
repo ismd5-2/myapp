@@ -1,3 +1,17 @@
+## VPS Lab đã nghỉ — 2026-12-18
+
+VPS Lab cũ không còn là nguồn CI, runner hay nguồn telemetry. Các job kiểm thử
+và cổng exact-head hiện hữu tiếp tục trên GitHub-hosted, giữ nguyên tên check
+được bảo vệ. Các lựa chọn isolated cũ không được kích hoạt bởi biến/lease
+tồn dư; Full CI vẫn chỉ được dispatch khi chủ repository yêu cầu rõ ràng.
+Observer Admin đọc tối đa 30 lượt Actions bằng updater read-only và GitHub App
+đã áp dụng, kiểm lại binding nguồn/revision và độ mới. Không dùng trạng thái
+quan sát để cấp quyền merge/deploy, xác nhận runtime hoặc tính billing.
+Tài liệu Lab, biên nhận ký và tên lịch sử vẫn được bảo toàn. Archive Standalone
+chỉ nhận artifact lịch sử đã lưu và xác minh lại, không lấy từ VPS đã nghỉ.
+Sau khi phiên bản mới hoạt động, tắt timer sync cũ trên Production; giữ file và
+bằng chứng phục hồi. Không bypass gate dung lượng, SHA, CI hoặc phục hồi.
+
 ## Thời gian chạy Lab, Operations, UI và Security CI
 
 Lab dùng `NODE_COMPILE_CACHE` của Node.js 22 tại thư mục tạm của runner trong bước `Unit and static checks`. Các tiến trình dùng lại mã đã biên dịch trong cùng job. Lab vẫn chạy từng file unit tuần tự, không lưu kết quả test vào cache và không chia sẻ cache giữa các lượt chạy.
@@ -20,7 +34,7 @@ Lab dùng runner Ubuntu 24.04 do GitHub cấp, giới hạn 35 phút và giữ n
 
 Giữ nguyên tên workflow `ISMD5 lab CI (quangpro)`, tên check `Quangpro system validation` và đường dẫn `quangpro-lab-ci.yml` để các quy tắc bảo vệ nhánh và công cụ theo dõi nhận đúng check. Bằng chứng mới được xác minh bằng nhãn GitHub-hosted `ubuntu-24.04` và các bước kiểm tra bắt buộc. Full CI vẫn chỉ chạy thủ công theo yêu cầu.
 
-Với repository public, **CI Admission Shadow** tự đánh giá bằng chứng của PR đủ điều kiện khi workflow kiểm tra hoàn tất. Job chỉ đọc GitHub API trên runner GitHub. Bảng Theo dõi điều phối trong Admin vẫn đọc snapshot đã ký theo [quy trình observer](CI_OBSERVER_BROKER.md).
+Với repository public, **CI Admission Shadow** tự đánh giá bằng chứng của PR đủ điều kiện khi workflow kiểm tra hoàn tất. Job chỉ đọc GitHub API trên runner GitHub. Bảng Theo dõi điều phối trong Admin đọc GitHub Actions trực tiếp từ nguồn đã áp dụng; [quy trình observer](CI_OBSERVER_BROKER.md) là tài liệu lịch sử.
 
 Mở **Summary** của CI Admission Shadow để xem trạng thái `Ready`, `Not ready` hoặc `Skipped` cùng lý do. Màu xanh của job xác nhận bước báo cáo chạy thành công. `Not ready` cho biết bằng chứng CI chưa đủ. `Skipped` dùng cho sự kiện cũ, sự kiện không hợp lệ hoặc PR không đủ điều kiện. Lỗi đọc hoặc xử lý bằng chứng vẫn làm job thất bại. Auto Merge dùng kết quả kiểm tra nghiêm ngặt và chỉ tiếp tục khi có đủ bằng chứng bắt buộc.
 

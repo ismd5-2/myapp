@@ -79,7 +79,9 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     try {
       const response = await request("/ci/coordinator", { signal: controller.signal });
       const state = response?.data || response;
-      if (state.observerSync === "applied" && state.context && state.observerDesired) {
+      if (state.available && state.provider === "github_actions") {
+        set(observerText("hosted_observer_connected") + " · " + state.context.repository);
+      } else if (state.observerSync === "applied" && state.context && state.observerDesired) {
         const revision = value => [value.sourceRevision, value.appRevision || "—"].join(" / ");
         set(
           observerText("observer_revisions", {

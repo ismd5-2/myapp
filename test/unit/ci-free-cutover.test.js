@@ -21,8 +21,8 @@ test("hosted and isolated admission are mutually exclusive using a single workfl
   assert.match(job, /CI_EXPECTED_HEAD: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
   assert.match(job, /exit 1/);
   assert.doesNotMatch(job, /continue-on-error|actions: write|contents: write|pull-requests: write/);
-  assert.match(source, /ISMD5_ADMISSION_RUNNER_READY \|\| vars\.QUANGIT_ADMISSION_RUNNER_READY\) == 'true'/);
-  assert.match(source, /github\.event\.pull_request\.user\.login == github\.repository_owner/);
+  assert.match(source, /ISOLATED: "false"/);
+  assert.match(source, /DR_READY: "false"/);
   const merge = read(".github/workflows/auto-merge.yml");
   assert.match(merge, /\.status == "completed" and \.conclusion == "success"/);
   assert.match(read("scripts/code-editor-publish.php"), /if \(\(\$run\['conclusion'\] \?\? ''\) !== 'success'\)/);
@@ -31,8 +31,7 @@ test("hosted and isolated admission are mutually exclusive using a single workfl
 test("all new runner routes reject the shared host and use separate role markers", () => {
   for (const [file, role] of [
     ["ci.yml", "admission"],
-    ["ui-ci.yml", "ui"],
-    ["full-ci.yml", "full-ci"]
+    ["ui-ci.yml", "ui"]
   ]) {
     const source = read(".github/workflows/" + file);
     assert.match(source, /systemd-detect-virt/);
@@ -44,10 +43,10 @@ test("all new runner routes reject the shared host and use separate role markers
 test("invalid isolated Full CI request fails without starting hosted full regression services", () => {
   const source = read(".github/workflows/full-ci.yml");
   const reject = source.split("  reject-invalid-isolated:\n")[1].split("\n  plan:")[0];
-  assert.match(reject, /inputs\.runner == 'isolated-lab' && !\(/);
+  assert.match(reject, /inputs\.runner == 'isolated-lab'/);
   assert.match(reject, /exit 1/);
   assert.doesNotMatch(reject, /services:|docker /);
-  assert.match(source, /if: github\.event_name == 'workflow_dispatch' && \(inputs\.runner != 'isolated-lab' \|\| \(/);
+  assert.match(source, /if: github\.event_name == 'workflow_dispatch' && inputs\.runner == 'hosted'/);
   assert.match(source, /name: Full regression checks/);
 });
 test("Android Agent builds on PRs and runs tests on manual dispatch", () => {
