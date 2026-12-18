@@ -47,11 +47,17 @@ test("official addon ZIPs include their native code and declared browser assets"
 test("developer toolbox manifest allows bounded lazy assets without weakening ZIP limits", async () => {
   const toolbox = await example.manifest("developer-toolbox");
   const parsed = pkg.manifest(toolbox);
-  assert.equal(parsed.display.assets.length, 34);
+  assert.equal(parsed.display.assets.length, 35);
+  assert.deepEqual(parsed.display.styles, ["assets/workbench.css"]);
+  const atLimit = [...parsed.display.assets, ...Array.from({ length: 5 }, (_, i) => `assets/tool-${i}.js`)];
+  assert.equal(
+    pkg.manifest({ ...toolbox, display: { ...toolbox.display, assets: atLimit } }).display.assets.length,
+    40
+  );
   assert.throws(() =>
     pkg.manifest({
       ...toolbox,
-      display: { ...toolbox.display, assets: Array.from({ length: 41 }, (_, i) => `assets/tool-${i}.js`) }
+      display: { ...toolbox.display, assets: [...atLimit, "assets/tool-over-limit.js"] }
     })
   );
   const peer = await example.manifest("personal-notes");
@@ -62,7 +68,9 @@ test("developer toolbox manifest allows bounded lazy assets without weakening ZI
   const inspected = await pkg.inspect(zip);
   assert.ok(zip.length <= pkg.MAX_ZIP);
   assert.ok([...inspected.files.values()].every(bytes => bytes.length <= 1024 * 1024));
-  assert.equal(inspected.manifest.display.assets.length, 34);
+  assert.equal(inspected.manifest.display.assets.length, 35);
+  assert.deepEqual(inspected.manifest.display.styles, ["assets/workbench.css"]);
+  assert.ok(inspected.files.has("assets/workbench.css"));
 });
 
 test("native declarations cannot mount core URLs, use traversing paths or publish undeclared files", async () => {
