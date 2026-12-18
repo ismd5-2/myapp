@@ -35,7 +35,7 @@ function normalizeObservation(adapterId, raw) {
   const catalog = kinds.get(kind);
   if (!catalog) throw new Error("task_observation_kind_unregistered");
   const status = raw.status && stateMachine.isStatus(raw.status) ? raw.status : "unknown";
-  const progressInput = raw.progress && typeof raw.progress === "object" ? raw.progress : {};
+  const progressInput = Number.isFinite(raw.progress) ? { percent: raw.progress } : raw.progress || {};
   const progress = stateMachine.normalizeProgress(progressInput);
   const source = ["admin", "cron", "core-job", "host", "github", "worker", "system", "external"].includes(raw.source)
     ? raw.source

@@ -90,7 +90,9 @@ function cronTask(row) {
 function scheduledRun(id) {
   return {
     id: String(id),
-    async update({ stage, progress, progressUnit }) {
+    async update(sample) {
+      // Scheduled and manual Cron runs share the same flat worker reports.
+      const { stage, progress = sample, progressUnit = sample.unit || "" } = sample;
       const fields = {};
       if (stage !== undefined) fields["taskCenterProgress.stage"] = redaction.safeText(stage, 120);
       if (progress != null) {

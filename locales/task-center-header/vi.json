@@ -1,3 +1,3 @@
 {
-  "controls": "Ở thanh đầu trang, bấm Chi tiết của tác vụ đang chạy để mở modal ngay trên trang hiện tại. Dùng Tổng quan, Sự kiện và Các bước để theo dõi tiến trình và xem lỗi theo quyền. Modal giữ kết quả khi tác vụ hoàn tất."
+  "controls": "Trên thanh đầu trang, bấm tên tác vụ hoặc chọn Thao tác → Chi tiết. Theo dõi tiến độ trong Tổng quan, Sự kiện và Các bước theo quyền. Phần trăm lấy từ tác vụ hoặc tính bằng số đã xử lý chia cho tổng số của giai đoạn hiện tại. Khi chưa đủ dữ liệu, thanh chạy kèm nhãn Chưa xác định. Cửa sổ giữ kết quả khi tác vụ kết thúc."
 }

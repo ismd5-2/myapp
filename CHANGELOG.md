@@ -1,3 +1,8 @@
+## 1.131.1 · 18/12/2026
+
+- Trung tâm tác vụ và bảng trên thanh đầu trang hiển thị phần trăm khi tác vụ báo tiến độ hoặc có số lượng đã xử lý và tổng số. Các tác vụ chưa đủ dữ liệu hiển thị “Chưa xác định”.
+- Gom các lệnh của từng tác vụ vào menu Thao tác theo quyền. Cửa sổ chi tiết cập nhật tiến độ khi có dữ liệu mới.
+
 ## 1.131.0 · 18/12/2026
 
 - Cron có tổng quan, lọc nhanh và lịch sử theo kết quả, nguồn chạy. Bổ sung thứ Bảy, hiển thị đúng múi giờ của lịch và giữ màn hình Cron sau lưu trữ. Cải thiện giao diện di động và giữ bộ lọc khi thao tác.

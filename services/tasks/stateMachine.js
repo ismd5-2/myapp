@@ -159,6 +159,10 @@ function normalizeProgress({ completed, total, percent, mode } = {}) {
   const totalValid = numeric(total) && Number(total) > 0;
   const safeTotal = numeric(total) && Number(total) >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Number(total)) : null;
   const safeCompleted = numeric(completed) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Number(completed))) : null;
+  // An explicit percentage already has a scale. Never treat a counter without a total as a percentage.
+  if (mode !== "indeterminate" && total == null && completed == null && Number.isFinite(percent)) {
+    return { mode: "determinate", percent: Math.max(0, Math.min(100, percent)), completed: null, total: null };
+  }
   if (mode === "indeterminate" || !totalValid) {
     return { mode: "indeterminate", percent: null, completed: safeCompleted, total: safeTotal };
   }

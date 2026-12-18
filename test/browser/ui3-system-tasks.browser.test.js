@@ -107,7 +107,8 @@ test(
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 2);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
 
-      await page.$eval(rows + " button", button => button.click());
+      await page.click(rows + " [data-task-center-actions]");
+      await page.click(rows + " [data-task-center-view]");
       await services.tasks.recordEvent(firstTask._id, { type: "task.started" });
       const eventsTab = await page.waitForSelector("dialog[open] .task-center-v2-tab:nth-child(2):not(:disabled)", {
         timeout: 12000
@@ -144,7 +145,9 @@ test(
       );
       await services.tasks.notify(firstTask._id, "updated");
       await page.waitForFunction(
-        id => document.querySelector('[data-task-center-row="' + id + '"] [aria-valuenow="57"]'),
+        id =>
+          document.querySelector('[data-task-center-row="' + id + '"] [aria-valuenow="57"]') &&
+          document.querySelector("dialog[open]")?.textContent.includes("57%"),
         { timeout: 12000 },
         String(firstTask._id)
       );
@@ -263,6 +266,8 @@ test(
       assert.equal(new URL(page.url()).searchParams.get("taskTab"), "github");
       assert.equal(await page.$("dialog[open]"), null);
       assert.ok(urls.slice(requestStart).every(url => !url.includes("nativeProgress=true")));
+      const toggle = '[data-task-center-actions="' + retry.id + '"]';
+      await page.click(toggle);
       await page.click(view);
       await page.waitForSelector("dialog[data-task-center-fullscreen][open] .task-center-v2-tab:nth-child(4)");
       for (const width of [320, 1280, 390]) {
@@ -277,7 +282,7 @@ test(
       assert.equal(await page.$('dialog[open] a[href$="task=' + differentRepo.id + '"]'), null);
       await page.keyboard.press("Escape");
       await page.waitForSelector("dialog[open]", { hidden: true });
-      await page.waitForFunction(sel => document.activeElement.matches(sel), {}, view);
+      await page.waitForFunction(sel => document.activeElement.matches(sel), {}, toggle);
       await page.close();
     } finally {
       await browser?.close();

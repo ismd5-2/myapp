@@ -370,3 +370,14 @@ test("deployment projection partitions the same run and attempt by verified repo
   read.mock.mockImplementationOnce(async () => ({ ...active, runs: [{ ...deploy, ...active, repositoryId: 741 }] }));
   assert.equal((await adapter.scan()).available, false);
 });
+
+test("a native job reporting a scalar percentage retains it in the task projection", () => {
+  const projector = require("../../services/tasks/projector");
+  const job = require("../../services/tasks/adapters/coreJob").map({
+    _id: "purge-test",
+    name: "cloudflare.purge",
+    status: "running",
+    result: { accepted: 2, total: 5 }
+  });
+  assert.equal(projector.normalizeObservation("core-job", job).progress.percent, 40);
+});

@@ -226,7 +226,7 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
     sourceNamespace: "system-task",
     sourceId: String(taskId),
     riskLevel: taskCatalog?.riskLevel || "low",
-    progress: 1,
+    progress: null,
     progressMode: "indeterminate",
     actor: actor || null,
     ...(cancellable && { capabilities: { cooperativeCancel: true } }),
@@ -291,19 +291,20 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
     async update(progress, message = "") {
       guard.assert();
       const redaction = require("./tasks/redaction");
-      const measured = progress != null && typeof progress === "object";
-      const sample = measured ? progress : {};
+      const sample = progress && typeof progress === "object" ? progress : { percent: progress };
+      const percent = Number.isFinite(sample.percent) ? sample.percent : null;
       const counters = require("./tasks/stateMachine").normalizeProgress({
         completed: Number.isSafeInteger(sample.completed) && sample.completed >= 0 ? sample.completed : null,
-        total: Number.isSafeInteger(sample.total) && sample.total >= 0 ? sample.total : null
+        total: Number.isSafeInteger(sample.total) && sample.total >= 0 ? sample.total : null,
+        percent,
+        mode: sample.mode
       });
       const stage = redaction.safeText(sample.stage || "", 120);
       const safeMessage = redaction.safeText(message || "", 500);
-      const percent = measured ? counters.percent : Math.min(99, Math.max(1, Number(progress) || 1));
       const unit = ["bytes", "files", "rows", "items", "devices", "jobs"].includes(sample.unit) ? sample.unit : "";
       const result = await SystemTask.updateOne(guard.filter(), {
         $set: {
-          progress: percent,
+          progress: counters.percent,
           progressMode: counters.mode,
           progressCompleted: counters.completed,
           progressTotal: counters.total,
@@ -334,7 +335,7 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
             stage: stage || safeMessage,
             safeMessage: safeMessage || stage,
             metadataSafe: {
-              progress: percent,
+              progress: counters.percent,
               completed: counters.completed,
               total: counters.total,
               unit
@@ -359,8 +360,7 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
             status,
             isTerminal: true,
             outcome: status,
-            ...(status === "success" ? { progress: 100 } : {}),
-            progressMode: "indeterminate",
+            ...(status === "success" ? { progress: 100 } : { progressMode: "indeterminate" }),
             message: require("./tasks/redaction").safeText(message, 500),
             finishedAt: new Date(),
             heartbeatAt: new Date(),

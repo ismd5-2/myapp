@@ -346,7 +346,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         return;
       }
       updateTaskUrl(pinned.hidden ? "" : focusTask);
-      const fallback = panel.querySelector('[data-task-center-view="' + CSS.escape(openedTaskId) + '"]');
+      const fallback = panel.querySelector('[data-task-center-actions="' + CSS.escape(openedTaskId) + '"]');
       (opener?.isConnected ? opener : fallback || search).focus({ preventScroll: true });
     }
     opener = null;
@@ -382,32 +382,12 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       history.replaceState(history.state, "", url);
     } catch {}
   }
-  function renderProgress(row, item) {
-    const { percent, value, animated } = window.TaskCenterLive.progressView(item, t);
-    if (percent === null && !animated && !value) return;
-    const wrapper = node("div", "", "mt-3");
-    const color = statusColor(item.status);
-    const progress = node("div", "", "progress h-8px bg-light-" + color);
-    const bar = node("div", "", "progress-bar bg-" + color);
-    const label = t("progress") + " · " + statusText(item.status);
-    if (percent !== null) {
-      bar.style.width = percent + "%";
-      bar.setAttribute("role", "progressbar");
-      bar.setAttribute("aria-valuenow", String(percent));
-      bar.setAttribute("aria-valuemin", "0");
-      bar.setAttribute("aria-valuemax", "100");
-      bar.setAttribute("aria-label", label);
-      progress.append(bar);
-    } else if (animated) {
-      bar.classList.add("progress-bar-striped", "progress-bar-animated");
-      bar.style.width = "100%";
-      bar.setAttribute("role", "progressbar");
-      bar.setAttribute("aria-label", label);
-      progress.append(bar);
-    }
-    if (progress.childNodes.length) wrapper.append(progress);
-    if (value) wrapper.append(node("div", value, "text-muted fs-8 mt-1"));
-    row.append(wrapper);
+  function taskMenu(item, details) {
+    return window.TaskCenterLive.actionMenu(item, t, (verb, button) => runAction(item, verb, button), {
+      details,
+      github,
+      archive: canDiscard
+    });
   }
   function renderTask(item, isRunningList = false) {
     const card = node("article", "", "border rounded task-center-v2-row " + (github ? "p-3" : "p-4"));
@@ -449,22 +429,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       });
       actions.append(checkbox);
     }
-    const detailsButton = node("button", t(github ? "view_task" : "details"), "btn btn-sm btn-light-primary");
-    detailsButton.type = "button";
-    detailsButton.dataset.taskCenterView = item.id;
-    detailsButton.addEventListener("click", () => void openTask(item.id, detailsButton));
-    actions.append(detailsButton);
-    nativeButtons(item, actions);
-    deleteButton(item, actions);
-    if (canDiscard && item.capabilities?.archive) {
-      const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
-      archive.type = "button";
-      archive.addEventListener("click", () => void archiveOne(item.id, archive));
-      actions.append(archive);
-    }
+    actions.append(taskMenu(item, true));
     top.append(main, actions);
     card.append(top);
-    renderProgress(card, item);
+    window.TaskCenterLive.renderProgress(card, item, t, node, statusColor(item.status));
     const reason = deployReason(item);
     if (reason) card.append(node("div", reason, "text-danger fs-7 mt-2 text-break"));
     if (item.sourceNamespace === "github-actions" && Object.hasOwn(item.metadata || {}, "ciCurrentStep")) {
@@ -678,6 +646,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   }
   async function refresh() {
     if (!active()) return;
+    if (options.detailOnly) return options.onRefresh?.();
     await Promise.all([refreshSummary(), reloadList(), runningPager?.refresh()]);
   }
   function scheduleFallback() {
@@ -717,53 +686,32 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (button) button.disabled = false;
     }
   }
-  function nativeButtons(item, target) {
-    if (!item.capabilities?.manage) return;
-    for (const verb of ["cancel", "retry"]) {
-      const label = verb === "cancel" && item.capabilities.stopping ? "engine_stopping" : "native_" + verb;
-      const button = node("button", t(label), "btn btn-sm btn-light-" + (verb === "cancel" ? "danger" : "primary"));
-      button.type = "button";
-      const available = item.capabilities?.[verb] === true;
-      button.disabled = !available || nativePending.has(item.id);
-      if (!available) {
-        const wrapper = node("span", "", "d-inline-flex");
-        wrapper.title = t(item.capabilities.reasons?.[verb] || "native_unavailable");
-        button.setAttribute("aria-label", t("native_" + verb) + " · " + wrapper.title);
-        wrapper.append(button);
-        target.append(wrapper);
-        continue;
-      }
-      button.addEventListener("click", async () => {
-        if (!active() || nativePending.has(item.id)) return;
-        nativePending.add(item.id);
-        button.disabled = true;
-        try {
-          const key = item.sourceNamespace === "github-actions" ? "native_" : "engine_";
-          const confirmKey =
-            item.sourceNamespace === "backup-upload" ? "upload_cancel_confirm" : key + verb + "_confirm";
-          if (!(await App.confirm(t(confirmKey))) || !active()) return;
-          await api("/api/admin/system/tasks/" + encodeURIComponent(item.id) + "/actions/" + verb, { method: "POST" });
-          if (!active()) return;
-          App.toast(t(key + verb + "_requested"));
-          nativePending.delete(item.id);
-          await Promise.allSettled([refreshSummary(), pager?.refresh()]);
-        } catch (error) {
-          if (active()) App.toast(error.message || t("action_error"), true);
-        } finally {
-          nativePending.delete(item.id);
-          button.disabled = false;
-        }
-      });
-      target.append(button);
+  async function runAction(item, verb, button) {
+    if (!active()) return;
+    if (verb === "details") return openTask(item.id, button);
+    if (!item.capabilities?.[verb]) return;
+    if (verb === "delete") return deleteRecords([item.id], button);
+    if (verb === "archive") {
+      if (canDiscard && (await archiveOne(item.id, button)) && currentDetail?.task.id === item.id) dialog.close();
+      return;
     }
-  }
-  function deleteButton(item, target) {
-    if (!item.capabilities?.delete) return;
-    const button = node("button", t("delete_record"), "btn btn-sm btn-light-danger");
-    button.type = "button";
-    button.dataset.taskRecordDelete = item.id;
-    button.addEventListener("click", () => void deleteRecords([item.id], button));
-    target.append(button);
+    if (!item.capabilities.manage || !["cancel", "retry"].includes(verb) || nativePending.has(item.id)) return;
+    nativePending.add(item.id);
+    button.disabled = true;
+    try {
+      const key = item.sourceNamespace === "github-actions" ? "native_" : "engine_";
+      const confirmKey = item.sourceNamespace === "backup-upload" ? "upload_cancel_confirm" : key + verb + "_confirm";
+      if (!(await App.confirm(t(confirmKey))) || !active()) return;
+      await api("/api/admin/system/tasks/" + encodeURIComponent(item.id) + "/actions/" + verb, { method: "POST" });
+      if (!active()) return;
+      App.toast(t(key + verb + "_requested"));
+      await Promise.allSettled([refresh(), refreshOpenDetail()]);
+    } catch (error) {
+      if (active()) App.toast(error.message || t("action_error"), true);
+    } finally {
+      nativePending.delete(item.id);
+      button.disabled = false;
+    }
   }
   async function deleteRecords(ids, button, filters) {
     if (bulkBusy || (!filters && !ids.length) || !active()) return;
@@ -986,17 +934,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       studio.href = "/admin?tab=core&coreTab=githubCenter&ciStudio=1&ciTask=" + task.id;
       controls.append(studio);
     }
-    nativeButtons(task, controls);
-    deleteButton(task, controls);
-    if (canDiscard && task.capabilities?.archive) {
-      const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
-      archive.type = "button";
-      archive.addEventListener("click", async () => {
-        const archived = await archiveOne(task.id, archive);
-        if (archived && active()) dialog.close();
-      });
-      controls.append(archive);
-    }
+    const actions = node("div", "", "ms-auto");
+    actions.dataset.taskDetailActions = "";
+    const menu = taskMenu(task, false);
+    if (menu) actions.append(menu);
+    controls.append(actions);
     return { content, tabs };
   }
   function renderCiJobs(content, task, ci, overview) {
@@ -1091,7 +1033,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           addField(details, label, value);
         content.replaceChildren(details);
         if (deployStale(task)) content.append(node("div", t("deploy_stale"), "alert alert-warning"));
-        renderProgress(content, task);
+        window.TaskCenterLive.renderProgress(content, task, t, node, statusColor(task.status));
         const ci = currentDetail?.ciProgress;
         if (ci?.jobs) renderCiJobs(content, task, ci, true);
         else if (ci) {
@@ -1378,26 +1320,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   async function refreshOpenDetail() {
     const task = currentDetail?.task;
     if (!dialog.open || !task || (options.detailOnly && task.isTerminal)) return;
-    if (task.liveOnly) {
-      try {
-        await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "?preview=true");
-      } catch (error) {
-        if (active() && currentDetail?.task?.id === task.id && error.status === 404) {
-          if (!options.detailOnly) dialog.close();
-          else {
-            currentDetail.task = { ...task, isTerminal: true };
-            const status = dialog.querySelector("[data-task-detail-connection]");
-            status?.replaceChildren(node("p", t("live_check_finished"), "text-muted"));
-          }
-        }
-      }
-      return;
-    }
     const content = detailContent;
-    if (!github && !options.detailOnly) {
-      if (detailSection === "events") void renderDetailSection("events", content, task, "refresh");
-      return;
-    }
     if (options.detailOnly && detailController) return;
     detailController?.abort();
     const controller = new AbortController();
@@ -1409,13 +1332,28 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (!active() || controller.signal.aborted || !dialog.open || detailContent !== content) return;
       if (result.ciProgress?.unavailable && currentDetail.ciProgress?.jobs)
         result.ciProgress = currentDetail.ciProgress;
+      if (JSON.stringify(task.capabilities) !== JSON.stringify(result.task.capabilities)) {
+        const actions = dialog.querySelector("[data-task-detail-actions]");
+        const menu = taskMenu(result.task, false);
+        actions?.replaceChildren(...(menu ? [menu] : []));
+      }
       currentDetail = result;
       dialog.querySelector("[data-task-detail-connection]")?.replaceChildren();
       if (detailSection === "events") void renderDetailSection("events", content, result.task, "refresh");
       else if (["overview", "steps"].includes(detailSection))
         void renderDetailSection(detailSection, content, result.task);
     } catch (error) {
-      if (options.detailOnly && active() && !controller.signal.aborted && dialog.open && detailContent === content) {
+      if (!active() || controller.signal.aborted || !dialog.open || detailContent !== content) return;
+      if (task.liveOnly && error.status === 404) {
+        if (!options.detailOnly) dialog.close();
+        else {
+          currentDetail.task = { ...task, isTerminal: true };
+          const status = dialog.querySelector("[data-task-detail-connection]");
+          status?.replaceChildren(node("p", t("live_check_finished"), "text-muted"));
+        }
+        return;
+      }
+      if (options.detailOnly) {
         const status = dialog.querySelector("[data-task-detail-connection]");
         if (status) {
           status.replaceChildren(node("span", error.message || t("load_error"), "text-danger"));
@@ -1704,8 +1642,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   function onChanged(change = {}) {
     if (!active()) return;
     refreshDetailOnChange ||= Boolean(change.refresh || change.id === currentDetail?.task?.id);
-    clearTimeout(changeTimer);
+    if (changeTimer) return;
     changeTimer = setTimeout(() => {
+      changeTimer = null;
       if (!active()) return;
       void refresh();
       if (refreshDetailOnChange) {
@@ -1739,6 +1678,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     panel.replaceChildren(dialog);
     return {
       open: openTask,
+      runAction,
       refresh: refreshOpenDetail,
       destroy() {
         ended = true;
@@ -1848,6 +1788,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     liveRelease = null;
     pager?.destroy();
     runningPager?.destroy();
+    historyRows.reset();
+    runningRows.reset();
+    pinnedRows.reset();
     if (dialog.open) dialog.close();
     dialog.remove();
     panel.replaceChildren();
