@@ -1,0 +1,124 @@
+.dt-layout {
+  --dt-border: var(--bs-border-color, #d8e0e9);
+  --dt-soft: var(--bs-tertiary-bg, #f7f9fb);
+  --dt-ink: var(--bs-body-color, #17283c);
+  --dt-muted: var(--bs-secondary-color, #526477);
+  --dt-accent: var(--bs-primary, #1b64b9);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  max-inline-size: 96rem;
+  margin-inline: auto;
+}
+.dt-layout > .card {
+  min-inline-size: 0;
+  border: 1px solid var(--dt-border);
+  border-radius: 0.875rem;
+}
+.dt-catalog-bar,
+.dt-workspace-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  color: var(--dt-ink);
+  background: var(--dt-soft);
+  border-radius: 0.8rem 0.8rem 0 0;
+}
+.dt-workspace-bar {
+  border-block-end: 1px solid var(--dt-border);
+}
+.dt-catalog-controls {
+  display: none;
+  padding: 0.9rem;
+  border-block-start: 1px solid var(--dt-border);
+}
+.dt-catalog-open > .dt-catalog-controls {
+  display: block;
+}
+.dt-search {
+  margin-block-end: 0.75rem;
+}
+.dt-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.dt-layout .btn,
+.dt-tool {
+  min-block-size: 2.5rem;
+}
+.dt-layout :is(button, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--dt-accent);
+  outline-offset: -2px;
+}
+.dt-result-count,
+.dt-eyebrow,
+.dt-tool-status {
+  color: var(--dt-muted);
+  font-size: 0.85rem;
+}
+.dt-result-count {
+  padding-block: 0.7rem 0.45rem;
+}
+.dt-identity {
+  min-inline-size: 0;
+}
+.dt-identity h2,
+.dt-tool {
+  overflow-wrap: anywhere;
+}
+.dt-eyebrow {
+  font-weight: 650;
+  margin-block-end: 0.25rem;
+}
+.dt-tool-list {
+  max-block-size: min(48vh, 28rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.dt-tool[aria-selected="true"] {
+  font-weight: 650;
+}
+.dt-empty {
+  border: 1px dashed var(--dt-border);
+  border-radius: 0.65rem;
+  color: var(--dt-muted);
+  padding: 0.8rem;
+}
+.dt-panel {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: auto;
+  padding: clamp(0.65rem, 2vw, 1.35rem);
+}
+.dt-tool-status:not(:empty) {
+  padding: 0.75rem 1rem 0;
+}
+.dt-layout [hidden] {
+  display: none !important;
+}
+[data-bs-theme="dark"] .dt-layout {
+  --dt-border: var(--bs-border-color, #344558);
+  --dt-soft: var(--bs-tertiary-bg, #1d2834);
+  --dt-ink: var(--bs-body-color, #edf3fb);
+  --dt-muted: var(--bs-secondary-color, #b4c2d0);
+}
+@media (min-width: 992px) {
+  .dt-layout {
+    grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
+  }
+  .dt-layout .dt-toggle {
+    display: none;
+  }
+  .dt-catalog-controls {
+    display: block;
+  }
+  .dt-tool-list {
+    max-block-size: min(55vh, 36rem);
+  }
+}

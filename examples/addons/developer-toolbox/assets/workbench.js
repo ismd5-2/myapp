@@ -60,66 +60,115 @@
     const categories = [
       ["all", t("Tất cả", "All")],
       ["favorites", t("Yêu thích", "Favorites")],
-      ["development", "Development"],
-      ["crypto", "Crypto"],
-      ["converter", "Converter"],
+      ["development", t("Lập trình", "Development")],
+      ["crypto", t("Mật mã", "Crypto")],
+      ["converter", t("Chuyển đổi", "Converter")],
       ["web", "Web"],
-      ["network", "Network"],
-      ["image", "Media"],
-      ["math", "Math"],
-      ["measurement", "Measurement"],
-      ["text", "Text"],
-      ["data", "Data"]
+      ["network", t("Mạng", "Network")],
+      ["image", t("Đa phương tiện", "Media")],
+      ["math", t("Toán học", "Math")],
+      ["measurement", t("Đo lường", "Measurement")],
+      ["text", t("Văn bản", "Text")],
+      ["data", t("Dữ liệu", "Data")]
     ];
-    const card = create("div", undefined, "card");
-    const body = create("div", undefined, "card-body");
-    const row = create("div", undefined, "row g-4");
-    const sidebar = create("aside", undefined, "col-12 col-lg-3");
-    const workspace = create("main", undefined, "col-12 col-lg-9");
-    sidebar.setAttribute("aria-label", t("Danh sách công cụ", "Tool list"));
-    const search = create("input", undefined, "form-control mb-3");
+    const labels = new Map(categories);
+    const normalize = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ", "d");
+    const searchable = new Map(
+      tools.map(tool => [
+        tool,
+        normalize([tool.id, ...tool.name, tool.description, tool.category, labels.get(tool.category)].join(" "))
+      ])
+    );
+    const layout = create("div", undefined, "dt-layout");
+    const sidebar = create("aside", undefined, "card dt-catalog");
+    sidebar.setAttribute("aria-label", t("Danh mục công cụ", "Tool catalog"));
+    const titlebar = create("div", undefined, "dt-catalog-bar");
+    const catalogTitle = create("h2", t("Danh mục", "Catalog"), "fs-4 fw-bold mb-0");
+    const toggle = create("button", t("Chọn công cụ", "Choose a tool"), "btn btn-sm btn-primary dt-toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    titlebar.append(catalogTitle, toggle);
+    const controls = create("div", undefined, "dt-catalog-controls");
+    const suffix = Math.random().toString(36).slice(2);
+    controls.id = "dt-catalog-" + suffix;
+    toggle.setAttribute("aria-controls", controls.id);
+    const search = create("input", undefined, "form-control dt-search");
     search.type = "search";
-    search.placeholder = t("Tìm công cụ...", "Search tools...");
-    search.setAttribute("aria-label", search.placeholder);
-    const categoryWrap = create("div", undefined, "d-flex flex-wrap gap-2 mb-3");
+    search.placeholder = t("Tìm theo tên hoặc nhóm…", "Search by name or category…");
+    search.setAttribute("aria-label", t("Tìm công cụ", "Find tools"));
+    search.autocomplete = "off";
+    const categoryWrap = create("div", undefined, "dt-categories");
     categoryWrap.setAttribute("role", "group");
     categoryWrap.setAttribute("aria-label", t("Nhóm công cụ", "Tool categories"));
-    const toolList = create("div", undefined, "list-group overflow-auto");
+    const toolList = create("div", undefined, "list-group dt-tool-list");
     toolList.setAttribute("role", "tablist");
+    toolList.setAttribute("aria-label", t("Công cụ", "Tools"));
     toolList.setAttribute("aria-orientation", "vertical");
-    toolList.style.maxHeight = "min(60vh, 650px)";
-    const count = create("p", undefined, "text-muted fs-8 mt-3 mb-0");
-    sidebar.append(search, categoryWrap, toolList, count);
-    const top = create("div", undefined, "d-flex align-items-center justify-content-between gap-3 mb-4");
-    const heading = create("h2", t("Chọn công cụ", "Choose a tool"), "fs-3 fw-bold mb-0");
-    const star = create("button", t("☆ Yêu thích", "☆ Favorite"), "btn btn-sm btn-light");
+    const count = create("p", undefined, "dt-result-count mb-0");
+    count.setAttribute("role", "status");
+    const empty = create("div", undefined, "dt-empty");
+    empty.hidden = true;
+    const emptyText = create("p", undefined, "mb-2");
+    const reset = create("button", t("Xem tất cả công cụ", "Show all tools"), "btn btn-sm btn-light");
+    reset.type = "button";
+    empty.append(emptyText, reset);
+    controls.append(search, categoryWrap, count, toolList, empty);
+    sidebar.append(titlebar, controls);
+    const workspace = create("section", undefined, "card dt-workspace");
+    const top = create("div", undefined, "dt-workspace-bar");
+    const identity = create("div", undefined, "dt-identity");
+    const sectionLabel = create("div", t("Bàn làm việc", "Workbench"), "dt-eyebrow");
+    const heading = create("h2", t("Chọn công cụ", "Choose a tool"), "fs-2 fw-bold mb-0");
+    heading.id = "dt-title-" + suffix;
+    heading.tabIndex = -1;
+    identity.append(sectionLabel, heading);
+    const star = create("button", t("☆ Yêu thích", "☆ Favorite"), "btn btn-sm btn-light dt-favorite");
     star.type = "button";
     star.hidden = true;
-    top.append(heading, star);
-    const host = create("div");
-    const hostId = "developer-toolbox-panel-" + Math.random().toString(36).slice(2);
+    top.append(identity, star);
+    const host = create("div", undefined, "dt-panel");
+    const hostId = "dt-panel-" + suffix;
     host.id = hostId;
     host.setAttribute("role", "tabpanel");
+    host.setAttribute("aria-labelledby", heading.id);
     host.setAttribute("tabindex", "0");
-    const status = create("div", undefined, "text-muted fs-8 mt-3");
+    const status = create("div", undefined, "dt-tool-status");
     status.setAttribute("role", "status");
-    workspace.append(top, host, status);
-    row.append(sidebar, workspace);
-    body.append(row);
-    card.append(body);
-    mount.replaceChildren(card);
-    function matches(tool) {
+    workspace.append(top, status, host);
+    layout.append(sidebar, workspace);
+    mount.replaceChildren(layout);
+
+    function setCatalog(expanded) {
+      sidebar.classList.toggle("dt-catalog-open", expanded);
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? t("Đóng danh mục", "Close catalog") : t("Chọn công cụ", "Choose a tool");
+    }
+    toggle.addEventListener("click", () => setCatalog(toggle.getAttribute("aria-expanded") !== "true"));
+    controls.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !toggle.getClientRects().length) return;
+      event.preventDefault();
+      setCatalog(false);
+      toggle.focus();
+    });
+
+    const categoryButtons = new Map();
+    for (const [key, label] of categories) {
+      if (key !== "all" && key !== "favorites" && !tools.some(x => x.category === key)) continue;
+      const button = create("button", label, "btn btn-sm");
+      button.type = "button";
+      button.dataset.dtCategory = key;
+      button.addEventListener("click", () => {
+        category = key;
+        renderList();
+      });
+      categoryButtons.set(key, button);
+      categoryWrap.append(button);
+    }
+    function matches(tool, terms) {
       const group = tool.category || "development";
       if (category === "favorites" && !favorites.includes(tool.id)) return false;
       if (category !== "all" && category !== "favorites" && category !== group) return false;
-      const q = searchText.trim().toLocaleLowerCase();
-      return (
-        !q ||
-        [tool.id, tool.name && tool.name[0], tool.name && tool.name[1], tool.description || "", group]
-          .join(" ")
-          .toLocaleLowerCase()
-          .includes(q)
-      );
+      return terms.every(term => searchable.get(tool).includes(term));
     }
     function updateFavorite() {
       star.hidden = !selected;
@@ -129,42 +178,56 @@
       star.setAttribute("aria-pressed", String(active));
     }
     function renderList() {
-      categoryWrap.replaceChildren();
-      for (const [key, label] of categories) {
-        if (key !== "all" && key !== "favorites" && !tools.some(x => x.category === key)) continue;
-        const button = create("button", label, key === category ? "btn btn-sm btn-primary" : "btn btn-sm btn-light");
-        button.type = "button";
+      for (const [key, button] of categoryButtons) {
+        button.classList.toggle("btn-primary", key === category);
+        button.classList.toggle("btn-light", key !== category);
         button.setAttribute("aria-pressed", String(key === category));
-        button.addEventListener("click", () => {
-          category = key;
-          renderList();
-        });
-        categoryWrap.append(button);
       }
-      toolList.replaceChildren();
-      const visible = tools.filter(matches);
-      count.textContent =
-        String(visible.length) + " / " + String(tools.length) + " " + t("công cụ sẵn dùng", "available tools");
+      const activeToolId = toolList.contains(document.activeElement) ? document.activeElement.dataset.toolId : null;
+      const terms = normalize(searchText).trim().split(/\s+/).filter(Boolean);
+      const visible = tools.filter(tool => matches(tool, terms));
+      count.textContent = String(visible.length) + " / " + String(tools.length) + " " + t("công cụ", "tools");
+      let focusTarget = null;
+      const fragment = document.createDocumentFragment();
       for (const tool of visible) {
         const tab = create(
           "button",
           (vi ? tool.name[0] : tool.name[1] || tool.name[0]) + (favorites.includes(tool.id) ? " ★" : ""),
-          "list-group-item list-group-item-action text-start"
+          "list-group-item list-group-item-action text-start dt-tool"
         );
         tab.type = "button";
         tab.dataset.toolId = tool.id;
-        tab.id = "dt-tab-" + tool.id;
         tab.setAttribute("role", "tab");
         tab.setAttribute("aria-controls", hostId);
         tab.setAttribute("aria-selected", String(selected === tool));
         tab.tabIndex = (visible.includes(selected) ? selected : visible[0]) === tool ? 0 : -1;
         if (selected === tool) tab.classList.add("active");
-        tab.addEventListener("click", () => open(tool));
-        toolList.append(tab);
+        if (activeToolId === tool.id) focusTarget = tab;
+        tab.addEventListener("click", () => {
+          open(tool);
+          if (toggle.getClientRects().length) {
+            setCatalog(false);
+            heading.focus();
+          }
+        });
+        fragment.append(tab);
       }
-      if (!visible.length)
-        toolList.append(create("div", t("Không tìm thấy công cụ", "No matching tools"), "text-muted p-3"));
+      const scroll = toolList.scrollTop;
+      toolList.replaceChildren(fragment);
+      toolList.scrollTop = scroll;
+      if (focusTarget) focusTarget.focus({ preventScroll: true });
+      empty.hidden = visible.length !== 0;
+      emptyText.textContent =
+        category === "favorites" && !terms.length
+          ? t("Chưa có công cụ yêu thích.", "No favorite tools yet.")
+          : t("Không tìm thấy công cụ.", "No matching tools.");
     }
+    reset.addEventListener("click", () => {
+      category = "all";
+      search.value = searchText = "";
+      renderList();
+      search.focus();
+    });
     function cleanup() {
       const child = host.querySelector("[data-addon-page]");
       if (child && global.App && typeof App.unmountAddon === "function") App.unmountAddon(child);
@@ -176,6 +239,7 @@
       selected = tool;
       const ticket = ++sequence;
       heading.textContent = vi ? tool.name[0] : tool.name[1] || tool.name[0];
+      sectionLabel.textContent = labels.get(tool.category) || t("Bàn làm việc", "Workbench");
       updateFavorite();
       renderList();
       const active = () => root.isConnected && ticket === sequence;
@@ -229,8 +293,8 @@
           : next === "End"
             ? tabs.length - 1
             : (index + (next === "ArrowDown" ? 1 : -1) + tabs.length) % tabs.length;
+      for (const tab of tabs) tab.tabIndex = tab === tabs[position] ? 0 : -1;
       tabs[position].focus();
-      tabs[position].click();
     }
     toolList.addEventListener("keydown", event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -239,6 +303,7 @@
     });
     search.addEventListener("input", () => {
       searchText = search.value;
+      toolList.scrollTop = 0;
       renderList();
     });
     star.addEventListener("click", () => {

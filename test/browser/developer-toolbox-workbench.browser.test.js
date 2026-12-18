@@ -18,6 +18,7 @@ const componentPaths = {
 };
 function sourceFile(url) {
   const prefix = "/api/addons/developer-toolbox/assets/";
+  if (url === "/metronic.css") return path.join(project, "public/css/style.bundle.css");
   if (url === "/ui.js") return path.join(addon, "ui.js");
   if (!url.startsWith(prefix)) return null;
   const file = decodeURIComponent(url.slice(prefix.length));
@@ -32,7 +33,8 @@ function sourceFile(url) {
 }
 function fixture(lang) {
   return (
-    '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<link rel="stylesheet" href="/metronic.css"><link rel="stylesheet" href="/api/addons/developer-toolbox/assets/assets/workbench.css"></head><body>' +
     '<section data-addon-page="developer-toolbox" data-lang="' +
     lang +
     '"><div data-addon-mount></div></section>' +
@@ -101,7 +103,10 @@ test(
         res.end("missing");
         return;
       }
-      res.setHeader("content-type", "application/javascript;charset=utf-8");
+      res.setHeader(
+        "content-type",
+        file.endsWith(".css") ? "text/css;charset=utf-8" : "application/javascript;charset=utf-8"
+      );
       fs.createReadStream(file).pipe(res);
     });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -493,7 +498,10 @@ test(
       });
       assert.equal(await page.$$eval("[data-tool-id]", els => els.length), 1);
       assert.equal(await page.$eval('[data-tool-id="docker-compose"]', el => el.tabIndex), 0);
+      await page.click(".dt-toggle");
       await page.click('[data-tool-id="docker-compose"]');
+      assert.equal(await page.$eval(".dt-toggle", el => el.getAttribute("aria-expanded")), "false");
+      assert.equal(await page.evaluate(() => document.activeElement.matches(".dt-identity h2")), true);
       await page.waitForSelector('[data-addon-page="docker-compose"]', { timeout: 5000 });
       assert.deepEqual(errors, []);
       assert.deepEqual(
@@ -512,6 +520,31 @@ test(
             waitUntil: "domcontentloaded"
           });
           await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 89);
+          const mobile = width < 992;
+          assert.equal(await page.$eval(".dt-catalog-controls", el => !!el.getClientRects().length), !mobile);
+          if (mobile) await page.click(".dt-toggle");
+          await page.click('[data-dt-category="favorites"]');
+          assert.equal(await page.$eval(".dt-empty", el => !el.hidden), true);
+          await page.click(".dt-empty button");
+          assert.equal(await page.evaluate(() => document.activeElement.matches(".dt-search")), true);
+          if (lang === "vi") {
+            await page.type(".dt-search", "du lieu");
+            const matches = await page.$$eval("[data-tool-id]", el => el.length);
+            assert.ok(matches > 0 && matches < 89);
+            await page.$eval(".dt-search", el => {
+              el.value = "";
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+          }
+          await page.focus('[data-tool-id="token-generator"]');
+          await page.keyboard.press("ArrowDown");
+          assert.equal(await page.evaluate(() => document.activeElement.dataset.toolId), "bcrypt-tool");
+          await page.keyboard.press("Enter");
+          await page.waitForSelector('[data-addon-page="bcrypt-tool"]');
+          assert.equal(await page.$eval(".dt-catalog-controls", el => !!el.getClientRects().length), !mobile);
+          await page.click(".dt-favorite");
+          assert.equal(await page.$eval(".dt-favorite", el => el.getAttribute("aria-pressed")), "true");
+          await page.click(".dt-favorite");
           for (const theme of ["light", "dark"]) {
             await page.evaluate(value => {
               document.documentElement.dataset.bsTheme = value;
