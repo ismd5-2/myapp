@@ -167,10 +167,11 @@ window.verifyAdminEntry = async root => {
 };
 
 async function loadTaskCenterStylesheet(root) {
-  if (document.querySelector('[data-admin-lazy-style="task-center-header"]')) return;
+  const previous = document.querySelector('[data-admin-lazy-style="task-center-header"]');
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = "/api/admin/assets/css/task-center-header.css?v=" + encodeURIComponent(root.dataset.release || "dev");
+  if (previous?.href === link.href) return;
   link.dataset.adminLazyStyle = "task-center-header";
   await new Promise((resolve, reject) => {
     link.addEventListener("load", resolve, { once: true });
@@ -182,7 +183,8 @@ async function loadTaskCenterStylesheet(root) {
       },
       { once: true }
     );
-    document.head.append(link);
+    if (previous) previous.replaceWith(link);
+    else document.head.append(link);
   });
 }
 

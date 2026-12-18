@@ -265,6 +265,20 @@ test(
         ),
         false
       );
+      // Close the floating summary before operating the page underneath it on mobile.
+      assert.deepEqual(
+        await page.$$eval(".task-center-header-panel .tc-metric strong", values => values.map(el => el.textContent)),
+        ["1", "1", "0"]
+      );
+      assert.equal(await page.$eval("[data-task-center-header-row] .tc-amount", el => el.textContent), "37%");
+      await page.keyboard.press("Escape");
+      assert.equal(
+        await page.$eval(
+          "[data-task-center-header-toggle]",
+          el => document.activeElement === el && el.getAttribute("aria-expanded") === "false"
+        ),
+        true
+      );
       await page.waitForFunction(() => document.querySelectorAll("[data-task-center-row]").length === 2, {
         timeout: 20000
       });
@@ -286,6 +300,12 @@ test(
         const warning = document.querySelector("[data-task-center-restore-warning]");
         return warning && !warning.hidden;
       });
+      assert.deepEqual(await page.$$eval("[data-task-center-metric]", values => values.map(el => el.textContent)), [
+        "1",
+        "1",
+        "0"
+      ]);
+      assert.equal(await page.$eval("[data-task-center-running-row] .tc-amount", el => el.textContent), "37%");
       const translations = [require("../../locales/en.json"), require("../../locales/vi.json")];
       const warningText = await page.$eval("[data-task-center-restore-warning]", element => element.textContent);
       assert.ok(

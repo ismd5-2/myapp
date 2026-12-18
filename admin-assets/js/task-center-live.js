@@ -301,6 +301,7 @@
     if (compact && phase) container.append(node("div", phase, "text-muted fs-8 mt-1 text-break"));
     if (percent === null && !animated && !value) return;
     const wrapper = node("div", "", compact ? "mt-2" : "mt-3");
+    wrapper.classList.add("tc-progress");
     const label = t("progress");
     const line = node("div", "", "d-flex align-items-center justify-content-between gap-2 mb-1");
     const caption =
@@ -314,6 +315,7 @@
         percent === null ? t("unknown") : percent + "%",
         "fw-bold fs-7 text-" + color + " text-nowrap"
       );
+      amount.classList.add("tc-amount");
       amount.style.fontVariantNumeric = "tabular-nums";
       line.append(amount);
     }
@@ -483,7 +485,78 @@
         : task.liveOnly && task.kind === "update.check"
           ? t("update_check_task")
           : task.title || task.kind || t("unknown");
+  function taskIcon(node, name) {
+    const icon = node("i", "", "ki-outline ki-" + name);
+    icon.setAttribute("aria-hidden", "true");
+    return icon;
+  }
+
+  const categoryIcons = new Map([
+    ["backup", "archive"],
+    ["update", "rocket"],
+    ["database", "data"],
+    ["storage", "folder"],
+    ["security", "shield-tick"],
+    ["infrastructure", "cloud"]
+  ]);
+  function categoryIcon(node, item) {
+    const icon = taskIcon(node, categoryIcons.get(item.category) || "element-11");
+    icon.classList.add("tc-category");
+    return icon;
+  }
+
+  function emptyState(node, text, running = true) {
+    const state = node("div", "", "tc-empty");
+    state.append(taskIcon(node, running ? "check-circle" : "folder"), node("span", text));
+    return state;
+  }
+
+  function overview(node, t, compact = false) {
+    const root = node("div", "", "tc-overview");
+    const top = node("div", "", "tc-top");
+    const title = node("h2", t("title"), "tc-title");
+    const connection = node("span", t("connection_connecting"), "tc-connection");
+    connection.setAttribute("role", "status");
+    const refresh = node("button", "", "btn btn-sm tc-refresh");
+    refresh.type = "button";
+    refresh.title = t("refresh");
+    refresh.setAttribute("aria-label", t("refresh"));
+    refresh.append(taskIcon(node, "arrows-circle"), node("span", t("refresh")));
+    top.append(title, connection, refresh);
+    const metrics = node("div", "", "tc-metrics");
+    const values = {};
+    for (const [key, name] of [
+      ["active", "pulse"],
+      ["stale", "time"],
+      ["failed24h", "cross-circle"]
+    ]) {
+      const metric = node("div", "", "tc-metric");
+      const value = node("strong", "—");
+      if (!compact) value.dataset.taskCenterMetric = key;
+      metric.append(taskIcon(node, name), value, node("span", t(key)));
+      metrics.append(metric);
+      values[key] = value;
+    }
+    root.append(top, metrics);
+    return {
+      root,
+      refresh,
+      metrics,
+      setConnection(state) {
+        connection.dataset.state = state;
+        connection.textContent = t("connection_" + state);
+      },
+      update(data) {
+        for (const key of Object.keys(values)) values[key].textContent = String(Number(data[key]) || 0);
+      }
+    };
+  }
+
   window.TaskCenterLive = Object.freeze({
+    overview,
+    taskIcon,
+    categoryIcon,
+    emptyState,
     acquire,
     phaseLabel,
     progressView,
