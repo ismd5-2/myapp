@@ -151,7 +151,8 @@ function historyFixture(size = 23) {
     _id: oid(size - i),
     job: oid(100),
     createdAt: new Date(Date.UTC(2026, 9, 17, 12, 0, -Math.floor(i / 2))),
-    status: "success"
+    status: i === 20 ? "interrupted" : "success",
+    trigger: i === 20 ? "manual" : "scheduled"
   }));
   let handler;
   const start = source.indexOf('router.get("/cron/:id/runs",');
@@ -186,6 +187,8 @@ function historyFixture(size = 23) {
           async lean() {
             return history
               .filter(item => {
+                if (filter.status && filter.status !== item.status) return false;
+                if (filter.trigger && filter.trigger !== item.trigger) return false;
                 if (!filter.$or) return true;
                 const earlier = item.createdAt < filter.$or[0].createdAt.$lt;
                 const sameTime = +item.createdAt === +filter.$or[1].createdAt;
@@ -217,6 +220,14 @@ function historyFixture(size = 23) {
 
 test("Cron run history uses 10-row cursor, deterministic tie breaker and legacy array", async () => {
   const request = historyFixture();
+  const filtered = await request({ limit: "10", paged: "1", status: "interrupted", trigger: "manual" });
+  assert.deepEqual(
+    filtered.items.map(item => item._id),
+    [oid(3)]
+  );
+  assert.equal((await request({ paged: "1", status: "success", trigger: "manual" })).items.length, 0);
+  for (const query of [{ status: "idle" }, { trigger: { $ne: "manual" } }])
+    await assert.rejects(() => request({ paged: "1", ...query }), { statusCode: 400 });
   const legacy = await request({ limit: "25" });
   assert.ok(Array.isArray(legacy));
   assert.equal(legacy.length, 23);

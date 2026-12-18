@@ -46,7 +46,8 @@ test(
         Array.from({ length: 27 }, (_, i) => ({
           name: "Job " + String(i).padStart(2, "0") + (i === 0 ? " <img src=x onerror=alert(1)>" : ""),
           task: "http",
-          enabled: false,
+          enabled: i === 24,
+          lastStatus: i === 25 ? "failed" : i === 26 ? "running" : "idle",
           schedule: { type: "interval", intervalSeconds: 60 },
           request: { url: "https://example.com/fixture", method: "GET", saveResponse: true }
         }))
@@ -57,7 +58,8 @@ test(
             job: job._id,
             jobName: job.name,
             task: "http",
-            status: "success",
+            status: i === 26 ? "interrupted" : "success",
+            trigger: i === 26 ? "manual" : "scheduled",
             httpStatus: 200,
             message: "Run " + i,
             response: "<img src=x onerror=alert(2)>",
@@ -158,6 +160,14 @@ test(
               "1"
             );
             assert.equal(await page.$eval(rows, el => el.querySelectorAll("img").length), 0, "job name is text");
+            assert.equal(await page.$eval("[data-cron-console]", el => el.innerText.includes("cron_upgrade.")), false);
+            if (width <= 390) {
+              await page.$eval(".cron-filter-toggle", el => el.scrollIntoView({ block: "center" }));
+              await page.click(".cron-filter-toggle");
+              assert.equal(await page.$eval("[data-cron-reset]", el => el.getClientRects().length > 0), true);
+              await page.$eval(".cron-filter-toggle", el => el.scrollIntoView({ block: "center" }));
+              await page.click(".cron-filter-toggle");
+            }
             await scrollPage(page, rows);
             await action(page, jobs[0]._id, "frontend.admin.history");
             const history = '[data-cron-runs="' + jobs[0]._id + '"]';
@@ -189,6 +199,7 @@ test(
               false,
               lang + theme + width
             );
+            await page.click("[data-cron-create]");
             await page.$eval("[data-cron-preview]", el => el.click());
             await page.waitForFunction(() => document.querySelector("[data-cron-preview-items] .badge"));
             // Refresh preserves an edited form while destroying nested paging owners.
@@ -342,9 +353,56 @@ test(
           reads.map(query => query.get("page")),
           ["1", "3", "1", "1", "3"]
         );
+        await numberedPage.select('[data-cron-filter^="trigger-"]', "manual");
+        await numberedPage.waitForFunction(() => document.querySelectorAll("[data-cron-run]").length === 1);
+        assert.ok(await numberedPage.$eval("[data-cron-run]", el => el.textContent.includes("Run 26")));
+        await numberedPage.select('[data-cron-filter^="result-"]', "success");
+        await numberedPage.waitForFunction(() => document.querySelectorAll("[data-cron-run]").length === 0);
         await numberedPage.click(expand);
         assert.equal(await numberedPage.$eval(expand, el => el.getAttribute("aria-expanded")), "false");
         assert.equal(await numberedPage.$$eval("[data-cron-history]", rows => rows.length), 0);
+        assert.deepEqual(
+          await numberedPage.$$eval("[data-cron-metric] strong", nodes => nodes.map(el => el.textContent)),
+          ["27", "1", "1", "1"]
+        );
+        for (const [key, i] of [
+          ["failed", 25],
+          ["enabled", 24],
+          ["running", 26]
+        ]) {
+          await numberedPage.click('[data-cron-metric="' + key + '"]');
+          await numberedPage.waitForFunction(
+            id =>
+              document.querySelectorAll("[data-cron-job]").length === 1 &&
+              document.querySelector("[data-cron-job]").dataset.cronJob === id,
+            {},
+            String(jobs[i]._id)
+          );
+          assert.equal(await numberedPage.$eval('[data-cron-metric="total"] strong', el => el.textContent), "27");
+        }
+        await numberedPage.click("[data-cron-reset]");
+        await numberedPage.waitForFunction(() => document.querySelectorAll("[data-cron-job]").length === 10);
+        await numberedPage.click("[data-cron-create]");
+        await numberedPage.select('[data-cron-form] select:has(option[value="weekly"])', "weekly");
+        await numberedPage.select('[data-cron-form] select:has(option[value="Asia/Tokyo"])', "Asia/Tokyo");
+        const weekly = "[data-cron-form] .btn-outline input[type=checkbox]";
+        await numberedPage.$$eval(weekly, inputs => {
+          inputs[1].click();
+          inputs[6].click();
+        });
+        await numberedPage.waitForFunction(() => {
+          const times = [...document.querySelectorAll("[data-cron-preview-items] .badge")];
+          return (
+            times.length === 5 &&
+            times.every(el => el.textContent.includes("03:00:00") && el.textContent.includes("Asia/Tokyo"))
+          );
+        });
+        const preview = await numberedPage.$eval("[data-cron-preview-items] .badge", el => el.textContent);
+        const [day, month, year] = preview
+          .match(/\d{2}\/\d{2}\/\d{4}/)[0]
+          .split("/")
+          .map(Number);
+        assert.equal(new Date(Date.UTC(year, month - 1, day)).getUTCDay(), 6);
       } finally {
         await numberedPage.close();
       }
@@ -384,6 +442,8 @@ test(
         String(jobs[0]._id)
       );
       assert.equal(await CronRun.countDocuments({ job: jobs[0]._id }), historyBeforeArchive);
+      await page.waitForSelector("[data-cron-job]");
+      assert.equal(await page.$eval('[data-cron-metric="total"] strong', el => el.textContent), "26");
       assert.equal(await page.$$eval("[data-cron-history]", els => els.length), 0);
       await page.close();
       for (const user of [reader, outsider]) {
