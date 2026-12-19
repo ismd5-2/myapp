@@ -1,3 +1,8 @@
+## 1.134.0 · 19/12/2026
+
+- Trong thùng rác Local và Cloudflare R2, chọn tối đa 50 bản đã tải để xóa vĩnh viễn với một lần xác nhận. Tải thêm giữ các dòng đã chọn. Lượt có bản Local dưới 30 ngày cần xác thực mạnh. R2 giữ thời hạn 30 ngày.
+- Xóa thủ công dùng chung kết quả kiểm tra bản thay thế trong một lượt. Local đối chiếu biên nhận đã ký với thông tin tệp, bỏ quét dung lượng trước khi xóa sớm. R2 kiểm tra trực tiếp đối tượng đã xác minh. Từng bản vẫn được bảo vệ theo tác vụ khôi phục và có nhật ký riêng.
+
 ## 1.133.1 · 19/12/2026
 
 - Deploy Production có thể dùng lại lớp cài đặt npm khi chỉ tăng phiên bản ứng dụng. Khi chỉ sửa mã ngoài hai trình soạn thảo, Docker cũng có thể dùng lại các gói Monaco và CKEditor đã biên dịch.

@@ -859,6 +859,9 @@ router.post("/backups/offsite/:id/verify", async (req, res) => {
 router.get("/backups/offsite/trash", async (req, res) =>
   res.apiSuccess(await services.backupOffsite.trashList(req, req.query))
 );
+router.post("/backups/offsite/trash/purge", recentAuth, async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashPurgeBatch(req))
+);
 router.post("/backups/offsite/trash/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await services.backupOffsite.trashChange(req, req.params.id))
 );
@@ -912,6 +915,12 @@ router.get("/backups/trash-retention", async (req, res) =>
 );
 router.get("/backups/trash", async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").list(req, req.query))
+);
+router.post("/backups/trash/purge", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").purgeBatch(req))
+);
+router.post("/backups/trash/early-purge", requireAction, async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").purgeBatch(req, true))
 );
 router.post("/backups/trash/:handle/restore", recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").recover(req, req.params.handle))

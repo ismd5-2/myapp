@@ -17,6 +17,7 @@ const AppError = require("./appError");
 const logger = require("./logger");
 const { safeBackupId } = require("./backupFormat");
 const r2Trash = require("./backupR2Trash");
+const batch = require("./backupTrashBatch");
 
 function boolEnv(name, fallback = false) {
   const value = String(process.env[name] || "")
@@ -762,18 +763,45 @@ async function trashChange(req, id, restore = false) {
     run
   );
 }
-async function trashPurge(req, id) {
+function authorizeTrashPurge(req) {
   const p = require("./adminPermissions");
   if (!p.can(req.user, "backups.delete") || !p.can(req.user, "trash.write"))
     throw new AppError(403, "errors.forbidden");
+}
+async function trashPurge(req, id) {
+  authorizeTrashPurge(req);
   if (!safeBackupId(id) || req.body?.confirm !== "PURGE " + id + " " + req.body?.deletion)
     throw new AppError(400, "errors.validation");
   return require("./systemTasks").observe(
     { kind: "backup.r2.purge", title: "Purge R2 backup", actor: req.user._id },
-    () => trashPurgeInternal(req, id, req.body)
+    () => trashPurgeInternal(req, { id, deletion: req.body.deletion, scope: req.body.scope })
   );
 }
-async function trashPurgeInternal(req, id, input, automatic = null) {
+async function trashPurgeBatch(req) {
+  authorizeTrashPurge(req);
+  const { items, confirm } = req.body || {};
+  batch.validate(items, item => item?.id);
+  const rows = items.map(item => {
+    if (
+      typeof item?.id !== "string" ||
+      !safeBackupId(item.id) ||
+      typeof item.deletion !== "string" ||
+      !/^[a-f0-9-]{36}$/.test(item.deletion) ||
+      typeof item.scope !== "string" ||
+      !/^[a-f0-9]{64}$/.test(item.scope) ||
+      item.scope !== items[0].scope
+    )
+      throw new AppError(400, "errors.validation");
+    return { id: item.id, deletion: item.deletion, scope: item.scope };
+  });
+  if (confirm !== "PURGE " + rows.map(row => row.id + " " + row.deletion).join(" "))
+    throw new AppError(400, "errors.validation");
+  return require("./systemTasks").observe(
+    { kind: "backup.r2.purge", title: "Purge selected R2 backups", actor: req.user._id },
+    () => trashPurgeInternal(req, rows)
+  );
+}
+async function trashPurgeInternal(req, target, automatic = null) {
   return operationLock.run("offsite-trash-purge", async lease => {
     await config.load();
     const current = settings({ secrets: true });
@@ -787,56 +815,56 @@ async function trashPurgeInternal(req, id, input, automatic = null) {
         throw new AppError(409, "errors.validation");
     };
     try {
-      const result = await r2Trash.purge(
-        s3,
-        current,
-        id,
-        input.deletion,
-        input.scope,
-        async row => {
-          if (automatic) {
-            require("./backupTrashRetention").assertEligible("r2", row, r2Trash.scope(current));
+      const verified = config.get("backup_offsite_last_verification", null);
+      const protectedIds = await require("./backupControl").protectedBackupIds();
+      // HEAD the verified object and its marker directly, without listing
+      // every object and every quarantine marker for each selected backup.
+      let verification;
+      async function purgeOne(input) {
+        const { id } = input;
+        const result = await r2Trash.purge(
+          s3,
+          current,
+          id,
+          input.deletion,
+          input.scope,
+          async row => {
+            if (automatic) {
+              require("./backupTrashRetention").assertEligible("r2", row, r2Trash.scope(current));
+              assert();
+            }
+            if (protectedIds.has(id)) throw new AppError(409, "admin.backup_busy");
+            if (!verified || verified.id <= id) throw new AppError(409, "admin.backup_not_restorable");
+            verification ??= verifiedObject(s3, current, verified);
+            if (!(await verification)) throw new AppError(409, "admin.backup_not_restorable");
             assert();
-          }
-          const verified = config.get("backup_offsite_last_verification", null);
-          const items = await listWithClient(s3, current);
-          if (
-            !verified ||
-            verified.id <= id ||
-            !require("./recoveryEvidence").matchesObject(
-              items.find(item => item.id === verified.id),
-              verified,
-              current
-            ) ||
-            !(await verifiedObject(s3, current, verified))
-          )
-            throw new AppError(409, "admin.backup_not_restorable");
-          if (await require("./backupControl").protectedBackup(id)) throw new AppError(409, "admin.backup_busy");
-          await require("./audit").record(
-            req,
-            {
-              action: "backup.r2_trash_purge_requested",
-              resource: "backup",
-              target: id,
-              metadata: {
-                deletion: input.deletion,
-                scope: input.scope,
-                verifiedAlternative: verified.id,
-                automatic: !!automatic
-              }
-            },
-            { strict: true }
-          );
-        },
-        assert
-      );
-      await require("./audit").record(req, {
-        action: "backup.r2_trash_purge",
-        resource: "backup",
-        target: id,
-        metadata: { automatic: !!automatic }
-      });
-      return result;
+            await require("./audit").record(
+              req,
+              {
+                action: "backup.r2_trash_purge_requested",
+                resource: "backup",
+                target: id,
+                metadata: {
+                  deletion: input.deletion,
+                  scope: input.scope,
+                  verifiedAlternative: verified.id,
+                  automatic: !!automatic
+                }
+              },
+              { strict: true }
+            );
+          },
+          assert
+        );
+        await require("./audit").record(req, {
+          action: "backup.r2_trash_purge",
+          resource: "backup",
+          target: id,
+          metadata: { automatic: !!automatic }
+        });
+        return result;
+      }
+      return await (Array.isArray(target) ? batch.run(target, purgeOne, assert) : purgeOne(target));
     } finally {
       s3.destroy();
     }
@@ -852,7 +880,7 @@ async function retentionRows() {
     s3.destroy();
   }
 }
-const retentionPurge = (row, assert) => trashPurgeInternal(null, row.id, row, { row, assert });
+const retentionPurge = (row, assert) => trashPurgeInternal(null, row, { row, assert });
 async function test() {
   const s3 = client();
   try {
@@ -873,6 +901,7 @@ module.exports = {
   trashList,
   trashChange,
   trashPurge,
+  trashPurgeBatch,
   retentionRows,
   retentionPurge,
   update,

@@ -1,3 +1,7 @@
+## Thùng rác sao lưu · 1.134.0
+
+Admin có thể chọn nhiều bản trong từng kho Local và R2, tối đa 50 bản mỗi lượt. Giao diện gửi một yêu cầu xóa, hiển thị số bản đã xóa và bị chặn. Xóa thủ công dùng chung kiểm tra bản thay thế trong khóa thao tác. Xem [hướng dẫn thùng rác](TRASH.md#khu-cách-ly-backup-local-tr7).
+
 ## Deploy Production · 1.133.1
 
 Đã tách đầu vào cài đặt npm khỏi số phiên bản ứng dụng và chuyển bước dựng Monaco, CKEditor lên trước bước sao chép toàn bộ mã nguồn. Docker giữ lockfile gốc cho hai trình soạn thảo. Phạm vi phát hành vẫn kiểm tra đúng cặp Dockerfile và .dockerignore. Đối chiếu cache và thời gian trên các lượt triển khai cùng máy theo [hướng dẫn AWS](AWS_SOURCE_RELEASE.md).

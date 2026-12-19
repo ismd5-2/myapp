@@ -1,3 +1,7 @@
+## Nghiệm thu thùng rác sao lưu · 1.134.0
+
+Dùng dữ liệu thử tách biệt để kiểm tra chọn xuyên nhiều trang, hủy, xác thực mạnh và các bản đang được bảo vệ. Đối chiếu nhật ký với từng bản đã chọn. Trước khi nghiệm thu R2 thực tế, xác minh trên kho thử riêng và giữ nguyên các bản đang sử dụng.
+
 ## Nghiệm thu Deploy Production · 1.133.1
 
 Theo dõi lần dựng đầu tiên và lần phát hành tiếp theo trên cùng máy khi chỉ đổi số phiên bản trong hai tệp npm. Đối chiếu thời gian cài dependency và xuất image, bản phát hành thực tế của App và VPS Manager, readiness, provider smoke và kết quả đồng bộ khôi phục.

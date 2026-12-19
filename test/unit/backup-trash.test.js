@@ -277,7 +277,7 @@ test("undo restores checksummed database-only backups and refuses lost original 
   await assert.rejects(trash.recover(req, next.handle), { statusCode: 409 });
 });
 
-test("early local purge confirms the exact handle and still requires a readable verified replacement", async t => {
+test("early local purge binds the exact handle and verified replacement without reading archive contents", async t => {
   const backup = require("../../services/backup");
   const control = require("../../services/backupControl");
   const config = require("../../services/config");
@@ -295,16 +295,14 @@ test("early local purge confirms the exact handle and still requires a readable 
   t.mock.method(require("../../services/systemTasks"), "observe", (_meta, work) => work());
   t.mock.method(config, "load", async () => {});
   t.mock.method(control, "lastVerifiedLocal", () => null);
-  t.mock.method(control, "protectedBackupIds", async () => new Set());
+  t.mock.method(control, "protectedBackupIds", async () => new Set(protectedTarget ? [old] : []));
   let verified = false,
     protectedTarget = false,
-    newest = replacement,
     auditDenied = false;
-  t.mock.method(control, "protectedBackup", async id => id === old && protectedTarget);
   t.mock.method(control, "canReplaceArchivedBackup", async () => verified);
-  t.mock.method(control, "verification", async () => (verified ? { result: { success: true } } : null));
-  t.mock.method(backup, "inspect", async () => ({ recoveryReady: true }));
-  t.mock.method(backup, "page", async () => ({ items: [{ id: newest }] }));
+  t.mock.method(control, "verification", () => assert.fail("unexpected content verification"));
+  t.mock.method(backup, "inspect", () => assert.fail("unexpected archive inspection"));
+  t.mock.method(backup, "page", () => assert.fail("unexpected inventory page"));
   const audit = t.mock.method(require("../../services/audit"), "record", async (_req, entry) => {
     if (auditDenied && entry.action === "backup.trash_purge_requested") throw Error("audit unavailable");
   });
@@ -326,9 +324,9 @@ test("early local purge confirms the exact handle and still requires a readable 
   assert.equal(preview.id, old);
   assert.equal(preview.replacement, replacement);
   assert.equal(preview.estimatedBytes, (await fs.stat(payload)).blocks * 512);
-  newest = changed;
+  await fs.mkdir(backup.backupDirectory(changed));
   await assert.rejects(erase(), { statusCode: 409 });
-  newest = replacement;
+  await fs.rmdir(backup.backupDirectory(changed));
   protectedTarget = true;
   await assert.rejects(erase(), { statusCode: 409 });
   protectedTarget = false;
@@ -341,4 +339,126 @@ test("early local purge confirms the exact handle and still requires a readable 
   assert.ok(await fs.stat(replacementDir));
   assert.equal(audit.mock.calls.at(-2).arguments[2].strict, true);
   assert.equal(audit.mock.calls.at(-1).arguments[1].metadata.early, true);
+});
+
+test("batch purge validates every handle, shares the signed evidence and skips protected or stale rows", async t => {
+  const backup = require("../../services/backup");
+  const control = require("../../services/backupControl");
+  const store = createStore(fixtureRoot);
+  const ids = Array.from({ length: 6 }, (_, i) => "2060-01-0" + (i + 1) + "T00-00-00-000Z");
+  const [first, protectedId, second, stale, untouched, replacement] = ids;
+  const req = { user: { role: "admin", _id: "fixture" } };
+  for (const id of ids) await fs.mkdir(backup.backupDirectory(id));
+  const rows = [];
+  for (const id of ids.slice(0, -1)) rows.push(await store.move(id));
+  const handles = rows.slice(0, 4).map(row => row.handle);
+  await store.recover(handles[3], async () => true);
+  const dir = backup.backupDirectory(replacement);
+  await fs.mkdir(path.join(dir, "mongodb"));
+  await fs.writeFile(path.join(dir, "backup.json"), "{}");
+  await fs.writeFile(path.join(dir, "mongodb/manifest.json"), "{}");
+  const artifact = path.join(dir, "files.tar.gz");
+  const file = await fs.open(artifact, "w");
+  await file.truncate(1024 ** 3);
+  await file.close();
+  t.mock.method(require("../../services/secretKeyring"), "legacy", () => Buffer.alloc(32, 42));
+  const inspect = t.mock.method(backup, "inspect", async () => ({
+    restorable: true,
+    recoveryReady: true,
+    collections: []
+  }));
+  const checksums = t.mock.method(backup, "checksumFile", backup.checksumFile);
+  const lock = t.mock.method(require("../../services/operationLock"), "run", (_kind, work) => work({ assert() {} }));
+  t.mock.method(require("../../services/systemTasks"), "observe", (_meta, work) => work());
+  const load = t.mock.method(require("../../services/config"), "load", async () => {});
+  const audit = t.mock.method(require("../../services/audit"), "record", async () => {});
+  const jobs = t.mock.method(control, "protectedBackupIds", async () => new Set([protectedId]));
+  const proof = t.mock.method(control, "canReplaceArchivedBackup", control.canReplaceArchivedBackup);
+  t.mock.method(control, "lastVerifiedLocal", () => replacement);
+  const run = (selected, early = true) =>
+    trash.purgeBatch(
+      {
+        ...req,
+        body: { handles: selected, confirm: (early ? "PURGE EARLY " : "PURGE ") + selected.join(" "), replacement }
+      },
+      early
+    );
+  await assert.rejects(trash.purgeBatch({ user: { role: "user" } }), { statusCode: 403 });
+  for (const invalid of [[], Array(51).fill(handles[0]), [handles[0], handles[0]], [handles[0], "../invalid"]])
+    await assert.rejects(run(invalid), { statusCode: 400 });
+  await assert.rejects(trash.purgeBatch({ ...req, body: { handles, confirm: "PURGE " + handles[0] } }), {
+    statusCode: 400
+  });
+  assert.equal(lock.mock.callCount(), 0);
+  assert.equal((await store.list()).replacement, replacement);
+  await control.recordVerification(replacement, { success: true, recoveryReady: true });
+  assert.ok((await run(handles, false)).items.every(item => item.status === "blocked"));
+  await fs.appendFile(artifact, "changed");
+  assert.ok((await run(handles)).items.every(item => item.status === "blocked"));
+  assert.equal(audit.mock.callCount(), 0);
+  await control.recordVerification(replacement, { success: true, recoveryReady: true });
+  for (const method of [proof, jobs, lock, load, inspect, checksums]) method.mock.resetCalls();
+  const result = await run(handles);
+  assert.deepEqual(
+    result.items.map(row => [row.id, row.status]),
+    [
+      [first, "purged"],
+      [protectedId, "blocked"],
+      [second, "purged"],
+      [stale, "blocked"]
+    ]
+  );
+  assert.deepEqual(
+    [proof, jobs, lock, load, inspect, checksums].map(method => method.mock.callCount()),
+    [1, 1, 1, 1, 0, 0]
+  );
+  assert.deepEqual(
+    audit.mock.calls.filter(call => call.arguments[2]?.strict).map(call => call.arguments[1].target),
+    [first, second]
+  );
+  assert.deepEqual(
+    (await store.list()).items
+      .filter(row => ids.includes(row.id))
+      .map(row => row.id)
+      .sort(),
+    [protectedId, untouched]
+  );
+  assert.ok(await fs.stat(backup.backupDirectory(stale)));
+  assert.ok(await fs.stat(artifact));
+});
+
+test("batch routes require backup deletion plus trash write; uncertain outcomes and lost leases stop the batch", async () => {
+  const permissions = require("../../services/adminPermissions");
+  const offsite = require("../../services/backupOffsite");
+  for (const suffix of ["trash/purge", "trash/early-purge", "offsite/trash/purge"]) {
+    const path = "/api/admin/backups/" + suffix;
+    assert.equal(permissions.forRequest({ path, method: "POST" }), "backups.delete");
+    for (const grants of [["backups.delete"], ["trash.write"], ["backups.read", "trash.read"]]) {
+      const req = { user: { role: "user", permissions: { admin: grants } } };
+      const result = suffix.startsWith("offsite")
+        ? offsite.trashPurgeBatch(req)
+        : trash.purgeBatch(req, suffix.includes("early"));
+      await assert.rejects(result, { statusCode: 403 });
+    }
+  }
+  const batch = require("../../services/backupTrashBatch");
+  const AppError = require("../../services/appError");
+  for (const lost of [false, true]) {
+    let calls = 0;
+    const stop = new AppError(lost ? 409 : 503, lost ? "admin.backup_busy" : "errors.audit_unavailable");
+    await assert.rejects(
+      batch.run(
+        [{ id: "one" }, { id: "two" }],
+        async () => {
+          calls++;
+          throw stop;
+        },
+        () => {
+          if (lost && calls) throw stop;
+        }
+      ),
+      error => error === stop
+    );
+    assert.equal(calls, 1);
+  }
 });
