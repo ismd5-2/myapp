@@ -1645,9 +1645,18 @@
         const trashList = node("div", "", "mt-3");
         const trashMore = button(
           App.t("login_security.refresh"),
-          () => loadTrash(true),
+          () => loadTrash(!trashCursor),
           "btn btn-sm btn-light-primary mt-2"
         );
+        const selection = window.backupTrashControls({
+          list: trashList,
+          more: trashMore,
+          active,
+          allowed: hasGrant("backups.delete") && hasGrant("trash.write"),
+          request,
+          signal: controller.signal,
+          reload: () => loadTrash(true)
+        });
         let trashCursor = null,
           trashRequest = null,
           trashLoaded = false;
@@ -1685,90 +1694,14 @@
               }
               if (item.purgePending)
                 row.append(node("span", App.t("frontend.trash.backup_purge_pending"), "text-warning"));
-              if (item.purgeAllowed && hasGrant("backups.delete") && hasGrant("trash.write")) {
-                const purgeButton = button(
-                  App.t("frontend.trash.delete_forever"),
-                  async () => {
-                    if (
-                      !(await App.confirm(
-                        App.t("frontend.trash.delete_forever_this_cannot_be_undone") + "\n" + item.id
-                      )) ||
-                      !(await App.ensureRecentAuth()) ||
-                      !active()
-                    )
-                      return;
-                    purgeButton.disabled = true;
-                    try {
-                      await request("/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/purge", {
-                        method: "POST",
-                        body: { confirm: "PURGE " + item.handle }
-                      });
-                      if (active()) await backups();
-                    } catch (error) {
-                      if (active()) {
-                        note(error.message, true);
-                        await loadTrash(true);
-                      }
-                    } finally {
-                      purgeButton.disabled = false;
-                    }
-                  },
-                  "btn btn-sm btn-light-danger"
-                );
-                purgeButton.dataset.localBackupPurge = "";
-                row.append(purgeButton);
-              } else if (hasGrant("backups.delete") && hasGrant("trash.write")) {
-                const earlyButton = button(
-                  App.t("frontend.trash.local_backup_purge_early"),
-                  async () => {
-                    const url = "/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/early-purge";
-                    earlyButton.disabled = true;
-                    try {
-                      const preview = await read(url + "-preview");
-                      const warning = App.t("frontend.trash.local_backup_purge_early_confirm", {
-                        backup: preview.id,
-                        replacement: preview.replacement,
-                        size:
-                          preview.estimatedBytes === null
-                            ? App.t("frontend.trash.local_backup_size_unknown")
-                            : formatBytes(preview.estimatedBytes)
-                      });
-                      if (!(await App.confirm(warning)) || !active()) return;
-                      if (
-                        !(await App.ensureRecentAuth({
-                          sensitive: true,
-                          strict: true,
-                          force: true,
-                          signal: controller.signal
-                        })) ||
-                        !active()
-                      )
-                        return;
-                      await request(url, {
-                        method: "POST",
-                        body: { confirm: "PURGE EARLY " + item.handle, replacement: preview.replacement }
-                      });
-                      if (active()) {
-                        App.toast(App.t("frontend.trash.local_backup_purge_early_done"));
-                        await loadTrash(true);
-                      }
-                    } catch (error) {
-                      if (active()) App.toast(error.message, true);
-                    } finally {
-                      earlyButton.disabled = false;
-                    }
-                  },
-                  "btn btn-sm btn-light-danger"
-                );
-                earlyButton.dataset.localBackupEarlyPurge = "";
-                row.append(earlyButton);
-              }
+              selection.add(row, item);
               trashList.append(row);
             }
             if (!trashList.childElementCount)
               trashList.append(
                 node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted")
               );
+            selection.loaded(data);
             trashMore.textContent = App.t(trashCursor ? "frontend.trash.local_backup_more" : "login_security.refresh");
           } catch (error) {
             if (active() && !loading.signal.aborted) note(error.message, true);
@@ -1784,7 +1717,6 @@
           if (trashSection.open) void loadTrash(true);
           else trashRequest?.abort();
         };
-        trashMore.onclick = () => void loadTrash(!trashCursor);
         trashSection.addEventListener("toggle", () => {
           if (trashSection.open && !trashLoaded) void loadTrash(true);
         });
@@ -1821,6 +1753,7 @@
           node("p", App.t("frontend.trash.local_backup_note"), "text-muted mt-3"),
           previewButton,
           previewStatus,
+          selection.bar,
           trashList,
           trashMore
         );

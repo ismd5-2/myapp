@@ -1,3 +1,7 @@
+## Nghiệm thu thùng rác sao lưu · 1.134.0
+
+Dùng dữ liệu thử tách biệt để kiểm tra chọn xuyên nhiều trang, hủy, xác thực mạnh và các bản đang được bảo vệ. Đối chiếu nhật ký với từng bản đã chọn. Trước khi nghiệm thu R2 thực tế, xác minh trên kho thử riêng và giữ nguyên các bản đang sử dụng.
+
 ## Nghiệm thu Hồ sơ và Open API · 1.133.0
 
 Kiểm tra bốn thẻ, điều hướng bàn phím, xem trước và hủy đổi ảnh, lối tắt bảo mật, trạng thái kết nối, bốn nhóm thông báo và mục lục API. Đối chiếu ở màn hình hẹp và rộng, sáng và tối, tiếng Việt và tiếng Anh. Trên Production kiểm tra phiên bản, sức khỏe dịch vụ và trang hướng dẫn, tránh ghi dữ liệu thử vào tài khoản thật.

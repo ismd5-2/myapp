@@ -1851,7 +1851,7 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 
 ## 10. Backup, phục hồi và rollback
 
-**Vận hành thường ngày:** tạo backup trong Admin, kiểm tra định dạng v2 có thể khôi phục, tải bản sao ra ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản, là **số bản**, không phải số ngày. Backup cùng VPS không thay thế bản sao ngoài máy. Xóa sớm một bản trong thùng rác Local là thao tác thủ công có xác thực mạnh; xem [quy trình và điều kiện](docs/TRASH.md#khu-cách-ly-backup-local-tr7). Giữ `.env` và volume file cùng mốc dữ liệu khi cần phục hồi toàn hệ thống.
+**Vận hành thường ngày** — Tạo bản v2 trong Admin, xác minh khả năng phục hồi và giữ một bản ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản. Từ 1.134.0, [thùng rác Local và R2](docs/TRASH.md#khu-cách-ly-backup-local-tr7) cho xóa tối đa 50 bản/lượt. Xóa sớm Local cần xác thực mạnh. Khi phục hồi toàn hệ thống, giữ `.env` và volume file cùng mốc dữ liệu.
 
 **Khôi phục DB hoặc DB và tệp lõi trong Admin:**
 

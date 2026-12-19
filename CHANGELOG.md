@@ -1,3 +1,8 @@
+## 1.134.0 · 19/12/2026
+
+- Trong thùng rác Local và Cloudflare R2, chọn tối đa 50 bản đã tải để xóa vĩnh viễn với một lần xác nhận. Tải thêm giữ các dòng đã chọn. Lượt có bản Local dưới 30 ngày cần xác thực mạnh. R2 giữ thời hạn 30 ngày.
+- Xóa thủ công dùng chung kết quả kiểm tra bản thay thế trong một lượt. Local đối chiếu biên nhận đã ký với thông tin tệp, bỏ quét dung lượng trước khi xóa sớm. R2 kiểm tra trực tiếp đối tượng đã xác minh. Từng bản vẫn được bảo vệ theo tác vụ khôi phục và có nhật ký riêng.
+
 ## 1.133.0 · 19/12/2026
 
 - Hồ sơ có một ảnh đại diện để xem trước, lưu hoặc hủy. Tách tên đăng nhập chỉ đọc khỏi tên hiển thị và giữ riêng biểu mẫu đổi email cho quản trị viên.

@@ -481,6 +481,8 @@ function forRequest(req) {
     if (/^\/api\/admin\/backups\/[^/]+\/download\/?$/.test(url)) return "backups.download";
     if (/\/uploads(?:\/|$)/.test(url)) return "backups.upload";
     if (/\/(?:recover|restore|plan|diff|prepare(?:\/[a-f0-9]{24})?)\/?$/.test(url)) return "backups.restore";
+    if (req.method === "POST" && /^\/api\/admin\/backups\/(?:offsite\/)?trash\/(?:early-)?purge\/?$/.test(url))
+      return "backups.delete";
     if (req.method === "POST" && /\/backups\/offsite\/trash\/[^/]+$/.test(url)) return "backups.delete";
     if (req.method === "POST" && /\/backups\/(?:offsite\/)?trash\/[^/]+\/purge$/.test(url)) return "backups.delete";
     if (/^\/api\/admin\/backups\/trash\/[^/]+\/early-purge(?:-preview)?\/?$/.test(url)) return "backups.delete";

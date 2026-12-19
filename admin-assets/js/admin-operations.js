@@ -190,6 +190,143 @@
       pendingAction = null;
     }
   };
+  // Both backup stores use one selection per open list. Only loaded,
+  // explicitly selectable rows may be part of the confirmed request.
+  window.backupTrashControls = ({ list, more, allowed, active, request, reload, remote = false, signal }) => {
+    const limit = 50;
+    const base = remote ? "/api/admin/backups/offsite/trash/" : "/api/admin/backups/trash/";
+    const bar = node("div", "", "d-flex flex-wrap gap-3 align-items-center my-3");
+    bar.dataset.backupTrashSelection = "";
+    const label = node("label", "", "form-check form-check-sm form-check-custom form-check-solid gap-2");
+    const all = node("input", "", "form-check-input");
+    all.type = "checkbox";
+    label.append(all, node("span", App.t("frontend.trash.backup_select_loaded", { limit })));
+    const count = node("span", "", "text-muted");
+    count.setAttribute("aria-live", "polite");
+    const remove = node("button", App.t("frontend.trash.purge_selected"), "btn btn-sm btn-danger");
+    remove.type = "button";
+    bar.append(label, count, remove);
+    const entries = new Map();
+    let busy = false;
+    let replacement = null,
+      hasMore = false;
+    const selected = () => [...entries.values()].filter(entry => entry.check.checked);
+    function sync() {
+      for (const row of entries.keys()) if (row.parentNode !== list) entries.delete(row);
+      const size = selected().length;
+      bar.classList.toggle("d-none", !entries.size);
+      all.indeterminate = size > 0 && size < Math.min(entries.size, limit);
+      all.checked = size > 0 && !all.indeterminate;
+      all.disabled = busy;
+      count.textContent = App.t("frontend.trash.selected") + " " + size;
+      remove.disabled = busy || !size;
+      for (const { check } of entries.values()) check.disabled = busy || (!check.checked && size >= limit);
+    }
+    all.onchange = () => {
+      let index = 0;
+      for (const { check } of entries.values()) check.checked = all.checked && index++ < limit;
+      sync();
+    };
+    remove.onclick = () => submit(selected(), true);
+    async function submit(selection, multiple) {
+      if (busy || more.disabled || !selection.length || !active()) return;
+      const current = () => active() && selection.every(({ row }) => row.parentNode === list);
+      const items = selection.map(entry => entry.item);
+      const earlyCount = items.filter(item => !item.purgeAllowed).length;
+      const early = earlyCount > 0;
+      const action = early ? "early-purge" : "purge";
+      const first = items[0];
+      const url = base + (multiple ? "" : encodeURIComponent(first.handle || first.id) + "/") + action;
+      const body = {};
+      if (remote) {
+        if (multiple) body.items = items.map(({ id, deletion, scope }) => ({ id, deletion, scope }));
+        else Object.assign(body, { deletion: first.deletion, scope: first.scope });
+        body.confirm = "PURGE " + items.map(item => item.id + " " + item.deletion).join(" ");
+      } else {
+        const handles = items.map(item => item.handle);
+        if (multiple) body.handles = handles;
+        if (early && !replacement) return App.toast(App.t("frontend.trash.backup_verify_newer"), true);
+        if (early) body.replacement = replacement;
+        body.confirm = (early ? "PURGE EARLY " : "PURGE ") + handles.join(" ");
+      }
+      let submitted = false;
+      busy = true;
+      list.inert = more.disabled = true;
+      sync();
+      try {
+        let warning = App.t("frontend.trash.backup_purge_confirm", { count: items.length });
+        if (early)
+          warning += "\n" + App.t("frontend.trash.backup_purge_early_warning", { count: earlyCount, replacement });
+        warning += "\n" + items.map(item => item.id).join("\n");
+        if (!(await App.confirm(warning, { signal })) || !current()) return;
+        const auth = early ? { sensitive: true, strict: true, force: true, signal } : { signal };
+        if (!(await App.ensureRecentAuth(auth)) || !current()) return;
+        submitted = true;
+        const result = await request(url, { method: "POST", body });
+        if (!current()) return;
+        const blocked = multiple ? result.items.filter(item => item.status !== "purged") : [];
+        const deleted = items.length - blocked.length;
+        if (blocked.length) {
+          App.toast(
+            App.t("frontend.trash.backup_purge_partial", { deleted, blocked: blocked.length }) +
+              " " +
+              App.t(blocked[0].reason),
+            true
+          );
+          await reload();
+          return;
+        }
+        for (const { row } of selection) row.remove();
+        if (!list.childElementCount && !hasMore)
+          list.append(node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted"));
+        App.toast(App.t("frontend.trash.backup_purge_done", { count: deleted }));
+      } catch (error) {
+        if (!active()) return;
+        App.toast(error.message, true);
+        if (submitted) await reload();
+      } finally {
+        busy = false;
+        list.inert = more.disabled = false;
+        sync();
+      }
+    }
+    function add(row, item) {
+      if (!allowed || (remote && !item.purgeAllowed)) return;
+      const wrap = node(
+        "label",
+        "",
+        "form-check form-check-sm form-check-custom form-check-solid gap-3 flex-grow-1 min-w-0"
+      );
+      const check = node("input", "", "form-check-input flex-shrink-0");
+      check.type = "checkbox";
+      check.dataset.backupTrashCheck = "";
+      check.onchange = sync;
+      wrap.append(check, row.firstElementChild);
+      row.prepend(wrap);
+      const entry = { item, row, check };
+      entries.set(row, entry);
+      const purge = node(
+        "button",
+        App.t(item.purgeAllowed ? "frontend.trash.delete_forever" : "frontend.trash.local_backup_purge_early"),
+        "btn btn-sm btn-light-danger"
+      );
+      purge.type = "button";
+      if (!remote) purge.dataset[item.purgeAllowed ? "localBackupPurge" : "localBackupEarlyPurge"] = "";
+      purge.onclick = () => submit([entry], false);
+      row.append(purge);
+    }
+    bar.classList.add("d-none");
+    return {
+      bar,
+      add,
+      sync,
+      loaded(data) {
+        replacement = data.replacement;
+        hasMore = !!data.nextCursor;
+        sync();
+      }
+    };
+  };
   window.renderOffsiteSettings = async (panel, vi, options = {}) => {
     const request = options.request || App.request;
     const active = options.isActive || (() => panel.isConnected);
@@ -504,6 +641,20 @@
                 const host = node("div"),
                   more = node("button", App.t("frontend.trash.local_backup_more"), "btn btn-sm btn-light-primary");
                 more.type = "button";
+                const selection = window.backupTrashControls({
+                  list: host,
+                  more,
+                  remote: true,
+                  active: current,
+                  allowed: hasGrant("trash.write") && hasGrant("backups.delete"),
+                  request: async (url, options) => (await request(url, options)).data,
+                  reload: async () => {
+                    host.replaceChildren();
+                    cursor = null;
+                    more.hidden = false;
+                    await load();
+                  }
+                });
                 async function load() {
                   if (loading || !current()) return;
                   loading = true;
@@ -540,7 +691,10 @@
                               "/api/admin/backups/offsite/trash/" + encodeURIComponent(item.id) + "/restore",
                               { method: "POST", body: { deletion: item.deletion, scope: item.scope } }
                             );
-                            if (current()) row.remove();
+                            if (current()) {
+                              row.remove();
+                              selection.sync();
+                            }
                           } catch (error) {
                             notify(error.message, true);
                           } finally {
@@ -551,55 +705,14 @@
                       }
                       if (item.purgePending)
                         row.append(node("span", App.t("frontend.trash.backup_purge_pending"), "text-warning"));
-                      if (item.purgeAllowed && hasGrant("trash.write") && hasGrant("backups.delete")) {
-                        const purge = node(
-                          "button",
-                          App.t("frontend.trash.delete_forever"),
-                          "btn btn-sm btn-light-danger"
-                        );
-                        purge.type = "button";
-                        purge.onclick = async () => {
-                          if (
-                            !current() ||
-                            !(await App.confirm(
-                              App.t("frontend.trash.delete_forever_this_cannot_be_undone") + "\n" + item.id
-                            )) ||
-                            !(await App.ensureRecentAuth())
-                          )
-                            return;
-                          purge.disabled = true;
-                          try {
-                            await request(
-                              "/api/admin/backups/offsite/trash/" + encodeURIComponent(item.id) + "/purge",
-                              {
-                                method: "POST",
-                                body: {
-                                  deletion: item.deletion,
-                                  scope: item.scope,
-                                  confirm: "PURGE " + item.id + " " + item.deletion
-                                }
-                              }
-                            );
-                            if (current()) row.remove();
-                          } catch (error) {
-                            notify(error.message, true);
-                            if (current()) {
-                              host.replaceChildren();
-                              cursor = null;
-                              await load();
-                            }
-                          } finally {
-                            purge.disabled = false;
-                          }
-                        };
-                        row.append(purge);
-                      }
+                      selection.add(row, item);
                       host.append(row);
                     }
                     if (!host.children.length)
                       host.append(
                         node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted")
                       );
+                    selection.loaded(result);
                     more.hidden = !cursor;
                   } catch (error) {
                     notify(error.message, true);
@@ -643,6 +756,7 @@
                   node("p", App.t("frontend.trash.r2_note"), "text-muted"),
                   previewButton,
                   previewStatus,
+                  selection.bar,
                   host,
                   more
                 );

@@ -376,3 +376,69 @@ test("R2 archive and restore refresh settings, protect recovery and require audi
     ["backup.r2_trash_archive_requested", "backup.r2_trash_restore_requested"]
   );
 });
+
+test("R2 batch checks one verified replacement without a bucket listing and still binds each deletion", async t => {
+  const s3 = fixture();
+  const previous = globalThis.configs;
+  const items = [await r2.archive(s3, current, older), await r2.archive(s3, current, verified)];
+  const proof = {
+    scope: "isolated-data-files-credentials",
+    checkedAt: "2043-01-04T00:00:00Z",
+    evidenceVersion: 2,
+    recoveryDigest: "f".repeat(64),
+    id: newer,
+    source: "offsite",
+    success: true,
+    recoveryReady: true,
+    remoteEvidence: { scope: r2.scope(current), identity: await r2.headIdentity(s3, current, newer) }
+  };
+  globalThis.configs = {
+    backup_s3_endpoint: current.endpoint,
+    backup_s3_bucket: current.bucket,
+    backup_s3_prefix: current.prefix,
+    backup_s3_access_key: "fixture",
+    backup_s3_secret_key: "fixture",
+    backup_offsite_enabled: true,
+    backup_offsite_last_verification: proof
+  };
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  t.mock.method(S3Client.prototype, "send", s3.send);
+  const destroy = t.mock.method(S3Client.prototype, "destroy", () => {});
+  const load = t.mock.method(require("../../services/config"), "load", async () => globalThis.configs);
+  const lock = t.mock.method(require("../../services/operationLock"), "run", (_name, fn) => fn({ assert() {} }));
+  const jobs = t.mock.method(require("../../services/backupControl"), "protectedBackupIds", async () => new Set());
+  const audit = t.mock.method(require("../../services/audit"), "record", async () => {});
+  const run = (selected = items, user = { role: "admin" }) =>
+    offsite.trashPurgeBatch({
+      user,
+      body: { items: selected, confirm: "PURGE " + selected.map(row => row.id + " " + row.deletion).join(" ") }
+    });
+  await assert.rejects(run(items, { role: "user" }), { statusCode: 403 });
+  await assert.rejects(run([items[0], items[0]]), { statusCode: 400 });
+  await assert.rejects(run([items[0], { ...items[1], scope: "0".repeat(64) }]), { statusCode: 400 });
+  assert.equal(lock.mock.callCount(), 0);
+  assert.ok((await run()).items.every(row => row.status === "blocked"));
+  for (const { id } of items)
+    s3.objects.get(r2.marker(current, id)).LastModified = new Date(Date.now() - 31 * 86400000);
+  assert.ok(
+    (await run(items.map(item => ({ ...item, deletion: "0".repeat(36) })))).items.every(row => row.status === "blocked")
+  );
+  assert.equal(audit.mock.callCount(), 0);
+  s3.requests.length = 0;
+  for (const method of [load, lock, jobs, destroy]) method.mock.resetCalls();
+  assert.deepEqual(
+    (await run()).items.map(row => row.status),
+    ["purged", "purged"]
+  );
+  assert.deepEqual(
+    [load, lock, jobs, destroy].map(method => method.mock.callCount()),
+    [1, 1, 1, 1]
+  );
+  assert.equal(s3.requests.filter(req => req.name === "ListObjectsV2Command").length, 0);
+  assert.equal(s3.requests.filter(req => req.key === current.prefix + newer + ".qit.enc").length, 1);
+  assert.equal(audit.mock.calls.filter(call => call.arguments[2]?.strict).length, 2);
+  for (const { id } of items) assert.equal(s3.objects.get(r2.marker(current, id)).Metadata.state, "purged");
+  assert.equal(s3.objects.get(current.prefix + newer + ".qit.enc").ContentLength, 16);
+});

@@ -1,3 +1,7 @@
+## Thùng rác sao lưu · 1.134.0
+
+Admin có thể chọn nhiều bản trong từng kho Local và R2, tối đa 50 bản mỗi lượt. Giao diện gửi một yêu cầu xóa, hiển thị số bản đã xóa và bị chặn. Xóa thủ công dùng chung kiểm tra bản thay thế trong khóa thao tác. Xem [hướng dẫn thùng rác](TRASH.md#khu-cách-ly-backup-local-tr7).
+
 ## Hồ sơ người dùng và Open API · 1.133.0
 
 Cập nhật bốn thẻ trên /profile và tài liệu /open-api bằng các thành phần Metronic hiện có. Giữ nguyên quyền, API, xác minh email, đổi mật khẩu bắt buộc và luồng cập nhật hoạt động. Kiểm tra giao diện bằng dữ liệu mẫu tách khỏi tài khoản thật. Xác nhận CI và bản đang chạy theo SHA phát hành.

@@ -200,6 +200,11 @@ test(
         await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
         await page.waitForSelector("[data-admin-users-body]");
       };
+      const sampleTrash = path.join(
+        fixtureRoot,
+        ".backup-trash-" + Date.now() + "-" + require("node:crypto").randomUUID() + "-" + ids[20]
+      );
+      await fs.mkdir(sampleTrash);
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
@@ -242,6 +247,13 @@ test(
                 status.querySelector("button").click();
               });
             await page.waitForSelector(rows);
+            await page.$eval("[data-local-backup-trash] summary", el => el.click());
+            await page.waitForSelector("[data-backup-trash-check]");
+            const bar = "[data-local-backup-trash] [data-backup-trash-selection]";
+            assert.equal(await page.$eval(bar, el => el.textContent.includes("frontend.trash.")), false);
+            assert.equal(await page.$eval(bar + " button", el => el.disabled), true);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+            await page.$eval("[data-local-backup-trash] summary", el => el.click());
             const point = '[data-recovery-overview="backups"] [data-recovery-metric="latest_local"] a';
             await page.waitForSelector(point);
             assert.equal(await page.$eval(point, el => new URL(el.href).searchParams.get("backupId")), ids[0]);
@@ -329,6 +341,7 @@ test(
             await context.close();
             t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
           }
+      await fs.rmdir(sampleTrash);
       require("../../middleware/rateLimit").reset();
       await Config.updateOne(
         { key: "table_presentation" },
@@ -520,10 +533,9 @@ test(
         path.join(backup.BACKUP_ROOT, ".backup-trash-" + aged)
       );
       assert.equal((await client.request(purgePath(aged), "POST", { confirm: "PURGE wrong" })).status, 400);
-      const control = require("../../services/backupControl");
-      t.mock.method(control, "verification", async () => null);
+      replacementVerified = false;
       assert.equal((await client.request(purgePath(aged), "POST", { confirm: "PURGE " + aged })).status, 409);
-      t.mock.method(control, "verification", async id => (id === ids[0] ? { result: { success: true } } : null));
+      replacementVerified = true;
       await page.reload({ waitUntil: "networkidle0" });
       await page.waitForSelector("[data-local-backup-trash] summary");
       await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
@@ -575,6 +587,11 @@ test(
       const earlyPath = "/api/admin/backups/trash/" + encodeURIComponent(early.handle) + "/early-purge";
       const earlyBody = { confirm: "PURGE EARLY " + early.handle, replacement: ids[0] };
       assert.equal((await client.request(earlyPath, "POST", earlyBody)).status, 403);
+      const earlyBatchPath = "/api/admin/backups/trash/early-purge";
+      assert.equal(
+        (await client.request(earlyBatchPath, "POST", { ...earlyBody, handles: [early.handle] })).status,
+        403
+      );
       await page.reload({ waitUntil: "networkidle0" });
       await page.waitForSelector("[data-local-backup-trash] summary");
       await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
@@ -616,6 +633,104 @@ test(
       await assert.rejects(fs.stat(archivedEarly), { code: "ENOENT" });
       assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ids[0], "payload.txt")));
 
+      // Selection spans loaded pages. Cancel and double-click must not
+      // dispatch extra writes, previews or per-item reauthentication.
+      const store = require("../../services/backupTrash").createStore(fixtureRoot);
+      for (const id of ids.slice(7, 19)) await store.move(id);
+      const trashCalls = [];
+      page.on("request", req => {
+        const url = new URL(req.url());
+        if (url.pathname.startsWith("/api/admin/backups/trash/")) trashCalls.push(url.pathname);
+      });
+      const more = openTrash + " > button:last-child";
+      const checks = openTrash + " [data-backup-trash-check]";
+      const bar = openTrash + " [data-backup-trash-selection]";
+      await page.$eval(more, el => el.click());
+      await page.waitForSelector(checks);
+      await page.$eval(bar + " input", el => el.click());
+      assert.equal(await page.$$eval(checks + ":checked", els => els.length), 10);
+      await page.$eval(more, el => el.click());
+      await page.waitForFunction(selector => document.querySelectorAll(selector).length === 12, {}, checks);
+      assert.equal(await page.$eval(bar + " input", el => el.indeterminate), true);
+      await page.$eval(bar + " input", el => el.click());
+      await page.$$eval(checks, els => els[0].click());
+      const kept = await page.$eval(checks, el => el.parentNode.textContent.split(" · ")[0]);
+      await page.evaluate(() => {
+        window.approvals = 0;
+        App.confirm = async text => {
+          window.batchWarning = text;
+          return false;
+        };
+        App.ensureRecentAuth = async options => {
+          window.approvals++;
+          return options.strict && options.sensitive && options.force;
+        };
+      });
+      await page.$eval(bar + " button", el => el.click());
+      await page.waitForFunction(() => window.batchWarning);
+      const warning = await page.evaluate(() => window.batchWarning);
+      assert.ok(warning.includes(ids[0]) && warning.includes("11") && !warning.includes(kept));
+      assert.equal(await page.evaluate(() => window.approvals), 0);
+      assert.deepEqual(trashCalls, []);
+      const before = [inspect.mock.callCount(), verify.mock.callCount()];
+      const batchResponse = page.waitForResponse(res => new URL(res.url()).pathname === earlyBatchPath);
+      await page.$eval(bar + " button", el => {
+        App.confirm = async () => true;
+        el.click();
+        el.click();
+      });
+      assert.equal((await batchResponse).status(), 200);
+      await page.waitForFunction(selector => document.querySelectorAll(selector).length === 1, {}, checks);
+      assert.deepEqual(trashCalls, [earlyBatchPath]);
+      assert.equal(await page.evaluate(() => window.approvals), 1);
+      assert.deepEqual([inspect.mock.callCount(), verify.mock.callCount()], before);
+      assert.deepEqual(
+        (await store.list()).items.map(row => row.id),
+        [kept]
+      );
+      assert.equal(await page.$eval(bar + " button", el => el.disabled), true);
+
+      // The R2 list only offers mature rows and sends the exact scope and deletion IDs.
+      const remote = ids.slice(20, 23).map((id, index) => ({
+        id,
+        deletedAt: new Date().toISOString(),
+        scope: "f".repeat(64),
+        deletion: require("node:crypto").randomUUID(),
+        purgeAllowed: index !== 0
+      }));
+      await page.evaluate(async items => {
+        const panel = document.createElement("div");
+        panel.id = "fixture-r2";
+        document.body.append(panel);
+        window.r2Writes = [];
+        App.ensureRecentAuth = async options => !options.sensitive;
+        await window.renderOffsiteSettings(panel, false, {
+          hasGrant: () => true,
+          request: async (url, options) => {
+            if (url.endsWith("/settings")) return { data: { provider: "cloudflare-r2" } };
+            if (url.includes("/trash?")) return { data: { items, nextCursor: null } };
+            window.r2Writes.push({ url, body: options.body });
+            return { data: { items: options.body.items.map(item => ({ id: item.id, status: "purged" })) } };
+          }
+        });
+        panel.querySelector("details").open = true;
+      }, remote);
+      await click(page, "#fixture-r2 .dropdown-item", "frontend.trash.r2_trash");
+      const r2Bar = "#fixture-r2 [data-backup-trash-selection]";
+      await page.waitForSelector(r2Bar);
+      assert.equal(await page.$$eval("#fixture-r2 [data-backup-trash-check]", els => els.length), 2);
+      await page.$eval(r2Bar + " input", el => el.click());
+      await page.$eval(r2Bar + " button", el => el.click());
+      await page.waitForFunction(() => window.r2Writes.length);
+      const selected = remote.slice(1).map(({ id, deletion, scope }) => ({ id, deletion, scope }));
+      assert.deepEqual(await page.evaluate(() => window.r2Writes), [
+        {
+          url: "/api/admin/backups/offsite/trash/purge",
+          body: { items: selected, confirm: "PURGE " + selected.map(row => row.id + " " + row.deletion).join(" ") }
+        }
+      ]);
+      assert.equal(await page.$$eval("#fixture-r2 [data-backup-trash-check]", els => els.length), 0);
+
       await page.close();
       for (const user of [reader, outsider]) {
         require("../../middleware/rateLimit").reset();
@@ -631,6 +746,8 @@ test(
           ["/api/admin/backups/offsite/settings", "PUT"]
         ];
         assert.equal((await client.request("/api/admin/backups/trash-retention?kind=local")).status, 403);
+        for (const url of ["/api/admin/backups/trash/purge", earlyBatchPath, "/api/admin/backups/offsite/trash/purge"])
+          assert.equal((await client.request(url, "POST", {})).status, 403);
         const statuses = [];
         for (const [url, method] of paths)
           statuses.push((await client.request(url, method, method === "GET" ? undefined : {})).status);
