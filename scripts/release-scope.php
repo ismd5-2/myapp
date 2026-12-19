@@ -30,6 +30,8 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    // Separate install inputs and exclude local tooling. Runtime runbooks stay unchanged.
+    ['91ec37b41842a81c8a5870febc09ecf1d48fd314', 'a799a06549bff0f926d95f124619dc752c44845a'],
     // The assistant image also ships the recovery and queue review runbook.
     ['7490d8983156c8d13db9005449489aebc50da581', 'ef1371cf973a0e126fbe5adb1eab683fe1f72870'],
     // The assistant image also ships the Docker operations runbook.

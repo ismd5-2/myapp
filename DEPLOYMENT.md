@@ -1,3 +1,5 @@
+## [Cache Docker cho Deploy Production · 1.133.1 · 19/12/2026](docs/AWS_SOURCE_RELEASE.md#docker-build-cache)
+
 ## [MCP 1.127.0 · 36 phạm vi OAuth và quay lui](docs/MCP_SERVER.md)
 
 ## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026

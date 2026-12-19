@@ -1,3 +1,7 @@
+## Deploy Production · 1.133.1
+
+Đã tách đầu vào cài đặt npm khỏi số phiên bản ứng dụng và chuyển bước dựng Monaco, CKEditor lên trước bước sao chép toàn bộ mã nguồn. Docker giữ lockfile gốc cho hai trình soạn thảo. Phạm vi phát hành vẫn kiểm tra đúng cặp Dockerfile và .dockerignore. Đối chiếu cache và thời gian trên các lượt triển khai cùng máy theo [hướng dẫn AWS](AWS_SOURCE_RELEASE.md).
+
 ## Hồ sơ người dùng và Open API · 1.133.0
 
 Cập nhật bốn thẻ trên /profile và tài liệu /open-api bằng các thành phần Metronic hiện có. Giữ nguyên quyền, API, xác minh email, đổi mật khẩu bắt buộc và luồng cập nhật hoạt động. Kiểm tra giao diện bằng dữ liệu mẫu tách khỏi tài khoản thật. Xác nhận CI và bản đang chạy theo SHA phát hành.

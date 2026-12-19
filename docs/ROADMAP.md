@@ -1,3 +1,7 @@
+## Nghiệm thu Deploy Production · 1.133.1
+
+Theo dõi lần dựng đầu tiên và lần phát hành tiếp theo trên cùng máy khi chỉ đổi số phiên bản trong hai tệp npm. Đối chiếu thời gian cài dependency và xuất image, bản phát hành thực tế của App và VPS Manager, readiness, provider smoke và kết quả đồng bộ khôi phục.
+
 ## Nghiệm thu Hồ sơ và Open API · 1.133.0
 
 Kiểm tra bốn thẻ, điều hướng bàn phím, xem trước và hủy đổi ảnh, lối tắt bảo mật, trạng thái kết nối, bốn nhóm thông báo và mục lục API. Đối chiếu ở màn hình hẹp và rộng, sáng và tối, tiếng Việt và tiếng Anh. Trên Production kiểm tra phiên bản, sức khỏe dịch vụ và trang hướng dẫn, tránh ghi dữ liệu thử vào tài khoản thật.
