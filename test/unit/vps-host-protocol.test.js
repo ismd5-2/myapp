@@ -18,6 +18,50 @@ const run = body =>
 // Match the installation independently of the implementation under test.
 const fleetUnit = fs.existsSync("/var/lib/quangit-fleet") ? "quangit-fleet" : "ismd5-fleet";
 const { phpAvailable, skipMessage } = require("../helpers/php");
+test(
+  "only local root release can extend Fleet drain; diagnostics omit untrusted values",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    assert.equal(run('putenv("ISMD5_FLEET_RELEASE_DRAIN_SECONDS"); echo vfDrainTimeout();'), "120");
+    assert.equal(
+      run(
+        'putenv("SSH_ORIGINAL_COMMAND=vps-primary drain"); putenv("ISMD5_FLEET_RELEASE_DRAIN_SECONDS=3300"); echo vfDrainTimeout();'
+      ),
+      "120"
+    );
+    const isRoot = run('echo function_exists("posix_geteuid") && posix_geteuid() === 0 ? "yes" : "no";') === "yes";
+    assert.equal(
+      run('putenv("SSH_ORIGINAL_COMMAND"); putenv("ISMD5_FLEET_RELEASE_DRAIN_SECONDS=3300"); echo vfDrainTimeout();'),
+      isRoot ? "3300" : "120"
+    );
+    assert.equal(
+      run(
+        'putenv("SSH_ORIGINAL_COMMAND"); putenv("ISMD5_FLEET_RELEASE_DRAIN_SECONDS=3600"); try { echo vfDrainTimeout(); } catch (Throwable $e) { echo $e->getMessage(); }'
+      ),
+      isRoot ? "invalid_drain_timeout" : "120"
+    );
+    const source = phpString(path.join(root, "scripts/vps-host-common.php"));
+    const result = cp.spawnSync(
+      "php",
+      [
+        "-r",
+        `require '${source}'; vfDrainDiagnostic(["http"=>1,"jobs"=>2,"cron"=>0,"addons"=>0,"background"=>3,"outbox"=>0,"secret"=>"fixture"]); vfDrainDiagnostic(["http"=>"secret"]); vfDrainDiagnostic("secret");`
+      ],
+      { encoding: "utf8" }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr.trim().split("\n").length, 1);
+    assert.match(result.stderr, /^FLEET_DRAIN_COUNTS /);
+    assert.doesNotMatch(result.stderr, /secret|fixture/);
+  }
+);
+
+test("capacity TTL extension is limited to local root deploy", { skip: !phpAvailable && skipMessage }, () => {
+  const helper = phpString(path.join(root, "scripts/admin-operations-agent.php"));
+  const body = `require '${helper}'; putenv("SSH_ORIGINAL_COMMAND"); $root = function_exists("posix_geteuid") && posix_geteuid() === 0; $expected = $root ? 14400 : 3600; if (aoCapacityMaxTtl("deploy") !== $expected || aoCapacityMaxTtl("build") !== 3600 || aoCapacityMaxTtl("backup") !== 3600) exit(1); putenv("SSH_ORIGINAL_COMMAND=admin-operations capacity-reserve"); if (aoCapacityMaxTtl("deploy") !== 3600) exit(2); echo "verified";`;
+  assert.equal(cp.execFileSync("php", ["-r", body], { encoding: "utf8" }).trim(), "verified");
+});
+
 test("repeated upgrades retain fleet state and reject two roots", { skip: !phpAvailable && skipMessage }, t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-migration-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

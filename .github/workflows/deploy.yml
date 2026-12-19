@@ -59,24 +59,24 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          [[ "$TARGET_SHA" == "$GITHUB_SHA" ]]
+          [[ "$TARGET_SHA" == "$GITHUB_SHA" ]] || { echo "Release gate denied: target_sha_mismatch" >&2; exit 1; }
           if [[ "$PRIVATE_REPOSITORY" == false ]]; then
-            [[ "$PRIVATE_REPOSITORY" == false && "$PROFILE" =~ ^(ISMD5|QUANGIT)_PROD_PUBLIC_[A-F0-9]{16}_$ ]]
+            [[ "$PROFILE" =~ ^(ISMD5|QUANGIT)_PROD_PUBLIC_[A-F0-9]{16}_$ ]] || { echo "Release gate denied: invalid_public_profile" >&2; exit 1; }
             repo="repos/$GITHUB_REPOSITORY"
             name=ismd5-production-public
             if [[ "$PROFILE" == QUANGIT_PROD_PUBLIC_* || "$PUBLIC_ENVIRONMENT" == quangit-production-public ]]; then name=quangit-production-public; fi
             environment="$repo/environments/$name"
-            gh api "$repo/branches/main" | jq -e '.protected == true' >/dev/null
+            gh api "$repo/branches/main" | jq -e '.protected == true' >/dev/null || { echo "Release gate denied: main_protection_unverified" >&2; exit 1; }
             gh api "$environment" | jq -e --arg name "$name" '
               .name == $name and
               .deployment_branch_policy == {protected_branches:false,custom_branch_policies:true}
-            ' >/dev/null
+            ' >/dev/null || { echo "Release gate denied: public_environment_policy_unverified" >&2; exit 1; }
             gh api "$environment/deployment-branch-policies?per_page=2" | jq -e '
               .total_count == 1 and (.branch_policies | length) == 1 and
               .branch_policies[0].name == "main" and .branch_policies[0].type == "branch"
-            ' >/dev/null
+            ' >/dev/null || { echo "Release gate denied: public_environment_branch_unverified" >&2; exit 1; }
           fi
-          [[ "$PROFILE" =~ ^[A-Z0-9_]*$ ]]
+          [[ "$PROFILE" =~ ^[A-Z0-9_]*$ ]] || { echo "Release gate denied: invalid_credential_profile" >&2; exit 1; }
           printf 'profile=%s\n' "$PROFILE" >> "$GITHUB_OUTPUT"
           bash scripts/ci-production-gate.sh
 
@@ -85,7 +85,8 @@ jobs:
     needs: release-gate
     if: needs.release-gate.outputs.deploy == 'true' && github.event.repository.private == true && !(startsWith(needs.release-gate.outputs.profile, 'ISMD5_PROD_PUBLIC_') || startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # Allow bounded Fleet begin/end and recovery, plus build/backup/SSH cleanup.
+    timeout-minutes: 250
     env: &deploy_env
       ISMD5_DEPLOY_WORKFLOW: "1"
       ISMD5_CI_VERIFIED_SHA: ${{ needs.release-gate.outputs.sha }}
@@ -130,7 +131,7 @@ jobs:
           port: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
           fingerprint: ${{ env.ISMD5_AWS_SSH_FINGERPRINT }}
           envs: ISMD5_CI_VERIFIED_SHA,ISMD5_DEPLOY_WORKFLOW,ISMD5_EXPECTED_DEPLOY_HOSTNAME,ISMD5_PRODUCTION_APP_DIR,ISMD5_CI_CREDENTIAL_PATH,ISMD5_PRODUCTION_RUN_ID,ISMD5_PRODUCTION_RUN_ATTEMPT,ISMD5_PRODUCTION_REPOSITORY,ISMD5_CI_PUBLIC_SOURCE,UPDATE_GITHUB_REPOSITORY_ID
-          command_timeout: 15m
+          command_timeout: 240m
           script: |
             set -Eeuo pipefail
             sudo -n bash -s -- "$ISMD5_CI_VERIFIED_SHA" "$ISMD5_EXPECTED_DEPLOY_HOSTNAME" "$ISMD5_PRODUCTION_APP_DIR" "${ISMD5_CI_CREDENTIAL_PATH:-}" "$ISMD5_PRODUCTION_RUN_ID" "$ISMD5_PRODUCTION_RUN_ATTEMPT" "$ISMD5_PRODUCTION_REPOSITORY" "$ISMD5_CI_PUBLIC_SOURCE" "$UPDATE_GITHUB_REPOSITORY_ID" <<'DEPLOY_ROOT'
@@ -169,6 +170,7 @@ jobs:
             free_kb="$(df -Pk "$docker_root" | awk 'NR == 2 {print $4}')"
             # The release process also holds a 2 GiB capacity lease. The
             # preflight threshold leaves additional rollback/build headroom.
+            printf 'Docker filesystem available KiB: %s (minimum: 4194304)\n' "${free_kb:-unknown}"
             [ -n "$free_kb" ] && [ "$free_kb" -ge 4194304 ] || {
               progress deployment_failed insufficient_docker_storage
               echo "ERROR: Production lacks >=4 GiB free Docker filesystem space"; exit 1;
@@ -324,7 +326,8 @@ jobs:
       needs.release-gate.outputs.deploy == 'true' && needs.release-gate.outputs.public_source == 'true' &&
       (startsWith(needs.release-gate.outputs.profile, 'ISMD5_PROD_PUBLIC_') || startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # Allow bounded Fleet begin/end and recovery, plus build/backup/SSH cleanup.
+    timeout-minutes: 250
     environment: ${{ (startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_') || vars.ISMD5_PUBLIC_ENVIRONMENT == 'quangit-production-public') && 'quangit-production-public' || 'ismd5-production-public' }}
     env: *deploy_env
     steps: *deploy_steps
