@@ -2052,6 +2052,26 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     ...(approvalMode ? { transports: ["websocket"] } : {})
   });
   window.App.socket = socket;
+  let maintenanceClock;
+  const maintenance = document.createElement("div");
+  maintenance.className = "alert alert-warning text-center text-break fw-semibold m-0 rounded-0";
+  maintenance.setAttribute("role", "status");
+  socket.on("release:maintenance", data => {
+    clearInterval(maintenanceClock);
+    const tick = () => {
+      if (!Number.isFinite(data?.until) || data.until <= Date.now()) {
+        clearInterval(maintenanceClock);
+        maintenance.remove();
+        return;
+      }
+      const seconds = Math.max(0, Math.ceil((data.due - Date.now()) / 1000));
+      maintenance.textContent =
+        seconds > 0 ? App.t("frontend.maintenance_countdown", { seconds }) : App.t("frontend.maintenance_warning");
+      if (!maintenance.isConnected) document.body.prepend(maintenance);
+    };
+    tick();
+    if (maintenance.isConnected) maintenanceClock = setInterval(tick, 1000);
+  });
   let addonCatalogGeneration = 0;
   async function refreshAddonRegistry() {
     if (!isAuthenticated) return;

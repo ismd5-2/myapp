@@ -1,3 +1,9 @@
+## 1.135.0 · 19/12/2026
+
+- Thêm lịch phát hành, giới hạn tự động, theo dõi sau cập nhật, thông báo và so sánh hai phiên bản tại Hệ thống → Phát hành → Cập nhật.
+- Đo các bước Docker và sao lưu, ghi MongoDB theo lô và kiểm tra lại trước khi xuất bản checkpoint. Hỗ trợ tải trước ảnh GHCR có chứng thực.
+- Bổ sung Blue-Green, Canary, tư vấn AI và quay lui mã có điều kiện. Xem [điều kiện bật từng tính năng](docs/RELEASE_CENTER.md).
+
 ## 1.134.0 · 19/12/2026
 
 - Trong thùng rác Local và Cloudflare R2, chọn tối đa 50 bản đã tải để xóa vĩnh viễn với một lần xác nhận. Tải thêm giữ các dòng đã chọn. Lượt có bản Local dưới 30 ngày cần xác thực mạnh. R2 giữ thời hạn 30 ngày.

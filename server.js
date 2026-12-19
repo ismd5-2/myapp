@@ -81,6 +81,7 @@ async function bootstrap() {
   services.systemAlerts.start();
   emailOutbox.start();
   systemUpdateEmails.start();
+  require("./services/releaseCenter").start();
   await supportDelivery.start();
   operationalMonitor.start();
   journalAlerts.start();
@@ -147,6 +148,7 @@ function beginDrain() {
   services.cacheMonitoring.stop();
   adminOperations.stop();
   systemUpdateEmails.stop();
+  require("./services/releaseCenter").stop();
   databasePerformance.detach();
   require("./services/redisInspector").stop();
   services.cron.pause();
@@ -242,6 +244,7 @@ async function shutdown(signal) {
       await urlBlocklist.stop();
       await supportDelivery.stop();
       await systemUpdateEmails.stop();
+      await require("./services/releaseCenter").stop();
       await emailOutbox.stop();
       await services.cron.stop?.();
       await services.androidAutomationBatches.stop();

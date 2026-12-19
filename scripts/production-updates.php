@@ -741,7 +741,7 @@ function productionStatus(?array $fullCi = null): array
         $pending = productionPending(productionRead(PRODUCTION_UPDATE_STATE . '/dispatch.json'), $runs, $source);
         usort($runs, static fn($a, $b) =>
             ((int) productionActive($b['status']) <=> (int) productionActive($a['status'])) ?: ($b['runId'] <=> $a['runId']));
-        $base['runs'] = array_slice($runs, 0, 6);
+        $base['runs'] = array_slice($runs, 0, 10);
         $previous = [];
         foreach ($cache['runs'] ?? [] as $old) {
             if (isset($old['runId'], $old['attempt'])) $previous[$old['runId'] . '-' . $old['attempt']] = $old;

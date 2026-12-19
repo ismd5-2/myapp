@@ -185,6 +185,9 @@ test("main release routing dispatches deploy only for reusable proof and Lab oth
     });
     return { ...result, dispatched: fs.readFileSync(dispatched, "utf8"), summary: fs.readFileSync(summary, "utf8") };
   };
+  const delegated = run(JSON.stringify(proof), { RELEASE_OWNER: "admin" });
+  assert.equal(delegated.status, 0, delegated.stderr);
+  assert.equal(delegated.dispatched, "");
   const reused = run(JSON.stringify(proof));
   assert.equal(reused.status, 0, reused.stderr);
   assert.equal(

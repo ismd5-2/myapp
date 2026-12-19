@@ -327,6 +327,28 @@ function updateCandidate(bool $force = false): array
     ];
 }
 
+function releaseDispatchDelegated(array $ci, string $target): bool
+{
+    if (empty($ci['verified']) || ($ci['sha'] ?? '') !== $target ||
+        !preg_match('~/actions/runs/([1-9][0-9]{0,15})$~D', $ci['url'] ?? '', $match)) return false;
+    try {
+        $path = '/actions/runs/' . $match[1];
+        $run = productionReleaseApi('read_ci_runs', $path);
+        if (($run['head_sha'] ?? '') !== $target || ($run['head_branch'] ?? '') !== 'main' ||
+            ($run['path'] ?? '') !== '.github/workflows/ci.yml' || ($run['conclusion'] ?? '') !== 'success') return false;
+        $jobs = productionReleaseApi('read_ci_jobs', $path . '/attempts/' . (int) $run['run_attempt'] . '/jobs?per_page=100');
+        foreach ($jobs['jobs'] ?? [] as $job) {
+            if ($job['name'] !== 'Queue release after all main checks' || $job['conclusion'] !== 'success') continue;
+            foreach ($job['steps'] ?? [] as $step) {
+                if ($step['name'] === 'Delegate exact release to Admin' && $step['conclusion'] === 'success') return true;
+            }
+        }
+    } catch (Throwable) {
+        return false;
+    }
+    return false;
+}
+
 function snapshot(bool $force = false): array
 {
     $candidate = updateCandidate($force);
@@ -343,9 +365,11 @@ function snapshot(bool $force = false): array
         return $item;
     }, logRange('origin/main', 12, true));
 
+    $ci = releaseCiStatus($latest['sha'], forDispatch: true);
     return [
         'configured' => true,
-        'ci' => releaseCiStatus($latest['sha'], forDispatch: true),
+        'dispatchDelegated' => $candidate['updateAvailable'] && releaseDispatchDelegated($ci, $latest['sha']),
+        'ci' => $ci,
         'fullCi' => systemCiStatus($current['sha']),
         ...$candidate,
         'behind' => $behind,

@@ -272,6 +272,36 @@ async function fixture() {
         total: files.length
       });
     }
+    if (url.pathname === "/api/admin/system/updates/center") {
+      const rules = require("../../services/releasePolicy");
+      const history = [
+        {
+          key: "42-1",
+          sha,
+          success: true,
+          started: Date.now() - 65000,
+          duration: 64000,
+          metrics: { peakCpu: 42, peakRam: 36, downtimeMs: 0 },
+          stages: { start_app: 3200 },
+          hit: 4,
+          steps: 6
+        }
+      ];
+      return json(res, {
+        generation: "a".repeat(64),
+        revision: 1,
+        canAnalyze: true,
+        history,
+        summary: rules.summary(history),
+        policy: rules.defaults,
+        state: { decision: "workflow" },
+        monitor: { status: "stable", until: Date.now() }
+      });
+    }
+    if (url.pathname === "/api/admin/system/updates/center/policy") {
+      state.savedPolicy = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
+      return json(res, { revision: 2 });
+    }
     if (url.pathname === "/api/admin/system/updates/setup" && req.method === "POST") {
       const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
       state.posted.push(body);
@@ -417,6 +447,72 @@ const showing = (page, value) =>
     value
   );
 
+test("Release policy and analytics", { timeout: 60000 }, async t => {
+  const { realtime, server, state, base } = await fixture();
+  t.after(async () => {
+    await realtime.close();
+    server.close();
+  });
+  const browser = await puppeteer.launch({
+    executablePath: process.env.PASSKEY_BROWSER_BIN || process.env.CHROME_PATH || "/usr/bin/chromium",
+    args: ["--no-sandbox", "--disable-dev-shm-usage"]
+  });
+  t.after(() => browser.close());
+  await t.test("release policy switches languages and permissions without overflow or losing edits", async () => {
+    for (const [lang, theme, width, writable] of [
+      ["vi", "light", 320, false],
+      ["en", "dark", 390, true],
+      ["vi", "dark", 1280, true]
+    ]) {
+      const page = await browser.newPage();
+      const errors = [];
+      page.on("pageerror", e => errors.push(e.message));
+      try {
+        await mount(page, base, lang, theme, width, writable);
+        state.savedPolicy = null;
+        await page.click("[data-release-center] > summary");
+        await page.waitForSelector("#release-mode");
+        await page.evaluate(() =>
+          document.querySelectorAll("[data-release-center] form details").forEach(e => {
+            e.open = true;
+          })
+        );
+        await page.waitForSelector("#release-zone", { visible: true });
+        const values = await page.$eval("[data-release-center]", el => ({
+          text: el.textContent,
+          overflow: el.scrollWidth - el.clientWidth,
+          disabled: el.querySelector("#release-mode").disabled,
+          canSave: !!el.querySelector("form button")
+        }));
+        assert.equal(values.disabled, !writable);
+        assert.equal(values.canSave, writable);
+        assert.ok(values.overflow <= 2, String(width) + " overflow " + values.overflow);
+        assert.ok(values.text.includes(locales[lang].release_center.deliveryHelp));
+        assert.doesNotMatch(values.text, /release_center[.]|\{\{/);
+        if (writable) {
+          await page.$eval("#release-zone", el => {
+            el.value = "UTC";
+          });
+          const response = page.waitForResponse(r => r.url().includes("/updates/center?"));
+          realtime.emit("system:updates:center", {});
+          await response;
+          assert.equal(await page.$eval("#release-zone", el => el.value), "UTC");
+          await Promise.all([
+            page.waitForResponse(r => r.url().endsWith("/center/policy")),
+            page.click("[data-release-center] form button")
+          ]);
+          assert.equal(state.savedPolicy.settings.zone, "UTC");
+          assert.equal(state.savedPolicy.revision, 1);
+        }
+        await page.evaluate(() => window.disposeUpdates());
+        assert.deepEqual(errors, []);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
 test(
   "Update Management V2 renders and follows the repository setup lifecycle over Socket.IO and HTTP",
   { timeout: 120000 },
@@ -489,10 +585,11 @@ test(
     );
 
     await t.test("320/390/449/1280 support Vietnamese, English and light/dark without layout overflow", async () => {
-      state.config = projection(1, "verified_waiting_activation");
       for (const lang of ["vi", "en"]) {
         for (const theme of ["light", "dark"]) {
           for (const width of [320, 390, 449, 1280]) {
+            // A real read returns a fresh observation for each navigation.
+            state.config = projection(1, "verified_waiting_activation");
             const page = await browser.newPage();
             try {
               await mount(page, base, lang, theme, width);

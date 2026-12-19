@@ -1,3 +1,7 @@
+## Điều phối phát hành · 1.135.0
+
+Dashboard song ngữ quản lý lịch, tải hệ thống, quy tắc Canary, cảnh báo, theo dõi và so sánh lần chạy. Chính sách gắn với nguồn GitHub hiện hành. Mặc định giữ luồng source và GitHub Actions. Chuyển lưu lượng theo đợt cần Fleet phù hợp. Lần triển khai đầu tiên vẫn sao lưu bằng phiên bản đang chạy. Xem [hướng dẫn vận hành](RELEASE_CENTER.md).
+
 ## Thùng rác sao lưu · 1.134.0
 
 Admin có thể chọn nhiều bản trong từng kho Local và R2, tối đa 50 bản mỗi lượt. Giao diện gửi một yêu cầu xóa, hiển thị số bản đã xóa và bị chặn. Xóa thủ công dùng chung kiểm tra bản thay thế trong khóa thao tác. Xem [hướng dẫn thùng rác](TRASH.md#khu-cách-ly-backup-local-tr7).
