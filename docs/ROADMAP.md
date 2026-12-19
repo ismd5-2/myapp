@@ -1,3 +1,7 @@
+## Nghiệm thu Hồ sơ và Open API · 1.133.0
+
+Kiểm tra bốn thẻ, điều hướng bàn phím, xem trước và hủy đổi ảnh, lối tắt bảo mật, trạng thái kết nối, bốn nhóm thông báo và mục lục API. Đối chiếu ở màn hình hẹp và rộng, sáng và tối, tiếng Việt và tiếng Anh. Trên Production kiểm tra phiên bản, sức khỏe dịch vụ và trang hướng dẫn, tránh ghi dữ liệu thử vào tài khoản thật.
+
 ## Nghiệm thu Trung tâm tác vụ · 1.132.0
 
 Đối chiếu phần trăm và trạng thái kết nối giữa trang và bảng trên thanh đầu trang. Kiểm tra khi không có tác vụ, tác vụ chưa có tổng số, tên dài và quyền giới hạn. Xác minh menu, bộ lọc và chọn nhiều bản ghi trên màn hình nhỏ, giao diện sáng và tối.

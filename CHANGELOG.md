@@ -1,3 +1,9 @@
+## 1.133.0 · 19/12/2026
+
+- Hồ sơ có một ảnh đại diện để xem trước, lưu hoặc hủy. Tách tên đăng nhập chỉ đọc khỏi tên hiển thị và giữ riêng biểu mẫu đổi email cho quản trị viên.
+- Thêm lối tắt đến sáu mục Bảo mật, hiển thị trạng thái kết nối bên cạnh lịch sử hoạt động và nhóm công tắc thông báo theo danh mục trên điện thoại.
+- Hướng dẫn Open API có mục lục, tóm tắt từng thao tác khi thu gọn, ví dụ nền tối và nút sao chép phản hồi JSON.
+
 ## 1.132.1 · 19/12/2026
 
 - Sửa Production Gate nhận diện GitHub App đã xác minh theo biến repository động (App ID, Bot ID, tên và revision). Không cho phép bot ngoài cấu hình; giữ nguyên xác minh CI, nguồn PR, main và chính sách environment.

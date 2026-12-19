@@ -65,7 +65,7 @@ test("save and edit results use shared feedback helpers", () => {
     read("admin-assets/js/admin/system.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
-  const profile = read("views/themes/default/account/info.ejs");
+  const profile = read("views/themes/default/account/content.ejs");
   const security = read("views/themes/default/account/settings.ejs");
   const manage = read("public/js/addon-manage.js");
   const notifications = read("public/js/notifications.js");

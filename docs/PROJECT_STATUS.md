@@ -1,3 +1,7 @@
+## Hồ sơ người dùng và Open API · 1.133.0
+
+Cập nhật bốn thẻ trên /profile và tài liệu /open-api bằng các thành phần Metronic hiện có. Giữ nguyên quyền, API, xác minh email, đổi mật khẩu bắt buộc và luồng cập nhật hoạt động. Kiểm tra giao diện bằng dữ liệu mẫu tách khỏi tài khoản thật. Xác nhận CI và bản đang chạy theo SHA phát hành.
+
 ## Production Gate & Fleet Release · 1.132.1
 
 Nhận diện App dispatch bằng metadata đã xác minh trong repository variable hiện có, đối chiếu cùng lúc login và ID actor thực tế của Actions; không ghi cứng App ID/Bot ID. Cổng PR, CI main, Lab, môi trường và SHA giữ nguyên. Giới hạn mỗi Fleet hook 60 phút, drain 55 phút; SSH/job và lease dung lượng đủ cho chuyển phiên bản và phục hồi. Sử dụng helper từ đúng Git object, lưu và khôi phục helper cũ trong journal. Log mã lỗi/đếm tác vụ drain đã lọc, kiểm tra dung lượng không xóa dữ liệu. Kiểm thử hồi quy/CI và runtime theo SHA của PR phát hành, không Full CI.

@@ -144,7 +144,10 @@ test("forced-password profile renders only password recovery path until the pass
     assert.match(forced, /data-initial-account-tab="security"/);
     assert.match(forced, /data-password-form/);
     assert.match(forced, /auth\.password_change_required_title/);
-    assert.doesNotMatch(forced, /id="two-factor-card"|login-security/);
+    assert.doesNotMatch(
+      forced,
+      /id="two-factor-card"|login-security|data-profile-avatar-input|data-profile-editor|account-security-nav/
+    );
     for (const tab of ["profile", "notifications", "activity"]) {
       const anchor = forced.match(new RegExp('<a[^>]+data-account-tab="' + tab + '"[^>]*>'));
       assert.ok(anchor);

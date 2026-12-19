@@ -7,14 +7,14 @@
   </div>
   <div class="card-body pt-3">
     <form data-notification-preferences-form>
-      <div class="table-responsive">
+      <div class="table-responsive account-channels">
         <table class="table table-row-bordered align-middle gy-5">
           <thead>
             <tr class="fw-bold text-muted fs-7 text-uppercase">
-              <th class="min-w-250px"><%=t("pages.notifications")%></th>
-              <th class="text-center min-w-125px"><%=t("notifications.channel_in_app")%></th>
-              <th class="text-center min-w-100px"><%=t("notifications.channel_email")%></th>
-              <th class="text-center min-w-125px"><%=t("notifications.channel_push")%></th>
+              <th scope="col"><%=t("pages.notifications")%></th>
+              <th scope="col" class="text-center"><%=t("notifications.channel_in_app")%></th>
+              <th scope="col" class="text-center"><%=t("notifications.channel_email")%></th>
+              <th scope="col" class="text-center"><%=t("notifications.channel_push")%></th>
             </tr>
           </thead>
           <tbody>
@@ -29,6 +29,7 @@
                 <% for (const channel of ["inApp", "email", "push"]) { %>
                   <td class="text-center">
                     <label class="form-check form-switch form-check-custom form-check-solid d-inline-flex justify-content-center">
+                      <span class="account-channel-label" aria-hidden="true"><%=t("notifications.channel_" + (channel === "inApp" ? "in_app" : channel))%></span>
                       <input
                         class="form-check-input h-20px w-35px"
                         type="checkbox"
@@ -45,13 +46,15 @@
       </div>
 
       <div class="alert d-none mt-5 mb-4" role="status" aria-live="polite" data-preference-result></div>
-      <button class="btn btn-sm btn-primary" type="submit" data-preference-save disabled>
+      <div class="account-submit">
+      <button class="btn btn-primary" type="submit" data-preference-save disabled>
         <span class="indicator-label"><%=t("notifications.preferences_save")%></span>
         <span class="indicator-progress">
           <%=t("common.loading")%>
           <span class="spinner-border spinner-border-sm align-middle ms-2"></span>
         </span>
       </button>
+      </div>
     </form>
   </div>
 </div>

@@ -16,6 +16,9 @@ test("human Open API guide renders every documented operation in vi/en without e
       systemData: { dynamicConfig: { site_url: "https://example.invalid" } }
     });
     assert.match(html, /https:\/\/example.invalid\/api\/core\/v1/);
+    for (const [, id] of html.matchAll(/(?:href|data-ui-copy)="#([^"]+)"/g)) {
+      assert.equal(html.split('id="' + id + '"').length, 2, "unique target " + id);
+    }
     assert.match(html, /X-API-Key/);
     assert.match(html, /CORE_API_KEY/);
     assert.doesNotMatch(html, /open_api\.[a-z_]+|qit_[a-f0-9]+_/);
