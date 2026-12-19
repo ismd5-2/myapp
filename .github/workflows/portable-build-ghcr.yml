@@ -424,3 +424,24 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --ref main \
             -f sha="$TARGET_SHA" -f build_run_id="$GITHUB_RUN_ID"
           echo "Dispatched independent evidence gate for build run $GITHUB_RUN_ID"
+
+  attest-certified-image:
+    name: Sign the certified main digest for optional prefetch
+    needs: [build, retain-evidence]
+    if: >-
+      vars.ISMD5_GHCR_ATTEST == 'true' && needs.build.outputs.certified == 'true' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
+      github.ref == 'refs/heads/main' && inputs.sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - id: subject
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-name: ${{ steps.subject.outputs.name }}
+          subject-digest: ${{ needs.build.outputs.digest }}

@@ -765,6 +765,7 @@
     "test/unit/recovery-phase2-acceptance.test.js",
     "test/unit/recovery-phase3-acceptance.test.js",
     "test/unit/redis-cache-driver.test.js",
+    "test/unit/release-center.test.js",
     "test/unit/release-evidence.test.js",
     "test/unit/release-hygiene.test.js",
     "test/unit/release-scope.test.js",

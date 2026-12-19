@@ -325,6 +325,7 @@ function init(server) {
 
     io.on("connection", socket => {
       authenticating.delete(socket);
+      socket.emit("release:maintenance", require("./releaseCenter").banner);
       socket.on("error", () => {});
       if (socket.data.sessionInvalid) {
         if (socket.data.invalidationSent) setTimeout(() => socket.disconnect(true), 500).unref();
@@ -1058,6 +1059,8 @@ function publishUserPresence(socket, payload = {}) {
 async function onClusterMessage(message) {
   const payload = message?.payload || {};
   switch (message?.type) {
+    case "release-maintenance":
+      return require("./releaseCenter").receiveBanner(payload);
     case "api-monitor-watch-state":
       if (typeof message.source === "string" && message.source.length <= 120) {
         if (payload.watching === true && apiMonitorPeers.size < 256)

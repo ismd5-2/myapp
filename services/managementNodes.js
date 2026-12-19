@@ -58,6 +58,7 @@ async function heartbeat() {
   };
   await Model.updateOne({ _id: identity.instanceId }, { $set: row }, { upsert: true });
   await reportWorker(row.draining);
+  if(!row.draining)await require("./releaseCheckpoint").acknowledge();
   const blocklist = JSON.stringify([
     row.urlBlocklist?.verified,
     row.urlBlocklist?.digest,

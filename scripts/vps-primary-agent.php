@@ -114,6 +114,19 @@ function vpProbes(array $profile, ?array $runtime = null): array
     ]);
   }
   curl_multi_close($multi);
+  if (!empty($profile["traffic"])) {
+    if ($profile["traffic"]["until"] > time() && !empty($result["primary"]["ready"])) {
+      $result["primary"]["traffic"] = $profile["traffic"];
+    } else {
+      $result["primary"]["ready"] = false;
+    }
+  }
+  if (!empty($profile["promotedSha"])) {
+    foreach ($result as $id => &$node) {
+      if ($id !== "primary" && $node["sha"] !== $profile["promotedSha"]) $node["ready"] = false;
+    }
+    unset($node);
+  }
   return $result;
 }
 function vpRoutingNodes(array $nodes): array
@@ -170,13 +183,156 @@ NGINX, ["@repository@" => $repository, "@code@" => (string) $code, "@json@" => $
   }
   return $config;
 }
+function vpTrafficPlan(): ?array
+{
+  $raw = getenv("ISMD5_TRAFFIC_PLAN");
+  if (!$raw || getenv("SSH_ORIGINAL_COMMAND")) return null;
+  $p = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+  if (!in_array($p["mode"] ?? "", ["green", "canary"], true)
+      || !in_array($p["cohort"] ?? "", ["admin", "pilot"], true)
+      || !is_int($p["seconds"] ?? null) || $p["seconds"] < 10 || $p["seconds"] > 180
+      || !is_int($p["samples"] ?? null) || $p["samples"] < 1 || $p["samples"] > 10000
+      || vfSha($p["target"] ?? "") === vfSha($p["baseline"] ?? "")) vfError("invalid_traffic_plan");
+  return $p;
+}
+
+function vpBlueReady(array $nodes, string $sha): bool
+{
+  $found = false;
+  foreach ($nodes as $id => $node) {
+    if ($id === "primary" || empty($node["ready"])) continue;
+    if (($node["sha"] ?? "") !== $sha) return false;
+    $found = true;
+  }
+  return $found;
+}
+
+// New HTTP and Socket.IO connections share a deterministic cohort. The
+// control upstream remains primary-only. Cookies never confer permissions.
+function vpTrafficMaps(array $stage, string $root, int $port): string
+{
+  $percent = $stage["percent"];
+  if (!in_array($percent, [0, 5, 10, 25, 50, 100], true)
+      || !preg_match('/^[0-9a-f]{16}$/D', $stage["id"])) vfError("invalid_traffic_plan");
+  $bucket = $percent === 0 ? "* blue;" : ($percent === 100 ? "* green;" : "$percent% green; * blue;");
+  $pilot = !empty($stage["pilot"]) ? "1 green;" : "";
+  $id = $stage["id"];
+  return "split_clients \"\$qvf_affinity\" \$qvf_bucket { $bucket }\n"
+    . "map \$cookie_qvps_preview \$qvf_group { default \$qvf_bucket; $pilot }\n"
+    . "map \$cookie_qvps_admin \$qvf_color { default \$qvf_group; 1 green; }\n"
+    . "map \$qvf_color \$qvf_http_pool { default ismd5_http; green ismd5_control; }\n"
+    . "map \$qvf_color \$qvf_socket_pool { default ismd5_socket; green ismd5_control; }\n"
+    . "map \$upstream_addr \$qvf_sample { default 0; 127.0.0.1:$port 1; }\n"
+    . "log_format qvf_release '\$qvf_sample \$status \$request_time';\n"
+    . "access_log $root/release-$id.log qvf_release;\n";
+}
+
+function vpTrafficCounts(string $file): array
+{
+  $counts = ["greenRequests" => 0, "greenErrors" => 0, "blueRequests" => 0, "blueErrors" => 0];
+  $latency = ["blue" => [], "green" => []];
+  $stream = fopen($file, "rb");
+  if (!$stream) vfError("release_metrics_missing");
+  try {
+    if (fstat($stream)["size"] > 4194304) vfError("release_metrics_limit");
+    while (($line = fgets($stream, 64)) !== false) {
+      if (!str_ends_with($line, "\n")) break;
+      if (!preg_match('/^([01]) ([1-5][0-9]{2}) ([0-9]+[.][0-9]+)$/', trim($line), $row)) continue;
+      $pool = $row[1] === "1" ? "green" : "blue";
+      $counts[$pool . "Requests"]++;
+      if ((int) $row[2] >= 500) $counts[$pool . "Errors"]++;
+      if (count($latency[$pool]) < 10000) $latency[$pool][] = (float) $row[3];
+    }
+  } finally {
+    fclose($stream);
+  }
+  foreach ($latency as $pool => $values) {
+    sort($values, SORT_NUMERIC);
+    $counts[$pool . "P95"] = $values ? $values[(int) ceil(count($values) * 0.95) - 1] : null;
+  }
+  return $counts;
+}
+
+function vpCheckTraffic(array $c, int $minimum, bool $both): void
+{
+  $n = $c["greenRequests"];
+  $old = $c["blueRequests"];
+  if ($n < $minimum || ($both && $old < $minimum)) vfError("canary_sample_required");
+  $rate = $c["greenErrors"] / max(1, $n);
+  if ($rate > 0.02 || ($both && ($rate > $c["blueErrors"] / max(1, $old) + 0.01
+      || $c["greenP95"] > max(0.25, $c["blueP95"] * 1.5)))) vfError("canary_regression");
+}
+
+function vpPromote(array $profile, array $plan): array
+{
+  $root = vpRoot();
+  $canary = $plan["mode"] === "canary";
+  $steps = $canary ? [0, 5, 10, 25, 50, 100] : [0, 100];
+  $proof = ["target" => $plan["target"], "stages" => 0, "percent" => 0, "greenRequests" => 0,
+    "greenErrors" => 0, "blueRequests" => 0, "blueErrors" => 0];
+  $files = [];
+  try {
+    if ($profile["primarySha"] !== $plan["target"]) vfError("invalid_traffic_plan");
+    foreach ($steps as $step) {
+      $id = bin2hex(random_bytes(8));
+      $file = $root . "/release-" . $id . ".log";
+      $files[] = $file;
+      $profile["traffic"] = ["percent" => $step, "id" => $id, "pilot" => $plan["cohort"] === "pilot",
+        "until" => time() + $plan["seconds"] + 45];
+      $start = hrtime(true);
+      vfWrite($root . "/profile.json", $profile);
+      $result = vpTick();
+      $proof["switchMs"] = (int) round((hrtime(true) - $start) / 1000000);
+      $deadline = hrtime(true) + $plan["seconds"] * 1000000000;
+      while (true) {
+        if (empty($result["nodes"]["primary"]["ready"]) || !vpBlueReady($result["nodes"], $plan["baseline"])
+            || empty($result["nodes"]["primary"]["traffic"])) vfError("node_not_ready");
+        $c = vpTrafficCounts($file);
+        if ($c["greenErrors"] > 0 && $c["greenRequests"] >= $plan["samples"]
+            && $c["greenErrors"] > 0.02 * $c["greenRequests"]) vfError("canary_regression");
+        if (hrtime(true) >= $deadline) break;
+        sleep(2);
+        $result = vpTick();
+      }
+      vpCheckTraffic($c, $canary ? $plan["samples"] : 0, $canary && $step < 100);
+      foreach (["greenRequests", "blueRequests", "greenErrors", "blueErrors"] as $key) $proof[$key] += $c[$key];
+      $proof["stages"]++;
+      $proof["percent"] = $step;
+      vfWrite($root . "/promotion.json", $proof + ["at" => gmdate("c")]);
+    }
+    unset($profile["traffic"]);
+    // Peers rejoin individually only once Fleet verifies the target SHA.
+    $profile["promotedSha"] = $plan["target"];
+    vfWrite($root . "/profile.json", $profile);
+    $result = vpTick();
+    if (empty($result["nodes"]["primary"]["ready"])) vfError("node_not_ready");
+    return $result + ["promotion" => $proof];
+  } catch (Throwable $error) {
+    $start = hrtime(true);
+    unset($profile["traffic"], $profile["promotedSha"]);
+    $profile["primaryExcluded"] = true;
+    vfWrite($root . "/profile.json", $profile);
+    $back = vpTick();
+    if (!vpBlueReady($back["nodes"], $plan["baseline"]) || !empty($back["nodes"]["primary"]["ready"]))
+      vfError("fallback_unverified");
+    $proof["fallbackMs"] = (int) round((hrtime(true) - $start) / 1000000);
+    $proof["failed"] = true;
+    vfWrite($root . "/promotion.json", $proof + ["at" => gmdate("c")]);
+    throw $error;
+  } finally {
+    foreach ($files as $file) if (is_file($file)) unlink($file);
+  }
+}
+
 function vpNginxConfig(array $nodes): string
 {
   $root = vpRoot();
   $port = vfPort((int) vpOptions()["proxyPort"]);
+  $stage = $nodes["primary"]["traffic"] ?? null;
   $members = "";
   $available = 0;
   foreach ($nodes as $id => $node) {
+    if ($stage && $id === "primary") continue;
     $ready = !empty($node["ready"]);
     if ($ready) {
       $available++;
@@ -191,8 +347,10 @@ function vpNginxConfig(array $nodes): string
       ";\n";
   }
   $primary = $nodes["primary"]["port"] ?? 3000;
+  $logging = $stage ? "" : "access_log off;";
+  $selection = $stage ? vpTrafficMaps($stage, $root, vfPort((int) $primary)) : "map \$cookie_qvps_admin \$qvf_socket_pool { default ismd5_socket; 1 ismd5_control; }\nmap \$cookie_qvps_admin \$qvf_http_pool { default ismd5_http; 1 ismd5_control; }\n";
   $revision = hash("sha256", json_encode($nodes));
-  return "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { access_log off;\n" . vpNginxErrorPageMap() . "\nmap \$http_upgrade \$qvf_connection { default upgrade; '' ''; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\nmap \$cookie_qvps_admin \$qvf_socket_pool { default ismd5_socket; 1 ismd5_control; }\nmap \$cookie_qvps_admin \$qvf_http_pool { default ismd5_http; 1 ismd5_control; }\nupstream ismd5_http { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_socket { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off; proxy_request_buffering off; proxy_max_temp_file_size 0;\n" . vpNginxErrorPages() . "\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://ismd5_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://ismd5_control; }\nlocation ^~ /admin { proxy_pass http://ismd5_control; }\nlocation = /api/fragments/modal { proxy_pass http://ismd5_control; }\nlocation / { " .
+  return "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { $logging\n" . vpNginxErrorPageMap() . "\nmap \$http_upgrade \$qvf_connection { default upgrade; '' ''; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\n{$selection}upstream ismd5_http { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_socket { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off; proxy_request_buffering off; proxy_max_temp_file_size 0;\n" . vpNginxErrorPages() . "\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://ismd5_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://ismd5_control; }\nlocation ^~ /admin { proxy_pass http://ismd5_control; }\nlocation = /api/fragments/modal { proxy_pass http://ismd5_control; }\nlocation / { " .
     ($available ? "" : "return 503; ") .
     "proxy_pass http://\$qvf_http_pool; }\n} }\n";
 }
@@ -732,6 +890,19 @@ function vpDeployGate(bool $editorLocal = false): array
   if (!empty($policy["rolloutBusy"])) {
     vfError("fleet_rollout_incomplete");
   }
+  if ($plan = vpTrafficPlan()) {
+    $nodes = vpProbes($profile);
+    if (empty($profile["proxyStarted"]) || !empty($profile["editorLocal"]) ||
+        empty($nodes["primary"]["ready"]) || $nodes["primary"]["sha"] !== $plan["baseline"] ||
+        !vpBlueReady($nodes, $plan["baseline"])) vfError("healthy_peer_required");
+    $peers = array_keys($nodes);
+    $peers = array_values(array_diff($peers, ["primary"]));
+    foreach ($peers as $id) {
+      vfId($id);
+      if (empty($nodes[$id]["ready"])) vfError("healthy_peer_required");
+    }
+    return ["allowed" => true, "parallelReady" => true, "peers" => $peers];
+  }
   return ["allowed" => true];
 }
 function vpVerifyHistoricalRuntime(string $sha): void
@@ -778,6 +949,8 @@ function vpVerifyBackupRecoveryRuntime(string $sha): void
 function vpRelease(string $action, string $mode = ""): array
 {
   $profile = vpProfile();
+  $plan = vpTrafficPlan();
+  if ($plan && (empty($profile["ingressActive"]) || $mode !== "")) vfError("healthy_peer_required");
   // Prepared clusters must follow successful primary deploys before first join.
   if (!$profile || (empty($profile["ingressActive"]) && $action !== "end")) {
     return ["configured" => false];
@@ -793,6 +966,8 @@ function vpRelease(string $action, string $mode = ""): array
     if (!$peers && count($profile["nodes"] ?? []) > 0) {
       vfError("healthy_peer_required");
     }
+    if ($plan && !vpBlueReady($ready, $plan["baseline"])) vfError("healthy_peer_required");
+    unset($profile["traffic"]);
     $profile["primaryExcluded"] = count($peers) > 0;
   } elseif ($action === "end") {
     $runtime = vpRuntime();
@@ -808,7 +983,9 @@ function vpRelease(string $action, string $mode = ""): array
       $profile["release"] = $runtime["release"];
     }
     vpPrimaryReady($runtime);
+    unset($profile["traffic"], $profile["promotedSha"]);
     $profile["primaryExcluded"] = false;
+    if ($plan) return vpPromote($profile, $plan);
   } else {
     vfError("invalid_release_hook");
   }
@@ -819,6 +996,8 @@ function vpRelease(string $action, string $mode = ""): array
     vfError("editor_local_primary_not_routed");
   }
   if ($action === "begin") {
+    if ($plan && (!vpBlueReady($result["nodes"], $plan["baseline"]) ||
+        !empty($result["nodes"]["primary"]["ready"]))) vfError("fallback_unverified");
     $runtime = vpRuntime();
     vfDrainContainer(vpOptions()["container"], $runtime["release"]["sha"]);
   }

@@ -94,6 +94,15 @@ async function exportCollection(collection, output, assert = () => {}) {
   let bytes = 0;
   const checksum = crypto.createHash("sha256");
   const codec = EJSON;
+  let pending = [],
+    buffered = 0;
+  async function flush() {
+    if (!buffered) return;
+    assert();
+    await handle.writeFile(pending.length === 1 ? pending[0] : Buffer.concat(pending, buffered));
+    pending = [];
+    buffered = 0;
+  }
   let checkedAt = -8 * 1024 ** 2;
   try {
     for await (const doc of collection.find({})) {
@@ -104,18 +113,34 @@ async function exportCollection(collection, output, assert = () => {}) {
         checkedAt = bytes;
       }
       assert();
-      await handle.writeFile(line);
+      pending.push(line);
+      buffered += line.length;
+      if (buffered >= 256 * 1024) await flush();
       checksum.update(line);
       bytes += line.length;
       count += 1;
     }
+    await flush();
   } finally {
     await handle.close();
   }
   return { documents: count, bytes, sha256: checksum.digest("hex") };
 }
 
-async function exportMongo(target, assert = () => {}) {
+function releaseProgress(){
+ let last=0,phase="";
+ const releaseSha=require("./releaseIdentity").current().releaseSha;
+ return stage=>async(bytes,completed=0)=>{
+   const now=Date.now();
+   if(phase===stage&&now-last<5000)return;
+   last=now;phase=stage;
+   // No filenames, collection names or credentials in the observation.
+   await mongoose.connection.db.collection("taskcentersettings").updateOne(
+    {_id:"release-capture"},{$set:{stage,bytes,completed,releaseSha,at:now}},{upsert:true,maxTimeMS:1500}
+   ).catch(()=>{});
+ };
+}
+async function exportMongo(target, assert = () => {},progress=null) {
   assert();
   await ensureDir(target);
   const collections = await mongoose.connection.db.listCollections().toArray();
@@ -130,6 +155,7 @@ async function exportMongo(target, assert = () => {}) {
   const studioChunks = collections.find(item => item.name === "studiosnapshotchunks");
   const ordered = collections.filter(item => item !== studioChunks);
   if (studioChunks) ordered.push(studioChunks);
+  let exported=0;
   for (const item of ordered) {
     assert();
     if (preservesCollection(item.name) || item.name === "studiotransfers") continue;
@@ -140,6 +166,8 @@ async function exportMongo(target, assert = () => {}) {
       path.join(target, `${item.name}.ndjson`),
       assert
     );
+    exported+=data.bytes;
+    if(progress)await progress("mongo")(exported,manifest.collections.length+1);
     manifest.collections.push({
       name: item.name,
       ...data,
@@ -189,7 +217,7 @@ async function assertGzipComplete(file, assert = () => {}, maxBytes = Number.MAX
   assert();
 }
 
-async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
+async function streamArchive(args, output, cwd = ROOT, assert = () => {},release=null) {
   assert();
   let handle,
     child,
@@ -203,6 +231,7 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
     handle = await fs.open(output, "wx", 0o600);
     owned = true;
     assert();
+    if(release)args=["-cf",...args.slice(1)];
     child = spawn("tar", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
     let error = "";
     child.stderr.on("data", chunk => {
@@ -213,16 +242,23 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
       child.on("close", code => (code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`))));
     });
     completion.catch(() => {});
-    for await (const chunk of child.stdout) {
+    // Use one bounded zlib stream for a release checkpoint. Other backup
+    // paths retain tar's default compression and error handling.
+    const gzip=release?require("node:zlib").createGzip({level:1}):null;
+    const compressed=gzip?pipeline(child.stdout,gzip):null;
+    compressed?.catch(()=>{});
+    for await (const chunk of gzip||child.stdout) {
       assert();
       if (written - checkedAt >= 8 * 1024 ** 2) {
         await diskBudget(path.dirname(output), 8 * 1024 ** 2);
         checkedAt = written;
+        if(release)await release(written);
       }
       assert();
       await handle.writeFile(chunk);
       written += chunk.length;
     }
+    await compressed;
     await completion;
     await handle.close();
     handle = null;
@@ -242,7 +278,7 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
   }
 }
 
-function tarSource(output, assert = () => {}) {
+function tarSource(output, assert = () => {},release=null) {
   const args = [
     "-czf",
     "-",
@@ -258,7 +294,7 @@ function tarSource(output, assert = () => {}) {
     "--exclude=nginx-error-pages",
     "."
   ];
-  return streamArchive(args, output, ROOT, assert);
+  return streamArchive(args, output, ROOT, assert,release);
 }
 
 // Only used on a private directory populated by the bounded GitHub reader.
@@ -590,7 +626,8 @@ async function cleanupBackupStaging(assert) {
 async function createUnlocked(
   { pruneAfter = true, reason = "manual", sourceArchive = null, sourceArchiveSha256 = null, application = null } = {},
   assert = () => {},
-  onPublished = () => {}
+  onPublished = () => {},
+  checkFleet = null
 ) {
   if (sourceArchiveSha256 !== null && (!sourceArchive || !/^[a-f0-9]{64}$/.test(sourceArchiveSha256)))
     throw new Error("backup_source_checksum_invalid");
@@ -606,7 +643,11 @@ async function createUnlocked(
   const target = path.join(BACKUP_ROOT, id);
   let reserved = false;
   try {
-    const database = await exportMongo(path.join(dir, "mongodb"), assert);
+    const start = performance.now();
+    const progress=reason==="before-aws-source-release"?releaseProgress():null;
+    const checksum = captureChecksums(assert);
+    const database = await exportMongo(path.join(dir, "mongodb"), assert,progress);
+    const mongoDone = performance.now();
     const sourcePath = path.join(dir, "source.tar.gz");
     const filesPath = path.join(dir, "files.tar.gz");
     let copiedSourceSha256 = null;
@@ -627,18 +668,19 @@ async function createUnlocked(
         throw new (require("./appError"))(409, "admin.backup_capacity");
       await assertGzipComplete(sourcePath, assert, maxBytes);
       if (sourceArchiveSha256) {
-        copiedSourceSha256 = await checksumFile(sourcePath, assert);
+        copiedSourceSha256 = await checksum(sourcePath);
         if (copiedSourceSha256 !== sourceArchiveSha256) throw new Error("backup_source_checksum_mismatch");
       }
-    } else await tarSource(sourcePath, assert);
-    await tarRuntime(filesPath, assert);
+    } else await tarSource(sourcePath, assert,progress&&progress("source"));
+    const sourceDone = performance.now();
+    await tarRuntime(filesPath, assert,progress&&progress("files"));
     const source = {
       bytes: (await fs.stat(sourcePath)).size,
-      sha256: copiedSourceSha256 || (await checksumFile(sourcePath, assert))
+      sha256: await checksum(sourcePath)
     };
     const files = {
       bytes: (await fs.stat(filesPath)).size,
-      sha256: await checksumFile(filesPath, assert),
+      sha256: await checksum(filesPath),
       paths: [...RUNTIME_DIRS]
     };
     const info = {
@@ -648,12 +690,19 @@ async function createUnlocked(
       createdAt: new Date().toISOString(),
       reason,
       database,
+      timings: {
+        mongoMs: Math.round(mongoDone - start),
+        sourceMs: Math.round(sourceDone - mongoDone),
+        filesAndHashMs: Math.round(performance.now() - sourceDone)
+      },
       recoveryManifest: "recovery.json"
     };
     assert();
     await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify(info, null, 2));
-    await writeRecoveryManifest(dir, info, application, assert);
+    if(progress)await progress("verify")(source.bytes+files.bytes,2);
+    await writeRecoveryManifest(dir, info, application, assert, checksum);
     await require("./backupControl").signBackup(dir);
+    if(checkFleet)await checkFleet();
     assert();
     // Preserve mkdir's no-clobber behavior even if a generated id collides.
     // The empty reservation has no restorable metadata until the atomic rename.
@@ -707,6 +756,7 @@ async function inspectDirectory(dir, expectedId = "") {
       }
     }
 
+    const checksum = captureChecksums();
     const verifyFile = async (filename, metadata) => {
       if (!metadata?.sha256) return false;
       try {
@@ -715,7 +765,7 @@ async function inspectDirectory(dir, expectedId = "") {
         return (
           stat.isFile() &&
           (metadata.bytes === undefined || stat.size === metadata.bytes) &&
-          (await checksumFile(file)) === metadata.sha256
+          (await checksum(file)) === metadata.sha256
         );
       } catch {
         return false;
@@ -724,7 +774,7 @@ async function inspectDirectory(dir, expectedId = "") {
 
     const filesRestorable = await verifyFile("files.tar.gz", info.files);
     const sourceRestorable = await verifyFile("source.tar.gz", info.source);
-    const recovery = await verifyRecoveryManifest(dir, id);
+    const recovery = await checkRecoveryArtifacts(dir, id, checksum);
     if (recovery.present && !recovery.valid && validation.restorable) {
       validation.restorable = false;
       validation.reason = recovery.reason;
@@ -1035,13 +1085,34 @@ async function checksumFile(file, assert = () => {}) {
   return sum.digest("hex");
 }
 
-async function artifactMetadata(file, relativePath, assert = () => {}) {
+// Only reuse a hash inside one capture/inspection, for an unchanged regular
+// file. Every subsequent inspection and restore starts with a fresh read.
+function captureChecksums(assert = () => {}) {
+  const seen = new Map();
+  async function fingerprint(file) {
+    const st = await fs.lstat(file, { bigint: true });
+    if (!st.isFile()) throw new Error("backup_not_regular");
+    return [st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join("/");
+  }
+  return async file => {
+    assert();
+    const key = await fingerprint(file);
+    const previous = seen.get(file);
+    if (previous && previous.key !== key) throw new Error("backup_changed");
+    if (previous) return previous.digest;
+    const digest = await checksumFile(file, assert);
+    if (key !== (await fingerprint(file))) throw new Error("backup_changed");
+    seen.set(file, { key, digest });
+    return digest;
+  };
+}
+async function artifactMetadata(file, relativePath, assert, checksum) {
   assert();
   const stat = await fs.stat(file);
   return {
     path: relativePath,
     bytes: stat.size,
-    sha256: await checksumFile(file, assert)
+    sha256: await checksum(file)
   };
 }
 
@@ -1065,14 +1136,14 @@ function recoveryEnvironment() {
   };
 }
 
-async function writeRecoveryManifest(dir, info, application = null, assert = () => {}) {
+async function writeRecoveryManifest(dir, info, application, assert, checksum) {
   const artifacts = await Promise.all(
     [
       ["backup.json", "backup.json"],
       ["mongodb/manifest.json", "mongodb/manifest.json"],
       ["source.tar.gz", "source.tar.gz"],
       ["files.tar.gz", "files.tar.gz"]
-    ].map(([relative, label]) => artifactMetadata(path.join(dir, relative), label, assert))
+    ].map(([relative, label]) => artifactMetadata(path.join(dir, relative), label, assert, checksum))
   );
   const manifest = {
     version: RECOVERY_MANIFEST_VERSION,
@@ -1104,6 +1175,9 @@ async function writeRecoveryManifest(dir, info, application = null, assert = () 
 }
 
 async function verifyRecoveryManifest(dir, expectedId = "") {
+  return checkRecoveryArtifacts(dir, expectedId, captureChecksums());
+}
+async function checkRecoveryArtifacts(dir, expectedId, checksum) {
   try {
     const manifest = JSON.parse(await fs.readFile(path.join(dir, "recovery.json"), "utf8"));
     if (
@@ -1130,7 +1204,7 @@ async function verifyRecoveryManifest(dir, expectedId = "") {
       if (!stat.isFile()) return { present: true, valid: false, reason: "invalid_recovery_artifact" };
       if (stat.size !== artifact.bytes)
         return { present: true, valid: false, reason: "recovery_artifact_size_mismatch", artifact: artifact.path };
-      if ((await checksumFile(file)) !== artifact.sha256)
+      if ((await checksum(file)) !== artifact.sha256)
         return { present: true, valid: false, reason: "recovery_artifact_checksum_mismatch", artifact: artifact.path };
     }
     return { present: true, valid: true, reason: null, manifest };
@@ -1140,7 +1214,7 @@ async function verifyRecoveryManifest(dir, expectedId = "") {
   }
 }
 
-async function tarRuntime(output, assert = () => {}) {
+async function tarRuntime(output, assert = () => {},release=null) {
   for (const dir of RUNTIME_DIRS) {
     assert();
     await ensureDir(path.join(ROOT, dir));
@@ -1157,7 +1231,7 @@ async function tarRuntime(output, assert = () => {}) {
     ],
     output,
     ROOT,
-    assert
+    assert,release
   );
 }
 function command(program, args) {
@@ -1418,7 +1492,8 @@ async function createUnderLease(options, lease, onPublished) {
   const result = await createUnlocked(
     options.cronJobId && !options.reason ? { ...options, reason: "scheduled" } : options,
     lease.assert,
-    onPublished
+    onPublished,
+    lease.checkFleet
   );
   if (require("./backupOffsite").settings().enabled)
     await require("./systemTasks")
@@ -1483,6 +1558,14 @@ async function withCreateLease(work, { assert: fence = () => {} } = {}) {
     throw uncertain;
   }
 }
+// Only the root release controller uses this path. Manual creation, import
+// and every restore retain their original single-node restrictions.
+async function createFleetCheckpoint(peers){
+ return operationLock.run("backup",async ({assert})=>{
+ const checkFleet=await require("./releaseCheckpoint").fence(peers,assert);
+ return createUnderLease({pruneAfter:false,reason:"before-aws-source-release"},{assert,checkFleet},()=>{});
+ });
+}
 async function create(options = {}, leaseOptions = {}) {
   return withCreateLease(lease => lease.create(options), leaseOptions);
 }
@@ -1539,6 +1622,7 @@ module.exports = {
   download,
   search,
   create,
+  createFleetCheckpoint,
   withCreateLease,
   list,
   count,

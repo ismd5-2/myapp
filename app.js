@@ -53,6 +53,7 @@ function createApp() {
   app.use(securityHeaders);
   app.use(urlBlocklist);
   app.use(requestContext);
+  app.use(require("./services/releaseCenter").meter);
   app.use(nodeLifecycle.middleware);
 
   app.post("/api/code-editor-preview-access", express.json({ limit: "512b" }), async (req, res) => {
