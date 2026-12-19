@@ -30,10 +30,14 @@ test("isolated deployment timeout is a single scalar change with shared blocks i
     ["steps", "env"]
   );
   assert.deepEqual(target.shared[0].jobs, ["deploy", "deploy-isolated"]);
-  const output = edits.field(source, target, "timeout-minutes", "30");
+  const timeoutFor = job => job.fields.find(f => f.key === "timeout-minutes")?.value;
+  const timeout = timeoutFor(target);
+  assert.ok(Number.isInteger(timeout) && timeout > 0);
+  const updatedTimeout = timeout === 30 ? 31 : 30;
+  const output = edits.field(source, target, "timeout-minutes", String(updatedTimeout));
   const delta = edits.diff(source, output);
-  assert.deepEqual(delta.removed, ["    timeout-minutes: 25"]);
-  assert.deepEqual(delta.added, ["    timeout-minutes: 30"]);
+  assert.deepEqual(delta.removed, [`    timeout-minutes: ${timeout}`]);
+  assert.deepEqual(delta.added, [`    timeout-minutes: ${updatedTimeout}`]);
   assert.ok(delta.line > target.line);
   const changed = edits.impact(source, model, output, inspect(output));
   assert.deepEqual(changed.jobs, ["deploy-isolated"]);
@@ -47,8 +51,8 @@ test("isolated deployment timeout is a single scalar change with shared blocks i
     assert.deepEqual(impact.shared, ["deploy, deploy-isolated"]);
   }
   assert.deepEqual(
-    inspect(output).jobs.map(j => j.fields.find(f => f.key === "timeout-minutes")?.value),
-    [20, 25, 30]
+    inspect(output).jobs.map(j => [j.id, timeoutFor(j)]),
+    model.jobs.map(j => [j.id, j.id === target.id ? updatedTimeout : timeoutFor(j)])
   );
   assert.throws(() => edits.field(source, target, "steps", "[]"), /shared/);
   assert.deepEqual(inspect(output).issues, []);

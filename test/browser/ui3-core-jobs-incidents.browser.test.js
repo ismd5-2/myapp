@@ -132,10 +132,11 @@ test(
       );
       assert.ok(requests.some(url => url.includes("/jobs?page=1&limit=10&q=failed")));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      await page.click(
-        '.task-center-v2 + nav a[href="/admin?tab=tasks&taskTab=events"], nav.nav-tabs a[href="/admin?tab=tasks&taskTab=events"]'
-      );
+      const eventsLink = 'nav.tc-nav a[href="/admin?tab=tasks&taskTab=events"]';
+      await page.waitForSelector(eventsLink, { visible: true });
+      await page.click(eventsLink);
       await page.waitForFunction(e => document.querySelectorAll(e).length === 10, { timeout: 30000 }, eventRows);
+      assert.equal(new URL(page.url()).searchParams.get("taskTab"), "events");
       assert.equal(await page.$(jobRows), null);
       const eventsFooter = '[data-table-id="admin.events"]';
       await page.$eval(eventsFooter + ' [data-table-page="next"]', button => button.click());
