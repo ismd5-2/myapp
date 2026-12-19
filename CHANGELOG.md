@@ -1,3 +1,8 @@
+## 1.133.1 · 19/12/2026
+
+- Deploy Production có thể dùng lại lớp cài đặt npm khi chỉ tăng phiên bản ứng dụng. Khi chỉ sửa mã ngoài hai trình soạn thảo, Docker cũng có thể dùng lại các gói Monaco và CKEditor đã biên dịch.
+- Loại công cụ phát triển `.agents` và sơ đồ cục bộ `.archify` khỏi dữ liệu gửi tới Docker. Image giữ manifest, lockfile và mã SHA của đúng bản phát hành.
+
 ## 1.133.0 · 19/12/2026
 
 - Hồ sơ có một ảnh đại diện để xem trước, lưu hoặc hủy. Tách tên đăng nhập chỉ đọc khỏi tên hiển thị và giữ riêng biểu mẫu đổi email cho quản trị viên.

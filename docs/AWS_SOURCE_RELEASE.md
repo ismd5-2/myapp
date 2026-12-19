@@ -2,7 +2,7 @@
 
 Production `quangit.pro` uses the source-build deployment mode on Ubuntu AWS
 `ip-172-31-31-107` (`54.251.95.15`). GitHub `deploy.yml` remains the release entry
-point: exact-main CI and quangpro lab evidence, pinned SSH identity, `ubuntu` and
+point with exact-main CI, required PR evidence, pinned SSH identity, `ubuntu` and
 noninteractive sudo. Direct/updater calls to `deploy.sh` use the same controller.
 Full CI is run only when explicitly requested. Verification uses Ubuntu only.
 
@@ -61,11 +61,11 @@ or credentials in the build context. Validate its release SHA, source label,
 linux/amd64 platform, nonroot user and deploy sanity check. Both services use
 the resulting immutable local image ID. The prior images are retained.
 
-The Docker context includes only the nine allowlisted assistant runbooks under
-`docs/`, plus the existing top-level deployment guide. An offline smoke inside
-the actual built image verifies all ten documents, source hashes, release SHA
-and key-free search. Development docs, tests, env files and artifacts remain
-excluded. Source-tree search alone is not sufficient packaging evidence.
+The Docker context includes the allowlisted assistant runbooks under `docs/`
+and the top-level deployment guide. An offline smoke inside the built image
+verifies the packaged documents, source hashes, release SHA and key-free
+search. Development tools (`.agents`, `.archify`), tests and unlisted docs
+stay outside the image.
 
 Before changing live source or containers, create and checksum-verify an app
 backup, save the previous Compose, migration manifest, helper files and a copy
@@ -80,6 +80,22 @@ Fleet auto-update is resumed only after this contract, exact-head CI and the
 actual Ubuntu transaction lab have passed. A paused Fleet or active operation
 still blocks deployment; there is no skip flag. The current task authorizes
 completion of the AWS deployment. Unrelated or retired VPS writers stay fenced.
+
+## Docker build cache
+
+BuildKit compares the output of the `install-inputs` stage by content. The
+temporary npm manifests omit only the three matching root version fields.
+If the app defines an install lifecycle hook, its version is retained as well.
+Dependency versions, integrity values, scripts and the rest of the lockfile
+remain inputs to `npm ci --omit=dev`. The original files are copied back
+before building Monaco and CKEditor, which both hash the exact lockfile.
+A version bump can reuse the npm layer but rebuilds the editor bundles.
+An unrelated source edit can reuse both layers on a warm builder.
+
+Check the plain BuildKit log for `CACHED` on the npm step on a subsequent
+release with unchanged install inputs. Compare layer export time separately.
+The first build or an evicted cache requires a full install. Never clear the
+rollback images to force a cache miss.
 
 ## Safe admission diagnostics
 

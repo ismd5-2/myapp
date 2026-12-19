@@ -4,7 +4,15 @@
 #   - `npm ci` (không phải `npm install`) để build tái lập được đúng package-lock.json.
 #   - Cài dependency ở layer riêng, trước khi COPY source, để tận dụng cache của Docker.
 #   - Chạy bằng user không phải root.
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS base
+
+# BuildKit so sánh nội dung đầu ra của stage này khi phiên bản ứng dụng thay đổi.
+FROM base AS install-inputs
+WORKDIR /input
+COPY package.json package-lock.json scripts/production-install-inputs.js ./
+RUN node production-install-inputs.js
+
+FROM base AS runtime
 
 ENV NODE_ENV=production
 
@@ -14,15 +22,16 @@ ENV BANKING_CHROMIUM_PATH=/usr/bin/chromium-browser
 
 WORKDIR /app
 
-# Chỉ copy manifest trước -> layer cài đặt chỉ rebuild khi dependency thay đổi.
-COPY package.json package-lock.json ./
-
+COPY --from=install-inputs /input/install/ ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY --chown=node:node . .
-
-# Compile the editor with the patched sanitizer, never serve upstream prebuilt vendor bundles.
+# Both editor receipts must hash the original lockfile for this release.
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node scripts/build-code-editor.js scripts/build-studio-editor.js scripts/studio-ckeditor-entry.js ./scripts/
+COPY --chown=node:node services/codeEditorVendor.js services/studioEditorVendor.js ./services/
 RUN npm run build:editor && npm run build:studio
+
+COPY --chown=node:node . .
 
 # Thư mục ghi runtime (ảnh đại diện, custom code, backup) phải thuộc về user chạy app.
 RUN mkdir -p public/uploads/avatars public/uploads/site public/custom backups \
