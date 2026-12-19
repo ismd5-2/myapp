@@ -93,9 +93,9 @@ test("monitor needs sustained breaches or enough requests and cannot clear a bad
   assert.equal(sample(null, { errors: 3 }).reason, "errors");
   assert.equal(sample(null, { p95: 301 }).reason, "latency");
   assert.equal(sample(sample(null), {}, now + 610000).status, "review");
-  let stable=sample(null);
-  for(let t=30000;t<=630000;t+=30000)stable=sample(stable,{},now+t);
-  assert.equal(stable.status,"stable");
+  let stable = sample(null);
+  for (let t = 30000; t <= 630000; t += 30000) stable = sample(stable, {}, now + t);
+  assert.equal(stable.status, "stable");
   assert.equal(rules.incident(policy, { restarts: 3 }), "restarts");
 });
 test("journal aggregates only bound attempts and numeric metrics, with no credentials", () => {
@@ -125,7 +125,10 @@ test("journal aggregates only bound attempts and numeric metrics, with no creden
   assert.equal(stats.downtime, 0);
   assert.equal(rules.summary([]).downtime, null);
   assert.equal(rules.summary([]).success, null);
-  assert.equal(rules.summary([{ ...rows[0], success: false, rollback: true }]).mttr, 50000);
+  assert.equal(
+    rules.summary([{ ...rows[0], success: false, rollback: true, metrics: { recoveryMs: 22000 } }]).mttr,
+    22000
+  );
 });
 test(
   "traffic sample gate ignores no missing cohort, readiness drift, error or latency regression",
@@ -169,20 +172,27 @@ test("both dictionaries cover the policy and all public events", () => {
   }
 });
 
-test("a fleet checkpoint requires every expected, live, same-version writer including primary",()=>{
- const {membership}=require("../../services/releaseCheckpoint");
- const peer="c".repeat(24);
- const primary={nodeId:"primary:one",sourceSha:a,environment:"production",_id:"1"};
- const other={...primary,nodeId:peer,_id:"2"};
- const check=nodes=>membership(nodes,[peer],a,primary.nodeId);
- assert.deepEqual(check([other,primary]),["1","2"]);
- for(const nodes of [[primary],[primary,primary],[primary,{...other,sourceSha:b}],[primary,{...other,draining:true}],[other,primary,{...other,nodeId:"unknown"}]])assert.throws(()=>check(nodes));
+test("a fleet checkpoint requires every expected, live, same-version writer including primary", () => {
+  const { membership } = require("../../services/releaseCheckpoint");
+  const peer = "c".repeat(24);
+  const primary = { nodeId: "primary:one", sourceSha: a, environment: "production", _id: "1" };
+  const other = { ...primary, nodeId: peer, _id: "2" };
+  const check = nodes => membership(nodes, [peer], a, primary.nodeId);
+  assert.deepEqual(check([other, primary]), ["1", "2"]);
+  for (const nodes of [
+    [primary],
+    [primary, primary],
+    [primary, { ...other, sourceSha: b }],
+    [primary, { ...other, draining: true }],
+    [other, primary, { ...other, nodeId: "unknown" }]
+  ])
+    assert.throws(() => check(nodes));
 });
-test("freshness loss and replacement attempts cannot authorize a replay",()=>{
- const report={key:"23-2",end:now};
- const old={key:"23-1",status:"stable",until:now+30000};
- const signals={ready:true,worker:true,requests:0,cpu:5,ram:25};
- const next=center.nextWatch(old,report,policy,signals,now);
- assert.equal(next.status,"watching");
- assert.equal(center.nextWatch(next,report,policy,signals,now+125000).status,"review");
+test("freshness loss and replacement attempts cannot authorize a replay", () => {
+  const report = { key: "23-2", end: now };
+  const old = { key: "23-1", status: "stable", until: now + 30000 };
+  const signals = { ready: true, worker: true, requests: 0, cpu: 5, ram: 25 };
+  const next = center.nextWatch(old, report, policy, signals, now);
+  assert.equal(next.status, "watching");
+  assert.equal(center.nextWatch(next, report, policy, signals, now + 125000).status, "review");
 });

@@ -206,6 +206,8 @@ function report(run) {
       "mongoBytes",
       "collections",
       "switchMs",
+      "savedBytes",
+      "recoveryMs",
       "greenRequests",
       "blueRequests",
       "greenErrors",
@@ -273,7 +275,7 @@ function summary(items) {
     eta: avg(passed.slice(0, 10)),
     samples: passed.slice(0, 10).filter(i => i.duration).length,
     rollback: percent(rolled.length, items.length),
-    mttr: avg(rolled),
+    mttr: avg(rolled.map(r => ({ duration: r.metrics.recoveryMs }))),
     cache: percent(sum(items, "hit"), sum(items, "steps")),
     downtime: outages.length ? outages.reduce((a, b) => a + b) : null,
     common: [...errors].sort((a, b) => b[1] - a[1]).slice(0, 5)

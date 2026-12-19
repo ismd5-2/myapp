@@ -127,20 +127,28 @@ async function exportCollection(collection, output, assert = () => {}) {
   return { documents: count, bytes, sha256: checksum.digest("hex") };
 }
 
-function releaseProgress(){
- let last=0,phase="";
- const releaseSha=require("./releaseIdentity").current().releaseSha;
- return stage=>async(bytes,completed=0)=>{
-   const now=Date.now();
-   if(phase===stage&&now-last<5000)return;
-   last=now;phase=stage;
-   // No filenames, collection names or credentials in the observation.
-   await mongoose.connection.db.collection("taskcentersettings").updateOne(
-    {_id:"release-capture"},{$set:{stage,bytes,completed,releaseSha,at:now}},{upsert:true,maxTimeMS:1500}
-   ).catch(()=>{});
- };
+function releaseProgress() {
+  let last = 0,
+    phase = "";
+  const releaseSha = require("./releaseIdentity").current().releaseSha;
+  return stage =>
+    async (bytes, completed = 0) => {
+      const now = Date.now();
+      if (phase === stage && now - last < 5000) return;
+      last = now;
+      phase = stage;
+      // No filenames, collection names or credentials in the observation.
+      await mongoose.connection.db
+        .collection("taskcentersettings")
+        .updateOne(
+          { _id: "release-capture" },
+          { $set: { stage, bytes, completed, releaseSha, at: now } },
+          { upsert: true, maxTimeMS: 1500 }
+        )
+        .catch(() => {});
+    };
 }
-async function exportMongo(target, assert = () => {},progress=null) {
+async function exportMongo(target, assert = () => {}, progress = null) {
   assert();
   await ensureDir(target);
   const collections = await mongoose.connection.db.listCollections().toArray();
@@ -155,7 +163,7 @@ async function exportMongo(target, assert = () => {},progress=null) {
   const studioChunks = collections.find(item => item.name === "studiosnapshotchunks");
   const ordered = collections.filter(item => item !== studioChunks);
   if (studioChunks) ordered.push(studioChunks);
-  let exported=0;
+  let exported = 0;
   for (const item of ordered) {
     assert();
     if (preservesCollection(item.name) || item.name === "studiotransfers") continue;
@@ -166,8 +174,8 @@ async function exportMongo(target, assert = () => {},progress=null) {
       path.join(target, `${item.name}.ndjson`),
       assert
     );
-    exported+=data.bytes;
-    if(progress)await progress("mongo")(exported,manifest.collections.length+1);
+    exported += data.bytes;
+    if (progress) await progress("mongo")(exported, manifest.collections.length + 1);
     manifest.collections.push({
       name: item.name,
       ...data,
@@ -215,9 +223,10 @@ async function assertGzipComplete(file, assert = () => {}, maxBytes = Number.MAX
     })
   );
   assert();
+  return expanded;
 }
 
-async function streamArchive(args, output, cwd = ROOT, assert = () => {},release=null) {
+async function streamArchive(args, output, cwd = ROOT, assert = () => {}, release = null) {
   assert();
   let handle,
     child,
@@ -231,7 +240,7 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {},release
     handle = await fs.open(output, "wx", 0o600);
     owned = true;
     assert();
-    if(release)args=["-cf",...args.slice(1)];
+    if (release) args = ["-cf", ...args.slice(1)];
     child = spawn("tar", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
     let error = "";
     child.stderr.on("data", chunk => {
@@ -244,15 +253,15 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {},release
     completion.catch(() => {});
     // Use one bounded zlib stream for a release checkpoint. Other backup
     // paths retain tar's default compression and error handling.
-    const gzip=release?require("node:zlib").createGzip({level:1}):null;
-    const compressed=gzip?pipeline(child.stdout,gzip):null;
-    compressed?.catch(()=>{});
-    for await (const chunk of gzip||child.stdout) {
+    const gzip = release ? require("node:zlib").createGzip({ level: 1 }) : null;
+    const compressed = gzip ? pipeline(child.stdout, gzip) : null;
+    compressed?.catch(() => {});
+    for await (const chunk of gzip || child.stdout) {
       assert();
       if (written - checkedAt >= 8 * 1024 ** 2) {
         await diskBudget(path.dirname(output), 8 * 1024 ** 2);
         checkedAt = written;
-        if(release)await release(written);
+        if (release) await release(written);
       }
       assert();
       await handle.writeFile(chunk);
@@ -262,7 +271,7 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {},release
     await completion;
     await handle.close();
     handle = null;
-    await assertGzipComplete(output, assert);
+    return await assertGzipComplete(output, assert);
   } catch (failure) {
     // Validation can fail after tar has exited; never signal a reused PID.
     if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
@@ -278,7 +287,7 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {},release
   }
 }
 
-function tarSource(output, assert = () => {},release=null) {
+function tarSource(output, assert = () => {}, release = null) {
   const args = [
     "-czf",
     "-",
@@ -294,7 +303,7 @@ function tarSource(output, assert = () => {},release=null) {
     "--exclude=nginx-error-pages",
     "."
   ];
-  return streamArchive(args, output, ROOT, assert,release);
+  return streamArchive(args, output, ROOT, assert, release);
 }
 
 // Only used on a private directory populated by the bounded GitHub reader.
@@ -644,13 +653,14 @@ async function createUnlocked(
   let reserved = false;
   try {
     const start = performance.now();
-    const progress=reason==="before-aws-source-release"?releaseProgress():null;
+    const progress = reason === "before-aws-source-release" ? releaseProgress() : null;
     const checksum = captureChecksums(assert);
-    const database = await exportMongo(path.join(dir, "mongodb"), assert,progress);
+    const database = await exportMongo(path.join(dir, "mongodb"), assert, progress);
     const mongoDone = performance.now();
     const sourcePath = path.join(dir, "source.tar.gz");
     const filesPath = path.join(dir, "files.tar.gz");
-    let copiedSourceSha256 = null;
+    let copiedSourceSha256 = null,
+      rawSource;
     if (sourceArchive) {
       assert();
       await diskBudget(dir, (await fs.stat(sourceArchive)).size);
@@ -666,14 +676,14 @@ async function createUnlocked(
       const maxBytes = Math.min(policy.policy().maxExpandedBytes || Number.MAX_SAFE_INTEGER, available - reserved);
       if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0)
         throw new (require("./appError"))(409, "admin.backup_capacity");
-      await assertGzipComplete(sourcePath, assert, maxBytes);
+      rawSource = await assertGzipComplete(sourcePath, assert, maxBytes);
       if (sourceArchiveSha256) {
         copiedSourceSha256 = await checksum(sourcePath);
         if (copiedSourceSha256 !== sourceArchiveSha256) throw new Error("backup_source_checksum_mismatch");
       }
-    } else await tarSource(sourcePath, assert,progress&&progress("source"));
+    } else rawSource = await tarSource(sourcePath, assert, progress && progress("source"));
     const sourceDone = performance.now();
-    await tarRuntime(filesPath, assert,progress&&progress("files"));
+    const rawFiles = await tarRuntime(filesPath, assert, progress && progress("files"));
     const source = {
       bytes: (await fs.stat(sourcePath)).size,
       sha256: await checksum(sourcePath)
@@ -684,6 +694,7 @@ async function createUnlocked(
       paths: [...RUNTIME_DIRS]
     };
     const info = {
+      savedBytes: Math.max(0, rawSource + rawFiles - source.bytes - files.bytes),
       source,
       files,
       id,
@@ -699,10 +710,10 @@ async function createUnlocked(
     };
     assert();
     await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify(info, null, 2));
-    if(progress)await progress("verify")(source.bytes+files.bytes,2);
+    if (progress) await progress("verify")(source.bytes + files.bytes, 2);
     await writeRecoveryManifest(dir, info, application, assert, checksum);
     await require("./backupControl").signBackup(dir);
-    if(checkFleet)await checkFleet();
+    if (checkFleet) await checkFleet();
     assert();
     // Preserve mkdir's no-clobber behavior even if a generated id collides.
     // The empty reservation has no restorable metadata until the atomic rename.
@@ -1214,12 +1225,12 @@ async function checkRecoveryArtifacts(dir, expectedId, checksum) {
   }
 }
 
-async function tarRuntime(output, assert = () => {},release=null) {
+async function tarRuntime(output, assert = () => {}, release = null) {
   for (const dir of RUNTIME_DIRS) {
     assert();
     await ensureDir(path.join(ROOT, dir));
   }
-  await streamArchive(
+  return streamArchive(
     [
       "-czf",
       "-",
@@ -1231,7 +1242,8 @@ async function tarRuntime(output, assert = () => {},release=null) {
     ],
     output,
     ROOT,
-    assert,release
+    assert,
+    release
   );
 }
 function command(program, args) {
@@ -1560,11 +1572,15 @@ async function withCreateLease(work, { assert: fence = () => {} } = {}) {
 }
 // Only the root release controller uses this path. Manual creation, import
 // and every restore retain their original single-node restrictions.
-async function createFleetCheckpoint(peers){
- return operationLock.run("backup",async ({assert})=>{
- const checkFleet=await require("./releaseCheckpoint").fence(peers,assert);
- return createUnderLease({pruneAfter:false,reason:"before-aws-source-release"},{assert,checkFleet},()=>{});
- });
+async function createFleetCheckpoint(peers) {
+  return operationLock.run("backup", async ({ assert }) => {
+    const checkFleet = await require("./releaseCheckpoint").fence(peers, assert);
+    return createUnderLease(
+      { pruneAfter: false, reason: "before-aws-source-release" },
+      { assert, checkFleet },
+      () => {}
+    );
+  });
 }
 async function create(options = {}, leaseOptions = {}) {
   return withCreateLease(lease => lease.create(options), leaseOptions);

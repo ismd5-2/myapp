@@ -67,10 +67,12 @@ test(
       }
       const created = await backup.create({ pruneAfter: false, reason: "before-aws-source-release" });
       ids.push(created.id);
-      for(const value of Object.values(created.timings))assert.ok(Number.isSafeInteger(value)&&value>=0);
-      const progress=await mongoose.connection.db.collection("taskcentersettings").findOne({_id:"release-capture"});
-      assert.equal(progress.stage,"verify");
-      assert.equal(progress.bytes,created.source.bytes+created.files.bytes);
+      for (const value of Object.values(created.timings)) assert.ok(Number.isSafeInteger(value) && value >= 0);
+      const progress = await mongoose.connection.db
+        .collection("taskcentersettings")
+        .findOne({ _id: "release-capture" });
+      assert.equal(progress.stage, "verify");
+      assert.equal(progress.bytes, created.source.bytes + created.files.bytes);
       assert.equal(created.database.collections.find(item => item.name === "slrecords").indexes.length, 3);
       assert.equal((await backup.inspect(created.id)).provenance.trusted, true);
       const archive = await backup.archive(created.id);

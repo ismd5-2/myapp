@@ -1,3 +1,7 @@
+## Nghiệm thu điều phối phát hành · 1.135.0
+
+Đối chiếu 12 phần trong [hướng dẫn](RELEASE_CENTER.md). Sau khi có đủ lịch sử, so sánh thời gian, cache và gián đoạn với mốc trước cập nhật. Trước khi bật từng tùy chọn, kiểm tra việc chuyển chủ điều phối, chứng thực GHCR, đồng bộ các máy, giao dịch đang hoạt động và thử quay lại trong môi trường tương đương production. Xác nhận thông báo thực nhận theo từng kênh đã cấu hình.
+
 ## Nghiệm thu thùng rác sao lưu · 1.134.0
 
 Dùng dữ liệu thử tách biệt để kiểm tra chọn xuyên nhiều trang, hủy, xác thực mạnh và các bản đang được bảo vệ. Đối chiếu nhật ký với từng bản đã chọn. Trước khi nghiệm thu R2 thực tế, xác minh trên kho thử riêng và giữ nguyên các bản đang sử dụng.

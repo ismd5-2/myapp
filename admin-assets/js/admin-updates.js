@@ -1156,6 +1156,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       line(rc("backup"), [m.mongoMs, m.sourceMs, m.filesAndHashMs, m.verifyMs].map(seconds).join(" · "));
       line(rc("sizes"), [m.mongoBytes, m.sourceBytes, m.filesBytes].map(mib).join(" · "));
       line(rc("storage"), [m.freeBytes, m.reservedBytes, m.previewBytes].map(mib).join(" · "));
+      line(rc("savedBytes"), mib(m.savedBytes));
       line(rc("images"), number(m.protectedImages) + " / " + number(m.unusedImages));
       line(rc("switch"), seconds(m.switchMs));
       line(rc("cohorts"), number(m.blueRequests) + " / " + number(m.greenRequests));
@@ -1172,7 +1173,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   function renderSettings(data) {
     if (formRevision !== null) return;
     formRevision = data.revision;
-    formGeneration=data.generation;
+    formGeneration = data.generation;
     const group = (name, keys) => {
       const section = node("details", "", "border-top py-4");
       const row = node("div", "", "row g-4 mt-1");
@@ -1264,7 +1265,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     const statusLine = (key, value) => insights.append(node("div", rc(key) + " · " + value, "mb-2 text-gray-800 fs-7"));
     if (data.state.decision)
       statusLine("decision", rc(data.state.decision) + (data.state.due ? " · " + date(data.state.due) : ""));
-    if(data.capture)statusLine("backup",data.capture.stage+" · "+mib(data.capture.bytes)+" · "+data.capture.completed);
+    if (data.capture)
+      statusLine("backup", data.capture.stage + " · " + mib(data.capture.bytes) + " · " + data.capture.completed);
     if (data.state.locked) statusLine("locked", short(data.state.locked));
     if (monitor)
       statusLine(
@@ -1332,7 +1334,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     showComparison();
     renderSettings(data);
     analysisButton.hidden = !canWrite || !data.canAnalyze;
-    centerStatus.textContent = formGeneration!==data.generation||formRevision !== data.revision ? rc("conflict") : rc("hint");
+    centerStatus.textContent =
+      formGeneration !== data.generation || formRevision !== data.revision ? rc("conflict") : rc("hint");
   }
   async function reloadCenter() {
     if (!active() || !center.open || reading || submitted) return;
@@ -1358,7 +1361,10 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   settings.onsubmit = async e => {
     e.preventDefault();
     if (!canWrite || submitted || reading || !centerData) return;
-    if(formGeneration!==centerData.generation || formRevision !== centerData.revision){toast(rc("conflict"),true);return}
+    if (formGeneration !== centerData.generation || formRevision !== centerData.revision) {
+      toast(rc("conflict"), true);
+      return;
+    }
     submitted = true;
     const values = Object.fromEntries(
       Object.entries(controls).map(([k, el]) => [

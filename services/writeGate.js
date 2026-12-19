@@ -4,13 +4,17 @@ async function middleware(req, res, next) {
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) return next();
   // A drain racing with the asynchronous lock read must see this request.
   active.add(req);
-  const finished=()=>{active.delete(req);res.off("finish",finished);res.off("close",finished)};
-  res.once("finish",finished);
-  res.once("close",finished);
+  const finished = () => {
+    active.delete(req);
+    res.off("finish", finished);
+    res.off("close", finished);
+  };
+  res.once("finish", finished);
+  res.once("close", finished);
   try {
     const lock = await require("./operationLock").active();
     if (lock && ["restore", "backup"].includes(lock.kind)) throw new AppError(409, "admin.backup_busy");
-    if(res.destroyed||res.writableEnded)return finished();
+    if (res.destroyed || res.writableEnded) return finished();
     next();
   } catch (error) {
     finished();

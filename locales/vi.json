@@ -12351,6 +12351,7 @@
     "event_restored": "Đã quay lui sau cập nhật {{sha}}.",
     "event_failed": "Cập nhật {{sha}} không thành công.",
     "event_review": "Cần kiểm tra bản {{sha}}.",
-    "event_rollback": "Đã yêu cầu quay lui bản {{sha}}."
+    "event_rollback": "Đã yêu cầu quay lui bản {{sha}}.",
+    "savedBytes": "Tiết kiệm nhờ nén"
   }
 }

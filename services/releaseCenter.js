@@ -96,10 +96,15 @@ async function snapshot(query = {}) {
     candidate?.source?.generation === production.generation && candidate.updateAvailable
       ? policy.risk(candidate.release?.analysis)
       : null;
-  const capture=production.runs.some(run=>active(run)&&run.host?.phase==="verified_backup_and_journal")?
-    await store().findOne({_id:"release-capture",releaseSha:identity.current().releaseSha,at:{$gt:Date.now()-300000}}):null;
+  const capture = production.runs.some(run => active(run) && run.host?.phase === "verified_backup_and_journal")
+    ? await store().findOne({
+        _id: "release-capture",
+        releaseSha: identity.current().releaseSha,
+        at: { $gt: Date.now() - 300000 }
+      })
+    : null;
   return {
-    capture:capture?{stage:capture.stage,bytes:capture.bytes,completed:capture.completed}:null,
+    capture: capture ? { stage: capture.stage, bytes: capture.bytes, completed: capture.completed } : null,
     generation: production.generation,
     revision: data.revision || 0,
     policy: policy.policy(data.policy || {}),
@@ -199,10 +204,22 @@ function nextWatch(previous, run, p, signals, now) {
         };
   if (m.status !== "watching") return m;
   if (now > m.until) {
-    m.status = m.samples > 0 && now-m.checkedAt<=90000 && signals.ready && signals.worker && !m.unready && !m.missed && !m.hot ? "stable" : "review";
+    m.status =
+      m.samples > 0 &&
+      now - m.checkedAt <= 90000 &&
+      signals.ready &&
+      signals.worker &&
+      !m.unready &&
+      !m.missed &&
+      !m.hot
+        ? "stable"
+        : "review";
     return m;
   }
-  if(m.checkedAt&&now-m.checkedAt>90000){m.status="review";return m}
+  if (m.checkedAt && now - m.checkedAt > 90000) {
+    m.status = "review";
+    return m;
+  }
   m.samples = (m.samples || 0) + 1;
   if (m.instance && m.instance !== instanceId) m.boots.push(now);
   m.boots = m.boots.filter(t => now - t < 300000);
@@ -228,7 +245,9 @@ async function rollback(run, generation, lease) {
   if (safety.blocker || !safety.backupFreeBytes) return false;
   const check = await updates.checkRollback(run.baseline);
   if (
-    !timer || require("./nodeLifecycle").isDraining() || !check.eligible ||
+    !timer ||
+    require("./nodeLifecycle").isDraining() ||
+    !check.eligible ||
     check.migration !== "compatible" ||
     check.baselineSha !== run.sha ||
     check.target !== run.baseline ||
@@ -240,7 +259,7 @@ async function rollback(run, generation, lease) {
     scope(fresh) !== "release:" + generation ||
     fresh.runs.some(active) ||
     fresh.runs[0]?.sha !== run.sha ||
-    fresh.runs[0].runId+"-"+fresh.runs[0].attempt!==run.key||
+    fresh.runs[0].runId + "-" + fresh.runs[0].attempt !== run.key ||
     !fresh.runs[0]?.assessment?.eligibleHistory ||
     identity.current().releaseSha !== run.sha
   )
@@ -263,6 +282,22 @@ async function observe(lease) {
   const running = production.runs.some(active);
   const latest = production.runs[0];
   const last = history[0];
+  if (
+    !running &&
+    latest?.assessment?.bound &&
+    latest.status === "completed" &&
+    ["verified", "restored"].includes(latest.assessment.activation) &&
+    latest.assessment.observedSha === current.releaseSha
+  ) {
+    // Only clear markers established before this attempt finished.
+    const settled = Date.parse(latest.assessment.observedAt);
+    if (Number.isFinite(settled) && now - settled < 4 * 3600000)
+      await require("../models/OperationLock").deleteOne({
+        _id: "release-primary",
+        kind: "release-primary",
+        expiresAt: { $lte: new Date(settled + 4 * 3600000) }
+      });
+  }
   const priorDecision = state.decision;
   const previousStatus = old.monitor?.status;
   let monitor = old.monitor || null;
@@ -285,13 +320,12 @@ async function observe(lease) {
     last.end <= now &&
     (last.end >= now - p.watch * 60000 || (monitor?.key === last.key && monitor.status === "watching"))
   ) {
-    const worker = await require("../models/WorkerPresence").exists({
-      kind: "core",
+    const workers = await require("../models/WorkerPresence").distinct("kind", {
       releaseSha: last.sha,
       lastSeenAt: { $gte: new Date(now - 60000) },
       draining: false
     });
-    const before = monitor?.key===last.key?monitor.status:null;
+    const before = monitor?.key === last.key ? monitor.status : null;
     monitor = nextWatch(
       monitor,
       last,
@@ -299,7 +333,7 @@ async function observe(lease) {
       {
         ...resource,
         ready: require("./health").ready().ready,
-        worker: !!worker,
+        worker: workers.includes("core") && workers.includes("fleet"),
         requests: timings.length,
         errors: errorCount,
         p95: policy.percentile(timings),
@@ -390,7 +424,8 @@ async function observe(lease) {
             code = target;
           } else if (now >= state.due) {
             const fresh = await updates.readProduction(true);
-            if (!timer || require("./nodeLifecycle").isDraining() || scope(fresh) !== id || fresh.runs.some(active)) return;
+            if (!timer || require("./nodeLifecycle").isDraining() || scope(fresh) !== id || fresh.runs.some(active))
+              return;
             await admission(null, "dispatch", target, { baselineSha: current.releaseSha, revision: old.revision });
             state.requested = target;
             state.due = 0;

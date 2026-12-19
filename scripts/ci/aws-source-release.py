@@ -526,7 +526,9 @@ def rollout(runtime, image, sha):
         return journal
     except Exception:
         if began:
+            failed_at = time.monotonic()
             runtime.restore(journal)
+            metrics({"recoveryMs": round((time.monotonic()-failed_at)*1000)})
         raise
 
 
@@ -841,7 +843,7 @@ class Production:
             'if(!v.restorable||!v.filesRestorable||!v.checksummed)throw Error("backup_not_verified");'
             'await m.disconnect();'
             'const receipt=JSON.stringify({id:b.id,createdAt:b.createdAt,checksummed:true,filesVerified:true,'
-            'metrics:{...b.timings,verifyMs:Date.now()-t,sourceBytes:b.source?.bytes,filesBytes:b.files?.bytes,'
+            'metrics:{...b.timings,savedBytes:b.savedBytes,verifyMs:Date.now()-t,sourceBytes:b.source?.bytes,filesBytes:b.files?.bytes,'
             'mongoBytes:b.database?.collections?.reduce((s,c)=>s+c.bytes,0),collections:b.database?.collections?.length}});'
             f'process.stdout.write("\\n"+{json.dumps(BACKUP_RECEIPT_PREFIX)}+receipt+"\\n",()=>process.exit(0));'
             '})().catch(()=>process.exit(1));'
@@ -868,7 +870,7 @@ class Production:
                 and backup.get("filesVerified") is True, "verified_backup_required")
         if isinstance(backup.get("metrics"), dict):
             metrics({key: backup["metrics"].get(key) for key in ("mongoMs", "sourceMs", "filesAndHashMs",
-                     "verifyMs", "sourceBytes", "filesBytes", "mongoBytes", "collections")})
+                     "verifyMs", "sourceBytes", "filesBytes", "mongoBytes", "collections", "savedBytes")})
         if re.fullmatch(r"[0-9T.Z-]{10,64}", backup["id"]):
             self.backup_id = backup["id"]
         directory = STATE / (sha + "-" + uuid.uuid4().hex)
@@ -1085,6 +1087,27 @@ class Production:
         update_progress(phase, (evidence or {}).get("reason") or analysis.get("reason"), result)
 
     def smoke(self, sha):
+        if getattr(self, "traffic", None):
+            # Probe the candidate directly while regular clients still use Blue.
+            # No customer accounts, mutations or credentials are required.
+            check = """
+            (async()=>{
+              const get=path=>fetch("http://127.0.0.1:3000"+path,
+                {redirect:"manual",signal:AbortSignal.timeout(5000)});
+              const health=await get("/api/system/health");
+              if(!health.ok||(await health.json()).release?.releaseSha!==process.argv[1])throw Error();
+              const csrf=await get("/api/system/csrf-token");
+              if(!csrf.ok||!(await csrf.json()).data?.csrfToken)throw Error();
+              if(!(await get("/api/auth/login/methods")).ok)throw Error();
+              if(![401,403].includes((await get("/api/auth/me")).status))throw Error();
+              const asset=await get("/js/scripts.js");
+              if(!asset.ok||!(await asset.text()).includes("window.App"))throw Error();
+              const io=await get("/socket.io/?EIO=4&transport=polling");
+              const hello=await io.text();
+              if(!io.ok||hello[0]!=="0"||!JSON.parse(hello.slice(1)).sid)throw Error();
+            })().catch(()=>process.exit(1));
+            """
+            self.command("docker", "exec", PROJECT + "-app-1", "node", "-e", check, sha, timeout=40)
         self.compose("exec", "-T", "app", "node", "scripts/release-smoke.js", "deploy-check", "--sha", sha,
                      timeout=300)
         print("PASS: runtime and required live provider smoke")

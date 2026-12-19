@@ -403,7 +403,7 @@ async function reconcileRecovery() {
 }
 
 async function tick() {
-  if (ticking || stopping) return;
+  if (ticking || stopping || require("./releaseCheckpoint").peerPaused()) return;
   ticking = true;
   try {
     if ((await require("./operationLock").active()) || (await require("./recoveryDispatch").held())) return;

@@ -12351,6 +12351,7 @@
     "event_restored": "Rolled back after release {{sha}}.",
     "event_failed": "Release {{sha}} failed.",
     "event_review": "Release {{sha}} needs review.",
-    "event_rollback": "Rollback requested for {{sha}}."
+    "event_rollback": "Rollback requested for {{sha}}.",
+    "savedBytes": "Compression savings"
   }
 }
