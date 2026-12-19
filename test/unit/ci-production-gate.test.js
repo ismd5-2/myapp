@@ -156,6 +156,68 @@ test("release gate always verifies evidence; VPS1 decides cumulative app scope",
   assert.match(controller, /release_scope_runtime_not_verified/);
 });
 
+test("workflow dispatch permits only the dynamically bound App or authorized human", t => {
+  const f = fixture(t, "app.js");
+  const dispatch = { GITHUB_EVENT_NAME: "workflow_dispatch" };
+  const app = {
+    ...dispatch,
+    GITHUB_ACTOR: "migration-release[bot]",
+    GITHUB_ACTOR_ID: "987654321",
+    ISMD5_EDITOR_APP_IDENTITY: JSON.stringify({
+      repositoryId: 78102345,
+      appId: "999888",
+      botId: 987654321,
+      botLogin: "migration-release[bot]",
+      revision: 9
+    })
+  };
+  const good = f.run(app);
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.output, /deploy=true/);
+  assert.match(good.stdout, /verified repository GitHub App/);
+  for (const overrides of [
+    { GITHUB_ACTOR: "unrelated[bot]" },
+    { GITHUB_ACTOR_ID: "987654322" },
+    { GITHUB_ACTOR_ID: "" },
+    { ISMD5_EDITOR_APP_IDENTITY: "" },
+    { ISMD5_EDITOR_APP_IDENTITY: "{invalid" },
+    { ISMD5_EDITOR_APP_IDENTITY: app.ISMD5_EDITOR_APP_IDENTITY.replace("78102345", "78102346") },
+    { ISMD5_EDITOR_APP_IDENTITY: app.ISMD5_EDITOR_APP_IDENTITY.replace("999888", "invalid") }
+  ]) {
+    const denied = f.run({ ...app, ...overrides, QUANGIT_EDITOR_APP_IDENTITY: "" });
+    assert.notEqual(denied.status, 0, JSON.stringify(overrides));
+    assert.doesNotMatch(denied.output, /deploy=true/);
+    assert.match(denied.stderr, /Release dispatch denied:/);
+  }
+  const fallback = f.run({
+    ...app,
+    ISMD5_EDITOR_APP_IDENTITY: "",
+    QUANGIT_EDITOR_APP_IDENTITY: app.ISMD5_EDITOR_APP_IDENTITY
+  });
+  assert.equal(fallback.status, 0, fallback.stderr);
+  const appFailedCI = f.run({ ...app, MOCK_FAIL_CI: "true" });
+  assert.notEqual(appFailedCI.status, 0);
+  assert.doesNotMatch(appFailedCI.output, /deploy=true/);
+
+  const human = { ...dispatch, GITHUB_ACTOR: "sample-lab", GITHUB_ACTOR_ID: "540990", MOCK_PR_AUTHOR_ID: "540990" };
+  assert.equal(f.run({ ...human, MOCK_WRITE_PERMISSION: "write" }).status, 0);
+  const readOnly = f.run({ ...human, MOCK_WRITE_PERMISSION: "read" });
+  assert.notEqual(readOnly.status, 0);
+  assert.match(readOnly.stderr, /collaborator_write_permission_required/);
+  const auto = f.run({ ...dispatch, GITHUB_ACTOR: "github-actions[bot]", GITHUB_ACTOR_ID: "41898282" });
+  assert.equal(auto.status, 0, auto.stderr);
+});
+
+test("deployment workflow budgets leave room for all bounded Fleet hooks and recovery", () => {
+  const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
+  assert.equal([...deploy.matchAll(/timeout-minutes: 250/g)].length, 2);
+  assert.match(deploy, /command_timeout: 240m/);
+  assert.match(deploy, /Docker filesystem available KiB/);
+  assert.match(deploy, /free_kb" -ge 4194304/);
+  assert.match(deploy, /main_protection_unverified/);
+  assert.match(deploy, /public_environment_branch_unverified/);
+});
+
 test("current main CI plus eligible post-merge lab passes, missing proofs block", t => {
   const f = fixture(t, "app.js");
   const good = f.run();

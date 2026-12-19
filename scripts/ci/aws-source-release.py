@@ -39,6 +39,12 @@ PROJECT = "quangitpro"
 HOST_UPDATE = Path("/www/server/app-update")
 SYSTEMD_DIR = Path("/etc/systemd/system")
 FLEET = HOST_UPDATE / "vps-primary-agent.php"
+# Fleet includes gate, probes, routing and drain. Leave five minutes of
+# the 60-minute command budget for non-drain work; never relax readiness.
+FLEET_RELEASE_TIMEOUT = 60 * 60
+FLEET_DRAIN_TIMEOUT = 55 * 60
+DEPLOY_CAPACITY_TTL = 4 * 60 * 60
+DRAIN_COUNT_KEYS = ("http", "jobs", "cron", "addons", "background", "outbox")
 ADMIN_OPERATIONS = HOST_UPDATE / "admin-operations-agent.php"
 MODE = Path("/www/server/app-update/ghcr-production-mode.json")
 CONTRACT_HASH = "0da9aa6c7fe5b592186d555d0f645a74ca71e3831e478c6d20ab1b1cadc75ef8"
@@ -108,6 +114,7 @@ def command_error(args, error):
             "fleet_operation_in_progress", "fleet_auto_update_paused", "fleet_rollout_incomplete",
             "fleet_policy_unavailable", "healthy_peer_required", "host_operation_busy", "routing_reload_not_verified",
             "editor_local_primary_not_routed", "node_not_ready", "php_curl_required",
+            "drain_timeout", "invalid_drain_timeout",
         )))
     if len(args) in (3, 4) and args[0] == "php" and args[1] in (
         str(HOST_UPDATE / "verify-release-ci.php"), str(ROOT / "scripts/verify-release-ci.php"),
@@ -127,7 +134,8 @@ def command_error(args, error):
                 "repository_name_mismatch", "repository_not_approved", "repository_default_branch_mismatch",
                 "source_approval_required", "github_app_installation_mismatch", "github_app_permissions_missing",
             })
-    if (len(args) == 4 and tuple(args[:3]) == ("php", str(ADMIN_OPERATIONS), "admin-operations")
+    if (len(args) == 4 and args[0] == "php" and Path(args[1]).name == ADMIN_OPERATIONS.name
+            and args[2] == "admin-operations"
             and args[3] in ("capacity-reserve", "capacity-release")):
         context = (args[3].replace("-", "_"), "error", frozenset((
             "command_not_allowed", "invalid_input", "invalid_token", "invalid_budget",
@@ -137,6 +145,11 @@ def command_error(args, error):
     if context is None:
         return "command_failed:" + Path(args[0]).name
     name, field, allowed = context
+    if name.startswith("fleet_release_"):
+        # Emit only bounded numeric counters, not captured PHP/Docker output.
+        drain_diagnostics(getattr(error, "stderr", None))
+        if isinstance(error, subprocess.TimeoutExpired):
+            return name + "_timeout"
     output = getattr(error, "stdout", None)
     if isinstance(output, (bytes, str)) and len(output) <= 16384:
         try:
@@ -149,6 +162,23 @@ def command_error(args, error):
         except (ValueError, UnicodeError):
             pass
     return name + "_command_failed"
+
+
+def drain_diagnostics(raw):
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="replace")
+    if not isinstance(raw, str) or len(raw) > 65536:
+        return
+    for line in raw.splitlines()[-140:]:
+        if not line.startswith("FLEET_DRAIN_COUNTS "):
+            continue
+        try:
+            data = json.loads(line.removeprefix("FLEET_DRAIN_COUNTS "))
+            if (isinstance(data, dict) and set(data) == set(DRAIN_COUNT_KEYS)
+                    and all(type(value) is int and 0 <= value <= 10**7 for value in data.values())):
+                print("FLEET_DRAIN_COUNTS " + json.dumps(data, sort_keys=True), flush=True)
+        except (ValueError, TypeError):
+            pass
 
 
 def require(condition, code):
@@ -444,6 +474,8 @@ class Production:
             result = subprocess.run(args, input=data, stdout=None if visible else subprocess.PIPE,
                                     stderr=None if visible else subprocess.PIPE, timeout=timeout,
                                     check=True, env=env)
+            if len(args) >= 4 and args[:3] == ("php", str(FLEET), "--release"):
+                drain_diagnostics(result.stderr)
             return "" if visible else result.stdout if raw else result.stdout.decode().strip()
         except (OSError, subprocess.SubprocessError) as exc:
             raise Blocked(command_error(args, exc)) from exc
@@ -551,9 +583,23 @@ class Production:
     def reserve(self):
         self.lease = uuid.uuid4().hex
         payload = {"id": self.lease, "owner": self.sha[:32], "purpose": "deploy",
-                   "diskBytes": 2147483648, "memoryBytes": 0, "ttlSeconds": 3600}
-        self.command("php", str(ADMIN_OPERATIONS), "admin-operations",
-                     "capacity-reserve", data=json.dumps(payload).encode())
+                   "diskBytes": 2147483648, "memoryBytes": 0, "ttlSeconds": DEPLOY_CAPACITY_TTL}
+        # The deployed helper can still be the old 1-hour version. Execute just
+        # the capacity operation from the verified controller's Git object in a
+        # private temporary directory; the active helper/state are not replaced.
+        source_sha = self.rollback_from or self.sha
+        content = self.command("git", "-C", str(APP), "show",
+                               source_sha + ":scripts/admin-operations-agent.php", raw=True)
+        with tempfile.TemporaryDirectory(prefix="aws-capacity-") as temporary:
+            helper = Path(temporary) / ADMIN_OPERATIONS.name
+            atomic(helper, content)
+            receipt = json.loads(self.command("php", str(helper), "admin-operations",
+                                              "capacity-reserve", data=json.dumps(payload).encode()))
+        require(isinstance(receipt, dict) and receipt.get("id") == self.lease
+                and receipt.get("owner") == self.sha[:32] and receipt.get("purpose") == "deploy"
+                and type(receipt.get("expiresAtUnix")) is int
+                and receipt["expiresAtUnix"] >= time.time() + DEPLOY_CAPACITY_TTL - 90,
+                "deployment_capacity_lease_unverified")
 
     def release_capacity(self):
         if not getattr(self, "lease", None):
@@ -730,7 +776,35 @@ class Production:
 
     def fleet(self, action):
         mode = ("historical",) if self.rollback_from and action == "end" else ()
-        self.command("php", str(FLEET), "--release", action, *mode, timeout=120)
+        with ExitStack() as cleanup:
+            if action == "begin":
+                # The old helper may enforce a 120-second inner drain. The
+                # verified candidate's compatible common helper is needed for
+                # this very release, not just after activation. The durable
+                # journal already saved the original; restore it immediately
+                # after the hook (and via recovery if interrupted).
+                self.stage_fleet_drain_helper(cleanup)
+            print("AWS_FLEET_RELEASE " + action + " timeout_seconds=" + str(FLEET_RELEASE_TIMEOUT), flush=True)
+            self.command("php", str(FLEET), "--release", action, *mode,
+                         timeout=FLEET_RELEASE_TIMEOUT,
+                         extra_env={"ISMD5_FLEET_RELEASE_DRAIN_SECONDS": str(FLEET_DRAIN_TIMEOUT)})
+        if action == "begin" and not self.rollback_from and not self.editor:
+            # A long drain must not deploy an already superseded main tip.
+            self.git("fetch", "origin", "main")
+            require(self.git("rev-parse", "origin/main") == self.sha, "main_changed_before_activation")
+
+    def stage_fleet_drain_helper(self, cleanup):
+        target = HOST_UPDATE / "vps-host-common.php"
+        metadata = target.lstat()
+        require(stat.S_ISREG(metadata.st_mode) and metadata.st_uid == os.geteuid()
+                and not (metadata.st_mode & 0o022), "fleet_drain_helper_untrusted")
+        source_sha = self.rollback_from or self.sha
+        content = self.command("git", "-C", str(APP), "show",
+                               source_sha + ":scripts/vps-host-common.php", raw=True)
+        previous = target.read_bytes()
+        if content != previous:
+            cleanup.callback(atomic, target, previous, stat.S_IMODE(metadata.st_mode))
+            atomic(target, content, stat.S_IMODE(metadata.st_mode))
 
     def migration_manifest(self, sha):
         manifest = []
@@ -919,7 +993,7 @@ class Production:
         # the Fleet recovery call the new verifier, then restore the old copy.
         with ExitStack() as cleanup:
             self.switch_ci_verifier(cleanup)
-            self.command("php", str(FLEET), "--release", "end", timeout=120,
+            self.command("php", str(FLEET), "--release", "end", timeout=FLEET_RELEASE_TIMEOUT,
                          extra_env=self.public_recovery_env(journal))
 
     def docker_helper_sources(self):

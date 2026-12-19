@@ -98,6 +98,78 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_fleet_begin_uses_verified_helper_with_long_budget_and_restores_it(self):
+        runtime = release.Production(NEW)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "vps-host-common.php"
+            path.write_bytes(b"original")
+            path.chmod(0o600)
+            calls = []
+            def command(*args, **kwargs):
+                calls.append((args, kwargs))
+                if args[0] == "git":
+                    self.assertEqual(args[-1], NEW + ":scripts/vps-host-common.php")
+                    return b"candidate"
+                self.assertEqual(args, ("php", str(release.FLEET), "--release", "begin"))
+                self.assertEqual(path.read_bytes(), b"candidate")
+                self.assertEqual(kwargs["timeout"], 3600)
+                self.assertEqual(kwargs["extra_env"], {"ISMD5_FLEET_RELEASE_DRAIN_SECONDS": "3300"})
+                return "{}"
+            with patch.object(release, "HOST_UPDATE", path.parent), patch.object(runtime, "command", side_effect=command), \
+                    patch.object(runtime, "git", side_effect=["", NEW]) as git:
+                runtime.fleet("begin")
+                self.assertEqual(path.read_bytes(), b"original")
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(git.call_args_list[-1].args, ("rev-parse", "origin/main"))
+            with patch.object(release, "HOST_UPDATE", path.parent), patch.object(runtime, "command", side_effect=[b"candidate", release.Blocked("fleet_release_begin_timeout")]):
+                with self.assertRaisesRegex(release.Blocked, "fleet_release_begin_timeout"):
+                    runtime.fleet("begin")
+                self.assertEqual(path.read_bytes(), b"original")
+
+    def test_fleet_end_and_rollback_errors_keep_specific_diagnostics(self):
+        runtime = release.Production(NEW)
+        with patch.object(runtime, "command") as command:
+            runtime.fleet("end")
+            self.assertEqual(command.call_args.kwargs["timeout"], 3600)
+            runtime.rollback_from = OLD
+            runtime.fleet("end")
+            self.assertEqual(command.call_args.args[-2:], ("end", "historical"))
+        args = ("php", str(release.FLEET), "--release", "begin")
+        error = subprocess.CalledProcessError(1, args, output=b'{"error":{"code":"drain_timeout"}}')
+        self.assertEqual(release.command_error(args, error), "fleet_release_begin_blocked:drain_timeout")
+        timeout = subprocess.TimeoutExpired(args, 3600, stderr=b"secret raw output")
+        with patch("sys.stdout", new_callable=io.StringIO) as stream:
+            self.assertEqual(release.command_error(args, timeout), "fleet_release_begin_timeout")
+            self.assertNotIn("secret", stream.getvalue())
+        counts = dict.fromkeys(release.DRAIN_COUNT_KEYS, 2)
+        invalid = {**counts, "http": "secret"}
+        with patch("sys.stdout", new_callable=io.StringIO) as stream:
+            release.drain_diagnostics("secret\nFLEET_DRAIN_COUNTS " + json.dumps(counts) +
+                                      "\nFLEET_DRAIN_COUNTS " + json.dumps(invalid))
+            self.assertEqual(stream.getvalue().count("FLEET_DRAIN_COUNTS"), 1)
+            self.assertNotIn("secret", stream.getvalue())
+
+    def test_capacity_lease_covers_long_fleet_and_uses_exact_controller_source(self):
+        runtime = release.Production(NEW)
+        def command(*args, **kwargs):
+            if args[0] == "git":
+                self.assertEqual(args[-1], NEW + ":scripts/admin-operations-agent.php")
+                return b"verified capacity helper"
+            helper = Path(args[1])
+            self.assertEqual(helper.read_bytes(), b"verified capacity helper")
+            self.assertEqual(args[-2:], ("admin-operations", "capacity-reserve"))
+            payload = json.loads(kwargs["data"])
+            self.assertEqual(payload["ttlSeconds"], 14400)
+            self.assertEqual(payload["diskBytes"], 2147483648)
+            self.assertEqual(payload["purpose"], "deploy")
+            return json.dumps({**payload, "expiresAtUnix": int(release.time.time()) + 14400})
+        with patch.object(runtime, "command", side_effect=command):
+            runtime.reserve()
+        with patch.object(runtime, "command", side_effect=[b"verified", "{}"]):
+            with self.assertRaisesRegex(release.Blocked, "deployment_capacity_lease_unverified"):
+                runtime.reserve()
+
     def test_docker_helpers_follow_dispatcher_and_support_older_targets(self):
         runtime = release.Production(NEW)
         sources = {"update-agent.php": b"docker-inventory.php docker-operation.php docker-monitor.py",
@@ -166,6 +238,7 @@ class SourceReleaseTests(unittest.TestCase):
             def fleet_end(*args, **kwargs):
                 self.assertEqual(args, ("php", str(release.FLEET), "--release", "end"))
                 self.assertEqual(kwargs["extra_env"], expected_env)
+                self.assertEqual(kwargs["timeout"], 3600)
                 self.assertEqual(helper.read_bytes(), b"tested recovery verifier")
                 raise release.Blocked("fleet_release_end_blocked")
             with patch.object(release, "HOST_UPDATE", helper.parent), patch.object(release, "ROOT", directory), \

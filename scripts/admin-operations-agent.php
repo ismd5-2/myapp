@@ -152,6 +152,12 @@ function aoToken($value): string {
     if (!is_string($value) || !preg_match('/^[a-f0-9]{32}$/D', $value)) throw new RuntimeException('invalid_token');
     return $value;
 }
+// Only the verified local root deploy controller may reserve the longer
+// window needed for bounded Fleet hooks plus build, backup and recovery.
+function aoCapacityMaxTtl($purpose): int {
+    return $purpose === 'deploy' && PHP_SAPI === 'cli' &&
+        function_exists('posix_geteuid') && posix_geteuid() === 0 && !getenv('SSH_ORIGINAL_COMMAND') ? 14400 : 3600;
+}
 function aoCapacityReserve(array $input): array {
     return aoLocked(function () use ($input) {
         $id = aoToken($input['id'] ?? null); $owner = aoToken($input['owner'] ?? null);
@@ -162,7 +168,8 @@ function aoCapacityReserve(array $input): array {
             return $leases[$id];
         }
         $disk = (float) ($input['diskBytes'] ?? 0); $memory = (float) ($input['memoryBytes'] ?? 0); $ttl = (int) ($input['ttlSeconds'] ?? 1800);
-        if (!is_finite($disk) || !is_finite($memory) || $disk < 0 || $memory < 0 || $disk > 20 * 1073741824 || $memory > 8 * 1073741824 || $ttl < 60 || $ttl > 3600) throw new RuntimeException('invalid_budget');
+        $maxTtl = aoCapacityMaxTtl($input['purpose'] ?? '');
+        if (!is_finite($disk) || !is_finite($memory) || $disk < 0 || $memory < 0 || $disk > 20 * 1073741824 || $memory > 8 * 1073741824 || $ttl < 60 || $ttl > $maxTtl) throw new RuntimeException('invalid_budget');
         $mount = aoMount('/'); $ram = aoMemory(); $config = aoConfig();
         $reserve = max(1073741824, (float) ($config['diskReserveBytes'] ?? 1073741824));
         $ramReserve = max(268435456, (float) ($config['memoryReserveBytes'] ?? 268435456));

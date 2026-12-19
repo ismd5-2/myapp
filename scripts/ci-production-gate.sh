@@ -39,9 +39,32 @@ if [[ -n "${GITHUB_REPOSITORY_OWNER_ID:-}" && "$owner_id" != "$GITHUB_REPOSITORY
   echo "Repository owner changed" >&2; exit 1
 fi
 if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_ACTOR:-}" != 'github-actions[bot]' ]]; then
-  [[ "$GITHUB_ACTOR" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$ && "$GITHUB_ACTOR_ID" =~ ^[1-9][0-9]{0,15}$ ]] || exit 1
-  gh api "repos/$repo/collaborators/$GITHUB_ACTOR/permission" | jq -e --argjson id "$GITHUB_ACTOR_ID" '
-    .user.id == $id and (.permission == "admin" or .permission == "write")' >/dev/null
+  actor="${GITHUB_ACTOR:-}"
+  actor_id="${GITHUB_ACTOR_ID:-}"
+  [[ "$actor_id" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "Release dispatch denied: invalid_actor_id" >&2; exit 1; }
+  if [[ "$actor" == *'[bot]' ]]; then
+    # The host verifies App/installation/repository binding before publishing
+    # this protected variable. Require BOTH exact Actions actor fields, never
+    # infer trust from a suffix, caller input, or a hardcoded installation.
+    if ! node -e '
+      const p = require(require("node:path").resolve(process.argv[1]));
+      const identity = p.editorIdentity();
+      process.exit(identity && identity.botLogin === process.env.GITHUB_ACTOR &&
+        String(identity.botId) === process.env.GITHUB_ACTOR_ID ? 0 : 1);
+    ' "$(dirname "$0")/ci-editor-policy.cjs"; then
+      echo "Release dispatch denied: unverified_github_app_actor" >&2
+      exit 1
+    fi
+    echo "Release dispatch actor: verified repository GitHub App"
+  else
+    [[ "$actor" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$ ]] || { echo "Release dispatch denied: invalid_actor_login" >&2; exit 1; }
+    if ! gh api "repos/$repo/collaborators/$actor/permission" | jq -e --argjson id "$actor_id" '
+      .user.id == $id and (.permission == "admin" or .permission == "write")' >/dev/null; then
+      echo "Release dispatch denied: collaborator_write_permission_required" >&2
+      exit 1
+    fi
+    echo "Release dispatch actor: verified repository collaborator"
+  fi
 fi
 main_sha="$(gh api "repos/$repo/branches/main" --jq '.commit.sha')"
 if [[ "$main_sha" != "$sha" ]]; then

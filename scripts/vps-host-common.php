@@ -472,6 +472,32 @@ function vfDrainReport(string $name): array
   return [];
 }
 
+/** Only the local root release controller can request a longer drain window. */
+function vfDrainTimeout(): int
+{
+  $raw = getenv("ISMD5_FLEET_RELEASE_DRAIN_SECONDS");
+  if ($raw === false || $raw === "" || PHP_SAPI !== "cli" || !function_exists("posix_geteuid") ||
+      posix_geteuid() !== 0 || getenv("SSH_ORIGINAL_COMMAND")) {
+    return 120;
+  }
+  if (!preg_match('/^[1-9][0-9]{0,3}$/D', $raw) || (int) $raw < 120 || (int) $raw > 3300) {
+    vfError("invalid_drain_timeout");
+  }
+  return (int) $raw;
+}
+
+function vfDrainDiagnostic($counts): void
+{
+  if (!is_array($counts)) return;
+  $safe = [];
+  foreach (["http", "jobs", "cron", "addons", "background", "outbox"] as $key) {
+    $value = $counts[$key] ?? null;
+    if (!is_int($value) || $value < 0 || $value > 10000000) return;
+    $safe[$key] = $value;
+  }
+  fwrite(STDERR, "FLEET_DRAIN_COUNTS " . json_encode($safe) . PHP_EOL);
+}
+
 /** Stop accepting work and wait for the application to prove its in-flight work has completed. */
 function vfDrainContainer(string $name, string $sha): array
 {
@@ -479,11 +505,18 @@ function vfDrainContainer(string $name, string $sha): array
   if (!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,100}$/D', $name)) {
     vfError("invalid_container");
   }
+  $timeout = vfDrainTimeout();
   vfExec(["docker", "kill", "--signal=SIGUSR2", $name]);
-  $deadline = microtime(true) + 120;
+  $deadline = microtime(true) + $timeout;
+  $nextDiagnostic = 0;
   do {
     $report = vfDrainReport($name);
-    if (!empty($report["complete"]) && ($report["sha"] ?? "") === $sha && ($report["at"] ?? 0) > 1000 * (time() - 5)) {
+    $fresh = ($report["sha"] ?? "") === $sha && ($report["at"] ?? 0) > 1000 * (time() - 5);
+    if ($fresh && $timeout > 120 && microtime(true) >= $nextDiagnostic) {
+      vfDrainDiagnostic($report["counts"] ?? null);
+      $nextDiagnostic = microtime(true) + 30;
+    }
+    if (!empty($report["complete"]) && $fresh) {
       return ["drained" => true, "counts" => $report["counts"], "at" => gmdate("c")];
     }
     usleep(500000);

@@ -1,3 +1,7 @@
+## Production Gate & Fleet Release · 1.132.1
+
+Nhận diện App dispatch bằng metadata đã xác minh trong repository variable hiện có, đối chiếu cùng lúc login và ID actor thực tế của Actions; không ghi cứng App ID/Bot ID. Cổng PR, CI main, Lab, môi trường và SHA giữ nguyên. Giới hạn mỗi Fleet hook 60 phút, drain 55 phút; SSH/job và lease dung lượng đủ cho chuyển phiên bản và phục hồi. Sử dụng helper từ đúng Git object, lưu và khôi phục helper cũ trong journal. Log mã lỗi/đếm tác vụ drain đã lọc, kiểm tra dung lượng không xóa dữ liệu. Kiểm thử hồi quy/CI và runtime theo SHA của PR phát hành, không Full CI.
+
 ## Trung tâm tác vụ · 1.132.0
 
 Trang quản trị và bảng trên thanh đầu trang dùng chung phần tổng quan theo quyền và cách hiển thị tiến độ. Các thẻ đang chạy tự xếp theo chiều rộng. Danh sách hỗ trợ chọn nhiều bản ghi, còn thông tin nguồn và loại kỹ thuật có trong Chi tiết. Dữ liệu và sự kiện vẫn lấy qua API và kết nối hiện có.

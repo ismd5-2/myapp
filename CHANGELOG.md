@@ -1,3 +1,9 @@
+## 1.132.1 · 19/12/2026
+
+- Sửa Production Gate nhận diện GitHub App đã xác minh theo biến repository động (App ID, Bot ID, tên và revision). Không cho phép bot ngoài cấu hình; giữ nguyên xác minh CI, nguồn PR, main và chính sách environment.
+- Fleet Release có giới hạn 60 phút cho từng lệnh, gồm drain tối đa 55 phút và thời gian kiểm tra routing. Đồng bộ ngân sách SSH, GitHub job và đặt trước dung lượng; kết thúc sớm khi hoàn thành. Không hủy công việc đang chạy để giả lập drain thành công.
+- Phân biệt timeout, drain chưa hoàn tất và lỗi hook; ghi bộ đếm an toàn không chứa thông tin nhạy cảm, dung lượng trước build và lỗi xác thực cụ thể. Giữ sao lưu, recovery journal, rollback và kiểm tra runtime/provider.
+
 ## 1.132.0 · 19/12/2026
 
 - Thiết kế lại Trung tâm tác vụ và bảng trên thanh đầu trang với cùng ba chỉ số tổng quan, trạng thái kết nối và phần trăm tiến độ theo từng tác vụ.
