@@ -6,7 +6,7 @@ function viewSource(file) {
   const source = fs.readFileSync(path.join(root, file), "utf8");
   return (
     source +
-    [...source.matchAll(/<script src="(\/js\/profile-[^" ]+)"/g)]
+    [...source.matchAll(/<script src="(\/js\/profile-[\w-]+\.js)(?=["?])/g)]
       .map(([, src]) => "\n" + fs.readFileSync(path.join(root, "public", src), "utf8"))
       .join("")
   );

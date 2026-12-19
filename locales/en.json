@@ -2017,6 +2017,10 @@
     "activity": "Activity"
   },
   "profile": {
+    "details": "Personal information",
+    "save_avatar": "Save photo",
+    "save_changes": "Save changes",
+    "two_factor": "Two-factor authentication",
     "username": "Username",
     "email": "Email",
     "role": "Role",

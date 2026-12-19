@@ -11,7 +11,6 @@ const read = file => viewSource(file);
 test("profile tab keeps avatar/name editing and the header reflects email verification", async () => {
   const info = read("views/themes/default/account/info.ejs");
   assert.match(read("public/js/profile-info.js"), /\/api\/auth\/avatar/);
-  assert.match(info, /data-profile-avatar-input/);
   assert.doesNotMatch(info, /profile\.role/);
   for (const verified of [true, false]) {
     const content = await ejs.renderFile(path.join(root, "views/themes/default/account/content.ejs"), {
@@ -26,6 +25,10 @@ test("profile tab keeps avatar/name editing and the header reflects email verifi
       }
     });
     assert.match(content, /<img src="\/avatar\.png" alt=""/);
+    assert.equal((content.match(/data-profile-avatar-input/g) || []).length, 1);
+    assert.equal((content.match(/<img /g) || []).length, 1);
+    assert.match(content, /for="profile-display-name"/);
+    assert.doesNotMatch(content, /data-profile-email-form/);
     assert.match(content, /<h1[^>]*>Member<\/h1>/);
     assert.equal(content.includes('href="/auth/verify-email"'), !verified);
   }
@@ -39,7 +42,7 @@ test("security tab renders the password form above the two-factor card", () => {
   assert.match(security, /data-password-form/);
   assert.match(security, /\/api\/auth\/password\/change/);
   assert.ok(
-    security.indexOf("data-password-card") < security.indexOf("two-factor-card"),
+    security.indexOf("data-password-card") < security.indexOf('id="two-factor-card"'),
     "password card must be rendered before the two-factor card"
   );
 });

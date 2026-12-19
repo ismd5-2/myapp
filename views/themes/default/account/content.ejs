@@ -4,34 +4,54 @@
   const accountInitialTab = forcePasswordChange ? "security" : requestedAccountTab;
   const { avatar, email, emailVerification, name, username } = systemData.dataUser;
   const displayName = name || username || email || t("pages.profile");
+  const editingProfile = accountInitialTab === "profile";
+  const verified = emailVerification?.verified === true;
 %>
-<div data-account-tabs data-initial-account-tab="<%=accountInitialTab%>" data-force-password-change="<%=forcePasswordChange ? "1" : "0"%>">
+<div data-account-tabs data-initial-account-tab="<%=accountInitialTab%>" data-force-password-change="<%=forcePasswordChange ? "1" : "0"%>"<% if (editingProfile) { %> data-profile-editor<% } %>>
   <div class="card account-overview mb-5">
-    <div class="card-body pt-9 pb-0">
-      <div class="d-flex flex-wrap align-items-center gap-4 mb-4">
-        <div class="symbol symbol-circle symbol-60px symbol-sm-75px flex-shrink-0" aria-hidden="true">
+    <div class="card-body">
+      <div class="account-identity<%=editingProfile ? " image-input image-input-circle" : ""%>"<% if (editingProfile) { %> data-ui-image<% } %>>
+        <div class="image-input-wrapper symbol symbol-circle" aria-hidden="true">
           <% if (avatar) { %>
-            <img src="<%=avatar%>" alt="" class="object-fit-cover">
+            <img src="<%=avatar%>" alt="" class="object-fit-cover" data-profile-avatar-preview>
           <% } else { %>
-            <div class="symbol-label fs-1 fw-bold"><%=displayName.charAt(0).toUpperCase()%></div>
+            <div class="symbol-label fw-bold" data-profile-avatar-fallback><%=Array.from(displayName)[0]?.toUpperCase()%></div>
           <% } %>
         </div>
-        <div class="flex-grow-1 min-w-0 mw-100">
-          <h1 class="fs-2 fw-bold text-gray-900 text-break mb-1"><%=displayName%></h1>
+        <div class="account-identity-text">
+          <h1 class="fs-1 fw-bold mb-1"><%=displayName%></h1>
           <% if (email) { %>
-            <p class="text-muted fw-semibold text-break mb-2"><%=email%></p>
-            <span class="badge <%=emailVerification?.verified === true ? 'badge-light-success' : 'badge-light-warning'%>"><%=t(emailVerification?.verified === true ? 'admin_p0.email_verified' : 'admin_p0.email_unverified')%></span>
-            <% if (!forcePasswordChange && emailVerification?.verified !== true) { %>
-              <a href="/auth/verify-email" class="btn btn-sm btn-link ms-2"><%=t('pages.verify_email')%></a>
-            <% } %>
+            <div class="text-muted fw-semibold"><%=email%></div>
+            <div class="d-flex align-items-center flex-wrap gap-2 mt-2">
+              <span class="badge <%=verified ? 'badge-light-success' : 'badge-light-warning'%>">
+                <i class="ki-outline <%=verified ? 'ki-verify' : 'ki-information-2'%> fs-5 me-1 text-reset" aria-hidden="true"></i>
+                <%=t(verified ? 'admin_p0.email_verified' : 'admin_p0.email_unverified')%>
+              </span>
+              <% if (!forcePasswordChange && !verified) { %>
+                <a href="/auth/verify-email" class="btn btn-sm btn-link py-2"><%=t('pages.verify_email')%></a>
+              <% } %>
+            </div>
           <% } %>
         </div>
+        <% if (editingProfile) { %>
+          <div class="account-photo-tools">
+            <input class="d-none" type="file" accept="image/jpeg,image/png,image/webp" data-profile-avatar-input>
+            <button class="btn btn-sm btn-light-primary" type="button" aria-describedby="account-photo-hint" data-profile-avatar-button>
+              <i class="ki-outline ki-picture fs-4" aria-hidden="true"></i><%=t("profile.change_avatar")%>
+            </button>
+            <div class="app-image-actions gap-2">
+              <button type="button" class="btn btn-sm btn-primary" data-profile-avatar-save disabled><%=t("profile.save_avatar")%></button>
+              <button type="button" class="btn btn-sm btn-light" data-kt-image-input-action="cancel" disabled><%=t("common.cancel")%></button>
+            </div>
+            <span id="account-photo-hint" class="text-muted fs-7"><%=t("profile.avatar_hint")%></span>
+          </div>
+        <% } %>
       </div>
-      <nav class="nav nav-stretch nav-line-tabs nav-line-tabs-2x border-transparent fs-5 fw-bold mt-5" role="tablist" aria-label="<%=t("pages.profile")%>">
-        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "profile" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "profile" ? "true" : "false"%>" data-account-tab="profile"><%=t("pages.account_information")%></a>
-        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "security" ? " active" : ""%>" href="/profile?tab=security" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "security" ? "true" : "false"%>" data-account-tab="security"><%=t("pages.security")%></a>
-        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "activity" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile?tab=activity" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "activity" ? "true" : "false"%>" data-account-tab="activity"><%=t("pages.activity")%></a>
-        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "notifications" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile?tab=notifications" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "notifications" ? "true" : "false"%>" data-account-tab="notifications"><%=t("pages.notifications")%></a>
+      <nav class="nav nav-pills mt-6" role="tablist" aria-label="<%=t("pages.profile")%>">
+        <a class="nav-link<%=accountInitialTab === "profile" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "profile" ? "true" : "false"%>" data-account-tab="profile"><i class="ki-outline ki-user" aria-hidden="true"></i><%=t("pages.account_information")%></a>
+        <a class="nav-link<%=accountInitialTab === "security" ? " active" : ""%>" href="/profile?tab=security" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "security" ? "true" : "false"%>" data-account-tab="security"><i class="ki-outline ki-shield-tick" aria-hidden="true"></i><%=t("pages.security")%></a>
+        <a class="nav-link<%=accountInitialTab === "activity" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile?tab=activity" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "activity" ? "true" : "false"%>" data-account-tab="activity"><i class="ki-outline ki-pulse" aria-hidden="true"></i><%=t("pages.activity")%></a>
+        <a class="nav-link<%=accountInitialTab === "notifications" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile?tab=notifications" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "notifications" ? "true" : "false"%>" data-account-tab="notifications"><i class="ki-outline ki-notification" aria-hidden="true"></i><%=t("pages.notifications")%></a>
       </nav>
     </div>
   </div>

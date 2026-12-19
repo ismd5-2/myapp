@@ -2017,6 +2017,10 @@
     "activity": "Hoạt động"
   },
   "profile": {
+    "details": "Thông tin cá nhân",
+    "save_avatar": "Lưu ảnh",
+    "save_changes": "Lưu thay đổi",
+    "two_factor": "Xác thực hai lớp",
     "username": "Tên đăng nhập",
     "email": "Email",
     "role": "Vai trò",

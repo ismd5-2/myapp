@@ -11,6 +11,7 @@
       const list = root.querySelector("[data-activity-list]");
       const empty = root.querySelector("[data-activity-empty]");
       const connection = root.querySelector("[data-activity-connection]");
+      const status = root.querySelector("[data-activity-status]");
       let pager = null;
       let disposed = false;
       let loaded = false;
@@ -88,18 +89,22 @@
         return row;
       };
       const createItem = item => {
-        const row = node("div", "", "timeline-item");
+        const row = node("div", "", "account-event");
         row.dataset.activityId = item.id || "";
 
-        const label = node("div", relative(item.createdAt), "timeline-label fw-semibold text-gray-600 fs-8");
-        const badge = node("div", "", "timeline-badge");
+        const label = node("div", relative(item.createdAt), "account-event-time fw-semibold text-muted fs-7");
+        const badge = node("div", "", "account-event-marker");
         badge.append(node("span", "", "bullet bullet-dot bg-" + color(item.type)));
 
-        const content = node("div", "", "timeline-content d-flex flex-column ps-3 pb-6");
+        const content = node("div", "", "account-event-body d-flex flex-column");
         const top = node("div", "", "d-flex flex-wrap align-items-center gap-2");
         top.append(
           node("span", labels[item.type] || item.type || "—", "fw-bold text-gray-900"),
-          node("span", new Date(item.createdAt).toLocaleString(), "text-muted fs-8")
+          node(
+            "span",
+            new Date(item.createdAt).toLocaleString(document.documentElement.lang || undefined),
+            "text-muted fs-7"
+          )
         );
         content.append(top);
 
@@ -184,6 +189,7 @@
         connection.className = "bullet bullet-dot bg-success h-10px w-10px";
         connection.setAttribute("aria-label", words.realtime);
         connection.title = words.realtime;
+        if (status) status.textContent = words.realtime;
         if (loaded && reconnects > 1) {
           try {
             await pager.reload();
@@ -195,6 +201,7 @@
         connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
         connection.setAttribute("aria-label", words.offline);
         connection.title = words.offline;
+        if (status) status.textContent = words.offline;
       };
       const onActivity = item => prepend(item);
       const onPageLoaded = () => {
