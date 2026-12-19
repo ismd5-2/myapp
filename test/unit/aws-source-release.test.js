@@ -3,6 +3,35 @@ const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
+const { installInputs } = require("../../scripts/production-install-inputs");
+
+test("production npm inputs ignore only the app release number and retain the locked dependency graph", () => {
+  const manifest = require("../../package.json");
+  const lock = require("../../package-lock.json");
+  const inputs = installInputs(manifest, lock);
+  const next = structuredClone({ manifest, lock });
+  next.manifest.version = next.lock.version = next.lock.packages[""].version = "99.0.0";
+  assert.equal(JSON.stringify(installInputs(next.manifest, next.lock)), JSON.stringify(inputs));
+  assert.ok(manifest.version);
+  assert.equal(lock.version, manifest.version);
+  assert.equal(lock.packages[""].version, manifest.version);
+  assert.deepEqual({ ...inputs.manifest, version: manifest.version }, manifest);
+  const restored = structuredClone(inputs.lock);
+  restored.version = restored.packages[""].version = manifest.version;
+  assert.deepEqual(restored, lock);
+
+  const dependency = next.lock.packages["node_modules/esbuild"];
+  dependency.integrity = "different";
+  assert.notDeepEqual(installInputs(next.manifest, next.lock), inputs);
+  next.lock.packages[""].version = "1.0.0";
+  assert.throws(() => installInputs(next.manifest, next.lock), /versions must match/);
+});
+
+test("npm lifecycle hooks keep the real app version during installation", () => {
+  const manifest = { version: "2.0.0", scripts: { prepare: "node prepare.js" } };
+  const lock = { version: manifest.version, packages: { "": { version: manifest.version } } };
+  assert.deepEqual(installInputs(manifest, lock), { manifest, lock });
+});
 
 test("AWS source release preserves data-plane scope and fails closed across interrupted rollout", () => {
   const result = spawnSync("python3", [path.join(__dirname, "aws-source-release.test.py")], {

@@ -1,6 +1,9 @@
 node_modules
 npm-debug.log
 .git
+# Local development tools and generated diagrams
+.agents
+.archify
 .env
 .env.*
 !.env.example
