@@ -38,6 +38,20 @@ class Driver:
     def mark(self, job, **patch):
         self.events.append(patch["status"])
 
+class PartialSelection(unittest.TestCase):
+    def test_only_selected_component_enters_transition_or_rollback(self):
+        for kind, name, expected in [
+                ("collection", "orders", "database"),
+                ("file", "public/uploads/a.png", "runtime-files"),
+                ("folder", "public/uploads/assets", "runtime-files")]:
+            request = {"scope": "partial", "components": [kind, name]}
+            self.assertEqual(host.data_components(request), [expected])
+            self.assertFalse(host.recovery_selection(request)["code"])
+        for components in [None, [], ["collection"], ["code", "x"], ["collection", "a", "b"]]:
+            with self.assertRaises(RuntimeError):
+                host.recovery_selection({"scope": "partial", "components": components})
+
+
 class ErrorCodes(unittest.TestCase):
     """BK5: failures map to specific, stable codes instead of recovery_failed."""
 

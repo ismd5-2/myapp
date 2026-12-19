@@ -102,6 +102,7 @@ async function bootstrap() {
   require("./services/mika/worker").start();
   repairDispatch.start();
   backupUploadJobs.start();
+  require("./services/backupMaintenance").start();
   adminOperations.start();
   require("./services/codeEditorTools").attach(services.realtime.io);
   require("./services/codeEditor").rooms.attach(services.realtime.io);
@@ -151,6 +152,7 @@ function beginDrain() {
   require("./services/redisInspector").stop();
   services.cron.pause();
   services.tasks.reconcile.stop().catch(() => logger.warn("task_center.reconcile_stop_failed"));
+  require("./services/backupMaintenance").stop();
   backupUploadJobs.stop().catch(() => logger.warn("backup.upload_stop_failed"));
   services.androidAutomationBatches.stop().catch(() => logger.warn("android.batch_stop_failed"));
   services.androidAutomationTriggers.stop().catch(() => logger.warn("android.automation.trigger_stop_failed"));
@@ -229,6 +231,7 @@ async function shutdown(signal) {
       await automationRules.stop();
       await eventDeliveries.stop();
       await managementNodes.stop();
+      await require("./services/backupMaintenance").stop();
       await backupUploadJobs.stop();
       services.jobQueue.stop();
       operationalMonitor.stop();

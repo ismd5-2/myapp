@@ -145,6 +145,7 @@ const files = {
     grants: ["seo.read"]
   },
   "js/admin/system.js": {},
+  "js/admin-backup-library.js": { grants: ["backups.read"] },
   "js/admin/users.js": {
     grants: ["users.read"]
   },

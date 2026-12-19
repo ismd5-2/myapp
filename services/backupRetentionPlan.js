@@ -29,6 +29,7 @@ async function approve(req, location, keep, plan) {
     location,
     keep,
     scope: plan.scope,
+    calendar: !!plan.calendar,
     proof: plan.proof,
     expiresAt,
     presentation,

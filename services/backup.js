@@ -16,6 +16,8 @@ const mongoose = require("mongoose");
 const { EJSON } = require("bson");
 const logger = require("./logger");
 const AppError = require("./appError");
+const library = require("./backupLibrary");
+const catalog = require("./backupCatalog");
 const adminPermissions = require("./adminPermissions");
 const audit = require("./audit");
 const {
@@ -96,13 +98,16 @@ async function exportCollection(collection, output, assert = () => {}) {
   const codec = EJSON;
   let checkedAt = -8 * 1024 ** 2;
   try {
-    for await (const doc of collection.find({})) {
+    const throttle = catalog.throttle();
+    for await (const doc of collection.find({}, { batchSize: catalog.limits().batch })) {
       assert();
       const line = Buffer.from(`${codec.stringify(doc, { relaxed: false })}\n`);
       if (bytes + line.length - checkedAt >= 8 * 1024 ** 2) {
         await diskBudget(path.dirname(output), Math.max(line.length, 8 * 1024 ** 2));
         checkedAt = bytes;
       }
+      assert();
+      await throttle(line.length);
       assert();
       await handle.writeFile(line);
       checksum.update(line);
@@ -203,7 +208,16 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
     handle = await fs.open(output, "wx", 0o600);
     owned = true;
     assert();
-    child = spawn("tar", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const [program, argv] = catalog.archiveCommand(args);
+    child = spawn(program, argv, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    // Lower tar/gzip scheduling priority without changing the web process.
+    if (child.pid)
+      try {
+        require("node:os").setPriority(child.pid, catalog.limits().nice);
+      } catch {
+        /* host may manage scheduling */
+      }
+    const throttle = catalog.throttle();
     let error = "";
     child.stderr.on("data", chunk => {
       error = (error + chunk.toString()).slice(-65536);
@@ -219,6 +233,8 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
         await diskBudget(path.dirname(output), 8 * 1024 ** 2);
         checkedAt = written;
       }
+      assert();
+      await throttle(chunk.length);
       assert();
       await handle.writeFile(chunk);
       written += chunk.length;
@@ -350,7 +366,8 @@ async function list({ readOnly = false, includeSize = true } = {}) {
     } catch {
       item = { id: entry.name };
     }
-    if (includeSize) item.sizeBytes = await directoryBytes(dir).catch(() => 0);
+    if (includeSize)
+      item.sizeBytes = await catalog.size(dir, entry.name, { measure: true, readOnly }).catch(() => null);
     result.push(item);
   }
   return result.sort((a, b) => String(b.id).localeCompare(String(a.id)));
@@ -360,7 +377,7 @@ async function list({ readOnly = false, includeSize = true } = {}) {
 // measures the selected page, rather than recursively sizing every archive.
 async function page({ limit = 10, cursor = null, offset = null, pattern = null, filters = null } = {}) {
   await ensureDir(BACKUP_ROOT);
-  const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
+  const entries = await catalog.entries();
   const ids = entries
     .filter(entry => entry.isDirectory() && safeBackupId(entry.name))
     .map(entry => entry.name)
@@ -384,7 +401,7 @@ async function page({ limit = 10, cursor = null, offset = null, pattern = null, 
       if (offset === null) break;
       continue;
     }
-    const [sizeBytes, evidence] = await Promise.all([directoryBytes(dir).catch(() => 0), inventory.evidence(id)]);
+    const [sizeBytes, evidence] = await Promise.all([catalog.size(dir, id).catch(() => null), inventory.evidence(id)]);
     items.push({ ...item, sizeBytes, evidence });
   }
   if (offset !== null) return { items, total };
@@ -411,7 +428,7 @@ async function removeUnlocked(value, assert = () => {}) {
   const id = safeBackupId(value);
   if (!id) return false;
   const dir = path.join(BACKUP_ROOT, id);
-  if (await require("./backupControl").protectedBackup(id)) return false;
+  if ((await require("./backupControl").protectedBackup(id)) || (await library.pins("local")).has(id)) return false;
   try {
     await fs.access(dir);
   } catch {
@@ -444,7 +461,7 @@ function cleanupCandidates(items, before, keep = 1) {
 
 // Choose the newest proven replacement once. A freshly published but unverified
 // backup must not displace yesterday's recovery point. Recheck before each removal.
-async function cleanupPlan({ before = null, keep = 1, assert = () => {} } = {}) {
+async function cleanupPlan({ before = null, keep = 1, assert = () => {}, rules = null } = {}) {
   const control = require("./backupControl");
   const items = await list({ readOnly: true, includeSize: false });
   for (const item of items) {
@@ -459,6 +476,9 @@ async function cleanupPlan({ before = null, keep = 1, assert = () => {} } = {}) 
     }
   }
   const { protectedIds, eligible } = retentionPolicy(items, before, Math.max(1, keep));
+  rules ??= await library.policy("local");
+  for (const id of await library.pins("local")) protectedIds.set(id, "pinned");
+  if (rules.enabled) for (const id of library.keepSet(items, rules)) protectedIds.set(id, "calendar");
   for (const id of await control.protectedBackupIds()) protectedIds.set(id, "recoveryJob");
   let replacement = null;
   if (eligible.some(item => !protectedIds.has(item.id))) {
@@ -480,7 +500,7 @@ async function cleanupPlan({ before = null, keep = 1, assert = () => {} } = {}) 
     if (!reason) candidates.push(item);
     else if (!kept.has(item.id)) retained.push({ id: item.id, reason });
   }
-  return { candidates, retained, replacement };
+  return { candidates, retained, replacement, calendar: rules.enabled };
 }
 
 async function reviewPrune(keep, assert, approve) {
@@ -502,7 +522,10 @@ async function reviewPrune(keep, assert, approve) {
 
 async function cleanLocal({ before = null, keep, assert, limit = Infinity, approved = null }) {
   const control = require("./backupControl");
-  const { candidates, retained, replacement } = approved || (await cleanupPlan({ before, keep, assert }));
+  const rules = await library.policy("local");
+  const { candidates, retained, replacement, calendar } =
+    approved || (await cleanupPlan({ before, keep: rules.enabled ? 1 : keep, assert, rules }));
+  if (calendar) limit = Math.min(limit, 50);
   const removed = [];
   for (const { id, identity } of candidates.slice(0, limit)) {
     assert();
@@ -514,7 +537,17 @@ async function cleanLocal({ before = null, keep, assert, limit = Infinity, appro
       throw new (require("./appError"))(409, "recovery_center.prune_changed");
     if (id === control.lastVerifiedLocal() || !(await control.canReplaceArchivedBackup(replacement)))
       throw new (require("./appError"))(409, "admin.backup_not_restorable");
-    if (await removeUnlocked(id, assert)) removed.push(id);
+    if (calendar) {
+      if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
+        throw new AppError(409, "admin.backup_single_node_required");
+      await audit.record(
+        null,
+        { action: "backup.calendar_archive", resource: "backup", target: id, metadata: { replacement } },
+        { strict: true }
+      );
+      await require("./backupTrash").createStore(BACKUP_ROOT).move(id, assert);
+      removed.push(id);
+    } else if (await removeUnlocked(id, assert)) removed.push(id);
     else retained.push({ id, reason: "busy" });
   }
   return {
@@ -588,13 +621,21 @@ async function cleanupBackupStaging(assert) {
 }
 
 async function createUnlocked(
-  { pruneAfter = true, reason = "manual", sourceArchive = null, sourceArchiveSha256 = null, application = null } = {},
+  {
+    incremental = false,
+    pruneAfter = true,
+    reason = "manual",
+    sourceArchive = null,
+    sourceArchiveSha256 = null,
+    application = null
+  } = {},
   assert = () => {},
   onPublished = () => {}
 ) {
   if (sourceArchiveSha256 !== null && (!sourceArchive || !/^[a-f0-9]{64}$/.test(sourceArchiveSha256)))
     throw new Error("backup_source_checksum_invalid");
   assert();
+  const started = Date.now();
   const id = stamp() + "-" + String(crypto.randomInt(1000000)).padStart(6, "0");
   await ensureDir(BACKUP_ROOT);
   await cleanupBackupStaging(assert);
@@ -631,6 +672,19 @@ async function createUnlocked(
         if (copiedSourceSha256 !== sourceArchiveSha256) throw new Error("backup_source_checksum_mismatch");
       }
     } else await tarSource(sourcePath, assert);
+    if (incremental) {
+      const point = await require("./backupIncremental").publish({
+        dir,
+        sourceRoot: ROOT,
+        id,
+        database,
+        assert,
+        budget: diskBudget,
+        started
+      });
+      onPublished(point);
+      return point;
+    }
     await tarRuntime(filesPath, assert);
     const source = {
       bytes: (await fs.stat(sourcePath)).size,
@@ -662,6 +716,9 @@ async function createUnlocked(
     assert();
     await fs.rename(dir, target);
     reserved = false;
+    await catalog
+      .size(target, id, { measure: true })
+      .catch(() => logger.warn("backup.size_index_pending", { backupId: id }));
     onPublished(info);
     require("./realtime").emitLocalPermission("backups.read", "backup:changed", {});
     if (pruneAfter) {
@@ -684,6 +741,74 @@ async function createUnlocked(
   }
 }
 
+// Expand into the original portable format. No recovery reader needs to
+// know how incremental files were stored or follow a parent chain.
+async function expandPoint(id, fence) {
+  assertSingleNode();
+  return operationLock.run("backup-expand", async lease => {
+    const assert = () => {
+      lease.assert();
+      fence();
+    };
+    const incremental = require("./backupIncremental");
+    const data = await incremental.verify(id, assert);
+    const src = incremental.point(id),
+      target = backupDirectory(id);
+    await cleanupBackupStaging(assert);
+    const dir = path.join(BACKUP_ROOT, ".capture-" + crypto.randomUUID());
+    await fs.mkdir(dir, { mode: 0o700 });
+    let reserved = false;
+    try {
+      const database = data.database;
+      const sourceFile = path.join(dir, "source.tar.gz");
+      const bytes = (await fs.stat(path.join(src, "source.tar.gz"))).size;
+      await diskBudget(dir, bytes + database.collections.reduce((sum, row) => sum + row.bytes, 0));
+      await fs.copyFile(path.join(src, "source.tar.gz"), sourceFile);
+      await ensureDir(path.join(dir, "mongodb"));
+      for (const item of database.collections) {
+        assert();
+        const relative = path.join("mongodb", item.name + ".ndjson");
+        await fs.copyFile(path.join(src, relative), path.join(dir, relative));
+      }
+      await fs.writeFile(path.join(dir, "mongodb/manifest.json"), JSON.stringify(database, null, 2));
+      const archive = path.join(dir, "files.tar.gz");
+      await streamArchive(["-czf", "-", "-C", path.join(src, "runtime"), ...RUNTIME_DIRS], archive, ROOT, assert);
+      const inventory = await verifyArchive(archive, { extract: true, includeInventory: true, assert });
+      const digests = new Map(data.files.map(row => [row.name, row.digest]));
+      if (inventory.rows.length !== digests.size || inventory.rows.some(row => digests.get(row.name) !== row.sha256))
+        throw new AppError(409, "admin.backup_not_restorable");
+      const info = {
+        id,
+        createdAt: data.createdAt,
+        database,
+        reason: "incremental",
+        source: { bytes, sha256: data.source },
+        files: {
+          bytes: (await fs.stat(archive)).size,
+          sha256: await checksumFile(archive, assert),
+          paths: [...RUNTIME_DIRS]
+        },
+        recoveryManifest: "recovery.json"
+      };
+      await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify(info, null, 2));
+      await writeRecoveryManifest(dir, info, data.application, assert);
+      await require("./backupControl").signBackup(dir);
+      const check = await inspectDirectory(dir, id);
+      if (!check.recoveryReady || !check.provenance?.trusted) throw new AppError(409, "admin.backup_not_restorable");
+      assert();
+      await fs.mkdir(target, { mode: 0o700 });
+      reserved = true;
+      assert();
+      await fs.rename(dir, target);
+      reserved = false;
+      await catalog.size(target, id, { measure: true }).catch(() => {});
+      return { id, requiresVerification: true };
+    } finally {
+      if (reserved) await fs.rmdir(target).catch(() => {});
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+}
 async function inspectDirectory(dir, expectedId = "") {
   const id = safeBackupId(expectedId || path.basename(dir));
   if (!id) return { exists: false, restorable: false, reason: "invalid_id" };
@@ -909,14 +1034,30 @@ async function markTaskCenterRestoreBoundary(lease) {
   lease?.assert();
 }
 
-async function applyBackup(id, lease, { markBoundary = true, beforeWrite = () => {} } = {}) {
+async function applyBackup(
+  id,
+  lease,
+  { markBoundary = true, beforeWrite = () => {}, only = null, rollback = false } = {}
+) {
   const check = await inspect(id);
   if (!check.restorable)
     throw Object.assign(new Error(`Backup is not restorable: ${check.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
   if (markBoundary) await markTaskCenterRestoreBoundary(lease);
   const dir = path.join(backupDirectory(id), "mongodb");
   const targetNames = new Set(check.collections.map(item => item.name));
-  const current = await mongoose.connection.db.listCollections().toArray();
+  if (only && !targetNames.has(only)) {
+    if (!rollback) throw new AppError(409, "admin.backup_not_restorable");
+    lease.assert();
+    beforeWrite();
+    await mongoose.connection.db
+      .collection(only)
+      .drop()
+      .catch(error => {
+        if (error.codeName !== "NamespaceNotFound") throw error;
+      });
+    return check;
+  }
+  const current = only ? [] : await mongoose.connection.db.listCollections().toArray();
   for (const item of current) {
     lease?.assert();
     // An absent collection means "clear" only for business data. Task Center
@@ -928,6 +1069,7 @@ async function applyBackup(id, lease, { markBoundary = true, beforeWrite = () =>
     }
   }
   for (const item of check.collections) {
+    if (only && only !== item.name) continue;
     lease?.assert();
     // Legacy v2 archives can contain Task Center data. Validate it like any
     // other archive content, but never drop, replace or import it into live DB.
@@ -958,6 +1100,15 @@ async function applyBackup(id, lease, { markBoundary = true, beforeWrite = () =>
       );
       await mongoose.connection.db.collection(item.name).createIndex(key, options);
     }
+    if (only) {
+      const target = mongoose.connection.db.collection(only);
+      const indexNames = new Set((await target.indexes()).map(row => row.name));
+      if (
+        (await target.countDocuments({})) !== item.documents ||
+        item.indexes?.some(index => !indexNames.has(index.name))
+      )
+        throw new Error("backup_restore_mismatch");
+    }
   }
   return check;
 }
@@ -965,7 +1116,14 @@ async function applyBackup(id, lease, { markBoundary = true, beforeWrite = () =>
 async function restoreUnlocked(
   value,
   confirmation,
-  { files = false, database = true, markDatabaseBoundary = false, checkpointId = null } = {},
+  {
+    files = false,
+    database = true,
+    markDatabaseBoundary = false,
+    checkpointId = null,
+    partial = null,
+    reverting = false
+  } = {},
   lease
 ) {
   const id = safeBackupId(value);
@@ -975,6 +1133,17 @@ async function restoreUnlocked(
   if (!target.restorable)
     throw Object.assign(new Error(`Backup is not restorable: ${target.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
 
+  if (partial) {
+    const valid = require("./backupSelection").validate([partial.kind, partial.target]);
+    if (
+      database !== (valid.kind === "collection") ||
+      files === database ||
+      !checkpointId ||
+      !isRecoverySnapshot(id) ||
+      !isRecoverySnapshot(checkpointId)
+    )
+      throw new AppError(409, "admin.backup_not_restorable");
+  }
   // Always create a full safety checkpoint before destructive writes. Never prune it here.
   let rollback;
   if (checkpointId) {
@@ -990,15 +1159,23 @@ async function restoreUnlocked(
     // component is touched. Failure here leaves business data and files alone.
     if (database || markDatabaseBoundary) await markTaskCenterRestoreBoundary(lease);
     if (files) {
-      await restoreRuntime(id, lease, () => {
-        filesStarted = true;
-      });
+      await restoreRuntime(
+        id,
+        lease,
+        () => {
+          filesStarted = true;
+        },
+        partial,
+        reverting
+      );
     }
     // BK16: database restore is skipped for code-only/runtime-files/custom
     // component selections that do not include the database.
     if (database) {
       await applyBackup(id, lease, {
         markBoundary: false,
+        only: partial?.target,
+        rollback: reverting,
         beforeWrite: () => {
           databaseStarted = true;
         }
@@ -1013,8 +1190,8 @@ async function restoreUnlocked(
     if (!filesStarted && !databaseStarted) throw error;
     try {
       lease?.assert();
-      if (filesStarted) await restoreRuntime(rollback.id, lease);
-      if (databaseStarted) await applyBackup(rollback.id, lease);
+      if (filesStarted) await restoreRuntime(rollback.id, lease, () => {}, partial, true);
+      if (databaseStarted) await applyBackup(rollback.id, lease, { only: partial?.target, rollback: true });
       logger.warn("backup.rollback_completed", { rollbackId: rollback.id });
     } catch (rollbackError) {
       logger.error("backup.rollback_failed", { rollbackId: rollback.id, error: rollbackError.message });
@@ -1190,6 +1367,7 @@ async function verifyArchive(
     kind = "runtime",
     runtimePaths = RUNTIME_DIRS,
     extract = false,
+    includeInventory = false,
     assert = () => {},
     expectedCompressedSha256 = null
   } = {}
@@ -1289,7 +1467,12 @@ async function verifyArchive(
     }
     return { files, bytes, sha256: digest.digest("hex") };
   };
-  const result = { entries, expandedTarBytes, ...inventory("") };
+  const result = {
+    entries,
+    expandedTarBytes,
+    ...inventory(""),
+    ...(includeInventory && { rows, directories: [...directories] })
+  };
   if (kind === "source") {
     if (typeof applicationVersion !== "string" || applicationVersion.length > 120)
       throw new Error("Recovery source package version missing");
@@ -1301,7 +1484,7 @@ async function verifyArchive(
   return result;
 }
 
-async function restoreRuntime(id, lease, beforeWrite = () => {}) {
+async function restoreRuntime(id, lease, beforeWrite = () => {}, partial = null, rollback = false) {
   const directory = backupDirectory(id);
   const info = JSON.parse(await fs.readFile(path.join(directory, "backup.json"), "utf8"));
   const archive = path.join(directory, "files.tar.gz");
@@ -1350,6 +1533,24 @@ async function restoreRuntime(id, lease, beforeWrite = () => {}) {
           await handle.close();
         }
       } else throw new Error("backup_unsafe_type");
+    }
+    if (partial) {
+      await diskBudget(
+        path.join(
+          ROOT,
+          RUNTIME_DIRS.find(root => partial.target.startsWith(root + "/"))
+        ),
+        stats.bytes
+      );
+      return await require("./backupSelection").replace({
+        root: ROOT,
+        stage,
+        selection: partial,
+        rollback,
+        assert,
+        beforeWrite,
+        copy: copyContent
+      });
     }
     for (const directory of runtimePaths) {
       assert();
@@ -1420,7 +1621,7 @@ async function createUnderLease(options, lease, onPublished) {
     lease.assert,
     onPublished
   );
-  if (require("./backupOffsite").settings().enabled)
+  if (!result.incremental && require("./backupOffsite").settings().enabled)
     await require("./systemTasks")
       .run({ kind: "backup_offsite", title: "Upload offsite " + result.id }, task =>
         require("./backupOffsite").uploadUnlocked(result.id, { task, assertLease: lease.assert })
@@ -1536,6 +1737,7 @@ async function download(req, value) {
 }
 
 module.exports = {
+  expandPoint,
   download,
   search,
   create,

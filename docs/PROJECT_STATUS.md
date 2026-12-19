@@ -1,3 +1,7 @@
+## Quản lý sao lưu · 1.135.0
+
+[Hướng dẫn vận hành BK01–BK37](BACKUP_LIBRARY.md) bao gồm chỉ mục Local, phân trang R2, xóa nền, quản lý hàng loạt, dung lượng, chính sách lưu giữ, khôi phục chọn lọc và mốc gia tăng. Giữ nguyên lịch đầy đủ. Mốc gia tăng được dựng và xác minh trước khi đi qua quy trình phục hồi thông thường.
+
 ## Thùng rác sao lưu · 1.134.0
 
 Admin có thể chọn nhiều bản trong từng kho Local và R2, tối đa 50 bản mỗi lượt. Giao diện gửi một yêu cầu xóa, hiển thị số bản đã xóa và bị chặn. Xóa thủ công dùng chung kiểm tra bản thay thế trong khóa thao tác. Xem [hướng dẫn thùng rác](TRASH.md#khu-cách-ly-backup-local-tr7).

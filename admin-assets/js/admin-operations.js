@@ -192,7 +192,17 @@
   };
   // Both backup stores use one selection per open list. Only loaded,
   // explicitly selectable rows may be part of the confirmed request.
-  window.backupTrashControls = ({ list, more, allowed, active, request, reload, remote = false, signal }) => {
+  window.backupTrashControls = ({
+    list,
+    more,
+    allowed,
+    canRestore,
+    active,
+    request,
+    reload,
+    remote = false,
+    signal
+  }) => {
     const limit = 50;
     const base = remote ? "/api/admin/backups/offsite/trash/" : "/api/admin/backups/trash/";
     const bar = node("div", "", "d-flex flex-wrap gap-3 align-items-center my-3");
@@ -205,7 +215,17 @@
     count.setAttribute("aria-live", "polite");
     const remove = node("button", App.t("frontend.trash.purge_selected"), "btn btn-sm btn-danger");
     remove.type = "button";
-    bar.append(label, count, remove);
+    const restore = node("button", App.t("backup_library.restoreSelected"), "btn btn-sm btn-light-primary");
+    restore.type = "button";
+    bar.append(label, count);
+    if (allowed) bar.append(remove);
+    if (canRestore) bar.append(restore);
+    const total = rows => {
+      const bytes = rows.reduce((sum, x) => sum + (x.item.bytes || 0), 0);
+      return rows.every(x => Number.isSafeInteger(x.item.bytes))
+        ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(bytes / 1048576) + " MiB"
+        : App.t("backup_library.unknown");
+    };
     const entries = new Map();
     let busy = false;
     let replacement = null,
@@ -219,15 +239,55 @@
       all.checked = size > 0 && !all.indeterminate;
       all.disabled = busy;
       count.textContent = App.t("frontend.trash.selected") + " " + size;
-      remove.disabled = busy || !size;
+      if (size) count.textContent += " · " + total(selected());
+      remove.disabled = busy || !size || selected().some(x => remote && !x.item.purgeAllowed);
+      restore.disabled = busy || !size || selected().some(x => x.item.purgePending);
       for (const { check } of entries.values()) check.disabled = busy || (!check.checked && size >= limit);
     }
     all.onchange = () => {
       let index = 0;
-      for (const { check } of entries.values()) check.checked = all.checked && index++ < limit;
+      for (const { check, item } of entries.values())
+        check.checked = all.checked && (!allowed || !remote || item.purgeAllowed) && index++ < limit;
       sync();
     };
     remove.onclick = () => submit(selected(), true);
+    restore.onclick = async () => {
+      if (busy || !active() || more.disabled) return;
+      const items = selected().map(({ item }) => ({ id: item.id, handle: item.handle, deletion: item.deletion }));
+      const store = remote ? selected()[0]?.item.scope : "local";
+      busy = true;
+      sync();
+      try {
+        if (
+          !items.length ||
+          !(await App.confirm(
+            App.t("backup_library.restoreSelected") +
+              " · " +
+              total(selected()) +
+              "\n" +
+              items.map(x => x.id).join("\n"),
+            { signal }
+          )) ||
+          !active() ||
+          !(await App.ensureRecentAuth({ signal })) ||
+          !active()
+        )
+          return;
+        const result = await request("/api/admin/backups/library/bulk", {
+          method: "POST",
+          body: { kind: remote ? "r2" : "local", store, action: "restore", items }
+        });
+        if (!active()) return;
+        const done = result.items.filter(x => x.ok).length;
+        App.toast(App.t("backup_library.result", { done, total: items.length }), done !== items.length);
+        await reload();
+      } catch (error) {
+        if (active()) App.toast(error.message, true);
+      } finally {
+        busy = false;
+        sync();
+      }
+    };
     async function submit(selection, multiple) {
       if (busy || more.disabled || !selection.length || !active()) return;
       const current = () => active() && selection.every(({ row }) => row.parentNode === list);
@@ -237,7 +297,7 @@
       const action = early ? "early-purge" : "purge";
       const first = items[0];
       const url = base + (multiple ? "" : encodeURIComponent(first.handle || first.id) + "/") + action;
-      const body = {};
+      const body = multiple ? { background: true } : {};
       if (remote) {
         if (multiple) body.items = items.map(({ id, deletion, scope }) => ({ id, deletion, scope }));
         else Object.assign(body, { deletion: first.deletion, scope: first.scope });
@@ -257,13 +317,54 @@
         let warning = App.t("frontend.trash.backup_purge_confirm", { count: items.length });
         if (early)
           warning += "\n" + App.t("frontend.trash.backup_purge_early_warning", { count: earlyCount, replacement });
-        warning += "\n" + items.map(item => item.id).join("\n");
+        warning += " · " + total(selection) + "\n" + items.map(item => item.id).join("\n");
         if (!(await App.confirm(warning, { signal })) || !current()) return;
         const auth = early ? { sensitive: true, strict: true, force: true, signal } : { signal };
         if (!(await App.ensureRecentAuth(auth)) || !current()) return;
         submitted = true;
-        const result = await request(url, { method: "POST", body });
+        // A fast worker may finish over Socket.IO before HTTP 202 arrives.
+        const earlyResults = new Map();
+        const capture = data => earlyResults.set(data.taskId, data);
+        if (multiple) App.socket?.on("backup:batch", capture);
+        let result;
+        try {
+          result = await request(url, { method: "POST", body });
+        } finally {
+          App.socket?.off("backup:batch", capture);
+        }
         if (!current()) return;
+        result = earlyResults.get(result.taskId) || result;
+        if (result.taskId && !result.items && !result.failed) {
+          App.toast(App.t("backup_library.background"));
+          const socket = App.socket;
+          function clear() {
+            socket?.off("backup:batch", complete);
+            socket?.off("connect", refresh);
+            clearTimeout(timer);
+          }
+          function refresh() {
+            clear();
+            if (active()) void reload();
+          }
+          function complete(data) {
+            if (data.taskId !== result.taskId) return;
+            if (active()) {
+              const done = data.items?.filter(x => x.status === "purged").length || 0;
+              App.toast(App.t("backup_library.result", { done, total: items.length }), done !== items.length);
+            }
+            refresh();
+          }
+          const timer = setTimeout(clear, 600000);
+          socket?.on("backup:batch", complete);
+          socket?.on("connect", refresh);
+          signal?.addEventListener("abort", clear, { once: true });
+          for (const { check } of selection) check.checked = false;
+          return;
+        }
+        if (result.failed) {
+          await reload();
+          return App.toast(App.t("backup_library.failed"), true);
+        }
         const blocked = multiple ? result.items.filter(item => item.status !== "purged") : [];
         const deleted = items.length - blocked.length;
         if (blocked.length) {
@@ -291,7 +392,8 @@
       }
     }
     function add(row, item) {
-      if (!allowed || (remote && !item.purgeAllowed)) return;
+      const removable = allowed && (!remote || item.purgeAllowed);
+      if (!removable && (!canRestore || item.purgePending)) return;
       const wrap = node(
         "label",
         "",
@@ -299,12 +401,13 @@
       );
       const check = node("input", "", "form-check-input flex-shrink-0");
       check.type = "checkbox";
-      check.dataset.backupTrashCheck = "";
+      check.dataset[removable ? "backupTrashCheck" : "backupRestoreCheck"] = "";
       check.onchange = sync;
       wrap.append(check, row.firstElementChild);
       row.prepend(wrap);
       const entry = { item, row, check };
       entries.set(row, entry);
+      if (!removable) return;
       const purge = node(
         "button",
         App.t(item.purgeAllowed ? "frontend.trash.delete_forever" : "frontend.trash.local_backup_purge_early"),
@@ -646,6 +749,7 @@
                   more,
                   remote: true,
                   active: current,
+                  canRestore: hasGrant("trash.write") && hasGrant("backups.restore"),
                   allowed: hasGrant("trash.write") && hasGrant("backups.delete"),
                   request: async (url, options) => (await request(url, options)).data,
                   reload: async () => {

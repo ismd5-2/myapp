@@ -1,3 +1,5 @@
+## [Quản lý sao lưu và khôi phục chọn lọc · 1.135.0 · 19/12/2026](docs/BACKUP_LIBRARY.md)
+
 ## [Cache Docker cho Deploy Production · 1.133.1 · 19/12/2026](docs/AWS_SOURCE_RELEASE.md#docker-build-cache)
 
 ## [MCP 1.127.0 · 36 phạm vi OAuth và quay lui](docs/MCP_SERVER.md)

@@ -1,3 +1,7 @@
+## Nghiệm thu sao lưu · 1.135.0
+
+Sau phát hành, đối chiếu SHA ứng dụng và bộ điều phối, health, readiness, nhà cung cấp và Fleet. Dùng kho R2 thử riêng để đo phân trang và đối soát dung lượng. Diễn tập khôi phục trên đích cách ly, xác nhận cảnh báo qua kênh đã cấu hình và thu đủ lịch sử trước khi đánh giá dự báo 7/30/90 ngày. [Quy trình](BACKUP_LIBRARY.md).
+
 ## Nghiệm thu thùng rác sao lưu · 1.134.0
 
 Dùng dữ liệu thử tách biệt để kiểm tra chọn xuyên nhiều trang, hủy, xác thực mạnh và các bản đang được bảo vệ. Đối chiếu nhật ký với từng bản đã chọn. Trước khi nghiệm thu R2 thực tế, xác minh trên kho thử riêng và giữ nguyên các bản đang sử dụng.

@@ -232,6 +232,28 @@ async function check({ trigger = "manual" } = {}) {
         valid ? null : key + "_overdue"
       );
     }
+    if (policy.enabled && mongoose.connection.readyState === 1) {
+      const storage = await require("./backupMaintenance")
+        .disk()
+        .catch(() => null);
+      const tier = storage?.threshold;
+      add(
+        "backup_disk",
+        !storage ? "unavailable" : tier ? "warning" : "ok",
+        { value: storage ? Math.round(storage.percent) : null, limit: tier || 80 },
+        tier >= 90 ? "backup_disk_" + tier : null
+      );
+      const evidence = await require("./recoveryOverview")
+        .overview()
+        .catch(() => null);
+      const ready = evidence?.verified || evidence?.offsite;
+      add(
+        "backup_ready",
+        !evidence ? "unavailable" : ready ? "ok" : "warning",
+        { value: ready ? 1 : 0, limit: 1 },
+        evidence && !ready ? "backup_not_ready" : null
+      );
+    }
     const certificateIssue =
       ssl.status === "expired"
         ? "certificate_expired"

@@ -521,6 +521,25 @@ router.patch("/users/:id", async (req, res) => {
   return res.apiSuccess(user);
 });
 
+const library = require("../services/backupLibrary");
+router.get("/backups/library", async (req, res) => res.apiSuccess(await library.page(req)));
+router.get("/backups/library/dashboard", async (req, res) =>
+  res.apiSuccess(await require("../services/backupMaintenance").dashboard(req))
+);
+router.post("/backups/library/annotation", recentAuth, async (req, res) => res.apiSuccess(await library.annotate(req)));
+router.post("/backups/library/bulk", recentAuth, async (req, res) => res.apiSuccess(await library.bulk(req)));
+router.post("/backups/library/retention", recentAuth, async (req, res) => res.apiSuccess(await library.retention(req)));
+router.post("/backups/library/contents", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  return res.apiSuccess(await require("../services/backupSelection").preview(req));
+});
+router.get("/backups/library/points", async (req, res) =>
+  res.apiSuccess(await require("../services/backupIncremental").list())
+);
+router.post("/backups/library/points", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/backupIncremental").execute(req))
+);
+
 router.get("/backups/upload-policy", async (req, res) =>
   res.apiSuccess(await require("../services/backupTransfer").admissionPolicy())
 );
@@ -578,6 +597,7 @@ router.get("/backups/recovery/:jobId/diagnostics", async (req, res) => {
 async function restorePreview(req) {
   const control = require("../services/backupControl");
   const selected = control.explicitSelection(req.body);
+  if (selected.partial) require("../services/backupLibrary").grant(req, "backups.download", "backups.restore");
   return control.plan(req.params.id, selected.scope, selected.components, { includeImpact: true });
 }
 router.post("/backups/:id/plan", async (req, res) => {
@@ -640,6 +660,7 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
   )
     throw new AppError(400, "errors.validation");
   const selected = control.explicitSelection(req.body);
+  if (selected.partial) require("../services/backupLibrary").grant(req, "backups.download", "backups.restore");
   // Serialize enqueues across processes; never replay an unknown destructive request.
   const result = await require("../services/operationLock").run("recovery-enqueue", async () => {
     const record = { resource: "backup", target: req.params.id };
@@ -859,9 +880,10 @@ router.post("/backups/offsite/:id/verify", async (req, res) => {
 router.get("/backups/offsite/trash", async (req, res) =>
   res.apiSuccess(await services.backupOffsite.trashList(req, req.query))
 );
-router.post("/backups/offsite/trash/purge", recentAuth, async (req, res) =>
-  res.apiSuccess(await services.backupOffsite.trashPurgeBatch(req))
-);
+router.post("/backups/offsite/trash/purge", recentAuth, async (req, res) => {
+  const result = await services.backupOffsite.trashPurgeBatch(req);
+  return res.apiSuccess(result, result.taskId ? 202 : 200);
+});
 router.post("/backups/offsite/trash/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await services.backupOffsite.trashChange(req, req.params.id))
 );
@@ -916,12 +938,14 @@ router.get("/backups/trash-retention", async (req, res) =>
 router.get("/backups/trash", async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").list(req, req.query))
 );
-router.post("/backups/trash/purge", recentAuth, async (req, res) =>
-  res.apiSuccess(await require("../services/backupTrash").purgeBatch(req))
-);
-router.post("/backups/trash/early-purge", requireAction, async (req, res) =>
-  res.apiSuccess(await require("../services/backupTrash").purgeBatch(req, true))
-);
+router.post("/backups/trash/purge", recentAuth, async (req, res) => {
+  const result = await require("../services/backupTrash").purgeBatch(req);
+  return res.apiSuccess(result, result.taskId ? 202 : 200);
+});
+router.post("/backups/trash/early-purge", requireAction, async (req, res) => {
+  const result = await require("../services/backupTrash").purgeBatch(req, true);
+  return res.apiSuccess(result, result.taskId ? 202 : 200);
+});
 router.post("/backups/trash/:handle/restore", recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").recover(req, req.params.handle))
 );

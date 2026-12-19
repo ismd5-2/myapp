@@ -1,3 +1,11 @@
+## 1.135.0 · 19/12/2026
+
+- Lưu dung lượng ngoài gói Local. Phân trang thùng rác R2 theo mã của nhà cung cấp. Xóa hàng loạt dài chạy nền và báo tiến độ qua Trung tâm tác vụ.
+- Thêm ghim, ghi chú, nhãn, bộ lọc, gợi ý trùng nội dung, chuyển vào thùng rác, lấy lại và tải lên R2 theo nhóm.
+- Thêm lịch sử dung lượng, dự báo, cảnh báo và xem trước chính sách giữ bản theo ngày, tuần, tháng. Chính sách mới cần bật riêng cho từng kho.
+- So sánh hai bản và khôi phục chọn lọc một collection, tệp hoặc thư mục qua bộ điều phối, điểm dự phòng và quy trình quay lui.
+- [Sao lưu gia tăng Local](docs/BACKUP_LIBRARY.md) dùng chung tệp runtime không đổi, giữ bản MongoDB đầy đủ, hỗ trợ kiểm tra và dựng lại gói Local. Lịch bổ sung và giới hạn cứng đóng gói mặc định tắt.
+
 ## 1.134.0 · 19/12/2026
 
 - Trong thùng rác Local và Cloudflare R2, chọn tối đa 50 bản đã tải để xóa vĩnh viễn với một lần xác nhận. Tải thêm giữ các dòng đã chọn. Lượt có bản Local dưới 30 ngày cần xác thực mạnh. R2 giữ thời hạn 30 ngày.
