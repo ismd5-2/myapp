@@ -1,3 +1,14 @@
+## Thời gian kiểm thử khôi phục Docker · 20/12/2026
+
+`Backup recovery image lab` chạy hai job GitHub-hosted độc lập trên cùng SHA, tối đa 45 phút mỗi job. Mỗi máy tự dựng hai image, tạo mạng nội bộ, MongoDB, Redis, volume, khóa và bản sao lưu riêng. MongoDB và Redis được tải trong khi dựng image ứng dụng. Hai image ứng dụng vẫn dựng lần lượt vì dùng chung thư mục Git.
+
+- `scoped` kiểm tra khôi phục tệp, quay lui riêng tệp và riêng cơ sở dữ liệu, khôi phục tùy chọn và chặn migration không tương thích. Nhóm này tạo thêm bản sao lưu có migration lạ và kiểm tra ba vòng tạo, xác minh ngay, xóa bản tạm.
+- `full` kiểm tra gián đoạn giữa hai bước ghi, quay lui từ checkpoint bất biến, cứu tác vụ sau sự cố và dựng lại image đã xóa để khôi phục toàn bộ. Kịch bản cuối sửa bản gốc sau khi duyệt để kiểm tra đầu vào đã đóng băng.
+
+Cả hai nhóm kiểm tra giao thức, Task Center, danh tính container và dọn môi trường. Check bắt buộc `Disposable Docker recovery image and data lab` chỉ đạt khi cả hai job thành công và trả đủ danh sách chín kịch bản đúng thứ tự sau khi dọn xong. Job lỗi, bị hủy, bị bỏ qua hoặc thiếu kết quả đều chặn xác nhận.
+
+Đọc các dòng `LAB_TIMING` trong log để tìm bước chậm. Thời gian tính bằng mili giây. Các bước con nằm trong thời gian kịch bản và một số bước chuẩn bị chạy đồng thời. Đo thời gian chờ từ lúc job đầu tiên bắt đầu đến khi check tổng hợp kết thúc. Đo chi phí runner bằng tổng thời gian của từng job. So sánh trung vị ít nhất ba lượt cùng SHA và ghi riêng thời gian xếp hàng. Mốc trước thay đổi là 29 phút 41 giây theo trung vị các lượt thành công #123, #126, #127, #130 và #131.
+
 ## VPS Lab đã nghỉ — 2026-12-18
 
 VPS Lab cũ không còn là nguồn CI, runner hay nguồn telemetry. Các job kiểm thử

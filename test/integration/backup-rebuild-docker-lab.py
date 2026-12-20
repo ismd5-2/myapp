@@ -5,6 +5,8 @@ The app, MongoDB, Redis and volumes are real and isolated. Production GitHub CI,
 Fleet, provider smoke and systemd are deliberately substituted: this is not a
 production deployment or evidence that those external gates passed.
 """
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import copy
 import importlib.util
 import json
@@ -25,6 +27,43 @@ def run(*args, data=None, timeout=900):
     if result.returncode:
         raise RuntimeError("lab_command_failed:" + Path(args[0]).name + "\n" + result.stderr.decode(errors="replace")[-4000:])
     return result.stdout.decode().strip()
+
+
+@contextmanager
+def timed(kind, name):
+    """Report only fixed lab labels and monotonic durations, including on injected failures."""
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        elapsed = round((time.monotonic() - start) * 1000)
+        print(f"LAB_TIMING {kind}={name} ms={elapsed}", flush=True)
+
+
+def prepare_images(build_releases):
+    # A and B share the Git checkout and must build in order. The data images
+    # are independent. Join both pulls before starting any Compose services.
+    def pull(image):
+        with timed("setup", "pull_" + image.split(":")[0]):
+            run("docker", "pull", image)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pulls = [pool.submit(pull, image) for image in ("mongo:7.0.45", "redis:7-alpine")]
+        releases = build_releases()
+        for future in pulls:
+            future.result()
+        return releases
+
+
+def run_scenarios(cases, new_driver):
+    completed = []
+    for case in cases:
+        # Preserve the real volumes and journal, but never share an injected
+        # failure or a previous driver's in-memory snapshot state.
+        with timed("scenario", case.__name__):
+            case(new_driver())
+        completed.append(case.__name__)
+    return ",".join(completed)
 
 
 def load(name, file):
@@ -234,6 +273,10 @@ def main():
     expected = os.environ["LAB_SHA"]
     if run("git", "-C", str(source), "rev-parse", "HEAD") != expected:
         raise RuntimeError("lab_checkout_sha_mismatch")
+    group = os.environ.get("LAB_GROUP")
+    if group not in ("scoped", "full"):
+        raise RuntimeError("invalid_lab_group")
+    print("LAB_GROUP " + group, flush=True)
     provision_runner_disk()
     os.environ["UPDATE_GITHUB_REPOSITORY"] = "sample-lab/widget"
     project = "qitrecovery" + uuid.uuid4().hex[:12]
@@ -293,23 +336,28 @@ def main():
         archive.unlink()
         return json.loads(run("docker", "image", "inspect", tag))[0]["Id"]
 
+    def build_releases():
+        with timed("setup", "build_a"):
+            image_a = build(target, "a")
+        (clone / "recovery-lab-marker.txt").write_text("current disposable release\n")
+        git("add", "recovery-lab-marker.txt")
+        git("-c", "user.name=Recovery Lab", "-c", "user.email=lab@example.invalid",
+            "commit", "-qm", "Synthetic current release for isolated recovery")
+        current = git("rev-parse", "HEAD")
+        with timed("setup", "build_b"):
+            image_b = build(current, "b")
+        if image_a == image_b:
+            raise RuntimeError("lab_images_not_distinct")
+        return image_a, current, image_b
+
     try:
         # A detached disposable clone is never pushed and never touches the
         # session branch's checkout, users, volumes or credentials.
         run("git", "clone", "--shared", "--no-checkout", str(source), str(clone))
         git("checkout", "--detach", expected)
         target = git("rev-parse", "HEAD")
-        image_a = build(target, "a")
-        (clone / "recovery-lab-marker.txt").write_text("current disposable release\n")
-        git("add", "recovery-lab-marker.txt")
-        git("-c", "user.name=Recovery Lab", "-c", "user.email=lab@example.invalid",
-            "commit", "-qm", "Synthetic current release for isolated recovery")
-        current = git("rev-parse", "HEAD")
-        image_b = build(current, "b")
-        if image_a == image_b:
-            raise RuntimeError("lab_images_not_distinct")
-        run("docker", "pull", "mongo:7.0.45")
-        run("docker", "pull", "redis:7-alpine")
+        with timed("setup", "images"):
+            image_a, current, image_b = prepare_images(build_releases)
 
         env = {"APP_NAME": "Recovery isolated lab", "APP_URL": "https://recovery-lab.invalid",
             "HOST": "0.0.0.0", "PORT": "3000", "NODE_ENV": "production",
@@ -387,27 +435,28 @@ def main():
 
         runtime = LabRuntime(target)
         armed = True
-        runtime.compose("up", "-d", "--pull", "never", "mongodb", "redis")
-        for _ in range(90):
-            try:
-                run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1})")
-                break
-            except RuntimeError:
+        with timed("setup", "start_services"):
+            runtime.compose("up", "-d", "--pull", "never", "mongodb", "redis")
+            for _ in range(90):
+                try:
+                    run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1})")
+                    break
+                except RuntimeError:
+                    time.sleep(1)
+            else:
+                raise RuntimeError("lab_mongodb_not_started")
+            run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval",
+                'rs.initiate({_id:"app-rs",members:[{_id:0,host:"mongodb:27017"}]})')
+            for _ in range(90):
+                if run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval",
+                       "db.hello().isWritablePrimary") == "true":
+                    break
                 time.sleep(1)
-        else:
-            raise RuntimeError("lab_mongodb_not_started")
-        run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval",
-            'rs.initiate({_id:"app-rs",members:[{_id:0,host:"mongodb:27017"}]})')
-        for _ in range(90):
-            if run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval",
-                   "db.hello().isWritablePrimary") == "true":
-                break
-            time.sleep(1)
-        else:
-            raise RuntimeError("lab_mongodb_not_primary")
-        git("checkout", "--detach", target)
-        runtime.start("app"); runtime.ready("app", target)
-        runtime.start("vps-manager"); runtime.ready("vps-manager", target)
+            else:
+                raise RuntimeError("lab_mongodb_not_primary")
+            git("checkout", "--detach", target)
+            runtime.start("app"); runtime.ready("app", target)
+            runtime.start("vps-manager"); runtime.ready("vps-manager", target)
 
         def js(code):
             script = ('const m=require("mongoose");' + lab_capture_diagnostics_script() +
@@ -427,45 +476,48 @@ def main():
             'const size=fs.statSync(f).size;const g=cp.spawnSync("gzip",["-t",f]);'
             'console.error("LAB_ARCHIVE_DIAGNOSTIC "+n+" bytes="+size+" gzip_status="+g.status)'
             '}catch(_){console.error("LAB_ARCHIVE_DIAGNOSTIC "+n+" unavailable")}}throw e};')
-        # Git's archive has the same global commit PAX record and repository
-        # wrapper as GitHub codeload, including files excluded from the image.
-        # Use the normalized point for the later real pruned-image rebuild, so
-        # the host's independent Git and image inventory checks must also pass.
-        github_archive = directory / "github-source.tar.gz"
-        git("archive", "--format=tar.gz", "--prefix=widget-" + target + "/",
-            "--output=" + str(github_archive), target)
-        run("docker", "cp", str(github_archive), project + "-app-1:/tmp/lab-github-source.tar.gz")
-        snapshot = js('const fs=require("fs"),p=require("path"),api=require("./services/backup");'
-            'const stage=fs.mkdtempSync(p.join(api.BACKUP_ROOT,".source-lab-"));let b;'
-            'try{const f=p.join(stage,"download.tar.gz");fs.copyFileSync("/tmp/lab-github-source.tar.gz",f);'
-            'const digest=await api.checksumFile(f);const n=await require("./services/backupGitHubSource").normalize('
-            '{archive:f,sha256:digest,expectedGitCommit:process.env.RELEASE_SHA});'
-            'b=await api.create({pruneAfter:false,sourceArchive:n.archive,sourceArchiveSha256:n.sha256})'
-            '}finally{fs.rmSync(stage,{recursive:true,force:true})};' +
-            verify_with_diagnostics + 'console.log(JSON.stringify({id:b.id,verified:v.success}))')
-        run("docker", "exec", "--user", "0", project + "-app-1", "rm", "-f", "/tmp/lab-github-source.tar.gz")
-        github_archive.unlink()
-        if not snapshot["verified"]:
-            raise RuntimeError("lab_backup_verification_failed")
-        print("LAB_GITHUB_WRAPPER_NORMALIZED_AND_VERIFIED_PASS", flush=True)
-        # A second authenticated/verified backup has a migration unknown to the
-        # target. The live database is returned to normal before any recovery.
-        bad = js('const c=m.connection.db.collection("coremigrations");'
-            'await c.insertOne({migrationId:"20990101_999_lab_future",checksum:"f".repeat(64),status:"applied",direction:"up"});'
-            'const api=require("./services/backup");const b=await api.create({pruneAfter:false});' +
-            verify_with_diagnostics + 'await c.deleteOne({migrationId:"20990101_999_lab_future"});'
-            'console.log(JSON.stringify({id:b.id,verified:v.success}))')
-        if not bad["verified"]:
-            raise RuntimeError("lab_bad_backup_verification_failed")
-        # Repeated immediate verification catches intermittent truncation on the
-        # production image's real tar implementation and cleans each extra point.
-        for iteration in range(3):
-            check = js('const api=require("./services/backup");const b=await api.create({pruneAfter:false});' +
-                verify_with_diagnostics + 'const removed=await api.remove(b.id);'
-                'console.log(JSON.stringify({verified:v.success,removed}))')
-            if not check.get("verified") or not check.get("removed"):
-                raise RuntimeError("lab_immediate_archive_verification_failed:" + str(iteration))
-        print("LAB_REPEATED_IMMEDIATE_ARCHIVE_VERIFICATION_PASS", flush=True)
+        with timed("setup", "verified_snapshot"):
+            # Git's archive has the same global commit PAX record and repository
+            # wrapper as GitHub codeload, including files excluded from the image.
+            # Use the normalized point for the later real pruned-image rebuild, so
+            # the host's independent Git and image inventory checks must also pass.
+            github_archive = directory / "github-source.tar.gz"
+            git("archive", "--format=tar.gz", "--prefix=widget-" + target + "/",
+                "--output=" + str(github_archive), target)
+            run("docker", "cp", str(github_archive), project + "-app-1:/tmp/lab-github-source.tar.gz")
+            snapshot = js('const fs=require("fs"),p=require("path"),api=require("./services/backup");'
+                'const stage=fs.mkdtempSync(p.join(api.BACKUP_ROOT,".source-lab-"));let b;'
+                'try{const f=p.join(stage,"download.tar.gz");fs.copyFileSync("/tmp/lab-github-source.tar.gz",f);'
+                'const digest=await api.checksumFile(f);const n=await require("./services/backupGitHubSource").normalize('
+                '{archive:f,sha256:digest,expectedGitCommit:process.env.RELEASE_SHA});'
+                'b=await api.create({pruneAfter:false,sourceArchive:n.archive,sourceArchiveSha256:n.sha256})'
+                '}finally{fs.rmSync(stage,{recursive:true,force:true})};' +
+                verify_with_diagnostics + 'console.log(JSON.stringify({id:b.id,verified:v.success}))')
+            run("docker", "exec", "--user", "0", project + "-app-1", "rm", "-f", "/tmp/lab-github-source.tar.gz")
+            github_archive.unlink()
+            if not snapshot["verified"]:
+                raise RuntimeError("lab_backup_verification_failed")
+            print("LAB_GITHUB_WRAPPER_NORMALIZED_AND_VERIFIED_PASS", flush=True)
+        if group == "scoped":
+            with timed("setup", "migration_and_archive_checks"):
+                # A second authenticated/verified backup has a migration unknown to the
+                # target. The live database is returned to normal before any recovery.
+                bad = js('const c=m.connection.db.collection("coremigrations");'
+                    'await c.insertOne({migrationId:"20990101_999_lab_future",checksum:"f".repeat(64),status:"applied",direction:"up"});'
+                    'const api=require("./services/backup");const b=await api.create({pruneAfter:false});' +
+                    verify_with_diagnostics + 'await c.deleteOne({migrationId:"20990101_999_lab_future"});'
+                    'console.log(JSON.stringify({id:b.id,verified:v.success}))')
+                if not bad["verified"]:
+                    raise RuntimeError("lab_bad_backup_verification_failed")
+                # Repeated immediate verification catches intermittent truncation on the
+                # production image's real tar implementation and cleans each extra point.
+                for iteration in range(3):
+                    check = js('const api=require("./services/backup");const b=await api.create({pruneAfter:false});' +
+                        verify_with_diagnostics + 'const removed=await api.remove(b.id);'
+                        'console.log(JSON.stringify({verified:v.success,removed}))')
+                    if not check.get("verified") or not check.get("removed"):
+                        raise RuntimeError("lab_immediate_archive_verification_failed:" + str(iteration))
+                print("LAB_REPEATED_IMMEDIATE_ARCHIVE_VERIFICATION_PASS", flush=True)
         volume = json.loads(run("docker", "volume", "inspect", project + "_backups_data"))[0]["Mountpoint"]
         data_ids = {name: json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]["Id"]
                     for name in release.DATA}
@@ -474,48 +526,50 @@ def main():
             record.mkdir(mode=0o700)
             host.atomic(record / "state.json", {"state": "active", "sha": sha, "image": image})
 
-        # Activate a newer, independent synthetic image before pruning A.
-        runtime.compose("stop", "vps-manager", "app")
-        git("checkout", "--detach", current)
-        host.atomic(release.COMPOSE, release.candidate(config, image_b))
-        runtime.start("app"); runtime.ready("app", current)
-        runtime.start("vps-manager"); runtime.ready("vps-manager", current)
-        host.atomic(release.STATE / "state.json", {"state": "active", "sha": current, "image": image_b})
-        js('await m.connection.db.collection("labmarkers").updateOne({_id:"marker"},{$set:{value:"B"}});'
-           'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");'
-           'const d=m.connection.db,id=new m.Types.ObjectId("64a000000000000000000001");'
-           'await d.collection("systemtasks").insertOne({_id:id,kind:"backup",title:"Lab task",status:"success",'
-           'isTerminal:true,stale:false,lastSourceSeq:1,sourceNamespace:"lab",sourceId:"lab-boundary"});'
-           'await d.collection("taskevents").insertOne({taskId:id,seq:1,type:"task.created",'
-           'sourceNamespace:"lab",sourceEventId:"lab-boundary-event"});'
-           'await d.collection("tasksteps").insertOne({taskId:id,stepKey:"lab",attempt:1,status:"success"});'
-           'await d.collection("taskreconcilecheckpoints").insertOne({_id:"lab-boundary",activeCursor:"keep"});'
-           'await d.collection("tasknotificationreceipts").insertOne({taskId:id,dedupeKey:"lab-boundary-receipt"});'
-           'await d.collection("taskcentersettings").updateOne({_id:"default"},{$set:{labBoundary:"keep"}},{upsert:true});'
-           'await d.collection("operationlocks").insertOne({_id:"lab-boundary-lock",kind:"lab",owner:"lab",'
-           'expiresAt:new Date(Date.now()+2*60*60*1000)});'
-           'console.log("{}")')
+        with timed("setup", "switch_release"):
+            # Activate a newer, independent synthetic image before pruning A.
+            runtime.compose("stop", "vps-manager", "app")
+            git("checkout", "--detach", current)
+            host.atomic(release.COMPOSE, release.candidate(config, image_b))
+            runtime.start("app"); runtime.ready("app", current)
+            runtime.start("vps-manager"); runtime.ready("vps-manager", current)
+            host.atomic(release.STATE / "state.json", {"state": "active", "sha": current, "image": image_b})
+            js('await m.connection.db.collection("labmarkers").updateOne({_id:"marker"},{$set:{value:"B"}});'
+               'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");'
+               'const d=m.connection.db,id=new m.Types.ObjectId("64a000000000000000000001");'
+               'await d.collection("systemtasks").insertOne({_id:id,kind:"backup",title:"Lab task",status:"success",'
+               'isTerminal:true,stale:false,lastSourceSeq:1,sourceNamespace:"lab",sourceId:"lab-boundary"});'
+               'await d.collection("taskevents").insertOne({taskId:id,seq:1,type:"task.created",'
+               'sourceNamespace:"lab",sourceEventId:"lab-boundary-event"});'
+               'await d.collection("tasksteps").insertOne({taskId:id,stepKey:"lab",attempt:1,status:"success"});'
+               'await d.collection("taskreconcilecheckpoints").insertOne({_id:"lab-boundary",activeCursor:"keep"});'
+               'await d.collection("tasknotificationreceipts").insertOne({taskId:id,dedupeKey:"lab-boundary-receipt"});'
+               'await d.collection("taskcentersettings").updateOne({_id:"default"},{$set:{labBoundary:"keep"}},{upsert:true});'
+               'await d.collection("operationlocks").insertOne({_id:"lab-boundary-lock",kind:"lab",owner:"lab",'
+               'expiresAt:new Date(Date.now()+2*60*60*1000)});'
+               'console.log("{}")')
 
-        # Exercise installer staging against real Git objects and actual Docker
-        # state/volume. systemd itself is intentionally not modified by the lab.
-        real_run = subprocess.run
-        def systemctl(args, *positional, **kwargs):
-            if args[0] == "systemctl":
-                active_probe = args[1] == "is-active" and not kwargs.get("check")
-                return subprocess.CompletedProcess(args, 1 if active_probe else 0)
-            return real_run(args, *positional, **kwargs)
-        with mock.patch.object(host, "module", return_value=release), \
-             mock.patch.object(release, "Production", LabRuntime), \
-             mock.patch.object(host.subprocess, "run", side_effect=systemctl):
-            host.install()
-        for file in host.CONTROLLER_FILES:
-            actual = (host.BASE / "controller" / file).read_bytes()
-            expected_bytes = subprocess.check_output(["git", "-C", str(clone), "show", current + ":" + file])
-            if actual != expected_bytes:
-                raise RuntimeError("lab_installer_source_mismatch")
-        if json.loads((host.BASE / "tools.json").read_text())["services"]["app"]["image"] != image_b:
-            raise RuntimeError("lab_installer_tool_mismatch")
-        print("LAB_INSTALLER_EXACT_SOURCE_AND_DOCKER_VOLUME_PASS (systemd substituted)", flush=True)
+        with timed("setup", "installer"):
+            # Exercise installer staging against real Git objects and actual Docker
+            # state/volume. systemd itself is intentionally not modified by the lab.
+            real_run = subprocess.run
+            def systemctl(args, *positional, **kwargs):
+                if args[0] == "systemctl":
+                    active_probe = args[1] == "is-active" and not kwargs.get("check")
+                    return subprocess.CompletedProcess(args, 1 if active_probe else 0)
+                return real_run(args, *positional, **kwargs)
+            with mock.patch.object(host, "module", return_value=release), \
+                 mock.patch.object(release, "Production", LabRuntime), \
+                 mock.patch.object(host.subprocess, "run", side_effect=systemctl):
+                host.install()
+            for file in host.CONTROLLER_FILES:
+                actual = (host.BASE / "controller" / file).read_bytes()
+                expected_bytes = subprocess.check_output(["git", "-C", str(clone), "show", current + ":" + file])
+                if actual != expected_bytes:
+                    raise RuntimeError("lab_installer_source_mismatch")
+            if json.loads((host.BASE / "tools.json").read_text())["services"]["app"]["image"] != image_b:
+                raise RuntimeError("lab_installer_tool_mismatch")
+            print("LAB_INSTALLER_EXACT_SOURCE_AND_DOCKER_VOLUME_PASS (systemd substituted)", flush=True)
 
         # Simulate an interrupted older install and a genuinely pruned image.
         tools = json.loads((host.BASE / "tools.json").read_text())
@@ -525,8 +579,35 @@ def main():
         config_file["toolImage"] = image_a
         host.atomic(host.BASE / "config.json", config_file)
         run("docker", "image", "rm", image_a)
-        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_a})
-        driver.runtime = LabRuntime(current)
+
+        class LabDriver(host.Driver):
+            def __init__(self):
+                config = json.loads((host.BASE / "config.json").read_text())
+                if config.get("backupRoot") != volume:
+                    raise RuntimeError("lab_installer_volume_mismatch")
+                super().__init__(release, config)
+                self.runtime = LabRuntime(current)
+
+            def tools(self, action, job, rollback="", components=None):
+                label = action
+                if action == "apply" and components in (["runtime-files"], ["database"]):
+                    label += "_" + components[0]
+                with timed("tool", label):
+                    return super().tools(action, job, rollback, components)
+
+            def prepare(self, job):
+                with timed("phase", "preflight"):
+                    return super().prepare(job)
+
+            def transition(self, job, journal):
+                with timed("phase", "transition"):
+                    return super().transition(job, journal)
+
+            def rollback(self, job, journal):
+                with timed("phase", "rollback"):
+                    return super().rollback(job, journal)
+
+        driver = LabDriver()
         if driver.image_info(image_a) is not None:
             raise RuntimeError("lab_image_not_pruned")
         heartbeat = Path(volume) / ".control/host.json"
@@ -584,33 +665,35 @@ def main():
                                     or notice.get("dispatchState") != "held"
                                     or not re.fullmatch(r"[0-9a-f]{32}", notice.get("dispatchId", ""))))):
                 raise RuntimeError("lab_task_boundary_mismatch:" + stage)
-        # Probe both real containers: the current image supports the boundary,
-        # whereas an otherwise identical synthetic old-protocol layer must be
-        # rejected without mounting any live volumes or changing any data.
-        protocol_context = directory / "old-protocol"
-        protocol_context.mkdir()
-        (protocol_context / "Dockerfile").write_text(
-            "FROM " + project + ":b\nCOPY old-protocol.js /app/scripts/backup-recovery.js\n")
-        (protocol_context / "old-protocol.js").write_text(
-            'console.log("BACKUP_RECOVERY_RESULT "+JSON.stringify({protocol:"ismd5-backup-recovery",'
-            'version:2,frozenInput:true,frozenCheckpoint:true}));\n')
-        old_protocol_tag = project + ":old-protocol"
-        tags.append(old_protocol_tag)
-        run("docker", "build", "-t", old_protocol_tag, str(protocol_context), timeout=300)
-        old_protocol_image = json.loads(run("docker", "image", "inspect", old_protocol_tag))[0]["Id"]
-        before_protocol = task_boundary()
-        driver.ensure_application_protocol(image_b)
-        try:
-            driver.ensure_application_protocol(old_protocol_image)
-        except RuntimeError as error:
-            if str(error) != "recovery_target_protocol_unsupported":
-                raise
-        else:
-            raise RuntimeError("lab_old_target_protocol_not_blocked")
-        if task_boundary() != before_protocol or marker() != {"value": "B", "file": "B"}:
-            raise RuntimeError("lab_protocol_probe_mutated_data")
-        run("docker", "image", "rm", old_protocol_tag)
-        print("LAB_CURRENT_AND_OLD_TARGET_PROTOCOL_GATE_PASS", flush=True)
+
+        with timed("setup", "protocol"):
+            # Probe both real containers: the current image supports the boundary,
+            # whereas an otherwise identical synthetic old-protocol layer must be
+            # rejected without mounting any live volumes or changing any data.
+            protocol_context = directory / "old-protocol"
+            protocol_context.mkdir()
+            (protocol_context / "Dockerfile").write_text(
+                "FROM " + project + ":b\nCOPY old-protocol.js /app/scripts/backup-recovery.js\n")
+            (protocol_context / "old-protocol.js").write_text(
+                'console.log("BACKUP_RECOVERY_RESULT "+JSON.stringify({protocol:"ismd5-backup-recovery",'
+                'version:2,frozenInput:true,frozenCheckpoint:true}));\n')
+            old_protocol_tag = project + ":old-protocol"
+            tags.append(old_protocol_tag)
+            run("docker", "build", "-t", old_protocol_tag, str(protocol_context), timeout=300)
+            old_protocol_image = json.loads(run("docker", "image", "inspect", old_protocol_tag))[0]["Id"]
+            before_protocol = task_boundary()
+            driver.ensure_application_protocol(image_b)
+            try:
+                driver.ensure_application_protocol(old_protocol_image)
+            except RuntimeError as error:
+                if str(error) != "recovery_target_protocol_unsupported":
+                    raise
+            else:
+                raise RuntimeError("lab_old_target_protocol_not_blocked")
+            if task_boundary() != before_protocol or marker() != {"value": "B", "file": "B"}:
+                raise RuntimeError("lab_protocol_probe_mutated_data")
+            run("docker", "image", "rm", old_protocol_tag)
+            print("LAB_CURRENT_AND_OLD_TARGET_PROTOCOL_GATE_PASS", flush=True)
 
         def failure_details(job, state):
             try:
@@ -618,10 +701,16 @@ def main():
             except (OSError, ValueError):
                 diagnostic = None
             return {**lab_job_diagnostic(state, diagnostic), "commands": command_failures[-4:]}
-        def require_state_and_marker(job, status, expected, label):
+        def require_state_and_marker(job, status, expected, label, injected=None):
             state = report(job)
             if state.get("status") != status:
                 raise RuntimeError(label + ":" + json.dumps(failure_details(job, state), sort_keys=True))
+            # An unrelated apply error can also end in rolled_back. It must
+            # never satisfy a test for a specific later interruption.
+            if injected:
+                diagnostic = json.loads((host.BASE / "jobs" / job / "diagnostics.json").read_text())
+                if diagnostic.get("code") != injected:
+                    raise RuntimeError(label + ":injection_not_reached")
             actual = marker()
             if actual != expected:
                 details = failure_details(job, state)
@@ -644,112 +733,112 @@ def main():
                 raise RuntimeError("lab_checkpoint_not_terminal")
             remove_lab_backup(state["rollbackId"])
 
-        # Files-only recovery must retain B's actual code and database even
-        # though the backup was created under A and A's image was pruned.
-        files_job = queue(snapshot["id"], "runtime-files")
-        host.execute(driver, files_job)
-        require_state_and_marker(files_job, "success", {"value": "B", "file": "A"},
-                                 "lab_runtime_only_scope_mismatch")
-        require_task_boundary("runtime-only")
-        if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
-            raise RuntimeError("lab_runtime_only_changed_code")
-        if any((host.BASE / "jobs" / files_job / name).exists() for name in ("snapshot", "checkpoint")):
-            raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
-        release_checkpoint(files_job)
-        js('require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
-        print("LAB_RUNTIME_ONLY_RETAINS_CODE_AND_DATABASE_PASS", flush=True)
+        def runtime_only(driver):
+            # Files-only recovery must retain B's actual code and database even
+            # though the backup was created under A and A's image was pruned.
+            files_job = queue(snapshot["id"], "runtime-files")
+            host.execute(driver, files_job)
+            require_state_and_marker(files_job, "success", {"value": "B", "file": "A"},
+                                     "lab_runtime_only_scope_mismatch")
+            require_task_boundary("runtime-only")
+            if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
+                raise RuntimeError("lab_runtime_only_changed_code")
+            if any((host.BASE / "jobs" / files_job / name).exists() for name in ("snapshot", "checkpoint")):
+                raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
+            release_checkpoint(files_job)
+            js('require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
+            print("LAB_RUNTIME_ONLY_RETAINS_CODE_AND_DATABASE_PASS", flush=True)
 
-        # A failed files-only recovery rolls back only the selected file volume.
-        # The Mongo collection UUID detects a drop/recreate even if its contents
-        # are identical, so this also tests against hidden out-of-scope writes.
-        before_files_failure = marker_identity()
-        files_failed = queue(snapshot["id"], "runtime-files")
-        def fail_files_after_apply(sha): raise RuntimeError("lab_injected_files_only_failure")
-        driver.runtime.smoke = fail_files_after_apply
-        host.execute(driver, files_failed)
-        require_state_and_marker(files_failed, "rolled_back", {"value": "B", "file": "B"},
-                                 "lab_files_only_rollback_mismatch")
-        if marker_identity()["uuid"] != before_files_failure["uuid"]:
-            raise RuntimeError("lab_files_only_rollback_replaced_database")
-        require_task_boundary("files-only-rollback")
-        release_checkpoint(files_failed)
-        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
-        driver.runtime = LabRuntime(current)
-        print("LAB_FILES_ONLY_ROLLBACK_DOES_NOT_REPLACE_DATABASE_PASS", flush=True)
+        def files_rollback(driver):
+            # A failed files-only recovery rolls back only the selected file volume.
+            # The Mongo collection UUID detects a drop/recreate even if its contents
+            # are identical, so this also tests against hidden out-of-scope writes.
+            before_files_failure = marker_identity()
+            files_failed = queue(snapshot["id"], "runtime-files")
+            def fail_files_after_apply(sha): raise RuntimeError("lab_injected_files_only_failure")
+            driver.runtime.smoke = fail_files_after_apply
+            host.execute(driver, files_failed)
+            require_state_and_marker(files_failed, "rolled_back", {"value": "B", "file": "B"},
+                                     "lab_files_only_rollback_mismatch", injected="lab_injected_files_only_failure")
+            if marker_identity()["uuid"] != before_files_failure["uuid"]:
+                raise RuntimeError("lab_files_only_rollback_replaced_database")
+            require_task_boundary("files-only-rollback")
+            release_checkpoint(files_failed)
+            print("LAB_FILES_ONLY_ROLLBACK_DOES_NOT_REPLACE_DATABASE_PASS", flush=True)
 
-        # Conversely, a failed database-only recovery must not rewrite the file
-        # volume. Compare inode as well as bytes, not merely visible content.
-        before_database_failure = marker_identity()
-        database_failed = queue(snapshot["id"], "database")
-        def fail_database_after_apply(sha): raise RuntimeError("lab_injected_database_only_failure")
-        driver.runtime.smoke = fail_database_after_apply
-        host.execute(driver, database_failed)
-        require_state_and_marker(database_failed, "rolled_back", {"value": "B", "file": "B"},
-                                 "lab_database_only_rollback_mismatch")
-        if marker_identity()["inode"] != before_database_failure["inode"]:
-            raise RuntimeError("lab_database_only_rollback_replaced_files")
-        require_task_boundary("database-only-rollback", database_affected=True)
-        release_checkpoint(database_failed)
-        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
-        driver.runtime = LabRuntime(current)
-        print("LAB_DATABASE_ONLY_ROLLBACK_DOES_NOT_REPLACE_FILES_PASS", flush=True)
+        def database_rollback(driver):
+            # Conversely, a failed database-only recovery must not rewrite the file
+            # volume. Compare inode as well as bytes, not merely visible content.
+            before_database_failure = marker_identity()
+            database_failed = queue(snapshot["id"], "database")
+            def fail_database_after_apply(sha): raise RuntimeError("lab_injected_database_only_failure")
+            driver.runtime.smoke = fail_database_after_apply
+            host.execute(driver, database_failed)
+            require_state_and_marker(database_failed, "rolled_back", {"value": "B", "file": "B"},
+                                     "lab_database_only_rollback_mismatch", injected="lab_injected_database_only_failure")
+            if marker_identity()["inode"] != before_database_failure["inode"]:
+                raise RuntimeError("lab_database_only_rollback_replaced_files")
+            require_task_boundary("database-only-rollback", database_affected=True)
+            release_checkpoint(database_failed)
+            print("LAB_DATABASE_ONLY_ROLLBACK_DOES_NOT_REPLACE_FILES_PASS", flush=True)
 
-        # Interrupt a full restore after the real file write and before the
-        # database phase starts. Rescue may restore files but must keep the
-        # existing Mongo collection UUID.
-        before_split_failure = marker_identity()
-        split_failed = queue(snapshot["id"], "full")
-        original_tools = driver.tools
-        def fail_after_files(action, job, rollback="", components=None):
-            result = original_tools(action, job, rollback, components)
-            if action == "apply" and components == ["runtime-files"]:
-                journal = json.loads((host.BASE / "jobs" / job / "journal.json").read_text())
-                if journal["startedComponents"] != ["runtime-files"]:
-                    raise RuntimeError("lab_wrong_restore_phase")
-                raise RuntimeError("lab_injected_failure_between_components")
-            return result
-        driver.tools = fail_after_files
-        host.execute(driver, split_failed)
-        require_state_and_marker(split_failed, "rolled_back", {"value": "B", "file": "B"},
-                                 "lab_full_files_phase_rollback_mismatch")
-        if marker_identity()["uuid"] != before_split_failure["uuid"]:
-            raise RuntimeError("lab_full_files_phase_rollback_replaced_database")
-        require_task_boundary("full-files-phase-rollback", database_affected=True)
-        release_checkpoint(split_failed)
-        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
-        driver.runtime = LabRuntime(current)
-        print("LAB_FULL_FILES_PHASE_ROLLBACK_DOES_NOT_REPLACE_DATABASE_PASS", flush=True)
+        def split_rollback(driver):
+            # Interrupt a full restore after the real file write and before the
+            # database phase starts. Rescue may restore files but must keep the
+            # existing Mongo collection UUID.
+            before_split_failure = marker_identity()
+            split_failed = queue(snapshot["id"], "full")
+            original_tools = driver.tools
+            def fail_after_files(action, job, rollback="", components=None):
+                result = original_tools(action, job, rollback, components)
+                if action == "apply" and components == ["runtime-files"]:
+                    journal = json.loads((host.BASE / "jobs" / job / "journal.json").read_text())
+                    if journal["startedComponents"] != ["runtime-files"]:
+                        raise RuntimeError("lab_wrong_restore_phase")
+                    raise RuntimeError("lab_injected_failure_between_components")
+                return result
+            driver.tools = fail_after_files
+            host.execute(driver, split_failed)
+            require_state_and_marker(split_failed, "rolled_back", {"value": "B", "file": "B"},
+                                     "lab_full_files_phase_rollback_mismatch", injected="lab_injected_failure_between_components")
+            if marker_identity()["uuid"] != before_split_failure["uuid"]:
+                raise RuntimeError("lab_full_files_phase_rollback_replaced_database")
+            require_task_boundary("full-files-phase-rollback", database_affected=True)
+            release_checkpoint(split_failed)
+            print("LAB_FULL_FILES_PHASE_ROLLBACK_DOES_NOT_REPLACE_DATABASE_PASS", flush=True)
 
-        # A custom data/files selection must restore both requested components
-        # without changing the current release, even when A's image is pruned.
-        custom_job = queue(snapshot["id"], "custom", ["database", "runtime-files"])
-        host.execute(driver, custom_job)
-        require_state_and_marker(custom_job, "success", {"value": "A", "file": "A"},
-                                 "lab_custom_scope_mismatch")
-        require_task_boundary("custom-apply", database_affected=True)
-        if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
-            raise RuntimeError("lab_custom_scope_changed_code")
-        if any((host.BASE / "jobs" / custom_job / name).exists() for name in ("snapshot", "checkpoint")):
-            raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
-        release_checkpoint(custom_job)
-        js('await m.connection.db.collection("labmarkers").updateOne({_id:"marker"},{$set:{value:"B"}});'
-           'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
-        print("LAB_CUSTOM_DATA_AND_FILES_RETAIN_CODE_PASS", flush=True)
+        def custom_restore(driver):
+            # A custom data/files selection must restore both requested components
+            # without changing the current release, even when A's image is pruned.
+            custom_job = queue(snapshot["id"], "custom", ["database", "runtime-files"])
+            host.execute(driver, custom_job)
+            require_state_and_marker(custom_job, "success", {"value": "A", "file": "A"},
+                                     "lab_custom_scope_mismatch")
+            require_task_boundary("custom-apply", database_affected=True)
+            if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
+                raise RuntimeError("lab_custom_scope_changed_code")
+            if any((host.BASE / "jobs" / custom_job / name).exists() for name in ("snapshot", "checkpoint")):
+                raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
+            release_checkpoint(custom_job)
+            js('await m.connection.db.collection("labmarkers").updateOne({_id:"marker"},{$set:{value:"B"}});'
+               'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
+            print("LAB_CUSTOM_DATA_AND_FILES_RETAIN_CODE_PASS", flush=True)
 
-        # Unknown migration in the actual backup must be rejected before any
-        # stop/apply or database/file replacement, even if live Mongo is clean.
-        before_bad_boundary, before_bad_identity = task_boundary(), marker_identity()
-        bad_job = queue(bad["id"], "full")
-        host.execute(driver, bad_job)
-        bad_report = report(bad_job)
-        if bad_report.get("status") != "rejected" or bad_report.get("error") != "migration_schema_newer_than_source":
-            raise RuntimeError("lab_incompatible_backup_not_blocked:" + json.dumps(bad_report))
-        if (marker() != {"value": "B", "file": "B"} or git("rev-parse", "HEAD") != current
-                or marker_identity() != before_bad_identity or task_boundary() != before_bad_boundary):
-            raise RuntimeError("lab_incompatible_backup_mutated_data")
-        require_task_boundary("preflight-rejection", database_affected=True)
-        remove_lab_backup(bad["id"])
-        print("LAB_BACKUP_MIGRATION_BLOCKED_BEFORE_MUTATION_PASS", flush=True)
+        def migration_block(driver):
+            # Unknown migration in the actual backup must be rejected before any
+            # stop/apply or database/file replacement, even if live Mongo is clean.
+            before_bad_boundary, before_bad_identity = task_boundary(), marker_identity()
+            bad_job = queue(bad["id"], "full")
+            host.execute(driver, bad_job)
+            bad_report = report(bad_job)
+            if bad_report.get("status") != "rejected" or bad_report.get("error") != "migration_schema_newer_than_source":
+                raise RuntimeError("lab_incompatible_backup_not_blocked:" + json.dumps(bad_report))
+            if (marker() != {"value": "B", "file": "B"} or git("rev-parse", "HEAD") != current
+                    or marker_identity() != before_bad_identity or task_boundary() != before_bad_boundary):
+                raise RuntimeError("lab_incompatible_backup_mutated_data")
+            require_task_boundary("preflight-rejection", database_affected=True)
+            remove_lab_backup(bad["id"])
+            print("LAB_BACKUP_MIGRATION_BLOCKED_BEFORE_MUTATION_PASS", flush=True)
 
         # A post-apply failure must roll back using the frozen checkpoint,
         # even if the app-writable copy has been replaced in the meantime.
@@ -763,118 +852,132 @@ def main():
             if corrupted == original_bytes:
                 raise RuntimeError("lab_checkpoint_marker_not_found")
             checkpoint_file.write_bytes(corrupted)
-        failed_job = queue(snapshot["id"], "full")
-        def fail_after_apply(sha):
-            corrupt_public_checkpoint(failed_job)
-            raise RuntimeError("lab_injected_post_apply_failure")
-        driver.runtime.smoke = fail_after_apply
-        host.execute(driver, failed_job)
-        require_state_and_marker(failed_job, "rolled_back", {"value": "B", "file": "B"},
-                                 "lab_frozen_checkpoint_rollback_mismatch")
-        require_task_boundary("full-rollback", database_affected=True)
-        if git("rev-parse", "HEAD") != current or any(
-                (host.BASE / "jobs" / failed_job / name).exists() for name in ("snapshot", "checkpoint")):
-            raise RuntimeError("lab_rollback_identity_or_cleanup_failed")
-        release_checkpoint(failed_job)
-        print("LAB_POST_APPLY_FAILURE_FROZEN_CHECKPOINT_ROLLBACK_PASS", flush=True)
-        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
-        driver.runtime = LabRuntime(current)
 
-        # Interrupt after applying A but before declaring success, as if the
-        # coordinator died. A fresh driver must rescue B from its root-private
-        # checkpoint even if the app-writable checkpoint has been altered.
-        class SimulatedCrash(BaseException):
-            pass
-        crash_job = queue(snapshot["id"], "full")
-        def crash_after_apply(sha):
-            raise SimulatedCrash()
-        driver.runtime.smoke = crash_after_apply
-        try:
-            host.execute(driver, crash_job)
-        except SimulatedCrash:
-            pass
+        def frozen_rollback(driver):
+            failed_job = queue(snapshot["id"], "full")
+            def fail_after_apply(sha):
+                corrupt_public_checkpoint(failed_job)
+                raise RuntimeError("lab_injected_post_apply_failure")
+            driver.runtime.smoke = fail_after_apply
+            host.execute(driver, failed_job)
+            require_state_and_marker(failed_job, "rolled_back", {"value": "B", "file": "B"},
+                                     "lab_frozen_checkpoint_rollback_mismatch", injected="lab_injected_post_apply_failure")
+            require_task_boundary("full-rollback", database_affected=True)
+            if git("rev-parse", "HEAD") != current or any(
+                    (host.BASE / "jobs" / failed_job / name).exists() for name in ("snapshot", "checkpoint")):
+                raise RuntimeError("lab_rollback_identity_or_cleanup_failed")
+            release_checkpoint(failed_job)
+            print("LAB_POST_APPLY_FAILURE_FROZEN_CHECKPOINT_ROLLBACK_PASS", flush=True)
+
+        def crash_rescue(driver):
+            # Interrupt after applying A but before declaring success, as if the
+            # coordinator died. A fresh driver must rescue B from its root-private
+            # checkpoint even if the app-writable checkpoint has been altered.
+            class SimulatedCrash(BaseException):
+                pass
+            crash_job = queue(snapshot["id"], "full")
+            def crash_after_apply(sha):
+                raise SimulatedCrash()
+            driver.runtime.smoke = crash_after_apply
+            try:
+                host.execute(driver, crash_job)
+            except SimulatedCrash:
+                pass
+            else:
+                # execute() reports ordinary failures through its sanitized job
+                # journal instead of raising. Preserve that evidence rather than
+                # hiding the reason the crash injection was never reached.
+                raise RuntimeError("lab_crash_not_injected:" +
+                                   json.dumps(failure_details(crash_job, report(crash_job)), sort_keys=True))
+            crashed = report(crash_job)
+            checkpoint_id = crashed.get("rollbackId")
+            private_job = host.BASE / "jobs" / crash_job
+            if (crashed.get("status") != "applying" or not checkpoint_id or
+                    not all((private_job / name).is_dir() for name in ("snapshot", "checkpoint"))):
+                raise RuntimeError("lab_interrupted_snapshots_not_retained")
+            corrupt_public_checkpoint(crash_job)
+            driver = LabDriver()
+            with timed("phase", "rescue"):
+                host.rescue_job(driver, crash_job)
+            require_state_and_marker(crash_job, "rolled_back", {"value": "B", "file": "B"},
+                                     "lab_frozen_checkpoint_rescue_mismatch")
+            require_task_boundary("crash-rescue", database_affected=True)
+            if git("rev-parse", "HEAD") != current or any(
+                    (private_job / name).exists() for name in ("snapshot", "checkpoint")):
+                raise RuntimeError("lab_rescue_identity_or_cleanup_failed")
+            release_checkpoint(crash_job)
+            print("LAB_CRASH_RESCUE_USES_FROZEN_CHECKPOINT_AND_CLEANS_UP_PASS", flush=True)
+
+        def full_restore(driver):
+            job = queue(snapshot["id"], "full")
+            journal = driver.prepare(job)
+            if not driver.rebuilt_image or journal["target"] != target:
+                raise RuntimeError("lab_rebuild_path_not_used")
+            if (json.loads((host.BASE / "config.json").read_text())["toolImage"] != image_b or
+                    json.loads((host.BASE / "tools.json").read_text())["services"]["app"]["image"] != image_b):
+                raise RuntimeError("lab_tool_image_not_repaired")
+            print("LAB_PRUNED_IMAGE_REBUILT_AND_TOOL_IMAGE_REPAIRED_PASS", flush=True)
+            # Change the app-writable original after preflight. The apply must read
+            # the frozen, verified input instead of these altered bytes.
+            original_data = Path(volume) / snapshot["id"] / "mongodb/labmarkers.ndjson"
+            original = original_data.read_bytes()
+            changed = original.replace(b'"value":"A"', b'"value":"X"', 1)
+            if original == changed:
+                raise RuntimeError("lab_snapshot_marker_not_found")
+            original_data.write_bytes(changed)
+            driver.transition(job, journal)
+            if report(job).get("status") != "success":
+                raise RuntimeError("lab_recovery_not_successful")
+            host.reconcile_jobs(driver, release)
+            if any((host.BASE / "jobs" / job / name).exists() for name in ("snapshot", "checkpoint")):
+                raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
+            if marker() != {"value": "A", "file": "A"}:
+                raise RuntimeError("lab_restored_data_mismatch")
+            require_task_boundary("full-apply", database_affected=True)
+            print("LAB_TASK_CENTER_BOUNDARY_APPLY_ROLLBACK_AND_CRASH_RESCUE_PASS", flush=True)
+            print("LAB_FROZEN_SNAPSHOT_IGNORES_POST_APPROVAL_MUTATION_PASS", flush=True)
+            require_identity(journal["image"])
+            print("LAB_REAL_BACKUP_REBUILD_RESTORE_AND_DATA_IDENTITY_PASS", flush=True)
+
+        def require_identity(expected_image):
+            if run("docker", "exec", project + "-redis-1", "redis-cli", "GET", project + ":marker") != "preserved":
+                raise RuntimeError("lab_redis_marker_lost")
+            for name, identity in data_ids.items():
+                state = json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]
+                if state["Id"] != identity:
+                    raise RuntimeError("lab_data_container_recreated")
+            for name in release.APPLICATION:
+                state = json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]
+                if state["Image"] != expected_image:
+                    raise RuntimeError("lab_target_image_not_active")
+
+        # Each group starts with A pruned and B live. Files-only checks must
+        # precede database writes, and the destructive A restore runs last.
+        if group == "scoped":
+            completed = run_scenarios((runtime_only, files_rollback, database_rollback,
+                                       custom_restore, migration_block), LabDriver)
+            require_identity(image_b)
         else:
-            # execute() reports ordinary failures through its sanitized job
-            # journal instead of raising. Preserve that evidence rather than
-            # hiding the reason the crash injection was never reached.
-            raise RuntimeError("lab_crash_not_injected:" +
-                               json.dumps(failure_details(crash_job, report(crash_job)), sort_keys=True))
-        crashed = report(crash_job)
-        checkpoint_id = crashed.get("rollbackId")
-        private_job = host.BASE / "jobs" / crash_job
-        if (crashed.get("status") != "applying" or not checkpoint_id or
-                not all((private_job / name).is_dir() for name in ("snapshot", "checkpoint"))):
-            raise RuntimeError("lab_interrupted_snapshots_not_retained")
-        corrupt_public_checkpoint(crash_job)
-        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
-        driver.runtime = LabRuntime(current)
-        host.rescue_job(driver, crash_job)
-        require_state_and_marker(crash_job, "rolled_back", {"value": "B", "file": "B"},
-                                 "lab_frozen_checkpoint_rescue_mismatch")
-        require_task_boundary("crash-rescue", database_affected=True)
-        if git("rev-parse", "HEAD") != current or any(
-                (private_job / name).exists() for name in ("snapshot", "checkpoint")):
-            raise RuntimeError("lab_rescue_identity_or_cleanup_failed")
-        release_checkpoint(crash_job)
-        print("LAB_CRASH_RESCUE_USES_FROZEN_CHECKPOINT_AND_CLEANS_UP_PASS", flush=True)
-
-        job = queue(snapshot["id"], "full")
-        journal = driver.prepare(job)
-        if not driver.rebuilt_image or journal["target"] != target:
-            raise RuntimeError("lab_rebuild_path_not_used")
-        if (json.loads((host.BASE / "config.json").read_text())["toolImage"] != image_b or
-                json.loads((host.BASE / "tools.json").read_text())["services"]["app"]["image"] != image_b):
-            raise RuntimeError("lab_tool_image_not_repaired")
-        print("LAB_PRUNED_IMAGE_REBUILT_AND_TOOL_IMAGE_REPAIRED_PASS", flush=True)
-        # Change the app-writable original after preflight. The apply must read
-        # the frozen, verified input instead of these altered bytes.
-        original_data = Path(volume) / snapshot["id"] / "mongodb/labmarkers.ndjson"
-        original = original_data.read_bytes()
-        changed = original.replace(b'"value":"A"', b'"value":"X"', 1)
-        if original == changed:
-            raise RuntimeError("lab_snapshot_marker_not_found")
-        original_data.write_bytes(changed)
-        driver.transition(job, journal)
-        if report(job).get("status") != "success":
-            raise RuntimeError("lab_recovery_not_successful")
-        host.reconcile_jobs(driver, release)
-        if any((host.BASE / "jobs" / job / name).exists() for name in ("snapshot", "checkpoint")):
-            raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
-        if marker() != {"value": "A", "file": "A"}:
-            raise RuntimeError("lab_restored_data_mismatch")
-        require_task_boundary("full-apply", database_affected=True)
-        print("LAB_TASK_CENTER_BOUNDARY_APPLY_ROLLBACK_AND_CRASH_RESCUE_PASS", flush=True)
-        print("LAB_FROZEN_SNAPSHOT_IGNORES_POST_APPROVAL_MUTATION_PASS", flush=True)
-        if run("docker", "exec", project + "-redis-1", "redis-cli", "GET", project + ":marker") != "preserved":
-            raise RuntimeError("lab_redis_marker_lost")
-        for name, identity in data_ids.items():
-            state = json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]
-            if state["Id"] != identity:
-                raise RuntimeError("lab_data_container_recreated")
-        for name in release.APPLICATION:
-            state = json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]
-            if state["Image"] != journal["image"]:
-                raise RuntimeError("lab_target_image_not_active")
-        print("LAB_REAL_BACKUP_REBUILD_RESTORE_AND_DATA_IDENTITY_PASS", flush=True)
+            completed = run_scenarios((split_rollback, frozen_rollback, crash_rescue, full_restore), LabDriver)
     finally:
-        if armed:
-            subprocess.run(["docker", "compose", "-p", project, "-f", str(release.COMPOSE),
-                            "--profile", "cutover", "--profile", "worker", "down", "--volumes", "--remove-orphans"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
-        for tag in tags + ["ismd5-recovery:" + expected]:
-            subprocess.run(["docker", "image", "rm", tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if run("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=" + project):
-            raise RuntimeError("lab_container_cleanup_failed")
-        if run("docker", "volume", "ls", "-q", "--filter", "label=com.docker.compose.project=" + project):
-            raise RuntimeError("lab_volume_cleanup_failed")
-        shutil.rmtree(directory)
-        print("LAB_ISOLATED_CLEANUP_PASS", flush=True)
+        with timed("phase", "cleanup"):
+            if armed:
+                subprocess.run(["docker", "compose", "-p", project, "-f", str(release.COMPOSE),
+                                "--profile", "cutover", "--profile", "worker", "down", "--volumes", "--remove-orphans"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+            for tag in tags + ["ismd5-recovery:" + expected]:
+                subprocess.run(["docker", "image", "rm", tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if run("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=" + project):
+                raise RuntimeError("lab_container_cleanup_failed")
+            if run("docker", "volume", "ls", "-q", "--filter", "label=com.docker.compose.project=" + project):
+                raise RuntimeError("lab_volume_cleanup_failed")
+            shutil.rmtree(directory)
+            print("LAB_ISOLATED_CLEANUP_PASS", flush=True)
     # A notice remains available via the GitHub checks API even when archived
     # Actions logs cannot be downloaded. Only print it after all checks/cleanup.
-    print("::notice title=Disposable recovery lab::PASS installer, current/old target protocol gate, "
-          "scopes, Task Center records/indexes/UUIDs, migration block, component-scoped rollback, "
-          "frozen checkpoint rollback/crash rescue, pruned-image rebuild, frozen input and cleanup. "
-          "CI, Fleet, provider smoke and systemd were substituted; no production touched.", flush=True)
+    print(f"::notice title=Disposable recovery lab::PASS {group} ({completed}), installer, protocol, "
+          "Task Center, data identity and cleanup. CI, Fleet, provider smoke and systemd were substituted.", flush=True)
+    print("LAB_COMPLETE " + completed, flush=True)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import io
 import re
 import subprocess
 import tarfile
+import threading
 import uuid
 from types import SimpleNamespace
 from unittest import mock
@@ -134,6 +135,55 @@ class LabRunnerCapacity(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "lab_checkout_sha_mismatch"):
                 lab.main()
             provision.assert_not_called()
+
+    def test_unknown_or_missing_group_fails_before_disk_provisioning(self):
+        lab = self.lab
+        env = {"GITHUB_WORKSPACE": "/tmp/fixture", "LAB_SHA": "expected"}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(lab, "require_disposable_runner"), \
+             mock.patch.object(lab, "run", return_value="expected"), \
+             mock.patch.object(lab, "provision_runner_disk") as provision:
+            for value in (None, "", "all", "FULL", "scoped,full"):
+                if value is not None:
+                    os.environ["LAB_GROUP"] = value
+                with self.assertRaisesRegex(RuntimeError, "invalid_lab_group"):
+                    lab.main()
+            provision.assert_not_called()
+
+    def test_pulls_overlap_build_and_propagate_failures(self):
+        lab = self.lab
+        barrier = threading.Barrier(3, timeout=5)
+
+        def pull(command, operation, image):
+            self.assertEqual((command, operation), ("docker", "pull"))
+            barrier.wait()
+            if image == "redis:7-alpine":
+                raise RuntimeError("pull_failed")
+
+        with mock.patch.object(lab, "run", side_effect=pull) as calls, mock.patch("builtins.print"):
+            with self.assertRaisesRegex(RuntimeError, "pull_failed"):
+                lab.prepare_images(barrier.wait)
+            self.assertCountEqual([c.args[2] for c in calls.call_args_list], ["mongo:7.0.45", "redis:7-alpine"])
+
+    def test_scenario_timing_keeps_order_isolates_drivers_and_never_masks_a_failure(self):
+        lab = self.lab
+        drivers = []
+        def first(driver):
+            drivers.append(driver)
+        def second(driver):
+            drivers.append(driver)
+        def failed(driver):
+            raise RuntimeError("private_payload")
+
+        with mock.patch.object(lab.time, "monotonic", side_effect=[0, 1, 1, 1.5, 2, 2.25]), \
+             mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(lab.run_scenarios((first, second), object), "first,second")
+            self.assertIsNot(drivers[0], drivers[1])
+            with self.assertRaisesRegex(RuntimeError, "private_payload"):
+                lab.run_scenarios((failed, second), object)
+            self.assertEqual(out.getvalue().splitlines(), [
+                "LAB_TIMING scenario=first ms=1000", "LAB_TIMING scenario=second ms=500",
+                "LAB_TIMING scenario=failed ms=250"])
+            self.assertEqual(len(drivers), 2)
 
     def test_only_fixed_same_filesystem_ndk_is_removed(self):
         lab = self.lab

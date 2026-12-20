@@ -62,6 +62,51 @@ test("recovery admission requires both actual PR labs with matching trigger path
   assert.ok(!worker.some(item => item.workflow === "backup-rebuild-lab.yml"));
 });
 
+test("recovery check requires both hosted jobs and exact, complete scenario lists", () => {
+  const { readFileSync } = require("node:fs");
+  const { spawnSync } = require("node:child_process");
+  const { jobs } = require("yaml").parse(readFileSync(".github/workflows/backup-rebuild-lab.yml", "utf8"));
+  const check = jobs["image-recovery"];
+  assert.equal(check.name, "Disposable Docker recovery image and data lab");
+  assert.deepEqual(check.needs, ["scoped", "full"]);
+  assert.equal(check.if, "always()");
+  assert.equal(jobs.scoped.if, jobs.full.if);
+  assert.match(jobs.scoped.if, /head\.repo\.full_name == github\.repository/);
+  assert.deepEqual(jobs.scoped.steps, jobs.full.steps);
+  for (const group of check.needs) {
+    const job = jobs[group];
+    assert.equal(job.needs, undefined);
+    assert.equal(job.env.LAB_GROUP, group);
+    assert.equal(job["runs-on"], "ubuntu-24.04");
+    assert.equal(job["timeout-minutes"], 45);
+    assert.equal(job.outputs.cases, "${{ steps.lab.outputs.cases }}");
+    const lab = job.steps.find(step => step.id === "lab");
+    assert.match(lab.run, /LAB_GROUP="\$LAB_GROUP"/);
+    assert.equal(spawnSync("bash", ["-n", "-c", lab.run]).status, 0);
+  }
+  const step = check.steps[0];
+  const env = {
+    SCOPED_RESULT: "success",
+    FULL_RESULT: "success",
+    SCOPED_CASES: "runtime_only,files_rollback,database_rollback,custom_restore,migration_block",
+    FULL_CASES: "split_rollback,frozen_rollback,crash_rescue,full_restore"
+  };
+  const passes = overrides => spawnSync("bash", ["-c", step.run], { env: { ...env, ...overrides } }).status === 0;
+  assert.equal(passes({}), true);
+  for (const group of check.needs) {
+    const key = group.toUpperCase();
+    assert.equal(step.env[key + "_RESULT"], "${{ needs." + group + ".result }}");
+    assert.equal(step.env[key + "_CASES"], "${{ needs." + group + ".outputs.cases }}");
+    for (const status of ["failure", "skipped", "cancelled", ""]) {
+      assert.equal(passes({ [key + "_RESULT"]: status }), false);
+    }
+    const cases = env[key + "_CASES"];
+    for (const wrong of ["", cases.split(",").slice(1).join(","), cases + "," + cases]) {
+      assert.equal(passes({ [key + "_CASES"]: wrong }), false);
+    }
+  }
+});
+
 test("admission distinguishes GitHub single-segment paths from conservative cost checks", () => {
   const scope = require("../../scripts/ci-workflow-scope");
   assert.equal(scope.matches("admin-assets/js/admin*.js", "admin-assets/js/admin/config-center.js"), true);
