@@ -1,14 +1,20 @@
 "use strict";
 /** Form-based translation editor. Keys and variables come from the server schema. */
-window.renderLanguageEditor = async (panel, vi) => {
+window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
+  const w = (key, vars) => App.t(["website_admin", key].join("."), vars);
+  const conflicts = new Map();
   const node = (tag, text = "", cls = "") => {
     const element = document.createElement(tag);
     element.textContent = text;
     element.className = cls;
     return element;
   };
-  const request = async (path = "", options = {}) => (await App.request("/api/admin/languages" + path, options)).data;
+  const request = async (path = "", options = {}) =>
+    ctx
+      ? ctx.request("/api/admin/languages" + path, options)
+      : (await App.request("/api/admin/languages" + path, options)).data;
   let schema = await request("/schema");
+  if (ctx && !ctx.isActive("languages")) return;
   const root = node("section");
   root.dataset.languageEditor = "1";
   panel.replaceChildren(root);
@@ -87,7 +93,10 @@ window.renderLanguageEditor = async (panel, vi) => {
   const filter = node("select", "", "form-select");
   for (const [value, title] of [
     ["all", App.t("frontend.language_editor.all_translations")],
-    ["missing", App.t("frontend.language_editor.empty_translations")]
+    ["missing", App.t("frontend.language_editor.empty_translations")],
+    ["changed", w("modified")],
+    ["invalid", w("invalid")],
+    ["conflict", w("conflict")]
   ]) {
     const option = node("option", title);
     option.value = value;
@@ -125,6 +134,37 @@ window.renderLanguageEditor = async (panel, vi) => {
     draw();
   });
   pagination.append(previous, status, next);
+  const changed = key => (values[key] || "") !== (initialValues[key] || "");
+  const validEntry = (item, value) => {
+    if (!value.trim()) return true;
+    if (!value.includes("{{")) return !item.variables.length;
+    const actual = [...new Set([...value.matchAll(/{{\s*([^}\s]+)\s*}}/g)].map(match => match[1]))].sort();
+    return JSON.stringify(actual) === JSON.stringify(item.variables);
+  };
+  const jump = button(w("next_error"), () => {
+    const invalid = schema.keys.filter(item => !validEntry(item, values[item.key] || ""));
+    const idx = invalid.findIndex(item => item.key === jump.dataset.last);
+    const item = invalid[(idx + 1) % invalid.length];
+    if (!item) return;
+    jump.dataset.last = item.key;
+    search.value = "";
+    filter.value = "invalid";
+    page = Math.floor(((idx + 1) % invalid.length) / pageSize);
+    draw();
+    Array.from(rows.querySelectorAll("textarea"))
+      .find(el => el.dataset.translationKey === item.key)
+      ?.focus();
+  });
+  const showConflicts = button(
+    w("remaining"),
+    () => {
+      filter.value = "conflict";
+      search.value = "";
+      page = 0;
+      draw();
+    },
+    "btn btn-sm btn-light-warning"
+  );
   const actions = node("div", "", "d-flex justify-content-end gap-3 mt-5");
   const save = node("button", App.t("frontend.language_editor.save_language"), "btn btn-sm btn-primary");
   save.type = "submit";
@@ -134,32 +174,46 @@ window.renderLanguageEditor = async (panel, vi) => {
     open(selected ? items.find(item => item.code === selected) : null);
   });
   actions.append(cancel, save);
-  form.append(heading, metadata, copyWrap, hint, tools, counter, rows, pagination, actions);
+  form.append(heading, metadata, copyWrap, hint, tools, counter, jump, showConflicts, rows, pagination, actions);
   root.append(toolbar, list, form);
 
   async function canDiscard() {
     return !dirty || (await App.confirm(App.t("frontend.language_editor.you_have_unsaved_changes_discard_them")));
   }
   function updateCounter() {
-    counter.textContent =
-      App.t("frontend.language_editor.filled") +
-      ": " +
-      schema.keys.filter(item => values[item.key]?.trim()).length +
-      "/" +
-      schema.keys.length;
+    let filled = 0,
+      modified = 0,
+      invalid = 0;
+    for (const item of schema.keys) {
+      if (changed(item.key)) modified++;
+      if (!values[item.key]?.trim()) continue;
+      filled++;
+      if (!validEntry(item, values[item.key])) invalid++;
+    }
+    jump.hidden = !invalid;
+    jump.textContent = w("next_error") + " (" + invalid + ")";
+    showConflicts.hidden = !conflicts.size;
+    const meter = [...list.querySelectorAll("[data-translation-edits]")].find(
+      el => el.dataset.translationEdits === selected
+    );
+    if (meter) meter.textContent = w("key_count", { count: modified });
+    counter.textContent = App.t("frontend.language_editor.filled") + ": " + filled + "/" + schema.keys.length;
   }
   function draw() {
     const query = search.value.trim().toLowerCase();
     const matching = schema.keys.filter(
       item =>
         (filter.value !== "missing" || !values[item.key]?.trim()) &&
+        (filter.value !== "invalid" || !validEntry(item, values[item.key] || "")) &&
+        (filter.value !== "changed" || changed(item.key)) &&
+        (filter.value !== "conflict" || conflicts.has(item.key)) &&
         [item.key, item.vi, item.en, values[item.key] || ""].some(text => text.toLowerCase().includes(query))
     );
     page = Math.max(0, Math.min(page, Math.ceil(matching.length / pageSize) - 1));
     updateCounter();
     rows.replaceChildren();
     for (const item of matching.slice(page * pageSize, (page + 1) * pageSize)) {
-      const card = node("div", "", "bg-light rounded p-4");
+      const card = node("div", "", "website-translation");
       card.append(
         node("div", item.key, "text-muted fs-8 mb-2 text-break"),
         node("p", item[source.value], "fw-semibold mb-3 text-break")
@@ -168,12 +222,11 @@ window.renderLanguageEditor = async (panel, vi) => {
       input.rows = 2;
       if (!App.adminEditorUnlimited) input.maxLength = 10000;
       input.dataset.translationKey = item.key;
-      input.disabled = saving;
+      input.disabled = saving || !writable;
       input.value = values[item.key] || "";
       input.placeholder = item[selected === "en" ? "en" : "vi"];
       const check = () => {
-        const actual = [...new Set([...input.value.matchAll(/{{\s*([^}\s]+)\s*}}/g)].map(match => match[1]))].sort();
-        const valid = !input.value.trim() || JSON.stringify(actual) === JSON.stringify(item.variables);
+        const valid = validEntry(item, input.value);
         input.setCustomValidity(
           valid ? "" : App.t("frontend.language_editor.preserve_these_variables") + item.variables.join(", ")
         );
@@ -186,6 +239,7 @@ window.renderLanguageEditor = async (panel, vi) => {
         updateCounter();
         check();
       });
+      input.addEventListener("change", check);
       check();
       const wrap = node("label", "", "d-block");
       wrap.append(node("span", App.t("frontend.language_editor.translation"), "form-label"), input);
@@ -198,6 +252,21 @@ window.renderLanguageEditor = async (panel, vi) => {
             "form-text text-break"
           )
         );
+      if (conflicts.has(item.key)) {
+        const conflict = node("div", "", "website-review");
+        const resolve = useRemote => {
+          if (useRemote) values[item.key] = conflicts.get(item.key);
+          conflicts.delete(item.key);
+          draw();
+        };
+        conflict.append(
+          node("b", w("conflict")),
+          node("p", conflicts.get(item.key), "text-break"),
+          button(w("keep"), () => resolve(false)),
+          button(w("take"), () => resolve(true))
+        );
+        card.append(conflict);
+      }
       rows.append(card);
     }
     if (!matching.length)
@@ -216,7 +285,9 @@ window.renderLanguageEditor = async (panel, vi) => {
     keyForm.hidden = true;
     selected = item?.code || null;
     values = { ...item?.values };
+    conflicts.clear();
     initialValues = { ...values };
+    list.querySelectorAll("[data-translation-edits]").forEach(el => (el.textContent = ""));
     editingRevision = item?.translation?.revision || 0;
     dirty = false;
     page = 0;
@@ -268,7 +339,14 @@ window.renderLanguageEditor = async (panel, vi) => {
       };
       progress.textContent =
         (statusLabels[state.status] || "") + " · " + App.t("language_auto.missing", { count: state.missing || 0 });
-      row.append(progress);
+      const edits = node("span", "", "text-primary fs-7");
+      edits.dataset.translationEdits = item.code;
+      row.append(progress, edits);
+      if (!writable) {
+        row.append(button(App.t("frontend.language_editor.reference_text"), () => open(item)));
+        list.append(row);
+        continue;
+      }
       row.append(
         App.actionMenu(
           [
@@ -462,20 +540,21 @@ window.renderLanguageEditor = async (panel, vi) => {
     });
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || !writable) return;
+    if (conflicts.size) {
+      showConflicts.click();
+      return;
+    }
     // Check every row, including values on filtered or paginated-out pages.
-    const invalid = schema.keys.find(item => {
-      const value = values[item.key] || "";
-      const vars = [...new Set([...value.matchAll(/{{\s*([^}\s]+)\s*}}/g)].map(match => match[1]))].sort();
-      return value.trim() && JSON.stringify(vars) !== JSON.stringify(item.variables);
-    });
+    const invalid = schema.keys.find(item => !validEntry(item, values[item.key] || ""));
     if (invalid) {
       search.value = invalid.key;
       filter.value = "all";
       page = 0;
       draw();
-      rows.querySelector("textarea").focus();
-      rows.querySelector("textarea").reportValidity();
+      const target = [...rows.querySelectorAll("textarea")].find(el => el.dataset.translationKey === invalid.key);
+      target?.focus();
+      target?.reportValidity();
       App.toast(App.t("frontend.language_editor.check_variables_in_translation") + invalid.key, true);
       return;
     }
@@ -548,7 +627,18 @@ window.renderLanguageEditor = async (panel, vi) => {
   const settingsSave = node("button", App.t("admin.save"), "btn btn-sm btn-primary align-self-start");
   settingsSave.type = "submit";
   translationForm.append(settingsSave);
-  root.insertBefore(translationForm, list);
+  const settings = node("details", "", "mb-5");
+  settings.append(node("summary", App.t("language_auto.settings"), "fw-semibold mb-3"), translationForm);
+  if (writable) root.insertBefore(settings, list);
+  else {
+    toolbar.querySelectorAll("button").forEach(el => el.remove());
+    actions.remove();
+    copyWrap.remove();
+    name.disabled = true;
+    keyForm.remove();
+  }
+  const draft = writable ? App.watchFormDraft?.(translationForm) : null;
+  const unregister = App.addNavigationGuard?.(() => !root.isConnected || canDiscard());
   translationForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (saving || !translationForm.reportValidity()) return;
@@ -561,6 +651,7 @@ window.renderLanguageEditor = async (panel, vi) => {
         body: { provider: provider.value, googleKey: googleKey.value, email: email.value }
       });
       googleKey.value = "";
+      draft?.markClean();
       googleKey.placeholder = App.t(
         schema.translation.hasGoogleKey ? "language_auto.key_configured" : "language_auto.key_empty"
       );
@@ -586,19 +677,34 @@ window.renderLanguageEditor = async (panel, vi) => {
       if (!root.isConnected) return;
       const current = fresh.languages.find(item => item.code === selected);
       if (current) {
-        for (const key of new Set([...Object.keys(values), ...Object.keys(current.values)]))
-          if ((values[key] || "") === (initialValues[key] || "")) values[key] = current.values[key] || "";
+        for (const key of new Set([
+          ...Object.keys(values),
+          ...Object.keys(current.values),
+          ...Object.keys(initialValues)
+        ])) {
+          const next = current.values[key] || "";
+          if (!changed(key) || values[key] === next) {
+            values[key] = next;
+            conflicts.delete(key);
+          } else if (next !== (initialValues[key] || "")) conflicts.set(key, next);
+        }
         initialValues = { ...current.values };
         editingRevision = current.translation?.revision || 0;
       }
       items = fresh.languages;
       schema = fresh;
       if (current) {
-        for (const input of rows.querySelectorAll("textarea[data-translation-key]"))
-          input.value = values[input.dataset.translationKey] || "";
-        updateCounter();
+        for (const input of rows.querySelectorAll("textarea[data-translation-key]")) {
+          const next = values[input.dataset.translationKey] || "";
+          if (input.value !== next) {
+            input.value = next;
+            input.dispatchEvent(new Event("change"));
+          }
+        }
       }
       drawList();
+      updateCounter();
+      if (filter.value === "conflict" || rows.querySelector(".website-review")) draw();
       await App.refreshTranslations();
     } catch (error) {
       if (root.isConnected) App.toast(error.message, true);
@@ -615,14 +721,18 @@ window.renderLanguageEditor = async (panel, vi) => {
   };
   App.socket?.on("admin:languages", onLanguages);
   App.socket?.on("connect", onLanguages);
+  const cleanup = () => {
+    unregister?.();
+    draft?.destroy();
+    App.socket?.off("admin:languages", onLanguages);
+    App.socket?.off("connect", onLanguages);
+    observer.disconnect();
+  };
   const observer = new MutationObserver(() => {
-    if (!root.isConnected) {
-      App.socket?.off("admin:languages", onLanguages);
-      App.socket?.off("connect", onLanguages);
-      observer.disconnect();
-    }
+    if (!root.isConnected) cleanup();
   });
   observer.observe(panel, { childList: true });
+  App.onPageCleanup?.(cleanup);
   drawList();
   open(items[0] || null);
 };

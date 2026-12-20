@@ -502,6 +502,20 @@
         App.t("workflow_studio.title"),
         App.t("workflow_studio.search_terms")
       );
+    if (canView("site")) {
+      for (const [key, label, grant] of [
+        ["basic", App.t("frontend.website.general")],
+        ["login", App.t("frontend.login_methods_admin.sign_in_and_captcha")],
+        ["tables", App.t("table_presentation.title")],
+        ["announcement", App.t("frontend.website.visitor_announcement")],
+        ["smtp", "SMTP", "email.read"],
+        ["email", App.t("frontend.website.email_templates"), "email.read"],
+        ["css", "CSS", "layout.read"],
+        ["js", "JS", "layout.read"]
+      ])
+        if (!grant || hasGrant(grant))
+          add("/admin?tab=site&siteTab=" + key, label, App.t("frontend.admin.website_settings"));
+    }
     if (canView("mobileApp")) add("/admin?tab=mobileApp", App.t("admin_navigation.pwa"), App.t("admin.site"));
     const normalize = value =>
       value

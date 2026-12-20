@@ -20,6 +20,14 @@
       return result;
     };
     const t = (key, vars) => App.t(["seo_manager", key].join("."), vars);
+    const w = (key, vars) => App.t(["website_admin", key].join("."), vars);
+    let previewPath = "",
+      expiresAt = 0,
+      expiry,
+      lastAudit,
+      issuesOnly = false,
+      auditTarget = null,
+      batchModal;
     const clone = x => JSON.parse(JSON.stringify(x));
     const writer = hasGrant("seo.write");
     let workspaceContent;
@@ -34,7 +42,7 @@
       busy = false,
       disposed = false,
       token = "",
-      active = new URLSearchParams(location.search).get("seoTab") === "tools" ? "tools" : "overview",
+      active = new URLSearchParams(location.search).get("seoTab") || "overview",
       selected = "/",
       pendingKey = null,
       pendingKind = "",
@@ -45,6 +53,8 @@
       draftEpoch++;
       dirty = true;
       token = "";
+      expiresAt = 0;
+      clearTimeout(expiry);
       pendingKey = null;
       updateStatus();
     };
@@ -80,7 +90,22 @@
       return c;
     }
     function updateStatus() {
-      if (status) status.textContent = t(dirty ? "unsaved" : "revision", { revision: state?.revision || 0 });
+      const outdated = remoteRevision > (state?.revision || 0);
+      const expired = expiresAt > 0 && expiresAt <= Date.now();
+      if (outdated || expired) token = "";
+      if (status) {
+        const parts = [t(dirty ? "unsaved" : "revision", { revision: state?.revision || 0 })];
+        if (writer && !dirty) {
+          if (outdated) parts.push(t("remote_changed"));
+          else if (expired) parts.push(w("expired"));
+          else if (!token) parts.push(w("need_preview"));
+          else {
+            parts.push(previewPath);
+            if (expiresAt) parts.push(w("until", { time: App.formatDateTime(expiresAt) }));
+          }
+        }
+        status.textContent = parts.join(" · ");
+      }
       if (publishButton) publishButton.disabled = !writer || busy || dirty || !token;
       if (stale) stale.classList.toggle("d-none", remoteRevision <= (state?.revision || 0));
     }
@@ -108,6 +133,8 @@
         draft = clone(data.draft);
         dirty = false;
         token = "";
+        expiresAt = 0;
+        clearTimeout(expiry);
         pendingKey = null;
         render();
       } catch (error) {
@@ -128,14 +155,17 @@
       if (!writer || busy || disposed) return;
       busy = true;
       updateStatus();
-      const buttons = [...panel.querySelectorAll("button,input,textarea,select")];
+      const buttons = [panel, batchModal?.content]
+        .filter(Boolean)
+        .flatMap(host => [...host.querySelectorAll("button:enabled,input:enabled,textarea:enabled,select:enabled")]);
       buttons.forEach(c => (c.disabled = true));
       try {
         if (kind === "publish") {
           if (dirty || !token) return;
           if (!(await App.ensureRecentAuth())) return;
           if (!(await App.confirm(t("confirm_publish")))) return;
-          if (disposed) return;
+          updateStatus();
+          if (disposed || !token || dirty) return;
         }
         if (kind === "restore" && !(await App.confirm(t("confirm_restore")))) return;
         if (disposed) return;
@@ -160,10 +190,13 @@
         draft = clone(data.draft);
         dirty = false;
         token = "";
+        expiresAt = 0;
+        clearTimeout(expiry);
         pendingKey = null;
         note(t(kind === "publish" ? "published" : kind === "restore" ? "restored" : "saved"));
         render();
       } catch (e) {
+        if (kind === "publish" && (e.status === 409 || e.statusCode === 409)) token = "";
         if (!disposed) note(e.message, true);
       } finally {
         busy = false;
@@ -188,6 +221,10 @@
         });
         if (disposed) return;
         token = p.receipt;
+        previewPath = path;
+        expiresAt = Number(p.expiresAt) || 0;
+        clearTimeout(expiry);
+        if (expiresAt) expiry = setTimeout(updateStatus, Math.max(0, expiresAt - Date.now() + 1));
         const host = panel.querySelector("[data-seo-preview]");
         host.replaceChildren();
         host.append(
@@ -246,13 +283,17 @@
     }
     function render() {
       if (disposed) return;
+      const prior = batchModal;
+      batchModal = null;
+      prior?.dispose();
       clearTables();
       workspaceContent = node("div");
       panel.replaceChildren(workspaceContent);
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
       const title = node("div");
       title.append(node("h2", t("title"), "fs-2 fw-bold mb-1"));
-      status = node("span", "", "text-muted fs-7");
+      status = node("span", "", "text-muted fs-7 text-break");
+      status.setAttribute("role", "status");
       title.append(status);
       toolbar.append(title);
       const actions = node("div", "", "d-flex flex-wrap gap-2");
@@ -309,13 +350,25 @@
         return host;
       }
       function activate(id) {
+        if (!Object.hasOwn(tabs, id)) id = "overview";
         active = id;
+        const url = new URL(location.href);
+        if (id === "overview") url.searchParams.delete("seoTab");
+        else url.searchParams.set("seoTab", id);
+        if (url.href !== location.href) window.history.replaceState(window.history.state, "", url);
         Object.entries(tabs).forEach(([k, v]) => {
           const selected = k === id;
           v.button.classList.toggle("active", selected);
           v.button.setAttribute("aria-selected", String(selected));
           v.button.tabIndex = selected ? 0 : -1;
           v.pane.classList.toggle("d-none", !selected);
+          if (selected) {
+            const item = v.button;
+            nav.scrollLeft +=
+              item.getBoundingClientRect().left -
+              nav.getBoundingClientRect().left -
+              (nav.clientWidth - item.offsetWidth) / 2;
+          }
         });
       }
       nav.addEventListener("keydown", event => {
@@ -513,7 +566,24 @@
         done.type = "button";
         done.onclick = () => action("save");
         pageEditor.append(done);
-        if (record) App.editors.open(pageEditor, { record: true, title: p.path });
+        if (record) {
+          const modal = App.editors.open(pageEditor, {
+            record: true,
+            title: p.path,
+            onClose() {
+              if (!batchModal || !workspaceContent.isConnected || disposed) return;
+              batchModal = null;
+              if (auditTarget) {
+                activate("tools");
+                focusAudit();
+              }
+            }
+          });
+          batchModal = modal;
+          if (auditTarget) {
+            pageEditor.append(button(w("back_audit"), () => modal.dispose(), "btn btn-sm btn-light mt-4 ms-2"));
+          }
+        }
         pageEditor.querySelector("input")?.focus();
       }
       pagers.add(
@@ -815,6 +885,8 @@
             "/api/admin/seo/" + kind + (kind === "check" ? "?path=" + encodeURIComponent(checkPath.value) : "")
           );
           if (disposed) return;
+          lastAudit = null;
+          auditTarget = null;
           auditHost.replaceChildren();
           if (kind === "check") {
             auditHost.append(node("h3", t("score", { score: result.score }), "fs-4"));
@@ -847,11 +919,22 @@
         button(t("check_page"), () => check("check"), "btn btn-sm btn-light-primary"),
         button(t("check_crawlers"), () => check("diagnostics"), "btn btn-sm btn-light-primary")
       );
-      const auditPages = async offset => {
-        if (busy) return;
-        busy = true;
+      function focusAudit() {
+        const target = [...auditHost.querySelectorAll("[data-audit-path]")].find(
+          el => el.dataset.auditPath === auditTarget
+        );
+        if (target) {
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "nearest" });
+        }
+        auditTarget = null;
+      }
+      const auditPages = async (offset, cached = null) => {
+        if (busy && !cached) return;
+        if (!cached) busy = true;
         try {
-          const result = await request("/api/admin/seo/audit-pages?offset=" + offset);
+          const result = cached || (await request("/api/admin/seo/audit-pages?offset=" + offset));
+          lastAudit = { result, offset };
           if (disposed) return;
           const roadmap = (key, fields) => App.t(["admin_roadmap", key].join("."), fields);
           auditHost.replaceChildren(node("h3", roadmap("seo_batch_title"), "fs-4"));
@@ -867,7 +950,18 @@
             )
           );
           if (result.sha) auditHost.append(node("code", result.sha.slice(0, 12), "d-block mb-3"));
-          for (const row of result.rows) {
+          const toggle = input(issuesOnly, "checkbox");
+          toggle.className = "form-check-input";
+          const filter = node("label", "", "form-check d-flex flex-wrap gap-2 py-3");
+          filter.append(toggle, node("span", w("show_issues")));
+          toggle.onchange = () => {
+            issuesOnly = toggle.checked;
+            void auditPages(offset, result);
+          };
+          auditHost.append(filter);
+          const matches = result.rows.filter(row => !issuesOnly || row.checks.length);
+          if (!matches.length) auditHost.append(node("p", t("empty")));
+          for (const row of matches) {
             const line = node("div", "", "d-flex flex-wrap align-items-center gap-2 border-bottom py-2");
             line.append(node("strong", row.path, "text-break"), node("span", row.status ? "HTTP " + row.status : "—"));
             const diagnosis = row.checks.map(code => roadmap("seo_issue_" + code)).join(" · ");
@@ -878,12 +972,14 @@
                 button(
                   t("edit"),
                   () => {
-                    activate("pages");
+                    auditTarget = row.path;
                     editPage(page, true);
                   },
                   "btn btn-sm btn-light"
                 )
               );
+            const edit = line.querySelector("button");
+            if (edit) edit.dataset.auditPath = row.path;
             auditHost.append(line);
           }
           if (offset > 0)
@@ -901,7 +997,7 @@
         } catch (error) {
           if (!disposed) note(error.message, true);
         } finally {
-          busy = false;
+          if (!cached) busy = false;
           if (!disposed) updateStatus();
         }
       };
@@ -980,7 +1076,23 @@
       tools.append(toolBar, auditHost, releaseAudit);
       renderSearchConsole(tab("search_console"));
       if (writer) renderBulk(tab("bulk_edit"));
+      nav.classList.add("website-seo-tabs");
+      for (const [group, keys] of [
+        ["content", ["global", "pages", "bulk_edit"]],
+        ["technical", ["robots", "redirects", "verification", "schema"]],
+        ["checks", ["tools", "search_console"]],
+        ["publication", ["preview", "history"]]
+      ]) {
+        const section = node("div", "", "website-seo-group");
+        section.append(node("span", w(group), "text-muted fs-8 fw-semibold"));
+        const links = node("div", "", "d-flex gap-1");
+        for (const key of keys) if (tabs[key]) links.append(tabs[key].button);
+        section.append(links);
+        nav.append(section);
+      }
+      if (lastAudit) void auditPages(lastAudit.offset, lastAudit.result);
       activate(active);
+      if (active === "tools" && auditTarget) focusAudit();
       updateStatus();
     }
     function renderBulk(host) {
@@ -1224,6 +1336,8 @@
       },
       cleanup() {
         disposed = true;
+        clearTimeout(expiry);
+        batchModal?.dispose();
         clearTables();
         readController.abort();
         loadController?.abort();

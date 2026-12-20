@@ -1,3 +1,9 @@
+## 1.137.0 · 20/12/2026
+
+- Nâng cấp [8 trang quản trị Website](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md). Tải riêng SMTP và tùy chọn bảng, xem lại thay đổi truy cập, tìm người nhận theo trang và theo quyền.
+- Đối chiếu cấu hình trước khi áp dụng, xử lý xung đột dịch theo khóa và hiển thị thời hạn xem trước SEO.
+- Hiển thị ngữ cảnh bản nháp trong Studio, lọc mã lỗi HTTP chờ đồng bộ và kiểm tra liên kết PWA / TWA bằng dữ liệu công khai.
+
 ## 1.136.0 · 20/12/2026
 
 - Lưu dung lượng ngoài gói Local. Phân trang thùng rác R2 theo mã của nhà cung cấp. Xóa hàng loạt dài chạy nền và báo tiến độ qua Trung tâm tác vụ.

@@ -229,7 +229,20 @@
         fallback();
       }
     }
+    const contextLabel = el("div", "", "website-studio-context");
+    const contextText = key => App.t(["website_admin", key].join("."));
     const dirtyStatus = () => {
+      const page = navigation.querySelector('[aria-selected="true"]');
+      contextLabel.textContent = [
+        page?.textContent,
+        simulation.lang.toUpperCase(),
+        contextText("draft") + " #" + state.revision,
+        contextText("public") +
+          " " +
+          (Number.isInteger(state.publicationRevision) ? "#" + state.publicationRevision : "—")
+      ]
+        .filter(Boolean)
+        .join(" · ");
       status.dataset.studioSaveState = conflict ? "conflict" : dirty ? "unsaved" : "saved";
       if (conflict) {
         status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
@@ -885,6 +898,7 @@
         App.t("frontend.layout_editor.full_html_css_javascript_custom_pages_menus_assets_and_design_sav"),
         "text-muted mb-2"
       ),
+      contextLabel,
       status
     );
     header.append(title);
@@ -951,7 +965,26 @@
       const addScope = (name, areas) => {
         const label = el("h4", tReview(name) + " · " + areas.length, "fs-6 fw-bold");
         const list = el("ul", "", "mb-4 ps-5 text-break");
-        for (const key of areas) list.append(el("li", pro.compareLabel?.(key) || key));
+        for (const key of areas) {
+          const line = el("li", pro.compareLabel?.(key) || key);
+          const [area, slug] = key.split(".");
+          const id = area === "pages" && slug ? "page:" + slug : area === "pages[]" ? "pages" : area;
+          const target =
+            document.getElementById("studio-tab-" + encodeURIComponent(id)) ||
+            document.getElementById("studio-tab-pages");
+          if (target && navigation.contains(target)) {
+            const jump = el("button", contextText("go_edit"), "btn btn-sm btn-link ms-3");
+            jump.type = "button";
+            jump.onclick = () => {
+              if (working || closed || !current()) return;
+              cancel.click();
+              target.click();
+              content.scrollIntoView({ block: "nearest" });
+            };
+            line.append(jump);
+          }
+          list.append(line);
+        }
         body.append(label, list);
       };
       const draw = () => {
@@ -972,9 +1005,9 @@
         next.textContent = tReview(step === 1 ? "review_next" : "review_check");
         next.disabled = step === 2 && dirty;
         if (step === 1) {
+          addScope("review_total", scope.total);
           addScope("review_unsaved", scope.unsaved);
           addScope("review_saved", scope.saved);
-          addScope("review_total", scope.total);
         } else if (step === 2) {
           const ready = tracker.ready() && !lastPreview?.edit;
           if (visual && visual.dataset.studioVisualReport === String(snapshot.revision))
@@ -1443,6 +1476,7 @@
         if (simulation[key] === select.value) return;
         clearVisual();
         simulation[key] = select.value;
+        dirtyStatus();
         if (lastPreview?.renderMode === "metronic") previewChanged();
       });
       for (const [value, text] of choices) select.add(new Option(text, value));

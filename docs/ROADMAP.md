@@ -1,3 +1,7 @@
+## Nghiệm thu Website · 1.137.0
+
+Đối chiếu SHA, phiên bản, health, readiness và ba đường dẫn công khai trong [kế hoạch Website](ADMIN_WEBSITE_UPGRADE_PLAN.md). Kiểm tra liên kết TWA riêng trên thiết bị Android dùng chứng chỉ phát hành. Dùng môi trường tách biệt để thử bảo trì, gửi thông báo, xung đột bản dịch và xuất bản.
+
 ## Nghiệm thu sao lưu · 1.136.0
 
 Sau phát hành, đối chiếu SHA ứng dụng và bộ điều phối, health, readiness, nhà cung cấp và Fleet. Dùng kho R2 thử riêng để đo phân trang và đối soát dung lượng. Diễn tập khôi phục trên đích cách ly, xác nhận cảnh báo qua kênh đã cấu hình và thu đủ lịch sử trước khi đánh giá dự báo 7/30/90 ngày. [Quy trình](BACKUP_LIBRARY.md).

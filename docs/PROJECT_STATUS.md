@@ -1,3 +1,7 @@
+## Quản trị Website · 1.137.0
+
+[Tám trang Website](ADMIN_WEBSITE_UPGRADE_PLAN.md) giữ các quyền hiện có. Tham số `siteTab`, `seoTab` và liên kết Studio đưa người dùng đến phần cần chỉnh. API xem trước SEO bổ sung thời hạn xác nhận. Danh sách trang lỗi có trạng thái xuất bản tĩnh và chờ đồng bộ. Kiểm tra PWA đọc manifest, liên kết Android và phiên bản, không cập nhật cấu hình.
+
 ## Quản lý sao lưu · 1.136.0
 
 [Hướng dẫn vận hành BK01–BK37](BACKUP_LIBRARY.md) bao gồm chỉ mục Local, phân trang R2, xóa nền, quản lý hàng loạt, dung lượng, chính sách lưu giữ, khôi phục chọn lọc và mốc gia tăng. Giữ nguyên lịch đầy đủ. Mốc gia tăng được dựng và xác minh trước khi đi qua quy trình phục hồi thông thường.

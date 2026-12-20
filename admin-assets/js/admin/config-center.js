@@ -2,6 +2,7 @@
 window.renderConfigCenter = async (host, ctx) => {
   const App = window.App,
     t = (key, vars) => App.t(`nc.` + key, vars);
+  const w = (key, vars) => App.t(["website_admin", key].join("."), vars);
   const request = (path, options) => ctx.request("/api/admin/configs/center" + path, options);
   await ctx.loadScript("/js/ui-editors.js");
   const catalog = await request("/catalog");
@@ -56,7 +57,7 @@ window.renderConfigCenter = async (host, ctx) => {
     try {
       return await callback();
     } catch (error) {
-      if (live() && error.status === 409) {
+      if (live() && (error.status === 409 || error.statusCode === 409)) {
         preview = null;
         renderPending();
         stale.textContent = t("config_conflict_recovery");
@@ -343,33 +344,69 @@ window.renderConfigCenter = async (host, ctx) => {
   const draft = node("section", "", "card border"),
     draftBody = node("div", "", "card-body"),
     staged = node("div", "", "d-flex flex-column gap-2");
-  const previewHost = node("pre", "", "bg-light p-4 rounded text-break");
+  const previewHost = node("div", "", "website-review");
   previewHost.dataset.configPreview = "1";
-  previewHost.style.whiteSpace = "pre-wrap";
   previewHost.hidden = true;
+  const count = node("span", "", "badge badge-light-primary");
+  let expiry;
+  const expire = plan => {
+    if (!live() || plan !== preview) return;
+    preview = null;
+    renderPending();
+    stale.textContent = w("expired");
+  };
+  const discardGuard = App.addNavigationGuard?.(
+    () => !live() || (!pending.size && !preview) || App.confirm(t("config_discard_confirm"))
+  );
   const note = node("input", "", "form-control mt-4");
   note.maxLength = 500;
   note.placeholder = t("config_note");
   note.setAttribute("aria-label", t("config_note"));
-  async function renderPreview(plan) {
+  function renderPreview(plan) {
+    if (!live()) return;
     preview = plan;
+    count.textContent = String(plan.changes.length);
     stale.textContent = "";
-    previewHost.textContent = JSON.stringify(plan.changes, null, 2);
+    clearTimeout(expiry);
+    const expires = Date.parse(plan.expiresAt);
+    expiry = setTimeout(() => expire(plan), Math.max(0, expires - Date.now()));
+    previewHost.replaceChildren(node("strong", w("until", { time: App.formatDateTime(plan.expiresAt) })));
+    const valueText = item => (!item ? "—" : item.masked ? "••••••" : (JSON.stringify(item.value) ?? "—"));
+    for (const change of plan.changes) {
+      const row = node("div", "", "website-comparison");
+      const target = change.after || change.fallback;
+      for (const [label, value] of [
+        [t("config_operation_" + change.operation), change.key],
+        [w("current"), valueText(change.before)],
+        [w(change.after ? "after" : "fallback"), valueText(target)]
+      ]) {
+        const box = node("div");
+        box.append(node("small", label, "text-muted d-block"), node("span", value, "text-break"));
+        row.append(box);
+      }
+      previewHost.append(row);
+    }
+    const raw = node("details");
+    raw.append(node("summary", "JSON"), node("pre", JSON.stringify(plan.changes, null, 2), "text-break"));
+    previewHost.append(raw);
     previewHost.hidden = false;
     applyButton.hidden = false;
   }
   const inspect = button(t("config_preview"), () =>
     work(async () => {
       if (!pending.size || !(await App.ensureRecentAuth()) || !live()) return;
-      await renderPreview(await request("/preview", { method: "POST", body: { changes: [...pending.values()] } }));
+      renderPreview(await request("/preview", { method: "POST", body: { changes: [...pending.values()] } }));
     })
   );
   const applyButton = button(
     t("config_apply"),
     () =>
       work(async () => {
+        const plan = preview;
         if (!preview || !(await App.confirm(t("config_apply_confirm"))) || !(await App.ensureRecentAuth()) || !live())
           return;
+        if (plan !== preview) return;
+        if (Date.parse(plan.expiresAt) <= Date.now()) return expire(plan);
         await request("/plans/" + preview.id + "/apply", {
           method: "POST",
           body: { confirmed: true, note: note.value }
@@ -388,13 +425,14 @@ window.renderConfigCenter = async (host, ctx) => {
   applyButton.hidden = true;
   controls.push(inspect, applyButton);
   const discard = button(t("config_discard"), async () => {
-    if (pending.size && !(await App.confirm(t("config_discard_confirm")))) return;
+    if (busy || ((pending.size || preview) && !(await App.confirm(t("config_discard_confirm"))))) return;
     pending.clear();
     preview = null;
     stale.textContent = "";
     renderPending();
   });
   function renderPending() {
+    count.textContent = String(preview?.changes?.length ?? pending.size);
     staged.replaceChildren();
     for (const change of pending.values()) {
       const row = node(
@@ -407,6 +445,7 @@ window.renderConfigCenter = async (host, ctx) => {
         button(
           t("config_remove_draft"),
           () => {
+            if (busy) return;
             pending.delete(change.key);
             preview = null;
             renderPending();
@@ -418,12 +457,14 @@ window.renderConfigCenter = async (host, ctx) => {
     }
     if (!pending.size) staged.append(node("p", t("config_no_draft"), "text-muted"));
     if (!preview) {
+      clearTimeout(expiry);
+      previewHost.replaceChildren();
       previewHost.hidden = true;
       applyButton.hidden = true;
     }
   }
   const draftActions = node("div", "", "d-flex flex-wrap gap-2 mt-3");
-  draftActions.append(inspect, applyButton, discard);
+  draftActions.append(count, inspect, applyButton, discard);
   draftBody.append(node("h3", t("config_pending"), "fs-4 mb-4"), staged, previewHost, note, draftActions);
   draft.dataset.configPending = "1";
   draft.append(draftBody);
@@ -583,6 +624,7 @@ window.renderConfigCenter = async (host, ctx) => {
                       {
                         label: t("config_reset"),
                         action: () => {
+                          if (!live() || busy) return;
                           pending.set(item.key, {
                             key: item.key,
                             operation: "reset",
@@ -702,11 +744,13 @@ window.renderConfigCenter = async (host, ctx) => {
                 t("config_restore"),
                 () =>
                   work(async () => {
-                    if (pending.size && !(await App.confirm(t("config_discard_confirm")))) return;
+                    if ((pending.size || preview) && !(await App.confirm(t("config_discard_confirm")))) return;
                     if (!(await App.ensureRecentAuth()) || !live()) return;
                     const plan = await request("/history/" + item._id + "/preview", { method: "POST", body: {} });
                     if (!live()) return;
-                    await renderPreview(plan);
+                    pending.clear();
+                    renderPending();
+                    renderPreview(plan);
                     historyModal?.dispose();
                     draft.scrollIntoView({ block: "nearest" });
                   }),
@@ -749,6 +793,8 @@ window.renderConfigCenter = async (host, ctx) => {
   App.socket?.on("connect", reconnect);
   const cleanup = () => {
     disposed = true;
+    clearTimeout(expiry);
+    discardGuard?.();
     generation++;
     historyGeneration++;
     editorModal?.dispose();
@@ -789,7 +835,7 @@ window.renderConfigCenter = async (host, ctx) => {
         const data = JSON.parse(await file.text());
         if (data.format !== "app-config-v1" || !Array.isArray(data.items) || data.items.length > 100)
           throw new Error(t("config_import_invalid"));
-        if (pending.size && !(await App.confirm(t("config_discard_confirm")))) return;
+        if ((pending.size || preview) && !(await App.confirm(t("config_discard_confirm")))) return;
         const changes = [];
         for (const item of data.items) {
           if (item.masked) continue;

@@ -31,14 +31,14 @@ function signature(body) {
   if (!process.env.JWT_SECRET) throw new AppError(503, "seo_manager.check_failed");
   return crypto.createHmac("sha256", process.env.JWT_SECRET).update(body).digest("base64url");
 }
-function receipt(req, revision, draft) {
+function receipt(req, revision, draft, expires) {
   const body = Buffer.from(
     JSON.stringify({
       actor: String(req.user._id),
       session: String(req.authSessionId),
       revision,
       hash: hash(draft),
-      expires: Date.now() + 300000
+      expires
     })
   ).toString("base64url");
   return body + "." + signature(body);
@@ -82,11 +82,14 @@ async function preview(req, input) {
     }
   } catch {}
   const meta = rendering.resolve(draft, path, req.lang || "vi", fallback);
+  const saved = hash(draft) === hash(state.draft);
+  const expiresAt = available && saved ? Date.now() + 300000 : null;
   return {
     metadata: meta,
     head: rendering.head(draft, meta),
-    receipt: available && hash(draft) === hash(state.draft) ? receipt(req, state.revision, draft) : "",
-    saved: hash(draft) === hash(state.draft)
+    receipt: expiresAt ? receipt(req, state.revision, draft, expiresAt) : "",
+    expiresAt,
+    saved
   };
 }
 async function mutate(req, input, action) {

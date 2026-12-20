@@ -93,6 +93,15 @@
       sourceMeter?.refresh();
       cssMeter?.refresh();
     };
+    const summary = el("div", "", "website-studio-context");
+    function showContext() {
+      summary.textContent = [
+        selector.selectedOptions[0]?.textContent,
+        language.toUpperCase(),
+        App.t("website_admin.draft") + " #" + state.revision,
+        state.published ? App.t("website_admin.public") : App.t("website_admin.default")
+      ].join(" · ");
+    }
     const mark = () => {
       refreshSourceMeters();
       dirty = true;
@@ -117,6 +126,7 @@
       }
     };
     const fill = () => {
+      showContext();
       const d = state.draft;
       source.value = d.html?.[language] || "";
       css.value = d.css || "";
@@ -346,7 +356,7 @@
       event.stopPropagation();
       saveButton.click();
     });
-    form.append(status, fields, publicationNote, actions, previewBox, history);
+    form.append(summary, status, fields, publicationNote, actions, previewBox, history);
     host.replaceChildren(selector, form);
     for (const n of [source, css, subject, text, mode, layout]) n.addEventListener("input", mark);
     async function choose(value) {
@@ -547,11 +557,15 @@
       b.onclick = () => select(value).catch(e => App.toast(e.message, true));
       nav.append(b);
     }
+    const release = App.addNavigationGuard?.(
+      () => stopped || current === "website" || !cleanup?.isDirty?.() || App.confirm(t("studio_discard_confirm"))
+    );
     host.replaceChildren(nav, pane);
     await select(sections.includes(initial) ? initial : "website");
     return () => {
       if (stopped) return;
       stopped = true;
+      release?.();
       App.ui?.unmount?.(pane);
       generation++;
       cleanup?.();

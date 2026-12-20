@@ -211,11 +211,24 @@ async function list({ summaries = false } = {}) {
   const docs = summaries
     ? await ErrorPage.aggregate([
         { $match: filter },
-        { $project: { published: { $ne: [{ $ifNull: ["$published", null] }, null] } } }
+        { $project: { staticSyncPending: 1, published: { $ne: [{ $ifNull: ["$published", null] }, null] } } }
       ])
     : await ErrorPage.find(filter).lean();
   const byCode = new Map(docs.map(doc => [doc._id, doc]));
-  if (summaries) return CODES.map(code => ({ code, published: Boolean(byCode.get(documentId(code))?.published) }));
+  if (summaries) {
+    const configured = staticReady();
+    return CODES.map(code => {
+      const row = byCode.get(documentId(code));
+      const offline = STATIC.has(code);
+      return {
+        code,
+        published: Boolean(row?.published),
+        static: offline,
+        staticSyncPending: offline && Boolean(row?.staticSyncPending),
+        staticPublishConfigured: offline ? configured : null
+      };
+    });
+  }
   return Promise.all(CODES.map(code => expandedSnapshot(byCode.get(documentId(code)), code)));
 }
 async function get(code) {

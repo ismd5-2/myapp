@@ -3,6 +3,8 @@
   window.AdminModuleRegistry.define("mobileApp", ctx => {
     const { App, panel, node, button, request, hasGrant, show } = ctx;
     const t = key => App.t(["mobile_app", key].join("."));
+    const w = (key, vars) => App.t(["website_admin", key].join("."), vars);
+    let checks;
     const writer = hasGrant("settings.write");
     let disposed = false;
     let formDraft = null;
@@ -43,13 +45,13 @@
           (data.verificationReady ? "badge-light-success" : "badge-light-warning") +
           " mb-4"
       );
-      content.append(stateBadge);
+      content.append(node("h3", w("binding"), "fs-4 mb-3"), stateBadge);
 
       function setting(label, value) {
         const row = node("div", "", "mb-5");
         row.append(
           node("div", label, "form-label fw-semibold"),
-          node("div", value, "form-control form-control-sm bg-light text-muted")
+          ...(value ? [node("div", value, "form-control form-control-sm bg-light text-muted text-break")] : [])
         );
         content.append(row);
       }
@@ -74,27 +76,54 @@
       const save = button(t("save"), () => {}, "btn btn-sm btn-primary");
       save.type = "submit";
       save.disabled = !writer;
-      form.append(name, hint, save);
+      name.classList.add("d-block");
+      const certificateSummary = node("div", "", "form-text mb-4");
+      certificateSummary.setAttribute("role", "status");
+      const changes = () => {
+        const values = [];
+        const warnings = [];
+        fingerprints.value.split(/\r?\n/).forEach((row, index) => {
+          for (const part of row.split(",")) {
+            const cert = part.trim().toUpperCase();
+            if (!cert) continue;
+            if (!fingerprintPattern.test(cert)) warnings.push(w("bad_line", { line: index + 1 }));
+            else if (values.includes(cert)) warnings.push(w("duplicate", { line: index + 1 }));
+            values.push(cert);
+          }
+        });
+        if (values.length > 5) warnings.push(w("limit"));
+        const diff = w("counts", {
+          add: values.filter(v => !data.fingerprints.includes(v)).length,
+          remove: data.fingerprints.filter(v => !values.includes(v)).length
+        });
+        certificateSummary.textContent = warnings.join(" · ") || diff;
+        certificateSummary.classList.toggle("text-danger", warnings.length > 0);
+        fingerprints.setCustomValidity(warnings.join(" · "));
+        return { values, diff };
+      };
+      fingerprints.addEventListener("input", changes);
+      changes();
+      form.append(name, hint, certificateSummary);
+      if (writer) form.append(save);
       content.append(form);
 
       formDraft = App.watchFormDraft?.(form);
       form.addEventListener("submit", async event => {
         event.preventDefault();
-        if (!writer || disposed) return;
-        const values = fingerprints.value
-          .split(/[\r\n,]+/)
-          .map(value => value.trim().toUpperCase())
-          .filter(Boolean);
-        if (values.length > 5 || values.some(value => !fingerprintPattern.test(value))) {
-          App.toast(t("invalid"), true);
-          return;
-        }
-        if (!(await App.ensureRecentAuth())) return;
-        if (!(await App.confirm(t("confirm")))) return;
-        if (disposed) return;
+        if (!writer || disposed || save.disabled) return;
+        const { values, diff } = changes();
+        if (!form.reportValidity()) return;
         save.disabled = true;
+        form.inert = true;
         const checkpoint = formDraft?.checkpoint();
         try {
+          if (
+            !(await App.ensureRecentAuth()) ||
+            disposed ||
+            !(await App.confirm(diff + " · " + t("confirm"))) ||
+            disposed
+          )
+            return;
           const result = await request("/api/admin/mobile-app", {
             method: "PUT",
             body: {
@@ -104,7 +133,9 @@
               applyMode: "on-launch"
             }
           });
+          if (disposed) return;
           data.fingerprints = result.fingerprints;
+          clearChecks();
           if (!formDraft || formDraft.checkpoint() === checkpoint) {
             fingerprints.value = result.fingerprints.join("\n");
             formDraft?.markClean();
@@ -114,10 +145,12 @@
             (result.verificationReady ? "badge-light-success" : "badge-light-warning") +
             " mb-4";
           stateBadge.textContent = result.verificationReady ? t("verify_ready") : t("verify_missing");
+          changes();
           App.toast(t("saved"));
         } catch (error) {
           App.toast(error.message, true);
         } finally {
+          form.inert = false;
           if (!disposed) save.disabled = !writer;
         }
       });
@@ -134,7 +167,99 @@
         a.rel = "noopener noreferrer";
         tools.append(a);
       }
-      panel.append(tools);
+      const diagnostics = node("section", "", "website-review mb-6");
+      const results = node("div", "", "d-grid gap-2");
+      results.setAttribute("role", "status");
+      const run = button(
+        w("run"),
+        async () => {
+          if (disposed || run.disabled) return;
+          const controller = new AbortController();
+          checks = controller;
+          run.disabled = true;
+          results.replaceChildren(node("p", App.t("frontend.admin.loading_admin_module")));
+          const endpoints = [
+            [
+              t("manifest"),
+              "/manifest.webmanifest",
+              doc =>
+                doc.id === "/" &&
+                doc.start_url === "/app" &&
+                doc.scope === "/" &&
+                doc.display === "standalone" &&
+                [192, 512].every(size => doc.icons?.some(icon => icon.sizes === size + "x" + size))
+            ],
+            [
+              t("assetlinks"),
+              "/.well-known/assetlinks.json",
+              links => {
+                if (!Array.isArray(links)) return false;
+                const bound = links.filter(
+                  link =>
+                    link.relation?.includes("delegate_permission/common.handle_all_urls") &&
+                    link.target?.namespace === "android_app" &&
+                    link.target.package_name === data.packageName
+                );
+                const certs = new Set(
+                  bound
+                    .flatMap(link => link.target.sha256_cert_fingerprints || [])
+                    .map(value => String(value).toUpperCase())
+                );
+                if (!data.fingerprints.length && !certs.size) return "missing";
+                return certs.size === data.fingerprints.length && data.fingerprints.every(v => certs.has(v));
+              }
+            ],
+            [
+              t("version_api"),
+              "/api/mobile/version",
+              response => {
+                const release = response.data?.currentRelease;
+                if (!release?.releaseSha || !data.currentRelease.releaseSha) return "unavailable";
+                return (
+                  release.releaseSha === data.currentRelease.releaseSha &&
+                  release.coreVersion === data.currentRelease.coreVersion
+                );
+              }
+            ]
+          ];
+          const rows = await Promise.all(
+            endpoints.map(async ([label, path, matches]) => {
+              let state = "unavailable";
+              try {
+                const response = await fetch(path, {
+                  credentials: "omit",
+                  cache: "no-store",
+                  redirect: "error",
+                  signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+                });
+                if (response.ok) {
+                  const match = matches(await response.json());
+                  state = typeof match === "string" ? match : match ? "ok" : "mismatch";
+                }
+              } catch {
+                /* Keep each failed check independent. */
+              }
+              const row = node("div", "", "d-flex flex-wrap justify-content-between gap-2");
+              row.append(node("span", label), node("b", w(state), state === "ok" ? "text-success" : "text-warning"));
+              return row;
+            })
+          );
+          if (disposed || controller !== checks) return;
+          results.replaceChildren(...rows);
+          run.disabled = false;
+        },
+        "btn btn-sm btn-primary"
+      );
+      function clearChecks() {
+        checks?.abort();
+        checks = null;
+        results.replaceChildren();
+        run.disabled = false;
+      }
+      const top = node("div", "", "d-flex flex-wrap gap-2 align-items-center justify-content-between");
+      top.append(node("h3", w("verify"), "fs-4 mb-0"), run);
+      diagnostics.append(top, results, node("span", w("device"), "text-muted"), tools);
+      panel.append(diagnostics);
 
       const recovery = node("div", "", "card border border-warning");
       const recoveryBody = node("div", "", "card-body p-5");
@@ -155,6 +280,7 @@
       views: { mobileApp },
       cleanup() {
         disposed = true;
+        checks?.abort();
         formDraft?.destroy();
       }
     };
