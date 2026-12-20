@@ -114,7 +114,7 @@
 
 ## Chưa phát hành
 
-- Chia chín kịch bản của [Backup recovery image lab](docs/CI_POLICY.md) cho hai máy GitHub Actions chạy song song. Giữ check bắt buộc cho PR và ghi thời gian từng kịch bản, các bước khôi phục và dọn môi trường.
+- Chia chín kịch bản của [Backup recovery image lab](docs/CI_POLICY.md) cho ba máy GitHub Actions chạy song song. Check bắt buộc của PR xác nhận cả ba nhóm đã chạy đủ kịch bản và dọn xong môi trường. Mỗi nhóm có bảng thời gian riêng.
 
 - Lab dùng lại mã Node.js đã biên dịch trong cùng job. Operations CI chạy song song tối đa hai file kiểm thử trình duyệt độc lập. Các bài UI và Security chờ thành phần giao diện sẵn sàng và phông chữ tải xong trước khi đo bố cục.
 

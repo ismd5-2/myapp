@@ -142,12 +142,24 @@ class LabRunnerCapacity(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(lab, "require_disposable_runner"), \
              mock.patch.object(lab, "run", return_value="expected"), \
              mock.patch.object(lab, "provision_runner_disk") as provision:
-            for value in (None, "", "all", "FULL", "scoped,full"):
+            for value in (None, "", "all", "FULL", "scoped,full", "rollback,full"):
                 if value is not None:
                     os.environ["LAB_GROUP"] = value
                 with self.assertRaisesRegex(RuntimeError, "invalid_lab_group"):
                     lab.main()
             provision.assert_not_called()
+
+    def test_three_lab_groups_require_exact_checkout_before_setup(self):
+        lab = self.lab
+        env = {"GITHUB_WORKSPACE": "/tmp/fixture", "LAB_SHA": "expected"}
+        for group in ("scoped", "rollback", "full"):
+            with self.subTest(group=group), mock.patch.dict(os.environ, {**env, "LAB_GROUP": group}, clear=True), \
+                 mock.patch.object(lab, "require_disposable_runner"), mock.patch.object(lab, "print", create=True), \
+                 mock.patch.object(lab, "run", return_value="expected") as git, \
+                 mock.patch.object(lab, "provision_runner_disk", side_effect=RuntimeError("setup_started")):
+                with self.assertRaisesRegex(RuntimeError, "setup_started"):
+                    lab.main()
+                git.assert_called_once_with("git", "-C", str(Path(env["GITHUB_WORKSPACE"]).resolve()), "rev-parse", "HEAD")
 
     def test_pulls_overlap_build_and_propagate_failures(self):
         lab = self.lab

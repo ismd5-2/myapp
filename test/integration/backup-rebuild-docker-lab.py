@@ -274,7 +274,7 @@ def main():
     if run("git", "-C", str(source), "rev-parse", "HEAD") != expected:
         raise RuntimeError("lab_checkout_sha_mismatch")
     group = os.environ.get("LAB_GROUP")
-    if group not in ("scoped", "full"):
+    if group not in ("scoped", "rollback", "full"):
         raise RuntimeError("invalid_lab_group")
     print("LAB_GROUP " + group, flush=True)
     provision_runner_disk()
@@ -951,14 +951,17 @@ def main():
                 if state["Image"] != expected_image:
                     raise RuntimeError("lab_target_image_not_active")
 
-        # Each group starts with A pruned and B live. Files-only checks must
-        # precede database writes, and the destructive A restore runs last.
-        if group == "scoped":
-            completed = run_scenarios((runtime_only, files_rollback, database_rollback,
-                                       custom_restore, migration_block), LabDriver)
+        # Only scoped creates the incompatible backup. Files-only checks need
+        # a fresh Task Center before database writes. Only full ends on A and
+        # verifies that rebuilt image inside full_restore.
+        scenarios = {
+            "scoped": (database_rollback, custom_restore, migration_block),
+            "rollback": (files_rollback, split_rollback, frozen_rollback),
+            "full": (runtime_only, crash_rescue, full_restore),
+        }
+        completed = run_scenarios(scenarios[group], LabDriver)
+        if group != "full":
             require_identity(image_b)
-        else:
-            completed = run_scenarios((split_rollback, frozen_rollback, crash_rescue, full_restore), LabDriver)
     finally:
         with timed("phase", "cleanup"):
             if armed:

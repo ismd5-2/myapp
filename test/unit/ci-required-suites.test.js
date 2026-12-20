@@ -62,19 +62,19 @@ test("recovery admission requires both actual PR labs with matching trigger path
   assert.ok(!worker.some(item => item.workflow === "backup-rebuild-lab.yml"));
 });
 
-test("recovery check requires both hosted jobs and exact, complete scenario lists", () => {
+test("recovery check requires three independent hosted jobs and all nine scenarios in order", () => {
   const { readFileSync } = require("node:fs");
   const { spawnSync } = require("node:child_process");
   const { jobs } = require("yaml").parse(readFileSync(".github/workflows/backup-rebuild-lab.yml", "utf8"));
   const check = jobs["image-recovery"];
   assert.equal(check.name, "Disposable Docker recovery image and data lab");
-  assert.deepEqual(check.needs, ["scoped", "full"]);
+  assert.deepEqual(check.needs, ["scoped", "rollback", "full"]);
   assert.equal(check.if, "always()");
-  assert.equal(jobs.scoped.if, jobs.full.if);
   assert.match(jobs.scoped.if, /head\.repo\.full_name == github\.repository/);
-  assert.deepEqual(jobs.scoped.steps, jobs.full.steps);
   for (const group of check.needs) {
     const job = jobs[group];
+    assert.equal(job.if, jobs.scoped.if);
+    assert.deepEqual(job.steps, jobs.scoped.steps);
     assert.equal(job.needs, undefined);
     assert.equal(job.env.LAB_GROUP, group);
     assert.equal(job["runs-on"], "ubuntu-24.04");
@@ -87,10 +87,14 @@ test("recovery check requires both hosted jobs and exact, complete scenario list
   const step = check.steps[0];
   const env = {
     SCOPED_RESULT: "success",
+    ROLLBACK_RESULT: "success",
     FULL_RESULT: "success",
-    SCOPED_CASES: "runtime_only,files_rollback,database_rollback,custom_restore,migration_block",
-    FULL_CASES: "split_rollback,frozen_rollback,crash_rescue,full_restore"
+    SCOPED_CASES: "database_rollback,custom_restore,migration_block",
+    ROLLBACK_CASES: "files_rollback,split_rollback,frozen_rollback",
+    FULL_CASES: "runtime_only,crash_rescue,full_restore"
   };
+  const lists = check.needs.map(group => env[group.toUpperCase() + "_CASES"]);
+  assert.equal(new Set(lists.flatMap(list => list.split(","))).size, 9);
   const passes = overrides => spawnSync("bash", ["-c", step.run], { env: { ...env, ...overrides } }).status === 0;
   assert.equal(passes({}), true);
   for (const group of check.needs) {
@@ -101,9 +105,11 @@ test("recovery check requires both hosted jobs and exact, complete scenario list
       assert.equal(passes({ [key + "_RESULT"]: status }), false);
     }
     const cases = env[key + "_CASES"];
-    for (const wrong of ["", cases.split(",").slice(1).join(","), cases + "," + cases]) {
-      assert.equal(passes({ [key + "_CASES"]: wrong }), false);
+    const [a, b, c] = cases.split(",");
+    for (const wrong of [[], [a, b], [a, a, c], [b, a, c], [a, b, c, c]]) {
+      assert.equal(passes({ [key + "_CASES"]: wrong.join(",") }), false);
     }
+    for (const other of lists.filter(list => list !== cases)) assert.equal(passes({ [key + "_CASES"]: other }), false);
   }
 });
 
