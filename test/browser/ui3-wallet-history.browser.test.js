@@ -139,7 +139,7 @@ test(
           reads.map(query => query.get("page")),
           ["1", "3"]
         );
-        const search = await numbered.$("input[type=search][maxlength='100']");
+        const search = await numbered.$("[data-wallet-host] input[type=search][maxlength='100']");
         await search.type("UI3 fixture 1");
         await search.press("Enter");
         await numbered.waitForFunction(

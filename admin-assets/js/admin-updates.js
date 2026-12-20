@@ -1602,7 +1602,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const versionsWrap = node("div", "", "table-responsive");
   const versionsTable = document.createElement("table");
   versionsTable.className = "table table-row-bordered align-middle gy-3";
-  versionsTable.style.tableLayout = "fixed";
   const versionsHead = document.createElement("thead");
   const versionsHeadRow = document.createElement("tr");
   for (const [index, label] of [
@@ -1614,7 +1613,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   ].entries()) {
     const compact = [1, 3].includes(index) ? " d-none d-sm-table-cell" : "";
     const heading = node("th", label, "fw-bold text-muted" + compact);
-    heading.style.width = index === 2 ? "40%" : [0, 4].includes(index) ? "20%" : "10%";
     versionsHeadRow.append(heading);
   }
   versionsHead.append(versionsHeadRow);

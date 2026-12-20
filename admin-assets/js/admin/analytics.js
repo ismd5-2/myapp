@@ -847,6 +847,7 @@
       }
       destroyAnalyticsChart();
 
+      const focusedPeriod = panel.querySelector("[data-analytics-period]:focus")?.dataset.analyticsPeriod;
       let header = panel.querySelector("[data-analytics-header]");
       if (header && !header.querySelector("[role=group]")) header = null;
       if (!header) panel.replaceChildren();
@@ -1610,6 +1611,9 @@
             if (ctx.isActive("analytics")) refreshLive();
           }
         });
+      // Refreshing the visitor tables replaces the period buttons in the classic view.
+      if (focusedPeriod === String(days) && document.activeElement === document.body)
+        legacy.querySelector('[data-analytics-period][aria-pressed="true"]')?.focus({ preventScroll: true });
       analyticsDataCleanup = () => {
         reportsView?.close();
         disposed = true;

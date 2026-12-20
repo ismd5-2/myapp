@@ -71,7 +71,9 @@
     const row = table.createTBody().insertRow();
     row.insertCell().textContent = t("theme_table");
     const metric = row.insertCell();
-    sample.append(el("h4", t("theme_sample"), "mb-3 text-reset"), sampleButton, field, table);
+    const viewport = el("div", "", "table-responsive");
+    viewport.append(table);
+    sample.append(el("h4", t("theme_sample"), "mb-3 text-reset"), sampleButton, field, viewport);
     host.append(
       el("h3", t("theme_title"), "fs-4"),
       el("p", t("theme_intro"), "text-muted"),

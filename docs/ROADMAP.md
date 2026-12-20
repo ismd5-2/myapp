@@ -44,6 +44,8 @@ Sau khi triển khai, kiểm tra SHA và trạng thái dịch vụ. Với tài k
 
 ## Nghiệm thu giao diện QuangIT sau phát hành
 
+Trên điện thoại, vuốt ngang bảng người dùng, phiếu hỗ trợ và tùy chọn thông báo. Kiểm tra chữ không bị tách, trang không tràn ngang và nút hoặc công tắc ở cột cuối vẫn dùng được.
+
 Đối chiếu SHA, kiểm tra tải CSS khi mở trực tiếp và chuyển trang. Kiểm tra logo, màu chủ đạo, nội dung Studio đã xuất bản và menu theo quyền trên bản cài thực tế. Thử bàn phím, thanh điều hướng dưới, chế độ sáng và tối trên điện thoại, nhất là khi mở biểu mẫu và chuyển từ cửa hàng sang ví.
 
 ## Nghiệm thu MCP P0–P7 · 1.127.0 · 16/12/2026

@@ -50,6 +50,8 @@ Bài kiểm tra `test/browser/ui6-admin-adoption.browser.test.js` kiểm tra nh�
 
 ## Giao diện web QuangIT · Chưa phát hành
 
+Các bảng trong `.table-responsive` giữ từng nhãn và giá trị trên một dòng. Lịch tác vụ, phiếu hỗ trợ và tùy chọn thông báo giữ hàng và cột trên điện thoại. Nội dung chi tiết mở rộng vẫn có thể xuống dòng.
+
 Giao diện Metronic dùng `public/css/web-ui.css` cho khung điều hướng và các thành phần dùng chung, nạp trước CSS do quản trị viên xuất bản. Trang đăng nhập, đăng ký và khôi phục mật khẩu dùng `auth-system.css`. Phong cảnh trên trang mặc định dùng lại bốn ảnh hồ nước có sẵn. Giữ bố cục do Studio xuất bản, đường dẫn, API, phân quyền và dữ liệu.
 
 Kiểm tra hồi quy trong `test/browser/mobile-footer-ajax.browser.test.js` và `test/browser/commerce.test.js` đối chiếu mục hiện tại khi tải trực tiếp, chuyển trang và quay lại giỏ hàng. Bản chạy cần được đối chiếu sau khi phát hành.
