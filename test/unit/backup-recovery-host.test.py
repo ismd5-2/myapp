@@ -281,6 +281,32 @@ class LabDiagnostics(unittest.TestCase):
             self.assertNotEqual(detail["gzip_status"], 0)
             self.assertNotIn(directory, json.dumps(diagnostic))
 
+    def test_lab_apply_diagnostic_keeps_original_error_and_hides_data(self):
+        spec = importlib.util.spec_from_file_location(
+            "recovery_docker_lab_apply", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
+        lab = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lab)
+        with tempfile.TemporaryDirectory(prefix="private_apply_") as directory:
+            services = Path(directory) / "services"
+            services.mkdir()
+            (services / "backupControl.js").write_text("exports.readRequest=async()=>{};exports.digest=async()=>{};")
+            (services / "backupVerification.js").write_text("exports.verify=async()=>{};")
+            (services / "backup.js").write_text(
+                'exports.failure=Object.assign(Error("private error"),{code:"EACCES"});'
+                'exports.restore=async()=>{throw exports.failure};')
+            script = (lab.lab_checkpoint_diagnostics_script() +
+                      '(async()=>{const b=require("./services/backup");'
+                      'try{await b.restore("private id","private phrase",{files:true});'
+                      'process.exitCode=2}catch(e){if(e!==b.failure)process.exitCode=3}})()')
+            result = subprocess.run(["node", "-e", script, "scripts/backup-recovery.js", "apply"],
+                                    cwd=directory, capture_output=True, check=True, text=True)
+            self.assertNotIn("private", result.stderr)
+            failure = subprocess.CalledProcessError(1, ["docker"], stderr=result.stderr)
+            detail = lab.lab_command_diagnostic(
+                ("docker", "compose", "run", "app", "node", "scripts/backup-recovery.js", "apply"), failure)
+            self.assertEqual(detail["apply"], [{"stage": "restore_runtime", "code": "access_denied",
+                                                "bytes": None, "gzip_status": None}])
+
 
 class SafeSource(unittest.TestCase):
     """BK13: unsafe build contexts are rejected before any Docker build."""

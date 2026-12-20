@@ -107,6 +107,24 @@ function releaseScopeDockerContract(string $root, string $baseline, string $targ
     return in_array($contract, RELEASE_SCOPE_DOCKER_CONTRACT, true) && $ids === [...$contract, ...$contract];
 }
 
+function releaseVersionOnly(string $root, string $path, string $old, string $new): bool
+{
+    $pair = [];
+    foreach ([$old, $new] as $oid) {
+        [$status, $data] = releaseScopeGit($root, ['cat-file', 'blob', $oid]);
+        if ($status !== 0) return false;
+        $value = json_decode($data);
+        if (!is_object($value) || !is_string($value->version ?? null)) return false;
+        if ($path === 'package-lock.json') {
+            if (($value->packages->{''}->version ?? null) !== $value->version) return false;
+            unset($value->packages->{''}->version);
+        }
+        unset($value->version);
+        $pair[] = json_encode($value);
+    }
+    return $pair[0] !== false && $pair[0] === $pair[1];
+}
+
 function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0,
     ?array $table = null, ?int $approvedRepositoryId = null): array
 {
@@ -166,6 +184,7 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
     if (count($entries) % 2 || count($entries) > RELEASE_SCOPE_FILE_LIMIT * 2) return $result;
     $counts = [];
     $matched = 0;
+    $groups = [];
     $dockerContract = null;
     for ($i = 0; $i < count($entries); $i += 2) {
         if (!preg_match('/^:([0-7]{6}) ([0-7]{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) ([ADMT])$/D',
@@ -177,6 +196,19 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
             $dockerContract ??= releaseScopeDockerContract($root, $baseline, $target);
             if (!$dockerContract) $scope = 'APP_RUNTIME';
         }
+        // Supplementary classification must never remove a release gate.
+        $group = match (true) {
+            $scope === 'DB_MIGRATION' => 'migration',
+            in_array($scope, ['DATA_PLANE', 'INFRA_DEPLOY', 'RUNTIME_CONFIG', 'UNKNOWN'], true),
+            str_starts_with($path, 'scripts/') => 'infrastructure',
+            $scope !== 'APP_RUNTIME' => 'nonRuntime',
+            in_array($path, ['package.json', 'package-lock.json'], true) &&
+                releaseVersionOnly($root, $path, $oldOid, $newOid) => 'version',
+            in_array($path, ['package.json', 'package-lock.json', '.npmrc'], true) => 'dependencies',
+            preg_match('~^(admin-assets|public|locales|views)/~', $path) === 1 => 'frontend',
+            default => 'backend',
+        };
+        $groups[$group] = ($groups[$group] ?? 0) + 1;
         $counts[$scope] = ($counts[$scope] ?? 0) + 1;
         $path = preg_replace('/[\x01-\x1f\x7f]/', '?', substr($path, 0, 200));
         $path = preg_replace('/[\x{202a}-\x{202e}\x{2066}-\x{2069}]/u', '?', $path) ?? '[invalid path]';
@@ -184,6 +216,7 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
         if ($matched++ >= $offset && count($result['files']) < $size)
             $result['files'][] = ['path' => $path, 'change' => $change, 'scope' => $scope];
     }
+    $result['groups'] = (object) $groups;
     $result['counts'] = (object) $counts;
     $result['fileCount'] = intdiv(count($entries), 2);
     if ($table !== null) $result['matched'] = $matched;

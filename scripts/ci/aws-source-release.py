@@ -101,7 +101,7 @@ def command_error(args, error):
     contexts = {
         ("php", str(FLEET), "--gate"): ("fleet_gate", "error", frozenset((
             "fleet_auto_update_paused", "fleet_rollout_incomplete", "fleet_operation_in_progress",
-            "fleet_policy_unavailable", "host_operation_busy", "php_curl_required",
+            "fleet_policy_unavailable", "host_operation_busy", "php_curl_required", "healthy_peer_required",
         ))),
     }
     context = contexts.get(tuple(args))
@@ -114,7 +114,8 @@ def command_error(args, error):
             "fleet_operation_in_progress", "fleet_auto_update_paused", "fleet_rollout_incomplete",
             "fleet_policy_unavailable", "healthy_peer_required", "host_operation_busy", "routing_reload_not_verified",
             "editor_local_primary_not_routed", "node_not_ready", "php_curl_required",
-            "drain_timeout", "invalid_drain_timeout",
+            "drain_timeout", "invalid_drain_timeout", "canary_sample_required", "canary_regression",
+            "fallback_unverified", "release_metrics_limit", "release_metrics_missing",
         )))
     if len(args) in (3, 4) and args[0] == "php" and args[1] in (
         str(HOST_UPDATE / "verify-release-ci.php"), str(ROOT / "scripts/verify-release-ci.php"),
@@ -316,6 +317,99 @@ def append_progress(receipt, sha, entry):
     atomic(journal, json.dumps({"sha": sha, "entries": (entries + [entry])[-100:]}).encode())
 
 
+def metrics(values):
+    # Auxiliary telemetry can never authorize or block an activation.
+    try:
+        context = progress_receipt()
+        data = {k: v for k, v in values.items() if type(v) is int and 0 <= v < 2**53}
+        if context and data:
+            append_progress(context[0], context[1], {"metrics": data})
+    except (ValueError, OSError):
+        pass
+
+
+def capacity_preview(runtime):
+    """Read-only upper bound. Shared layers cannot be counted as reclaimed bytes."""
+    try:
+        protected = {item["Image"] for item in runtime.states.values()}
+        for path in STATE.glob("*/state.json"):
+            journal = json.loads(path.read_text())
+            protected.update(journal["old_images"].values())
+            protected.add(journal["image"])
+        used = set(runtime.command("docker", "ps", "-aq", "--no-trunc").split())
+        if used:
+            protected.update(runtime.command("docker", "inspect", "--format", "{{.Image}}", *used).split())
+        candidates = set(runtime.command("docker", "image", "ls", "--filter", "dangling=true",
+                                         "--no-trunc", "-q").split()) - protected
+        size = 0
+        if candidates and len(candidates) <= 500:
+            size = sum(map(int, runtime.command("docker", "image", "inspect", "--format",
+                                                "{{.Size}}", *candidates).split()))
+        metrics({"protectedImages": len(protected), "unusedImages": len(candidates),
+                 "previewBytes": size if len(candidates) <= 500 else None,
+                 "freeBytes": shutil.disk_usage(STATE).free, "reservedBytes": 2147483648})
+    except (Blocked, KeyError, ValueError, OSError, TypeError):
+        pass
+
+
+def host_sample():
+    ticks = list(map(int, Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
+    memory = {row.split(":")[0]: int(row.split()[1]) for row in Path("/proc/meminfo").read_text().splitlines()}
+    io = 0
+    for row in Path("/proc/diskstats").read_text().splitlines():
+        fields = row.split()
+        if (Path("/sys/block") / fields[2] / "device").exists():
+            io += (int(fields[5]) + int(fields[9])) * 512
+    return sum(ticks), ticks[3] + ticks[4], round(100 * (1 - memory["MemAvailable"] / memory["MemTotal"])), io
+
+
+class Observation:
+    # One private loopback request through the public TLS virtual host per sample.
+    # Never store headers, response bytes, request paths, addresses or credentials.
+    def __init__(self):
+        self.stop = threading.Event()
+        self.summary = {}
+
+    def sample(self):
+        previous = None
+        last = time.monotonic()
+        while not self.stop.is_set():
+            try:
+                current = host_sample()
+                self.summary["peakRam"] = max(current[2], self.summary.get("peakRam", 0))
+                if previous and current[0] > previous[0]:
+                    cpu = round(100 * (1 - (current[1] - previous[1]) / (current[0] - previous[0])))
+                    self.summary["peakCpu"] = max(cpu, self.summary.get("peakCpu", 0))
+                    self.summary["ioBytes"] = self.summary.get("ioBytes", 0) + max(0, current[3]-previous[3])
+                previous = current
+            except (IndexError, KeyError, ValueError, OSError, ZeroDivisionError):
+                pass
+            try:
+                response = subprocess.run(["curl", "--disable", "-s", "--noproxy", "*", "--max-time", "2",
+                                           "--resolve", "quangit.pro:443:127.0.0.1", "-o", "/dev/null",
+                                           "-w", "%{http_code}", "https://quangit.pro/api/system/health"],
+                                          timeout=3, capture_output=True)
+                now = time.monotonic()
+                if response.stdout == b"200" or "probes" in self.summary:
+                    self.summary["probes"] = self.summary.get("probes", 0) + 1
+                    self.summary["downtimeMs"] = self.summary.get("downtimeMs", 0) + (
+                        0 if response.stdout == b"200" else round((now-last) * 1000))
+                last = now
+            except (OSError, subprocess.SubprocessError):
+                pass
+            self.stop.wait(2)
+
+    def __enter__(self):
+        self.worker = threading.Thread(target=self.sample, daemon=True)
+        self.worker.start()
+        return self
+
+    def __exit__(self, *_):
+        self.stop.set()
+        self.worker.join(4)
+        metrics(self.summary.copy())
+
+
 def repository_id():
     prefix = "UPDATE_" if "UPDATE_GITHUB_REPOSITORY" in os.environ or "UPDATE_GITHUB_REPOSITORY_ID" in os.environ else ""
     value = os.environ.get(prefix + "GITHUB_REPOSITORY_ID", "")
@@ -432,7 +526,9 @@ def rollout(runtime, image, sha):
         return journal
     except Exception:
         if began:
+            failed_at = time.monotonic()
             runtime.restore(journal)
+            metrics({"recoveryMs": round((time.monotonic()-failed_at)*1000)})
         raise
 
 
@@ -558,9 +654,47 @@ class Production:
             self.git("diff", "--quiet", previous["sha"], self.sha, "--", *previous["paths"])
         print("PASS: audited AWS source contract, actual image IDs, mounts, MongoDB limits and source identity")
 
+    def traffic_plan(self, analysis):
+        # Only the regular CI transaction opts in. Recovery uses the original
+        # verified image, never a rollout policy supplied by the candidate.
+        if not self.git("ls-tree", self.old, "--", "services/releaseCenter.js"):
+            return {}
+        code = ('require "/www/server/app-update/production-updates.php";'
+                'echo productionSourceIdentity(releaseEvidenceSource())["generation"];')
+        generation = self.command("php", "-r", code)
+        require(re.fullmatch(r"[a-f0-9]{64}", generation), "release_profile_unverified")
+        script = ('const m=require("mongoose");(async()=>{await m.connect(process.env.MONGO_URI);'
+                  'const d=await m.connection.db.collection("taskcentersettings")'
+                  '.findOne({_id:"release:"+process.argv[1]},{projection:{policy:1}});'
+                  'const p=d?.policy;process.stdout.write(JSON.stringify([p?.traffic??"standard",'
+                  'p?.seconds,p?.samples,p?.cohort]));await m.disconnect()})().catch(()=>process.exit(1))')
+        mode, seconds, samples, cohort = json.loads(self.command(
+            "docker", "exec", PROJECT + "-app-1", "node", "-e", script, generation, timeout=20))
+        if mode == "standard":
+            return {}
+        require(mode in ("green", "canary") and type(seconds) is int and 10 <= seconds <= 180
+                and type(samples) is int and 1 <= samples <= 10000 and cohort in ("admin", "pilot"),
+                "release_traffic_policy_invalid")
+        groups = analysis.get("groups", {})
+        require(groups and not any(groups.get(k) for k in ("migration", "infrastructure"))
+                and not self.previous_editor and analysis.get("complete") is True
+                and analysis.get("baselineSha") == self.old, "release_parallel_unsafe")
+        mem = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text()).group(1))
+        require(mem >= 512 * 1024 and shutil.disk_usage(APP).free >= 2**31
+                and os.getloadavg()[0] < 2 * (os.cpu_count() or 1), "release_capacity_required")
+        return {"ISMD5_TRAFFIC_PLAN": json.dumps({"mode": mode, "target": self.sha, "baseline": self.old,
+                 "seconds": seconds, "samples": samples, "cohort": cohort})}
+
     def fleet_gate(self):
         mode = ("editor-local",) if self.editor else ()
-        self.command("php", str(FLEET), "--gate", *mode)
+        if getattr(self, "traffic", None):
+            gate = json.loads(self.command("php", str(FLEET), "--gate", *mode, extra_env=self.traffic))
+            peers = gate.get("peers")
+            require(gate.get("parallelReady") is True and isinstance(peers, list) and 1 <= len(peers) <= 100
+                    and all(re.fullmatch(r"[0-9a-f]{24}", p) for p in peers), "healthy_peer_required")
+            self.checkpoint_peers = peers
+        else:
+            self.command("php", str(FLEET), "--gate", *mode)
 
     def recheck(self):
         self.fleet_gate()
@@ -698,14 +832,19 @@ class Production:
     def prepare_journal(self, image, sha):
         for name in APPLICATION:
             self.command("docker", "image", "inspect", self.states[name]["Image"])
+        peers = getattr(self, "checkpoint_peers", None)
+        capture = ('api.createFleetCheckpoint(' + json.dumps(peers) + ')' if peers else
+                   'api.create({pruneAfter:false,reason:"before-aws-source-release"})')
         backup_code = (
             'const m=require("mongoose");(async()=>{await m.connect(process.env.MONGO_URI);'
-            'await require("./services/config").load();const api=require("./services/backup");const b=await api.create('
-            '{pruneAfter:false,reason:"before-aws-source-release"});'
-            'if(!b.id)throw Error("backup_missing");const v=await api.inspect(b.id);'
+            'await require("./services/config").load();const api=require("./services/backup");const b=await '
+            + capture + ';'
+            'if(!b.id)throw Error("backup_missing");const t=Date.now();const v=await api.inspect(b.id);'
             'if(!v.restorable||!v.filesRestorable||!v.checksummed)throw Error("backup_not_verified");'
             'await m.disconnect();'
-            'const receipt=JSON.stringify({id:b.id,createdAt:b.createdAt,checksummed:true,filesVerified:true});'
+            'const receipt=JSON.stringify({id:b.id,createdAt:b.createdAt,checksummed:true,filesVerified:true,'
+            'metrics:{...b.timings,savedBytes:b.savedBytes,verifyMs:Date.now()-t,sourceBytes:b.source?.bytes,filesBytes:b.files?.bytes,'
+            'mongoBytes:b.database?.collections?.reduce((s,c)=>s+c.bytes,0),collections:b.database?.collections?.length}});'
             f'process.stdout.write("\\n"+{json.dumps(BACKUP_RECEIPT_PREFIX)}+receipt+"\\n",()=>process.exit(0));'
             '})().catch(()=>process.exit(1));'
         )
@@ -729,6 +868,9 @@ class Production:
         require(isinstance(backup, dict) and isinstance(backup.get("id"), str)
                 and bool(backup["id"].strip()) and backup.get("checksummed") is True
                 and backup.get("filesVerified") is True, "verified_backup_required")
+        if isinstance(backup.get("metrics"), dict):
+            metrics({key: backup["metrics"].get(key) for key in ("mongoMs", "sourceMs", "filesAndHashMs",
+                     "verifyMs", "sourceBytes", "filesBytes", "mongoBytes", "collections", "savedBytes")})
         if re.fullmatch(r"[0-9T.Z-]{10,64}", backup["id"]):
             self.backup_id = backup["id"]
         directory = STATE / (sha + "-" + uuid.uuid4().hex)
@@ -785,9 +927,16 @@ class Production:
                 # after the hook (and via recovery if interrupted).
                 self.stage_fleet_drain_helper(cleanup)
             print("AWS_FLEET_RELEASE " + action + " timeout_seconds=" + str(FLEET_RELEASE_TIMEOUT), flush=True)
-            self.command("php", str(FLEET), "--release", action, *mode,
+            result = self.command("php", str(FLEET), "--release", action, *mode,
                          timeout=FLEET_RELEASE_TIMEOUT,
-                         extra_env={"ISMD5_FLEET_RELEASE_DRAIN_SECONDS": str(FLEET_DRAIN_TIMEOUT)})
+                         extra_env={"ISMD5_FLEET_RELEASE_DRAIN_SECONDS": str(FLEET_DRAIN_TIMEOUT),
+                                    **getattr(self, "traffic", {})})
+            if action == "end" and getattr(self, "traffic", None):
+                proof = json.loads(result).get("promotion", {})
+                require(proof.get("percent") == 100 and proof.get("target") == self.sha,
+                        "release_promotion_unverified")
+                metrics({key: proof.get(key) for key in ("stages", "greenRequests", "blueRequests",
+                                                         "greenErrors", "blueErrors", "switchMs")})
         if action == "begin" and not self.rollback_from and not self.editor:
             # A long drain must not deploy an already superseded main tip.
             self.git("fetch", "origin", "main")
@@ -938,6 +1087,27 @@ class Production:
         update_progress(phase, (evidence or {}).get("reason") or analysis.get("reason"), result)
 
     def smoke(self, sha):
+        if getattr(self, "traffic", None):
+            # Probe the candidate directly while regular clients still use Blue.
+            # No customer accounts, mutations or credentials are required.
+            check = """
+            (async()=>{
+              const get=path=>fetch("http://127.0.0.1:3000"+path,
+                {redirect:"manual",signal:AbortSignal.timeout(5000)});
+              const health=await get("/api/system/health");
+              if(!health.ok||(await health.json()).release?.releaseSha!==process.argv[1])throw Error();
+              const csrf=await get("/api/system/csrf-token");
+              if(!csrf.ok||!(await csrf.json()).data?.csrfToken)throw Error();
+              if(!(await get("/api/auth/login/methods")).ok)throw Error();
+              if(![401,403].includes((await get("/api/auth/me")).status))throw Error();
+              const asset=await get("/js/scripts.js");
+              if(!asset.ok||!(await asset.text()).includes("window.App"))throw Error();
+              const io=await get("/socket.io/?EIO=4&transport=polling");
+              const hello=await io.text();
+              if(!io.ok||hello[0]!=="0"||!JSON.parse(hello.slice(1)).sid)throw Error();
+            })().catch(()=>process.exit(1));
+            """
+            self.command("docker", "exec", PROJECT + "-app-1", "node", "-e", check, sha, timeout=40)
         self.compose("exec", "-T", "app", "node", "scripts/release-smoke.js", "deploy-check", "--sha", sha,
                      timeout=300)
         print("PASS: runtime and required live provider smoke")
@@ -1053,6 +1223,7 @@ class Production:
             self.command("systemctl", "restart", watch)
 
     def restore(self, journal):
+        self.traffic = {}
         self.mark(journal, "recovery_required")
         # Stop BOTH new writers before consulting actual database migration history.
         self.compose("stop", "app", "vps-manager")
@@ -1216,6 +1387,7 @@ def main():
                 runtime.smoke(args.target)
             runtime.scope_result(decision.lower(), analysis, evidence)
             return
+        runtime.traffic = runtime.traffic_plan(analysis)
         runtime.fleet_gate()
         STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
         require(not STATE.is_symlink() and STATE.stat().st_uid == 0
@@ -1223,8 +1395,10 @@ def main():
         try:
             update_progress("building_image")
             runtime.reserve()
-            image = runtime.image()
-            rollout(runtime, image, args.target)
+            capacity_preview(runtime)
+            with Observation():
+                image = runtime.image()
+                rollout(runtime, image, args.target)
             # Rollout verified readiness and installed the target's helpers.
             cleanup.pop_all()
         finally:

@@ -1,10 +1,16 @@
-## 1.135.0 · 19/12/2026
+## 1.136.0 · 20/12/2026
 
 - Lưu dung lượng ngoài gói Local. Phân trang thùng rác R2 theo mã của nhà cung cấp. Xóa hàng loạt dài chạy nền và báo tiến độ qua Trung tâm tác vụ.
 - Thêm ghim, ghi chú, nhãn, bộ lọc, gợi ý trùng nội dung, chuyển vào thùng rác, lấy lại và tải lên R2 theo nhóm.
 - Thêm lịch sử dung lượng, dự báo, cảnh báo và xem trước chính sách giữ bản theo ngày, tuần, tháng. Chính sách mới cần bật riêng cho từng kho.
 - So sánh hai bản và khôi phục chọn lọc một collection, tệp hoặc thư mục qua bộ điều phối, điểm dự phòng và quy trình quay lui.
 - [Sao lưu gia tăng Local](docs/BACKUP_LIBRARY.md) dùng chung tệp runtime không đổi, giữ bản MongoDB đầy đủ, hỗ trợ kiểm tra và dựng lại gói Local. Lịch bổ sung và giới hạn cứng đóng gói mặc định tắt.
+
+## 1.135.0 · 19/12/2026
+
+- Thêm lịch phát hành, giới hạn tự động, theo dõi sau cập nhật, thông báo và so sánh hai phiên bản tại Hệ thống → Phát hành → Cập nhật.
+- Đo các bước Docker và sao lưu, ghi MongoDB theo lô và kiểm tra lại trước khi xuất bản checkpoint. Hỗ trợ tải trước ảnh GHCR có chứng thực.
+- Bổ sung Blue-Green, Canary, tư vấn AI và quay lui mã có điều kiện. Xem [điều kiện bật từng tính năng](docs/RELEASE_CENTER.md).
 
 ## 1.134.0 · 19/12/2026
 

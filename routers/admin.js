@@ -2170,6 +2170,28 @@ router.post(
     return res.apiSuccess(result, dispatch && result.setup.status !== "active" ? 202 : 200);
   }
 );
+router.get("/system/updates/center", async (req, res) => {
+  if (!adminPermissions.can(req.user, "updates.read")) throw new AppError(403, "errors.forbidden");
+  res.set("Cache-Control", "no-store");
+  const data = await require("../services/releaseCenter").snapshot(req.query);
+  return res.apiSuccess({
+    ...data,
+    canAnalyze: req.user.role === "admin" && adminPermissions.can(req.user, "updates.write")
+  });
+});
+for (const action of ["policy", "advice"]) {
+  router.post(
+    "/system/updates/center/" + action,
+    require("../middleware/recentAuth"),
+    require("../middleware/rateLimit")({ windowMs: 60000, max: 3, scope: "admin-updates-center-" + action }),
+    async (req, res) => {
+      if (!adminPermissions.can(req.user, "updates.write")) throw new AppError(403, "errors.forbidden");
+      res.set("Cache-Control", "no-store");
+      const center = require("../services/releaseCenter");
+      return res.apiSuccess(await (action === "policy" ? center.save(req) : center.analyze(req)));
+    }
+  );
+}
 router.post(
   "/system/updates/deploy",
   require("../middleware/recentAuth"),

@@ -47,6 +47,7 @@ async function recoverExpired() {
 async function claim() {
   if (stopped || (await require("./operationLock").active()) || (await require("./recoveryDispatch").held()))
     return null;
+  if (require("./releaseCheckpoint").peerPaused()) return null;
   const names = [...handlers.keys()];
   if (!names.length) return null;
   return CoreJob.findOneAndUpdate(

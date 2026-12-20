@@ -1,4 +1,4 @@
-# Sao lưu và khôi phục chọn lọc · 1.135.0
+# Sao lưu và khôi phục chọn lọc · 1.136.0
 
 Mở **Hệ Thống → Sao lưu & khôi phục → Sao lưu → Quản lý sao lưu**. Cả năm giai đoạn dùng chung một phiên bản. Giữ khóa ký sao lưu cũ và toàn bộ volume chứa `.control`. Không sửa tệp trong kho bằng tay.
 

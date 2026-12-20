@@ -1,4 +1,6 @@
-## [Quản lý sao lưu và khôi phục chọn lọc · 1.135.0 · 19/12/2026](docs/BACKUP_LIBRARY.md)
+## [Sao lưu · 1.136.0](docs/BACKUP_LIBRARY.md)
+
+## [Điều phối và theo dõi phát hành · 1.135.0](docs/RELEASE_CENTER.md)
 
 ## [Cache Docker cho Deploy Production · 1.133.1 · 19/12/2026](docs/AWS_SOURCE_RELEASE.md#docker-build-cache)
 
