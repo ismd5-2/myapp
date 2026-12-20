@@ -1,3 +1,9 @@
+## Addon File Manager 1.5.0 · 20/12/2026
+
+- Hiển thị dung lượng, số mục và giới hạn tệp theo tài khoản. Cải thiện tìm kiếm, đường dẫn thư mục và danh sách tệp trên điện thoại.
+- Tệp trên 8 MiB được gửi từng phần qua cùng tuyến upload. Giữ trang mở để thử lại từ phần đã xác nhận, dừng hàng đợi hoặc chờ theo Retry-After khi gặp HTTP 429. Báo lỗi nếu 90 giây không có tiến triển.
+- Kiểm tra giới hạn trên toàn bộ tệp. Giữ tối đa 5 phiên dở dang mỗi tài khoản, dọn sau 24 giờ không cập nhật qua tác vụ có sẵn. Tệp chỉ xuất hiện sau khi máy chủ nhận đủ dữ liệu.
+
 ## 1.137.0 · 20/12/2026
 
 - Nâng cấp [8 trang quản trị Website](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md). Tải riêng SMTP và tùy chọn bảng, xem lại thay đổi truy cập, tìm người nhận theo trang và theo quyền.

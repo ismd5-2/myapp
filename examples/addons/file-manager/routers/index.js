@@ -22,6 +22,7 @@ module.exports = host => {
       manager.withDataLock(files.SHARE_ADDON, req.user._id, async guard => {
         await check(req.user);
         const result = await callback({ owner: guard, background });
+        if (operation === "upload" && result.pending) return result;
         await audit.record(req, {
           action: "file." + operation,
           resource: "file",
@@ -41,25 +42,28 @@ module.exports = host => {
 
   // Octet-stream keeps file contents out of the global JSON parser and request logs.
   router.post("/upload", async (req, res) => {
+    // A legacy host must reject a part instead of saving it as a complete file.
+    const partial = req.get("x-upload-size") !== undefined || req.get("x-upload-offset") !== undefined;
+    if (partial && (!req.get("x-upload-size") || !req.get("x-upload-offset")))
+      throw new AppError(400, "errors.validation");
     let name, folder;
     try {
-      name = decodeURIComponent(req.get("x-file-name") || "");
+      name = decodeURIComponent(req.get(partial ? "x-part-name" : "x-file-name") || "");
       folder = decodeURIComponent(req.get("x-file-folder") || "");
     } catch {
       throw new AppError(400, "errors.validation");
     }
     if (!req.is("application/octet-stream")) throw new AppError(400, "errors.validation");
-    return res.apiSuccess(
-      await mutate(req, "upload", ({ owner, background }) =>
-        host.uploads.upload(req.user, { name, folder }, req, {
-          assertLease() {
-            background.assertLease();
-            owner.assert();
-          }
-        })
-      ),
-      201
+    const handler = partial ? host.uploads.part : host.uploads.upload;
+    const result = await mutate(req, "upload", ({ owner, background }) =>
+      handler(req.user, { name, folder }, req, {
+        assertLease() {
+          background.assertLease();
+          owner.assert();
+        }
+      })
     );
+    return res.apiSuccess(result, result.pending ? 202 : 201);
   });
 
   router.get("/:id/share", async (req, res) => res.apiSuccess(await files.shareInfo(req.user._id, req.params.id)));

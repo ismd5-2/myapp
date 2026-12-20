@@ -123,6 +123,52 @@ test(
         assert.equal(count, expectedBytes);
         return hash.digest("hex");
       };
+      const partKey = crypto.randomUUID();
+      const partSize = 8 * 1024 ** 2;
+      const total = partSize * 2 + 19;
+      const sendPart = async (offset, role = "admin", key = partKey, name = "resume.bin") => {
+        const response = await fetch(base + "/api/addons/file-manager/files/upload", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + tokens[role],
+            "content-type": "application/octet-stream",
+            "x-upload-id": key,
+            "x-upload-size": String(total),
+            "x-upload-offset": String(offset),
+            "x-part-name": name
+          },
+          body: Buffer.alloc(Math.min(partSize, total - offset), offset / partSize + 1)
+        });
+        return { status: response.status, body: await response.json() };
+      };
+      assert.equal((await sendPart(0, "user")).status, 413);
+      assert.equal((await sendPart(partSize)).status, 410);
+      const first = await sendPart(0);
+      assert.equal(first.status, 202, JSON.stringify(first.body));
+      assert.equal(first.body.data.offset, partSize);
+      assert.equal((await sendPart(0)).body.data.offset, partSize);
+      assert.equal((await sendPart(partSize * 2)).status, 409);
+      assert.equal((await sendPart(partSize, "admin", partKey, "other.bin")).status, 409);
+      assert.equal((await call("/api/addons/file-manager/files?q=resume.bin")).data.total, 0);
+      assert.equal((await sendPart(partSize)).status, 202);
+      const final = await sendPart(partSize * 2);
+      assert.equal(final.status, 201, JSON.stringify(final.body));
+      assert.equal((await sendPart(partSize * 2)).body.data._id, final.body.data._id);
+      const path = "/api/addons/file-manager/files/" + final.body.data._id;
+      const digest = crypto
+        .createHash("sha256")
+        .update(Buffer.alloc(partSize, 1))
+        .update(Buffer.alloc(partSize, 2))
+        .update(Buffer.alloc(19, 3))
+        .digest("hex");
+      assert.equal(
+        await consume(
+          await fetch(base + path + "/download", { headers: { authorization: "Bearer " + tokens.admin } }),
+          total
+        ),
+        digest
+      );
+      assert.equal((await call(path, { method: "DELETE" })).status, 200);
       const size = 160 * 1024 * 1024,
         uploaded = await raw("admin", "large-160MiB.bin", size);
       assert.equal(uploaded.status, 201, JSON.stringify(uploaded.envelope));

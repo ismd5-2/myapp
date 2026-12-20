@@ -10,7 +10,7 @@ const test = require("node:test"),
   puppeteer = require("puppeteer-core");
 const { sessionCookies, deviceFetch } = require("../helpers/core-client");
 test(
-  "installed File Manager 1.4.0 to 1.4.2 preserves owner data and upgraded uploads across the responsive matrix",
+  "installed File Manager 1.4.0 to 1.5.0 preserves owner data and upgraded uploads across the responsive matrix",
   { timeout: 240000 },
   async () => {
     assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27017/app_ci");
@@ -80,7 +80,7 @@ test(
       const saved = (await response.json()).data;
       const archive = await example("file-manager"),
         parsed = await pkg.inspect(archive);
-      assert.equal(parsed.manifest.version, "1.4.2");
+      assert.equal(parsed.manifest.version, "1.5.0");
       assert.equal((await governance.trustStatus(parsed)).source, "official");
       const upgraded = await manager.install({ archive: archive.toString("base64"), digest: parsed.digest }, admin._id);
       assert.equal(upgraded.enabled, true);
@@ -109,6 +109,8 @@ test(
               page = await context.newPage(),
               errors = [],
               uploads = [];
+            const large = width === 390 && lang === "vi" && theme === "light";
+            const offsets = [];
             let fail = true;
             page.on("pageerror", error => errors.push(error.message));
             await page.setViewport({ width, height: 900 });
@@ -117,7 +119,16 @@ test(
             await page.setRequestInterception(true);
             page.on("request", request => {
               if (request.method() === "POST" && request.url().endsWith("/files/upload")) {
-                const name = decodeURIComponent(request.headers()["x-file-name"] || "");
+                const name = decodeURIComponent(
+                  request.headers()["x-file-name"] || request.headers()["x-part-name"] || ""
+                );
+                if (request.headers()["x-part-name"]) {
+                  const offset = Number(request.headers()["x-upload-offset"]);
+                  offsets.push(offset);
+                  if (offset === 0) return request.continue();
+                  if (offsets.length === 3)
+                    return request.respond({ status: 429, headers: { "Retry-After": "1" }, body: "" });
+                }
                 uploads.push(name);
                 if (name.endsWith("two.txt") && fail) {
                   fail = false;
@@ -141,15 +152,19 @@ test(
               zone
             );
             await page.evaluate(
-              ({ zone, tag }) => {
+              ({ zone, tag, large }) => {
                 const data = new DataTransfer();
                 for (const name of ["one.txt", "two.txt", "three.txt"])
-                  data.items.add(new File([name], tag + name, { type: "text/plain" }));
+                  data.items.add(
+                    new File([large && name === "two.txt" ? new Uint8Array(8 * 1024 * 1024 + 23) : name], tag + name, {
+                      type: "text/plain"
+                    })
+                  );
                 const input = document.querySelector(zone).querySelector('input[type="file"]');
                 input.files = data.files;
                 input.dispatchEvent(new Event("change", { bubbles: true }));
               },
-              { zone, tag: `${lang}-${theme}-${width}-` }
+              { zone, large, tag: `${lang}-${theme}-${width}-` }
             );
             assert.equal(uploads.length, 0, "selection is inert");
             await page.evaluate(() =>
@@ -179,6 +194,7 @@ test(
               {},
               zone
             );
+            if (large) assert.deepEqual(offsets, [0, 8388608, 8388608, 8388608]);
             assert.equal(uploads.length, 4, "retry resends only the failed file");
             assert.equal(
               await page.evaluate(async () => {
@@ -191,7 +207,7 @@ test(
             await context.close();
             console.log(`Installed File Manager ${lang}/${theme}/${width} PASS`);
           }
-      assert.equal((await Addon.findById("file-manager")).manifest.version, "1.4.2");
+      assert.equal((await Addon.findById("file-manager")).manifest.version, "1.5.0");
       await assert.rejects(manager.install({ archive: oldArchive.toString("base64"), digest: old.digest }, admin._id), {
         statusCode: 409
       });

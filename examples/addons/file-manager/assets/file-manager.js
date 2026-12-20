@@ -11,15 +11,13 @@
     };
     const api = "/api/addons/file-manager/files";
     const request = async (path = "", options = {}) => (await App.request(api + path, options)).data;
-    const notice = node("div", "", "alert d-none");
-    notice.setAttribute("role", "status");
+
     const show = (message, error = false, anchor = null) => {
       if (anchor) return App.actionNotice(anchor, message, error);
       return App.toast(message, error);
     };
     let current = "",
-      busy = false,
-      generation = 0;
+      busy = false;
     let filePager;
     const button = (label, action, style = "light-primary") => {
       const b = node("button", label, "btn btn-sm btn-" + style);
@@ -249,8 +247,30 @@
       shareModal.show();
     }
 
-    const quota = node("p", "", "text-gray-700");
-    const toolbar = node("div", "", "d-flex flex-wrap gap-3 mb-4");
+    const quota = node("div", "", "row g-3 mb-5");
+    const metric = (label, amount, cap, hint) => {
+      const col = node("div", "", "col-12 col-md-4");
+      const card = node("section", "", "h-100 border rounded-3 p-4 bg-body");
+      card.append(
+        node("div", label, "text-gray-600 fw-semibold fs-7 mb-2"),
+        node("div", amount, "fs-3 fw-bold text-gray-900 text-break")
+      );
+      if (cap) {
+        const track = node("div", "", "progress h-6px mt-3");
+        const ratio = Math.min(100, Math.round((cap.used * 100) / cap.max));
+        const fill = node("div", "", "progress-bar " + (ratio >= 90 ? "bg-warning" : "bg-primary"));
+        fill.style.width = ratio + "%";
+        track.setAttribute("role", "progressbar");
+        track.setAttribute("aria-label", label);
+        track.setAttribute("aria-valuenow", String(ratio));
+        track.append(fill);
+        card.append(track);
+      }
+      card.append(node("div", hint, "fs-7 text-gray-600 mt-2 text-break"));
+      col.append(card);
+      return col;
+    };
+    const toolbar = node("div", "", "d-flex flex-wrap gap-2");
     const input = node("input", "", "form-control form-control-sm");
     input.type = "file";
     input.multiple = true;
@@ -262,6 +282,126 @@
     const zoneElement = node("div", "", "mb-5");
     zoneElement.append(input);
     let uploader;
+    const partSize = 8 * 1024 ** 2;
+    const size = value => {
+      const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+      let unit = 0;
+      while (value >= 1024 && unit < units.length - 1) {
+        value /= 1024;
+        unit++;
+      }
+      return (
+        value.toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: 1 }) +
+        " " +
+        units[unit]
+      );
+    };
+    let cancelled = false;
+    const send = (file, attempt) =>
+      new Promise((resolve, reject) => {
+        const split = file.size > partSize;
+        const offset = attempt.offset;
+        const xhr = new XMLHttpRequest();
+        const report = (loaded, label) => {
+          if (!disposed)
+            uploader.progress(
+              file,
+              Math.min(99, (100 * loaded) / file.size),
+              label + " · " + size(loaded) + " / " + size(file.size)
+            );
+        };
+        let idle,
+          stalled = false;
+        const reset = () => {
+          clearTimeout(idle);
+          idle = setTimeout(() => {
+            stalled = true;
+            xhr.abort();
+          }, 90000);
+        };
+        xhr.open("POST", api + "/upload");
+        xhr.responseType = "json";
+        xhr.setRequestHeader("content-type", "application/octet-stream");
+        xhr.setRequestHeader(
+          "x-csrf-token",
+          decodeURIComponent((document.cookie.split("; ").find(c => c.startsWith("csrf_token=")) || "").slice(11))
+        );
+        xhr.setRequestHeader(split ? "x-part-name" : "x-file-name", encodeURIComponent(file.name));
+        xhr.setRequestHeader("x-file-folder", encodeURIComponent(attempt.folder));
+        xhr.setRequestHeader("x-upload-id", attempt.key);
+        if (split) {
+          xhr.setRequestHeader("x-upload-size", String(file.size));
+          xhr.setRequestHeader("x-upload-offset", String(offset));
+        }
+        xhr.upload.onprogress = e => {
+          reset();
+          report(offset + e.loaded, t("sending"));
+        };
+        xhr.upload.onload = () => {
+          reset();
+          report(Math.min(file.size, offset + partSize), t("confirming"));
+        };
+        xhr.onloadend = () => clearTimeout(idle);
+        xhr.onerror = () => reject(Error(t("connection_lost_click_upload_to_retry")));
+        xhr.onabort = () => reject(Error(t(stalled ? "stalled" : "upload_cancelled")));
+        xhr.onload = () => {
+          const status = xhr.status;
+          const data = xhr.response?.data;
+          if (status < 200 || status >= 300 || xhr.response?.status !== true) {
+            if (status === 410) uploadKeys.delete(file);
+            const key = {
+              401: "session",
+              403: "denied",
+              410: "expired",
+              413: "too_large",
+              429: "limited",
+              504: "stalled"
+            }[status];
+            const message =
+              status === 410 ? t("expired") : xhr.response?.message || (key ? t(key) : t("upload_failed"));
+            const error = Error(message + " (HTTP " + status + ")");
+            if (status === 429) error.wait = Number(xhr.getResponseHeader("Retry-After")) || 60;
+            return reject(error);
+          }
+          if (
+            split &&
+            status === 202 &&
+            data?.pending &&
+            Number.isSafeInteger(data.offset) &&
+            data.offset === offset + partSize &&
+            data.offset < file.size
+          )
+            attempt.offset = data.offset;
+          else if (status === 201 && data?.bytes === file.size && data._id) attempt.offset = file.size;
+          else return reject(Error(t("upload_failed")));
+          resolve();
+        };
+        activeUpload = xhr;
+        report(offset, t("sending"));
+        xhr.send(split ? file.slice(offset, offset + partSize) : file);
+        reset();
+      });
+    const waitForLimit = (file, attempt, seconds) =>
+      new Promise((resolve, reject) => {
+        const until = Date.now() + seconds * 1000;
+        const tick = () => {
+          const left = Math.ceil((until - Date.now()) / 1000);
+          if (left <= 0) {
+            clearInterval(timer);
+            resolve();
+            return;
+          }
+          uploader.progress(file, (100 * attempt.offset) / file.size, t("waiting") + " " + left + " s");
+        };
+        const timer = setInterval(tick, 1000);
+        activeUpload = {
+          abort() {
+            clearInterval(timer);
+            reject(Error(t("upload_cancelled")));
+          }
+        };
+        tick();
+      });
     const upload = button(
       t("upload_retry"),
       async () => {
@@ -269,80 +409,68 @@
         if (!selection.length) throw Error(t("choose_a_file"));
         const destination = current;
         input.disabled = true;
+        cancelled = false;
+        cancelUpload.classList.remove("d-none");
         try {
           let failures = 0;
           for (const file of selection) {
+            if (disposed || cancelled) break;
+            const attempt = uploadKeys.get(file) || { key: crypto.randomUUID(), folder: destination, offset: 0 };
+            uploadKeys.set(file, attempt);
             try {
-              if (disposed) break;
               if (!file.size || (effectiveQuota?.maxFile && file.size > effectiveQuota.maxFile))
                 throw Error(t("file_exceeds_the_current_limit"));
-              const attempt = uploadKeys.get(file) || { key: crypto.randomUUID(), folder: destination };
-              uploadKeys.set(file, attempt);
-              const key = attempt.key;
-              await new Promise((resolve, reject) => {
-                const xhr = new XMLHttpRequest();
-                activeUpload = xhr;
-                xhr.open("POST", api + "/upload");
-                xhr.responseType = "json";
-                xhr.setRequestHeader("content-type", "application/octet-stream");
-                xhr.setRequestHeader(
-                  "x-csrf-token",
-                  decodeURIComponent(
-                    (document.cookie.split("; ").find(c => c.startsWith("csrf_token=")) || "").slice(11)
-                  )
-                );
-                xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
-                xhr.setRequestHeader("x-file-folder", encodeURIComponent(attempt.folder));
-                xhr.setRequestHeader("x-upload-id", key);
-                xhr.upload.onprogress = event => {
-                  if (!disposed)
-                    uploader.progress(
-                      file,
-                      event.lengthComputable ? (event.loaded / event.total) * 100 : 0,
-                      t("uploading") +
-                        (event.loaded / 1048576).toFixed(1) +
-                        " / " +
-                        (file.size / 1048576).toFixed(1) +
-                        " MiB"
-                    );
-                };
-                const failure = message => {
-                  if (!disposed) uploader.progress(file, 0, message);
-                  reject(Error(message));
-                };
-                xhr.onerror = () => failure(t("connection_lost_click_upload_to_retry"));
-                xhr.onabort = () => failure(t("upload_cancelled"));
-                xhr.onload = () => {
-                  if (xhr.status < 200 || xhr.status >= 300 || xhr.response?.status !== true)
-                    return failure(xhr.response?.message || t("upload_failed"));
-                  if (!disposed) uploader.remove(file);
-                  resolve();
-                };
-                xhr.send(file);
-              });
-              activeUpload = null;
+              if (attempt.folder !== destination) throw Error(t("original_folder"));
+              let waits = 0;
+              while (attempt.offset < file.size && !disposed && !cancelled) {
+                try {
+                  await send(file, attempt);
+                  waits = 0;
+                } catch (error) {
+                  if (!error.wait || error.wait < 1 || error.wait > 120 || ++waits > 2) throw error;
+                  await waitForLimit(file, attempt, error.wait);
+                }
+              }
+              if (!disposed && attempt.offset === file.size) uploader.remove(file);
             } catch (error) {
               if (disposed) return;
               failures++;
-              uploader.progress(file, 0, error.message);
+              const saved = uploadKeys.get(file)?.offset || 0;
+              uploader.progress(
+                file,
+                (100 * saved) / file.size,
+                error.message + (saved ? " · " + t("saved") + " " + size(saved) : "")
+              );
+            } finally {
+              activeUpload = null;
             }
           }
           if (!disposed)
-            show(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
+            show(
+              cancelled
+                ? t("upload_cancelled")
+                : failures
+                  ? App.t("nc.upload_partial", { count: failures })
+                  : t("uploaded"),
+              Boolean(failures && !cancelled)
+            );
         } finally {
-          activeUpload = null;
+          cancelUpload.classList.add("d-none");
           input.disabled = false;
           if (!disposed) await refresh();
         }
       },
       "primary"
     );
-    const cancelUpload = node("button", t("cancel_upload"), "btn btn-sm btn-light-danger");
+    const cancelUpload = node("button", t("cancel_upload"), "btn btn-sm btn-danger d-none");
     cancelUpload.type = "button";
-    cancelUpload.onclick = () => activeUpload?.abort();
+    cancelUpload.onclick = () => {
+      cancelled = true;
+      activeUpload?.abort();
+    };
     toolbar.append(
       upload,
-      cancelUpload,
+
       button(t("new_folder"), async () => {
         const name = await App.prompt(t("folder_name"));
         if (!name) return;
@@ -356,7 +484,8 @@
     search.type = "search";
     search.placeholder = t("search_this_folder");
     search.setAttribute("aria-label", search.placeholder);
-    const form = node("form", "", "d-flex gap-2 mb-4");
+    const form = node("form", "", "d-flex flex-grow-1 gap-2 mw-400px");
+    search.classList.add("min-w-0");
     const find = node("button", t("search"), "btn btn-sm btn-light-primary");
     form.append(search, find);
     form.onsubmit = async e => {
@@ -373,17 +502,21 @@
       scroll = node("div", "", "overflow-auto");
     scroll.style.maxHeight = "65vh";
     scroll.append(list);
-    host.replaceChildren(
-      node("h2", t("upload_file_manager")),
-      notice,
-      quota,
-      node("p", t("files_are_private_by_default_drop_files_to_upload_or_share_with_a_url_and_p"), "text-gray-700"),
-      zoneElement,
-      toolbar,
-      form,
-      breadcrumbs,
-      scroll
+    const header = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
+    header.append(
+      node("h2", t("upload_file_manager"), "fs-2 fw-bold mb-0"),
+      node("span", t("private"), "badge badge-light-success")
     );
+    const library = node("section", "", "border rounded-4 bg-body p-3 p-sm-5");
+    const controls = node("div", "", "d-flex flex-wrap gap-3 justify-content-between align-items-center mb-5");
+    controls.append(form, toolbar);
+    const summary = node("span", "", "text-gray-600 fs-7 fw-semibold");
+    const pathBar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3");
+    breadcrumbs.classList.remove("mb-4");
+    breadcrumbs.classList.add("min-w-0", "mw-100");
+    pathBar.append(breadcrumbs, summary);
+    library.append(controls, pathBar, scroll);
+    host.replaceChildren(header, quota, zoneElement, library);
     const openFolder = async path => {
       current = path;
       search.value = "";
@@ -396,20 +529,53 @@
       effectiveQuota = data.quota;
       uploader?.setMaxBytes(data.quota.maxFile);
       const unlimited = t("unlimited");
-      const size = value => (value ? (value / 1048576).toFixed(1) + " MiB" : unlimited);
-      quota.textContent = `${(data.quota.bytes / 1048576).toFixed(2)} MiB / ${size(data.quota.maxBytes)} · ${data.quota.count} / ${data.quota.maxItems || unlimited} · ${size(data.quota.maxFile)}/file`;
-      breadcrumbs.replaceChildren(button(t("root"), () => openFolder("")));
+      const q = data.quota;
+      quota.replaceChildren(
+        metric(
+          t("storage"),
+          size(q.bytes),
+          q.maxBytes && { used: q.bytes, max: q.maxBytes },
+          q.maxBytes
+            ? t("available") + " " + size(Math.max(0, q.maxBytes - q.bytes)) + " / " + size(q.maxBytes)
+            : unlimited
+        ),
+        metric(
+          t("items"),
+          String(q.count),
+          q.maxItems && { used: q.count, max: q.maxItems },
+          q.maxItems ? t("maximum") + " " + q.maxItems : unlimited
+        ),
+        metric(t("per_file"), q.maxFile ? size(q.maxFile) : unlimited, null, t("large_files"))
+      );
+      summary.textContent = data.total + " " + t("results");
+      const crumb = (name, path) => {
+        const link = button(name, () => openFolder(path), path === current ? "light-primary" : "light");
+        link.classList.add("text-break", "mw-100");
+        if (path === current) link.setAttribute("aria-current", "page");
+        return link;
+      };
+      breadcrumbs.replaceChildren(crumb(t("root"), ""));
       const segments = current ? current.split("/") : [];
       segments.forEach((part, i) =>
-        breadcrumbs.append(button(part, () => openFolder(segments.slice(0, i + 1).join("/"))))
+        breadcrumbs.append(
+          node("span", "/", "text-muted align-self-center"),
+          crumb(part, segments.slice(0, i + 1).join("/"))
+        )
       );
-      if (!items.length && !list.childElementCount) list.append(node("p", t("no_files_or_folders"), "text-muted"));
+      if (!items.length && !list.childElementCount)
+        list.append(
+          node(
+            "p",
+            search.value ? t("no_results") : t("no_files_or_folders"),
+            "text-center py-10 text-gray-600 bg-light rounded-3"
+          )
+        );
       for (const item of items) {
-        const row = node("article", "", "border rounded p-4 mb-3");
+        const row = node("article", "", "border-bottom border-gray-200 py-4 px-1");
         const heading = node("div", "", "d-flex align-items-center justify-content-between gap-3");
         const title =
           item.kind === "folder"
-            ? button("📁 " + item.name, () => openFolder(current ? current + "/" + item.name : item.name))
+            ? button(item.name, () => openFolder(current ? current + "/" + item.name : item.name))
             : node("strong", item.name, "text-break text-gray-900");
         let menu;
         const run = async (task, success = "") => {
@@ -466,17 +632,34 @@
           }
         );
         menu = App.actionMenu(menuItems, { label: t("actions") });
-        heading.append(title, menu);
-        row.append(
-          heading,
+        const folder = item.kind === "folder";
+        const ext = item.name.includes(".") ? item.name.split(".").pop().toUpperCase() : "";
+        const type = folder ? "" : /^[A-Z0-9]{1,4}$/.test(ext) ? ext : "FILE";
+        const icon = node(
+          "span",
+          type,
+          "d-flex align-items-center justify-content-center w-45px h-45px flex-shrink-0 rounded-3 fs-8 fw-bold " +
+            (folder ? "bg-light-warning text-warning" : "bg-light-primary text-primary")
+        );
+        if (folder) icon.append(node("i", "", "ki-solid ki-folder fs-2x text-warning"));
+        icon.setAttribute("aria-hidden", "true");
+        const info = node("div", "", "flex-grow-1 min-w-0 text-break");
+        if (folder) title.className = "btn btn-link p-0 text-start text-break fw-bold";
+        info.append(
+          title,
           node(
-            "p",
-            (item.kind === "folder" ? t("folder") : (item.bytes / 1024).toFixed(1) + " KiB") +
+            "div",
+            (folder ? t("folder") : size(item.bytes)) +
               " · " +
-              new Date(item.updatedAt).toLocaleString(),
-            "text-muted fs-7 mb-0 mt-2"
+              new Date(item.updatedAt).toLocaleString(document.documentElement.lang || undefined, {
+                dateStyle: "medium",
+                timeStyle: "short"
+              }),
+            "text-gray-600 fs-7 mt-1"
           )
         );
+        heading.append(icon, info, menu);
+        row.append(heading);
         list.append(row);
       }
     }
@@ -496,6 +679,7 @@
     });
     uploader = App.media.upload(zoneElement, { input, maxFiles: 0, maxBytes: 0 });
     uploader.bindAction(upload, { label: App.t("nc.upload_all") });
+    upload.after(cancelUpload);
     const changed = message => {
       if (!disposed && (message.id === "*" || message.id === "file-manager"))
         refresh().catch(error => show(error.message, true));
@@ -512,7 +696,7 @@
     }
     return () => {
       disposed = true;
-      generation++;
+
       filePager.destroy();
       activeUpload?.abort();
       uploader.destroy();

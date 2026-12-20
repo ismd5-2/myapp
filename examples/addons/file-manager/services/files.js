@@ -50,11 +50,14 @@ module.exports = host => {
       { $match: { owner: new host.mongoose.Types.ObjectId(String(owner)) } },
       { $group: { _id: null, bytes: { $sum: "$bytes" }, count: { $sum: 1 } } }
     ]);
+    const caps = [limit("fileMaxBytes", MAX_FILE, actor), limit("uploadBytes", 32 * 1024 * 1024, actor)].filter(
+      Boolean
+    );
     return {
       bytes: row?.bytes || 0,
       count: row?.count || 0,
       maxBytes: limit("storageMaxBytes", MAX_TOTAL, actor),
-      maxFile: limit("fileMaxBytes", MAX_FILE, actor),
+      maxFile: caps.length ? Math.min(...caps) : 0,
       maxItems: limit("fileMaxItems", MAX_ITEMS, actor)
     };
   }

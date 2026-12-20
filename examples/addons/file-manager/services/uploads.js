@@ -113,6 +113,127 @@ module.exports = host => {
       }
     }
   }
+  // Only the final part publishes a ManagedFile. The owner lock also serializes
+  // retries and the existing expired-upload cleanup with each checkpoint.
+  async function part(user, input, request, guard) {
+    const owner = user._id,
+      key = request.get("x-upload-id") || "";
+    const total = Number(request.get("x-upload-size")),
+      offset = Number(request.get("x-upload-offset"));
+    const partSize = 8 * 1024 ** 2,
+      chunkSize = 1024 ** 2;
+    const length = Math.min(partSize, total - offset);
+    if (
+      !/^[a-zA-Z0-9-]{16,100}$/.test(key) ||
+      !Number.isSafeInteger(total) ||
+      total <= partSize ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      offset % partSize ||
+      length <= 0 ||
+      Number(request.get("content-length")) !== length
+    )
+      throw new AppError(400, "errors.validation");
+    const name = host.service.name(input.name);
+    const folder = await host.service.existingFolder(owner, input.folder || "");
+    const previous = await File.findOne({ owner, uploadKey: key }).select("-data -blob");
+    if (previous) {
+      if (previous.name !== name || previous.folder !== folder || previous.bytes !== total)
+        throw new AppError(409, "errors.conflict");
+      request.resume();
+      return previous;
+    }
+
+    const quota = await host.service.usage(owner, user);
+    if (quota.maxFile && total > quota.maxFile) throw new AppError(413, "files.file_too_large");
+    if (quota.maxItems && quota.count >= quota.maxItems) throw new AppError(409, "files.quota");
+    const pending = await Upload.find({ owner, total: { $exists: true } })
+      .limit(6)
+      .lean();
+    let attempt = pending.find(row => row.key === key);
+    if (!attempt && pending.length >= 5) throw new AppError(409, "files.quota");
+    const reserved = pending.reduce((sum, row) => sum + (row.key === key ? 0 : row.total), 0);
+    if (quota.maxBytes && quota.bytes + reserved + total > quota.maxBytes) throw new AppError(409, "files.quota");
+    if (!attempt && offset) throw new AppError(410, "files.upload_cancelled");
+    if (
+      attempt &&
+      (attempt.name !== name || attempt.folder !== folder || attempt.total !== total || offset > attempt.offset)
+    )
+      throw new AppError(409, "errors.conflict");
+    if (attempt && offset < attempt.offset) {
+      request.resume();
+      return { pending: true, offset: attempt.offset };
+    }
+    if (await File.exists({ owner, name, folder })) throw new AppError(409, "files.duplicate");
+    const check = () => {
+      manager.assertLease();
+      guard.assertLease();
+    };
+    const data = Buffer.alloc(length);
+    let received = 0;
+    for await (const piece of request) {
+      check();
+      if (received + piece.length > length) throw new AppError(400, "errors.validation");
+      received += piece.copy(data, received);
+    }
+    if (received !== length) throw new AppError(400, "errors.validation");
+    check();
+    const expiresAt = new Date(Date.now() + 86400000);
+    const db = host.mongoose.connection.db;
+    const chunks = db.collection("managedfileblobs.chunks");
+    if (!attempt) {
+      // GridFS may not yet have been initialized by a single-request upload.
+      await chunks.createIndex({ files_id: 1, n: 1 }, { unique: true });
+      check();
+      attempt = await Upload.create({
+        owner,
+        key,
+        name,
+        folder,
+        total,
+        offset: 0,
+        blob: new host.mongoose.Types.ObjectId(),
+        expiresAt
+      });
+    }
+    const blob = attempt.blob;
+    const writes = [];
+    for (let i = 0; i < length; i += chunkSize) {
+      const filter = { files_id: blob, n: (offset + i) / chunkSize };
+      writes.push({
+        replaceOne: { filter, replacement: { ...filter, data: data.subarray(i, i + chunkSize) }, upsert: true }
+      });
+    }
+    check();
+    await chunks.bulkWrite(writes);
+    check();
+    const next = offset + length;
+    if (next < total) {
+      const saved = await Upload.updateOne({ _id: attempt._id, owner, offset }, { $set: { offset: next, expiresAt } });
+      if (saved.matchedCount !== 1) throw new AppError(409, "errors.conflict");
+      return { pending: true, offset: next };
+    }
+    await db.collection("managedfileblobs.files").updateOne(
+      { _id: blob },
+      {
+        $setOnInsert: {
+          filename: name,
+          length: total,
+          chunkSize,
+          uploadDate: new Date(),
+          metadata: { owner: String(owner), upload: String(attempt._id) }
+        }
+      },
+      { upsert: true }
+    );
+    check();
+    const item = await File.create({ owner, name, folder, kind: "file", bytes: total, blob, uploadKey: key });
+    await Upload.deleteOne({ _id: attempt._id }).catch(() => {});
+    const result = item.toObject();
+    delete result.blob;
+    delete result.data;
+    return result;
+  }
   async function send(item, response) {
     response.set("Content-Security-Policy", "sandbox; default-src 'none'");
     response.set("X-Content-Type-Options", "nosniff");
@@ -162,5 +283,5 @@ module.exports = host => {
   async function drop() {
     await bucket().drop();
   }
-  return { upload, send, cleanup, remove, drop };
+  return { upload, part, send, cleanup, remove, drop };
 };
