@@ -47,4 +47,20 @@ Sau tối đa sáu mốc gia tăng hoặc bảy ngày, lần chụp tiếp theo 
 | BACKUP_ARCHIVE_CPU_SECONDS | 0 | Giới hạn giây CPU cho từng tiến trình đóng gói, 0 là tắt |
 | BACKUP_ARCHIVE_MEMORY_MIB | 0 | Giới hạn không gian địa chỉ mỗi tiến trình đóng gói, 0 là tắt |
 
+Các biến trên áp dụng khi tiến trình ứng dụng nhận được giá trị. Với Docker Compose mặc định, chỉ thêm chúng vào `.env` chưa đủ. Trên máy độc lập, có thể lưu đoạn sau trong tệp riêng `backup.standalone.yml` và kiểm tra bằng `docker compose -f docker-compose.yml -f backup.standalone.yml config --quiet` trước khi dùng. Giữ cả hai tệp khi khởi chạy.
+
+```yaml
+services:
+  app:
+    environment:
+      BACKUP_INCREMENTAL_INTERVAL_HOURS: ${BACKUP_INCREMENTAL_INTERVAL_HOURS:-0}
+      BACKUP_IO_MIB_PER_SECOND: ${BACKUP_IO_MIB_PER_SECOND:-0}
+      BACKUP_CURSOR_BATCH: ${BACKUP_CURSOR_BATCH:-100}
+      BACKUP_ARCHIVE_CPU_SECONDS: ${BACKUP_ARCHIVE_CPU_SECONDS:-0}
+      BACKUP_ARCHIVE_MEMORY_MIB: ${BACKUP_ARCHIVE_MEMORY_MIB:-0}
+      BACKUP_NICE: ${BACKUP_NICE:-10}
+```
+
+AWS production giữ nguyên cấu hình đã duyệt. Không áp dụng tệp mẫu này lên AWS. Thay đổi môi trường production cần được nghiệm thu riêng theo [quy trình phát hành AWS](AWS_SOURCE_RELEASE.md).
+
 Giới hạn áp dụng cho công việc tương ứng. Chạm giới hạn cứng có thể làm tác vụ thất bại. Kiểm tra trong môi trường thử trước khi bật. Không giảm giới hạn giữa lúc tạo bản dự phòng hoặc phát hành. Khi chuyển VPS, giữ quyền và hard link của volume. Nếu phải quay lui phiên bản, dừng lịch gia tăng và mọi tác vụ dọn, đợi hoàn tất khôi phục, dựng các mốc cần thiết thành gói đầy đủ rồi dùng quy trình rollback hiện có. Phiên bản cũ không biết bản ghim và chính sách lịch. Giữ nguyên toàn bộ kho và khóa cho đến khi kiểm tra lại.
