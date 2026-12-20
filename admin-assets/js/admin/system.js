@@ -829,10 +829,6 @@
       t.append(body);
       wrap.append(t);
       listBody.append(wrap);
-      const mobileLabels = (row, labels) =>
-        Array.from(row.cells).forEach((td, i) => {
-          td.dataset.cronLabel = labels[i];
-        });
       const rowFor = job => body.querySelector('[data-cron-job="' + CSS.escape(String(job._id)) + '"]');
       async function showHistory(job) {
         const row = rowFor(job);
@@ -919,11 +915,11 @@
             cell(item, stateBox);
             cell(item, run.httpStatus || "—");
             cell(item, run.durationMs == null ? "—" : run.durationMs + " ms");
-            const details = node("div", "", "mw-400px text-break");
+            const details = node("div", "", "text-break");
             if (run.message)
               details.append(node("div", run.message, run.status === "failed" ? "text-danger" : "text-muted"));
             if (run.response) {
-              const pre = node("pre", run.response, "bg-light-primary p-3 rounded mt-2 mb-0 text-wrap");
+              const pre = node("pre", run.response, "bg-light-primary p-3 rounded mt-2 mb-0 mw-400px text-wrap");
               pre.style.maxHeight = "180px";
               pre.style.overflow = "auto";
               const disclosure = node("details");
@@ -931,7 +927,6 @@
               details.append(disclosure);
             }
             cell(item, details);
-            mobileLabels(item, runColumns);
             target.append(item);
           }
         };
@@ -1147,7 +1142,6 @@
             { label: words.actions }
           );
           cell(row, actions);
-          mobileLabels(row, jobColumns);
           target.append(row);
         }
       };

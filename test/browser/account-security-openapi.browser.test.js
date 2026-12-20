@@ -73,6 +73,21 @@ test(
                 fullPage: true
               });
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+            await page.goto(base + "/profile?tab=notifications", { waitUntil: "domcontentloaded" });
+            await page.waitForSelector(".account-channels [data-preference-category] input:enabled");
+            assert.equal(
+              await page.$eval(".account-channels", viewport => {
+                const row = viewport.querySelector("[data-preference-category]");
+                return (
+                  getComputedStyle(row).display === "table-row" &&
+                  getComputedStyle(row.cells[0]).whiteSpace === "nowrap" &&
+                  (innerWidth > 390 || viewport.scrollWidth > viewport.clientWidth) &&
+                  document.documentElement.scrollWidth <= innerWidth + 1
+                );
+              }),
+              true,
+              "notification channels stay in one row with local horizontal scrolling"
+            );
             await page.goto(base + "/profile?tab=security", { waitUntil: "networkidle0" });
             await page.waitForFunction(
               () => document.querySelector('[data-api-key-form] [type="submit"]')?.disabled === false

@@ -1,3 +1,7 @@
+## Chưa phát hành
+
+- Các bảng dữ liệu trên web và trang quản trị giữ tiêu đề, giá trị, nhãn và nút trên một dòng. Khi thiếu chỗ, vuốt ngang trong bảng để xem các cột còn lại.
+
 ## Addon File Manager 1.5.0 · 20/12/2026
 
 - Hiển thị dung lượng, số mục và giới hạn tệp theo tài khoản. Cải thiện tìm kiếm, đường dẫn thư mục và danh sách tệp trên điện thoại.

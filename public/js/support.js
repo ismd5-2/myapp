@@ -696,9 +696,8 @@
           for (const [status, entry] of pills) entry.quantity.textContent = format.format(counts[status || "all"] ?? 0);
         })
         .catch(() => {});
-      function cell(key, value) {
+      function cell(value) {
         const col = node("td");
-        col.dataset.label = t(key);
         col.append(value);
         return col;
       }
@@ -717,13 +716,9 @@
             state.append(node("span", t("overdue"), "ticket-overdue"));
           const updated = node("time", fmt(item.updatedAt));
           if (item.updatedAt) updated.dateTime = item.updatedAt;
-          row.append(
-            cell("subject", subject),
-            cell("category", categories.get(item.category) || item.category),
-            cell("status", state)
-          );
-          if (staff) row.append(cell("priority", priorityText(item.priority)));
-          row.append(cell("updated_at", updated));
+          row.append(cell(subject), cell(categories.get(item.category) || item.category), cell(state));
+          if (staff) row.append(cell(priorityText(item.priority)));
+          row.append(cell(updated));
           target.append(row);
         }
       }

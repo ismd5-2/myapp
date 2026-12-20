@@ -29,7 +29,6 @@
                 <% for (const channel of ["inApp", "email", "push"]) { %>
                   <td class="text-center">
                     <label class="form-check form-switch form-check-custom form-check-solid d-inline-flex justify-content-center">
-                      <span class="account-channel-label" aria-hidden="true"><%=t("notifications.channel_" + (channel === "inApp" ? "in_app" : channel))%></span>
                       <input
                         class="form-check-input h-20px w-35px"
                         type="checkbox"

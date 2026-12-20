@@ -98,6 +98,23 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
     assert.equal(Number(first.total), 3101);
     assert.ok(first.summary >= 1);
     assert.equal(first.overflow, false);
+    const layout = await page.$eval(body, rows => {
+      const table = rows.closest("table");
+      const viewport = table.closest(".table-responsive");
+      const labels = table.querySelectorAll("th, tbody tr:first-child :is(.badge, [data-bs-toggle=dropdown])");
+      const wrapped = Array.from(labels).filter(label => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getBoundingClientRect().height > parseFloat(getComputedStyle(label).lineHeight) + 1;
+      });
+      viewport.scrollLeft = viewport.scrollWidth;
+      const action = rows.querySelector("[data-bs-toggle=dropdown]").getBoundingClientRect();
+      const bounds = viewport.getBoundingClientRect();
+      const reached = viewport.scrollLeft > 0 && action.left >= bounds.left && action.right <= bounds.right + 1;
+      viewport.scrollLeft = 0;
+      return { wrapped: wrapped.map(label => label.textContent), reached };
+    });
+    assert.deepEqual(layout, { wrapped: [], reached: true });
     const readPages = () =>
       requests.filter(url => url.includes("/api/admin/users?")).map(url => new URL(url).searchParams.get("page"));
     assert.deepEqual(readPages(), ["1"]);

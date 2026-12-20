@@ -71,7 +71,7 @@ function projection(revision, status, options = {}) {
 
 const fixturePage = lang => `<!doctype html>
 <html lang="${lang}" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/metronic.css"><script src="/socket.io/socket.io.js"></script><script src="/release-progress.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
+<link rel="stylesheet" href="/metronic.css"><link rel="stylesheet" href="/web-ui.css"><script src="/socket.io/socket.io.js"></script><script src="/release-progress.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
 <body><main class="container-fluid p-3"><section id="github-configuration"></section><section id="updates"></section></main></body></html>`;
 
 async function fixture() {
@@ -166,6 +166,7 @@ async function fixture() {
         .createReadStream(path.join(root, "public/js/i18n.js"))
         .pipe(res.writeHead(200, { "content-type": "text/javascript" }));
     const files = {
+      "/web-ui.css": ["public/css/web-ui.css", "text/css"],
       "/ui-components.js": ["public/js/ui-components.js", "application/javascript"],
       "/plugins.bundle.js": ["public/plugins/global/plugins.bundle.js", "application/javascript"],
       "/plugins/custom/datatables/datatables.bundle.js": [
@@ -613,12 +614,18 @@ test(
               await page.click("[data-version-changes] summary");
               assert.equal(
                 await page.$eval("[data-rollback]", action => {
+                  action.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
                   const viewport = action.closest(".table-responsive").getBoundingClientRect();
                   const button = action.getBoundingClientRect();
-                  return button.right <= viewport.right + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+                  return (
+                    button.left >= viewport.left - 1 &&
+                    button.right <= viewport.right + 1 &&
+                    getComputedStyle(action).whiteSpace === "nowrap" &&
+                    document.documentElement.scrollWidth <= innerWidth + 1
+                  );
                 }),
                 true,
-                "the version action stays in view without widening the page"
+                "the version action is reachable on one line without widening the page"
               );
               const coordinator = "[data-ci-coordinator-status]";
               const monitoring = locales[lang].frontend.admin_updates.ci.coordinator_healthy;
