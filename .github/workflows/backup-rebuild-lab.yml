@@ -44,7 +44,7 @@ concurrency:
 
 jobs:
   scoped:
-    name: Scoped restore, rollback and migration checks
+    name: Database rollback, custom restore and migration checks
     if: &trusted_lab github.event.repository.id == github.repository_id && github.event.repository.fork == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -111,8 +111,19 @@ jobs:
             }' "$RUNNER_TEMP/recovery-lab.log"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  rollback:
+    name: File rollback, interrupted restore and frozen checkpoint
+    if: *trusted_lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LAB_GROUP: rollback
+    outputs:
+      cases: ${{ steps.lab.outputs.cases }}
+    steps: *lab_steps
+
   full:
-    name: Full restore, rollback and crash rescue
+    name: File restore, crash rescue and image rebuild
     if: *trusted_lab
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -125,22 +136,30 @@ jobs:
   # Keep the single check consumed by ci-required-suites and Auto Merge.
   image-recovery:
     name: Disposable Docker recovery image and data lab
-    needs: [scoped, full]
+    needs: [scoped, rollback, full]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     steps:
-      - name: Require both isolated labs and all nine scenarios
+      - name: Require all three isolated labs and all nine scenarios
         env:
           SCOPED_RESULT: ${{ needs.scoped.result }}
+          ROLLBACK_RESULT: ${{ needs.rollback.result }}
           FULL_RESULT: ${{ needs.full.result }}
           SCOPED_CASES: ${{ needs.scoped.outputs.cases }}
+          ROLLBACK_CASES: ${{ needs.rollback.outputs.cases }}
           FULL_CASES: ${{ needs.full.outputs.cases }}
         shell: bash
         run: |
           set -Eeuo pipefail
-          [[ "$SCOPED_RESULT" == success && "$FULL_RESULT" == success ]]
-          [[ "$SCOPED_CASES" == runtime_only,files_rollback,database_rollback,custom_restore,migration_block ]]
-          [[ "$FULL_CASES" == split_rollback,frozen_rollback,crash_rescue,full_restore ]]
-          echo "All nine recovery scenarios and both cleanups passed."
+          require_lab() {
+            if [[ "$2" != success || "$3" != "$4" ]]; then
+              echo "::error::Missing successful completion of all scenarios for $1"
+              exit 1
+            fi
+          }
+          require_lab scoped "$SCOPED_RESULT" "$SCOPED_CASES" database_rollback,custom_restore,migration_block
+          require_lab rollback "$ROLLBACK_RESULT" "$ROLLBACK_CASES" files_rollback,split_rollback,frozen_rollback
+          require_lab full "$FULL_RESULT" "$FULL_CASES" runtime_only,crash_rescue,full_restore
+          echo "All nine recovery scenarios and all three cleanups passed."
