@@ -126,7 +126,8 @@ def lab_command_diagnostic(args, cause):
               "timeout": isinstance(cause, subprocess.TimeoutExpired), "codes": found, "categories": categories}
     # Only accept the lab preloader's fixed schema and allowlisted values.
     # Never surface paths, raw exception text, archive data or credentials.
-    stages = {"read_request", "verify_source", "create_checkpoint", "digest", "snapshot_footprint"}
+    stages = {"read_request", "verify_source", "create_checkpoint", "digest", "snapshot_footprint",
+              "verify_input", "restore_database", "restore_runtime"}
     errors = {"gzip_truncated", "gzip_corrupt", "stream_incomplete", "no_space", "not_found", "io_error",
               "access_denied", "resource_exhausted", "network_error", "mongo_server", "mongo_connection",
               "backup_busy", "backup_capacity", "other"}
@@ -145,7 +146,7 @@ def lab_command_diagnostic(args, cause):
         match = re.fullmatch(r"LAB_CAPTURE_DIAGNOSTIC (source|files) bytes=(\d{1,16}) gzip_status=(-?\d{1,3})", line)
         if match and int(match[2]) < 2**53 and -1 <= int(match[3]) <= 255:
             captures.append({"archive": match[1], "bytes": int(match[2]), "gzip_status": int(match[3])})
-    if details: result["checkpoint"] = details[-4:]
+    if details: result["apply" if action == "apply" else "checkpoint"] = details[-4:]
     if captures: result["captures"] = captures[-4:]
     return result
 
@@ -165,7 +166,7 @@ def lab_capture_diagnostics_script():
 
 
 def lab_checkpoint_diagnostics_script():
-    """Observe checkpoint failures only in this lab; rethrow the original error."""
+    """Observe checkpoint and apply failures only in this lab; rethrow the original error."""
     return lab_capture_diagnostics_script() + r'''
 (function () {
   const fs = require("fs"), path = require("path"), child = require("child_process");
@@ -205,11 +206,15 @@ def lab_checkpoint_diagnostics_script():
           } catch (_) {}
         }
         console.error("LAB_CHECKPOINT_DIAGNOSTIC " + JSON.stringify({
-          stage, code: classify(error), bytes, gzip_status: status
+          stage: typeof stage === "function" ? stage(args) : stage, code: classify(error), bytes, gzip_status: status
         }));
         throw error;
       }
     };
+  }
+  if (process.argv[2] === "apply") {
+    wrap(require(path.join(process.cwd(), "services/backupVerification")), "verify", "verify_input", () => null);
+    wrap(backup, "restore", args => args[2]?.files ? "restore_runtime" : "restore_database", () => null);
   }
   wrap(control, "readRequest", "read_request", () => null);
   wrap(backup, "verifyArchive", "verify_source", args => args[0]);
@@ -365,7 +370,7 @@ def main():
                     return "{}"
                 if args[:2] == ("docker", "compose") and "scripts/backup-recovery.js" in args:
                     index = args.index("scripts/backup-recovery.js")
-                    if index + 1 < len(args) and args[index + 1] == "checkpoint":
+                    if index + 1 < len(args) and args[index + 1] in ("checkpoint", "apply"):
                         if args[index - 2:index] != ("app", "node"):
                             raise RuntimeError("lab_checkpoint_command_invalid")
                         # Lab-only instrumentation observes and rethrows errors;

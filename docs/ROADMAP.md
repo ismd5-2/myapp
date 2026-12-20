@@ -1,3 +1,7 @@
+## Nghiệm thu sao lưu · 1.136.0
+
+Sau phát hành, đối chiếu SHA ứng dụng và bộ điều phối, health, readiness, nhà cung cấp và Fleet. Dùng kho R2 thử riêng để đo phân trang và đối soát dung lượng. Diễn tập khôi phục trên đích cách ly, xác nhận cảnh báo qua kênh đã cấu hình và thu đủ lịch sử trước khi đánh giá dự báo 7/30/90 ngày. [Quy trình](BACKUP_LIBRARY.md).
+
 ## Nghiệm thu điều phối phát hành · 1.135.0
 
 Đối chiếu 12 phần trong [hướng dẫn](RELEASE_CENTER.md). Sau khi có đủ lịch sử, so sánh thời gian, cache và gián đoạn với mốc trước cập nhật. Trước khi bật từng tùy chọn, kiểm tra việc chuyển chủ điều phối, chứng thực GHCR, đồng bộ các máy, giao dịch đang hoạt động và thử quay lại trong môi trường tương đương production. Xác nhận thông báo thực nhận theo từng kênh đã cấu hình.

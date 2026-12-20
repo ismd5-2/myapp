@@ -474,6 +474,22 @@ function forRequest(req) {
     /^\/api\/admin\/seo\/(?:preview|validate)$/.test(url) ||
     /^\/api\/admin\/error-pages\/\d{3}\/preview$/.test(url);
   if (/^\/api\/admin\/backups/.test(url)) {
+    if (req.method === "POST" && /^\/api\/admin\/backups\/library\//.test(url)) {
+      if (/\/contents\/?$/.test(url)) return "backups.download";
+      if (/\/retention\/?$/.test(url)) return "backups.delete";
+      if (/\/bulk\/?$/.test(url))
+        return req.body?.action === "restore"
+          ? "backups.restore"
+          : req.body?.action === "archive"
+            ? "backups.delete"
+            : "backups.write";
+      if (/\/points\/?$/.test(url))
+        return req.body?.action === "retire"
+          ? "backups.delete"
+          : req.body?.action === "verify"
+            ? "backups.verify"
+            : "backups.create";
+    }
     // Source-reference endpoints fetch remote content and can create a backup;
     // keep their existing broad write grant. Preparation is not restore approval.
     if (req.method === "POST" && /^\/api\/admin\/backups\/source-(?:resolve|deploy)\/?$/.test(url))

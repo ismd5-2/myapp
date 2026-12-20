@@ -1,3 +1,7 @@
+## Quản lý sao lưu · 1.136.0
+
+[Hướng dẫn vận hành BK01–BK37](BACKUP_LIBRARY.md) bao gồm chỉ mục Local, phân trang R2, xóa nền, quản lý hàng loạt, dung lượng, chính sách lưu giữ, khôi phục chọn lọc và mốc gia tăng. Giữ nguyên lịch đầy đủ. Mốc gia tăng được dựng và xác minh trước khi đi qua quy trình phục hồi thông thường.
+
 ## Điều phối phát hành · 1.135.0
 
 Dashboard song ngữ quản lý lịch, tải hệ thống, quy tắc Canary, cảnh báo, theo dõi và so sánh lần chạy. Chính sách gắn với nguồn GitHub hiện hành. Mặc định giữ luồng source và GitHub Actions. Chuyển lưu lượng theo đợt cần Fleet phù hợp. Lần triển khai đầu tiên vẫn sao lưu bằng phiên bản đang chạy. Xem [hướng dẫn vận hành](RELEASE_CENTER.md).

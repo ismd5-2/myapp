@@ -247,6 +247,14 @@ test(
                 status.querySelector("button").click();
               });
             await page.waitForSelector(rows);
+            const library = "[data-backup-library]";
+            await page.$eval(library + " summary", el => el.click());
+            await page.waitForSelector(library + " input[aria-label]");
+            assert.equal(await page.$eval(library, el => el.textContent.includes("backup_library.")), false);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+            await page.$eval(library + " input[aria-label]", el => el.click());
+            assert.equal(await page.$$eval(library + " input[aria-label]:checked", elems => elems.length), 1);
+            await page.$eval(library + " summary", el => el.click());
             await page.$eval("[data-local-backup-trash] summary", el => el.click());
             await page.waitForSelector("[data-backup-trash-check]");
             const bar = "[data-local-backup-trash] [data-backup-trash-selection]";
@@ -679,9 +687,14 @@ test(
         el.click();
         el.click();
       });
-      assert.equal((await batchResponse).status(), 200);
+      const batchStatus = (await batchResponse).status();
+      assert.ok([200, 202].includes(batchStatus));
       await page.waitForFunction(selector => document.querySelectorAll(selector).length === 1, {}, checks);
-      assert.deepEqual(trashCalls, [earlyBatchPath]);
+      assert.deepEqual(
+        trashCalls.filter(route => route === earlyBatchPath),
+        [earlyBatchPath]
+      );
+      assert.ok(trashCalls.every(route => route === earlyBatchPath || route === "/api/admin/backups/trash/"));
       assert.equal(await page.evaluate(() => window.approvals), 1);
       assert.deepEqual([inspect.mock.callCount(), verify.mock.callCount()], before);
       assert.deepEqual(
@@ -726,7 +739,11 @@ test(
       assert.deepEqual(await page.evaluate(() => window.r2Writes), [
         {
           url: "/api/admin/backups/offsite/trash/purge",
-          body: { items: selected, confirm: "PURGE " + selected.map(row => row.id + " " + row.deletion).join(" ") }
+          body: {
+            background: true,
+            items: selected,
+            confirm: "PURGE " + selected.map(row => row.id + " " + row.deletion).join(" ")
+          }
         }
       ]);
       assert.equal(await page.$$eval("#fixture-r2 [data-backup-trash-check]", els => els.length), 0);

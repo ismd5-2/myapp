@@ -1275,6 +1275,32 @@
         signal: controller.signal
       });
       if (overview) panel.append(overview.element);
+      const library = node("details", "", "card p-4 mb-5 border");
+      library.dataset.backupLibrary = "";
+      library.append(node("summary", App.t("backup_library.title"), "fw-bold fs-5 cursor-pointer"));
+      const libraryBody = node("div", "", "mt-4");
+      library.append(libraryBody);
+      panel.append(library);
+      let mounted = false;
+      library.ontoggle = async () => {
+        if (!library.open || mounted || !active()) return;
+        mounted = true;
+        try {
+          await loadScript("/api/admin/assets/js/admin-backup-library.js");
+          if (active())
+            await window.renderBackupLibrary({
+              ctx,
+              host: libraryBody,
+              read,
+              active,
+              signal: controller.signal,
+              refresh: () => backupInfinite?.refresh()
+            });
+        } catch (error) {
+          mounted = false;
+          if (active()) App.toast(error.message, true);
+        }
+      };
       const recoveryHost = node("div");
       panel.append(recoveryHost);
       backupRecoveryCleanup = await window.renderBackupRecovery(recoveryHost, {
@@ -1652,6 +1678,7 @@
           list: trashList,
           more: trashMore,
           active,
+          canRestore: hasGrant("backups.restore") && hasGrant("trash.write"),
           allowed: hasGrant("backups.delete") && hasGrant("trash.write"),
           request,
           signal: controller.signal,

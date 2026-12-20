@@ -59,10 +59,12 @@ function createStore(root) {
   const target = id => path.join(root, id);
   const archived = handle => path.join(root, PREFIX + parse(handle).handle);
   const purging = handle => path.join(root, PURGING + parse(handle).handle);
-  async function list({ limit = 10, cursor = null } = {}) {
+  async function list({ limit = 10, cursor = null, indexed = false } = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
     if (cursor !== null) parse(cursor);
-    const entries = await fs.readdir(root, { withFileTypes: true }).catch(error => {
+    const entries = await (
+      indexed ? require("./backupCatalog").entries(root) : fs.readdir(root, { withFileTypes: true })
+    ).catch(error => {
       if (error.code === "ENOENT") return [];
       throw error;
     });
@@ -174,6 +176,7 @@ const backup = () => require("./backup");
 const store = () => createStore(backup().BACKUP_ROOT);
 const permissions = require("./adminPermissions");
 const archiveReasons = {
+  pinned: "backup_library.pinned",
   newest: "frontend.trash.local_backup_protected_newest",
   verified: "frontend.trash.local_backup_protected_verified",
   recoveryJob: "frontend.trash.local_backup_protected_recovery",
@@ -207,11 +210,13 @@ async function archivePolicy() {
   return {
     newest,
     lastVerified,
+    pins: await require("./backupLibrary").pins("local"),
     protectedIds,
     replacementVerified
   };
 }
-function archiveBlock(id, { newest, lastVerified, protectedIds, replacementVerified }) {
+function archiveBlock(id, { newest, lastVerified, pins, protectedIds, replacementVerified }) {
+  if (pins.has(id)) return { reason: "pinned" };
   if (!newest || id.localeCompare(newest) >= 0) return { reason: "newest" };
   if (protectedIds.has(id)) return { reason: "recoveryJob" };
   if (id === lastVerified) return { reason: "verified" };
@@ -228,10 +233,16 @@ async function archiveAvailability(req, items) {
 }
 async function list(req, query = {}) {
   authorize(req, "backups.read", "trash.read");
-  return store().list({
+  const page = await store().list({
+    indexed: true,
     limit: require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 }),
     cursor: query.cursor ?? null
   });
+  for (const row of page.items)
+    row.bytes = await require("./backupCatalog")
+      .size(path.join(backup().BACKUP_ROOT, (row.purgePending ? PURGING : PREFIX) + row.handle), row.id)
+      .catch(() => null);
+  return page;
 }
 async function archive(req, id) {
   authorize(req, "backups.delete", "trash.write");
@@ -296,6 +307,7 @@ async function verifyAutomaticReplacement(record) {
     !safeBackupId(newest.id) ||
     newest.id <= record.id ||
     lastVerified === record.id ||
+    (await require("./backupLibrary").pins("local")).has(record.id) ||
     (await control.protectedBackup(record.id))
   )
     throw new AppError(409, "admin.backup_busy");
@@ -334,12 +346,13 @@ async function purgeBatch(req, early = false) {
     (early && (typeof replacement !== "string" || !safeBackupId(replacement)))
   )
     throw new AppError(400, "errors.validation");
-  return require("./systemTasks").observe(
-    { kind: "backup.local.purge", title: "Purge selected local backups", actor: req.user._id },
-    () => purgeInternal(req, rows, null, early ? replacement : null)
+  return batch.submit(
+    req,
+    { total: rows.length, kind: "backup.local.purge", title: "Purge selected local backups", actor: req.user._id },
+    (report, fence) => purgeInternal(req, rows, null, early ? replacement : null, report, fence)
   );
 }
-async function purgeInternal(req, target, automatic = null, earlyReplacement = null) {
+async function purgeInternal(req, target, automatic = null, earlyReplacement = null, report, fence) {
   singleNode();
   const rows = Array.isArray(target) ? target : [parse(target)];
   return require("./operationLock").run("backup-trash-purge", async lease => {
@@ -355,6 +368,7 @@ async function purgeInternal(req, target, automatic = null, earlyReplacement = n
       const early = earlyReplacement !== null && Date.now() - Date.parse(record.deletedAt) < GRACE_MS;
       const assert = () => {
         lease.assert();
+        fence?.();
         automatic?.assert();
         if (automatic) require("./backupTrashRetention").assertEligible("local", { ...record, purgeAllowed: true });
       };
@@ -395,7 +409,7 @@ async function purgeInternal(req, target, automatic = null, earlyReplacement = n
       });
       return result;
     }
-    return Array.isArray(target) ? batch.run(rows, purgeOne, lease.assert) : purgeOne(rows[0]);
+    return Array.isArray(target) ? batch.run(rows, purgeOne, lease.assert, report) : purgeOne(rows[0]);
   });
 }
 const retentionPurge = (row, assert) => purgeInternal(null, row.handle, { assert });
@@ -403,6 +417,7 @@ const retentionPage = options => store().list(options);
 module.exports = {
   list,
   archive,
+  parse,
   archiveAvailability,
   recover,
   purge,

@@ -215,6 +215,17 @@ async function protectedBackupIds() {
   return new Set(active.flatMap(job => [job.backupId, job.rollbackId]));
 }
 function selection(scope, components = null) {
+  if (scope === "partial") {
+    const partial = require("./backupSelection").validate(components);
+    return {
+      scope,
+      components,
+      partial,
+      code: false,
+      database: partial.kind === "collection",
+      files: partial.kind !== "collection"
+    };
+  }
   const valid = ["code", "database", "runtime-files"];
   if (components !== null && components !== undefined) {
     if (
@@ -259,13 +270,15 @@ function previewPayload(plan, approval = null) {
 function explicitSelection(body) {
   const scope = body?.scope;
   const components = body?.components ?? null;
-  if (!scope || (scope === "custom") !== (components !== null)) throw new AppError(400, "errors.validation");
+  if (!scope || ["custom", "partial"].includes(scope) !== (components !== null))
+    throw new AppError(400, "errors.validation");
   return selection(scope, components);
 }
 async function plan(id, scope = "full", components = null, { includeImpact = false } = {}) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const selected = selection(scope, components);
   const info = await backup().inspect(id);
+  const partial = selected.partial ? await require("./backupSelection").impact(id, selected.partial, info) : null;
   const verified = await verification(id);
   const current = require("./releaseIdentity").current();
   const blockers = [];
@@ -288,8 +301,8 @@ async function plan(id, scope = "full", components = null, { includeImpact = fal
         .resources(snapshot.bytes, {
           info,
           verification: verified?.result,
-          scope: selected.scope,
-          components: selected.components,
+          scope: partial ? (selected.database ? "database" : "runtime-files") : selected.scope,
+          components: partial ? null : selected.components,
           snapshot,
           snapshotAlreadyFrozen: backup().isRecoverySnapshot(id)
         })
@@ -315,6 +328,7 @@ async function plan(id, scope = "full", components = null, { includeImpact = fal
     backupId: id,
     scope: selected.scope,
     components: selected.components,
+    ...(partial && { partial }),
     availableComponents: ["database", "code", "runtime-files"],
     dataAt: Number.isFinite(Date.parse(info.createdAt)) ? new Date(info.createdAt).toISOString() : null,
     dispatchPolicy: selected.database ? require("./recoveryDispatch").policy : null,
@@ -339,7 +353,7 @@ async function plan(id, scope = "full", components = null, { includeImpact = fal
       result.allowed = false;
       blockers.push("dispatch_held");
     }
-    result.impact = await require("./backupImpact").describe({ info, selected, verified, host });
+    result.impact = partial || (await require("./backupImpact").describe({ info, selected, verified, host }));
   }
   result.previewToken = result.allowed ? mac(previewPayload(result)) : null;
   result.requestKey = result.allowed ? crypto.randomBytes(16).toString("hex") : null;

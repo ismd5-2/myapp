@@ -29,8 +29,22 @@ function archiveFunctions(root, diskBudget, spawnImpl = spawn, fsImpl = fs) {
     "pipeline",
     "Writable",
     "createGunzip",
+    "catalog",
+    "require",
     source.slice(start, end) + "\nreturn { streamArchive, assertGzipComplete };"
-  )(spawnImpl, fsImpl, sync, path, diskBudget, root, pipeline, Writable, createGunzip);
+  )(
+    spawnImpl,
+    fsImpl,
+    sync,
+    path,
+    diskBudget,
+    root,
+    pipeline,
+    Writable,
+    createGunzip,
+    require("../../services/backupCatalog"),
+    require
+  );
 }
 function streamArchive(root, diskBudget, spawnImpl = spawn, fsImpl = fs) {
   return archiveFunctions(root, diskBudget, spawnImpl, fsImpl).streamArchive;

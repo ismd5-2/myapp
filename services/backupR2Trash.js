@@ -51,36 +51,17 @@ async function headMarker(s3, current, id, signal) {
     throw error;
   }
 }
-async function markerRows(s3, current, signal = AbortSignal.timeout(30000)) {
-  if (current.provider !== "cloudflare-r2") return [];
-  const keys = new Set(),
-    seen = new Set();
-  let token;
-  do {
-    const result = await s3.send(
-      new ListObjectsV2Command({
-        Bucket: current.bucket,
-        Prefix: prefix(current),
-        ContinuationToken: token,
-        MaxKeys: 1000
-      }),
-      { abortSignal: signal }
-    );
-    for (const item of result.Contents || []) {
-      if (typeof item.Key !== "string" || !item.Key.startsWith(prefix(current)) || !item.Key.endsWith(".json"))
-        continue;
-      const id = item.Key.slice(prefix(current).length, -5);
-      if (safeBackupId(id)) keys.add(id);
-    }
-    token = result.NextContinuationToken;
-    if (
-      keys.size > 1000 ||
-      (result.IsTruncated && !token) ||
-      (token && (typeof token !== "string" || seen.has(token) || token.length > 4096))
-    )
-      throw new AppError(503, "errors.storage_unavailable");
-    seen.add(token);
-  } while (token);
+function continuation(result, seen) {
+  const next = result.NextContinuationToken;
+  if (
+    (result.IsTruncated && !next) ||
+    (next !== undefined && next !== null && (typeof next !== "string" || !next || next.length > 4096 || seen.has(next)))
+  )
+    throw new AppError(503, "errors.storage_unavailable");
+  if (next) seen.add(next);
+  return next;
+}
+async function readMarkers(s3, current, keys, signal) {
   const rows = [],
     all = [...keys];
   for (let start = 0; start < all.length; start += 8) {
@@ -96,6 +77,7 @@ async function markerRows(s3, current, signal = AbortSignal.timeout(30000)) {
           ? null
           : {
               id,
+              bytes: /^\d+$/.test(item.Metadata.bytes || "") ? Number(item.Metadata.bytes) : null,
               deletion: item.Metadata.deletion,
               deletedAt,
               scope: scope(current),
@@ -107,7 +89,104 @@ async function markerRows(s3, current, signal = AbortSignal.timeout(30000)) {
     );
     rows.push(...batch.filter(Boolean));
   }
+  return rows;
+}
+
+// Read at most one provider page at a time, retaining the opaque token even
+// when every key on this page is an old tombstone.
+async function markerPage(s3, current, limit, token, signal, seen) {
+  const listed = await s3.send(
+    new ListObjectsV2Command({
+      Bucket: current.bucket,
+      Prefix: prefix(current),
+      ContinuationToken: token,
+      MaxKeys: limit
+    }),
+    { abortSignal: signal }
+  );
+  const next = continuation(listed, seen);
+  const keys = new Set();
+  for (const { Key } of listed.Contents || []) {
+    if (typeof Key !== "string" || !Key.startsWith(prefix(current)) || !Key.endsWith(".json")) continue;
+    const id = Key.slice(prefix(current).length, -5);
+    if (safeBackupId(id)) keys.add(id);
+  }
+  return { rows: await readMarkers(s3, current, keys, signal), next };
+}
+async function page(s3, current, limit, cursor) {
+  const store = scope(current);
+  let token;
+  if (cursor !== undefined) {
+    try {
+      if (typeof cursor !== "string" || cursor.length > 8192) throw new Error();
+      const parsed = JSON.parse(Buffer.from(cursor, "base64url"));
+      if (parsed.scope !== store || typeof parsed.token !== "string" || !parsed.token || parsed.token.length > 4096)
+        throw new Error();
+      token = parsed.token;
+    } catch {
+      throw new AppError(400, "errors.validation");
+    }
+  }
+  const seen = new Set([token]),
+    signal = AbortSignal.timeout(30000);
+  const items = [];
+  for (let n = 0; n < 4; n++) {
+    const page = await markerPage(s3, current, limit, token, signal, seen);
+    items.push(...page.rows.filter(row => row.state !== "purged"));
+    token = page.next;
+    if (items.length || !token) break;
+  }
+  return {
+    items,
+    nextCursor: token ? Buffer.from(JSON.stringify({ scope: store, token })).toString("base64url") : null
+  };
+}
+async function markerRows(s3, current, signal = AbortSignal.timeout(30000)) {
+  if (current.provider !== "cloudflare-r2") return [];
+  const rows = [],
+    seen = new Set();
+  let token;
+  do {
+    const part = await markerPage(s3, current, 1000, token, signal, seen);
+    rows.push(...part.rows);
+    token = part.next;
+  } while (token);
   return rows.sort((a, b) => b.id.localeCompare(a.id));
+}
+async function hidden(s3, current, objects, signal) {
+  let keys = objects
+    .filter(
+      item =>
+        typeof item.Key === "string" &&
+        item.Key.startsWith(current.prefix) &&
+        item.Key.endsWith(".qit.enc") &&
+        item.Size > 0
+    )
+    .map(item => item.Key.slice(current.prefix.length, -8))
+    .filter(safeBackupId);
+  const blocked = new Set();
+  if (current.provider === "cloudflare-r2") {
+    // A single prefix probe avoids a HEAD for every healthy backup in
+    // small stores. If truncated we cannot infer absence beyond the page.
+    if (keys.length) {
+      const probe = await s3.send(
+        new ListObjectsV2Command({ Bucket: current.bucket, Prefix: prefix(current), MaxKeys: 1000 }),
+        { abortSignal: signal }
+      );
+      if (!continuation(probe, new Set())) {
+        const known = new Set((probe.Contents || []).map(x => x.Key));
+        keys = keys.filter(id => known.has(marker(current, id)));
+      }
+    }
+    for (let i = 0; i < keys.length; i += 8)
+      await Promise.all(
+        keys.slice(i, i + 8).map(async id => {
+          const row = await headMarker(s3, current, id, signal);
+          if (row && row.Metadata.state !== "active") blocked.add(id);
+        })
+      );
+  }
+  return blocked;
 }
 async function entries(s3, current, signal) {
   return (await markerRows(s3, current, signal)).filter(row => row.state !== "purged");
@@ -138,7 +217,7 @@ async function write(s3, current, id, metadata, prior, signal) {
     throw error;
   }
 }
-async function archive(s3, current, id, assert = () => {}) {
+async function archive(s3, current, id, assert = () => {}, expected = null) {
   const signal = AbortSignal.timeout(30000),
     prior = await headMarker(s3, current, id, signal);
   if (prior && prior.Metadata.state !== "active") throw new AppError(409, "errors.validation");
@@ -147,8 +226,16 @@ async function archive(s3, current, id, assert = () => {}) {
   });
   const hash = identity(source),
     deletion = crypto.randomUUID();
+  if (expected && expected !== hash) throw new AppError(409, "recovery_center.prune_changed");
   assert();
-  await write(s3, current, id, { identity: hash, deletion, state: "quarantined" }, prior, signal);
+  await write(
+    s3,
+    current,
+    id,
+    { identity: hash, bytes: String(source.ContentLength), deletion, state: "quarantined" },
+    prior,
+    signal
+  );
   return { id, deletion, scope: scope(current) };
 }
 async function recover(s3, current, id, deletion, expectedScope, assert = () => {}) {
@@ -242,4 +329,18 @@ async function purge(s3, current, id, deletion, expectedScope, guard, assert = (
   await write(s3, current, id, { ...metadata, state: "purged" }, prior, signal);
   return { id, purged: true };
 }
-module.exports = { entries, ids, assertActive, archive, recover, purge, scope, marker, identity, headIdentity };
+module.exports = {
+  page,
+  hidden,
+  continuation,
+  entries,
+  ids,
+  assertActive,
+  archive,
+  recover,
+  purge,
+  scope,
+  marker,
+  identity,
+  headIdentity
+};

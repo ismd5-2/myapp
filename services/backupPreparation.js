@@ -51,6 +51,7 @@ async function start(req) {
   const id = req.params.id;
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const selected = control.explicitSelection(req.body);
+  if (selected.partial) throw new AppError(400, "errors.validation");
   const componentKey = selected.components?.join(",") || "";
   const query = {
     kind: KIND,

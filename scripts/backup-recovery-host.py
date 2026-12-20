@@ -372,7 +372,14 @@ TERMINAL = ("success", "rolled_back", "rejected")
 def recovery_selection(request):
     scope, components = request.get("scope"), request.get("components")
     valid = {"code", "database", "runtime-files"}
-    if scope == "custom":
+    if scope == "partial":
+        if (not isinstance(components, list) or len(components) != 2 or
+                not all(isinstance(item, str) and item for item in components) or
+                components[0] not in ("collection", "file", "folder")):
+            raise RuntimeError("recovery_scope_invalid")
+        # The pinned tool validates the exact signed target again before writes.
+        selected = {"database" if components[0] == "collection" else "runtime-files"}
+    elif scope == "custom":
         if (not isinstance(components, list) or not components or
                 any(not isinstance(value, str) or value not in valid for value in components) or
                 components != sorted(set(components))):

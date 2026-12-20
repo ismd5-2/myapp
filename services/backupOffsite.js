@@ -13,6 +13,7 @@ const {
 } = require("@aws-sdk/client-s3");
 const config = require("./config");
 const operationLock = require("./operationLock");
+const library = require("./backupLibrary");
 const AppError = require("./appError");
 const logger = require("./logger");
 const { safeBackupId } = require("./backupFormat");
@@ -328,7 +329,6 @@ async function page({ limit = 10, cursor, q = "", signal } = {}) {
   const s3 = client();
   const readSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000);
   try {
-    const quarantined = await r2Trash.ids(s3, current, readSignal);
     const proof = config.get("backup_offsite_last_verification", null);
     const items = [];
     const seen = new Set([token]);
@@ -339,10 +339,12 @@ async function page({ limit = 10, cursor, q = "", signal } = {}) {
           Bucket: current.bucket,
           Prefix: prefix,
           MaxKeys: limit,
+          ...(current.provider === "cloudflare-r2" && { Delimiter: "/" }),
           ContinuationToken: token
         }),
         { abortSignal: readSignal }
       );
+      const quarantined = await r2Trash.hidden(s3, current, result.Contents || [], readSignal);
       for (const item of result.Contents || []) {
         if (!item.Key?.startsWith(prefix) || !item.Key.endsWith(".qit.enc")) continue;
         const id = item.Key.slice(current.prefix.length, -8);
@@ -363,8 +365,9 @@ async function page({ limit = 10, cursor, q = "", signal } = {}) {
           });
       }
       next = result.NextContinuationToken;
-      if (next && (seen.has(next) || next.length > 4096)) throw new Error("Invalid remote continuation token");
-      seen.add(next);
+      if ((result.IsTruncated && !next) || (next && (seen.has(next) || typeof next !== "string" || next.length > 4096)))
+        throw new Error("Invalid remote continuation token");
+      if (next) seen.add(next);
       token = next;
     } while (!items.length && next);
     return {
@@ -398,7 +401,37 @@ async function removeUnlocked(id, s3 = null, current = settings({ secrets: true 
   }
 }
 
-async function offsitePlan(s3, current, items, keep) {
+async function activeIdentity(id, scope) {
+  const current = settings({ secrets: true });
+  if (r2Trash.scope(current) !== scope) throw new AppError(409, "errors.validation");
+  const s3 = client(current);
+  try {
+    return await r2Trash.headIdentity(s3, current, id);
+  } finally {
+    s3.destroy();
+  }
+}
+async function calendarPlan(rules) {
+  const current = settings({ secrets: true });
+  requireR2(current);
+  const s3 = client(current);
+  try {
+    return await offsitePlan(
+      s3,
+      current,
+      await listWithClient(s3, current),
+      rules.enabled ? 1 : current.retentionCount,
+      rules
+    );
+  } finally {
+    s3.destroy();
+  }
+}
+async function offsitePlan(s3, current, items, keep, rules = null) {
+  const isR2 = current.provider === "cloudflare-r2";
+  if (isR2) rules ??= await library.policy("r2");
+  const pins = isR2 ? await library.pins("r2") : new Set();
+  const calendar = rules?.enabled ? library.keepSet(items, rules) : new Set();
   const control = require("./backupControl");
   const scope = r2Trash.scope(current);
   const verified = config.get("backup_offsite_last_verification", null);
@@ -418,22 +451,26 @@ async function offsitePlan(s3, current, items, keep) {
     retained = [];
   for (const [i, item] of items.entries()) {
     if (i < keep) continue;
-    const reason = protectedIds.has(item.id)
-      ? "recoveryJob"
-      : item.id === verified?.id
-        ? "verified"
-        : !replacement ||
-            i <= index ||
-            item.id >= replacement ||
-            !item.etag ||
-            !Number.isSafeInteger(item.bytes) ||
-            item.bytes < 1
-          ? "verification"
-          : null;
+    const reason = pins.has(item.id)
+      ? "pinned"
+      : calendar.has(item.id)
+        ? "calendar"
+        : protectedIds.has(item.id)
+          ? "recoveryJob"
+          : item.id === verified?.id
+            ? "verified"
+            : !replacement ||
+                i <= index ||
+                item.id >= replacement ||
+                !item.etag ||
+                !Number.isSafeInteger(item.bytes) ||
+                item.bytes < 1
+              ? "verification"
+              : null;
     if (reason) retained.push({ id: item.id, reason });
     else candidates.push({ ...item, identity: r2Trash.identity({ ETag: item.etag, ContentLength: item.bytes }) });
   }
-  return { candidates, retained, replacement, proof, scope };
+  return { candidates, retained, replacement, proof, scope, calendar: !!rules?.enabled };
 }
 
 async function pruneUnlocked(
@@ -446,13 +483,17 @@ async function pruneUnlocked(
   const s3 = client(current);
   try {
     const items = await listWithClient(s3, current);
-    const plan = await offsitePlan(s3, current, items, safeKeep);
+    const rules = current.provider === "cloudflare-r2" ? await library.policy("r2") : null;
+    const plan = await offsitePlan(s3, current, items, rules?.enabled && !approve ? 1 : safeKeep, rules);
     if (approve) {
       const preview = await approve(plan);
       if (preview) return preview;
     }
     const removed = [];
-    for (const item of plan.candidates.slice(0, approve ? require("./backupRetentionPlan").batch : undefined)) {
+    for (const item of plan.candidates.slice(
+      0,
+      approve || rules?.enabled ? require("./backupRetentionPlan").batch : undefined
+    )) {
       assertLease();
       const verified = config.get("backup_offsite_last_verification", null);
       if (
@@ -467,7 +508,21 @@ async function pruneUnlocked(
       )
         throw new AppError(409, "recovery_center.prune_changed");
       assertLease();
-      await removeUnlocked(item.id, s3, current, item.etag);
+      if (rules?.enabled) {
+        if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
+          throw new AppError(409, "admin.backup_single_node_required");
+        await require("./audit").record(
+          null,
+          {
+            action: "backup.r2_calendar_archive",
+            resource: "backup",
+            target: item.id,
+            metadata: { replacement: plan.replacement }
+          },
+          { strict: true }
+        );
+        await r2Trash.archive(s3, current, item.id, assertLease, item.identity);
+      } else await removeUnlocked(item.id, s3, current, item.etag);
       removed.push(item.id);
     }
     if (removed.length) logger.info("backup.offsite_pruned", { count: removed.length, keep: safeKeep });
@@ -477,7 +532,7 @@ async function pruneUnlocked(
   }
 }
 
-async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
+async function uploadUnlocked(id, { task, assertLease = () => {}, expectedScope = null } = {}) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const backup = require("./backup");
   const archive = await backup.archiveUnlocked(id, {
@@ -491,6 +546,11 @@ async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
   let destination, s3;
   try {
     destination = settings({ secrets: true });
+    if (
+      expectedScope !== null &&
+      (destination.provider !== "cloudflare-r2" || r2Trash.scope(destination) !== expectedScope)
+    )
+      throw new AppError(409, "recovery_center.prune_changed");
     s3 = client(destination);
     await r2Trash.assertActive(s3, destination, id);
     await task?.update({ stage: "backup_encrypting" });
@@ -558,8 +618,8 @@ async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
   return { id, encrypted: true, uploadedAt: new Date(), retention };
 }
 
-const upload = (id, task) =>
-  operationLock.run("offsite", lease => uploadUnlocked(id, { task, assertLease: lease.assert }));
+const upload = (id, task, expectedScope = null) =>
+  operationLock.run("offsite", lease => uploadUnlocked(id, { task, assertLease: lease.assert, expectedScope }));
 
 async function withOffsiteArchive(id, work, { requireR2Provider = false } = {}) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
@@ -687,11 +747,8 @@ async function trashList(req, query = {}) {
   requireR2(current);
   const s3 = client(current);
   try {
-    const entries = await r2Trash.entries(s3, current);
     const limit = require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 });
-    if (query.cursor !== undefined && !safeBackupId(query.cursor)) throw new AppError(400, "errors.validation");
-    const rows = entries.filter(row => !query.cursor || row.id < query.cursor);
-    return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1].id : null };
+    return await r2Trash.page(s3, current, limit, query.cursor);
   } finally {
     s3.destroy();
   }
@@ -730,7 +787,7 @@ async function trashChange(req, id, restore = false) {
           const items = await listWithClient(s3, current);
           const verified = config.get("backup_offsite_last_verification", null);
           if (!items.some(x => x.id === id)) throw new AppError(404, "admin.backup_not_found");
-          if (items[0]?.id === id || (verified?.success && verified.id === id))
+          if ((await library.pins("r2")).has(id) || items[0]?.id === id || (verified?.success && verified.id === id))
             throw new AppError(409, "admin.backup_busy");
           if (await require("./backupControl").protectedBackup(id)) throw new AppError(409, "admin.backup_busy");
           await require("./audit").record(
@@ -796,12 +853,13 @@ async function trashPurgeBatch(req) {
   });
   if (confirm !== "PURGE " + rows.map(row => row.id + " " + row.deletion).join(" "))
     throw new AppError(400, "errors.validation");
-  return require("./systemTasks").observe(
-    { kind: "backup.r2.purge", title: "Purge selected R2 backups", actor: req.user._id },
-    () => trashPurgeInternal(req, rows)
+  return batch.submit(
+    req,
+    { total: rows.length, kind: "backup.r2.purge", title: "Purge selected R2 backups", actor: req.user._id },
+    (report, fence) => trashPurgeInternal(req, rows, null, report, fence)
   );
 }
-async function trashPurgeInternal(req, target, automatic = null) {
+async function trashPurgeInternal(req, target, automatic = null, report, fence) {
   return operationLock.run("offsite-trash-purge", async lease => {
     await config.load();
     const current = settings({ secrets: true });
@@ -809,6 +867,7 @@ async function trashPurgeInternal(req, target, automatic = null) {
     const s3 = client(current);
     const assert = () => {
       lease.assert();
+      fence?.();
       automatic?.assert();
       if (automatic) require("./backupTrashRetention").assertEligible("r2", automatic.row, r2Trash.scope(current));
       if (JSON.stringify(current) !== JSON.stringify(settings({ secrets: true })))
@@ -817,6 +876,7 @@ async function trashPurgeInternal(req, target, automatic = null) {
     try {
       const verified = config.get("backup_offsite_last_verification", null);
       const protectedIds = await require("./backupControl").protectedBackupIds();
+      for (const id of await library.pins("r2")) protectedIds.add(id);
       // HEAD the verified object and its marker directly, without listing
       // every object and every quarantine marker for each selected backup.
       let verification;
@@ -864,11 +924,52 @@ async function trashPurgeInternal(req, target, automatic = null) {
         });
         return result;
       }
-      return await (Array.isArray(target) ? batch.run(target, purgeOne, assert) : purgeOne(target));
+      return await (Array.isArray(target) ? batch.run(target, purgeOne, assert, report) : purgeOne(target));
     } finally {
       s3.destroy();
     }
   });
+}
+// Chargeable encrypted bytes include quarantine. Only the daily sampler
+// walks the entire bucket. Ordinary dashboard reads use its last snapshot.
+async function storageTotals() {
+  const current = settings({ secrets: true });
+  requireR2(current);
+  const s3 = client(current);
+  const signal = AbortSignal.timeout(120000);
+  try {
+    const sizes = new Map(),
+      seen = new Set();
+    let token;
+    do {
+      const result = await s3.send(
+        new ListObjectsV2Command({
+          Bucket: current.bucket,
+          Prefix: current.prefix,
+          Delimiter: "/",
+          MaxKeys: 1000,
+          ContinuationToken: token
+        }),
+        { abortSignal: signal }
+      );
+      for (const { Key, Size } of result.Contents || []) {
+        if (!Key?.startsWith(current.prefix) || !Key.endsWith(".qit.enc") || !Size) continue;
+        const id = Key.slice(current.prefix.length, -8);
+        if (safeBackupId(id)) sizes.set(id, Size);
+      }
+      token = r2Trash.continuation(result, seen);
+    } while (token);
+    const rows = await r2Trash.entries(s3, current, signal);
+    return {
+      scope: r2Trash.scope(current),
+      count: sizes.size,
+      bytes: [...sizes.values()].reduce((a, b) => a + b, 0),
+      trash: rows.length,
+      trashBytes: rows.reduce((sum, x) => sum + (sizes.get(x.id) || 0), 0)
+    };
+  } finally {
+    s3.destroy();
+  }
 }
 async function retentionRows() {
   const current = settings({ secrets: true });
@@ -898,10 +999,13 @@ async function test() {
 
 module.exports = {
   settings,
+  activeIdentity,
+  calendarPlan,
   trashList,
   trashChange,
   trashPurge,
   trashPurgeBatch,
+  storageTotals,
   retentionRows,
   retentionPurge,
   update,

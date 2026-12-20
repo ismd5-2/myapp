@@ -144,6 +144,7 @@ async function main() {
       files,
       database,
       checkpointId: rollbackId,
+      ...(selected.partial && { partial: selected.partial, reverting: !applying }),
       // For split apply, persist the combined restore's notice before writing files.
       ...(applying && files && selected.database && !database ? { markDatabaseBoundary: true } : {})
     });
