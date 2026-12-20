@@ -165,6 +165,10 @@
 .table-responsive :is(th, td) :is(.btn, .badge, button, .text-wrap):not(pre) {
   white-space: nowrap !important;
 }
+/* Keep single-line rows tall enough for touch and vertical load-more scrolling. */
+.table-responsive table[data-app-infinite-remote] > tbody > tr {
+  height: 44px;
+}
 .table-responsive td details {
   white-space: normal;
 }
