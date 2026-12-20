@@ -383,9 +383,20 @@ test(
       stage = "site form and images";
       limiter.reset();
       const { page, context } = await createPage("vi", "dark", 390),
-        writes = [];
+        writes = [],
+        auxiliaryReads = [];
       await page.setRequestInterception(true);
       page.on("request", request => {
+        const path = new URL(request.url()).pathname;
+        if (request.method() === "GET" && /^\/api\/admin\/(site-code|email-templates|smtp)$/.test(path)) {
+          auxiliaryReads.push(path);
+          if (auxiliaryReads.length === 1)
+            return request.respond({
+              status: 503,
+              contentType: "application/json",
+              body: JSON.stringify({ status: false, message: "SMTP unavailable" })
+            });
+        }
         if (
           ["PUT", "POST"].includes(request.method()) &&
           /\/api\/admin\/site-settings(?:\/(?:logo|favicon))?$/.test(new URL(request.url()).pathname)
@@ -405,6 +416,26 @@ test(
       });
       await page.goto(base + "/admin?tab=site", { waitUntil: "networkidle0" });
       await page.waitForSelector('[data-site-settings-save="basic"]');
+      assert.deepEqual(auxiliaryReads, []);
+      await page.$eval('[data-site-settings-save="basic"]', el => {
+        const field = el.form.querySelector("input[required]");
+        field.value = "Unsaved site name";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.$eval("#site-tab-smtp", el => el.click());
+      await page.waitForSelector("#site-pane-smtp .text-danger + button");
+      assert.equal(new URL(page.url()).searchParams.get("siteTab"), "smtp");
+      await page.$eval("#site-pane-smtp .text-danger + button", el => el.click());
+      await page.waitForSelector('[data-site-settings-save="smtp"]');
+      assert.deepEqual(auxiliaryReads, ["/api/admin/smtp", "/api/admin/smtp"]);
+      await page.$eval("#site-tab-basic", el => el.click());
+      assert.equal(
+        await page.$eval('[data-site-settings-save="basic"]', el => el.form.querySelector("input[required]").value),
+        "Unsaved site name"
+      );
+      await page.$eval("[data-registration-enabled]", el => el.click());
+      await page.$eval("#site-pane-basic .website-review:not([hidden]) button", el => el.click());
+      assert.equal(await page.$eval("#site-pane-basic .website-review", el => el.hidden), true);
       await page.evaluate(() => {
         const form = document.querySelector('[data-site-settings-save="basic"]').form;
         form.querySelector("input[required]").value = "";
@@ -470,7 +501,80 @@ test(
       await readView.page.waitForSelector('[data-site-settings-save="basic"]');
       assert.equal(await readView.page.$eval('[data-site-settings-save="basic"]', e => e.disabled), true);
       assert.equal(await readView.page.$eval('[data-site-image="logo"] input', e => e.disabled), true);
+      await readView.page.$eval("#site-tab-smtp", el => el.click());
+      await readView.page.waitForSelector('[data-site-settings-save="smtp"]:disabled');
       await readView.context.close();
+
+      stage = "notification recipient pagination";
+      limiter.reset();
+      const recipientView = await createPage("en", "light", 390);
+      const requests = [];
+      await recipientView.page.setRequestInterception(true);
+      recipientView.page.on("request", req => {
+        const url = new URL(req.url());
+        if (url.pathname !== "/api/admin/users" || req.method() !== "GET") return req.continue();
+        const page = Number(url.searchParams.get("page"));
+        requests.push(page);
+        const items = [
+          {
+            _id: String(page).padStart(24, "0"),
+            name: "Recipient " + page,
+            email: "recipient" + page + "@example.invalid"
+          }
+        ];
+        return req.respond({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ status: true, data: { items, total: 101 } })
+        });
+      });
+      await recipientView.page.goto(base + "/admin?tab=notifications", { waitUntil: "networkidle0" });
+      const recipient = "[data-notification-composer] select[required]";
+      for (const page of [2, 3]) {
+        await recipientView.page.$eval("[data-notification-composer] [role=status] + div button:last-child", el =>
+          el.click()
+        );
+        await recipientView.page.waitForFunction(
+          (selector, page) => document.querySelector(selector)?.options[1]?.textContent.includes("Recipient " + page),
+          {},
+          recipient,
+          page
+        );
+      }
+      const selected = "3".padStart(24, "0");
+      await recipientView.page.select(recipient, selected);
+      await recipientView.page.$eval("[data-notification-composer] [role=status] + div button:first-child", el =>
+        el.click()
+      );
+      await recipientView.page.waitForFunction(
+        selector => document.querySelector(selector)?.options.length === 3,
+        {},
+        recipient
+      );
+      assert.equal(await recipientView.page.$eval(recipient, el => el.value), selected);
+      assert.deepEqual(requests, [1, 2, 3, 2]);
+      await recipientView.context.close();
+
+      stage = "notification grant without user lookup";
+      const sender = await User.create({
+        name: "Sender",
+        username: "sender_ui6",
+        email: "sender-ui6@example.invalid",
+        passwordHash: "unused",
+        role: "user",
+        permissions: { admin: ["notifications.write"] },
+        settings: { loginAlerts: false }
+      });
+      const senderSession = await services.auth.createSession(sender, { get: () => "UI6 sender", ip: "127.0.0.1" });
+      const senderView = await createPage("vi", "dark", 320, senderSession.token);
+      const lookups = [];
+      senderView.page.on("request", req => {
+        if (new URL(req.url()).pathname === "/api/admin/users") lookups.push(req.url());
+      });
+      await senderView.page.goto(base + "/admin?tab=notifications", { waitUntil: "networkidle0" });
+      await senderView.page.waitForSelector("[data-notification-composer] button[type=submit]:disabled");
+      assert.deepEqual(lookups, []);
+      await senderView.context.close();
       assert.deepEqual(errors, []);
     } catch (error) {
       console.error("UI6 failed stage:", stage);

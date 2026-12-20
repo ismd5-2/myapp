@@ -84,10 +84,18 @@ test(
           mock.mock.restore();
         }
         assert.equal(pending.staticSyncPending, true);
+        const rows = await pages.list({ summaries: true });
+        assert.deepEqual(
+          rows.find(row => row.code === code),
+          { code, published: true, static: true, staticSyncPending: true, staticPublishConfigured: true }
+        );
+        assert.equal(rows.find(row => row.code === "403-defense").static, false);
+        assert.ok(rows.every(row => !Object.hasOwn(row, "draft") && !Object.hasOwn(row, "history")));
         assert.equal(await fs.readFile(file, "utf8"), good);
         await assert.rejects(pages.syncStaticPage(code, pending.revision - 1), { statusCode: 409 });
         await pages.syncStaticPage(code, pending.revision);
         assert.equal((await pages.get(code)).staticSyncPending, false);
+        assert.equal((await pages.list({ summaries: true })).find(row => row.code === code).staticSyncPending, false);
         assert.match(await fs.readFile(file, "utf8"), /NC-REVISION-TWO/);
       }
       if (process.env.NC_STATIC_EXPORT_DIR) {

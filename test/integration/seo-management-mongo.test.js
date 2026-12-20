@@ -111,6 +111,9 @@ test(
       const preview = await admin.request(path + "/preview", "POST", { revision: 1, path: "/" });
       assert.equal(preview.status, 200);
       assert.ok(preview.payload.data.receipt);
+      const proof = JSON.parse(Buffer.from(preview.payload.data.receipt.split(".")[0], "base64url").toString());
+      assert.equal(preview.payload.data.expiresAt, proof.expires);
+      assert.ok(proof.expires > Date.now() && proof.expires <= Date.now() + 300000);
       assert.equal((await reader.request(path + "/preview", "POST", { revision: 1, path: "/" })).status, 200);
       const publication = body(1, { previewReceipt: preview.payload.data.receipt });
       assert.equal((await other.request(path + "/publish", "POST", publication)).status, 409);
@@ -213,6 +216,7 @@ test(
       assert.equal(next.status, 200);
       const badPreview = await admin.request(path + "/preview", "POST", { revision: 5, path: "/missing-page" });
       assert.equal(badPreview.payload.data.receipt, "");
+      assert.equal(badPreview.payload.data.expiresAt, null);
       const goodPreview = await admin.request(path + "/preview", "POST", { revision: 5, path: "/" });
       assert.ok(goodPreview.payload.data.receipt);
       assert.equal(

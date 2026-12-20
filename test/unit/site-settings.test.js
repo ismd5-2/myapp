@@ -102,7 +102,10 @@ test("custom CSS and JS are editable, formatted and persisted separately", async
   assert.equal(await format("js", "const answer={value:42}"), "const answer = { value: 42 };\n");
   assert.match(service, /custom\.css/);
   assert.match(service, /custom\.js/);
-  assert.match(admin, /\/api\/admin\/site-code/);
+  assert.doesNotMatch(admin, /\/api\/admin\/(?:site-code|email-templates)/);
+  assert.match(admin, /\/admin\?tab=layout&editor=/);
+  assert.match(admin, /\/admin\?tab=layout&studio=email/);
+  assert.match(read("routers/admin.js"), /router\.get\("\/site-code"/);
   assert.match(read("admin-assets/js/layout-editor.js"), /Định dạng|Format/);
   assert.match(container, /\/custom\/custom\.css\?v=/);
   assert.match(container, /\/custom\/custom\.js\?v=/);

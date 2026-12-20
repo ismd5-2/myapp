@@ -46,7 +46,9 @@
     };
     let rows = await request("/api/admin/error-pages?summary=1");
     if (!live()) return;
-    let selected = 404;
+    const w = key => App.t(["website_admin", key].join("."));
+    const codeParam = new URLSearchParams(location.search).get("errorCode");
+    let selected = codes.find(value => String(value) === codeParam) ?? 404;
     let lang = vi ? "vi" : "en";
     let current = null;
     let busy = false;
@@ -97,6 +99,11 @@
     const tbody = el("tbody");
     table.append(thead, tbody);
     responsive.append(table);
+    const filter = el("select", "", "form-select form-select-sm");
+    filter.setAttribute("aria-label", App.t("frontend.error_page_manager.mode"));
+    for (const id of ["all", "pages", "static", "pending"]) filter.add(new Option(w(id), id));
+    filter.onchange = renderRows;
+    listHead.append(filter);
     listBody.append(responsive);
     listCard.append(listHead, listBody);
     left.append(listCard);
@@ -123,6 +130,7 @@
       await tools?.settled();
       saveInputs();
       lang = value;
+      iframe.srcdoc = "";
       for (const [key, b] of Object.entries(langButtons)) b.classList.toggle("active", key === lang);
       fillInputs();
       tools?.onRender();
@@ -219,6 +227,8 @@
           });
           if (!live()) return;
           current = result;
+          rows = rows.map(item => (item.code === selected ? result : item));
+          renderRows();
           publicationNote.textContent = result.staticSyncPending
             ? App.t("nc.studio_static_pending")
             : App.t("nc.studio_synced");
@@ -226,12 +236,17 @@
         } finally {
           busy = false;
           form.inert = false;
-          sync.disabled = !canEdit || !canStatic || !current?.staticSyncPending;
+          syncStatus();
         }
       },
       "btn btn-sm btn-light-warning"
     );
     actions.append(sync);
+    function syncStatus() {
+      sync.hidden =
+        !canEdit || !canStatic || !current?.static || !current.staticSyncPending || !current.staticPublishConfigured;
+      sync.disabled = busy || sync.hidden;
+    }
     const publicationReason = el("input", "", "form-control mt-4");
     publicationReason.maxLength = 160;
     publicationReason.placeholder = App.t("nc.studio_note");
@@ -272,7 +287,7 @@
     const previewCard = el("section", "", "card card-flush border border-gray-200 shadow-sm mb-5");
     const previewHead = el("div", "", "card-header flex-wrap gap-2");
     previewHead.append(el("h3", App.t("frontend.error_page_manager.responsive_preview"), "card-title fs-5 fw-bold"));
-    const sizeControl = el("div", "", "btn-group btn-group-sm");
+    const sizeControl = el("div", "", "d-flex flex-wrap gap-2");
     const frameHost = el("div", "", "card-body bg-light text-center p-3 overflow-auto");
     const iframe = document.createElement("iframe");
     iframe.title = App.t("frontend.error_page_manager.error_page_preview");
@@ -282,16 +297,17 @@
       "display:block;border:1px solid var(--bs-gray-300);border-radius:12px;max-width:100%;width:390px;height:540px;margin:auto;background:white";
     frameHost.append(iframe);
     for (const [width, text] of [
+      [320, "320 px"],
       [390, App.t("frontend.error_page_manager.mobile")],
-      [1280, "Desktop"]
+      [1280, "1280 px"]
     ])
       sizeControl.append(
         btn(
           text,
           () => {
             iframe.style.width = width + "px";
-            iframe.style.maxWidth = width === 390 ? "100%" : "none";
-            iframe.style.height = (width === 390 ? 540 : 630) + "px";
+            iframe.style.maxWidth = width <= 390 ? "100%" : "none";
+            iframe.style.height = (width <= 390 ? 540 : 630) + "px";
           },
           "btn btn-light-primary"
         )
@@ -338,7 +354,14 @@
       layoutMode.value = formDraft.layout || "common";
     }
     function renderRows() {
-      const items = codes.map(code => ({ code, item: rows.find(value => value.code === code) }));
+      const items = codes
+        .map(code => ({ code, item: rows.find(value => value.code === code) }))
+        .filter(({ item }) => {
+          if (filter.value === "pending") return item?.staticSyncPending;
+          if (filter.value === "static") return item?.static === true;
+          if (filter.value === "pages") return item?.static === false;
+          return true;
+        });
       if (pageTable) {
         void pageTable.setItems(items);
         return;
@@ -363,9 +386,15 @@
               : App.t("frontend.error_page_manager.default");
             tr.append(el("td", String(code).split("-")[0], "px-3 fw-bold"), el("td", "", "px-3"), el("td", "", "px-3"));
             tr.children[1].append(name);
+            if (item?.static != null)
+              tr.children[1].append(el("small", w(item.static ? "static" : "pages"), "d-block text-muted"));
             tr.children[2].append(
               el("span", state, "badge badge-light-" + (item?.published ? "success" : "secondary"))
             );
+            if (item?.staticSyncPending || item?.staticPublishConfigured === false)
+              tr.children[2].append(
+                el("small", w(item.staticSyncPending ? "pending" : "static_off"), "d-block text-warning fw-semibold")
+              );
             target.append(tr);
           }
         }
@@ -414,6 +443,11 @@
         const details = await request("/api/admin/error-pages/" + code);
         if (!live()) return;
         selected = code;
+        const url = new URL(location.href);
+        if (codeParam || code !== 404 || url.searchParams.has("errorCode")) {
+          url.searchParams.set("errorCode", String(code));
+          window.history.replaceState(window.history.state, "", url);
+        }
         dirty = false;
         publicationReason.value = "";
         current = details;
@@ -446,11 +480,11 @@
         renderHistory();
         iframe.removeAttribute("src");
         iframe.srcdoc = "";
-        sync.hidden = !current.static;
-        sync.disabled = !canEdit || !canStatic || !current.staticSyncPending;
+        syncStatus();
         await mountTools();
       } finally {
         busy = false;
+        syncStatus();
         form.inert = false;
       }
     }
@@ -543,7 +577,11 @@
         revision.textContent = "Revision " + result.revision;
         fillInputs();
         tools?.onRender();
-        sync.disabled = !canStatic || !current.staticSyncPending;
+        publicationNote.textContent = current.staticSyncPending
+          ? App.t("nc.studio_static_pending")
+          : App.t(
+              "frontend.error_page_manager.disabling_customization_restores_the_built_in_design_and_response_status"
+            );
         App.toast(
           current.staticSyncPending
             ? App.t("nc.studio_static_pending")
@@ -558,6 +596,7 @@
       } finally {
         busy = false;
         form.inert = false;
+        syncStatus();
         save.disabled = !canEdit || (deepMode.checked && !canCode);
         publish.disabled = save.disabled || (current?.static && (!canStatic || !current.staticPublishConfigured));
       }
@@ -613,6 +652,8 @@
       iframe.srcdoc = "";
     };
     cleanup.isDirty = () => dirty || tools?.pro.isDirty();
+    if (!ctx.studioTools)
+      App.addNavigationGuard?.(() => !live() || !cleanup.isDirty() || App.confirm(App.t("nc.studio_discard_confirm")));
     return cleanup;
   };
 })();

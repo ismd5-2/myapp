@@ -78,6 +78,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
     return select;
   };
 
+  body.append(el("h4", "Google", "website-section"));
   field("googleEnabled", App.t("frontend.login_methods_admin.enable_google_sign_in"), "checkbox");
   field("googleClientId", App.t("frontend.login_methods_admin.google_client_id"));
   field("googleClientSecret", App.t("frontend.login_methods_admin.google_client_secret"), "password");
@@ -85,6 +86,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
     el("p", App.t("frontend.login_methods_admin.google_callback") + data.googleCallback, "form-text text-break mb-8")
   );
 
+  body.append(el("h4", "Facebook", "website-section"));
   field("facebookEnabled", App.t("frontend.login_methods_admin.enable_facebook_sign_in"), "checkbox");
   field("facebookAppId", App.t("frontend.login_methods_admin.facebook_app_id"));
   field("facebookAppSecret", App.t("frontend.login_methods_admin.facebook_app_secret"), "password");
@@ -96,6 +98,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
     )
   );
 
+  body.append(el("h4", "Telegram", "website-section"));
   field(
     "telegramEnabled",
     App.t("frontend.login_methods_admin.enable_telegram_otp_sign_in"),
@@ -207,6 +210,27 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
   };
   provider.addEventListener("change", syncCaptchaSections);
   syncCaptchaSections();
+  const requiredFields = () => {
+    const required = new Set();
+    if (controls.googleEnabled.checked) required.add("googleClientId").add("googleClientSecret");
+    if (controls.facebookEnabled.checked) required.add("facebookAppId").add("facebookAppSecret");
+    if (controls.telegramEnabled.checked) required.add("telegramBotToken").add("telegramWebhookSecret");
+    if (controls.captchaEnabled.checked) {
+      const prefix =
+        provider.value === "turnstile"
+          ? "captchaTurnstile"
+          : provider.value === "recaptcha_v2"
+            ? "captchaV2"
+            : "captcha";
+      required.add(prefix + "SiteKey").add(prefix + "Secret");
+    }
+    for (const [key, control] of Object.entries(controls)) {
+      control.required = required.has(key) && !data[key + "Configured"];
+      control.closest(".mb-5")?.querySelector("label")?.classList.toggle("required", control.required);
+    }
+  };
+  form.addEventListener("change", requiredFields);
+  requiredFields();
 
   const save = el("button", App.t("frontend.login_methods_admin.save_sign_in_settings"), "btn btn-primary");
   save.type = "submit";
@@ -219,7 +243,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canWrite) return;
+    if (!canWrite || save.disabled) return;
     save.disabled = true;
     const disabled = Object.values(controls).map(control => control.disabled);
     Object.values(controls).forEach(control => {

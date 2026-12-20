@@ -62,7 +62,7 @@ test("admin controller parses, exposes grouped subtabs and wires each protected 
     "/api/admin/analytics/visitors",
     "/api/admin/users",
     "/api/admin/site-settings",
-    "/api/admin/site-code",
+    "/admin?tab=layout&editor=",
     "/api/admin/configs",
     "/api/admin/cron",
     "/api/admin/backups",
