@@ -114,6 +114,8 @@
 
 ## Chưa phát hành
 
+- Chia chín kịch bản của [Backup recovery image lab](docs/CI_POLICY.md) cho hai máy GitHub Actions chạy song song. Giữ check bắt buộc cho PR và ghi thời gian từng kịch bản, các bước khôi phục và dọn môi trường.
+
 - Lab dùng lại mã Node.js đã biên dịch trong cùng job. Operations CI chạy song song tối đa hai file kiểm thử trình duyệt độc lập. Các bài UI và Security chờ thành phần giao diện sẵn sàng và phông chữ tải xong trước khi đo bố cục.
 
 - Đồng bộ giao diện cả 10 nhóm quản trị. Menu Hệ thống và Hệ thống nâng cao dùng chung một cột để mở rộng vùng làm việc. Các tab con giữ mục đang chọn trong tầm nhìn trên điện thoại. Bảng, biểu mẫu, thẻ thống kê, Studio và bảng tác vụ dùng chung màu sắc ở chế độ sáng và tối.
