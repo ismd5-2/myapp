@@ -274,8 +274,182 @@
         append: (items, { target }) => target.append(...items.map(reportRow))
       });
     });
-    links.append(reportButton);
-    host.append(links, policyHost, compatibility);
+
+    const metrics = node("section", "", "card border mb-5 text-break");
+    metrics.id = "addon-performance";
+    metrics.hidden = true;
+    const metricsBody = node("div", "", "card-body p-4");
+    const metricsHead = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
+    const metricTitle = node("h3", App.t("addon_performance.title"), "fs-5 me-auto mb-0");
+    metricTitle.id = "addon-performance-title";
+    metrics.setAttribute("aria-labelledby", metricTitle.id);
+    const metricsNote = node("div", "", "fs-7 mb-3");
+    metricsNote.setAttribute("role", "status");
+    const metricSearch = node("input", "", "form-control form-control-sm mb-3");
+    metricSearch.type = "search";
+    metricSearch.placeholder = App.t("addon_performance.search");
+    metricSearch.setAttribute("aria-label", metricSearch.placeholder);
+    metricSearch.hidden = true;
+    const metricsList = node("div");
+    const noMatch = node("p", App.t("addon_performance.nomatch"), "text-muted");
+    noMatch.hidden = true;
+    const rows = new Map();
+    let pending;
+    function filterMetrics() {
+      const query = metricSearch.value.trim().toLowerCase();
+      let visible = 0;
+      for (const [id, row] of rows) {
+        row.hidden = !id.toLowerCase().includes(query);
+        if (!row.hidden) visible++;
+      }
+      noMatch.hidden = !rows.size || visible > 0;
+    }
+    metricSearch.addEventListener("input", filterMetrics);
+    const formatter = new Intl.NumberFormat(vi ? "vi-VN" : "en-US", { maximumFractionDigits: 2 });
+    function size(value) {
+      if (value === null) return App.t("addon_performance.unknown");
+      let i = 0;
+      while (value >= 1024 && i < 4) {
+        value /= 1024;
+        i++;
+      }
+      return formatter.format(value) + " " + ["B", "KiB", "MiB", "GiB", "TiB"][i];
+    }
+    function metricRow(row, item) {
+      const header = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-2");
+      header.append(
+        node("h4", item.id + " · " + item.version, "fs-6 mb-0"),
+        node("span", App.t(modeKeys[item.mode]), "badge badge-light-primary")
+      );
+      const grid = node("dl", "", "row g-3 mb-2");
+      const add = (label, value, style = "", hint = "") => {
+        const cell = node("div", "", "col-6 col-md-4 col-xl");
+        cell.append(node("dt", label, "text-muted fw-normal fs-8"), node("dd", value, "fw-bold mb-0 " + style));
+        if (hint) cell.append(node("dd", hint, "text-muted fs-8 mb-0"));
+        grid.append(cell);
+      };
+      add(App.t("addon_performance.calls"), formatter.format(item.calls));
+      add(
+        App.t("addon_performance.errors"),
+        item.calls ? formatter.format(item.errors) + " (" + formatter.format(item.errorPercent) + "%)" : "—",
+        item.errors ? "text-danger" : ""
+      );
+      add(
+        App.t("addon_performance.p95"),
+        item.p95Ms === null ? "—" : formatter.format(item.p95Ms) + " ms",
+        "text-primary",
+        item.samples < item.calls ? App.t("addon_performance.sampled", { samples: item.samples }) : ""
+      );
+      add(App.t("addon_performance.bundle"), size(item.packageBytes));
+      add(App.t("addon_performance.data"), size(item.dataBytes));
+      let note = App.t("addon_performance.shared");
+      if (item.mode === "process") {
+        add(App.t("addon_performance.cpu"), item.meanCpuMs === null ? "—" : formatter.format(item.meanCpuMs) + " ms");
+        add(App.t("addon_performance.ram"), item.peakRssBytes === null ? "—" : size(item.peakRssBytes));
+        note = App.t("addon_performance.coverage", { measured: item.measured, calls: item.calls });
+      }
+      row.replaceChildren(header, grid, node("div", note, "fs-8 text-muted"));
+    }
+    function clearMetrics() {
+      rows.clear();
+      metricsList.replaceChildren();
+      metricSearch.hidden = true;
+      noMatch.hidden = true;
+    }
+    function renderMetrics(report) {
+      const { items, scope } = report;
+      metricsNote.replaceChildren();
+      if (scope === "off" || !items.length) {
+        clearMetrics();
+        metricsNote.textContent = App.t(scope === "off" ? "addon_performance.off" : "addon_performance.empty");
+        return;
+      }
+      const active = items.filter(item => item.calls > 0).length;
+      metricsNote.append(
+        node(
+          "strong",
+          App.t(scope === "admin" ? "addon_performance.admin" : "addon_performance.all"),
+          "d-block text-primary"
+        ),
+        node(
+          "div",
+          App.t("addon_performance.window", {
+            minutes: report.minutes,
+            time: new Date(report.at).toLocaleTimeString(vi ? "vi-VN" : "en-US")
+          })
+        ),
+        node(
+          "div",
+          active
+            ? App.t("addon_performance.active", {
+                active,
+                calls: items.reduce((n, x) => n + x.calls, 0),
+                errors: items.reduce((n, x) => n + x.errors, 0)
+              })
+            : App.t("addon_performance.idle"),
+          "fw-bold my-2"
+        ),
+        node("div", App.t("addon_performance.details"), "text-muted"),
+        node("div", App.t("addon_performance.storage"), "text-muted")
+      );
+      if (report.limited) metricsNote.append(node("div", App.t("addon_performance.limited"), "text-warning"));
+      const ids = new Set(items.map(item => item.id));
+      for (const [id, row] of rows)
+        if (!ids.has(id)) {
+          row.remove();
+          rows.delete(id);
+        }
+      items.forEach((item, i) => {
+        const row = rows.get(item.id) || node("article", "", "border-top py-3");
+        row.dataset.addonMetric = item.id;
+        rows.set(item.id, row);
+        metricRow(row, item);
+        if (metricsList.children[i] !== row) metricsList.insertBefore(row, metricsList.children[i] || null);
+      });
+      metricSearch.hidden = false;
+      filterMetrics();
+    }
+    async function refreshMetrics() {
+      if (pending) return;
+      const controller = new AbortController();
+      pending = controller;
+      metricsNote.textContent = App.t("addon_performance.loading");
+      try {
+        const { data } = await App.request("/api/admin/addons/performance", { signal: controller.signal });
+        if (!controller.signal.aborted && !destroyed && host.isConnected) renderMetrics(data);
+      } catch {
+        if (controller.signal.aborted || destroyed || !host.isConnected) return;
+        clearMetrics();
+        metricsNote.textContent = App.t("addon_performance.unavailable");
+      } finally {
+        if (pending === controller) pending = null;
+      }
+    }
+    function hideMetrics() {
+      pending?.abort();
+      pending = null;
+      metrics.hidden = true;
+      clearMetrics();
+      toggleMetrics.setAttribute("aria-expanded", "false");
+      toggleMetrics.focus();
+    }
+    const toggleMetrics = button(App.t("addon_performance.title"), () => {
+      if (!metrics.hidden) return hideMetrics();
+      metrics.hidden = false;
+      toggleMetrics.setAttribute("aria-expanded", "true");
+      return refreshMetrics();
+    });
+    toggleMetrics.setAttribute("aria-controls", metrics.id);
+    toggleMetrics.setAttribute("aria-expanded", "false");
+    metricsHead.append(
+      metricTitle,
+      button(App.t("addon_performance.refresh"), refreshMetrics),
+      button(App.t("addon_performance.close"), hideMetrics, "light")
+    );
+    metricsBody.append(metricsHead, metricsNote, metricSearch, noMatch, metricsList);
+    metrics.append(metricsBody);
+    links.append(reportButton, toggleMetrics);
+    host.append(links, metrics, policyHost, compatibility);
     const installer = node("div", "", "border rounded p-5 mb-6");
     installer.append(node("h3", App.t("frontend.addon_manager.install_update_zip"), "fs-5"));
     const file = node("input", "", "form-control form-control-sm mb-3");
@@ -855,6 +1029,7 @@
     await refresh();
     return () => {
       destroyed = true;
+      pending?.abort();
       reader?.abort();
       uploadPicker.destroy();
       generation += 1;

@@ -453,16 +453,25 @@ async function execute(addonId, request, existingDoc = null) {
     await require("../commerceAccess").enforce(doc._id, request.user);
     pkg.manifest(doc.manifest);
     const location = await require("./replicas").ensure(doc); // A local replica outage is not a global addon failure.
+    const measurement = require("./performance").start(doc, request.user);
     try {
-      const executor = doc.manifest.native?.execution === "process" ? require("./processRunner") : runtime;
-      const result = await executor.run(location, doc.manifest, {
-        ...request,
-        settings: doc.settings,
-        i18n: await addonI18n.bundle(doc, request.lang)
-      });
+      const isolated = doc.manifest.native?.execution === "process";
+      const executor = isolated ? require("./processRunner") : runtime;
+      const result = await executor.run(
+        location,
+        doc.manifest,
+        {
+          ...request,
+          settings: doc.settings,
+          i18n: await addonI18n.bundle(doc, request.lang)
+        },
+        isolated ? { measurement } : false
+      );
+      measurement?.finish(false);
       await governance.markHealthy(addonId);
       return result;
     } catch (error) {
+      measurement?.finish(true);
       logger.error("addon.execution_failed", { addon: addonId, version: doc.manifest.version, error });
       await Addon.updateOne({ _id: addonId }, { $set: { lastError: "addons.execution_failed" } });
       const health = await governance.markFailure(addonId, error, "worker");

@@ -1,5 +1,19 @@
 # Bộ quản lý addon — API v1
 
+<a id="addon-performance"></a>
+
+## Hiệu năng addon · 1.139.0
+
+Mở **Admin → Addon → Hiệu năng addon** bằng tài khoản có quyền quản lý addon. Nhập một phần mã để lọc, chọn **Làm mới** để đọc lại và **Đóng** khi xong. Báo cáo chỉ gửi yêu cầu khi mở hoặc làm mới. API `GET /api/admin/addons/performance` dùng quyền, giới hạn và chế độ không lưu cache của trang quản trị addon.
+
+- Mặc định đo các lượt gọi của **quản trị viên**. Trong Trung tâm cấu hình, tìm hoặc tạo khóa chuỗi riêng tư `addon_performance_scope`. Chọn `admin` để thử, `all` để tính cả người dùng và khách, `off` để ngừng đo. Xem trước rồi áp dụng qua quy trình cấu hình hiện hành. Xác minh bằng cách mở lại báo cáo trên từng máy. Khi phạm vi đổi, bộ đo bỏ số liệu trước đó trong lần đọc kế tiếp. Việc tắt không ảnh hưởng giới hạn, quy tắc cách ly hay phản hồi của addon.
+- Số liệu thuộc **tiến trình ứng dụng đang trả lời**, tính theo phút hiện tại và 14 phút liền trước. Khởi động lại sẽ xóa thống kê. Lượt gọi từ các phiên bản gói khác nhau được tách theo mã gói. Tối đa 256 addon, cờ giới hạn xuất hiện nếu danh sách hoặc dữ liệu bị cắt. Chưa có lượt gọi thì không có tỷ lệ lỗi hay p95.
+- Đo từ lúc vào bộ chạy đến khi có kết quả hoặc phản hồi native kết thúc, gồm đường gọi thông thường, API key và các tuyến native. Đếm một lần khi hoàn tất. HTTP từ 400, ngoại lệ, quá hạn hoặc ngắt trước khi gửi xong đều tính là lỗi. Không tính các bước phân quyền trước bộ chạy, cài đặt, kiểm tra gói, tác vụ nền hoặc thời gian trên mạng phía khách.
+- Xếp p95 cao trước. Sắp tăng tối đa 2.048 thời gian gần nhất còn trong cửa sổ và lấy phần tử có thứ tự làm tròn lên của 95% số mẫu. Nếu số mẫu ít hơn số lượt, báo cáo ghi rõ. Tổng lượt và lỗi vẫn dùng toàn bộ cửa sổ.
+- Với tiến trình con riêng cho mỗi yêu cầu, CPU là thời gian người dùng và hệ thống trung bình mỗi lượt có mẫu, RAM là RSS đỉnh lớn nhất. Tính cả chi phí khởi tạo tiến trình. Tiến trình bị dừng trước khi trả số đo có thể thiếu mẫu. Worker và mã chạy trong ứng dụng dùng chung tài nguyên. Không phân bổ RAM máy chủ cho từng addon.
+- Dung lượng logic gồm ZIP đang cài trong kho bản sao và tổng byte BSON của dữ liệu, mục chia sẻ do nền tảng quản lý. Không đo tệp tải lên, bộ sưu tập riêng, bản cũ, chỉ mục hay sao lưu. Tổng hợp trên MongoDB khi xem, dùng lại kết quả tối đa 30 giây. Nguồn thiếu hoặc quá hạn hiển thị **Chưa đo được**. Thử làm mới sau 30 giây và kiểm tra kết nối khi vẫn thiếu.
+- Kiểm tra bằng hai addon mẫu có độ trễ khác nhau. Gọi thành công, tạo lỗi trong môi trường cách ly rồi đối chiếu số lượt, thứ tự p95 và số mẫu tài nguyên. Kiểm thử trình duyệt chỉ dùng máy cục bộ với cơ sở dữ liệu thử riêng `ADDON_METRICS_TEST_MONGO_URI` và trình duyệt `PASSKEY_BROWSER_BIN`.
+
 ## Sử dụng
 
 1. Mở **Admin → Addon**. Nút **Tiện ích mẫu** mở catalog toàn bộ addon mẫu đi kèm phiên bản core. Với addon mẫu chỉ cần bấm **Cài đặt** hoặc **Cập nhật**; server tự dựng và kiểm tra ZIP đã commit, không cần tải xuống rồi upload lại. Ô chọn ZIP thủ công vẫn giữ nguyên cho addon tự phát triển hoặc gói bên ngoài (tối đa 2 MiB).

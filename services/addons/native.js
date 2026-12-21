@@ -259,7 +259,7 @@ async function create(doc, directory) {
               settings: doc.settings || {},
               user: req.user ? { id: String(req.user._id || req.user.id), role: req.user.role } : null
             },
-            { route: route.export }
+            { route: route.export, measurement: require("./limits").context.getStore()?.measurement }
           )
           .then(value => {
             if (res.writableEnded || res.destroyed) return;
@@ -506,6 +506,7 @@ async function middleware(req, res, next) {
       if (session.closing) throw new AppError(409, "addons.busy");
       if (limits.maxConcurrent && session.requests.size >= limits.maxConcurrent) throw new AppError(429, "addons.busy");
       let done;
+      let measurement;
       let completed = false;
       const completion = new Promise(resolve => {
         done = resolve;
@@ -513,9 +514,10 @@ async function middleware(req, res, next) {
       session.requests.add(completion);
       let timer;
       const restoreJson = boundJson(res, limits.responseBytes);
-      const finish = error => {
+      const finish = (error, aborted = false) => {
         if (completed) return;
         completed = true;
+        measurement?.finish(Boolean(error) || aborted || res.statusCode >= 400);
         restoreJson();
         require("./limitTimer").cancel(timer);
         session.requests.delete(completion);
@@ -533,7 +535,7 @@ async function middleware(req, res, next) {
         done();
       };
       const onFinish = () => finish();
-      const onClose = () => finish();
+      const onClose = () => finish(null, !res.writableFinished);
       res.once("finish", onFinish);
       res.once("close", onClose);
       if (res.destroyed || res.writableEnded) {
@@ -555,7 +557,8 @@ async function middleware(req, res, next) {
       req.url = !remainder || remainder.startsWith("?") ? "/" + remainder : remainder;
       req.baseUrl = (originalBaseUrl || "") + route.prefix;
       try {
-        require("./limits").context.run({ user: req.user }, () =>
+        measurement = require("./performance").start(current, req.user);
+        require("./limits").context.run({ user: req.user, measurement }, () =>
           session.instance[route.export](req, res, error => {
             req.url = originalUrl;
             req.baseUrl = originalBaseUrl;
@@ -628,18 +631,21 @@ async function external(doc, req, res, next) {
   let finished = false;
   let timer;
   const restoreJson = boundJson(res, limits.responseBytes);
-  const finish = () => {
+  let measurement;
+  const onClose = () => finish(!res.writableFinished);
+  const finish = (failed = false) => {
     if (finished) return;
     finished = true;
+    measurement?.finish(failed || res.statusCode >= 400);
     restoreJson();
     require("./limitTimer").cancel(timer);
     res.off("finish", finish);
-    res.off("close", finish);
+    res.off("close", onClose);
     session.requests.delete(pending);
     done();
   };
   res.once("finish", finish);
-  res.once("close", finish);
+  res.once("close", onClose);
   if (res.destroyed || res.writableEnded) {
     finish();
     return;
@@ -647,18 +653,19 @@ async function external(doc, req, res, next) {
   timer = require("./limitTimer").schedule(limits.externalRuntimeMs, () => {
     if (!res.headersSent) res.apiError ? res.apiError(504, "addons.timeout") : res.status(504).end();
     else if (!res.writableEnded) res.end();
-    finish();
+    finish(true);
   });
   timer?.unref?.();
   try {
+    measurement = require("./performance").start(doc, req.user);
     require("./limits").context.run({ user: req.user }, () =>
       handler(req, res, error => {
-        finish();
+        finish(true);
         next(error || new AppError(404, "addons.not_found"));
       })
     );
   } catch (error) {
-    finish();
+    finish(true);
     throw error;
   }
 }

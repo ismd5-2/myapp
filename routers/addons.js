@@ -36,6 +36,9 @@ function auditAddon(item) {
 const administration = express.Router();
 administration.use(noStore);
 administration.use(auth, admin, rateLimit({ windowMs: 60000, max: 40, scope: "addon-admin" }));
+administration.get("/performance", async (req, res) => {
+  return res.apiSuccess(await require("../services/addons/performance").snapshot());
+});
 administration.get("/limit-policies/:id", async (req, res) => {
   if (req.user.role !== "admin") throw new AppError(403, "errors.forbidden");
   const limits = require("../services/addons/limits");
