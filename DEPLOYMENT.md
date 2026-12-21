@@ -1,3 +1,5 @@
+## [Dung lượng VPS · 1.138.0 · 21/12/2026](docs/ADMIN_OPERATIONS.md#disk-insights)
+
 ## [Sao lưu · 1.136.0](docs/BACKUP_LIBRARY.md)
 
 ## [Điều phối và theo dõi phát hành · 1.135.0](docs/RELEASE_CENTER.md)
@@ -962,11 +964,11 @@ Use exact-head related/Fast CI and the existing main deployment pipeline. Preser
 
 Docker now compiles both Monaco and self-hosted CKEditor5 (`npm run build:editor && npm run build:studio`) with the committed lockfile. Non-Docker deployments must run both after `npm ci`. CKEditor uses GPL mode by default; an existing commercial entitlement can be configured with `CKEDITOR_LICENSE_KEY` or the `studio_ckeditor_license_key` setting. Assets stay behind the Admin/trusted-device/layout permission gate, without a CDN or new public port. Retain writable upload/custom/backup/addon/runtime-locale paths. Docker no longer recursively chowns all node_modules into a duplicate image layer.
 
-`deploy.sh` installs `admin-operations-agent.php`, `admin-operations-source.php` and trusted `admin-staging-runtime.cjs` outside the writable checkout in `/www/server/app-update/`. It reserves 2 GiB of host disk for a deploy build, plus the independent safety reserve, before starting Docker build; it releases the lease on exit. Insufficient capacity is a failed preflight. It does not prune all Docker images/cache. Capacity Center cleanup requires an exact-object preview and selection; preserve runtime/rollback images, volumes and backups.
+`deploy.sh` installs `admin-operations-agent.php`, `admin-disk-usage.py`, `admin-operations-source.php` and trusted `admin-staging-runtime.cjs` outside the checkout in `/www/server/app-update/`. Preflight requires 2 GiB plus the safety reserve before Docker build. Exit releases the lease. No global pruning. Preview and select exact objects in Capacity Center. Preserve runtime/rollback images, volumes and backups.
 
 Redis preflight reads the full Compose service inventory before matching Redis, then requires `redis-cli ping` to return `PONG`. An inventory command failure blocks deployment; only a successful inventory with no Redis service permits the legacy-source skip. This avoids intermittent false skips from an early-closed pipe under `pipefail`.
 
-Primary-host reads reuse the existing fixed-command update SSH bridge. Register additional hosts in Capacity Center with independently verified SSH fingerprints and generated public keys. Install the fixed forced-command helper and root-owned config/reaper on each host using the runbook. Never copy an application private SSH key into a host config or expose the Docker socket to the app. `ADMIN_OPERATIONS_ENABLED=false` pauses the new central/host collectors; existing Health/SLO tools remain available.
+Primary reads use the fixed-command update SSH bridge. For each extra Capacity Center host, verify SSH fingerprints independently, generate public keys and install the forced command and root-owned config/reaper per runbook. Never put app private keys in host config or give the app Docker socket access. `ADMIN_OPERATIONS_ENABLED=false` pauses central/host collectors. Health/SLO tools remain available.
 
 Private staging is opt-in per host. It requires a root-configured repository, pinned application image and dependency-graph pin, locally available Mongo7/Redis8 images, at least 1 GiB reserved disk/960 MiB promised RAM plus safety reserves, and the independent expiry timer. It uses an internal Docker network without published ports, separate tmpfs data/public/addon volumes, an immutable Git snapshot and fresh generated credentials. Access through an operator's SSH tunnel; no production data/credential import. Keep the prior runtime image pinned until all consumers/leases are gone. Explicit full-service restore/PITR evidence is not supplied by staging.
 

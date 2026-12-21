@@ -703,7 +703,7 @@ function editorPendingPaths(array $paths): array {
         'scripts/admin-assistant-actions.php', 'scripts/admin-assistant-status.php', 'scripts/release-scope.php',
         'scripts/update-notes.php', 'scripts/update-agent.php', 'scripts/vps-host-common.php',
         'scripts/vps-primary-state.php', 'scripts/vps-primary-agent.php', 'scripts/vps-node-agent.php',
-        'scripts/nginx-manager-host.py'];
+        'scripts/nginx-manager-host.py', 'scripts/admin-disk-usage.py'];
     return array_values(array_filter($paths, static fn($path) =>
         in_array($path, $hostFiles, true) ||
         preg_match('~^(?:\.github/|android/|ops/|deploy/|error-pages/|test/|scripts/ci/|docker-compose[^/]*\.ya?ml$)~iD', $path)));

@@ -827,7 +827,7 @@ class SourceReleaseTests(unittest.TestCase):
             self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
             self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
             for name in ("production-ci-observer.php", "setup-ci-observer-ssh.py", "update-agent.php",
-                         *release.DOCKER_HELPERS):
+                         "admin-disk-usage.py", *release.DOCKER_HELPERS):
                 installed = Path(temporary) / name
                 self.assertEqual(installed.read_bytes(), (ROOT / "scripts" / name).read_bytes())
                 self.assertEqual(installed.stat().st_mode & 0o777, 0o600)

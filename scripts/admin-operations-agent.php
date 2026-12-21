@@ -95,6 +95,109 @@ function aoAttribution(): array {
     $cache = ['measuredAtUnix' => time(), 'measuredAt' => gmdate('c'), 'items' => $items, 'budgetSeconds' => 7, 'coverage' => 'fixed_paths_allocated_blocks'];
     aoWrite($file, $cache); return $cache;
 }
+// Volume sources come from the local Docker inventory, never from a snapshot request.
+function aoDiskVolumes(array $containers): array {
+    $volumes = [];
+    $groups = ['/app/backups' => 'backup', '/data/db' => 'mongodb', '/data/configdb' => 'mongodb',
+        '/app/addon-data' => 'files', '/app/public/uploads' => 'files',
+        '/app/public/uploads/avatars' => 'files', '/app/public/uploads/site' => 'files'];
+    foreach ($containers['data']['items'] ?? [] as $container) {
+        foreach ($container['mounts'] ?? [] as $mount) {
+            $group = $groups[$mount['destination'] ?? ''] ?? null;
+            if (!$group || ($mount['type'] ?? '') !== 'volume') continue;
+            if (!preg_match('~^/var/lib/docker/volumes/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,254})/_data$~D', $mount['source'] ?? '', $match)) continue;
+            if (isset($volumes[$match[1]]) && $volumes[$match[1]] !== $group) throw new RuntimeException('ambiguous_volume');
+            $volumes[$match[1]] = $group;
+        }
+    }
+    return $volumes;
+}
+
+function aoDiskDelta(array $disk, array $previous, int $target): ?array {
+    $best = 3601;
+    $delta = null;
+    foreach ($previous as $point) {
+        $gap = abs($point['at'] - $target);
+        if ($gap >= $best) continue;
+        $old = $point['disks'][$disk['id']] ?? null;
+        if (!$old || $old['scope'] !== $disk['scope']) continue;
+        $best = $gap;
+        $delta = ['at' => $point['at'], 'used' => $disk['used'] - $old['used'], 'groups' => [],
+            'other' => !$old['partial'] && !$disk['partial'] ? $disk['other'] - $old['other'] : null];
+        foreach ($disk['groups'] as $group => $item) {
+            $before = $old['groups'][$group] ?? null;
+            if (!$item['partial'] && $before && !$before['partial'])
+                $delta['groups'][$group] = $item['allocated'] - $before['allocated'];
+        }
+    }
+    return $delta;
+}
+
+function aoDiskRecord(array $history, array $sample, string $host, int $now): array {
+    $points = [];
+    if (($history['host'] ?? '') === $host) {
+        foreach ($history['points'] ?? [] as $point) {
+            if ($point['at'] >= $now - 169 * 3600 && $point['at'] <= $now)
+                $points[intdiv($point['at'], 3600)] = $point;
+        }
+    }
+    $current = array_column($sample['disks'], null, 'id');
+    foreach ($sample['disks'] as $i => $disk) {
+        $sample['disks'][$i]['day'] = aoDiskDelta($disk, $points, $now - 86400);
+        $sample['disks'][$i]['week'] = aoDiskDelta($disk, $points, $now - 604800);
+    }
+    $points[intdiv($now, 3600)] = ['at' => $now, 'disks' => $current];
+    $sample['measuredAt'] = gmdate('c', $now);
+    return ['host' => $host, 'points' => array_values($points), 'latest' => $sample];
+}
+
+function aoDiskUsage(array $containers, string $host, bool $heavy): array {
+    $dir = aoState();
+    $cacheFile = $dir . '/disk-usage.json';
+    $cache = aoRead($cacheFile);
+    $fresh = ($cache['host'] ?? '') === $host && isset($cache['at']) && $cache['at'] <= time();
+    $latest = $fresh ? ($cache['latest'] ?? null) : null;
+    if ($latest && $cache['at'] > time() - 300) return $latest;
+    if (!$heavy) return $latest ?? ['state' => 'pending'];
+    $lock = @fopen($dir . '/disk-usage.lock', 'c');
+    if (!$lock) return ['state' => 'unavailable'];
+    if (!flock($lock, LOCK_EX | LOCK_NB)) {
+        fclose($lock);
+        return $latest ?? ['state' => 'pending'];
+    }
+    try {
+        $cache = aoRead($cacheFile);
+        if (($cache['host'] ?? '') === $host && ($cache['at'] ?? 0) > time() - 300 && $cache['at'] <= time()) return $cache['latest'];
+        $helper = __DIR__ . '/admin-disk-usage.py';
+        if (!is_file($helper) || is_link($helper)) throw new RuntimeException('missing_helper');
+        $volumes = aoDiskVolumes($containers);
+        $raw = aoCommand(['/usr/bin/python3', '-I', $helper, json_encode((object) $volumes)], 5, 32768);
+        $sample = json_decode($raw, true, 16, JSON_THROW_ON_ERROR);
+        if (empty($sample['disks']) || count($sample['disks']) > 8) throw new RuntimeException('invalid_sample');
+        $sample['inventory'] = ($containers['state'] ?? '') === 'available' && count($containers['data']['items'] ?? []) < 32;
+        if (!$sample['inventory']) {
+            foreach ($sample['disks'] as $i => $disk) {
+                $sample['disks'][$i]['partial'] = true;
+                foreach (['files', 'backup', 'mongodb'] as $group) {
+                    if (isset($disk['groups'][$group])) $sample['disks'][$i]['groups'][$group]['partial'] = true;
+                }
+            }
+        }
+        $sample['state'] = 'available';
+        $now = time();
+        $record = aoDiskRecord(aoRead($dir . '/disk-hours.json'), $sample, $host, $now);
+        $latest = $record['latest'];
+        unset($record['latest']);
+        aoWrite($dir . '/disk-hours.json', $record);
+        aoWrite($cacheFile, ['at' => $now, 'host' => $host, 'latest' => $latest]);
+        return $latest;
+    } catch (Throwable $error) {
+        return $latest ? array_merge($latest, ['state' => 'stale']) : ['state' => 'unavailable'];
+    } finally {
+        fclose($lock);
+    }
+}
+
 function aoSnapshot(array $input): array {
     $started = microtime(true);
     $identity = hash('sha256', aoFile('/etc/machine-id') ?: gethostname());
@@ -121,13 +224,21 @@ function aoSnapshot(array $input): array {
     $tls = ['state' => 'not_configured', 'expiresAt' => null];
     $cert = '/www/server/panel/vhost/cert/quangit.pro/fullchain.pem';
     if (is_file($cert)) $tls = aoTry(function () use ($cert) { $value = openssl_x509_parse(aoFile($cert)); return ['expiresAt' => gmdate('c', $value['validTo_time_t']), 'remainingDays' => floor(($value['validTo_time_t'] - time()) / 86400)]; });
-    return ['state' => 'available', 'identity' => $identity, 'bootId' => aoFile('/proc/sys/kernel/random/boot_id'), 'measuredAt' => gmdate('c'),
+    $containers = aoTry(fn() => aoContainers());
+    $bootId = aoFile('/proc/sys/kernel/random/boot_id');
+    $heavy = !empty($input['heavy']);
+    $diskEnabled = (aoConfig()['diskInsights'] ?? false) === true;
+    $disk = $diskEnabled ? aoTry(fn() => aoDiskUsage($containers, $identity . ":" . $bootId, $heavy)) : null;
+    return ['state' => 'available', 'identity' => $identity, 'bootId' => $bootId, 'measuredAt' => gmdate('c'),
         'scope' => 'host', 'cpu' => ['counters' => preg_split('/\s+/', $cpu), 'cores' => (int) aoCommand(['getconf', '_NPROCESSORS_ONLN']), 'load' => sys_getloadavg()],
         'memory' => aoMemory(), 'mounts' => [aoTry(fn() => aoMount('/'))], 'network' => $network,
         'io' => ['state' => 'available', 'rawCounters' => substr(aoFile('/proc/diskstats'), 0, 16384)],
         'cgroup' => ['state' => 'available', 'memoryMax' => aoFile('/sys/fs/cgroup/memory.max'), 'memoryEvents' => aoFile('/sys/fs/cgroup/memory.events'), 'cpuMax' => aoFile('/sys/fs/cgroup/cpu.max')],
         'processes' => ['items' => array_slice($processes, 0, 20), 'coverage' => 'first_256_processes_no_arguments'], 'services' => $services, 'ports' => array_values(array_unique($ports)), 'tls' => $tls,
-        'containers' => aoTry(fn() => aoContainers()), 'attribution' => !empty($input['heavy']) ? aoAttribution() : aoRead(aoState() . '/attribution.json'),
+        'containers' => $containers,
+        'diskUsage' => $diskEnabled ? ($disk['data'] ?? ['state' => 'unavailable']) : ['state' => 'disabled'],
+        'attribution' => $diskEnabled ? ['items' => [], 'coverage' => 'diskUsage'] :
+            ($heavy ? aoAttribution() : aoRead(aoState() . '/attribution.json')),
         'durationMs' => round((microtime(true) - $started) * 1000)];
 }
 function aoLocked(callable $action) {

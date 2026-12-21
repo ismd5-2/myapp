@@ -618,6 +618,7 @@ if [ -d /www/server/app-update ]; then
     chmod 0600 /www/server/app-update/nginx-manager-release.new
     mv /www/server/app-update/nginx-manager-release.new /www/server/app-update/nginx-manager-release
     install -m 0600 "$APP_DIR/scripts/nginx-manager-host.py" /www/server/app-update/nginx-manager-host.py
+    install -m 0600 "$APP_DIR/scripts/admin-disk-usage.py" /www/server/app-update/admin-disk-usage.py
     install -m 0600 "$APP_DIR/scripts/admin-operations-agent.php" /www/server/app-update/admin-operations-agent.php
     install -m 0600 "$APP_DIR/scripts/admin-operations-source.php" /www/server/app-update/admin-operations-source.php
     install -m 0600 "$APP_DIR/scripts/code-editor-preview.php" /www/server/app-update/code-editor-preview.php

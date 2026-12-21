@@ -73,7 +73,7 @@ HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
            "release-scope.php", "update-notes.php", *DOCKER_HELPERS, "update-agent.php",
            "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
-           "vps-node-agent.php", "nginx-manager-host.py")
+           "vps-node-agent.php", "nginx-manager-host.py", "admin-disk-usage.py")
 PROGRESS = Path("/www/backup/app-updates/production/runs")
 HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
 BACKUP_RECEIPT_PREFIX = "ISMD5_VERIFIED_BACKUP "
@@ -1189,6 +1189,7 @@ class Production:
         require(bool(SHA.fullmatch(self.sha)) and self.git("rev-parse", "HEAD") == self.sha,
                 "helper_source_release_mismatch")
         ast.parse((APP / "scripts/nginx-manager-host.py").read_text())
+        ast.parse((APP / "scripts/admin-disk-usage.py").read_text())
         docker_sources = self.docker_helper_sources()
         for name in HELPERS:
             content = docker_sources[name] if name in docker_sources else (APP / "scripts" / name).read_bytes()

@@ -43,6 +43,7 @@ Install verified copies outside the writable checkout, owned by root:
 
 ```sh
 install -d -m 0700 /www/server/app-update
+install -m 0600 scripts/admin-disk-usage.py /www/server/app-update/
 install -m 0600 scripts/admin-operations-agent.php /www/server/app-update/
 install -m 0600 scripts/admin-operations-source.php /www/server/app-update/
 install -m 0644 scripts/admin-staging-runtime.cjs /www/server/app-update/
@@ -53,6 +54,50 @@ The authorized_keys entry uses `restrict,command="/usr/bin/php /www/server/app-u
 Capacity reservation holds requested disk/RAM plus independent minimum reserves (1 GiB disk, 256 MiB RAM). Deploy requests 2 GiB disk for up to one hour and releases it on exit. The fixed reserve is a fallback until measured build peaks exist; it is not a guarantee for every dependency build. New staging reserves 1 GiB disk/960 MiB RAM. Existing backup/Docker job engines retain their existing preflight; they are not retroactively certified as consumers of this new lease API.
 
 Cleanup is preview → select exact managed untagged image IDs → confirm → execute. The worker rechecks references, digest/tag protection, preview TTL and active leases. Docker performs its final reference check without force. Volumes, uploads, database/Redis data, backups, worktrees, tagged rollback images and build cache without exact identity are protected. Estimate and actual free-space delta may differ. No global image/builder/volume prune runs during deployment.
+
+## Disk insights
+
+Open VPS & Capacity Center and choose the per-disk button next to the host reading.
+Use the existing capacity.read grant. Only capacity.write can open a cleanup preview.
+This view does not release reservations or start deletion. The eligible image estimate
+can exceed the space reclaimed when images share layers.
+
+Start with one enrolled Linux host. The primary release installs both files above.
+For individually enrolled hosts, install the same verified files with PHP and
+/usr/bin/python3 (Python 3.9 or newer). Fleet registrations that only appear in
+Overview continue to use lightweight snapshots. Keep the existing SSH restrictions.
+
+Set diskInsights to the JSON boolean true in the root-owned file
+/www/server/app-update/admin-operations.json, preserving every other setting.
+Unset that key or set it to false to revert to the original collector on the next
+poll. Never pass a directory or a switch from the browser. If reverting code, disable
+the option first, then use the previous verified release. No database migration is needed.
+
+The 60-second collector reuses a shared measurement for five minutes. It replaces
+the old overlapping directory estimates while enabled. A scan reads metadata for
+up to 250,000 entries and eight local filesystems, with a 3.5-second soft deadline
+and five-second process timeout. A nonblocking host lock prevents concurrent scans.
+The 20 GiB marker is a display threshold only. Times older than 15 minutes or an
+offline host are marked stale. Unknown values display a dash.
+
+- Count allocated blocks once per device and inode. A file linked across groups is
+  assigned to the first group in backup, MongoDB, files, logs, cache, Docker order.
+  Count logical lengths separately. Copy-on-write extents, filesystem compression and
+  concurrent writes can affect estimates. Actual free space comes from the filesystem.
+- Include local backup storage, named Docker volumes identified by known container
+  destinations, local MongoDB, system and website logs, cache, BuildKit, Docker and
+  containerd. Inventory covers up to 32 containers. Other volumes, unsupported or
+  remote storage, unrelated directories and unseen bytes stay unclassified. No R2
+  object sizes are added. Never traverse symlinks or descend through nested mounts.
+- Store totals only in disk-usage.json and disk-hours.json under the protected
+  operations state directory. The second file keeps one point per hour for up to
+  169 hours. Require a matching host, boot, filesystem and scope with a point
+  within an hour of 24 hours or seven days ago. Do not estimate incomplete groups.
+- Before expansion, test a temporary 1 GiB file with two hard links using
+  DISK_USAGE_GIB_TEST=1 python3 -B test/unit/admin-disk-usage.test.py. Compare two
+  30-minute windows with the same probe rate. Pause if API p95 increases over 5%,
+  host CPU increases over two percentage points or a serving node drops out.
+  Verify the disabled state and unchanged backup, lease and cleanup protections.
 
 ## Private staging
 

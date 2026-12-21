@@ -1,3 +1,8 @@
+## 1.138.0 · 21/12/2026
+
+- Trong VPS & Trung tâm dung lượng, mở **Dung lượng theo ổ** để xem dung lượng trống, nhóm dữ liệu và biến động 24 giờ hoặc 7 ngày. Phân biệt dung lượng trên ổ và kích thước tệp. Ghi rõ số đo thiếu và thời điểm dữ liệu cũ.
+- Phân tích chi tiết bật riêng trên từng máy. Giữ nguyên quyền và xác nhận dọn dẹp. Xem [hướng dẫn đo dung lượng](docs/ADMIN_OPERATIONS.md#disk-insights).
+
 ## Chưa phát hành
 
 - Các bảng dữ liệu trên web và trang quản trị giữ tiêu đề, giá trị, nhãn và nút trên một dòng. Khi thiếu chỗ, vuốt ngang trong bảng để xem các cột còn lại.
