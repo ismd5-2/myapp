@@ -194,6 +194,101 @@
       if (kind === "source") await source();
       App.ui?.mount?.(host);
     }
+    const diskBytes = (value, signed = false) => {
+      if (!Number.isFinite(value)) return "—";
+      const magnitude = Math.abs(value);
+      const unit = magnitude >= 2 ** 30 ? 3 : magnitude >= 2 ** 20 ? 2 : magnitude >= 1024 ? 1 : 0;
+      const prefix = signed && value > 0 ? "+" : "";
+      return prefix + (value / 1024 ** unit).toFixed(unit ? 2 : 0) + " " + ["B", "KiB", "MiB", "GiB"][unit];
+    };
+    function showDisk(item, preview) {
+      const panel = n("div", "", "min-w-0"),
+        usage = item.data?.diskUsage,
+        data = Array.isArray(usage?.disks) ? usage.disks : [];
+      panel.dataset.diskUsage = item.host.id;
+      const line = (label, value, cls = "text-gray-900") => {
+        const block = n("div", "", "col-6 col-md-3");
+        block.append(n("div", t(label), "fs-8 text-muted"), n("div", value, "fw-semibold text-break " + cls));
+        return block;
+      };
+      const when = Date.parse(usage?.measuredAt);
+      const stale =
+        item.state !== "available" ||
+        usage?.state === "stale" ||
+        !Number.isFinite(when) ||
+        Date.now() - when > 15 * 60000;
+      if (!data.length) {
+        const state = usage?.state;
+        const message =
+          state === "disabled" ? "usage_disabled" : state === "pending" ? "usage_pending" : "usage_unavailable";
+        panel.append(n("p", t(message), "text-muted"));
+      } else {
+        panel.append(n("div", t("measured") + " · " + App.formatDateTime(usage.measuredAt), "text-muted mb-2"));
+        if (stale) panel.append(n("p", t("usage_stale"), "text-warning fw-semibold"));
+        if (!usage.inventory) panel.append(n("p", t("usage_inventory"), "text-warning"));
+      }
+      for (const disk of data) {
+        const card = n("section", "", "border rounded p-4 mb-4"),
+          title = n("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"),
+          metrics = n("div", "", "row g-3 mb-4");
+        title.append(n("h4", (disk.root ? t("usage_root") : t("disk")) + " · " + disk.id.slice(0, 8), "fs-5 mb-0"));
+        if (disk.partial) title.append(n("span", t("usage_partial"), "badge badge-light-warning"));
+        const low = !stale && Number.isFinite(disk.free) && disk.free < 20 * 2 ** 30;
+        if (low) title.append(n("span", t("usage_low"), "badge badge-light-danger"));
+        metrics.append(
+          line("usage_free", diskBytes(disk.free), low ? "text-danger" : "text-gray-900"),
+          line("usage_used", diskBytes(disk.used)),
+          line("usage_day", diskBytes(disk.day?.used, true)),
+          line("usage_week", diskBytes(disk.week?.used, true))
+        );
+        const bar = n("div", "", "progress h-6px mb-4"),
+          fill = n("div", "", "progress-bar " + (low ? "bg-danger" : "bg-primary"));
+        fill.style.width = Math.min(100, (100 * disk.used) / Math.max(disk.capacity, 1)) + "%";
+        bar.setAttribute("aria-hidden", "true");
+        bar.append(fill);
+        card.append(title, metrics, bar);
+        for (const key of ["backup", "mongodb", "files", "logs", "cache", "docker", "other"]) {
+          const other = key === "other",
+            group = disk.groups[key];
+          const incomplete = group?.partial || usage.missing?.includes(key);
+          const block = n("div", "", "border-top py-3"),
+            heading = n("div", "", "d-flex flex-wrap align-items-center gap-2 fw-bold mb-1"),
+            values = n("div", "", "row g-2");
+          block.dataset.diskGroup = key;
+          heading.append(n("span", t("usage_" + key)));
+          if (incomplete) heading.append(n("span", t("usage_partial"), "badge badge-light-warning"));
+          const change = point => diskBytes(other ? point?.other : point?.groups?.[key], true);
+          values.append(
+            line(
+              "usage_allocated",
+              incomplete && !group?.allocated ? "—" : diskBytes(other ? disk.other : group?.allocated)
+            ),
+            line("usage_logical", incomplete && !group?.logical ? "—" : diskBytes(group?.logical)),
+            line("usage_day", change(disk.day)),
+            line("usage_week", change(disk.week))
+          );
+          block.append(heading, values);
+          card.append(block);
+        }
+        for (const [period, point] of [
+          ["usage_day", disk.day],
+          ["usage_week", disk.week]
+        ]) {
+          if (point?.at)
+            card.append(n("div", t(period) + " · " + App.formatDateTime(point.at * 1000), "fs-8 text-muted"));
+        }
+        panel.append(card);
+      }
+      panel.append(n("p", t("usage_note"), "fs-7 text-muted"));
+      if (preview && !stale && data.length)
+        panel.append(
+          button(t("cleanup_preview"), async () => {
+            modal?.dispose();
+            await preview();
+          })
+        );
+      openRecord(panel, t("usage_open") + " · " + item.host.label);
+    }
     async function capacity() {
       const result = await api("/capacity");
       if (!active()) return;
@@ -249,94 +344,111 @@
         item => [item.host.label, item.host.environment, item.state].join(" "),
         (rows, item) => {
           const mount = item.data?.mounts?.find(row => row.state === "available")?.data;
-          const actions = n("div", "", "d-flex flex-wrap gap-2");
-          actions.append(
-            button(t("detail"), async () => {
-              const detail = n("div");
-              detail.append(pre(item));
-              historyTable(detail, "admin.vps-capacity-history", "/history?stream=" + item.host.slot);
-              openRecord(detail, item.host.label);
-            })
-          );
+          const showDetail = async () => {
+            const detail = n("div");
+            detail.append(pre(item));
+            historyTable(detail, "admin.vps-capacity-history", "/history?stream=" + item.host.slot);
+            openRecord(detail, item.host.label);
+          };
+          let actions = button(t("detail"), showDetail);
+          let preview;
           if (has("capacity.write")) {
-            actions.append(
-              button(t("reserve"), async () => {
-                const form = n("div"),
-                  disk = field(form, t("disk_gib"), input(2, "number")),
-                  ram = field(form, t("memory_mib"), input(0, "number")),
-                  ttl = field(form, t("lease_seconds"), input(1800, "number"));
-                form.append(
-                  button(t("reserve"), async () => {
-                    if (!(await App.confirm(t("confirm_capacity")))) return;
-                    const receipt = await api("/hosts/" + item.host.id + "/capacity-reserve", {
-                      method: "POST",
-                      body: {
-                        purpose: "build",
-                        diskBytes: Number(disk.value) * 1073741824,
-                        memoryBytes: Number(ram.value) * 1048576,
-                        ttlSeconds: Number(ttl.value)
-                      }
-                    });
-                    form.append(
-                      pre(receipt),
-                      button(t("release_lease"), async () => {
-                        await api("/hosts/" + item.host.id + "/capacity-release", {
-                          method: "POST",
-                          body: { id: receipt.id }
-                        });
-                        App.editors.close(form);
+            const reserve = async () => {
+              const form = n("div"),
+                disk = field(form, t("disk_gib"), input(2, "number")),
+                ram = field(form, t("memory_mib"), input(0, "number")),
+                ttl = field(form, t("lease_seconds"), input(1800, "number"));
+              form.append(
+                button(t("reserve"), async () => {
+                  if (!(await App.confirm(t("confirm_capacity")))) return;
+                  const receipt = await api("/hosts/" + item.host.id + "/capacity-reserve", {
+                    method: "POST",
+                    body: {
+                      purpose: "build",
+                      diskBytes: Number(disk.value) * 1073741824,
+                      memoryBytes: Number(ram.value) * 1048576,
+                      ttlSeconds: Number(ttl.value)
+                    }
+                  });
+                  form.append(
+                    pre(receipt),
+                    button(t("release_lease"), async () => {
+                      await api("/hosts/" + item.host.id + "/capacity-release", {
+                        method: "POST",
+                        body: { id: receipt.id }
+                      });
+                      App.editors.close(form);
+                    })
+                  );
+                })
+              );
+              openRecord(form, t("capacity_preflight"));
+            };
+            preview = async () => {
+              const preview = await api("/hosts/" + item.host.id + "/cleanup-preview", { method: "POST", body: {} }),
+                form = n("div"),
+                selected = new Set();
+              const candidates = preview.items.filter(object => !object.protected);
+              const estimate = candidates.every(object => Number.isFinite(object.estimatedBytes))
+                ? candidates.reduce((total, object) => total + object.estimatedBytes, 0)
+                : null;
+              form.append(
+                n("div", t("usage_candidates") + " · " + diskBytes(estimate), "fw-bold mb-2"),
+                n("p", t("usage_estimate"), "text-muted"),
+                n("p", t("cleanup_note"), "text-warning"),
+                pre({ expiresAtUnix: preview.expiresAtUnix, protectedCategories: preview.protectedCategories })
+              );
+              localTable(
+                form,
+                "admin.vps-capacity-cleanup",
+                [t("select"), t("object"), t("estimated_bytes"), t("status")],
+                preview.items,
+                object => [object.id, object.reason].join(" "),
+                (rows, object) => {
+                  const check = input("", "checkbox");
+                  check.checked = selected.has(object.id);
+                  check.disabled = object.protected;
+                  check.setAttribute("aria-label", object.id);
+                  check.onchange = () => (check.checked ? selected.add(object.id) : selected.delete(object.id));
+                  row(rows, [check, object.id, object.estimatedBytes, object.reason]);
+                }
+              );
+              form.append(
+                button(t("execute_selected"), async () => {
+                  if (!selected.size) throw new Error(t("select_first"));
+                  if (!(await App.confirm(t("confirm_cleanup") + "\n" + [...selected].join("\n")))) return;
+                  form.append(
+                    pre(
+                      await api("/hosts/" + item.host.id + "/cleanup-execute", {
+                        method: "POST",
+                        body: { id: preview.id, objects: [...selected] }
                       })
-                    );
-                  })
-                );
-                openRecord(form, t("capacity_preflight"));
-              }),
-              button(t("cleanup_preview"), async () => {
-                const preview = await api("/hosts/" + item.host.id + "/cleanup-preview", { method: "POST", body: {} }),
-                  form = n("div"),
-                  selected = new Set();
-                form.append(
-                  n("p", t("cleanup_note"), "text-warning"),
-                  pre({ expiresAtUnix: preview.expiresAtUnix, protectedCategories: preview.protectedCategories })
-                );
-                localTable(
-                  form,
-                  "admin.vps-capacity-cleanup",
-                  [t("select"), t("object"), t("estimated_bytes"), t("status")],
-                  preview.items,
-                  object => [object.id, object.reason].join(" "),
-                  (rows, object) => {
-                    const check = input("", "checkbox");
-                    check.checked = selected.has(object.id);
-                    check.disabled = object.protected;
-                    check.setAttribute("aria-label", object.id);
-                    check.onchange = () => (check.checked ? selected.add(object.id) : selected.delete(object.id));
-                    row(rows, [check, object.id, object.estimatedBytes, object.reason]);
-                  }
-                );
-                form.append(
-                  button(t("execute_selected"), async () => {
-                    if (!selected.size) throw new Error(t("select_first"));
-                    if (!(await App.confirm(t("confirm_cleanup") + "\n" + [...selected].join("\n")))) return;
-                    form.append(
-                      pre(
-                        await api("/hosts/" + item.host.id + "/cleanup-execute", {
-                          method: "POST",
-                          body: { id: preview.id, objects: [...selected] }
-                        })
-                      )
-                    );
-                  })
-                );
-                openRecord(form, t("cleanup_preview"));
-              })
+                    )
+                  );
+                })
+              );
+              openRecord(form, t("cleanup_preview"));
+            };
+            actions = App.actionMenu(
+              [
+                { label: t("detail"), action: showDetail },
+                { label: t("reserve"), action: reserve },
+                { label: t("cleanup_preview"), action: preview }
+              ],
+              { label: t("actions") }
             );
+            menus.add(actions);
           }
+          const storage = n("div", "", "d-flex flex-column align-items-start gap-1");
+          storage.append(
+            n("span", mount ? diskBytes(mount.availableBytes) + " · " + mount.usedPercent + "%" : "—"),
+            button(t("usage_open"), () => showDisk(item, preview), "btn btn-sm btn-light-primary")
+          );
           row(rows, [
             item.host.label,
             item.host.environment,
             item.state,
-            mount ? (mount.availableBytes / 1073741824).toFixed(2) + " GiB · " + mount.usedPercent + "%" : "—",
+            storage,
             item.data?.memory?.MemAvailableBytes
               ? (item.data.memory.MemAvailableBytes / 1048576).toFixed(0) + " MiB"
               : "—",

@@ -1,3 +1,7 @@
+## Nghiệm thu dung lượng VPS · 1.138.0
+
+Kiểm tra trên một máy, so sánh mức tải, tệp có liên kết cứng, số liệu thiếu và khả năng dừng. Xác minh cấu hình từng máy, phiên bản hai tệp hỗ trợ và SHA đang chạy. Chỉ ghi nhận chênh lệch 24 giờ và 7 ngày thực sau khi có đủ mẫu cùng phạm vi. Xem [điều kiện mở rộng](ADMIN_OPERATIONS.md#disk-insights).
+
 ## Nghiệm thu Website · 1.137.0
 
 Đối chiếu SHA, phiên bản, health, readiness và ba đường dẫn công khai trong [kế hoạch Website](ADMIN_WEBSITE_UPGRADE_PLAN.md). Kiểm tra liên kết TWA riêng trên thiết bị Android dùng chứng chỉ phát hành. Dùng môi trường tách biệt để thử bảo trì, gửi thông báo, xung đột bản dịch và xuất bản.

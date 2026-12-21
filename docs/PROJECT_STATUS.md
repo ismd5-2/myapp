@@ -1,3 +1,7 @@
+## Dung lượng VPS · 1.138.0
+
+Đã bổ sung phần đo theo nhóm cho máy chính và máy đăng ký ở Trung tâm dung lượng, dùng lại tác vụ lấy số liệu hiện có. Dữ liệu tổng hợp lưu theo giờ trên máy được đo. Bộ thu cần bật riêng. Máy Fleet chỉ có trong Tổng quan vẫn giữ chế độ lấy mẫu nhẹ. Tình trạng phát hành, kết quả đo và giới hạn thử nghiệm được ghi theo SHA trong PR.
+
 ## Quản trị Website · 1.137.0
 
 [Tám trang Website](ADMIN_WEBSITE_UPGRADE_PLAN.md) giữ các quyền hiện có. Tham số `siteTab`, `seoTab` và liên kết Studio đưa người dùng đến phần cần chỉnh. API xem trước SEO bổ sung thời hạn xác nhận. Danh sách trang lỗi có trạng thái xuất bản tĩnh và chờ đồng bộ. Kiểm tra PWA đọc manifest, liên kết Android và phiên bản, không cập nhật cấu hình.
