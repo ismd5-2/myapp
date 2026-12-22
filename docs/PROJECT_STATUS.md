@@ -1,3 +1,7 @@
+## Giai đoạn 3 · Phạm vi P2
+
+[Bảng đối chiếu 19 mục](GD3_P2.md) ghi nhận các phần xem trước Code Editor, lịch sử email, dung lượng lưu trữ, kiểm tra thiết kế và cuộn bảng. Lõi giữ phiên bản 1.138.2. Khi kiểm tra bản triển khai, dùng SHA để phân biệt các lần dựng.
+
 ## Hiệu năng quản trị trên điện thoại · 1.138.2
 
 Bộ lọc Trung tâm tác vụ dùng lớp riêng cho chế độ GitHub. Mã tải mô-đun gỡ bộ xử lý lỗi khi tải thành công và tách hàm đăng ký khỏi màn hình hiện tại. Trong thử nghiệm Chromium với dữ liệu giả lập, sau 13 lần đổi mục có 1 màn hình cũ còn trong bộ nhớ, trước đó là 11. Chưa tái hiện việc Chrome tự đóng trên điện thoại thật.

@@ -102,6 +102,7 @@ const files = {
   },
   "js/admin/code-editor-problems.js": { grants: ["layout.code"] },
   "js/admin/code-editor-git.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-preview.js": { grants: ["layout.code"] },
   "js/admin/code-editor-search.js": { grants: ["layout.code"] },
   "js/admin/code-editor-history.js": { grants: ["layout.code"] },
   "js/admin/code-editor-tree.js": { grants: ["layout.code"] },
@@ -166,6 +167,7 @@ const files = {
     grants: ["backups.read"]
   },
   "js/core-platform-guide.js": {},
+  "js/core-storage-view.js": { grants: ["storage.read"] },
   "js/core-platform.js": {},
   "js/credentials.js": {
     grants: ["secrets.read"]

@@ -2055,68 +2055,7 @@
       if (!ctx.isActive("emails")) return;
       emailInfinite?.destroy();
       emailInfinite = null;
-      panel.replaceChildren();
-      panel.append(
-        node("h2", words.emails, "fs-2 fw-bold mb-2"),
-        node(
-          "p",
-          App.t("frontend.system.sent_and_failed_messages_new_messages_retain_full_text_html_conte"),
-          "text-muted mb-6"
-        )
-      );
-      if (hasGrant("email.write") && hasGrant("users.read"))
-        panel.append(button(App.t("email_batches.compose"), () => window.AdminEmail.compose(), "btn btn-primary mb-5"));
-      const wrap = node("div", "", "card border border-gray-200 shadow-sm");
-      const responsive = node("div", "", "table-responsive");
-      const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
-      const head = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-      [
-        words.time,
-        words.status,
-        App.t("frontend.core_platform.to"),
-        App.t("frontend.system.subject"),
-        words.actions
-      ].forEach(label => {
-        const column = node("th", label);
-        column.scope = "col";
-        head.append(column);
-      });
-      head.lastElementChild.classList.add("text-end");
-      const thead = node("thead");
-      thead.append(head);
-      table.append(thead);
-      const body = node("tbody");
-      body.dataset.emailRows = "1";
-      table.append(body);
-      responsive.append(table);
-      wrap.append(responsive);
-      panel.append(wrap);
-      const appendEmails = (items, { target }) => {
-        for (const item of items) {
-          const row = node("tr");
-          row.dataset.emailId = String(item._id);
-          const outcome = window.AdminEmail.transportOutcome(item);
-          cell(row, formatted(item.createdAt));
-          cell(
-            row,
-            node(
-              "span",
-              window.AdminEmail.transportLabel(outcome),
-              "badge badge-light-" + ({ accepted: "success", rejected: "danger" }[outcome] || "warning")
-            )
-          );
-          cell(row, node("div", (item.to || []).join(", "), "text-break"));
-          cell(row, node("div", item.subject || "—", "fw-semibold text-break"));
-          const action = button(
-            App.t("email_batches.details"),
-            () => window.AdminEmail.inspectSent(item, action),
-            "btn btn-sm btn-light-primary"
-          );
-          cell(row, action);
-          row.lastElementChild.classList.add("text-end");
-          target.append(row);
-        }
-      };
+      const { body, appendEmails } = window.AdminEmail.renderHistory(ctx);
       emailInfinite = App.ui.dataTable({
         tableId: "admin.email-logs",
         search: true,

@@ -60,6 +60,7 @@ test(
       const first = await page.evaluate(() => {
         window.ui1Test = { mounted: 0, disposed: 0, events: 0 };
         window.ui1Boot = App;
+        window.ui1Table = App.infiniteTable;
         window.ui1Remove = App.ui.register("ui1-test", {
           selector: "#kt_app_content_container",
           mount(element, ctx) {
@@ -71,6 +72,14 @@ test(
         return window.ui1Test.mounted;
       });
       assert.equal(first, 1);
+      assert.equal(await page.evaluate(() => typeof App.infiniteTable), "function");
+      await page.evaluate(() => {
+        const table = document.createElement("table");
+        table.id = "local-scroll-test";
+        for (let i = 0; i < 15; i++) table.insertRow().insertCell().textContent = String(i);
+        document.querySelector("#kt_app_content_container").append(table);
+      });
+      await page.waitForFunction(() => document.querySelectorAll("#local-scroll-test tr[hidden]").length === 5);
       for (let n = 0; n < 20; n++) {
         const route = n % 2 === 0 ? "/wallet" : "/app";
         limiter.reset();
@@ -84,6 +93,8 @@ test(
           window.dispatchEvent(new Event("ui1-test-ping"));
           return {
             boot: window.ui1Boot === App,
+            table: window.ui1Table === App.infiniteTable,
+            tableScripts: document.querySelectorAll('script[src*="/js/table-scroll.js"]').length,
             url: location.pathname,
             ...window.ui1Test,
             scriptCount: document.querySelectorAll('script[src*="/js/ui-components.js"]').length,
@@ -91,6 +102,8 @@ test(
           };
         });
         assert.equal(snapshot.boot, true);
+        assert.equal(snapshot.table, true);
+        assert.equal(snapshot.tableScripts, 1);
         assert.equal(snapshot.url, route);
         assert.equal(snapshot.mounted, n + 2, "each AJAX replace must remount exactly once");
         assert.equal(snapshot.disposed, n + 1, "prior mount must clean up once");
