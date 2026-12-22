@@ -1,7 +1,5 @@
 ## [Quản trị Website · 1.139.0](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md)
 
-Triển khai ứng dụng và tiến trình xử lý hàng đợi cùng phiên bản. Giữ MongoDB replica set, các chỉ mục duy nhất và TTL. Xác minh hàng đợi nhận loại việc `website.notify`. Trước khi quay lui, đối soát các lịch đang chờ và các lô đang chạy để tránh gửi lại. Không cần thay Compose hay cấp thêm bí mật. Theo dõi `server.bootstrap_completed`, readiness, SHA và kiểm tra công khai sau chuyển phiên bản.
-
 ## [Dung lượng VPS · 1.138.0 · 21/12/2026](docs/ADMIN_OPERATIONS.md#disk-insights)
 
 ## [Sao lưu · 1.136.0](docs/BACKUP_LIBRARY.md)

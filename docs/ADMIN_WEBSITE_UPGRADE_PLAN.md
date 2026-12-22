@@ -25,6 +25,10 @@ Trong lịch sử của mình, tải 20 lượt gần nhất. Có thể hủy kh
 - Trình sửa trang lỗi có mẫu theo ngôn ngữ đang sửa ở chế độ an toàn. Với quyền đọc thống kê, tải số lượt lỗi HTTP trong 24 giờ gần nhất. Cảnh báo khi có ít nhất 10 lượt cùng mã trong 5 phút và gấp ít nhất ba lần trung bình 6 khoảng trước. Tín hiệu trực tiếp theo từng tiến trình, báo cáo đọc toàn bộ bản ghi hợp lệ. Chỉ tính các lượt được phép ghi nhận tại ứng dụng. Lỗi do proxy trả trực tiếp có thể không xuất hiện.
 - Chẩn đoán cài đặt kiểm tra ngữ cảnh an toàn, manifest, service worker, kích thước biểu tượng và bộ nhớ đệm. Làm mới ngoại tuyến chỉ cập nhật trang dự phòng trên thiết bị này. Thống kê 30 ngày dùng sự kiện `appinstalled` khi được đồng ý. Mỗi sự kiện có mã ngẫu nhiên, hết hạn sau 35 ngày. Đây là số lượt trình duyệt báo về, không bao gồm mọi lượt cài Android hay TWA.
 
+### Khi triển khai
+
+Triển khai ứng dụng và tiến trình xử lý hàng đợi cùng phiên bản. Giữ MongoDB replica set, các chỉ mục duy nhất và TTL. Xác minh hàng đợi nhận loại việc `website.notify`. Trước khi quay lui, đối soát các lịch đang chờ và các lô đang chạy để tránh gửi lại. Không cần thay Compose hay cấp thêm bí mật. Theo dõi `server.bootstrap_completed`, readiness, SHA và kiểm tra công khai sau chuyển phiên bản.
+
 ## Kế hoạch ban đầu
 
 **Đề xuất trên mã nguồn 1.135.0 · `cf0a4377`**

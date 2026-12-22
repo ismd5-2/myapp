@@ -43,12 +43,15 @@ async function bootstrap() {
     redis: cacheState.distributed?.status,
     fallback: cacheState.fallback
   });
-  const realtimeState = await services.realtimeCluster.init();
+  // Redis pub/sub and MongoDB can connect independently after the cache is ready.
+  const [realtimeState] = await Promise.all([
+    services.realtimeCluster.init(),
+    mongoose.connect(MONGO_URI, { monitorCommands: true })
+  ]);
   logger.info("realtime.cluster_initialized", {
     driver: realtimeState.driver,
     status: realtimeState.status
   });
-  await mongoose.connect(MONGO_URI, { monitorCommands: true });
   databasePerformance.attach();
   logger.info("database.connected");
 
@@ -60,8 +63,8 @@ async function bootstrap() {
   if (preview) return startPreviewWeb();
   await require("./services/addons/limits").init();
   await services.retention.init();
-  // Independent reads of capacity samples and permission roles, after retention is ready.
-  await Promise.all([services.sloCapacity.init(), services.permissionEngine.init()]);
+  await services.sloCapacity.init();
+  await services.permissionEngine.init();
   require("./services/cloudflareManagerOperations").register();
   require("./services/codeEditorPreviewSetup").register();
   if (role === "worker") {
@@ -76,7 +79,8 @@ async function bootstrap() {
   }
   await services.featureFlags.init();
   // These touch separate collections. All must succeed before admitting any work.
-  await Promise.all([services.trash.init(), services.dataTransfer.init(), services.securityDefense.init()]);
+  await Promise.all([services.trash.init(), services.dataTransfer.init()]);
+  await services.securityDefense.init();
   await urlBlocklist.init();
   services.systemAlerts.start();
   emailOutbox.start();

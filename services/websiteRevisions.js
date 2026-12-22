@@ -98,32 +98,39 @@ async function guard(req, scope, work) {
     await require("./config").refresh();
     throw conflict();
   }
-  // A group changes atomically with its history. Never store credentials in the snapshots.
-  const session = await mongoose.startSession();
+  // Production commits settings and history together. Standalone MongoDB
+  // has no transactions, so serialize editors using the shared per-group lease.
+  const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+  const supportsTransactions = topology.setName || topology.msg === "isdbgrid";
+  const session = supportsTransactions ? await mongoose.startSession() : null;
   let after = [];
+  const apply = async lease => {
+    after = [];
+    const rows = await Config.find({ key: filters[scope] }).select("key revision updatedAt").session(session).lean();
+    if (tag(rows) !== revision || published[scope] !== revision) throw conflict();
+    const tx = { session, scope, afterCommit: fn => after.push(fn) };
+    const previous = ["general", "announcement"].includes(scope)
+      ? snapshot(require("./siteSettings").get(), scope)
+      : {};
+    const changed = Object.keys(previous).filter(key => req.body[key] !== undefined && req.body[key] !== previous[key]);
+    lease?.assert();
+    await work(tx);
+    lease?.assert();
+    if (changed.length) await Version.create([{ scope, actor: req.user._id, previous, changed }], { session });
+  };
   try {
-    await session.withTransaction(async () => {
-      after = [];
-      const rows = await Config.find({ key: filters[scope] }).select("key revision updatedAt").session(session).lean();
-      if (tag(rows) !== revision || published[scope] !== revision) throw conflict();
-      const tx = { session, scope, afterCommit: fn => after.push(fn) };
-      if (scope === "general" || scope === "announcement") {
-        const previous = snapshot(require("./siteSettings").get(), scope);
-        const changed = Object.keys(previous).filter(
-          key => req.body[key] !== undefined && req.body[key] !== previous[key]
-        );
-        if (changed.length) await Version.create([{ scope, actor: req.user._id, previous, changed }], { session });
-      }
-      await work(tx);
-    });
+    if (session) await session.withTransaction(() => apply());
+    else
+      await require("./operationLock").run("website-settings", apply, {
+        key: "website-" + scope,
+        busyMessage: "website_next.conflict"
+      });
   } catch (e) {
-    if (e.statusCode === 409 || e.code === 11000) {
-      await require("./config").refresh();
-      throw conflict();
-    }
+    if (!session || e.statusCode === 409 || e.code === 11000) await require("./config").refresh();
+    if (e.statusCode === 409 || e.code === 11000) throw conflict();
     throw e;
   } finally {
-    await session.endSession();
+    await session?.endSession();
   }
   for (const callback of after) await callback();
 }
