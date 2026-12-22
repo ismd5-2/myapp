@@ -236,7 +236,7 @@
   grid-template-columns: minmax(0, 1.6fr) repeat(3,minmax(0,1fr));
   gap: .75rem;
 }
-.tc-filters:has([hidden]) { grid-template-columns: 2fr repeat(2,minmax(0,1fr)); }
+.tc-filters.tc-filters-github { grid-template-columns: 2fr repeat(2,minmax(0,1fr)); }
 .tc-search { position: relative; }
 .tc-search i {
   position: absolute;
@@ -269,7 +269,7 @@
 .task-center-header-panel a.btn i { color: inherit; padding-inline-start: .6rem; }
 @container (max-width: 780px) {
   .tc-filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .tc-filters:has([hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tc-filters.tc-filters-github { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .tc-search { grid-column: 1/-1; }
 }
 @container (max-width: 620px) {
@@ -297,12 +297,12 @@
   .tc-record { grid-template-columns: auto minmax(0,1fr) auto; }
   .tc-record .tc-progress { grid-column: 1/-1; grid-row: auto; }
   .tc-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .tc-filters:not(:has([hidden])) > :last-child { grid-column: 1/-1; }
+  .tc-filters:not(.tc-filters-github) > :last-child { grid-column: 1/-1; }
 }
 @container (max-width: 410px) {
   .tc-tile, .tc-record { grid-template-columns: minmax(0,1fr) auto; gap: .6rem; }
   .tc-tile { padding: 1rem; }
   .tc-tile .tc-category, .tc-record .tc-category { display: none; }
   .tc-record .tc-actions { flex-direction: column-reverse; gap: .5rem; }
-  .tc-filters, .tc-filters:has([hidden]) { grid-template-columns: minmax(0,1fr); }
+  .tc-filters, .tc-filters.tc-filters-github { grid-template-columns: minmax(0,1fr); }
 }

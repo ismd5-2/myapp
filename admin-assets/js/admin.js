@@ -4,6 +4,15 @@
  * Giữ helper, phân quyền, điều hướng và lifecycle ở một nơi để dễ debug.
  */
 (() => {
+  // Shared definitions must not capture a particular dashboard or its DOM.
+  const moduleRegistry = (window.AdminModuleRegistry ||= {});
+  moduleRegistry.factories ||= Object.create(null);
+  if (typeof moduleRegistry.define !== "function") {
+    moduleRegistry.define = function define(name, factory) {
+      this.factories[name] = factory;
+    };
+  }
+
   // AJAX navigation can execute this file again with a new Admin DOM.
   // Dispose the previous instance first so timers/socket handlers never accumulate.
   window.startAdminDashboard = async root => {
@@ -248,18 +257,6 @@
       return hours + "h " + (minutes % 60) + "m";
     };
 
-    const moduleRegistry = (window.AdminModuleRegistry ||= {
-      factories: Object.create(null),
-      define(name, factory) {
-        this.factories[name] = factory;
-      }
-    });
-    if (!moduleRegistry.factories) moduleRegistry.factories = Object.create(null);
-    if (typeof moduleRegistry.define !== "function") {
-      moduleRegistry.define = function define(name, factory) {
-        this.factories[name] = factory;
-      };
-    }
     const lazyScripts = (window.__adminLazyScripts ||= new Map());
     const versioned = /\/(?:system-tasks|task-center-(?:header|live|v2)|admin-(?:release-progress|updates))\.js$/;
     function loadScript(src) {
@@ -271,16 +268,17 @@
         script.src = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release);
         script.async = true;
         script.dataset.adminLazy = src;
-        script.addEventListener("load", () => resolve(), { once: true });
-        script.addEventListener(
-          "error",
-          () => {
-            lazyScripts.delete(key);
-            script.remove();
-            reject(new Error(App.t("frontend.admin.unable_to_load_admin_module") + src));
-          },
-          { once: true }
-        );
+        const onError = () => {
+          lazyScripts.delete(key);
+          script.remove();
+          reject(new Error(App.t("frontend.admin.unable_to_load_admin_module") + src));
+        };
+        const onLoad = () => {
+          script.removeEventListener("error", onError);
+          resolve();
+        };
+        script.addEventListener("error", onError, { once: true });
+        script.addEventListener("load", onLoad, { once: true });
         document.head.append(script);
       });
       lazyScripts.set(key, promise);

@@ -1,3 +1,7 @@
+## Hiệu năng quản trị trên điện thoại · 1.138.2
+
+Bộ lọc Trung tâm tác vụ dùng lớp riêng cho chế độ GitHub. Mã tải mô-đun gỡ bộ xử lý lỗi khi tải thành công và tách hàm đăng ký khỏi màn hình hiện tại. Trong thử nghiệm Chromium với dữ liệu giả lập, sau 13 lần đổi mục có 1 màn hình cũ còn trong bộ nhớ, trước đó là 11. Chưa tái hiện việc Chrome tự đóng trên điện thoại thật.
+
 ## Tiến trình và nhật ký triển khai Production
 
 [admin-release-progress.js](../admin-assets/js/admin-release-progress.js) dựng các bước triển khai và nội dung nhật ký từ dữ liệu từng lượt chạy. Admin lưu hai tệp giao diện theo SHA để khi chuyển trang sau phát hành, màn hình Cập nhật dùng đúng bản của mô-đun tiến trình. Trang Cập nhật vẫn quản lý kết nối, bộ lọc và vị trí cuộn của từng nhật ký. Cách xác minh SHA, điều kiện triển khai và phiên bản lõi giữ nguyên.

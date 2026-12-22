@@ -316,7 +316,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     opener = null;
     openedTaskId = "";
   });
-  if (github) categoryColumn.hidden = true;
+  if (github) {
+    categoryColumn.hidden = true;
+    filterRow.classList.add("tc-filters-github");
+  }
   panel.replaceChildren(
     header,
     restoreWarning,

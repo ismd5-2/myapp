@@ -1,3 +1,7 @@
+## 1.138.2 · 23/12/2026
+
+- Giảm giật khi chuyển mục quản trị trên điện thoại. Bộ lọc Trung tâm tác vụ dùng trạng thái hiển thị có sẵn và trình duyệt có thể giải phóng các màn hình cũ sau khi tải mô-đun.
+
 ## Addon Profile cá nhân 1.3.0 · 23/12/2026
 
 - Chọn phát thủ công, tự phát tắt tiếng hoặc thử tự phát có tiếng cho từng video YouTube. Giữ cách phát của video đã lưu.
