@@ -123,11 +123,13 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     root: header,
     refresh: refreshButton,
     metrics,
+    bindMetrics,
     setConnection,
     update
   } = window.TaskCenterLive.overview(node, t);
   if (github) metrics.remove();
   refreshButton.addEventListener("click", () => void refresh());
+  let selectedMetric = "running";
   const runningCard = node("section", "", "tc-running");
   const runningHeader = node("h3", t("running_tasks"), "tc-section-title");
   runningHeader.prepend(window.TaskCenterLive.taskIcon(node, "pulse"));
@@ -366,7 +368,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     const main = node("div", "", "tc-info");
     const titleLine = node("div", "", "d-flex flex-wrap align-items-center gap-2");
     titleLine.append(node("strong", window.TaskCenterLive.taskTitle(item, t), "text-gray-900 text-break"));
-    if (!isRunningList)
+    if (!isRunningList || selectedMetric !== "running")
       titleLine.append(
         node("span", taskStatusText(item), "badge badge-light-" + statusColor(item.status) + " text-wrap text-start")
       );
@@ -1666,7 +1668,12 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const runningRows = window.TaskCenterLive.rowList(
     runningList,
     item => renderTask(item, true),
-    () => window.TaskCenterLive.emptyState(node, t("no_running_tasks"))
+    () =>
+      window.TaskCenterLive.emptyState(
+        node,
+        t(selectedMetric === "running" ? "no_running_tasks" : "no_tasks"),
+        selectedMetric === "running"
+      )
   );
   const pinnedRows = window.TaskCenterLive.rowList(pinned, item => renderTask(item));
   function renderHistoryRows(items, append) {
@@ -1690,15 +1697,28 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         limit: 10,
         isActive: active,
         fetchPage: async ({ cursor, limit, signal }) => {
-          const query = new URLSearchParams({ status: "running", limit: String(limit), taskGroup, live: "true" });
+          const query = new URLSearchParams({ metric: selectedMetric, limit: String(limit) });
+          if (selectedMetric === "running") {
+            query.set("status", "running");
+            query.set("live", "true");
+          }
           if (cursor) query.set("cursor", cursor);
           const page = await api("/api/admin/system/tasks/list?" + query, { signal });
           return { ...page, items: [...(page.liveItems || []), ...page.items] };
         },
         append: items => runningRows.reconcile(items, true),
         reconcile: items => runningRows.reconcile(items),
-        reset: runningRows.reset
+        reset: runningRows.reset,
+        onError: error => {
+          if (active()) App.toast(error.message || t("load_error"), true);
+        }
       });
+  if (!github)
+    bindMetrics(runningHeader, key => {
+      selectedMetric = key;
+      runningViewport.scrollTop = 0;
+      void runningPager.reload();
+    });
   pager = App.ui.remoteTable({
     target: list,
     mode: "cursor",

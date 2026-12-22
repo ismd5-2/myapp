@@ -47,8 +47,40 @@ test("isolated Mongo persists metrics and separate CI attempts, rejects stale ob
     assert.equal(failed.task.status, "failed");
     await projector.apply(adapter.id, adapter.map(run), { correction: true });
     assert.equal((await Task.findById(queued.task._id)).status, "failed");
+    const transient = { ...run, status: "queued", updatedAt: now.toISOString() };
+    const reopened = await projector.apply(adapter.id, adapter.map(transient), { correction: true });
+    assert.equal(reopened.applied, false);
+    assert.equal((await Task.findById(queued.task._id)).status, "failed");
     await projector.apply(adapter.id, adapter.map({ ...run, attempt: 2 }), { correction: true });
     assert.equal(await Task.countDocuments({ kind: "github.workflow.run" }), 2);
+    const read = require("../../services/tasks/readModel");
+    const user = { role: "admin" };
+    const testRows = [
+      { status: "blocked", isTerminal: true, nativeStatus: "success_unverified" },
+      { status: "blocked" },
+      { status: "waiting" },
+      { status: "queued", lastSeenAt: new Date(Date.now() - 600000) },
+      { status: "failed", isTerminal: true, finishedAt: new Date(Date.now() - 2 * 86400000) },
+      { status: "queued", deletedAt: now },
+      { status: "queued", archivedAt: now }
+    ];
+    await Task.create(
+      testRows.map((row, index) => ({
+        ...row,
+        kind: "core.job",
+        category: "application",
+        title: "Job " + index,
+        sourceId: "test" + index
+      }))
+    );
+    const summary = await read.summary({ user });
+    for (const [metric, count] of Object.entries({ running: 1, queued: 2, blocked: 1, stale: 1, failed24h: 1 })) {
+      const page = await read.list({ user, query: { metric } });
+      assert.equal(summary[metric], count, metric);
+      assert.equal(page.items.length, count, metric);
+      if (metric === "stale") assert.equal(page.items[0].stale, true);
+      if (metric === "running") assert.equal(page.items[0].sourceNamespace, "github-actions");
+    }
     const sample = {
       run: completed,
       data: {

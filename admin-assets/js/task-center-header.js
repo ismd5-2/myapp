@@ -47,6 +47,7 @@
     const {
       root: panelHeader,
       refresh: refreshButton,
+      bindMetrics,
       setConnection,
       update
     } = window.TaskCenterLive.overview(node, t, true);
@@ -74,6 +75,7 @@
     let refreshController = null;
     let refreshTimer = null;
     let isOpen = false;
+    let selectedMetric = "running";
     let detailModal = null;
     let detailLoading = false;
     let detailPoll = null;
@@ -93,7 +95,7 @@
     };
     const renderSummary = summary => {
       update(summary);
-      const running = (Number(summary?.counts?.running) || 0) + (Number(summary?.liveRunning) || 0);
+      const running = summary.running ?? (Number(summary?.counts?.running) || 0) + (Number(summary?.liveRunning) || 0);
       badge.textContent = running > 99 ? "99+" : String(running);
       badge.hidden = running === 0;
       toggle.setAttribute("aria-label", t("title") + ", " + t("header_running_count", { count: running }));
@@ -117,11 +119,24 @@
         window.TaskCenterLive.renderProgress(row, item, t, node, "primary", true);
         return row;
       },
-      () => window.TaskCenterLive.emptyState(node, t("no_running_tasks"))
+      () =>
+        window.TaskCenterLive.emptyState(
+          node,
+          t(selectedMetric === "running" ? "no_running_tasks" : "no_tasks"),
+          selectedMetric === "running"
+        )
     );
+    bindMetrics(heading, key => {
+      selectedMetric = key;
+      taskRows.reset();
+      list.scrollTop = 0;
+      void refresh();
+    });
     const renderRows = items => {
       const focusedId = document.activeElement?.closest("[data-task-center-header-row]")?.dataset.taskCenterHeaderRow;
-      const rows = items.filter(item => item?.id && item.status === "running" && !item.isTerminal).slice(0, LIMIT);
+      const rows = items
+        .filter(item => item?.id && (selectedMetric !== "running" || (item.status === "running" && !item.isTerminal)))
+        .slice(0, LIMIT);
       taskRows.reconcile(rows);
       if (focusedId && !taskRows.get(focusedId)) refreshButton.focus({ preventScroll: true });
     };
@@ -171,7 +186,12 @@
       const [summary, content] = await Promise.allSettled([
         App.request("/api/admin/system/tasks/summary", { signal }),
         isOpen
-          ? App.request("/api/admin/system/tasks/list?status=running&limit=" + LIMIT + "&live=true", { signal })
+          ? App.request(
+              selectedMetric === "running"
+                ? "/api/admin/system/tasks/list?status=running&limit=" + LIMIT + "&live=true&metric=running"
+                : "/api/admin/system/tasks/list?limit=" + LIMIT + "&metric=" + selectedMetric,
+              { signal }
+            )
           : Promise.resolve(null)
       ]);
       if (!active() || signal.aborted) return;

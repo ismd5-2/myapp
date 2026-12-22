@@ -381,3 +381,28 @@ test("a native job reporting a scalar percentage retains it in the task projecti
   });
   assert.equal(projector.normalizeObservation("core-job", job).progress.percent, 40);
 });
+
+test("an unverified successful workflow ends its task without claiming production activation", () => {
+  const adapter = require("../../services/tasks/adapters/updates");
+  const run = {
+    repositoryId: 78102345,
+    runId: 42,
+    attempt: 1,
+    source: "admin",
+    sha: "a".repeat(40),
+    status: "completed",
+    conclusion: "success",
+    updatedAt: "2026-11-08T04:01:30Z"
+  };
+  const record = adapter.map(run);
+  assert.equal(record.status, "blocked");
+  assert.equal(record.nativeStatus, "success_unverified");
+  assert.equal(record.metadata.activation, "unverified");
+  assert.equal(record.isTerminal, true);
+  assert.equal(record.finishedAt, run.updatedAt);
+  for (const outcome of ["deployed", "recovery_required", "post_verification_pending", "rollback_unverified"]) {
+    const pending = projector.normalizeObservation("updates", adapter.map({ ...run, outcome }));
+    assert.equal(pending.isTerminal, false);
+    assert.equal(pending.finishedAt, null);
+  }
+});
