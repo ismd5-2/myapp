@@ -35,6 +35,15 @@
     sync();
   });
   window.addEventListener("appinstalled", hide);
+  window.addEventListener("appinstalled", event => {
+    if (
+      !event.isTrusted ||
+      !window.App?.request ||
+      !document.cookie.split(";").some(part => part.trim() === "qit_cookie_consent=v1_analytics")
+    )
+      return;
+    void App.request("/api/mobile/install", { method: "POST", body: { eventId: crypto.randomUUID() } }).catch(() => {});
+  });
   standalone.addEventListener("change", event => {
     if (event.matches) hide();
   });

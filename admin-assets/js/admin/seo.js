@@ -2,6 +2,7 @@
 (() => {
   window.AdminModuleRegistry.define("seo", ctx => {
     const { App, panel, node, button, input, select, field, request: send, hasGrant, note } = ctx;
+    const wn = (key, vars) => App.t(["website_next", key].join("."), vars);
     const readController = new AbortController();
     let loadController = null;
     const request = async (url, options = {}) => {
@@ -964,6 +965,42 @@
           for (const row of matches) {
             const line = node("div", "", "d-flex flex-wrap align-items-center gap-2 border-bottom py-2");
             line.append(node("strong", row.path, "text-break"), node("span", row.status ? "HTTP " + row.status : "—"));
+            if (Number.isFinite(row.score))
+              line.append(node("span", wn("score") + " · " + row.score + "/100", "badge badge-light-primary"));
+            if (row.status === 200) {
+              const results = node("div", "", "w-100 text-break");
+              const links = button(wn("links"), async () => {
+                links.disabled = true;
+                try {
+                  const rows = await request("/api/admin/seo/links?path=" + encodeURIComponent(row.path));
+                  if (disposed || !line.isConnected) return;
+                  results.replaceChildren(
+                    node("small", wn("linksNote"), "text-muted d-block"),
+                    node(
+                      "strong",
+                      wn("linksResult", {
+                        total: rows.length,
+                        broken: rows.filter(r => r.state === "broken").length,
+                        unknown: rows.filter(r => r.state === "unknown").length
+                      })
+                    )
+                  );
+                  for (const link of rows)
+                    results.append(
+                      node(
+                        "div",
+                        link.path + " · " + (link.status || "—"),
+                        link.state === "broken" ? "text-danger" : "text-muted"
+                      )
+                    );
+                } catch (e) {
+                  if (!disposed) note(e.message, true);
+                } finally {
+                  links.disabled = false;
+                }
+              });
+              line.append(links, results);
+            }
             const diagnosis = row.checks.map(code => roadmap("seo_issue_" + code)).join(" · ");
             line.append(node("span", diagnosis || t("pass"), diagnosis ? "text-warning text-break" : "text-success"));
             const page = draft.pages.find(item => item.path === row.path);
@@ -978,7 +1015,7 @@
                   "btn btn-sm btn-light"
                 )
               );
-            const edit = line.querySelector("button");
+            const edit = page && writer ? line.lastElementChild : null;
             if (edit) edit.dataset.auditPath = row.path;
             auditHost.append(line);
           }
@@ -1222,7 +1259,7 @@
         inspected = node("div");
       const stateLabel = value => t("gsc_" + value);
       const reportPagers = [];
-      function table(tableId, title, items) {
+      function table(tableId, title, items, compare = false) {
         const block = node("div", "", "my-3");
         const wrap = node("div", "", "table-responsive");
         const table = node("table", "", "table align-middle table-row-dashed");
@@ -1234,6 +1271,7 @@
           cell.scope = "col";
           header.append(cell);
         }
+        if (compare) header.append(node("th", wn("earlier")));
         head.append(header);
         table.append(head, body);
         wrap.append(table);
@@ -1253,7 +1291,8 @@
                 row.clicks,
                 row.impressions,
                 (100 * row.ctr).toFixed(2) + "%",
-                row.position.toFixed(2)
+                row.position.toFixed(2),
+                ...(compare ? [row.prior == null ? "—" : row.prior.toFixed(2)] : [])
               ])
                 tr.append(node("td", String(value), "text-break"));
               target.append(tr);
@@ -1286,6 +1325,38 @@
             table("admin.seo-gsc-summary", t("gsc_totals"), [data.totals]);
             table("admin.seo-gsc-pages", t("gsc_pages"), data.pages || []);
             table("admin.seo-gsc-queries", t("gsc_queries"), data.queries || []);
+            const period = days.value;
+            const compare = button(wn("rank"), async () => {
+              compare.disabled = true;
+              try {
+                const comparison = await request(
+                  "/api/admin/seo/search-console/compare?days=" + encodeURIComponent(period)
+                );
+                if (disposed || !compare.isConnected) return;
+                if (comparison.state !== "fresh") {
+                  note(stateLabel(comparison.state), true);
+                  compare.disabled = false;
+                  return;
+                }
+                const old = reportPagers.pop();
+                old.destroy();
+                pagers.delete(old);
+                const oldBlock = compare.previousElementSibling;
+                oldBlock.remove();
+                compare.replaceWith(
+                  node(
+                    "p",
+                    wn("rankNote") + " · " + comparison.previous.startDate + " – " + comparison.previous.endDate,
+                    "text-muted"
+                  )
+                );
+                table("admin.seo-gsc-queries", t("gsc_queries"), comparison.queries, true);
+              } catch (e) {
+                if (!disposed) note(e.message, true);
+                compare.disabled = false;
+              }
+            });
+            report.append(compare);
           }
         } catch (error) {
           if (!disposed) note(error.message, true);

@@ -2,6 +2,7 @@
 /** Form-based translation editor. Keys and variables come from the server schema. */
 window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const w = (key, vars) => App.t(["website_admin", key].join("."), vars);
+  const wn = (key, vars) => App.t(["website_next", key].join("."), vars);
   const conflicts = new Map();
   const node = (tag, text = "", cls = "") => {
     const element = document.createElement(tag);
@@ -174,7 +175,89 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     open(selected ? items.find(item => item.code === selected) : null);
   });
   actions.append(cancel, save);
-  form.append(heading, metadata, copyWrap, hint, tools, counter, jump, showConflicts, rows, pagination, actions);
+  const bulk = node("details", "", "website-review");
+  const file = node("input", "", "form-control");
+  file.type = "file";
+  file.accept = ".xlsx";
+  file.setAttribute("aria-label", wn("xlsxImport"));
+  const download = button(wn("xlsxExport"), () => {
+    if (!selected || dirty) return App.toast(wn("saveFirst"), true);
+    const link = node("a");
+    link.href = "/api/admin/languages/" + encodeURIComponent(selected) + "/workbook";
+    link.download = "translations-" + selected + ".xlsx";
+    link.click();
+  });
+  const upload = button(wn("xlsxImport"), async () => {
+    const input = file.files[0];
+    if (!selected || dirty) return App.toast(wn("saveFirst"), true);
+    if (!input || input.size > 2800000) return App.toast(wn("xlsxInvalid"), true);
+    const code = selected,
+      revision = editingRevision;
+    upload.disabled = true;
+    try {
+      const content = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error(wn("xlsxInvalid")));
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.readAsDataURL(input);
+      });
+      const { changes } = await request("/" + code + "/workbook", { method: "POST", body: { content, revision } });
+      if (!root.isConnected) return;
+      if (!changes.length) return App.toast(wn("empty"));
+      if (!(await App.confirm(wn("xlsxConfirm", { count: changes.length })))) return;
+      if (!root.isConnected || selected !== code || editingRevision !== revision || dirty || saving)
+        return App.toast(wn("conflict"), true);
+      for (const change of changes) values[change.key] = change.value;
+      dirty = true;
+      file.value = "";
+      filter.value = "changed";
+      search.value = "";
+      page = 0;
+      draw();
+    } catch (error) {
+      App.toast(error.message, true);
+    } finally {
+      upload.disabled = false;
+    }
+  });
+  const translate = button(wn("batch"), async () => {
+    if (!selected || dirty) return App.toast(wn("saveFirst"), true);
+    const query = search.value.trim().toLowerCase();
+    const keys = schema.keys
+      .filter(
+        row => !values[row.key]?.trim() && [row.key, row.vi, row.en].some(text => text.toLowerCase().includes(query))
+      )
+      .slice(0, 500)
+      .map(row => row.key);
+    if (!keys.length) return App.toast(wn("empty"));
+    const code = selected,
+      revision = editingRevision;
+    translate.disabled = true;
+    try {
+      if (
+        !(await App.confirm(wn("batchAsk") + " (" + keys.length + ")")) ||
+        !root.isConnected ||
+        code !== selected ||
+        revision !== editingRevision ||
+        dirty
+      )
+        return;
+      const result = await request("/" + code + "/batch", { method: "POST", body: { keys, revision } });
+      App.toast(result.count ? wn("batchSent", { count: result.count }) : wn("empty"));
+      await refreshStatus();
+    } catch (e) {
+      App.toast(e.message, true);
+    } finally {
+      translate.disabled = false;
+    }
+  });
+  bulk.append(
+    node("summary", wn("xlsxExport") + (writable ? " · " + wn("batch") : ""), "fw-bold cursor-pointer"),
+    node("small", wn("xlsxHint"), "text-muted"),
+    download
+  );
+  if (writable) bulk.append(file, upload, translate);
+  form.append(heading, metadata, copyWrap, hint, tools, counter, bulk, jump, showConflicts, rows, pagination, actions);
   root.append(toolbar, list, form);
 
   async function canDiscard() {
@@ -182,12 +265,14 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   }
   function updateCounter() {
     let filled = 0,
+      same = 0,
       modified = 0,
       invalid = 0;
     for (const item of schema.keys) {
       if (changed(item.key)) modified++;
       if (!values[item.key]?.trim()) continue;
       filled++;
+      if (values[item.key].trim() === (item[source.value] || "").trim()) same++;
       if (!validEntry(item, values[item.key])) invalid++;
     }
     jump.hidden = !invalid;
@@ -197,7 +282,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       el => el.dataset.translationEdits === selected
     );
     if (meter) meter.textContent = w("key_count", { count: modified });
-    counter.textContent = App.t("frontend.language_editor.filled") + ": " + filled + "/" + schema.keys.length;
+    counter.textContent = wn("quality", { filled, total: schema.keys.length, invalid, same });
   }
   function draw() {
     const query = search.value.trim().toLowerCase();
@@ -284,6 +369,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     form.hidden = false;
     keyForm.hidden = true;
     selected = item?.code || null;
+    file.value = "";
+    bulk.hidden = !selected;
     values = { ...item?.values };
     conflicts.clear();
     initialValues = { ...values };
@@ -299,7 +386,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     heading.textContent = item
       ? App.t("frontend.language_editor.edit_language") + item.name
       : App.t("frontend.language_editor.add_language");
-    source.value = "vi";
+    source.value = selected === "vi" ? "en" : "vi";
     search.value = "";
     filter.value = "all";
     copy.value = "";

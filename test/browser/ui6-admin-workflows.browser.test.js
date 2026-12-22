@@ -453,6 +453,7 @@ test(
       await page.waitForSelector(".app-toast-error");
       assert.equal(writes.length, 1);
       assert.equal(writes[0].body.appName, "UI6 Fixture");
+      assert.match(writes[0].body.websiteRevision, /^[a-f0-9]{64}$/);
       assert.ok(writes[0].csrf);
       const pick = async (policy, content, name, type) =>
         page.evaluate(
@@ -553,6 +554,35 @@ test(
       );
       assert.equal(await recipientView.page.$eval(recipient, el => el.value), selected);
       assert.deepEqual(requests, [1, 2, 3, 2]);
+      stage = "scheduled notification and cancellation";
+      const scheduled = await recipientView.page.evaluate(async userId => {
+        const url = "/api/admin/notifications";
+        const form = document.querySelector("[data-notification-composer]");
+        const picker = form.querySelector('option[value="moderator"]').parentElement;
+        picker.value = "user";
+        picker.dispatchEvent(new Event("change", { bubbles: true }));
+        const groupMode = !form.querySelector("select[required]");
+        const { data: audience } = await App.request(url + "/audience?role=user");
+        const body = {
+          userId,
+          requestId: crypto.randomUUID(),
+          runAt: new Date(Date.now() + 3600000).toISOString(),
+          title: "Scheduled",
+          message: "Fixture"
+        };
+        const { data: first } = await App.request(url, { method: "POST", body });
+        const { data: retry } = await App.request(url, { method: "POST", body });
+        const { data: history } = await App.request(url + "/history");
+        await App.request(url + "/" + first.id + "/cancel", { method: "POST", body: {} });
+        const { data: cancelled } = await App.request(url + "/history");
+        return {
+          groupMode,
+          hasAudience: audience.total > 0,
+          unique: first.id === retry.id && history.length === 1,
+          status: cancelled[0].status
+        };
+      }, String(reader._id));
+      assert.deepEqual(scheduled, { groupMode: true, hasAudience: true, unique: true, status: "cancelled" });
       await recipientView.context.close();
 
       stage = "notification grant without user lookup";

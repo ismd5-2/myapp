@@ -20,6 +20,15 @@ router.get("/check", rateLimit({ windowMs: 60000, max: 10, scope: "seo-check" })
   const path = validation.path(req.query.path || "/");
   res.apiSuccess(await inspector.inspect(path));
 });
+router.get("/links", rateLimit({ windowMs: 60000, max: 4, scope: "seo-links", exemptAdmin: false }), async (req, res) =>
+  res.apiSuccess(await inspector.checkLinks(await seo.published(), req.query.path))
+);
+router.get(
+  "/search-console/compare",
+  rateLimit({ windowMs: 60000, max: 4, scope: "seo-compare", exemptAdmin: false }),
+  async (req, res) =>
+    res.apiSuccess(await require("../services/seoSearchConsole").compareQueries(Number(req.query.days ?? 28)))
+);
 router.get("/audit-pages", rateLimit({ windowMs: 60000, max: 10, scope: "seo-check" }), async (req, res) => {
   const value = req.query.offset ?? "0";
   if (typeof value !== "string" || !/^\d{1,5}$/.test(value))

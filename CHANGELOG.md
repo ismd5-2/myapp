@@ -1,7 +1,15 @@
-## 1.138.3 · 23/12/2026
+## 1.139.1 · 23/12/2026
 
 - Phân biệt mất kết nối, bảo trì, lỗi cổng 502, dịch vụ chưa sẵn sàng 503 và phản hồi quá hạn 504. Hiện mã HTTP và mã yêu cầu khi có để tra nhật ký. Quản trị viên được xem nguyên nhân đã phân loại, gồm cả lỗi xác thực khi kiểm tra Google OAuth.
 - Giảm thời gian kiểm tra tiện ích định kỳ bằng cách dùng lại nội dung ZIP đã xác minh khi toàn bộ byte trùng khớp. Vẫn kiểm tra quyền tin cậy và từng tệp đã cài.
+
+## 1.139.0 · 23/12/2026
+
+- Thiết lập website kiểm tra phiên bản theo từng nhóm. Có thể xem lại và đưa giá trị cũ của phần Chung và thông báo khách vào biểu mẫu.
+- Gửi thông báo ngay hoặc hẹn giờ theo người và nhóm, xem lịch sử, hủy lịch chờ và chống tạo trùng khi gửi lại cùng yêu cầu.
+- Cấu hình so sánh hai lần thay đổi. Ngôn ngữ hỗ trợ Excel và dịch hàng loạt. SEO có điểm theo trang, kiểm tra liên kết và so sánh thứ hạng truy vấn.
+- Studio thêm thư viện mẫu, sắp xếp khối và tìm phiên bản. Trang lỗi theo dõi lưu lượng và cảnh báo tăng đột biến. PWA kiểm tra cài đặt, báo lượt cài và làm mới trang ngoại tuyến.
+- Chạy song song một số bước khởi động độc lập và ghi thời gian khởi động. Xem [hướng dẫn quản trị Website](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md).
 
 ## 1.138.2 · 23/12/2026
 

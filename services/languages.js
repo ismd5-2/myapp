@@ -159,7 +159,9 @@ async function save(input, creating = false) {
       throw new AppError(409, "languages.key_conflict");
     state.languages[item.code] = {
       ...item,
-      translation: previous?.translation,
+      translation: creating
+        ? previous?.translation
+        : { ...previous?.translation, revision: (previous?.translation?.revision || 0) + 1 },
       translationGeneration: creating ? crypto.randomUUID() : previous?.translationGeneration || "builtin"
     };
     return item;

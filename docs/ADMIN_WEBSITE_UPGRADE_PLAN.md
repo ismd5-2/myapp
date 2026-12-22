@@ -1,5 +1,36 @@
 # Kế hoạch nâng cấp Admin Dashboard → Website
 
+## Sử dụng các chức năng từ 1.139.0
+
+### Thiết lập và cấu hình
+
+- Hai quản trị viên có thể sửa hai nhóm khác nhau trong Chung, Thông báo khách, Đăng nhập và SMTP. Nếu có xung đột trong cùng nhóm, chép lại nội dung đang sửa và tải lại trước khi lưu. Các tích hợp cũ không gửi `websiteRevision` giữ hành vi trước đây.
+- Trong Chung và Thông báo khách, mở Lịch sử thay đổi và tải danh sách. Hệ thống lấy tối đa 20 lần thay đổi gần nhất trong 90 ngày. Chọn một lần, xem giá trị trước đó và đưa các trường đã thay đổi vào biểu mẫu. Xem lại rồi lưu. Thông tin đăng nhập, mật khẩu SMTP, tệp và mã tùy chỉnh nằm ngoài lịch sử này.
+- Trong Cấu hình, xem nhóm và cảnh báo tác động trước khi áp dụng. Có thể bỏ cả nhóm khỏi bản đang sửa. Chọn hai lần thay đổi trong lịch sử để so sánh giá trị sau mỗi lần. Một khóa vắng mặt có nghĩa là lần đó không ghi nhận thay đổi khóa này. Bí mật vẫn được che.
+
+### Thông báo
+
+Chọn người nhận hoặc vai trò. Hẹn trong vòng 30 ngày theo múi giờ trên máy đang dùng. Để trống thời gian để xếp hàng ngay. Người gửi cần quyền gửi thông báo và đọc người dùng. Gửi theo vai trò cần thêm quyền sửa người dùng và bước xác thực gần đây. Một nhóm có tối đa 5.000 tài khoản hoạt động. Khi thành viên thay đổi trong lúc xác nhận, kiểm tra lại số lượng và xác nhận lần nữa.
+
+Trong lịch sử của mình, tải 20 lượt gần nhất. Có thể hủy khi còn chờ. Từng lô 25 người kiểm tra lại quyền người gửi, trạng thái và vai trò người nhận. Bộ đếm đã xử lý gồm cả lượt bỏ qua. Hoàn tất xử lý không bảo đảm người dùng đã đọc hoặc nhà cung cấp đã chuyển thư. Lịch đã kết thúc được giữ 90 ngày. Khi mất kết nối, thử lại ngay trên biểu mẫu còn nguyên để dùng cùng mã yêu cầu. Nếu đã tải lại trang, kiểm tra lịch sử trước khi gửi mới.
+
+### Dịch thuật và SEO
+
+- Xuất Excel ở ngôn ngữ đang chọn. Giữ nguyên tiêu đề và bốn cột đầu, sửa cột `translation`. Nhập tệp XLSX tối đa 2.800.000 byte. Công thức, khóa trùng, sai ngôn ngữ và sai phiên bản đều bị từ chối. Kiểm tra biến, mục giống văn bản nguồn và lưu khi đã rà xong. Dịch hàng loạt dùng bộ dịch đã cấu hình, lấy tối đa 500 mục còn trống khớp từ tìm kiếm.
+- Trong kiểm tra SEO, xem điểm trang và chạy kiểm tra tối đa 12 liên kết nội bộ trên mỗi trang công khai đã cấu hình. Bỏ qua liên kết có tham số và đường dẫn quản trị. Chuyển hướng hoặc lỗi kết nối cần xác minh thêm. Thứ hạng là vị trí trung bình của 25 truy vấn hàng đầu trên Search Console, so với kỳ liền trước cùng độ dài. Thiếu số liệu kỳ trước không có nghĩa là tụt hạng.
+
+### Studio, lỗi HTTP và PWA/TWA
+
+- Với vùng HTML cho phép sửa, chọn mẫu để thêm vào cuối bản nháp. Kéo khối trên bản xem trước hoặc dùng nút di chuyển. Tìm lại phiên bản bằng số, người sửa hoặc ghi chú. Giữ quy trình xem thử và xuất bản riêng.
+- Trình sửa trang lỗi có mẫu theo ngôn ngữ đang sửa ở chế độ an toàn. Với quyền đọc thống kê, tải số lượt lỗi HTTP trong 24 giờ gần nhất. Cảnh báo khi có ít nhất 10 lượt cùng mã trong 5 phút và gấp ít nhất ba lần trung bình 6 khoảng trước. Tín hiệu trực tiếp theo từng tiến trình, báo cáo đọc toàn bộ bản ghi hợp lệ. Chỉ tính các lượt được phép ghi nhận tại ứng dụng. Lỗi do proxy trả trực tiếp có thể không xuất hiện.
+- Chẩn đoán cài đặt kiểm tra ngữ cảnh an toàn, manifest, service worker, kích thước biểu tượng và bộ nhớ đệm. Làm mới ngoại tuyến chỉ cập nhật trang dự phòng trên thiết bị này. Thống kê 30 ngày dùng sự kiện `appinstalled` khi được đồng ý. Mỗi sự kiện có mã ngẫu nhiên, hết hạn sau 35 ngày. Đây là số lượt trình duyệt báo về, không bao gồm mọi lượt cài Android hay TWA.
+
+### Khi triển khai
+
+Triển khai ứng dụng và tiến trình xử lý hàng đợi cùng phiên bản. Giữ MongoDB replica set, các chỉ mục duy nhất và TTL. Xác minh hàng đợi nhận loại việc `website.notify`. Trước khi quay lui, đối soát các lịch đang chờ và các lô đang chạy để tránh gửi lại. Không cần thay Compose hay cấp thêm bí mật. Theo dõi `server.bootstrap_completed`, readiness, SHA và kiểm tra công khai sau chuyển phiên bản.
+
+## Kế hoạch ban đầu
+
 **Đề xuất trên mã nguồn 1.135.0 · `cf0a4377`**
 
 **Phạm vi phát hành 1.137.0** gồm 8 trang quản trị được triển khai chung trong một PR. Các phần “Hiện tại” và ước lượng bên dưới ghi nhận mốc trước khi triển khai.
