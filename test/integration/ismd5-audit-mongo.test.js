@@ -18,7 +18,7 @@ test(
     skip: !uri && "requires disposable ISMD5_AUDIT_MONGO_URI",
     timeout: 90000
   },
-  async () => {
+  async t => {
     assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:37429\/ismd5_audit\?replicaSet=audit-rs&directConnection=true$/);
     await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
     const server = createApp().listen(0, "127.0.0.1");
@@ -116,56 +116,69 @@ test(
         true
       );
 
-      let releaseOwner;
+      const ownerGate = Promise.withResolvers();
       const events = [];
       const owner1 = manager.withDataLock("file-manager", String(delegate._id), async () => {
         events.push("owner1-start");
-        await new Promise(resolve => {
-          releaseOwner = resolve;
-        });
+        await ownerGate.promise;
         events.push("owner1-end");
       });
-      while (!releaseOwner) await new Promise(resolve => setTimeout(resolve, 5));
-      await manager.withDataLock("file-manager", String(target._id), async () => events.push("owner2"));
-      assert.equal(await AddonLock.exists({ _id: "file-manager" }), null);
-      const lifecycle = manager.withLock("file-manager", async () => events.push("lifecycle"));
-      while (!(await AddonLock.exists({ _id: "file-manager" }))) await new Promise(resolve => setTimeout(resolve, 5));
-      await assert.rejects(
-        manager.withDataLock("file-manager", String(system._id), async () => {
-          throw new Error("must not execute");
-        }),
-        { statusCode: 409 }
-      );
-      releaseOwner();
-      await Promise.all([owner1, lifecycle]);
-      assert.deepEqual(events, ["owner1-start", "owner2", "owner1-end", "lifecycle"]);
-      assert.equal(await AddonLock.countDocuments(), 0);
-
-      let finishWriter;
-      const writer = require("../../services/backgroundWrites").run(
-        async () =>
-          new Promise(resolve => {
-            finishWriter = resolve;
-          })
-      );
-      while (!finishWriter) await new Promise(resolve => setTimeout(resolve, 5));
-      await require("../../services/operationLock").run("backup", async lease => {
-        await assert.rejects(
-          require("../../services/backgroundWrites").drain({ timeoutMs: 60, assertLease: lease.assert }),
-          { statusCode: 409 }
+      let lifecycle;
+      // Observe early rejections while waiting for the other participant.
+      owner1.catch(() => {});
+      try {
+        await t.waitFor(() => assert.equal(events[0], "owner1-start"), { interval: 10, timeout: 5000 });
+        await manager.withDataLock("file-manager", String(target._id), async () => events.push("owner2"));
+        assert.equal(await AddonLock.exists({ _id: "file-manager" }), null);
+        lifecycle = manager.withLock("file-manager", async () => events.push("lifecycle"));
+        lifecycle.catch(() => {});
+        await t.waitFor(
+          async () => assert.ok(await AddonLock.exists({ _id: "file-manager" }), "waiting for lifecycle lock"),
+          { interval: 10, timeout: 5000 }
         );
-        let called = false;
         await assert.rejects(
-          require("../../services/backgroundWrites").run(async () => {
-            called = true;
+          manager.withDataLock("file-manager", String(system._id), async () => {
+            throw new Error("must not execute");
           }),
           { statusCode: 409 }
         );
-        assert.equal(called, false);
-        finishWriter();
-        await writer;
-        await require("../../services/backgroundWrites").drain({ timeoutMs: 1000, assertLease: lease.assert });
+      } finally {
+        ownerGate.resolve();
+        await Promise.all([owner1, lifecycle]);
+      }
+      assert.deepEqual(events, ["owner1-start", "owner2", "owner1-end", "lifecycle"]);
+      assert.equal(await AddonLock.countDocuments(), 0);
+
+      const writerGate = Promise.withResolvers();
+      let writing = false;
+      const writer = require("../../services/backgroundWrites").run(async () => {
+        writing = true;
+        await writerGate.promise;
       });
+      writer.catch(() => {});
+      try {
+        await t.waitFor(() => assert.ok(writing, "waiting for background writer"), { interval: 10, timeout: 5000 });
+        await require("../../services/operationLock").run("backup", async lease => {
+          await assert.rejects(
+            require("../../services/backgroundWrites").drain({ timeoutMs: 60, assertLease: lease.assert }),
+            { statusCode: 409 }
+          );
+          let called = false;
+          await assert.rejects(
+            require("../../services/backgroundWrites").run(async () => {
+              called = true;
+            }),
+            { statusCode: 409 }
+          );
+          assert.equal(called, false);
+          writerGate.resolve();
+          await writer;
+          await require("../../services/backgroundWrites").drain({ timeoutMs: 1000, assertLease: lease.assert });
+        });
+      } finally {
+        writerGate.resolve();
+        await writer;
+      }
       assert.equal(await Lock.countDocuments({ kind: "background-writer" }), 0);
     } finally {
       server.closeAllConnections();

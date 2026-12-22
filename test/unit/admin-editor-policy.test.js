@@ -9,14 +9,15 @@ const policy = require("../../services/adminEditorPolicy");
 const documents = require("../../services/databaseDocuments");
 
 test("full Admin editor policy is isolated from delegated and concurrent requests", async () => {
-  const results = await Promise.all(
-    ["admin", "user"].map(role =>
-      policy.run({ role }, async () => {
-        await new Promise(resolve => setTimeout(resolve, 1));
-        return policy.cap(65536);
-      })
-    )
+  const ready = Promise.withResolvers();
+  const requests = ["admin", "user"].map(role =>
+    policy.run({ role }, async () => {
+      await ready.promise;
+      return policy.cap(65536);
+    })
   );
+  ready.resolve();
+  const results = await Promise.all(requests);
   assert.deepEqual(results, [Infinity, 65536]);
   assert.equal(policy.unlimited(), false);
 });

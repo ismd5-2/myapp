@@ -23,9 +23,10 @@ async function zip(files) {
   return result;
 }
 
-test("official addon content digest is stable and independently trusted", async () => {
+test("official addon content digest is stable and independently trusted", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1) });
   const first = await pkg.inspect(await example("personal-notes"));
-  await new Promise(resolve => setTimeout(resolve, 1100));
+  t.mock.timers.tick(2000); // ZIP timestamps have two-second resolution.
   const second = await pkg.inspect(await example("personal-notes"));
 
   assert.match(first.contentDigest, /^[a-f0-9]{64}$/);

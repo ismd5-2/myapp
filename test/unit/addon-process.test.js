@@ -14,8 +14,9 @@ test(
   async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "r6-process-"));
     const definition = (await pkg.inspect(await example("process-probe"))).manifest;
+    const hanging = Promise.withResolvers();
     const server = http.createServer((req, res) => {
-      if (req.url === "/hang") return; // Real socket with no response.
+      if (req.url === "/hang") return hanging.resolve(); // Real socket with no response.
       res.end("core-alive");
     });
     const sockets = new Set();
@@ -54,9 +55,17 @@ test(
           .finally(() => {
             done = true;
           });
-        await new Promise(resolve => setTimeout(resolve, 100));
-        assert.equal(await (await fetch(`http://127.0.0.1:${port}/health`)).text(), "core-alive");
-        await work;
+        try {
+          assert.equal(runner.active(), 1, fault + ": child must own the slot");
+          if (fault === "network") {
+            await Promise.race([hanging.promise, work]);
+            assert.equal(done, false, "child must reach the hanging socket");
+          }
+          assert.equal(await (await fetch(`http://127.0.0.1:${port}/health`)).text(), "core-alive");
+          if (fault === "network") assert.equal(done, false, "core must respond while the child is blocked");
+        } finally {
+          await work;
+        }
         assert.equal(done, true);
         assert.equal(runner.active(), 0, fault + ": child must be reaped before releasing the slot");
         assert.deepEqual(await runner.run(root, definition), { ok: true });
