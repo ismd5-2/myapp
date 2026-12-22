@@ -28,6 +28,9 @@ function map(run, snapshot) {
   const completed = run.status === "completed";
   const assessment = assess(run, snapshot);
   const { status, activation, coordinator, outcome } = assessment;
+  // A finished workflow without a production receipt remains unverified in history.
+  // Recovery and pending verification still require an open task.
+  const unverified = completed && run.conclusion === "success" && outcome === "success_unverified";
   const evidence = assessment.bound ? run.host : null;
   // Old unversioned progress messages carry no proof of activation.
   const progress =
@@ -60,7 +63,8 @@ function map(run, snapshot) {
     ),
     startedAt: run.startedAt,
     occurredAt: new Date(observedAt),
-    finishedAt: completed && status !== "blocked" ? run.updatedAt : null,
+    ...(unverified && { isTerminal: true }),
+    finishedAt: completed && (status !== "blocked" || unverified) ? run.updatedAt : null,
     blockedReason: status === "blocked" ? reason : "",
     errorCode:
       status === "failed"

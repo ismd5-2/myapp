@@ -268,7 +268,7 @@ test(
       // Close the floating summary before operating the page underneath it on mobile.
       assert.deepEqual(
         await page.$$eval(".task-center-header-panel .tc-metric strong", values => values.map(el => el.textContent)),
-        ["1", "1", "0"]
+        ["1", "0", "0", "1", "0"]
       );
       assert.equal(await page.$eval("[data-task-center-header-row] .tc-amount", el => el.textContent), "37%");
       await page.keyboard.press("Escape");
@@ -302,9 +302,33 @@ test(
       });
       assert.deepEqual(await page.$$eval("[data-task-center-metric]", values => values.map(el => el.textContent)), [
         "1",
+        "0",
+        "0",
         "1",
         "0"
       ]);
+      for (const [metric, expected] of [
+        ["blocked", 0],
+        ["queued", 0],
+        ["failed24h", 0],
+        ["stale", 1],
+        ["running", 1]
+      ]) {
+        const selector = '[data-task-center-metric="' + metric + '"]';
+        const received = page.waitForResponse(response =>
+          response.url().includes("/system/tasks/list?metric=" + metric + "&")
+        );
+        await page.click(selector);
+        assert.equal((await received).status(), 200);
+        await page.waitForFunction(
+          count =>
+            document.querySelectorAll("[data-task-center-running-row]").length === count &&
+            (count > 0 || !!document.querySelector("[data-task-center-running] .tc-empty")),
+          {},
+          expected
+        );
+        assert.equal(await page.$eval(selector, el => el.closest("button").getAttribute("aria-pressed")), "true");
+      }
       assert.equal(await page.$eval("[data-task-center-running-row] .tc-amount", el => el.textContent), "37%");
       const translations = [require("../../locales/en.json"), require("../../locales/vi.json")];
       const warningText = await page.$eval("[data-task-center-restore-warning]", element => element.textContent);

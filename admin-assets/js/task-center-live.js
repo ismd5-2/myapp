@@ -525,15 +525,22 @@
     top.append(title, connection, refresh);
     const metrics = node("div", "", "tc-metrics");
     const values = {};
-    for (const [key, name] of [
-      ["active", "pulse"],
-      ["stale", "time"],
-      ["failed24h", "cross-circle"]
+    const buttons = [];
+    for (const [key, name, label] of [
+      ["running", "pulse", "status_running"],
+      ["queued", "time", "status_queued"],
+      ["blocked", "lock", "status_blocked"],
+      ["stale", "timer", "stale"],
+      ["failed24h", "cross-circle", "failed24h"]
     ]) {
-      const metric = node("div", "", "tc-metric");
+      const metric = node("button", "", "tc-metric");
+      metric.type = "button";
+      metric.dataset.taskFilter = key;
+      metric.setAttribute("aria-pressed", String(key === "running"));
+      buttons.push({ metric, key, name, label });
       const value = node("strong", "—");
       if (!compact) value.dataset.taskCenterMetric = key;
-      metric.append(taskIcon(node, name), value, node("span", t(key)));
+      metric.append(taskIcon(node, name), value, node("span", t(label)));
       metrics.append(metric);
       values[key] = value;
     }
@@ -542,6 +549,15 @@
       root,
       refresh,
       metrics,
+      bindMetrics(heading, select) {
+        for (const { metric, key, name, label } of buttons) {
+          metric.addEventListener("click", () => {
+            for (const entry of buttons) entry.metric.setAttribute("aria-pressed", String(entry.key === key));
+            heading.replaceChildren(taskIcon(node, name), node("span", t(key === "running" ? "running_tasks" : label)));
+            select(key);
+          });
+        }
+      },
       setConnection(state) {
         connection.dataset.state = state;
         connection.textContent = t("connection_" + state);

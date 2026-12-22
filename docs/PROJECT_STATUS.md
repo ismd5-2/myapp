@@ -1,3 +1,7 @@
+## Trung tâm tác vụ · 1.138.4
+
+Năm bộ đếm và danh sách dùng chung phạm vi quyền cho tác vụ hệ thống và GitHub. Mỗi lần chạy lại có kết quả riêng. Lượt triển khai đã hoàn thành trên GitHub nhưng thiếu bằng chứng kích hoạt được giữ trong lịch sử với cảnh báo chưa xác minh. Không thay đổi quy tắc xác minh bản phát hành hoặc khôi phục.
+
 ## Giai đoạn 3 · Phạm vi P2
 
 [Bảng đối chiếu 19 mục](GD3_P2.md) ghi nhận các phần xem trước Code Editor, lịch sử email, dung lượng lưu trữ, kiểm tra thiết kế và cuộn bảng. Lõi giữ phiên bản 1.138.2. Khi kiểm tra bản triển khai, dùng SHA để phân biệt các lần dựng.

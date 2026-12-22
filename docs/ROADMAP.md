@@ -1,3 +1,7 @@
+## Nghiệm thu Trung tâm tác vụ · 1.138.4
+
+Đối chiếu từng bộ đếm với danh sách theo quyền, kể cả GitHub và tác vụ trực tiếp. Kiểm tra một lần chạy thất bại rồi chạy lại thành công. Kiểm tra cảnh báo chưa xác minh vẫn còn trong lịch sử và các lượt chờ khôi phục vẫn mở.
+
 ## Đối chiếu sau khi tách các phần giao diện P2
 
 Dùng [danh sách P2](GD3_P2.md) để kiểm tra lại khi thay đổi bộ nạp Admin hoặc cách điều hướng AJAX. Giữ đường dẫn đăng ký model, tác vụ, adapter và các lệnh cài đặt. Các mục P3 thuộc đợt riêng.

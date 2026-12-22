@@ -1,3 +1,8 @@
+## 1.138.4 · 23/12/2026
+
+- Bấm Đang chạy, Đang chờ, Bị chặn, Dữ liệu cũ hoặc Thất bại trong 24 giờ để xem đúng nhóm tác vụ hệ thống và GitHub.
+- Giữ kết quả riêng của từng lần chạy lại GitHub. Lượt triển khai kết thúc mà chưa xác minh được kích hoạt vẫn có cảnh báo trong lịch sử.
+
 ## 1.138.2 · 23/12/2026
 
 - Giảm giật khi chuyển mục quản trị trên điện thoại. Bộ lọc Trung tâm tác vụ dùng trạng thái hiển thị có sẵn và trình duyệt có thể giải phóng các màn hình cũ sau khi tải mô-đun.

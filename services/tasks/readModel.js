@@ -18,7 +18,37 @@ const reconcile = require("./reconcile");
 const settings = require("./settings");
 const journal = require("./journal");
 const liveChecks = require("./liveChecks");
+const { DEFAULT_GRACE_MS } = require("./stuckDetector");
 const PAGE_MAX = 100;
+const pendingStatuses = ["queued", "waiting", "retrying"];
+const monitoredStatuses = ["running", "blocked", "rolling_back", ...pendingStatuses];
+function metricFilters(now = Date.now()) {
+  const open = { isTerminal: { $ne: true } };
+  const cutoff = new Date(now - DEFAULT_GRACE_MS);
+  const recent = new Date(now - 86400000);
+  return {
+    running: { ...open, status: "running" },
+    queued: { ...open, status: { $in: pendingStatuses } },
+    blocked: { ...open, status: "blocked" },
+    stale: {
+      ...open,
+      $or: [
+        { stale: true },
+        {
+          status: { $in: monitoredStatuses },
+          $and: [
+            { $or: [{ heartbeatAt: null }, { heartbeatAt: { $lte: cutoff } }] },
+            { $or: [{ lastSeenAt: { $lte: cutoff } }, { lastSeenAt: null, updatedAt: { $lte: cutoff } }] }
+          ]
+        }
+      ]
+    },
+    failed24h: {
+      status: "failed",
+      $or: [{ finishedAt: { $gte: recent } }, { finishedAt: null, createdAt: { $gte: recent } }]
+    }
+  };
+}
 function pickList(value, allowed, { maximum = 20, maxLength = 60 } = {}) {
   if (value == null || value === "") return [];
   const items = Array.isArray(value) ? value : String(value).split(",");
@@ -138,21 +168,29 @@ function filterTask({ user, query = {} }) {
     filter.$and.push({ $or: alternatives });
   }
   const scope = access.queryScope(user);
-  return {
+  const metric = query.metric;
+  // Bind the cursor to the selected window, not to a changing clock value.
+  const fingerprint = pagination.filterFingerprint({
     filter,
     scope,
-    fingerprint: pagination.filterFingerprint({
-      filter,
-      scope,
-      user: String(user?._id || user?.id || user?.role || "")
-    })
-  };
+    metric,
+    user: String(user?._id || user?.id || user?.role || "")
+  });
+  if (metric === undefined) return { filter, scope, fingerprint };
+  const windows = metricFilters();
+  if (typeof metric !== "string" || !Object.hasOwn(windows, metric) || String(query.archived) === "true")
+    throw new AppError(400, "errors.validation");
+  return { filter: combine(filter, windows[metric]), scope, fingerprint };
 }
 function serialized(doc, user) {
   const result = redaction.serializeTask(doc, { includeActor: require("../adminPermissions").can(user, "users.read") });
   delete result.metadata.ciSnapshot;
   result.category = require("./kinds").categoryForTask(result);
   result.isTerminal = doc.isTerminal === true || state.isTerminal(result.status);
+  if (!result.isTerminal && monitoredStatuses.includes(doc.status)) {
+    const last = Math.max(+new Date(doc.heartbeatAt || 0), +new Date(doc.lastSeenAt || doc.updatedAt || 0));
+    if (last && last <= Date.now() - DEFAULT_GRACE_MS) result.stale = true;
+  }
   const githubActions =
     doc.sourceNamespace === "github-actions" &&
     doc.kind === "github.workflow.run" &&
@@ -212,8 +250,12 @@ async function list({ user, query = {} } = {}) {
           .select("+_trash")
           .lean()
       : [],
-    !cursor && query.live === "true" && query.status === "running" && query.taskGroup !== "github"
-      ? liveChecks.list(user, limit)
+    !cursor &&
+    query.live === "true" &&
+    query.status === "running" &&
+    query.taskGroup !== "github" &&
+    (query.metric === undefined || query.metric === "running")
+      ? liveChecks.list(user, query.metric ? PAGE_MAX : limit)
       : []
   ]);
   const items = rows
@@ -242,38 +284,41 @@ async function list({ user, query = {} } = {}) {
 async function summary({ user } = {}) {
   if (!access.canRead(user)) throw new AppError(403, "errors.forbidden");
   const scope = combine(access.queryScope(user), { archivedAt: null, _trash: { $exists: false } });
-  const recent = new Date(Date.now() - 86400000);
+  const windows = metricFilters();
+  const facets = { grouped: [{ $group: { _id: "$status", count: { $sum: 1 } } }] };
+  for (const [name, match] of Object.entries({
+    ...windows,
+    active: {
+      isTerminal: { $ne: true },
+      status: { $nin: ["success", "partial_success", "rolled_back", "failed", "cancelled", "skipped"] }
+    }
+  }))
+    facets[name] = [{ $match: match }, { $count: "count" }];
   const canSeeSystemTelemetry = require("../adminPermissions").can(user, "system.read");
   const canSeeCron = require("../adminPermissions").can(user, "cron.read");
-  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice, journalStatus, liveCount] =
-    await Promise.all([
-      SystemTask.aggregate([{ $match: scope }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
-      SystemTask.countDocuments(combine(scope, { status: "failed", createdAt: { $gte: recent } })),
-      SystemTask.countDocuments(combine(scope, { stale: true, isTerminal: { $ne: true } })),
-      SystemTask.countDocuments(
-        combine(scope, {
-          isTerminal: { $ne: true },
-          status: { $nin: ["success", "partial_success", "rolled_back", "failed", "cancelled", "skipped"] }
-        })
-      ),
-      canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
-      canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
-      restoreReview.notice(),
-      canSeeSystemTelemetry ? journal.supplemental.status() : null,
-      liveChecks.count(user)
-    ]);
+  const [[totals], cron, reconciliation, restoreNotice, journalStatus, liveCount] = await Promise.all([
+    SystemTask.aggregate([{ $match: scope }, { $facet: facets }]),
+    canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
+    canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
+    restoreReview.notice(),
+    canSeeSystemTelemetry ? journal.supplemental.status() : null,
+    liveChecks.count(user)
+  ]);
   const counts = Object.fromEntries(state.STATUSES.map(status => [status, 0]));
-  for (const row of grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
+  for (const row of totals.grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
-  const active = activeCount + liveCount;
+  const count = key => totals[key][0]?.count || 0;
   return {
     checkedAt: new Date().toISOString(),
     total,
     counts,
     liveRunning: liveCount,
-    active,
-    stale,
-    failed24h,
+    active: count("active") + liveCount,
+    running: count("running") + liveCount,
+    queued: count("queued"),
+    blocked: count("blocked"),
+    stale: count("stale"),
+    failed24h: count("failed24h"),
     restoreReviewRequired: restoreReview.pending(restoreNotice),
     recoveryDispatch: await require("../recoveryDispatch").summary(restoreNotice, user),
     restoreReview: restoreReview.checklist(
