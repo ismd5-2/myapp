@@ -18,5 +18,23 @@ module.exports = host => {
     },
     { versionKey: false }
   );
-  return { Profile: host.model("Profile", schema), Selection: host.model("Homepage", selection) };
+  // A track stays immutable across publication. Never load its bytes with the profile.
+  const audio = new host.mongoose.Schema(
+    {
+      owner: { type: host.mongoose.Schema.Types.ObjectId, required: true },
+      slot: Number,
+      revision: Number,
+      expiresAt: Date,
+      mime: String,
+      bytes: { type: Buffer, select: false }
+    },
+    { versionKey: false }
+  );
+  audio.index({ owner: 1, slot: 1 }, { unique: true });
+  audio.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  return {
+    Profile: host.model("Profile", schema),
+    Selection: host.model("Homepage", selection),
+    Audio: host.model("Audio", audio)
+  };
 };

@@ -1,8 +1,9 @@
 "use strict";
 const v = require("./services/validation");
+const audio = require("./services/audio");
 module.exports = host => {
-  const { Profile, Selection } = require("./models")(host);
-  const service = require("./services/profile")({ host, Profile, Selection });
+  const { Profile, Selection, Audio } = require("./models")(host);
+  const service = require("./services/profile")({ host, Profile, Selection, Audio });
   const api = host.express.Router(),
     publicPages = host.express.Router();
   const json = (handler, action) => async (req, res, next) => {
@@ -30,6 +31,37 @@ module.exports = host => {
     "/me",
     json(req => service.view(req.user))
   );
+  const binary = "application/octet-stream";
+  const raw = host.express.raw({ type: binary, limit: audio.maxBytes, inflate: false });
+  let uploads = 0;
+  api.post(
+    "/audio/:version",
+    json(async req => {
+      if (!req.is(binary) || !/^\d+$/.test(req.params.version)) throw new v.ProfileError("badAudio", 415);
+      if (uploads >= 3) throw new v.ProfileError("audioBusy", 429);
+      uploads++;
+      try {
+        await new Promise((resolve, reject) =>
+          raw(req, req.res, error =>
+            error
+              ? reject(new v.ProfileError(error.status === 413 ? "audioSize" : "badAudio", error.status || 400))
+              : resolve()
+          )
+        );
+        const limit = host.limits.get("fileMaxBytes", audio.maxBytes, req.user);
+        if (limit && req.body?.length > limit) throw new v.ProfileError("audioSize", 413);
+        return await service.upload(req.user, Number(req.params.version), req.body);
+      } finally {
+        uploads--;
+      }
+    }, "audio")
+  );
+  api.get("/audio/:id", async (req, res) =>
+    audio.send(req, res, await service.audio.read(req.params.id, req.user._id))
+  );
+  publicPages.get("/:slug/audio/:id", async (req, res) =>
+    audio.send(req, res, await service.audio.read(req.params.id, null, req.params.slug))
+  );
   api.put(
     "/draft",
     json(req => service.save(req.user, req.body || {}), "save")
@@ -50,41 +82,43 @@ module.exports = host => {
     "/homepage",
     json(req => service.setHomepage(req.user, req.body || {}), "homepage")
   );
-  const policy = (req, res, next) => {
+  const page = (req, profile, preview) => {
+    const res = req.res;
     for (const header of ["Content-Security-Policy", "Content-Security-Policy-Report-Only"]) {
       const existing = res.get(header);
-      if (existing)
+      if (existing) {
+        const sources = " https://www.youtube.com/iframe_api https://www.youtube.com/s/player/";
+        const directives = existing
+          .split(";")
+          .map(item => item.trim())
+          .filter(item => item && !/^frame-src\s/i.test(item));
+        const videos = profile.videos.some(row => row.visible);
+        if (videos && !directives.some(item => /^script-src\s/i.test(item))) directives.push("script-src 'self'");
         res.set(
           header,
-          existing.replace(/(?:^|;)\s*frame-src[^;]*/g, "") + "; frame-src https://www.youtube-nocookie.com"
+          [
+            ...directives.map(item => (videos && /^script-src(?:-elem)?\s/i.test(item) ? item + sources : item)),
+            "frame-src https://www.youtube-nocookie.com"
+          ].join("; ")
         );
+      }
     }
-    next();
+    return { profile, preview, embed: v.embed };
   };
   api.get(
     "/preview",
-    policy,
     host.view.document(
       "views/public.ejs",
       req => req.t("public_profile.preview"),
-      async req => ({
-        profile: await service.preview(req.user),
-        preview: true,
-        embed: v.embed
-      })
+      async req => page(req, await service.preview(req.user), true)
     )
   );
-  publicPages.use(policy);
   publicPages.get(
     "/",
     host.view.document(
       "views/public.ejs",
       req => req.t("public_profile.title"),
-      async () => ({
-        profile: await service.home(),
-        preview: false,
-        embed: v.embed
-      })
+      async req => page(req, await service.home(), false)
     )
   );
   publicPages.get(
@@ -92,18 +126,14 @@ module.exports = host => {
     host.view.document(
       "views/public.ejs",
       req => req.t("public_profile.title"),
-      async req => ({
-        profile: await service.public(req.params.slug),
-        preview: false,
-        embed: v.embed
-      })
+      async req => page(req, await service.public(req.params.slug), false)
     )
   );
   return {
     api,
     publicPages,
     async init() {
-      await Promise.all([Profile.init(), Selection.init()]);
+      await Promise.all([Profile.init(), Selection.init(), Audio.init()]);
       const addon = await host.services.manager.get(host.id);
       const previous = (addon.history || []).findLast(item => item.settings?.homepageOwner);
       const owner = previous?.settings?.homepageOwner;
@@ -111,6 +141,6 @@ module.exports = host => {
         await Selection.updateOne({ _id: "homepage" }, { $setOnInsert: { owner } }, { upsert: true });
     },
     stop() {},
-    removeData: () => Promise.all([Profile.deleteMany({}), Selection.deleteMany({})])
+    removeData: () => Promise.all([Profile.deleteMany({}), Selection.deleteMany({}), Audio.deleteMany({})])
   };
 };

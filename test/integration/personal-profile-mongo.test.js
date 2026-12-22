@@ -54,6 +54,7 @@ test(
     const service = require("../../examples/addons/personal-profile/services/profile")({
       host,
       Profile,
+      Audio: mongoose.models["personal-profile:Audio"],
       Selection: mongoose.models["personal-profile:Homepage"]
     });
     const app = express();
@@ -82,7 +83,36 @@ test(
       state.draft.videos = [
         { title: "Demo", url: "https://youtu.be/dQw4w9WgXcQ", autoplay: true, loop: true, visible: true }
       ];
+      const audioBase = base + "/api/addons/personal-profile/audio/";
+      const publicAudio = base + "/share/personal-profile/owner-page/audio/";
+      const as = user => ({ "x-test-owner": String(user._id) });
+      const upload = (body, version = 0) =>
+        fetch(audioBase + version, {
+          method: "POST",
+          headers: { ...as(owner), "Content-Type": "application/octet-stream" },
+          body
+        });
+      const wave = Buffer.concat([
+        Buffer.from("524946462c00000057415645666d74201000000001000100401f0000803e0000020010006461746108000000", "hex"),
+        Buffer.alloc(8)
+      ]);
+      const Audio = mongoose.models["personal-profile:Audio"];
+      assert.equal((await upload(Buffer.from("<html>"))).status, 400);
+      const song = (await (await upload(wave)).json()).data;
+      const hidden = (await (await upload(wave)).json()).data;
+      assert.equal((await fetch(audioBase + song.id, { headers: as(owner) })).status, 404);
+      state.draft.audio.tracks = [
+        { ...song, title: "First track", visible: true },
+        { ...hidden, title: "Private song", visible: false }
+      ];
+      await assert.rejects(service.save(other, { version: 0, content: state.draft }), { statusCode: 400 });
       state = await service.save(owner, { version: state.version, content: state.draft });
+      assert.equal((await upload(wave, 0)).status, 409);
+      assert.equal((await fetch(audioBase + song.id)).status, 401);
+      assert.equal((await fetch(audioBase + song.id, { headers: as(other) })).status, 404);
+      assert.equal((await fetch(audioBase + song.id, { headers: as(owner) })).status, 200);
+      assert.equal((await fetch(publicAudio + song.id)).status, 404);
+      assert.equal(await Audio.countDocuments({ expiresAt: { $exists: true } }), 0);
       assert.equal(state.hasDraft, true);
       assert.equal(state.hasUnpublishedChanges, true);
       await assert.rejects(service.public("owner-page"), { statusCode: 404 });
@@ -104,7 +134,11 @@ test(
       assert.equal(preview.status, 200);
       assert.match(preview.headers.get("content-security-policy"), /frame-src https:\/\/www.youtube-nocookie.com/);
       assert.match(preview.headers.get("cache-control"), /no-store/);
-      assert.match(await preview.text(), /Draft text/);
+      const previewHtml = await preview.text();
+      assert.match(previewHtml, /Draft text/);
+      assert.ok(previewHtml.includes("/api/addons/personal-profile/audio/" + song.id));
+      assert.ok(!previewHtml.includes(hidden.id));
+      assert.ok(preview.headers.get("content-security-policy").includes("https://www.youtube.com/iframe_api"));
       state = await service.publish(owner, { version: state.version, confirm: true });
       assert.equal(state.hasUnpublishedChanges, false);
       assert.equal((await service.home()).title, "Published title");
@@ -112,7 +146,16 @@ test(
       state = await service.setHomepage(owner, { enabled: true, confirm: true });
       assert.equal(state.homepage, true);
       assert.equal((await service.home()).title, "Published title");
+      const sample = await fetch(publicAudio + song.id, { headers: { range: "bytes=1-6" } });
+      assert.equal(sample.status, 206);
+      assert.equal(sample.headers.get("content-range"), "bytes 1-6/52");
+      assert.equal(sample.headers.get("content-type"), "audio/wav");
+      assert.match(sample.headers.get("cache-control"), /no-store/);
+      assert.deepEqual(Buffer.from(await sample.arrayBuffer()), wave.subarray(1, 7));
+      assert.equal((await fetch(publicAudio + hidden.id)).status, 404);
+      assert.equal((await fetch(publicAudio + song.id, { headers: { range: "bytes=500-" } })).status, 416);
       const oldVersion = state.version;
+      state.draft.audio.tracks = [];
       state.draft.cover = "night";
       state.draft.title = "Private change";
       state.draft.sections = [];
@@ -134,18 +177,28 @@ test(
       assert.equal((await service.public("owner-page")).name, "Owner");
       const page = await fetch(base + "/share/personal-profile/owner-page");
       assert.equal(page.status, 200);
-      assert.match(await page.text(), /Published title/);
+      const publicHtml = await page.text();
+      assert.match(publicHtml, /Published title/);
+      assert.ok(publicHtml.includes("/share/personal-profile/owner-page/audio/" + song.id));
+      assert.ok(!publicHtml.includes(hidden.id));
+      assert.equal((await fetch(publicAudio + song.id)).status, 200);
+      assert.equal((await fetch(audioBase + song.id, { headers: as(owner) })).status, 404);
       const home = await fetch(base + "/share/personal-profile");
       assert.equal(home.status, 200);
       await assert.rejects(service.unpublish(owner, { version: state.version, confirm: false }), { statusCode: 400 });
       state = await service.unpublish(owner, { version: state.version, confirm: true });
       assert.equal(addon.homepage, false);
+      assert.equal((await fetch(publicAudio + song.id)).status, 404);
+      assert.equal(await Audio.countDocuments({}), 0);
+      await upload(wave, state.version);
+      assert.equal(await Audio.countDocuments({}), 1);
       await assert.rejects(service.public("owner-page"), { statusCode: 404 });
       assert.equal((await fetch(base + "/share/personal-profile/owner-page")).status, 404);
       await service.remove(owner, { version: state.version, confirm: true });
       assert.equal((await service.view(owner)).hasDraft, false);
       const removed = await Profile.findById(owner._id).lean();
       assert.equal(removed.draft, undefined);
+      assert.equal(await Audio.countDocuments({}), 0);
       assert.equal(removed.published, undefined);
       await assert.rejects(service.save(owner, { version: state.version, content: state.draft }), { statusCode: 409 });
       assert.equal(await Profile.countDocuments({ _id: other._id }), 1);

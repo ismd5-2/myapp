@@ -32,7 +32,7 @@ test("profile validates bounded plain-text content, contact links and image sign
   assert.throws(() => v.content({ ...input, sections: Array(21).fill(input.sections[0]) }), v.ProfileError);
   assert.throws(() => v.content({ ...input, skills: [{ label: "JS", level: 101 }] }), v.ProfileError);
 });
-test("YouTube input becomes a fixed embed with muted autoplay and correct single-video looping", () => {
+test("YouTube embeds defer autoplay for visibility checks and preserve muted legacy settings and looping", () => {
   for (const url of [
     "https://youtu.be/dQw4w9WgXcQ",
     "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3",
@@ -50,8 +50,9 @@ test("YouTube input becomes a fixed embed with muted autoplay and correct single
     assert.throws(() => v.youtube(url), v.ProfileError);
   const url = new URL(v.embed({ url: "https://youtu.be/dQw4w9WgXcQ", autoplay: true, loop: true }));
   assert.equal(url.origin, "https://www.youtube-nocookie.com");
-  assert.equal(url.searchParams.get("autoplay"), "1");
+  assert.equal(url.searchParams.get("autoplay"), "0");
   assert.equal(url.searchParams.get("mute"), "1");
+  assert.equal(url.searchParams.get("enablejsapi"), "1");
   assert.equal(url.searchParams.get("playlist"), "dQw4w9WgXcQ");
   const manual = new URL(v.embed({ url: "https://youtu.be/dQw4w9WgXcQ", autoplay: false, loop: false }));
   assert.equal(manual.searchParams.get("autoplay"), "0");
@@ -84,7 +85,9 @@ test("public profile escapes user content, hides disabled rows and renders video
   assert.match(html, /href="#profile-videos"/);
   assert.doesNotMatch(html, /href="#profile-information"/);
   assert.ok(html.includes("&lt;img src=x onerror=bad()&gt;"));
-  assert.ok(html.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&amp;mute=1"));
+  assert.ok(html.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=0&amp;mute=1"));
+  assert.ok(html.includes('data-mode="muted"'));
+  assert.ok(html.includes("assets/playback.js"));
   assert.ok(html.includes("noindex,nofollow"));
   assert.ok(html.includes("/css/home.css"));
   assert.ok(html.includes("/js/home.js"));
@@ -161,4 +164,42 @@ test("both editor languages have the same keys and the three working tabs", asyn
     assert.ok(html.includes(dictionary.live));
     assert.ok(html.includes(dictionary.preview));
   }
+});
+
+test("video playback preferences migrate old drafts and reject unknown modes", () => {
+  const video = { title: "Demo", url: "https://youtu.be/dQw4w9WgXcQ" };
+  const normalize = extra => v.content({ ...v.defaults(), videos: [{ ...video, ...extra }] }).videos[0];
+  assert.equal(normalize({ autoplay: true }).mode, "muted");
+  assert.equal(normalize({ autoplay: false }).mode, "manual");
+  for (const mode of ["manual", "muted", "sound"]) {
+    const saved = normalize({ mode });
+    assert.equal(saved.mode, mode);
+    assert.equal(saved.autoplay, mode !== "manual");
+    assert.equal(new URL(v.embed(saved)).searchParams.get("mute"), mode === "muted" ? "1" : "0");
+  }
+  assert.throws(() => normalize({ mode: "invalid" }), v.ProfileError);
+});
+
+test("profile tracks use unique opaque ids, a bounded playlist and recognized audio containers", () => {
+  const { audioType, maxBytes } = require("../../examples/addons/personal-profile/services/audio");
+  const track = { id: "1".repeat(24), title: "Song", visible: true };
+  const save = tracks => v.content({ ...v.defaults(), audio: { tracks, autoplay: true, loop: false } }).audio;
+  assert.deepEqual(save([track]), { tracks: [track], autoplay: true, loop: false });
+  for (const bad of [[track, track], [{ ...track, id: "https://example.com/music.mp3" }], Array(6).fill(track)]) {
+    assert.throws(() => save(bad), v.ProfileError);
+  }
+  for (const data of [
+    Buffer.alloc(50),
+    Buffer.from("ID3" + "x".repeat(60)),
+    Buffer.from("<html>" + "a".repeat(100)),
+    Buffer.from("0000ftypmoovmdatsoun" + ".".repeat(40))
+  ]) {
+    assert.throws(() => audioType(data), v.ProfileError);
+  }
+  assert.throws(() => audioType(Buffer.alloc(maxBytes + 1)), { statusCode: 413 });
+  const frames = Buffer.alloc(834);
+  frames.set([255, 251, 144, 0], 0);
+  frames.set([255, 251, 144, 0], 417);
+  assert.equal(audioType(frames), "audio/mpeg");
+  assert.throws(() => audioType(frames.subarray(0, 604)), v.ProfileError);
 });

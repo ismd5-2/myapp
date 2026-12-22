@@ -1,4 +1,4 @@
-# Profile cá nhân 1.2.0
+# Profile cá nhân 1.3.0
 
 Tiện ích dùng core từ 1.64.0 đến trước 2.0.0. Mở **Thư viện tiện ích → Profile cá nhân** để cài hoặc cập nhật, bật tiện ích rồi vào `/addons/personal-profile`. Bản cài đặt dùng gói riêng. Cập nhật mã nguồn website chưa thay thế gói đã cài.
 
@@ -24,8 +24,21 @@ Quản trị viên có thể chọn **Thao tác → Đặt làm trang chủ** sa
 
 ## Video YouTube
 
-Dùng liên kết HTTPS dạng watch, youtu.be, Shorts, live hoặc embed. Video nhúng từ youtube-nocookie.com. Tự phát bắt đầu ở chế độ tắt tiếng. Khách có thể bật tiếng trong trình phát. Tùy chọn lặp lại chỉ áp dụng cho video đã chọn. Trình duyệt hoặc chủ kênh có thể chặn phát. Chính sách CSP chỉ cho phép iframe YouTube trên trang công khai và bản xem trước đầy đủ.
+Vào **Nội dung → Video YouTube → Thêm mục**, nhập tiêu đề và liên kết HTTPS dạng watch, youtu.be, Shorts, live hoặc embed. Chọn **Phát thủ công**, **Tự phát tắt tiếng** hoặc **Tự phát có tiếng**. Video cũ giữ chế độ cũ. **Phát lặp lại** áp dụng cho từng video.
+
+Trang chỉ yêu cầu một video tự phát khi hơn nửa khung hình xuất hiện và thẻ đang mở. Khi trình duyệt chặn phát có tiếng, trang thử phát tắt tiếng rồi hiện **Bật âm thanh** bên dưới. Nếu cả hai lần đều bị chặn, nhấn nút này hoặc dùng điều khiển của YouTube. Lựa chọn tắt tiếng được nhớ theo đường dẫn hồ sơ trên trình duyệt khi bộ nhớ trang web khả dụng. Chủ kênh có thể chặn nhúng. Trang có video dùng iframe youtube-nocookie.com và tải YouTube IFrame API để điều khiển phát.
+
+## Nhạc nền từ thiết bị
+
+1. Mở **Nội dung → Nhạc nền → Thêm tệp âm thanh**. Chọn tối đa 5 tệp MP3, M4A, OGG, Opus hoặc WAV, tối đa 8 MiB mỗi tệp, trong giới hạn tải lên được quản trị viên cho phép. Khả năng phát từng định dạng phụ thuộc trình duyệt. Có thể dùng nhạc nền riêng mà không cần thêm video.
+2. Nghe thử, đặt tên bài và chọn **Hiển thị**. Dùng **Thao tác** để đổi thứ tự hoặc bỏ bài. Bật **Tự phát nhạc** để thử phát ngay khi mở trang, **Lặp danh sách** để trở về bài đầu sau bài cuối.
+3. Chọn **Lưu nháp** để tải tệp lên, rồi **Xem bản đã lưu** để nghe thử. Chọn **Thao tác → Xuất bản** để thay danh sách công khai. Bài hiển thị có thể được khách tải về. Chỉ dùng âm thanh mà bạn có quyền chia sẻ.
+4. Khách có thể chọn bài, tạm dừng, tua hoặc thay đổi âm lượng bằng trình phát. Nếu bị chặn tự phát, chọn **Phát nhạc nền**. Video tự phát sẽ ưu tiên tắt tiếng khi nhạc đang phát. Bật tiếng video sẽ tạm dừng nhạc.
+
+Máy chủ lưu tệp riêng theo chủ hồ sơ và kiểm tra bản nháp hoặc bản đã xuất bản cho mỗi lần đọc, kể cả khi tua. Tệp tải lên chưa gắn với bản nháp có hạn dùng 24 giờ. Tệp không còn trong cả hai phiên bản được dọn khi lưu thay đổi. Ngừng công khai sẽ ngắt truy cập công khai và giữ bản nháp.
 
 ## Kiểm tra khi cập nhật
 
-Cập nhật qua trình quản lý gói chính thức, giữ nguyên dữ liệu và quyền. Với bản 1.1.0 hoặc 1.1.1 đang làm trang chủ, quản trị viên có thể kiểm tra trước bằng `node scripts/upgrade-official-profile-footer.js --check`. Lệnh `--apply` chỉ dùng trong quy trình triển khai sau khi đã kiểm tra. Khởi động lại ứng dụng sau khi áp dụng để nạp gói mới. Kiểm tra liên kết cũ, ảnh đại diện, trang chủ, quyền xem nháp và các mục ẩn. Nếu cần quay lui, dùng lịch sử gói trong Quản lý tiện ích.
+Trong **Thư viện tiện ích**, kiểm tra thay đổi cho phép trang công khai tải `assets/playback.js` rồi cập nhật gói chính thức. Không cần đổi tuyến, cấp quyền mới cho tài khoản hay chuyển đổi dữ liệu. Bản cập nhật không tự bật âm thanh cho hồ sơ đang có.
+
+Với gói chính thức 1.1.0, 1.1.1 hoặc 1.2.0 đang làm trang chủ, có thể kiểm tra bằng `node scripts/upgrade-official-profile-footer.js --check` trong container ứng dụng. Đối chiếu phiên bản và thay đổi tài nguyên công khai duy nhất. Khi đã duyệt, dùng `node scripts/upgrade-official-profile-footer.js --apply <capabilityFingerprint>` với giá trị từ lần kiểm tra. Sau khi ứng dụng nạp gói, kiểm tra trang chủ, đường dẫn cũ, ảnh đại diện, bản nháp, mục ẩn và phát nhạc. Nếu cần quay lui, dùng lịch sử gói trong Quản lý tiện ích.
