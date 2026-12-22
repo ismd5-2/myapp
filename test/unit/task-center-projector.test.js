@@ -400,7 +400,7 @@ test("an unverified successful workflow ends its task without claiming productio
   assert.equal(record.metadata.activation, "unverified");
   assert.equal(record.isTerminal, true);
   assert.equal(record.finishedAt, run.updatedAt);
-  for (const outcome of ["recovery_required", "post_verification_pending", "rollback_unverified"]) {
+  for (const outcome of ["deployed", "recovery_required", "post_verification_pending", "rollback_unverified"]) {
     const pending = projector.normalizeObservation("updates", adapter.map({ ...run, outcome }));
     assert.equal(pending.isTerminal, false);
     assert.equal(pending.finishedAt, null);

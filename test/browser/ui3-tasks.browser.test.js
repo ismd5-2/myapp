@@ -319,7 +319,8 @@ test(
           response.url().includes("/system/tasks/list?metric=" + metric + "&")
         );
         await page.click(selector);
-        assert.equal((await received).status(), 200);
+        // Returning to a previously loaded metric can revalidate its ETag.
+        assert.ok([200, 304].includes((await received).status()));
         await page.waitForFunction(
           count =>
             document.querySelectorAll("[data-task-center-running-row]").length === count &&

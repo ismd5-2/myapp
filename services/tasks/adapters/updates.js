@@ -29,8 +29,9 @@ function map(run, snapshot) {
   const assessment = assess(run, snapshot);
   const { status, activation, coordinator, outcome } = assessment;
   // A finished workflow without a production receipt remains unverified in history.
-  // Recovery and pending verification still require an open task.
-  const unverified = completed && run.conclusion === "success" && outcome === "success_unverified";
+  // A deployment reported by the host can still receive its activation receipt.
+  const unverified =
+    completed && run.conclusion === "success" && outcome === "success_unverified" && run.outcome !== "deployed";
   const evidence = assessment.bound ? run.host : null;
   // Old unversioned progress messages carry no proof of activation.
   const progress =
