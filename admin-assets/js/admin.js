@@ -261,10 +261,10 @@
       };
     }
     const lazyScripts = (window.__adminLazyScripts ||= new Map());
-
+    const versioned = /\/(?:system-tasks|task-center-(?:header|live|v2)|admin-(?:release-progress|updates))\.js$/;
     function loadScript(src) {
       const release = root.dataset.release || "dev";
-      const key = /\/(?:system-tasks|task-center-(?:header|live|v2))\.js$/.test(src) ? src + "?v=" + release : src;
+      const key = versioned.test(src) ? src + "?v=" + release : src;
       if (lazyScripts.has(key)) return lazyScripts.get(key);
       const promise = new Promise((resolve, reject) => {
         const script = document.createElement("script");

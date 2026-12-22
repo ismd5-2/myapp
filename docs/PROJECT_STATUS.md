@@ -1,3 +1,7 @@
+## Tiến trình và nhật ký triển khai Production
+
+[admin-release-progress.js](../admin-assets/js/admin-release-progress.js) dựng các bước triển khai và nội dung nhật ký từ dữ liệu từng lượt chạy. Admin lưu hai tệp giao diện theo SHA để khi chuyển trang sau phát hành, màn hình Cập nhật dùng đúng bản của mô-đun tiến trình. Trang Cập nhật vẫn quản lý kết nối, bộ lọc và vị trí cuộn của từng nhật ký. Cách xác minh SHA, điều kiện triển khai và phiên bản lõi giữ nguyên.
+
 ## Profile cá nhân 1.3.0
 
 [Tiện ích](PERSONAL_PROFILE_ADDON.md) có ba chế độ phát YouTube và danh sách nhạc nền tải trực tiếp. Bản nháp và bản công khai dùng chung tệp theo chủ sở hữu khi còn tham chiếu. Bản cài riêng cần cập nhật qua trình quản lý gói. Phiên bản lõi giữ nguyên.

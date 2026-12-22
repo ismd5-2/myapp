@@ -1,3 +1,7 @@
+## Kiểm tra tiến trình triển khai trên trang Cập nhật
+
+Dùng `admin-modularization.test.js` để kiểm tra tải lại hai tệp giao diện khi SHA thay đổi. Chạy `ui6-update-management.browser.test.js` với dữ liệu mô phỏng. Kiểm tra bước xác minh CI thất bại, lượt không đổi ứng dụng và lượt đang chờ xác minh runtime. Nhật ký phải bỏ qua bản ghi chỉ số, giữ vị trí cuộn khi đọc dòng cũ và cập nhật đúng sau khi kết nối lại. Đối chiếu SHA khi triển khai vì phiên bản lõi giữ nguyên.
+
 ## Nghiệm thu Profile cá nhân 1.3.0
 
 Kiểm tra nhạc nền không có video, yêu cầu chạm để phát trên điện thoại và chuyển giữa nhạc với tiếng video. Xác nhận bài ẩn, bản nháp và đường dẫn sau khi ngừng công khai không phục vụ tệp cho khách. Đối chiếu phiên bản gói đã cài riêng với [hướng dẫn cập nhật](PERSONAL_PROFILE_ADDON.md).

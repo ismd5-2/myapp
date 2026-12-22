@@ -697,7 +697,7 @@ test(
         realtime.emit("system:updates:production", { repository: canonical, runs: state.runs });
       }
       try {
-        push("building_image", [build(1)]);
+        push("building_image", [build(1), { ...build(99), metrics: { seconds: 1 } }]);
         await mount(page, base, "vi", "dark", 390);
         await page.waitForSelector(rows + '[open] [data-release-step="building_image"][aria-current="step"]', {
           visible: true
@@ -706,6 +706,9 @@ test(
           Number(bar.getAttribute("aria-valuenow"))
         );
         assert.ok(initial > 0 && initial < 100);
+        const firstLog = await page.$eval(rows + " pre", log => log.textContent);
+        assert.match(firstLog, /Docker #1/);
+        assert.doesNotMatch(firstLog, /Docker #99/);
         push(
           "building_image",
           Array.from({ length: 50 }, (_, index) => build(index + 1))
@@ -817,6 +820,12 @@ test(
             await page.waitForSelector('[data-production-run="817-1"] summary');
             const readRun = id =>
               page.$eval('[data-production-run="' + id + '-1"]', entry => ({
+                steps: Object.fromEntries(
+                  Array.from(entry.querySelectorAll("[data-release-step]"), el => [
+                    el.dataset.releaseStep,
+                    el.dataset.state
+                  ])
+                ),
                 success: entry.querySelector("summary .text-success-emphasis")?.textContent,
                 warning: entry.querySelector(".text-warning-emphasis")?.textContent,
                 detail: entry.querySelector("div.text-danger-emphasis")?.textContent,
@@ -826,6 +835,7 @@ test(
             const success = await readRun(811);
             assert.equal(success.success, lang === "vi" ? "Triển khai thành công" : "Deployment successful");
             assert.equal(success.detail, undefined);
+            assert.equal(success.steps.runtime, "done");
             assert.ok(success.warning);
             assert.doesNotMatch(success.text, /release_inputs_changed|post_verification_pending|VPS error|Lỗi VPS/);
 
@@ -836,10 +846,17 @@ test(
             assert.equal(storage.href, "https://github.com/" + canonical + "/actions/runs/812");
 
             const ci = await readRun(813);
+            assert.equal(ci.steps["release-gate"], "failed");
+            assert.equal(ci.steps.runtime, "waiting");
             assert.match(ci.detail, lang === "vi" ? /kiểm thử PR/ : /tested PR evidence/);
             assert.match(ci.detail, lang === "vi" ? /nhật ký GitHub/ : /GitHub Actions log/);
 
             const waiting = await readRun(814);
+            assert.equal(waiting.steps.runtime, "unknown");
+            const unchanged = await readRun(817);
+            assert.equal(unchanged.steps.checking_host, "done");
+            assert.equal(unchanged.steps.building_image, "skipped");
+            assert.equal(unchanged.steps.runtime, "skipped");
             assert.match(waiting.text, lang === "vi" ? /cụm Fleet/ : /Fleet nodes/);
             for (const id of [814, 815, 817]) {
               const entry = await readRun(id);
