@@ -1,3 +1,7 @@
+## Điều hướng hồ sơ · 1.138.1
+
+Bộ hẹn giờ sau khi lưu hồ sơ kiểm tra cả trạng thái điều hướng và vòng đời của biểu mẫu. Ca UI5 giữ phản hồi tab Bảo mật qua mốc tải lại và kiểm tra trình duyệt vẫn dùng cùng tài liệu. Các lần lưu liên tiếp chỉ giữ bộ hẹn giờ mới nhất.
+
 ## Dung lượng VPS · 1.138.0
 
 Đã bổ sung phần đo theo nhóm cho máy chính và máy đăng ký ở Trung tâm dung lượng, dùng lại tác vụ lấy số liệu hiện có. Dữ liệu tổng hợp lưu theo giờ trên máy được đo. Bộ thu cần bật riêng. Máy Fleet chỉ có trong Tổng quan vẫn giữ chế độ lấy mẫu nhẹ. Tình trạng phát hành, kết quả đo và giới hạn thử nghiệm được ghi theo SHA trong PR.

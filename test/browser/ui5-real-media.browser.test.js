@@ -79,9 +79,20 @@ test(
               url: base
             });
             page.on("pageerror", e => errors.push(e.message));
+            const slowTab = lang === "vi" && mode === "light" && width === 320;
+            let delayedTab = false;
             let failSecondAsset = true;
             await page.setRequestInterception(true);
-            page.on("request", request => {
+            page.on("request", async request => {
+              if (
+                slowTab &&
+                request.url() === base + "/profile?tab=security" &&
+                request.headers()["x-requested-page"] === "ajax"
+              ) {
+                // Hold the fragment past the 500 ms reload deadline while the profile is still mounted.
+                delayedTab = true;
+                await new Promise(resolve => setTimeout(resolve, 800));
+              }
               if (request.method() === "POST" && /\/api\/(auth\/avatar|admin\/site-assets)$/.test(request.url())) {
                 writes.push({
                   url: request.url(),
@@ -135,9 +146,12 @@ test(
             assert.equal(writes.length, 1);
             assert.ok(writes[0].csrf);
             assert.match(writes[0].body.data, /^data:image\/png;base64,/);
-            // Leave before the legacy success reload; cleanup must cancel that timer.
+            const originalDocument = await page.evaluate(() => performance.timeOrigin);
             assert.equal(await page.evaluate(() => App.navigate("/profile?tab=security")), true);
-            await new Promise(resolve => setTimeout(resolve, 550));
+            assert.equal(delayedTab, slowTab);
+            if (!slowTab) await new Promise(resolve => setTimeout(resolve, 550));
+            assert.equal(await page.evaluate(() => performance.timeOrigin), originalDocument, "AJAX kept the document");
+            assert.ok(await page.$('[data-account-tab="security"][aria-selected="true"]'));
             assert.match(page.url(), /tab=security/);
             limiter.reset();
             await page.goto(base + "/admin?tab=layout&editor=assets", { waitUntil: "load" });

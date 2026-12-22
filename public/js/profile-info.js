@@ -11,8 +11,10 @@
           pending = null,
           saving = false;
         const reload = () => {
+          clearTimeout(timer);
           timer = setTimeout(() => {
-            if (ctx.isActive()) location.reload();
+            // The old profile stays mounted until the next fragment is ready.
+            if (ctx.isActive() && !App.isNavigating?.()) location.reload();
           }, 500);
         };
         ctx.onCleanup(() => {
