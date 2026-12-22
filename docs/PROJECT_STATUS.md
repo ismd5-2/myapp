@@ -1,3 +1,7 @@
+## Nhật ký hệ thống trong Admin
+
+[adminSystemLogs.js](../routers/adminSystemLogs.js) đăng ký năm tuyến xem danh sách, nhóm lỗi, so sánh, trạng thái và chi tiết trên router Admin hiện có. Các tuyến vẫn chạy sau xác thực và phân quyền. Kết quả nhóm lỗi chỉ trả về `incidentGroupKey` khi người xem có quyền `incidents.read`. API và phiên bản ứng dụng giữ nguyên.
+
 ## Trạng thái phân phối quy tắc chặn URL
 
 Hai hàm `publicDelivery` và `observedProviders` nằm trong [urlBlocklistProviderStatus.js](../services/urlBlocklistProviderStatus.js). Chúng tổng hợp trạng thái Cloudflare và Nginx theo tên miền, đích và phiên bản quy tắc. Dịch vụ chính vẫn truy vấn dữ liệu, quản lý khóa, ghi cấu hình và lập lịch. Đợt tách mã giữ nguyên API và phiên bản ứng dụng.

@@ -1,3 +1,7 @@
+## Kiểm tra nhật ký hệ thống khi thay đổi router Admin
+
+Chạy `system-logs-ui.test.js` và `audit-history-mongo.test.js` để kiểm tra thứ tự tuyến, phân trang, tải tiếp sau khi kết nối lại và quyền xem nhóm lỗi. Xác nhận người có `system.read` vẫn so sánh được nhật ký và chỉ thấy mã liên kết sự cố trong nhóm lỗi khi có thêm `incidents.read`. Đối chiếu SHA sau triển khai vì phiên bản ứng dụng giữ nguyên.
+
 ## Đối chiếu trạng thái chặn URL sau khi tách mã
 
 Khi thay đổi cơ chế phân phối, chạy bộ kiểm thử URL Blocklist. Đối chiếu trạng thái từng đích khi phiên bản cũ còn hoạt động, đổi vùng Cloudflare, thiếu bằng chứng Nginx hoặc tác vụ chờ thử lại. Kiểm tra cả trường hợp hai tên miền có đích trùng tên. Sau triển khai, đối chiếu SHA vì phiên bản ứng dụng giữ nguyên.
