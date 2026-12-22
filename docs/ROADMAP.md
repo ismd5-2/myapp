@@ -1,3 +1,7 @@
+## Kiểm tra hiệu năng quản trị trên điện thoại · 1.138.2
+
+Trên Chrome di động, chuyển qua Người dùng, Tác vụ, Thống kê, Sao lưu và quay lại Tổng quan. Kiểm tra bộ lọc ở cả tác vụ hệ thống và GitHub. Nếu Chrome tự đóng, đối chiếu thời điểm, phiên bản trình duyệt và nhật ký thiết bị để xác định nguyên nhân.
+
 ## Kiểm tra tiến trình triển khai trên trang Cập nhật
 
 Dùng `admin-modularization.test.js` để kiểm tra tải lại hai tệp giao diện khi SHA thay đổi. Chạy `ui6-update-management.browser.test.js` với dữ liệu mô phỏng. Kiểm tra bước xác minh CI thất bại, lượt không đổi ứng dụng và lượt đang chờ xác minh runtime. Nhật ký phải bỏ qua bản ghi chỉ số, giữ vị trí cuộn khi đọc dòng cũ và cập nhật đúng sau khi kết nối lại. Đối chiếu SHA khi triển khai vì phiên bản lõi giữ nguyên.

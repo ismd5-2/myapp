@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { getEventListeners } = require("node:events");
 
 const project = path.join(__dirname, "..", "..");
 const read = file => fs.readFileSync(path.join(project, file), "utf8");
@@ -24,18 +25,13 @@ test("Admin loads the progress helper and update screen together for each releas
   const core = read("admin-assets/js/admin.js");
   const loader = core.slice(core.indexOf("const lazyScripts ="), core.indexOf("const moduleSources ="));
   const root = { dataset: { release: "abc123" } };
-  const urls = [];
+  const loaded = [];
   const document = {
-    createElement: () => ({
-      dataset: {},
-      addEventListener(event, handler) {
-        if (event === "load") this.loaded = handler;
-      }
-    }),
+    createElement: () => Object.assign(new EventTarget(), { dataset: {} }),
     head: {
       append(script) {
-        urls.push(script.src);
-        script.loaded();
+        loaded.push(script);
+        script.dispatchEvent(new Event("load"));
       }
     }
   };
@@ -46,9 +42,14 @@ test("Admin loads the progress helper and update screen together for each releas
   root.dataset.release = "def456";
   await Promise.all([load(scripts), load(scripts)]);
   assert.deepEqual(
-    urls,
+    loaded.map(script => script.src),
     ["abc123", "def456"].flatMap(sha => scripts.map(src => src + "?v=" + sha))
   );
+  // A cached script must not retain listeners from a previous dashboard.
+  for (const script of loaded) {
+    assert.equal(getEventListeners(script, "error").length, 0);
+    assert.equal(getEventListeners(script, "load").length, 0);
+  }
 });
 
 test("admin core remains a loader instead of another feature monolith", () => {

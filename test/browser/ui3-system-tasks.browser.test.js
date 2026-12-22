@@ -85,6 +85,14 @@ test(
       await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
 
+      const checkFilters = async github => {
+        const filters = await page.$eval(".tc-filters", row => ({
+          categoryHidden: row.children[2].hidden,
+          archiveColumn: getComputedStyle(row.lastElementChild).gridColumn
+        }));
+        assert.equal(filters.categoryHidden, github);
+        assert.equal(filters.archiveColumn, github ? "auto" : "1 / -1");
+      };
       const badge = "[data-task-center-header-toggle] .badge";
       await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "1", { timeout: 15000 }, badge);
       assert.equal(
@@ -93,6 +101,7 @@ test(
       );
       const rows = "[data-task-center-row]";
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 24000 }, rows);
+      await checkFilters(false);
       assert.equal(await page.$eval("[data-task-center-rows]", el => el.dataset.taskCenterRows), "1");
       assert.ok(urls.some(url => url.includes("/system/tasks/list?") && url.includes("limit=20")));
       assert.ok(urls.some(url => url.endsWith("/system/tasks/summary")));
@@ -264,6 +273,7 @@ test(
       const view = '[data-task-center-view="' + retry.id + '"]';
       await page.waitForSelector(view);
       assert.equal(new URL(page.url()).searchParams.get("taskTab"), "github");
+      await checkFilters(true);
       assert.equal(await page.$("dialog[open]"), null);
       assert.ok(urls.slice(requestStart).every(url => !url.includes("nativeProgress=true")));
       const toggle = '[data-task-center-actions="' + retry.id + '"]';
