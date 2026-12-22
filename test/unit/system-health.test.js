@@ -1,8 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 const health = require("../../services/systemHealth");
 const email = require("../../services/email");
 const disasterRecovery = require("../../services/disasterRecovery");
+const backup = require("../../services/backup");
+const catalog = require("../../services/backupCatalog");
+const config = require("../../services/config");
 
 test("disk health uses 70/80/90 used-space alert boundaries", () => {
   assert.equal(health.diskStatus(100, 31), "up");
@@ -33,10 +39,103 @@ test("CPU and RAM resource helpers use explicit utilization boundaries", () => {
   assert.equal(mem.SwapFree, 256000 * 1024);
 });
 
+test("overview and forced health refresh only read the latest metadata, never backup contents", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "health-summary-"));
+  const previous = backup.BACKUP_ROOT;
+  backup.BACKUP_ROOT = root;
+  t.after(async () => {
+    health.stop();
+    backup.BACKUP_ROOT = previous;
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const old = "2026-12-19T12-00-00-000Z-000001";
+  const id = "2026-12-21T12-00-00-000Z-000002";
+  const now = new Date().toISOString();
+  const drill = {
+    checkedAt: now,
+    status: "success",
+    success: true,
+    evidenceVersion: 2,
+    scope: "isolated-data-files-credentials",
+    recoveryReady: true,
+    error: "private diagnostic"
+  };
+  const get = config.get;
+  t.mock.method(config, "get", (key, fallback) => (key === "dr_last_drill" ? drill : get(key, fallback)));
+  for (const name of [id, old, ".control", ".capture-private", "invalid"]) await fs.mkdir(path.join(root, name));
+  const file = path.join(root, id, "backup.json");
+  const manifest = path.join(root, id, "recovery.json");
+  const heartbeat = path.join(root, ".control", "host.json");
+  await fs.writeFile(file, JSON.stringify({ id, createdAt: now }));
+  await fs.writeFile(manifest, JSON.stringify({ backupId: id }));
+  await fs.writeFile(heartbeat, JSON.stringify({ at: now }));
+  const forbidden = [
+    t.mock.method(disasterRecovery, "status", async () => assert.fail("deep DR status")),
+    ...["list", "page", "inspect", "inspectDirectory", "checksumFile"].map(name =>
+      t.mock.method(backup, name, async () => assert.fail(name))
+    )
+  ];
+  const reads = t.mock.method(fs, "readFile");
+  health.stop();
+  const overview = require("../../services/adminOperations").definitions.health;
+  const [first, concurrent] = await Promise.all([overview.read(), health.refresh()]);
+  assert.equal(first, concurrent);
+  assert.equal(first.recovery.backupCount, 2);
+  assert.equal(first.recovery.lastBackupAt, now);
+  assert.equal(first.recovery.lastDrillAt, now);
+  assert.equal(first.recovery.drillFresh, true);
+  assert.equal(first.recovery.status, "up");
+  assert.ok(!JSON.stringify(first.recovery).includes("private diagnostic"));
+  assert.equal(reads.mock.calls.filter(c => c.arguments[0] === file).length, 1);
+  assert.equal(reads.mock.calls.filter(c => c.arguments[0] === manifest).length, 1);
+  drill.scope = "incomplete";
+  assert.equal((await health.refresh()).recovery.drillFresh, false);
+  drill.scope = "isolated-data-files-credentials";
+  drill.status = "failed";
+  const failed = (await health.refresh()).recovery;
+  assert.equal(failed.lastDrillAt, now);
+  assert.equal(failed.drillFresh, false);
+  assert.equal(failed.status, "stale");
+  drill.status = "success";
+  const future = new Date(Date.now() + 3600000).toISOString();
+  for (const at of ["invalid", future, new Date(Date.now() - 25 * 3600000).toISOString()]) {
+    drill.checkedAt = at;
+    assert.equal((await health.refresh()).recovery.drillFresh, false);
+  }
+  drill.checkedAt = now;
+  for (const createdAt of [undefined, future, new Date(Date.now() - 169 * 3600000).toISOString()]) {
+    await fs.writeFile(file, JSON.stringify({ id, createdAt }));
+    assert.equal((await health.refresh()).recovery.status, "stale");
+  }
+  await fs.writeFile(file, JSON.stringify({ id, createdAt: now }));
+  await fs.writeFile(heartbeat, JSON.stringify({ at: new Date(Date.now() - 180000).toISOString() }));
+  const stale = (await health.refresh()).recovery;
+  assert.equal(stale.coordinator, "stale");
+  assert.equal(stale.status, "stale");
+  await fs.writeFile(heartbeat, "{");
+  assert.equal((await health.refresh()).recovery.status, "down");
+  for (const mock of forbidden) assert.equal(mock.mock.callCount(), 0);
+  for (const {
+    arguments: [name]
+  } of reads.mock.calls) {
+    if (String(name).startsWith(root)) assert.ok([file, manifest, heartbeat].includes(name), name);
+  }
+});
+
+test("missing backup root stays empty on read-only health checks", async t => {
+  t.after(() => health.stop());
+  t.mock.method(catalog, "entries", async () => {
+    throw Object.assign(new Error("missing"), { code: "ENOENT" });
+  });
+  const { recovery } = await health.refresh();
+  assert.equal(recovery.backupCount, 0);
+  assert.equal(recovery.lastBackupAt, null);
+  assert.notEqual(recovery.status, "up");
+});
+
 test("SMTP checks are explicit, shared, redact credentials and reset after settings change", async t => {
-  // Simulate the offline recovery service without waiting for MongoDB on every snapshot.
-  t.mock.method(disasterRecovery, "status", async () => {
-    throw new Error("Recovery database offline");
+  t.mock.method(catalog, "entries", async () => {
+    throw new Error("Recovery catalog offline");
   });
   const settings = {
     host: "smtp.example.invalid",
