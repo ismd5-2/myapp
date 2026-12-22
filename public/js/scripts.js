@@ -10,6 +10,44 @@
     const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
     return match ? decodeURIComponent(match[1]) : document.querySelector('meta[name="csrf-token"]')?.content || "";
   };
+  function failureText(key, fallback, vars) {
+    const text = App.t(key, vars);
+    return text && text !== key ? text : fallback;
+  }
+  function connectionError(cause) {
+    if (cause.name === "AbortError") return cause;
+    const key =
+      cause.name === "TimeoutError"
+        ? "request_failure.timeout"
+        : window.navigator?.onLine === false
+          ? "request_failure.offline"
+          : "request_failure.network";
+    return new Error(failureText(key, cause.name === "TimeoutError" ? "Timeout" : "Network error"), { cause });
+  }
+  function serverMessage(status, body, hasReference) {
+    const keys = {
+      502: "request_failure.gateway",
+      503: "request_failure.unavailable",
+      504: "request_failure.gateway_timeout"
+    };
+    if (status === 503 && body?.error?.code === "node_draining") return failureText("request_failure.draining", "");
+    // A proxy may return HTML, arbitrary JSON, or no body. Only display details from the application envelope.
+    if (
+      hasReference &&
+      body.status === false &&
+      body.code === status &&
+      body.messageKey &&
+      body.messageKey !== "errors.internal" &&
+      typeof body.message === "string" &&
+      body.message
+    )
+      return body.message;
+    const safe = ["request_failure.maintenance", "request_failure.addon_timeout", "request_failure.addon_busy"];
+    return failureText(
+      safe.includes(body?.messageKey) ? body.messageKey : keys[status] || "request_failure.server",
+      ""
+    );
+  }
   const parse = async response => {
     const type = response.headers.get("content-type") || "";
     const body = type.includes("application/json")
@@ -19,13 +57,21 @@
         })
       : await response.text();
     if (!response.ok) {
-      const requestId = typeof body?.requestId === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(body.requestId);
-      const message =
-        (typeof body?.message === "string" && (response.status < 500 || requestId) && body.message) ||
-        (response.status >= 500 ? App.t("errors.internal") : `HTTP ${response.status}`);
-      const reference = requestId ? App.t("errors.request_reference", { id: body.requestId }) : "";
-      const code = requestId && /^[A-Z][A-Z0-9_]{1,95}$/.test(body.errorCode || "") ? body.errorCode : "";
-      const error = new Error([message, code, reference].filter(Boolean).join(" · "));
+      const validId = id => typeof id === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(id);
+      const server = response.status >= 500;
+      const headerId = server && response.headers.get("x-request-id");
+      const hasReference = validId(body?.requestId);
+      const id = hasReference ? body.requestId : validId(headerId) ? headerId : "";
+      const http = "HTTP " + response.status;
+      const message = server
+        ? serverMessage(response.status, body, hasReference)
+        : (typeof body?.message === "string" && body.message) || http;
+      const reference = id ? failureText("errors.request_reference", id, { id }) : "";
+      const code =
+        hasReference && typeof body.errorCode === "string" && /^[A-Z][A-Z0-9_]{1,95}$/.test(body.errorCode)
+          ? body.errorCode
+          : "";
+      const error = new Error([message, server && http, code, reference].filter(Boolean).join(" · "));
       error.status = response.status;
       error.data = body;
       const retryAfter = response.headers.get("retry-after");
@@ -248,8 +294,7 @@
         try {
           response = await fetch(url, { ...options, method, headers, body, credentials: "same-origin" });
         } catch (error) {
-          if (error.name === "AbortError") throw error;
-          throw new Error(App.t("errors.internal"), { cause: error });
+          throw connectionError(error);
         }
         return await parse(response);
       } catch (error) {

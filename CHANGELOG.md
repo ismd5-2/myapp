@@ -1,3 +1,8 @@
+## 1.138.3 · 23/12/2026
+
+- Phân biệt mất kết nối, bảo trì, lỗi cổng 502, dịch vụ chưa sẵn sàng 503 và phản hồi quá hạn 504. Hiện mã HTTP và mã yêu cầu khi có để tra nhật ký. Quản trị viên được xem nguyên nhân đã phân loại, gồm cả lỗi xác thực khi kiểm tra Google OAuth.
+- Giảm thời gian kiểm tra tiện ích định kỳ bằng cách dùng lại nội dung ZIP đã xác minh khi toàn bộ byte trùng khớp. Vẫn kiểm tra quyền tin cậy và từng tệp đã cài.
+
 ## 1.138.2 · 23/12/2026
 
 - Giảm giật khi chuyển mục quản trị trên điện thoại. Bộ lọc Trung tâm tác vụ dùng trạng thái hiển thị có sẵn và trình duyệt có thể giải phóng các màn hình cũ sau khi tải mô-đun.

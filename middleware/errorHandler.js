@@ -28,20 +28,24 @@ module.exports = async (error, req, res, next) => {
     statusCode = 400;
     key = "errors.validation";
   }
-  if (!key && error.name === "ValidationError") key = "errors.validation";
-  if (!key && error.name === "CastError") key = "errors.invalid_id";
+  if (!key && ["ValidationError", "CastError"].includes(error.name)) {
+    statusCode = 400;
+    key = error.name === "ValidationError" ? "errors.validation" : "errors.invalid_id";
+  }
   if (!key && error.code === 11000) {
     statusCode = 409;
     key = "errors.duplicate_data";
     vars = { fields: Object.keys(error.keyPattern || {}).join(", ") };
   }
   if (!key) key = statusCode === 404 ? "errors.page_not_found" : "errors.internal";
+  let diagnosticCode = error.diagnosticCode;
   if (statusCode >= 500) {
-    key = requestFailure.serverErrorKey(error, key);
-    if (error.expose === false) vars = {};
+    const failure = requestFailure.classify(error, key);
+    if (failure.key !== key || error.expose === false) vars = {};
+    key = failure.key;
+    diagnosticCode = failure.diagnosticCode;
   }
-  if (statusCode >= 500)
-    log.error("request.failed", { error, statusCode, diagnosticCode: error.diagnosticCode, alert: true });
+  if (statusCode >= 500) log.error("request.failed", { error, statusCode, key, diagnosticCode, alert: true });
   else if (statusCode !== 404 && statusCode !== 429) log.warn("request.rejected", { statusCode, key });
 
   if (key === "update_management.action_error") {
@@ -49,8 +53,8 @@ module.exports = async (error, req, res, next) => {
     for (const name of ["step", "reason"])
       if (String(vars[name]).startsWith("update_management.")) vars[name] = req.t(vars[name]);
   }
-  if (isApiRequest(req)) return res.apiError(statusCode, key, vars, error.diagnosticCode);
-  const failure = requestFailure.describe(req, res, statusCode, key, vars, error.diagnosticCode);
+  if (isApiRequest(req)) return res.apiError(statusCode, key, vars, diagnosticCode);
+  const failure = requestFailure.describe(req, res, statusCode, key, vars, diagnosticCode);
 
   // EP2: six independently designed Metronic pages; retain legacy HTTP fallback for the other codes.
   const pageName = [400, 401, 403, 404, 429, 500].includes(statusCode) ? `error/${statusCode}` : "error/http";
@@ -85,6 +89,7 @@ module.exports = async (error, req, res, next) => {
   } catch (renderError) {
     log.error("request.error_page_render_failed", { error: renderError });
     return res
+      .type("text/plain")
       .status(statusCode)
       .send(
         statusCode >= 500
