@@ -94,13 +94,18 @@ test(
             const image = await page.evaluate(async () => {
               const root = document.querySelector("#image"),
                 input = document.querySelector("#photo");
+              // A change first emits a reset without data. Wait for the actual file.
+              const ready = Promise.withResolvers();
               window.imageEvents = [];
-              root.addEventListener("ui:image-ready", event => imageEvents.push(event.detail?.data || null));
+              root.addEventListener("ui:image-ready", event => {
+                imageEvents.push(event.detail?.data || null);
+                if (event.detail?.data) ready.resolve();
+              });
               const data = new DataTransfer();
               data.items.add(new File(["image-fixture"], "one.png", { type: "image/png" }));
               input.files = data.files;
               input.dispatchEvent(new Event("change", { bubbles: true }));
-              await new Promise(resolve => setTimeout(resolve, 30));
+              await ready.promise;
               return {
                 preview: root.querySelector(".image-input-wrapper").style.backgroundImage,
                 ready: imageEvents.filter(Boolean).length,

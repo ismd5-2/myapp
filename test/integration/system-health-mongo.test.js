@@ -15,8 +15,7 @@ async function connect(base, token) {
   return {
     ws: client.ws,
     events: client.events,
-    watch: enabled => client.request("system:health-watch", enabled),
-    unwatch: () => client.send("system:health-watch", false)
+    watch: enabled => client.request("system:health-watch", enabled)
   };
 }
 
@@ -68,10 +67,10 @@ test(
       assert.equal((await clients[0].watch(true)).mongodb.status, "up");
       for (const client of clients.slice(1)) assert.equal((await client.watch(true)).error, "forbidden");
       await health.refresh();
-      const deadline = Date.now() + 3000;
-      while (!clients[0].events.some(([event]) => event === "system:health") && Date.now() < deadline)
-        await new Promise(resolve => setTimeout(resolve, 20));
-      assert.ok(clients[0].events.some(([event]) => event === "system:health"));
+      await t.waitFor(() => assert.ok(clients[0].events.some(([event]) => event === "system:health")), {
+        interval: 20,
+        timeout: 3000
+      });
       for (const client of clients.slice(1))
         assert.equal(client.events.filter(([event]) => event === "system:health").length, 0);
       let verifies = 0;
@@ -89,13 +88,13 @@ test(
       assert.equal(smtp.data.smtp.status, "up");
       assert.equal(verifies, 1);
       assert.doesNotMatch(JSON.stringify(smtp), /private-smtp-host|private-user|private-password/);
-      clients[0].unwatch();
-      await new Promise(resolve => setTimeout(resolve, 50));
+      assert.deepEqual(await clients[0].watch(false), { watching: false });
       const before = clients[0].events.filter(([event]) => event === "system:health").length;
       await health.refresh();
-      await new Promise(resolve => setTimeout(resolve, 50));
+      // Socket.IO orders the subscribe acknowledgement after any leaked health packet.
+      const resumed = await clients[0].watch(true);
       assert.equal(clients[0].events.filter(([event]) => event === "system:health").length, before);
-      assert.equal((await clients[0].watch(true)).smtp.status, "up");
+      assert.equal(resumed.smtp.status, "up");
     } finally {
       for (const client of clients) client.ws.close();
       realtime.close();

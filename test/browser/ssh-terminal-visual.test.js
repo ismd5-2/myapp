@@ -110,7 +110,11 @@ test("SSH renderer applies a readable theme and interactive terminal at mobile a
         host.value = "example.invalid";
         host.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      await new Promise(resolve => setTimeout(resolve, 950));
+      await page.waitForFunction(
+        () =>
+          document.querySelector(".ssh-terminal-card")?.dataset.sshTheme === "daylight" &&
+          document.querySelector('button[type="submit"]')?.disabled === false
+      );
       const after = await page.evaluate(() => {
         const card = document.querySelector(".ssh-terminal-card");
         const output = card.querySelector(".ssh-terminal-output");

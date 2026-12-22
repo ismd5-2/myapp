@@ -132,11 +132,14 @@ test(
       );
       await t.test(
         "real queue heartbeat reports stopped despite installed handlers; designated web worker and stale sample agree",
-        async () => {
+        async t => {
           process.env.VPS_NODE_ID = "lab-a";
           process.env.APP_PROCESS_ROLE = "combined";
           await queue.init();
-          await new Promise(resolve => setTimeout(resolve, 100));
+          await t.waitFor(() => assert.equal(queue.health().state, "up", "waiting for first queue heartbeat"), {
+            interval: 20,
+            timeout: 3000
+          });
           await nodes.heartbeat();
           assert.equal((await nodes.queueHealth()).state, "up");
           queue.stop();

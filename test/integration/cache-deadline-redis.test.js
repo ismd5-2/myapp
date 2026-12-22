@@ -4,7 +4,6 @@ const net = require("node:net");
 const { createClient } = require("redis");
 const { EJSON } = require("bson");
 const { createRedisDriver } = require("../../services/cacheRedis");
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function isolatedCache(driver) {
   const driverPath = require.resolve("../../services/cacheRedis");
@@ -23,7 +22,7 @@ function isolatedCache(driver) {
 test(
   "real TCP half-open Redis bounds cold reads, preserves L1 fallback, resyncs on recovery and cleans expired envelopes",
   { skip: !process.env.CC2_REDIS_URL, timeout: 15000 },
-  async () => {
+  async t => {
     const upstream = new URL(process.env.CC2_REDIS_URL);
     assert.equal(upstream.hostname, "127.0.0.1", "dedicated loopback test Redis required");
     let blocked = false;
@@ -83,8 +82,10 @@ test(
       blocked = false;
       await cluster.init();
       assert.equal((await cluster.hitRateLimit("recovered", 60000)).count, 1);
-      for (let tries = 0; tries < 30 && !driver.ready(); tries++) await sleep(100);
-      assert.equal(driver.ready(), true, "automatic recovery must establish both links");
+      await t.waitFor(() => assert.equal(driver.ready(), true, "automatic recovery must establish both links"), {
+        interval: 25,
+        timeout: 3000
+      });
       assert.equal(cache.peek("probe", "cold"), undefined, "missed invalidations require L1 resync on recovery");
       const key = prefix + ":cache:probe:" + Buffer.from("expired").toString("base64url");
       await writer.set(key, EJSON.stringify({ value: "old", expiresAt: Date.now() - 1 }), { PX: 5000 });
