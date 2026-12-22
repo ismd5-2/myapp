@@ -202,6 +202,8 @@ async function init() {
   register(cacheRebuild.kind, cacheRebuild.runJob);
   const studio = require("./studioSchedules");
   register(studio.kind, studio.run);
+  const delivery = require("./websiteDelivery");
+  register(delivery.kind, delivery.run);
   if (!(await require("./recoveryDispatch").held()))
     await studio.recover().catch(() => console.warn("studio_dispatch_pending"));
   stopped = false;

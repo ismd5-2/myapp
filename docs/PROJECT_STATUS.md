@@ -1,6 +1,10 @@
-## Trung tâm tác vụ · 1.138.4
+## Trung tâm tác vụ · 1.139.1
 
 Năm bộ đếm và danh sách dùng chung phạm vi quyền cho tác vụ hệ thống và GitHub. Mỗi lần chạy lại có kết quả riêng. Lượt triển khai đã hoàn thành trên GitHub nhưng thiếu bằng chứng kích hoạt được giữ trong lịch sử với cảnh báo chưa xác minh. Không thay đổi quy tắc xác minh bản phát hành hoặc khôi phục.
+
+## Quản trị Website · 1.139.0
+
+Tám trang giữ nguyên đường dẫn. Các biểu mẫu Thiết lập gửi mã phiên bản theo nhóm. Hàng đợi lưu người nhận khi xác nhận và kiểm tra lại quyền trước từng lô. Các số liệu cài đặt và lỗi HTTP phụ thuộc vào sự đồng ý thống kê của người dùng. Xem [phạm vi và giới hạn](ADMIN_WEBSITE_UPGRADE_PLAN.md).
 
 ## Giai đoạn 3 · Phạm vi P2
 

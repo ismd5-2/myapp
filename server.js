@@ -34,6 +34,7 @@ let readinessServer;
 let shuttingDown = false;
 
 async function bootstrap() {
+  const startedAt = performance.now();
   const role = require("./services/runtimeIdentity").role();
   env.validate();
   const cacheState = await services.cache.init();
@@ -42,12 +43,15 @@ async function bootstrap() {
     redis: cacheState.distributed?.status,
     fallback: cacheState.fallback
   });
-  const realtimeState = await services.realtimeCluster.init();
+  // Redis pub/sub and MongoDB can connect independently after the cache is ready.
+  const [realtimeState] = await Promise.all([
+    services.realtimeCluster.init(),
+    mongoose.connect(MONGO_URI, { monitorCommands: true })
+  ]);
   logger.info("realtime.cluster_initialized", {
     driver: realtimeState.driver,
     status: realtimeState.status
   });
-  await mongoose.connect(MONGO_URI, { monitorCommands: true });
   databasePerformance.attach();
   logger.info("database.connected");
 
@@ -74,8 +78,8 @@ async function bootstrap() {
     return;
   }
   await services.featureFlags.init();
-  await services.trash.init();
-  await services.dataTransfer.init();
+  // These touch separate collections. All must succeed before admitting any work.
+  await Promise.all([services.trash.init(), services.dataTransfer.init()]);
   await services.securityDefense.init();
   await urlBlocklist.init();
   services.systemAlerts.start();
@@ -114,6 +118,7 @@ async function bootstrap() {
   await managementNodes.start();
 
   await listenWeb();
+  logger.info("server.bootstrap_completed", { durationMs: Math.round(performance.now() - startedAt) });
   require("./services/analyticsJobs").start();
 }
 

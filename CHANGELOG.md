@@ -1,7 +1,15 @@
-## 1.138.4 · 23/12/2026
+## 1.139.1 · 23/12/2026
 
 - Bấm Đang chạy, Đang chờ, Bị chặn, Dữ liệu cũ hoặc Thất bại trong 24 giờ để xem đúng nhóm tác vụ hệ thống và GitHub.
 - Giữ kết quả riêng của từng lần chạy lại GitHub. Lượt triển khai kết thúc mà chưa xác minh được kích hoạt vẫn có cảnh báo trong lịch sử.
+
+## 1.139.0 · 23/12/2026
+
+- Thiết lập website kiểm tra phiên bản theo từng nhóm. Có thể xem lại và đưa giá trị cũ của phần Chung và thông báo khách vào biểu mẫu.
+- Gửi thông báo ngay hoặc hẹn giờ theo người và nhóm, xem lịch sử, hủy lịch chờ và chống tạo trùng khi gửi lại cùng yêu cầu.
+- Cấu hình so sánh hai lần thay đổi. Ngôn ngữ hỗ trợ Excel và dịch hàng loạt. SEO có điểm theo trang, kiểm tra liên kết và so sánh thứ hạng truy vấn.
+- Studio thêm thư viện mẫu, sắp xếp khối và tìm phiên bản. Trang lỗi theo dõi lưu lượng và cảnh báo tăng đột biến. PWA kiểm tra cài đặt, báo lượt cài và làm mới trang ngoại tuyến.
+- Chạy song song một số bước khởi động độc lập và ghi thời gian khởi động. Xem [hướng dẫn quản trị Website](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md).
 
 ## 1.138.2 · 23/12/2026
 

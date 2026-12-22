@@ -83,7 +83,47 @@
     const left = el("div", "", "col-12 col-xl-4");
     const right = el("div", "", "col-12 col-xl-8");
     grid.append(left, right);
-    host.append(header, grid);
+    host.append(header);
+    const wn = (key, vars) => App.t(["website_next", key].join("."), vars);
+    const warning = el("div", "", "text-danger fw-semibold");
+    warning.role = "alert";
+    const spike = ({ code }) => {
+      if (live()) warning.textContent = "HTTP " + code + " · " + wn("spike");
+    };
+    if (ctx.hasGrant("analytics.read")) {
+      const summary = el("section", "", "website-review mb-5 text-break");
+      const stats = el("div", "", "d-flex flex-column gap-2");
+      stats.setAttribute("aria-live", "polite");
+      const refreshStats = btn(wn("reload"), async () => {
+        refreshStats.disabled = true;
+        try {
+          const data = await request("/api/admin/error-pages/insights");
+          if (!live()) return;
+          stats.replaceChildren();
+          warning.textContent = "";
+          if (!data.items.length) stats.textContent = wn(data.enabled ? "noErrors" : "disabled");
+          for (const item of data.items)
+            stats.append(
+              el(
+                "div",
+                "HTTP " + item._id + " · " + wn("trafficCounts", item) + (item.spike ? " · " + wn("spike") : ""),
+                item.spike ? "text-danger fw-bold" : "text-gray-800"
+              )
+            );
+        } finally {
+          refreshStats.disabled = false;
+        }
+      });
+      summary.append(
+        el("h3", wn("traffic"), "fs-5"),
+        el("p", wn("trafficHint"), "text-muted"),
+        warning,
+        stats,
+        refreshStats
+      );
+      host.append(summary);
+    }
+    host.append(grid);
 
     const listCard = el("div", "", "card card-flush border border-gray-200 shadow-sm");
     const listHead = el("div", "", "card-header");
@@ -255,14 +295,35 @@
     const revision = el("span", "", "text-muted ms-auto fs-8");
     actions.append(save, preview, publish, revision);
     const publicationNote = el("div", "", "form-text mt-4");
-    form.append(callout, toggleWrap, langs, controls, publicationReason, actions, publicationNote);
+    const templates = el("div", "", "d-flex flex-wrap gap-2 mb-4");
+    const picker = el("select", "", "form-select form-select-sm w-auto mw-100");
+    picker.setAttribute("aria-label", wn("template"));
+    const colors = { simple: "#435a78", help: "#117264", retryPage: "#784acc" };
+    for (const key of Object.keys(colors)) picker.add(new Option(wn(key), key));
+    templates.append(
+      picker,
+      btn(wn("applyTemplate"), async () => {
+        const key = picker.value,
+          target = formDraft,
+          language = lang;
+        if (!canEdit || deepMode.checked || !target || !(await App.confirm(wn("replace")))) return;
+        if (!live() || deepMode.checked || target !== formDraft || language !== lang) return;
+        descInput.value = wn(key + "Text_" + lang);
+        if (formDraft.accentByLanguage) accent.value = colors[key];
+        saveInputs();
+        descInput.dispatchEvent(new Event("input", { bubbles: true }));
+        tools?.onRender();
+      })
+    );
+    form.append(callout, toggleWrap, langs, templates, controls, publicationReason, actions, publicationNote);
     form.addEventListener("input", event => {
-      if (event.target === publicationReason) return;
+      if (event.target === publicationReason || event.target === picker) return;
       dirty = true;
       tools?.pro.record();
     });
     deepMode.addEventListener("change", () => {
       saveInputs();
+      templates.hidden = !canEdit || deepMode.checked;
       if (deepMode.checked) {
         for (const language of ["vi", "en"])
           if (!formDraft.html[language]?.trim())
@@ -348,6 +409,7 @@
       accent.value = formDraft.accentByLanguage?.[lang] || formDraft.accent || "#6554f1";
       enabled.checked = formDraft.enabled;
       deepMode.checked = formDraft.mode === "full";
+      templates.hidden = !canEdit || deepMode.checked;
       htmlSource.value = formDraft.html?.[lang] || "";
       cssSource.value = formDraft.css || "";
       refreshSourceMeters();
@@ -644,8 +706,10 @@
     }
     renderRows();
     await choose(selected);
+    if (live() && ctx.hasGrant("analytics.read")) App.socket?.on("website:error-spike", spike);
     const cleanup = () => {
       disposed = true;
+      App.socket?.off("website:error-spike", spike);
       pageTable?.destroy();
       tools?.cleanup();
       iframe.removeAttribute("src");

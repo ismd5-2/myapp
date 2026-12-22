@@ -86,7 +86,7 @@ function validate(input) {
   };
 }
 
-async function updateSmtp(input = {}) {
+async function updateSmtp(input = {}, tx = null) {
   const current = smtpSettings();
   const legacyInput = input.from === undefined ? null : parseFrom(input.from);
   const settings = validate({
@@ -99,16 +99,19 @@ async function updateSmtp(input = {}) {
     fromEmail: input.fromEmail ?? legacyInput?.email ?? current.fromEmail
   });
 
-  await config.setMany([
-    { key: "smtp_host", value: settings.host, type: "string", description: "SMTP server host" },
-    { key: "smtp_port", value: settings.port, type: "number", description: "SMTP server port" },
-    { key: "smtp_username", value: settings.username, type: "string", description: "SMTP username" },
-    { key: "smtp_password", value: settings.password, type: "string", description: "SMTP password" },
-    { key: "smtp_secure", value: settings.secure, type: "boolean", description: "SMTP TLS/SSL mode" },
-    { key: "smtp_from_name", value: settings.fromName, type: "string", description: "SMTP sender display name" },
-    { key: "smtp_from_email", value: settings.fromEmail, type: "string", description: "SMTP sender email" },
-    { key: "smtp_from", value: settings.from, type: "string", description: "SMTP From address (compatibility)" }
-  ]);
+  await config.setMany(
+    [
+      { key: "smtp_host", value: settings.host, type: "string", description: "SMTP server host" },
+      { key: "smtp_port", value: settings.port, type: "number", description: "SMTP server port" },
+      { key: "smtp_username", value: settings.username, type: "string", description: "SMTP username" },
+      { key: "smtp_password", value: settings.password, type: "string", description: "SMTP password" },
+      { key: "smtp_secure", value: settings.secure, type: "boolean", description: "SMTP TLS/SSL mode" },
+      { key: "smtp_from_name", value: settings.fromName, type: "string", description: "SMTP sender display name" },
+      { key: "smtp_from_email", value: settings.fromEmail, type: "string", description: "SMTP sender email" },
+      { key: "smtp_from", value: settings.from, type: "string", description: "SMTP From address (compatibility)" }
+    ],
+    tx
+  );
   return smtpSettings();
 }
 

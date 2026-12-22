@@ -5,6 +5,7 @@ window.renderConfigCenter = async (host, ctx) => {
   const w = (key, vars) => App.t(["website_admin", key].join("."), vars);
   const request = (path, options) => ctx.request("/api/admin/configs/center" + path, options);
   await ctx.loadScript("/js/ui-editors.js");
+  const wn = (key, vars) => App.t(["website_next", key].join("."), vars);
   const catalog = await request("/catalog");
   if (!ctx.isActive("configs") || !host.isConnected) return;
   const writable = ctx.hasGrant("settings.write");
@@ -372,6 +373,13 @@ window.renderConfigCenter = async (host, ctx) => {
     expiry = setTimeout(() => expire(plan), Math.max(0, expires - Date.now()));
     previewHost.replaceChildren(node("strong", w("until", { time: App.formatDateTime(plan.expiresAt) })));
     const valueText = item => (!item ? "—" : item.masked ? "••••••" : (JSON.stringify(item.value) ?? "—"));
+    const warnings = [];
+    if (plan.changes.some(row => row.before?.masked || row.after?.masked || metadata.get(row.key)?.sensitive))
+      warnings.push(wn("sensitive"));
+    if (plan.changes.some(row => row.before?.public || row.after?.public)) warnings.push(wn("public"));
+    if (plan.changes.some(row => !row.after)) warnings.push(wn("reset"));
+    if (warnings.length)
+      previewHost.append(node("strong", wn("impact")), node("p", warnings.join(" "), "text-warning mb-0"));
     for (const change of plan.changes) {
       const row = node("div", "", "website-comparison");
       const target = change.after || change.fallback;
@@ -431,10 +439,36 @@ window.renderConfigCenter = async (host, ctx) => {
     stale.textContent = "";
     renderPending();
   });
+  const prefixes = Object.entries(catalog.prefixes || {}).map(([name, expression]) => [name, new RegExp(expression)]);
+  const groupOf = name =>
+    metadata.get(name)?.group || prefixes.find(([, prefix]) => prefix.test(name))?.[0] || "custom";
   function renderPending() {
     count.textContent = String(preview?.changes?.length ?? pending.size);
     staged.replaceChildren();
+    const groups = new Map();
     for (const change of pending.values()) {
+      const key = groupOf(change.key);
+      if (!groups.has(key)) {
+        const container = node("section", "", "mb-3");
+        const title = node("h4", t("config_group_" + key), "fs-6");
+        container.append(
+          title,
+          button(wn("removeGroup"), async () => {
+            if (
+              busy ||
+              !(await App.confirm(t("config_discard_confirm") + " · " + title.textContent)) ||
+              busy ||
+              !live()
+            )
+              return;
+            for (const [name] of pending) if (groupOf(name) === key) pending.delete(name);
+            preview = null;
+            renderPending();
+          })
+        );
+        groups.set(key, container);
+        staged.append(container);
+      }
       const row = node(
         "div",
         "",
@@ -453,7 +487,7 @@ window.renderConfigCenter = async (host, ctx) => {
           "btn btn-sm btn-light-danger"
         )
       );
-      staged.append(row);
+      groups.get(key).append(row);
     }
     if (!pending.size) staged.append(node("p", t("config_no_draft"), "text-muted"));
     if (!preview) {
@@ -501,7 +535,48 @@ window.renderConfigCenter = async (host, ctx) => {
     clearTimeout(historyTimer);
     if (live() && historyModal) void refreshHistory();
   };
-  historyCard.append(node("h3", t("config_history"), "fs-4"), historyWrap);
+  const selectedVersions = new Map();
+  const compared = node("div", "", "mb-4");
+  const compareVersions = button(wn("compare"), async () => {
+    if (selectedVersions.size !== 2) return;
+    const entries = [...selectedVersions.values()];
+    compareVersions.disabled = true;
+    try {
+      const [left, right] = await Promise.all(
+        entries.map(entry => request("/history/" + encodeURIComponent(entry._id)))
+      );
+      if (!live() || !historyModal || entries.some(entry => !selectedVersions.has(entry._id))) return;
+      const values = source => new Map(source.changes.map(row => [row.key, row.after]));
+      const a = values(left),
+        b = values(right);
+      const show = (group, key) =>
+        !group.has(key)
+          ? wn("absent")
+          : !group.get(key)
+            ? "—"
+            : group.get(key).masked
+              ? "••••••"
+              : JSON.stringify(group.get(key).value);
+      compared.replaceChildren();
+      const header = node("div", "", "website-comparison fw-bold");
+      header.append(
+        node("span", t("config_key")),
+        ...entries.map(entry => node("span", App.formatDateTime(entry.createdAt)))
+      );
+      compared.append(header);
+      for (const key of new Set([...a.keys(), ...b.keys()])) {
+        const row = node("div", "", "website-comparison");
+        row.append(node("strong", key), node("span", show(a, key)), node("span", show(b, key)));
+        compared.append(row);
+      }
+    } catch (e) {
+      if (live()) App.toast(e.message, true);
+    } finally {
+      compareVersions.disabled = selectedVersions.size !== 2;
+    }
+  });
+  compareVersions.disabled = true;
+  historyCard.append(node("h3", t("config_history"), "fs-4"), compareVersions, compared, historyWrap);
   historySection.dataset.configHistory = "1";
   historySection.hidden = true;
   historySection.append(historyCard);
@@ -516,6 +591,9 @@ window.renderConfigCenter = async (host, ctx) => {
       title: t("config_history"),
       onClose() {
         historyGeneration++;
+        selectedVersions.clear();
+        compared.replaceChildren();
+        compareVersions.disabled = true;
         clearTimeout(historyTimer);
         historyPager?.destroy();
         historyPager = null;
@@ -737,7 +815,22 @@ window.renderConfigCenter = async (host, ctx) => {
             },
             "btn btn-sm btn-light"
           );
-          actions.append(view);
+          const pin = node("input", "", "form-check-input me-2");
+          pin.type = "checkbox";
+          pin.checked = selectedVersions.has(item._id);
+          pin.setAttribute("aria-label", wn("pin") + " · " + App.formatDateTime(item.createdAt));
+          pin.title = wn("pin");
+          pin.onchange = () => {
+            if (pin.checked && selectedVersions.size === 2) {
+              pin.checked = false;
+              return;
+            }
+            if (pin.checked) selectedVersions.set(item._id, item);
+            else selectedVersions.delete(item._id);
+            compared.replaceChildren();
+            compareVersions.disabled = selectedVersions.size !== 2;
+          };
+          actions.append(pin, view);
           if (writable)
             actions.append(
               button(
