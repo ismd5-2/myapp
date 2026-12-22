@@ -316,14 +316,7 @@
       n.disabled = !allowed("layout.write");
       return n;
     };
-    const colorFields = ["primary", "background", "color"];
-    const hex = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-    const size = /^\d+(?:\.\d+)?(?:px|rem|em|%|vw)$/;
-    const expandHex = value => {
-      if (!hex.test(value)) return "";
-      return value.length <= 5 ? "#" + value.slice(1).replace(/./g, "$&$&") : value;
-    };
-    const designPattern = key => (colorFields.includes(key) ? hex : size);
+    const { colorFields, expandHex, designPattern, invalidDesignField } = window.StudioDesignRules;
     const designHint = key =>
       colorFields.includes(key) ? App.t("frontend.layout_editor.hex_hint") : App.t("frontend.layout_editor.size_hint");
     async function validDesign(automatic = false) {
@@ -334,10 +327,7 @@
         if (!automatic) App.toast(App.t("frontend.layout_editor.design") + " · " + problem, true);
         return false;
       }
-      const invalid = [...colorFields, "radius", "width"].find(key => {
-        const value = draft.design[key];
-        return value && !designPattern(key).test(value);
-      });
+      const invalid = invalidDesignField(draft.design);
       if (invalid && !automatic && !form)
         App.toast(App.t("frontend.layout_editor.design") + " · " + designHint(invalid), true);
       return !invalid;

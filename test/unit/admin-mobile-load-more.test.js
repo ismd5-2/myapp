@@ -25,7 +25,7 @@ test("Admin remote lists use one shared 80% infiniteTable pagination with proper
   assert.match(system, /cronInfinite\?\.destroy\(\)/);
   assert.match(system, /emailInfinite\?\.destroy\(\)/);
   assert.match(read("public/js/ui-components.js"), /threshold: 0\.8,/);
-  const helper = read("public/js/scripts.js");
+  const helper = read("public/js/table-scroll.js");
   assert.match(helper, /const check = async \(force = false\) => \{/);
   assert.match(helper, /if \(destroyed \|\| loading \|\| \(failed && !force\)\) return/);
   assert.match(

@@ -458,6 +458,23 @@
       }
     };
   };
+  // Pure design checks shared by field hints, preview, autosave and publication.
+  const colorFields = ["primary", "background", "color"];
+  const hex = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+  const size = /^\d+(?:\.\d+)?(?:px|rem|em|%|vw)$/;
+  const expandHex = value => {
+    if (!hex.test(value)) return "";
+    return value.length <= 5 ? "#" + value.slice(1).replace(/./g, "$&$&") : value;
+  };
+  const designPattern = key => (colorFields.includes(key) ? hex : size);
+  function invalidDesignField(design) {
+    return [...colorFields, "radius", "width"].find(key => {
+      const value = design[key];
+      return value && !designPattern(key).test(value);
+    });
+  }
+  window.StudioDesignRules = { colorFields, expandHex, designPattern, invalidDesignField };
+
   window.createStudioProfessional = ctx => {
     const { host, content, preview, source } = ctx;
     let frame = ctx.frame;
