@@ -103,10 +103,11 @@ test(
       assert.equal((await rpc({ action: "resize", cols: 97, rows: 31 })).ok, true);
       await rpc({ action: "input", text: "stty size\n" });
       await until(async () => /\b31 97\r\n/.test((await rpc({ action: "state" })).output));
-      await rpc({ action: "input", text: "sleep 30\n" });
-      await new Promise(r => setTimeout(r, 150));
+      // Split the marker so an echoed command cannot satisfy the readiness check.
+      await rpc({ action: "input", text: "sh -c 'echo __SLEEP_\"READY__\"; exec sleep 30'\n" });
+      await until(async () => (await rpc({ action: "state" })).output.includes("__SLEEP_READY__\r\n"));
       await rpc({ action: "input", text: "\x03" });
-      await rpc({ action: "input", text: "echo __INTERRUPTED__\n" });
+      await rpc({ action: "input", text: 'echo __INTERRUPT"ED__"\n' });
       await until(async () => (await rpc({ action: "state" })).output.includes("__INTERRUPTED__\r\n"));
       await fs.symlink("/etc/passwd", path.join(workspace, "escape.txt"));
       assert.equal((await rpc({ action: "file", path: "escape.txt" })).ok, false);

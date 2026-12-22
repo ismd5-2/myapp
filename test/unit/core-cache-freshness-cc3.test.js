@@ -96,11 +96,13 @@ test("CC3 serves stale only via remember and refreshes in background once", asyn
   assert.ok(m.staleHits >= 2);
 });
 
-test("CC3 hard expiry stops serving stale entirely", async () => {
+test("CC3 hard expiry stops serving stale entirely", async t => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const namespace = ns("hard");
   cache.configure(namespace, { ttlMs: 25, staleMs: 65 });
   cache.set(namespace, "a", "old");
-  await wait(115);
+  now += 115;
   let calls = 0;
   const value = await cache.remember(namespace, "a", async () => {
     calls += 1;
@@ -143,11 +145,13 @@ test("CC3 invalidation fences a background refresh and preserves explicit set", 
   assert.equal(cache.peek(namespace, "a"), undefined);
 });
 
-test("CC3 aborts a hung refresh, preserves stale and increments timeout metric", async () => {
+test("CC3 aborts a hung refresh, preserves stale and increments timeout metric", async t => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const namespace = ns("timeout");
   cache.configure(namespace, { ttlMs: 25, staleMs: 300, refreshTimeoutMs: 100 });
   cache.set(namespace, "a", "old");
-  await wait(40);
+  now += 40;
   let aborted = false;
   assert.equal(
     await cache.remember(namespace, "a", async ({ signal }) => {
@@ -171,12 +175,14 @@ test("CC3 aborts a hung refresh, preserves stale and increments timeout metric",
   cache.clear(namespace);
 });
 
-test("CC3 maxRefreshes bounds background producer concurrency", async () => {
+test("CC3 maxRefreshes bounds background producer concurrency", async t => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const namespace = ns("budget");
   cache.configure(namespace, { ttlMs: 25, staleMs: 250, maxRefreshes: 1, refreshTimeoutMs: 1000 });
   cache.set(namespace, "a", "old-a");
   cache.set(namespace, "b", "old-b");
-  await wait(40);
+  now += 40;
   const entered = deferred();
   const finish = deferred();
   assert.equal(
@@ -216,7 +222,7 @@ test("CC3 refuses infinite per-entry TTL under SWR policy", () => {
   cache.clear(namespace);
 });
 
-test("CC3 bounds lock acquisition even if the Redis promise never resolves", async () => {
+test("CC3 bounds lock acquisition even if the Redis promise never resolves", async t => {
   const driverPath = require.resolve("../../services/cacheRedis");
   const cachePath = require.resolve("../../services/cache");
   const original = require(driverPath);
@@ -242,10 +248,12 @@ test("CC3 bounds lock acquisition even if the Redis promise never resolves", asy
     require.cache[driverPath].exports = original;
     delete require.cache[cachePath];
   }
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const namespace = ns("stalled");
   isolated.configure(namespace, { ttlMs: 20, staleMs: 240, refreshTimeoutMs: 100 });
   isolated.set(namespace, "k", "old");
-  await wait(35);
+  now += 35;
   assert.equal(await isolated.remember(namespace, "k", async () => "unexpected"), "old");
   await until(() => isolated.stats().refreshing === 0, 1200);
   const m = isolated.stats().items.find(x => x.namespace === namespace);

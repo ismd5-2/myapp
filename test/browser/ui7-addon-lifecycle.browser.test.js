@@ -42,19 +42,23 @@ test("client addons ignore detached roots and late file reads", { timeout: 30000
       document.querySelector("main").append(root);
       ClientInternetTools.init(root, "base64-tools");
       const input = root.querySelector('input[type="file"]');
-      let release;
+      const read = Promise.withResolvers();
+      let started = false;
       const file = {
         size: 3,
-        arrayBuffer: () =>
-          new Promise(resolve => {
-            release = resolve;
-          })
+        arrayBuffer() {
+          started = true;
+          return read.promise;
+        }
       };
       Object.defineProperty(input, "files", { configurable: true, value: [file] });
       input.dispatchEvent(new Event("change"));
       root.remove();
-      release(new Uint8Array([1, 2, 3]).buffer);
-      await new Promise(resolve => setTimeout(resolve, 20));
+      if (!started) throw new Error("late read fixture was never consumed");
+      read.resolve(new Uint8Array([1, 2, 3]).buffer);
+      await read.promise;
+      // Observe the next frame after the read continuation has run.
+      await new Promise(resolve => requestAnimationFrame(resolve));
       return { ignored, notices: notices.length, output: root.querySelector("textarea[readonly]").value };
     });
     assert.deepEqual(result, { ignored: true, notices: 0, output: "" });

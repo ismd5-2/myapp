@@ -274,7 +274,8 @@ test(
         } else {
           assert.equal(ack.error, "forbidden");
           await capacity.refresh();
-          await new Promise(resolve => setTimeout(resolve, 100));
+          // An ordered reply proves the socket consumed the preceding refresh.
+          assert.equal((await socket.request("system:capacity-watch", true)).error, "forbidden");
           assert.equal(
             socket.events.some(([name]) => name === "system:capacity"),
             false

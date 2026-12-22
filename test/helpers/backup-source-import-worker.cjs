@@ -30,6 +30,14 @@ const { safeBackupId } = require("../../services/backupFormat");
 
 const send = value =>
   new Promise((resolve, reject) => process.send(value, error => (error ? reject(error) : resolve())));
+// Do not leave an orphan polling or waiting at the deliberate crash boundary.
+process.once("disconnect", () => process.exit(1));
+const watchdog = setTimeout(() => {
+  console.error("Import fixture did not reach a terminal state");
+  process.exit(1);
+}, 85000);
+watchdog.unref();
+
 async function main() {
   await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_backup_source_retry" });
   if (mode === "pause-after-publication") {

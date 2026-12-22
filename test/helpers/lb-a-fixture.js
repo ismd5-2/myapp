@@ -1,4 +1,5 @@
 /** Disposable LB-A fixture only; never accepts the production database. */
+const { setTimeout: delay } = require("node:timers/promises");
 const mongoose = require("mongoose");
 const assert = require("node:assert/strict");
 const services = require("../../services");
@@ -58,8 +59,14 @@ async function main() {
     await manager.enabled("url-shortener", true);
     result = { adminId: String(admin._id), peerId: String(peer._id), token: session.token, peerToken: other.token };
   } else if (action === "emit") {
+    // This isolated CLI has no server. Wait for its publish, not a guess at Redis latency.
+    const before = services.realtimeCluster.stats().published;
     services.realtime.emitLocalUser(process.argv[3], "r8:probe", { value: "only_owner" });
-    await new Promise(r => setTimeout(r, 200));
+    const deadline = AbortSignal.timeout(5000);
+    while (services.realtimeCluster.stats().published === before) {
+      if (deadline.aborted) throw new Error("private_event_publish_timeout");
+      await delay(20);
+    }
     result = { emitted: true };
   } else if (action === "revoke") {
     const user = process.argv[3];

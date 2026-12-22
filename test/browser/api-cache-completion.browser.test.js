@@ -133,6 +133,10 @@ test(
       const base = "http://localhost:" + server.address().port;
       process.env.APP_URL = base;
       services.realtime.init(server);
+      // Round-trip on the same socket without changing any subscription.
+      services.realtime.io.on("connection", socket => {
+        socket.on("fixture:cache-barrier", ack => ack(socket.id));
+      });
       services.cacheMonitoring.start();
       const session = await services.auth.createSession(admin, { get: () => "browser fixture", ip: "127.0.0.1" });
       const outsiderSession = await services.auth.createSession(outsider, {
@@ -218,11 +222,12 @@ test(
               );
               await page.evaluate(() => App.navigate("/app"));
               await page.waitForSelector("[data-mobile-dashboard]");
-              await new Promise(resolve => setTimeout(resolve, 100));
+              const barrier = () => page.evaluate(() => App.socket.timeout(5000).emitWithAck("fixture:cache-barrier"));
+              const socketId = await barrier();
               const packetsBefore = await page.evaluate(() => window.__cachePackets);
               assert.ok(Number.isInteger(packetsBefore), "AJAX navigation must retain the same browser document");
               services.cacheMonitoring.sample();
-              await new Promise(resolve => setTimeout(resolve, 100));
+              assert.equal(await barrier(), socketId, "cache sampling must use the same live socket");
               assert.equal(
                 await page.evaluate(() => window.__cachePackets),
                 packetsBefore,
