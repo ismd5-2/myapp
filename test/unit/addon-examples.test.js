@@ -28,3 +28,36 @@ test("sample addon catalog installs directly while manual ZIP upload remains ava
   assert.match(managerUi, /file\.accept = "\.zip,application\/zip"/);
   assert.match(managerUi, /examples\.href = "\/addons\/examples"/);
 });
+
+test("bundled add-ons keep their package identities, component owners and declared assets", async () => {
+  const example = require("../../services/addons/example");
+  const groups = require("../../services/addons/groups");
+  const pkg = require("../../services/addons/package");
+  const folders = fs.readdirSync(path.join(root, "examples/addons"), { withFileTypes: true });
+  const ids = folders.filter(entry => entry.isDirectory() && entry.name !== "_shared").map(entry => entry.name);
+  const catalog = await example.list();
+  const expected = [...catalog.map(item => item.id), ...example.legacyComponents, "process-probe"];
+  assert.deepEqual(ids.sort(), expected.sort());
+
+  for (const id of ids) {
+    const { manifest, files } = await pkg.inspect(await example(id));
+    assert.equal(manifest.id, id);
+    const members = [...files.keys()]
+      .filter(name => /^components\/[^/]+\/addon\.json$/.test(name))
+      .map(name => name.split("/")[1]);
+    assert.deepEqual(members.sort(), [...(groups.get(id)?.members || [])].sort(), id);
+    for (const member of members) {
+      assert.equal(groups.forAddon(member)?.id, id, member);
+      const nested = files.get("components/" + member + "/addon.json");
+      assert.equal(JSON.parse(nested.toString("utf8")).id, member);
+    }
+    if (id === "developer-toolbox") {
+      const assets = path.join(example.directory(id), "assets");
+      for (const name of fs.readdirSync(assets)) {
+        const resource = "assets/" + name;
+        assert.ok(manifest.display.assets.includes(resource), resource);
+        assert.ok(files.get(resource)?.equals(fs.readFileSync(path.join(assets, name))), resource);
+      }
+    }
+  }
+});

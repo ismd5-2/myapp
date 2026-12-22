@@ -6,6 +6,7 @@ const path = require("node:path");
 function loadDictionary(lang) {
   const read = name => JSON.parse(fs.readFileSync(path.join(__dirname, name), "utf8"));
   const dictionary = read(`${lang}.json`);
+  dictionary.request_failure = read(`request-failures/${lang}.json`);
   const cache = read(`cache/${lang}.json`);
   const blocklist = read(`url-blocklist/${lang}.json`);
   Object.assign(dictionary.frontend.core_platform, cache.frontend.core_platform);

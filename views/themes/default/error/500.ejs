@@ -25,6 +25,9 @@
           <div class="ep-code" aria-hidden="true"><span>500</span> <span class="fs-6 fw-bold">HTTP</span></div>
           <h1 class="ep-title" id="ep-heading"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.500.title") %></h1>
           <p class="ep-description"><%= typeof adminFailure !== "undefined" && adminFailure ? adminFailure.message : (typeof custom !== "undefined" && custom?.enabled) ? custom.description[lang] : t("http_error.500.description") %></p>
+          <% if (typeof adminFailure !== "undefined" && adminFailure?.details?.errorCode) { %>
+            <p><%= adminFailure.details.errorCode %></p>
+          <% } %>
           <% if (typeof adminFailure !== "undefined" && adminFailure?.details?.requestId) { %>
             <p><%= t("errors.request_reference", { id: adminFailure.details.requestId }) %></p>
           <% } %>

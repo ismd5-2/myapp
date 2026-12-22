@@ -117,10 +117,21 @@ window.renderReleaseSmoke = (panel, vi, options = {}) => {
       body.append(details);
 
       if (item.evidence?.error) {
+        const { code, message } = item.evidence.error;
+        const googleFailure =
+          item.id === "google_oauth"
+            ? code === "invalid_client"
+              ? App.t("request_failure.google_client")
+              : code === "redirect_uri_mismatch"
+                ? App.t("request_failure.google_redirect")
+                : message === "request_failure.google_check"
+                  ? App.t("request_failure.google_check")
+                  : ""
+            : "";
         body.append(
           node(
             "div",
-            (item.evidence.error.code ? item.evidence.error.code + " · " : "") + item.evidence.error.message,
+            googleFailure || (code ? code + " · " : "") + message,
             "alert alert-danger py-2 px-3 fs-8 text-break mb-3"
           )
         );

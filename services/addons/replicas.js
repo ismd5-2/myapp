@@ -13,6 +13,29 @@ const verified = new Map();
 const pending = new Map();
 const CHECK_MS = 10000;
 const FRESH_MS = 20000;
+// Keep the validated ZIP and expanded bytes within a per-process budget.
+// The normal readiness sweep still reads the archive and compares every installed file.
+const inspected = new Map();
+const MAX_INSPECTED_BYTES = 16 * 1024 * 1024;
+let inspectedBytes = 0;
+
+function remember(parsed) {
+  const existing = inspected.get(parsed.digest);
+  if (existing) {
+    inspected.delete(parsed.digest);
+    inspectedBytes -= existing.size;
+  }
+  let size = parsed.archive.length;
+  for (const file of parsed.files.values()) size += file.length;
+  if (size > MAX_INSPECTED_BYTES) return;
+  while (inspected.size >= 64 || inspectedBytes + size > MAX_INSPECTED_BYTES) {
+    const oldest = inspected.keys().next().value;
+    inspectedBytes -= inspected.get(oldest).size;
+    inspected.delete(oldest);
+  }
+  inspected.set(parsed.digest, { parsed, size });
+  inspectedBytes += size;
+}
 
 function mode(manifest) {
   return !manifest.native ? "worker" : manifest.native.execution === "process" ? "process" : "in_process";
@@ -68,7 +91,8 @@ async function hydrate(doc) {
     if (!saved) throw new AppError(503, "addons.package_missing");
     archive = Buffer.isBuffer(saved.archive) ? saved.archive : Buffer.from(saved.archive.buffer);
   }
-  const parsed = await pkg.inspect(archive);
+  const previous = inspected.get(doc.digest)?.parsed;
+  const parsed = previous?.archive.equals(archive) ? previous : await pkg.inspect(archive);
   matches(parsed, doc);
   // Persist trusted legacy packages on first use; never import untrusted code into replicas.
   if (!doc.trust?.contentDigest) throw new AppError(503, "addons.trust_required");
@@ -101,6 +125,7 @@ async function hydrate(doc) {
     }
   }
   await pkg.verifyDirectory(directory, parsed.files);
+  remember(parsed);
   return directory;
 }
 async function ensure(doc, { force = false } = {}) {
@@ -130,6 +155,8 @@ async function ensure(doc, { force = false } = {}) {
 }
 function clear() {
   verified.clear();
+  inspected.clear();
+  inspectedBytes = 0;
 }
 async function report() {
   const [installed, samples, nodes] = await Promise.all([
