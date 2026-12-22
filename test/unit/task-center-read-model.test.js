@@ -81,3 +81,16 @@ test("GitHub and System list scopes separate workflow runs before generating pag
   assert.notEqual(github.fingerprint, system.fingerprint);
   assert.throws(() => filterTask({ user, query: { taskGroup: "invalid" } }), { statusCode: 400 });
 });
+
+test("metric cursors stay scoped across moving time windows and reject invalid filters", t => {
+  const user = { role: "admin" };
+  const filter = metric => filterTask({ user, query: { metric } });
+  const first = filter("stale");
+  t.mock.method(Date, "now", () => 1800000000000);
+  assert.equal(first.fingerprint, filter("stale").fingerprint);
+  assert.notEqual(first.fingerprint, filter("failed24h").fingerprint);
+  assert.notEqual(first.fingerprint, filter("running").fingerprint);
+  for (const metric of ["__proto__", "constructor", "active", ["queued"], { $ne: null }])
+    assert.throws(() => filter(metric), { statusCode: 400 });
+  assert.throws(() => filterTask({ user, query: { metric: "running", archived: "true" } }), { statusCode: 400 });
+});

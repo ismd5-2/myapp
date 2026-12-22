@@ -3,6 +3,11 @@
 - Làm lại danh mục và trang quản lý tiện ích trên điện thoại và máy tính. Có thể tìm theo tên, mô tả hoặc mã không dấu, lọc theo danh mục, bật menu nhanh và ghim tiện ích. Nút Quay lại của trình duyệt khôi phục bộ lọc.
 - Thêm lối về danh mục trên trang tiện ích. Trong [Thư viện tiện ích](docs/ADDONS.md), có thể lọc các gói đã cài, chưa cài và có cập nhật. Trang quản trị đưa thao tác lên đầu mỗi gói và thu gọn phần tải ZIP.
 
+## 1.139.1 · 23/12/2026
+
+- Bấm Đang chạy, Đang chờ, Bị chặn, Dữ liệu cũ hoặc Thất bại trong 24 giờ để xem đúng nhóm tác vụ hệ thống và GitHub.
+- Giữ kết quả riêng của từng lần chạy lại GitHub. Lượt triển khai kết thúc mà chưa xác minh được kích hoạt vẫn có cảnh báo trong lịch sử.
+
 ## 1.139.0 · 23/12/2026
 
 - Thiết lập website kiểm tra phiên bản theo từng nhóm. Có thể xem lại và đưa giá trị cũ của phần Chung và thông báo khách vào biểu mẫu.

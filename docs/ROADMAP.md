@@ -1,3 +1,7 @@
+## Nghiệm thu Trung tâm tác vụ · 1.139.1
+
+Đối chiếu từng bộ đếm với danh sách theo quyền, kể cả GitHub và tác vụ trực tiếp. Kiểm tra một lần chạy thất bại rồi chạy lại thành công. Kiểm tra cảnh báo chưa xác minh vẫn còn trong lịch sử và các lượt chờ khôi phục vẫn mở.
+
 ## Theo dõi sau nâng cấp Website · 1.139.0
 
 Đối chiếu SHA, thời gian khởi động trong nhật ký và phản hồi công khai trong lần triển khai. Theo dõi lịch gửi đến hạn và kiểm tra lượt cài từ trình duyệt hỗ trợ. Khi có dữ liệu Search Console, so sánh cùng truy vấn ở hai kỳ. Xem [hướng dẫn quản trị](ADMIN_WEBSITE_UPGRADE_PLAN.md).
