@@ -1,3 +1,7 @@
+## Đối chiếu sau khi tách các phần giao diện P2
+
+Dùng [danh sách P2](GD3_P2.md) để kiểm tra lại khi thay đổi bộ nạp Admin hoặc cách điều hướng AJAX. Giữ đường dẫn đăng ký model, tác vụ, adapter và các lệnh cài đặt. Các mục P3 thuộc đợt riêng.
+
 ## Kiểm tra hiệu năng quản trị trên điện thoại · 1.138.2
 
 Trên Chrome di động, chuyển qua Người dùng, Tác vụ, Thống kê, Sao lưu và quay lại Tổng quan. Kiểm tra bộ lọc ở cả tác vụ hệ thống và GitHub. Nếu Chrome tự đóng, đối chiếu thời điểm, phiên bản trình duyệt và nhật ký thiết bị để xác định nguyên nhân.

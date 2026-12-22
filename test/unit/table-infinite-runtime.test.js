@@ -4,10 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const scripts = fs.readFileSync(path.join(__dirname, "../../public/js/scripts.js"), "utf8");
-const start = scripts.indexOf("  const TABLE_SCROLL_THRESHOLD = 0.8;");
-const end = scripts.indexOf("  const localTableStates = new WeakMap();", start);
-assert.ok(start > 0 && end > start);
+const scripts = fs.readFileSync(path.join(__dirname, "../../public/js/table-scroll.js"), "utf8");
 
 function fixture(loadMore) {
   const elements = [];
@@ -89,7 +86,9 @@ function fixture(loadMore) {
       observerState.disconnected = true;
     }
   }
-  const source = "const localTableStates = new WeakMap();\n" + scripts.slice(start, end) + "\nreturn infiniteTable;";
+  window.App = { t: key => key };
+  document.addEventListener = () => {};
+  document.querySelectorAll = () => [];
   const make = new Function(
     "document",
     "window",
@@ -98,8 +97,9 @@ function fixture(loadMore) {
     "requestAnimationFrame",
     "cancelAnimationFrame",
     "IntersectionObserver",
-    "App",
-    source
+    "HTMLTableElement",
+    "MutationObserver",
+    scripts + "\nreturn window.App.infiniteTable;"
   );
   const infiniteTable = make(
     document,
@@ -112,7 +112,10 @@ function fixture(loadMore) {
     },
     () => {},
     Observer,
-    { t: key => key }
+    FakeElement,
+    class {
+      observe() {}
+    }
   );
   const handle = infiniteTable({ target: tbody, hasMore: () => true, loadMore });
   const retry = elements.find(e => e.tagName === "BUTTON");

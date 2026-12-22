@@ -258,7 +258,8 @@
     };
 
     const lazyScripts = (window.__adminLazyScripts ||= new Map());
-    const versioned = /\/(?:system-tasks|task-center-(?:header|live|v2)|admin-(?:release-progress|updates))\.js$/;
+    const versioned =
+      /\/(?:system-tasks|task-center-(?:header|live|v2)|admin-(?:release-progress|updates|email)|core-storage-view|code-editor-preview)\.js$/;
     function loadScript(src) {
       const release = root.dataset.release || "dev";
       const key = versioned.test(src) ? src + "?v=" + release : src;
