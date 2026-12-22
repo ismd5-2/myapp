@@ -1507,6 +1507,7 @@
     loadPage,
     navigate,
     canLoadPage,
+    isNavigating: () => Boolean(pendingPage || nativeDeparture),
     onPageCleanup,
     mountAddon,
     unmountAddon: subject => addonMounts.get(addonRoot(subject))?.dispose(),

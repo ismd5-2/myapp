@@ -1,3 +1,7 @@
+## 1.138.1 · 22/12/2026
+
+- Sau khi lưu ảnh đại diện, tên hoặc email, trang hồ sơ không tự tải lại giữa lúc đang mở tab khác. Nếu vẫn ở trang cũ, hồ sơ tiếp tục tải lại để cập nhật thông tin.
+
 ## 1.138.0 · 21/12/2026
 
 - Trong VPS & Trung tâm dung lượng, mở **Dung lượng theo ổ** để xem dung lượng trống, nhóm dữ liệu và biến động 24 giờ hoặc 7 ngày. Phân biệt dung lượng trên ổ và kích thước tệp. Ghi rõ số đo thiếu và thời điểm dữ liệu cũ.

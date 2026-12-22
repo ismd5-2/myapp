@@ -1,3 +1,7 @@
+## Nghiệm thu điều hướng hồ sơ · 1.138.1
+
+Sau khi lưu ảnh, kiểm tra hai trường hợp ở lại hồ sơ và mở ngay tab Bảo mật trên mạng chậm. Khi chuyển tab, xác nhận điều hướng AJAX giữ nguyên tài liệu và mở đúng nội dung. Khi ở lại, xác nhận trang tải lại để hiển thị dữ liệu mới. Đối chiếu phiên bản và SHA sau triển khai.
+
 ## Nghiệm thu dung lượng VPS · 1.138.0
 
 Kiểm tra trên một máy, so sánh mức tải, tệp có liên kết cứng, số liệu thiếu và khả năng dừng. Xác minh cấu hình từng máy, phiên bản hai tệp hỗ trợ và SHA đang chạy. Chỉ ghi nhận chênh lệch 24 giờ và 7 ngày thực sau khi có đủ mẫu cùng phạm vi. Xem [điều kiện mở rộng](ADMIN_OPERATIONS.md#disk-insights).
