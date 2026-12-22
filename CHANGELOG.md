@@ -1,3 +1,11 @@
+## 1.139.0 · 23/12/2026
+
+- Thiết lập website kiểm tra phiên bản theo từng nhóm. Có thể xem lại và đưa giá trị cũ của phần Chung và thông báo khách vào biểu mẫu.
+- Gửi thông báo ngay hoặc hẹn giờ theo người và nhóm, xem lịch sử, hủy lịch chờ và chống tạo trùng khi gửi lại cùng yêu cầu.
+- Cấu hình so sánh hai lần thay đổi. Ngôn ngữ hỗ trợ Excel và dịch hàng loạt. SEO có điểm theo trang, kiểm tra liên kết và so sánh thứ hạng truy vấn.
+- Studio thêm thư viện mẫu, sắp xếp khối và tìm phiên bản. Trang lỗi theo dõi lưu lượng và cảnh báo tăng đột biến. PWA kiểm tra cài đặt, báo lượt cài và làm mới trang ngoại tuyến.
+- Chạy song song một số bước khởi động độc lập và ghi thời gian khởi động. Xem [hướng dẫn quản trị Website](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md).
+
 ## 1.138.2 · 23/12/2026
 
 - Giảm giật khi chuyển mục quản trị trên điện thoại. Bộ lọc Trung tâm tác vụ dùng trạng thái hiển thị có sẵn và trình duyệt có thể giải phóng các màn hình cũ sau khi tải mô-đun.

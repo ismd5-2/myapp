@@ -107,7 +107,7 @@ async function* xml(zip, entry, shared, strings) {
   check(sum === entry.crc32 && bytes === entry.uncompressedSize);
   yield* rows;
 }
-async function* readSheet(input) {
+async function* readSheet(input, { maxXml = XML_LIMIT } = {}) {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "database-sheet-"));
   const file = path.join(dir, "input.xlsx");
   let zip;
@@ -119,7 +119,7 @@ async function* readSheet(input) {
     let size = 0;
     for await (const entry of zip.eachEntry()) {
       size += entry.uncompressedSize;
-      check(size <= XML_LIMIT && !entry.isEncrypted() && !entries.has(entry.fileName), 413);
+      check(size <= Math.min(maxXml, XML_LIMIT) && !entry.isEncrypted() && !entries.has(entry.fileName), 413);
       entries.set(entry.fileName, entry);
     }
     check(entries.has(SHEET));

@@ -163,6 +163,7 @@ function catalog(req) {
   return {
     format: "app-config-v1",
     groups: Object.keys(registry.prefixes),
+    prefixes: registry.prefixes,
     types: allowedTypes,
     sensitivePattern: config.SENSITIVE_KEY_PATTERN.source,
     sensitiveKeys: [...providers.keys, "storage_active_target"],

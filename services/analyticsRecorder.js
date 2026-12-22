@@ -103,6 +103,7 @@ async function persist(value) {
   if (current?.source) analytics.setSource(visitorId, sessionId, current.source, current.lastVisitAt);
   const realtime = require("./realtime");
   require("./analyticsReport").invalidate();
+  require("./websiteMetrics").observed(value.statusCode);
   realtime.broadcastOnline();
   realtime.emitLocalPermission("analytics.read", "analytics:changed", {});
 }

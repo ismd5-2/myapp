@@ -3,6 +3,7 @@
   window.AdminModuleRegistry.define("website", ctx => {
     const App = ctx.App;
     const w = (key, vars) => App.t(["website_admin", key].join("."), vars);
+    const wn = (key, vars) => App.t(["website_next", key].join("."), vars);
     const vi = ctx.vi;
     const words = ctx.words;
     const root = ctx.root;
@@ -272,6 +273,7 @@
         request("/api/system/languages")
       ]);
       if (disposed || !ctx.isActive("site")) return;
+      const revisions = data.websiteRevisions || {};
       const header = node("div", "", "admin-view-heading mb-5");
       header.append(node("h2", App.t("admin.site_settings"), "me-auto mb-0"));
       panel.append(header);
@@ -329,7 +331,7 @@
       const tablesPane = addTab("tables", App.t("table_presentation.title"));
       const loading = new Set();
       const loginPane = addTab("login", App.t("frontend.login_methods_admin.sign_in_and_captcha"));
-      window.renderLoginMethodsSettings(loginPane, data.loginMethods, vi, hasGrant("settings.write"));
+      window.renderLoginMethodsSettings(loginPane, data.loginMethods, vi, hasGrant("settings.write"), revisions.login);
       const announcementPane = addTab("announcement", App.t("frontend.website.visitor_announcement"));
       const smtpPane = addTab("smtp", "SMTP");
       const emailPane = addTab("email", App.t("frontend.website.email_templates"));
@@ -851,9 +853,10 @@
           )
             return;
           if (disposed || !basicForm.isConnected || checkpoint !== App.formDraftSnapshot?.(basicForm)) return;
-          await request("/api/admin/site-settings", {
+          const response = await request("/api/admin/site-settings", {
             method: "PUT",
             body: {
+              websiteRevision: revisions.general,
               appName: appName.value.trim(),
               contactEmail: contactEmail.value.trim(),
               description: description.value.trim(),
@@ -866,6 +869,7 @@
               singleLoginSession: singleLoginSession.checked
             }
           });
+          revisions.general = response.websiteRevisions?.general;
           baseline = next;
           renderReview();
           App.markFormClean?.(basicForm, checkpoint);
@@ -1082,10 +1086,11 @@
           control.disabled = true;
         });
         try {
-          await request("/api/admin/site-settings", {
+          const response = await request("/api/admin/site-settings", {
             method: "PUT",
-            body: draft
+            body: { ...draft, websiteRevision: revisions.announcement }
           });
+          revisions.announcement = response.websiteRevisions?.announcement;
           announced = announcementEnabled.checked;
           reshow.checked = false;
           App.markFormClean?.(announcementForm);
@@ -1105,6 +1110,108 @@
       announcementCard.append(announcementHead, announcementBody);
       announcementForm.append(announcementCard);
       announcementPane.append(announcementForm);
+
+      function historyPanel(scope, host, fields) {
+        const details = node("details", "", "website-review");
+        const list = node("div", "", "d-grid gap-3");
+        const load = button(wn("reload"), async () => {
+          load.disabled = true;
+          try {
+            const entries = await request("/api/admin/site-settings/history");
+            if (disposed) return;
+            list.replaceChildren();
+            for (const entry of entries.filter(e => e.scope === scope)) {
+              const row = node("div", "", "border-top pt-3");
+              const preview = node("div", "", "text-break");
+              const inspect = button(wn("review"), async () => {
+                inspect.disabled = true;
+                try {
+                  const snapshot = await request("/api/admin/site-settings/history/" + entry._id);
+                  const keys = snapshot.changed.filter(key => Object.hasOwn(fields, key));
+                  preview.replaceChildren(node("strong", wn("previous")));
+                  for (const key of keys) {
+                    const val = snapshot.previous[key];
+                    preview.append(
+                      node(
+                        "p",
+                        key +
+                          " · " +
+                          (typeof val === "boolean"
+                            ? App.t(val ? "notice_editor.enabled" : "notice_editor.disabled")
+                            : String(val)),
+                        "mb-1 text-break"
+                      )
+                    );
+                  }
+                  if (hasGrant("settings.write"))
+                    preview.append(
+                      button(wn("restore"), async () => {
+                        if (!(await App.confirm(wn("restoreHint"))) || disposed) return;
+                        for (const key of keys) {
+                          let input = fields[key];
+                          const value = snapshot.previous[key];
+                          if (key === "pageLoader")
+                            input = Array.from(host.querySelectorAll('[name="sitePageLoaderMode"]')).find(
+                              el => el.value === value
+                            );
+                          if (!input) continue;
+                          if (input.type === "checkbox") input.checked = value;
+                          else if (input.type === "radio") input.checked = true;
+                          else input.value = value;
+                          for (const event of ["input", "change"])
+                            input.dispatchEvent(new Event(event, { bubbles: true }));
+                          if (input.tagName === "SELECT") window.jQuery?.(input).trigger("change.select2");
+                        }
+                        details.open = false;
+                        host.scrollIntoView({ block: "start" });
+                      })
+                    );
+                } catch (e) {
+                  App.toast(e.message, true);
+                } finally {
+                  inspect.disabled = false;
+                }
+              });
+              row.append(
+                node("span", App.formatDateTime(entry.at) + " · " + entry.changed.join(", "), "me-3 text-break"),
+                inspect,
+                preview
+              );
+              list.append(row);
+            }
+            if (!list.childElementCount) list.append(node("p", wn("empty")));
+          } catch (e) {
+            App.toast(e.message, true);
+          } finally {
+            load.disabled = false;
+          }
+        });
+        details.append(
+          node("summary", wn("history"), "fw-bold cursor-pointer"),
+          node("p", wn("recent"), "text-muted mt-3"),
+          load,
+          list
+        );
+        host.append(details);
+      }
+      historyPanel("general", basicPane, {
+        appName,
+        contactEmail,
+        description,
+        language,
+        theme,
+        pageLoader: pageLoaderMode,
+        maintenance,
+        registrationEnabled,
+        requireEmailVerification,
+        singleLoginSession
+      });
+      historyPanel("announcement", announcementPane, {
+        announcementEnabled,
+        announcementTitle,
+        announcementContent,
+        announcementFormat
+      });
 
       async function smtpSettings() {
         const smtpData = await request("/api/admin/smtp");
@@ -1243,9 +1350,10 @@
           let saved = false;
           smtpForm.inert = saveSmtp.disabled = testSmtp.disabled = true;
           try {
-            await request("/api/admin/smtp", {
+            const response = await request("/api/admin/smtp", {
               method: "PUT",
               body: {
+                websiteRevision: smtpData.websiteRevision,
                 host: smtpHost.value.trim(),
                 port: Number(smtpPort.value),
                 username: smtpUsername.value.trim(),
@@ -1255,6 +1363,7 @@
                 fromEmail: smtpFromEmail.value.trim()
               }
             });
+            smtpData.websiteRevision = response.websiteRevision;
             saved = true;
             if (smtpPassword.value)
               smtpPassword.placeholder = App.t("frontend.website.leave_blank_to_keep_current_password");
@@ -1421,13 +1530,33 @@
       updatePreview();
       const searchButton = button(words.search, () => findUsers(), "btn btn-light-primary btn-sm");
       searchRow.append(searchField, searchButton);
-      form.append(
+      let attempted = null;
+      const role = select(["single", "user", "moderator", "admin"], "single");
+      for (const option of role.options) option.textContent = wn(option.value);
+      const scheduled = input("", "datetime-local");
+      scheduled.type = "datetime-local";
+      scheduled.className = "form-control";
+      if (canSearch && hasGrant("users.write")) form.append(labelled(wn("recipient"), role));
+      if (canSearch) form.append(labelled(wn("schedule"), scheduled));
+      const individual = node("div");
+      individual.append(
         searchRow,
         searchStatus,
         controlsRow,
         labelled(App.t("frontend.admin_operations.recipient"), recipients),
         chosen
       );
+      form.append(individual);
+      const audienceNote = node("p", wn("group"), "text-muted");
+      form.append(audienceNote);
+      const selectAudience = () => {
+        const group = role.value !== "single";
+        individual.hidden = group;
+        audienceNote.hidden = !group;
+        recipients.required = !group;
+      };
+      role.addEventListener("change", selectAudience);
+      selectAudience();
       const options = node("div", "", "row g-4");
       for (const [caption, control] of [
         ["notice_editor.sender", category],
@@ -1449,7 +1578,7 @@
       App.addNavigationGuard?.(
         () =>
           !form.isConnected ||
-          (!title.value && !messageInput.value && url.value === sentPath) ||
+          (!title.value && !messageInput.value && !scheduled.value && url.value === sentPath) ||
           App.confirm(App.t("profile.discard_changes"))
       );
       actions.append(send);
@@ -1459,6 +1588,53 @@
       previewCol.append(preview.card);
       columns.append(editorCol, previewCol);
       panel.append(columns);
+      const deliveryHistory = node("details", "", "website-review mt-6");
+      const deliveryRows = node("div", "", "d-grid gap-3");
+      const reload = button(wn("reload"), async () => {
+        reload.disabled = true;
+        try {
+          const items = await request("/api/admin/notifications/history");
+          deliveryRows.replaceChildren();
+          if (!items.length) deliveryRows.append(node("p", wn("empty")));
+          for (const item of items) {
+            const row = node("div", "", "border-top pt-3 text-break");
+            row.append(
+              node("strong", item.title),
+              node(
+                "div",
+                [
+                  App.formatDateTime(item.runAt),
+                  wn(item.role || "single"),
+                  wn(item.status),
+                  wn("processed", { done: item.processed, total: item.total }),
+                  item.skipped ? wn("skipped", { count: item.skipped }) : ""
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              )
+            );
+            if (item.status === "pending")
+              row.append(
+                button(wn("cancel"), async () => {
+                  if (!(await App.confirm(wn("cancel") + " · " + item.title)) || !form.isConnected) return;
+                  try {
+                    await request("/api/admin/notifications/" + item.id + "/cancel", { method: "POST", body: {} });
+                    reload.click();
+                  } catch (e) {
+                    note(e.message, true);
+                  }
+                })
+              );
+            deliveryRows.append(row);
+          }
+        } catch (e) {
+          note(e.message, true);
+        } finally {
+          reload.disabled = false;
+        }
+      });
+      deliveryHistory.append(node("summary", wn("deliveries"), "fw-bold cursor-pointer"), reload, deliveryRows);
+      panel.append(deliveryHistory);
 
       const syncSearch = () => {
         previous.disabled = page <= 1;
@@ -1526,21 +1702,40 @@
         if (sending || send.disabled || !canSearch) return;
         updatePreview();
         if (!form.reportValidity()) return;
+        const group = role.value !== "single";
+        if (
+          scheduled.value &&
+          (!Number.isFinite(Date.parse(scheduled.value)) || Date.parse(scheduled.value) <= Date.now())
+        )
+          return note(wn("invalid"), true);
         const draft = {
-          userId: recipients.value,
+          role: group ? role.value : "",
+          runAt: scheduled.value ? new Date(scheduled.value).toISOString() : null,
+          userId: group ? undefined : recipients.value,
           category: category.value,
           type: type.value,
           title: title.value.trim(),
           message: messageInput.value.trim(),
           url: url.value.trim() || "/"
         };
-        const recipient = recipients.selectedOptions[0]?.textContent || "";
+        let recipient = recipients.selectedOptions[0]?.textContent || "";
+        const signature = JSON.stringify(draft);
+        if (attempted?.signature !== signature) attempted = { signature, id: crypto.randomUUID() };
+        draft.requestId = attempted.id;
         sending = true;
         const controls = [...form.querySelectorAll("input, select, textarea, button")];
         controls.forEach(control => {
           control.disabled = true;
         });
         try {
+          if (group) {
+            if (!(await App.ensureRecentAuth()) || !form.isConnected) return;
+            const info = await request("/api/admin/notifications/audience?role=" + encodeURIComponent(draft.role));
+            draft.stamp = info.stamp;
+            recipient = wn(draft.role) + " · " + wn("recipients", { count: info.total });
+          }
+          if (draft.runAt) recipient += " · " + App.formatDateTime(draft.runAt);
+          if (!form.isConnected) return;
           if (
             !(await App.confirm(
               App.t("notice_editor.confirm_send", { recipient }) +
@@ -1552,7 +1747,10 @@
           if (!panel.contains(form)) return;
           await request("/api/admin/notifications", { method: "POST", body: draft });
           if (!panel.contains(form)) return;
-          note(App.t("notice_editor.saved"));
+          note(wn("queued"));
+          attempted = null;
+          scheduled.value = "";
+          if (deliveryHistory.open) reload.click();
           sentPath = url.value;
           title.value = "";
           messageInput.value = "";

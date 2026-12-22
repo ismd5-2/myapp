@@ -23,6 +23,11 @@ router.get("/", async (req, res) => {
   authorize(req, "settings.read");
   return res.apiSuccess(await pages.list({ summaries: req.query.summary === "1" }));
 });
+router.get("/insights", async (req, res) => {
+  authorize(req, "settings.read");
+  authorize(req, "analytics.read");
+  res.apiSuccess(await require("../services/websiteMetrics").errors());
+});
 router.get("/:code", async (req, res) => {
   authorize(req, "settings.read");
   return res.apiSuccess(await pages.get(req.params.code));

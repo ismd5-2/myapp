@@ -6,6 +6,7 @@
  * Mọi hành động thay đổi dữ liệu đều ghi audit log qua services.audit.record.
  */
 const express = require("express");
+const versions = require("../services/websiteRevisions");
 const User = require("../models/User");
 const browserInfo = require("../middleware/analytics").browserInfo;
 const CronJob = require("../models/CronJob");
@@ -48,10 +49,20 @@ router.get("/permissions", async (req, res) =>
     roles: await services.permissionEngine.listRoles()
   })
 );
+const delivery = require("../services/websiteDelivery");
+router.get("/notifications/history", async (req, res) => res.apiSuccess(await delivery.list(req.user._id)));
+router.get("/notifications/audience", async (req, res) => {
+  const { total, stamp } = await delivery.audience(req.user, req.query.role);
+  return res.apiSuccess({ total, stamp });
+});
+router.post("/notifications/:id/cancel", async (req, res) => res.apiSuccess(await delivery.cancel(req)));
 router.post(
   "/notifications",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-notify" }),
+  (req, res, next) => (req.body?.role ? recentAuth(req, res, next) : next()),
   async (req, res) => {
+    if (req.body?.requestId !== undefined || req.body?.role || req.body?.runAt)
+      return res.apiSuccess(await delivery.submit(req), 202);
     const draft = require("../services/notificationDraft").normalize(req.body || {});
     if (!(await User.exists({ _id: draft.userId }))) throw new AppError(404, "errors.user_not_found");
     const item = await services.notification.create({
@@ -70,6 +81,10 @@ router.post(
   }
 );
 
+router.get("/mobile-app/installs", async (req, res) => {
+  if (!adminPermissions.can(req.user, "analytics.read")) throw new AppError(403, "errors.forbidden");
+  res.apiSuccess(await require("../services/websiteMetrics").installs());
+});
 router.get("/mobile-app", (req, res) => res.apiSuccess(mobileApp.status()));
 router.put("/mobile-app", async (req, res) => {
   const before = mobileApp.get();
@@ -85,7 +100,12 @@ router.put("/mobile-app", async (req, res) => {
 });
 
 router.get("/site-settings", (req, res) => {
-  return res.apiSuccess(services.siteSettings.get());
+  return res.apiSuccess({ ...services.siteSettings.get(), websiteRevisions: versions.revisions() });
+});
+router.get("/site-settings/history", async (req, res) => res.apiSuccess(await versions.list()));
+router.get("/site-settings/history/:id", async (req, res) => {
+  const item = await versions.read(req.params.id);
+  return res.apiSuccess({ scope: item.scope, previous: item.previous, changed: item.changed });
 });
 
 router.get("/table-presentation", async (req, res) => {
@@ -119,7 +139,16 @@ router.put("/table-presentation", recentAuth, async (req, res) => {
 
 router.put("/site-settings", async (req, res) => {
   const before = services.siteSettings.get();
-  const settings = await services.siteSettings.update(req.body || {});
+  const scope =
+    req.body?.loginMethods !== undefined
+      ? "login"
+      : Object.keys(req.body || {}).some(k => k.startsWith("announcement"))
+        ? "announcement"
+        : "general";
+  if (req.body?.websiteRevision !== undefined)
+    await versions.guard(req, scope, tx => services.siteSettings.update(req.body, tx));
+  else await services.siteSettings.update(req.body || {});
+  const settings = services.siteSettings.get();
   await services.audit.record(req, {
     action: "site-settings.update",
     resource: "site-settings",
@@ -137,7 +166,7 @@ router.put("/site-settings", async (req, res) => {
       announcementEnabled: settings.announcement.enabled
     }
   });
-  return res.apiSuccess(settings);
+  return res.apiSuccess({ ...settings, websiteRevisions: versions.revisions() });
 });
 
 router.post("/site-settings/telegram-webhook", async (req, res) => {
@@ -173,12 +202,15 @@ router.post("/site-settings/favicon", async (req, res) => {
 
 router.get("/smtp", (req, res) => {
   const { password, ...settings } = services.email.smtpSettings();
-  return res.apiSuccess({ ...settings, hasPassword: Boolean(password) });
+  return res.apiSuccess({ ...settings, hasPassword: Boolean(password), websiteRevision: versions.mail() });
 });
 
 router.put("/smtp", async (req, res) => {
   const before = services.email.smtpSettings();
-  const settings = await services.email.updateSmtp(req.body || {});
+  if (req.body?.websiteRevision !== undefined)
+    await versions.guard(req, "mail", tx => services.email.updateSmtp(req.body, tx));
+  else await services.email.updateSmtp(req.body || {});
+  const settings = services.email.smtpSettings();
   await services.audit.record(req, {
     action: "smtp.update",
     resource: "smtp",
@@ -195,7 +227,7 @@ router.put("/smtp", async (req, res) => {
     }
   });
   const { password, ...safeSettings } = settings;
-  return res.apiSuccess({ ...safeSettings, hasPassword: Boolean(password) });
+  return res.apiSuccess({ ...safeSettings, hasPassword: Boolean(password), websiteRevision: versions.mail() });
 });
 
 router.post("/smtp/test", async (req, res) => {
