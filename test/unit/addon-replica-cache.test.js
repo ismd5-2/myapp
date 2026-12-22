@@ -26,7 +26,18 @@ test("replica hydration stages atomically on the package filesystem and still re
       trust: { source: "official", contentDigest: parsed.contentDigest, allowNative: true }
     };
     t.mock.method(pkg, "archiveDirectory", () => assert.fail("verification must not rebuild the ZIP"));
+    const inspections = t.mock.method(pkg, "inspect");
     assert.equal(await replicas.ensure(doc, { force: true }), directory);
+    assert.equal(await replicas.ensure(doc, { force: true }), directory);
+    assert.equal(inspections.mock.callCount(), 1, "unchanged ZIP is decoded only once");
+    const archiveFile = path.join(directory, ".archive.zip");
+    await fs.writeFile(archiveFile, Buffer.alloc(archive.length));
+    await assert.rejects(replicas.ensure(doc, { force: true }), e => e.i18nKey === "addons.invalid_package");
+    assert.equal(inspections.mock.callCount(), 2);
+    await fs.writeFile(archiveFile, archive);
+    replicas.clear();
+    await replicas.ensure(doc, { force: true });
+    assert.equal(inspections.mock.callCount(), 3);
     assert.deepEqual(await fs.readFile(path.join(directory, "native.js")), parsed.files.get("native.js"));
     await assert.rejects(fs.stat(path.join(root, "staging")), { code: "ENOENT" });
     assert.deepEqual(await fs.readdir(path.dirname(directory)), [parsed.digest]);

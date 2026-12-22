@@ -98,6 +98,9 @@
             <div class="error-kicker"><%=statusCode%> · HTTP</div>
             <h1 class="error-title"><%=t(`http_error.${errorKey}.title`)%></h1>
             <p class="error-description"><%= typeof adminFailure !== "undefined" && adminFailure ? adminFailure.message : t(`http_error.${errorKey}.description`) %></p>
+            <% if (typeof adminFailure !== "undefined" && adminFailure?.details?.errorCode) { %>
+              <p><%= adminFailure.details.errorCode %></p>
+            <% } %>
             <% if (typeof adminFailure !== "undefined" && adminFailure?.details?.requestId) { %>
               <p><%= t("errors.request_reference", { id: adminFailure.details.requestId }) %></p>
             <% } %>

@@ -777,6 +777,7 @@
     "test/unit/release-scope.test.js",
     "test/unit/release-smoke.test.js",
     "test/unit/repository-owner-migration.test.js",
+    "test/unit/request-failures.test.js",
     "test/unit/resume-recovery.test.js",
     "test/unit/search-discovery.test.js",
     "test/unit/secret-keyring.test.js",
