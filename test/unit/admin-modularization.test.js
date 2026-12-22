@@ -20,6 +20,37 @@ test("admin shell lazy-loads feature modules", () => {
   }
 });
 
+test("Admin loads the progress helper and update screen together for each release", async () => {
+  const core = read("admin-assets/js/admin.js");
+  const loader = core.slice(core.indexOf("const lazyScripts ="), core.indexOf("const moduleSources ="));
+  const root = { dataset: { release: "abc123" } };
+  const urls = [];
+  const document = {
+    createElement: () => ({
+      dataset: {},
+      addEventListener(event, handler) {
+        if (event === "load") this.loaded = handler;
+      }
+    }),
+    head: {
+      append(script) {
+        urls.push(script.src);
+        script.loaded();
+      }
+    }
+  };
+  const load = require("node:vm").runInNewContext(loader + "\nloadScripts", { window: {}, root, document });
+  const scripts = ["/api/admin/assets/js/admin-release-progress.js", "/api/admin/assets/js/admin-updates.js"];
+  await load([scripts[0]]);
+  await load(scripts);
+  root.dataset.release = "def456";
+  await Promise.all([load(scripts), load(scripts)]);
+  assert.deepEqual(
+    urls,
+    ["abc123", "def456"].flatMap(sha => scripts.map(src => src + "?v=" + sha))
+  );
+});
+
 test("admin core remains a loader instead of another feature monolith", () => {
   const core = read("admin-assets/js/admin.js");
   const lineCount = core.split("\n").length;

@@ -154,7 +154,12 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           await page.waitForSelector('[data-release-step="backup_prepare_preview"][data-state="running"]');
           assert.equal(await page.$('.swal2-input[type="text"]:not([style*="display: none"])'), null);
           await page.evaluate(() => window.finishRecoveryPreview());
-          await page.waitForSelector('.swal2-input[type="text"]');
+          await page.waitForSelector('.swal2-input[type="text"]', { visible: true });
+          // SweetAlert scales the dialog on entry, moving the confirm button between mouse down and up.
+          await page.waitForFunction(() => {
+            const popup = document.querySelector(".swal2-popup");
+            return popup && popup.getAnimations().every(animation => animation.playState !== "running");
+          });
           const summary = await page.$eval(".swal2-html-container", el => el.textContent);
           assert.ok(summary.includes(labels[lang].backup_recovery.component_database));
           assert.ok(summary.includes(labels[lang].backup_recovery.component_runtime));
