@@ -3,12 +3,12 @@
 ## Mục tiêu
 
 Trang Tiện ích mobile (`/addons/manage`) sử dụng Metronic 8.2.1:
-tìm kiếm tên/mô tả không phân biệt dấu tiếng Việt, danh mục theo ID/tên,
-lọc Tất cả / Đã bật / Đã ghim, lối tắt Ghim yêu thích và Mở gần đây.
+tìm kiếm tên, mô tả hoặc mã không phân biệt dấu tiếng Việt, danh mục theo mã gói,
+lọc Tất cả / Đã bật / Đã ghim, lối tắt Đã ghim và Mở gần đây.
 Hiển thị icon theo loại addon và tương thích light/dark/i18n vi/en.
 
-Desktop từ 992px vẫn giữ giao diện quản lý addon trước đó, không sửa API nghiệp vụ
-addon, middleware xác thực, hoặc quy trình cài đặt addon.
+Từ 1.139.0, điện thoại và máy tính dùng chung [danh mục và bộ lọc](ADDONS.md).
+Quyền truy cập và API cài đặt vẫn do máy chủ kiểm tra.
 
 ## Dữ liệu và phân quyền
 

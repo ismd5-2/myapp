@@ -1,0 +1,45 @@
+<% const revision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); %>
+<link rel="stylesheet" href="/css/addons.css?v=<%=revision%>">
+<div class="card card-flush bg-body addon-filters">
+  <div class="addon-fields">
+    <div class="position-relative">
+      <label class="visually-hidden" for="addon-search"><%=t("mobile_addons.search_label")%></label>
+      <i class="ki-outline ki-magnifier fs-2 position-absolute top-50 translate-middle-y ms-4 text-muted" aria-hidden="true"></i>
+      <input id="addon-search" type="search" class="form-control ps-12" data-mobile-addon-search placeholder="<%=t('addons.search')%>" autocomplete="off">
+    </div>
+    <div>
+      <label class="visually-hidden" for="addon-category"><%=t("mobile_addons.category")%></label>
+      <select id="addon-category" class="form-select" data-mobile-addon-category data-ui-select>
+        <% for (const key of ["all","productivity","developer","research","media","other"]) { %>
+          <option value="<%=key%>"><%=t("mobile_addons.category_" + key)%></option>
+        <% } %>
+      </select>
+    </div>
+  </div>
+  <div class="nav nav-tabs nav-line-tabs addon-scopes" role="group" aria-label="<%=t('mobile_addons.filter')%>">
+    <% for (const key of ["all","enabled","pinned"]) { %>
+      <button type="button" class="nav-link <%=key === 'all' ? 'active' : ''%>" data-mobile-addon-scope="<%=key%>" aria-pressed="<%=key === 'all'%>">
+        <%=t("mobile_addons.scope_" + key)%><span class="badge badge-light" data-scope-count></span>
+      </button>
+    <% } %>
+  </div>
+</div>
+<% if (!catalog) { %>
+  <% for (const [key, icon] of [["pinned","pin"],["recent","time"]]) { %>
+    <section data-mobile-addon-<%=key%>-section class="addon-shortcuts" hidden>
+      <h2><i class="ki-outline ki-<%=icon%>" aria-hidden="true"></i><%=t("mobile_addons." + key)%></h2>
+      <div data-mobile-addon-<%=key%>-list></div>
+    </section>
+  <% } %>
+<% } %>
+<div class="d-flex align-items-center justify-content-between gap-3 mb-4">
+  <h2 class="fs-4 mb-0" data-addon-heading><%=t(catalog ? "addons.all" : "mobile_addons.results")%></h2>
+  <span class="text-muted fs-7" data-mobile-addon-count aria-live="polite"></span>
+</div>
+<div data-mobile-addon-status role="status" aria-live="polite"></div>
+<% if (catalog) { %>
+  <div class="addon-grid" data-addon-list></div>
+<% } else { %>
+  <div class="card card-flush bg-body addon-rows" data-addon-manage-list data-mobile-addon-results></div>
+<% } %>
+<script src="/js/addon-directory.js?v=<%=revision%>"></script>

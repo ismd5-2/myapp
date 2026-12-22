@@ -1,8 +1,9 @@
-<section data-addon-catalog data-lang="<%=lang%>">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
-    <h1 class="mb-0"><i class="ki-outline ki-category page-heading-icon" aria-hidden="true"></i><%=t("addons.catalog")%></h1>
-    <a href="/addons/manage" class="btn btn-sm btn-light-primary"><%=t("addons.manage")%></a>
-  </div>
-  <div class="row g-5" data-addon-list></div>
+<section class="addon-directory" data-addon-catalog data-lang="<%=lang%>">
+  <header class="addon-heading">
+    <h1><i class="ki-outline ki-category page-heading-icon" aria-hidden="true"></i><%=t("addons.catalog")%></h1>
+    <a href="/addons/manage" class="btn btn-sm btn-light-primary"><i class="ki-outline ki-setting-4" aria-hidden="true"></i><%=t("addons.manage")%></a>
+  </header>
+  <%-include("explorer", { catalog: true })%>
 </section>
-<script src="/js/addon-catalog.js"></script>
+<script src="/js/addon-catalog.js?v=<%=String(process.env.RELEASE_SHA || 'dev').slice(0, 12)%>"></script>
+<script src="/js/addon-manage.js?v=<%=String(process.env.RELEASE_SHA || 'dev').slice(0, 12)%>"></script>

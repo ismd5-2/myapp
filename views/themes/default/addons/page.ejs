@@ -1,9 +1,22 @@
-<section class="card" data-addon-page="<%=addon.id%>" data-addon-revision="<%=addon.revision || ''%>" data-lang="<%=lang%>">
-  <div class="card-header"><h1 class="card-title"><%=addon.name%></h1></div>
-  <div class="card-body"><p class="text-gray-700"><%=addon.description%></p><div data-addon-intro><%-addon.intro || ""%></div><div data-addon-mount><%-addon.content || ""%></div></div>
+<% const revision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); %>
+<link rel="stylesheet" href="/css/addons.css?v=<%=revision%>">
+<section class="addon-workspace" data-addon-page="<%=addon.id%>" data-addon-revision="<%=addon.revision || ''%>" data-lang="<%=lang%>">
+  <a class="addon-back" href="/addons"><i class="ki-outline ki-arrow-left" aria-hidden="true"></i><%=t("addons.all")%></a>
+  <header class="addon-heading">
+    <div class="d-flex align-items-start gap-4">
+      <span data-addon-emblem></span>
+      <div>
+        <h1><%=addon.name%></h1>
+        <% if (addon.description) { %><p><%=addon.description%></p><% } %>
+      </div>
+    </div>
+  </header>
+  <div data-addon-intro><%-addon.intro || ""%></div>
+  <div class="addon-content" data-addon-mount><%-addon.content || ""%></div>
   <script type="application/json" data-addon-navigation-json><%-JSON.stringify(addon.navigation || {}).replace(/</g, "\\u003c")%></script>
   <script type="application/json" data-addon-limits-json><%-JSON.stringify(addon.limits || {}).replace(/</g, "\\u003c")%></script>
 </section>
+<script src="/js/addon-directory.js?v=<%=revision%>"></script>
 <% for (const href of addon.styles || []) { %><link rel="stylesheet" href="<%=href%>"><% } %>
 <% if (typeof appPageFragment !== "undefined" && appPageFragment) { %>
 <script src="/api/addons/<%=addon.id%>/ui.js"></script>

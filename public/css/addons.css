@@ -1,0 +1,249 @@
+/* Scoped to the addon views. Installed packages keep control of their own content. */
+.addon-directory, .addon-workspace {
+  --bs-text-muted: var(--web-muted);
+  --bs-text-gray-600: var(--web-muted);
+  --addon-padding: clamp(16px, 1.7vw, 23px);
+  color: var(--web-ink);
+  margin-inline: auto;
+  min-width: 0;
+}
+.addon-directory {
+  max-width: 1200px;
+  overflow-wrap: anywhere;
+}
+.addon-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 22px;
+  overflow-wrap: anywhere;
+}
+.addon-heading > div { min-width: 0; flex: 1 1 340px; }
+.addon-heading h1 {
+  display: flex;
+  align-items: center;
+  font-size: clamp(21px, 2vw, 28px);
+  line-height: 1.28;
+  letter-spacing: -.035em;
+  margin: 0;
+  color: var(--web-ink);
+}
+.addon-heading p {
+  margin: 7px 0 0;
+  color: var(--web-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.addon-heading .btn { min-height: 38px; display: inline-flex; align-items: center; }
+.addon-heading .btn i { font-size: 18px; color: inherit; }
+.addon-directory .min-w-0, .addon-heading .d-flex > div { min-width: 0; }
+.addon-directory .card, .addon-workspace .addon-content {
+  overflow-wrap: anywhere;
+  background: var(--web-panel);
+  border: 1px solid var(--web-line);
+  border-radius: var(--web-radius);
+  box-shadow: var(--web-shadow);
+}
+.addon-directory :is(a, button, input):focus-visible, .addon-back:focus-visible {
+  outline: 3px solid var(--web-accent);
+  outline-offset: 2px;
+}
+.addon-directory .addon-filters {
+  margin-bottom: 24px;
+  padding: var(--addon-padding) var(--addon-padding) 0;
+  background: var(--web-panel) !important;
+}
+.addon-fields { display: grid; grid-template-columns: 1fr minmax(220px, 26%); gap: 12px; }
+.addon-fields > div { min-width: 0; }
+.addon-filters :is(.form-control, .form-select, .select2-selection) {
+  min-height: 43px;
+  color: var(--web-ink);
+  border-color: var(--web-line);
+  background-color: var(--web-canvas);
+  border-radius: 10px;
+}
+.addon-filters input::placeholder { color: var(--web-muted); opacity: .88; }
+.addon-filters .addon-scopes {
+  margin: 7px 0 -1px;
+  border: 0;
+  gap: clamp(16px, 3vw, 38px);
+}
+.addon-scopes.nav-tabs .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--web-muted);
+  font-weight: 600;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  padding: 13px 0;
+  margin: 0;
+  min-height: 44px;
+}
+.addon-scopes.nav-tabs .nav-link:is(.active, :hover, :focus-visible) {
+  color: var(--web-accent);
+  border-color: var(--web-accent);
+  background: none;
+}
+.addon-scopes .nav-link .badge {
+  color: var(--web-muted);
+  background: var(--web-canvas);
+  min-width: 22px;
+  justify-content: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.addon-scopes .nav-link.active .badge { background: var(--web-tint); color: var(--web-accent); }
+.addon-directory h2, .addon-directory h3, .addon-directory h3 a { color: var(--web-ink); }
+.addon-directory h3 { font-size: 16px; line-height: 1.38; letter-spacing: -.02em; margin: 0; }
+.addon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 312px), 1fr)); gap: 18px; }
+.addon-grid .addon-tile { padding: var(--addon-padding); gap: 15px; min-width: 0; }
+.addon-grid .addon-tile:is(:hover, :focus-within), .addon-shortcut:hover {
+  border-color: color-mix(in srgb, var(--web-accent) 48%, var(--web-line));
+  box-shadow: 0 6px 22px #1029570d;
+}
+.addon-emblem {
+  --tone: #2465df;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background-color: color-mix(in srgb, var(--tone) 11%, var(--web-panel));
+}
+.addon-emblem.addon-violet { --tone: #8050de; }
+.addon-emblem.addon-teal { --tone: #008575; }
+.addon-emblem.addon-amber { --tone: #c27709; }
+.addon-emblem.addon-rose { --tone: #d34570; }
+.addon-emblem i { color: var(--tone); font-size: 26px; }
+[data-bs-theme="dark"] .addon-emblem i { color: color-mix(in srgb, var(--tone) 53%, white); }
+.addon-category { display: block; font-size: 12px; color: var(--web-muted); font-weight: 500; margin-bottom: 3px; }
+.addon-description { color: var(--web-muted); margin: 0; line-height: 1.6; font-size: 13px; }
+.addon-tile-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 15px;
+  border-top: 1px solid var(--web-line);
+}
+.addon-directory .form-switch { margin: 0; }
+.addon-directory .form-switch .form-check-input { width: 35px; height: 21px; flex: none; cursor: pointer; }
+.addon-directory .form-switch .form-check-input:not(:checked) { background-color: var(--bs-gray-400); }
+.addon-directory .form-switch .form-check-label { margin-left: 8px; font-size: 13px; color: var(--web-muted); }
+.addon-tile-footer .btn i { padding: 0; margin-left: 6px; font-size: 16px; }
+.addon-directory .addon-pin.btn { width: 36px; height: 36px; flex: none; color: var(--web-muted); border-radius: 10px; }
+.addon-directory .addon-pin.btn i { color: inherit; font-size: 21px; }
+.addon-directory .addon-pin.btn:is(:hover, [aria-pressed="true"]) { background: var(--web-tint); color: var(--web-accent); }
+.addon-directory .addon-pin.btn[aria-pressed="true"] i { transform: rotate(-45deg); }
+.addon-directory .addon-pin:disabled { opacity: .42; pointer-events: auto; cursor: not-allowed; }
+.addon-shortcuts { margin-bottom: 24px; }
+.addon-shortcuts h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 16px; }
+.addon-shortcuts h2 i, .addon-back i { color: var(--web-accent); font-size: 20px; }
+.addon-shortcuts > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.addon-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  color: var(--web-ink);
+  background: var(--web-panel);
+  border: 1px solid var(--web-line);
+  padding: 7px 14px 7px 7px;
+  border-radius: 12px;
+}
+.addon-shortcut .addon-emblem { width: 32px; height: 32px; border-radius: 8px; }
+.addon-shortcut .addon-emblem i { font-size: 19px; }
+.addon-rows .addon-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: var(--addon-padding);
+  background: var(--web-panel) !important;
+  border-color: var(--web-line) !important;
+  border-radius: var(--web-radius);
+}
+.addon-row:has(~ .addon-row:not(.d-none)) { border-bottom-right-radius: 0; border-bottom-left-radius: 0; }
+.addon-rows .addon-row:not(:has(~ .addon-row:not(.d-none))) { border-bottom: 0 !important; }
+.addon-rows .form-switch { min-width: 106px; }
+.addon-directory .addon-empty { align-items: center; text-align: center; padding: 38px 20px; gap: 12px; color: var(--web-muted); }
+.addon-empty i { font-size: 32px; color: var(--web-accent); }
+@media (min-width: 992px) {
+  .addon-library-entry .addon-install-controls { flex: 0 0 auto; max-width: 43%; }
+}
+.addon-library-entry .badge { white-space: normal; }
+.addon-library-entry .btn { overflow-wrap: anywhere; white-space: normal; }
+.addon-library-entry .dropdown-menu { max-width: min(255px, 80vw); }
+.addon-back { color: var(--web-accent); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 15px; }
+.addon-workspace [data-addon-intro]:not(:empty), .addon-workspace .addon-content {
+  padding: var(--addon-padding);
+}
+.addon-workspace [data-addon-intro]:not(:empty) { background: var(--web-tint); border-radius: 12px; margin-bottom: 16px; overflow-wrap: anywhere; }
+.addon-workspace .addon-content { min-width: 0; }
+.addon-workspace .addon-content :where(.form-control, .form-select) {
+  border-radius: 10px;
+  border-color: var(--web-line);
+}
+.addon-workspace .addon-content :where(.form-control, .form-select):focus:not(.is-invalid) {
+  border-color: var(--web-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--web-accent) 13%, transparent);
+}
+.addon-content [data-composite-host] > [data-addon-page] > [data-addon-mount] > .card {
+  border-color: var(--web-line) !important;
+  box-shadow: var(--web-shadow);
+}
+.addon-workspace .addon-content .nav-link:focus-visible {
+  outline: 2px solid var(--web-accent);
+  outline-offset: -2px;
+}
+.addon-workspace .addon-content :where(.card) {
+  --bs-card-border-radius: 13px;
+  --bs-card-inner-border-radius: 13px;
+  --bs-card-border-color: var(--web-line);
+  --bs-card-bg: var(--web-panel);
+}
+.addon-workspace .addon-content:has(> :only-child > [data-composite-host]) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.addon-content :has(+ [data-composite-host]) > .card-body { padding-inline: var(--addon-padding); }
+.addon-content :has(+ [data-composite-host]) .nav { scrollbar-width: thin; border: 0; }
+.addon-content :has(+ [data-composite-host]) .nav-link {
+  padding: 10px 14px;
+  font-weight: 600;
+  border-radius: 8px;
+  color: var(--web-muted);
+  border: 0;
+}
+.addon-content :has(+ [data-composite-host]) .nav-link:is(:hover, .active) { color: var(--web-accent); background: var(--web-tint); border: 0; }
+@media (max-width: 767.98px) {
+  .addon-fields { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .addon-filters .addon-scopes { justify-content: space-between; gap: 0 8px; }
+  .addon-scopes.nav-tabs .nav-link { gap: 5px; font-size: 13px; }
+  .addon-heading { margin-bottom: 16px; }
+  .addon-rows .addon-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; }
+  .addon-rows .form-switch { grid-column: 2 / -1; }
+  .addon-shortcuts > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .addon-shortcut { padding: 7px; font-size: 12px; }
+  .addon-directory .addon-pin.btn, .addon-directory .form-switch { min-height: 40px; }
+  .addon-content > .card > .card-body,
+  .addon-content [data-composite-host] [data-addon-mount] > .card > .card-body { padding: 15px; }
+}
+@media (max-width: 479.98px) {
+  .addon-heading > .btn { flex: 1 1 auto; justify-content: center; }
+  .addon-directory .addon-filters { padding: 12px 12px 0; }
+  .addon-scopes .nav-link .badge { min-width: 18px; padding-inline: 4px; font-size: 11px; }
+  .addon-directory[data-addon-examples] .addon-scopes { display: grid; grid-template-columns: 1fr 1fr; }
+  .addon-tile-footer .btn { padding-inline: 10px !important; }
+  .addon-install-controls > .d-flex { flex-wrap: wrap; }
+  .addon-emblem { width: 39px; height: 39px; border-radius: 11px; }
+  .addon-emblem i { font-size: 23px; }
+}
