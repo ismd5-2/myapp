@@ -10,6 +10,10 @@ Năm bộ đếm và danh sách dùng chung phạm vi quyền cho tác vụ hệ
 
 Tám trang giữ nguyên đường dẫn. Các biểu mẫu Thiết lập gửi mã phiên bản theo nhóm. Hàng đợi lưu người nhận khi xác nhận và kiểm tra lại quyền trước từng lô. Các số liệu cài đặt và lỗi HTTP phụ thuộc vào sự đồng ý thống kê của người dùng. Xem [phạm vi và giới hạn](ADMIN_WEBSITE_UPGRADE_PLAN.md).
 
+## Giai đoạn 3 · Phạm vi P3
+
+[Đối chiếu 11 mục P3](GD3_P3.md) bổ sung kiểm thử cho bộ chọn CI, migration đã phát hành, gói add-on và tài nguyên giao diện. Giữ nguyên phiên bản của main và đường dẫn hiện có.
+
 ## Giai đoạn 3 · Phạm vi P2
 
 [Bảng đối chiếu 19 mục](GD3_P2.md) ghi nhận các phần xem trước Code Editor, lịch sử email, dung lượng lưu trữ, kiểm tra thiết kế và cuộn bảng. Lõi giữ phiên bản 1.138.2. Khi kiểm tra bản triển khai, dùng SHA để phân biệt các lần dựng.

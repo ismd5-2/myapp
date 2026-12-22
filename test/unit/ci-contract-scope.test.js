@@ -122,3 +122,22 @@ test("shared CI runs web and backend tests while Android suites remain manual", 
   write("mobile-shell", "throw Error('web regression');");
   assert.notEqual(run().status, 0);
 });
+
+test("the suite selector accounts for every test file, including moves below the suite root", () => {
+  const { listTestFiles, isAndroidTest } = require("../../scripts/ci-test-files");
+  const root = path.resolve(__dirname, "../..");
+  for (const suite of ["browser", "integration", "unit", "e2e"]) {
+    const dir = path.join("test", suite);
+    const inventory = fs
+      .readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile() && entry.name.endsWith(".test.js"))
+      .map(entry => path.relative(root, path.join(entry.parentPath, entry.name)))
+      .sort();
+    assert.deepEqual(listTestFiles(suite, false), inventory, "Incomplete local selection in " + dir);
+    assert.deepEqual(
+      listTestFiles(suite, true),
+      inventory.filter(file => !isAndroidTest(path.basename(file))),
+      "Incomplete CI selection in " + dir
+    );
+  }
+});
