@@ -1,3 +1,7 @@
+## Đối chiếu trạng thái chặn URL sau khi tách mã
+
+Khi thay đổi cơ chế phân phối, chạy bộ kiểm thử URL Blocklist. Đối chiếu trạng thái từng đích khi phiên bản cũ còn hoạt động, đổi vùng Cloudflare, thiếu bằng chứng Nginx hoặc tác vụ chờ thử lại. Kiểm tra cả trường hợp hai tên miền có đích trùng tên. Sau triển khai, đối chiếu SHA vì phiên bản ứng dụng giữ nguyên.
+
 ## Nghiệm thu điều hướng hồ sơ · 1.138.1
 
 Sau khi lưu ảnh, kiểm tra hai trường hợp ở lại hồ sơ và mở ngay tab Bảo mật trên mạng chậm. Khi chuyển tab, xác nhận điều hướng AJAX giữ nguyên tài liệu và mở đúng nội dung. Khi ở lại, xác nhận trang tải lại để hiển thị dữ liệu mới. Đối chiếu phiên bản và SHA sau triển khai.

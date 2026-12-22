@@ -6,6 +6,8 @@ const Delivery = require("../../models/UrlBlocklistDelivery");
 const provider = require("../../services/cloudflareDefense");
 const cloudflare = require("../../services/urlBlocklistCloudflare");
 const edge = require("../../services/urlBlocklistEdge");
+const automation = require("../../services/urlBlocklistAutomation");
+const { publicDelivery, observedProviders } = require("../../services/urlBlocklistProviderStatus");
 const nginx = require("../../services/urlBlocklistNginx");
 const manager = require("../../services/nginxManager");
 const updates = require("../../services/systemUpdates");
@@ -30,6 +32,96 @@ const guard = { assert() {} };
 const rule = (method, path, layer = "cloudflare") => ({ host, method, path, layers: [layer], enabled: true });
 const policy = (_id, ...rules) => ({ _id, rules });
 const providerError = status => Object.assign(new Error("fixture error"), { providerStatus: status });
+
+test("delivery status distinguishes previous rules, verified empty targets and uncertain Nginx evidence", () => {
+  const row = {
+    site: host,
+    target: "primary",
+    layer: "nginx",
+    state: "configured",
+    verified: 7,
+    observed: { hasRules: false }
+  };
+  assert.equal(publicDelivery(null, 7), null);
+  assert.equal(publicDelivery(row, 7).configEmpty, true);
+  assert.equal(publicDelivery({ ...row, pending: { operation: "apply" } }, 7).configEmpty, false);
+  const previous = publicDelivery({ ...row, observed: { hasRules: true } }, 8);
+  assert.equal(previous.state, "pending");
+  assert.equal(previous.previousActive, true);
+  assert.equal(previous.configEmpty, false);
+  const offline = publicDelivery(row, 7, { nginxVerification: { state: "unavailable" } });
+  assert.equal(offline.state, "awaiting_verification");
+  assert.equal(offline.error, "nginx_live_unavailable");
+  assert.equal(offline.configEmpty, false);
+  assert.equal(publicDelivery(row, 8, { nginxVerification: { state: "unavailable" } }).state, "pending");
+  const drift = publicDelivery(row, 8, { nginxVerification: { state: "drift" } });
+  assert.equal(drift.state, "drift");
+  assert.equal(drift.error, "nginx_live_drift");
+});
+
+test("Cloudflare status gives zone changes precedence over stale evidence and respects the target revision", t => {
+  t.mock.method(provider, "settings", () => ({ zoneId: zone, enabled: true, hasToken: true }));
+  const row = {
+    layer: "cloudflare",
+    site: host,
+    target: zone,
+    verified: 7,
+    state: "configured",
+    observed: { rules: [] }
+  };
+  const intent = { layer: "cloudflare", host, target: zone, revision: 7 };
+  const job = { dedupeKey: automation.jobKey(intent), status: "failed" };
+  const current = observedProviders(host, 9, [{ ...row, checkedAt: new Date() }], [intent], [job]).cloudflare;
+  assert.equal(current.desired, 7);
+  assert.equal(current.configEmpty, true);
+  assert.equal(current.job, undefined);
+  const stale = observedProviders(host, 7, [row]).cloudflare;
+  assert.equal(stale.state, "awaiting_verification");
+  assert.equal(stale.error, "edge_readback_stale");
+  const moved = observedProviders(host, 7, [{ ...row, target: "old-zone" }]).cloudflare;
+  assert.equal(moved.state, "drift");
+  assert.equal(moved.error, "zone_changed");
+  assert.equal(moved.zone, "old-zone");
+});
+
+test("provider status keeps jobs and live evidence scoped to their host and target", t => {
+  t.mock.method(provider, "settings", () => ({ zoneId: zone }));
+  const other = "other.example.test";
+  const make = (target, layer = "nginx", site = host) => ({ target, layer, host: site, revision: 8 });
+  const intents = [make("a", "nginx", other), make("a"), make("b"), make("c"), make(zone, "cloudflare")];
+  const retryAt = new Date(1234);
+  const jobs = intents.map((intent, i) => ({
+    dedupeKey: automation.jobKey(intent),
+    status: ["failed", "retry", "failed", "cancelled", "failed"][i],
+    attempts: i,
+    maxAttempts: 5,
+    runAt: retryAt,
+    lastError: i === 2 ? "url_blocklist.provider_busy" : "internal detail"
+  }));
+  const row = { site: host, layer: "nginx", target: "a", _id: 1, verified: 6, state: "configured" };
+  const rows = [{ ...row, site: other }, row, { ...row, target: "d", _id: 2 }];
+  const evidence = new Map([[2, { state: "drift" }]]);
+  const result = observedProviders(host, 10, rows, intents, jobs, evidence);
+  const [a, d, b, c] = result.nginx.nodes;
+  assert.deepEqual(
+    result.nginx.nodes.map(node => node.target),
+    ["a", "d", "b", "c"]
+  );
+  assert.equal(a.desired, 8);
+  assert.equal(a.retryAt, retryAt);
+  assert.equal(a.job.status, "retry");
+  assert.equal(a.error, "");
+  assert.equal(d.desired, 10);
+  assert.equal(d.nginxVerification.state, "drift");
+  assert.equal(d.job, undefined);
+  assert.equal(b.state, "failed");
+  assert.equal(b.error, "provider_busy");
+  assert.equal(c.state, "failed");
+  assert.equal(c.job.status, "cancelled");
+  assert.equal(result.cloudflare.state, "failed");
+  assert.equal(result.cloudflare.desired, 8);
+  assert.equal(result.cloudflare.error, "");
+});
 
 test("Cloudflare traffic evidence matches the owned expression, host, path, method and activation time", async t => {
   const docs = store(t);

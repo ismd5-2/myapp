@@ -1,3 +1,7 @@
+## Trạng thái phân phối quy tắc chặn URL
+
+Hai hàm `publicDelivery` và `observedProviders` nằm trong [urlBlocklistProviderStatus.js](../services/urlBlocklistProviderStatus.js). Chúng tổng hợp trạng thái Cloudflare và Nginx theo tên miền, đích và phiên bản quy tắc. Dịch vụ chính vẫn truy vấn dữ liệu, quản lý khóa, ghi cấu hình và lập lịch. Đợt tách mã giữ nguyên API và phiên bản ứng dụng.
+
 ## Điều hướng hồ sơ · 1.138.1
 
 Bộ hẹn giờ sau khi lưu hồ sơ kiểm tra cả trạng thái điều hướng và vòng đời của biểu mẫu. Ca UI5 giữ phản hồi tab Bảo mật qua mốc tải lại và kiểm tra trình duyệt vẫn dùng cùng tài liệu. Các lần lưu liên tiếp chỉ giữ bộ hẹn giờ mới nhất.
