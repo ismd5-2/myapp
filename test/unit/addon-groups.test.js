@@ -60,13 +60,18 @@ test("Utility Library installs composites directly instead of installing virtual
   assert.match(view, /data-example-search/);
   assert.match(view, /d-flex flex-column gap-4/);
   assert.match(library, /form-check form-switch/);
-  assert.match(view, /Tìm tiện ích|Search utilities/);
+  const i18n = require("../../services/i18n");
+  for (const lang of ["vi", "en"]) {
+    const html = require("ejs").render(view, { lang, t: key => i18n.translate(lang, key) });
+    assert.match(html, lang === "vi" ? /Tìm tiện ích/ : /Search addons/);
+    assert.ok(html.includes('placeholder="' + i18n.translate(lang, "addons.search") + '"'));
+  }
 });
 
 test("composite migration backs up and removes old addon registrations", () => {
   const manager = read("services/addons/manager.js");
   const native = read("services/addons/native.js");
-  const catalog = read("public/js/addon-catalog.js");
+  const catalog = read("public/js/addon-catalog.js") + read("public/js/addon-manage.js");
 
   assert.match(manager, /async function migrateComposites/);
   assert.match(manager, /backups\.push\(\{ id: legacy\._id, backup: await backup\(legacy\) \}\)/);

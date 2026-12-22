@@ -1,30 +1,29 @@
-<section data-addon-examples data-lang="<%=lang%>">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
+<% const revision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); %>
+<link rel="stylesheet" href="/css/addons.css?v=<%=revision%>">
+<section class="addon-directory" data-addon-examples data-lang="<%=lang%>">
+  <header class="addon-heading">
     <div>
-      <h1 class="mb-1"><%=t("addons.examples")%></h1>
-      <p class="text-muted mb-0"><%=t("addons.examples_description")%></p>
+      <h1><i class="ki-outline ki-package page-heading-icon" aria-hidden="true"></i><%=t("addons.examples")%></h1>
+      <p><%=t("addons.examples_description")%></p>
     </div>
-    <a href="/admin?tab=addons" class="btn btn-sm btn-light-primary"><%=t("addons.back_to_manager")%></a>
-  </div>
-
-  <div class="card mb-5">
-    <div class="card-body p-4">
-      <div class="position-relative">
-        <i class="ki-duotone ki-magnifier fs-2 position-absolute top-50 translate-middle-y ms-4 text-muted">
-          <span class="path1"></span><span class="path2"></span>
-        </i>
-        <input
-          type="search"
-          class="form-control form-control-sm ps-12"
-          data-example-search
-          placeholder="<%=lang === "vi" ? "Tìm tiện ích hoặc chức năng..." : "Search utilities or tools..."%>"
-          autocomplete="off"
-        >
-      </div>
+    <a href="/admin?tab=addons" class="btn btn-sm btn-light-primary"><i class="ki-outline ki-arrow-left" aria-hidden="true"></i><%=t("addons.back_to_manager")%></a>
+  </header>
+  <div class="card card-flush bg-body addon-filters">
+    <div class="position-relative">
+      <label class="visually-hidden" for="example-search"><%=t("mobile_addons.search_label")%></label>
+      <i class="ki-outline ki-magnifier fs-2 position-absolute top-50 translate-middle-y ms-4 text-muted" aria-hidden="true"></i>
+      <input id="example-search" type="search" class="form-control ps-12" data-example-search placeholder="<%=t('addons.search')%>" autocomplete="off">
+    </div>
+    <div class="nav nav-tabs nav-line-tabs addon-scopes" role="group" aria-label="<%=t('mobile_addons.filter')%>">
+      <% for (const [key, label] of [["all","mobile_addons.scope_all"],["installed","frontend.addon_examples.installed_2"],["update","addons.updates"],["install","frontend.addon_examples.not_installed"]]) { %>
+        <button type="button" class="nav-link <%=key === 'all' ? 'active' : ''%>" data-example-scope="<%=key%>" aria-pressed="<%=key === 'all'%>">
+          <%=t(label)%><span class="badge badge-light" data-scope-count></span>
+        </button>
+      <% } %>
     </div>
   </div>
-
-  <div class="alert d-none mb-5" role="status" data-example-notice></div>
+  <div role="status" data-example-notice></div>
   <div class="d-flex flex-column gap-4" data-example-list></div>
 </section>
-<script src="/js/addon-examples.js"></script>
+<script src="/js/addon-directory.js?v=<%=revision%>"></script>
+<script src="/js/addon-examples.js?v=<%=revision%>"></script>
