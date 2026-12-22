@@ -552,6 +552,7 @@
         source.value = getSource();
       }
     };
+    const wn = key => App.t(["website_next", key].join("."));
     const tReview = key => App.t(["studio_pro", key].join("."));
     const revisionLabel = rev => App.t("frontend.layout_editor.revision") + (rev ?? "—");
     const renderHistory = () => {
@@ -560,6 +561,17 @@
       if (!state.history.length)
         history.append(el("p", App.t("frontend.layout_editor.no_previous_versions"), "text-muted"));
       else history.append(el("p", tReview("history_snapshot"), "text-muted fs-7"));
+      if (state.history.length) {
+        const search = el("input", "", "form-control form-control-sm my-3");
+        search.type = "search";
+        search.placeholder = wn("versionFilter");
+        search.setAttribute("aria-label", search.placeholder);
+        search.oninput = () => {
+          for (const item of history.querySelectorAll("[data-studio-version]"))
+            item.hidden = !item.firstElementChild.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+        };
+        history.append(search);
+      }
       for (const version of state.history) {
         const row = el(
           "div",
@@ -578,6 +590,8 @@
             "text-muted fs-7"
           )
         );
+        if (Number.isInteger(version.revision) && version.revision === state.publicationRevision)
+          caption.append(el("span", wn("publicVersion"), "badge badge-light-success"));
         if (version.note) caption.append(el("div", version.note, "fs-7 text-break"));
         const actions = [
           {
@@ -709,25 +723,41 @@
       if (!automatic) App.toast(App.t("frontend.layout_editor.draft_saved_2"));
       return true;
     }
+    let dragged = null;
     function enableDragging(root) {
       for (const n of root.children) {
         if (dragAttributes.has(n)) continue;
         dragAttributes.set(n, n.getAttribute("draggable"));
         n.draggable = true;
-        n.ondragstart = () => {
-          selected = n;
+        n.ondragstart = event => {
+          selected = dragged = n;
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", "");
+          }
+          pro?.flushHistory();
         };
-        n.ondragover = event => event.preventDefault();
+        n.ondragend = () => {
+          dragged = null;
+        };
+        n.ondragover = event => {
+          if (dragged?.parentElement === root) event.preventDefault();
+        };
         n.ondrop = event => {
+          if (dragged?.parentElement !== root) return;
           event.preventDefault();
-          if (selected && selected !== n && selected.parentElement === root) {
-            root.insertBefore(selected, n);
+          const sourceItem = dragged;
+          dragged = null;
+          if (sourceItem !== n) {
+            const rect = n.getBoundingClientRect();
+            root.insertBefore(sourceItem, event.clientY > rect.top + rect.height / 2 ? n.nextSibling : n);
             syncVisual();
+            pro?.flushHistory();
           }
         };
       }
     }
-    async function insertBlock(html, activate) {
+    async function insertBlock(html, activate, append = false) {
       if (treeActive()) throw new Error(blockLabel("tree_linked"));
       if (!allowed("layout.write") || !isHtml() || !(await pro.prepareBlock())) return false;
       const root = canvas && frame.contentDocument?.querySelector("#appearance-preview-content");
@@ -741,7 +771,12 @@
         enableDragging(root);
         syncVisual();
       } else {
-        source.setRangeText(html, source.selectionStart, source.selectionEnd, "end");
+        source.setRangeText(
+          html,
+          append ? source.value.length : source.selectionStart,
+          append ? source.value.length : source.selectionEnd,
+          "end"
+        );
         setSource(source.value);
       }
       pro.flushHistory();
@@ -1824,6 +1859,24 @@
             label: App.t("frontend.layout_editor.visual_editing"),
             action: () => run(() => (pro ? pro.setMode("canvas") : showPreview(true)))
           });
+          if (!treeActive() && allowed("layout.write")) {
+            const gallery = el("details", "", "my-4 text-break w-100");
+            gallery.append(
+              el("summary", wn("library"), "fw-bold cursor-pointer"),
+              el("p", wn("dragHint"), "form-text")
+            );
+            for (const key of ["welcome", "faq", "contact"]) {
+              const sample = el("section");
+              sample.append(el("h2", wn(key)), el("p", wn(key + "Copy")));
+              if (key === "faq") sample.append(el("p", wn("contactCopy")));
+              const tile = el("div", "", "border rounded p-4 mb-3");
+              const add = button(wn("append"), () => insertBlock(sample.outerHTML, undefined, true));
+              add.setAttribute("aria-label", wn("append") + " · " + wn(key));
+              tile.append(sample, add);
+              gallery.append(tile);
+            }
+            content.append(gallery);
+          }
           if (!treeActive() && allowed("layout.write") && websiteBlocks.length) {
             const templates = App.actionMenu(
               websiteBlocks.map(item => ({

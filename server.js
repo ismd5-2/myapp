@@ -34,6 +34,7 @@ let readinessServer;
 let shuttingDown = false;
 
 async function bootstrap() {
+  const startedAt = performance.now();
   const role = require("./services/runtimeIdentity").role();
   env.validate();
   const cacheState = await services.cache.init();
@@ -59,8 +60,8 @@ async function bootstrap() {
   if (preview) return startPreviewWeb();
   await require("./services/addons/limits").init();
   await services.retention.init();
-  await services.sloCapacity.init();
-  await services.permissionEngine.init();
+  // Independent reads of capacity samples and permission roles, after retention is ready.
+  await Promise.all([services.sloCapacity.init(), services.permissionEngine.init()]);
   require("./services/cloudflareManagerOperations").register();
   require("./services/codeEditorPreviewSetup").register();
   if (role === "worker") {
@@ -74,9 +75,8 @@ async function bootstrap() {
     return;
   }
   await services.featureFlags.init();
-  await services.trash.init();
-  await services.dataTransfer.init();
-  await services.securityDefense.init();
+  // These touch separate collections. All must succeed before admitting any work.
+  await Promise.all([services.trash.init(), services.dataTransfer.init(), services.securityDefense.init()]);
   await urlBlocklist.init();
   services.systemAlerts.start();
   emailOutbox.start();
@@ -114,6 +114,7 @@ async function bootstrap() {
   await managementNodes.start();
 
   await listenWeb();
+  logger.info("server.bootstrap_completed", { durationMs: Math.round(performance.now() - startedAt) });
   require("./services/analyticsJobs").start();
 }
 

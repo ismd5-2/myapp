@@ -1,5 +1,5 @@
 "use strict";
-window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
+window.renderLoginMethodsSettings = (pane, data, vi, canWrite, websiteRevision) => {
   const el = (tag, text = "", cls = "") => {
     const node = document.createElement(tag);
     node.textContent = text;
@@ -256,8 +256,17 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
           input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value.trim()
         ])
       );
-      const result = await App.request("/api/admin/site-settings", { method: "PUT", body: { loginMethods } });
-      window.renderLoginMethodsSettings(pane, result.data.loginMethods, vi, canWrite);
+      const result = await App.request("/api/admin/site-settings", {
+        method: "PUT",
+        body: { loginMethods, websiteRevision }
+      });
+      window.renderLoginMethodsSettings(
+        pane,
+        result.data.loginMethods,
+        vi,
+        canWrite,
+        result.data.websiteRevisions?.login
+      );
       App.toast(App.t("frontend.login_methods_admin.sign_in_settings_saved"));
     } catch (error) {
       App.toast(error.message, true);

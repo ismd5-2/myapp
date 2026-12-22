@@ -15,6 +15,7 @@
       if (disposed || !ctx.isActive("mobileApp")) return;
       panel.replaceChildren();
 
+      const wn = (key, vars) => App.t(["website_next", key].join("."), vars);
       const title = node("h2", t("title"), "fs-2 fw-bold mb-2");
       const description = node("p", t("intro"), "text-muted mb-6");
       panel.append(title, description);
@@ -260,6 +261,91 @@
       top.append(node("h3", w("verify"), "fs-4 mb-0"), run);
       diagnostics.append(top, results, node("span", w("device"), "text-muted"), tools);
       panel.append(diagnostics);
+
+      const device = node("section", "", "website-review");
+      const output = node("p", "", "mb-0 text-break");
+      output.setAttribute("role", "status");
+      const inspect = button(wn("installCheck"), async () => {
+        inspect.disabled = true;
+        try {
+          const read = async path => {
+            const r = await fetch(path, {
+              credentials: "omit",
+              cache: "no-store",
+              redirect: "error",
+              signal: AbortSignal.timeout(10000)
+            });
+            if (!r.ok) throw new Error(wn("installMissing"));
+            return r;
+          };
+          const doc = await (await read("/manifest.webmanifest")).json();
+          const reg = await navigator.serviceWorker?.getRegistration("/");
+          const valid =
+            window.isSecureContext &&
+            reg?.active &&
+            reg.scope === location.origin + "/" &&
+            doc.name &&
+            doc.short_name &&
+            doc.start_url === "/app" &&
+            doc.display === "standalone";
+          if (!valid) throw new Error(wn("installMissing"));
+          for (const size of [192, 512]) {
+            const path = doc.icons.find(icon => icon.sizes === size + "x" + size)?.src;
+            if (!path || !path.startsWith("/pwa/icon-" + size + ".png")) throw new Error(wn("installMissing"));
+            const image = await createImageBitmap(await (await read(path)).blob());
+            const correct = image.width === size && image.height === size;
+            image.close();
+            if (!correct) throw new Error(wn("installMissing"));
+          }
+          const offline = await caches.match("/pwa/offline.html", { cacheName: "app-offline-v1" });
+          output.textContent =
+            (matchMedia("(display-mode: standalone)").matches ? wn("installed") : wn("installReady")) +
+            " · " +
+            wn("offline") +
+            " · " +
+            w(offline?.ok ? "ok" : "unavailable");
+        } catch {
+          output.textContent = wn("installMissing");
+        } finally {
+          inspect.disabled = false;
+        }
+      });
+      const renew = button(wn("refreshShell"), async () => {
+        if (!(await App.confirm(wn("refreshShell") + "?")) || disposed) return;
+        renew.disabled = true;
+        try {
+          const shell = "/pwa/offline.html";
+          const response = await fetch(shell, {
+            redirect: "error",
+            cache: "reload",
+            credentials: "omit",
+            signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) throw new Error();
+          if (disposed) return;
+          const cache = await caches.open("app-offline-v1");
+          await cache.put(shell, response);
+          output.textContent = wn("shellDone");
+        } catch {
+          output.textContent = w("unavailable");
+        } finally {
+          renew.disabled = false;
+        }
+      });
+      device.append(inspect, output);
+      if ("caches" in window && writer) device.append(renew);
+      if (hasGrant("analytics.read")) {
+        const count = node("strong", "…");
+        device.append(node("span", wn("installCount")), count, node("small", wn("consent"), "text-muted"));
+        request("/api/admin/mobile-app/installs")
+          .then(data => {
+            count.textContent = data.enabled ? String(data.total) : wn("disabled");
+          })
+          .catch(() => {
+            count.textContent = w("unavailable");
+          });
+      }
+      panel.append(device);
 
       const recovery = node("div", "", "card border border-warning");
       const recoveryBody = node("div", "", "card-body p-5");

@@ -116,6 +116,7 @@ async function load() {
   if (generation >= publishedGeneration) {
     publishedGeneration = generation;
     cache.set(CACHE_NAMESPACE, "all", frozen);
+    require("./websiteRevisions").loaded(documents);
     globalThis.configs = frozen;
   }
   return frozen;

@@ -407,6 +407,7 @@
     "test/integration/wallet-mongo.test.js",
     "test/integration/webhooks-mongo.test.js",
     "test/integration/website-crawler-mongo.test.js",
+    "test/integration/website-operations-mongo.test.js",
     "test/unit/account-control.test.js",
     "test/unit/action-ui.test.js",
     "test/unit/addon-examples.test.js",
@@ -889,6 +890,7 @@
     "test/unit/webhooks.test.js",
     "test/unit/website-crawler-chromium.test.js",
     "test/unit/website-crawler.test.js",
+    "test/unit/website-operations.test.js",
     "test/unit/workflow-studio.test.js"
   ]
 }
