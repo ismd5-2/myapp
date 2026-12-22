@@ -108,6 +108,8 @@ async function trackedPage({ cursor, excluded, limit, repositoryId }) {
     sourceNamespace: "github-actions",
     kind: "github.workflow.run",
     archivedAt: null,
+    deletedAt: null,
+    erasedAt: null,
     _trash: { $exists: false },
     ...(cursor && { sourceId: { $gt: cursor } }),
     $or: [
@@ -120,7 +122,7 @@ async function trackedPage({ cursor, excluded, limit, repositoryId }) {
       { githubRerunWatchUntil: { $gt: new Date() }, githubRerunSuperseded: { $ne: true } }
     ]
   })
-    .select("sourceId metadata.sha githubRerunWatchUntil")
+    .select("sourceId sourceVersion metadata.sha metadata.workflow githubRerunWatchUntil")
     .sort({ sourceId: 1 })
     .limit(limit)
     .maxTimeMS(3000)
@@ -132,6 +134,30 @@ async function trackedPage({ cursor, excluded, limit, repositoryId }) {
     const next = prior && prior.attempt < 9999 ? String(repositoryId) + ":" + prior.id + ":" + (prior.attempt + 1) : "";
     const item = await get(next || row.sourceId);
     if (item && item.status !== "unknown" && (!row.metadata?.sha || row.metadata.sha === item.metadata.sha)) {
+      // During a rerun GitHub can briefly reuse the old attempt number with a
+      // newer queued timestamp. Only exact, matching attempts may repair it.
+      if (!next && item.isTerminal && item.sourceVersion < row.sourceVersion) {
+        const current = identity(row.sourceId);
+        if (
+          !current ||
+          current.attempt >= 9999 ||
+          row.metadata?.sha !== item.metadata.sha ||
+          row.metadata.workflow !== item.metadata.workflow
+        )
+          continue;
+        const successor = await get(repositoryId + ":" + current.id + ":" + (current.attempt + 1));
+        if (
+          !successor ||
+          successor.status === "unknown" ||
+          successor.metadata.sha !== item.metadata.sha ||
+          successor.metadata.workflow !== item.metadata.workflow
+        )
+          continue;
+        item.sourceVersion = row.sourceVersion + 1;
+        item.capabilities.retry = false;
+        successor.rerunOf = row.sourceId;
+        items.push(successor);
+      }
       if (next) item.rerunOf = row.sourceId;
       item.checkJobs = hasDetails(item.metadata.workflow) && item.status !== "queued";
       items.push(item);
@@ -188,7 +214,11 @@ async function afterApply(task, observation, assert) {
         sourceNamespace: "github-actions",
         sourceId: observation.rerunOf,
         "metadata.sha": observation.metadata.sha,
-        githubRerunWatchUntil: { $gt: new Date() }
+        githubRerunSuperseded: { $ne: true },
+        deletedAt: null,
+        erasedAt: null,
+        archivedAt: null,
+        _trash: { $exists: false }
       },
       { $set: { githubRerunSuperseded: true, githubRerunWatchUntil: null } },
       { projection: { _id: 1 } }
