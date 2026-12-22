@@ -6,6 +6,10 @@
 
 Đối chiếu SHA, thời gian khởi động trong nhật ký và phản hồi công khai trong lần triển khai. Theo dõi lịch gửi đến hạn và kiểm tra lượt cài từ trình duyệt hỗ trợ. Khi có dữ liệu Search Console, so sánh cùng truy vấn ở hai kỳ. Xem [hướng dẫn quản trị](ADMIN_WEBSITE_UPGRADE_PLAN.md).
 
+## Kiểm tra cấu trúc sau giai đoạn 3
+
+[Đối chiếu P3](GD3_P3.md) hoàn tất 11 mục còn lại. Khi chuyển tệp kiểm thử, đối chiếu cả bộ chọn cục bộ và CI. Khi thay đổi gói, kiểm tra manifest, quyền sở hữu thành phần và nội dung ZIP.
+
 ## Đối chiếu sau khi tách các phần giao diện P2
 
 Dùng [danh sách P2](GD3_P2.md) để kiểm tra lại khi thay đổi bộ nạp Admin hoặc cách điều hướng AJAX. Giữ đường dẫn đăng ký model, tác vụ, adapter và các lệnh cài đặt. Các mục P3 thuộc đợt riêng.
