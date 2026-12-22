@@ -13,6 +13,8 @@
     const visibleLinks = profile.links.filter(row => row.visible);
     const visibleSections = profile.sections.filter(row => row.visible);
     const visibleVideos = profile.videos.filter(row => row.visible);
+    const tracks = (profile.audio?.tracks || []).filter(row => row.visible);
+    const audioPath = preview ? "/api/addons/personal-profile/audio/" : "/share/personal-profile/" + profile.slug + "/audio/";
     const contents = [
       ["information", visibleInfo], ["skills", visibleSkills],
       ["sections", visibleSections], ["videos", visibleVideos]
@@ -44,7 +46,7 @@
   <link rel="stylesheet" href="/css/custom.css">
   <link rel="stylesheet" href="/api/addons/personal-profile/assets/assets/profile.css">
 </head>
-<body data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" class="profile-public" style="--profile-accent:<%= profile.accent %>">
+<body data-profile-slug="<%= profile.slug %>" data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" class="profile-public" style="--profile-accent:<%= profile.accent %>">
   <main id="profile-top" class="profile-page container py-5 py-lg-8">
     <nav class="profile-nav d-flex flex-wrap justify-content-between gap-3 mb-4" aria-label="<%=t('mobile.navigation')%>">
       <a href="<%= user ? '/app' : '/' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><i class="ki-outline ki-home fs-3 me-1" aria-hidden="true"></i><%=t("mobile.home")%></a>
@@ -125,6 +127,29 @@
           <% } %>
         </header>
 
+        <% if (tracks.length) { %>
+          <section class="card profile-content-card profile-music border-0 shadow-sm mb-7" data-music
+            data-autoplay="<%= profile.audio.autoplay %>" data-loop="<%= profile.audio.loop %>">
+            <div class="card-body p-6">
+              <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+                <span class="profile-section-icon"><i class="fas fa-music" aria-hidden="true"></i></span>
+                <h2 class="fs-3 fw-bold mb-0"><%= tAddon("audio") %></h2>
+                <button class="btn btn-sm btn-primary ms-auto" type="button" data-start-music hidden>
+                  <i class="fas fa-play me-1" aria-hidden="true"></i><%= tAddon("startMusic") %>
+                </button>
+              </div>
+              <audio controls preload="none" class="w-100" src="<%= audioPath + tracks[0].id %>" aria-label="<%= tracks[0].title %>"></audio>
+              <div data-track-error class="text-danger mt-2" role="alert" hidden><%= tAddon("trackFailed") %></div>
+              <div class="d-flex flex-wrap gap-2 mt-3">
+                <% for (const [index,track] of tracks.entries()) { %>
+                  <button type="button" class="btn btn-sm btn-light-primary text-start" data-track="<%= audioPath + track.id %>"
+                    aria-pressed="<%= index === 0 %>"><%= index+1 %>. <%= track.title %></button>
+                <% } %>
+              </div>
+            </div>
+          </section>
+        <% } %>
+
         <% if (contents.length) { %>
           <div class="row g-7 profile-content-grid">
             <% if (visibleInfo.length || visibleSkills.length) { %>
@@ -200,6 +225,7 @@
                     </div>
                     <div class="ratio ratio-16x9 profile-video">
                       <iframe
+                        data-mode="<%= video.mode || (video.autoplay ? 'muted' : 'manual') %>"
                         src="<%= embed(video) %>"
                         title="<%= video.title %>"
                         loading="<%= video.autoplay ? 'eager' : 'lazy' %>"
@@ -208,11 +234,8 @@
                         allowfullscreen
                       ></iframe>
                     </div>
-                    <% if(video.autoplay) { %>
-                      <p class="text-muted fs-7 mt-3 mb-0">
-                        <%=t("public_profile.muted_video")%>
-                      </p>
-                    <% } %>
+                    <button type="button" class="btn btn-sm btn-primary mt-3" hidden data-video-sound
+                      data-on="<%= tAddon("unmute") %>" data-off="<%= tAddon("mute") %>"><%= tAddon("unmute") %></button>
                   </div>
                 </section>
               <% } %>
@@ -258,6 +281,9 @@
       <div class="app-skeleton-shape app-skeleton-detail-chart"></div>
     </div></div></div>
   </div>
+  <% if (tracks.length || visibleVideos.length) { %>
+    <script src="/api/addons/personal-profile/assets/assets/playback.js"></script>
+  <% } %>
   <script src="/js/home.js"></script>
 </body>
 </html>

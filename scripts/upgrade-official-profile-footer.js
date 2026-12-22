@@ -9,9 +9,9 @@
  *
  * From inside the production app container:
  *   node scripts/upgrade-official-profile-footer.js --check
- *   node scripts/upgrade-official-profile-footer.js --apply
+ *   node scripts/upgrade-official-profile-footer.js --apply <capability fingerprint from --check>
  *
- * Restart the application after --apply to refresh native addon sessions.
+ * Check the active homepage after native addon reconciliation.
  */
 const mongoose = require("mongoose");
 const Addon = require("../models/Addon");
@@ -19,12 +19,14 @@ const addonManager = require("../services/addons/manager");
 const officialExample = require("../services/addons/example");
 
 const ID = "personal-profile";
-const FROM_VERSIONS = ["1.1.0", "1.1.1"];
-const TO_VERSION = "1.2.0";
+const FROM_VERSIONS = ["1.1.0", "1.1.1", "1.2.0"];
+const TO_VERSION = "1.3.0";
 
 async function main() {
   const flag = process.argv[2] || "--check";
-  if (!["--check", "--apply"].includes(flag) || process.argv.length > 3) throw new Error("Use --check or --apply");
+  const capabilityApproval = process.argv[3];
+  if (!["--check", "--apply"].includes(flag) || process.argv.length > (flag === "--check" ? 3 : 4))
+    throw new Error("Use --check or --apply <capability fingerprint>");
   if (require("../examples/addons/personal-profile/addon.json").version !== TO_VERSION)
     throw new Error("Unexpected bundled Personal Profile version");
   const uri = process.env.MONGO_URI;
@@ -39,6 +41,7 @@ async function main() {
       console.log(JSON.stringify({ result: "ALREADY_CURRENT", addon: ID, version: currentVersion }));
       return;
     }
+    if (current.trust?.source !== "official") throw new Error("Only upgrade an official installation");
     if (!FROM_VERSIONS.includes(currentVersion)) throw new Error("Unexpected installed Personal Profile version");
     if (!current.enabled || !current.homepage) throw new Error("Installed add-on is not the active homepage");
 
@@ -51,13 +54,20 @@ async function main() {
       inspected.trust?.trusted !== true ||
       inspected.trust?.source !== "official" ||
       inspected.trust?.allowNative !== true ||
-      inspected.capabilityDiff.requiresApproval ||
+      !inspected.capabilityDiff.requiresApproval ||
+      JSON.stringify(inspected.capabilityDiff.publicAssetsAdded) !== '["assets/playback.js"]' ||
+      JSON.stringify({
+        ...inspected.capabilityDiff.before,
+        publicAssets: ["assets/playback.js", "assets/profile.css"]
+      }) !== JSON.stringify(inspected.capabilityDiff.after) ||
       inspected.migration.migrationRequired ||
       inspected.manifest.native?.homepage !== current.manifest.native?.homepage
     )
       throw new Error("Official package identity, trust, homepage or compatibility failed");
     if (JSON.stringify(inspected.manifest.native?.routes) !== JSON.stringify(current.manifest.native?.routes))
       throw new Error("Unexpected change to native routes");
+    if (flag === "--apply" && capabilityApproval !== inspected.capabilityDiff.fingerprint)
+      throw new Error("Review the public playback script with --check and supply its capability fingerprint");
     console.log(
       JSON.stringify({
         result: flag === "--check" ? "READY" : "APPLYING",
@@ -65,15 +75,20 @@ async function main() {
         from: currentVersion,
         to: TO_VERSION,
         official: true,
-        capabilitiesUnchanged: true,
+        publicAssetsAdded: inspected.capabilityDiff.publicAssetsAdded,
+        capabilityFingerprint: inspected.capabilityDiff.fingerprint,
         dataMigration: false
       })
     );
     if (flag === "--check") return;
 
-    const updated = await addonManager.install({ archive, digest: inspected.digest }, current.installedBy || null, {
-      source: "library"
-    });
+    const updated = await addonManager.install(
+      { archive, digest: inspected.digest, capabilityApproval },
+      current.installedBy || null,
+      {
+        source: "library"
+      }
+    );
     const persisted = await Addon.findById(ID);
     if (
       !persisted ||

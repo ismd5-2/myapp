@@ -1,3 +1,7 @@
+## Nghiệm thu Profile cá nhân 1.3.0
+
+Kiểm tra nhạc nền không có video, yêu cầu chạm để phát trên điện thoại và chuyển giữa nhạc với tiếng video. Xác nhận bài ẩn, bản nháp và đường dẫn sau khi ngừng công khai không phục vụ tệp cho khách. Đối chiếu phiên bản gói đã cài riêng với [hướng dẫn cập nhật](PERSONAL_PROFILE_ADDON.md).
+
 ## Kiểm tra nhật ký hệ thống khi thay đổi router Admin
 
 Chạy `system-logs-ui.test.js` và `audit-history-mongo.test.js` để kiểm tra thứ tự tuyến, phân trang, tải tiếp sau khi kết nối lại và quyền xem nhóm lỗi. Xác nhận người có `system.read` vẫn so sánh được nhật ký và chỉ thấy mã liên kết sự cố trong nhóm lỗi khi có thêm `incidents.read`. Đối chiếu SHA sau triển khai vì phiên bản ứng dụng giữ nguyên.

@@ -1,3 +1,7 @@
+## Profile cá nhân 1.3.0
+
+[Tiện ích](PERSONAL_PROFILE_ADDON.md) có ba chế độ phát YouTube và danh sách nhạc nền tải trực tiếp. Bản nháp và bản công khai dùng chung tệp theo chủ sở hữu khi còn tham chiếu. Bản cài riêng cần cập nhật qua trình quản lý gói. Phiên bản lõi giữ nguyên.
+
 ## Nhật ký hệ thống trong Admin
 
 [adminSystemLogs.js](../routers/adminSystemLogs.js) đăng ký năm tuyến xem danh sách, nhóm lỗi, so sánh, trạng thái và chi tiết trên router Admin hiện có. Các tuyến vẫn chạy sau xác thực và phân quyền. Kết quả nhóm lỗi chỉ trả về `incidentGroupKey` khi người xem có quyền `incidents.read`. API và phiên bản ứng dụng giữ nguyên.

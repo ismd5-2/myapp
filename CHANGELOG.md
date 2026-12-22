@@ -1,3 +1,8 @@
+## Addon Profile cá nhân 1.3.0 · 23/12/2026
+
+- Chọn phát thủ công, tự phát tắt tiếng hoặc thử tự phát có tiếng cho từng video YouTube. Giữ cách phát của video đã lưu.
+- Thêm [nhạc nền từ thiết bị](docs/PERSONAL_PROFILE_ADDON.md#nhạc-nền-từ-thiết-bị), nghe thử, sắp xếp và lặp danh sách. Chỉ chia sẻ bài hiển thị sau khi xuất bản.
+
 ## 1.138.1 · 22/12/2026
 
 - Sau khi lưu ảnh đại diện, tên hoặc email, trang hồ sơ không tự tải lại giữa lúc đang mở tab khác. Nếu vẫn ở trang cũ, hồ sơ tiếp tục tải lại để cập nhật thông tin.

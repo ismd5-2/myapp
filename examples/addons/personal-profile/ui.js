@@ -45,6 +45,17 @@
       el.addEventListener("click", run(action));
       return el;
     }
+    const files = new Map();
+    const abort = new AbortController();
+    function releaseTrack(row) {
+      const file = files.get(row);
+      if (file) URL.revokeObjectURL(file.src);
+      files.delete(row);
+      row.querySelector("audio")?.pause();
+    }
+    function releaseTracks() {
+      for (const row of root.querySelectorAll("[data-profile-group=audio] [data-profile-row]")) releaseTrack(row);
+    }
     const groups = {
       links: {
         icon: "ki-link",
@@ -78,6 +89,7 @@
           ["body", "body", 5000, "textarea"]
         ]
       },
+      audio: { icon: "ki-music", limit: 5, fields: [["title", "trackTitle", 150]] },
       videos: {
         icon: "ki-youtube",
         limit: 6,
@@ -98,7 +110,11 @@
       const content = { ...values(basic), avatar, accent: accent.value, cover: form.elements.cover.value };
       for (const key of Object.keys(groups)) {
         const section = find('[data-profile-group="' + key + '"]');
-        content[key] = [...section.querySelectorAll("[data-profile-row]")].map(values);
+        const entries = [...section.querySelectorAll("[data-profile-row]")].map(values);
+        if (key === "audio") {
+          const settings = values(section.querySelector("[data-audio-settings]"));
+          content.audio = { tracks: entries, autoplay: settings.playMusic, loop: settings.loopMusic };
+        } else content[key] = entries;
       }
       return content;
     }
@@ -132,6 +148,12 @@
         if (link.visible && link.label) links.append(node("span", link.label, "profile-link mt-4"));
       intro.append(links);
       const nodes = [cover, intro];
+      for (const track of content.audio.tracks) {
+        if (!track.visible) continue;
+        const block = node("div", "", "profile-sample-block");
+        block.append(icon("fas fa-music me-2 text-primary"), node("strong", track.title));
+        nodes.push(block);
+      }
       for (const key of ["information", "skills", "sections", "videos"]) {
         for (const item of content[key]) {
           const label = item.label || item.heading || item.title;
@@ -189,13 +211,16 @@
         [
           { label: t("up"), action: () => move(-1) },
           { label: t("down"), action: () => move(1) },
-          { label: t("duplicate"), action: run(() => insert(key, list, values(row), row)) },
+          ...(key === "audio"
+            ? []
+            : [{ label: t("duplicate"), action: run(() => insert(key, list, values(row), row)) }]),
           { divider: true },
           {
             label: t("deleteItem"),
             danger: true,
             action: run(async () => {
               if (!(await App.confirm(t("confirmItem"))) || !ctx.isActive()) return;
+              if (key === "audio") releaseTrack(row);
               row.remove();
               count(list);
               changed();
@@ -229,9 +254,36 @@
       row.append(fields);
       if (key === "videos") {
         const options = node("div", "", "d-flex flex-wrap gap-4 mt-4");
-        check(options, "autoplay", item.autoplay);
+        const label = node("label", "", "w-100");
+        const mode = node("select", "", "form-select");
+        mode.dataset.field = "mode";
+        mode.dataset.uiSelect = "plain";
+        for (const key of ["manual", "muted", "sound"]) mode.add(new Option(t(key), key));
+        mode.value = item.mode || (item.autoplay ? "muted" : "manual");
+        mode.addEventListener("change", changed);
+        label.append(node("span", t("playback"), "form-label"), mode);
+        options.append(label, node("span", t("soundHint"), "form-text mt-0"));
+
         check(options, "loop", item.loop);
         row.append(options);
+      } else if (key === "audio") {
+        const id = node("input");
+        id.type = "hidden";
+        id.dataset.field = "id";
+        id.value = item.id || "";
+        const player = node("audio", "", "w-100 mt-3");
+        player.controls = true;
+        player.preload = "none";
+        player.setAttribute("aria-label", t("previewTrack"));
+        if (item.file) {
+          const src = URL.createObjectURL(item.file);
+          files.set(row, { src, file: item.file });
+          player.src = src;
+        } else player.src = "/api/addons/personal-profile/audio/" + id.value;
+        player.addEventListener("play", () => {
+          for (const other of list.querySelectorAll("audio")) if (other !== player) other.pause();
+        });
+        row.append(id, player);
       }
       if (after) after.after(row);
       else list.append(row);
@@ -251,7 +303,73 @@
       changed();
       row.querySelector("input:not([type=checkbox])").focus();
     }
+    function audioPicker(section, list, add) {
+      const audio = data.draft.audio || { autoplay: true, loop: true, tracks: [] };
+      const settings = node("div", "", "d-flex flex-wrap gap-4 mb-4");
+      settings.dataset.audioSettings = "";
+      check(settings, "playMusic", audio.autoplay);
+      check(settings, "loopMusic", audio.loop);
+      const input = node("input");
+      input.type = "file";
+      input.multiple = true;
+      input.hidden = true;
+      input.accept = ".mp3,.m4a,.ogg,.opus,.wav";
+      input.dataset.profileAudio = "";
+      input.addEventListener(
+        "change",
+        run(() => {
+          const selected = [...input.files];
+          input.value = "";
+          const limit = groups.audio.limit;
+          if (list.childElementCount + selected.length > limit) throw Error(t("limit", { count: limit }));
+          for (const file of selected) {
+            if (!file.size || file.size > 8 * 1024 * 1024) throw Error(t("audioSize"));
+            if (!/\.(mp3|m4a|ogg|opus|wav)$/i.test(file.name)) throw Error(t("badAudio"));
+          }
+          for (const file of selected)
+            addRow("audio", list, { file, title: file.name.replace(/\.[^.]+$/, "").slice(0, 150) });
+          if (selected.length) {
+            count(list);
+            changed();
+          }
+        })
+      );
+      add.addEventListener("click", () => input.click());
+      const progress = node("div", "", "form-text");
+      progress.dataset.audioProgress = "";
+      progress.setAttribute("role", "status");
+      section.append(node("p", t("musicHint"), "text-gray-600 fs-7"), settings, input, list, add, progress);
+      for (const item of audio.tracks) addRow("audio", list, item);
+    }
+    async function uploadTracks() {
+      const progress = find("[data-audio-progress]");
+      try {
+        for (const [row, { file }] of files) {
+          const id = row.querySelector("[data-field=id]");
+          if (id.value) continue;
+          progress.textContent = t("uploadingTrack", { name: file.name });
+          const response = await fetch("/api/addons/personal-profile/audio/" + data.version, {
+            method: "POST",
+            credentials: "same-origin",
+            signal: abort.signal,
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/octet-stream",
+              "X-CSRF-Token": App.csrfToken()
+            },
+            body: file
+          });
+          const result = await response.json().catch(() => null);
+          if (!response.ok || !result?.data?.id)
+            throw Error(result?.message || t(response.status === 413 ? "audioSize" : "badAudio"));
+          id.value = result.data.id;
+        }
+      } finally {
+        progress.textContent = "";
+      }
+    }
     function drawGroups() {
+      releaseTracks();
       const panel = find("#pp-content");
       const opened = new Set([...panel.querySelectorAll("details[open]")].map(el => el.dataset.profileGroup));
       panel.replaceChildren();
@@ -270,12 +388,19 @@
           icon("ki-outline ki-down fs-4")
         );
         const list = node("div");
-        const add = button(t("add"), () => insert(key, list, { level: 80, autoplay: true }));
+        const add =
+          key === "audio"
+            ? node("button", t("addMusic"), "btn btn-sm btn-light-primary")
+            : button(t("add"), () => insert(key, list, { level: 80, autoplay: true }));
+        add.type = "button";
         add.prepend(icon("ki-outline ki-plus fs-3"));
         section.append(head);
         if (key === "videos") section.append(node("p", t("videoHint"), "text-gray-600 fs-7"));
-        section.append(list, add);
-        for (const item of data.draft[key]) addRow(key, list, item);
+        if (key === "audio") audioPicker(section, list, add);
+        else {
+          section.append(list, add);
+          for (const item of data.draft[key]) addRow(key, list, item);
+        }
         count(list);
         panel.append(section);
       }
@@ -309,10 +434,11 @@
     }
     async function save() {
       validate();
-      const content = read();
       form.inert = true;
       form.setAttribute("aria-busy", "true");
       try {
+        await uploadTracks();
+        const content = read();
         data = await request("/draft", { method: "PUT", body: { version: data.version, content } });
         draw();
       } finally {
@@ -484,7 +610,7 @@
         changed();
       });
     ctx.listen(form, "input", event => {
-      if (event.target === upload) return;
+      if (event.target.type === "file") return;
       event.target.setCustomValidity?.("");
       changed();
     });
@@ -503,6 +629,8 @@
     });
     ctx.onCleanup(App.addNavigationGuard(mayDiscard));
     ctx.onCleanup(() => {
+      abort.abort();
+      releaseTracks();
       cancelAnimationFrame(frame);
       for (const tab of root.querySelectorAll('[role="tab"]')) bootstrap.Tab.getInstance(tab)?.dispose();
     });
