@@ -1,3 +1,7 @@
+## Giai đoạn 3 · Phạm vi P3
+
+[Đối chiếu 11 mục P3](GD3_P3.md) bổ sung kiểm thử cho bộ chọn CI, migration đã phát hành, gói add-on và tài nguyên giao diện. Giữ phiên bản 1.139.0 và đường dẫn hiện có.
+
 ## Quản trị Website · 1.139.0
 
 Tám trang giữ nguyên đường dẫn. Các biểu mẫu Thiết lập gửi mã phiên bản theo nhóm. Hàng đợi lưu người nhận khi xác nhận và kiểm tra lại quyền trước từng lô. Các số liệu cài đặt và lỗi HTTP phụ thuộc vào sự đồng ý thống kê của người dùng. Xem [phạm vi và giới hạn](ADMIN_WEBSITE_UPGRADE_PLAN.md).
