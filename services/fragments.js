@@ -4,6 +4,7 @@
 const AppError = require("./appError");
 const view = require("./view");
 const announcementTemplate = require("./announcementTemplate");
+const i18n = require("./i18n");
 
 const sections = new Map();
 const modals = new Map();
@@ -98,9 +99,11 @@ registerModal("site", "announcement", {
     const format = preview ? req.body?.format || "text" : configs.site_announcement_format || "text";
     if (!["text", "template"].includes(format)) throw new AppError(400, "admin.site_announcement_invalid");
     const content = preview ? String(req.body?.content || "") : String(configs.site_announcement_content || "");
-    const lang = preview ? require("./i18n").normalize(req.body?.language, req.lang) : req.lang;
+    const lang = preview ? i18n.normalize(req.body?.language, req.lang) : req.lang;
     return {
       announcement: {
+        language: lang,
+        previewT: preview ? i18n.translator(lang) : null,
         format,
         document:
           format === "template"

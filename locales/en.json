@@ -5205,7 +5205,7 @@
       "public_contact_email": "Public contact email",
       "public_contact_help": "This email appears in the footer. Leave it blank to hide the link.",
       "user_notifications_tab": "Send user notifications",
-      "save_visitor_announcement": "Save visitor announcement",
+      "save_visitor_announcement": "Save announcement",
       "each_tab_has_its_own_save_action_and_result_alert": "Each tab has its own save action and result alert.",
       "general": "General",
       "email_templates": "Email templates",
@@ -5233,7 +5233,7 @@
       "loaded_as_an_ajax_modal_and_can_be_hidden_for_1_or_3_days": "Loaded as an AJAX modal and can be hidden for 1 or 3 days.",
       "enable_announcement": "Enable announcement",
       "content_is_rendered_as_safe_text_and_preserves_line_breaks": "Content is rendered as safe text and preserves line breaks.",
-      "preview_modal": "Preview modal",
+      "preview_modal": "Preview announcement",
       "visitor_announcement_saved": "Visitor announcement saved.",
       "configure_the_mail_server_used_for_verification_password_recovery": "Configure the mail server used for verification, password recovery and notifications.",
       "leave_blank_to_keep_current_password": "Leave blank to keep current password",
@@ -5496,6 +5496,8 @@
     "workerFailed": "Lookup did not complete: worker error, timeout, unavailable source or application restart. Check the connection and try again."
   },
   "notice_editor": {
+    "unsaved": "Unsaved changes",
+    "hidden": "Turn on the announcement to show it to visitors.",
     "preview": "Preview",
     "preview_empty": "Your notification message will appear here.",
     "characters": "{{count}}/{{max}} characters",

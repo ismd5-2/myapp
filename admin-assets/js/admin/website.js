@@ -890,17 +890,13 @@
       // Visitor announcement tab.
       const announcementForm = document.createElement("form");
       announcementForm.dataset.editModal = "admin.edit";
-      const announcementCard = node("div", "", "card border border-gray-200 shadow-sm");
-      const announcementHead = node("div", "", "card-header border-0 pt-6");
-      const announcementTitleBox = node("div", "", "card-title flex-column align-items-start");
+      const announcementCard = node("div", "", "card border border-gray-200 announcement-editor");
+      const announcementHead = node("div", "", "d-flex flex-wrap align-items-center gap-4 p-5 p-lg-7 border-bottom");
+      const announcementTitleBox = node("div", "", "me-auto");
       announcementTitleBox.append(
         node("h3", App.t("frontend.website.visitor_announcement"), "fw-bold mb-1"),
-        node("span", App.t("notice_editor.announcement_help"), "text-muted fs-7")
+        node("span", App.t("notice_editor.announcement_help"), "text-gray-600 fs-7")
       );
-      announcementHead.append(announcementTitleBox);
-      const announcementBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
-      const announcementGrid = node("div", "", "row g-6");
-
       const announcementEnabled = document.createElement("input");
       announcementEnabled.type = "checkbox";
       announcementEnabled.className = "form-check-input";
@@ -910,10 +906,11 @@
         announcementEnabled,
         node("span", App.t("frontend.website.enable_announcement"), "form-check-label fw-semibold text-gray-800")
       );
-      const announcementSwitchCol = node("div", "", "col-12");
-      announcementSwitchCol.append(announcementSwitch);
-      announcementGrid.append(announcementSwitchCol);
+      announcementHead.append(announcementTitleBox, announcementSwitch);
 
+      const announcementBody = node("div", "", "p-5 p-lg-7");
+      const announcementColumns = node("div", "", "announcement-columns");
+      const announcementGrid = node("div", "", "d-flex flex-column gap-5");
       const announcementFormat = document.createElement("select");
       announcementFormat.className = "form-select";
       announcementFormat.dataset.announcementFormat = "1";
@@ -926,49 +923,68 @@
         announcementFormat.append(option);
       }
       announcementFormat.value = data.announcement?.format || "text";
-      const formatCol = node("label", "", "col-12");
-      formatCol.append(
-        node("span", App.t("announcement_template.format"), "form-label"),
-        announcementFormat,
-        node("p", App.t("announcement_template.help"), "form-text")
-      );
-      announcementGrid.append(formatCol);
+      const formatCol = node("div");
+      const formatLabel = node("label", App.t("announcement_template.format"), "form-label fw-semibold");
+      formatLabel.htmlFor = announcementFormat.id = "site-announcement-format";
+      const formatHelp = node("p", App.t("announcement_template.help"), "form-text mb-0");
+      formatCol.append(formatLabel, announcementFormat, formatHelp);
       const announcementTitle = input(data.announcement?.title || "");
       announcementTitle.className = "form-control";
+      announcementTitle.placeholder = App.t("site_announcement.default_title");
       if (!App.adminEditorUnlimited) announcementTitle.maxLength = 160;
-      const titleCol = node("div", "", "col-12");
-      titleCol.append(node("label", App.t("addons.public_note_title"), "form-label fw-semibold"), announcementTitle);
-      announcementGrid.append(titleCol);
-
       const announcementContent = document.createElement("textarea");
       announcementContent.className = "form-control";
-      announcementContent.rows = 6;
-      if (!App.adminEditorUnlimited) announcementContent.maxLength = 5000;
+      announcementContent.rows = 7;
       announcementContent.value = data.announcement?.content || "";
       const titleCount = countCharacters(announcementTitle, 160);
       const contentCount = countCharacters(announcementContent, () => announcementContent.maxLength);
-      titleCol.append(titleCount.counter);
-      const contentCol = node("div", "", "col-12");
-      contentCol.append(
-        node("label", App.t("addons.public_note_content"), "form-label fw-semibold"),
-        announcementContent,
-        contentCount.counter,
-        node("div", App.t("frontend.website.content_is_rendered_as_safe_text_and_preserves_line_breaks"), "form-text")
+      const editorField = (control, id, caption, count) => {
+        const wrapper = node("div");
+        const row = node("div", "", "d-flex align-items-baseline justify-content-between flex-wrap gap-2 mb-2");
+        const label = node("label", caption, "form-label fw-semibold mb-0");
+        label.htmlFor = control.id = id;
+        row.append(label, count.counter);
+        wrapper.append(row, control);
+        return wrapper;
+      };
+      const titleCol = editorField(
+        announcementTitle,
+        "site-announcement-title",
+        App.t("addons.public_note_title"),
+        titleCount
       );
-      announcementGrid.append(contentCol);
+      const contentCol = editorField(
+        announcementContent,
+        "site-announcement-content",
+        App.t("addons.public_note_content"),
+        contentCount
+      );
+      const textHelp = node(
+        "div",
+        App.t("frontend.website.content_is_rendered_as_safe_text_and_preserves_line_breaks"),
+        "form-text"
+      );
+      contentCol.append(textHelp);
+      announcementGrid.append(formatCol, titleCol, contentCol);
 
       const reshow = input();
       reshow.type = "checkbox";
       reshow.className = "form-check-input";
       const reshowLabel = node("label", "", "form-check form-check-custom form-check-solid align-items-start");
-      reshowLabel.append(reshow, node("span", App.t("notice_editor.reshow"), "form-check-label text-gray-800"));
-      const reshowCol = node("div", "", "col-12");
-      reshowCol.append(reshowLabel, node("div", App.t("notice_editor.reshow_help"), "form-text"));
+      reshowLabel.append(
+        reshow,
+        node("span", App.t("notice_editor.reshow"), "form-check-label fw-semibold text-gray-800")
+      );
+      const reshowCol = node("div", "", "border-top pt-5");
+      const visibility = node("div", "", "form-text");
+      visibility.setAttribute("role", "status");
+      reshowCol.append(reshowLabel, visibility);
       announcementGrid.append(reshowCol);
+
       const previewLanguage = document.createElement("select");
-      previewLanguage.className = "form-select";
+      previewLanguage.className = "form-select form-select-sm";
       previewLanguage.dataset.announcementLanguage = "1";
-      for (const item of data.languages || []) {
+      for (const item of data.languages?.length ? data.languages : availableLanguages) {
         const option = node("option", item.name);
         option.value = item.code;
         previewLanguage.append(option);
@@ -978,53 +994,81 @@
         option.value = "";
         previewLanguage.append(option);
       }
-      const languageCol = node("label", "", "col-12");
-      languageCol.append(node("span", App.t("announcement_template.preview_language"), "form-label"), previewLanguage);
-      announcementGrid.append(languageCol);
-      const announcementPreview = messagePreview();
-      let announced = announcementEnabled.checked;
-      const visibility = node("div", "", "form-text fw-semibold");
-      visibility.setAttribute("role", "status");
-      reshowCol.append(visibility);
-      reshow.addEventListener("change", () => updateAnnouncementPreview());
+      const currentLanguage = document.documentElement.lang || data.language;
+      if (Array.from(previewLanguage.options).some(item => item.value === currentLanguage))
+        previewLanguage.value = currentLanguage;
+      const languageCol = node("div");
+      const languageLabel = node("label", App.t("announcement_template.preview_language"), "form-label fw-semibold");
+      languageLabel.htmlFor = previewLanguage.id = "site-announcement-language";
+      languageCol.append(languageLabel, previewLanguage);
+
+      // Keep templates inert until the Admin explicitly opens the sandboxed preview.
+      const announcementPreview = node("aside", "", "announcement-preview bg-light rounded-3 p-4 p-lg-5");
+      announcementPreview.dataset.notificationPreview = "1";
+      const previewHead = node("div", "", "d-flex flex-wrap align-items-center gap-2 justify-content-between");
+      const previewStatus = node("span");
+      previewHead.append(node("h4", App.t("notice_editor.preview"), "fs-6 mb-0"), previewStatus);
+      const draftCard = node("div", "", "bg-body border rounded-3 overflow-hidden");
+      const mast = node("div", "", "announcement-mast");
+      const bell = node("span", "", "announcement-bell");
+      bell.setAttribute("aria-hidden", "true");
+      bell.append(node("i", "", "ki-outline ki-notification"));
+      mast.append(bell, node("span", data.appName, "announcement-source"));
+      const draftBody = node("div", "", "announcement-draft-body p-4");
+      const draftTitle = node("h5", "", "announcement-title fs-5");
+      const draftCopy = node("div", "", "announcement-copy");
+      draftBody.append(draftTitle, draftCopy);
+      draftCard.append(mast, draftBody);
+      const unsaved = node("span", App.t("notice_editor.unsaved"), "text-gray-700 fw-semibold fs-7");
+      unsaved.setAttribute("role", "status");
+      const buildAnnouncement = () => ({
+        announcementEnabled: announcementEnabled.checked,
+        announcementTitle: announcementTitle.value.trim(),
+        announcementContent: announcementContent.value.trim(),
+        announcementFormat: announcementFormat.value,
+        announcementReshow: announcementEnabled.checked && reshow.checked
+      });
+      let savedAnnouncement = buildAnnouncement();
       const updateAnnouncementPreview = () => {
-        if (!App.adminEditorUnlimited)
-          announcementContent.maxLength = announcementFormat.value === "template" ? 64000 : 5000;
+        const draft = buildAnnouncement();
+        const isTemplate = draft.announcementFormat === "template";
+        if (!App.adminEditorUnlimited) announcementContent.maxLength = isTemplate ? 64000 : 5000;
         contentCount.update();
-        announcementContent.classList.toggle("font-monospace", announcementFormat.value === "template");
-        announcementContent.required = announcementEnabled.checked;
+        announcementContent.classList.toggle("font-monospace", isTemplate);
+        announcementContent.spellcheck = !isTemplate;
+        formatHelp.hidden = !isTemplate;
+        textHelp.hidden = isTemplate;
+        announcementContent.required = draft.announcementEnabled;
         announcementContent.setCustomValidity(
-          announcementEnabled.checked && !announcementContent.value.trim()
-            ? App.t("notice_editor.content_required")
-            : ""
+          draft.announcementEnabled && !draft.announcementContent ? App.t("notice_editor.content_required") : ""
         );
-        reshow.disabled = !announcementEnabled.checked || !hasGrant("settings.write");
-        visibility.textContent = !announcementEnabled.checked
-          ? ""
-          : w(reshow.checked || !announced ? "reshow" : "keep_hidden");
-        announcementPreview.update({
-          title: announcementTitle.value.trim(),
-          message:
-            announcementFormat.value === "template"
-              ? App.t("announcement_template.preview_help")
-              : announcementContent.value.trim(),
-          status: App.t(announcementEnabled.checked ? "notice_editor.enabled" : "notice_editor.disabled"),
-          type: announcementEnabled.checked ? "success" : "secondary"
-        });
+        reshow.disabled = !draft.announcementEnabled || !hasGrant("settings.write");
+        visibility.textContent = draft.announcementEnabled
+          ? w(draft.announcementReshow || !savedAnnouncement.announcementEnabled ? "reshow" : "keep_hidden")
+          : App.t("notice_editor.hidden");
+        previewStatus.textContent = App.t(
+          draft.announcementEnabled ? "notice_editor.enabled" : "notice_editor.disabled"
+        );
+        previewStatus.className = draft.announcementEnabled ? "badge badge-light-success" : "badge badge-secondary";
+        draftTitle.textContent = draft.announcementTitle || App.t("site_announcement.default_title");
+        draftCopy.textContent = isTemplate
+          ? App.t("announcement_template.preview_help")
+          : draft.announcementContent || App.t("notice_editor.preview_empty");
+        draftCopy.classList.toggle("text-muted", isTemplate || !draft.announcementContent);
+        unsaved.hidden = !Object.keys(draft).some(key => draft[key] !== savedAnnouncement[key]);
       };
-      for (const control of [announcementTitle, announcementContent, announcementEnabled, announcementFormat])
+      for (const control of [announcementTitle, announcementContent, announcementEnabled, announcementFormat, reshow])
         control.addEventListener("input", updateAnnouncementPreview);
+      announcementFormat.addEventListener("change", updateAnnouncementPreview);
       updateAnnouncementPreview();
-      const announcementColumns = node("div", "", "row g-6");
-      const announcementEditorCol = node("div", "", "col-12 col-xl-8");
-      const announcementPreviewCol = node("div", "", "col-12 col-xl-4");
-      announcementEditorCol.append(announcementGrid);
-      announcementPreviewCol.append(announcementPreview.card);
-      announcementColumns.append(announcementEditorCol, announcementPreviewCol);
 
       const announcementAlert = localAlert();
       announcementAlert.dataset.siteSettingsAlert = "announcement";
-      const announcementActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
+      const announcementActions = node(
+        "div",
+        "",
+        "announcement-actions website-save-bar d-flex flex-wrap align-items-center justify-content-end gap-3 mt-5 pt-4 border-top"
+      );
       const insertExample = button(
         App.t("announcement_template.example"),
         async () => {
@@ -1033,6 +1077,7 @@
           announcementFormat.value = "template";
           announcementContent.value =
             '<style>.notice{padding:16px;border-radius:12px;background:var(--announcement-panel,#eef6ff);color:var(--announcement-text,#173b68)}</style>\n<div class="notice"><h3><%= t("system.modal_notification") %></h3><p><%= site.name %></p><button id="notice-action"><%= t("site_announcement.close") %></button></div>\n<script>document.getElementById("notice-action").addEventListener("click", function(){ this.textContent = App.t("site_announcement.close"); });</script>';
+          window.jQuery?.(announcementFormat).trigger("change.select2");
           announcementContent.dispatchEvent(new Event("input", { bubbles: true }));
         },
         "btn btn-sm btn-light"
@@ -1056,16 +1101,22 @@
             previewAnnouncement.disabled = false;
           }
         },
-        "btn btn-light-primary btn-sm"
+        "btn btn-light-primary w-100"
       );
-      const saveAnnouncement = node(
-        "button",
-        App.t("frontend.website.save_visitor_announcement"),
-        "btn btn-primary btn-sm"
-      );
+      const saveAnnouncement = node("button", App.t("frontend.website.save_visitor_announcement"), "btn btn-primary");
       saveAnnouncement.type = "submit";
       saveAnnouncement.dataset.siteSettingsSave = "announcement";
-      announcementActions.append(insertExample, previewAnnouncement, saveAnnouncement);
+      const eye = node("i", "", "ki-outline ki-eye fs-4");
+      eye.setAttribute("aria-hidden", "true");
+      previewAnnouncement.prepend(eye);
+      const saveIcon = node("i", "", "ki-outline ki-check fs-4");
+      saveIcon.setAttribute("aria-hidden", "true");
+      saveAnnouncement.prepend(saveIcon);
+      insertExample.classList.add("mt-3");
+      contentCol.append(insertExample);
+      announcementPreview.append(previewHead, draftCard, languageCol, previewAnnouncement);
+      announcementColumns.append(announcementGrid, announcementPreview);
+      announcementActions.append(unsaved, saveAnnouncement);
 
       announcementForm.addEventListener("submit", async event => {
         event.preventDefault();
@@ -1075,13 +1126,7 @@
         clearLocal(announcementAlert);
         const controls = [...announcementForm.querySelectorAll("input, textarea, select, button")];
         const disabled = controls.map(control => control.disabled);
-        const draft = {
-          announcementEnabled: announcementEnabled.checked,
-          announcementTitle: announcementTitle.value.trim(),
-          announcementContent: announcementContent.value.trim(),
-          announcementFormat: announcementFormat.value,
-          announcementReshow: announcementEnabled.checked && reshow.checked
-        };
+        const draft = buildAnnouncement();
         controls.forEach(control => {
           control.disabled = true;
         });
@@ -1091,8 +1136,8 @@
             body: { ...draft, websiteRevision: revisions.announcement }
           });
           revisions.announcement = response.websiteRevisions?.announcement;
-          announced = announcementEnabled.checked;
           reshow.checked = false;
+          savedAnnouncement = { ...draft, announcementReshow: false };
           App.markFormClean?.(announcementForm);
           if (panel.contains(announcementForm))
             showLocal(announcementAlert, App.t("frontend.website.visitor_announcement_saved"));

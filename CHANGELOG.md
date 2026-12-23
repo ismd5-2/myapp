@@ -1,3 +1,7 @@
+## 1.143.3 · 23/12/2026
+
+- Thông báo khách truy cập hiển thị tên website, cho cuộn nội dung dài và giữ nút Đóng cùng hai lựa chọn ẩn trong 1 hoặc 3 ngày ở cuối hộp thoại. Trong Website → Thông báo khách truy cập, quản trị viên có thể đọc bản nháp khi gõ, nhận biết thay đổi chưa lưu và xem thử hộp thoại theo ngôn ngữ đã chọn.
+
 ## 1.143.2 · 23/12/2026
 
 - Dùng chung hộp **Xác thực lại** cho tài khoản, Quản trị và Thư viện tiện ích. Hộp thoại ưu tiên Passkey khi có khóa phù hợp và trình duyệt hỗ trợ. Có thể đổi sang mật khẩu và nhập mã theo yêu cầu của thao tác.

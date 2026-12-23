@@ -1,32 +1,40 @@
-<div class="modal fade" id="<%=modalData.id%>_modal" tabindex="-1" aria-hidden="true" data-site-announcement data-announcement-version="<%=announcement.version%>">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable mw-650px">
+<%
+  const titleId = modalData.id + "_heading";
+  const label = announcement.previewT || t;
+  const title = announcement.title || label("site_announcement.default_title");
+%>
+<div class="modal fade" id="<%=modalData.id%>_modal" tabindex="-1" aria-hidden="true" aria-labelledby="<%=titleId%>"
+  data-site-announcement data-announcement-version="<%=announcement.version%>" lang="<%=announcement.language%>">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
-      <div class="modal-header border-0 pb-0">
-        <div>
-          <% if (announcement.preview) { %>
-            <span class="badge badge-light-primary mb-3"><%=t("site_announcement.preview")%></span>
-          <% } %>
-          <h2 class="fw-bold mb-0"><%=announcement.title || t("site_announcement.default_title")%></h2>
-        </div>
-        <button type="button" class="btn btn-sm btn-icon btn-active-light-primary" data-bs-dismiss="modal" aria-label="<%=t("common.cancel")%>">
-          <i class="ki-duotone ki-cross fs-2"><span class="path1"></span><span class="path2"></span></i>
+      <div class="modal-header announcement-mast">
+        <span class="announcement-bell" aria-hidden="true">
+          <i class="ki-outline ki-notification"></i>
+        </span>
+        <span class="announcement-source" dir="auto"><%=systemData.dynamicConfig.site_name%></span>
+        <% if (announcement.preview) { %>
+          <span class="badge badge-light-primary"><%=label("site_announcement.preview")%></span>
+        <% } %>
+        <button type="button" class="btn btn-icon btn-active-light-primary ms-auto" data-bs-dismiss="modal" aria-label="<%=label("site_announcement.close")%>">
+          <i class="ki-outline ki-cross fs-1" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="modal-body py-8">
+      <div class="modal-body" tabindex="0" role="region" aria-labelledby="<%=titleId%>">
+        <h2 id="<%=titleId%>" class="announcement-title" dir="auto"><%=title%></h2>
         <% if (announcement.format === "template") { %>
-          <iframe class="w-100 border-0 announcement-frame" height="160" title="<%=announcement.title || t("site_announcement.default_title")%>" sandbox="allow-scripts" data-announcement-document="<%=announcement.document%>"></iframe>
+          <iframe class="w-100 border-0 announcement-frame" height="160" title="<%=title%>" sandbox="allow-scripts" data-announcement-document="<%=announcement.document%>"></iframe>
         <% } else { %>
-          <div class="fs-5 text-gray-700 lh-lg" style="white-space: pre-line"><%=announcement.content%></div>
+          <div class="announcement-copy" dir="auto"><%=announcement.content%></div>
         <% } %>
       </div>
-      <div class="modal-footer border-0 pt-0 d-flex flex-wrap justify-content-between gap-3">
-        <button type="button" class="btn btn-light" data-bs-dismiss="modal"><%=t("site_announcement.close")%></button>
+      <div class="modal-footer">
         <% if (!announcement.preview) { %>
-          <div class="d-flex flex-wrap gap-2">
+          <div class="announcement-snooze">
             <button type="button" class="btn btn-light-primary" data-announcement-snooze="1"><%=t("site_announcement.hide_1_day")%></button>
-            <button type="button" class="btn btn-primary" data-announcement-snooze="3"><%=t("site_announcement.hide_3_days")%></button>
+            <button type="button" class="btn btn-light-primary" data-announcement-snooze="3"><%=t("site_announcement.hide_3_days")%></button>
           </div>
         <% } %>
+        <button type="button" class="btn btn-primary announcement-dismiss" data-bs-dismiss="modal"><%=label("site_announcement.close")%></button>
       </div>
     </div>
   </div>

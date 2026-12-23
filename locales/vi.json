@@ -5205,7 +5205,7 @@
       "public_contact_email": "Email liên hệ công khai",
       "public_contact_help": "Email này xuất hiện ở chân trang. Để trống để ẩn liên kết.",
       "user_notifications_tab": "Gửi thông báo đến người dùng",
-      "save_visitor_announcement": "Lưu thông báo khách truy cập",
+      "save_visitor_announcement": "Lưu thông báo",
       "each_tab_has_its_own_save_action_and_result_alert": "Mỗi tab có nút lưu và thông báo kết quả riêng.",
       "general": "Cơ bản",
       "email_templates": "Mẫu email",
@@ -5233,7 +5233,7 @@
       "loaded_as_an_ajax_modal_and_can_be_hidden_for_1_or_3_days": "Hiển thị bằng modal AJAX và cho phép khách ẩn trong 1 hoặc 3 ngày.",
       "enable_announcement": "Bật thông báo",
       "content_is_rendered_as_safe_text_and_preserves_line_breaks": "Nội dung được hiển thị dạng văn bản an toàn và giữ nguyên xuống dòng.",
-      "preview_modal": "Xem thử modal",
+      "preview_modal": "Xem thử thông báo",
       "visitor_announcement_saved": "Đã lưu thông báo website.",
       "configure_the_mail_server_used_for_verification_password_recovery": "Cấu hình máy chủ gửi email cho xác minh tài khoản, quên mật khẩu và thông báo.",
       "leave_blank_to_keep_current_password": "Để trống để giữ mật khẩu hiện tại",
@@ -5496,6 +5496,8 @@
     "workerFailed": "Tra cứu không hoàn tất: worker lỗi, quá thời gian, nguồn dữ liệu không khả dụng hoặc ứng dụng khởi động lại. Hãy kiểm tra kết nối và thử lại."
   },
   "notice_editor": {
+    "unsaved": "Có thay đổi chưa lưu",
+    "hidden": "Bật thông báo để hiển thị cho khách.",
     "preview": "Xem trước",
     "preview_empty": "Nội dung thông báo sẽ xuất hiện tại đây.",
     "characters": "{{count}}/{{max}} ký tự",
