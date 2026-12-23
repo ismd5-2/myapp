@@ -1,6 +1,10 @@
-## Bảo trì tự động · 1.147.1
+## Bảo trì tự động · 1.147.2
 
 Đồng bộ thời hạn 90 giây giữa ứng dụng và cấu hình Nginx. Bộ cài nguồn, Standalone HTTPS trực tuyến và triển khai Production kiểm tra njs. Xem [phạm vi và điều kiện](PRODUCTION_UPDATE.md).
+
+## Bảo trì từ bước xác minh · 1.147.1
+
+Tab đang mở nhận tín hiệu từ bước 1 của triển khai production và tự đối chiếu khi lỡ thông báo. Xem [cơ chế dự phòng và cách kiểm tra](PRODUCTION_UPDATE.md).
 
 ## Cấu hình NotifyVN khi cài đặt · 1.146.2
 

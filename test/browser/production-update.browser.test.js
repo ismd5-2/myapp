@@ -21,7 +21,9 @@ test(
     app.use(express.static(path.resolve(__dirname, "../../public")));
     app.use(require("../../middleware/i18n"));
     app.use(require("../../middleware/response"));
-    app.get("/api/system/native-status", (_req, res) => res.apiSuccess({ maintenance: update.active() }));
+    app.get("/api/system/native-status", (_req, res) =>
+      res.apiSuccess({ maintenance: update.active(), productionUpdate: update.active() })
+    );
     app.use(require("../../middleware/maintenance"));
     app.use("/api/system", require("../../routers/system"));
     app.get("/standalone", async (req, res) => {
@@ -58,7 +60,10 @@ test(
       fs.rmSync(directory, { force: true, recursive: true });
       globalThis.configs = before;
     });
-    io.on("connection", socket => update.connected(socket));
+    io.on("connection", socket => {
+      if (!socket.handshake.auth.updateOnly) socket.data.role = "admin";
+      update.connected(socket);
+    });
     await update.start(io, directory);
     browser = await puppeteer.launch({
       executablePath: process.env.CHROME_PATH || process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
@@ -96,7 +101,9 @@ test(
     await standalone.setExtraHTTPHeaders({ "accept-language": "vi" });
     await standalone.goto(base + "/standalone");
     await t.waitFor(() => assert.ok([...io.sockets.sockets.values()].some(s => s.handshake.auth.updateOnly)));
-    fs.writeFileSync(marker, "");
+    const run = { sha: "a".repeat(40), runId: 21, attempt: 1 };
+    update.signal(run, true);
+    assert.equal(fs.existsSync(marker), false);
     await standalone.waitForSelector(dialog);
     assert.match(await standalone.$eval(dialog, el => el.textContent), /đang cập nhật/);
     for (const page of pages) {
@@ -126,6 +133,7 @@ test(
     await reload.close();
 
     // The replacement instance reads the marker before serving the reconnect.
+    fs.writeFileSync(marker, "");
     update.stop();
     await update.start(io, directory);
     for (const socket of io.sockets.sockets.values()) socket.conn.close();
@@ -162,10 +170,14 @@ test(
     await standalone.waitForSelector(dialog, { hidden: true });
     await pages[1].bringToFront();
     assert.deepEqual(await pages[0].evaluate(() => window.backgroundRead), { reads: 1 });
-    // A build failure before any process switch must unlock the same tabs too.
-    fs.writeFileSync(marker, "");
+    // A tab missing both events must catch up on resume without a reload.
+    await pages[1].evaluate(() => App.socket.disconnect());
+    const retry = { ...run, attempt: 2 };
+    update.signal(retry, true);
+    await pages[1].evaluate(() => window.dispatchEvent(new Event("online")));
     await pages[1].waitForSelector(dialog);
-    fs.unlinkSync(marker);
+    update.signal(retry, false);
+    await pages[1].evaluate(() => window.dispatchEvent(new Event("online")));
     await pages[1].waitForSelector(dialog, { hidden: true });
     assert.equal(await pages[1].$eval("#draft", el => el.value), "dx 123");
     assert.deepEqual(errors, []);
