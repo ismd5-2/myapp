@@ -1,4 +1,4 @@
-## Tìm kiếm nhanh và tìm mục quản trị · 1.142.1
+## Tìm kiếm nhanh và tìm mục quản trị · 1.143.1
 
 Hai ô tìm kiếm dùng chung danh sách kết quả và cách điều khiển bằng bàn phím. Khi chưa nhập từ khóa, lối tắt lấy từ thanh bên hoặc các mục quản trị hiện có của tài khoản. Thanh đầu trang tiếp tục gọi `/api/search` khi có từ khóa. Ô quản trị lọc tại trình duyệt theo quyền của phiên hiện tại. Xem [cách lập danh sách](GLOBAL_SEARCH_AUTO_INDEX.md).
 

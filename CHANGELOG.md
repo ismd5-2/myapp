@@ -1,4 +1,4 @@
-## 1.142.1 · 23/12/2026
+## 1.143.1 · 23/12/2026
 
 - Tìm kiếm nhanh trên thanh đầu trang và Tìm mục quản trị hiển thị lối tắt theo quyền, làm nổi bật từ khóa và cho chọn kết quả bằng phím mũi tên, Enter hoặc chạm. Khi tìm kiếm nhanh gặp lỗi mạng, có thể thử lại ngay với từ khóa đang nhập.
 

@@ -87,7 +87,7 @@ async function bootstrap() {
   systemUpdateEmails.start();
   require("./services/releaseCenter").start();
   await supportDelivery.start();
-  operationalMonitor.start();
+  operationalMonitor.start(() => server?.address()?.port);
   journalAlerts.start();
   await services.systemTasks.init();
   await services.tasks.init({ runOnStart: true });

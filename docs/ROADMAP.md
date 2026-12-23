@@ -1,4 +1,4 @@
-## Kiểm tra tìm kiếm trên điện thoại · 1.142.1
+## Kiểm tra tìm kiếm trên điện thoại · 1.143.1
 
 Trên thiết bị có bàn phím ảo, kiểm tra thao tác cuộn đến mục cuối và chạm mở kết quả trong cả hai ô tìm kiếm. Thử lại sau khi chuyển trang và đối chiếu các lối tắt với quyền của tài khoản.
 
