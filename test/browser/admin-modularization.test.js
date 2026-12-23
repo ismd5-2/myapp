@@ -6,6 +6,7 @@ const puppeteer = require("puppeteer-core");
 const createApp = require("../../app");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
+const EmailLog = require("../../models/EmailLog");
 const services = require("../../services");
 const realtimeCluster = require("../../services/realtimeCluster");
 const cache = require("../../services/cache");
@@ -104,6 +105,8 @@ test(
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "site");
       await page.waitForNetworkIdle({ idleTime: 300 });
       loaded = await resources();
+      assert.equal(loaded.filter(src => src === "/api/admin/assets/js/admin.js").length, 1);
+      assert.equal(loaded.filter(src => src === "/api/auth/admin-access/status").length, 2);
       assert.ok(loaded.includes("/api/admin/assets/js/admin/website.js"));
       assert.ok(loaded.includes("/api/admin/assets/js/login-methods-admin.js"));
       assert.equal(loaded.includes("/api/admin/assets/js/admin/system.js"), false);
@@ -195,6 +198,26 @@ test(
       await page.keyboard.press("ArrowRight");
       assert.equal(await page.$eval('[data-seo-tab="global"]', el => el.getAttribute("aria-selected")), "true");
       assert.equal(await page.$eval('[data-seo-pane="global"]', el => el.classList.contains("d-none")), false);
+      await EmailLog.create({
+        status: "sent",
+        transportOutcome: "accepted",
+        to: ["recipient@example.invalid"],
+        subject: "Admin history fixture"
+      });
+      for (let visit = 0; visit < 2; visit++) {
+        const loadedEmails = page.waitForResponse(response => new URL(response.url()).pathname === "/api/admin/emails");
+        await page.evaluate(() => App.navigate("/admin?tab=emails"));
+        const status = (await loadedEmails).status();
+        assert.ok(status === 200 || (visit === 1 && status === 304), "Unexpected email response " + status);
+        await page.waitForSelector("[data-email-rows] [data-email-id]");
+        assert.match(await page.$eval("[data-email-rows]", body => body.textContent), /Admin history fixture/);
+        assert.equal(await page.$$eval("[data-email-rows]", rows => rows.length), 1);
+        await page.evaluate(() => App.navigate("/admin?tab=users"));
+        await page.waitForSelector("[data-admin-users-body]");
+        assert.equal(await page.$("[data-email-rows]"), null);
+      }
+      assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin-email.js").length, 1);
+      assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin.js").length, 1);
       assert.deepEqual(ownerView.errors, []);
       await page.close();
 
@@ -203,6 +226,15 @@ test(
         await readerView.page.evaluate(async () => (await fetch("/api/admin/assets/js/admin/code-editor.js")).status),
         403
       );
+      for (const name of ["admin/code-editor-preview", "core-storage-view"]) {
+        assert.equal(
+          await readerView.page.evaluate(
+            async name => (await fetch("/api/admin/assets/js/" + name + ".js")).status,
+            name
+          ),
+          403
+        );
+      }
       await readerView.page.waitForSelector("[data-admin-users-body]");
       assert.equal(await readerView.page.$eval('[data-admin-tab="users"]', el => el.hidden), false);
       assert.equal(await readerView.page.$eval('[data-admin-tab="analytics"]', el => el.hidden), true);

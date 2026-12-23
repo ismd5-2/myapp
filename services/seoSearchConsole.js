@@ -110,6 +110,38 @@ function rows(input) {
   }));
 }
 
+async function compareQueries(days) {
+  const dates = range(days);
+  const cfg = configuration();
+  if (!cfg) return { state: "unconfigured" };
+  const previous = {
+    startDate: new Date(Date.parse(dates.startDate) - days * 86400000).toISOString().slice(0, 10),
+    endDate: new Date(Date.parse(dates.startDate) - 86400000).toISOString().slice(0, 10)
+  };
+  const current = await analytics(days);
+  if (current.state !== "fresh" || current.startDate !== dates.startDate)
+    return { state: current.state === "fresh" ? "unavailable" : current.state };
+  const url =
+    "https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(cfg.property) + "/searchAnalytics/query";
+  try {
+    const data = await post(cfg, url, {
+      ...previous,
+      type: "web",
+      dataState: "final",
+      dimensions: ["query"],
+      rowLimit: 25
+    });
+    const ranks = new Map(rows(data.rows).map(r => [r.key, r.position]));
+    return {
+      state: "fresh",
+      previous,
+      ...dates,
+      queries: current.queries.map(r => ({ ...r, prior: ranks.get(r.key) ?? null }))
+    };
+  } catch (e) {
+    return { state: reason(e) };
+  }
+}
 async function fetchAnalytics(cfg, dates) {
   const url =
     "https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(cfg.property) + "/searchAnalytics/query";
@@ -244,4 +276,4 @@ async function inspect(path, language) {
   }
 }
 
-module.exports = { analytics, hostnameAnalytics, inspect, range, configuration, request: requestJson };
+module.exports = { compareQueries, analytics, hostnameAnalytics, inspect, range, configuration, request: requestJson };

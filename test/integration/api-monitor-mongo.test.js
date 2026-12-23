@@ -14,9 +14,11 @@ test(
     timeout: 45000,
     skip: !isolated && "requires isolated app_ci_api_monitor_20261031 MongoDB"
   },
-  async () => {
+  async t => {
     let server;
-    const ids = [];
+    // Preserve the real Mongo writes and await the promises started on response finish.
+    const writes = t.mock.method(Event, "create").mock;
+    let sequence = 0;
     const fixture = "api-monitor-fixture-" + require("node:crypto").randomUUID();
     await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
     try {
@@ -33,7 +35,7 @@ test(
       const app = express();
       app.use(
         (req, res, next) => {
-          req.id = fixture + "-" + Date.now();
+          req.id = fixture + "-" + ++sequence;
           req.user = { _id: "507f1f77bcf86cd799439011", name: "Fixture" };
           res.apiError = (code, message) => res.status(code).json({ status: false, code, message, data: null });
           next();
@@ -54,7 +56,7 @@ test(
       const url = "http://127.0.0.1:" + server.address().port + "/api/shop/products";
 
       assert.equal((await fetch(url)).status, 200);
-      await new Promise(resolve => setTimeout(resolve, 30));
+      assert.equal(writes.callCount(), 0);
       assert.equal(await Event.countDocuments({ requestId: { $regex: "^" + fixture } }), 0);
 
       await monitor.toggle(route.id, false);
@@ -62,12 +64,14 @@ test(
       await monitor.toggle(route.id, true);
       assert.equal((await fetch(url)).status, 200, "reenabling endpoint should restore 200");
 
+      assert.equal(writes.callCount(), 0);
       await monitor.updateSettings({ record: true });
       assert.equal((await fetch(url)).status, 200);
-      await new Promise(resolve => setTimeout(resolve, 80));
-      const record = await Event.findOne({ requestId: { $regex: "^" + fixture } }).lean();
+      assert.equal(writes.callCount(), 1);
+      await writes.calls[0].result;
+      const record = await Event.findOne({ requestId: fixture + "-" + sequence }).lean();
       assert.ok(record);
-      ids.push(record._id);
+      assert.equal(record.requestId, fixture + "-" + sequence);
       assert.equal(record.response.data.items[0].password, "private");
       assert.ok(record.durationMs >= 0);
       assert.equal((await monitor.history({ limit: "10" })).recording, true);
@@ -77,7 +81,7 @@ test(
       await monitor.updateSettings({ record: false });
       const before = await Event.countDocuments({ requestId: { $regex: "^" + fixture } });
       assert.equal((await fetch(url)).status, 200);
-      await new Promise(resolve => setTimeout(resolve, 80));
+      assert.equal(writes.callCount(), 1);
       assert.equal(await Event.countDocuments({ requestId: { $regex: "^" + fixture } }), before);
       assert.ok((await monitor.history()).items.length > 0, "retained history remains readable while recording is off");
       const inserts = await Event.insertMany(

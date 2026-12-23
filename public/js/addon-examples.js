@@ -6,18 +6,17 @@
     if (!root || root.dataset.ready === "1") return;
     root.dataset.ready = "1";
 
-    const vi = root.dataset.lang === "vi";
-
+    const { node, emblem, normalize, searchText, empty, updateScope } = window.AddonDirectory;
     const list = root.querySelector("[data-example-list]");
     const search = root.querySelector("[data-example-search]");
-
-    const node = (tag, text = "", classes = "") => {
-      const element = document.createElement(tag);
-      element.className = classes;
-      element.textContent = text;
-      return element;
-    };
-    const request = async (path, options = {}) => (await App.request("/api/admin/addons" + path, options)).data;
+    const notice = root.querySelector("[data-example-notice]");
+    const buttons = [...root.querySelectorAll("[data-example-scope]")];
+    const signal = App.pageLifecycle().signal;
+    const active = () => root.isConnected && !signal.aborted;
+    const request = async (path, options = { signal }) => (await App.request("/api/admin/addons" + path, options)).data;
+    let scope = window.AddonDirectory.restoreFilters(search, buttons);
+    let entries = [];
+    let generation = 0;
 
     function status(item) {
       if (item.kind === "group") {
@@ -72,6 +71,9 @@
               value => "• " + App.t("frontend.addon_examples.new_permission") + value
             ),
             ...(diff.addedRoutes || []).map(value => "• " + App.t("frontend.addon_examples.new_route") + value),
+            ...(diff.publicAssetsAdded || []).map(
+              value => "• " + App.t("frontend.addon_manager.new_public_asset") + value
+            ),
             ...(diff.accessExpanded ? ["• " + App.t("frontend.addon_examples.access_audience_expanded")] : []),
             ...(diff.nativeAdded ? ["• " + App.t("frontend.addon_examples.adds_native_node_code")] : []),
             ...(diff.homepageAdded ? ["• " + App.t("frontend.addon_examples.can_replace_homepage")] : []),
@@ -111,7 +113,7 @@
               ? App.t("frontend.addon_examples.updated", { name: item.name })
               : App.t("frontend.addon_examples.installed_3", { name: item.name })
         );
-        await refresh();
+        if (active()) await refresh();
       } catch (error) {
         App.toast(error.message || App.t("frontend.addon_examples.unable_to_install_utility"), true);
         button.disabled = false;
@@ -147,47 +149,32 @@
     }
 
     function card(item) {
-      const article = node("article", "", "card border border-gray-200 shadow-sm");
-      article.dataset.search = [
-        item.name,
-        item.description,
-        item.id,
-        ...(item.members || []).flatMap(member => [member.name, member.description, member.id])
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
+      const article = node("article", "", "card addon-library-entry");
+      article.dataset.search = searchText(item);
       const body = node("div", "", "card-body p-5 p-lg-6");
-      const layout = node("div", "", "d-flex flex-column flex-lg-row align-items-lg-center gap-5");
-
+      const layout = node("div", "", "d-flex flex-column flex-lg-row align-items-lg-center gap-4");
+      const details = node("div", "", "d-flex align-items-start gap-3 min-w-0 flex-grow-1");
       const info = node("div", "", "flex-grow-1 min-w-0");
       const head = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-2");
-      head.append(
-        node("h2", item.name, "fs-4 fw-bold mb-0"),
-        node(
-          "span",
-          item.kind === "group"
-            ? App.t("frontend.addon_examples.tools", { total: item.total })
-            : item.action === "install"
-              ? App.t("frontend.addon_examples.library")
-              : App.t("frontend.addon_examples.installed_4"),
-          "badge " +
-            (item.kind === "group"
-              ? "badge-light-primary"
-              : item.action === "install"
-                ? "badge-light-info"
-                : "badge-light-success")
-        )
-      );
+      head.append(node("h2", item.name, "fs-4 fw-bold mb-0"));
+      if (item.kind === "group")
+        head.append(
+          node("span", App.t("frontend.addon_examples.tools", { total: item.total }), "badge badge-light-primary")
+        );
       if (item.kind === "addon")
         head.append(node("span", App.t("frontend.addon_examples.official"), "badge badge-light-success"));
       info.append(head, node("p", item.description || "", "text-gray-700 mb-2"));
       if (item.kind === "group" && item.members?.length) {
         const names = item.members.map(member => member.name).join(" · ");
-        info.append(node("div", names, "text-muted fs-8 text-truncate mb-2"));
+        info.append(node("div", names, "text-muted fs-8 mb-2"));
       }
-      info.append(node("div", status(item), "text-muted fs-7"));
+      const version = node("div", "", "d-flex flex-wrap gap-2 align-items-center fs-7 text-muted");
+      version.append(
+        node("span", status(item), item.action === "update" ? "badge badge-light-warning" : "fw-semibold")
+      );
+      if (item.action === "install" && item.version)
+        version.append(node("span", "v" + item.version, "badge badge-light"));
+      info.append(version);
       if (item.action === "update" && item.capabilityDiff?.requiresApproval)
         info.append(
           node(
@@ -197,7 +184,11 @@
           )
         );
 
-      const controls = node("div", "", "d-flex flex-column flex-sm-row align-items-sm-center gap-3 flex-shrink-0");
+      const controls = node(
+        "div",
+        "",
+        "addon-install-controls d-flex flex-wrap align-items-center gap-3 justify-content-between justify-content-lg-end"
+      );
       const switchWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid m-0");
       const toggle = document.createElement("input");
       toggle.type = "checkbox";
@@ -251,49 +242,71 @@
       else actions.append(button);
 
       controls.append(switchWrap, actions);
-      layout.append(info, controls);
+      details.append(emblem(item.id), info);
+      layout.append(details, controls);
       body.append(layout);
       article.append(body);
       return article;
     }
 
+    function selectScope(key) {
+      scope = key;
+      window.AddonDirectory.rememberFilters(search, scope);
+      if (entries.length) filter();
+    }
+
     function filter() {
-      const query = String(search?.value || "")
-        .trim()
-        .toLowerCase();
-      let visible = 0;
-      for (const card of list.querySelectorAll("article[data-search]")) {
-        const show = !query || card.dataset.search.includes(query);
-        card.classList.toggle("d-none", !show);
-        if (show) visible++;
+      const query = normalize(search.value);
+      const matches = entries.filter(entry => entry.element.dataset.search.includes(query));
+      const accepts = (key, item) =>
+        key === "all" || (key === "installed" ? fullyInstalled(item) : key === item.action);
+      for (const button of buttons) {
+        const key = button.dataset.exampleScope;
+        updateScope(button, key === scope, matches.filter(({ item }) => accepts(key, item)).length);
       }
-      let empty = list.querySelector("[data-search-empty]");
-      if (!visible && query) {
-        if (!empty) {
-          empty = node("div", App.t("frontend.addon_examples.no_matching_utilities_found"), "alert alert-light mb-0");
-          empty.dataset.searchEmpty = "1";
-          list.append(empty);
-        }
-      } else empty?.remove();
+      const visible = new Set(matches.filter(({ item }) => accepts(scope, item)));
+      for (const entry of entries) entry.element.classList.toggle("d-none", !visible.has(entry));
+      notice.replaceChildren();
+      if (!entries.length) empty(notice, App.t("frontend.addon_examples.the_library_has_no_utilities"));
+      else if (!visible.size)
+        empty(
+          notice,
+          App.t("frontend.addon_examples.no_matching_utilities_found"),
+          App.t("addons.clear_filters"),
+          () => {
+            search.value = "";
+            search.focus();
+            selectScope("all");
+          }
+        );
     }
 
     async function refresh() {
+      const current = ++generation;
+      notice.replaceChildren();
       App.skeleton.show(list, { compact: true, label: App.t("frontend.addon_examples.loading_utility_library") });
       try {
         const items = await request("/examples");
-        if (!root.isConnected) return;
-        list.replaceChildren(...items.map(card));
-        if (!items.length)
-          list.append(
-            node("div", App.t("frontend.addon_examples.the_library_has_no_utilities"), "alert alert-light mb-0")
-          );
+        if (!active() || current !== generation) return;
+        entries = items.map(item => ({ item, element: card(item) }));
+        list.replaceChildren(...entries.map(entry => entry.element));
         filter();
+      } catch (error) {
+        if (!active() || current !== generation) return;
+        entries = [];
+        list.replaceChildren();
+        empty(notice, App.t("mobile_addons.not_available"), App.t("mobile_addons.try_again"), refresh);
+        App.toast(error.message, true);
       } finally {
-        App.skeleton.hide(list);
+        if (current === generation) App.skeleton.hide(list);
       }
     }
 
-    search?.addEventListener("input", filter);
+    search.addEventListener("input", () => selectScope(scope));
+    for (const button of buttons)
+      button.addEventListener("click", () => {
+        selectScope(button.dataset.exampleScope);
+      });
     await refresh();
   }
 

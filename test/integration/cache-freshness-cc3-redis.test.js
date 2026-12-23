@@ -39,6 +39,7 @@ test(
     const left = cacheWithDriver(first);
     const right = cacheWithDriver(second);
     await Promise.all([left.init(), right.init()]);
+    const refresh = Promise.withResolvers();
     try {
       const ns = "public.cc3.integration";
       for (const cache of [left, right])
@@ -70,7 +71,7 @@ test(
       let producers = 0;
       const producer = async () => {
         producers += 1;
-        await wait(150);
+        await refresh.promise;
         return "new";
       };
       const results = await Promise.all(
@@ -79,12 +80,17 @@ test(
         )
       );
       assert.equal(results.filter(v => v !== "old").length, 0);
+      // Keep the winner in flight until the other node actually loses the lease.
+      const skipped = cache => cache.stats().items.find(item => item.namespace === ns).refreshSkipped;
+      await until(() => producers > 0 && skipped(left) + skipped(right) > 0);
+      refresh.resolve();
       await until(async () => (await first.get(ns, "key")).value === "new");
       assert.equal(producers, 1);
       assert.equal((await second.get(ns, "key")).value, "new");
       assert.equal(first.stats().lockCommits + second.stats().lockCommits, 2);
       assert.equal(left.stats().items.find(x => x.namespace === ns).staleHits > 0, true);
     } finally {
+      refresh.resolve();
       await Promise.all([left.stop(), right.stop()]);
     }
   }

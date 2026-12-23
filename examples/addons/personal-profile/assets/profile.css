@@ -487,3 +487,25 @@
     padding-inline-start: 0;
   }
 }
+.profile-video {
+  min-height: 200px;
+}
+.profile-public [data-track] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.profile-public [data-track][aria-pressed="true"] {
+  background: var(--profile-tint);
+  color: var(--profile-ink);
+  box-shadow: inset 0 0 0 1px var(--profile-accent);
+}
+.profile-public audio,
+[data-personal-profile] audio {
+  min-width: 0;
+  display: block;
+}
+[data-bs-theme="dark"] .profile-public audio,
+[data-bs-theme="dark"] [data-personal-profile] audio {
+  color-scheme: dark;
+}

@@ -127,6 +127,45 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       await page.locator('[data-color="#0d9488"]').click();
       await page.waitForSelector(live + " [data-cover=night]");
       await checkLayout();
+      const music = "[data-profile-group=audio]";
+      const videos = "[data-profile-group=videos]";
+      await page.locator("#pp-tab-content").click();
+      await page.locator(music + " summary").click();
+      await page.$eval("[data-profile-audio]", input => {
+        const wav = new Uint8Array(80044);
+        const view = new DataView(wav.buffer);
+        for (const [offset, value] of [
+          [0, "RIFF"],
+          [8, "WAVEfmt "],
+          [36, "data"]
+        ])
+          wav.set(new TextEncoder().encode(value), offset);
+        for (const [offset, value] of [
+          [4, wav.length - 8],
+          [16, 16],
+          [20, 65537],
+          [24, 8000],
+          [28, 16000],
+          [32, 1048578],
+          [40, wav.length - 44]
+        ])
+          view.setUint32(offset, value, true);
+        const files = new DataTransfer();
+        for (const name of ["Song.wav", "Second.wav"]) files.items.add(new File([wav], name, { type: "audio/wav" }));
+        input.files = files.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await page.waitForSelector(music + " [data-profile-row]:nth-child(2) audio");
+      assert.equal(await page.$eval(music + " [data-field=title]", el => el.value), "Song");
+      await checkLayout();
+      await page.locator(videos + " summary").click();
+      await page.locator(videos + " > button").click();
+      await page.locator(videos + " [data-field=title]").fill("Featured");
+      await page.locator(videos + " [data-field=url]").fill("https://youtu.be/dQw4w9WgXcQ");
+      await page.select(videos + " [data-field=mode]", "sound");
+      assert.equal(await page.$$eval(videos + " option", els => els.length), 3);
+      await checkLayout();
+      await page.locator("#pp-tab-design").click();
       if (width < 768) {
         const themeMenu = '[data-kt-element="theme-mode-menu"]';
         const trigger = `div:has(> ${themeMenu}) > [data-kt-menu-trigger]`;
@@ -191,6 +230,8 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       const { data } = await response.json();
       assert.match(data.draft.avatar, /^data:image\/webp;base64,/);
       assert.equal(data.draft.cover, "night");
+      assert.equal(data.draft.audio.tracks.length, 2);
+      assert.equal(data.draft.videos[0].mode, "sound");
       assert.equal(data.draft.accent, "#0d9488");
       assert.deepEqual(
         data.draft.links.map(item => item.label),
@@ -218,8 +259,70 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       await page.locator(".swal2-confirm").click();
       assert.equal((await published).status(), 200);
       await page.waitForSelector('[data-profile-public] a[href="/share/personal-profile/nguyen-minh-anh"]');
+      // Simulate a browser blocking audible autoplay without using the public YouTube service in CI.
+      await page.setRequestInterception(true);
+      page.on("request", request => {
+        if (request.url().startsWith("https://www.youtube-nocookie.com/"))
+          return request.respond({ status: 200, contentType: "text/html", body: "<!doctype html>" });
+        return request.continue();
+      });
+      await page.evaluateOnNewDocument(() => {
+        if (window !== window.top) return;
+        localStorage.setItem("personal-profile:nguyen-minh-anh:music", "off");
+        window.attempts = [];
+        window.YT = {
+          PlayerState: { PLAYING: 1, PAUSED: 2, ENDED: 0 },
+          Player: class {
+            constructor(frame, { events }) {
+              this.events = events;
+              events.onReady({ target: this });
+            }
+            mute() {
+              this.muted = true;
+            }
+            unMute() {
+              this.muted = false;
+            }
+            getVolume() {
+              return 80;
+            }
+            isMuted() {
+              return this.muted;
+            }
+            playVideo() {
+              window.attempts.push(this.muted);
+              if (!this.muted && window.attempts.length === 1) this.events.onAutoplayBlocked();
+              else this.events.onStateChange({ data: 1 });
+            }
+            pauseVideo() {
+              this.events.onStateChange({ data: 2 });
+            }
+          }
+        };
+      });
       await page.goto(base + "/share/personal-profile/nguyen-minh-anh", { waitUntil: "networkidle0" });
       await page.waitForSelector(".portfolio-hero [data-cover=night]");
+      assert.equal(await page.$$eval("[data-track]", els => els.length), 2);
+      await page.$eval("[data-mode=sound]", el => el.scrollIntoView({ block: "center" }));
+      await page.waitForFunction(() => window.attempts.length === 2, { timeout: 5000 });
+      assert.deepEqual(await page.evaluate(() => window.attempts), [false, true]);
+      await page.locator("[data-video-sound]").click();
+      await page.waitForFunction(() => localStorage.getItem("personal-profile:nguyen-minh-anh:sound") === "on", {
+        timeout: 3000
+      });
+      await page.locator("[data-track]:nth-child(2)").click();
+      await page.waitForSelector('[data-track]:nth-child(2)[aria-pressed="true"]', { timeout: 3000 });
+      await page.waitForFunction(
+        () => !document.querySelector("audio").paused && document.querySelector("audio").currentTime > 0,
+        { timeout: 8000, polling: 100 }
+      );
+      assert.equal(await page.$eval("[data-track][aria-pressed=true]", el => el.textContent), "2. Second");
+      await page.$eval("audio", audio => {
+        audio.currentTime = audio.duration - 0.1;
+      });
+      await page.waitForSelector('[data-track]:first-child[aria-pressed="true"]', { timeout: 5000 });
+      await page.locator("[data-video-sound]").click();
+      assert.equal(await page.$eval("audio", el => el.paused), true);
       assert.doesNotMatch(await page.$eval("body", el => el.innerText), /Private/);
       await checkLayout();
       await context.close();

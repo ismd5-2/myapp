@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const WS = require("ws");
 const base = process.env.R8_SOCKET_BASE || "http://127.0.0.1:13000";
 const fixture = "/fixture";
-const pause = ms => new Promise(r => setTimeout(r, ms));
+const { setTimeout: delay } = require("node:timers/promises");
 async function connect(token) {
   const first = await fetch(base + "/socket.io/?EIO=4&transport=polling");
   assert.equal(first.status, 200);
@@ -22,6 +22,7 @@ async function connect(token) {
   assert.equal(poll.status, 200);
   assert.match(await poll.text(), /40\{/);
   const events = [];
+  const probe = Promise.withResolvers();
   const ws = new WS(base.replace("http", "ws") + "/socket.io/?EIO=4&transport=websocket&sid=" + sid);
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("upgrade_timeout")), 10000);
@@ -34,22 +35,27 @@ async function connect(token) {
         clearTimeout(timer);
         resolve();
       } else if (packet === "2") ws.send("3");
-      else if (packet.startsWith("42")) events.push(JSON.parse(packet.slice(2)));
+      else if (packet.startsWith("42")) {
+        const event = JSON.parse(packet.slice(2));
+        events.push(event);
+        if (event[0] === "r8:probe") probe.resolve(true);
+      }
     });
   });
-  return { ws, events, owner };
+  ws.once("close", () => probe.resolve(false));
+  return { ws, events, owner, probe };
 }
 (async () => {
   const input = JSON.parse(await fs.readFile(fixture + "/socket-fixture.json"));
   const admin = await connect(input.token);
   const peer = await connect(input.peerToken);
   await fs.writeFile(fixture + "/socket-ready.json", JSON.stringify({ owner: admin.owner, upgraded: true }));
-  const deadline = Date.now() + 45000;
-  while (!admin.events.some(e => e[0] === "r8:probe")) {
-    if (Date.now() > deadline) throw new Error("private_event_timeout");
-    await pause(50);
-  }
-  await pause(300);
+  const timer = setTimeout(() => admin.probe.resolve(false), 45000);
+  const received = await admin.probe.promise;
+  clearTimeout(timer);
+  assert.ok(received, "private_event_timeout_or_disconnect");
+  // Keep the observation window for duplicate or misdirected events.
+  await delay(300);
   assert.equal(admin.events.filter(e => e[0] === "r8:probe").length, 1);
   assert.equal(peer.events.filter(e => e[0] === "r8:probe").length, 0);
   if (process.argv[2] === "drain") {

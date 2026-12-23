@@ -1,3 +1,51 @@
+## Kiểm tra chuyển mục quản trị · 1.140.2
+
+Trên Chrome di động, chuyển từ Người dùng qua Thiết lập và SEO rồi quay về. Kiểm tra số lượt tải `admin.js`, trạng thái thiết bị và nội dung theo quyền. Khi phiên bản thay đổi hoặc lần tải trước lỗi, kiểm tra mã được nạp lại. Đối chiếu hiệu năng với số liệu trên thiết bị nếu Chrome tự đóng.
+
+## Theo dõi CPU sau bản 1.140.1
+
+Đối chiếu CPU của tiến trình web và tệp đang mở khi nhàn rỗi, khi mở Tổng quan và khi sao lưu. Kiểm tra riêng chi phí đóng gói, thời gian chuyển bản, lỗi 5xx và các tiến trình kiểm thử ngoài ứng dụng. Chỉ điều chỉnh lịch và tài nguyên của tác vụ sao lưu sau khi có số đo riêng cho tác vụ này.
+
+## Nghiệm thu Trung tâm tác vụ · 1.139.1
+
+Đối chiếu từng bộ đếm với danh sách theo quyền, kể cả GitHub và tác vụ trực tiếp. Kiểm tra một lần chạy thất bại rồi chạy lại thành công. Kiểm tra cảnh báo chưa xác minh vẫn còn trong lịch sử và các lượt chờ khôi phục vẫn mở.
+
+## Theo dõi sau nâng cấp Website · 1.139.0
+
+Đối chiếu SHA, thời gian khởi động trong nhật ký và phản hồi công khai trong lần triển khai. Theo dõi lịch gửi đến hạn và kiểm tra lượt cài từ trình duyệt hỗ trợ. Khi có dữ liệu Search Console, so sánh cùng truy vấn ở hai kỳ. Xem [hướng dẫn quản trị](ADMIN_WEBSITE_UPGRADE_PLAN.md).
+
+## Kiểm tra cấu trúc sau giai đoạn 3
+
+[Đối chiếu P3](GD3_P3.md) hoàn tất 11 mục còn lại. Khi chuyển tệp kiểm thử, đối chiếu cả bộ chọn cục bộ và CI. Khi thay đổi gói, kiểm tra manifest, quyền sở hữu thành phần và nội dung ZIP.
+
+## Đối chiếu sau khi tách các phần giao diện P2
+
+Dùng [danh sách P2](GD3_P2.md) để kiểm tra lại khi thay đổi bộ nạp Admin hoặc cách điều hướng AJAX. Giữ đường dẫn đăng ký model, tác vụ, adapter và các lệnh cài đặt. Các mục P3 thuộc đợt riêng.
+
+## Kiểm tra hiệu năng quản trị trên điện thoại · 1.138.2
+
+Trên Chrome di động, chuyển qua Người dùng, Tác vụ, Thống kê, Sao lưu và quay lại Tổng quan. Kiểm tra bộ lọc ở cả tác vụ hệ thống và GitHub. Nếu Chrome tự đóng, đối chiếu thời điểm, phiên bản trình duyệt và nhật ký thiết bị để xác định nguyên nhân.
+
+## Kiểm tra tiến trình triển khai trên trang Cập nhật
+
+Dùng `admin-modularization.test.js` để kiểm tra tải lại hai tệp giao diện khi SHA thay đổi. Chạy `ui6-update-management.browser.test.js` với dữ liệu mô phỏng. Kiểm tra bước xác minh CI thất bại, lượt không đổi ứng dụng và lượt đang chờ xác minh runtime. Nhật ký phải bỏ qua bản ghi chỉ số, giữ vị trí cuộn khi đọc dòng cũ và cập nhật đúng sau khi kết nối lại. Đối chiếu SHA khi triển khai vì phiên bản lõi giữ nguyên.
+
+## Nghiệm thu Profile cá nhân 1.3.0
+
+Kiểm tra nhạc nền không có video, yêu cầu chạm để phát trên điện thoại và chuyển giữa nhạc với tiếng video. Xác nhận bài ẩn, bản nháp và đường dẫn sau khi ngừng công khai không phục vụ tệp cho khách. Đối chiếu phiên bản gói đã cài riêng với [hướng dẫn cập nhật](PERSONAL_PROFILE_ADDON.md).
+
+## Kiểm tra nhật ký hệ thống khi thay đổi router Admin
+
+Chạy `system-logs-ui.test.js` và `audit-history-mongo.test.js` để kiểm tra thứ tự tuyến, phân trang, tải tiếp sau khi kết nối lại và quyền xem nhóm lỗi. Xác nhận người có `system.read` vẫn so sánh được nhật ký và chỉ thấy mã liên kết sự cố trong nhóm lỗi khi có thêm `incidents.read`. Đối chiếu SHA sau triển khai vì phiên bản ứng dụng giữ nguyên.
+
+## Đối chiếu trạng thái chặn URL sau khi tách mã
+
+Khi thay đổi cơ chế phân phối, chạy bộ kiểm thử URL Blocklist. Đối chiếu trạng thái từng đích khi phiên bản cũ còn hoạt động, đổi vùng Cloudflare, thiếu bằng chứng Nginx hoặc tác vụ chờ thử lại. Kiểm tra cả trường hợp hai tên miền có đích trùng tên. Sau triển khai, đối chiếu SHA vì phiên bản ứng dụng giữ nguyên.
+
+## Nghiệm thu điều hướng hồ sơ · 1.138.1
+
+Sau khi lưu ảnh, kiểm tra hai trường hợp ở lại hồ sơ và mở ngay tab Bảo mật trên mạng chậm. Khi chuyển tab, xác nhận điều hướng AJAX giữ nguyên tài liệu và mở đúng nội dung. Khi ở lại, xác nhận trang tải lại để hiển thị dữ liệu mới. Đối chiếu phiên bản và SHA sau triển khai.
+
 ## Nghiệm thu dung lượng VPS · 1.138.0
 
 Kiểm tra trên một máy, so sánh mức tải, tệp có liên kết cứng, số liệu thiếu và khả năng dừng. Xác minh cấu hình từng máy, phiên bản hai tệp hỗ trợ và SHA đang chạy. Chỉ ghi nhận chênh lệch 24 giờ và 7 ngày thực sau khi có đủ mẫu cùng phạm vi. Xem [điều kiện mở rộng](ADMIN_OPERATIONS.md#disk-insights).

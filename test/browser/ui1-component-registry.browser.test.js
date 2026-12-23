@@ -74,11 +74,13 @@ test(
           slot.replaceChildren();
         }
         unregister();
+        const mounted = Promise.withResolvers();
         const assetUnregister = App.ui.register("ui1-assets", {
           selector: "[data-ui1-assets]",
           assets: ["datatables"],
           mount(element, ctx) {
             counters.assetMounts++;
+            if (counters.assetMounts === 2) mounted.resolve();
             ctx.listen(element, "click", () => counters.pings++);
           }
         });
@@ -89,7 +91,7 @@ test(
         }
         App.ui.mount(slot);
         const ready = await Promise.all([App.ui.ensureAssets("datatables"), App.ui.ensureAssets("datatables")]);
-        await new Promise(resolve => setTimeout(resolve, 50));
+        await mounted.promise;
         const assetMounts = counters.assetMounts;
         const rejectUnknown = await App.ui.ensureAssets("../../fake").then(
           () => false,

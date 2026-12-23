@@ -6,8 +6,28 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
+test("Admin registers system log routes after both access checks, with fixed paths before the log id", () => {
+  const router = require("../../routers/admin");
+  const auth = require("../../middleware/auth");
+  const admin = require("../../middleware/admin");
+  const authIndex = router.stack.findIndex(layer => layer.handle === auth);
+  const adminIndex = router.stack.findIndex(layer => layer.handle === admin);
+  const logs = router.stack.filter(layer => layer.route?.path.startsWith("/system/logs"));
+  assert.ok(authIndex >= 0 && adminIndex > authIndex && router.stack.indexOf(logs[0]) > adminIndex);
+  assert.deepEqual(
+    logs.map(({ route }) => [route.path, Object.keys(route.methods)]),
+    [
+      ["/system/logs", ["get"]],
+      ["/system/logs/groups", ["get"]],
+      ["/system/logs/compare", ["post"]],
+      ["/system/logs/health", ["get"]],
+      ["/system/logs/:id", ["get"]]
+    ]
+  );
+});
+
 test("system log history pages coexist with the legacy reconnect cursor", () => {
-  const router = read("routers/admin.js");
+  const router = read("routers/adminSystemLogs.js");
   const system = read("admin-assets/js/admin/system.js");
 
   assert.match(router, /req\.query\.after/);

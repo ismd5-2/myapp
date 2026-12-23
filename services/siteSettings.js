@@ -69,7 +69,7 @@ function get() {
   };
 }
 
-async function update(input = {}) {
+async function update(input = {}, tx = null) {
   const current = get();
   const appName = String(input.appName ?? current.appName).trim();
   if (!appName || appName.length > editorPolicy.cap(120)) throw new AppError(400, "admin.site_settings_invalid");
@@ -142,8 +142,9 @@ async function update(input = {}) {
 
   const loginRecords =
     input.loginMethods === undefined ? [] : require("./loginMethodsSettings").records(input.loginMethods);
-  if (current.singleLoginSession && !singleLoginSession) await require("./sessionPolicy").enforce(true);
-  await config.setMany([
+  const policy = !tx || tx.scope === "general";
+  if (policy && current.singleLoginSession && !singleLoginSession) await require("./sessionPolicy").enforce(true);
+  const records = [
     ...loginRecords,
     ...contactRecord,
     { key: "app_name", value: appName, type: "string", description: "Application display name" },
@@ -201,9 +202,18 @@ async function update(input = {}) {
       description: "Visitor announcement version",
       public: true
     }
-  ]);
-
-  if (!current.singleLoginSession && singleLoginSession) await require("./sessionPolicy").enforce();
+  ];
+  if (tx)
+    await config.setMany(
+      records.filter(item => require("./websiteRevisions").scopeOf(item.key) === tx.scope),
+      tx
+    );
+  else await config.setMany(records);
+  if (policy && !current.singleLoginSession && singleLoginSession) {
+    const enforce = () => require("./sessionPolicy").enforce();
+    if (tx) tx.afterCommit(enforce);
+    else await enforce();
+  }
   return get();
 }
 

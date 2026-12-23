@@ -42,3 +42,18 @@ test("Metronic refresh retains initial card delegate, initializes new elements a
   context.refresh();
   assert.equal(util.on, on);
 });
+
+test("published Metronic form and modal scripts remain available at their original paths", () => {
+  const path = require("node:path");
+  const root = path.resolve(__dirname, "../..");
+  const { files } = JSON.parse(fs.readFileSync(path.join(root, "docs/RELEASE_MANIFEST.json"), "utf8"));
+  for (const prefix of ["public/default/js/custom/documentation/forms/", "public/js/custom/utilities/modals/"]) {
+    const entries = files.filter(item => item.path.startsWith(prefix) && item.path.endsWith(".js"));
+    assert.ok(entries.length, prefix);
+    for (const item of entries) {
+      const script = fs.readFileSync(path.join(root, item.path), "utf8");
+      assert.ok(script.trim(), item.path);
+      new vm.Script(script, { filename: item.path });
+    }
+  }
+});

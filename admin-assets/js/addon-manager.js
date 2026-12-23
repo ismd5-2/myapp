@@ -31,8 +31,11 @@
     };
     const request = async (url, body) =>
       (await App.request("/api/admin/addons" + url, body === undefined ? {} : { method: "POST", body })).data;
-    const notice = node("div", "", "alert d-none");
-    notice.setAttribute("role", "status");
+    const icon = name => {
+      const element = node("i", "", "ki-outline ki-" + name);
+      element.setAttribute("aria-hidden", "true");
+      return element;
+    };
     const show = (message, error = false, anchor = null) => {
       if (anchor) return App.actionNotice(anchor, message, error);
       return App.toast(message, error);
@@ -52,12 +55,14 @@
       });
       return btn;
     };
-    host.append(node("h2", App.t("frontend.addon_manager.utility_manager"), "mb-4"), notice);
+    const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
+    toolbar.append(node("h2", App.t("frontend.addon_manager.utility_manager"), "mb-0"));
+    host.append(toolbar);
     host.append(
       node(
         "p",
         App.t("frontend.addon_manager.install_trusted_code_only_utilities_include_server_and_browser_ja"),
-        "text-gray-700"
+        "text-gray-700 mb-4"
       )
     );
     const policyHost = node("div");
@@ -71,7 +76,7 @@
       const heading = node("div", "", "d-flex justify-content-between align-items-center gap-3 mb-4");
       heading.append(
         node("h3", App.t("addon_limits.title") + " · " + id, "fs-4 text-break mb-0"),
-        button(App.t("common.close"), () => form.remove(), "btn btn-sm btn-light")
+        button(App.t("common.close"), () => form.remove(), "light")
       );
       form.append(heading);
       policyHost.replaceChildren(form);
@@ -173,11 +178,15 @@
     );
 
     const links = node("div", "", "d-flex flex-wrap gap-2 mb-5");
-    const examples = node("a", App.t("frontend.addon_manager.example_utilities"), "btn btn-sm btn-light-primary");
+    const examples = node("a", App.t("addons.examples"), "btn btn-sm btn-primary");
+    examples.prepend(icon("package"));
     examples.href = "/addons/examples";
     const utilities = node("a", App.t("frontend.addon_manager.open_utilities"), "btn btn-sm btn-light-primary");
     utilities.href = "/addons";
-    links.append(examples, utilities);
+    utilities.prepend(icon("category"));
+    const shortcuts = node("div", "", "d-flex gap-2 flex-wrap");
+    shortcuts.append(examples, utilities);
+    toolbar.append(shortcuts);
     if (canManageLimits) {
       links.append(button(App.t("addon_limits.global"), () => openLimits("*")));
       links.append(
@@ -450,8 +459,14 @@
     metrics.append(metricsBody);
     links.append(reportButton, toggleMetrics);
     host.append(links, metrics, policyHost, compatibility);
+    const upload = node("details", "", "mb-6");
+    const uploadTitle = node(
+      "summary",
+      App.t("frontend.addon_manager.install_update_zip"),
+      "cursor-pointer text-primary fw-semibold fs-6 p-4 bg-light-primary rounded"
+    );
     const installer = node("div", "", "border rounded p-5 mb-6");
-    installer.append(node("h3", App.t("frontend.addon_manager.install_update_zip"), "fs-5"));
+    upload.append(uploadTitle, installer);
     const file = node("input", "", "form-control form-control-sm mb-3");
     file.type = "file";
     file.accept = ".zip,application/zip";
@@ -468,7 +483,7 @@
       ),
       preview
     );
-    host.append(installer);
+    host.append(upload);
     const uploadPicker = App.media.upload(uploadBox, { input: file, maxFiles: 1, maxBytes: 2 * 1024 * 1024 });
     const inspectUpload = node("button", App.t("nc.inspect_package"), "btn btn-success");
     inspectUpload.type = "button";
@@ -486,6 +501,7 @@
       preview.replaceChildren();
       const selected = file.files[0];
       if (!selected) return;
+      upload.open = true;
       try {
         if (selected.size > 2 * 1024 * 1024) throw new Error(App.t("frontend.addon_manager.package_exceeds_2_mib"));
         const archive = await new Promise((resolve, reject) => {
@@ -645,16 +661,19 @@
     });
     const list = node("div", "", "d-flex flex-column gap-5");
     list.dataset.ui3AddonList = "1";
-    host.append(list);
+    host.append(node("h3", App.t("addons.installed_list"), "fs-4 mb-4"), list);
     async function refresh() {
       if (destroyed || !host.isConnected) return;
       const version = ++listGeneration;
       listInfinite?.destroy();
+      App.ui.unmount(list);
       list.replaceChildren();
       const renderCard = item => {
         const card = node("article", "", "card border border-gray-200 shadow-sm");
         const body = node("div", "", "card-body p-5");
-        const heading = node("div", "", "d-flex align-items-center flex-wrap gap-2 mb-3");
+        const top = node("div", "", "d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3");
+        const heading = node("div", "", "d-flex align-items-center flex-wrap gap-2 min-w-0");
+        top.append(heading);
         const health = item.health?.status || "unknown";
         const healthLabels = {
           healthy: App.t("frontend.addon_manager.healthy"),
@@ -675,11 +694,11 @@
           legacy: App.t("frontend.addon_manager.legacy")
         };
         heading.append(
-          node("h3", `${item.manifest.name} · ${item.manifest.version}`, "fs-5 mb-0 me-2"),
+          node("h4", `${item.manifest.name} · ${item.manifest.version}`, "fs-5 mb-0 text-break w-100"),
           node(
             "span",
             item.enabled ? App.t("frontend.addon_examples.enabled") : App.t("frontend.addon_manager.disabled"),
-            "badge badge-light-primary"
+            item.enabled ? "badge badge-light-primary" : "badge badge-light"
           ),
           node("span", healthLabels[health] || health, "badge " + (healthClasses[health] || "badge-light")),
           node(
@@ -696,9 +715,10 @@
           )
         );
         const budget = item.budget || {};
-        body.append(
-          heading,
-          node("p", item.manifest.description),
+        body.append(top, node("p", item.manifest.description, "text-gray-700 text-break mb-3"));
+        const permissions = node("details", "", "mb-4");
+        permissions.append(
+          node("summary", App.t("addons.permissions_budget"), "cursor-pointer fw-semibold text-primary mb-2"),
           node(
             "div",
             item._id + " · " + (item.manifest.permissions.join(", ") || App.t("frontend.r6.no_permissions")),
@@ -715,6 +735,7 @@
             "text-muted fs-8 mb-3"
           )
         );
+        body.append(permissions);
         card.append(body);
         if (health === "quarantined") {
           const alert = node("div", "", "alert alert-danger d-flex flex-column gap-1 py-3 px-4");
@@ -736,9 +757,10 @@
             )
           );
         }
-        const accessRow = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-4");
+        const accessRow = node("div", "", "d-flex flex-wrap align-items-center gap-3 py-3 border-top border-bottom");
         const accessLabel = node("label", App.t("frontend.addon_manager.access"), "form-label mb-0");
-        const accessSelect = node("select", "", "form-select form-select-sm w-auto");
+        const accessSelect = node("select", "", "form-select form-select-sm");
+        accessSelect.dataset.uiSelect = "";
         accessSelect.id = "addon-access-" + item._id;
         accessLabel.htmlFor = accessSelect.id;
         const rank = { user: 1, moderator: 2, admin: 3 };
@@ -761,7 +783,9 @@
           };
           await refresh();
         });
-        accessRow.append(accessLabel, accessSelect, saveAccess);
+        const accessField = node("div", "", "min-w-0 mw-100 w-225px");
+        accessField.append(accessSelect);
+        accessRow.append(accessLabel, accessField, saveAccess);
         body.append(accessRow);
         if (item.manifest.native?.homepage) {
           const row = node("div", "", "border rounded p-3 mb-4");
@@ -848,7 +872,7 @@
         if (canManageLimits)
           actionItems.unshift({ label: App.t("addon_limits.title"), action: () => openLimits(item._id) });
         const actions = App.actionMenu(actionItems, { label: App.t("login_security.actions") });
-        body.append(actions);
+        top.append(actions);
         const appearance = node("details", "", "my-4");
         appearance.append(node("summary", App.t("frontend.addon_manager.edit_presentation"), "cursor-pointer"));
         const appearanceForm = node("form", "", "mt-4");
@@ -862,7 +886,11 @@
           control.id = `addon-presentation-${item._id}-${key}`;
           control.maxLength = max;
           control.value = item.presentation?.[key] || "";
-          if (key !== "name") control.rows = key === "html" ? 6 : 3;
+          if (key !== "name") {
+            control.rows = key === "html" ? 6 : 3;
+            control.dataset.uiAutosize = "";
+          }
+          control.dataset.uiMaxlength = "";
           const caption = node("label", label, "form-label");
           caption.htmlFor = control.id;
           appearanceForm.append(caption, control);
@@ -874,6 +902,7 @@
           "btn btn-sm btn-primary"
         );
         saveAppearance.type = "submit";
+        saveAppearance.classList.add("me-2", "my-2");
         appearanceForm.append(saveAppearance);
         appearanceForm.append(
           button(App.t("frontend.addon_manager.use_package_defaults"), async () => {
@@ -895,6 +924,13 @@
             show(error.message, true, saveAppearance);
           } finally {
             saveAppearance.disabled = false;
+          }
+        });
+        appearanceForm.dataset.uiInactive = "";
+        appearance.addEventListener("toggle", () => {
+          if (appearance.open && appearanceForm.hasAttribute("data-ui-inactive")) {
+            delete appearanceForm.dataset.uiInactive;
+            App.ui.mount(appearanceForm);
           }
         });
         appearance.append(appearanceForm);
@@ -958,7 +994,7 @@
           });
           body.append(form);
         }
-        const remove = node("details");
+        const remove = node("details", "", "mt-4");
         remove.append(node("summary", App.t("frontend.addon_manager.uninstall_utility"), "text-danger cursor-pointer"));
         const choice = node("label", "", "form-check my-4"),
           deleteData = node("input", "", "form-check-input");
@@ -1002,6 +1038,7 @@
         );
         body.append(remove);
         list.append(card);
+        App.ui.mount(card);
       };
       listInfinite = App.ui.remoteTable({
         target: list,
@@ -1035,6 +1072,7 @@
       generation += 1;
       listGeneration += 1;
       listInfinite?.destroy();
+      App.ui.unmount(list);
       compatibilityPager?.destroy();
     };
   };

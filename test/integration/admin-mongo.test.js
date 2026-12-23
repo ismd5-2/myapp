@@ -719,7 +719,9 @@ test(
       assert.match((await security.json()).data.html, /id="two-factor-card"/);
       const profileSection = await fetch(base + "/api/fragments/section/settings/profile", { headers: authorized });
       assert.equal(profileSection.status, 200);
-      assert.match((await profileSection.json()).data.html, /pages\.profile|Hồ sơ|Profile/);
+      const profileSectionHtml = (await profileSection.json()).data.html;
+      assert.match(profileSectionHtml, /<form\b[^>]*\bdata-profile-form\b/);
+      assert.match(profileSectionHtml, /<input\b[^>]*\bid="profile-display-name"/);
 
       const profileUpdated = await fetch(base + "/api/auth/profile", {
         method: "PATCH",

@@ -4,15 +4,28 @@
   let loadedHost = null;
   let pendingHost = null;
 
+  // Share an in-flight read with the directory. Never reuse a completed account snapshot.
+  let reading;
+  App.addonCatalog = (force = false) => {
+    const signal = App.pageLifecycle?.().signal;
+    if (!force && reading && !reading.signal?.aborted) return reading.request;
+    const request = App.request("/api/addons", { signal }).finally(() => {
+      if (reading?.request === request) reading = null;
+    });
+    reading = { request, signal };
+    return request;
+  };
+
   async function refreshAddonMenu(force = false) {
     const host = document.querySelector("[data-user-addons-submenu]");
-    if (!host || (!force && (host === loadedHost || host === pendingHost))) return;
+    if (force) loadedHost = null;
+    if (!host || (!force && (host === loadedHost || (host === pendingHost && !reading?.signal?.aborted)))) return;
 
     const current = ++generation;
     pendingHost = host;
     let response;
     try {
-      response = await App.request("/api/addons");
+      response = await App.addonCatalog(force);
     } catch {
       return;
     } finally {
@@ -49,7 +62,7 @@
   window.addEventListener("app:page-loaded", () => refreshAddonMenu());
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", refreshAddonMenu, { once: true });
+    document.addEventListener("DOMContentLoaded", () => refreshAddonMenu(), { once: true });
   } else {
     refreshAddonMenu();
   }

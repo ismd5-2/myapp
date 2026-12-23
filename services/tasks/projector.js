@@ -205,7 +205,7 @@ async function apply(adapterId, observation, { correction = false } = {}) {
     (existing.lastReconciledAt == null && Number(existing.sourceVersion || 0) === normalized.sourceVersion);
   if (registry.isSourceVersionStale(existing, normalized.sourceVersion, { allowEqual: allowEqualSourceVersion }))
     return { task: existing, created: false, applied: false, stale: true };
-  if (existingTerminal && !normalized.isTerminal && !correction)
+  if (existingTerminal && !normalized.isTerminal && (!correction || adapterId === "github-actions"))
     return { task: existing, created: false, applied: false, stale: true };
   if (normalized.linkTaskId) {
     normalized.metadata = redaction.sanitizeMetadata({

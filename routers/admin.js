@@ -6,12 +6,12 @@
  * Mọi hành động thay đổi dữ liệu đều ghi audit log qua services.audit.record.
  */
 const express = require("express");
+const versions = require("../services/websiteRevisions");
 const User = require("../models/User");
 const browserInfo = require("../middleware/analytics").browserInfo;
 const CronJob = require("../models/CronJob");
 const CronRun = require("../models/CronRun");
 const EmailLog = require("../models/EmailLog");
-const SystemLog = require("../models/SystemLog");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
@@ -27,6 +27,7 @@ const recentAuth = require("../middleware/recentAuth");
 const { requireAction } = require("../middleware/adminAction");
 const tablePresentation = require("../services/tablePresentation");
 const adminPermissions = require("../services/adminPermissions");
+const registerSystemLogRoutes = require("./adminSystemLogs");
 const downloadLimit = require("../middleware/rateLimit")({
   scope: "backup-download",
   windowMs: 60000,
@@ -48,10 +49,20 @@ router.get("/permissions", async (req, res) =>
     roles: await services.permissionEngine.listRoles()
   })
 );
+const delivery = require("../services/websiteDelivery");
+router.get("/notifications/history", async (req, res) => res.apiSuccess(await delivery.list(req.user._id)));
+router.get("/notifications/audience", async (req, res) => {
+  const { total, stamp } = await delivery.audience(req.user, req.query.role);
+  return res.apiSuccess({ total, stamp });
+});
+router.post("/notifications/:id/cancel", async (req, res) => res.apiSuccess(await delivery.cancel(req)));
 router.post(
   "/notifications",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-notify" }),
+  (req, res, next) => (req.body?.role ? recentAuth(req, res, next) : next()),
   async (req, res) => {
+    if (req.body?.requestId !== undefined || req.body?.role || req.body?.runAt)
+      return res.apiSuccess(await delivery.submit(req), 202);
     const draft = require("../services/notificationDraft").normalize(req.body || {});
     if (!(await User.exists({ _id: draft.userId }))) throw new AppError(404, "errors.user_not_found");
     const item = await services.notification.create({
@@ -70,6 +81,10 @@ router.post(
   }
 );
 
+router.get("/mobile-app/installs", async (req, res) => {
+  if (!adminPermissions.can(req.user, "analytics.read")) throw new AppError(403, "errors.forbidden");
+  res.apiSuccess(await require("../services/websiteMetrics").installs());
+});
 router.get("/mobile-app", (req, res) => res.apiSuccess(mobileApp.status()));
 router.put("/mobile-app", async (req, res) => {
   const before = mobileApp.get();
@@ -85,7 +100,12 @@ router.put("/mobile-app", async (req, res) => {
 });
 
 router.get("/site-settings", (req, res) => {
-  return res.apiSuccess(services.siteSettings.get());
+  return res.apiSuccess({ ...services.siteSettings.get(), websiteRevisions: versions.revisions() });
+});
+router.get("/site-settings/history", async (req, res) => res.apiSuccess(await versions.list()));
+router.get("/site-settings/history/:id", async (req, res) => {
+  const item = await versions.read(req.params.id);
+  return res.apiSuccess({ scope: item.scope, previous: item.previous, changed: item.changed });
 });
 
 router.get("/table-presentation", async (req, res) => {
@@ -119,7 +139,16 @@ router.put("/table-presentation", recentAuth, async (req, res) => {
 
 router.put("/site-settings", async (req, res) => {
   const before = services.siteSettings.get();
-  const settings = await services.siteSettings.update(req.body || {});
+  const scope =
+    req.body?.loginMethods !== undefined
+      ? "login"
+      : Object.keys(req.body || {}).some(k => k.startsWith("announcement"))
+        ? "announcement"
+        : "general";
+  if (req.body?.websiteRevision !== undefined)
+    await versions.guard(req, scope, tx => services.siteSettings.update(req.body, tx));
+  else await services.siteSettings.update(req.body || {});
+  const settings = services.siteSettings.get();
   await services.audit.record(req, {
     action: "site-settings.update",
     resource: "site-settings",
@@ -137,7 +166,7 @@ router.put("/site-settings", async (req, res) => {
       announcementEnabled: settings.announcement.enabled
     }
   });
-  return res.apiSuccess(settings);
+  return res.apiSuccess({ ...settings, websiteRevisions: versions.revisions() });
 });
 
 router.post("/site-settings/telegram-webhook", async (req, res) => {
@@ -173,12 +202,15 @@ router.post("/site-settings/favicon", async (req, res) => {
 
 router.get("/smtp", (req, res) => {
   const { password, ...settings } = services.email.smtpSettings();
-  return res.apiSuccess({ ...settings, hasPassword: Boolean(password) });
+  return res.apiSuccess({ ...settings, hasPassword: Boolean(password), websiteRevision: versions.mail() });
 });
 
 router.put("/smtp", async (req, res) => {
   const before = services.email.smtpSettings();
-  const settings = await services.email.updateSmtp(req.body || {});
+  if (req.body?.websiteRevision !== undefined)
+    await versions.guard(req, "mail", tx => services.email.updateSmtp(req.body, tx));
+  else await services.email.updateSmtp(req.body || {});
+  const settings = services.email.smtpSettings();
   await services.audit.record(req, {
     action: "smtp.update",
     resource: "smtp",
@@ -195,7 +227,7 @@ router.put("/smtp", async (req, res) => {
     }
   });
   const { password, ...safeSettings } = settings;
-  return res.apiSuccess({ ...safeSettings, hasPassword: Boolean(password) });
+  return res.apiSuccess({ ...safeSettings, hasPassword: Boolean(password), websiteRevision: versions.mail() });
 });
 
 router.post("/smtp/test", async (req, res) => {
@@ -2401,52 +2433,7 @@ router.post(
     return res.apiSuccess(result);
   }
 );
-function presentSystemLog({ details, ...item }) {
-  return { ...services.logger.clean(details), ...item, message: services.logger.clean(item.message) };
-}
-
-router.get("/system/logs", async (req, res) => {
-  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
-  const after = req.query.after ? validation.objectId(req.query.after) : null;
-  const cursor = req.query.cursor ? validation.objectId(req.query.cursor) : null;
-  if (after && (cursor || req.query.page !== undefined)) throw new AppError(400, "errors.validation");
-  const filter = require("../services/journalLogs").filterFor(req.query);
-  if ((after || cursor) && filter._id) throw new AppError(400, "errors.validation");
-  if (after) filter._id = { $gt: after };
-  if (cursor) filter._id = { $lt: cursor };
-  // Keep the array response used by earlier clients without a paging parameter.
-  if (req.query.page !== undefined || req.query.cursor !== undefined) {
-    return res.apiSuccess(
-      await tablePresentation.mongoPage(SystemLog, filter, req.query, {
-        limit,
-        select:
-          "time level message requestId method path statusCode createdAt updatedAt nodeId nodeLabel serviceRole releaseSha causeKey incidentGroupKey details.traceId",
-        maxTimeMS: 5000,
-        serialize: presentSystemLog
-      })
-    );
-  }
-  const items = await SystemLog.find(filter)
-    .sort(after ? { _id: 1 } : { _id: -1 })
-    .limit(limit)
-    .maxTimeMS(2500)
-    .lean();
-  return res.apiSuccess(items.map(presentSystemLog));
-});
-router.get("/system/logs/groups", async (req, res) => {
-  const result = await require("../services/journalLogs").groups(req.query);
-  if (!adminPermissions.can(req.user, "incidents.read")) for (const row of result.items) delete row.incidentGroupKey;
-  return res.apiSuccess(result);
-});
-router.post("/system/logs/compare", async (req, res) => {
-  return res.apiSuccess(await require("../services/journalLogs").compare(req.body));
-});
-router.get("/system/logs/health", (_req, res) => res.apiSuccess(require("../services/journalHealth").snapshot()));
-router.get("/system/logs/:id", async (req, res) => {
-  const item = await SystemLog.findById(validation.objectId(req.params.id)).lean();
-  if (!item) throw new AppError(404, "errors.not_found");
-  return res.apiSuccess(presentSystemLog(item));
-});
+registerSystemLogRoutes(router);
 router.get("/outbox", async (req, res) => {
   const EmailOutbox = require("../models/EmailOutbox");
   // Preserve the legacy array response for callers without paging parameters.

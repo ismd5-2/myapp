@@ -66,7 +66,7 @@ test("actual observer cycle publishes unknown when inbox disappears", async t =>
   assert.equal(r.labStatus, "online");
   assert.equal(r.health, "warning");
   fs.unlinkSync(f.c.inboxFile);
-  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(fs.existsSync(f.c.inboxFile), false);
   const lost = await s.cycle(f.c, { apply: true });
   assert.equal(lost.labStatus, "unknown");
   assert.equal(lost.readinessAuthorized, false);

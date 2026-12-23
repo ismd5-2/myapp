@@ -293,6 +293,14 @@ test(
       assert.equal((await request("?traceId=not-a-trace")).status, 400);
       const legacy = await request("?after=" + duplicateA._id + "&limit=1");
       assert.equal(legacy.data[0]._id, String(duplicateB._id));
+      const health = await request("/health");
+      assert.equal(health.status, 200);
+      assert.equal(health.data.connected, true);
+      assert.equal((await request("/health", null)).status, 401);
+      assert.equal((await request("/health", outsider)).status, 403);
+      assert.equal((await request("/invalid-id")).status, 400);
+      assert.equal((await request("/" + new mongoose.Types.ObjectId())).status, 404);
+      assert.equal((await request("?after=" + duplicateA._id + "&cursor=" + duplicateB._id)).status, 400);
       const detailPath = "/" + duplicateA._id;
       assert.equal((await request(detailPath, null)).status, 401);
       assert.equal((await request(detailPath, outsider)).status, 403);
@@ -337,11 +345,12 @@ test(
         analytics_enabled: false,
         single_login_session: false
       });
-      const person = async role =>
+      const person = async (role, name = role, grants = []) =>
         User.create({
-          name: role,
-          username: "phase2_" + role,
-          email: role + "@journal-phase2.example.invalid",
+          name,
+          username: "phase2_" + name,
+          email: name + "@journal-phase2.example.invalid",
+          permissions: { admin: grants },
           passwordHash: "unused",
           role,
           settings: { loginAlerts: false }
@@ -349,7 +358,8 @@ test(
       const admin = await person("admin");
       const outsider = await person("user");
       const session = actor => auth.createSession(actor, { ip: "127.0.0.1", get: () => "test" });
-      const tokens = [await session(admin), await session(outsider)];
+      const reader = await person("user", "reader", ["system.read"]);
+      const tokens = [await session(admin), await session(outsider), await session(reader)];
       await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
       const request = async (path, { method = "GET", body, actor = 0 } = {}) => {
         const response = await deviceFetch("http://127.0.0.1:" + server.address().port + "/api/admin" + path, {
@@ -364,6 +374,7 @@ test(
       const afterSha = "b".repeat(40);
       const causeKey = "c".repeat(64);
       const otherCause = "d".repeat(64);
+      const incidentGroupKey = "e".repeat(64);
       const [previous, current, effectB, errorElsewhere, legacy] = await SystemLog.create([
         {
           time: ago(40),
@@ -388,6 +399,7 @@ test(
           level: "error",
           message: "Request error",
           causeKey,
+          incidentGroupKey,
           nodeId: "node-b",
           serviceRole: "worker",
           releaseSha: afterSha
@@ -418,6 +430,11 @@ test(
       const groups = await request("/system/logs/groups?page=1" + windowQuery);
       assert.equal(groups.data.total, 2);
       assert.equal(groups.data.ungrouped, 1);
+      assert.equal(groups.data.items.find(row => row.group === causeKey).incidentGroupKey, incidentGroupKey);
+      const restricted = await request("/system/logs/groups?page=1" + windowQuery, { actor: 2 });
+      assert.equal(restricted.httpStatus, 200);
+      assert.equal(restricted.data.total, groups.data.total);
+      assert.ok(restricted.data.items.every(row => !Object.hasOwn(row, "incidentGroupKey")));
       assert.equal(groups.data.items.find(row => row.group === causeKey).nodeCount, 2);
       assert.equal(groups.data.items.find(row => row.group === causeKey).count, 3);
       assert.equal(
@@ -432,6 +449,9 @@ test(
       };
       const compared = await request("/system/logs/compare", { method: "POST", body });
       assert.equal(compared.httpStatus, 200);
+      const readOnly = await request("/system/logs/compare", { method: "POST", body, actor: 2 });
+      assert.equal(readOnly.httpStatus, 200);
+      assert.deepEqual(readOnly.data.items, compared.data.items);
       assert.equal(compared.data.items.find(row => row.group === causeKey).delta, 1);
       assert.equal(compared.data.items.find(row => row.group === otherCause).beforeCount, 0);
       assert.equal((await request("/system/logs/compare", { method: "POST", body, actor: 1 })).httpStatus, 403);

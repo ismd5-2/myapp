@@ -1,3 +1,51 @@
+## Điều hướng quản trị · 1.140.2
+
+Sau khi xác minh thiết bị, các lần vào Admin trong cùng tài liệu dùng chung hàm khởi tạo của phiên bản đang tải. Nếu phiên bản đổi hoặc tệp tải lỗi, trình duyệt tải lại mã ở lượt tiếp theo. Phạm vi quyền và dữ liệu từng màn hình vẫn lấy từ lần truy cập hiện tại. Giao diện không lưu kết quả xác minh vào bộ nhớ dùng chung.
+
+## CPU của tiến trình web · 1.140.1
+
+Bộ thu Tổng quan và thao tác làm mới tình trạng hệ thống dùng chung thông tin tóm tắt. Mỗi lượt chỉ đọc danh mục, thông tin của bản sao mới nhất, kết quả diễn tập gần nhất và nhịp của bộ điều phối. Trạng thái tốt yêu cầu bản sao còn trong giới hạn RPO, diễn tập thành công trong 24 giờ và tín hiệu trong 120 giây. Kết quả diễn tập thuộc về bản được thử tại thời điểm đó. Luồng xác minh, phát hành và khôi phục vẫn kiểm tra dữ liệu thật.
+
+## Trung tâm tác vụ · 1.139.1
+
+Năm bộ đếm và danh sách dùng chung phạm vi quyền cho tác vụ hệ thống và GitHub. Mỗi lần chạy lại có kết quả riêng. Lượt triển khai đã hoàn thành trên GitHub nhưng thiếu bằng chứng kích hoạt được giữ trong lịch sử với cảnh báo chưa xác minh. Không thay đổi quy tắc xác minh bản phát hành hoặc khôi phục.
+
+## Quản trị Website · 1.139.0
+
+Tám trang giữ nguyên đường dẫn. Các biểu mẫu Thiết lập gửi mã phiên bản theo nhóm. Hàng đợi lưu người nhận khi xác nhận và kiểm tra lại quyền trước từng lô. Các số liệu cài đặt và lỗi HTTP phụ thuộc vào sự đồng ý thống kê của người dùng. Xem [phạm vi và giới hạn](ADMIN_WEBSITE_UPGRADE_PLAN.md).
+
+## Giai đoạn 3 · Phạm vi P3
+
+[Đối chiếu 11 mục P3](GD3_P3.md) bổ sung kiểm thử cho bộ chọn CI, migration đã phát hành, gói add-on và tài nguyên giao diện. Giữ nguyên phiên bản của main và đường dẫn hiện có.
+
+## Giai đoạn 3 · Phạm vi P2
+
+[Bảng đối chiếu 19 mục](GD3_P2.md) ghi nhận các phần xem trước Code Editor, lịch sử email, dung lượng lưu trữ, kiểm tra thiết kế và cuộn bảng. Lõi giữ phiên bản 1.138.2. Khi kiểm tra bản triển khai, dùng SHA để phân biệt các lần dựng.
+
+## Hiệu năng quản trị trên điện thoại · 1.138.2
+
+Bộ lọc Trung tâm tác vụ dùng lớp riêng cho chế độ GitHub. Mã tải mô-đun gỡ bộ xử lý lỗi khi tải thành công và tách hàm đăng ký khỏi màn hình hiện tại. Trong thử nghiệm Chromium với dữ liệu giả lập, sau 13 lần đổi mục có 1 màn hình cũ còn trong bộ nhớ, trước đó là 11. Chưa tái hiện việc Chrome tự đóng trên điện thoại thật.
+
+## Tiến trình và nhật ký triển khai Production
+
+[admin-release-progress.js](../admin-assets/js/admin-release-progress.js) dựng các bước triển khai và nội dung nhật ký từ dữ liệu từng lượt chạy. Admin lưu hai tệp giao diện theo SHA để khi chuyển trang sau phát hành, màn hình Cập nhật dùng đúng bản của mô-đun tiến trình. Trang Cập nhật vẫn quản lý kết nối, bộ lọc và vị trí cuộn của từng nhật ký. Cách xác minh SHA, điều kiện triển khai và phiên bản lõi giữ nguyên.
+
+## Profile cá nhân 1.3.0
+
+[Tiện ích](PERSONAL_PROFILE_ADDON.md) có ba chế độ phát YouTube và danh sách nhạc nền tải trực tiếp. Bản nháp và bản công khai dùng chung tệp theo chủ sở hữu khi còn tham chiếu. Bản cài riêng cần cập nhật qua trình quản lý gói. Phiên bản lõi giữ nguyên.
+
+## Nhật ký hệ thống trong Admin
+
+[adminSystemLogs.js](../routers/adminSystemLogs.js) đăng ký năm tuyến xem danh sách, nhóm lỗi, so sánh, trạng thái và chi tiết trên router Admin hiện có. Các tuyến vẫn chạy sau xác thực và phân quyền. Kết quả nhóm lỗi chỉ trả về `incidentGroupKey` khi người xem có quyền `incidents.read`. API và phiên bản ứng dụng giữ nguyên.
+
+## Trạng thái phân phối quy tắc chặn URL
+
+Hai hàm `publicDelivery` và `observedProviders` nằm trong [urlBlocklistProviderStatus.js](../services/urlBlocklistProviderStatus.js). Chúng tổng hợp trạng thái Cloudflare và Nginx theo tên miền, đích và phiên bản quy tắc. Dịch vụ chính vẫn truy vấn dữ liệu, quản lý khóa, ghi cấu hình và lập lịch. Đợt tách mã giữ nguyên API và phiên bản ứng dụng.
+
+## Điều hướng hồ sơ · 1.138.1
+
+Bộ hẹn giờ sau khi lưu hồ sơ kiểm tra cả trạng thái điều hướng và vòng đời của biểu mẫu. Ca UI5 giữ phản hồi tab Bảo mật qua mốc tải lại và kiểm tra trình duyệt vẫn dùng cùng tài liệu. Các lần lưu liên tiếp chỉ giữ bộ hẹn giờ mới nhất.
+
 ## Dung lượng VPS · 1.138.0
 
 Đã bổ sung phần đo theo nhóm cho máy chính và máy đăng ký ở Trung tâm dung lượng, dùng lại tác vụ lấy số liệu hiện có. Dữ liệu tổng hợp lưu theo giờ trên máy được đo. Bộ thu cần bật riêng. Máy Fleet chỉ có trong Tổng quan vẫn giữ chế độ lấy mẫu nhẹ. Tình trạng phát hành, kết quả đo và giới hạn thử nghiệm được ghi theo SHA trong PR.

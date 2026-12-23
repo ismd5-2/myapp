@@ -1,3 +1,7 @@
+## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
+
+## [Quản trị Website · 1.139.0](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md)
+
 ## [Dung lượng VPS · 1.138.0 · 21/12/2026](docs/ADMIN_OPERATIONS.md#disk-insights)
 
 ## [Sao lưu · 1.136.0](docs/BACKUP_LIBRARY.md)

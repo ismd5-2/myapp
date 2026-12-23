@@ -184,6 +184,76 @@ function canonicalUrl(value, base) {
   }
 }
 
+// Only follow the same public paths as the existing SEO inspector. Never follow redirects or carry credentials.
+function internalPaths(html, base) {
+  const paths = new Set();
+  const { Parser } = require("htmlparser2");
+  const root = new URL(base);
+  const parser = new Parser({
+    onopentag(name, attrs) {
+      if (
+        paths.size >= 12 ||
+        name !== "a" ||
+        !attrs.href ||
+        attrs.href.length > 500 ||
+        attrs.href.startsWith("#") ||
+        Object.hasOwn(attrs, "download")
+      )
+        return;
+      try {
+        const target = new URL(attrs.href, root);
+        if (
+          target.origin !== root.origin ||
+          target.search ||
+          target.username ||
+          target.password ||
+          target.pathname === root.pathname
+        )
+          return;
+        const path = validation.path(target.pathname);
+        if (/^\/(?:auth|logout|login|register|account|admin|api|setup|install)(?:\/|$)/i.test(decodeURIComponent(path)))
+          return;
+        paths.add(path);
+      } catch {
+        /* Unsupported schemes and private routes are outside this audit. */
+      }
+    }
+  });
+  parser.end(html);
+  return [...paths];
+}
+async function checkLinks(configuration, input) {
+  const path = validation.path(input);
+  if (path !== "/" && !configuration.pages.some(p => p.path === path)) throw new AppError(400, "errors.validation");
+  const source = await module.exports.fetchPublic(path);
+  if (source.status !== 200 || !/^text\/html\b/i.test(source.headers["content-type"] || ""))
+    throw new AppError(400, "seo_manager.check_failed");
+  const paths = internalPaths(source.html, rendering.origin() + path),
+    results = [];
+  for (let i = 0; i < paths.length; i += 4)
+    results.push(
+      ...(await Promise.all(
+        paths.slice(i, i + 4).map(async target => {
+          try {
+            const { status } = await module.exports.fetchPublic(target);
+            return {
+              path: target,
+              status,
+              state:
+                status === 404 || status === 410 || status >= 500
+                  ? "broken"
+                  : status >= 200 && status < 300
+                    ? "ok"
+                    : "unknown"
+            };
+          } catch {
+            return { path: target, status: null, state: "unknown" };
+          }
+        })
+      ))
+    );
+  return results;
+}
 async function auditPages(configuration, offset = 0) {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000) throw new AppError(400, "errors.validation");
   const origin = rendering.origin();
@@ -209,7 +279,7 @@ async function auditPages(configuration, offset = 0) {
         } else if (r.status !== 200 || !/^text\/html\b/i.test(r.headers["content-type"] || "")) {
           fail("http");
         } else {
-          const { metadata } = analyze(r.html, r.headers, r.status);
+          const { metadata, score } = analyze(r.html, r.headers, r.status);
           const page = pages.get(path);
           const expected = rendering.resolve(configuration, path);
           if (!metadata.title.trim()) fail("title");
@@ -243,6 +313,7 @@ async function auditPages(configuration, offset = 0) {
             path,
             status: r.status,
             checks,
+            score,
             title: metadata.title.slice(0, 200),
             description: metadata.description.slice(0, 500)
           };
@@ -272,6 +343,8 @@ async function auditPages(configuration, offset = 0) {
 }
 
 module.exports = {
+  internalPaths,
+  checkLinks,
   fetchPublic,
   analyze,
   inspect,

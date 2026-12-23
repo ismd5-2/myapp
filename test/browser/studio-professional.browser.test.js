@@ -666,6 +666,9 @@ test(
         await navigation.close();
       }
       await checkRepeatedSaves(browser, cookies, base, admin);
+      // A successful HTTP response precedes the editor unlocking its controls.
+      const waitForEditor = page =>
+        page.waitForFunction(() => document.querySelector("[data-appearance-studio]")?.inert === false);
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
           for (const width of [320, 390, 768, 1280]) {
@@ -701,7 +704,7 @@ test(
               el.value += "\n<p>Undo checkpoint</p>";
               el.dispatchEvent(new Event("input", { bubbles: true }));
             });
-            await new Promise(resolve => setTimeout(resolve, 400));
+            await page.waitForFunction(() => document.querySelector('[data-studio-action="undo"]')?.disabled === false);
             await page.$eval('[data-studio-action="undo"]', el => el.click());
             await page.waitForFunction(
               () => !document.querySelector("[data-studio-source]").value.includes("Undo checkpoint")
@@ -772,6 +775,7 @@ test(
             await page.keyboard.up("Control");
             assert.equal((await saved).status(), 200);
             assert.equal((await layout.get()).published.homepage.enabled, false, "draft changes do not publish");
+            await waitForEditor(page);
             await page.$eval('[data-studio-mode="canvas"]', el => el.click());
             await page.waitForFunction(() => {
               const frame = document.querySelector("[data-appearance-studio] iframe");
@@ -811,6 +815,7 @@ test(
               "the draft save shortcut also works inside the sandboxed Canvas"
             );
             assert.equal((await layout.get()).draft.homepage.html.includes("Canvas keyboard edit"), true);
+            await waitForEditor(page);
             await page.$eval('[data-studio-mode="code"]', el => el.click());
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
             assert.equal(
@@ -853,6 +858,7 @@ test(
             await page.keyboard.press("s");
             await page.keyboard.up("Control");
             assert.equal((await authSave).status(), 200);
+            await waitForEditor(page);
             assert.equal((await layout.get()).draft.systemPages.login.title.vi, "Auth Studio browser proof");
             assert.notEqual((await layout.get()).published.systemPages.login.title.vi, "Auth Studio browser proof");
             assert.equal(await page.$$eval("[data-system-code]", nodes => nodes.length), 3);

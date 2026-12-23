@@ -26,6 +26,7 @@ const edge = require("./urlBlocklistEdge");
 const cloudflareDelivery = require("./urlBlocklistCloudflare");
 const nginxDelivery = require("./urlBlocklistNginx");
 const automation = require("./urlBlocklistAutomation");
+const { publicDelivery, observedProviders } = require("./urlBlocklistProviderStatus");
 const jobs = require("./jobQueue");
 const systemTasks = require("./systemTasks");
 const permissions = require("./adminPermissions");
@@ -430,8 +431,9 @@ async function collectHealthEvidence() {
       const observations = desired.map(intent =>
         delivery.find(row => row.site === intent.host && row.layer === layer && row.target === intent.target)
       );
+      const zoneId = layer === "cloudflare" && observations.some(Boolean) ? cfConnection.settings().zoneId : null;
       const currentStates = observations.map((row, index) =>
-        publicDelivery(row, desired[index].revision, nginxEvidence.get(row?._id))
+        publicDelivery(row, desired[index].revision, { zoneId, nginxVerification: nginxEvidence.get(row?._id) })
       );
       return [
         layer,
@@ -1487,83 +1489,6 @@ async function ruleEdgeEvidence(id, revision) {
   return { revision: current._id, desired: intent?.revision ?? null, ...observed };
 }
 
-function publicDelivery(row, revision, nginxVerification) {
-  if (!row) return null;
-  let state = row.state === "configured" && row.verified !== revision ? "pending" : row.state;
-  let error = row.error || "";
-  if (nginxVerification?.state === "drift") {
-    state = "drift";
-    error = "nginx_live_drift";
-  } else if (state === "configured" && nginxVerification?.state === "unavailable") {
-    state = "awaiting_verification";
-    error = "nginx_live_unavailable";
-  } else if (row.layer === "cloudflare" && state === "configured") {
-    const connection = cfConnection.settings();
-    if (connection.zoneId && row.target !== connection.zoneId) {
-      state = "drift";
-      error = "zone_changed";
-    } else if (edge.readbackStale(row.checkedAt)) {
-      state = "awaiting_verification";
-      error = "edge_readback_stale";
-    }
-  }
-  const configured = state === "configured" && !row.pending;
-  const knownEmpty =
-    row.layer === "nginx"
-      ? row.observed?.hasRules === false
-      : Array.isArray(row.observed?.rules) && row.observed.rules.length === 0;
-  return {
-    host: row.site,
-    target: row.target,
-    desired: revision,
-    verified: row.verified,
-    checkedAt: row.checkedAt,
-    retryAt: row.retryAt,
-    taskId: row.taskId,
-    state,
-    error,
-    ...(nginxVerification ? { nginxVerification } : {}),
-    pending: Boolean(row.pending),
-    configEmpty: configured && knownEmpty,
-    previousActive: row.verified !== revision && Boolean(row.observed?.hasRules || row.observed?.rules?.length)
-  };
-}
-
-function observedProviders(host, revision, deliveries, intents = [], tasks = [], nginxEvidence = new Map()) {
-  const status = edge.status(host);
-  const matching = deliveries.filter(row => row.site === host);
-  const desired = intents.filter(intent => intent.host === host);
-  const revisionFor = row =>
-    desired.find(item => item.layer === row.layer && item.target === row.target)?.revision ?? revision;
-  const cloud = matching.find(row => row.layer === "cloudflare");
-  const cloudIntent = desired.find(item => item.layer === "cloudflare");
-  if (cloud)
-    status.cloudflare = { ...status.cloudflare, ...publicDelivery(cloud, revisionFor(cloud)), zone: cloud.target };
-  else if (cloudIntent)
-    status.cloudflare = { ...status.cloudflare, state: "pending", error: "", desired: cloudIntent.revision };
-  status.nginx.nodes = matching
-    .filter(row => row.layer === "nginx")
-    .map(row => publicDelivery(row, revisionFor(row), nginxEvidence.get(row._id)));
-  for (const intent of desired.filter(item => item.layer === "nginx")) {
-    if (!status.nginx.nodes.some(row => row.target === intent.target))
-      status.nginx.nodes.push({ state: "pending", target: intent.target, desired: intent.revision });
-  }
-  for (const intent of desired) {
-    const job = tasks.find(item => item.dedupeKey === automation.jobKey(intent));
-    const item =
-      intent.layer === "cloudflare"
-        ? status.cloudflare
-        : status.nginx.nodes.find(node => node.target === intent.target);
-    if (!job || !item || item.verified === intent.revision) continue;
-    item.job = { status: job.status, attempts: job.attempts, maxAttempts: job.maxAttempts, leaseUntil: job.leaseUntil };
-    if (["failed", "cancelled"].includes(job.status) && item.state === "pending") item.state = "failed";
-    if (job.status === "retry" && !item.retryAt) item.retryAt = job.runAt;
-    if (!item.error && typeof job.lastError === "string" && job.lastError.startsWith("url_blocklist."))
-      item.error = job.lastError.slice("url_blocklist.".length);
-  }
-  return status;
-}
-
 async function nginxTargets(req) {
   const items = await require("./nginxManager").hosts(req.user);
   return items
@@ -1612,7 +1537,10 @@ async function syncDelivery(req, apply) {
         }
         const evidence =
           layer === "nginx" && !apply && result ? await edgeStatistics.nginxVerifications([result]) : null;
-        return publicDelivery(result, snapshot._id, evidence?.get(result?._id));
+        return publicDelivery(result, snapshot._id, {
+          zoneId: result?.layer === "cloudflare" ? cfConnection.settings().zoneId : null,
+          nginxVerification: evidence?.get(result?._id)
+        });
       };
       try {
         if (!apply) return await perform();

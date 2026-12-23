@@ -1,7 +1,9 @@
 "use strict";
 const { isDeepStrictEqual } = require("node:util");
 const v = require("./validation");
-module.exports = ({ host, Profile, Selection }) => {
+const audioStore = require("./audio");
+module.exports = ({ host, Profile, Selection, Audio }) => {
+  const audio = audioStore.store({ Profile, Audio });
   const manager = host.services.manager;
   const conflict = () => new v.ProfileError("conflict", 409);
   const version = value => {
@@ -40,6 +42,7 @@ module.exports = ({ host, Profile, Selection }) => {
         { returnDocument: "after", upsert, setDefaultsOnInsert: false }
       ).lean();
       if (!doc) throw conflict();
+      await audio.collect(doc);
       return doc;
     } catch (error) {
       if (error.code === 11000) throw new v.ProfileError("unavailable", 409);
@@ -48,8 +51,13 @@ module.exports = ({ host, Profile, Selection }) => {
   }
   return {
     view,
+    audio,
+    upload(user, revision, bytes) {
+      return audio.stage(user._id, version(revision), bytes);
+    },
     async save(user, input) {
       const draft = v.content(input.content);
+      await audio.claim(user._id, version(input.version), draft);
       await mutate(user._id, input.version, { $set: { draft } }, input.version === 0);
       return view(user);
     },
@@ -57,6 +65,7 @@ module.exports = ({ host, Profile, Selection }) => {
       if (input.confirm !== true) throw new v.ProfileError("publishRequired");
       const doc = await owned(user._id);
       if (!doc?.draft) throw new v.ProfileError("saveFirst", 409);
+      if (doc.version !== version(input.version)) throw conflict();
       await mutate(user._id, input.version, { $set: { published: v.content(doc.draft), publishedAt: new Date() } });
       // Make the first admin publication available to the standard addon homepage menu.
       if (user.role === "admin")

@@ -67,6 +67,15 @@ router.get("/.well-known/assetlinks.json", (req, res) => {
     ]);
 });
 // Public diagnostics only. Navigations and assets are still network-first.
+router.post(
+  "/api/mobile/install",
+  require("../middleware/csrf"),
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "pwa-install" }),
+  async (req, res) => {
+    await require("../services/websiteMetrics").installed(req);
+    res.apiSuccess({ received: true });
+  }
+);
 router.get("/api/mobile/version", (req, res) => {
   const { currentRelease, checkMode, applyMode, webContent } = mobileApp.status();
   res.set("Cache-Control", "no-store").type("application/json").send({

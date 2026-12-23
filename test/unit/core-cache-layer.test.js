@@ -53,15 +53,15 @@ test("remember coalesces concurrent producers for the same cache key", async () 
   const namespace = ns("remember");
   cache.configure(namespace, { ttlMs: 1000, maxEntries: 10 });
   let calls = 0;
+  const gate = deferred();
   const producer = async () => {
     calls += 1;
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await gate.promise;
     return { ok: true };
   };
-  const [first, second] = await Promise.all([
-    cache.remember(namespace, "same", producer),
-    cache.remember(namespace, "same", producer)
-  ]);
+  const requests = [cache.remember(namespace, "same", producer), cache.remember(namespace, "same", producer)];
+  gate.resolve();
+  const [first, second] = await Promise.all(requests);
   assert.equal(calls, 1);
   assert.deepEqual(first, { ok: true });
   assert.equal(first, second);

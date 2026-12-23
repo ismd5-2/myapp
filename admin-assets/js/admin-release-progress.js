@@ -29,6 +29,110 @@
             : "waiting"
     }));
   }
+  function createProductionView({
+    failedStatuses,
+    warningStatuses,
+    deploymentPhaseLabel,
+    deploymentReason,
+    productionStatusLabel,
+    date
+  }) {
+    const hostSteps = [
+      "checking_host",
+      "building_image",
+      "verified_backup_and_journal",
+      "checkout_and_compose",
+      "start_app",
+      "start_manager",
+      "provider_smoke_and_commit"
+    ];
+    const workflowStepState = step => {
+      const outcome = step.conclusion || step.status;
+      if (outcome === "success") return "done";
+      if (["skipped", "cancelled", "neutral"].includes(outcome)) return "skipped";
+      if (failedStatuses.has(outcome)) return "failed";
+      if (outcome === "in_progress") return "running";
+      return "waiting";
+    };
+    function productionProgress(run, status) {
+      const verified = status === "deployed";
+      const noChange = ["up_to_date", "no_app_changes"].includes(status);
+      const failed = failedStatuses.has(status) || status === "cancelled";
+      const warning = warningStatuses.has(status);
+      const stage = hostSteps.includes(run.host?.phase)
+        ? run.host.phase
+        : run.journal?.findLast(event => hostSteps.includes(event.phase))?.phase;
+      const hostFinished =
+        verified || run.host?.phase === "post_verification_pending" || run.host?.phase === "deployed";
+      const phaseState = hostFinished
+        ? "done"
+        : noChange
+          ? "skipped"
+          : failed
+            ? "failed"
+            : warning
+              ? "unknown"
+              : stage
+                ? "running"
+                : "waiting";
+      const steps = orderedSteps(hostSteps, phase => t("host." + phase), {
+        status: phaseState,
+        step: stage,
+        skip: noChange ? hostSteps.filter(id => id !== "checking_host") : []
+      });
+      const verification = (run.steps || []).find(
+        step => step.name?.split(" / ").at(-1) === "Verify exact commit and tested PR evidence"
+      );
+      steps.unshift({
+        id: "release-gate",
+        label: deploymentPhaseLabel("deploy_verify_ci"),
+        status: verification ? workflowStepState(verification) : stage || hostFinished || noChange ? "done" : "waiting"
+      });
+      const approval = steps.find(step => step.id === "checking_host");
+      if (noChange) approval.status = "done";
+      steps.push({
+        id: "runtime",
+        label: t("verify_runtime"),
+        status: verified
+          ? "done"
+          : noChange
+            ? "skipped"
+            : warning
+              ? "unknown"
+              : hostFinished && !failed
+                ? "running"
+                : "waiting"
+      });
+      const state =
+        verified || noChange
+          ? "done"
+          : failed
+            ? "failed"
+            : warning
+              ? "unknown"
+              : run.status === "in_progress"
+                ? "running"
+                : "waiting";
+      return { steps, status: state, summary: productionStatusLabel({ status }) };
+    }
+    function productionJournal(run) {
+      const entries = (run.journal || [])
+        .filter(entry => !entry.metrics)
+        .map(event => {
+          const message = Number.isInteger(event.buildStep)
+            ? t("build_step", { step: event.buildStep, status: t("build." + event.status) })
+            : [deploymentPhaseLabel(event.phase), deploymentReason(event.reason)].filter(Boolean).join(" · ");
+          return message ? [event.at && date(event.at), message].filter(Boolean).join(" · ") : "";
+        })
+        .filter(Boolean);
+      if (!entries.length || (run.host?.phase && run.journal?.at(-1)?.phase !== run.host.phase)) {
+        const phase = deploymentPhaseLabel(run.host?.phase);
+        if (phase) entries.push([phase, deploymentReason(run.host?.reason)].filter(Boolean).join(" · "));
+      }
+      return entries.join("\n");
+    }
+    return { productionProgress, productionJournal };
+  }
   function addToggleLabel(details, parent) {
     const label = node("span", "text-primary fs-7 fw-semibold");
     const update = () => (label.textContent = t(details.open ? "collapse" : "view"));
@@ -401,6 +505,7 @@
   }
   window.AdminReleaseProgress = {
     createTimeline,
+    createProductionView,
     createLog,
     orderedSteps,
     addToggleLabel,

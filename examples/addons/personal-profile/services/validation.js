@@ -78,6 +78,24 @@ function rows(values, limit, read) {
     return { ...read(value), visible: value.visible !== false };
   });
 }
+const maxTracks = 5;
+function audio(value) {
+  if (value === undefined) return { tracks: [], autoplay: true, loop: true };
+  if (!value || !Array.isArray(value.tracks)) fail();
+  const ids = new Set();
+  const tracks = rows(value.tracks, maxTracks, row => {
+    const id = text(row.id, 24, true);
+    if (!/^[a-f0-9]{24}$/.test(id) || ids.has(id)) fail("badAudio");
+    ids.add(id);
+    return { id, title: text(row.title, 150, true) };
+  });
+  return { tracks, autoplay: value.autoplay === true, loop: value.loop === true };
+}
+function videoMode(video) {
+  const mode = video.mode === undefined ? (video.autoplay === true ? "muted" : "manual") : video.mode;
+  if (!["manual", "muted", "sound"].includes(mode)) fail("badVideo");
+  return mode;
+}
 function content(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) fail();
   const accent = text(input.accent, 7);
@@ -109,10 +127,12 @@ function content(input) {
       if (!Number.isInteger(level) || level < 0 || level > 100) fail();
       return { label: text(row.label, 100, true), level };
     }),
+    audio: audio(input.audio),
     videos: rows(input.videos, 6, row => ({
       title: text(row.title, 150, true),
       url: "https://www.youtube.com/watch?v=" + youtube(row.url),
-      autoplay: row.autoplay === true,
+      mode: videoMode(row),
+      autoplay: videoMode(row) !== "manual",
       loop: row.loop === true
     }))
   };
@@ -134,14 +154,17 @@ function defaults(user = {}) {
     links: [],
     sections: [],
     skills: [],
+    audio: audio(),
     videos: []
   };
 }
 function embed(video) {
   const id = youtube(video.url),
     query = new URLSearchParams({
-      autoplay: video.autoplay ? "1" : "0",
-      mute: video.autoplay ? "1" : "0",
+      // The player starts only after visibility and visitor preferences are known.
+      autoplay: "0",
+      mute: videoMode(video) === "muted" ? "1" : "0",
+      enablejsapi: "1",
       playsinline: "1",
       rel: "0"
     });
@@ -151,4 +174,4 @@ function embed(video) {
   }
   return "https://www.youtube-nocookie.com/embed/" + id + "?" + query;
 }
-module.exports = { ProfileError, text, slug, link, youtube, avatar, content, defaults, embed };
+module.exports = { ProfileError, text, slug, link, youtube, avatar, maxTracks, videoMode, content, defaults, embed };

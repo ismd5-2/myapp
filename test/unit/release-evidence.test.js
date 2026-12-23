@@ -11,7 +11,7 @@ const { requestJson } = require("../../services/authHttp");
 const app = require("../../package.json");
 
 test("R2 bounds streamed, oversized, malformed and slow provider responses", async () => {
-  let closed = false;
+  const closed = Promise.withResolvers();
   const server = http.createServer((req, res) => {
     if (req.url === "/large") {
       res.writeHead(200, { "content-length": 70000 });
@@ -20,9 +20,7 @@ test("R2 bounds streamed, oversized, malformed and slow provider responses", asy
       res.write("x".repeat(40000));
       res.end("x".repeat(40000));
     } else if (req.url === "/slow") {
-      req.on("close", () => {
-        closed = true;
-      });
+      req.once("close", () => closed.resolve(true));
       res.write('{"ok":');
       // No final chunk: the request deadline must abort a body already being read.
     } else if (req.url === "/utf8") {
@@ -44,8 +42,13 @@ test("R2 bounds streamed, oversized, malformed and slow provider responses", asy
     const start = Date.now();
     await assert.rejects(requestJson(base + "/slow", {}, { timeoutMs: 100 }));
     assert.ok(Date.now() - start < 2000);
-    await new Promise(resolve => setTimeout(resolve, 30));
-    assert.equal(closed, true);
+    const signal = AbortSignal.timeout(2000);
+    const deadline = new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("slow provider connection did not close")), {
+        once: true
+      });
+    });
+    assert.equal(await Promise.race([closed.promise, deadline]), true);
     assert.deepEqual(await requestJson(base + "/oauth"), {
       status: 400,
       ok: false,
@@ -122,6 +125,17 @@ test("R2 requires exact identity, environment, verified browser source and fresh
   }
 });
 
+// A host installation can select its GitHub App even when the test token is absent.
+// Restrict PHP to the checkout and keep its HTTP stream wrapper offline.
+const verifierArgs = [
+  "-n",
+  "-d",
+  "open_basedir=" + require("node:path").resolve(__dirname, "../../scripts"),
+  "-d",
+  "allow_url_fopen=0",
+  "-d",
+  "display_errors=stderr"
+];
 const phpAvailable = spawnSync("php", ["-v"]).status === 0;
 test(
   "R2 verifies actual workflow metadata and required job steps before PASS",
@@ -161,6 +175,7 @@ test(
       return spawnSync(
         "php",
         [
+          ...verifierArgs,
           "-r",
           'require "scripts/verify-release-evidence.php"; $x=json_decode(stream_get_contents(STDIN),true); echo json_encode(verifyReleaseEvidence($x["run"],$x["jobs"],$x["sha"],"previous-user/widget",$x["now"]));'
         ],
@@ -262,15 +277,19 @@ test(
   "R2 manual dispatch with no host token fails explicitly without recording evidence",
   { skip: !phpAvailable },
   () => {
-    const result = spawnSync("php", ["scripts/verify-release-evidence.php", "dispatch", "a".repeat(40)], {
-      cwd: require("node:path").resolve(__dirname, "../.."),
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        UPDATE_GITHUB_TOKEN_FILE: "/tmp/nonexistent-ismd5-test-token",
-        ISMD5_EVIDENCE_GITHUB_TOKEN: ""
+    const result = spawnSync(
+      "php",
+      [...verifierArgs, "scripts/verify-release-evidence.php", "dispatch", "a".repeat(40)],
+      {
+        cwd: require("node:path").resolve(__dirname, "../.."),
+        encoding: "utf8",
+        env: {
+          UPDATE_GITHUB_REPOSITORY: process.env.UPDATE_GITHUB_REPOSITORY,
+          UPDATE_GITHUB_REPOSITORY_ID: process.env.UPDATE_GITHUB_REPOSITORY_ID,
+          UPDATE_GITHUB_TOKEN_FILE: "/tmp/nonexistent-ismd5-test-token"
+        }
       }
-    });
+    );
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /github_evidence_token_missing/);
   }

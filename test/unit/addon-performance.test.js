@@ -207,3 +207,38 @@ test("native external requests rank a delayed handler first and settle once on f
   await run(1, {});
   assert.equal((await metrics.snapshot()).scope, "off");
 });
+
+test("a successful worker result is counted as an error if the health write or lease release fails", async t => {
+  const id = "internet-toolbox";
+  const doc = { _id: id, digest: "e".repeat(64), manifest: await example.manifest(id), enabled: true };
+  inventory(t, [doc]);
+  let failure;
+  for (const name of ["exists", "create"]) t.mock.method(AddonLock, name, async () => null);
+  t.mock.method(AddonLock, "deleteOne", async filter => {
+    if (filter.token && failure === "release") throw new Error("lease release failed");
+  });
+  t.mock.method(Addon, "findById", async () => doc);
+  t.mock.method(Addon, "updateOne", async () => {});
+  t.mock.method(require("../../services/commerceAccess"), "enforce", async () => {});
+  t.mock.method(require("../../services/addons/replicas"), "ensure", async () => "/fixture");
+  t.mock.method(require("../../services/addons/i18n"), "bundle", async () => ({}));
+  t.mock.method(require("../../services/addons/runtime"), "run", async () => ({ ok: true }));
+  t.mock.method(require("../../services/logger"), "error", () => {});
+  const governance = require("../../services/addons/governance");
+  t.mock.method(governance, "markHealthy", async () => {
+    if (failure === "health") throw new Error("health write failed");
+  });
+  t.mock.method(governance, "markFailure", async () => ({ quarantined: false }));
+
+  const invoke = () => manager.execute(id, { user: admin, body: {} });
+  failure = "health";
+  await assert.rejects(invoke(), { statusCode: 500 });
+  const [first] = (await metrics.snapshot()).items;
+  assert.deepEqual([first.calls, first.errors, first.errorPercent], [1, 1, 100]);
+  failure = "release";
+  await assert.rejects(invoke(), /lease release failed/);
+  failure = null;
+  assert.deepEqual(await invoke(), { ok: true });
+  const [last] = (await metrics.snapshot()).items;
+  assert.deepEqual([last.calls, last.errors, last.samples], [3, 2, 3]);
+});

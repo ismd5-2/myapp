@@ -1,3 +1,52 @@
+## 1.141.0 · 23/12/2026
+
+- Thêm [Hiệu năng addon](docs/ADDONS.md#addon-performance) trong Quản trị → Tiện ích. Báo cáo hiển thị lượt gọi, lỗi, p95 và dung lượng theo gói trong 15 phút gần nhất trên tiến trình đang trả lời. Gói chạy bằng tiến trình con riêng có thêm CPU trung bình và RAM đỉnh khi có mẫu.
+- Mặc định chỉ đo lượt gọi của quản trị viên. Đặt `addon_performance_scope` thành `all` để đo mọi lượt hoặc `off` để tắt. Lỗi khi ghi trạng thái sau khi chạy addon cũng được tính vào báo cáo.
+
+## 1.140.2 · 23/12/2026
+
+- Khi chuyển mục trong cùng tab quản trị, trình duyệt chỉ tải mã khởi tạo bảng điều khiển một lần cho mỗi phiên bản. Từng lượt vào vẫn kiểm tra thiết bị và quyền truy cập.
+
+## 1.140.1 · 23/12/2026
+
+- Giảm CPU của tiến trình web khi cập nhật tình trạng hệ thống. Tổng quan chỉ đọc thông tin của bản sao lưu mới nhất và kết quả diễn tập đã lưu. Trạng thái chuyển sang cảnh báo khi dữ liệu quá hạn hoặc bộ điều phối mất nhịp.
+
+## 1.140.0 · 23/12/2026
+
+- Làm lại danh mục và trang quản lý tiện ích trên điện thoại và máy tính. Có thể tìm theo tên, mô tả hoặc mã không dấu, lọc theo danh mục, bật menu nhanh và ghim tiện ích. Nút Quay lại của trình duyệt khôi phục bộ lọc.
+- Thêm lối về danh mục trên trang tiện ích. Trong [Thư viện tiện ích](docs/ADDONS.md), có thể lọc các gói đã cài, chưa cài và có cập nhật. Trang quản trị đưa thao tác lên đầu mỗi gói và thu gọn phần tải ZIP.
+
+## 1.139.2 · 23/12/2026
+
+- Phân biệt mất kết nối, bảo trì, lỗi cổng 502, dịch vụ chưa sẵn sàng 503 và phản hồi quá hạn 504. Hiện mã HTTP và mã yêu cầu khi có để tra nhật ký. Quản trị viên được xem nguyên nhân đã phân loại, gồm cả lỗi xác thực khi kiểm tra Google OAuth.
+- Giảm thời gian kiểm tra tiện ích định kỳ bằng cách dùng lại nội dung ZIP đã xác minh khi toàn bộ byte trùng khớp. Vẫn kiểm tra quyền tin cậy và từng tệp đã cài.
+
+## 1.139.1 · 23/12/2026
+
+- Bấm Đang chạy, Đang chờ, Bị chặn, Dữ liệu cũ hoặc Thất bại trong 24 giờ để xem đúng nhóm tác vụ hệ thống và GitHub.
+- Giữ kết quả riêng của từng lần chạy lại GitHub. Lượt triển khai kết thúc mà chưa xác minh được kích hoạt vẫn có cảnh báo trong lịch sử.
+
+## 1.139.0 · 23/12/2026
+
+- Thiết lập website kiểm tra phiên bản theo từng nhóm. Có thể xem lại và đưa giá trị cũ của phần Chung và thông báo khách vào biểu mẫu.
+- Gửi thông báo ngay hoặc hẹn giờ theo người và nhóm, xem lịch sử, hủy lịch chờ và chống tạo trùng khi gửi lại cùng yêu cầu.
+- Cấu hình so sánh hai lần thay đổi. Ngôn ngữ hỗ trợ Excel và dịch hàng loạt. SEO có điểm theo trang, kiểm tra liên kết và so sánh thứ hạng truy vấn.
+- Studio thêm thư viện mẫu, sắp xếp khối và tìm phiên bản. Trang lỗi theo dõi lưu lượng và cảnh báo tăng đột biến. PWA kiểm tra cài đặt, báo lượt cài và làm mới trang ngoại tuyến.
+- Chạy song song một số bước khởi động độc lập và ghi thời gian khởi động. Xem [hướng dẫn quản trị Website](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md).
+
+## 1.138.2 · 23/12/2026
+
+- Giảm giật khi chuyển mục quản trị trên điện thoại. Bộ lọc Trung tâm tác vụ dùng trạng thái hiển thị có sẵn và trình duyệt có thể giải phóng các màn hình cũ sau khi tải mô-đun.
+
+## Addon Profile cá nhân 1.3.0 · 23/12/2026
+
+- Chọn phát thủ công, tự phát tắt tiếng hoặc thử tự phát có tiếng cho từng video YouTube. Giữ cách phát của video đã lưu.
+- Thêm [nhạc nền từ thiết bị](docs/PERSONAL_PROFILE_ADDON.md#nhạc-nền-từ-thiết-bị), nghe thử, sắp xếp và lặp danh sách. Chỉ chia sẻ bài hiển thị sau khi xuất bản.
+
+## 1.138.1 · 22/12/2026
+
+- Sau khi lưu ảnh đại diện, tên hoặc email, trang hồ sơ không tự tải lại giữa lúc đang mở tab khác. Nếu vẫn ở trang cũ, hồ sơ tiếp tục tải lại để cập nhật thông tin.
+
 ## 1.138.0 · 21/12/2026
 
 - Trong VPS & Trung tâm dung lượng, mở **Dung lượng theo ổ** để xem dung lượng trống, nhóm dữ liệu và biến động 24 giờ hoặc 7 ngày. Phân biệt dung lượng trên ổ và kích thước tệp. Ghi rõ số đo thiếu và thời điểm dữ liệu cũ.

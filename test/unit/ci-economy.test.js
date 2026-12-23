@@ -447,3 +447,38 @@ test("source changes isolate identical run numbers and reject delayed or mismatc
   active = { ...active, transportError: {} };
   await assert.rejects(ci.runs(read), /source_unverified/);
 });
+
+test("repairing a queued rerun requires matching exact attempts and keeps each conclusion", async t => {
+  const task = require("../../models/SystemTask");
+  const row = {
+    sourceId: source.repositoryId + ":123:1",
+    sourceVersion: adapter.map(run).sourceVersion + 100,
+    metadata: { sha: run.sha, workflow: run.path }
+  };
+  const query = {
+    select: () => query,
+    sort: () => query,
+    limit: () => query,
+    maxTimeMS: () => query,
+    lean: async () => [row]
+  };
+  t.mock.method(task, "find", () => query);
+  t.mock.method(ci, "runs", async () => ({ ...source, runs: [] }));
+  let successor = null;
+  t.mock.method(ci, "exactRun", async (id, attempt) =>
+    attempt === 1 ? { ...run, id, attempt, conclusion: "failure" } : successor
+  );
+  assert.deepEqual((await adapter.scan()).items, []);
+  successor = { ...run, sha: "b".repeat(40) };
+  assert.deepEqual((await adapter.scan()).items, []);
+  successor = run;
+  const result = (await adapter.scan()).items;
+  assert.equal(result.length, 2);
+  const original = result.find(item => item.attempt === 1);
+  const rerun = result.find(item => item.attempt === 2);
+  assert.equal(original.status, "failed");
+  assert.equal(original.capabilities.retry, false);
+  assert.equal(original.sourceVersion, row.sourceVersion + 1);
+  assert.equal(rerun.status, "success");
+  assert.equal(rerun.rerunOf, original.sourceId);
+});

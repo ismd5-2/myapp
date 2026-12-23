@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("shared table helper loads ten rows at eighty percent of each table", () => {
-  const scripts = read("public/js/scripts.js");
+  const scripts = read("public/js/table-scroll.js");
   assert.match(scripts, /function infiniteTable\(/);
   assert.match(scripts, /tableScrollProgress\(table, scrollRoot\) < threshold/);
   assert.match(scripts, /const TABLE_SCROLL_THRESHOLD = 0\.8/);
@@ -16,7 +16,21 @@ test("shared table helper loads ten rows at eighty percent of each table", () =>
   assert.match(scripts, /observer\?\.disconnect\(\)/);
   assert.match(scripts, /const LOCAL_TABLE_SIZE = 10/);
   assert.match(scripts, /spinner-border spinner-border-sm text-primary/);
-  assert.match(scripts, /infiniteTable,/);
+  assert.match(scripts, /App\.infiniteTable = infiniteTable/);
+  for (const template of [
+    "container",
+    "emails/verify",
+    "auth/login",
+    "auth/password-reset",
+    "auth/regsiter",
+    "auth/native-captcha"
+  ]) {
+    const view = read("views/themes/default/" + template + ".ejs");
+    const files = [...view.matchAll(/\/js\/([\w-]+)\.js/g)].map(match => match[1]);
+    assert.ok(files.includes("scripts"), template);
+    assert.equal(files[files.indexOf("scripts") + 1], "table-scroll", template);
+    assert.equal(files.filter(file => file === "table-scroll").length, 1);
+  }
 });
 
 test("admin users use managed tables while email logs retain their cursor pagination", () => {
