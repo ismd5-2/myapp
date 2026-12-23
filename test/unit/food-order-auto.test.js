@@ -102,7 +102,7 @@ async function setup(request, settings = {}) {
   const context = {
     window,
     document,
-    location: { search: "" },
+    location: { search: settings.search || "" },
     URLSearchParams,
     SpeechSynthesisUtterance: function (text) {
       this.text = text;
@@ -116,6 +116,7 @@ async function setup(request, settings = {}) {
     },
     clearInterval() {},
     App: {
+      confirm: async message => settings.confirm?.(message),
       actionNotice() {},
       toast() {},
       infiniteTable: options => {
@@ -433,4 +434,83 @@ test("order cards append 10 per scroll and preserve earlier cards", async () => 
   assert.equal(infinite.target.children.length, 23);
   assert.equal(infinite.hasMore(), false);
   assert.equal(requested.filter(url => url.includes("limit=10")).length, 3);
+});
+
+test("counter keeps accepted work visible, filters by service and requires cancellation confirmation", async () => {
+  let allow = false;
+  const reads = [],
+    writes = [];
+  const pending = {
+    ...order(),
+    nextStatuses: ["confirmed", "cancelled"],
+    total: 54000,
+    createdAt: "2026-12-01T11:10:00Z"
+  };
+  const ui = await setup(
+    async (url, options) => {
+      if (options?.method === "POST") {
+        writes.push(options.body);
+        throw Object.assign(new Error("Someone else accepted"), { status: 409 });
+      }
+      if (!url.includes("limit=10")) return emptyQueue();
+      reads.push(url);
+      return { items: [pending], counts: { new: 1 }, total: 1, pages: 1 };
+    },
+    { confirm: () => allow }
+  );
+  assert.match(reads[0], /status=active/);
+  assert.match(reads[0], /sort=oldest/);
+  assert.match(reads[0], /summary=1/);
+  const cancel = find(ui.content, e => e.dataset.next === "cancelled");
+  await cancel.listeners.click();
+  assert.equal(writes.length, 0);
+  allow = true;
+  await cancel.listeners.click();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].from, "new");
+  assert.equal(writes[0].status, "cancelled");
+  assert.equal(reads.length, 2, "refresh after a conflicting change");
+  await find(ui.content, e => e.dataset.stage === "preparing").listeners.click();
+  assert.match(reads.at(-1), /status=preparing/);
+  const mode = find(ui.content, e => e.tag === "select" && e.children.some(c => c.value === "delivery"));
+  mode.value = "delivery";
+  mode.listeners.change();
+  assert.match(reads.at(-1), /mode=delivery/);
+});
+test("notification link selects the exact order even outside the first page", async () => {
+  let url = "";
+  await setup(
+    async path => {
+      if (path.includes("limit=10")) url = path;
+      return emptyQueue();
+    },
+    { search: "?order=aaaaaaaa-1111-2222-3333-444444444444" }
+  );
+  assert.match(url, /status=all/);
+  assert.match(url, /id=aaaaaaaa-1111-2222-3333-444444444444/);
+});
+test("automatic acceptance processes the oldest 30 then drains the remaining queue", async () => {
+  const storage = new Map([["food-order-voice", JSON.stringify({ receive: true, enabled: false })]]);
+  const waiting = Array.from({ length: 32 }, (_, i) => ({ ...order(), id: String(i) }));
+  const accepted = [];
+  const paths = [];
+  await setup(
+    async (url, options) => {
+      if (options?.method === "POST") {
+        accepted.push(url.split("/").at(-2));
+        return waiting.shift();
+      }
+      if (url.includes("limit=10")) return emptyQueue();
+      paths.push(url);
+      return { items: waiting.slice(0, 30) };
+    },
+    { storage }
+  );
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(paths.length, 2);
+  assert.ok(paths.every(path => path.includes("sort=oldest")));
+  assert.deepEqual(
+    accepted,
+    Array.from({ length: 32 }, (_, i) => String(i))
+  );
 });

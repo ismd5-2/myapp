@@ -43,7 +43,14 @@ Mở **Quản trị → Tiện ích → Hiệu năng addon** bằng tài khoản
 
 ## Menu & Đặt món — Tần 1618
 
-Gói `food-order` **1.8.1** cần core **1.12.1** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Quản trị → Tiện ích → Thư viện Tiện ích**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.
+Gói `food-order` **1.13.0** cần core **1.64.0** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Quản trị → Tiện ích → Thư viện Tiện ích**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.
+
+### Quầy nhận đơn 1.13.0
+
+- **Đang xử lý** gồm đơn mới, đã xác nhận, đang chuẩn bị, sẵn sàng, đang giao và đã giao còn chờ hoàn tất. Đơn cũ nhất nằm trước. Dùng **Tất cả** để xem cả đơn đã kết thúc theo thứ tự mới nhất. Chọn tại bàn, mang về hoặc giao hàng để lọc cả danh sách và bộ đếm. Mở thông báo để xem riêng một đơn, sau đó trở về danh sách đang xử lý.
+- Nhân viên chọn **Nhận đơn → Bắt đầu làm → Món đã sẵn sàng**. Với đơn giao hàng, chọn **Giao cho tài xế → Đã giao cho khách** trước khi hoàn tất. Hủy đơn cần xác nhận. Nếu có người khác chuyển trước, quầy tải lại trạng thái hiện tại.
+- **Tự nhận đơn** và **Tự đọc đơn** được lưu riêng trên trình duyệt. Khi bật tự nhận và đang xem tab đơn hàng, quầy nhận mọi hình thức theo thứ tự đến, mỗi lượt tối đa 30 đơn. Bộ lọc chỉ thay đổi phần hiển thị. Khi mất kết nối trực tiếp, dùng **Làm mới** để kiểm tra danh sách. Khi kết nối lại, quầy kiểm tra các đơn còn chờ.
+- Khách có thể sắp xếp món theo giá, kiểm tra số phần đã chọn và xem lại **Đơn của tôi → Cập nhật trạng thái**. Đơn tại bàn và mang về bỏ qua hai bước giao hàng.
 
 Menu mặc định **tạm ngừng nhận đơn** để Admin cập nhật giá, ảnh, địa chỉ, giờ hoạt động, phí giao và đơn tối thiểu. Trong **Sửa menu & thông tin quán**, bật **Nhận đơn công khai**, rồi **Lưu menu**. Nhóm lựa chọn có loại **Size** (chọn một) hoặc **Topping** (không bắt buộc, có số lượng), giá và đơn vị tùy chỉnh. Hai Admin cùng sửa sẽ nhận 409 nếu bản menu đã thay đổi. Moderator được xem/xử lý đơn nhưng không được sửa menu hay cấp homepage.
 

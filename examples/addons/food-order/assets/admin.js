@@ -21,25 +21,31 @@ window.FoodOrderAdmin = async root => {
   const content = host.querySelector("[data-admin-content]"),
     notice = host.querySelector("[data-admin-notice]");
   const money = value => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
+  const tr = (vi, en) => (document.documentElement?.lang === "en" ? en : vi);
   const statuses = {
-    new: "Mới",
-    confirmed: "Đã xác nhận",
-    preparing: "Đang chuẩn bị",
-    ready: "Sẵn sàng",
-    shipping: "Đang giao",
-    delivered: "Đã giao",
-    completed: "Hoàn tất",
-    cancelled: "Đã hủy"
+    new: tr("Mới", "New"),
+    confirmed: tr("Đã xác nhận", "Confirmed"),
+    preparing: tr("Đang chuẩn bị", "Preparing"),
+    ready: tr("Sẵn sàng", "Ready"),
+    shipping: tr("Đang giao", "In transit"),
+    delivered: tr("Đã giao", "Delivered"),
+    completed: tr("Hoàn tất", "Completed"),
+    cancelled: tr("Đã hủy", "Cancelled")
   };
-  const transitions = {
-    new: ["confirmed", "cancelled"],
-    confirmed: ["preparing", "cancelled"],
-    preparing: ["ready", "cancelled"],
-    ready: ["completed", "cancelled"],
-    completed: [],
-    cancelled: []
+  const actionsByStatus = {
+    confirmed: tr("Nhận đơn", "Accept"),
+    preparing: tr("Bắt đầu làm", "Start preparation"),
+    ready: tr("Món đã sẵn sàng", "Mark ready"),
+    shipping: tr("Giao cho tài xế", "Dispatch"),
+    delivered: tr("Đã giao cho khách", "Mark delivered"),
+    completed: tr("Hoàn tất đơn", "Complete order"),
+    cancelled: tr("Hủy đơn", "Cancel order")
   };
-  const modes = { dine_in: "Tại bàn", takeaway: "Mang về", delivery: "Giao hàng" };
+  const modes = {
+    dine_in: tr("Tại bàn", "Dine in"),
+    takeaway: tr("Mang về", "Takeaway"),
+    delivery: tr("Giao hàng", "Delivery")
+  };
   const node = (tag, text = "", cls = "") => {
     const e = document.createElement(tag);
     e.textContent = text;
@@ -87,7 +93,10 @@ window.FoodOrderAdmin = async root => {
     recipients = [],
     currentUserId = "",
     tab = "orders",
-    filter = new URLSearchParams(location.search).has("order") ? "all" : "new",
+    focusId = new URLSearchParams(location.search).get("order") || "",
+    filter = focusId ? "all" : "active",
+    modeFilter = "",
+    productSearch = "",
     generation = 0,
     ordersInfinite = null,
     feedbackInfinite = null,
@@ -194,10 +203,10 @@ window.FoodOrderAdmin = async root => {
     return input;
   }
   function orderControls(parent) {
-    const controls = node("div", "", "d-flex flex-wrap gap-5 mb-4");
+    const controls = node("div", "", "counter-controls");
     receiveToggle = switchControl(
       controls,
-      "Tự nhận đơn",
+      tr("Tự nhận đơn", "Auto-accept"),
       autoEnabled,
       () => {
         autoEnabled = receiveToggle.checked;
@@ -209,7 +218,7 @@ window.FoodOrderAdmin = async root => {
     );
     voiceToggle = switchControl(
       controls,
-      "Tự đọc đơn",
+      tr("Tự đọc đơn", "Read aloud"),
       voiceEnabled,
       () => {
         voiceEnabled = voiceToggle.checked;
@@ -221,6 +230,16 @@ window.FoodOrderAdmin = async root => {
       "voice"
     );
     voiceToggle.disabled = !window.speechSynthesis;
+    controls.append(
+      node(
+        "span",
+        tr(
+          "Áp dụng cho mọi đơn khi mở tab này, kể cả khi lọc.",
+          "Applies to all orders while this tab is visible, even when filtered."
+        ),
+        "text-gray-600 fs-7"
+      )
+    );
     parent.append(controls);
   }
   function voicePanel(parent) {
@@ -253,11 +272,17 @@ window.FoodOrderAdmin = async root => {
     autoPending = false;
     try {
       // Drain page one; accepted orders leave the new queue. A bounded batch keeps the UI responsive.
-      const result = await request("/orders?status=new&page=1");
-      for (const order of result.items.slice().reverse()) {
+      const result =
+        autoEnabled || voiceEnabled
+          ? await request(autoEnabled ? "/orders?status=new&sort=oldest&page=1" : "/orders?status=new&page=1")
+          : { items: [] };
+      if (!activeAuto(session)) return;
+      const queue = autoEnabled ? result.items : result.items.slice().reverse();
+      for (const order of queue) {
         if (!activeAuto(session)) break;
         let accepted = order;
         if (autoEnabled) {
+          if (updating.has(order.id)) continue;
           try {
             accepted = await request(`/orders/${order.id}/status`, {
               method: "POST",
@@ -275,11 +300,18 @@ window.FoodOrderAdmin = async root => {
         }
       }
       if (activeAuto(session)) {
-        if (autoEnabled && result.items.length === 30) autoPending = true;
+        if (autoEnabled && result.items.length === 30 && !updating.size) autoPending = true;
         await orders(true);
+        if (activeAuto(session)) connection();
       }
     } catch (error) {
-      if (activeAuto(session)) show(error.message, true);
+      if (activeAuto(session)) {
+        show(error.message, true);
+        notice.replaceChildren(
+          node("span", tr("Chưa đồng bộ được đơn hàng. ", "Could not sync orders. ")),
+          button(tr("Thử lại", "Retry"), autoReceive)
+        );
+      }
     } finally {
       autoBusy = false;
       if (autoPending) {
@@ -292,6 +324,22 @@ window.FoodOrderAdmin = async root => {
   const onOrdersChanged = () => {
     if (host.isConnected && tab === "orders") return autoReceive();
   };
+  function connection() {
+    if (tab !== "orders") return;
+    notice.replaceChildren();
+    if (!socket?.connected)
+      notice.append(
+        node(
+          "span",
+          tr(
+            "Chưa kết nối trực tiếp. Dùng Làm mới để kiểm tra đơn.",
+            "Live updates unavailable. Refresh to check orders."
+          ),
+          "text-warning fw-semibold"
+        )
+      );
+  }
+  socket?.on("disconnect", connection);
   socket?.on("food-order:changed", onOrdersChanged);
   socket?.on("connect", onOrdersChanged);
   const visibilityChanged = () => {
@@ -379,10 +427,118 @@ window.FoodOrderAdmin = async root => {
     );
     parent.append(wrap);
   }
+  const updating = new Set();
+  async function advance(order, next) {
+    if (updating.has(order.id)) return;
+    updating.add(order.id);
+    try {
+      if (
+        next === "cancelled" &&
+        !(await App.confirm(tr("Hủy đơn ", "Cancel order ") + order.code + " · " + money(order.total) + "?"))
+      )
+        return;
+      if (!host.isConnected || tab !== "orders") return;
+      try {
+        await request("/orders/" + order.id + "/status", {
+          method: "POST",
+          body: { from: order.status, status: next }
+        });
+        show(tr("Đã cập nhật ", "Updated ") + order.code + " · " + statuses[next]);
+      } catch (error) {
+        if (error.status !== 409 && error.statusCode !== 409) throw error;
+        show(
+          tr("Đơn đã thay đổi ở thiết bị khác. Đang tải lại.", "This order changed on another device. Refreshing."),
+          true
+        );
+      }
+      if (host.isConnected && tab === "orders") await orders();
+    } finally {
+      updating.delete(order.id);
+    }
+  }
+  function orderUrl(page) {
+    const params = new URLSearchParams({ status: filter, page: String(page), limit: "10" });
+    if (modeFilter) params.set("mode", modeFilter);
+    if (focusId) params.set("id", focusId);
+    if (!["all", "completed", "cancelled"].includes(filter)) params.set("sort", "oldest");
+    if (page === 1) params.set("summary", "1");
+    return "/orders?" + params;
+  }
+  function orderFilter(label, choices, value, change) {
+    const select = node("select", "", "form-select form-select-sm w-auto");
+    select.setAttribute("aria-label", label);
+    for (const [key, text] of choices) {
+      const option = node("option", text);
+      option.value = key;
+      select.append(option);
+    }
+    select.value = value;
+    select.addEventListener("change", () => {
+      change(select.value);
+      orders().catch(error => show(error.message, true));
+    });
+    return select;
+  }
+  function counterTools(result) {
+    const tools = node("div", "", "counter-tools");
+    const activeLabel = tr("Đang xử lý", "Open orders");
+    if (focusId) {
+      tools.append(
+        button(tr("← Tất cả đơn đang xử lý", "← All open orders"), () => {
+          focusId = "";
+          filter = "active";
+          const url = new URL(location.href);
+          url.searchParams.delete("order");
+          window.history.replaceState(window.history.state, "", url);
+          return orders();
+        })
+      );
+    } else {
+      const stages = node("div", "", "counter-stages");
+      const counts = result.counts || {};
+      const activeCount = Object.values(counts).reduce((total, n) => total + n, 0);
+      for (const key of ["active", "new", "confirmed", "preparing", "ready", "shipping", "delivered"]) {
+        const label = key === "active" ? activeLabel : statuses[key];
+        const b = button(
+          label,
+          () => {
+            filter = key;
+            return orders();
+          },
+          filter === key ? "primary" : "light"
+        );
+        b.dataset.stage = key;
+        b.setAttribute("aria-pressed", String(filter === key));
+        b.append(node("strong", String(key === "active" ? activeCount : counts[key] || 0)));
+        stages.append(b);
+      }
+      content.append(stages);
+      tools.append(
+        orderFilter(
+          tr("Lọc trạng thái đơn", "Order status"),
+          [["active", activeLabel], ["all", tr("Tất cả", "All orders")], ...Object.entries(statuses)],
+          filter,
+          v => (filter = v)
+        ),
+        orderFilter(
+          tr("Hình thức phục vụ", "Service type"),
+          [["", tr("Mọi hình thức", "All service types")], ...Object.entries(modes)],
+          modeFilter,
+          v => (modeFilter = v)
+        )
+      );
+    }
+    tools.append(
+      button(tr("Làm mới", "Refresh"), () => orders()),
+      node("span", result.total + tr(" đơn", " orders"), "text-gray-600")
+    );
+    content.append(tools);
+    if (!result.items.length)
+      content.append(node("p", tr("Chưa có đơn trong nhóm này.", "No orders in this group."), "counter-empty"));
+  }
   async function orders(background = false) {
     const current = background ? generation : ++generation;
-    if (!background) content.textContent = "Đang tải đơn…";
-    const result = await request("/orders?status=" + encodeURIComponent(filter) + "&page=1&limit=10");
+    const result = await request(orderUrl(1));
     if (!host.isConnected || tab !== "orders" || current !== generation) return;
     const signature = JSON.stringify(result);
     if (background && signature === orderSignature) return;
@@ -391,56 +547,37 @@ window.FoodOrderAdmin = async root => {
     ordersInfinite?.destroy();
     content.replaceChildren();
     orderControls(content);
-    const tools = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5"),
-      select = node("select", "", "form-select form-select-sm w-auto");
-    for (const [value, label] of [["all", "Tất cả"], ...Object.entries(statuses)]) {
-      const option = node("option", label);
-      option.value = value;
-      select.append(option);
-    }
-    select.value = filter;
-    select.setAttribute("aria-label", "Lọc trạng thái đơn");
-    select.addEventListener("change", () => {
-      filter = select.value;
-      orders().catch(error => show(error.message, true));
-    });
-    tools.append(
-      select,
-      button("Làm mới", () => orders()),
-      node("span", result.total + " đơn", "text-muted")
-    );
-    content.append(tools);
-    if (!result.items.length) content.append(node("p", "Chưa có đơn trong nhóm này.", "text-muted"));
-    const list = node("div");
+    counterTools(result);
+    const list = node("div", "", "counter-grid");
     content.append(list);
+    const rendered = new Set();
     const renderOrder = order => {
-      const card = node("article", "", "border rounded p-4 mb-4"),
+      if (rendered.has(order.id)) return;
+      rendered.add(order.id);
+      const card = node("article", "", "counter-ticket"),
         heading = node("div", "", "d-flex justify-content-between flex-wrap gap-3 mb-3");
+      card.dataset.status = order.status;
+      const table =
+        order.customer.mode === "dine_in" && order.customer.table ? tr("Bàn ", "Table ") + order.customer.table : "";
       heading.append(
-        node("h3", order.code, "fs-5 mb-0"),
-        node("span", statuses[order.status], "badge badge-light-primary")
+        node("h3", table || modes[order.customer.mode], "fs-4 mb-0"),
+        node("span", statuses[order.status], "badge")
       );
+      const date = new Date(order.createdAt);
       card.append(
         heading,
-        node("p", new Date(order.createdAt).toLocaleString("vi-VN"), "text-muted fs-7 mb-2"),
         node(
           "p",
-          [
-            order.customer.name,
-            order.customer.phone,
-            modes[order.customer.mode],
-            order.customer.table ? "Bàn " + order.customer.table : ""
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          "mb-2"
-        )
+          order.code + " · " + date.toLocaleString(tr("vi-VN", "en-GB"), { dateStyle: "short", timeStyle: "short" }),
+          "text-gray-600 fs-7 mb-2"
+        ),
+        node("p", [order.customer.name, order.customer.phone].filter(Boolean).join(" · "), "mb-2")
       );
       if (order.customer.address) card.append(node("p", order.customer.address));
       for (const item of order.items) {
         card.append(node("p", `${item.quantity} × ${item.name} · ${money(item.total)}`, "fw-semibold mb-1"));
         if (item.quantity > 1 && item.selections.some(s => s.unit))
-          card.append(node("p", "Topping cho mỗi phần món:", "text-muted fs-7 mb-1"));
+          card.append(node("p", tr("Topping cho mỗi phần món", "Toppings per portion"), "text-muted fs-7 mb-1"));
         for (const s of item.selections)
           card.append(
             node(
@@ -454,32 +591,31 @@ window.FoodOrderAdmin = async root => {
         if (item.note) card.append(node("p", item.note, "text-danger fw-semibold fs-7 dish-note"));
       }
       if (order.coupon)
-        card.append(node("p", "Giảm giá · " + order.coupon.code + ": − " + money(order.discount), "mb-2"));
-      if (order.customer.note) card.append(node("p", "Ghi chú: " + order.customer.note, "alert alert-light"));
+        card.append(
+          node("p", tr("Giảm giá · ", "Discount · ") + order.coupon.code + ": − " + money(order.discount), "mb-2")
+        );
+      if (order.customer.note)
+        card.append(node("p", tr("Ghi chú · ", "Note · ") + order.customer.note, "alert alert-light"));
       card.append(
         node(
           "p",
-          "Tổng: " + money(order.total) + (order.deliveryFee ? " (gồm phí giao " + money(order.deliveryFee) + ")" : ""),
+          tr("Tổng · ", "Total · ") +
+            money(order.total) +
+            (order.deliveryFee ? tr(" (gồm phí giao ", " (includes delivery ") + money(order.deliveryFee) + ")" : ""),
           "fw-bold mt-3"
         )
       );
-      const actions = node("div", "", "d-flex gap-3 flex-wrap");
-      for (const next of order.nextStatuses || transitions[order.status] || [])
-        actions.append(
-          button(
-            statuses[next],
-            async () => {
-              await request(`/orders/${order.id}/status`, {
-                method: "POST",
-                body: { from: order.status, status: next }
-              });
-              show("Đã cập nhật " + order.code);
-              await orders();
-            },
-            next === "cancelled" ? "light-danger" : "primary"
-          )
+      const actions = node("div", "", "counter-actions");
+      for (const next of order.nextStatuses || []) {
+        const action = button(
+          actionsByStatus[next],
+          () => advance(order, next),
+          next === "cancelled" ? "light-danger" : "primary"
         );
-      card.append(actions);
+        action.dataset.next = next;
+        actions.append(action);
+      }
+      if (order.nextStatuses?.length) card.append(actions);
       list.append(card);
     };
     result.items.forEach(renderOrder);
@@ -491,7 +627,7 @@ window.FoodOrderAdmin = async root => {
       hasMore: () => version === generation && host.isConnected && tab === "orders" && hasMore,
       loadMore: async () => {
         if (version !== generation || !list.isConnected || !hasMore) return;
-        const next = await request("/orders?status=" + encodeURIComponent(filter) + "&page=" + nextPage + "&limit=10");
+        const next = await request(orderUrl(nextPage));
         if (version !== generation || tab !== "orders" || !host.isConnected || !list.isConnected) return;
         next.items.forEach(renderOrder);
         nextPage++;
@@ -1374,6 +1510,7 @@ window.FoodOrderAdmin = async root => {
       "primary"
     );
     saveMenu.dataset.saveMenu = "";
+    tools.className += " counter-save";
     tools.append(
       saveMenu,
       button("Tải lại menu", async () => {
@@ -1456,9 +1593,28 @@ window.FoodOrderAdmin = async root => {
       node("h3", "Món ăn (" + draft.products.length + ")", "fs-5"),
       button("+ Thêm món", () => productEditor(), "primary")
     );
-    content.append(heading);
+    const search = node("input", "", "form-control form-control-sm mb-4");
+    search.type = "search";
+    search.placeholder = tr("Tìm món để chỉnh sửa…", "Find a dish to edit…");
+    search.setAttribute("aria-label", search.placeholder);
+    search.value = productSearch;
+    const normalize = value =>
+      value
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d");
+    const productRows = [];
+    const applySearch = () => {
+      productSearch = search.value;
+      const term = normalize(productSearch.trim());
+      for (const { row, name } of productRows) row.hidden = !name.includes(term);
+    };
+    search.addEventListener("input", applySearch);
+    content.append(heading, search);
     draft.products.forEach((p, index) => {
-      const row = node("div", "", "border rounded p-3 mb-3 d-flex gap-3 align-items-center flex-wrap");
+      const row = node("div", "", "counter-product border rounded p-3 mb-3 d-flex gap-3 align-items-center flex-wrap");
+      productRows.push({ row, name: normalize(p.name) });
       if (p.image) {
         const img = node("img");
         img.src = p.image;
@@ -1494,6 +1650,7 @@ window.FoodOrderAdmin = async root => {
       );
       content.append(row);
     });
+    applySearch();
   }
   for (const b of host.querySelectorAll("[data-tab]"))
     b.addEventListener("click", async () => {
@@ -1507,8 +1664,11 @@ window.FoodOrderAdmin = async root => {
         reportPager = null;
         if (voiceEnabled) window.speechSynthesis?.cancel();
         tab = b.dataset.tab;
-        for (const item of host.querySelectorAll("[data-tab]"))
+        notice.replaceChildren();
+        for (const item of host.querySelectorAll("[data-tab]")) {
           item.className = "btn btn-sm btn-" + (item === b ? "primary" : "light-primary");
+          item.setAttribute("aria-pressed", String(item === b));
+        }
         if (tab === "orders") {
           orderSignature = "";
           await autoReceive();
@@ -1516,7 +1676,7 @@ window.FoodOrderAdmin = async root => {
         else {
           generation++;
           if (!draft) draft = await request("/menu");
-          if (host.isConnected) renderEditor();
+          if (host.isConnected && tab === "menu") renderEditor();
         }
       } catch (error) {
         show(error.message, true);
@@ -1543,6 +1703,7 @@ window.FoodOrderAdmin = async root => {
       reportPager?.destroy();
       socket?.off("food-order:changed", onOrdersChanged);
       socket?.off("connect", onOrdersChanged);
+      socket?.off("disconnect", connection);
       window.speechSynthesis?.removeEventListener("voiceschanged", updateVoiceControls);
       document.removeEventListener("visibilitychange", visibilityChanged);
       if (voiceEnabled) window.speechSynthesis?.cancel();

@@ -12,6 +12,7 @@ const example = require("../../services/addons/example");
 const pkg = require("../../services/addons/package");
 const User = require("../../models/User");
 const rateLimit = require("../../middleware/rateLimit");
+const i18n = require("../../services/i18n");
 const uri = process.env.MONGO_URI || "";
 test(
   "F2 installed addon: guest UI, three order modes, coupon, edit, languages, themes and keyboard",
@@ -53,7 +54,10 @@ test(
               minimumOrder: 0,
               deliveryFee: 15000
             },
-            categories: [{ id: "meal", name: "Meal" }],
+            categories: [
+              { id: "meal", name: "Meal" },
+              { id: "drink", name: "Drink" }
+            ],
             products: [
               {
                 id: "rice",
@@ -80,6 +84,15 @@ test(
                     options: [{ id: "egg", name: "Egg", price: 3000, unit: "egg" }]
                   }
                 ]
+              },
+              {
+                id: "tea",
+                categoryId: "drink",
+                name: "Tea",
+                description: "",
+                price: 5000,
+                available: false,
+                groups: []
               }
             ],
             coupons: [{ code: "SAVE", type: "fixed", value: 1000, minimum: 0, enabled: true }]
@@ -97,7 +110,7 @@ test(
       let expected = 0;
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
-          for (const width of [390, 1280]) {
+          for (const width of [320, 390, 1280]) {
             const context = await browser.createBrowserContext(),
               page = await context.newPage(),
               errors = [];
@@ -117,6 +130,14 @@ test(
                 fullPage: true
               });
             }
+            await page.select("[data-sort]", "asc");
+            assert.equal(await page.$eval(".product-open", e => e.disabled), true);
+            await page.select("[data-sort]", "desc");
+            assert.equal(await page.$eval(".product-open", e => e.disabled), false);
+            await page.click(".category-btn:nth-child(2)");
+            assert.equal(await page.$eval(".category-btn:nth-child(2)", e => e.getAttribute("aria-pressed")), "true");
+            assert.equal(await page.$$eval(".product-card", cards => cards.length), 1);
+            assert.doesNotMatch(await page.$eval("body", e => e.innerText), /food_order\./);
             await page.type("[data-search]", "dau");
             assert.equal(await page.$$eval(".product-card", e => e.length), 1);
             await page.type("[data-search]", "xyz");
@@ -132,9 +153,10 @@ test(
             });
             await page.type("[data-dialog] textarea", "less salt");
             await page.click("[data-dialog] button[type=submit]");
-            if (width === 390) await page.click("[data-mobile-cart]");
+            assert.equal(await page.$eval("[data-in-cart]", e => e.hidden), false);
+            if (width <= 390) await page.click("[data-mobile-cart]");
             const editSelector =
-              width === 390 ? "[data-dialog] .cart-line .btn-light-primary" : "[data-cart] .btn-light-primary";
+              width <= 390 ? "[data-dialog] .cart-line .btn-light-primary" : "[data-cart] .btn-light-primary";
             await page.click(editSelector);
             assert.equal(await page.$eval("input[value=large]", e => e.checked), true);
             assert.equal(await page.$eval(".topping-count", e => e.value), "1");
@@ -165,7 +187,7 @@ test(
                 );
                 await page.reload({ waitUntil: "networkidle0" });
               }
-              if (width === 390) {
+              if (width <= 390) {
                 await page.click("[data-mobile-cart]");
                 await page.click("[data-cart-next]");
               } else await page.click("[data-checkout]");
@@ -193,6 +215,7 @@ test(
               await submit.focus();
               await page.keyboard.press("Enter");
               await page.waitForSelector(".receipt-code");
+              assert.equal(await page.$$eval(".order-progress span", els => els.length), mode === "delivery" ? 7 : 5);
               const doc = await Order.findOne().sort({ createdAt: -1 }).lean();
               expected++;
               assert.equal(await Order.countDocuments(), expected);
@@ -224,12 +247,12 @@ test(
                 });
                 return {
                   status: response.status,
-                  message: (await response.json()).message,
-                  expected: App.t("food_order.errors.coupon_unavailable")
+                  message: (await response.json()).message
                 };
               });
               assert.equal(validation.status, 400);
-              assert.equal(validation.message, validation.expected);
+              // Backend-only errors are not in the storefront's page-specific i18n bundle.
+              assert.equal(validation.message, i18n.translate(lang, "food_order.errors.coupon_unavailable"));
             }
             assert.deepEqual(errors, []);
             // The language switch uses the real cookie-setting route and preserves the table URL.
