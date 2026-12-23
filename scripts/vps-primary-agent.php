@@ -149,7 +149,18 @@ function vpNginxErrorPages(): string
   if (!is_string($repository) || !preg_match('~^/[a-zA-Z0-9_/.-]+$~D', $repository)) {
     vfError("invalid_repository_path");
   }
-  $config = "";
+  $config = str_replace("@repository@", $repository, <<<'NGINX'
+location = /_ismd5/production-update {
+    internal;
+    alias @repository@/deploy/error-pages/updating.html;
+    default_type text/html;
+    charset utf-8;
+    add_header Cache-Control "private, no-store" always;
+    add_header X-Production-Update "1" always;
+    add_header Retry-After "20" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" always;
+}
+NGINX) . "\n";
   foreach ([
     502 => "Máy chủ ứng dụng tạm thời không phản hồi",
     503 => "Dịch vụ tạm thời không khả dụng",
@@ -164,6 +175,7 @@ function vpNginxErrorPages(): string
 error_page @code@ ${qvf_error_prefix}@code@;
 location = /_ismd5/http-error-@code@ {
     internal;
+    if (-f @repository@/locales/runtime/.managed-production-update) { rewrite ^ /_ismd5/production-update last; }
     root @repository@;
     default_type text/html;
     charset utf-8;
@@ -224,7 +236,8 @@ function vpTrafficMaps(array $stage, string $root, int $port): string
     . "map \$qvf_color \$qvf_socket_pool { default ismd5_socket; green ismd5_control; }\n"
     . "map \$upstream_addr \$qvf_sample { default 0; 127.0.0.1:$port 1; }\n"
     . "log_format qvf_release '\$qvf_sample \$status \$request_time';\n"
-    . "access_log $root/release-$id.log qvf_release;\n";
+    . 'map "$status:$upstream_http_x_production_update" $qvf_measure { default 1; "503:1" 0; }' . "\n"
+    . "access_log $root/release-$id.log qvf_release if=\$qvf_measure;\n";
 }
 
 function vpTrafficCounts(string $file): array

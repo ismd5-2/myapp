@@ -274,6 +274,12 @@
   }
 
   async function request(url, options = {}) {
+    // Reconnect listeners may refresh the page while the replacement is still
+    // being checked. Defer reads only. Never queue or replay a write.
+    if (updating() && /^(GET|HEAD)$/i.test(options.method || "GET")) {
+      await App.productionUpdate.finished();
+      options.signal?.throwIfAborted();
+    }
     const finishAddonLoading = beginAddonRequest(url);
     try {
       const headers = new Headers(options.headers || {});
@@ -491,7 +497,7 @@
   }
 
   async function recoverAfterResume(reason = "resume") {
-    if (document.hidden) return false;
+    if (document.hidden || updating()) return false;
 
     if (coreStylesReady()) {
       reinitializePageComponents();
@@ -512,7 +518,7 @@
         return true;
       }
 
-      if (navigator.onLine === false) return false;
+      if (navigator.onLine === false || updating()) return false;
 
       const now = Date.now();
       const previousReload = Number(sessionStorage.getItem(RESUME_RELOAD_KEY) || 0);
@@ -632,6 +638,10 @@
 
   const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
+  function updating() {
+    return window.App?.productionUpdate?.active();
+  }
+
   const documentNavigationPolicy = Object.freeze({
     scope: document.querySelector('meta[name="app-csp-scope"]')?.content || "",
     layout: document.querySelector('meta[name="app-layout"]')?.content || ""
@@ -735,7 +745,7 @@
   }
   function nativeDepart(value, replace = false, attachment = false) {
     const url = routeUrl(value);
-    if (!url) return false;
+    if (!url || updating()) return false;
     nativeDeparture = !attachment && nativeFeedback(url);
     // Retain the current document behind the selected full-page Metronic/Skeleton loader.
     if (nativeDeparture) showPageLoader(false);
@@ -1034,6 +1044,7 @@
   );
 
   function loadPage(url, push = true, replace = false, restoreScroll = null) {
+    if (updating()) return Promise.resolve(false);
     const next = routeUrl(url);
     const key = next?.href + "|" + push + "|" + replace;
     if (pendingPage?.key === key) return pendingPage.promise;
@@ -1099,6 +1110,8 @@
         signal: controller.signal
       });
       if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
+      // The update can win the race against the socket notification.
+      if (response.status === 503 && response.headers.get("X-Production-Update") === "1") return false;
       const type = response.headers.get("content-type") || "";
       if (
         response.redirected ||
@@ -1176,7 +1189,7 @@
 
   function navigate(value, options = {}) {
     const url = routeUrl(value);
-    if (!url) return Promise.resolve(false);
+    if (!url || updating()) return Promise.resolve(false);
     if (!canLoadPage(url.href) || options.native === true) {
       const generation = ++navigationGeneration;
       pageFetchController?.abort();
@@ -1330,6 +1343,10 @@
     adminEditorUnlimited: document.body?.dataset?.appFullAdmin === "true",
     csrfToken: meta,
     request,
+    pauseForUpdate() {
+      navigationGeneration++;
+      pageFetchController?.abort();
+    },
     confirmProfileDraft,
     fetch: request,
     changeLanguage,
@@ -1877,10 +1894,14 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   const approvalMode =
     location.pathname === "/auth/login" && new URLSearchParams(location.search).get("approval") === "1";
   const socket = window.io({
-    auth: { loginApproval: approvalMode },
+    auth: {
+      loginApproval: approvalMode,
+      maintenanceLogin: /^\/(?:auth\/)?(?:login|forgot-password|reset-password)$/.test(location.pathname)
+    },
     ...(approvalMode ? { transports: ["websocket"] } : {})
   });
   window.App.socket = socket;
+  App.productionUpdate?.attach(socket);
   let maintenanceClock;
   const maintenance = document.createElement("div");
   maintenance.className = "alert alert-warning text-center text-break fw-semibold m-0 rounded-0";

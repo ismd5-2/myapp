@@ -1,3 +1,7 @@
+## Theo dõi cập nhật production · 1.145.0
+
+Ở lần phát hành tiếp theo, giữ một bản nháp thử trên thiết bị di động và mở trang ở tab khác trong khi chuyển bản. Kiểm tra hộp thoại tự đóng, bản nháp còn nguyên và trang tải mới trở lại bình thường. Đối chiếu với thời điểm kết thúc triển khai và trạng thái bảo trì thủ công.
+
 ## Kiểm tra thông báo khách truy cập · 1.143.3
 
 Trên điện thoại, mở bản xem thử tiếng Việt và tiếng Anh với tiêu đề dài, văn bản nhiều dòng và mẫu EJS. Kiểm tra cuộn nội dung, đóng bằng bàn phím và chạm nút khi xoay ngang. Trên môi trường thử, kiểm tra ẩn 1 hoặc 3 ngày, chỉnh nội dung và tùy chọn hiện lại cho người đã ẩn.

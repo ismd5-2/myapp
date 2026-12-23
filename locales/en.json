@@ -5356,6 +5356,8 @@
       "security_defense_center": "Security Defense Center",
       "support_instructions": "Support instructions"
     },
+    "production_update_title": "System update in progress",
+    "production_update_message": "Keep this page open to preserve your work. This message will close automatically when you can continue.",
     "maintenance_countdown": "Update in {{seconds}} seconds. Please save your work.",
     "maintenance_warning": "Update and stability checks are in progress. Please save your work."
   },

@@ -164,7 +164,95 @@
     return task;
   }
 
+  // A native modal makes the document inert without hiding an open Bootstrap
+  // modal, unmounting an editor or serializing the user's draft.
+  let updateDialog, restoreSelection, finished, resume;
+  function setProductionUpdate(active) {
+    if (typeof active !== "boolean" || active === Boolean(updateDialog)) return;
+    if (!active) {
+      updateDialog.close();
+      updateDialog.remove();
+      updateDialog = null;
+      resume();
+      restoreSelection?.();
+      restoreSelection = null;
+      return;
+    }
+    finished = new Promise(resolve => {
+      resume = resolve;
+    });
+    App.pauseForUpdate?.();
+    const field = document.activeElement;
+    if (field && typeof field.selectionStart === "number") {
+      const { selectionStart, selectionEnd, selectionDirection, scrollTop, scrollLeft } = field;
+      restoreSelection = () => {
+        if (!field.isConnected || field.disabled) return;
+        field.focus({ preventScroll: true });
+        if (typeof field.selectionStart === "number")
+          field.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+        field.scrollTop = scrollTop;
+        field.scrollLeft = scrollLeft;
+      };
+    }
+    const dialog = document.createElement("dialog");
+    dialog.className = "app-production-update border-0 rounded-4 shadow-lg text-center bg-body p-8";
+    dialog.setAttribute("aria-labelledby", "production-update-title");
+    dialog.setAttribute("aria-describedby", "production-update-message");
+    dialog.setAttribute("closedby", "none");
+    dialog.addEventListener("cancel", event => event.preventDefault());
+    dialog.addEventListener("keydown", event => {
+      if (event.key === "Escape") event.preventDefault();
+      event.stopPropagation();
+    });
+    const spinner = document.createElement("span");
+    spinner.className = "spinner-border text-primary mb-5";
+    spinner.setAttribute("aria-hidden", "true");
+    const title = document.createElement("h2");
+    title.id = "production-update-title";
+    title.className = "fs-3 fw-bold text-gray-900 mb-3";
+    title.textContent = App.t("frontend.production_update_title");
+    const message = document.createElement("p");
+    message.id = "production-update-message";
+    message.className = "fs-6 text-gray-700 mb-0";
+    message.textContent = App.t("frontend.production_update_message");
+    dialog.append(spinner, title, message);
+    document.body.append(dialog);
+    updateDialog = dialog;
+    dialog.showModal();
+  }
+
+  function bindProductionUpdate(socket) {
+    let revision = 0;
+    socket.on("release:update", active => {
+      revision++;
+      setProductionUpdate(active);
+    });
+    // A rollback to an older server may have no update event. Reconcile once
+    // on reconnect, never dismiss on disconnect or on an ambiguous response.
+    socket.on("connect", async () => {
+      if (!updateDialog) return;
+      const current = ++revision;
+      try {
+        const response = await fetch("/api/system/native-status", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!response.ok) return;
+        const { data } = await response.json();
+        if (
+          socket.connected &&
+          current === revision &&
+          (data?.productionUpdate === false || (data?.productionUpdate === undefined && data?.maintenance === false))
+        )
+          setProductionUpdate(false);
+      } catch {
+        // The next snapshot will settle the state.
+      }
+    });
+  }
+
   window.App = Object.assign(window.App || {}, {
+    productionUpdate: { attach: bindProductionUpdate, active: () => Boolean(updateDialog), finished: () => finished },
     toast,
     alert: message => dialog({ text: String(message ?? ""), icon: "info" }),
     confirm: async (message, { signal, waitForClose } = {}) =>

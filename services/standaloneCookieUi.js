@@ -38,10 +38,16 @@ async function decorate(html, data = {}) {
   const measurement = data.systemData?.analytics;
   const visit = String(measurement?.visitId || "");
   const existing = /<script\b[^>]*\bsrc=["'][^"']*\/(?:js\/scripts|socket\.io\/socket\.io)\.js(?:\?[^"']*)?["']/i;
-  const socket =
-    measurement?.enabled === true && /^[a-f0-9]{24}$/i.test(visit) && !existing.test(html)
-      ? '<script src="/socket.io/socket.io.js" data-qit-standalone-visit="' + visit + '" defer></script>\n'
-      : "";
+  const revision = String(process.env.RELEASE_SHA || "dev").slice(0, 12);
+  const tracking =
+    measurement?.enabled === true && /^[a-f0-9]{24}$/i.test(visit) ? ' data-qit-standalone-visit="' + visit + '"' : "";
+  const socket = existing.test(html)
+    ? ""
+    : [
+        `<link href="/css/ui-feedback.css?v=${revision}" rel="stylesheet">`,
+        `<script src="/js/ui-feedback.js?v=${revision}" defer></script>`,
+        `<script src="/socket.io/socket.io.js" data-qit-standalone-update${tracking} defer></script>`
+      ].join("\n");
   output = output.replace(/<\/body\s*>/i, socket + footerAssets + "\n</body>");
 
   // Personal Profile and other independently rendered pages own their footers.

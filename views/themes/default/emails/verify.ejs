@@ -44,9 +44,10 @@
   </div>
   <% if (validToken || user) { %>
   <script src="/plugins/global/plugins.bundle.js"></script>
-  <link rel="stylesheet" href="/css/ui-feedback.css">
+  <link rel="stylesheet" href="/css/ui-feedback.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
   <%-include("../footer/config")%>
-  <script src="/js/ui-feedback.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/ui-feedback.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>"></script>
   <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
   <script src="<%=systemData.dynamicConfig.site_url%>/js/table-scroll.js"></script>
   <% if (validToken) { %>

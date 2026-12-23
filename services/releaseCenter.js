@@ -24,7 +24,7 @@ function meter(req, res, next) {
   if (timer && req.path.startsWith("/api/") && !/^\/api\/system\/(?:health|ready)$/.test(req.path)) {
     const start = performance.now();
     res.once("finish", () => {
-      if (api.length >= 20000) return;
+      if (api.length >= 20000 || (res.statusCode === 503 && res.getHeader("X-Production-Update") === "1")) return;
       api.push(Math.round(performance.now() - start));
       if (res.statusCode >= 500) errors++;
     });

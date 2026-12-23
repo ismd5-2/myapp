@@ -64,23 +64,22 @@
   }
 
   function standalonePresence() {
-    const visitId = document.querySelector("script[data-qit-standalone-visit]")?.dataset.qitStandaloneVisit;
-    if (
-      !/^[a-f0-9]{24}$/i.test(visitId || "") ||
-      readPreference() !== ANALYTICS ||
-      window.App?.socket ||
-      typeof window.io !== "function"
-    )
-      return;
-    const socket = window.io({ autoConnect: false, forceNew: true });
+    const source = document.querySelector("script[data-qit-standalone-update]");
+    if (!source || window.App?.socket || typeof window.io !== "function") return;
+    const visitId = source.dataset.qitStandaloneVisit;
     let heartbeat,
-      revoked = false;
+      revoked = !/^[a-f0-9]{24}$/i.test(visitId || "") || readPreference() !== ANALYTICS;
+    // One connection for status. Without consent it has no visitor identity,
+    // presence listeners or analytics timer.
+    const socket = window.io({ autoConnect: false, auth: { updateOnly: revoked } });
+    App.productionUpdate?.attach(socket);
     const revoke = () => {
       if (readPreference() === ANALYTICS || revoked) return;
       revoked = true;
       clearInterval(heartbeat);
       if (socket.connected) socket.emit("analytics:revoke");
-      socket.disconnect();
+      socket.auth.updateOnly = true;
+      socket.disconnect().connect();
     };
     const send = event => {
       revoke();
@@ -109,7 +108,7 @@
     });
     window.addEventListener("pageshow", event => {
       revoke();
-      if (event.persisted && !revoked) socket.connect();
+      if (event.persisted) socket.connect();
     });
     socket.connect();
   }

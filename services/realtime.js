@@ -2,6 +2,7 @@
  * Realtime qua Socket.IO (và Pusher nếu được cấu hình): kênh riêng theo người dùng,
  * kênh admin, theo dõi online và thu hồi phiên bị thay thế.
  */
+const productionUpdate = require("./productionUpdate");
 const notifyVn = require("./notifyVn");
 const crypto = require("crypto");
 const proxyaddr = require("proxy-addr");
@@ -261,7 +262,12 @@ function init(server) {
 
     io.use(async (socket, next) => {
       try {
-        if (require("./nodeLifecycle").isDraining()) throw new Error("node_draining");
+        // A transport close lets the client retry on the replacement node.
+        if (require("./nodeLifecycle").isDraining()) return socket.conn.close();
+        if (socket.handshake.auth?.updateOnly === true) {
+          socket.data.updateOnly = true;
+          return next();
+        }
         socket.data.visitorId = require("./cookieConsent").analyticsAllowed(socket.handshake)
           ? cookieValue(socket.handshake.headers.cookie, "visitor_id") || ""
           : "";
@@ -325,8 +331,14 @@ function init(server) {
 
     io.on("connection", socket => {
       authenticating.delete(socket);
-      socket.emit("release:maintenance", require("./releaseCenter").banner);
+      productionUpdate.connected(
+        socket,
+        socket.handshake.auth?.maintenanceLogin === true &&
+          cookieValue(socket.handshake.headers.cookie, "maintenance_admin") === "1"
+      );
       socket.on("error", () => {});
+      if (socket.data.updateOnly) return;
+      socket.emit("release:maintenance", require("./releaseCenter").banner);
       if (socket.data.sessionInvalid) {
         if (socket.data.invalidationSent) setTimeout(() => socket.disconnect(true), 500).unref();
         notifyReplaced(socket);
@@ -1170,6 +1182,7 @@ function close() {
   loadBalancer.close();
   androidDevices.close();
   realtimeCluster.setHandler(null);
+  productionUpdate.stop();
   realtimeCluster.setReconnectHandler(null);
   if (io) io.close();
   authenticating.clear();
