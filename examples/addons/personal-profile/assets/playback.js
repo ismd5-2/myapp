@@ -31,11 +31,49 @@
       audio.pause();
     }
   }
+  /* From Uiverse.io by Vosoone - https://uiverse.io/Vosoone/orange-dog-20
+     MIT License, Copyright (c) Vosoone (Vosoone) */
   if (music) {
     const tracks = [...music.querySelectorAll("[data-track]")];
-    const start = music.querySelector("[data-start-music]");
+    const trackCount = tracks.length || 1;
+    const playlist = music.querySelector("#profile-playlist");
+    const playlistToggle = music.querySelector("[data-toggle-playlist]");
     const error = music.querySelector("[data-track-error]");
+    const card = music.querySelector(".profile-player");
+    const title = card.querySelector("[data-song-title]");
+    const toggle = card.querySelector("[data-toggle-music]");
+    const elapsed = card.querySelector("[data-elapsed]");
+    const remaining = card.querySelector("[data-remaining]");
+    const seek = card.querySelector("[data-seek]");
+    const sound = card.querySelector("[data-volume-toggle]");
+    const panel = card.querySelector("#profile-volume");
+    const volume = panel.querySelector("input");
+    const mute = panel.querySelector("button");
     let index = 0;
+    function clock(seconds) {
+      return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+    }
+    function updateTime() {
+      const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      const current = Math.min(audio.currentTime, duration);
+      elapsed.textContent = clock(current);
+      remaining.textContent = duration ? clock(Math.ceil(duration - current)) : "–:––";
+      seek.disabled = !duration;
+      seek.max = duration;
+      seek.value = current;
+      seek.setAttribute("aria-valuetext", elapsed.textContent);
+      seek.parentElement.style.setProperty("--played", (duration ? current / duration : 0) * 100 + "%");
+    }
+    function updateVolume() {
+      const silent = audio.muted || audio.volume === 0;
+      volume.value = silent ? 0 : Math.round(audio.volume * 100);
+      mute.setAttribute("aria-label", silent ? mute.dataset.unmute : mute.dataset.mute);
+      mute.firstElementChild.className = silent ? "fas fa-volume-xmark" : "fas fa-volume-high";
+    }
+    function setPlaying(playing) {
+      card.classList.toggle("is-playing", playing);
+      toggle.setAttribute("aria-label", playing ? toggle.dataset.pause : toggle.dataset.play);
+    }
     async function play(next = index) {
       error.hidden = true;
       if (next !== index) {
@@ -43,37 +81,80 @@
         index = next;
         const track = tracks[index];
         track.setAttribute("aria-pressed", "true");
-        audio.setAttribute("aria-label", track.textContent);
+        title.textContent = title.title = track.textContent;
+        audio.setAttribute("aria-label", title.textContent);
         audio.src = track.dataset.track;
-      }
+      } else if (audio.error) audio.load();
       try {
         await audio.play();
       } catch (reason) {
         if (reason.name === "AbortError") return;
-        start.hidden = false;
+        setPlaying(false);
         error.hidden = reason.name === "NotAllowedError";
       }
     }
-    start.addEventListener("click", () => play());
-    tracks.forEach((track, i) => track.addEventListener("click", () => play(i)));
+    function skip(offset) {
+      if (trackCount === 1) audio.currentTime = 0;
+      play((index + offset + trackCount) % trackCount);
+    }
+    toggle.addEventListener("click", () => (audio.paused || audio.error ? play() : audio.pause()));
+    card.querySelector("[data-previous]").addEventListener("click", () => skip(-1));
+    card.querySelector("[data-next]").addEventListener("click", () => skip(1));
+    seek.addEventListener("input", () => {
+      audio.currentTime = seek.valueAsNumber;
+      updateTime();
+    });
+    sound.addEventListener("click", () => {
+      panel.hidden = !panel.hidden;
+      sound.setAttribute("aria-expanded", String(!panel.hidden));
+    });
+    volume.addEventListener("input", () => {
+      audio.volume = volume.valueAsNumber / 100;
+      audio.muted = volume.valueAsNumber === 0;
+    });
+    mute.addEventListener("click", () => {
+      if (!audio.volume) {
+        audio.volume = 1;
+        audio.muted = false;
+      } else audio.muted = !audio.muted;
+    });
+    if (playlist) {
+      playlistToggle.hidden = false;
+      playlistToggle.addEventListener("click", () => {
+        playlist.hidden = !playlist.hidden;
+        playlistToggle.setAttribute("aria-expanded", String(!playlist.hidden));
+      });
+      tracks.forEach((track, i) => track.addEventListener("click", () => play(i)));
+    }
+    for (const event of ["durationchange", "timeupdate", "emptied"]) audio.addEventListener(event, updateTime);
     audio.addEventListener("playing", () => {
       interrupted = false;
-      start.hidden = true;
+      setPlaying(true);
       error.hidden = true;
       preference("music", audio.muted || audio.volume === 0 ? "off" : "on");
       if (active && !active.player.isMuted()) silenceOthers(null);
     });
     audio.addEventListener("pause", () => {
+      setPlaying(false);
       if (!interrupted && !audio.ended && audio.paused) preference("music", "off");
       interrupted = false;
     });
-    audio.addEventListener("volumechange", () => preference("music", audio.muted || audio.volume === 0 ? "off" : "on"));
+    audio.addEventListener("volumechange", () => {
+      updateVolume();
+      preference("music", audio.muted || audio.volume === 0 ? "off" : "on");
+    });
     audio.addEventListener("error", () => {
+      setPlaying(false);
       error.hidden = false;
     });
     audio.addEventListener("ended", () => {
-      if (index + 1 < tracks.length || music.dataset.loop === "true") play((index + 1) % tracks.length);
+      if (index + 1 < trackCount || music.dataset.loop === "true") play((index + 1) % trackCount);
     });
+    error.hidden = !audio.error;
+    updateTime();
+    updateVolume();
+    audio.hidden = true;
+    card.hidden = false;
     if (music.dataset.autoplay === "true" && preference("music") !== "off") play();
   }
 

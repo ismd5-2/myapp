@@ -509,3 +509,188 @@
 [data-bs-theme="dark"] [data-personal-profile] audio {
   color-scheme: dark;
 }
+
+/* From Uiverse.io by Vosoone - https://uiverse.io/Vosoone/orange-dog-20
+   MIT License, Copyright (c) Vosoone (Vosoone) */
+.profile-music [hidden] {
+  display: none !important;
+}
+.profile-player {
+  width: min(100%, 420px);
+  margin-inline: auto;
+  padding: 18px;
+  border-radius: 35px;
+  --player-accent: color-mix(in srgb, var(--profile-accent) 55%, var(--bs-gray-900));
+  --player-muted: color-mix(in srgb, var(--bs-gray-900) 76%, var(--profile-tint));
+  background: var(--profile-tint);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--profile-ink) 9%, transparent);
+  color: var(--profile-ink);
+  font: 16px/1.25 -apple-system, system-ui, sans-serif;
+  transition: all 0.3s ease;
+}
+.profile-music #profile-playlist {
+  max-width: 420px;
+}
+.profile-player-info,
+.profile-player-times,
+.profile-player-buttons,
+.profile-player #profile-volume {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.profile-player-info {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.profile-player-cover {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--profile-accent) 35%, white),
+    color-mix(in srgb, var(--profile-accent) 75%, #161622)
+  );
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--profile-ink) 15%, transparent);
+  transition: transform 0.3s ease;
+}
+.profile-player-cover:hover {
+  transform: scale(1.05);
+}
+.profile-player-details {
+  flex: 1;
+  min-width: 0;
+}
+.profile-player-details > div {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-player [data-song-title] {
+  font-size: 1.3em;
+  font-weight: 600;
+}
+.profile-player-owner {
+  margin-top: 2px;
+  font-size: 0.9em;
+  color: var(--player-muted);
+}
+.profile-player-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 32px;
+}
+.profile-player-bars span {
+  width: 3px;
+  height: 6px;
+  background: linear-gradient(180deg, var(--player-accent), var(--profile-ink));
+  border-radius: 2px;
+  animation: profile-music-bounce 0.8s ease-in-out var(--bar-delay) infinite paused;
+}
+.profile-player.is-playing .profile-player-bars span {
+  animation-play-state: running;
+}
+@keyframes profile-music-bounce {
+  50% {
+    height: 26px;
+  }
+}
+.profile-player-times {
+  font-size: 0.8em;
+  color: var(--player-muted);
+  font-variant-numeric: tabular-nums;
+}
+.profile-player-progress {
+  position: relative;
+  height: 4px;
+  margin: 8px 0 10px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--profile-ink) 15%, transparent);
+}
+.profile-player-progress::before,
+.profile-player-progress::after {
+  content: "";
+  position: absolute;
+  height: 100%;
+}
+.profile-player-progress::before {
+  width: var(--played, 0%);
+  background: linear-gradient(90deg, var(--player-accent), var(--profile-ink));
+  border-radius: inherit;
+}
+.profile-player-progress::after {
+  left: var(--played, 0%);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--bs-body-bg);
+  background: var(--profile-ink);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.profile-player.is-playing .profile-player-progress:not(:active)::before {
+  transition: width 0.25s linear;
+}
+.profile-player.is-playing .profile-player-progress:not(:active)::after {
+  transition: left 0.25s linear;
+}
+.profile-player [data-seek] {
+  position: absolute;
+  inset: -10px 0;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.profile-player-progress:focus-within,
+.profile-player button:focus-visible {
+  outline: 2px solid var(--profile-ink);
+  outline-offset: 4px;
+}
+.profile-player-buttons {
+  padding-left: 10%;
+}
+.profile-player button {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+.profile-player [data-toggle-music] {
+  color: var(--bs-body-bg);
+  background: var(--profile-ink);
+}
+.profile-player [data-toggle-music]:hover {
+  background: var(--player-accent);
+  transform: scale(1.05);
+}
+.profile-player [data-volume-toggle]:hover,
+.profile-player [aria-expanded="true"] {
+  background: color-mix(in srgb, var(--profile-ink) 15%, transparent);
+  transform: scale(1.05);
+}
+.profile-player:not(.is-playing) [data-pause-icon],
+.profile-player.is-playing [data-play-icon] {
+  display: none;
+}
+.profile-player #profile-volume input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--profile-ink);
+}
+.profile-player [data-mute] i {
+  color: inherit;
+  font-size: 18px;
+}

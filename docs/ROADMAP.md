@@ -1,3 +1,7 @@
+## Nghiệm thu Profile cá nhân 1.4.0
+
+Sau khi cập nhật gói, kiểm tra thẻ nhạc trên điện thoại với một bài và nhiều bài. Thử chặn tự phát, phát lại, tua, chỉnh âm lượng và bật tiếng YouTube. Kiểm tra sóng nhạc và thời gian dừng khi nhạc tạm dừng.
+
 ## Kiểm tra DNS Cloudflare · 1.145.1
 
 Trên một zone thử được phép ghi, so sánh giá trị MX, CAA và TTL trước và sau khi sửa từ điện thoại. Thử một thay đổi đồng thời trên Cloudflare Dashboard, kiểm tra cảnh báo xung đột và đối chiếu Lịch sử trước khi khôi phục bản ghi.

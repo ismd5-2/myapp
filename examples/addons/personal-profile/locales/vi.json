@@ -107,6 +107,7 @@
   "playback": "Chế độ phát",
   "soundHint": "Nếu trình duyệt chặn âm thanh hoặc đang phát nhạc nền, video sẽ thử phát tắt tiếng.",
   "audio": "Nhạc nền",
+  "playlist": "Danh sách",
   "trackTitle": "Tên bài nhạc",
   "playMusic": "Tự phát nhạc",
   "loopMusic": "Lặp danh sách",
@@ -121,5 +122,10 @@
   "unmute": "Bật âm thanh",
   "mute": "Tắt âm thanh",
   "startMusic": "Phát nhạc nền",
+  "pauseMusic": "Tạm dừng nhạc",
+  "previousTrack": "Bài trước",
+  "nextTrack": "Bài tiếp theo",
+  "seek": "Tua nhạc",
+  "volume": "Âm lượng",
   "trackFailed": "Không phát được bài này. Hãy thử bài khác hoặc tải lại trang."
 }

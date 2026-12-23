@@ -1,3 +1,7 @@
+## Profile cá nhân 1.4.0
+
+[Thẻ nhạc nền](PERSONAL_PROFILE_ADDON.md) đồng bộ thời gian và hiệu ứng với tệp đang phát trên bản xem trước đã lưu và trang công khai. Giữ nguyên dữ liệu, quyền và tài nguyên công khai của 1.3.0. Gói đã cài cần được cập nhật riêng.
+
 ## Quản lý Cloudflare · 1.145.1
 
 [Chỉnh sửa DNS](CLOUDFLARE_MANAGER.md) và xem trước nằm trong từng dòng của bảng. Chế độ phân trang và cuộn dùng cùng quy trình xác nhận hiện có. Thêm bản ghi và tên miền phụ vẫn mở hộp thoại. Kiểm thử Chromium dùng phản hồi mô phỏng của Cloudflare.

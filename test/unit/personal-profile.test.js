@@ -60,6 +60,10 @@ test("YouTube embeds defer autoplay for visibility checks and preserve muted leg
 });
 test("public profile escapes user content, hides disabled rows and renders video parameters", async () => {
   const profile = v.defaults({ name: "<script>bad()</script>" });
+  profile.audio.tracks = [
+    { id: "1".repeat(24), title: "PRIVATE SONG", visible: false },
+    { id: "2".repeat(24), title: 'Song "<tag>"', visible: true }
+  ];
   profile.links = [{ label: "<img onerror=bad()>", url: "https://example.com", visible: true }];
   profile.information = [{ label: "PRIVATE LABEL", value: "HIDDEN VALUE", visible: false }];
   profile.sections = [{ heading: "About", body: "<img src=x onerror=bad()>", visible: true }];
@@ -88,6 +92,10 @@ test("public profile escapes user content, hides disabled rows and renders video
   assert.ok(html.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=0&amp;mute=1"));
   assert.ok(html.includes('data-mode="muted"'));
   assert.ok(html.includes("assets/playback.js"));
+  assert.ok(html.includes("/api/addons/personal-profile/audio/" + "2".repeat(24)));
+  assert.doesNotMatch(html, /PRIVATE SONG|111111111111111111111111|<tag>/);
+  assert.doesNotMatch(html, /data-toggle-playlist|data-track=|1\. Song/);
+  assert.match(html, /data-song-title[^>]*>Song &#34;&lt;tag&gt;&#34;<\/div>/);
   assert.ok(html.includes("noindex,nofollow"));
   assert.ok(html.includes("/css/home.css"));
   assert.ok(html.includes("/js/home.js"));
@@ -128,6 +136,7 @@ test("standalone profile legal footer localizes in English without duplicating t
       systemData: { dynamicConfig: { site_theme: "light" } }
     }
   );
+  assert.doesNotMatch(html, /data-music|assets\/playback.js/);
   assert.ok(html.includes(">About Us</a>"));
   assert.ok(html.includes(">Terms of Service</a>"));
   assert.ok(html.includes(">Privacy Policy</a>"));
