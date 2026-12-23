@@ -138,7 +138,7 @@
     <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>
     <% } %>
     <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
-    <script src="/js/global-search.js?v=1" defer></script>
+    <script src="/js/global-search.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/notifications.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/addon-menu.js" defer></script>
     <% } %>

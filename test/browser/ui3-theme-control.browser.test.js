@@ -81,6 +81,48 @@ test(
         await page.locator('[data-kt-element="theme-mode-menu"] [data-kt-value="light"]').click();
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === "light");
       }
+      await page.setViewport({ width: 320, height: 740 });
+      await page.keyboard.press("/");
+      await page.waitForSelector("#global-search-panel.show");
+      assert.ok(
+        await page.$eval("#global-search-panel", panel => {
+          const rect = panel.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && panel.scrollWidth <= panel.clientWidth;
+        })
+      );
+      assert.ok(await page.$('#global-search-results a[href="/wallet"]'));
+      await page.keyboard.press("ArrowDown");
+      assert.equal(
+        await page.$eval("#global-search-results", el => el.firstElementChild.getAttribute("aria-selected")),
+        "true"
+      );
+      await page.keyboard.type("zzzzzzzzzz");
+      await page.waitForSelector('[data-global-search-status][data-state="empty"]');
+      assert.equal(await page.$("[data-global-search-result]"), null);
+      await page.click("[data-global-search-clear]");
+      assert.ok(await page.$('#global-search-results a[href="/wallet"]'));
+
+      let failOnce = true;
+      await page.setRequestInterception(true);
+      page.on("request", request => {
+        if (failOnce && new URL(request.url()).pathname === "/api/search") {
+          failOnce = false;
+          return request.abort();
+        }
+        return request.continue();
+      });
+      await page.keyboard.type("wallet");
+      await page.waitForSelector("[data-global-search-retry]", { visible: true });
+      await page.click("[data-global-search-retry]");
+      await page.waitForSelector('#global-search-results a[href="/wallet"]');
+      await page.keyboard.press("Escape");
+      assert.equal(
+        await page.$eval(
+          "[data-global-search-toggle]",
+          el => document.activeElement === el && el.getAttribute("aria-expanded") === "false"
+        ),
+        true
+      );
       assert.deepEqual(errors, []);
     } finally {
       await browser?.close();

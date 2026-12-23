@@ -1,6 +1,10 @@
-## Xác thực lại · 1.143.1
+## Xác thực lại · 1.143.2
 
 [Hộp thoại chung](ADMIN_REAUTH.md) thay cả hai giao diện cũ. Thư viện tiện ích dùng cùng chính sách xác thực với các thao tác Quản trị. Passkey cho thao tác tài khoản chỉ gia hạn xác thực của phiên hiện tại trong 5 phút. Xác minh thiết bị và phê duyệt thao tác quản trị nhạy cảm vẫn được kiểm tra riêng.
+
+## Tìm kiếm nhanh và tìm mục quản trị · 1.143.1
+
+Hai ô tìm kiếm dùng chung danh sách kết quả và cách điều khiển bằng bàn phím. Khi chưa nhập từ khóa, lối tắt lấy từ thanh bên hoặc các mục quản trị hiện có của tài khoản. Thanh đầu trang tiếp tục gọi `/api/search` khi có từ khóa. Ô quản trị lọc tại trình duyệt theo quyền của phiên hiện tại. Xem [cách lập danh sách](GLOBAL_SEARCH_AUTO_INDEX.md).
 
 ## Điều hướng quản trị · 1.140.2
 
