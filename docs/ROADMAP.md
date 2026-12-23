@@ -1,4 +1,4 @@
-## Theo dõi bảo trì từ bước 1 · 1.146.3
+## Theo dõi bảo trì từ bước 1 · 1.147.1
 
 Khi phát hành, đối chiếu bước xác minh với thời điểm tab khách và quản trị nhận thông báo. Kiểm tra trường hợp mất Socket.IO, tải lại và dừng ở bước xác minh.
 

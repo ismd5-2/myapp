@@ -78,8 +78,20 @@ paths["/notifyvn"].post.requestBody = {
 paths["/notifyvn"].post.responses[200].description = "Saved to your inbox. data.id is not a playback receipt.";
 paths["/notifyvn"].post.responses[400] = { description: "Invalid or sensitive text" };
 paths["/notifyvn"].post.responses[409] = { description: "Event ID already used with different text" };
+for (const endpoint of ["/notifyvn/events", "/notifyvn/snapshot"]) {
+  paths[endpoint].get.parameters.push({
+    in: "header",
+    name: "Last-Event-ID",
+    description: "Use init for pairing, recent for migration, or createdAtMs:objectId to resume.",
+    schema: { type: "string", pattern: "^(init|recent|[1-9][0-9]{0,14}:[a-f0-9]{24})$" }
+  });
+  paths[endpoint].get.responses[400] = { description: "Invalid resume position" };
+}
+paths["/notifyvn/snapshot"].get.responses[200].description =
+  "When resuming, repeat with the returned cursor while more is true. Test items do not advance the cursor.";
 paths["/notifyvn/events"].get.responses[200] = {
-  description: "SSE data frames with now and items (id, at, title, message). Times in Unix milliseconds.",
+  description:
+    "SSE frames with now and items (id, at, title, message). Unix ms. Last-Event-ID enables id, cursor and more.",
   content: { "text/event-stream": { schema: { type: "string" } } }
 };
 // Describe the query contract used by the versioned users endpoint.

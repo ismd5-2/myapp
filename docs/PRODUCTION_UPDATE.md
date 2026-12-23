@@ -1,4 +1,4 @@
-# Bảo trì tự động khi triển khai production · 1.146.3
+# Bảo trì tự động khi triển khai production · 1.147.1
 
 Bước 1 là xác minh bản phát hành. Khi Admin gửi yêu cầu thành công, ứng dụng bật bảo trì ngay. Khi quy trình GitHub bắt đầu xác minh, nó gửi tín hiệu OIDC qua địa chỉ HTTPS trong `ISMD5_PUBLIC_ORIGIN`. Cấu hình này phải trùng với tên miền công khai ứng dụng dùng cho báo cáo CI. Kiểm tra dòng `Production update notice accepted (start)` trong nhật ký. Tín hiệu gắn với kho mã, nhánh main, mã nguồn, lần chạy và hành động. Khi xác minh lỗi hoặc bị hủy, quy trình gửi tín hiệu kết thúc cho đúng lần chạy.
 

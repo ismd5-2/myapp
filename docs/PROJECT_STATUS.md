@@ -1,4 +1,4 @@
-## Bảo trì từ bước xác minh · 1.146.3
+## Bảo trì từ bước xác minh · 1.147.1
 
 Tab đang mở nhận tín hiệu từ bước 1 của triển khai production và tự đối chiếu khi lỡ thông báo. Xem [cơ chế dự phòng và cách kiểm tra](PRODUCTION_UPDATE.md).
 
