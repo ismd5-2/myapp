@@ -167,7 +167,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     if (destroyed || current !== "loadbalancer") return;
     const managed = node("div");
     host.append(managed);
-    const disposeFleet = window.mountVpsFleet(managed, { has, alive: () => !destroyed && current === "loadbalancer" });
+    const disposeFleet = window.mountVpsFleet(managed, {
+      has,
+      loadScript,
+      alive: () => !destroyed && current === "loadbalancer"
+    });
     const legacy = node("details", "", "mb-6");
     legacy.append(node("summary", App.t("vps.legacy"), "fw-bold p-4"));
     host.append(legacy);

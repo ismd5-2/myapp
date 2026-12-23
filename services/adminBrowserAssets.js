@@ -295,6 +295,9 @@ const files = {
     grants: ["trash.read"]
   },
   "js/ui-admin.js": {},
+  "js/system-map.js": {
+    grants: ["loadbalancer.read"]
+  },
   "js/vps-fleet.js": {
     grants: ["loadbalancer.read", "capacity.read"]
   },
