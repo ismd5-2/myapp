@@ -2,9 +2,10 @@
 
 Theo yêu cầu của chủ repository, test Android là bước thủ công. Đối với PR và CI chung, thực hiện build APK Agent và lint theo phạm vi đường dẫn hiện có. Các hướng dẫn Android cũ yêu cầu tự chạy test trước mọi lần merge đã được cập nhật bằng chính sách trong `docs/CI_POLICY.md`. Khi phát hành APK, áp dụng quy trình ký và kiểm tra bản phát hành của ứng dụng.
 
-## Rà soát mã khi mở PR · Giai đoạn 4
+## Rà soát mã khi mở PR · Giai đoạn 5
 
-- Đọc cảnh báo `deslop-please` trong Fast checks theo [quy tắc CI](docs/CI_POLICY.md). Giai đoạn 4 chỉ cảnh báo. Khi báo cáo thiếu dữ liệu, ghi nhận phạm vi chưa xác minh.
+- Fast CI chặn liên kết nạp tĩnh mới tạo vòng phụ thuộc. Đọc đường đi trong lỗi `New module cycle`, xác định liên kết mới và tách phần dùng chung hoặc truyền phụ thuộc từ nơi khởi tạo. Không đổi sang nạp động chỉ để né kiểm tra.
+- Đối chiếu [phạm vi kiểm tra và cách chạy lại](docs/CI_POLICY.md). Báo cáo `deslop-please` vẫn mang tính tham khảo. Khi báo cáo thiếu dữ liệu, ghi nhận phạm vi chưa xác minh.
 - Với `time-in-test`, ưu tiên chờ tín hiệu hoàn thành, điều kiện quan sát được hoặc đồng hồ giả. Giữ giới hạn chống treo và kiểm tra hành vi khi tín hiệu không đến. Nêu lý do khi cần đo thời gian thực.
 - Với `long-file` hoặc `wide-directory`, chỉ tách khi có ranh giới trách nhiệm rõ và kiểm thử hành vi tương ứng. Bảo toàn thứ tự đăng ký, API, bộ chọn kiểm thử và checksum migration đã phát hành. Dựng lại tệp vendor từ nguồn và lockfile.
 - Kiểm tra vòng phụ thuộc, truy cập trực tiếp trạng thái nội bộ và các lớp chuyển tiếp khi công cụ báo vấn đề kiến trúc. Ghi nhận quyết định trong PR. Giữ nguyên các bước CI và phát hành bắt buộc.

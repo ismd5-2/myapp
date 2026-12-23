@@ -53,7 +53,7 @@ const changed = getChangedFiles();
 process.stdout.write(`Fast CI: ${changed.length} changed file(s)\n`);
 for (const file of changed) process.stdout.write(` - ${file}\n`);
 
-// Advisory only. Do not pass job credentials or change the result of required checks.
+// Check static dependencies separately from the optional third-party scanner.
 if (
   process.env.GITHUB_ACTIONS === "true" &&
   process.env.GITHUB_EVENT_NAME === "pull_request" &&
@@ -61,6 +61,9 @@ if (
 ) {
   if (changed.some(file => /^scripts\/ci-deslop(?:\.test)?\.py$/.test(file))) {
     run("python3", ["-IB", "scripts/ci-deslop.test.py"], "Offline tests for the advisory reporter");
+  }
+  if (changed.some(file => /\.[cm]?[jt]sx?$|(?:^|\/)package\.json$/.test(file))) {
+    run(process.execPath, ["scripts/ci-module-cycles.js", baseSha, headSha], "Check new module cycles");
   }
   const advisory = spawnSync("python3", ["-I", "scripts/ci-deslop.py", baseSha, headSha], {
     cwd: root,
@@ -136,6 +139,7 @@ if (
   add("test/unit/ci-auto-merge.test.js");
   add("test/unit/ci-pr-lab-evidence.test.js");
   add(
+    "test/unit/ci-module-cycles.test.js",
     "test/unit/ci-contract-scope.test.js",
     "test/unit/ci-required-suites.test.js",
     "test/unit/ci-workflow-scope.test.js",

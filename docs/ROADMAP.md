@@ -22,9 +22,9 @@ Trên Chrome di động, chuyển từ Người dùng qua Thiết lập và SEO 
 
 Đối chiếu SHA, thời gian khởi động trong nhật ký và phản hồi công khai trong lần triển khai. Theo dõi lịch gửi đến hạn và kiểm tra lượt cài từ trình duyệt hỗ trợ. Khi có dữ liệu Search Console, so sánh cùng truy vấn ở hai kỳ. Xem [hướng dẫn quản trị](ADMIN_WEBSITE_UPGRADE_PLAN.md).
 
-## Sau giai đoạn 4 · Xác minh cảnh báo trước khi chặn
+## Theo dõi sau giai đoạn 5
 
-Rà soát báo cáo PR theo từng quy tắc. Ghi nhận trường hợp báo nhầm, cảnh báo đã có và nhóm không quét được. Giai đoạn 5 chỉ xem xét chặn lỗi kiến trúc mới đã tái hiện và có kiểm thử. Tiếp tục đánh giá thủ công các ngưỡng kích thước và kiểm thử cần thời gian thực.
+Khi Fast CI báo `New module cycle`, xác minh đường đi trong PR và sửa liên kết gây vòng. Ghi nhận báo nhầm bằng ví dụ tối thiểu trước khi điều chỉnh cách phân giải đường dẫn. Tiếp tục đánh giá thủ công các cảnh báo về kích thước và thời gian.
 
 ## Kiểm tra cấu trúc sau giai đoạn 3
 
