@@ -144,27 +144,36 @@
       },
       { signal: controller.signal }
     );
-    try {
-      const data = await api("/voices");
-      select.replaceChildren();
-      data.voices.forEach(voice => {
-        const option = document.createElement("option");
-        option.value = voice.id;
-        option.textContent = voice.name;
-        option.selected = voice.id === "diem_trinh";
-        select.append(option);
-      });
-      await sync();
-    } catch (_) {
-      if (!disposed) {
+    const retry = form.querySelector("[data-retry-voices]");
+    async function loadVoices() {
+      retry.hidden = true;
+      button.disabled = select.disabled = true;
+      select.replaceChildren(new Option(t("status.loading"), ""));
+      try {
+        const data = await api("/voices");
+        if (disposed) return;
+        if (!data.voices?.length) throw new Error(t("status.noVoices"));
+        select.replaceChildren(
+          ...data.voices.map(voice => new Option(voice.name, voice.id, false, voice.id === "diem_trinh"))
+        );
+        if (select.selectedIndex < 0) select.selectedIndex = 0;
+        button.disabled = select.disabled = false;
+        status.textContent = t("status.idle");
+      } catch (_) {
+        if (disposed) return;
         status.textContent = t("status.unavailable");
-        button.disabled = true;
+        select.replaceChildren(new Option(t("status.noVoices"), ""));
+        retry.hidden = false;
       }
     }
+    retry.addEventListener("click", loadVoices, { signal: controller.signal });
+    void loadVoices();
+    void sync();
     form.addEventListener(
       "submit",
       async event => {
         event.preventDefault();
+        if (button.disabled || !select.value) return;
         if (!text.value.trim() || text.value.length > 200000) return App.toast(t("status.invalid"), true);
         button.disabled = true;
         try {

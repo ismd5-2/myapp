@@ -116,6 +116,7 @@
     "test/browser/addon-directory.browser.test.js",
     "test/browser/addon-governance-admin.test.js",
     "test/browser/addon-limits-editors.browser.test.js",
+    "test/browser/addon-workspaces.browser.test.js",
     "test/browser/admin-addon-performance.browser.test.js",
     "test/browser/admin-assistant-v2.browser.test.js",
     "test/browser/admin-device-trust.browser.test.js",

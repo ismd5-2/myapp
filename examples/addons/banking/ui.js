@@ -61,10 +61,25 @@
       form.append(el);
       return el;
     };
-    const section = caption => {
+    const section = (caption, anchor, label) => {
       const card = node("section", "", "card card-bordered mb-6");
       const body = node("div", "", "card-body p-5 p-md-7");
       body.append(node("h3", caption, "fs-3 mb-5"));
+      if (anchor) {
+        const nav = root.querySelector("[data-bank-links]");
+        card.id = "bank-" + anchor;
+        card.tabIndex = -1;
+        const link = button(
+          label,
+          () => {
+            card.focus({ preventScroll: true });
+            card.scrollIntoView({ block: "start" });
+          },
+          "btn btn-sm btn-light-primary"
+        );
+        link.setAttribute("aria-controls", card.id);
+        nav.append(link);
+      }
       card.append(body);
       root.querySelector("[data-bank-content]").append(card);
       return body;
@@ -114,7 +129,11 @@
       transferInfinite = null,
       disposed = false;
     const toolbar = root.querySelector("[data-bank-toolbar]");
-    const accountSection = section(tr("Tài khoản của tôi", "My bank accounts"));
+    const accountSection = section(
+      tr("Tài khoản của tôi", "My bank accounts"),
+      "accounts",
+      tr("Tài khoản", "Accounts")
+    );
     const list = node("div", "", "d-flex flex-column gap-3");
     list.dataset.bankAccounts = "1";
     accountSection.append(list);
@@ -196,7 +215,7 @@
       accountForm.elements.name.focus();
     }
     toolbar.append(
-      button(tr("Thêm tài khoản", "Add account"), () => edit(null)),
+      button(tr("Thêm tài khoản", "Add account"), () => edit(null), "btn btn-sm btn-primary"),
       button(tr("Tải lại", "Refresh"), () => load())
     );
     accountForm.addEventListener("submit", async event => {
@@ -212,7 +231,11 @@
         await load();
       });
     });
-    const txSection = section(tr("Lịch sử giao dịch", "Transaction history"));
+    const txSection = section(
+      tr("Lịch sử giao dịch", "Transaction history"),
+      "transactions",
+      tr("Giao dịch", "Transactions")
+    );
     const txFilters = node("form", "", "row g-3 mb-4");
     txSection.append(txFilters);
     const accountFilter = field(txFilters, "account", tr("Tài khoản", "Account"), "select", false);
@@ -319,7 +342,7 @@
       });
       await txInfinite.check(true);
     }
-    const transferSection = section(tr("Chuyển khoản", "Transfer"));
+    const transferSection = section(tr("Chuyển khoản", "Transfer"), "transfer", tr("Chuyển khoản", "Transfer"));
     transferSection.append(
       node(
         "p",
@@ -359,11 +382,19 @@
         await load();
       });
     });
-    const jobSection = section(tr("Yêu cầu xác thực / OTP", "Verification / OTP requests"));
+    const jobSection = section(
+      tr("Yêu cầu xác thực / OTP", "Verification / OTP requests"),
+      "verification",
+      tr("Xác thực", "Verification")
+    );
     const jobList = node("div", "", "d-flex flex-column gap-4");
     jobList.dataset.bankJobs = "1";
     jobSection.append(jobList);
-    const transferListSection = section(tr("Lệnh chuyển khoản gần đây", "Recent transfers"));
+    const transferListSection = section(
+      tr("Lệnh chuyển khoản gần đây", "Recent transfers"),
+      "recent",
+      tr("Lệnh gần đây", "Recent transfers")
+    );
     const transferList = node("div", "", "d-flex flex-column gap-3");
     transferListSection.append(transferList);
     async function loadJobs() {
@@ -729,7 +760,11 @@
     }
     async function providerForms() {
       if (root.dataset.admin !== "1") return;
-      const sectionBody = section(tr("API ngân hàng trực tiếp — Quản trị", "Direct bank APIs — Admin"));
+      const sectionBody = section(
+        tr("API ngân hàng trực tiếp — Quản trị", "Direct bank APIs — Admin"),
+        "providers",
+        tr("Cấu hình API", "API settings")
+      );
       sectionBody.append(
         node(
           "p",

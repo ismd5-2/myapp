@@ -26,6 +26,8 @@
       const form = card.querySelector("form"),
         input = card.querySelector("input"),
         results = card.querySelector("[data-results]");
+      input.setAttribute("aria-label", "URL");
+      results.setAttribute("aria-live", "polite");
       const add = (title, value, ok = true) => {
         const col = document.createElement("div");
         col.className = "col-12 col-lg-6";
@@ -118,9 +120,9 @@
         }
       ]
     });
-  if (window.CompositeUtility) return start();
+  if (window.CompositeUtility?.layout === 2) return start();
   const script = document.createElement("script");
-  script.src = "/api/addons/website-inspector/assets/assets/composite-ui.js";
+  script.src = "/api/addons/website-inspector/assets/assets/composite-ui.js?v=2";
   script.defer = true;
   script.addEventListener("load", start, { once: true });
   document.head.append(script);

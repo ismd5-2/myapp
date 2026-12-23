@@ -61,3 +61,37 @@ test("bundled add-ons keep their package identities, component owners and declar
     }
   }
 });
+
+test("workspace styles ship privately in all 14 refreshed packages without affecting other bundles", async () => {
+  const example = require("../../services/addons/example");
+  const pkg = require("../../services/addons/package");
+  const scopes = new Set([
+    "ai-voice-studio",
+    "osint",
+    "personal-notes",
+    "url-shortener",
+    "telegram-bot",
+    "banking",
+    "domain-network",
+    "website-monitor",
+    "media-studio",
+    "api-tools",
+    "website-inspector",
+    "website-crawler",
+    "quick-share",
+    "internet-toolbox"
+  ]);
+  const asset = "assets/tool-space.css";
+  const style = fs.readFileSync(path.join(root, "examples/addons/_shared", asset));
+  for (const { id } of await example.list()) {
+    const definition = await example.manifest(id);
+    assert.equal(definition.display?.styles?.includes(asset) || false, scopes.has(id), id);
+    if (!scopes.has(id)) continue;
+    const parsed = await pkg.inspect(await example(id));
+    assert.equal(parsed.files.get(asset)?.equals(style), true, id);
+    assert.ok(!parsed.manifest.display.publicAssets.includes(asset), id);
+    assert.ok(parsed.manifest.display.assets.includes(asset), id);
+    scopes.delete(id);
+  }
+  assert.equal(scopes.size, 0);
+});

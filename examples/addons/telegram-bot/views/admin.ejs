@@ -1,15 +1,15 @@
 <% const tbTr = (vn, en) => lang === 'vi' ? vn : en; %>
-<div data-telegram-bot>
-  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-5">
-    <div>
-      <h2 class="fs-3"><%=tbTr('Trung tâm Bot Telegram', 'Telegram Bot Console')%></h2>
+<div class="tool-space bot-space" data-telegram-bot>
+  <div class="tool-bar">
+    <details class="bot-guide">
+      <summary><i class="ki-outline ki-question-2" aria-hidden="true"></i><%=tbTr('Hướng dẫn kết nối bot', 'Bot setup guide')%></summary>
       <p class="text-muted mb-2"><%=t('telegramBot.guide')%></p>
       <p class="text-muted fs-7 mb-0"><%=tbTr('Trong @BotFather, dùng /setprivacy (Group Privacy) để bot nhận các tin nhắn phù hợp. Thêm bot vào nhóm/kênh và cấp từng quyền quản trị cần dùng. Telegram quyết định quyền thực tế; kiểm tra quyền bên dưới trước khi thao tác.', 'In @BotFather, use /setprivacy (Group Privacy) for the messages your bot needs. Add the bot to groups/channels and grant the administrator rights you need. Telegram determines actual access; inspect permissions below before taking action.')%></p>
-    </div>
+    </details>
     <div data-bot-actions class="d-flex align-items-center gap-3"><span data-bot-action-loading class="d-none spinner-border spinner-border-sm text-primary" aria-hidden="true"></span></div>
   </div>
   <div data-bot-loading class="d-flex align-items-center gap-3 py-4" role="status"><span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span><%=tbTr('Đang tải dữ liệu bot…', 'Loading bot data…')%></div>
-  <ul class="nav nav-tabs nav-line-tabs mb-6 fs-6" role="tablist" aria-label="Telegram">
+  <ul class="nav tool-nav" role="tablist" aria-label="Telegram">
     <% for (const [id, vn, en] of [['settings','Cấu hình & lệnh','Settings & commands'],['compose','Gửi tin & phát tin','Messages & broadcast'],['chats','Nhóm & quyền','Chats & permissions'],['bot','Hồ sơ & webhook','Profile & webhook'],['activity','Nhật ký','Activity']]) { %>
       <li class="nav-item" role="presentation"><button id="tb-tab-<%=id%>" type="button" class="nav-link <%=id === 'settings' ? 'active' : ''%>" data-bot-tab="<%=id%>" role="tab" aria-controls="tb-panel-<%=id%>" aria-selected="<%=id === 'settings' ? 'true' : 'false'%>"><%=tbTr(vn,en)%></button></li>
     <% } %>

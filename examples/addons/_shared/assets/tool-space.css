@@ -1,0 +1,230 @@
+/* Each package ships this sheet. Scope every rule to its own workspace, even after AJAX navigation. */
+.addon-workspace > .addon-content:is(.tool-space, :has(> .tool-space)) {
+  container: addon-work / inline-size;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+.tool-space {
+  --tool-ink: var(--web-ink, var(--bs-body-color, #152942));
+  --tool-muted: var(--web-muted, var(--bs-gray-700, #536780));
+  --tool-line: var(--web-line, var(--bs-border-color, #dce5f0));
+  --tool-panel: var(--web-panel, var(--bs-body-bg, #fff));
+  --tool-canvas: var(--web-canvas, var(--bs-gray-100, #f6f8fb));
+  --tool-accent: var(--web-accent, var(--bs-primary, #1759ce));
+  --tool-tint: var(--web-tint, var(--bs-primary-light, #ebf3ff));
+  --tool-r: var(--web-radius, 15px);
+  --tool-gap: clamp(12px, 1.6vw, 20px);
+  --tool-pad: clamp(15px, 2vw, 24px);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--tool-ink);
+  line-height: 1.55;
+  font-size: 14px;
+}
+.tool-space [hidden] { display: none !important; }
+.tool-space :is(.card, .card-body, .card-title, .row > *, .d-flex > *, form, fieldset, .tool-nav > *, [data-composite-host]) { min-width: 0; }
+.tool-space :is(.card, .tool-filter, .tool-bar, .tool-status, .tool-nav, [data-osint]) {
+  background: var(--tool-panel);
+  border: 1px solid var(--tool-line) !important;
+  box-shadow: var(--web-shadow, 0 2px 6px #15294206) !important;
+  border-radius: var(--tool-r);
+  color: var(--tool-ink);
+}
+.tool-space .card > .card-body, .tool-space :is(.tool-filter, .tool-bar, .tool-status, [data-osint]) {
+  padding: var(--tool-pad);
+}
+.tool-space .card > .card-header {
+  min-height: 58px;
+  padding: 10px var(--tool-pad);
+  gap: 6px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--tool-line);
+}
+.tool-space .card .card-title { gap: 9px; margin: 0; }
+.tool-space .card .card-title > i { color: var(--tool-accent); font-size: 22px; }
+.tool-space :is(h2,h3,h4,.form-label) { color: var(--tool-ink); line-height: 1.35; }
+.tool-space :is(h2,h3) { font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
+.tool-space .card-title :is(h2,h3) { margin: 0; }
+.tool-space :is(.text-muted,.form-text) { color: var(--tool-muted) !important; }
+.tool-space :is(.btn, .badge, .form-label, .form-control, .form-select, .select2-container, img, audio, pre) {
+  max-width: 100%;
+  min-width: 0;
+}
+.tool-space :is(.btn,.badge) { white-space: normal; overflow-wrap: anywhere; }
+.tool-space :is(.btn, .form-control, .form-select, .select2-selection) { min-height: 41px; border-radius: 10px; }
+.tool-space :is(.form-control,.form-select,.select2-selection) {
+  color: var(--tool-ink);
+  background-color: var(--tool-canvas);
+  border-color: var(--tool-line);
+  font-size: 14px;
+}
+.tool-space .form-control::placeholder { color: var(--tool-muted); opacity: .9; }
+.tool-space :is(.btn-light-primary, .tool-count) { background: var(--tool-tint); color: var(--tool-accent); }
+.tool-space :is(a,button,summary,input,textarea,select,[tabindex]):focus-visible {
+  outline: 3px solid var(--tool-accent);
+  outline-offset: 2px;
+}
+.tool-space :is(.tool-bar,.tool-nav,.tool-filter) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--tool-gap);
+}
+.tool-space .tool-bar { justify-content: space-between; padding-block: 14px; }
+.tool-space .tool-status { color: var(--tool-muted); text-align: center; }
+.tool-space .tool-nav { gap: 5px; padding: 6px; align-items: stretch; }
+.tool-space .tool-nav > :is(.nav-item,.nav-link,.btn) { flex: 1 1 auto; }
+.tool-space .tool-nav .nav-link, .tool-space .tool-nav .btn, .tool-space .tool-chooser {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  align-items: center;
+  padding: 10px 12px;
+  min-height: 44px;
+  height: 100%;
+  width: 100%;
+  color: var(--tool-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 10px;
+  margin: 0;
+  background: transparent;
+  line-height: 1.35;
+  border: 0;
+}
+.tool-space .tool-nav .btn, .tool-space .tool-nav > .nav-link { width: auto; height: auto; }
+.tool-space .tool-nav :is(.nav-link,.btn):is(:hover,:focus-visible,.active,[aria-selected="true"]) {
+  background-color: var(--tool-tint) !important;
+  color: var(--tool-accent) !important;
+}
+.tool-space .tool-nav .nav-link i, .tool-space .tool-chooser i { color: inherit; font-size: 19px; }
+.tool-space .tool-chooser { display: none; color: var(--tool-accent); }
+.tool-space .tool-chooser span:first-child { text-align: start; margin-inline-end: auto; color: var(--tool-ink); }
+.tool-space .tool-picker .tool-nav { border: none !important; box-shadow: none !important; margin: 0; }
+.tool-suite, .tool-split, .tool-space .tool-catalog {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: var(--tool-gap);
+  align-items: start;
+}
+.tool-space .tool-wide { grid-column: 1/-1; }
+.tool-space .tool-catalog { grid-template-columns: repeat(auto-fill, minmax(min(100%, 274px),1fr)); align-items: stretch; }
+.tool-space .tool-item { min-width: 0; }
+.tool-space .tool-item .btn-icon { min-width: 40px; font-size: 21px; }
+.tool-space .tool-item .btn-icon[aria-pressed=false] { background: var(--tool-canvas); color: var(--tool-muted); }
+.tool-space .tool-item .btn-primary { align-self: start; }
+.tool-space .tool-filter { padding: 13px; }
+.tool-space .tool-filter .form-control { flex: 2 1 240px; }
+.tool-space .tool-filter .form-select { flex: 1 1 145px; }
+.tool-space .tool-count {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Keep the outer card grid flush to the workspace rather than using negative Bootstrap gutters. */
+.library-space.tool-space > .row, .tool-space [data-composite-host] [data-addon-mount] > .row {
+  margin-inline: 0;
+  --bs-gutter-y: var(--tool-gap);
+}
+.tool-space [data-composite-host] [data-addon-mount] > .row > :first-child { padding-inline-start: 0; }
+.tool-space [data-composite-host] [data-addon-mount] > .row > :last-child { padding-inline-end: 0; }
+.library-space.tool-space > .row > * {
+  padding-inline: 0;
+}
+@container addon-work (min-width: 670px) {
+  .library-space.tool-space > .row:has(.card.h-100) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px,1fr));
+    gap: var(--tool-gap);
+    margin-top: 0;
+  }
+  .library-space.tool-space > .row:has(.card.h-100) > * { width: 100%; margin: 0; }
+}
+.tool-space :is(.tool-item,.row > div) > .card.h-100:is(:hover,:focus-within) {
+  border-color: color-mix(in srgb,var(--tool-accent) 48%,var(--tool-line)) !important;
+}
+.tool-space :is(.table-responsive,pre) { max-width: 100%; overflow: auto; }
+.tool-space .table thead th { background: var(--tool-canvas); font-size: 13px; padding: 10px; }
+.tool-space .table td { padding: 12px 10px; }
+.tool-space .table { font-variant-numeric: tabular-nums; }
+.tool-space :is([data-results] > div > div,[data-job],.tool-settings,[data-bank-accounts] > div,[data-bank-jobs] > div) {
+  background: var(--tool-canvas);
+  border: 1px solid var(--tool-line) !important;
+  border-radius: 12px !important;
+}
+.tool-space [data-results] pre { color: var(--tool-ink); line-height: 1.6; }
+.tool-space .tool-settings { margin-top: 14px; padding: 0 12px; }
+.tool-space .tool-settings[open] { padding-bottom: 12px; background: var(--tool-panel); }
+.tool-space summary { cursor: pointer; color: var(--tool-accent); font-weight: 600; padding-block: 11px; }
+.tool-space .bot-guide { flex: 1 1 220px; }
+.tool-space .bot-guide i { color: inherit; margin-inline-end: 6px; }
+.tool-space [data-bot-panel] > .row, .tool-space [data-create-form] > .row.g-5 { margin-inline: 0; }
+.tool-space [data-bot-actions] { flex-wrap: wrap; }
+.tool-space [data-bank-content] > section { scroll-margin-top: 100px; }
+.tool-space .tool-banks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-space .tool-banks span { padding: 6px 10px; color: var(--tool-ink); background: var(--tool-canvas); border-radius: 9px; font-weight: 600; }
+.tool-space [data-bank-transfer-form] { display: grid; gap: 0 16px; grid-template-columns: minmax(0,1fr); }
+.tool-space [data-bank-transfer-form] .btn { grid-column: 1/-1; justify-self: start; }
+.tool-space [data-voice-count] { font-variant-numeric: tabular-nums; }
+.tool-space [data-voice-jobs] progress { accent-color: var(--tool-accent); width: 100%; }
+.tool-space [data-voice-status] { padding: 14px; background: var(--tool-tint); border-radius: 10px; }
+.tool-space [data-crawler-mode] .form-check { margin-top: 8px; }
+.tool-space [data-job] { padding: 13px; margin-bottom: 12px; }
+.tool-space [data-osint] > form { padding: 14px; border-radius: 12px; background: var(--tool-canvas); }
+.tool-space [data-osint] > .table-responsive:not(:empty) { border-top: 1px solid var(--tool-line); padding-top: 14px; }
+.tool-space [data-addon-page="image-tools"] input[type=file], .tool-space [data-addon-page="favicon-generator"] input[type=file] {
+  padding: 20px 14px;
+  border: 1px dashed var(--tool-accent);
+  background: var(--tool-tint);
+}
+.tool-space [data-addon-page="request-builder"] textarea { line-height: 1.55; tab-size: 2; }
+.tool-space :is([data-addon-page="share-clipboard"], [data-addon-page="pastebin"], [data-addon-page="temporary-file-share"]) form > .row:nth-child(2) {
+  padding: 0 6px 14px;
+  border-radius: 12px;
+  background: var(--tool-canvas);
+}
+.tool-space :is([data-addon-page="uptime-monitor"],[data-addon-page="dns-ssl-monitor"]) .card.h-100 h3 { font-variant-numeric: tabular-nums; }
+@container addon-work (min-width: 800px) {
+  .tool-suite-many { grid-template-columns: minmax(194px,22%) minmax(0,1fr); }
+  .tool-suite-many .tool-picker { position: sticky; top: 90px; }
+  .tool-suite-many .tool-picker .nav { flex-direction: column; }
+  .tool-suite-many .tool-nav > .nav-link { justify-content: flex-start; text-align: start; }
+  .tool-split { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); }
+  .tool-space [data-bank-transfer-form] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tool-space [data-osint] > form {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,2fr) auto;
+    gap: 14px;
+    align-items: end;
+  }
+  .tool-space [data-osint] > form > .btn { margin-bottom: 1rem; }
+}
+@container addon-work (max-width: 799.98px) {
+  .tool-space [data-composite-host] [data-addon-mount] > .row > * { padding-inline: 0; }
+  .tool-suite-many .tool-chooser { display: flex; }
+  .tool-suite-many .tool-picker:not(.tool-expanded) .tool-nav { display: none; }
+  .tool-suite-many .tool-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tool-space .tool-nav .nav-link { font-size: 13px; padding: 9px 7px; }
+  .tool-space .tool-nav .nav-link i { display: none; }
+  .tool-space .tool-nav .nav-item { flex: 1 1 125px; }
+  .tool-space .tool-filter .form-control { flex-basis: 100%; }
+  .tool-space .tool-filter .form-select { flex-basis: 68%; }
+  .tool-space .tool-filter .btn { flex-grow: 1; }
+}
+@container addon-work (max-width: 480px) {
+  .tool-space .tool-nav .nav-item { flex-basis: 42%; }
+  .tool-space .tool-nav > .nav-link { padding-inline: 6px; }
+  .tool-space .card > .card-header { padding: 12px; }
+  .tool-space .card > .card-body { padding: 14px; }
+  .tool-space .d-flex.gap-2:not(.flex-column) { flex-wrap: wrap; }
+  .tool-space .tool-bar .btn, .tool-space [data-bank-toolbar] { flex: 1 1 auto; }
+  .tool-space .form-control, .tool-space .form-select { font-size: 16px; }
+  .tool-space :is([data-addon-page="summary"] form, [data-bank-transfer-form]) .btn { width: 100%; }
+}

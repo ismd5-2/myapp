@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "website-crawler",
   "name": "Website Crawler",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "core": ">=1.91.0 <2.0.0",
   "description": "Tải HTML, JS, CSS và tài nguyên website; crawl trang con, GET/POST, header, cookie và xác thực; xuất ZIP có bản offline.",
   "entry": "server.js",
@@ -37,10 +37,13 @@
   "display": {
     "template": "views/crawler.ejs",
     "assets": [
-      "assets/crawler.js"
+      "assets/crawler.js",
+      "assets/tool-space.css"
     ],
     "publicAssets": [],
-    "styles": []
+    "styles": [
+      "assets/tool-space.css"
+    ]
   },
   "limits": [
     {

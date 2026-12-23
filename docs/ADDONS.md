@@ -1,5 +1,22 @@
 # Bộ quản lý addon — API v1
 
+## Giao diện 14 tiện ích · 24/12/2026
+
+Mở **Quản trị → Tiện ích → Thư viện Tiện ích → Có cập nhật** để kiểm tra phiên bản đang cài. Khi cập nhật, hệ thống lưu bản trước cùng cấu hình và trạng thái bật của tiện ích. Cập nhật ứng dụng chỉ đưa gói mới vào thư viện. Nếu cần quay lại giao diện cũ, chọn bản ngay trước lần cập nhật trong lịch sử của từng tiện ích.
+
+| Tiện ích | Phiên bản | Cách dùng |
+| --- | --- | --- |
+| Domain, DNS & Network và Website Inspector | 2.2.0 | Trên điện thoại, bấm **Chọn công cụ** để xem danh sách. Trên máy tính, dùng danh sách bên trái. Phím mũi tên di chuyển giữa các mục, Enter mở công cụ, Esc đóng danh sách trên điện thoại. |
+| API & Email Tools, Media & QR Studio và Website Monitor | 2.2.0 | Chuyển công cụ bằng các tab phía trên vùng nhập. Bấm lại tab đang mở sẽ giữ nội dung. |
+| Quick Share | 2.3.0 | Chọn Clipboard, File tạm hoặc Pastebin, rồi đặt thời hạn và mật khẩu trong nhóm tùy chọn chia sẻ. |
+| Internet Toolbox Dashboard | 1.2.0 | Tìm không dấu, lọc theo danh mục, mục yêu thích hoặc mục gần đây. Ngôi sao đánh dấu trên thiết bị hiện tại. |
+| Ghi chú cá nhân và Rút gọn link | 2.7.0 và 1.4.0 | Lọc theo tên hoặc trạng thái đặt mật khẩu. Tìm link theo cả URL đích. Chọn **Thao tác** để xem các lệnh khác. |
+| AI Voice Studio và Website Crawler | 1.3.0 và 1.4.0 | Xem tác vụ bên cạnh biểu mẫu trên màn hình rộng hoặc phía dưới trên màn hình nhỏ. Mở **Yêu cầu HTTP và xác thực** khi cần thiết lập thêm. |
+| Banking | 1.5.0 | Chọn nhóm chức năng ở đầu trang để đến thẳng giao dịch, chuyển khoản hoặc xác thực. |
+| Bot Telegram và OSINT | 1.6.0 và 1.2.0 | Dùng các tab tự xuống dòng. Hướng dẫn kết nối Bot Telegram nằm ở đầu trang. |
+
+Các thay đổi này áp dụng cho trang công cụ khi đăng nhập. Trang công khai, dữ liệu, quyền truy cập và API giữ nguyên.
+
 ## Tìm và sử dụng tiện ích
 
 - Mở **Tiện ích** tại `/addons` để xem các công cụ tài khoản có quyền dùng. Nhập tên, mô tả hoặc mã, chẳng hạn `ghi chu`. Chọn danh mục và lọc **Đã bật** hoặc **Đã ghim**. Số bên cạnh mỗi bộ lọc tính theo danh mục và từ khóa hiện tại. Khi không có kết quả, chọn **Xóa bộ lọc** để xem lại toàn bộ.

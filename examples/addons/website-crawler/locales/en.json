@@ -1,4 +1,6 @@
 {
+  "setup": "New crawl",
+  "requests": "HTTP request and authentication",
   "title": "Website Crawler — Download website source",
   "description": "Download same-origin HTML, JS, CSS, images/fonts with original filenames and paths, without an asset-count limit. Embedded URLs from other origins remain unchanged and are not downloaded.",
   "url": "Start URL",
