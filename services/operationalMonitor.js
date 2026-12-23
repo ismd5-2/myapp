@@ -316,16 +316,22 @@ async function check({ trigger = "manual" } = {}) {
   })().finally(() => (pending = null));
   return pending;
 }
-function start() {
+function start(listenerPort) {
   if (timer) return;
   require("./dockerIncidents").start(() => settings().enabled);
   timer = setInterval(() => {
+    const port = listenerPort?.();
+    if (port)
+      require("./userJourney")
+        .run(port, true)
+        .catch(() => logger.warn("journey.schedule_failed"));
     if (settings().enabled)
       check({ trigger: "scheduled" }).catch(error => logger.warn("operations.monitor_failed", { error }));
   }, CHECK_INTERVAL_MS);
   timer.unref();
 }
 function stop() {
+  require("./userJourney").stop();
   require("./dockerIncidents").stop();
   clearInterval(timer);
   timer = null;
