@@ -1,4 +1,4 @@
-## Kiểm tra xác thực lại trên điện thoại · 1.142.1
+## Kiểm tra xác thực lại trên điện thoại · 1.143.1
 
 Dùng tài khoản đã đăng ký Passkey trên đúng tên miền. Sau khi hết hạn xác nhận, thử Thư viện tiện ích, Quản trị và Hồ sơ. Kiểm tra chọn Passkey, hủy yêu cầu của thiết bị, chuyển sang mật khẩu, ẩn và hiện bằng biểu tượng mắt khi bàn phím mở. Xác nhận hủy hộp thoại không thực hiện thao tác.
 

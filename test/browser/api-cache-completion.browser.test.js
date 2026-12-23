@@ -236,8 +236,12 @@ test(
             }
             await page.evaluate(() => App.navigate("/admin?tab=core&coreTab=apiMonitor"));
             await page.waitForSelector("[data-api-monitor]");
-            await page.waitForFunction(
-              () => document.querySelectorAll("[data-api-monitor] [data-api-monitor-tab]").length === 4
+            await page.waitForSelector('[data-api-monitor] [data-api-monitor-tab="journey"]');
+            assert.deepEqual(
+              await page.$$eval("[data-api-monitor] [data-api-monitor-tab]", tabs =>
+                tabs.map(tab => tab.dataset.apiMonitorTab)
+              ),
+              ["live", "history", "routes", "management", "journey"]
             );
             assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.classList.contains("active")), true);
             await page.waitForFunction(
@@ -338,6 +342,10 @@ test(
               );
               assert.equal(new Set(ids).size, 23);
             }
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+            await page.click('[data-api-monitor-tab="journey"]');
+            await assertSelectedApiTab(page, "journey");
+            await page.waitForSelector("[data-journey]");
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
             await page.click('[data-api-monitor-tab="management"]');
             await assertSelectedApiTab(page, "management");

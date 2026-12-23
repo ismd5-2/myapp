@@ -1,4 +1,4 @@
-## Xác thực lại · 1.142.1
+## Xác thực lại · 1.143.1
 
 [Hộp thoại chung](ADMIN_REAUTH.md) thay cả hai giao diện cũ. Thư viện tiện ích dùng cùng chính sách xác thực với các thao tác Quản trị. Passkey cho thao tác tài khoản chỉ gia hạn xác thực của phiên hiện tại trong 5 phút. Xác minh thiết bị và phê duyệt thao tác quản trị nhạy cảm vẫn được kiểm tra riêng.
 

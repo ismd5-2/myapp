@@ -32,6 +32,9 @@ function loadDictionary(lang) {
   dictionary.mika = mika.messages;
   Object.assign(dictionary.android_agent, mika.android);
   dictionary.android_agent.guide += " " + mika.android.mikaGuide;
+  const journey = read(`user-journey/${lang}.json`);
+  Object.assign(dictionary.api_monitor_ui, journey.messages);
+  for (const [field, value] of Object.entries(journey.help)) dictionary.core_help.apiMonitor[field] += `\n${value}`;
   return dictionary;
 }
 

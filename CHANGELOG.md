@@ -1,4 +1,4 @@
-## 1.142.1 · 23/12/2026
+## 1.143.1 · 23/12/2026
 
 - Dùng chung hộp **Xác thực lại** cho tài khoản, Quản trị và Thư viện tiện ích. Hộp thoại ưu tiên Passkey khi có khóa phù hợp và trình duyệt hỗ trợ. Có thể đổi sang mật khẩu và nhập mã theo yêu cầu của thao tác.
 - Biểu tượng mắt nằm trong ô mật khẩu. Đổi phương thức hoặc đóng hộp thoại sẽ xóa mật khẩu và mã đã nhập.

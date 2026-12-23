@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.142.1",
+  "version": "1.143.1",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
