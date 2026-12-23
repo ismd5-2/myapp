@@ -168,9 +168,16 @@ function returnPath(graph, start, goal) {
   }
 }
 
-function check(cwd, base, head) {
-  if (![base, head].every(sha => /^[0-9a-f]{40}$/.test(sha))) throw Error("Expected two full Git SHAs");
-  const ancestor = git(cwd, ["merge-base", base, head]).toString().trim();
+function check(cwd, base, head, prHead) {
+  const revisions = prHead === undefined ? [base, head] : [base, head, prHead];
+  if (!revisions.every(sha => /^[0-9a-f]{40}$/.test(sha))) throw Error("Expected full Git SHAs");
+  let ancestor = base;
+  if (prHead === undefined) {
+    ancestor = git(cwd, ["merge-base", base, head]).toString().trim();
+  } else {
+    const parents = git(cwd, ["show", "-s", "--format=%P", head]).toString().trim();
+    if (parents !== `${base} ${prHead}`) throw Error("Merge candidate does not match the expected base and PR head");
+  }
   const before = tree(cwd, ancestor);
   const after = tree(cwd, head);
   const names = git(cwd, ["diff", "--name-status", "-z", "-M", "--diff-filter=R", ancestor, head])
@@ -193,7 +200,7 @@ function check(cwd, base, head) {
 }
 
 if (require.main === module) {
-  const { count, cycles } = check(process.cwd(), process.argv[2], process.argv[3]);
+  const { count, cycles } = check(process.cwd(), ...process.argv.slice(2));
   console.log("Module graph: %d source files, %d new cyclic dependencies", count, cycles.length);
   for (const item of cycles.slice(0, 10)) {
     const route = item.path.map(name => name.replace(/[^A-Za-z0-9_./@+-]/g, "_")).join(" -> ");

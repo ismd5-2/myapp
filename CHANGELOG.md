@@ -1,3 +1,7 @@
+## CI · Chưa phát hành
+
+- Fast CI kiểm tra vòng phụ thuộc trên cây hợp nhất của PR. Auto Merge kiểm lại cây ứng viên trước khi squash, và CI trên main kiểm tra commit đã hợp nhất trước khi đưa vào luồng phát hành.
+
 ## 1.145.0 · 23/12/2026
 
 - Khi triển khai bản cập nhật production, website tạm ngừng nhận thao tác mới. Hộp thoại tự đóng khi triển khai kết thúc hoặc hệ thống quay lui. Tab đang mở giữ nội dung nhập, vị trí con trỏ và vùng văn bản đã chọn. Người tải lại trang sẽ thấy trang bảo trì.
