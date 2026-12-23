@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "packageName": "com.ismd5.notifyvn",
+  "versionCode": 23,
+  "versionName": "0.1.22",
+  "apkUrl": "https://raw.githubusercontent.com/ismd5-2/myapp/notifyvn-dist/downloads/notifyvn/NotifyVN-0.1.22.apk",
+  "sha256": "a6f4d9bc03a9f4a090548e8fa5b20876d632062f00fd2276d202a00172dc99ec",
+  "sizeBytes": 2216494,
+  "certificateSha256": "43753054a0c91d563d86b45f04e8d6a181a8978cbab1df23c3d576c02ac4a077",
+  "sourceCommit": "c402500e50ddc2ec6585152815cf3e45e4439d37",
+  "notes": "Chứng chỉ mới. Hãy xuất cấu hình, chuẩn bị khóa QuangIT trước khi gỡ bản ký cũ và cài mới. Không thể cài đè bản dùng chữ ký cũ.",
+  "changes": {
+    "features": [
+      "Nhận bù thông báo sau khi mất mạng từ mốc đã lưu."
+    ],
+    "fixes": [
+      "Dùng chung mốc xử lý giữa SSE và Firebase để hạn chế đọc trùng."
+    ],
+    "improvements": [
+      "Chờ chỗ trống khi hàng đợi đọc QuangIT đầy."
+    ]
+  },
+  "history": []
+}
