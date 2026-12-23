@@ -65,6 +65,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
+      await verifyChangeTimeline(browser, base, session.token, services);
       const page = await browser.newPage(),
         errors = [];
       page.on("pageerror", error => errors.push(error.message));
@@ -257,3 +258,148 @@ test(
     }
   }
 );
+
+async function verifyChangeTimeline(browser, base, token, services) {
+  const Log = require("../../models/SystemLog");
+  const Audit = require("../../models/AuditLog");
+  const Flag = require("../../models/FeatureFlag");
+  const Sample = require("../../models/ClusterCapacitySample");
+  const now = Date.now(),
+    sha = "a".repeat(40),
+    requestId = "timeline-test-453";
+  await Log.create({
+    time: new Date(now),
+    nodeId: "east-01",
+    nodeLabel: "east",
+    level: "error",
+    message: "private-marker-never-return",
+    requestId,
+    statusCode: 503,
+    releaseSha: sha
+  });
+  await Audit.create({
+    action: "config.update",
+    resource: "config",
+    target: "private-marker-never-return",
+    requestId,
+    changes: [{ field: "enabled", before: false, after: true }]
+  });
+  await Sample.create({
+    instanceId: "one",
+    bucket: new Date(now),
+    measuredAt: new Date(now),
+    summary: {
+      label: "east",
+      nodeId: "east-01",
+      release: { releaseSha: sha },
+      capacity: { process: { cpuPct: 30, rssMb: 210 } }
+    }
+  });
+  const api = "/api/admin/operation-inspector/changes";
+  assert.equal((await fetch(base + api)).status, 401);
+  const receipts = [];
+  for (const lang of ["vi", "en"])
+    for (const theme of ["light", "dark"])
+      for (const width of [320, 390, 1280]) {
+        const ctx = await browser.createBrowserContext();
+        const errors = [];
+        try {
+          const page = await ctx.newPage();
+          page.on("pageerror", error => errors.push(error.message));
+          page.setDefaultTimeout(15000);
+          await page.setViewport({ width, height: 900 });
+          await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), theme);
+          await page.setCookie(...(await sessionCookies(base, token)), { name: "lang", value: lang, url: base });
+          const root = "[data-change-timeline]";
+          await page.goto(base + "/admin?tab=core&coreTab=incidents&changeTimeline=1", {
+            waitUntil: "domcontentloaded"
+          });
+          const log = '[data-change-source="logs"]';
+          await page.waitForSelector(log, { visible: true });
+          await page.waitForFunction(() => !document.body.classList.contains("page-loading") && App.socket?.connected);
+          const result = await page.$eval(root, panel => ({
+            text: panel.innerText,
+            title: panel.querySelector("h3").textContent,
+            key: App.t("nc.ct_title"),
+            theme: document.documentElement.getAttribute("data-bs-theme"),
+            wider: document.documentElement.scrollWidth - innerWidth,
+            panelWidth: panel.scrollWidth - panel.clientWidth,
+            count: panel.querySelectorAll("[data-change-status]").length
+          }));
+          assert.equal(result.title, lang === "vi" ? "Dòng thời gian thay đổi" : "Change timeline");
+          assert.equal(result.key, result.title);
+          assert.equal(result.theme, theme);
+          assert.ok(
+            result.wider <= 1 && result.panelWidth <= 1,
+            JSON.stringify([width, theme, lang, result.wider, result.panelWidth])
+          );
+          assert.doesNotMatch(result.text, /private-marker|nc\.ct_|undefined|\[object Object\]/);
+          assert.ok(result.text.includes(sha) && result.text.includes("503") && result.text.includes(requestId));
+          assert.equal(result.count, 7);
+          assert.ok(await page.$('[data-change-source="config"]'));
+          assert.ok(await page.$('[data-change-source="capacity"]'));
+          if (width === 320) {
+            const done = page.waitForResponse(
+              r => r.url().includes(api + "?") && new URL(r.url()).searchParams.get("requestId") === requestId
+            );
+            await page.click(log + " [data-pin=requestId]");
+            const response = await done;
+            assert.equal(response.status(), 200);
+            assert.ok(response.headers()["cache-control"].includes("no-store"));
+            await page.waitForSelector(log);
+            await page.click(log + " [data-pin=host]");
+            await page.waitForFunction(
+              () => document.querySelector("[data-change-timeline] [name=host]").value === "east-01"
+            );
+            await page.waitForSelector(log);
+            await page.keyboard.press("Escape");
+            assert.equal(await page.$eval(root, n => n.hidden), true);
+            assert.equal(await page.$(log), null);
+          }
+          if (width === 1280 && lang === "en" && theme === "dark") {
+            await page.evaluate(() => {
+              const original = App.request;
+              App.request = async function (path, ...args) {
+                if (path.startsWith("/api/admin/operation-inspector/changes?")) {
+                  App.request = original;
+                  throw new Error("private-transport-error");
+                }
+                return original.call(this, path, ...args);
+              };
+            });
+            await page.click("[data-change-minutes='15']");
+            await page.waitForSelector(root + " .text-danger");
+            assert.doesNotMatch(await page.$eval(root, node => node.textContent), /private-transport-error/);
+            await page.click(root + " [aria-live] button");
+            await page.waitForSelector(log);
+            await page.click("[data-inspect-episode]");
+            await page.waitForFunction(() =>
+              document.querySelector("[data-operation-inspector] h3")?.textContent.startsWith("NC browser incident")
+            );
+            await page.evaluate(() =>
+              [...document.querySelectorAll("[data-operation-inspector] button")]
+                .find(b => b.textContent === App.t("nc.ct_around"))
+                .click()
+            );
+            await page.waitForSelector(log);
+            const id = await page.evaluate(() => App.socket.id);
+            services.realtime.io.sockets.sockets.get(id).emit("permissions:changed", {});
+            await page.waitForFunction(() => document.querySelector("[data-change-timeline]").hidden);
+            assert.equal(await page.$(log), null);
+            const flag = await Flag.create({ key: "change_timeline", name: "Timeline", enabled: false });
+            await page.click("[data-open-changes]");
+            await page.waitForFunction(() =>
+              document.querySelector("[data-change-timeline]").textContent.includes(App.t("nc.ct_disabled"))
+            );
+            assert.equal(await page.$(log), null);
+            await Flag.deleteOne({ _id: flag._id });
+          }
+          assert.deepEqual(errors, []);
+          receipts.push([lang, theme, width]);
+        } finally {
+          await ctx.close();
+        }
+      }
+  assert.equal(receipts.length, 12);
+  console.log(JSON.stringify({ timelineMatrix: receipts }));
+}

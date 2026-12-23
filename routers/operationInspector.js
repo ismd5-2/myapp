@@ -9,6 +9,9 @@ router.use(
     next();
   }
 );
+router.get("/changes", async (req, res) =>
+  res.apiSuccess(await require("../services/changeTimeline").snapshot(req, req.query))
+);
 router.get("/search", async (req, res) => res.apiSuccess(await service.search(req, req.query)));
 router.get("/:type/:id/related", async (req, res) =>
   res.apiSuccess(await service.related(req, req.params.type, req.params.id, req.query))

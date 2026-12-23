@@ -23,7 +23,7 @@ function view(row) {
     revision: row?.revision || 0,
     running: row?.until > Date.now(),
     pendingCleanup: Boolean(row?.pending),
-    history: row?.history || []
+    history: (row?.history || []).map(({ nodeId, ...entry }) => entry)
   };
 }
 async function snapshot() {
@@ -130,6 +130,7 @@ async function run(port, scheduled = false) {
       ...result,
       coreVersion,
       releaseSha,
+      nodeId: require("./runtimeIdentity").nodeId(),
       started,
       finished: new Date(),
       scheduled,

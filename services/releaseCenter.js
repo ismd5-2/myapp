@@ -81,6 +81,15 @@ function phase(run) {
           ? "failed"
           : "";
 }
+// Read the active repository's journal without triggering an update check,
+// polling a deployment or evaluating a rollback.
+async function timelineHistory() {
+  const production = await updates.readProduction();
+  const id = scope(production);
+  const row = await store().findOne({ _id: id }, { projection: { history: 1 }, maxTimeMS: 1500 });
+  return mergeHistory(production, row || {});
+}
+
 async function snapshot(query = {}) {
   const production = await updates.readProduction();
   const id = scope(production);
@@ -547,6 +556,7 @@ async function analyze(req) {
   return { advice: profiles.mask(String(output.content || "")).slice(0, 4000) };
 }
 module.exports = {
+  timelineHistory,
   snapshot,
   save,
   analyze,
