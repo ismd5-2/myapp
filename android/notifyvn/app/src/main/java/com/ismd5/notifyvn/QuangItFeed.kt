@@ -11,6 +11,7 @@ import java.io.BufferedReader
 import java.net.URI
 import java.net.URL
 import java.security.KeyStore
+import java.util.concurrent.FutureTask
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -152,6 +153,8 @@ internal object QuangItFeed {
                     stream.useCaches = false
                     stream.setRequestProperty("Accept", "text/event-stream")
                     stream.setRequestProperty("X-API-Key", token)
+                    var requested = resumeFrom(app)
+                    stream.setRequestProperty("Last-Event-ID", requested)
                     val code = stream.responseCode
                     if (code in 300..499 && code != 429 && code != 408) {
                         update(if (code == 401 || code == 403) "Kiểm tra khóa và quyền notifyvn.read"
@@ -166,14 +169,19 @@ internal object QuangItFeed {
                             val line = readLineBounded(reader) ?: break
                             if (!line.startsWith("data: ")) continue
                             val frame = JSONObject(line.substring(6))
-                            val (now, batch) = parseFrame(frame)
+                            val page = parseFrame(frame, requested)
                             delay = 2000L
                             update("Đã kết nối · Đang nhận thông báo")
-                            main.post {
-                                if (connection === this) receive(app, now, batch)
-                            }
+                            if (!consume(app, page) { connection === this }) return
+                            // An earlier FCM bootstrap may have won while SSE was opening.
+                            // Reopen from its position instead of jumping over the gap.
+                            if (requested == "init" && page.cursor != null &&
+                                resumeFrom(app) != page.cursor.toString()) break
+                            requested = page.cursor?.toString() ?: requested
                         }
                     }
+                } catch (_: InterruptedException) {
+                    return
                 } catch (_: Exception) {
                     // Do not record URLs, keys, response bodies or notification contents in crash reports.
                 } finally {
@@ -203,43 +211,92 @@ internal object QuangItFeed {
         }
     }
 
-    fun parseFrame(frame: JSONObject): Pair<Long, List<QuangItNotice>> {
+    fun resumeFrom(app: Context): String {
+        val store = prefs(app)
+        return store.getString("cursor", null) ?: if (store.contains("start")) "recent" else "init"
+    }
+
+    fun parseFrame(frame: JSONObject, requested: String): FeedPage {
         val now = frame.getLong("now")
         val rows = frame.getJSONArray("items")
         require(now > 0 && rows.length() <= 21)
-        return now to (0 until rows.length()).map { i ->
+        val items = (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
-            QuangItNotice(row.getString("id"), row.getLong("at"), row.getString("title"), row.getString("message"))
+            QuangItNotice(row.getString("id"), row.getLong("at"), row.getString("title"),
+                row.getString("message"), row.optBoolean("test"))
         }
+        val end = if (frame.has("cursor")) FeedPosition.parse(frame.getString("cursor")) else null
+        val page = FeedPage(now, items, end, frame.optBoolean("more"), requested)
+        page.validate()
+        return page
     }
 
-    // Both transports enter on the main thread. Check the pairing before queuing speech.
-    fun receive(app: Context, now: Long, batch: List<QuangItNotice>) {
-        check(Looper.myLooper() == Looper.getMainLooper())
-        val store = prefs(app)
-        val start = store.getLong("start", now)
-        val seen = store.getString("seen", "").orEmpty().split(',').filter { it.isNotEmpty() }.toMutableSet()
-        val fresh = unseenNotices(batch, start, now, seen)
-        store.edit().putLong("start", start).putString("seen", seen.toList().takeLast(200).joinToString(",")).apply()
-        for (item in fresh) {
-            if (!AppSettings.enabled(app, AppSettings.ENABLED) || AppSettings.withinQuietHours(app) ||
-                !AudioOutputs.canSpeak(app)) return
-            if (NotificationFilters.matches(AppSettings.skipKeywords(app), item.title, item.message)) {
-                AppSettings.recordFiltered(app, true)
-                continue
+    // One worker per transport. Serialize decisions with pairing changes and TTS on the
+    // main thread. Wait off-thread when speech is full, without buffering more frames.
+    fun consume(app: Context, page: FeedPage, current: () -> Boolean): Boolean {
+        check(Looper.myLooper() != Looper.getMainLooper())
+        var index = 0
+        do {
+            val step = FutureTask<Boolean> {
+                if (!current()) return@FutureTask false
+                val store = prefs(app)
+                val start = store.getLong("start", page.now)
+                val seen = store.getString("seen", "").orEmpty().split(',').filter { it.isNotEmpty() }.toMutableSet()
+                var cursor = store.getString("cursor", null)?.let { FeedPosition.parse(it) }
+                var testId = store.getString("lastTest", null)
+                val before = index
+                while (index < page.items.size) {
+                    val item = page.items[index]
+                    if (page.shouldDeliver(item, cursor, start, seen, testId)) {
+                        if (!deliver(app, item)) break
+                        seen.add(item.id)
+                        if (item.test) testId = item.id
+                    }
+                    if (page.cursor != null && !item.test && (cursor == null || item.position > cursor))
+                        cursor = item.position
+                    index++
+                }
+                if (index == before && index < page.items.size) return@FutureTask true
+                if (index == page.items.size) cursor = page.finish(cursor)
+                store.edit().putLong("start", start).putString("cursor", cursor?.toString())
+                    .putString("lastTest", testId)
+                    .putString("seen", seen.toList().takeLast(200).joinToString(",")).apply()
+                true
             }
-            val spoken = item.speech(AppSettings.enabled(app, AppSettings.READ_SENDER),
-                AppSettings.enabled(app, AppSettings.READ_CONTENT)) ?: continue
-            val text = SpokenWordReplacements.apply(
-                SpeechTextRules.apply(spoken, AppSettings.speechReplaceRules(app)),
-                AppSettings.wordReplacementRules(app))
-            NotificationHistory.append(app, "QuangIT", text)
-            SpeechController.say(app, text)
+            check(main.post(step))
+            try {
+                if (!step.get()) return false
+                if (index < page.items.size) Thread.sleep(500)
+            } catch (e: InterruptedException) {
+                step.cancel(false)
+                throw e
+            }
+        } while (index < page.items.size)
+        return true
+    }
+
+    private fun deliver(app: Context, item: QuangItNotice): Boolean {
+        if (!AppSettings.enabled(app, AppSettings.ENABLED) || AppSettings.withinQuietHours(app) ||
+            !AudioOutputs.canSpeak(app)) return true
+        if (NotificationFilters.matches(AppSettings.skipKeywords(app), item.title, item.message)) {
+            AppSettings.recordFiltered(app, true)
+            return true
         }
+        val spoken = item.speech(AppSettings.enabled(app, AppSettings.READ_SENDER),
+            AppSettings.enabled(app, AppSettings.READ_CONTENT)) ?: return true
+        val text = SpokenWordReplacements.apply(
+            SpeechTextRules.apply(spoken, AppSettings.speechReplaceRules(app)),
+            AppSettings.wordReplacementRules(app))
+        if (!SpeechController.tryRemote(app, text)) return false
+        NotificationHistory.append(app, "QuangIT", text)
+        return true
     }
 }
 
-internal data class QuangItNotice(val id: String, val at: Long, val title: String, val message: String) {
+internal data class QuangItNotice(
+    val id: String, val at: Long, val title: String, val message: String, val test: Boolean = false
+) {
+    val position get() = FeedPosition(at, id)
     fun fresh(start: Long, now: Long, seen: Set<String>) =
         id.matches(Regex("[a-f0-9]{24}")) && id !in seen && at > start && at in (now - 300000L)..now
 

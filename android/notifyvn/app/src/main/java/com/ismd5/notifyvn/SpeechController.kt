@@ -17,7 +17,8 @@ import java.util.Locale
 
 object SpeechController {
     private val main = Handler(Looper.getMainLooper())
-    private val queue = ArrayDeque<String>()
+    private data class Utterance(val text: String, val remote: Boolean = false)
+    private val queue = ArrayDeque<Utterance>()
     private val voiceCallbacks = mutableListOf<(List<Voice>) -> Unit>()
     private var engine: TextToSpeech? = null
     private var ready = false
@@ -79,11 +80,22 @@ object SpeechController {
         main.post {
             if (!AppSettings.enabled(app, AppSettings.ENABLED) || !AudioOutputs.canSpeak(app)) return@post
             previewVoiceName = null
-            if (queue.size >= 20) queue.removeFirst()
-            queue.addLast(text.take(500))
+            if (queue.count { !it.remote } >= 20) queue.remove(queue.first { !it.remote })
+            queue.addLast(Utterance(text.take(500)))
             ensureEngine(app)
             speakNext(app)
         }
+    }
+
+    // The feed retries on its worker instead of evicting unspoken messages.
+    internal fun tryRemote(app: Context, text: String): Boolean {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        if (queue.count { it.remote } >= 20) return false
+        previewVoiceName = null
+        queue.addLast(Utterance(text.take(500), remote = true))
+        ensureEngine(app)
+        speakNext(app)
+        return true
     }
 
     /** Apply a newly saved exclusion/filter immediately to pending speech. */
@@ -129,7 +141,7 @@ object SpeechController {
             speaking = false
             releaseFocus()
             previewVoiceName = voiceName
-            queue.add(text)
+            queue.add(Utterance(text))
             ensureEngine(app)
             speakNext(app)
         }
@@ -259,7 +271,7 @@ object SpeechController {
         }
         speaking = true
         counter += 1
-        val result = tts.speak(queue.removeFirst(), TextToSpeech.QUEUE_FLUSH, options, "nv-" + counter)
+        val result = tts.speak(queue.removeFirst().text, TextToSpeech.QUEUE_FLUSH, options, "nv-" + counter)
         previewVoiceName = null
         if (result == TextToSpeech.ERROR) {
             speaking = false

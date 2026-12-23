@@ -1,10 +1,10 @@
 # NotifyVN — Android Notification Reader
 
-Ứng dụng Android Native độc lập. Gói: `com.ismd5.notifyvn`. Phiên bản 0.1.21.
+Ứng dụng Android Native độc lập. Gói: `com.ismd5.notifyvn`. Phiên bản 0.1.22.
 
 ## QuangIT
 
-1. Cài NotifyVN 0.1.21 (code 22) cùng chữ ký với bản cũ. Cấp quyền đọc thông báo, bật đọc tự động và kết nối tai nghe nếu đang dùng chế độ chỉ đọc qua tai nghe.
+1. NotifyVN 0.1.22 (code 23) dùng chứng chỉ mới. Nếu đang dùng bản ký cũ, hãy xuất cài đặt và bảo đảm có thể cấp lại khóa QuangIT trước khi gỡ bản cũ. Gỡ ứng dụng sẽ xóa dữ liệu trên máy. Cài mới, nhập lại cài đặt và ghép lại QuangIT. Cấp quyền đọc thông báo, bật đọc tự động và kết nối tai nghe nếu đang dùng chế độ chỉ đọc qua tai nghe.
 2. Trên QuangIT từ 1.115.0, vào **API key và tích hợp** và tạo một khóa riêng cho điện thoại. Chỉ chọn `notifyvn.read`. Trong NotifyVN mở **Cài đặt → QuangIT → Kết nối QuangIT**, nhập địa chỉ gốc HTTPS của chính máy chủ và khóa. Khóa được mã hóa bằng Android Keystore và gắn với địa chỉ đã nhập. Chờ trạng thái **Đã kết nối**.
 3. Để một hệ thống gửi tin cho bạn, tạo khóa thứ hai chỉ có `notifyvn.send`. Giữ khóa trong biến môi trường trên máy gửi. Đổi mã sự kiện cho mỗi tin mới. Ví dụ khi `QUANGIT_ORIGIN` chứa URL gốc không có dấu gạch chéo cuối, chạy lệnh sau trên máy gửi.
 
@@ -19,7 +19,15 @@ curl --fail-with-body "$QUANGIT_ORIGIN/api/core/v1/notifyvn" \
 
 Chỉ gửi văn bản một dòng. Trường `eventId` gồm 1–80 chữ cái ASCII, số, dấu chấm, gạch ngang hoặc gạch dưới. Giới hạn `title` 80 và `message` 350 ký tự. Không gửi bí mật. API và MCP không cho chọn người nhận. Mã sự kiện chống trùng theo tài khoản và từng khóa hoặc ứng dụng. Cùng mã khác nội dung trả 409 qua REST. Phản hồi có ID xác nhận tin được lưu, không xác nhận điện thoại đã phát âm thanh. Tin được lưu trực tiếp cho chủ tài khoản và không chuyển tới email hoặc Web Push.
 
-Kênh `GET /api/core/v1/notifyvn/events` dùng SSE qua HTTPS, tối đa 5 kết nối trên mỗi tài khoản ở mỗi tiến trình. Giữ X-API-Key, tắt bộ đệm phản hồi và cache nếu dùng proxy. Ứng dụng nhận tin hệ thống và tiện ích hiển thị được cho chủ khóa cùng tin API/MCP. Bỏ qua tin tài khoản, bảo mật, phê duyệt đăng nhập và các mẫu xác thực đã biết. Kết nối lần đầu bỏ qua tin cũ. Sau khi gián đoạn, mỗi lần đồng bộ có tối đa 20 tin trong 5 phút. Android có thể trì hoãn kết nối nền. Tin bị lọc bởi giờ yên lặng, tai nghe hoặc từ khóa sẽ không được phát lại. Thiết bị không tự đánh dấu đã đọc trên web.
+Kênh `GET /api/core/v1/notifyvn/events` dùng SSE qua HTTPS, tối đa 5 kết nối trên mỗi tài khoản ở mỗi tiến trình. Giữ X-API-Key, tắt bộ đệm phản hồi và cache nếu dùng proxy. Ứng dụng nhận tin hệ thống và tiện ích hiển thị được cho chủ khóa cùng tin API/MCP. Bỏ qua tin tài khoản, bảo mật, phê duyệt đăng nhập và các mẫu xác thực đã biết. Kết nối lần đầu bỏ qua tin cũ. Sau khi đã lưu mốc, ứng dụng lấy tiếp các tin còn trong hộp thư mà tài khoản vẫn được phép xem. Android có thể trì hoãn kết nối nền. Tin bị lọc bởi giờ yên lặng, tai nghe hoặc từ khóa sẽ không được phát lại. Thiết bị không tự đánh dấu đã đọc trên web.
+
+### Đồng bộ sau khi mất mạng
+
+Cập nhật máy chủ lên 1.147.0 trước, kiểm tra chỉ mục Notification theo user, createdAt, _id và giữ nguyên header `Last-Event-ID` qua proxy cho cả `events` và `snapshot`, rồi cài mới NotifyVN 0.1.22. Khi ghép mới, ứng dụng gửi `init` để bắt đầu từ thời gian máy chủ. Khi nâng cấp thiết bị đã ghép mà chưa có mốc, lần đầu gửi `recent` để áp dụng cửa sổ cũ (20 tin trong 5 phút). Nếu máy chủ cũ chưa hỗ trợ, ứng dụng tiếp tục dùng cửa sổ này. Không thể khôi phục đầy đủ giai đoạn trước khi có mốc. Ngắt và xóa khóa hoặc đổi kết nối sẽ xóa mốc.
+
+Từ lần sau, SSE và FCM dùng chung mốc `createdAtMs:objectId` theo thứ tự tăng dần. Máy chủ gửi tối đa 20 bản ghi mỗi trang, kể cả khi một số tin bị ẩn vì có nội dung nhạy cảm. SSE tự gửi trang kế tiếp. Với FCM, ứng dụng gọi tiếp khi `more=true`. Tin thử Firebase không thay đổi mốc hộp thư. Ứng dụng chờ khi hàng đợi đọc QuangIT đầy. Mốc được lưu khi tin được xếp vào hàng đợi hoặc bị loại theo cài đặt. Nếu Android dừng ứng dụng giữa lúc đọc, âm thanh chưa phát xong có thể bị mất.
+
+Để nghiệm thu, chờ kết nối thành công, tắt mạng 10 phút, gửi 45 tin đánh số có eventId khác nhau, rồi bật mạng. Kiểm tra lịch sử theo thứ tự và âm thanh, ngắt mạng lần nữa trong khi nhận bù. Lặp lại khi bật Firebase, thử đổi kết nối và thu hồi quyền đọc. Kiểm tra riêng giờ yên lặng, bộ lọc và tin thử.
 
 ### Nhận tin nền tùy chọn bằng Firebase
 

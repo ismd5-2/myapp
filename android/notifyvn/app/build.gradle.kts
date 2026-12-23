@@ -17,8 +17,8 @@ android {
         applicationId = "com.ismd5.notifyvn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.1.21"
+        versionCode = 23
+        versionName = "0.1.22"
         buildConfigField("String", "UPDATE_ORIGIN", "\"https://$updateHost\"")
     }
     buildTypes {
