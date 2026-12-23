@@ -3,6 +3,7 @@ const { isSourceExcluded } = require("../helpers/release-scope");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { parse } = require("yaml");
 
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
@@ -16,6 +17,25 @@ test("auto merge dispatches main CI so GITHUB_TOKEN merges still deploy", () => 
   assert.match(merge, /actions: write/);
   assert.match(merge, /gh pr merge/);
   assert.match(merge, /gh workflow run ci\.yml --repo "\$REPO" --ref main/);
+});
+
+test("same-repository drafts run targeted Fast CI without publishing merge evidence", () => {
+  const { jobs } = parse(read(".github/workflows/ci.yml"));
+  const fast = jobs.fast;
+  assert.match(fast.name, /github\.event\.pull_request\.draft && 'Draft Fast checks' \|\| 'Fast checks'/);
+  assert.match(fast.if, /needs\.native-contract\.result == 'success'/);
+  assert.match(
+    fast.if.replace(/\s+/g, " "),
+    /github\.event\.pull_request\.draft && github\.event\.pull_request\.head\.repo\.id == github\.repository_id && needs\.native-contract\.result == 'skipped'/
+  );
+  assert.match(fast.steps.find(step => step.name === "Run targeted PR checks").if, /pull_request\.draft \|\|/);
+  for (const name of ["Standard or Full mode additional unit checks", "Verify required exact-head feature suites"]) {
+    assert.match(fast.steps.find(step => step.name === name).if, /!github\.event\.pull_request\.draft/);
+  }
+  assert.match(jobs["native-contract"].if, /github\.event\.pull_request\.draft == false/);
+  assert.match(jobs["feature-admission"].if, /!github\.event\.pull_request\.draft/);
+  assert.match(jobs["release-routing"].if, /github\.event_name != 'pull_request'/);
+  assert.match(read(".github/workflows/auto-merge.yml"), /"\$DRAFT" != "false"/);
 });
 
 test("all PRs require a successful exact-head system Lab gate", () => {

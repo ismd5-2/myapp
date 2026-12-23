@@ -14,6 +14,8 @@ Mỗi nhóm kiểm tra giao thức, Task Center, danh tính container và dọn 
 
 Fast CI chạy [ci-module-cycles.js](../scripts/ci-module-cycles.js) trước bộ quét cảnh báo. Cả lượt theo phạm vi và lượt chạy toàn bộ unit trên PR đều kiểm tra cây hợp nhất thử của GitHub. Bộ kiểm tra xác nhận hai commit cha lần lượt là SHA nhánh đích và SHA đầu PR.
 
+PR nháp cùng repository chạy kiểm tra theo phạm vi dưới tên `Draft Fast checks`. Khi chuyển sang Ready for review, workflow chạy lại với tên check bắt buộc `Fast checks` và xác minh các bộ kiểm thử cần thiết để xét merge.
+
 **Điều kiện chặn.** Bộ kiểm tra đọc cú pháp từ hai cây Git mà không chạy mã của chúng. Nếu một liên kết mới từ A sang B có đường quay về A trong cây kết quả, Fast CI trả mã lỗi. Dòng báo lỗi chỉ đến A và liệt kê đường ngắn nhất tìm được từ B về A. Mỗi liên kết mới chỉ tính một lần, tối đa 10 đường đi được in. Vòng chỉ có liên kết cũ vẫn được giữ. Khi Git nhận diện đổi tên, các đường dẫn cũ được quy về tên mới trước khi so sánh.
 
 **Auto Merge và main.** Sau các check bắt buộc, Auto Merge đọc SHA hiện tại của main, tải cây hợp nhất thử và kiểm lại bằng bộ dò từ checkout tin cậy. Cây có vòng mới, thiếu ref hoặc sai một trong hai SHA cha đều dừng lượt merge. Nếu main hoặc thông tin đủ điều kiện của PR đổi trong lúc quét, chạy lại Auto Merge với trạng thái mới. Dùng bảo vệ nhánh yêu cầu PR cập nhật theo main để GitHub chặn thay đổi nhánh đích giữa lần đọc cuối và lệnh merge. Trên main, CI dùng SHA trước push hoặc commit cha thứ nhất khi dispatch để kiểm cây đã hợp nhất trước bước đưa bản dựng vào luồng phát hành.

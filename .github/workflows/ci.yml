@@ -30,8 +30,18 @@ permissions:
 jobs:
   fast:
     needs: native-contract
-    name: Fast checks
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    name: ${{ github.event.pull_request.draft && 'Draft Fast checks' || 'Fast checks' }}
+    if: >-
+      ${{ !cancelled() && (
+        needs.native-contract.result == 'success' ||
+        (github.event_name == 'pull_request' && github.event.pull_request.draft &&
+         github.event.pull_request.head.repo.id == github.repository_id &&
+         needs.native-contract.result == 'skipped')
+      ) }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     # Recovery image acceptance can legitimately run for up to 45 minutes.
     # Waiting longer changes no evidence requirement and still fails closed.
@@ -56,7 +66,11 @@ jobs:
         run: node scripts/ci-test-registry.js --check
 
       - name: Run targeted PR checks
-        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-standard') && !contains(github.event.pull_request.labels.*.name, 'full-ci-required')
+        if: >-
+          github.event_name == 'pull_request' &&
+          (github.event.pull_request.draft ||
+           (!contains(github.event.pull_request.labels.*.name, 'ci-standard') &&
+            !contains(github.event.pull_request.labels.*.name, 'full-ci-required')))
         run: node scripts/ci-failure-report.js 'Targeted PR checks' node scripts/ci-fast.js
         env:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -69,7 +83,10 @@ jobs:
           APP_URL: http://localhost:3000
 
       - name: Standard or Full mode additional unit checks
-        if: github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-standard') || contains(github.event.pull_request.labels.*.name, 'full-ci-required'))
+        if: >-
+          github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+          (contains(github.event.pull_request.labels.*.name, 'ci-standard') ||
+           contains(github.event.pull_request.labels.*.name, 'full-ci-required'))
         run: node scripts/ci-failure-report.js 'Standard or Full mode unit checks' node scripts/ci-fast.js
         env:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -85,7 +102,7 @@ jobs:
       # Hosted fallback fences legacy mergers. Isolated mode preserves the fence
       # at the entire CI workflow level through the dependent admission job.
       - name: Verify required exact-head feature suites
-        if: github.event_name == 'pull_request' && needs.native-contract.outputs.admission_backend != 'isolated'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.native-contract.outputs.admission_backend != 'isolated'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
