@@ -1,3 +1,8 @@
+## 1.142.0 · 23/12/2026
+
+- [Thống kê](docs/ANALYTICS_ATTRIBUTION.md) hiển thị nhãn mạng, nhà cung cấp và ASN khi có dữ liệu trong danh sách IP, lịch sử và khách trực tuyến. Cảnh báo quản trị viên khi thấy IP thuộc dải proxy Cloudflare. Nhãn WARP, VPN và proxy khác chỉ mang tính ước tính.
+- [Nginx](docs/NGINX_MANAGER.md#cloudflare-visitor-ip-on-a-managed-vhost) dùng lại cấu hình IP khách trên máy đã chuyển từ QuangIT và tắt lịch đồng bộ cũ trùng khớp sau khi lịch mới hoạt động.
+
 ## 1.141.0 · 23/12/2026
 
 - Thêm [Hiệu năng addon](docs/ADDONS.md#addon-performance) trong Quản trị → Tiện ích. Báo cáo hiển thị lượt gọi, lỗi, p95 và dung lượng theo gói trong 15 phút gần nhất trên tiến trình đang trả lời. Gói chạy bằng tiến trình con riêng có thêm CPU trung bình và RAM đỉnh khi có mẫu.

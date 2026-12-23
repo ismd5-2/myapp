@@ -7,6 +7,7 @@ const Session = require("../models/Session");
 const tracking = require("./analyticsToggle");
 const attribution = require("./analyticsAttribution");
 const traffic = require("./trafficClassification");
+const network = require("./analyticsNetwork");
 
 const ONLINE_TTL_MS = 45 * 1000;
 const presence = new Map();
@@ -299,6 +300,7 @@ function onlineSnapshot() {
       lastActivity: new Date(item.lastActivity),
       connections: item.sockets.size,
       ip: item.ip,
+      network: network.describe(item.ip),
       userAgent: item.userAgent,
       client: item.client
     }));
@@ -457,10 +459,11 @@ async function dashboard(days = 7) {
     operatingSystems,
     recentVisits: recentVisits.map(v => ({
       ...v,
+      network: network.describe(v.ip),
       referer: attribution.sanitizeReferer(v.referer),
       source: attribution.historical(v)
     })),
-    recentVisitors,
+    recentVisitors: recentVisitors.map(v => ({ ...v, network: network.describe(v.ip) })),
     daily: dailySeries
   };
 }
@@ -588,6 +591,7 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
   return {
     items: (result?.items || []).map(item => ({
       ...item,
+      network: network.describe(item.ip),
       currentUser: item.users?.find(u => String(u._id) === String(item.currentUserId)) || null,
       sources: (item.sources || []).filter(Boolean),
       lastSource: item.lastSource || { kind: "unknown", evidence: "legacy" }
@@ -605,6 +609,7 @@ async function visitHistory(match, limit, page) {
   const rows = await query.limit(limit).populate("userId", "name username email role").lean();
   const items = rows.map(v => ({
     ...v,
+    network: network.describe(v.ip),
     referer: attribution.sanitizeReferer(v.referer),
     source: attribution.historical(v)
   }));

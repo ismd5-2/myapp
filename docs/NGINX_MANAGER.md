@@ -225,6 +225,15 @@ syntax, and verifies the new workers after reload. It restores the prior vhost
 and include if postflight fails. Timeout or invalid provider data leaves the
 last validated list on disk.
 
+Migrated QuangIT sites keep the marked include for the same domain digest.
+Ambiguous references or a different owner marker stop the refresh. Provisioning
+first activates the ISMD5 timer, then disables the old QuangIT timer only if both
+old units match the generated pair and have no overrides. It retains both files.
+After deployment check the enabled timer, run the service once and verify a
+second run returns `current`. Run `nginx -t` and check the site through Cloudflare.
+If reverting to a legacy-only helper, verify the original units before enabling
+the old schedule and disabling the replacement. Keep only one schedule active.
+
 ## Draft formatting and syntax checks (1.79.0)
 
 Canonical destination: /admin?tab=core&coreTab=nginx. Legacy /admin?tab=nginx redirects.

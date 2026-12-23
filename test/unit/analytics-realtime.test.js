@@ -143,3 +143,59 @@ test("admin visitor list groups identities by IP and keeps grouped history avail
   assert.match(admin, /Visitor ID/);
   assert.match(admin, /analytics\/ips\//);
 });
+
+test("network labels distinguish WARP, proxy edges, VPN, Vietnamese carriers and unclassified IPs", () => {
+  const { describe } = require("../../services/analyticsNetwork");
+  for (const [ip, kind, provider] of [
+    ["2a09:bac5::1", "warp", "Cloudflare"],
+    ["2a09:bac7::10", "warp", "Cloudflare"],
+    ["2a09:bac8::1", "client"],
+    ["104.16.1.1", "edge", "Cloudflare"],
+    ["::ffff:172.67.0.1", "edge", "Cloudflare"],
+    ["2606:4700::1", "edge", "Cloudflare"],
+    ["104.28.0.1", "warp", "Cloudflare"],
+    ["104.29.0.1", "client"],
+    ["2402:800::1", "client", "Viettel"],
+    ["::ffff:116.99.0.1", "client", "Viettel"],
+    ["2001:ee0::1", "client", "VNPT"],
+    ["2405:4800::1", "client", "FPT Telecom"],
+    ["42.1.64.1", "client", "MobiFone"],
+    ["45.92.0.1", "vpn", "Mullvad"],
+    ["185.159.157.1", "vpn", "Proton VPN"],
+    ["82.145.208.1", "proxy", "Opera"],
+    ["::ffff:192.168.0.1", "local"],
+    ["::1", "local"],
+    ["203.0.113.20", "client"],
+    ["104.16.0.1, 1.1.1.1", "unknown"],
+    [null, "unknown"]
+  ]) {
+    const network = describe(ip);
+    assert.equal(network.kind, kind, ip);
+    assert.equal(network.provider, provider, ip);
+  }
+});
+
+test("analytics alerts only for proxy ranges, without visitor data and at most once every 15 minutes", () => {
+  const reports = [];
+  const observe = require("../../services/analyticsNetwork").createObserver((...args) => reports.push(args));
+  for (const ip of ["2a09:bac5::1", "104.28.0.1", "185.159.157.1", "2402:800::1", "::1", "bogus"])
+    assert.equal(observe(ip, 0), false);
+  assert.equal(reports.length, 0);
+  assert.equal(observe("104.16.1.1", 0), true);
+  assert.equal(observe("2606:4700::1", 899999), true);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0][1].alert, true);
+  assert.doesNotMatch(JSON.stringify(reports), /104\.16|2606:4700/);
+  assert.equal(observe("2606:4700::1", 900000), true);
+  assert.equal(reports.length, 2);
+});
+
+test("analytics accepts complete dual stack Cloudflare feeds and rejects invalid replacements", () => {
+  const { parseFeed } = require("../../services/analyticsNetwork");
+  const feed = { success: true, result: { ipv4_cidrs: ["104.16.0.0/13"], ipv6_cidrs: ["2606:4700::/32"] } };
+  assert.ok(parseFeed(feed).check("104.16.0.1"));
+  assert.ok(parseFeed(feed).check("2606:4700::1", "ipv6"));
+  assert.throws(() => parseFeed({ ...feed, success: false }));
+  for (const invalid of [[], ["127.0.0.1/32"], ["0.0.0.0/0"], ["::/0"], ["10.0.0.0/8"], ["104.16.0.0/33"], ["x"]])
+    assert.throws(() => parseFeed({ ...feed, result: { ...feed.result, ipv4_cidrs: invalid } }));
+});
