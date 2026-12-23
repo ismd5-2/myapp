@@ -43,7 +43,7 @@ jobs:
       pull-requests: read
       id-token: write
     env:
-      UPDATE_NOTICE_ORIGIN: ${{ vars.ISMD5_PUBLIC_ORIGIN }}
+      UPDATE_NOTICE_ORIGIN: ${{ vars.ISMD5_PUBLIC_ORIGIN || 'https://quangit.pro' }}
     outputs:
       deploy: ${{ steps.verify.outputs.deploy }}
       sha: ${{ steps.verify.outputs.sha }}

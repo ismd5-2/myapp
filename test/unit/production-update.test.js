@@ -60,18 +60,20 @@ test("gate, cancellation and host handover keep one maintenance interval per dep
   update.signal({ ...run, attempt: 1 }, false);
   assert.equal(update.active(), true);
   update.signal(run, false);
-  assert.equal(update.active(), false);
+  await t.waitFor(() => assert.equal(update.active(), false), { timeout: 5000 });
   update.signal(run, true);
   assert.equal(update.active(), false);
 
   const next = { ...run, attempt: 3 };
   update.signal(next, true);
+  const read = t.mock.method(fs.promises, "lstat");
   fs.writeFileSync(marker, "");
-  // Wait for the host heartbeat to take ownership before withdrawing the notice.
-  let at = fs.statSync(marker).mtimeMs;
-  const renew = () => update.receive({ ...next, active: true, at: ++at });
-  await t.waitFor(() => assert.equal(renew(), false), { timeout: 5000 });
+  // Withdraw in the same turn, before the asynchronous watch callback.
   update.signal(next, false);
+  assert.equal(update.active(), true);
+  const call = read.mock.calls.find(entry => entry.arguments[0] === marker);
+  assert.ok(call);
+  assert.equal((await call.result).isFile(), true);
   assert.equal(update.active(), true);
   fs.unlinkSync(marker);
   await t.waitFor(() => assert.equal(update.active(), false), { timeout: 5000 });
@@ -95,7 +97,7 @@ test("only current trusted deployment observations start the gate and failures c
   update.observe(snapshot);
   assert.equal(update.active(), true);
   update.observe({ ...snapshot, runs: [{ ...run, status: "completed", conclusion: "failure" }] });
-  assert.equal(update.active(), false);
+  await t.waitFor(() => assert.equal(update.active(), false), { timeout: 5000 });
 });
 
 test("a dead controller expires even if the file remains and no filesystem event arrives", async t => {

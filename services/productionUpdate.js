@@ -83,6 +83,10 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
       if (!early || early.sha !== sha || (early.key !== key && early.key !== request)) return false;
       settled.set(early.key, Date.now());
       early = null;
+      // The host can already hold the marker while its watch event is still
+      // pending. Re-read before unlocking a tab on a gate cancellation.
+      void refresh();
+      return true;
     }
     reconcile();
     return true;
