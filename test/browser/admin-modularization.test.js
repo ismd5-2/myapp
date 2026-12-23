@@ -105,6 +105,8 @@ test(
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "site");
       await page.waitForNetworkIdle({ idleTime: 300 });
       loaded = await resources();
+      assert.equal(loaded.filter(src => src === "/api/admin/assets/js/admin.js").length, 1);
+      assert.equal(loaded.filter(src => src === "/api/auth/admin-access/status").length, 2);
       assert.ok(loaded.includes("/api/admin/assets/js/admin/website.js"));
       assert.ok(loaded.includes("/api/admin/assets/js/login-methods-admin.js"));
       assert.equal(loaded.includes("/api/admin/assets/js/admin/system.js"), false);
@@ -215,6 +217,7 @@ test(
         assert.equal(await page.$("[data-email-rows]"), null);
       }
       assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin-email.js").length, 1);
+      assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin.js").length, 1);
       assert.deepEqual(ownerView.errors, []);
       await page.close();
 

@@ -188,6 +188,29 @@ async function loadTaskCenterStylesheet(root) {
   });
 }
 
+// Share only the dashboard factory for the current release. Each new root
+// still goes through device verification and mounts its own view and grants.
+function loadAdminDashboard(src) {
+  if (window.__adminDashboardScript?.src === src) return window.__adminDashboardScript.ready;
+  const script = document.createElement("script");
+  script.src = src;
+  const ready = new Promise((resolve, reject) => {
+    const previous = window.startAdminDashboard;
+    script.onload = () => {
+      const start = window.startAdminDashboard;
+      if (typeof start === "function" && start !== previous) resolve(start);
+      else reject(new Error("Admin dashboard failed to initialize"));
+    };
+    script.onerror = () => reject(new Error("Admin dashboard failed to load"));
+    document.head.append(script);
+  }).finally(() => script.remove());
+  window.__adminDashboardScript = { src, ready };
+  ready.catch(() => {
+    if (window.__adminDashboardScript?.ready === ready) delete window.__adminDashboardScript;
+  });
+  return ready;
+}
+
 async function startAdminEntry() {
   const root = document.querySelector("[data-admin-root]");
   if (!root || root.dataset.adminEntry) return;
@@ -198,14 +221,8 @@ async function startAdminEntry() {
     if (grants.some(grant => ["*", "system.read", "tasks.read"].includes(grant)))
       void loadTaskCenterStylesheet(root).catch(() => {});
     const entry = "/api/admin/assets/js/admin.js";
-    const script = document.createElement("script");
-    script.src = entry + "?v=" + encodeURIComponent(root.dataset.release || "dev");
-    await new Promise((resolve, reject) => {
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    }).finally(() => script.remove());
-    if (root.isConnected) await window.startAdminDashboard(root);
+    const start = await loadAdminDashboard(entry + "?v=" + encodeURIComponent(root.dataset.release || "dev"));
+    if (root.isConnected) await start(root);
   } catch (error) {
     if (!root.isConnected) return;
     root.querySelector("[data-admin-content]")?.classList.add("d-none");

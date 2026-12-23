@@ -160,3 +160,39 @@ test("Studio validates design fields in display order without modifying the draf
   assert.equal(invalidDesignField({ radius: "-5px" }), "radius");
   assert.equal(invalidDesignField({ width: "" }), undefined);
 });
+
+test("verified Admin entries share a factory per release and can retry a failed script", async () => {
+  const core = read("admin-assets/js/admin-access.js");
+  const loader = core.slice(
+    core.indexOf("function loadAdminDashboard("),
+    core.indexOf("async function startAdminEntry(")
+  );
+  const window = {};
+  const scripts = [];
+  const document = {
+    createElement: () => ({ remove() {} }),
+    head: { append: script => scripts.push(script) }
+  };
+  const loadScript = require("node:vm").runInNewContext(loader + "\nloadAdminDashboard", { window, document });
+  const load = sha => loadScript("/api/admin/assets/js/admin.js?v=" + sha);
+  const first = load("abc");
+  assert.equal(load("abc"), first);
+  window.startAdminDashboard = () => 1;
+  scripts[0].onload();
+  assert.equal(await first, window.startAdminDashboard);
+  assert.equal(load("abc"), first);
+  const next = load("def");
+  scripts[1].onerror();
+  await assert.rejects(next);
+  const broken = load("def");
+  scripts[2].onload();
+  await assert.rejects(broken);
+  const retry = load("def");
+  window.startAdminDashboard = () => 2;
+  scripts[3].onload();
+  assert.equal(await retry, window.startAdminDashboard);
+  assert.deepEqual(
+    scripts.map(script => script.src),
+    ["abc", "def", "def", "def"].map(sha => "/api/admin/assets/js/admin.js?v=" + sha)
+  );
+});
