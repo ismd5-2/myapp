@@ -244,3 +244,85 @@ test("API Monitor auto-registers newly installed/updated Addons and retires remo
     monitor.syncAddonCatalog([]);
   }
 });
+
+const probe = require("../../services/journeyProbe");
+const { isBot } = require("../../services/trafficClassification");
+
+function journeyEnv(t, values) {
+  const old = { ...process.env };
+  for (const [k, v] of Object.entries(values))
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  t.after(() => {
+    for (const k of Object.keys(values))
+      if (old[k] === undefined) delete process.env[k];
+      else process.env[k] = old[k];
+  });
+}
+const page = () => new Response("<html>login</html>", { headers: { "content-type": "text/html" } });
+
+test("production journey stays local and read only, even with a test password configured", async t => {
+  journeyEnv(t, { NODE_ENV: "production", JOURNEY_TEST_PASSWORD: "fixture-only" });
+  const calls = [];
+  t.mock.method(global, "fetch", async (url, options) => {
+    calls.push(url);
+    assert.equal(options.method, "GET");
+    assert.equal(options.redirect, "manual");
+    assert.equal(options.headers.cookie, undefined);
+    assert.ok(isBot(options.headers["user-agent"]));
+    return url.endsWith("/login") ? page() : Response.json({ status: "ok" });
+  });
+  const r = await probe.probe({ port: 3210 });
+  assert.equal(r.failed, null);
+  assert.deepEqual(calls, ["http://127.0.0.1:3210/auth/login", "http://127.0.0.1:3210/api/system/health"]);
+  assert.ok(r.steps.every(x => Number.isInteger(x.ms) && x.ms >= 0));
+});
+
+test("untrusted target or wrong test database never initiates a login", async t => {
+  journeyEnv(t, { NODE_ENV: "test", JOURNEY_TEST_PASSWORD: "", MONGO_URI: "mongodb://127.0.0.1:27017/unrelated" });
+  const http = t.mock.method(global, "fetch", async () => page());
+  assert.equal((await probe.probe({ port: "1234/path" })).steps[0].code, "LISTENER");
+  process.env.JOURNEY_TEST_PASSWORD = "fixture-only";
+  const result = await probe.probe({ port: 3210 });
+  assert.deepEqual([result.failed, result.steps[0].code], ["login", "TEST_DATABASE"]);
+  assert.equal(http.mock.callCount(), 0);
+});
+
+test("HTTP, redirect, timeout and network errors stop at the right step without storing a response", async t => {
+  journeyEnv(t, { JOURNEY_TEST_PASSWORD: "" });
+  let problem;
+  t.mock.method(global, "fetch", async url => {
+    if (url.endsWith("/login")) return page();
+    if (problem === "NETWORK") throw new TypeError("private-message");
+    if (problem === "TIMEOUT") throw new DOMException("private-message", "TimeoutError");
+    if (problem === "INVALID_RESPONSE") return new Response("private-message");
+    if (problem === "UNHEALTHY") return Response.json({ status: "unavailable" });
+    return new Response("private-message", { status: Number(problem.split("_")[1]) });
+  });
+  for (problem of ["HTTP_429", "HTTP_503", "HTTP_302", "NETWORK", "TIMEOUT", "INVALID_RESPONSE", "UNHEALTHY"]) {
+    const r = await probe.probe({ port: 3100 });
+    assert.equal(r.failed, "api");
+    assert.deepEqual(
+      r.steps.map(x => x.code),
+      [null, problem]
+    );
+    assert.doesNotMatch(JSON.stringify(r), /private-message/);
+  }
+});
+
+test("an incomplete HTML page, a response over budget and an interrupted check do not report success", async t => {
+  journeyEnv(t, { JOURNEY_TEST_PASSWORD: "" });
+  let mode;
+  t.mock.method(global, "fetch", async () => {
+    if (mode === "STOPPED") throw new DOMException("stopped", "AbortError");
+    return new Response(mode === "RESPONSE_LIMIT" ? "a".repeat(2 * 1024 * 1024 + 1) : "not html", {
+      headers: { "content-type": "text/html" }
+    });
+  });
+  for (mode of ["INVALID_RESPONSE", "RESPONSE_LIMIT", "STOPPED"]) {
+    const { steps, failed } = await probe.probe({ port: 3210 });
+    assert.equal(failed, "page");
+    assert.equal(steps.length, 1);
+    assert.equal(steps[0].code, mode);
+  }
+});
