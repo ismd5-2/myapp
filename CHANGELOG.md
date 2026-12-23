@@ -1,3 +1,8 @@
+## 1.146.1 · 24/12/2026
+
+- NotifyVN nhận dữ liệu và tín hiệu giữ kết nối qua hai lớp Nginx ngay khi máy chủ gửi. Fleet chuyển chỉ thị tắt bộ đệm cho riêng `/api/core/v1/notifyvn/events`.
+- Cảnh báo API chậm và p95 trong Tracing tính đến lần gửi dữ liệu đầu tiên của luồng. Thời gian duy trì kết nối vẫn có trong nhật ký hoàn tất yêu cầu.
+
 ## Addon Profile cá nhân 1.5.0 · 23/12/2026
 
 - [Nhạc nền](docs/PERSONAL_PROFILE_ADDON.md#nhạc-nền-từ-thiết-bị) thêm thanh Mini và chế độ Ẩn. Khách có thể đổi cách hiển thị khi đang nghe. Tự phát bắt đầu sau khi trang tải xong nếu trình duyệt cho phép.

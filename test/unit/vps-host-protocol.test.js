@@ -319,6 +319,18 @@ test(
       assert.match(output, /location \^~ \/api\/admin\//);
       assert.match(output, /upstream ismd5_control/);
       assert.match(output, /proxy_next_upstream off;/);
+      const events = "location = /api/core/v1/notifyvn/events { proxy_pass_header X-Accel-Buffering; ";
+      const route = "proxy_pass http://$qvf_http_pool; }";
+      assert.ok(output.includes(events + route));
+      assert.equal(output.split("proxy_pass_header X-Accel-Buffering;").length, 2);
+      assert.ok(output.includes("location / { " + route));
+      const draining = cp.execFileSync(
+        "php",
+        ["-r", header + "echo vpNginxConfig(['primary'=>['port'=>3000,'ready'=>false]]);"],
+        { encoding: "utf8" }
+      );
+      assert.ok(draining.includes(events + "return 503; " + route));
+      assert.ok(draining.includes("location / { return 503; " + route));
       assert.match(
         output,
         /proxy_max_temp_file_size 0;/,
