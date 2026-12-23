@@ -1,3 +1,7 @@
+## Kiểm tra xác thực lại trên điện thoại · 1.142.1
+
+Dùng tài khoản đã đăng ký Passkey trên đúng tên miền. Sau khi hết hạn xác nhận, thử Thư viện tiện ích, Quản trị và Hồ sơ. Kiểm tra chọn Passkey, hủy yêu cầu của thiết bị, chuyển sang mật khẩu, ẩn và hiện bằng biểu tượng mắt khi bàn phím mở. Xác nhận hủy hộp thoại không thực hiện thao tác.
+
 ## Kiểm tra chuyển mục quản trị · 1.140.2
 
 Trên Chrome di động, chuyển từ Người dùng qua Thiết lập và SEO rồi quay về. Kiểm tra số lượt tải `admin.js`, trạng thái thiết bị và nội dung theo quyền. Khi phiên bản thay đổi hoặc lần tải trước lỗi, kiểm tra mã được nạp lại. Đối chiếu hiệu năng với số liệu trên thiết bị nếu Chrome tự đóng.

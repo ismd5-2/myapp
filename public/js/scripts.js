@@ -305,6 +305,7 @@
           }).catch(() => {});
         if (
           error.status === 401 &&
+          error.data?.messageKey !== "passkey.invalid" &&
           document.body?.dataset.appAuthenticated === "true" &&
           !String(url).startsWith("/api/auth/login")
         ) {

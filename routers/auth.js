@@ -484,7 +484,7 @@ router.use("/admin-access", middleware.auth, require("./adminAccess"));
 
 router.get("/reauth-status", middleware.auth, async (req, res) => {
   res.set("Cache-Control", "no-store");
-  const [session, user] = await Promise.all([
+  const [session, user, passkey] = await Promise.all([
     AuthSession.findOne({
       _id: req.authSessionId,
       user: req.user._id,
@@ -493,25 +493,35 @@ router.get("/reauth-status", middleware.auth, async (req, res) => {
     })
       .select("credentialVerifiedAt reauthenticatedAt")
       .lean(),
-    User.findById(req.user._id).select("passwordSet settings.f2a.active").lean()
+    User.findById(req.user._id).select("passwordSet settings.f2a.active").lean(),
+    services.passkeys.availableFor(req)
   ]);
   if (!session || !user) return res.apiError(401, "errors.invalid_token");
   res.apiSuccess({
     recent: recentAuth.isRecent(session),
+    passkey,
     passwordAvailable: user.passwordSet !== false,
     twoFactorRequired: user.settings?.f2a?.active === true
   });
 });
+router.post("/reauthenticate/passkey/options", middleware.auth, sensitiveLimiter, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.apiSuccess(await services.passkeys.sessionOptions(req, "reauthentication"));
+});
 router.post("/reauthenticate", middleware.auth, sensitiveLimiter, async (req, res) => {
   res.set("Cache-Control", "no-store");
-  await authService.reauthenticate(req.user._id, req.body);
+  if (req.body?.method === "passkey") {
+    await services.passkeys.authenticate(req.body, req, "reauthentication");
+  } else {
+    await authService.reauthenticate(req.user._id, req.body);
+  }
   const verifiedAt = new Date();
   const updated = await AuthSession.updateOne(
     { _id: req.authSessionId, user: req.user._id, revokedAt: null, expiresAt: { $gt: verifiedAt } },
     { $set: { reauthenticatedAt: verifiedAt } }
   );
   if (updated.matchedCount !== 1) return res.apiError(401, "errors.invalid_token");
-  res.apiSuccess({ expiresAt: new Date(verifiedAt.getTime() + 5 * 60000) });
+  res.apiSuccess({ recent: true, expiresAt: new Date(verifiedAt.getTime() + 5 * 60000) });
 });
 
 router.patch("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, res) => {

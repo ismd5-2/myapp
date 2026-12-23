@@ -1,3 +1,8 @@
+## 1.142.1 · 23/12/2026
+
+- Dùng chung hộp **Xác thực lại** cho tài khoản, Quản trị và Thư viện tiện ích. Hộp thoại ưu tiên Passkey khi có khóa phù hợp và trình duyệt hỗ trợ. Có thể đổi sang mật khẩu và nhập mã theo yêu cầu của thao tác.
+- Biểu tượng mắt nằm trong ô mật khẩu. Đổi phương thức hoặc đóng hộp thoại sẽ xóa mật khẩu và mã đã nhập.
+
 ## 1.142.0 · 23/12/2026
 
 - [Thống kê](docs/ANALYTICS_ATTRIBUTION.md) hiển thị nhãn mạng, nhà cung cấp và ASN khi có dữ liệu trong danh sách IP, lịch sử và khách trực tuyến. Cảnh báo quản trị viên khi thấy IP thuộc dải proxy Cloudflare. Nhãn WARP, VPN và proxy khác chỉ mang tính ước tính.

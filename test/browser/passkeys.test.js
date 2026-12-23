@@ -247,9 +247,40 @@ test(
           page.click("#kt_sign_in_submit")
         ]);
         assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, "/profile?tab=security");
-        await User.updateOne({ _id: user._id }, { $set: { "settings.f2a.active": false } });
-        await securityPage();
       });
+
+      await step(
+        "account reauthentication prefers Passkey and clears the password and 2FA code on switch",
+        async () => {
+          await page.setViewport({ width: 390, height: 844 });
+          const check = page.evaluate(() => App.ensureRecentAuth({ force: true }));
+          const method = "[data-recent-auth-method]";
+          const input = "[data-recent-auth-password]";
+          const code = "[data-recent-auth-code]";
+          await page.waitForSelector(method, { visible: true });
+          assert.equal(await page.$eval(method, select => select.value), "passkey");
+          await page.waitForSelector(input, { hidden: true });
+          await page.select(method, "password");
+          await page.waitForSelector(code, { visible: true });
+          assert.equal(await page.$eval(".swal2-html-container", el => el.scrollHeight <= el.clientHeight + 1), true);
+          await page.type(input, "test");
+          await page.type(code, "123456");
+          await page.click("[data-recent-auth-show-password]");
+          assert.equal(await page.$eval(input, el => el.type), "text");
+          await page.select(method, "passkey");
+          await page.select(method, "password");
+          assert.deepEqual(await page.$eval(input, el => [el.type, el.value]), ["password", ""]);
+          assert.equal(await page.$eval(code, el => el.value), "");
+          await page.select(method, "passkey");
+          const verified = page.waitForResponse(response => response.url().endsWith("/api/auth/reauthenticate"));
+          await page.click(".swal2-confirm");
+          assert.equal((await verified).status(), 200);
+          assert.equal(await check, true);
+          await page.waitForSelector(".swal2-popup", { hidden: true });
+          await User.updateOne({ _id: user._id }, { $set: { "settings.f2a.active": false } });
+          await securityPage();
+        }
+      );
 
       await step("Cancel removal leaves the credential intact; confirmed removal revokes other sessions", async () => {
         const count = mutations.length;

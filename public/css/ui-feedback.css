@@ -59,3 +59,26 @@
 .swal2-html-container {
   white-space: pre-line;
 }
+
+/* Let the full form fit before scrolling, including on a short mobile viewport. */
+.swal2-popup.recent-auth-dialog {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: clamp(1rem, 5vw, 2rem);
+}
+.recent-auth-dialog .swal2-html-container {
+  max-height: none;
+  margin-inline: 0;
+  padding: 2px;
+}
+.recent-auth-dialog .swal2-actions {
+  margin-block: 1rem 0;
+}
+.recent-auth-dialog [data-recent-auth-show-password] {
+  width: 44px;
+  height: 100%;
+}
+.recent-auth-dialog [data-recent-auth-show-password]:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -3px;
+}

@@ -490,6 +490,29 @@ test(
       assert.equal(await standardCheck, true);
       assert.equal((await actionStatus()).recent, true);
       await page.waitForSelector(".swal2-popup", { hidden: true });
+      // The library lives outside /admin but its mutations use the same Admin action policy.
+      await require("../../models/AuthSession").updateOne(
+        { _id: passkeySession.sessionId },
+        { $set: { adminActionAt: null, reauthenticatedAt: null, credentialVerifiedAt: null } }
+      );
+      await page.setViewport({ width: 390, height: 844 });
+      await page.goto(base + "/addons/examples", { waitUntil: "domcontentloaded" });
+      const installButton = ".addon-library-entry button.btn-primary:not(:disabled)";
+      await page.waitForSelector(installButton);
+      await page.$eval(installButton, button => button.click());
+      await page.waitForSelector("[data-recent-auth-method]", { visible: true });
+      assert.equal(await page.$eval("[data-recent-auth-method]", input => input.value), "passkey");
+      assert.equal(await page.evaluate(() => App.ensureRecentAuth()), false, "second Admin action cannot join");
+      await page.click(".swal2-cancel");
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal((await actionStatus()).recent, false);
+      const libraryCheck = page.evaluate(() => App.ensureRecentAuth());
+      await page.waitForSelector("[data-recent-auth-method]", { visible: true });
+      await page.click(".swal2-confirm");
+      assert.equal(await libraryCheck, true);
+      assert.equal((await actionStatus()).recent, true);
+      await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("[data-admin-forget]", { visible: true });
       await page.click("[data-admin-forget]");
       await page.waitForSelector(".swal2-confirm");
       await page.click(".swal2-confirm");

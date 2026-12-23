@@ -142,6 +142,47 @@ test(
         }
       );
 
+      await t.test("Passkey reauthentication refreshes only the requesting account session, once", async () => {
+        limiter.reset();
+        const path = "/api/auth/reauthenticate";
+        const status = async client => (await client.request("/api/auth/reauth-status")).payload.data;
+        const second = await device(user);
+        const stale = new Date(0);
+        await AuthSession.updateMany({ user: user._id }, { $set: { reauthenticatedAt: stale } });
+        assert.equal((await status(owner)).passkey, true);
+        assert.equal((await status(outsider)).passkey, false);
+        assert.equal((await outsider.request(path + "/passkey/options", "POST", {})).status, 400);
+        const login = await assertion(owner);
+        assert.equal((await owner.request(path, "POST", { method: "passkey", ...login })).status, 401);
+        const options = await owner.request(path + "/passkey/options", "POST", {});
+        assert.equal(options.status, 200);
+        const challenge = options.payload.data;
+        assert.deepEqual(
+          challenge.options.allowCredentials.map(item => item.id),
+          [key.id]
+        );
+        assert.equal(challenge.options.userVerification, "required");
+        const proof = {
+          method: "passkey",
+          challengeId: challenge.challengeId,
+          response: key.assert(challenge.options, origin)
+        };
+        assert.equal((await owner.request("/api/auth/login/passkey/verify", "POST", proof)).status, 401);
+        second.jar.csrf_token = owner.jar.csrf_token;
+        assert.equal((await second.request(path, "POST", proof)).status, 401);
+        assert.equal((await status(owner)).recent, false);
+        const verified = await owner.request(path, "POST", proof);
+        assert.equal(verified.status, 200);
+        assert.equal(verified.payload.data.recent, true);
+        assert.equal((await owner.request(path, "POST", proof)).status, 401);
+        assert.equal((await status(owner)).recent, true);
+        assert.equal((await status(second)).recent, false);
+        const session = await AuthSession.findById(owner.sessionId);
+        assert.equal(new Date(verified.payload.data.expiresAt).getTime(), session.reauthenticatedAt.getTime() + 300000);
+        assert.ok(!session.adminActionAt && !session.adminDevice);
+        assert.equal(owner.jar.auth_token, owner.token);
+      });
+
       await t.test(
         "discoverable login issues an ordinary cookie session and consumes each challenge once",
         async () => {

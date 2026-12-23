@@ -241,7 +241,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 else startAdminEntry();
 
 // Bind the action policy only after the Admin entry check succeeds.
-window.bindAdminReauthPolicy = (root, adminAuth) => {
+window.bindAdminReauthPolicy = root => {
   const policy = root.querySelector("[data-admin-reauth]");
   if (policy) {
     const updatePolicy = required => {
@@ -264,7 +264,7 @@ window.bindAdminReauthPolicy = (root, adminAuth) => {
           }))
         )
           return;
-        if (!required && !(await adminAuth({ sensitive: true, strict: true }))) return;
+        if (!required && !(await App.ensureRecentAuth({ sensitive: true, strict: true }))) return;
         if (!root.isConnected) return;
         const { data } = await App.request(base + "policy", { method: "PUT", body: { required } });
         if (!root.isConnected) return;

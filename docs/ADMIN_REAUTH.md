@@ -1,15 +1,25 @@
-# Xác thực lại Admin
+# Xác thực lại trên web
 
-- **Vào Admin:** giữ yêu cầu xác minh thiết bị hiện có; không đổi thời hạn tin cậy.
-- **Thao tác Admin:** một hộp thoại ưu tiên Passkey. Có thể chọn mật khẩu và mã xác thực; mã khôi phục chỉ được chấp nhận ở những thao tác vốn chấp nhận xác thực thường. Xác minh mạnh có hiệu lực năm phút và cũng đáp ứng yêu cầu xác thực thường trong Admin.
-- **Xác thực lại: Bật/Tắt** ở đầu trang Admin: mặc định bật. Chọn Tắt, đọc cảnh báo, xác minh bằng Passkey hoặc mật khẩu và TOTP. Sau đó những API Admin dùng xác thực thường và cổng tùy chọn của NotifyVN/Mika không hỏi lại trong phiên và trình duyệt đã xác minh. Các thao tác này có thể thay đổi dữ liệu, cấu hình và quyền; chỉ tắt trên thiết bị riêng tư. Xác thực mạnh riêng của Code Editor, Workflow Studio, MCP, phòng vệ và URL Blocklist vẫn bắt buộc. Xác thực tài khoản ngoài Admin vẫn giữ nguyên.
-- Chọn Bật để khôi phục kiểm tra năm phút ngay. Đăng xuất, đổi thiết bị, thu hồi tin cậy hoặc thay đổi bảo mật đặt lại mặc định. Không đồng bộ lựa chọn sang phiên khác. Thay đổi được lưu cùng nhật ký kiểm toán; thất bại không báo thành công.
-- Máy chủ kiểm tra phiên đang hoạt động, tài khoản, quyền API và cookie thiết bị. Không dựa vào trạng thái client. Không đặt thời điểm xác thực giả khi tắt. Không ghi thông tin bí mật vào nhật ký.
+Tài khoản, Quản trị và Thư viện tiện ích dùng chung hộp **Xác thực lại**. Khi tài khoản có khóa trên tên miền hiện tại và trình duyệt hỗ trợ, hộp thoại chọn Passkey trước. Chọn mật khẩu để nhập thủ công và chạm vào biểu tượng mắt trong ô để hiện hoặc ẩn. Đổi phương thức sẽ xóa mật khẩu và mã. Chọn Hủy để dừng thao tác.
 
-**Kiểm thử:** Admin device trust (MongoDB và Chromium), admin credential policy, Fast CI và Lab bắt buộc. Nghiệm thu thực tế: tắt/bật, hủy, lỗi xác thực, đăng xuất, phiên khác, thiết bị khác, thao tác mạnh riêng.
+- **Thao tác tài khoản** dùng Passkey hoặc mật khẩu kèm 2FA nếu đã bật. Xác nhận có hiệu lực 5 phút trong phiên hiện tại. Nếu không có phương thức khả dụng, người dùng có thể chủ động đăng xuất và đăng nhập lại.
+- **Vào Quản trị** vẫn yêu cầu xác minh thiết bị theo thời hạn tin cậy hiện có.
+- **Thao tác Quản trị và Thư viện tiện ích** dùng cùng chính sách. Xác minh mạnh bằng Passkey hoặc mật khẩu kèm mã 6 số từ ứng dụng xác thực có hiệu lực 5 phút trên phiên và thiết bị hiện tại. Xác minh này cũng đáp ứng các thao tác quản trị thông thường. Chỉ thao tác thường cho phép dùng mã khôi phục.
 
-**Rollback:** chọn Bật hoặc quên thiết bị; rollback release theo pipeline nếu cần. Phiên cũ chưa có trường tùy chọn mặc định bật.
+## Tùy chọn xác thực trong Quản trị
+
+Mặc định **Xác thực lại** được bật. Để tắt, bấm nút ở đầu trang Quản trị, đọc cảnh báo và hoàn tất xác minh mạnh. Tùy chọn chỉ áp dụng cho phiên và trình duyệt đã xác minh. Các thao tác quản trị thường, NotifyVN và Mika sẽ không hỏi lại. Chỉ tắt trên thiết bị riêng tư vì các thao tác này có thể thay đổi dữ liệu, cấu hình và quyền.
+
+Code Editor, Workflow Studio, MCP, phòng vệ và danh sách chặn URL vẫn yêu cầu xác minh mạnh cho thao tác được bảo vệ. Tùy chọn này không áp dụng cho tài khoản cá nhân. Máy chủ kiểm tra phiên, tài khoản, quyền API và cookie thiết bị. Việc lưu tùy chọn và ghi nhật ký kiểm toán diễn ra trong cùng giao dịch. Tắt xác thực lại không tạo thời điểm xác thực giả.
+
+Chọn **Bật** để khôi phục kiểm tra 5 phút ngay. Đăng xuất, đổi thiết bị, thu hồi tin cậy hoặc thay đổi bảo mật cũng đặt lại mặc định. Khi cần khôi phục phiên bản, dùng quy trình triển khai hiện có. Các phiên cũ chưa có tùy chọn mặc định bật.
 
 ## English
 
-Admin entry remains unchanged. The common action dialog offers Passkey and the credential method required by each operation. Choose **Reauthentication: Off** in the Admin header and confirm with strong verification; the setting is limited to the current verified login session and device. Standard Admin reauthentication and NotifyVN/Mika step-up become optional, including operations that can change data, configuration or grants. Code Editor, Workflow Studio, MCP and defense/URL Blocklist retain mandatory strong verification. Non-Admin account reauthentication is unchanged. Choose On, sign out, switch devices or revoke trust to reset. The server enforces access and records the preference change atomically with its audit entry. Verify the exact release SHA, CI and mobile layout before production acceptance.
+Account actions, Admin and the Utility Library share one dialog. It selects Passkey first when a matching credential and browser support are available. The eye button inside the password field toggles visibility. Switching methods clears both fields. Cancel stops the action.
+
+Account verification lasts five minutes in the current session. The Utility Library follows the Admin action policy. Device enrollment is separate. Sensitive actions require a Passkey or a password and a six-digit authenticator code. Only standard actions accept recovery codes.
+
+Choose **Reauthentication: Off** in the Admin header and confirm with strong verification. The preference only applies to the current verified login session and device. Standard Admin actions and NotifyVN/Mika no longer prompt for verification, including operations that can change data, configuration or grants. Only disable the prompt on a private device. Code Editor, Workflow Studio, MCP, defense and URL Blocklist retain mandatory strong verification. The preference does not apply to personal account actions.
+
+Choose On, sign out, switch devices or revoke trust to reset. The server enforces access and records the preference change atomically with its audit entry. Verify the release SHA, CI and mobile layout before production acceptance.

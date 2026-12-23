@@ -239,6 +239,32 @@ test(
                   true
                 );
                 assert.equal(await page.$("[data-recent-auth-code]"), null);
+                const toggle = "[data-recent-auth-show-password]";
+                assert.equal(
+                  await page.$eval(toggle, button => {
+                    const input = document.getElementById(button.getAttribute("aria-controls"));
+                    const a = input.getBoundingClientRect();
+                    const b = button.getBoundingClientRect();
+                    return (
+                      button.textContent === "" &&
+                      button.getAttribute("aria-label") === App.t("auth.reauth_show_password") &&
+                      button.querySelector(".ki-eye") !== null &&
+                      b.left > a.left &&
+                      b.right <= a.right + 1 &&
+                      Math.abs((b.top + b.bottom - a.top - a.bottom) / 2) < 1
+                    );
+                  }),
+                  true
+                );
+                await click(page, toggle);
+                assert.equal(await page.$eval("[data-recent-auth-password]", input => input.type), "text");
+                assert.equal(
+                  await page.$eval(toggle, button => button.getAttribute("aria-label")),
+                  require("../../locales/" + lang + ".json").auth.reauth_hide_password
+                );
+                await click(page, toggle);
+                assert.equal(await page.$eval("[data-recent-auth-password]", input => input.type), "password");
+                assert.equal(count("/api/auth/reauthenticate"), 0);
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
                 assert.equal(
                   await page.$eval(".swal2-popup", element => {

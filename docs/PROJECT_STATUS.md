@@ -1,3 +1,7 @@
+## Xác thực lại · 1.142.1
+
+[Hộp thoại chung](ADMIN_REAUTH.md) thay cả hai giao diện cũ. Thư viện tiện ích dùng cùng chính sách xác thực với các thao tác Quản trị. Passkey cho thao tác tài khoản chỉ gia hạn xác thực của phiên hiện tại trong 5 phút. Xác minh thiết bị và phê duyệt thao tác quản trị nhạy cảm vẫn được kiểm tra riêng.
+
 ## Điều hướng quản trị · 1.140.2
 
 Sau khi xác minh thiết bị, các lần vào Admin trong cùng tài liệu dùng chung hàm khởi tạo của phiên bản đang tải. Nếu phiên bản đổi hoặc tệp tải lỗi, trình duyệt tải lại mã ở lượt tiếp theo. Phạm vi quyền và dữ liệu từng màn hình vẫn lấy từ lần truy cập hiện tại. Giao diện không lưu kết quả xác minh vào bộ nhớ dùng chung.
