@@ -10,6 +10,18 @@ Mỗi nhóm kiểm tra giao thức, Task Center, danh tính container và dọn 
 
 Đọc bảng thời gian trong Summary của từng job hoặc các dòng `LAB_TIMING` trong log (mili giây). Các bước con nằm trong thời gian kịch bản và một số bước chuẩn bị chạy đồng thời. Đo thời gian chờ từ lúc job đầu tiên bắt đầu đến khi check tổng hợp kết thúc. Cộng thời gian từng job để theo dõi mức sử dụng runner. So sánh trung vị ít nhất ba lượt cùng SHA và ghi riêng thời gian xếp hàng. Với hai job, cả bốn lượt #132–#135 đều đạt ngay lần đầu trên cùng SHA, trung vị 15 phút 21 giây.
 
+## Giai đoạn 4 · Cảnh báo chất lượng trên PR
+
+Fast checks gọi [ci-deslop.py](../scripts/ci-deslop.py) trên GitHub Actions khi chạy Fast CI cho PR có đủ SHA. Lượt phát hành trên main và kiểm thử chọn tệp bằng `CI_CHANGED_FILES` không gọi bộ quét. Không có workflow hoặc quyền GitHub bổ sung.
+
+**Cách đọc kết quả.** Tìm `deslop-please 0.3.0` trong nhật ký Fast checks. Báo cáo so sánh điểm chung của hai nhánh với đầu PR. Mỗi nhóm ghi số cảnh báo trước và sau, số mới và số đã hết. Khóa so sánh gồm quy tắc, tệp, khóa chẩn đoán và thứ tự lặp cùng khóa. Thay đổi số dòng đơn thuần giữ nguyên khóa. Đổi tên tệp có thể tạo cặp cảnh báo mới và đã hết. Một cảnh báo giữ nguyên khóa có thể chứa thêm lệnh gọi, nên vẫn cần đọc phần mã đã sửa.
+
+**Phạm vi.** Quét tuần tự các nhóm JavaScript và TypeScript có thay đổi. Nhóm `tests` lấy từ `test/`, `ui` từ `public/`, `admin-assets/` và `examples/`, `backend` gồm phần còn lại. Dùng tệp thường từ Git. Bỏ qua liên kết, thư mục đầu ra, phụ thuộc, `android/`, `public/plugins/` và `public/default/plugins/`. Không phân tích PHP hoặc quan hệ xuyên nhóm. Mốc 319 cảnh báo cũ dùng để tham khảo.
+
+**Giới hạn.** Bộ quét tải [bản Linux x86_64 đã ghim](https://github.com/deterministic-machines/deslop-please/releases/tag/v0.3.0) và đối chiếu SHA-256 trước khi chạy. Mỗi nhóm giới hạn 96 MiB mã mỗi phía, 30 giây mỗi lượt quét, 1.400 MiB không gian địa chỉ và 12 chú thích mới. Tiến trình gọi có giới hạn 110 giây. Nếu không có mã phù hợp, bỏ qua tải công cụ. `incomplete` hoặc `unavailable` nghĩa là chưa xác minh được. Cảnh báo và sự cố quét không quyết định kết quả PR. Các kiểm thử hồi quy cho mã báo cáo vẫn phải đạt khi sửa hai tệp Python.
+
+**Kiểm tra lại.** Chạy `python3 -IB scripts/ci-deslop.test.py` để thử ngoại tuyến. Để quét thật trên Linux x86_64, chạy `python3 -I scripts/ci-deslop.py "$(git rev-parse origin/main)" "$(git rev-parse HEAD)"` trong bản sao có đủ lịch sử. Kiểm tra cả SHA và nhóm trong nhật ký trước khi đối chiếu với lần trước.
+
 ## VPS Lab đã nghỉ — 2026-12-18
 
 VPS Lab cũ không còn là nguồn CI, runner hay nguồn telemetry. Các job kiểm thử
