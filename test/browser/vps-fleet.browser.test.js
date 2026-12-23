@@ -10,6 +10,94 @@ const createApp = require("../../app"),
   fleet = require("../../services/vpsFleet");
 const { sessionCookies } = require("../helpers/core-client"),
   { navigateCore } = require("../helpers/admin-navigation");
+async function verifyMap(page, { lang, theme, width, index, node, Node, services }) {
+  const panel = "[data-system-map]";
+  const open = "[data-open-system-map]";
+  const peer = '[data-map-node="peer"]';
+  await Node.updateOne(
+    { _id: node._id },
+    { $set: { "observed.routing": { checkedAt: new Date(), healthy: true, ready: true } } }
+  );
+  await page.click(open);
+  await page.waitForSelector(peer + '[data-map-state="ready"]', { visible: true, timeout: 8000 });
+  const info = await page.$eval(panel, map => ({
+    title: map.querySelector("h3").textContent,
+    text: map.textContent,
+    safe: !map.querySelector("img"),
+    fits: map.scrollWidth <= map.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
+    timestamps: [...map.querySelectorAll("[data-map-node]")].every(n => n.querySelector("time[datetime]")),
+    links: [...map.querySelectorAll("a[href]")].map(a => a.getAttribute("href")),
+    hasAction: [...map.querySelectorAll("[data-map-node]")].every(n => n.querySelector("a[href],button"))
+  }));
+  assert.equal(info.title, lang === "vi" ? "Bản đồ hệ thống" : "System map");
+  assert.ok(info.fits && info.safe && info.timestamps && info.hasAction, lang + " " + theme + " " + width);
+  assert.doesNotMatch(info.text, /vps\.map_|undefined|private-marker|\[object Object\]/);
+  for (const tab of ["database", "cache", "cloudflare", "docker"])
+    assert.ok(info.links.includes("/admin?tab=core&coreTab=" + tab), tab);
+  assert.ok(info.links.includes("/admin?tab=tasks&taskTab=workers"));
+  if (
+    process.env.VPS_BROWSER_EVIDENCE &&
+    lang === "vi" &&
+    ((theme === "dark" && width === 390) || (theme === "light" && width === 1280))
+  ) {
+    const capture = await page.$(panel);
+    await capture.screenshot({ path: process.env.VPS_BROWSER_EVIDENCE + "-" + width + ".png" });
+  }
+  if (index === 0) {
+    await Node.updateOne({ _id: node._id }, { $set: { "observed.routing.checkedAt": new Date(Date.now() - 95000) } });
+    const refresh = "[data-map-refresh]";
+    await page.$eval(panel, el => el.scrollIntoView({ block: "start", behavior: "instant" }));
+    await page.waitForFunction(() => {
+      const b = document.querySelector("[data-map-refresh]");
+      const r = b.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b;
+    });
+    await page.click(refresh);
+    await page.waitForSelector(peer + '[data-map-state="unknown"]');
+    await page.evaluate(() => {
+      const original = App.request;
+      App.request = function (path, ...args) {
+        if (path === "/api/admin/vps/system-map") {
+          App.request = original;
+          throw new Error("private-marker");
+        }
+        return original.call(this, path, ...args);
+      };
+    });
+    await page.click(refresh);
+    await page.waitForFunction(() =>
+      document.querySelector("[data-system-map]").textContent.includes(App.t("vps.map_failed"))
+    );
+    assert.equal(await page.$(peer), null);
+    assert.doesNotMatch(await page.$eval(panel, el => el.textContent), /private-marker/);
+    await page.click(refresh);
+    await page.waitForSelector(peer);
+    await page.evaluate(() => App.socket.disconnect());
+    await page.waitForFunction(() => !document.querySelector("[data-map-node]"));
+    await page.evaluate(() => App.socket.connect());
+    await page.waitForSelector(peer);
+    const flag = await require("../../models/FeatureFlag").create({ key: "system_map", name: "Map", enabled: false });
+    await page.click(refresh);
+    await page.waitForFunction(() =>
+      document.querySelector("[data-system-map]").textContent.includes(App.t("vps.map_disabledMap"))
+    );
+    assert.equal(await page.$(peer), null);
+    await flag.deleteOne();
+    await page.click(refresh);
+    await page.waitForSelector(peer);
+    const socketId = await page.evaluate(() => App.socket.id);
+    services.realtime.io.sockets.sockets.get(socketId).emit("permissions:changed", {});
+    await page.waitForFunction(() => document.querySelector("[data-system-map]").hidden);
+    assert.equal(await page.$(peer), null);
+  } else {
+    await page.$eval(panel, el => el.scrollIntoView({ block: "start", behavior: "instant" }));
+    await page.click("[data-map-close]");
+    await page.waitForFunction(() => document.querySelector("[data-system-map]").hidden, { timeout: 4000 });
+    assert.equal(await page.$(peer), null);
+    assert.equal(await page.$eval(open, el => el.getAttribute("aria-expanded")), "false");
+  }
+}
+
 const uri = process.env.VPS_BROWSER_MONGO_URI;
 test(
   "VPS UI keeps inline enrollment, record modals, live progress and cleanup across vi/en themes and responsive layouts",
@@ -31,6 +119,22 @@ test(
       require("../../models/VpsCluster").init(),
       require("../../models/VpsEvent").init()
     ]);
+    const map = require("../../services/systemMapSources");
+    t.mock.method(map, "docker", async () => ({
+      status: "online",
+      collectedAt: new Date(),
+      containers: [
+        { name: "admin-app-" + "a".repeat(80), state: "running", labels: { value: "private-marker" } },
+        { name: "db", state: "running", health: "unhealthy" }
+      ]
+    }));
+    t.mock.method(map, "cloudflare", async () => ({ checkedAt: new Date() }));
+    t.mock.method(map, "workers", async () => ({
+      total: 1,
+      items: [
+        { kind: "core", id: "fc43c43a", state: "busy", lastSeenAt: new Date(), nodeId: "primary:app", host: "app" }
+      ]
+    }));
     const events = [],
       errors = [],
       marker = "vps_browser_" + crypto.randomBytes(4).toString("hex");
@@ -56,6 +160,7 @@ test(
       const keys = require("ssh2").utils.generateKeyPairSync("ed25519");
       const node = await Node.create({
         enrollmentKey: marker,
+        environment: require("../../services/releaseIdentity").current().environment,
         label: "<img src=x> fixture VPS",
         address: "192.0.2.21",
         port: 22,
@@ -94,6 +199,9 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://localhost:" + server.address().port;
+      const guest = await fetch(base + "/api/admin/vps/system-map", { redirect: "manual" });
+      assert.equal(guest.status, 401);
+      await guest.body?.cancel();
       process.env.APP_URL = base;
       await services.config.set("site_url", base, "string", "", true);
       services.realtime.init(server);
@@ -141,6 +249,7 @@ test(
               [...row.querySelectorAll("button")].find(b => b.textContent === App.t("vps.detail")).click();
             });
             await page.waitForSelector("[data-vps-live-log]");
+            await verifyMap(page, { lang, theme, width, index, node, Node, services });
             const message = "fixture_sequence_" + ++index;
             await fleet.append(operation._id, "inventory", "installing", { message });
             await page.waitForFunction(
@@ -183,6 +292,7 @@ test(
               lang,
               theme,
               width,
+              systemMap: true,
               liveLog: true,
               formPreserved: true,
               tableModal: true,

@@ -1,5 +1,5 @@
 "use strict";
-window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
+window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
   const t = key => {
     const full = ["vps", key].join("."),
       value = App.t(full);
@@ -111,6 +111,66 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
   header.append(toolbar);
   const refresh = button(t("refresh"), () => load());
   toolbar.append(refresh);
+  let closeMap = () => {};
+  let detachMap = () => {};
+  if (has("system.read") && has("loadbalancer.read") && loadScript) {
+    const panel = el("section", "", "mt-5");
+    panel.hidden = true;
+    panel.dataset.systemMap = "1";
+    panel.id = "fleet-system-map";
+    panel.setAttribute("aria-label", t("map_title"));
+    header.append(panel);
+    let stopMap,
+      ticket = 0;
+    const trigger = button(t("map_title"), async () => {
+      if (!panel.hidden) {
+        closeMap();
+        return;
+      }
+      const mine = ++ticket;
+      await loadScript("/api/admin/assets/js/system-map.js");
+      if (!active() || mine !== ticket) return;
+      panel.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      stopMap = window.mountSystemMap(panel, {
+        el,
+        button,
+        api,
+        active,
+        close: () => closeMap(true),
+        peer: async id => {
+          await nodeDetail(id);
+          if (active() && !detailHost.hidden) detailHost.scrollIntoView({ block: "nearest" });
+        }
+      });
+    });
+    trigger.dataset.openSystemMap = "1";
+    trigger.setAttribute("aria-controls", panel.id);
+    trigger.setAttribute("aria-expanded", "false");
+    toolbar.append(trigger);
+    closeMap = focus => {
+      ticket++;
+      stopMap?.();
+      stopMap = null;
+      panel.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      if (focus) trigger.focus();
+    };
+    const revoke = () => {
+      closeMap();
+      trigger.hidden = true;
+      trigger.classList.add("d-none");
+    };
+    App.socket?.on("permissions:changed", revoke);
+    App.socket?.on("auth:session-replaced", revoke);
+    detachMap = () => {
+      closeMap();
+      App.socket?.off("permissions:changed", revoke);
+      App.socket?.off("auth:session-replaced", revoke);
+    };
+    if (new URLSearchParams(location.search).get("systemMap") === "1") trigger.click();
+  }
+
   const auto = input("", "checkbox");
   auto.className = "form-check-input";
   const autoLabel = el("label", "", "form-check form-switch form-check-custom gap-3");
@@ -728,6 +788,7 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
     detailGeneration++;
     liveGeneration++;
     clearInterval(tick);
+    detachMap();
     unguard?.();
     controllers.forEach(c => c.abort());
     pagers.forEach(p => p.destroy());

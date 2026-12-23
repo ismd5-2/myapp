@@ -38,6 +38,9 @@ function loadDictionary(lang) {
   const timeline = read(`change-timeline/${lang}.json`);
   Object.assign(dictionary.nc, timeline.messages);
   for (const [field, value] of Object.entries(timeline.help)) dictionary.core_help.incidents[field] += `\n${value}`;
+  const map = read(`system-map/${lang}.json`);
+  Object.assign(dictionary.vps, map.messages);
+  for (const [field, value] of Object.entries(map.help)) dictionary.core_help.loadbalancer[field] += `\n${value}`;
   return dictionary;
 }
 

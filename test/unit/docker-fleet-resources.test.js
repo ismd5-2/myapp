@@ -209,3 +209,110 @@ test("Fleet inventory requests a bounded, read-only Docker ps including exited c
     )
   );
 });
+
+test("System map checks both grants and the rollout before reading any sources", async t => {
+  const sources = require("../../services/systemMapSources");
+  const { snapshot } = require("../../services/systemMap");
+  const eligible = t.mock.method(sources, "eligible", async () => false);
+  const registry = t.mock.method(sources, "fleet", async () => []);
+  const viewer = (...admin) => ({ user: { role: "user", permissions: { admin } } });
+  for (const permission of ["system.read", "loadbalancer.read"]) {
+    await assert.rejects(snapshot(viewer(permission)), error => error.statusCode === 403);
+  }
+  assert.equal(eligible.mock.callCount(), 0);
+  assert.deepEqual(await snapshot(viewer("system.read", "loadbalancer.read")), { enabled: false });
+  assert.equal(registry.mock.callCount(), 0);
+});
+
+test("System map omits restricted readers, service names, links and counts at source", async t => {
+  const readers = require("../../services/systemMapSources");
+  const { snapshot } = require("../../services/systemMap");
+  t.mock.method(readers, "eligible", async () => true);
+  const methods = ["workers", "docker", "redis", "cloudflare"].map(k => t.mock.method(readers, k, () => null));
+  const fleet = t.mock.method(readers, "fleet", async () => []);
+  t.mock.method(readers, "application", () => ({ ready: true, timestamp: new Date(), checks: { mongodb: "up" } }));
+  const result = await snapshot({
+    user: { role: "user", permissions: { admin: ["system.read", "loadbalancer.read"] } }
+  });
+  assert.equal(fleet.mock.calls[0].arguments[0], false);
+  assert.ok(methods.every(m => m.mock.callCount() === 0));
+  assert.ok(result.enabled);
+  assert.deepEqual(result.services, []);
+  assert.doesNotMatch(JSON.stringify(result), /redis|mongodb|cloudflare|worker|docker|container|detached/i);
+});
+
+test("System map fails independently, bounds fan-out and keeps unknown workers separate", async t => {
+  const readers = require("../../services/systemMapSources");
+  const { snapshot } = require("../../services/systemMap");
+  const now = new Date();
+  const peers = Array.from({ length: 65 }, (_, i) => ({
+    _id: i.toString(16).padStart(24, "0"),
+    label: "test-" + i,
+    revision: 1,
+    machineId: "m" + i,
+    observed: { routing: { checkedAt: i === 1 ? new Date(+now + 60000) : now, ready: true } },
+    dockerView: {
+      machineId: "m" + i,
+      revision: 1,
+      collectedAt: now,
+      items: Array.from({ length: 40 }, (_, j) => ({ id: "d".repeat(64), name: "c" + j, state: "running" }))
+    }
+  }));
+  peers[2].dockerView.revision = 0;
+  peers[3].dockerView.machineId = "retired";
+  peers[4].dockerView.collectedAt = new Date(+now - 301000);
+  t.mock.method(readers, "eligible", async () => true);
+  t.mock.method(readers, "fleet", async () => peers);
+  t.mock.method(readers, "docker", async () => {
+    throw Error("private-detail");
+  });
+  t.mock.method(readers, "cloudflare", async () => {
+    throw Error("private-detail");
+  });
+  t.mock.method(readers, "application", () => ({ ready: true, timestamp: now, checks: { mongodb: "up" } }));
+  t.mock.method(readers, "redis", () => ({ configured: true, connected: false, lastError: "private-detail" }));
+  t.mock.method(readers, "workers", async () => ({
+    total: 3,
+    items: [
+      { id: "abc12345", nodeId: peers[0]._id, kind: "core", state: "busy", lastSeenAt: now },
+      {
+        id: "abc23456",
+        nodeId: "test-0",
+        host: "test-0",
+        kind: "fleet",
+        state: "idle",
+        lastSeenAt: new Date(+now - 31000)
+      },
+      { id: "abc34567", nodeId: "primary:alpha", host: "alpha", kind: "core", state: "idle", lastSeenAt: now }
+    ]
+  }));
+  const result = await snapshot({ user: { role: "admin" } });
+  assert.equal(result.hosts.length, 65);
+  assert.equal(result.hosts.flatMap(h => h.containers || []).length, 160);
+  assert.ok(result.notes.includes("limited") && result.notes.includes("cloudflare") && result.notes.includes("docker"));
+  assert.equal(result.hosts[1].state, "ready");
+  assert.equal(result.hosts[2].state, "unknown");
+  assert.equal(result.hosts[2].containers[0].state, "unknown");
+  for (const i of [3, 4]) assert.equal(result.hosts[i].docker, "missing");
+  assert.equal(result.hosts[5].containers[0].state, "unknown");
+  assert.equal(result.hosts[0].workers[0].state, "idle");
+  assert.equal(result.hosts[1].workers[0].state, "busy");
+  assert.equal(result.detached[0].state, "unknown");
+  assert.deepEqual(
+    result.services.map(s => s.state),
+    ["connected", "attention"]
+  );
+  assert.doesNotMatch(JSON.stringify(result), /private-detail|retired/);
+});
+
+test("System map strings resolve in the admin dictionaries", () => {
+  const vi = require("../../locales/system-map/vi.json").messages;
+  const en = require("../../locales/system-map/en.json").messages;
+  const i18n = require("../../services/i18n");
+  assert.deepEqual(Object.keys(vi).sort(), Object.keys(en).sort());
+  for (const [lang, messages] of Object.entries({ vi, en }))
+    for (const [key, value] of Object.entries(messages)) {
+      assert.ok(value.trim());
+      assert.equal(i18n.translate(lang, "vps." + key), value);
+    }
+});

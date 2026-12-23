@@ -18,6 +18,9 @@ const grant = name => (req, res, next) => {
 };
 router.use(middleware.auth, middleware.admin);
 router.get("/", grant("loadbalancer.read"), async (req, res) => res.apiSuccess(await fleet.snapshot()));
+router.get("/system-map", grant("loadbalancer.read"), async (req, res) =>
+  res.apiSuccess(await require("../services/systemMap").snapshot(req))
+);
 router.get("/nodes", grant("loadbalancer.read"), async (req, res) => {
   const { limit, before } = apiPagination.parse(req.query, { defaultLimit: 10 });
   const filter = { activeRegistration: true };
