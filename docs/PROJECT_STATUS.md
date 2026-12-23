@@ -1,4 +1,4 @@
-## Bảo trì tự động · 1.147.2
+## Bảo trì tự động · 1.148.1
 
 Đồng bộ thời hạn 90 giây giữa ứng dụng và cấu hình Nginx. Bộ cài nguồn, Standalone HTTPS trực tuyến và triển khai Production kiểm tra njs. Xem [phạm vi và điều kiện](PRODUCTION_UPDATE.md).
 

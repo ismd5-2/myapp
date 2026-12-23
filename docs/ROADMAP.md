@@ -1,4 +1,4 @@
-## Chuyển VPS · 1.147.2
+## Chuyển VPS · 1.148.1
 
 Khi chuyển máy, kiểm tra mô-đun njs với Nginx thực tế, chạy lại bộ cài để xác nhận không cài trùng, sau đó xác minh HTML và JSON khi tín hiệu hết hạn. Xem [quy trình](PRODUCTION_UPDATE.md).
 

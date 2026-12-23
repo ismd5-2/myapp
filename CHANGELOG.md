@@ -1,6 +1,12 @@
-## 1.147.2 · 24/12/2026
+## 1.148.1 · 24/12/2026
 
 - Nginx và Fleet dừng hiển thị trang cập nhật sau 90 giây mất tín hiệu. Bộ cài và triển khai tự kiểm tra, bổ sung mô-đun HTTP njs khi thiếu trên máy chủ tương thích. Xem [hướng dẫn](docs/PRODUCTION_UPDATE.md).
+
+## 1.148.0 · 24/12/2026
+
+- Trung tâm hỗ trợ có ô tìm kiếm theo chủ đề, hướng dẫn và câu hỏi thường gặp ngay trên trang tổng quan. Có thể xóa bộ lọc khi cần tìm lại.
+- Trên màn hình hẹp, mỗi ticket hiện thành một thẻ có mã, trạng thái và thời gian cập nhật. Khung soạn hiển thị số ảnh đã chọn. Người gửi có thể nhảy đến phần trả lời và chọn điểm đánh giá từ 1 đến 5.
+- Nhân viên có lối chuyển giữa hàng chờ và báo cáo. Admin có thêm các mục quản lý câu hỏi, hướng dẫn và cài đặt. Khi viết ghi chú nội bộ, khung soạn nhắc rõ người xem và nút lưu đổi tên.
 
 ## 1.147.1 · 24/12/2026
 
