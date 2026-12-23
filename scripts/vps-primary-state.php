@@ -13,7 +13,7 @@ function vpOptions(): array
       "repository" => "/www/wwwroot/quangit.pro",
       "environment" => "production",
       "proxyPort" => 31080,
-      "nginx" => "/usr/bin/nginx",
+      "nginx" => is_executable("/usr/sbin/nginx") ? "/usr/sbin/nginx" : "/usr/bin/nginx",
       "agent" => __DIR__ . "/vps-primary-agent.php",
       "sshPort" => 22,
     ],

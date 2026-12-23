@@ -123,6 +123,20 @@ class SourceReleaseTests(unittest.TestCase):
             self.assertEqual(marker.read_text(), "replacement")
 
 
+    def test_failed_restore_releases_maintenance_but_preserves_recovery_fence(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, "APP", Path(tmp)):
+            directory = Path(tmp) / "locales/runtime"
+            directory.mkdir(parents=True)
+            runtime = FakeRuntime("smoke", incompatible=True)
+            with self.assertRaisesRegex(release.Blocked, "migration_incompatible"):
+                with release.production_update():
+                    try:
+                        release.rollout(runtime, IMAGE, NEW)
+                    finally:
+                        self.assertTrue((directory / ".managed-production-update").is_file())
+            self.assertEqual(runtime.state, "recovery_required")
+            self.assertEqual(list(directory.iterdir()), [])
+
     def test_fleet_begin_uses_verified_helper_with_long_budget_and_restores_it(self):
         runtime = release.Production(NEW)
         with tempfile.TemporaryDirectory() as directory:
@@ -838,7 +852,8 @@ class SourceReleaseTests(unittest.TestCase):
             calls = []
             runtime.command = lambda *args, **kwargs: calls.append(args) or json.dumps({"version": 1, "status": "provisioned"})
             runtime.install_helpers()
-            self.assertEqual(calls, [("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision"),
+            self.assertEqual(calls, [("/usr/bin/python3", "-I", str(ROOT / "standalone-installer/nginx_update.py")),
+                                     ("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision"),
                                      ("systemctl", "daemon-reload"),
                                      ("systemctl", "enable", "--now", "ismd5-profile-cleanup.timer")])
             for unit in ("ismd5-profile-cleanup.service", "ismd5-profile-cleanup.timer"):

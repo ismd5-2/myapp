@@ -10,6 +10,12 @@ error_page 502 /502.html;
 error_page 503 /503.html;
 error_page 504 /504.html;
 
+# Load ngx_http_js_module once in the main context, outside server {}.
+# Use the reviewed copy outside the checkout so rollback cannot remove it.
+js_import ismd5_update from /etc/nginx/ismd5-production-update.mjs;
+js_set $ismd5_update_active ismd5_update.active;
+set $ismd5_update_root /www/wwwroot/quangit.pro;
+
 # Serve the fixed, dependency-free update page while the application switches.
 location = /_ismd5/production-update {
     internal;
@@ -25,7 +31,7 @@ location = /_ismd5/production-update {
 location = /502.html {
     internal;
     alias /www/wwwroot/quangit.pro/error-pages/502.html;
-    if (-f /www/wwwroot/quangit.pro/locales/runtime/.managed-production-update) { rewrite ^ /_ismd5/production-update last; }
+    if ($ismd5_update_active = 1) { rewrite ^ /_ismd5/production-update last; }
     add_header Cache-Control "no-store, max-age=0" always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header X-Content-Type-Options "nosniff" always;
@@ -34,7 +40,7 @@ location = /502.html {
 location = /503.html {
     internal;
     alias /www/wwwroot/quangit.pro/error-pages/503.html;
-    if (-f /www/wwwroot/quangit.pro/locales/runtime/.managed-production-update) { rewrite ^ /_ismd5/production-update last; }
+    if ($ismd5_update_active = 1) { rewrite ^ /_ismd5/production-update last; }
     add_header Cache-Control "no-store, max-age=0" always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header X-Content-Type-Options "nosniff" always;
@@ -43,7 +49,7 @@ location = /503.html {
 location = /504.html {
     internal;
     alias /www/wwwroot/quangit.pro/error-pages/504.html;
-    if (-f /www/wwwroot/quangit.pro/locales/runtime/.managed-production-update) { rewrite ^ /_ismd5/production-update last; }
+    if ($ismd5_update_active = 1) { rewrite ^ /_ismd5/production-update last; }
     add_header Cache-Control "no-store, max-age=0" always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header X-Content-Type-Options "nosniff" always;

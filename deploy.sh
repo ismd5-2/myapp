@@ -585,15 +585,21 @@ end_production_update() {
         kill "$UPDATE_HEARTBEAT" 2>/dev/null || true
         wait "$UPDATE_HEARTBEAT" 2>/dev/null || true
     fi
-    rm -f -- "$UPDATE_MARKER"
+    if [[ ! -L "$UPDATE_MARKER" && "$UPDATE_MARKER" -ef /proc/self/fd/8 ]]; then
+        rm -f -- "$UPDATE_MARKER"
+    fi
+    exec 8<&-
 }
 mkdir -p "$APP_DIR/locales/runtime"
 test ! -L "$APP_DIR/locales/runtime"
+# Pin the original inode across checkout. A replacement belongs to another lease.
+UPDATE_TEMP="$(mktemp "$APP_DIR/locales/runtime/.managed-updating-XXXXXXXX")"
+exec 8<"$UPDATE_TEMP"
 trap end_production_update EXIT
-mv -fT "$(mktemp "$APP_DIR/locales/runtime/.managed-updating-XXXXXXXX")" "$UPDATE_MARKER"
+mv -fT "$UPDATE_TEMP" "$UPDATE_MARKER"
 (
-    while sleep 20 && kill -0 "$$" 2>/dev/null; do
-        touch -ch "$UPDATE_MARKER" || exit
+    while sleep 20 && [[ /proc/$$/fd/8 -ef /proc/self/fd/8 ]]; do
+        touch -c /proc/self/fd/8 || continue
     done
 ) 9>&- </dev/null >/dev/null 2>&1 &
 UPDATE_HEARTBEAT=$!
@@ -607,6 +613,15 @@ if ! verify_source_permissions; then
     git reset --hard "$OLD_COMMIT"
     normalize_source_permissions
     exit 1
+fi
+
+# Only run the installer from a verified target that ships it, never on rollback to an older tree.
+if git cat-file -e "$NEW_COMMIT:standalone-installer/nginx_update.py" 2>/dev/null; then
+    if ! python3 -I "$APP_DIR/standalone-installer/nginx_update.py"; then
+        git reset --hard "$OLD_COMMIT"
+        normalize_source_permissions
+        exit 1
+    fi
 fi
 
 # Keep the forced-command runtime and its CI helper in sync with the pinned source.

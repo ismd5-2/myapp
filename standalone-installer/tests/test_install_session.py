@@ -211,7 +211,8 @@ class IngressTest(unittest.TestCase):
         self.original.write_bytes(b"existing website must not change")
         self.state = self.root / "state"
 
-    def test_only_new_system_nginx_is_enabled_for_reboot(self):
+    @patch.object(ingress.nginx_update, "ensure")
+    def test_only_new_system_nginx_is_enabled_for_reboot(self, njs):
         host = self.root / "host"
         apt = host / "usr/bin/apt-get"
         apt.parent.mkdir(parents=True)
@@ -229,6 +230,8 @@ class IngressTest(unittest.TestCase):
         ), patch.object(ingress, "run") as run:
             ingress.ensure_packages()
         run.assert_not_called()
+        self.assertEqual(njs.call_count, 2)
+        njs.assert_called_with(ingress.nginx_update.SYSTEM)
 
     def test_http_challenge_config_never_exposes_application(self):
         initial = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=False)

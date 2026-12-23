@@ -489,7 +489,12 @@ def production_update():
     with tempfile.NamedTemporaryFile(dir=directory, prefix=".managed-updating-", delete=False) as lease:
         def renew():
             while not stopped.wait(20):
-                os.utime(lease.fileno())
+                try:
+                    os.utime(lease.fileno())
+                except OSError as error:
+                    # No synthetic heartbeat. Readers expire the last successful
+                    # write while this controller retries on its original inode.
+                    print(f"Maintenance heartbeat failed (errno={error.errno})", file=sys.stderr, flush=True)
 
         worker = threading.Thread(target=renew, daemon=True)
         try:
@@ -504,7 +509,7 @@ def production_update():
                 worker.join()
             # Never remove a replacement lease. The web tier also expires a lost heartbeat.
             try:
-                if marker.lstat().st_ino == os.fstat(lease.fileno()).st_ino:
+                if os.path.samestat(marker.lstat(), os.fstat(lease.fileno())):
                     marker.unlink()
             except FileNotFoundError:
                 pass
@@ -1223,6 +1228,14 @@ class Production:
                 "helper_source_release_mismatch")
         ast.parse((APP / "scripts/nginx-manager-host.py").read_text())
         ast.parse((APP / "scripts/admin-disk-usage.py").read_text())
+        if not self.rollback_from and not self.editor:
+            # Provision before publishing the new Fleet generator. A rollback may
+            # target a release that predates this installer.
+            try:
+                self.command("/usr/bin/python3", "-I", str(APP / "standalone-installer/nginx_update.py"),
+                             timeout=660, visible=True)
+            except Blocked as error:
+                raise Blocked("nginx_update_provision_failed") from error
         docker_sources = self.docker_helper_sources()
         for name in HELPERS:
             content = docker_sources[name] if name in docker_sources else (APP / "scripts" / name).read_bytes()

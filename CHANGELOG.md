@@ -1,3 +1,7 @@
+## 1.147.1 · 24/12/2026
+
+- Nginx và Fleet dừng hiển thị trang cập nhật sau 90 giây mất tín hiệu. Bộ cài và triển khai tự kiểm tra, bổ sung mô-đun HTTP njs khi thiếu trên máy chủ tương thích. Xem [hướng dẫn](docs/PRODUCTION_UPDATE.md).
+
 ## 1.147.0 · NotifyVN 0.1.22 · 24/12/2026
 
 - Bản APK 0.1.22 dùng chứng chỉ mới. Xuất cài đặt trước khi gỡ bản ký cũ, sau đó cài mới và ghép lại QuangIT.

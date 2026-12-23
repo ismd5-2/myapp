@@ -1,3 +1,7 @@
+## Bảo trì tự động · 1.147.1
+
+Đồng bộ thời hạn 90 giây giữa ứng dụng và cấu hình Nginx. Bộ cài nguồn, Standalone HTTPS trực tuyến và triển khai Production kiểm tra njs. Xem [phạm vi và điều kiện](PRODUCTION_UPDATE.md).
+
 ## Cấu hình NotifyVN khi cài đặt · 1.146.2
 
 Bộ cài nguồn và deploy trực tiếp kiểm tra đích proxy trước khi nạp lại. Standalone và Nginx Manager sinh sẵn quy tắc riêng cho luồng. Fleet tự đối soát khi đổi bản. [Phạm vi tự động và trường hợp cần kiểm tra](NGINX_MANAGER.md#notifyvn-sse).

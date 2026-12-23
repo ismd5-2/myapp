@@ -9,11 +9,17 @@ const marker = ".managed-production-update";
 const staleMs = 90000;
 let updating = false;
 let stop;
+let lastRenewal = 0;
+
+function active() {
+  const age = Date.now() - lastRenewal;
+  return lastRenewal > 0 && age >= -5000 && age < staleMs;
+}
 
 function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
   if (stop) return;
   const file = path.join(directory, marker);
-  let lastRenewal = 0,
+  let expiry,
     watcher,
     checking = false,
     again = false;
@@ -22,6 +28,18 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
     if (value === updating) return;
     updating = value;
     io?.to("production-viewers").emit("release:update", updating);
+  }
+
+  // Expire independently of the poll. A pending NFS read may never settle.
+  function reconcile() {
+    if (stop !== close) return;
+    clearTimeout(expiry);
+    const fresh = active();
+    if (fresh) {
+      expiry = setTimeout(reconcile, Math.max(1, Math.ceil(lastRenewal + staleMs - Date.now())));
+      expiry.unref();
+    } else lastRenewal = 0;
+    publish(fresh);
   }
 
   // NFS may miss filesystem events. Also check for a dead controller without
@@ -42,8 +60,7 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
         if (stop !== close) return;
         // On a transient mount error honor only the last known heartbeat.
         if (stat !== undefined) lastRenewal = stat?.isFile() ? stat.mtimeMs : 0;
-        const age = Date.now() - lastRenewal;
-        publish(lastRenewal > 0 && age >= -5000 && age < staleMs);
+        reconcile();
       } while (again);
     } finally {
       checking = false;
@@ -54,6 +71,8 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
   timer.unref();
   function close() {
     clearInterval(timer);
+    clearTimeout(expiry);
+    lastRenewal = 0;
     watcher?.close();
     updating = false;
     stop = null;
@@ -73,8 +92,8 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
 function connected(socket, adminLogin) {
   if (socket.data.role !== "admin" && !adminLogin) {
     socket.join("production-viewers");
-    socket.emit("release:update", updating);
+    socket.emit("release:update", active());
   } else socket.emit("release:update", false);
 }
 
-module.exports = { start, stop: () => stop?.(), active: () => updating, connected };
+module.exports = { start, stop: () => stop?.(), active, connected };

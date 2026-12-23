@@ -1,3 +1,7 @@
+## Chuyển VPS · 1.147.1
+
+Khi chuyển máy, kiểm tra mô-đun njs với Nginx thực tế, chạy lại bộ cài để xác nhận không cài trùng, sau đó xác minh HTML và JSON khi tín hiệu hết hạn. Xem [quy trình](PRODUCTION_UPDATE.md).
+
 ## Kiểm tra cài mới NotifyVN · 1.146.2
 
 Khi cấp VPS, kiểm tra qua tên miền thật, chạy lại bộ cài để xác nhận không nạp lại Nginx khi cấu hình đã đúng. Với proxy do bên ngoài quản lý, kiểm tra riêng thời điểm nhận khung đầu tiên và nhịp giữ kết nối.
