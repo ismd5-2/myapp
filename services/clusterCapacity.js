@@ -171,6 +171,7 @@ function localValue(value) {
   } = realtimeCluster.stats();
   return {
     ...value,
+    nodeId: require("./runtimeIdentity").nodeId(),
     label: String(process.env.CLUSTER_NODE_LABEL || os.hostname()).slice(0, 100),
     release: require("./releaseIdentity").current(),
     clusterTransport: {

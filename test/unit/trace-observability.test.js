@@ -207,3 +207,66 @@ test("slow API alert pagination limits query size and protects cursor format", a
   assert.equal(seen.message, "tracing.slow_api");
   assert.equal(seen.$or[1]._id.$lt.toHexString(), "a".repeat(24));
 });
+test("Change timeline resolves dynamic messages in both admin languages", () => {
+  const i18n = require("../../services/i18n");
+  const en = require("../../locales/change-timeline/en.json").messages;
+  const vi = require("../../locales/change-timeline/vi.json").messages;
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(vi).sort());
+  for (const [lang, catalog] of Object.entries({ en, vi })) {
+    for (const [key, value] of Object.entries(catalog)) {
+      assert.ok(value.trim());
+      assert.equal(i18n.translate(lang, "nc." + key), value);
+    }
+  }
+});
+
+test("Change timeline rejects unsupported filters and counts source limits independently", async t => {
+  const view = require("../../services/changeTimeline");
+  const readers = require("../../services/changeTimelineSources");
+  const flag = require("../../models/FeatureFlag");
+  const req = { user: { role: "admin" } };
+  for (const input of [
+    { to: "invalid" },
+    { minutes: "61" },
+    { requestId: { $gt: "" } },
+    { host: ["east"] },
+    { host: "east/1" },
+    { source: "admin" },
+    { to: String(Date.now() + 120000) }
+  ])
+    await assert.rejects(view.snapshot(req, input), { statusCode: 400 });
+  t.mock.method(flag, "findOne", () => ({
+    select() {
+      return this;
+    },
+    maxTimeMS() {
+      return this;
+    },
+    async lean() {
+      return null;
+    }
+  }));
+  const end = Date.now();
+  for (const source of Object.keys(readers)) {
+    if (source === "MAX") continue;
+    t.mock.method(readers, source, async () => {
+      if (source === "logs")
+        return Array.from({ length: readers.MAX + 1 }, (_, i) => ({
+          time: end - i,
+          level: "warn",
+          releaseSha: "short"
+        }));
+      if (source === "deployments") throw Error("private");
+      return [];
+    });
+  }
+  const result = await view.snapshot(req, { minutes: "15", to: String(end) });
+  assert.equal(result.from, end - 900000);
+  assert.equal(result.events.length, readers.MAX);
+  assert.ok(result.events.every(x => x.sha === null));
+  const status = k => result.sources.find(x => x.source === k).status;
+  assert.equal(status("logs"), "limited");
+  assert.equal(status("deployments"), "unavailable");
+  assert.equal(status("capacity"), "empty");
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+});

@@ -63,6 +63,11 @@ function bucket(key, identity) {
 
 function enabled(key, context = {}) {
   const flag = cache.get(CACHE_NAMESPACE, String(key || "").toLowerCase());
+  return matches(flag, context);
+}
+
+// Evaluate a flag read from the current datastore using the same targeting rules.
+function matches(flag, context) {
   if (!flag?.enabled) return false;
   const userId = String(context.userId || context.user?._id || "");
   if (userId && (flag.users || []).some(value => String(value) === userId)) return true;
@@ -141,4 +146,4 @@ async function remove(key, req, options = {}) {
 }
 
 cache.registerRebuilder(CACHE_NAMESPACE, reload, 30);
-module.exports = { init, reload, enabled, list, save, remove };
+module.exports = { init, reload, enabled, matches, list, save, remove };

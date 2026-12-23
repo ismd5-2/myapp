@@ -35,6 +35,9 @@ function loadDictionary(lang) {
   const journey = read(`user-journey/${lang}.json`);
   Object.assign(dictionary.api_monitor_ui, journey.messages);
   for (const [field, value] of Object.entries(journey.help)) dictionary.core_help.apiMonitor[field] += `\n${value}`;
+  const timeline = read(`change-timeline/${lang}.json`);
+  Object.assign(dictionary.nc, timeline.messages);
+  for (const [field, value] of Object.entries(timeline.help)) dictionary.core_help.incidents[field] += `\n${value}`;
   return dictionary;
 }
 
