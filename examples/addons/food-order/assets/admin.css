@@ -1,0 +1,168 @@
+/* Private counter, scoped to the installed addon. */
+[data-food-admin] {
+  container-type: inline-size;
+  color: var(--bs-gray-800);
+  overflow-wrap: anywhere;
+  .counter-header,
+  .counter-tabs,
+  .counter-controls,
+  .counter-stages,
+  .counter-tools,
+  .counter-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .counter-header {
+    justify-content: space-between;
+  }
+  .counter-header h2 {
+    font-size: 1.7rem;
+    letter-spacing: -0.035em;
+  }
+  .counter-tabs {
+    border-bottom: 1px solid var(--bs-border-color);
+    padding-bottom: 16px;
+  }
+  .counter-tabs .btn {
+    min-height: 40px;
+  }
+  .counter-controls {
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--bs-gray-100);
+    gap: 12px 20px;
+  }
+  .counter-controls .form-check-label {
+    color: var(--bs-gray-800);
+    font-weight: 600;
+  }
+  .counter-stages .btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 1 0 auto;
+    min-height: 44px;
+  }
+  .counter-stages strong {
+    padding: 2px 7px;
+    border-radius: 8px;
+    background: var(--bs-body-bg);
+    color: var(--bs-gray-800);
+    font-variant-numeric: tabular-nums;
+  }
+  .counter-tools > * {
+    min-height: 40px;
+    max-width: 100%;
+  }
+  .counter-tools span {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+  }
+  .counter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .counter-ticket,
+  .counter-empty {
+    padding: 20px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 14px;
+    background: var(--bs-body-bg);
+  }
+  .counter-empty {
+    text-align: center;
+    padding: 42px 16px;
+    color: var(--bs-gray-600);
+    border-style: dashed;
+  }
+  .counter-ticket {
+    --stage: var(--bs-gray-700);
+    border-top: 4px solid var(--stage);
+  }
+  .counter-ticket[data-status="new"] {
+    --stage: var(--bs-warning);
+  }
+  .counter-ticket:is([data-status="confirmed"], [data-status="preparing"]) {
+    --stage: var(--bs-primary);
+  }
+  .counter-ticket:is([data-status="ready"], [data-status="delivered"]) {
+    --stage: var(--bs-success);
+  }
+  .counter-ticket[data-status="shipping"] {
+    --stage: var(--bs-info);
+  }
+  .counter-ticket[data-status="cancelled"] {
+    --stage: var(--bs-danger);
+  }
+  .counter-ticket .badge {
+    background: color-mix(in srgb, var(--stage) 14%, transparent);
+    color: var(--bs-gray-900);
+  }
+  .counter-ticket .mt-3 {
+    border-top: 1px dashed var(--bs-border-color);
+    padding-top: 14px;
+    font-size: 1.1rem;
+  }
+  .counter-actions {
+    margin: 16px 0 0;
+  }
+  .counter-actions .btn {
+    min-height: 44px;
+  }
+  .counter-actions .btn-primary {
+    flex: 1;
+  }
+  .counter-save {
+    position: sticky;
+    top: var(--kt-app-header-height, 0px);
+    z-index: 3;
+    padding: 12px;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 12px;
+  }
+  .counter-product[hidden] {
+    display: none !important;
+  }
+  .counter-product img {
+    object-fit: cover;
+  }
+  @container (max-width:520px) {
+    .counter-tabs,
+    .counter-stages,
+    .counter-tools {
+      gap: 6px;
+    }
+    .counter-tabs .btn {
+      flex: 1 0 28%;
+      padding: 6px !important;
+    }
+    .counter-tabs i {
+      display: none;
+    }
+    .counter-stages .btn {
+      flex-basis: 45%;
+      padding: 6px 10px !important;
+    }
+    .counter-stages .btn:first-child {
+      flex-basis: 100%;
+    }
+    .counter-ticket {
+      padding: 14px;
+    }
+    .counter-tools select {
+      flex: 1 1 135px;
+      min-width: 0;
+    }
+    .counter-tools span {
+      margin-left: 0;
+    }
+  }
+}
