@@ -1,3 +1,7 @@
+## 1.146.2 · 24/12/2026
+
+- Bộ cài mã nguồn tự kiểm tra website Nginx trỏ vào ứng dụng và bổ sung chuyển tiếp SSE khi thiếu. Chạy lại không chèn trùng. Standalone và Nginx Manager tạo sẵn quy tắc cho NotifyVN khi thiết lập website ứng dụng.
+
 ## 1.146.1 · 24/12/2026
 
 - NotifyVN nhận dữ liệu và tín hiệu giữ kết nối qua hai lớp Nginx ngay khi máy chủ gửi. Fleet chuyển chỉ thị tắt bộ đệm cho riêng `/api/core/v1/notifyvn/events`.

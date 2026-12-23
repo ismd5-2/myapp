@@ -1,3 +1,7 @@
+## Kiểm tra cài mới NotifyVN · 1.146.2
+
+Khi cấp VPS, kiểm tra qua tên miền thật, chạy lại bộ cài để xác nhận không nạp lại Nginx khi cấu hình đã đúng. Với proxy do bên ngoài quản lý, kiểm tra riêng thời điểm nhận khung đầu tiên và nhịp giữ kết nối.
+
 ## Theo dõi NotifyVN · 1.146.1
 
 Sau khi cập nhật Fleet, đối chiếu thời điểm nhận dữ liệu đầu tiên trên điện thoại với log ứng dụng, kiểm tra nhịp 20 giây và kết nối lại sau 5 phút. Theo dõi riêng các lượt 499, 503 khi chuyển bản và cảnh báo chậm lúc mở luồng.

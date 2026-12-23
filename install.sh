@@ -18,6 +18,7 @@ Cài ISMD5 từ mã nguồn trên máy Linux x86_64.
 
 Tự cài Docker Engine, Buildx và Compose khi cần trên Ubuntu 22.04/24.04.
 Máy Linux đã có Docker có thể chạy với tài khoản có quyền dùng Docker.
+Với quyền root, tự kiểm tra và bổ sung chuyển tiếp SSE trên Nginx trỏ đúng cổng app.
 HELP
 }
 
@@ -46,7 +47,7 @@ fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 cd -- "$root"
 install_compose=ops/source-install/compose.yml
-for file in Dockerfile docker-compose.yml "$install_compose" package-lock.json .env.example deploy/mongo-init.js; do
+for file in Dockerfile docker-compose.yml "$install_compose" package-lock.json .env.example deploy/mongo-init.js scripts/nginx-manager-host.py; do
   [[ -f $file ]] || fail "Thiếu $file. Hãy giải nén đầy đủ mã nguồn GitHub."
 done
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Bộ cài nguồn yêu cầu Linux x86_64.'
@@ -219,6 +220,8 @@ for endpoint in health ready; do
   curl --noproxy '*' -fsS --max-time 10 "$local_url/api/system/$endpoint" >/dev/null ||
     fail "Kiểm tra $endpoint thất bại."
 done
+python3 -I scripts/nginx-manager-host.py --notifyvn "${config[1]}" "${config[0]}" ||
+  fail 'Không thể cấu hình Nginx cho NotifyVN. Kiểm tra nginx -t và chạy lại bộ cài.'
 setup_status=$(curl --noproxy '*' -fsS --max-time 10 -o /dev/null -w '%{http_code}' "$local_url/setup")
 case "$setup_status" in
   200) printf 'ISMD5 đã sẵn sàng. Trang thiết lập lần đầu: %s/setup\n' "${config[1]}" ;;

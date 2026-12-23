@@ -236,6 +236,13 @@ class IngressTest(unittest.TestCase):
         self.assertNotIn(b"proxy_pass", initial)
         final = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=True)
         self.assertIn(b"listen 443 ssl", final)
+        self.assertNotIn(b"notifyvn", initial)
+        self.assertEqual(final.count(b"proxy_buffering off;"), 1)
+        self.assertEqual(final.count(b"proxy_pass_header X-Accel-Buffering;"), 1)
+        route = final.split(b"location = /api/core/v1/notifyvn/events {", 1)[1].split(b"}", 1)[0]
+        self.assertIn(b"proxy_buffering off;", route)
+        self.assertIn(b"proxy_pass_header X-Accel-Buffering;", route)
+        self.assertIn(b"proxy_pass http://127.0.0.1:39080;", route)
         self.assertIn(b"proxy_pass http://127.0.0.1:39080", final)
 
     def test_existing_wildcard_sites_keep_their_domains(self):
