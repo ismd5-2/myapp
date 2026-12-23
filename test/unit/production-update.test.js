@@ -35,8 +35,8 @@ test("production maintenance survives restart and does not overwrite manual main
     const rooms = [];
     const messages = [];
     update.connected({ data: { role }, join: name => rooms.push(name), emit: (...data) => messages.push(data) });
-    assert.deepEqual(rooms, role === "admin" ? [] : ["production-viewers"]);
-    assert.deepEqual(messages, [["release:update", role !== "admin"]]);
+    assert.deepEqual(rooms, ["production-viewers"]);
+    assert.deepEqual(messages, [["release:update", true]]);
   }
   update.stop();
   await update.start(io, directory);
@@ -48,6 +48,56 @@ test("production maintenance survives restart and does not overwrite manual main
   assert.deepEqual(events.at(-1), ["production-viewers", "release:update", false]);
   globalThis.configs.maintenance = false;
   assert.equal(policy.enabled(), false);
+});
+
+test("gate, cancellation and host handover keep one maintenance interval per deployment", async t => {
+  const { directory, marker, events, io } = fixture(t);
+  await update.start(io, directory);
+  const run = { sha: "b".repeat(40), runId: 123, attempt: 2 };
+  update.signal(run, true);
+  assert.equal(policy.enabled(), true);
+  assert.equal(fs.existsSync(marker), false);
+  update.signal({ ...run, attempt: 1 }, false);
+  assert.equal(update.active(), true);
+  update.signal(run, false);
+  await t.waitFor(() => assert.equal(update.active(), false), { timeout: 5000 });
+  update.signal(run, true);
+  assert.equal(update.active(), false);
+
+  const next = { ...run, attempt: 3 };
+  update.signal(next, true);
+  const read = t.mock.method(fs.promises, "lstat");
+  fs.writeFileSync(marker, "");
+  // Withdraw in the same turn, before the asynchronous watch callback.
+  update.signal(next, false);
+  assert.equal(update.active(), true);
+  const call = read.mock.calls.find(entry => entry.arguments[0] === marker);
+  assert.ok(call);
+  assert.equal((await call.result).isFile(), true);
+  assert.equal(update.active(), true);
+  fs.unlinkSync(marker);
+  await t.waitFor(() => assert.equal(update.active(), false), { timeout: 5000 });
+  assert.deepEqual(
+    events.map(event => event[2]),
+    [true, false, true, false]
+  );
+});
+
+test("only current trusted deployment observations start the gate and failures clear it", async t => {
+  const { directory, io } = fixture(t);
+  await update.start(io, directory);
+  const source = { repository: "example/app", repositoryId: 42 };
+  const run = { ...source, sha: "c".repeat(40), runId: 123, attempt: 1, status: "in_progress" };
+  t.mock.timers.enable({ apis: ["Date"], now: 1800000000000 });
+  const snapshot = { ...source, historyObservedAt: 1800000000, runs: [run] };
+  update.observe({ ...snapshot, historyObservedAt: 1 });
+  update.observe({ ...snapshot, repositoryId: 1 });
+  update.observe({ ...snapshot, transportError: {} });
+  assert.equal(update.active(), false);
+  update.observe(snapshot);
+  assert.equal(update.active(), true);
+  update.observe({ ...snapshot, runs: [{ ...run, status: "completed", conclusion: "failure" }] });
+  await t.waitFor(() => assert.equal(update.active(), false), { timeout: 5000 });
 });
 
 test("a dead controller expires even if the file remains and no filesystem event arrives", async t => {

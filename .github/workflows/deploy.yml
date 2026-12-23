@@ -37,6 +37,13 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+    env:
+      UPDATE_NOTICE_ORIGIN: ${{ vars.ISMD5_PUBLIC_ORIGIN || 'https://quangit.pro' }}
     outputs:
       deploy: ${{ steps.verify.outputs.deploy }}
       sha: ${{ steps.verify.outputs.sha }}
@@ -60,6 +67,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           [[ "$TARGET_SHA" == "$GITHUB_SHA" ]] || { echo "Release gate denied: target_sha_mismatch" >&2; exit 1; }
+          node scripts/ci/deployment-notice.cjs start
           if [[ "$PRIVATE_REPOSITORY" == false ]]; then
             [[ "$PROFILE" =~ ^(ISMD5|QUANGIT)_PROD_PUBLIC_[A-F0-9]{16}_$ ]] || { echo "Release gate denied: invalid_public_profile" >&2; exit 1; }
             repo="repos/$GITHUB_REPOSITORY"
@@ -79,6 +87,9 @@ jobs:
           [[ "$PROFILE" =~ ^[A-Z0-9_]*$ ]] || { echo "Release gate denied: invalid_credential_profile" >&2; exit 1; }
           printf 'profile=%s\n' "$PROFILE" >> "$GITHUB_OUTPUT"
           bash scripts/ci-production-gate.sh
+      - name: Withdraw notice when the release gate does not proceed
+        if: always() && (steps.verify.outcome != 'success' || steps.verify.outputs.deploy != 'true')
+        run: node scripts/ci/deployment-notice.cjs finish
 
   deploy:
     name: Deploy to production

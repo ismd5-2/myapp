@@ -1,3 +1,7 @@
+## Theo dõi bảo trì từ bước 1 · 1.147.1
+
+Khi phát hành, đối chiếu bước xác minh với thời điểm tab khách và quản trị nhận thông báo. Kiểm tra trường hợp mất Socket.IO, tải lại và dừng ở bước xác minh.
+
 ## Kiểm tra cài mới NotifyVN · 1.146.2
 
 Khi cấp VPS, kiểm tra qua tên miền thật, chạy lại bộ cài để xác nhận không nạp lại Nginx khi cấu hình đã đúng. Với proxy do bên ngoài quản lý, kiểm tra riêng thời điểm nhận khung đầu tiên và nhịp giữ kết nối.
