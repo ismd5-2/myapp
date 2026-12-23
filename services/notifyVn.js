@@ -53,23 +53,51 @@ function wake(channel) {
 function close() {
   for (const group of listeners.values()) for (const refresh of group) refresh.stop();
 }
-async function snapshot(user, lang) {
+const pageSize = 20;
+const position = /^([1-9]\d{0,14}):([a-f0-9]{24})$/;
+
+function resumeHeader(req) {
+  const value = req.get("Last-Event-ID");
+  if (value == null || value === "init" || value === "recent" || position.test(value)) return value;
+  throw new AppError(400, "errors.validation");
+}
+
+async function snapshot(user, lang, cursor) {
   const notification = require("./notification");
   const now = Date.now();
+  // New pairings start at a server boundary. Never use the phone clock.
+  const baseline = (now - 1) + ":ffffffffffffffffffffffff";
+  if (cursor === "init") return { now, items: [], cursor: baseline, more: false };
+  const after = cursor && position.exec(cursor);
+  const filter = {
+    ...notification.visibleTo(user._id, user),
+    source: "system",
+    "data.approvalId": { $exists: false },
+    $or: [{ type: "notifyvn", category: "messages" }, { category: { $in: ["system", "addons"] } }],
+    createdAt: { $lte: new Date(now) }
+  };
+  if (after) {
+    // The anchor may already have been deleted. Keep the category predicate intact.
+    const time = new Date(Number(after[1]));
+    filter.createdAt.$gte = time;
+    filter.$and = [{ $or: [{ createdAt: { $gt: time } }, { createdAt: time, _id: { $gt: after[2] } }] }];
+  } else {
+    filter.createdAt.$gte = new Date(now - 300000);
+  }
+  const direction = after ? 1 : -1;
   const rows = await require("../models/Notification")
-    .find({
-      ...notification.visibleTo(user._id, user),
-      source: "system",
-      "data.approvalId": { $exists: false },
-      $or: [{ type: "notifyvn", category: "messages" }, { category: { $in: ["system", "addons"] } }],
-      createdAt: { $gte: new Date(now - 300000), $lte: new Date(now) }
-    })
+    .find(filter)
     .select("title titleKey message messageKey params type createdAt")
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(20)
+    .sort({ createdAt: direction, _id: direction })
+    .limit(after ? pageSize + 1 : pageSize)
     .lean();
+  const more = rows.length > pageSize;
+  if (more) rows.pop();
+  if (!after) rows.reverse();
+  const last = rows.at(-1);
+
   const items = [];
-  for (const row of rows.reverse()) {
+  for (const row of rows) {
     const { title, message } = notification.serialize(row, lang);
     if (!message || sensitive.test([title, message].join(" ")) || title === "Yêu cầu phê duyệt đăng nhập") continue;
     items.push({
@@ -79,12 +107,16 @@ async function snapshot(user, lang) {
       at: row.createdAt.getTime()
     });
   }
-  return { now, items };
+  if (!cursor) return { now, items };
+  // Advance across filtered rows too, including an entirely silent page.
+  const next = last ? last.createdAt.getTime() + ":" + last._id : after ? cursor : baseline;
+  return { now, items, cursor: next, more };
 }
 function events(req, res) {
   // Authorization can finish after the request passed the lifecycle middleware.
   const lifecycle = require("./nodeLifecycle");
   if (lifecycle.isDraining()) return lifecycle.rejectDraining(res);
+  let cursor = resumeHeader(req);
   const channel = require("./realtime").userChannel(req.user._id);
   const group = listeners.get(channel) || new Set();
   if (group.size >= 5) return res.set("Retry-After", "60").apiError(429, "notifyvn.limit");
@@ -129,9 +161,12 @@ function events(req, res) {
           !auth.scopes.includes("notifyvn.read")
         )
           return stop();
-        const data = await snapshot(auth.user, req.lang);
+        const data = await snapshot(auth.user, req.lang, cursor);
         if (ended) return;
-        const writable = res.write("data: " + JSON.stringify(data) + "\n\n");
+        cursor = data.cursor;
+        const id = cursor ? "id: " + cursor + "\n" : "";
+        const writable = res.write(id + "data: " + JSON.stringify(data) + "\n\n");
+        if (data.more) pending = true;
         req.recordFirstEvent?.();
         if (!writable) stop();
       } while (!ended && pending);
@@ -148,4 +183,4 @@ function events(req, res) {
   res.once("error", stop);
   refresh();
 }
-module.exports = { send, input, events, wake, close, snapshot };
+module.exports = { send, input, events, wake, close, snapshot, resumeHeader };

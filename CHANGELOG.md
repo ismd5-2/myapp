@@ -1,3 +1,8 @@
+## 1.147.0 · NotifyVN 0.1.22 · 24/12/2026
+
+- SSE và đồng bộ nền qua Firebase cùng tiếp tục từ mốc đã lưu trên điện thoại. Thông báo còn được phép xem có thể nhận bù qua nhiều trang sau khi mất mạng.
+- Hàng đợi đọc QuangIT chờ chỗ trống khi có nhiều tin. Xem [hướng dẫn nâng cấp và nghiệm thu](android/notifyvn/README.md#đồng-bộ-sau-khi-mất-mạng).
+
 ## 1.146.1 · 24/12/2026
 
 - NotifyVN nhận dữ liệu và tín hiệu giữ kết nối qua hai lớp Nginx ngay khi máy chủ gửi. Fleet chuyển chỉ thị tắt bộ đệm cho riêng `/api/core/v1/notifyvn/events`.
