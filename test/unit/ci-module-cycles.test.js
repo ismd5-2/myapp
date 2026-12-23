@@ -69,6 +69,164 @@ test("use merge-base for diverged refs and only flag new edges in a cycle", t =>
   assert.deepEqual(check(dir, base, head).cycles, [{ line: 1, path: ["b.mjs", "a.mjs", "b.mjs"] }]);
 });
 
+function splitPullRequests(t) {
+  const repo = fixture(t);
+  const { commit, git } = repo;
+  const common = commit({ "a.js": "", "b.js": "" });
+  const first = commit({ "a.js": 'require("./b");' });
+  git("switch", "-qc", "second", common);
+  const second = commit({ "b.js": 'require("./a");' });
+  git("switch", "-q", "main");
+  git("merge", "--no-ff", "-qm", "test merge", second);
+  const candidate = git("rev-parse", "HEAD");
+  git("switch", "-qc", "squashed", first);
+  git("merge", "--squash", "-q", second);
+  git("commit", "-qm", "squashed");
+  return { ...repo, common, first, second, candidate, squashed: git("rev-parse", "HEAD") };
+}
+
+test("two green PR heads can create a cycle in the test merge and squash trees", t => {
+  const { dir, git, common, first, second, candidate, squashed, commit } = splitPullRequests(t);
+  const cycle = { line: 1, path: ["b.js", "a.js", "b.js"] };
+  assert.deepEqual(check(dir, common, first).cycles, []);
+  assert.deepEqual(check(dir, common, second).cycles, []);
+  assert.deepEqual(check(dir, first, second).cycles, []);
+  assert.deepEqual(check(dir, first, candidate, second).cycles, [cycle]);
+  assert.equal(git("rev-parse", candidate + "^{tree}"), git("rev-parse", squashed + "^{tree}"));
+  assert.deepEqual(check(dir, first, squashed).cycles, [cycle]);
+  assert.throws(() => check(dir, common, candidate, second), /does not match the expected base and PR head/);
+  assert.throws(() => check(dir, first, candidate, first), /does not match the expected base and PR head/);
+  assert.throws(() => check(dir, first, squashed, second), /does not match the expected base and PR head/);
+  const next = commit({ "notes.md": "documentation only" });
+  assert.deepEqual(check(dir, squashed, next).cycles, []);
+});
+
+test("Fast CI fails on the GitHub test merge tree when both PR heads passed separately", t => {
+  const { dir, first, second, candidate } = splitPullRequests(t);
+  const scripts = path.join(dir, "scripts");
+  fs.mkdirSync(scripts);
+  for (const name of ["ci-fast.js", "ci-test-files.js", "ci-module-cycles.js"])
+    fs.copyFileSync(path.join(__dirname, "../../scripts", name), path.join(scripts, name));
+  const result = spawnSync(process.execPath, ["scripts/ci-fast.js"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      NODE_PATH: path.dirname(path.dirname(require.resolve("typescript/package.json"))),
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "pull_request",
+      CI_BASE_SHA: first,
+      CI_HEAD_SHA: second,
+      CI_MERGE_SHA: candidate
+    }
+  });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /New module cycle::Line 1 in b\.js -> a\.js -> b\.js/);
+});
+
+test("Auto Merge stops for a cycle, a stale merge ref, or a base advance after scanning", t => {
+  const { dir, git, common, first, second, candidate, commit } = splitPullRequests(t);
+  git("switch", "-qc", "clean-topic", common);
+  const cleanHead = commit({ "notes.md": "documentation only" });
+  git("switch", "-qc", "clean-merge", first);
+  git("merge", "--no-ff", "-qm", "clean test merge", cleanHead);
+  const cleanCandidate = git("rev-parse", "HEAD");
+  const trusted = fixture(t);
+  trusted.git("remote", "add", "origin", dir);
+  fs.mkdirSync(path.join(trusted.dir, "scripts"));
+  fs.copyFileSync(
+    require.resolve("../../scripts/ci-module-cycles"),
+    path.join(trusted.dir, "scripts/ci-module-cycles.js")
+  );
+  const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/auto-merge.yml"), "utf8");
+  const start = workflow.indexOf("          # Check GitHub's merge tree");
+  const end = workflow.indexOf('          gh pr merge "$PR_NUMBER"');
+  assert.ok(start >= 0 && end > start);
+  const run = (merge, prHead, finalBase = first) => {
+    git("update-ref", "refs/pull/123/merge", merge);
+    return spawnSync(
+      "bash",
+      [
+        "-c",
+        `set -euo pipefail
+        gh() {
+          case "$2" in
+            repos/example/test/branches/main)
+              if [[ -f final-pr ]]; then echo "$FINAL_BASE"; else echo "$INITIAL_BASE"; fi ;;
+            repos/example/test/pulls/123) touch final-pr; echo '{}' ;;
+            *) return 99 ;;
+          esac
+        }
+        npm() { [[ "$*" == "ci --ignore-scripts --prefer-offline --no-audit" ]]; }
+        rm -f final-pr
+        ${workflow.slice(start, end)}
+        echo would-merge`
+      ],
+      {
+        cwd: trusted.dir,
+        encoding: "utf8",
+        env: {
+          PATH: process.env.PATH,
+          NODE_PATH: path.dirname(path.dirname(require.resolve("typescript/package.json"))),
+          REPO: "example/test",
+          PR_NUMBER: "123",
+          HEAD_SHA: prHead,
+          INITIAL_BASE: first,
+          FINAL_BASE: finalBase,
+          FENCE_FILTER: ".",
+          FRESH_PR: "{}"
+        }
+      }
+    );
+  };
+  const cyclic = run(candidate, second);
+  assert.equal(cyclic.status, 1, cyclic.stderr);
+  assert.match(cyclic.stdout, /b\.js -> a\.js -> b\.js/);
+  assert.doesNotMatch(cyclic.stdout, /would-merge/);
+  const stale = run(candidate, cleanHead);
+  assert.equal(stale.status, 1, stale.stderr);
+  assert.match(stale.stderr, /does not match the expected base and PR head/);
+  assert.doesNotMatch(stale.stdout, /would-merge/);
+  const advanced = run(cleanCandidate, cleanHead, cleanCandidate);
+  assert.equal(advanced.status, 0, advanced.stderr);
+  assert.match(advanced.stdout, /main changed after checking the merge candidate/);
+  assert.doesNotMatch(advanced.stdout, /would-merge/);
+  const clean = run(cleanCandidate, cleanHead);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /would-merge/);
+});
+
+test("main CI checks the actual squashed commit on push and workflow dispatch", t => {
+  const { dir, common, first, squashed } = splitPullRequests(t);
+  const scripts = path.join(dir, "scripts");
+  fs.mkdirSync(scripts);
+  fs.copyFileSync(require.resolve("../../scripts/ci-module-cycles"), path.join(scripts, "ci-module-cycles.js"));
+  const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/ci.yml"), "utf8");
+  const start = workflow.indexOf(
+    "          set -euo pipefail",
+    workflow.indexOf("- name: Check module cycles on main")
+  );
+  const end = workflow.indexOf("      - name: Verify merged commit quickly");
+  assert.ok(start >= 0 && end > start);
+  const run = (sha, before) =>
+    spawnSync("bash", ["-c", workflow.slice(start, end)], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH,
+        NODE_PATH: path.dirname(path.dirname(require.resolve("typescript/package.json"))),
+        GITHUB_SHA: sha,
+        PUSH_BEFORE: before
+      }
+    });
+  assert.equal(run(first, common).status, 0);
+  for (const before of [common, first, ""]) {
+    const result = run(squashed, before);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /b\.js -> a\.js -> b\.js/);
+  }
+});
+
 test("ignore types, deferred loads, unrelated loaders, comments and text", () => {
   assert.deepEqual(
     imports(

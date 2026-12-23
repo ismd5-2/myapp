@@ -62,7 +62,10 @@ if (
   if (changed.some(file => /^scripts\/ci-deslop(?:\.test)?\.py$/.test(file))) {
     run("python3", ["-IB", "scripts/ci-deslop.test.py"], "Offline tests for the advisory reporter");
   }
-  if (changed.some(file => /\.[cm]?[jt]sx?$|(?:^|\/)package\.json$/.test(file))) {
+  const mergeSha = process.env.CI_MERGE_SHA;
+  if (mergeSha) {
+    run(process.execPath, ["scripts/ci-module-cycles.js", baseSha, mergeSha, headSha], "Check merged module graph");
+  } else if (changed.some(file => /\.[cm]?[jt]sx?$|(?:^|\/)package\.json$/.test(file))) {
     run(process.execPath, ["scripts/ci-module-cycles.js", baseSha, headSha], "Check new module cycles");
   }
   const advisory = spawnSync("python3", ["-I", "scripts/ci-deslop.py", baseSha, headSha], {

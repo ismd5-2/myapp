@@ -61,6 +61,7 @@ jobs:
         env:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_MERGE_SHA: ${{ github.sha }}
           NODE_ENV: test
           JWT_SECRET: ci-only-long-random-secret-value-not-for-production
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
@@ -73,6 +74,7 @@ jobs:
         env:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_MERGE_SHA: ${{ github.sha }}
           CI_ALL_UNIT: "true"
           NODE_ENV: test
           JWT_SECRET: ci-only-long-random-secret-value-not-for-production
@@ -105,6 +107,16 @@ jobs:
           done
           echo "Required exact-head feature evidence did not pass."
           exit 1
+
+      - name: Check module cycles on main
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          before="${PUSH_BEFORE:-$(git rev-parse "$GITHUB_SHA^1")}"
+          node scripts/ci-module-cycles.js "$before" "$GITHUB_SHA"
 
       - name: Verify merged commit quickly
         if: github.event_name != 'pull_request'

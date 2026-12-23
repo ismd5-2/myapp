@@ -36,13 +36,16 @@ jobs:
         || github.event.workflow_run.path == '.github/workflows/backup-recovery-acceptance.yml'
         || github.event.workflow_run.path == '.github/workflows/backup-rebuild-lab.yml')
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 8
 
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Merge eligible pull request
         if: github.event.workflow_run.event == 'pull_request'
         env:
@@ -181,7 +184,24 @@ jobs:
             exit 0
           fi
 
-          echo "All exact-head gates passed; merging #$PR_NUMBER."
+          # Check GitHub's merge tree using only the trusted checkout and lockfile.
+          # The REST read above requests a fresh test merge. Reject a stale ref.
+          BASE_SHA="$(gh api "repos/$REPO/branches/main" --jq '.commit.sha')"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            fetch --no-tags --no-recurse-submodules --depth=2 origin "refs/pull/$PR_NUMBER/merge"
+          CANDIDATE_SHA="$(git rev-parse FETCH_HEAD)"
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          node scripts/ci-module-cycles.js "$BASE_SHA" "$CANDIDATE_SHA" "$HEAD_SHA"
+
+          # Recheck eligibility after the graph scan and minimize the race with external merges.
+          FINAL_PR="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
+          if [ "$(jq -cS "$FENCE_FILTER" <<<"$FRESH_PR")" != "$(jq -cS "$FENCE_FILTER" <<<"$FINAL_PR")" ] ||
+            [ "$(gh api "repos/$REPO/branches/main" --jq '.commit.sha')" != "$BASE_SHA" ]; then
+            echo "PR eligibility or main changed after checking the merge candidate; retry required."
+            exit 0
+          fi
+
+          echo "All exact-head and merge-tree gates passed; merging #$PR_NUMBER."
 
           gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch --match-head-commit "$HEAD_SHA"
 
