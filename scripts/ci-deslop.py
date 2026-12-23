@@ -108,6 +108,9 @@ def scan(binary, files, parent, deadline):
     with tempfile.TemporaryDirectory(dir=parent) as tmp:
         root = Path(tmp) / "source"
         materialize(root, files)
+        # The TS frontend requires a manifest, even with --lang ts. Keep the
+        # package identity fixed and never import project config or scripts.
+        (root / "package.json").write_text('{"name":"source","private":true}\n', encoding="utf-8")
         result = subprocess.run([binary, "--json", "--lang", "ts"], cwd=root,
                                 env={"RAYON_NUM_THREADS": "1", "MALLOC_ARENA_MAX": "2"},
                                 stdin=subprocess.DEVNULL, capture_output=True, preexec_fn=limits,

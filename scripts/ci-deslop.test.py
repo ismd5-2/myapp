@@ -56,6 +56,7 @@ class Advisory(unittest.TestCase):
         Path("public/ui.js").write_text("uncommitted")
         fake = Path("linter").resolve()
         fake.write_text("#!/bin/sh\n"
+                        "test -f package.json || exit 2\n"
                         "if test -e public/ui.js && grep -q 'new content' public/ui.js; then\n"
                         " echo '{\"ok\":false,\"count\":1,\"diagnostics\":[{\"lint\":\"long-file\","
                         "\"file\":\"public/ui.js\",\"key\":\"public/ui.js\",\"line\":1}]}'\n exit 1\nfi\n"
