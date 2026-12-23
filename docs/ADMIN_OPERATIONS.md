@@ -4,7 +4,7 @@ AD1–AD6 implement the owner-approved batch from PR #290. Development is isolat
 
 ## Web CPU
 
-From 1.139.2, periodic overview samples and manual health refreshes read the backup directory listing, metadata of the newest backup, the stored drill result and the coordinator heartbeat. A successful drill refers to the backup tested at that time. Use the recovery workflow to verify a specific backup.
+From 1.140.1, periodic overview samples and manual health refreshes read the backup directory listing, metadata of the newest backup, the stored drill result and the coordinator heartbeat. A successful drill refers to the backup tested at that time. Use the recovery workflow to verify a specific backup.
 
 After checking the running SHA and readiness, sample CPU and open files for `node server.js` across several refresh cycles. Health sampling alone should open no backup NDJSON or compressed archives. Record active backup, verification and deployment jobs separately. Run heavy tests on a separate development machine or GitHub-hosted Actions to keep CPU available for live requests.
 

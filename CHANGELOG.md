@@ -1,6 +1,16 @@
-## 1.139.2 · 23/12/2026
+## 1.140.1 · 23/12/2026
 
 - Giảm CPU của tiến trình web khi cập nhật tình trạng hệ thống. Tổng quan chỉ đọc thông tin của bản sao lưu mới nhất và kết quả diễn tập đã lưu. Trạng thái chuyển sang cảnh báo khi dữ liệu quá hạn hoặc bộ điều phối mất nhịp.
+
+## 1.140.0 · 23/12/2026
+
+- Làm lại danh mục và trang quản lý tiện ích trên điện thoại và máy tính. Có thể tìm theo tên, mô tả hoặc mã không dấu, lọc theo danh mục, bật menu nhanh và ghim tiện ích. Nút Quay lại của trình duyệt khôi phục bộ lọc.
+- Thêm lối về danh mục trên trang tiện ích. Trong [Thư viện tiện ích](docs/ADDONS.md), có thể lọc các gói đã cài, chưa cài và có cập nhật. Trang quản trị đưa thao tác lên đầu mỗi gói và thu gọn phần tải ZIP.
+
+## 1.139.2 · 23/12/2026
+
+- Phân biệt mất kết nối, bảo trì, lỗi cổng 502, dịch vụ chưa sẵn sàng 503 và phản hồi quá hạn 504. Hiện mã HTTP và mã yêu cầu khi có để tra nhật ký. Quản trị viên được xem nguyên nhân đã phân loại, gồm cả lỗi xác thực khi kiểm tra Google OAuth.
+- Giảm thời gian kiểm tra tiện ích định kỳ bằng cách dùng lại nội dung ZIP đã xác minh khi toàn bộ byte trùng khớp. Vẫn kiểm tra quyền tin cậy và từng tệp đã cài.
 
 ## 1.139.1 · 23/12/2026
 

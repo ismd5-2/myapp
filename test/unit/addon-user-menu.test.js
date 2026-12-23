@@ -50,7 +50,13 @@ test("user addon preferences are separate from system-wide addon state", () => {
 });
 
 test("utility management uses Metronic theme variables instead of light-only list-group rows", () => {
-  const view = read("views/themes/default/addons/manage.ejs");
+  const view = require("ejs").render(
+    read("views/themes/default/addons/manage.ejs"),
+    { lang: "vi", t: key => key },
+    {
+      filename: path.join(root, "views/themes/default/addons/manage.ejs")
+    }
+  );
   const manage = read("public/js/addon-manage.js");
   assert.match(view, /card card-flush bg-body/);
   assert.match(manage, /bg-body border-bottom border-gray-300/);
@@ -79,9 +85,11 @@ test("utility submenu fetches once across AJAX navigation and refreshes after ch
     }
   };
   vm.runInNewContext(fs.readFileSync(path.join(root, "public/js/addon-menu.js"), "utf8"), { document, window, App });
+  const directoryRead = App.addonCatalog();
   listeners["app:page-loaded"]();
-  assert.equal(calls, 1, "navigation while loading must share pending request");
+  assert.equal(calls, 1, "the directory and menu must share the pending request");
   resolve({ data: [] });
+  assert.deepEqual(await directoryRead, { data: [] });
   await new Promise(r => setImmediate(r));
   listeners["app:page-loaded"]();
   assert.equal(calls, 1, "navigation must reuse populated menu");

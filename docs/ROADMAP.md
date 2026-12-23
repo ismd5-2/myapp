@@ -1,4 +1,4 @@
-## Theo dõi CPU sau bản 1.139.2
+## Theo dõi CPU sau bản 1.140.1
 
 Đối chiếu CPU của tiến trình web và tệp đang mở khi nhàn rỗi, khi mở Tổng quan và khi sao lưu. Kiểm tra riêng chi phí đóng gói, thời gian chuyển bản, lỗi 5xx và các tiến trình kiểm thử ngoài ứng dụng. Chỉ điều chỉnh lịch và tài nguyên của tác vụ sao lưu sau khi có số đo riêng cho tác vụ này.
 

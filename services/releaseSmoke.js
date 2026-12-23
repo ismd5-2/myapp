@@ -121,10 +121,19 @@ async function googleOauth() {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: payload
   });
-  if (result.data?.error !== "invalid_grant")
-    throw Object.assign(new Error("Google OAuth client validation failed"), {
-      code: result.data?.error || result.status
-    });
+  if (result.data?.error !== "invalid_grant") {
+    const code = result.data?.error;
+    const [key, diagnosticCode] =
+      code === "invalid_client"
+        ? ["request_failure.google_client", "GOOGLE_OAUTH_INVALID_CLIENT"]
+        : code === "redirect_uri_mismatch"
+          ? ["request_failure.google_redirect", "GOOGLE_OAUTH_REDIRECT_MISMATCH"]
+          : ["request_failure.google_check", "GOOGLE_OAUTH_CHECK_FAILED"];
+    const failure = new AppError(500, key, {}, { diagnosticCode });
+    // Keep the provider result in the smoke evidence, separate from the public API.
+    failure.code = code || result.status;
+    throw failure;
+  }
   return { credentialAccepted: true, expectedError: "invalid_grant", httpStatus: result.status };
 }
 
