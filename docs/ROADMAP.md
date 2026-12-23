@@ -1,3 +1,7 @@
+## Theo dõi NotifyVN · 1.146.1
+
+Sau khi cập nhật Fleet, đối chiếu thời điểm nhận dữ liệu đầu tiên trên điện thoại với log ứng dụng, kiểm tra nhịp 20 giây và kết nối lại sau 5 phút. Theo dõi riêng các lượt 499, 503 khi chuyển bản và cảnh báo chậm lúc mở luồng.
+
 ## Nghiệm thu Profile cá nhân 1.5.0
 
 Trên điện thoại, chọn Mini hoặc Ẩn, lưu nháp rồi kiểm tra bản xem trước. Thử trong phiên trình duyệt mới, kiểm tra nút phát khi tự phát bị chặn, ẩn và mở lại khi đang nghe, đổi bài và bật tiếng video. Xác nhận bài riêng tư không xuất hiện trong bản công khai.

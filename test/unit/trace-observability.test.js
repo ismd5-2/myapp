@@ -167,6 +167,96 @@ test("trace p95 includes fast requests and a warning does not suppress a critica
   );
 });
 
+test("NotifyVN measures the first snapshot once, even after a heartbeat, refresh and expiry", async t => {
+  const { EventEmitter, once } = require("node:events");
+  const requestContext = require("../../middleware/requestContext");
+  const notify = require("../../services/notifyVn");
+  const auth = require("../../services/auth");
+  const Notification = require("../../models/Notification");
+  const realtime = require("../../services/realtime");
+  const user = { _id: "subscriber" };
+  const req = {
+    method: "GET",
+    path: "/api/core/v1/notifyvn/events",
+    baseUrl: "/api/core",
+    route: { path: "/v1/notifyvn/events" },
+    user,
+    apiKeyId: "key-id",
+    get: () => undefined
+  };
+  const res = Object.assign(new EventEmitter(), {
+    statusCode: 200,
+    set() {},
+    flushHeaders() {},
+    write(frame) {
+      this.emit(frame.startsWith("data: ") ? "snapshot" : "heartbeat");
+      return true;
+    },
+    end() {
+      this.emit("finish");
+    }
+  });
+  const alerts = [];
+  t.mock.method(logger, "warn", (name, info) => alerts.push([name, info.durationMs]));
+  t.mock.method(logger, "error", (name, info) => alerts.push([name, info.durationMs]));
+  t.mock.method(config, "get", (k, def) => (k === "trace_monitor_policy" ? { thresholdMs: 10000 } : def));
+  t.mock.method(auth, "authenticateApiKey", async () => ({ id: req.apiKeyId, user, scopes: ["notifyvn.read"] }));
+  t.mock.method(Notification, "find", () => {
+    const query = Notification.where({});
+    query.lean = async () => [];
+    return query;
+  });
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  let now = 0n;
+  t.mock.method(process.hrtime, "bigint", () => now);
+  t.after(() => notify.close());
+  const before = monitor.overview();
+  const first = once(res, "snapshot");
+  const heartbeat = t.mock.fn();
+  res.on("heartbeat", heartbeat);
+  requestContext(req, res, () => notify.events(req, res));
+  now = 20000n * 1000000n;
+  t.mock.timers.tick(20000);
+  assert.equal(heartbeat.mock.callCount(), 1);
+  assert.equal(monitor.overview().requestSamples, before.requestSamples);
+  await first;
+  assert.deepEqual(alerts, [["tracing.slow_api", 20000]]);
+  const next = once(res, "snapshot");
+  now = 60000n * 1000000n;
+  notify.wake(realtime.userChannel(user._id));
+  await next;
+  now = 300000n * 1000000n;
+  const finished = once(res, "finish");
+  t.mock.timers.tick(280000);
+  await finished;
+  assert.equal(monitor.overview().requestSamples, before.requestSamples + 1);
+  assert.equal(alerts.length, 1);
+});
+
+test("first stream data survives disconnect and regular errors still use finish timing", t => {
+  const { EventEmitter } = require("node:events");
+  const requestContext = require("../../middleware/requestContext");
+  let now = 0n;
+  t.mock.method(process.hrtime, "bigint", () => now);
+  const samples = [];
+  t.mock.method(monitor, "recordRequest", (_req, code, ms) => samples.push([code, ms]));
+  for (const code of [200, 403, 429, 503]) {
+    const req = { get: () => undefined };
+    const res = Object.assign(new EventEmitter(), { set() {}, statusCode: code });
+    requestContext(req, res, () => {});
+    now += 12000000n;
+    if (code === 200) req.recordFirstEvent();
+    now += 300000000000n;
+    res.emit(code === 200 ? "close" : "finish");
+  }
+  assert.deepEqual(samples, [
+    [200, 12],
+    [403, 300012],
+    [429, 300012],
+    [503, 300012]
+  ]);
+});
+
 test("waterfall recognizes OTLP error status, legacy HTTP status and truncation", () => {
   const spans = Array.from({ length: 301 }, (_, i) => ({
     spanId: (i + 1).toString(16).padStart(16, "0"),

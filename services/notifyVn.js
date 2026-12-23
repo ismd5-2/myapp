@@ -130,7 +130,10 @@ function events(req, res) {
         )
           return stop();
         const data = await snapshot(auth.user, req.lang);
-        if (!ended && !res.write("data: " + JSON.stringify(data) + "\n\n")) stop();
+        if (ended) return;
+        const writable = res.write("data: " + JSON.stringify(data) + "\n\n");
+        req.recordFirstEvent?.();
+        if (!writable) stop();
       } while (!ended && pending);
     } catch {
       stop();
