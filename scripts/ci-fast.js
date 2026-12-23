@@ -53,6 +53,24 @@ const changed = getChangedFiles();
 process.stdout.write(`Fast CI: ${changed.length} changed file(s)\n`);
 for (const file of changed) process.stdout.write(` - ${file}\n`);
 
+// Advisory only. Do not pass job credentials or change the result of required checks.
+if (
+  process.env.GITHUB_ACTIONS === "true" &&
+  process.env.GITHUB_EVENT_NAME === "pull_request" &&
+  !process.env.CI_CHANGED_FILES
+) {
+  if (changed.some(file => /^scripts\/ci-deslop(?:\.test)?\.py$/.test(file))) {
+    run("python3", ["-IB", "scripts/ci-deslop.test.py"], "Offline tests for the advisory reporter");
+  }
+  const advisory = spawnSync("python3", ["-I", "scripts/ci-deslop.py", baseSha, headSha], {
+    cwd: root,
+    env: { PATH: process.env.PATH },
+    stdio: "inherit",
+    timeout: 110000
+  });
+  if (advisory.status !== 0) console.log("::warning::deslop report incomplete. Continuing required checks.");
+}
+
 const allUnit = process.env.CI_ALL_UNIT === "true";
 if (!changed.length && !allUnit) {
   process.stdout.write("No changed files. Nothing to test.\n");
