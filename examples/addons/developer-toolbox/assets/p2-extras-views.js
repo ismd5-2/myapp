@@ -14,12 +14,15 @@
     if (!host) return;
     const vi = root.dataset.lang === "vi",
       t = (a, b) => (vi ? a : b);
-    const card = el("section", undefined, "card border"),
-      head = el("h2", id.replace(/-/g, " "), "fs-4 fw-bold card-header"),
-      body = el("div", undefined, "card-body");
+    const card = el("section", undefined, "dt-form"),
+      fields = el("div", undefined, "dt-fields"),
+      body = el("div", undefined, "dt-source");
     const info = el(
       "p",
-      t("Hoạt động cục bộ; không gửi dữ liệu tới máy chủ.", "Local processing, no data is sent to a server."),
+      t(
+        "Dữ liệu được xử lý ngay trong trình duyệt, không gửi lên máy chủ.",
+        "Local processing, no data is sent to a server."
+      ),
       "small text-muted"
     );
     const input = el("input", undefined, "form-control mb-3");
@@ -37,8 +40,18 @@
     const output = el("textarea", undefined, "form-control font-monospace");
     output.rows = 9;
     output.readOnly = true;
-    body.append(info, input, actions, status, output);
-    card.append(head, body);
+    const inputLabel = el(
+      "label",
+      id === "mac-lookup" ? t("Địa chỉ MAC", "MAC address") : t("Số vòng lặp", "Iterations"),
+      "form-label fw-semibold"
+    );
+    inputLabel.append(input);
+    const result = el("label", t("Kết quả", "Result"), "form-label fw-semibold dt-result");
+    output.placeholder = t("Kết quả sẽ hiện ở đây", "Results will appear here");
+    result.append(output);
+    body.append(inputLabel, actions, status);
+    fields.append(body, result);
+    card.append(info, fields);
     host.replaceChildren(card);
     let worker = null,
       timer = null,
@@ -111,7 +124,7 @@
         }
       });
     } else if (id === "chronometer") {
-      input.hidden = true;
+      inputLabel.hidden = true;
       const screen = el("div", "00:00:00.000", "fs-2 fw-bold font-monospace mb-3");
       body.insertBefore(screen, actions);
       const format = ms => {
@@ -171,7 +184,9 @@
         o.value = name;
         select.append(o);
       }
-      body.insertBefore(select, actions);
+      const operation = el("label", t("Phép thử", "Operation"), "form-label fw-semibold");
+      operation.append(select);
+      body.insertBefore(operation, actions);
       run.addEventListener("click", async () => {
         const count = Number(input.value);
         if (!Number.isInteger(count) || count < 1 || count > 5000) {

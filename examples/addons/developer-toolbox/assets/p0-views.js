@@ -44,11 +44,9 @@
     if (!mount) return;
     const vi = root.dataset.lang === "vi",
       t = (vn, en) => (vi ? vn : en);
-    const card = create("section", undefined, "card border");
-    const header = create("div", undefined, "card-header");
-    const title = create("h2", undefined, "fs-4 fw-bold mb-0");
-    header.append(title);
-    const body = create("div", undefined, "card-body");
+    const card = create("section", undefined, "dt-form");
+    const body = create("div", undefined, "dt-fields");
+    const source = create("div", undefined, "dt-source");
     const form = create("div", undefined, "d-flex flex-column gap-3");
     const actions = create("div", undefined, "d-flex flex-wrap gap-2");
     const summary = create("div", undefined, "small text-muted");
@@ -57,12 +55,13 @@
     output.rows = 13;
     output.readOnly = true;
     output.setAttribute("aria-label", t("Kết quả", "Result"));
-    const outputWrap = create("div", undefined, "d-none");
+    output.placeholder = t("Kết quả sẽ hiện ở đây", "Results will appear here");
     const outputLabel = create("label", t("Kết quả", "Result"), "form-label fw-semibold");
     outputLabel.append(output);
-    outputWrap.append(outputLabel);
-    body.append(form, actions, summary, outputWrap);
-    card.append(header, body);
+    outputLabel.classList.add("dt-result");
+    source.append(form, actions, summary);
+    body.append(source, outputLabel);
+    card.append(body);
     mount.replaceChildren(card);
     function field(label, tag, placeholder, rows) {
       const wrap = create("label", undefined, "d-block");
@@ -83,13 +82,12 @@
     }
     function show(value, message) {
       output.value = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-      outputWrap.classList.remove("d-none");
       summary.textContent = message || "";
     }
     function fail(error) {
       summary.textContent = (error && error.message) || String(error);
       summary.className = "small text-danger";
-      outputWrap.classList.add("d-none");
+      output.value = "";
     }
     function resetStatus() {
       summary.className = "small text-muted";
@@ -98,10 +96,15 @@
     async function copy() {
       if (!output.value) return;
       try {
+        resetStatus();
         await navigator.clipboard.writeText(output.value);
         summary.textContent = t("Đã sao chép.", "Copied.");
-      } catch (e) {
-        fail(e);
+      } catch {
+        summary.className = "small text-danger";
+        summary.textContent = t(
+          "Không thể sao chép. Hãy chọn nội dung trong ô kết quả.",
+          "Copy failed. Select the text in the result field."
+        );
       }
     }
     function download(filename, type) {
@@ -115,9 +118,8 @@
       setTimeout(() => URL.revokeObjectURL(href), 1500);
     }
     if (tool === "json-minify") {
-      title.textContent = "JSON Minify";
       const input = field(t("JSON đầu vào", "Input JSON"), "textarea", '{"hello":"ISMD5", "items":[1,2]}', 12);
-      button("Minify", async () => {
+      button(t("Thu gọn", "Minify"), async () => {
         resetStatus();
         try {
           show(await jsonWorker("minify", input.value), t("Đã thu gọn JSON.", "JSON minified."));
@@ -134,9 +136,12 @@
       return;
     }
     if (tool === "json-diff") {
-      title.textContent = "JSON Diff";
       const left = field(t("JSON trước", "Before JSON"), "textarea", '{"name":"ISMD5","enabled":true}', 9);
       const right = field(t("JSON sau", "After JSON"), "textarea", '{"name":"ISMD5","enabled":false}', 9);
+      card.classList.add("dt-compare");
+      const pair = create("div", undefined, "dt-input-pair");
+      pair.append(left.parentElement, right.parentElement);
+      form.append(pair);
       left.value = '{"name":"ISMD5","enabled":true}';
       right.value = '{"name":"ISMD5","enabled":false}';
       const outputMode = create("select", undefined, "form-select form-select-sm");
@@ -172,13 +177,12 @@
       return;
     }
     if (tool === "docker-compose") {
-      title.textContent = "Docker Run → Compose";
       const input = field("docker run", "textarea", "docker run -d --name web -p 8080:80 nginx:alpine", 9);
       input.value = "docker run -d --name web -p 8080:80 nginx:alpine";
       const warning = create(
         "div",
         t(
-          "Chỉ chuyển đổi văn bản; không chạy lệnh Docker. Tùy chọn không hỗ trợ sẽ bị từ chối.",
+          "Công cụ chỉ chuyển đổi văn bản. Lệnh Docker sẽ không được thực thi. Tùy chọn không hỗ trợ sẽ bị từ chối.",
           "Text-only conversion. Docker commands are never executed. Unsupported flags are rejected."
         ),
         "small text-muted"
@@ -203,7 +207,6 @@
       return;
     }
     if (tool === "jwt-decoder") {
-      title.textContent = "JWT Parser & Verifier";
       const input = field("JWT", "textarea", "eyJhbGciOi...", 7);
       const selector = create("select", undefined, "form-select form-select-sm");
       let option = create("option", t("Chọn thuật toán xác minh", "Select verification algorithm"));
@@ -234,7 +237,7 @@
         "small text-muted"
       );
       form.append(explain);
-      button("Decode", () => {
+      button(t("Giải mã", "Decode"), () => {
         resetStatus();
         try {
           const result = global.DeveloperToolboxJwt.decode(input.value);
@@ -281,15 +284,14 @@
       return;
     }
     if (tool === "regex-tester") {
-      title.textContent = "Regex Tester";
-      const pattern = field("Regular expression", "input", "(?<word>[a-z]+)");
-      const flags = field("Flags", "input", "gi");
+      const pattern = field(t("Biểu thức chính quy", "Regular expression"), "input", "(?<word>[a-z]+)");
+      const flags = field(t("Cờ", "Flags"), "input", "gi");
       flags.value = "gi";
       const input = field(t("Văn bản kiểm tra", "Test text"), "textarea", "ISMD5 hello", 9);
       const replace = field(t("Chuỗi thay thế", "Replacement"), "input", "$1");
       const casesInput = field(
         t(
-          "Test cases: + phải khớp, - không khớp (mỗi dòng một mẫu)",
+          "Mỗi dòng một mẫu. Dùng + nếu phải khớp, - nếu không được khớp.",
           "Test cases: + must match, - must not match (one per line)"
         ),
         "textarea",
@@ -429,7 +431,7 @@
       }
       return;
     }
-    title.textContent = t("Công cụ không hỗ trợ", "Unsupported tool");
+    summary.textContent = t("Công cụ không hỗ trợ", "Unsupported tool");
     fail(new Error("Unknown P0 tool: " + tool));
   }
   global.DeveloperToolboxP0Views = { init };

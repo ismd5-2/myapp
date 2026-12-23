@@ -560,6 +560,51 @@ test(
             );
           }
         }
+      await page.select("select.dt-group", "converter");
+      await page.type(".dt-search", "yaml json");
+      assert.deepEqual(await page.$$eval("[data-tool-id]", list => list.map(tab => tab.dataset.toolId).sort()), [
+        "json-to-yaml",
+        "yaml-to-json"
+      ]);
+      await page.type(".dt-search", " no-match");
+      assert.equal(await page.$eval(".dt-empty", el => !el.hidden), true);
+      await page.click(".dt-empty button");
+      assert.equal(await page.$eval("select.dt-group", el => el.value), "all");
+      assert.equal(await page.$$eval("[data-tool-id]", list => list.length), 89);
+      await page.type(".dt-search", "json-to-yaml");
+      await page.keyboard.press("Enter");
+      const input = '[data-addon-page="json-to-yaml"] textarea:not([readonly])';
+      await page.waitForSelector(input);
+      const draft = '{"name":"private draft"}';
+      await setField(page, "json-to-yaml", 0, draft);
+      await page.click('[data-tool-id="json-to-yaml"]');
+      await page.click(".dt-expand");
+      assert.equal(await page.$eval(".dt-catalog", el => el.getClientRects().length), 0);
+      await page.click(".dt-expand");
+      assert.equal(await page.$eval(".dt-catalog", el => !!el.getClientRects().length), true);
+      assert.equal(await page.$eval(input, el => el.value), draft);
+      await page.evaluate(() => {
+        history.replaceState(null, "", "/?lang=en&draft=private#fragment");
+        window.App.copyText = text => {
+          window.__toolboxLink = text;
+        };
+      });
+      await page.click(".dt-share");
+      assert.equal(
+        await page.evaluate(() => window.__toolboxLink),
+        "http://127.0.0.1:" + server.address().port + "/addons/developer-toolbox?dt_tool=json-to-yaml"
+      );
+      await page.click(".dt-favorite");
+      await page.goto("http://127.0.0.1:" + server.address().port + "/?lang=vi&dt_tool=json-to-yaml");
+      await page.waitForSelector(input);
+      assert.equal(await page.$eval(".dt-favorite", el => el.getAttribute("aria-pressed")), "true");
+      assert.notEqual(await page.$eval(input, el => el.value), draft);
+      await page.click('[data-dt-category="favorites"]');
+      assert.deepEqual(await page.$$eval("[data-tool-id]", list => list.map(el => el.dataset.toolId)), [
+        "json-to-yaml"
+      ]);
+      await page.click(".dt-favorite");
+      assert.equal(await page.$eval(".dt-empty", el => !el.hidden), true);
       assert.deepEqual(errors, []);
       await page.close();
     } finally {

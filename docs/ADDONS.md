@@ -18,6 +18,15 @@
 7. **Chỉnh giao diện hiển thị** cho phép sửa tên, mô tả và HTML đầu trang của từng addon. HTML được lọc như trình sửa layout; dùng **Dùng giao diện gốc** để bỏ tùy chỉnh. Tên/mô tả áp dụng cả danh sách và menu người dùng.
 8. Addon khai báo `native.homepage` có nút **Cho phép làm trang chủ** riêng cho Admin. Chỉ một addon đang bật được chọn; áp dụng tại `/` cho khách, User, Moderator và Admin, không phụ thuộc ghim/bật tiện ích cá nhân. Chọn addon khác sẽ bỏ lựa chọn cũ. Tắt addon tạm trả về homepage gốc; bật lại dùng quyền đã cấp. Gỡ xóa quyền này; cài lại phải cấp lại. Cập nhật/rollback sang gói không hỗ trợ homepage cũng thu hồi quyền.
 
+## Developer Toolbox 2.8.0
+
+Gói đã cài giữ phiên bản cũ khi cập nhật ứng dụng. Quản trị viên mở **Quản trị → Tiện ích → Thư viện Tiện ích**, tìm **Developer Toolbox** và chọn **Cập nhật**. Nếu cài lần đầu, hãy bật tiện ích sau khi cài.
+
+- Mở **Developer Toolbox** tại `/addons/developer-toolbox`. Trên điện thoại, bấm **Chọn công cụ**. Lọc theo nhóm hoặc nhập tên tiếng Việt có dấu, không dấu, tên tiếng Anh hoặc mã công cụ. Chẳng hạn, nhập `so sanh json` và nhấn Enter để mở kết quả đầu tiên. Dùng phím ↓ để chuyển từ ô tìm kiếm sang danh sách.
+- Bấm ngôi sao cạnh tên để thêm hoặc bỏ **Yêu thích**. Trình duyệt chỉ lưu mã các công cụ yêu thích trên thiết bị. Nếu không cho phép lưu, danh sách có hiệu lực trong lần mở hiện tại.
+- Trên máy tính, bấm **Mở rộng vùng làm việc** để ẩn danh mục. Bấm **Hiện danh mục** để quay lại. Mở rộng, tìm kiếm hoặc chọn lại cùng công cụ đều giữ nguyên nội dung. Sao chép kết quả cần giữ trước khi chuyển công cụ hoặc tải lại trang.
+- **Sao chép liên kết công cụ** tạo đường dẫn như `/addons/developer-toolbox?dt_tool=json-to-yaml`. Liên kết chỉ nêu mã công cụ. Người nhận cần đăng nhập và có quyền sử dụng tiện ích.
+
 ## Menu & Đặt món — Tần 1618
 
 Gói `food-order` **1.8.1** cần core **1.12.1** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Quản trị → Tiện ích → Thư viện Tiện ích**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.

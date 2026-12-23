@@ -80,10 +80,9 @@
     const vi = root.dataset.lang === "vi",
       t = (v, e) => (vi ? v : e);
     const engine = converterIds.has(id) ? global.DeveloperToolboxP2Convert : global.DeveloperToolboxP2Math;
-    const card = create("section", undefined, "card border");
-    const header = create("div", undefined, "card-header");
-    header.append(create("h2", id.replace(/-/g, " "), "fs-4 fw-bold mb-0"));
-    const body = create("div", undefined, "card-body");
+    const card = create("section", undefined, "dt-form");
+    const fields = create("div", undefined, "dt-fields");
+    const body = create("div", undefined, "dt-source");
     const desc = create(
       "p",
       t(
@@ -92,7 +91,7 @@
       ),
       "small text-muted"
     );
-    body.append(desc);
+    card.append(desc);
     const inputLabel = create("label", t("Đầu vào", "Input"), "form-label fw-semibold d-block");
     const input = create("textarea", undefined, "form-control font-monospace");
     input.rows = 7;
@@ -164,10 +163,11 @@
     output.rows = 11;
     output.readOnly = true;
     outputLab.append(output);
-    body.append(outputLab);
+    outputLab.classList.add("dt-result");
+    output.placeholder = t("Kết quả sẽ hiện ở đây", "Results will appear here");
+    fields.append(body, outputLab);
     const preview = create("div", undefined, "mt-3");
-    body.append(preview);
-    card.append(header, body);
+    card.append(fields, preview);
     container.replaceChildren(card);
     let lastPreview = null,
       sequence = 0;

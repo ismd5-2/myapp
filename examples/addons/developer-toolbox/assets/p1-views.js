@@ -64,29 +64,20 @@
     if (!mount) return;
     const vi = root.dataset.lang === "vi",
       t = (v, e) => (vi ? v : e);
-    const card = elt("section", undefined, "card border");
-    const header = elt("div", undefined, "card-header");
-    const heading = elt(
-      "h2",
-      name
-        .split("-")
-        .map(x => x[0].toUpperCase() + x.slice(1))
-        .join(" "),
-      "fw-bold fs-4 mb-0"
-    );
-    header.append(heading);
-    const body = elt("div", undefined, "card-body");
+    const card = elt("section", undefined, "dt-form");
+    const body = elt("div", undefined, "dt-fields");
+    const source = elt("div", undefined, "dt-source");
     const desc = elt(
       "p",
       t(
-        "Công cụ chạy trên trình duyệt và không tự gửi dữ liệu lên server.",
-        "This tool processes inputs in the browser and does not submit data to the server."
+        "Dữ liệu được xử lý ngay trong trình duyệt, không gửi lên máy chủ.",
+        "Data is processed in your browser and stays on this device."
       ),
       "text-muted small"
     );
     const inputLabel = elt("label", t("Đầu vào", "Input"), "form-label fw-semibold");
     const input = elt("textarea", undefined, "form-control font-monospace");
-    input.rows = 9;
+    input.rows = 11;
     input.value = samples[name] || "";
     input.spellcheck = false;
     inputLabel.append(input);
@@ -115,7 +106,7 @@
       : null;
     const sqlDialect =
       name === "sql-formatter"
-        ? selection(t("SQL dialect", "SQL dialect"), [
+        ? selection(t("Phương ngữ SQL", "SQL dialect"), [
             "sql",
             "postgresql",
             "mysql",
@@ -136,12 +127,16 @@
     if (name === "text-diff") {
       const other = elt("label", t("Văn bản sau", "After text"), "form-label fw-semibold");
       const text = elt("textarea", undefined, "form-control font-monospace");
-      text.rows = 9;
+      text.rows = 11;
+      inputLabel.firstChild.textContent = t("Văn bản trước", "Before text");
       text.value = "line one\nline three";
       other.append(text);
-      body.append(desc, inputLabel, other, options);
+      card.classList.add("dt-compare");
+      const columns = elt("div", undefined, "dt-input-pair");
+      columns.append(inputLabel, other);
+      source.append(columns, options);
       extra = text;
-    } else body.append(desc, inputLabel, options);
+    } else source.append(inputLabel, options);
     if (name === "ipv6-ula") inputLabel.hidden = true;
     if (name === "git-memo" || name === "regex-cheatsheet") {
       input.rows = 2;
@@ -170,7 +165,11 @@
     const toolbar = elt("div", undefined, "d-flex flex-wrap gap-2 mt-4");
     const run = elt(
       "button",
-      name === "ipv6-ula" ? t("Tạo ULA", "Generate ULA") : t("Chạy công cụ", "Run tool"),
+      name === "ipv6-ula"
+        ? t("Tạo ULA", "Generate ULA")
+        : dataNames.has(name) && name.includes("-to-")
+          ? t("Chuyển đổi", "Convert")
+          : t("Chạy", "Run"),
       "btn btn-sm btn-primary"
     );
     run.type = "button";
@@ -199,8 +198,11 @@
     const outputLabel = elt("label", t("Kết quả", "Output"), "form-label fw-semibold d-block mt-3");
     outputLabel.append(output);
     toolbar.append(run, cancel, copy, download);
-    body.append(uploadLabel, toolbar, status, outputLabel);
-    card.append(header, body);
+    source.append(uploadLabel, toolbar, status);
+    outputLabel.classList.add("dt-result");
+    output.placeholder = t("Kết quả sẽ hiện ở đây", "Results will appear here");
+    body.append(source, outputLabel);
+    card.append(desc, body);
     mount.replaceChildren(card);
     const engine = dataNames.has(name)
       ? global.DeveloperToolboxP1Data
