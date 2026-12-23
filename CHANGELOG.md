@@ -1,3 +1,8 @@
+## 1.147.1 · 24/12/2026
+
+- Bảo trì tự động và hộp thoại bắt đầu từ bước xác minh bản phát hành. Tab quản trị cũng nhận thông báo. Lối đăng nhập quản trị khẩn cấp vẫn hoạt động.
+- Tab lỡ thông báo thời gian thực kiểm tra lại khi trở về trang, kết nối lại và trong lúc chờ. Hệ thống giữ nội dung người dùng đang nhập và không tải lại trang khi bảo trì kết thúc.
+
 ## 1.147.0 · NotifyVN 0.1.22 · 24/12/2026
 
 - Bản APK 0.1.22 dùng chứng chỉ mới. Xuất cài đặt trước khi gỡ bản ký cũ, sau đó cài mới và ghép lại QuangIT.

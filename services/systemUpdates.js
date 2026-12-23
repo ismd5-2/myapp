@@ -698,6 +698,7 @@ async function readProduction(force = false) {
       result = { ...cachedProduction, transportError: productionTransport(error).vars };
     }
     if (epoch !== profileEpoch) throw Error("production_source_changed");
+    require("./productionUpdate").observe(result);
     cachedProduction = result;
     productionReadAt = Date.now();
     pendingProduction = null;
@@ -792,6 +793,8 @@ async function productionAction(command) {
   const setup = command.startsWith("production-setup ");
   try {
     const result = await run(command);
+    if (command.startsWith("production-deploy ") && result.started === true)
+      require("./productionUpdate").signal(result.job, true);
     if (setup) {
       setupFailure = null;
       emitAll("system:updates:setup", acceptSetup(result));

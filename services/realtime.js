@@ -1071,6 +1071,8 @@ function publishUserPresence(socket, payload = {}) {
 async function onClusterMessage(message) {
   const payload = message?.payload || {};
   switch (message?.type) {
+    case "production-gate":
+      return productionUpdate.receive(payload);
     case "release-maintenance":
       return require("./releaseCenter").receiveBanner(payload);
     case "api-monitor-watch-state":

@@ -302,6 +302,7 @@
         } catch (error) {
           throw connectionError(error);
         }
+        window.App?.productionUpdate?.observeResponse?.(response);
         return await parse(response);
       } catch (error) {
         if (studioUpload)
@@ -1111,7 +1112,7 @@
       });
       if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
       // The update can win the race against the socket notification.
-      if (response.status === 503 && response.headers.get("X-Production-Update") === "1") return false;
+      if (window.App?.productionUpdate?.observeResponse?.(response)) return false;
       const type = response.headers.get("content-type") || "";
       if (
         response.redirected ||
