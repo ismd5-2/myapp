@@ -6174,6 +6174,16 @@
     "notice_canceled": "Hoa hồng cho đơn {{reference}} đã hủy hoặc điều chỉnh do hoàn tiền."
   },
   "analytics_v2": {
+    "network": "Mạng truy cập",
+    "ip_client": "IP khách",
+    "ip_local": "Mạng nội bộ",
+    "ip_unknown": "Chưa xác định IP",
+    "ip_warp": "Có thể dùng Cloudflare WARP",
+    "ip_vpn": "Có thể dùng VPN",
+    "ip_proxy": "Có thể qua proxy",
+    "ip_edge": "IP proxy Cloudflare",
+    "network_hint": "Ước tính theo dải IP công khai. Khi dùng VPN hoặc WARP, website chỉ thấy IP đầu ra của dịch vụ.",
+    "edge_warning": "Phát hiện IP thuộc dải proxy Cloudflare trong lượt xem gần đây hoặc kết nối trực tuyến. Hãy kiểm tra CF-Connecting-IP ở Nginx và cấu hình TRUST_PROXY. IP WARP không kích hoạt cảnh báo này.",
     "guest": "Khách / chưa đăng nhập",
     "account": "Tài khoản",
     "accounts": "Tài khoản đã nhận diện",

@@ -34,6 +34,83 @@ class NginxHostTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'cloudflare_real_ip_vhost_'):
                 host.cloudflare_real_ip_vhost(bad, 'example.com', path)
 
+    def test_migrated_cloudflare_include_reused_and_rolled_back(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            vhost, receipt = root / 'site.conf', root / 'receipt'
+            old = root / 'quangit-cloudflare-real-ip-abc.inc'
+            current = root / 'ismd5-cloudflare-real-ip-abc.inc'
+            content = ('server {\n    server_name example.com;\n'
+                       f'    include {old};\n    proxy_set_header X-Forwarded-For $remote_addr;\n'
+                       '    location / { proxy_pass http://127.0.0.1:3000; }\n}\n')
+            vhost.write_text(content)
+            cfg = {'binary': 'nginx', 'config': 'nginx.conf'}
+            original = host.LEGACY_REAL_IP_MARKER + '\nold\n'
+            with (
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host, 'command', return_value=(0, f'# configuration file {vhost}:\n')),
+                patch.object(host, 'fetch_cloudflare_real_ip_include',
+                             return_value=host.CLOUDFLARE_REAL_IP_MARKER + '\nnew\n'),
+                patch.object(host, 'test_config', return_value={'valid': False}) as check,
+                patch.object(host, 'worker_ids', return_value={'123'}),
+                patch.object(host, 'origin_probes'),
+                patch.object(host, 'config_postflight') as post,
+            ):
+                def refresh():
+                    return host.apply_cloudflare_real_ip(cfg, 'example.com', vhost, current, receipt)
+
+                old.write_text('# custom\n')
+                with self.assertRaisesRegex(ValueError, 'include_conflict'):
+                    refresh()
+                old.write_text(original)
+                for invalid in (content + f'    include {current};\n', content + f'    include {old};\n'):
+                    vhost.write_text(invalid)
+                    with self.assertRaisesRegex(ValueError, 'vhost_conflict'):
+                        refresh()
+                vhost.write_text(content)
+                with self.assertRaisesRegex(ValueError, 'configuration_test_failed'):
+                    refresh()
+                self.assertEqual(old.read_text(), original)
+                self.assertFalse(receipt.exists())
+                check.return_value = {'valid': True}
+                self.assertEqual(refresh(), 'applied')
+                self.assertEqual(refresh(), 'current')
+                post.assert_called_once()
+                self.assertEqual(vhost.read_text(), content)
+                self.assertEqual(old.read_text(), host.LEGACY_REAL_IP_MARKER + '\nnew\n')
+                self.assertFalse(current.exists())
+
+    def test_retire_only_exact_managed_legacy_pair_after_new_timer_is_active(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(host, 'HTTPS_UNITS', Path(directory)) as units,
+            patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+            patch.object(host, 'command', return_value=(0, '')) as run,
+        ):
+            host.cloudflare_real_ip_timer()
+            def copy_pair():
+                for suffix in ('.service', '.timer'):
+                    content = (units / (host.CLOUDFLARE_REAL_IP_UNIT + suffix)).read_text()
+                    (units / (host.LEGACY_REAL_IP_UNIT + suffix)).write_text(content.replace('ISMD5', 'QuangIT'))
+
+            def disabled():
+                return any(c.args[0][1] == 'disable' for c in run.call_args_list)
+            self.assertFalse(disabled())
+            copy_pair()
+            (units / (host.LEGACY_REAL_IP_UNIT + '.service')).write_text('# edited\n')
+            host.cloudflare_real_ip_timer()
+            self.assertFalse(disabled())
+            copy_pair()
+            run.return_value = (0, '/etc/systemd/system/override.conf')
+            host.cloudflare_real_ip_timer()
+            self.assertFalse(disabled())
+            run.reset_mock()
+            run.return_value = (0, '')
+            host.cloudflare_real_ip_timer()
+            self.assertEqual(run.call_args_list[1].args[0], ['systemctl', 'is-active', '--quiet',
+                                                              host.CLOUDFLARE_REAL_IP_UNIT + '.timer'])
+            run.assert_called_with(['systemctl', 'disable', '--now', host.LEGACY_REAL_IP_UNIT + '.timer'])
+
     def test_cloudflare_list_requires_valid_public_ipv4_and_ipv6_cidrs(self):
         result = {'ipv4_cidrs': ['104.16.0.0/13'], 'ipv6_cidrs': ['2606:4700::/32']}
         rendered = host.cloudflare_real_ip_include({'success': True, 'result': result})

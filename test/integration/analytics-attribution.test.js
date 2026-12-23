@@ -118,6 +118,8 @@ test(
       );
       const groups = await analytics.visitors({ days: 1 });
       assert.equal(groups.items.length, 1);
+      assert.equal(groups.items[0].network.kind, "local");
+      assert.equal((await analytics.dashboard(1)).recentVisits[0].network.kind, "local");
       const users = groups.items[0].users.map(u => String(u._id));
       assert.ok(users.includes(String(admin._id)));
       assert.ok(users.includes(String(member._id)));
@@ -134,7 +136,7 @@ test(
         sessionId: one.jar.session_id,
         userId: admin._id,
         path: "/late",
-        ip: "127.0.0.1",
+        ip: "2a09:bac5::1",
         userAgent: "Chrome",
         browser: { name: "Chrome", version: "130" },
         os: { name: "Other", version: "" },
@@ -157,6 +159,7 @@ test(
       assert.equal(totals.sources.facebook, 2);
       assert.equal(totals.sources.affiliate, 2);
       const history = await analytics.visitorVisits(one.jar.visitor_id);
+      assert.equal(history.find(v => v.path === "/late").network.kind, "warp");
       assert.ok(history.some(v => v.userId?.name === "Admin"));
       assert.ok(history.some(v => v.userId === null));
       await Visit.create({

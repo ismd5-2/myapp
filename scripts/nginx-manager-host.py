@@ -41,6 +41,8 @@ HTTPS_LIMIT = 40
 CLOUDFLARE_IPS = 'https://api.cloudflare.com/client/v4/ips'
 CLOUDFLARE_REAL_IP_UNIT = 'ismd5-nginx-cloudflare-real-ip'
 CLOUDFLARE_REAL_IP_MARKER = '# ISMD5 managed Cloudflare client IP'
+LEGACY_REAL_IP_MARKER = '# QuangIT managed Cloudflare client IP'
+LEGACY_REAL_IP_UNIT = 'quangit-nginx-cloudflare-real-ip'
 
 
 def fail(code):
@@ -1333,16 +1335,33 @@ def cloudflare_real_ip_vhost(content, domain, include):
     return content[:start] + block + content[end:]
 
 
+def cloudflare_real_ip_target(content, include):
+    # Only adopt the old managed file for this exact domain digest. Keep its
+    # path and marker so a rollback can still use the previous helper.
+    if not include.name.startswith('ismd5-cloudflare-real-ip-'):
+        return include, CLOUDFLARE_REAL_IP_MARKER
+    legacy = include.with_name(include.name.replace('ismd5-', 'quangit-', 1))
+    if str(legacy) not in content:
+        return include, CLOUDFLARE_REAL_IP_MARKER
+    if (str(include) in content or content.count(str(legacy)) != 1
+            or not re.search(r'(?m)^[ \t]+include ' + re.escape(str(legacy)) + r';$', content)):
+        fail('cloudflare_real_ip_vhost_conflict')
+    return trusted(legacy), LEGACY_REAL_IP_MARKER
+
+
 def apply_cloudflare_real_ip(item, domain, vhost, include, receipt):
     _, dump = command([item['binary'], '-T', '-c', item['config']], limit=1048576)
     if f'# configuration file {vhost}:' not in dump.splitlines():
         fail('cloudflare_real_ip_vhost_not_loaded')
     old_config = read(vhost, 65536)
+    include, marker = cloudflare_real_ip_target(old_config, include)
     new_config = cloudflare_real_ip_vhost(old_config, domain, include)
+    if new_config.count(str(include)) != 1:
+        fail('cloudflare_real_ip_vhost_conflict')
     old_ranges = read(include, 16384) if include.exists() else None
-    if old_ranges is not None and not old_ranges.startswith(CLOUDFLARE_REAL_IP_MARKER + '\n'):
+    if old_ranges is not None and not old_ranges.startswith(marker + '\n'):
         fail('cloudflare_real_ip_include_conflict')
-    new_ranges = fetch_cloudflare_real_ip_include()
+    new_ranges = fetch_cloudflare_real_ip_include().replace(CLOUDFLARE_REAL_IP_MARKER, marker, 1)
     digests = {'site': domain, 'vhost': digest(new_config), 'ranges': digest(new_ranges)}
     if old_config == new_config and old_ranges == new_ranges and receipt.exists() and json.loads(read(receipt)) == digests:
         return 'current'
@@ -1401,6 +1420,25 @@ def refresh_cloudflare_real_ip():
             return apply_cloudflare_real_ip(item, domain, vhost, include, receipt)
 
 
+def retire_legacy_real_ip_timer(service, timer):
+    # Never stop a user-managed timer, a different ExecStart, or a unit with overrides.
+    for suffix, template in (('.service', service), ('.timer', timer)):
+        name = LEGACY_REAL_IP_UNIT + suffix
+        path = HTTPS_UNITS / name
+        if not path.is_file() or path.is_symlink():
+            return
+        expected = template.replace('ISMD5', 'QuangIT')
+        if read(trusted(path), 8192) != expected:
+            return
+        code, extra = command(['systemctl', 'show', name, '--property=DropInPaths', '--value'], okay=True)
+        if code or extra.strip():
+            return
+    old = LEGACY_REAL_IP_UNIT + '.timer'
+    if (command(['systemctl', 'is-enabled', old], okay=True)[0] == 0
+            or command(['systemctl', 'is-active', old], okay=True)[0] == 0):
+        command(['systemctl', 'disable', '--now', old])
+
+
 def cloudflare_real_ip_timer():
     service = (CLOUDFLARE_REAL_IP_MARKER + '\n[Unit]\nDescription=Refresh Cloudflare client IP trust for ISMD5 Nginx\n'
                'After=network-online.target nginx.service\nWants=network-online.target\n\n[Service]\n'
@@ -1420,6 +1458,8 @@ def cloudflare_real_ip_timer():
     if changed:
         command(['systemctl', 'daemon-reload'])
     command(['systemctl', 'enable', '--now', CLOUDFLARE_REAL_IP_UNIT + '.timer'])
+    command(['systemctl', 'is-active', '--quiet', CLOUDFLARE_REAL_IP_UNIT + '.timer'])
+    retire_legacy_real_ip_timer(service, timer)
 
 
 def dnf_packages(item, action):
