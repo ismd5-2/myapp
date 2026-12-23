@@ -1,3 +1,7 @@
+## 1.145.1 · 23/12/2026
+
+- Trong [Quản lý Cloudflare](docs/CLOUDFLARE_MANAGER.md), chọn **Sửa** trên dòng DNS để chỉnh giá trị, so sánh trước và sau rồi áp dụng ngay trong bảng. Bảng tự sắp xếp lại trên màn hình hẹp. Menu **Thao tác** giữ các lệnh kiểm tra DNS, đổi proxy và xóa.
+
 ## 1.145.0 · 23/12/2026
 
 - Khi triển khai bản cập nhật production, website tạm ngừng nhận thao tác mới. Hộp thoại tự đóng khi triển khai kết thúc hoặc hệ thống quay lui. Tab đang mở giữ nội dung nhập, vị trí con trỏ và vùng văn bản đã chọn. Người tải lại trang sẽ thấy trang bảo trì.

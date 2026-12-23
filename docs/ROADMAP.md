@@ -1,3 +1,7 @@
+## Kiểm tra DNS Cloudflare · 1.145.1
+
+Trên một zone thử được phép ghi, so sánh giá trị MX, CAA và TTL trước và sau khi sửa từ điện thoại. Thử một thay đổi đồng thời trên Cloudflare Dashboard, kiểm tra cảnh báo xung đột và đối chiếu Lịch sử trước khi khôi phục bản ghi.
+
 ## Theo dõi cập nhật production · 1.145.0
 
 Ở lần phát hành tiếp theo, giữ một bản nháp thử trên thiết bị di động và mở trang ở tab khác trong khi chuyển bản. Kiểm tra hộp thoại tự đóng, bản nháp còn nguyên và trang tải mới trở lại bình thường. Đối chiếu với thời điểm kết thúc triển khai và trạng thái bảo trì thủ công.

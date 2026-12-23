@@ -1010,3 +1010,61 @@ body[data-mobile-shell="true"] .admin-mobile-navigation {
     z-index: 2;
   }
 }
+
+/* Cloudflare Manager */
+.cf-zone-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 767.98px) {
+  .cf-zone-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cf-dns-tools h3 { flex-basis: 100%; }
+  .cf-dns-filters select { flex-grow: 1; }
+}
+@media (max-width: 575.98px) {
+  .cf-heading select { flex-basis: calc(100% - 4rem); }
+  .cf-heading button { flex-grow: 1; }
+}
+
+/* Use the actual table width since the admin sidebar can take up several columns. */
+.cf-dns-filters input[type="search"] { flex: 1 1 24rem; min-width: 0; }
+.cf-dns-table { container-type: inline-size; }
+.cf-dns-table .table > tbody > tr > td {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+.cf-dns-table .table > tbody > tr > td.cf-dns-editor {
+  padding: 1rem;
+  background: var(--ops-soft);
+  box-shadow: inset 3px 0 var(--ops-blue);
+  color: var(--ops-ink);
+}
+.cf-dns-table .cf-dns-editor pre {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+.cf-dns-editor [aria-busy="true"] { cursor: progress; }
+.cf-dns-editor .cf-dns-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.cf-dns-table .cf-dns-label { display: none; }
+.cf-dns-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+@container (min-width: 52rem) {
+  .cf-dns-table .table th:nth-child(2) { width: 24%; }
+  .cf-dns-table .table th:nth-child(3) { width: 32%; }
+  .cf-dns-table .table th:last-child { width: 1%; }
+}
+@container (max-width: 52rem) {
+  .cf-dns-table :is(table, tbody) { display: block; }
+  .cf-dns-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .table-responsive.cf-dns-table table.table > tbody > tr {
+    height: auto;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: .5rem .75rem;
+    padding-block: .875rem;
+    border-bottom: 1px solid var(--ops-line);
+  }
+  .cf-dns-table .table > tbody > tr > td:not(.cf-dns-editor) { min-width: 0; padding: 0; border: 0; }
+  .cf-dns-table td:is([colspan], :nth-child(3), :nth-child(6)) { grid-column: 1 / -1; }
+  .cf-dns-table .cf-dns-label { display: inline; }
+  .cf-dns-table .table > tbody > tr > td:nth-child(4) { white-space: nowrap !important; }
+  .cf-dns-editor .cf-dns-summary { grid-template-columns: minmax(0, 1fr); }
+}

@@ -3,6 +3,8 @@ const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createServer } = require("node:http");
+const { createReadStream } = require("node:fs");
+const loadDictionary = require("../../locales");
 const path = require("node:path");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
@@ -560,12 +562,18 @@ test(
 );
 
 test(
-  "Cloudflare editors review in a single reusable modal and ignore a closed preview",
+  "Cloudflare edits and reviews DNS in the live table, keeping creation in a dialog",
   { timeout: 45000 },
   async t => {
-    const server = createServer((_req, res) => {
-      res.setHeader("Content-Type", "text/html");
-      res.end('<meta name="viewport" content="width=device-width,initial-scale=1"><main id="panel"></main>');
+    const server = createServer((req, res) => {
+      if (/^\/plugins\/custom\/datatables\/datatables\.bundle\.(js|css)$/.test(req.url)) {
+        res.setHeader("Content-Type", req.url.endsWith(".js") ? "text/javascript" : "text/css");
+        return createReadStream(path.resolve(__dirname, "../../public" + req.url)).pipe(res);
+      }
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(
+        '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main data-admin-root data-admin-panel id="panel" class="p-4"></main>'
+      );
     });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     t.after(() => server.close());
@@ -574,98 +582,239 @@ test(
       args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
     t.after(() => browser.close());
-    for (const width of [390, 1280]) {
+    for (const width of [320, 390, 1280]) {
       const page = await browser.newPage();
+      await page.evaluateOnNewDocument(() => {
+        window.config = { analytics: { enabled: false } };
+      });
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
-      await page.setViewport({ width, height: 780 });
+      page.setDefaultTimeout(5000);
+      await page.setViewport({ width, height: 860 });
       await page.goto("http://127.0.0.1:" + server.address().port);
-      for (const file of ["public/plugins/global/plugins.bundle.css", "public/css/style.bundle.css"])
+      for (const file of [
+        "public/plugins/global/plugins.bundle.css",
+        "public/css/style.bundle.css",
+        "public/css/web-ui.css",
+        "admin-assets/css/admin-navigation.css"
+      ])
         await page.addStyleTag({ path: path.resolve(__dirname, "../..", file) });
-      await page.evaluate(() => {
-        const zone = { id: "a".repeat(32), name: "fixture.example", dnsEnabled: true };
-        const record = { id: "b".repeat(32), name: "www.fixture.example", type: "A", content: "192.0.2.3", ttl: 1 };
-        window.applies = 0;
-        window.App = {
-          t: key => key.split(".").at(-1),
-          toast() {},
-          request: async (url, options = {}) => {
-            if (url.endsWith("/zones")) return { data: { items: [zone] } };
-            if (url.endsWith("/preview")) {
-              await new Promise(resolve => setTimeout(resolve, 250));
-              return {
-                data: { id: "plan", action: options.body.action, before: [record], desired: [options.body.record] }
-              };
-            }
-            if (url.endsWith("/operations/plan")) {
-              window.applies++;
-              return { data: { state: "saved" } };
-            }
-            return { data: { ...zone, overview: { state: "confirmed", value: {} } } };
-          },
-          actionMenu: items => {
-            const menu = document.createElement("div");
-            for (const item of items.filter(entry => entry.action)) {
-              const button = document.createElement("button");
-              button.textContent = item.label;
-              button.onclick = item.action;
-              menu.append(button);
-            }
-            return menu;
-          },
-          ui: {
-            dataTable: ({ target, append }) => {
-              append([record], { target });
-              return { destroy() {}, ready: Promise.resolve(), refresh: async () => {} };
-            }
-          }
-        };
-      });
       for (const file of [
         "public/plugins/global/plugins.bundle.js",
+        "public/js/scripts.js",
+        "public/js/table-scroll.js",
+        "public/js/ui-components.js",
         "public/js/ui-editors.js",
         "admin-assets/js/admin/cloudflare-manager.js"
       ])
         await page.addScriptTag({ path: path.resolve(__dirname, "../..", file) });
-      await page.evaluate(() => {
-        window.unmount = window.mountCloudflareManager(document.querySelector("#panel"), { has: () => true });
-      });
-      const click = async text => {
+      const messages = loadDictionary(width === 390 ? "en" : "vi").cloudflare_manager;
+      await page.evaluate(messages => {
+        if (innerWidth === 390) document.documentElement.dataset.bsTheme = "dark";
+        const zone = { id: "a".repeat(32), name: "fixture.example", dnsEnabled: true };
+        const record = {
+          id: "b".repeat(32),
+          name: "www.fixture.example",
+          type: "A",
+          content: "192.0.2.3",
+          ttl: 1,
+          proxied: true,
+          proxiable: true
+        };
+        const records = [
+          record,
+          {
+            ...record,
+            id: "c".repeat(32),
+            type: "MX",
+            content: "mail.fixture.example",
+            priority: 0,
+            ttl: 300,
+            proxied: false
+          },
+          {
+            ...record,
+            id: "d".repeat(32),
+            type: "CAA",
+            data: { flags: 0, tag: "issue", value: "ca.example" },
+            proxied: false
+          },
+          { ...record, id: "e".repeat(32), type: "TXT", content: "<b>txt</b>" + "x".repeat(180), proxied: false },
+          { ...record, id: "f".repeat(32), type: "NS", content: "ns.fixture.example" }
+        ];
+        window.applies = 0;
+        window.previews = [];
+        window.App.t = key => messages[key.split(".").at(-1)] || key;
+        App.adminUI = { tableText: key => key };
+        App.toast = text => {
+          window.notice = text;
+        };
+        App.request = async (url, options = {}) => {
+          if (url.includes("table-presentation"))
+            return { data: { mode: innerWidth === 390 ? "scroll" : "page", pageSize: 50, batchSize: 50 } };
+          if (url.endsWith("/zones")) return { data: { items: [zone] } };
+          if (url.includes("/records?")) {
+            const type = new URL(url, location.href).searchParams.get("type");
+            const items = records.filter(row => !type || row.type === type);
+            return { data: { items, total: items.length } };
+          }
+          if (url.endsWith("/preview")) {
+            const body = options.body;
+            window.previews.push(body);
+            if (window.deferPreview)
+              await new Promise(resolve => {
+                window.releasePreview = resolve;
+              });
+            return {
+              data: {
+                id: "plan",
+                action: body.action,
+                before: records.filter(row => row.id === body.recordId),
+                desired: [body.record]
+              }
+            };
+          }
+          if (url.endsWith("/operations/plan")) {
+            if (window.stale) throw Object.assign(new Error("Conflict"), { status: 409 });
+            window.applies++;
+            record.content = window.previews.at(-1).record.content;
+            return { data: { state: "saved" } };
+          }
+          return { data: { ...zone, overview: { state: "confirmed", value: {} } } };
+        };
+        window.mount = full => window.mountCloudflareManager(document.querySelector("#panel"), { has: () => full });
+        window.unmount = window.mount(true);
+      }, messages);
+      const click = async key => {
         const handle = await page
           .waitForFunction(
             label =>
               Array.from(document.querySelectorAll("button")).find(
                 node => node.textContent === label && !node.disabled && node.checkVisibility()
               ),
-            { timeout: 4000 },
-            text
+            {},
+            messages[key]
           )
           .catch(error => {
-            throw new Error("Missing button " + text + ": " + errors.join("; "), { cause: error });
+            throw new Error("Missing button " + key + ": " + errors.join("; ") + " " + error.message);
           });
         await handle.evaluate(button => button.click());
       };
+      const editor = "tbody .cf-dns-editor";
+      const edit = async index => {
+        await page.click("tbody tr:nth-child(" + index + ") [data-dns-edit]");
+        await page.waitForSelector(editor, { visible: true });
+        assert.equal(await page.$(".modal, .modal-backdrop"), null);
+      };
+      const fits = async () => {
+        assert.ok(
+          await page.$eval(
+            ".cf-dns-table",
+            el =>
+              el.scrollWidth <= el.clientWidth + 1 &&
+              document.documentElement.scrollWidth <= innerWidth + 1 &&
+              Array.from(el.querySelectorAll("tbody tr")).every(
+                row => row.scrollHeight <= row.clientHeight + 1 || getComputedStyle(row).display === "table-row"
+              )
+          ),
+          "overflow at " + width
+        );
+      };
       await click("dns");
-      await click("edit");
-      await page.waitForSelector(".modal.show textarea", { visible: true });
-      assert.equal(await page.$eval(".modal.show textarea", node => node.value), "192.0.2.3");
+      await page.waitForSelector("[data-dns-edit]");
+      assert.equal((await page.$$("[data-dns-edit]")).length, 4);
+      assert.equal(await page.$("tbody b"), null);
+      await fits();
+      await edit(1);
+      await fits();
+      assert.equal(await page.$eval(editor + ' input[type="number"]', el => el.disabled), true);
+      const value = editor + " label:nth-child(2) input";
+      assert.equal(await page.$eval(value, el => el.value), "192.0.2.3");
+      await page.$eval(value, el => {
+        el.value = "192.0.2.4";
+      });
       await click("preview");
-      await page.waitForSelector(".modal.show pre", { visible: true });
-      assert.equal(await page.$$(".modal.show").then(list => list.length), 1);
+      await page.waitForSelector(editor + " pre", { visible: true });
+      assert.equal(await page.evaluate(() => window.previews[0].recordId), "b".repeat(32));
+      assert.deepEqual(
+        await page.$$eval(editor + " pre", nodes => nodes.map(n => n.textContent.match(/192\.0\.2\.\d/)[0])),
+        ["192.0.2.3", "192.0.2.4"]
+      );
+      await fits();
+      assert.equal(await page.evaluate(() => window.applies), 0);
+      assert.equal(await page.$(".modal"), null);
       await click("review_back");
-      assert.equal(await page.$eval(".modal.show textarea", node => node.value), "192.0.2.3");
+      assert.equal(await page.$eval(value, el => el.value), "192.0.2.4");
+      await page.evaluate(() => {
+        window.stale = true;
+      });
       await click("preview");
-      await page.waitForSelector(".modal.show pre", { visible: true });
       await click("apply_plan");
-      await page.waitForFunction(() => window.applies === 1 && !document.querySelector(".modal"));
+      await page.waitForSelector(editor + ' [role="alert"]', { visible: true });
+      assert.equal(await page.$eval(value, el => el.value), "192.0.2.4");
+      await page.evaluate(() => {
+        window.stale = false;
+      });
+      await click("preview");
+      await click("apply_plan");
+      await page.waitForFunction(
+        () => window.applies === 1 && document.querySelector("tbody .cf-dns-value")?.textContent === "192.0.2.4"
+      );
+      await edit(2);
+      await page.$eval(editor + ' input[type="number"]', el => {
+        el.value = "30";
+      });
+      await click("preview");
+      assert.equal(await page.evaluate(() => window.previews.length), 3);
+      await page.$eval(editor + ' input[type="number"]', el => {
+        el.value = "600";
+      });
+      await click("preview");
+      assert.equal(await page.evaluate(() => window.previews.at(-1).record.ttl), "600");
+      assert.equal(await page.evaluate(() => window.previews.at(-1).record.priority), "0");
+      await click("cancel");
+      await edit(3);
+      await click("preview");
+      assert.deepEqual(await page.evaluate(() => window.previews.at(-1).record.data), {
+        flags: "0",
+        tag: "issue",
+        value: "ca.example"
+      });
+      await click("cancel");
+      await edit(4);
+      assert.ok(await page.$eval(editor + " textarea", el => el.value.startsWith("<b>txt</b>")));
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(editor, { hidden: true });
+      await edit(1);
+      await page.evaluate(() => {
+        window.deferPreview = true;
+      });
+      await click("preview");
+      await click("cancel");
+      await edit(1);
+      await page.evaluate(() => window.releasePreview());
+      await page.waitForSelector(value, { visible: true });
+      await click("cancel");
+      await page.select(".cf-dns-filters select", "MX");
+      await page.waitForFunction(
+        () => document.querySelectorAll("tbody tr").length === 1 && !document.querySelector(".cf-dns-editor")
+      );
       await click("add");
+      await page.waitForSelector(".modal.show textarea", { visible: true });
       await click("preview");
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => !document.querySelector(".modal"));
+      await page.evaluate(() => window.releasePreview());
       await click("subdomain");
       await page.waitForSelector(".modal.show", { visible: true });
-      await page.evaluate(() => window.unmount());
-      assert.equal(await page.$$(".modal, .modal-backdrop").then(list => list.length), 0);
+      await page.evaluate(() => {
+        window.unmount();
+        document.querySelector("#panel").replaceChildren();
+        window.unmount = window.mount(false);
+      });
+      await click("dns");
+      await page.waitForSelector("tbody .cf-dns-value");
+      assert.equal(await page.$(".modal, .modal-backdrop, [data-dns-edit]"), null);
       assert.equal(await page.evaluate(() => window.applies), 1);
       assert.deepEqual(errors, []);
       await page.close();
