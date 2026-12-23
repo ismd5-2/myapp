@@ -1,3 +1,8 @@
+## 1.141.0 · 23/12/2026
+
+- Thêm [Hiệu năng addon](docs/ADDONS.md#addon-performance) trong Quản trị → Tiện ích. Báo cáo hiển thị lượt gọi, lỗi, p95 và dung lượng theo gói trong 15 phút gần nhất trên tiến trình đang trả lời. Gói chạy bằng tiến trình con riêng có thêm CPU trung bình và RAM đỉnh khi có mẫu.
+- Mặc định chỉ đo lượt gọi của quản trị viên. Đặt `addon_performance_scope` thành `all` để đo mọi lượt hoặc `off` để tắt. Lỗi khi ghi trạng thái sau khi chạy addon cũng được tính vào báo cáo.
+
 ## 1.140.2 · 23/12/2026
 
 - Khi chuyển mục trong cùng tab quản trị, trình duyệt chỉ tải mã khởi tạo bảng điều khiển một lần cho mỗi phiên bản. Từng lượt vào vẫn kiểm tra thiết bị và quyền truy cập.
