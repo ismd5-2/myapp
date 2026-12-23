@@ -1,0 +1,12 @@
+<div class="nav-search-status" role="status" aria-live="polite" aria-atomic="true" <% if (globalSearch) { %>data-global-search-status<% } %>></div>
+<% if (globalSearch) { %>
+  <button type="button" class="btn btn-sm btn-light-primary mx-auto mb-5" data-global-search-retry hidden><%=t('try_again')%></button>
+<% } %>
+<div id="<%=globalSearch ? 'global-search-results' : 'admin-feature-results'%>" class="nav-search-results scroll-y" role="listbox"
+  aria-label="<%=t(globalSearch ? 'search.open' : 'admin_navigation.search')%>"
+  <% if (globalSearch) { %>data-global-search-results data-kt-search-element="results"<% } %>></div>
+<div class="nav-search-keys" aria-hidden="true">
+  <span><kbd>↑</kbd><kbd>↓</kbd> <%=t('search.select')%></span>
+  <span><kbd>Enter</kbd> <%=t('search.go')%></span>
+  <span><kbd>Esc</kbd> <%=t('common.close')%></span>
+</div>
