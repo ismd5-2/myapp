@@ -3,6 +3,7 @@ const Visitor = require("../models/Visitor"),
   Visit = require("../models/Visit");
 const attribution = require("./analyticsAttribution"),
   tracking = require("./analyticsToggle");
+const network = require("./analyticsNetwork");
 const pending = new Map();
 const recent = now => ({
   $or: [{ lastVisitAt: { $lte: now } }, { lastVisitAt: { $exists: false } }, { lastVisitAt: null }]
@@ -105,7 +106,8 @@ async function persist(value) {
   require("./analyticsReport").invalidate();
   require("./websiteMetrics").observed(value.statusCode);
   realtime.broadcastOnline();
-  realtime.emitLocalPermission("analytics.read", "analytics:changed", {});
+  const proxyWarning = network.recorded(ip);
+  realtime.emitLocalPermission("analytics.read", "analytics:changed", { proxyWarning });
 }
 async function record(value) {
   const key = value.sessionId,

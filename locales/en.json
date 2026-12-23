@@ -6174,6 +6174,16 @@
     "notice_canceled": "Commission for order {{reference}} was canceled or adjusted after a refund."
   },
   "analytics_v2": {
+    "network": "Visitor network",
+    "ip_client": "Client IP",
+    "ip_local": "Private network",
+    "ip_unknown": "Unknown IP",
+    "ip_warp": "Possible Cloudflare WARP",
+    "ip_vpn": "Possible VPN",
+    "ip_proxy": "Possible proxy",
+    "ip_edge": "Cloudflare proxy IP",
+    "network_hint": "Estimated from public IP ranges. With VPN or WARP, the website sees the service’s exit IP.",
+    "edge_warning": "A recent page view or live connection used a Cloudflare proxy IP. Check CF-Connecting-IP in Nginx and the TRUST_PROXY setting. WARP addresses do not trigger this warning.",
     "guest": "Guest / signed out",
     "account": "Account",
     "accounts": "Identified accounts",

@@ -105,6 +105,20 @@ test(
             document.querySelector("[data-admin-panel]")?.textContent.includes("Known Member")
           );
           await admin.waitForSelector("[data-analytics-reports] button[title]", { timeout: 15000 });
+          const network = await admin.waitForSelector('[data-network-kind="local"]');
+          assert.equal(await network.evaluate(el => el.textContent), lang === "vi" ? "Mạng nội bộ" : "Private network");
+          assert.ok(await admin.$eval("[data-network-warning]", el => el.hidden));
+          assert.deepEqual(
+            await admin.evaluate(() => {
+              const snapshot = kind => {
+                const detail = { visitors: 1, items: [{ visitorId: "network-fixture", network: { kind } }] };
+                window.dispatchEvent(new CustomEvent("analytics:online", { detail }));
+                return document.querySelector("[data-network-warning]").hidden;
+              };
+              return [snapshot("warp"), snapshot("edge"), snapshot("client")];
+            }),
+            [true, false, true]
+          );
           const inspector = () =>
             admin.evaluate(() => {
               const r = document.querySelector("[data-analytics-reports]");

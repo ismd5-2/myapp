@@ -13,3 +13,15 @@ Kiểm thử trên VPS2 dùng Mongo/container/database riêng: unit attribution/
 Không thêm env/dependency/port/migration. Trường mới additive, không xóa dữ liệu cũ; rollback ứng dụng vẫn phải đáp ứng migration floor M4. Giữ collection analytics khi backup/restore. Fast CI/GitHub CI/main/deploy và runtime SHA phải kiểm riêng trước công bố; Full CI chỉ theo yêu cầu.
 
 VPS2 acceptance: Fast CI 631/631 PASS, 0 FAIL/0 SKIP; syntax/format/static/hygiene PASS. Targeted unit/HTTP Mongo 13/13 PASS; Chromium vi/en 390/1280 PASS. Exact-head GitHub CI, main pipeline và production smoke evidence được ghi riêng trong PR phát hành.
+
+## Đọc nhãn mạng trong Thống kê
+
+Trong **Đang truy cập**, danh sách IP và lịch sử, nhãn mạng được tính lại từ IP đã ghi. QuangIT không đổi dữ liệu cũ và không gửi IP khách cho bên tra cứu. Nhãn không dùng để quyết định quyền truy cập, chặn IP hay xác định danh tính.
+
+- **IP khách** là địa chỉ công khai website nhận được. Tên nhà mạng và ASN chỉ hiện khi có dải khớp. Dữ liệu ban đầu gồm Viettel, VNPT, FPT Telecom và MobiFone.
+- **Có thể dùng Cloudflare WARP**, **Có thể dùng VPN** và **Có thể qua proxy** là ước tính theo mạng đầu ra. Dải WARP có thể dùng chung với dịch vụ chuyển tiếp riêng tư. Các mạng VPN và proxy được nhận diện ban đầu gồm Mullvad, Proton VPN và Opera. Không có nhãn VPN cũng chưa đủ để loại trừ VPN.
+- **IP proxy Cloudflare** cho biết địa chỉ trùng [dải proxy công bố](https://www.cloudflare.com/ips/). Kiểm tra ngay cả khi đây có thể là lưu lượng hợp lệ từ Worker. So sánh IP một yêu cầu của chính mình tại `/cdn-cgi/trace`, nhật ký Nginx và Thống kê. Kiểm tra [cấu hình Nginx](NGINX_MANAGER.md#cloudflare-visitor-ip-on-a-managed-vhost) và số bước proxy tin cậy trước khi đổi cấu hình. Không tin trực tiếp header từ khách.
+
+Cảnh báo trên trang xét tối đa 50 lượt xem gần nhất trong kỳ và các kết nối trực tuyến. Lượt mới đã lưu có IP thuộc dải proxy tạo sự cố `analytics.cloudflare_proxy_ip` tối đa một lần mỗi 15 phút trên mỗi tiến trình. Kênh email dùng cấu hình cảnh báo hệ thống hiện có. Khi có lượt xem được phép ghi trên Production, ứng dụng làm mới danh sách proxy nền tối đa mỗi sáu giờ, thử lại sau 15 phút nếu lỗi và dùng bản hợp lệ gần nhất hoặc bản kèm mã khi mới khởi động.
+
+Danh sách nhà mạng tham khảo [RIPEstat Announced Prefixes](https://stat.ripe.net/docs/data-api/api-endpoints/announced-prefixes). Chạy `python3 scripts/analytics-network-snapshot.py` trong môi trường phát triển khi cần cập nhật, kiểm tra thay đổi trong `services/analyticsNetworks.json` và chạy kiểm thử trước khi phát hành. Chỉ truy vấn theo ASN công khai.

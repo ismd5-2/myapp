@@ -1,6 +1,6 @@
 # Hành trình người dùng
 
-Trong trang quản trị, mở **Giám sát & Quản lý API** rồi chọn **Hành trình người dùng**. Tính năng có từ phiên bản 1.142.0.
+Trong trang quản trị, mở **Giám sát & Quản lý API** rồi chọn **Hành trình người dùng**. Tính năng có từ phiên bản 1.143.0.
 
 ## Kiểm tra một lượt
 

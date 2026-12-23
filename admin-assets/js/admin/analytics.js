@@ -57,6 +57,25 @@
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
     const at = (key, vars) => App.t(["analytics_v2", key].join("."), vars);
     const accountName = u => (u ? u.name || u.username || u.email || String(u._id || "") : at("guest"));
+    const networkText = network => {
+      const kind = network?.kind || "unknown";
+      return [
+        at("ip_" + kind),
+        kind !== "warp" && kind !== "edge" && network?.provider,
+        network?.asn && "AS" + network.asn
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    };
+    function networkBadge(network) {
+      const color =
+        { edge: "danger", warp: "info", vpn: "warning", proxy: "warning", client: "primary" }[network?.kind] ||
+        "secondary";
+      const badge = node("span", networkText(network), "badge text-wrap text-start badge-light-" + color);
+      badge.title = at("network_hint");
+      badge.dataset.networkKind = network?.kind || "unknown";
+      return badge;
+    }
     const sourceText = source => {
       const kinds = ["affiliate", "google", "facebook", "zalo", "direct", "other", "unknown"];
       const kind = kinds.includes(source?.kind) ? source.kind : "unknown";
@@ -935,6 +954,14 @@
       controls.append(analyticsConnection, switchWrap);
       header.querySelector("[data-analytics-tracking]")?.remove();
       header.append(controls);
+      header.querySelector("[data-network-warning]")?.remove();
+      const warning = node("div", at("edge_warning"), "alert alert-warning w-100 mb-0");
+      warning.dataset.networkWarning = "1";
+      warning.setAttribute("role", "alert");
+      header.append(warning);
+      const hasEdge = rows => Boolean(rows?.some(row => row.network?.kind === "edge"));
+      let recentEdge = hasEdge(data.recentVisits);
+      warning.hidden = !recentEdge;
 
       let reportsView = null;
       const statValues = [];
@@ -1160,7 +1187,14 @@
         target: onlineBody,
         isActive: onlineOnView,
         searchText: item =>
-          [accountName(item.user), item.visitorId, item.ip, item.path, sourceText(item.source)].join(" "),
+          [
+            accountName(item.user),
+            item.visitorId,
+            item.ip,
+            networkText(item.network),
+            item.path,
+            sourceText(item.source)
+          ].join(" "),
         append: (items, { target }) => {
           for (const item of items) {
             const tr = node("tr");
@@ -1168,7 +1202,8 @@
             who.append(
               node("div", accountName(item.user), "fw-semibold fs-7 text-gray-900"),
               node("div", item.visitorId || "—", "text-muted fs-8 text-break"),
-              node("div", item.ip || "—", "text-muted fs-8")
+              node("div", item.ip || "—", "text-muted fs-8 text-break"),
+              networkBadge(item.network)
             );
             cell(tr, who);
             cell(tr, item.path || "/");
@@ -1191,6 +1226,7 @@
         }
       });
       const renderOnline = snapshot => {
+        warning.hidden = !recentEdge && !hasEdge(snapshot?.items);
         onlineCount.textContent = String(snapshot?.visitors || 0);
         if (statValues[0]) statValues[0].textContent = String(snapshot?.visitors || 0);
         void onlinePager.setItems(snapshot?.items || []);
@@ -1309,6 +1345,7 @@
         const meta = node("div", "", "row g-4 mb-6");
         const pairs = [
           ["IP", visitor.ip],
+          [at("network"), networkText(visitor.network)],
           [at("current_account"), accountName(visitor.currentUser)],
           [at("source"), sourceText(visitor.lastSource)],
           [at("sources_seen"), [...new Set((visitor.sources || []).map(sourceText))].join(", ") || at("unknown")],
@@ -1362,6 +1399,7 @@
         clientPre.style.whiteSpace = "pre-wrap";
         db.append(clientPre);
 
+        db.append(node("p", at("network_hint"), "text-muted fs-7"));
         db.append(node("h4", App.t("frontend.analytics.ip_visit_history"), "fw-bold mb-4"));
         const vw = node("div", "", "table-responsive");
         const vt = node("table", "", "table table-sm table-row-dashed align-middle");
@@ -1387,7 +1425,9 @@
             cell(tr, formatted(visit.createdAt));
             const visitId = node("span", String(visit.visitorId || "—"), "badge badge-light-secondary font-monospace");
             visitId.title = String(visit.visitorId || "");
-            cell(tr, visitId);
+            const identity = node("div", "", "d-flex flex-column align-items-start gap-1");
+            identity.append(visitId, networkBadge(visit.network));
+            cell(tr, identity);
             cell(tr, visit.path || "/");
             cell(tr, durationText(visit.durationMs));
             cell(tr, visit.statusCode || "—");
@@ -1413,6 +1453,7 @@
                     sessionId: visit.sessionId,
                     user: visit.userId || null,
                     ip: visit.ip,
+                    network: visit.network,
                     host: visit.host,
                     protocol: visit.protocol,
                     path: visit.path,
@@ -1484,6 +1525,7 @@
               "badge badge-light-primary"
             )
           );
+          badges.append(networkBadge(visitor.network));
           if (visitor.isBot) badges.append(node("span", App.t("frontend.analytics.bot"), "badge badge-light-warning"));
           identity.append(badges);
           cell(tr, identity);
@@ -1565,6 +1607,7 @@
             values.forEach((v, i) => {
               if (statValues[i]) statValues[i].textContent = String(v);
             });
+            recentEdge = hasEdge(fresh.recentVisits);
             renderOnline(fresh.online);
             await pagesPager.setItems(ranked(fresh.topPages));
             breakdownBody.replaceChildren(node("h3", App.t("frontend.analytics.devices_browsers"), "fw-bold mb-5"));
@@ -1583,7 +1626,11 @@
           loading = false;
         }
       };
-      const changed = () => {
+      const changed = event => {
+        if (!disposed && event?.proxyWarning === true) {
+          recentEdge = true;
+          warning.hidden = false;
+        }
         if (liveTimer || reportsView?.paused() || (reportsView && !reportsView.legacy()) || document.hidden) return;
         liveTimer = setTimeout(() => {
           liveTimer = null;
