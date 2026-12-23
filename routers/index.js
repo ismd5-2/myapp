@@ -111,6 +111,7 @@ module.exports.public = app => {
     res.set("Cache-Control", "no-store");
     res.apiSuccess({
       maintenance: require("../services/maintenancePolicy").enabled(),
+      productionUpdate: require("../services/productionUpdate").active(),
       siteName: require("../services/siteSettings").get().appName
     });
   });

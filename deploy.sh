@@ -577,6 +577,27 @@ fi
 
 verify_production_target
 
+# Legacy Compose shares this directory across checkout, replacement and rollback.
+UPDATE_MARKER="$APP_DIR/locales/runtime/.managed-production-update"
+UPDATE_HEARTBEAT=""
+end_production_update() {
+    if [ -n "${UPDATE_HEARTBEAT:-}" ]; then
+        kill "$UPDATE_HEARTBEAT" 2>/dev/null || true
+        wait "$UPDATE_HEARTBEAT" 2>/dev/null || true
+    fi
+    rm -f -- "$UPDATE_MARKER"
+}
+mkdir -p "$APP_DIR/locales/runtime"
+test ! -L "$APP_DIR/locales/runtime"
+trap end_production_update EXIT
+mv -fT "$(mktemp "$APP_DIR/locales/runtime/.managed-updating-XXXXXXXX")" "$UPDATE_MARKER"
+(
+    while sleep 20 && kill -0 "$$" 2>/dev/null; do
+        touch -ch "$UPDATE_MARKER" || exit
+    done
+) 9>&- </dev/null >/dev/null 2>&1 &
+UPDATE_HEARTBEAT=$!
+
 echo "New commit: $NEW_COMMIT"
 echo "[3/8] Updating source..."
 git reset --hard "$NEW_COMMIT"
@@ -659,6 +680,7 @@ CAPACITY_AGENT="/www/server/app-update/admin-operations-agent.php"
 CAPACITY_LEASE_ID="$(openssl rand -hex 16)"
 CAPACITY_OWNER="${NEW_COMMIT:0:32}"
 release_capacity() {
+    end_production_update
     if [ -n "${CAPACITY_LEASE_ID:-}" ] && [ -f "$CAPACITY_AGENT" ]; then
         printf '{"id":"%s","owner":"%s"}' "$CAPACITY_LEASE_ID" "$CAPACITY_OWNER" |
             php "$CAPACITY_AGENT" admin-operations capacity-release >/dev/null 2>&1 || true

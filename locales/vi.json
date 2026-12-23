@@ -5356,6 +5356,8 @@
       "security_defense_center": "Trung tâm phòng thủ",
       "support_instructions": "Hướng dẫn hỗ trợ"
     },
+    "production_update_title": "Hệ thống đang cập nhật",
+    "production_update_message": "Vui lòng giữ nguyên trang này để không mất nội dung đang nhập. Thông báo sẽ tự đóng khi bạn có thể tiếp tục.",
     "maintenance_countdown": "Cập nhật sau {{seconds}} giây. Hãy lưu nội dung đang nhập.",
     "maintenance_warning": "Hệ thống đang cập nhật và kiểm tra độ ổn định. Hãy lưu nội dung đang nhập."
   },

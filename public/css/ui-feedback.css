@@ -82,3 +82,24 @@
   outline: 2px solid var(--bs-primary);
   outline-offset: -3px;
 }
+
+dialog.app-production-update {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  overflow-wrap: anywhere;
+  color: var(--bs-body-color);
+}
+dialog.app-production-update::backdrop {
+  background: rgb(15 23 42 / 58%);
+}
+html:has(dialog.app-production-update[open]) {
+  overflow: hidden;
+}
+dialog.app-production-update:focus-visible {
+  outline: 2px solid var(--bs-primary, #1b84ff);
+  outline-offset: 3px;
+}
+[data-bs-theme="dark"] dialog.app-production-update.bg-body {
+  background-color: var(--bs-body-bg, #1b1c22) !important;
+}

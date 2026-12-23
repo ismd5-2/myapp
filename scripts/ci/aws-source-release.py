@@ -11,7 +11,7 @@ import argparse
 import datetime
 import ast
 import copy
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import fcntl
 import hashlib
 import importlib.util
@@ -477,6 +477,38 @@ def visible_build(args, env, timeout):
             output.join()
         if code:
             raise subprocess.CalledProcessError(code, args)
+
+
+@contextmanager
+def production_update():
+    """Publish only while the exclusive production lock is held, across image replacement and restore."""
+    directory = APP / "locales/runtime"  # existing bind shared by old, new and Fleet web processes
+    require(directory.is_dir() and not directory.is_symlink(), "update_directory_missing")
+    marker = directory / ".managed-production-update"
+    stopped = threading.Event()
+    with tempfile.NamedTemporaryFile(dir=directory, prefix=".managed-updating-", delete=False) as lease:
+        def renew():
+            while not stopped.wait(20):
+                os.utime(lease.fileno())
+
+        worker = threading.Thread(target=renew, daemon=True)
+        try:
+            os.fchmod(lease.fileno(), 0o644)
+            os.replace(lease.name, marker)
+            worker.start()
+            print("Production maintenance started", flush=True)
+            yield
+        finally:
+            stopped.set()
+            if worker.is_alive():
+                worker.join()
+            # Never remove a replacement lease. The web tier also expires a lost heartbeat.
+            try:
+                if marker.lstat().st_ino == os.fstat(lease.fileno()).st_ino:
+                    marker.unlink()
+            except FileNotFoundError:
+                pass
+            Path(lease.name).unlink(missing_ok=True)
 
 
 def rollout(runtime, image, sha):
@@ -1092,8 +1124,9 @@ class Production:
             # No customer accounts, mutations or credentials are required.
             check = """
             (async()=>{
+              // Exercise the existing maintenance authentication lane without an authenticated session.
               const get=path=>fetch("http://127.0.0.1:3000"+path,
-                {redirect:"manual",signal:AbortSignal.timeout(5000)});
+                {redirect:"manual",headers:{cookie:"maintenance_admin=1"},signal:AbortSignal.timeout(5000)});
               const health=await get("/api/system/health");
               if(!health.ok||(await health.json()).release?.releaseSha!==process.argv[1])throw Error();
               const csrf=await get("/api/system/csrf-token");
@@ -1284,7 +1317,7 @@ def main():
     os.umask(0o077)
     require(bool(SHA.fullmatch(args.target)), "target_sha_invalid")
     lock_fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(lock_fd, "r+") as lock, ExitStack() as cleanup:
+    with os.fdopen(lock_fd, "r+") as lock, ExitStack() as maintenance, ExitStack() as cleanup:
         require(os.fstat(lock.fileno()).st_uid == 0, "deployment_lock_owner")
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -1300,6 +1333,7 @@ def main():
             runtime.fleet_gate()
             try:
                 runtime.reserve()
+                maintenance.enter_context(production_update())
                 rollout(runtime, runtime.image(), args.target)
             finally:
                 runtime.release_capacity()
@@ -1331,6 +1365,7 @@ def main():
                 runtime.verify_rollback_source(runtime.rollback_from)
             elif args.public_recovery_source:
                 runtime.prepare_public_recovery(args.public_recovery_source, journal)
+            maintenance.enter_context(production_update())
             runtime.restore(journal)
             runtime.lease = journal.get("lease")
             runtime.release_capacity()
@@ -1361,6 +1396,7 @@ def main():
                     and not (STATE.stat().st_mode & 0o077), "source_state_directory_ownership")
             try:
                 runtime.reserve()
+                maintenance.enter_context(production_update())
                 image = runtime.editor_image(receipt)
                 journal = rollout(runtime, image, details["sha"])
                 print("EDITOR_LOCAL_DEPLOY_PASS " + journal["editor"]["digest"], flush=True)
@@ -1394,8 +1430,9 @@ def main():
         require(not STATE.is_symlink() and STATE.stat().st_uid == 0
                 and not (STATE.stat().st_mode & 0o077), "source_state_directory_ownership")
         try:
-            update_progress("building_image")
             runtime.reserve()
+            maintenance.enter_context(production_update())
+            update_progress("building_image")
             capacity_preview(runtime)
             with Observation():
                 image = runtime.image()

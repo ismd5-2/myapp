@@ -100,6 +100,7 @@ async function bootstrap() {
   await services.addons.init();
 
   connectWeb();
+  if (process.env.NODE_ENV === "production") await require("./services/productionUpdate").start(services.realtime.io);
   services.cacheMonitoring.start();
   smtpHealth.start();
   keyRotation.start();

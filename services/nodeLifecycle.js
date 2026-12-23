@@ -24,6 +24,14 @@ function middleware(req, res, next) {
     res.once("close", done);
     return next();
   }
+  if (require("./productionUpdate").active()) {
+    res.set("Cache-Control", "private, no-store");
+    res.set("X-Production-Update", "1");
+    if (req.method === "GET" && !req.path.startsWith("/api/") && req.accepts(["html", "json"]) === "html") {
+      res.set("Retry-After", "20");
+      return res.status(503).sendFile(require("node:path").resolve(__dirname, "../deploy/error-pages/updating.html"));
+    }
+  }
   return rejectDraining(res);
 }
 function rejectDraining(res) {

@@ -15,7 +15,7 @@
   <title><%=t("native_auth.captcha_title")%> - <%=systemData.dynamicConfig.site_name%></title>
   <link href="/plugins/global/plugins.bundle.css" rel="stylesheet">
   <link href="/css/style.bundle.css" rel="stylesheet">
-  <link href="/css/ui-feedback.css" rel="stylesheet">
+  <link href="/css/ui-feedback.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>" rel="stylesheet">
 <%-include("../auth/appearance-head")%>
 </head>
 <body class="auth-system-page app-blank">
@@ -31,7 +31,8 @@
   <%-include('../footer/config')%>
   <script src="/plugins/global/plugins.bundle.js"></script>
   <script src="/js/scripts.bundle.js"></script>
-  <script src="/js/ui-feedback.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/ui-feedback.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>"></script>
   <script src="/js/scripts.js"></script>
   <script src="/js/table-scroll.js"></script>
   <script src="/js/auth-captcha.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>

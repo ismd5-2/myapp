@@ -82,7 +82,12 @@ test("standalone analytics only attaches one eligible server visit without expor
     await render(true, visitId + '"><script>'),
     await render(true, visitId, example.replace("</head>", '<script src="/js/scripts.js?v=1"></script></head>'))
   ]) {
-    assert.doesNotMatch(html, /data-qit-standalone-visit|socket\.io\/socket\.io/);
+    assert.doesNotMatch(html, /data-qit-standalone-visit|private-browser|private-session/);
+    if (html.includes("/js/scripts.js")) assert.doesNotMatch(html, /socket\.io\/socket\.io/);
+    else {
+      assert.match(html, /data-qit-standalone-update/);
+      assert.equal((html.match(/socket\.io\/socket\.io/g) || []).length, 1);
+    }
   }
   const allowed = await render(true, visitId);
   assert.match(allowed, /data-qit-standalone-visit="0123456789abcdef01234567"/);

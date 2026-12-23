@@ -98,6 +98,31 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_production_update_lifetime_includes_recovery_and_build_failure(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, "APP", Path(tmp)):
+            directory = Path(tmp) / "locales/runtime"
+            directory.mkdir(parents=True)
+            marker = directory / ".managed-production-update"
+            for fail in ("", "smoke", "build"):
+                runtime = FakeRuntime(fail)
+                try:
+                    with release.production_update():
+                        self.assertTrue(marker.is_file())
+                        if fail == "build":
+                            raise release.Blocked("injected_build")
+                        try:
+                            release.rollout(runtime, IMAGE, NEW)
+                        finally:
+                            self.assertTrue(marker.is_file())
+                except release.Blocked as error:
+                    self.assertEqual(str(error), "injected_" + fail)
+                self.assertEqual(list(directory.iterdir()), [])
+            with release.production_update():
+                marker.unlink()
+                marker.write_text("replacement")
+            self.assertEqual(marker.read_text(), "replacement")
+
+
     def test_fleet_begin_uses_verified_helper_with_long_budget_and_restores_it(self):
         runtime = release.Production(NEW)
         with tempfile.TemporaryDirectory() as directory:

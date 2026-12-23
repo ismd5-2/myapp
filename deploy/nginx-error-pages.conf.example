@@ -10,9 +10,22 @@ error_page 502 /502.html;
 error_page 503 /503.html;
 error_page 504 /504.html;
 
+# Serve the fixed, dependency-free update page while the application switches.
+location = /_ismd5/production-update {
+    internal;
+    alias /www/wwwroot/quangit.pro/deploy/error-pages/updating.html;
+    default_type text/html;
+    charset utf-8;
+    add_header Cache-Control "private, no-store" always;
+    add_header X-Production-Update "1" always;
+    add_header Retry-After "20" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" always;
+}
+
 location = /502.html {
     internal;
     alias /www/wwwroot/quangit.pro/error-pages/502.html;
+    if (-f /www/wwwroot/quangit.pro/locales/runtime/.managed-production-update) { rewrite ^ /_ismd5/production-update last; }
     add_header Cache-Control "no-store, max-age=0" always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header X-Content-Type-Options "nosniff" always;
@@ -21,6 +34,7 @@ location = /502.html {
 location = /503.html {
     internal;
     alias /www/wwwroot/quangit.pro/error-pages/503.html;
+    if (-f /www/wwwroot/quangit.pro/locales/runtime/.managed-production-update) { rewrite ^ /_ismd5/production-update last; }
     add_header Cache-Control "no-store, max-age=0" always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header X-Content-Type-Options "nosniff" always;
@@ -29,6 +43,7 @@ location = /503.html {
 location = /504.html {
     internal;
     alias /www/wwwroot/quangit.pro/error-pages/504.html;
+    if (-f /www/wwwroot/quangit.pro/locales/runtime/.managed-production-update) { rewrite ^ /_ismd5/production-update last; }
     add_header Cache-Control "no-store, max-age=0" always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header X-Content-Type-Options "nosniff" always;

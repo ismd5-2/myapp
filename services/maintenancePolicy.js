@@ -1,6 +1,7 @@
 /**
  * Quy tắc chế độ bảo trì: ai được đi qua, "admin lane" mở bằng ?admin=1 và cookie riêng.
  */
+const productionUpdate = require("./productionUpdate");
 const ADMIN_COOKIE = "maintenance_admin";
 const ADMIN_COOKIE_TTL_MS = 30 * 60 * 1000;
 
@@ -11,7 +12,7 @@ function getConfig(key, fallback = null) {
 }
 
 function enabled() {
-  return getConfig("maintenance", false) === true;
+  return productionUpdate.active() || getConfig("maintenance", false) === true;
 }
 
 function retryAfter() {

@@ -1,3 +1,8 @@
+## 1.145.0 · 23/12/2026
+
+- Khi triển khai bản cập nhật production, website tạm ngừng nhận thao tác mới. Hộp thoại tự đóng khi triển khai kết thúc hoặc hệ thống quay lui. Tab đang mở giữ nội dung nhập, vị trí con trỏ và vùng văn bản đã chọn. Người tải lại trang sẽ thấy trang bảo trì.
+- Bảo trì thủ công vẫn giữ nguyên. Khi máy chủ ứng dụng tạm ngừng phục vụ, Nginx Fleet có thể hiển thị trang cập nhật tĩnh.
+
 ## 1.143.3 · 23/12/2026
 
 - Thông báo khách truy cập hiển thị tên website, cho cuộn nội dung dài và giữ nút Đóng cùng hai lựa chọn ẩn trong 1 hoặc 3 ngày ở cuối hộp thoại. Trong Website → Thông báo khách truy cập, quản trị viên có thể đọc bản nháp khi gõ, nhận biết thay đổi chưa lưu và xem thử hộp thoại theo ngôn ngữ đã chọn.

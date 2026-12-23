@@ -1,3 +1,7 @@
+## Bảo trì lúc cập nhật production · 1.145.0
+
+Bộ triển khai phát tín hiệu từ khi chuẩn bị dựng bản cập nhật đến khi kết thúc hoặc xử lý lỗi. Website dùng Socket.IO để khóa và mở lại tab tại chỗ. Kết nối lại nhận trạng thái hiện tại. Xem [cách kiểm tra và xử lý gián đoạn](PRODUCTION_UPDATE.md).
+
 ## Thông báo khách truy cập · 1.143.3
 
 Website → Thông báo khách truy cập có vùng soạn và bản xem trước. Văn bản được hiển thị theo từng lần nhập. Với mẫu EJS, bấm **Xem thử thông báo** để chạy trong khung riêng. Nút Đóng và tiêu đề mặc định dùng ngôn ngữ xem thử. Thông báo đang lưu và thời gian ẩn của khách không đổi khi nâng cấp.
