@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   function mountTimeline(host, el, closeInspector, inspectIncident) {
-    const t = name => App.t("nc.ct_" + name);
+    const t = name => App.t(`nc.ct_${name}`);
     const button = (label, onClick, style = "light") => {
       const b = el("button", label, "btn btn-sm btn-" + style);
       b.type = "button";
@@ -18,17 +18,17 @@
       fractionalSecondDigits: 3,
       hourCycle: "h23"
     });
-    const trigger = button(t("title"), () => (panel.hidden ? show() : hide(true)), "light-primary");
+    const trigger = button(App.t("nc.ct_title"), () => (panel.hidden ? show() : hide(true)), "light-primary");
     trigger.dataset.openChanges = "1";
     trigger.setAttribute("aria-expanded", "false");
     const panel = el("section", "", "card card-body order-1 w-100 m-0 p-4 p-md-6");
     panel.dataset.changeTimeline = "1";
     panel.hidden = true;
     panel.classList.add("d-none");
-    panel.setAttribute("aria-label", t("title"));
+    panel.setAttribute("aria-label", App.t("nc.ct_title"));
     const header = el("div", "", "d-flex align-items-center flex-wrap gap-2 mb-3");
-    const close = button(t("close"), () => hide(true));
-    header.append(el("h3", t("title"), "fs-4 me-auto mb-0"), close);
+    const close = button(App.t("nc.ct_close"), () => hide(true));
+    header.append(el("h3", App.t("nc.ct_title"), "fs-4 me-auto mb-0"), close);
     const form = el("form", "", "d-flex flex-wrap gap-2 mb-3");
     function field(key) {
       const label = el("label", "", "flex-grow-1 mw-100");
@@ -43,9 +43,9 @@
     }
     const machine = field("host"),
       request = field("requestId");
-    const submit = el("button", t("apply"), "btn btn-sm btn-primary align-self-end");
+    const submit = el("button", App.t("nc.ct_apply"), "btn btn-sm btn-primary align-self-end");
     submit.type = "submit";
-    const clear = button(t("reset"), () => show());
+    const clear = button(App.t("nc.ct_reset"), () => show());
     clear.classList.add("align-self-end");
     form.append(submit, clear);
     form.onsubmit = e => {
@@ -61,16 +61,16 @@
       b.dataset.changeMinutes = String(minutes);
       return b;
     });
-    const older = button(t("older"), () => {
+    const older = button(App.t("nc.ct_older"), () => {
       anchor = bounds.from;
       void refresh();
     });
-    const newer = button(t("newer"), () => {
+    const newer = button(App.t("nc.ct_newer"), () => {
       anchor = Math.min(Date.now(), bounds.to + span * 60000);
       void refresh();
     });
     const latest = button(
-      t("latest"),
+      App.t("nc.ct_latest"),
       () => {
         anchor = null;
         void refresh();
@@ -80,7 +80,7 @@
     toolbar.append(...intervals, older, newer, latest);
     const content = el("div");
     content.setAttribute("aria-live", "polite");
-    panel.append(header, el("p", t("hint"), "text-muted fs-7"), form, toolbar, content);
+    panel.append(header, el("p", App.t("nc.ct_hint"), "text-muted fs-7"), form, toolbar, content);
     host.append(trigger, panel);
     let span = 60,
       anchor = null,
@@ -169,18 +169,20 @@
           chip(t(row.state), ["error", "failed", "rollback"].includes(row.state) ? "light-danger" : "light")
         );
       if (row.http) title.append(chip("HTTP " + row.http, "light-danger"));
-      if (row.episode) title.append(chip(t("episode") + " " + row.episode));
+      if (row.episode) title.append(chip(App.t("nc.ct_episode") + " " + row.episode));
       if (row.step) title.append(chip(t(row.step)));
       body.append(title);
       const meta = el("div", "", "d-flex align-items-center flex-wrap gap-2 mt-1 fs-7");
       if (row.host) {
-        meta.append(el("span", t("host"), "text-muted"), pin("host", row.host));
+        meta.append(el("span", App.t("nc.ct_host"), "text-muted"), pin("host", row.host));
         if (row.label && row.label !== row.host) meta.append(el("span", row.label, "text-break"));
-      } else if (!["config", "deployments"].includes(row.source)) meta.append(chip(t("unknownHost"), "light-warning"));
-      if (row.requestId) meta.append(el("span", t("requestId"), "text-muted"), pin("requestId", row.requestId));
+      } else if (!["config", "deployments"].includes(row.source))
+        meta.append(chip(App.t("nc.ct_unknownHost"), "light-warning"));
+      if (row.requestId)
+        meta.append(el("span", App.t("nc.ct_requestId"), "text-muted"), pin("requestId", row.requestId));
       if (row.incident) {
         const inspect = button(
-          t("incidentId") + " " + row.incident,
+          App.t("nc.ct_incidentId") + " " + row.incident,
           () => {
             hide();
             inspectIncident(row.incident);
@@ -192,13 +194,13 @@
         meta.append(inspect);
       }
       if (row.source === "config") {
-        meta.append(chip((row.group ? t("group") : t("fields")) + " · " + row.count));
+        meta.append(chip((row.group ? App.t("nc.ct_group") : App.t("nc.ct_fields")) + " · " + row.count));
         for (const field of row.fields) meta.append(el("code", field, "text-break"));
         for (const change of row.toggles)
           meta.append(
             chip(change.field + " · " + t(change.before ? "on" : "off") + " → " + t(change.after ? "on" : "off"))
           );
-        meta.append(el("span", t("masked"), "text-muted"));
+        meta.append(el("span", App.t("nc.ct_masked"), "text-muted"));
       }
       if (row.source === "capacity") {
         meta.append(
@@ -207,7 +209,9 @@
         );
       }
       if (row.source === "disk")
-        meta.append(chip(t("free") + " " + (row.free == null ? "—" : (row.free / 1073741824).toFixed(2) + " GiB")));
+        meta.append(
+          chip(App.t("nc.ct_free") + " " + (row.free == null ? "—" : (row.free / 1073741824).toFixed(2) + " GiB"))
+        );
       if (meta.childElementCount) body.append(meta);
       const revision = (label, sha) => {
         const line = el("div", "", "d-flex flex-wrap align-items-center gap-2 fs-7 mt-2");
@@ -216,7 +220,7 @@
           const value = el("code", sha, "text-break user-select-all");
           value.dataset.changeSha = label;
           line.append(value);
-        } else line.append(chip(t("missingSha"), "light-warning"));
+        } else line.append(chip(App.t("nc.ct_missingSha"), "light-warning"));
         body.append(line);
       };
       if (row.source === "deployments") revision("targetSha", row.targetSha);
@@ -231,7 +235,7 @@
       if (!data.enabled) {
         form.classList.add("d-none");
         toolbar.classList.add("d-none");
-        content.replaceChildren(el("p", t("disabled"), "alert alert-light mb-0"));
+        content.replaceChildren(el("p", App.t("nc.ct_disabled"), "alert alert-light mb-0"));
         return;
       }
       bounds = data;
@@ -252,7 +256,7 @@
         }
       }
       const list = el("ol", "", "timeline timeline-border-dashed list-unstyled p-0 mb-0");
-      const more = button(t("more"), append, "light-primary");
+      const more = button(App.t("nc.ct_more"), append, "light-primary");
       let cursor = 0;
       function append() {
         for (const row of data.events.slice(cursor, cursor + 20)) list.append(entry(row));
@@ -261,8 +265,9 @@
         more.classList.toggle("d-none", more.hidden);
       }
       content.replaceChildren(stamp, sources, gaps);
-      if (data.requestId || data.host) content.append(el("p", t("context"), "alert alert-light-primary fs-7 p-3"));
-      if (!data.events.length) content.append(el("p", t("noEvents"), "text-muted mb-0"));
+      if (data.requestId || data.host)
+        content.append(el("p", App.t("nc.ct_context"), "alert alert-light-primary fs-7 p-3"));
+      if (!data.events.length) content.append(el("p", App.t("nc.ct_noEvents"), "text-muted mb-0"));
       else {
         content.append(list, more);
         append();
@@ -284,13 +289,16 @@
       if (anchor) params.set("to", String(anchor));
       if (machine.value.trim()) params.set("host", machine.value.trim());
       if (request.value.trim()) params.set("requestId", request.value.trim());
-      content.replaceChildren(el("div", t("loading"), "text-muted"));
+      content.replaceChildren(el("div", App.t("nc.ct_loading"), "text-muted"));
       try {
         const response = await App.request("/api/admin/operation-inspector/changes?" + params, { signal });
         if (!signal.aborted && panel.isConnected) draw(response.data);
       } catch (error) {
         if (signal.aborted || !panel.isConnected) return;
-        content.replaceChildren(el("p", t("errorLoad"), "text-danger"), button(t("retry"), refresh));
+        content.replaceChildren(
+          el("p", App.t("nc.ct_errorLoad"), "text-danger"),
+          button(App.t("nc.ct_retry"), refresh)
+        );
       }
     }
     return {
