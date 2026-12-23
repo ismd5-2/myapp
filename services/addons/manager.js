@@ -447,29 +447,45 @@ function allowed(doc, user) {
   return Boolean(doc.enabled && doc.health?.status !== "quarantined" && user && (ranks[user.role] || 0) >= minimum);
 }
 async function execute(addonId, request, existingDoc = null) {
-  return withLock(addonId, async () => {
-    const doc = await get(addonId); // Recheck access after acquiring the lifecycle lock.
-    if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
-    await require("../commerceAccess").enforce(doc._id, request.user);
-    pkg.manifest(doc.manifest);
-    const location = await require("./replicas").ensure(doc); // A local replica outage is not a global addon failure.
-    try {
-      const executor = doc.manifest.native?.execution === "process" ? require("./processRunner") : runtime;
-      const result = await executor.run(location, doc.manifest, {
-        ...request,
-        settings: doc.settings,
-        i18n: await addonI18n.bundle(doc, request.lang)
-      });
-      await governance.markHealthy(addonId);
-      return result;
-    } catch (error) {
-      logger.error("addon.execution_failed", { addon: addonId, version: doc.manifest.version, error });
-      await Addon.updateOne({ _id: addonId }, { $set: { lastError: "addons.execution_failed" } });
-      const health = await governance.markFailure(addonId, error, "worker");
-      if (health.quarantined) await native.unload(addonId).catch(() => {});
-      throw new AppError(error.statusCode || 500, error.i18nKey || "addons.execution_failed");
-    }
-  });
+  let measurement;
+  let failed = true;
+  try {
+    const result = await withLock(addonId, async () => {
+      const doc = await get(addonId); // Recheck access after acquiring the lifecycle lock.
+      if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
+      await require("../commerceAccess").enforce(doc._id, request.user);
+      pkg.manifest(doc.manifest);
+      const location = await require("./replicas").ensure(doc); // A local replica outage is not a global addon failure.
+      measurement = require("./performance").start(doc, request.user);
+      try {
+        const isolated = doc.manifest.native?.execution === "process";
+        const executor = isolated ? require("./processRunner") : runtime;
+        const value = await executor.run(
+          location,
+          doc.manifest,
+          {
+            ...request,
+            settings: doc.settings,
+            i18n: await addonI18n.bundle(doc, request.lang)
+          },
+          isolated ? { measurement } : false
+        );
+        await governance.markHealthy(addonId);
+        return value;
+      } catch (error) {
+        logger.error("addon.execution_failed", { addon: addonId, version: doc.manifest.version, error });
+        await Addon.updateOne({ _id: addonId }, { $set: { lastError: "addons.execution_failed" } });
+        const health = await governance.markFailure(addonId, error, "worker");
+        if (health.quarantined) await native.unload(addonId).catch(() => {});
+        throw new AppError(error.statusCode || 500, error.i18nKey || "addons.execution_failed");
+      }
+    });
+    failed = false;
+    return result;
+  } finally {
+    // A successful runner can still be followed by a failed health write or lease release.
+    measurement?.finish(failed);
+  }
 }
 async function asset(addonId, user) {
   const doc = await get(addonId);

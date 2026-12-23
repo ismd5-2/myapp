@@ -27,6 +27,20 @@ Gói đã cài giữ phiên bản cũ khi cập nhật ứng dụng. Quản tr�
 - Trên máy tính, bấm **Mở rộng vùng làm việc** để ẩn danh mục. Bấm **Hiện danh mục** để quay lại. Mở rộng, tìm kiếm hoặc chọn lại cùng công cụ đều giữ nguyên nội dung. Sao chép kết quả cần giữ trước khi chuyển công cụ hoặc tải lại trang.
 - **Sao chép liên kết công cụ** tạo đường dẫn như `/addons/developer-toolbox?dt_tool=json-to-yaml`. Liên kết chỉ nêu mã công cụ. Người nhận cần đăng nhập và có quyền sử dụng tiện ích.
 
+<a id="addon-performance"></a>
+
+## Hiệu năng addon · 1.141.0
+
+Mở **Quản trị → Tiện ích → Hiệu năng addon** bằng tài khoản có quyền quản lý addon. Nhập một phần mã để lọc, chọn **Làm mới** để đọc lại và **Đóng** khi xong. Báo cáo chỉ gửi yêu cầu khi mở hoặc làm mới. API `GET /api/admin/addons/performance` dùng quyền, giới hạn và chế độ không lưu cache của trang quản trị addon.
+
+- Mặc định đo các lượt gọi của **quản trị viên**. Trong Trung tâm cấu hình, tìm hoặc tạo khóa chuỗi riêng tư `addon_performance_scope`. Chọn `admin` để thử, `all` để tính cả người dùng và khách, `off` để ngừng đo. Xem trước rồi áp dụng qua quy trình cấu hình hiện hành. Xác minh bằng cách mở lại báo cáo trên từng máy. Khi phạm vi đổi, bộ đo bỏ số liệu trước đó trong lần đọc kế tiếp. Việc tắt không ảnh hưởng giới hạn, quy tắc cách ly hay phản hồi của addon.
+- Số liệu thuộc **tiến trình ứng dụng đang trả lời**, tính theo phút hiện tại và 14 phút liền trước. Khởi động lại sẽ xóa thống kê. Lượt gọi từ các phiên bản gói khác nhau được tách theo mã gói. Tối đa 256 addon, cờ giới hạn xuất hiện nếu danh sách hoặc dữ liệu bị cắt. Chưa có lượt gọi thì không có tỷ lệ lỗi hay p95.
+- Đo từ lúc vào bộ chạy đến khi có kết quả hoặc phản hồi native kết thúc, gồm đường gọi thông thường, API key và các tuyến native. Đếm một lần khi hoàn tất. Với lượt gọi thông thường, chỉ ghi thành công sau khi cập nhật trạng thái và giải phóng khóa thành công. HTTP từ 400, ngoại lệ, quá hạn hoặc ngắt trước khi gửi xong đều tính là lỗi. Không tính các bước phân quyền trước bộ chạy, cài đặt, kiểm tra gói, tác vụ nền hoặc thời gian trên mạng phía khách.
+- Xếp p95 cao trước. Sắp tăng tối đa 2.048 thời gian gần nhất còn trong cửa sổ và lấy phần tử có thứ tự làm tròn lên của 95% số mẫu. Nếu số mẫu ít hơn số lượt, báo cáo ghi rõ. Tổng lượt và lỗi vẫn dùng toàn bộ cửa sổ.
+- Với tiến trình con riêng cho mỗi yêu cầu, CPU là thời gian người dùng và hệ thống trung bình mỗi lượt có mẫu, RAM là RSS đỉnh lớn nhất. Tính cả chi phí khởi tạo tiến trình. Tiến trình bị dừng trước khi trả số đo có thể thiếu mẫu. Worker và mã chạy trong ứng dụng dùng chung tài nguyên. Không phân bổ RAM máy chủ cho từng addon.
+- Dung lượng logic gồm ZIP đang cài trong kho bản sao và tổng byte BSON của dữ liệu, mục chia sẻ do nền tảng quản lý. Không đo tệp tải lên, bộ sưu tập riêng, bản cũ, chỉ mục hay sao lưu. Tổng hợp trên MongoDB khi xem, dùng lại kết quả tối đa 30 giây. Nguồn thiếu hoặc quá hạn hiển thị **Chưa đo được**. Thử làm mới sau 30 giây và kiểm tra kết nối khi vẫn thiếu.
+- Kiểm tra bằng hai addon mẫu có độ trễ khác nhau. Gọi thành công, tạo lỗi trong môi trường cách ly rồi đối chiếu số lượt, thứ tự p95 và số mẫu tài nguyên. Kiểm thử trình duyệt chỉ dùng máy cục bộ với cơ sở dữ liệu thử riêng `ADDON_METRICS_TEST_MONGO_URI` và trình duyệt `PASSKEY_BROWSER_BIN`.
+
 ## Menu & Đặt món — Tần 1618
 
 Gói `food-order` **1.8.1** cần core **1.12.1** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Quản trị → Tiện ích → Thư viện Tiện ích**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.

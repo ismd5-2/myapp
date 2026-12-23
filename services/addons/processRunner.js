@@ -5,7 +5,7 @@ const governance = require("./governance");
 const children = new Map();
 let active = 0;
 
-async function run(directory, definition, request = {}, { phase = "request", route, timeoutMs } = {}) {
+async function run(directory, definition, request = {}, { phase = "request", route, timeoutMs, measurement } = {}) {
   const limits = governance.budget(definition, request.user);
   const owned = children.get(definition.id) || new Set();
   if (
@@ -68,6 +68,7 @@ async function run(directory, definition, request = {}, { phase = "request", rou
       });
       child.on("message", async message => {
         if (settled) return;
+        if (message.type === "result" || message.type === "failure") measurement?.resource(message.usage);
         if (message.type === "result") {
           try {
             if (
@@ -107,6 +108,7 @@ async function run(directory, definition, request = {}, { phase = "request", rou
       child.send(
         {
           type: "run",
+          measure: phase === "request" && Boolean(measurement),
           entry: path.join(directory, definition.native.entry),
           routes: definition.native.routes,
           phase,

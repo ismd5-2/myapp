@@ -14,6 +14,13 @@ const definitions = {
   site_language: { type: "string", default: "vi", options: ["vi", "en"] },
   site_url: { type: "string", default: "", env: "APP_URL" },
   site_page_loader: { type: "string", default: "skeleton", options: ["metronic", "skeleton"] },
+  addon_performance_scope: {
+    type: "string",
+    default: "admin",
+    options: ["off", "admin", "all"],
+    reload: "live",
+    consumer: "services/addons/performance.js"
+  },
   maintenance: { type: "boolean", default: false },
   registration_enabled: { type: "boolean", default: true },
   require_email_verification: { type: "boolean", default: false },

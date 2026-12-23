@@ -20,6 +20,17 @@ const host = Object.freeze({
   network: Object.freeze({ request: input => rpc("networkRequest", [input]) }),
   log: message => rpc("log", [message])
 });
+const readUsage = process.resourceUsage.bind(process);
+function usage(message) {
+  if (!message.measure) return;
+  try {
+    const { userCPUTime, systemCPUTime, maxRSS } = readUsage();
+    return { cpuMicros: userCPUTime + systemCPUTime, maxRSS };
+  } catch {
+    // A missing observation must never change the addon response.
+    return undefined;
+  }
+}
 process.on("message", async message => {
   if (message.type === "reply") {
     const waiter = pending.get(message.id);
@@ -51,8 +62,8 @@ process.on("message", async message => {
     const json = JSON.stringify(value ?? null);
     if (message.responseBytes && Buffer.byteLength(json) > message.responseBytes)
       throw new Error("Response budget exceeded");
-    process.send({ type: "result", json });
+    process.send({ type: "result", json, usage: usage(message) });
   } catch (error) {
-    process.send({ type: "failure", message: String(error?.message || error).slice(0, 1000) });
+    process.send({ type: "failure", usage: usage(message), message: String(error?.message || error).slice(0, 1000) });
   }
 });
