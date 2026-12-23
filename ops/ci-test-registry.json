@@ -204,6 +204,7 @@
     "test/browser/studio-professional.browser.test.js",
     "test/browser/studio-system-pages.browser.test.js",
     "test/browser/studio.test.js",
+    "test/browser/support-center.browser.test.js",
     "test/browser/task-center-restore-warning.browser.test.js",
     "test/browser/telegram-broadcast-selection.browser.test.js",
     "test/browser/trash.test.js",

@@ -10,7 +10,7 @@
   <% if (requester) { %>data-requester-name="<%=requester.name || ""%>" data-requester-email="<%=requester.email || ""%>" data-support-role="<%=requester.role%>"<% } %>>
   <h1 class="mb-6"><%=t(supportMode === "guest" ? "support.guest_title" : "support.title")%></h1>
   <div data-support-content role="region" aria-label="<%=t("support.title")%>">
-    <p class="text-muted"><%=t("common.loading")%></p>
+    <p class="ticket-placeholder" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><%=t("common.loading")%></p>
   </div>
 </section>
 <% if (supportMode === "guest") { %><script src="/js/auth-captcha.js?v=<%=release%>"></script><% } %>
