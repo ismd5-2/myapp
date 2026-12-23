@@ -541,6 +541,134 @@ def managed_tls_paths(policy_config, name, domain):
     return paths
 
 
+NOTIFYVN_PATH = '/api/core/v1/notifyvn/events'
+NOTIFYVN_PASS = 'proxy_pass_header X-Accel-Buffering;'
+
+
+def app_routes(content):
+    """Only used on the fixed, single-proxy templates we generate ourselves."""
+    start = content.rindex('    location / {')
+    end = content.index('    }', start) + 5
+    stream = content[start:end].replace('location / {', 'location = ' + NOTIFYVN_PATH + ' {\n'
+                                        '        proxy_buffering off;\n        ' + NOTIFYVN_PASS, 1)
+    return content[:end] + '\n' + stream + content[end:]
+
+
+def notifyvn_route(content, domain, port):
+    """Match a literal app proxy without introducing a location that could bypass a site's ACLs."""
+    # Only recognize simple, self-contained server blocks. Mask strings and comments
+    # before counting braces. Never copy or interpolate a site's directives.
+    tokens = re.compile(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\#[^\n]*''')
+    source = tokens.sub(lambda m: ' ' * len(m[0]) if m[0][0] == '#' else 'x' * len(m[0]), content)
+    if any(c in source for c in ('"', "'", '\\', '\ufffd')):
+        return None
+    matches = []
+    for server in re.finditer(r'(?m)^[ \t]*server\s*\{((?:[^{}]|\{[^{}]*\})*)\}', source):
+        block = server[1]
+        names = re.findall(r'(?:^|[;}])\s*server_name\s+([^;]+);', block)
+        if len(names) != 1 or not re.fullmatch(r'[a-zA-Z0-9.-]+', names[0].strip()):
+            continue
+        if domain and names[0].strip().lower() != domain:
+            continue
+        routes = []
+        for route in re.finditer(r'(?:^|(?<=[;}]))\s*location\s+([^{};]+)\{([^{}]*)\}', block):
+            prefix = route[1].split()
+            exact = prefix[:1] == ['=']
+            if exact and prefix[1:] != [NOTIFYVN_PATH]:
+                continue
+            if prefix[:1] in (['='], ['^~']):
+                prefix = prefix[1:]
+            if len(prefix) == 1 and prefix[0].startswith('/') and NOTIFYVN_PATH.startswith(prefix[0]):
+                routes.append(((exact, len(prefix[0])), route))
+        if not routes:
+            continue
+        route = max(routes, key=lambda pair: pair[0])[1]
+        suffix = r'/?' if route[1].strip() == '/' else ''
+        upstream = re.search(r'(?:^|;)\s*proxy_pass\s+http://(?:127\.0\.0\.1|localhost):'
+                             + re.escape(str(port)) + suffix + r'\s*;', route[2])
+        if not upstream:
+            continue
+        if re.search(r'\bproxy_pass_header\s+X-Accel-Buffering\s*;', route[2], re.I):
+            matches.append(content)
+            continue
+        offset = server.start(1) + route.start(2) + upstream.end()
+        matches.append(content[:offset] + ' ' + NOTIFYVN_PASS + content[offset:])
+    if len(matches) > 1:
+        fail('notifyvn_ambiguous_site')
+    return matches[0] if matches else None
+
+
+def apply_notifyvn(binary, site, original, candidate):
+    if original == candidate:
+        return 'current'
+    if read(trusted(site)) != original or site.stat().st_nlink != 1:
+        fail('notifyvn_site_changed')
+    reloading = False
+    try:
+        write_config(site, candidate)
+        command([binary, '-t'])
+        reloading = True
+        command([binary, '-s', 'reload'])
+    except Exception:
+        if read(trusted(site)) == candidate:
+            write_config(site, original)
+            if reloading:
+                command([binary, '-t'])
+                command([binary, '-s', 'reload'])
+        raise
+    return 'configured'
+
+
+NGINX_SITES = {
+    '/usr/sbin/nginx': (Path('/etc/nginx'), Path('/www/server/panel/vhost/nginx')),
+    '/www/server/nginx/sbin/nginx': (Path('/www/server/nginx/conf'), Path('/www/server/panel/vhost/nginx')),
+}
+
+
+def setup_notifyvn(url, port):
+    """Host-only install hook. Never expose as a web or SSH protocol action."""
+    origin = urlsplit(url)
+    direct = origin.scheme == 'http' and origin.hostname in ('localhost', '127.0.0.1')
+    if (not direct and origin.scheme != 'https') or not origin.hostname or not 1 <= int(port) <= 65535:
+        fail('notifyvn_invalid_origin')
+    if os.geteuid() != 0:
+        return 'requires-root'
+    cfg = policy()
+    if any(cfg.get(flag) is False for flag in ('autoProvision', 'config', 'existingConfig', 'service')):
+        return 'disabled'
+    matches = []
+    for binary, roots in NGINX_SITES.items():
+        if not Path(binary).is_file():
+            continue
+        trusted(binary)
+        _, dump = command([binary, '-T'], limit=4194304)
+        # A local pass_header would change inheritance of operator-defined
+        # hide/pass lists. Do not silently override a custom header policy.
+        sections = re.split(r'(?m)^# configuration file (/[^\n]+):[ \t]*\n', dump)
+        for name, snippet in zip(sections[1::2], sections[2::2]):
+            if 'proxy_pass' not in snippet or (not direct and origin.hostname not in snippet.lower()):
+                continue
+            path = Path(name).resolve(strict=True)
+            if not any(root in path.parents for root in roots) or not path.is_file():
+                continue
+            if path.name in ('ismd5-standalone.conf', 'quangit-standalone.conf') or path.stat().st_size > MAX:
+                continue
+            original = read(trusted(path))
+            candidate = notifyvn_route(original, None if direct else origin.hostname, port)
+            if candidate is None:
+                continue
+            if re.search(r'\bproxy_ignore_headers\s+[^;]*X-Accel-Buffering', dump, re.I):
+                return 'custom-header-policy'
+            if candidate != original and re.search(r'\bproxy_(?:hide|pass)_header\s+(?!X-Accel-Buffering\s*;)', dump, re.I):
+                return 'custom-header-policy'
+            matches.append((binary, path, original, candidate))
+    if not matches and direct:
+        return 'direct'
+    if len(matches) != 1:
+        return 'no-unique-local-proxy'
+    return apply_notifyvn(*matches[0])
+
+
 def validate_site(data):
     cfg = policy()
     key, domain = data.get('key', ''), data.get('domain', '')
@@ -558,6 +686,8 @@ def validate_site(data):
     if port not in cfg.get('listenPorts', [80]):
         fail('port_not_approved')
     content = MARKER + 'server {\n    listen ' + str(port) + ';\n    server_name ' + domain + ';\n    add_header X-Nginx-Manager-Revision "' + digest([data, upstream, hashlib.sha256(Path(__file__).read_bytes()).hexdigest()]) + '" always;\n    client_max_body_size ' + str(size) + 'm;\n    location / {\n        proxy_pass ' + upstream + ';\n        proxy_read_timeout ' + str(timeout) + 's;\n        proxy_http_version 1.1;\n        proxy_hide_header X-Nginx-Manager-Revision;\n        proxy_set_header Host $host;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection "upgrade";\n    }\n}\n'
+    if data['upstream'] == 'app':
+        content = app_routes(content)
     if 'tlsProfile' in data:
         if port != 443:
             fail('invalid_tls_port')
@@ -667,7 +797,7 @@ def https_plan(item, action, params):
     return {'domain': domain, 'upstream': upstream, 'address': address}
 
 
-def https_config(domain, address=None):
+def https_config(domain, address=None, *, app=False):
     _, _, lineage = https_paths(domain)
     header = HTTPS_MARKER + ' ' + domain + '\n'
     route = f'return 301 https://{domain}$request_uri;' if address else 'return 404;'
@@ -686,7 +816,7 @@ def https_config(domain, address=None):
     if address is None:
         return header + acme
     connection = '$qhttps_' + https_name(domain).rsplit('-', 1)[-1]
-    return header + acme + f"""map $http_upgrade {connection} {{
+    content = header + acme + f"""map $http_upgrade {connection} {{
     default upgrade;
     '' close;
 }}
@@ -708,6 +838,7 @@ server {{
     }}
 }}
 """
+    return app_routes(content) if app else content
 
 
 def https_dirs():
@@ -831,7 +962,7 @@ def https_issue(item, params):
         prepare_selinux()
         command(['restorecon', '-R', str(HTTPS_WEBROOT)])
     row = {'domain': domain, 'upstream': params['upstream']}
-    candidate = https_config(domain, params['address'])
+    candidate = https_config(domain, params['address'], app=params['upstream'] == 'app')
     save(record, {**row, 'lastCheckedAt': time.time(), 'result': 'https_pending'})
     try:
         if previous != candidate:
@@ -2244,6 +2375,18 @@ def main():
             except Exception as error:
                 print(json.dumps({'error': str(error) if isinstance(error, ValueError) else 'validation_unavailable'}))
                 return 1
+        if len(sys.argv) == 4 and sys.argv[1] == '--notifyvn':
+            try:
+                result = setup_notifyvn(sys.argv[2], sys.argv[3])
+            except Exception:
+                print('NotifyVN Nginx: setup_failed', file=sys.stderr)
+                return 1
+            if result in ('direct', 'current', 'configured'):
+                print('NotifyVN Nginx:', result)
+            else:
+                print('Cảnh báo: Chưa xác minh được cấu hình Nginx cho NotifyVN (' + result +
+                      '). Xem docs/NGINX_MANAGER.md#notifyvn-sse.', file=sys.stderr)
+            return 0
         if len(sys.argv) == 2 and sys.argv[1] == '--provision':
             try:
                 print(json.dumps(provision(), separators=(',', ':')))

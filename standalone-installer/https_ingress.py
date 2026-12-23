@@ -114,7 +114,7 @@ def nginx_test(binary: str) -> None:
 
 def nginx_config(
     domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None, hash_bucket=None, local_tls=False,
-    cloudflare_real_ip_enabled=False,
+    cloudflare_real_ip_enabled=False, notifyvn=True,
 ) -> bytes:
     fqdn(domain)
     if (
@@ -161,13 +161,22 @@ def nginx_config(
                     + route
                     + " {\n        proxy_pass http://127.0.0.1:8788;\n        proxy_set_header Host $host;\n    }\n"
                 )
+        route_start = len(text)
         text += "    location / {\n"
         text += "        proxy_pass http://127.0.0.1:" + str(port) + ";\n"
         text += "        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n"
         forwarded_for = "$remote_addr" if cloudflare_real_ip_enabled else "$proxy_add_x_forwarded_for"
         text += f"        proxy_set_header X-Forwarded-For {forwarded_for};\n        proxy_set_header X-Forwarded-Proto https;\n"
         text += '        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection "upgrade";\n'
-        text += "        proxy_read_timeout 600s;\n    }\n}\n"
+        text += "        proxy_read_timeout 600s;\n    }\n"
+        if notifyvn:
+            # Keep every proxy and trusted-IP setting identical to the application route.
+            text += text[route_start:].replace(
+                "location / {",
+                "location = /api/core/v1/notifyvn/events {\n"
+                "        proxy_buffering off;\n        proxy_pass_header X-Accel-Buffering;", 1,
+            )
+        text += "}\n"
     else:
         # HTTP validation never exposes application setup, sessions or passwords.
         text += "    location / { return 503; }\n}\n"
@@ -484,9 +493,10 @@ def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | Non
     candidates = {
         nginx_config(
             domain, port, state / "acme", tls=True, hash_bucket=bucket, local_tls=local,
-            cloudflare_real_ip_enabled="cloudflareRealIp" in report,
+            cloudflare_real_ip_enabled="cloudflareRealIp" in report, notifyvn=notifyvn,
         )
         for bucket in (None, 128, 256, 512)
+        for notifyvn in (True, False)  # Pre-1.146.2 receipts pin the original vhost digest.
     }
     # Historical owned sites differ only in this comment; never rewrite them
     # merely to recognize an already completed installation.

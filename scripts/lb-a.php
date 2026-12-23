@@ -71,6 +71,7 @@ function lbConfig($c, $ready) {
         "proxy_set_header Connection \$connection_upgrade; proxy_read_timeout 75s; proxy_send_timeout 75s;\n".
         "proxy_next_upstream off;\n".
         "location /socket.io/ { proxy_pass http://ismd5_socket; }\n".
+        "location = /api/core/v1/notifyvn/events { proxy_pass_header X-Accel-Buffering; proxy_pass http://ismd5_http; }\n".
         "location / { proxy_pass http://ismd5_http; }\n}}\n";
 }
 function lbNginx($c, $op) {
