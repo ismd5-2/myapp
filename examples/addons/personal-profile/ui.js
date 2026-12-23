@@ -113,7 +113,12 @@
         const entries = [...section.querySelectorAll("[data-profile-row]")].map(values);
         if (key === "audio") {
           const settings = values(section.querySelector("[data-audio-settings]"));
-          content.audio = { tracks: entries, autoplay: settings.playMusic, loop: settings.loopMusic };
+          content.audio = {
+            tracks: entries,
+            autoplay: settings.playMusic,
+            loop: settings.loopMusic,
+            player: settings.player
+          };
         } else content[key] = entries;
       }
       return content;
@@ -149,10 +154,11 @@
       intro.append(links);
       const nodes = [cover, intro];
       for (const track of content.audio.tracks) {
-        if (!track.visible) continue;
+        if (!track.visible || content.audio.player === "hidden") continue;
         const block = node("div", "", "profile-sample-block");
         block.append(icon("fas fa-music me-2 text-primary"), node("strong", track.title));
         nodes.push(block);
+        if (content.audio.player === "mini") break;
       }
       for (const key of ["information", "skills", "sections", "videos"]) {
         for (const item of content[key]) {
@@ -307,8 +313,20 @@
       const audio = data.draft.audio || { autoplay: true, loop: true, tracks: [] };
       const settings = node("div", "", "d-flex flex-wrap gap-4 mb-4");
       settings.dataset.audioSettings = "";
+      const label = node("label", "", "w-100");
+      const player = node("select", "", "form-select");
+      player.dataset.field = "player";
+      player.dataset.uiSelect = "plain";
+      player.add(new Option(t("playerFull"), "full"));
+      player.add(new Option(t("playerMini"), "mini"));
+      player.add(new Option(t("playerHidden"), "hidden"));
+      player.value = audio.player || "full";
+      player.addEventListener("change", changed);
+      label.append(node("span", t("musicPlayer"), "form-label"), player);
+      settings.append(label);
       check(settings, "playMusic", audio.autoplay);
       check(settings, "loopMusic", audio.loop);
+      settings.append(node("span", t("autoplayHint"), "form-text mt-0"));
       const input = node("input");
       input.type = "file";
       input.multiple = true;

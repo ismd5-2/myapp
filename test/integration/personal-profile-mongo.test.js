@@ -101,6 +101,7 @@ test(
       const song = (await (await upload(wave)).json()).data;
       const hidden = (await (await upload(wave)).json()).data;
       assert.equal((await fetch(audioBase + song.id, { headers: as(owner) })).status, 404);
+      state.draft.audio.player = "hidden";
       state.draft.audio.tracks = [
         { ...song, title: "First track", visible: true },
         { ...hidden, title: "Private song", visible: false }
@@ -136,6 +137,7 @@ test(
       assert.match(preview.headers.get("cache-control"), /no-store/);
       const previewHtml = await preview.text();
       assert.match(previewHtml, /Draft text/);
+      assert.match(previewHtml, /data-player="hidden"/);
       assert.ok(previewHtml.includes("/api/addons/personal-profile/audio/" + song.id));
       assert.ok(!previewHtml.includes(hidden.id));
       assert.ok(preview.headers.get("content-security-policy").includes("https://www.youtube.com/iframe_api"));
@@ -146,6 +148,7 @@ test(
       state = await service.setHomepage(owner, { enabled: true, confirm: true });
       assert.equal(state.homepage, true);
       assert.equal((await service.home()).title, "Published title");
+      assert.equal((await service.home()).audio.player, "hidden");
       const sample = await fetch(publicAudio + song.id, { headers: { range: "bytes=1-6" } });
       assert.equal(sample.status, 206);
       assert.equal(sample.headers.get("content-range"), "bytes 1-6/52");

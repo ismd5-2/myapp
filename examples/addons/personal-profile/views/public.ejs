@@ -50,6 +50,16 @@
   <main id="profile-top" class="profile-page container py-5 py-lg-8">
     <nav class="profile-nav d-flex flex-wrap justify-content-between gap-3 mb-4" aria-label="<%=t('mobile.navigation')%>">
       <a href="<%= user ? '/app' : '/' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><i class="ki-outline ki-home fs-3 me-1" aria-hidden="true"></i><%=t("mobile.home")%></a>
+      <% if (tracks.length) { %>
+        <div class="profile-music-shortcuts" hidden>
+          <button type="button" data-background-toggle aria-label="<%= tAddon("startMusic") %>">
+            <i class="fas fa-play" aria-hidden="true"></i>
+          </button>
+          <button type="button" data-show-player aria-label="<%= tAddon("showMusic") %>" aria-controls="profile-music">
+            <i class="fas fa-music" aria-hidden="true"></i>
+          </button>
+        </div>
+      <% } %>
       <a href="<%= user ? '/profile' : '/auth/login' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><i class="ki-outline ki-profile-circle fs-3 me-1" aria-hidden="true"></i><%=t(user ? "mobile.account" : "pages.login_title")%></a>
     </nav>
     <% if (preview) { %>
@@ -128,18 +138,26 @@
         </header>
 
         <% if (tracks.length) { %>
-          <section class="card profile-content-card profile-music border-0 shadow-sm mb-7" data-music
+          <section id="profile-music" class="card profile-content-card profile-music border-0 shadow-sm mb-7" data-music
+            data-player="<%= profile.audio.player || 'full' %>" aria-label="<%= tAddon('audio') %>"<% if (profile.audio.player === 'hidden') { %> hidden<% } %>
             data-autoplay="<%= profile.audio.autoplay %>" data-loop="<%= profile.audio.loop %>">
             <div class="card-body p-6">
-              <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+              <div class="profile-player-heading d-flex flex-wrap align-items-center gap-3 mb-4">
                 <span class="profile-section-icon"><i class="fas fa-music" aria-hidden="true"></i></span>
-                <h2 class="fs-3 fw-bold mb-0"><%= tAddon("audio") %></h2>
+                <h2 class="fs-3 fw-bold mb-0 me-auto"><%= tAddon("audio") %></h2>
                 <% if (tracks.length > 1) { %>
-                  <button type="button" class="btn btn-sm btn-light-primary ms-auto" data-toggle-playlist hidden
-                    aria-expanded="false" aria-controls="profile-playlist">
-                    <i class="fas fa-list-ul" aria-hidden="true"></i><%= tAddon("playlist") %>
+                  <button type="button" class="btn btn-sm btn-light-primary" data-toggle-playlist hidden
+                    aria-expanded="false" aria-controls="profile-playlist" aria-label="<%= tAddon("playlist") %>">
+                    <i class="fas fa-list-ul" aria-hidden="true"></i><span><%= tAddon("playlist") %></span>
                   </button>
                 <% } %>
+                <button type="button" data-resize-player hidden data-minimize="<%= tAddon("minimizeMusic") %>"
+                  data-expand="<%= tAddon("expandMusic") %>">
+                  <i class="fas fa-compress" aria-hidden="true"></i>
+                </button>
+                <button type="button" data-hide-player hidden aria-label="<%= tAddon("hideMusic") %>">
+                  <i class="fas fa-xmark" aria-hidden="true"></i>
+                </button>
               </div>
               <%# From Uiverse.io by Vosoone - https://uiverse.io/Vosoone/orange-dog-20
                   MIT License, Copyright (c) Vosoone (Vosoone) %>

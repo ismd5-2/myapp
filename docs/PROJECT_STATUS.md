@@ -1,3 +1,7 @@
+## Profile cá nhân 1.5.0
+
+[Nhạc nền](PERSONAL_PROFILE_ADDON.md) hỗ trợ Đầy đủ, Mini và Ẩn. Hồ sơ cũ giữ thẻ đầy đủ. Trình phát dùng chung một nguồn âm thanh khi đổi chế độ và chờ trang tải xong trước khi thử tự phát. Cập nhật gói riêng trong Thư viện tiện ích, giữ nguyên quyền và phiên bản lõi.
+
 ## Profile cá nhân 1.4.0
 
 [Thẻ nhạc nền](PERSONAL_PROFILE_ADDON.md) đồng bộ thời gian và hiệu ứng với tệp đang phát trên bản xem trước đã lưu và trang công khai. Giữ nguyên dữ liệu, quyền và tài nguyên công khai của 1.3.0. Gói đã cài cần được cập nhật riêng.

@@ -189,11 +189,23 @@ test("video playback preferences migrate old drafts and reject unknown modes", (
   assert.throws(() => normalize({ mode: "invalid" }), v.ProfileError);
 });
 
+test("profile player supports compact and hidden layouts without changing autoplay or track visibility", () => {
+  const profile = v.defaults();
+  assert.equal(profile.audio.player, "full");
+  const track = { id: "1".repeat(24), title: "Song", visible: true };
+  const save = player =>
+    v.content({ ...profile, audio: { player, tracks: [track], autoplay: false, loop: true } }).audio;
+  for (const player of ["full", "mini", "hidden"]) {
+    assert.deepEqual(save(player), { player, tracks: [track], autoplay: false, loop: true });
+  }
+  for (const invalid of ["small", null, 1, ["mini"]]) assert.throws(() => save(invalid), v.ProfileError);
+});
+
 test("profile tracks use unique opaque ids, a bounded playlist and recognized audio containers", () => {
   const { audioType, maxBytes } = require("../../examples/addons/personal-profile/services/audio");
   const track = { id: "1".repeat(24), title: "Song", visible: true };
   const save = tracks => v.content({ ...v.defaults(), audio: { tracks, autoplay: true, loop: false } }).audio;
-  assert.deepEqual(save([track]), { tracks: [track], autoplay: true, loop: false });
+  assert.deepEqual(save([track]), { tracks: [track], autoplay: true, loop: false, player: "full" });
   for (const bad of [[track, track], [{ ...track, id: "https://example.com/music.mp3" }], Array(6).fill(track)]) {
     assert.throws(() => save(bad), v.ProfileError);
   }

@@ -1,3 +1,7 @@
+## Nghiệm thu Profile cá nhân 1.5.0
+
+Trên điện thoại, chọn Mini hoặc Ẩn, lưu nháp rồi kiểm tra bản xem trước. Thử trong phiên trình duyệt mới, kiểm tra nút phát khi tự phát bị chặn, ẩn và mở lại khi đang nghe, đổi bài và bật tiếng video. Xác nhận bài riêng tư không xuất hiện trong bản công khai.
+
 ## Nghiệm thu Profile cá nhân 1.4.0
 
 Sau khi cập nhật gói, kiểm tra thẻ nhạc trên điện thoại với một bài và nhiều bài. Thử chặn tự phát, phát lại, tua, chỉnh âm lượng và bật tiếng YouTube. Kiểm tra sóng nhạc và thời gian dừng khi nhạc tạm dừng.
