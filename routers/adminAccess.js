@@ -28,12 +28,11 @@ router.use(async (req, _res, next) => {
 });
 router.get("/status", async (req, res) => {
   const verified = await trust.authorize(req, res);
-  const data = verified ? null : await passkeys.list(req.user._id);
   res.apiSuccess({
     verified,
     refreshSocket: req.adminDeviceEnrolled === true,
     reauthRequired: req.adminActionContext?.reauthRequired !== false,
-    passkey: Boolean(data?.available && data.items.length),
+    passkey: !verified && (await passkeys.availableFor(req)),
     twoFactor: req.user.settings?.f2a?.active === true
   });
 });
@@ -43,13 +42,12 @@ router.use("/action", async (req, res, next) => {
   next();
 });
 router.get("/action/status", async (req, res) => {
-  const data = await passkeys.list(req.user._id);
   res.apiSuccess({
     recent: fresh(req),
     credentialRecent: fresh(req) || req.adminActionContext.credentialRecent === true,
     reauthRequired: req.adminActionContext.reauthRequired !== false,
     passwordAvailable: req.user.passwordSet !== false,
-    passkey: Boolean(data.available && data.items.length),
+    passkey: await passkeys.availableFor(req),
     twoFactor: req.user.settings?.f2a?.active === true
   });
 });
@@ -82,13 +80,13 @@ router.put("/action/policy", async (req, res) => {
   res.apiSuccess({ reauthRequired: required });
 });
 router.post("/action/passkey/options", async (req, res) =>
-  res.apiSuccess(await passkeys.adminOptions(req, "admin-action"))
+  res.apiSuccess(await passkeys.sessionOptions(req, "admin-action"))
 );
 router.post("/action/verify", async (req, res) => {
   const { device, version } = req.adminActionContext;
   const method = req.body?.method;
   if (method === "passkey") {
-    await passkeys.authenticate(req.body, req, true, "admin-action");
+    await passkeys.authenticate(req.body, req, "admin-action");
   } else if (
     method === "totp" &&
     req.user.settings?.f2a?.active &&
@@ -137,9 +135,9 @@ router.post("/password", async (req, res) => {
   await auth.reauthenticate(req.user._id, req.body);
   await complete(req, res, "password");
 });
-router.post("/passkey/options", async (req, res) => res.apiSuccess(await passkeys.adminOptions(req)));
+router.post("/passkey/options", async (req, res) => res.apiSuccess(await passkeys.sessionOptions(req, "admin")));
 router.post("/passkey/verify", async (req, res) => {
-  await passkeys.authenticate(req.body, req, true);
+  await passkeys.authenticate(req.body, req, "admin");
   await complete(req, res, "passkey");
 });
 router.post("/forget", async (req, res) => {

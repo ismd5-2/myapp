@@ -18,13 +18,7 @@
   window.startAdminDashboard = async root => {
     if (!root.isConnected || root.dataset.ready) return;
     window.__adminPageCleanup?.();
-    const previousAuth = App.ensureRecentAuth;
-    const adminAuth = async options => {
-      await loadScript("/api/admin/assets/js/admin-operations.js");
-      return window.ensureRecentAdminAuth(options);
-    };
-    App.ensureRecentAuth = adminAuth;
-    window.bindAdminReauthPolicy(root, adminAuth);
+    window.bindAdminReauthPolicy(root);
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
     const words = {
@@ -107,7 +101,6 @@
       navigationCleanup?.();
       primaryNavigationCleanup?.();
       disposed = true;
-      if (App.ensureRecentAuth === adminAuth) App.ensureRecentAuth = previousAuth;
       viewGeneration += 1;
       try {
         activeInstance?.cleanup?.();

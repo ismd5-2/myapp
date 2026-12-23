@@ -1,6 +1,6 @@
 <% const revision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); %>
 <link rel="stylesheet" href="/css/addons.css?v=<%=revision%>">
-<section class="addon-directory" data-addon-examples data-lang="<%=lang%>">
+<section class="addon-directory" data-addon-examples data-reauth-scope="admin" data-lang="<%=lang%>">
   <header class="addon-heading">
     <div>
       <h1><i class="ki-outline ki-package page-heading-icon" aria-hidden="true"></i><%=t("addons.examples")%></h1>

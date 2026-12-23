@@ -364,7 +364,12 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       let status = await c.request("/api/auth/reauth-status");
       assert.equal(status.status, 200);
       assert.equal(status.headers.get("cache-control"), "no-store");
-      assert.deepEqual(status.payload.data, { recent: true, passwordAvailable: true, twoFactorRequired: false });
+      assert.deepEqual(status.payload.data, {
+        recent: true,
+        passkey: false,
+        passwordAvailable: true,
+        twoFactorRequired: false
+      });
       const staleAt = new Date(Date.now() - 6 * 60000);
       await AuthSession.updateOne({ _id: session._id }, { $set: { reauthenticatedAt: staleAt } });
       status = await c.request("/api/auth/reauth-status");
@@ -429,6 +434,7 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       await expireRecentAuth();
       assert.deepEqual((await c.request("/api/auth/reauth-status")).payload.data, {
         recent: false,
+        passkey: false,
         passwordAvailable: true,
         twoFactorRequired: true
       });

@@ -11,6 +11,12 @@ Passkey nằm trong lõi, dùng WebAuthn qua `@simplewebauthn/server` và browse
 
 Mỗi tài khoản tối đa 10 passkey. Thiết bị cần hỗ trợ discoverable credential và xác minh người dùng. Mật khẩu, quên mật khẩu và mã khôi phục 2FA tiếp tục dùng được. Nếu bật 2FA hoặc phê duyệt đăng nhập, đăng nhập bằng passkey vẫn hoàn tất các bước đó.
 
+## Xác thực lại
+
+Trong phiên đang đăng nhập, hộp [Xác thực lại](ADMIN_REAUTH.md) ưu tiên Passkey của tài khoản trên tên miền hiện tại. Sau khi xác nhận, thao tác được tiếp tục trong phiên đó. Người dùng vẫn có thể chọn mật khẩu nếu phương thức này được phép. Chỉ thao tác thường cho phép dùng mã khôi phục thay cho mã từ ứng dụng xác thực.
+
+Máy chủ ràng buộc yêu cầu WebAuthn với tài khoản, phiên, trình duyệt, trạng thái mật khẩu và 2FA. Mỗi yêu cầu chỉ dùng một lần, đúng mục đích đăng nhập, xác thực lại tài khoản, xác minh thiết bị hoặc xác nhận thao tác quản trị. Xác thực lại tài khoản không cấp quyền tin cậy thiết bị hay phê duyệt thao tác quản trị nhạy cảm.
+
 ## Cấu hình
 
 - `APP_URL` phải là URL HTTPS chính xác người dùng truy cập, ví dụ `https://login.example.com`. Nếu không đặt, dùng cấu hình `site_url`. Không suy ra tên miền từ Host/forwarded headers của request.

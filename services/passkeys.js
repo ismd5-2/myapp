@@ -250,7 +250,19 @@ async function authenticationOptions(req) {
   return challenge("authentication", options, req);
 }
 
-async function adminOptions(req, purpose = "admin") {
+async function availableFor(req) {
+  let rpID;
+  try {
+    rpID = relyingParty(req).rpID;
+  } catch (_) {
+    return false;
+  }
+  return Boolean(await Passkey.exists({ user: req.user._id, rpID }));
+}
+
+// The route selects the purpose. A signed-in proof cannot be used for login or another action.
+async function sessionOptions(req, purpose) {
+  if (!req.authSessionId) throw new AppError(403, "errors.forbidden");
   const rp = relyingParty(req);
   const credentials = await Passkey.find({ user: req.user._id, rpID: rp.rpID }).select("+credentialID").lean();
   if (!credentials.length) throw new AppError(400, "passkey.invalid");
@@ -265,23 +277,25 @@ async function adminOptions(req, purpose = "admin") {
   return challenge(purpose, options, req, { user: user._id, session: req.authSessionId, authState: authState(user) });
 }
 
-async function authenticate(input, req, admin = false, purpose = "admin") {
+async function authenticate(input, req, purpose = "authentication") {
+  const sessionBound = purpose !== "authentication";
+  if (sessionBound && !req.authSessionId) throw invalid();
   const response = readResponse(input?.response);
   const item = await consume(
-    admin ? purpose : "authentication",
+    purpose,
     input?.challengeId,
     req,
-    admin ? { user: req.user._id, session: req.authSessionId } : {}
+    sessionBound ? { user: req.user._id, session: req.authSessionId } : {}
   );
   const credential = await Passkey.findOne({ credentialID: response.id, rpID: item.rpID }).select(
     "+credentialID +publicKey +counter"
   );
   if (!credential) throw invalid();
-  if (admin && String(credential.user) !== String(req.user._id)) throw invalid();
+  if (sessionBound && String(credential.user) !== String(req.user._id)) throw invalid();
   const user = await User.findById(credential.user).select("+passkeyUserHandle +passwordHash +settings.f2a.secret");
   if (!user || !user.passkeyUserHandle || response.response.userHandle !== user.passkeyUserHandle) throw invalid();
   if (
-    admin &&
+    sessionBound &&
     (authState(user) !== item.authState ||
       !(await AuthSession.exists({
         _id: req.authSessionId,
@@ -367,7 +381,8 @@ module.exports = {
   registrationOptions,
   registrationVerify,
   authenticationOptions,
-  adminOptions,
+  availableFor,
+  sessionOptions,
   authenticate,
   rename,
   remove

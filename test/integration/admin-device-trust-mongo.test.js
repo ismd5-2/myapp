@@ -290,6 +290,16 @@ test(
         assert.equal(response.status, 403, url);
         assert.equal(response.payload.messageKey, "auth.reauthentication_required", url);
       }
+      const accountPath = "/api/auth/reauthenticate";
+      const accountPrompt = (await stranger.request(accountPath + "/passkey/options", "POST", {})).payload.data;
+      const accountProof = {
+        method: "passkey",
+        challengeId: accountPrompt.challengeId,
+        response: key.assert(accountPrompt.options, base)
+      };
+      assert.equal((await verify(accountProof)).status, 401);
+      assert.equal((await stranger.request(accountPath, "POST", accountProof)).status, 200);
+      assert.equal((await status()).recent, false, "account verification is not an Admin action proof");
       const prompt = (await stranger.request(step + "/passkey/options", "POST", {})).payload.data;
       const actionProof = { challengeId: prompt.challengeId, response: key.assert(prompt.options, base) };
       assert.equal((await stranger.request(path + "/passkey/verify", "POST", actionProof)).status, 401);

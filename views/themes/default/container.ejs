@@ -97,7 +97,7 @@
     <!--end::Main-->
     <%-include('footer/scrolltop')%>
     <% if (framePreview) { %>
-    <link rel="stylesheet" href="/css/ui-feedback.css">
+    <link rel="stylesheet" href="/css/ui-feedback.css?v=<%=assetRevision%>">
     <link rel="stylesheet" href="/css/ui-media.css?v=<%=assetRevision%>">
     <link rel="stylesheet" href="/css/ui-editors.css?v=<%=assetRevision%>">
     <% } else { %>
@@ -114,7 +114,7 @@
     <!--end::Global Javascript Bundle-->
     <!--begin::Custom Javascript Bundle-->
     <script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js" defer></script>
-    <link rel="stylesheet" href="/css/ui-feedback.css">
+    <link rel="stylesheet" href="/css/ui-feedback.css?v=<%=assetRevision%>">
     <link rel="stylesheet" href="/css/ui-media.css?v=<%=assetRevision%>">
     <script src="/js/ui-feedback.js"></script>
     <script src="/js/vendor/simplewebauthn.js" defer></script>
@@ -133,7 +133,7 @@
     <script src="/js/mobile-dashboard.js?v=<%=assetRevision%>" defer></script>
     <% } %>
     <script src="/js/passkeys.js" defer></script>
-    <script src="/js/recent-auth.js" defer></script>
+    <script src="/js/recent-auth.js?v=<%=assetRevision%>" defer></script>
     <% if (allowCustomAppearance) { %>
     <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>
     <% } %>
