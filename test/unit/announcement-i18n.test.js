@@ -276,3 +276,37 @@ test(
     }
   }
 );
+
+test("visitor dialog names its scrolling content, escapes text and keeps preview language and snooze separate", async t => {
+  const fragments = require("../../services/fragments");
+  const previous = globalThis.configs;
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  globalThis.configs = {
+    app_name: "Site <demo>",
+    site_announcement_enabled: true,
+    site_announcement_version: 123,
+    site_announcement_title: "Live <heading>",
+    site_announcement_content: "First\n<img src=x>"
+  };
+  const req = { lang: "vi", t: i18n.translator("vi"), body: { preview: true, language: "en", title: "Draft" } };
+  const live = await fragments.modal(req, "site", "announcement");
+  assert.ok(live.html.includes('aria-labelledby="' + live.id + '_heading"'));
+  assert.ok(live.html.includes('id="' + live.id + '_heading"'));
+  assert.match(live.html, /data-announcement-version="123"/);
+  assert.match(live.html, /Site &lt;demo&gt;/);
+  assert.match(live.html, /Live &lt;heading&gt;/);
+  assert.match(live.html, /First\n&lt;img src=x&gt;/);
+  assert.doesNotMatch(live.html, /Draft/);
+  assert.match(live.html, /aria-label="Đóng"/);
+  assert.deepEqual(
+    [...live.html.matchAll(/data-announcement-snooze="(\d+)"/g)].map(m => m[1]),
+    ["1", "3"]
+  );
+  const preview = await fragments.modal({ ...req, user: { role: "admin" } }, "site", "announcement");
+  assert.match(preview.html, /lang="en"/);
+  assert.match(preview.html, /Draft/);
+  assert.match(preview.html, /aria-label="Close"/);
+  assert.doesNotMatch(preview.html, /data-announcement-snooze|Đóng/);
+});

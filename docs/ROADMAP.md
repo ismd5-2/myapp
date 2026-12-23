@@ -1,3 +1,7 @@
+## Kiểm tra thông báo khách truy cập · 1.143.3
+
+Trên điện thoại, mở bản xem thử tiếng Việt và tiếng Anh với tiêu đề dài, văn bản nhiều dòng và mẫu EJS. Kiểm tra cuộn nội dung, đóng bằng bàn phím và chạm nút khi xoay ngang. Trên môi trường thử, kiểm tra ẩn 1 hoặc 3 ngày, chỉnh nội dung và tùy chọn hiện lại cho người đã ẩn.
+
 ## Kiểm tra xác thực lại trên điện thoại · 1.143.2
 
 Dùng tài khoản đã đăng ký Passkey trên đúng tên miền. Sau khi hết hạn xác nhận, thử Thư viện tiện ích, Quản trị và Hồ sơ. Kiểm tra chọn Passkey, hủy yêu cầu của thiết bị, chuyển sang mật khẩu, ẩn và hiện bằng biểu tượng mắt khi bàn phím mở. Xác nhận hủy hộp thoại không thực hiện thao tác.

@@ -1,3 +1,7 @@
+## Thông báo khách truy cập · 1.143.3
+
+Website → Thông báo khách truy cập có vùng soạn và bản xem trước. Văn bản được hiển thị theo từng lần nhập. Với mẫu EJS, bấm **Xem thử thông báo** để chạy trong khung riêng. Nút Đóng và tiêu đề mặc định dùng ngôn ngữ xem thử. Thông báo đang lưu và thời gian ẩn của khách không đổi khi nâng cấp.
+
 ## Xác thực lại · 1.143.2
 
 [Hộp thoại chung](ADMIN_REAUTH.md) thay cả hai giao diện cũ. Thư viện tiện ích dùng cùng chính sách xác thực với các thao tác Quản trị. Passkey cho thao tác tài khoản chỉ gia hạn xác thực của phiên hiện tại trong 5 phút. Xác minh thiết bị và phê duyệt thao tác quản trị nhạy cảm vẫn được kiểm tra riêng.

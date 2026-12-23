@@ -422,6 +422,28 @@ test(
         field.value = "Unsaved site name";
         field.dispatchEvent(new Event("input", { bubbles: true }));
       });
+      await page.$eval("#site-tab-announcement", el => el.click());
+      const editor = "#site-pane-announcement";
+      await page.$eval(editor + " textarea", el => {
+        el.value = "Preview <b>text</b> " + "a".repeat(250);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      assert.equal(await page.$eval(editor + " .announcement-copy", el => el.childElementCount), 0);
+      assert.match(await page.$eval(editor + " .announcement-copy", el => el.textContent), /Preview <b>text<\/b>/);
+      assert.equal(await page.$eval(editor + " .announcement-actions [role=status]", el => el.hidden), false);
+      assert.ok(await page.$eval(editor + " .announcement-editor", el => el.scrollWidth <= el.clientWidth + 1));
+      await page.$eval(editor + " [data-announcement-language]", el => {
+        el.value = "en";
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await page.$eval(editor + " .announcement-preview button", el => el.click());
+      // Bootstrap activates the focus trap after its opening transition. Earlier dismissals are ignored.
+      await page.waitForSelector('[data-site-announcement][lang="en"].show:focus-within');
+      assert.equal(await page.$("[data-site-announcement] [data-announcement-snooze]"), null);
+      assert.equal(await page.$eval("[data-site-announcement] .announcement-dismiss", el => el.textContent), "Close");
+      await page.click("[data-site-announcement] .announcement-dismiss");
+      await page.waitForSelector("[data-site-announcement]", { hidden: true });
+      assert.equal(writes.length, 0);
       await page.$eval("#site-tab-smtp", el => el.click());
       await page.waitForSelector("#site-pane-smtp .text-danger + button");
       assert.equal(new URL(page.url()).searchParams.get("siteTab"), "smtp");
