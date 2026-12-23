@@ -146,7 +146,9 @@ test(
       window.backgroundRead = App.request("/read");
     });
     assert.equal(reads, 0);
-    fs.unlinkSync(marker);
+    // Simulate a controller killed during the switch. The stale file survives.
+    const stale = new Date(Date.now() - 120000);
+    fs.utimesSync(marker, stale, stale);
     for (const page of pages) {
       await page.bringToFront();
       await page.waitForSelector(dialog, { hidden: true });

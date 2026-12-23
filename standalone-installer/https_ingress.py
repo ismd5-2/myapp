@@ -22,6 +22,7 @@ import time
 import urllib.request
 
 import cloudflare_real_ip
+import nginx_update
 from deploy_engine import fqdn, installed_project, PORT_LO, PORT_HI
 from install_session import SessionError, run
 from runtime_probe import NoRedirect, readiness_summary, accepted
@@ -211,6 +212,14 @@ def site_hashes(folder: Path, exclude: Path | None = None) -> dict:
 
 
 def ensure_packages() -> None:
+    ensure_https_packages()
+    try:
+        nginx_update.ensure(nginx_update.PANEL if Path("/www/server/panel").exists() else nginx_update.SYSTEM)
+    except nginx_update.SetupError as exc:
+        raise SessionError(str(exc)) from exc
+
+
+def ensure_https_packages() -> None:
     if shutil.which("certbot") and (
         Path("/usr/sbin/nginx").is_file() or Path("/www/server/nginx/sbin/nginx").is_file()
     ):

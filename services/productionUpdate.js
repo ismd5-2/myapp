@@ -11,6 +11,12 @@ const staleMs = 90000;
 let updating = false;
 let stop;
 let notify;
+let expiresAt = 0;
+
+function active() {
+  const remaining = expiresAt - Date.now();
+  return updating && remaining > 0 && remaining <= staleMs + 5000;
+}
 
 // Early notices are short, scoped leases. The host marker takes over for the
 // actual switch, including rollback. GitHub cannot turn off the host marker.
@@ -51,9 +57,12 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
     io?.to("production-viewers").emit("release:update", updating);
   }
 
-  let early;
+  let early, expiry;
   const settled = new Map();
+  // The next NFS read can stall. Expire the last confirmed lease independently.
   function reconcile() {
+    if (stop !== close) return;
+    clearTimeout(expiry);
     const now = Date.now();
     const age = now - lastRenewal;
     const host = lastRenewal > 0 && age >= -5000 && age < staleMs;
@@ -64,7 +73,14 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
     for (const [key, time] of settled) {
       if (now - time > 2 * staleMs) settled.delete(key);
     }
-    publish(host || Boolean(early));
+    if (!host) lastRenewal = 0;
+    const renewed = host ? lastRenewal : early?.at;
+    expiresAt = renewed ? renewed + staleMs : 0;
+    if (expiresAt > now) {
+      expiry = setTimeout(reconcile, Math.ceil(expiresAt - now));
+      expiry.unref();
+    }
+    publish(expiresAt > now);
   }
 
   notify = ({ sha, runId, attempt, correlation, active, at }) => {
@@ -121,6 +137,8 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
   timer.unref();
   function close() {
     clearInterval(timer);
+    clearTimeout(expiry);
+    expiresAt = 0;
     watcher?.close();
     updating = false;
     notify = null;
@@ -141,14 +159,14 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
 function connected(socket, adminLogin) {
   if (!adminLogin) {
     socket.join("production-viewers");
-    socket.emit("release:update", updating);
+    socket.emit("release:update", active());
   } else socket.emit("release:update", false, { adminLogin: true });
 }
 
 module.exports = {
   start,
   stop: () => stop?.(),
-  active: () => updating,
+  active,
   connected,
   signal,
   observe,

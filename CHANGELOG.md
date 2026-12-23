@@ -1,3 +1,7 @@
+## 1.148.1 · 24/12/2026
+
+- Nginx và Fleet dừng hiển thị trang cập nhật sau 90 giây mất tín hiệu. Bộ cài và triển khai tự kiểm tra, bổ sung mô-đun HTTP njs khi thiếu trên máy chủ tương thích. Xem [hướng dẫn](docs/PRODUCTION_UPDATE.md).
+
 ## 1.148.0 · 24/12/2026
 
 - Trung tâm hỗ trợ có ô tìm kiếm theo chủ đề, hướng dẫn và câu hỏi thường gặp ngay trên trang tổng quan. Có thể xóa bộ lọc khi cần tìm lại.
