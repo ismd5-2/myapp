@@ -1,3 +1,7 @@
+## Kiểm tra tìm kiếm trên điện thoại · 1.142.1
+
+Trên thiết bị có bàn phím ảo, kiểm tra thao tác cuộn đến mục cuối và chạm mở kết quả trong cả hai ô tìm kiếm. Thử lại sau khi chuyển trang và đối chiếu các lối tắt với quyền của tài khoản.
+
 ## Kiểm tra chuyển mục quản trị · 1.140.2
 
 Trên Chrome di động, chuyển từ Người dùng qua Thiết lập và SEO rồi quay về. Kiểm tra số lượt tải `admin.js`, trạng thái thiết bị và nội dung theo quyền. Khi phiên bản thay đổi hoặc lần tải trước lỗi, kiểm tra mã được nạp lại. Đối chiếu hiệu năng với số liệu trên thiết bị nếu Chrome tự đóng.

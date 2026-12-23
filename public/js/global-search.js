@@ -1,213 +1,232 @@
 "use strict";
 
 (() => {
-  const root = document.querySelector("[data-global-search]");
-  if (!root || root.dataset.bound === "1") return;
-  root.dataset.bound = "1";
-
-  const toggle = root.querySelector("[data-global-search-toggle]");
-  const input = root.querySelector("[data-global-search-input]");
-  const results = root.querySelector("[data-global-search-results]");
-  const status = root.querySelector("[data-global-search-status]");
-  const spinner = root.querySelector("[data-global-search-spinner]");
-  const clear = root.querySelector("[data-global-search-clear]");
-  if (!toggle || !input || !results || !status || !window.bootstrap?.Dropdown) return;
-
-  // Metronic 8.2.1 KTSearch references an undeclared minLength on focus.
-  // Bootstrap Dropdown plus the handlers below own this search lifecycle.
-  const dropdown = window.bootstrap.Dropdown.getOrCreateInstance(toggle, { autoClose: "outside" });
-  const labels = {
-    hint: root.dataset.searchHint || App.t("frontend.global_search.search"),
-    empty: root.dataset.searchEmpty || App.t("frontend.global_search.no_results"),
-    error: root.dataset.searchError || App.t("frontend.global_search.search_failed")
-  };
-
-  let timer = null;
-  let controller = null;
-  let activeIndex = -1;
-
   const localHref = value =>
     typeof value === "string" && value.startsWith("/") && !value.startsWith("//") && !/[\\\x00-\x20\x7f]/.test(value);
-
-  function entries() {
-    return Array.from(results.querySelectorAll("[data-global-search-result]"));
-  }
-
-  function setBusy(value) {
-    spinner?.classList.toggle("d-none", !value);
-    clear?.classList.toggle("d-none", value || !input.value);
-  }
-
-  function showStatus(message) {
-    results.replaceChildren();
-    status.textContent = message;
-    status.classList.remove("d-none");
-    activeIndex = -1;
-    input.removeAttribute("aria-activedescendant");
-  }
-
-  function setActive(index) {
-    const items = entries();
-    if (!items.length) {
-      activeIndex = -1;
-      return;
-    }
-    activeIndex = (index + items.length) % items.length;
-    for (const [position, item] of items.entries()) {
-      const active = position === activeIndex;
-      item.classList.toggle("bg-light-primary", active);
-      item.setAttribute("aria-selected", String(active));
-      if (active) {
-        input.setAttribute("aria-activedescendant", item.id);
-        item.scrollIntoView({ block: "nearest" });
-      }
-    }
-  }
 
   function icon(name) {
     const element = document.createElement("i");
     const safe = typeof name === "string" && /^ki-[a-z0-9-]+$/.test(name) ? name : "ki-magnifier";
-    element.className = "ki-duotone " + safe + " fs-2 text-primary";
+    element.className = "ki-outline " + safe;
+    element.setAttribute("aria-hidden", "true");
     return element;
   }
 
-  function render(items) {
-    results.replaceChildren();
-    activeIndex = -1;
-    input.removeAttribute("aria-activedescendant");
+  function normalize(value) {
+    return value
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .replaceAll("\u0111", "d");
+  }
 
-    if (!Array.isArray(items) || !items.length) {
-      showStatus(labels.empty);
-      return;
+  function highlight(title, query) {
+    const text = title.textContent.normalize("NFC");
+    const plain = normalize(text);
+    const start = plain.indexOf(query);
+    if (start < 0 || plain.length !== text.length) return;
+    const match = document.createElement("mark");
+    match.textContent = text.slice(start, start + query.length);
+    title.replaceChildren(text.slice(0, start), match, text.slice(start + query.length));
+  }
+
+  // Both searches keep focus in the input. Each caller supplies its own permitted destinations.
+  function navigationSearch(root, close) {
+    const input = root.querySelector("input");
+    const results = root.querySelector(".nav-search-results");
+    const status = root.querySelector(".nav-search-status");
+    const clear = root.querySelector(".nav-search-clear");
+    const global = root.hasAttribute("data-global-search");
+    const retry = root.querySelector("[data-global-search-retry]");
+    let active;
+
+    function select(link) {
+      if (active === link) return;
+      active?.setAttribute("aria-selected", "false");
+      active = link;
+      if (!link) return input.removeAttribute("aria-activedescendant");
+      link.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", link.id);
     }
 
-    status.classList.add("d-none");
-    items.forEach((item, index) => {
-      if (!localHref(item?.href)) return;
+    function reset() {
+      select(null);
+      results.replaceChildren();
+      status.replaceChildren();
+      clear.hidden = !input.value;
+      if (retry) retry.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+    }
 
-      const link = document.createElement("a");
-      link.href = item.href;
-      link.id = "global-search-result-" + index;
-      link.className = "d-flex align-items-center gap-3 p-3 rounded-3 text-decoration-none text-gray-800";
-      link.dataset.globalSearchResult = "1";
-      link.setAttribute("role", "option");
-      link.setAttribute("aria-selected", "false");
-
-      const symbol = document.createElement("span");
-      symbol.className = "symbol symbol-40px flex-shrink-0";
-      const symbolLabel = document.createElement("span");
-      symbolLabel.className = "symbol-label bg-light-primary";
-      symbolLabel.append(icon(item.icon));
-      symbol.append(symbolLabel);
-
-      const body = document.createElement("span");
-      body.className = "d-flex flex-column flex-grow-1 min-w-0";
-
-      const top = document.createElement("span");
-      top.className = "d-flex align-items-center gap-2";
-      const title = document.createElement("strong");
-      title.className = "text-gray-900 fs-7 text-break";
-      title.textContent = String(item.title || item.href);
-      top.append(title);
-
-      if (item.group) {
-        const badge = document.createElement("span");
-        badge.className = "badge badge-light-primary fs-9 flex-shrink-0";
-        badge.textContent = String(item.group);
-        top.append(badge);
+    function message(text, state) {
+      reset();
+      status.dataset.state = state;
+      if (state === "loading") {
+        const spinner = document.createElement("span");
+        spinner.className = "spinner-border spinner-border-sm";
+        spinner.setAttribute("aria-hidden", "true");
+        spinner.dataset.globalSearchSpinner = "";
+        status.append(spinner);
+      } else {
+        status.append(icon(state === "error" ? "ki-information-2" : "ki-magnifier"));
       }
+      status.append(text);
+      if (retry) retry.hidden = state !== "error";
+    }
 
-      const detail = document.createElement("span");
-      detail.className = "text-muted fs-8 text-break mt-1";
-      detail.textContent = String(item.description || item.href);
+    function render(items, heading, empty) {
+      reset();
+      const query = normalize(input.value.trim());
+      for (const item of items) {
+        if (!localHref(item?.href)) continue;
+        const link = document.createElement("a");
+        link.href = item.href;
+        link.id = results.id + "-" + results.childElementCount;
+        link.className = "nav-search-option";
+        link.tabIndex = -1;
+        if (global) link.dataset.globalSearchResult = "1";
+        link.setAttribute("role", "option");
+        link.setAttribute("aria-selected", "false");
+        const symbol = document.createElement("span");
+        symbol.className = "nav-search-symbol";
+        symbol.append(icon(item.icon));
+        const body = document.createElement("span");
+        body.className = "nav-search-copy";
+        const title = document.createElement("strong");
+        title.textContent = String(item.title || item.href);
+        if (query) highlight(title, query);
+        body.append(title);
+        if (item.description) {
+          const detail = document.createElement("small");
+          detail.textContent = String(item.description);
+          body.append(detail);
+        }
+        link.append(symbol, body);
+        if (item.group) {
+          const group = document.createElement("span");
+          group.className = "badge badge-light";
+          group.textContent = String(item.group);
+          link.append(group);
+        }
+        link.append(icon("ki-arrow-right"));
+        results.append(link);
+      }
+      if (!results.childElementCount) return message(empty, "empty");
+      status.dataset.state = "ready";
+      status.textContent = heading;
+      if (query) {
+        const count = document.createElement("span");
+        count.className = "badge badge-light-primary";
+        count.textContent = String(results.childElementCount);
+        status.append(count);
+      }
+      results.scrollTop = 0;
+      input.setAttribute("aria-expanded", "true");
+    }
 
-      body.append(top, detail);
-      link.append(symbol, body);
-      link.addEventListener("mouseenter", () => setActive(entries().indexOf(link)));
-      link.addEventListener("click", () => dropdown.hide());
-      results.append(link);
+    input.addEventListener("keydown", event => {
+      if (event.isComposing || event.defaultPrevented) return;
+      const first = results.firstElementChild;
+      if (first && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        select(
+          event.key === "ArrowDown"
+            ? active?.nextElementSibling || first
+            : active?.previousElementSibling || results.lastElementChild
+        );
+        active.scrollIntoView({ block: "nearest" });
+      } else if (first && event.key === "Enter" && (active || input.value.trim())) {
+        event.preventDefault();
+        (active || first).click();
+      }
     });
+    results.addEventListener("pointermove", event => {
+      const link = event.target.closest('[role="option"]');
+      if (link && event.pointerType === "mouse") select(link);
+    });
+    results.addEventListener("click", event => {
+      if (event.target.closest("a")) close();
+    });
+    root.addEventListener("mousedown", event => {
+      if (event.button === 0 && event.target.closest(".nav-search-option, .nav-search-clear")) event.preventDefault();
+    });
+    clear.addEventListener("click", () => {
+      input.value = "";
+      input.focus();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return { render, message, reset, normalize };
+  }
 
-    if (!entries().length) showStatus(labels.empty);
+  window.App.navigationSearch = navigationSearch;
+  const root = document.querySelector("[data-global-search]");
+  if (!root || root.dataset.bound === "1" || !window.bootstrap?.Dropdown) return;
+  root.dataset.bound = "1";
+  const toggle = root.querySelector("[data-global-search-toggle]");
+  const input = root.querySelector("[data-global-search-input]");
+  const retry = root.querySelector("[data-global-search-retry]");
+  // Metronic 8.2.1 KTSearch references an undeclared minLength on focus.
+  const dropdown = window.bootstrap.Dropdown.getOrCreateInstance(toggle, { autoClose: "outside" });
+  const list = navigationSearch(root, () => dropdown.hide());
+  let timer, controller;
+
+  function shortcuts() {
+    const links = document.querySelectorAll("#kt_app_sidebar .app-sidebar-menu a.menu-link");
+    return Array.from(links)
+      .filter(link => getComputedStyle(link.parentElement).display !== "none")
+      .map(link => ({
+        title: link.querySelector(".menu-title")?.textContent.trim(),
+        href: link.getAttribute("href"),
+        icon: link.querySelector("i")?.className.match(/\bki-(?!outline\b)[a-z0-9-]+/)?.[0]
+      }));
+  }
+
+  function cancel() {
+    window.clearTimeout(timer);
+    controller?.abort();
   }
 
   async function run(query) {
-    controller?.abort();
     controller = new AbortController();
-    setBusy(true);
-
+    const { signal } = controller;
     try {
-      const response = await window.App.request("/api/search?q=" + encodeURIComponent(query), {
-        signal: controller.signal
-      });
-      if (input.value.trim() !== query) return;
+      const response = await window.App.request("/api/search?q=" + encodeURIComponent(query), { signal });
+      if (signal.aborted || input.value.trim() !== query) return;
       const payload = response?.data || response;
-      render(payload?.items || []);
+      list.render(Array.isArray(payload?.items) ? payload.items : [], App.t("search.results"), App.t("search.empty"));
     } catch (error) {
-      if (error?.name === "AbortError") return;
-      if (input.value.trim() === query) showStatus(error?.message || labels.error);
-    } finally {
-      if (input.value.trim() === query) setBusy(false);
+      if (!signal.aborted && error?.name !== "AbortError") list.message(App.t("search.error"), "error");
     }
   }
 
   function schedule() {
-    if (timer) window.clearTimeout(timer);
-    controller?.abort();
-
+    cancel();
     const query = input.value.trim();
-    setBusy(false);
-    clear?.classList.toggle("d-none", !query);
-
     if (!query) {
-      showStatus(labels.hint);
+      list.render(shortcuts(), App.t("search.quick_access"), App.t("search.hint"));
       return;
     }
-
-    spinner?.classList.remove("d-none");
-    clear?.classList.add("d-none");
+    list.message(App.t("search.loading"), "loading");
     timer = window.setTimeout(() => run(query), 180);
   }
 
-  function openSearch() {
-    dropdown.show();
-    window.setTimeout(() => {
-      input.focus();
-      input.select();
-    }, 0);
-  }
-
   input.addEventListener("input", schedule);
-  input.addEventListener("keydown", event => {
-    const items = entries();
-    if (event.key === "ArrowDown" && items.length) {
-      event.preventDefault();
-      setActive(activeIndex + 1);
-    } else if (event.key === "ArrowUp" && items.length) {
-      event.preventDefault();
-      setActive(activeIndex - 1);
-    } else if (event.key === "Enter" && activeIndex >= 0 && items[activeIndex]) {
-      event.preventDefault();
-      items[activeIndex].click();
-    } else if (event.key === "Escape") {
-      dropdown.hide();
-      toggle.focus();
-    }
-  });
-
-  clear?.addEventListener("click", () => {
-    input.value = "";
-    controller?.abort();
-    if (timer) window.clearTimeout(timer);
-    setBusy(false);
-    showStatus(labels.hint);
+  retry.addEventListener("click", () => {
     input.focus();
+    schedule();
   });
-
-  toggle.addEventListener("shown.bs.dropdown", () => input.focus());
+  toggle.addEventListener("shown.bs.dropdown", () => {
+    schedule();
+    input.focus();
+    input.select();
+  });
+  toggle.addEventListener("hidden.bs.dropdown", () => {
+    cancel();
+    list.reset();
+  });
 
   document.addEventListener("keydown", event => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || event.isComposing) return;
     const target = event.target;
     const editable =
       target instanceof HTMLElement &&
@@ -218,7 +237,9 @@
     if (commandK && document.querySelector("[data-operation-inspector]")) return;
     if (commandK || slash) {
       event.preventDefault();
-      openSearch();
+      dropdown.show();
+      input.focus();
+      input.select();
     }
   });
 })();

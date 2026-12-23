@@ -1,3 +1,7 @@
+## Tìm kiếm nhanh và tìm mục quản trị · 1.142.1
+
+Hai ô tìm kiếm dùng chung danh sách kết quả và cách điều khiển bằng bàn phím. Khi chưa nhập từ khóa, lối tắt lấy từ thanh bên hoặc các mục quản trị hiện có của tài khoản. Thanh đầu trang tiếp tục gọi `/api/search` khi có từ khóa. Ô quản trị lọc tại trình duyệt theo quyền của phiên hiện tại. Xem [cách lập danh sách](GLOBAL_SEARCH_AUTO_INDEX.md).
+
 ## Điều hướng quản trị · 1.140.2
 
 Sau khi xác minh thiết bị, các lần vào Admin trong cùng tài liệu dùng chung hàm khởi tạo của phiên bản đang tải. Nếu phiên bản đổi hoặc tệp tải lỗi, trình duyệt tải lại mã ở lượt tiếp theo. Phạm vi quyền và dữ liệu từng màn hình vẫn lấy từ lần truy cập hiện tại. Giao diện không lưu kết quả xác minh vào bộ nhớ dùng chung.

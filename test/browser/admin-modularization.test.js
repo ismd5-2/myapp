@@ -218,6 +218,31 @@ test(
       }
       assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin-email.js").length, 1);
       assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin.js").length, 1);
+      const search = "[data-admin-feature-search] input";
+      const results = "#admin-feature-results";
+      await page.setViewport({ width: 320, height: 740 });
+      await page.click(search);
+      assert.ok(await page.$(results + ' [role="option"][href="/admin?tab=site"]'));
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await page.$eval(results, el => el.lastElementChild.getAttribute("aria-selected")), "true");
+      await page.keyboard.press("Escape");
+      assert.equal(await page.$eval(search, el => el.getAttribute("aria-expanded")), "false");
+      await page.keyboard.type("vi nguoi dung");
+      await page.keyboard.press("ArrowDown");
+      assert.equal(
+        await page.$eval(search, el =>
+          document.getElementById(el.getAttribute("aria-activedescendant"))?.getAttribute("href")
+        ),
+        "/admin?tab=wallets"
+      );
+      assert.ok(
+        await page.$eval(
+          results,
+          el => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth
+        )
+      );
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "wallets");
       assert.deepEqual(ownerView.errors, []);
       await page.close();
 
@@ -240,8 +265,8 @@ test(
       assert.equal(await readerView.page.$eval('[data-admin-tab="analytics"]', el => el.hidden), true);
       assert.equal(await readerView.page.$eval('[data-admin-tab="site"]', el => el.hidden), true);
       assert.equal(await readerView.page.$eval('[data-admin-tab="system"]', el => el.hidden), true);
-      const search = "[data-admin-feature-search] input";
-      const results = "#admin-feature-results";
+      await readerView.page.click(search);
+      assert.equal(await readerView.page.$(results + ' a[href="/admin?tab=site"]'), null);
       for (const [translation, allowed] of [
         ["admin.users", true],
         ["admin.configs", false]
@@ -257,6 +282,9 @@ test(
         assert.equal(Boolean(await readerView.page.$(results + ' a[href="/admin?tab=users"]')), allowed);
         assert.equal(await readerView.page.$(results + ' a[href="/admin?tab=configs"]'), null);
       }
+      await readerView.page.click("[data-admin-feature-search] .nav-search-clear");
+      assert.equal(await readerView.page.$eval(search, el => el.value), "");
+      assert.ok(await readerView.page.$(results + ' a[href="/admin?tab=users"]'));
       assert.equal(new URL(readerView.page.url()).searchParams.get("tab"), "users");
       assert.deepEqual(readerView.errors, []);
       await readerView.page.close();

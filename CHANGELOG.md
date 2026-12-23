@@ -1,3 +1,7 @@
+## 1.142.1 · 23/12/2026
+
+- Tìm kiếm nhanh trên thanh đầu trang và Tìm mục quản trị hiển thị lối tắt theo quyền, làm nổi bật từ khóa và cho chọn kết quả bằng phím mũi tên, Enter hoặc chạm. Khi tìm kiếm nhanh gặp lỗi mạng, có thể thử lại ngay với từ khóa đang nhập.
+
 ## 1.142.0 · 23/12/2026
 
 - [Thống kê](docs/ANALYTICS_ATTRIBUTION.md) hiển thị nhãn mạng, nhà cung cấp và ASN khi có dữ liệu trong danh sách IP, lịch sử và khách trực tuyến. Cảnh báo quản trị viên khi thấy IP thuộc dải proxy Cloudflare. Nhãn WARP, VPN và proxy khác chỉ mang tính ước tính.

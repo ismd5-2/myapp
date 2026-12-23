@@ -391,7 +391,7 @@
         show(id);
       });
     }
-    mountSearch({ root, groups, canView, hasGrant, node });
+    mountSearch({ root, groups, canView, hasGrant });
     const mobile = root.querySelector("[data-admin-mobile-drawer]");
     const toggle = root.querySelector("[data-admin-mobile-toggle]");
     const nav = mobile.querySelector("nav");
@@ -483,24 +483,36 @@
     if (group) group.open = true;
   }
 
-  function mountSearch({ root, groups, canView, hasGrant, node }) {
+  function mountSearch({ root, groups, canView, hasGrant }) {
     const search = root.querySelector("[data-admin-feature-search]");
     const input = search.querySelector("input");
-    const results = search.querySelector("#admin-feature-results");
+    const panel = search.querySelector(".nav-search-panel");
     const destinations = new Map();
-    const add = (href, label, context = "") => destinations.set(href, { href, label, context });
-    for (const tab of root.querySelectorAll("[data-admin-tab]:not([hidden])"))
-      add(tab.getAttribute("href"), tab.textContent.trim());
+    const shortcuts = [];
+    const add = (href, title, context = "", symbol = "setting-2") => {
+      const description = context !== title ? context : "";
+      destinations.set(href, { href, title, description, icon: "ki-" + symbol });
+    };
+    for (const tab of root.querySelectorAll("[data-admin-tab]:not([hidden])")) {
+      const href = tab.getAttribute("href");
+      const title = tab.textContent.trim();
+      const symbol = tab.querySelector("i")?.className.match(/\bki-(?!outline\b)[a-z0-9-]+/)?.[0];
+      const item = { href, title, icon: symbol };
+      shortcuts.push(item);
+      destinations.set(href, item);
+    }
     for (const [group, { tabs }] of Object.entries(groups)) {
-      for (const [id, label] of tabs) if (canView(id) && !area(id)) add("/admin?tab=" + id, label, areaLabel(group));
+      for (const [id, label] of tabs)
+        if (canView(id) && !area(id)) add("/admin?tab=" + id, label, areaLabel(group), icons[id]);
     }
     for (const item of available(hasGrant, root.dataset.adminRole))
-      add(url(item), App.t(item.label), areaLabel(item.area));
+      add(url(item), App.t(item.label), areaLabel(item.area), icons[item.id] || icons[item.group]);
     if (root.dataset.adminRole === "admin" && hasGrant("updates.read"))
       add(
         "/admin?tab=core&coreTab=githubCenter&ciStudio=1",
         App.t("workflow_studio.title"),
-        App.t("workflow_studio.search_terms")
+        App.t("workflow_studio.search_terms"),
+        icons.development
       );
     if (canView("site")) {
       for (const [key, label, grant] of [
@@ -516,41 +528,45 @@
         if (!grant || hasGrant(grant))
           add("/admin?tab=site&siteTab=" + key, label, App.t("frontend.admin.website_settings"));
     }
-    if (canView("mobileApp")) add("/admin?tab=mobileApp", App.t("admin_navigation.pwa"), App.t("admin.site"));
-    const normalize = value =>
-      value
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "")
-        .replaceAll("\u0111", "d");
+    if (canView("mobileApp"))
+      add("/admin?tab=mobileApp", App.t("admin_navigation.pwa"), App.t("admin.site"), icons.mobileApp);
     const close = () => {
-      results.hidden = true;
+      panel.hidden = true;
+      list.reset();
     };
+    const list = App.navigationSearch(search, close);
     const show = () => {
-      const query = normalize(input.value.trim());
-      results.replaceChildren();
-      if (!query) return close();
-      for (const { href, label, context } of destinations.values()) {
-        if (!normalize(label + " " + context).includes(query)) continue;
-        const link = node("a", label, "d-block rounded px-3 py-2 text-break text-hover-primary");
-        link.href = href;
-        if (context && context !== label) link.append(node("small", context, "d-block text-muted"));
-        results.append(link);
-      }
-      if (!results.children.length)
-        results.append(node("p", App.t("admin_navigation.search_empty"), "text-muted px-3 py-2 mb-0"));
-      results.hidden = false;
+      const query = list.normalize(input.value.trim());
+      const items = query
+        ? [...destinations.values()].filter(item =>
+            list.normalize(item.title + " " + (item.description || "")).includes(query)
+          )
+        : shortcuts;
+      list.render(
+        items,
+        query ? App.t("search.results") : App.t("search.quick_access"),
+        App.t("admin_navigation.search_empty")
+      );
+      panel.hidden = false;
     };
     input.addEventListener("input", show);
     input.addEventListener("focus", show);
+    input.addEventListener("click", () => {
+      if (panel.hidden) show();
+    });
     search.addEventListener("focusout", event => {
       if (!search.contains(event.relatedTarget)) close();
     });
     search.addEventListener("keydown", event => {
-      if (event.key === "Escape" && !results.hidden) {
+      if (event.isComposing) return;
+      if (event.key === "Escape" && !panel.hidden) {
         event.preventDefault();
         input.focus();
         close();
+      } else if (panel.hidden && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+        event.preventDefault();
+        input.focus();
+        show();
       }
     });
   }
