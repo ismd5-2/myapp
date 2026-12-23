@@ -71,6 +71,11 @@
     if (className) element.className = className;
     return element;
   }
+  function icon(name) {
+    const mark = node("i", undefined, "ki-outline ki-" + name);
+    mark.setAttribute("aria-hidden", "true");
+    return mark;
+  }
   function button(label, action, className = buttonClass) {
     const element = node("button", label, className);
     element.type = "button";
@@ -113,12 +118,14 @@
       event.preventDefault();
       if (save.disabled) return;
       save.disabled = true;
+      save.setAttribute("aria-busy", "true");
       try {
         await work();
       } catch (error) {
         if (error.name !== "AbortError") showError(error);
       } finally {
         save.disabled = false;
+        save.removeAttribute("aria-busy");
       }
     });
     return save;
@@ -156,6 +163,7 @@
     const guest = mode === "guest";
     const endpoint = staff ? "/api/admin/support" : guest ? "/api/support/guest" : "/api/support";
     const view = node("div", undefined, "ticket-workspace");
+    view.dataset.ticketMode = mode;
     const alert = node("p", "", "alert alert-danger d-none");
     alert.setAttribute("role", "alert");
     host.replaceChildren(alert, view);
@@ -189,7 +197,7 @@
       releaseView();
       activeView = new AbortController();
       alert.classList.add("d-none");
-      const loading = node("div", undefined, "ticket-placeholder");
+      const loading = node("div", undefined, "ticket-surface ticket-placeholder");
       loading.setAttribute("role", "status");
       loading.append(
         node("span", undefined, "spinner-border spinner-border-sm"),
@@ -204,7 +212,9 @@
             const actions = node("div", undefined, "ticket-action-row");
             actions.append(button(t("retry"), () => show(render)));
             if (!guest) actions.append(button(t("back"), () => show(list)));
-            view.replaceChildren(paragraph(t("failed"), "ticket-placeholder"), actions);
+            const retry = node("div", undefined, "ticket-surface ticket-failure");
+            retry.append(icon("information-2"), paragraph(t("failed")), actions);
+            view.replaceChildren(retry);
             failed(error);
           }
         });
@@ -286,7 +296,10 @@
     }
     function attachmentInput(form) {
       const block = node("div", undefined, "ticket-attachments");
-      block.append(node("h3", t("images"), "ticket-field-heading"));
+      const count = node("span", "0 / 5", "ticket-count");
+      const title = node("h3", t("images"), "ticket-field-heading");
+      title.append(count);
+      block.append(title);
       const drop = node("label", undefined, "ticket-dropzone");
       const images = node("input");
       images.type = "file";
@@ -341,6 +354,7 @@
             () => {
               URL.revokeObjectURL(url);
               selected.delete(key);
+              count.textContent = selected.size + " / 5";
               row.remove();
               images.focus();
             },
@@ -350,6 +364,7 @@
           row.append(image, name, remove);
           preview.append(row);
           selected.set(key, { file, url });
+          count.textContent = selected.size + " / 5";
         }
       }
 
@@ -415,10 +430,11 @@
       let cleanPreview;
       const getHtml = () =>
         current ? current.getData() : input.value === initialText ? initial : textToHtml(input.value);
+      const numbers = new Intl.NumberFormat(document.documentElement.lang);
       const update = () => {
         if (knowledge) return;
         const length = htmlToText(getHtml()).length;
-        counter.textContent = new Intl.NumberFormat(document.documentElement.lang).format(length) + " / 10,000";
+        counter.textContent = numbers.format(length) + " / " + numbers.format(10000);
         counter.classList.toggle("text-danger", length > 10000);
       };
       const focus = () => (current ? current.editing.view.focus() : input.focus());
@@ -437,10 +453,10 @@
         else focus();
       });
       toggle.setAttribute("aria-pressed", "false");
+      if (!knowledge) bar.append(counter);
       bar.append(toggle);
       editing.append(input);
       wrap.append(bar, editing, preview);
-      if (!knowledge) wrap.append(counter);
       form.append(label, wrap);
       input.addEventListener("input", update);
       signal.addEventListener("abort", () => current?.destroy().catch(() => {}), { once: true });
@@ -517,11 +533,16 @@
       };
     }
 
-    function heading(title, description, items = []) {
+    function heading(title, description, items = [], symbol) {
       const header = node("header", undefined, "ticket-heading");
       const text = node("div", undefined, "ticket-heading-copy");
       text.append(node("h2", title));
       if (description) text.append(paragraph(description));
+      if (symbol) {
+        const mark = node("span", undefined, "help-icon");
+        mark.append(icon(symbol));
+        header.append(mark);
+      }
       header.append(text);
       if (items.length) {
         const actions = node("div", undefined, "ticket-action-row");
@@ -538,10 +559,41 @@
       return badge;
     }
 
-    function top(items) {
-      const bar = node("div", undefined, "d-flex flex-wrap gap-2 mb-5");
-      bar.append(...items);
-      view.append(bar);
+    function staffNav(active) {
+      const nav = node("nav", undefined, "help-nav nav nav-pills ticket-nav");
+      nav.setAttribute("aria-label", help("navigation"));
+      const sections = [
+        ["queue", "messages", t("queue"), () => show(list)],
+        ["reports", "chart-simple", t("reports"), () => show(reports)]
+      ];
+      if (admin)
+        sections.push(
+          ["faq", "question-2", help("faq"), () => showKnowledge("faq")],
+          ["guide", "book-open", help("guides"), () => showKnowledge("guide")],
+          ["settings", "setting-2", t("settings"), () => show(configuration)]
+        );
+      for (const [id, symbol, label, navigate] of sections) {
+        const item = button(
+          label,
+          () => {
+            if (id !== active) navigate();
+          },
+          "nav-link"
+        );
+        item.prepend(icon(symbol));
+        if (id === active) {
+          item.classList.add("active");
+          item.setAttribute("aria-current", "page");
+        }
+        nav.append(item);
+      }
+      view.append(nav);
+    }
+
+    function priorityBadge(priority) {
+      const badge = node("span", priorityText(priority), "ticket-priority");
+      badge.dataset.priority = priority;
+      return badge;
     }
     function signOutButton() {
       return button(t("guest_sign_out"), async () => {
@@ -615,19 +667,19 @@
       if (signal.aborted) return;
       locationTicket(null);
       view.replaceChildren();
-      const actions = staff
-        ? [
-            button(t("reports"), () => show(reports)),
-            ...(admin
-              ? [
-                  button(help("faq"), () => show(signal => knowledgeList("faq", signal))),
-                  button(help("guides"), () => show(signal => knowledgeList("guide", signal))),
-                  button(t("settings"), () => show(configuration))
-                ]
-              : [])
-          ]
-        : [button(t("new_ticket"), () => show(newTicket), "btn btn-sm btn-primary")];
-      heading(t(staff ? "staff_queue" : "my_tickets"), t(staff ? "staff_queue_help" : "my_tickets_help"), actions);
+      const actions = [];
+      if (staff) staffNav("queue");
+      else {
+        const create = button(t("new_ticket"), () => show(newTicket), "btn btn-sm btn-primary");
+        create.prepend(icon("plus"));
+        actions.push(create);
+      }
+      heading(
+        t(staff ? "staff_queue" : "my_tickets"),
+        t(staff ? "staff_queue_help" : "my_tickets_help"),
+        actions,
+        "messages"
+      );
 
       const split = node("div", undefined, "ticket-list-layout");
       const sidebar = node("aside", undefined, "ticket-sidebar ticket-surface");
@@ -705,7 +757,7 @@
         if (!staff && page === 1 && !Object.keys(query).length) recent = items.slice(0, 3);
         const categories = new Map(categoryOptions());
         for (const item of items) {
-          const row = node("tr");
+          const row = node("tr", undefined, "ticket-row");
           const link = button(item.subject, () => open(item.id), "ticket-subject");
           const info = node("span", "#" + item.code, "ticket-code");
           const subject = node("div", undefined, "ticket-subject-cell");
@@ -717,8 +769,11 @@
           const updated = node("time", fmt(item.updatedAt));
           if (item.updatedAt) updated.dateTime = item.updatedAt;
           row.append(cell(subject), cell(categories.get(item.category) || item.category), cell(state));
-          if (staff) row.append(cell(priorityText(item.priority)));
+          if (staff) row.append(cell(priorityBadge(item.priority)));
           row.append(cell(updated));
+          for (const [index, col] of Array.from(row.cells).entries()) {
+            if (index) col.dataset.label = t(columns[index]);
+          }
           target.append(row);
         }
       }
@@ -740,6 +795,7 @@
         table = App.ui.dataTable({
           tableId: staff ? "admin.support-tickets" : "account.support-tickets",
           preferencesUrl: endpoint + "/table-presentation",
+          emptyLabel: t("empty"),
           translate: (key, params) => App.t(["table_controls", key].join("."), params),
           target: rows,
           mode: "cursor",
@@ -800,9 +856,12 @@
         url.searchParams.delete("ticket");
         history.replaceState(history.state, "", url);
       }
-      heading(t("new_ticket"), t(guest ? "guest_create_hint" : "create_hint"), [
-        guest ? signOutButton() : button(t("back"), () => show(list))
-      ]);
+      heading(
+        t("new_ticket"),
+        t(guest ? "guest_create_hint" : "create_hint"),
+        [guest ? signOutButton() : button(t("back"), () => show(list))],
+        "message-add"
+      );
       const split = node("div", undefined, "ticket-form-layout");
       const form = node("form", undefined, "ticket-compose ticket-surface");
       const subject = input("text", "", 160);
@@ -830,30 +889,31 @@
       );
       if (!staff) keepComposerActionVisible(form, send, signal);
       split.append(form);
-      if (requester?.name || requester?.email || recent.length) {
-        const context = node("aside", undefined, "ticket-sidebar ticket-form-sidebar");
-        if (requester?.name || requester?.email) {
-          const contact = node("section", undefined, "ticket-surface ticket-contact");
-          contact.append(node("h3", t("requester")));
-          if (requester.name) contact.append(node("strong", requester.name));
-          if (requester.email) contact.append(paragraph(requester.email));
-          context.append(contact);
-        }
-        if (recent.length) {
-          const last = node("section", undefined, "ticket-surface ticket-recent");
-          last.append(node("h3", t("recent_tickets")));
-          for (const item of recent) {
-            const entry = node("div", undefined, "ticket-recent-entry");
-            entry.append(
-              button(item.subject, () => open(item.id), "ticket-subject"),
-              statusBadge(item.status)
-            );
-            last.append(entry);
-          }
-          context.append(last);
-        }
-        split.append(context);
+      const context = node("aside", undefined, "ticket-sidebar ticket-form-sidebar");
+      const tip = node("section", undefined, "ticket-surface ticket-contact ticket-tip");
+      tip.append(icon("shield-tick"), node("h3", t("before_sending")), paragraph(t("ticket_tip")));
+      context.append(tip);
+      if (requester?.name || requester?.email) {
+        const contact = node("section", undefined, "ticket-surface ticket-contact");
+        contact.append(node("h3", t("requester")));
+        if (requester.name) contact.append(node("strong", requester.name));
+        if (requester.email) contact.append(paragraph(requester.email));
+        context.append(contact);
       }
+      if (recent.length) {
+        const last = node("section", undefined, "ticket-surface ticket-recent");
+        last.append(node("h3", t("recent_tickets")));
+        for (const item of recent) {
+          const entry = node("div", undefined, "ticket-recent-entry");
+          entry.append(
+            button(item.subject, () => open(item.id), "ticket-subject"),
+            statusBadge(item.status)
+          );
+          last.append(entry);
+        }
+        context.append(last);
+      }
+      split.append(context);
       view.append(split);
     }
 
@@ -918,7 +978,11 @@
         const date = node("time", fmt(message.at), "text-muted small");
         date.dateTime = message.at;
         const header = node("div", undefined, "ticket-message-header");
-        header.append(node("strong", t(`kind_${message.kind}`)), date);
+        const author = node("strong", t(`kind_${message.kind}`));
+        author.prepend(
+          icon(message.kind === "note" ? "lock-2" : message.kind === "staff" ? "messages" : "profile-circle")
+        );
+        header.append(author, date);
         const text = message.html
           ? node("div", undefined, "ticket-rich-content")
           : paragraph(message.text, "ticket-message-text");
@@ -946,6 +1010,7 @@
     function reply(ticket, container) {
       const signal = activeView.signal;
       const form = node("form", undefined, "ticket-compose ticket-reply");
+      form.tabIndex = -1;
       form.append(node("h3", t("reply_heading")));
       if (staff && meta.templates.length) {
         const options = select([
@@ -966,8 +1031,18 @@
       if (staff) {
         const mentionBox = node("fieldset", undefined, "d-none mb-3");
         mentionBox.append(node("legend", t("mention_staff"), "fs-6"), mentionPeople.wrap);
-        form.append(field(t("reply_type"), type), mentionBox);
-        type.addEventListener("change", () => mentionBox.classList.toggle("d-none", type.value !== "note"));
+        const hint = paragraph(t("internal_hint"), "ticket-private-hint");
+        hint.prepend(icon("lock-2"));
+        hint.setAttribute("role", "status");
+        hint.hidden = true;
+        form.append(field(t("reply_type"), type), hint, mentionBox);
+        type.addEventListener("change", () => {
+          const note = type.value === "note";
+          form.classList.toggle("ticket-internal", note);
+          mentionBox.classList.toggle("d-none", !note);
+          hint.hidden = !note;
+          send.textContent = t(note ? "add_note" : "send");
+        });
       }
       const message = editor(form, { openImages: () => images.open() });
       const images = attachmentInput(form);
@@ -989,20 +1064,31 @@
       );
       if (!staff) keepComposerActionVisible(form, send, signal);
       container.append(form);
+      return form;
     }
     function rate(ticket, container) {
-      const form = node("form", undefined, "border-top my-4 pt-4");
-      const score = select([
-        ["", t("select_rating")],
-        ...[1, 2, 3, 4, 5].map(value => [value, String(value) + " / 5"])
-      ]);
-      score.required = true;
-      form.append(field(t("survey"), score));
+      const form = node("form", undefined, "ticket-survey");
+      const scores = node("fieldset");
+      scores.append(node("legend", t("survey"), "fs-6 fw-semibold"));
+      for (let value = 1; value <= 5; value++) {
+        const option = node("label");
+        const radio = input("radio", String(value));
+        radio.className = "visually-hidden";
+        radio.name = "rating";
+        radio.required = true;
+        radio.setAttribute("aria-label", value + " / 5");
+        option.append(radio, icon("star"), document.createTextNode(value));
+        scores.append(option);
+      }
+      form.append(scores);
       submit(
         form,
         t("rate"),
         async () => {
-          await api("/tickets/" + ticket.id + "/rate", { method: "POST", data: { rating: Number(score.value) } });
+          await api("/tickets/" + ticket.id + "/rate", {
+            method: "POST",
+            data: { rating: Number(form.elements.rating.value) }
+          });
           open(ticket.id);
         },
         failed
@@ -1013,7 +1099,11 @@
       const [ticket] = await Promise.all([api("/tickets/" + id), loadMeta()]);
       if (signal.aborted) return;
       view.replaceChildren();
-      heading(ticket.subject, "#" + ticket.code, [guest ? signOutButton() : button(t("back"), () => show(list))]);
+      const header = heading(ticket.subject, "#" + ticket.code, [
+        guest ? signOutButton() : button(t("back"), () => show(list))
+      ]);
+      header.querySelector("p").append(statusBadge(ticket.status));
+      header.classList.add("ticket-detail-heading");
       const split = node("div", undefined, "ticket-detail-layout");
       const thread = node("section", undefined, "ticket-thread ticket-surface");
       thread.append(node("h3", t("conversation")));
@@ -1026,7 +1116,7 @@
         ["created_at", fmt(ticket.createdAt)],
         ["updated_at", fmt(ticket.updatedAt)]
       ];
-      if (staff) details.push(["priority", priorityText(ticket.priority)]);
+      if (staff) details.push(["priority", priorityBadge(ticket.priority)]);
       if (staff && ticket.requester)
         details.push(["requester", [ticket.requester.name, ticket.requester.email].filter(Boolean).join(" · ")]);
       if (ticket.rating) details.push(["satisfaction", ticket.rating + " / 5"]);
@@ -1049,7 +1139,7 @@
       }
       conversation(ticket, thread);
       if (staff && ticket.history?.length > 1) {
-        const historyBox = node("details", undefined, "my-5");
+        const historyBox = node("details", undefined, "ticket-disclosure ticket-history");
         historyBox.append(node("summary", t("history"), "fw-semibold"));
         for (const entry of ticket.history) {
           const row = paragraph(fmt(entry.at) + " · " + t(`history_${entry.action}`));
@@ -1080,7 +1170,19 @@
       }
       if (!staff && ["resolved", "closed"].includes(ticket.status) && !ticket.mergedInto && !ticket.rating)
         rate(ticket, thread);
-      if (ticket.status !== "closed" && !ticket.mergedInto) reply(ticket, thread);
+      if (ticket.status !== "closed" && !ticket.mergedInto) {
+        const composer = reply(ticket, thread);
+        const jump = button(
+          t("jump_reply"),
+          () => {
+            composer.focus({ preventScroll: true });
+            composer.scrollIntoView({ block: "start" });
+          },
+          "btn btn-sm btn-primary"
+        );
+        jump.prepend(icon("message-edit"));
+        header.querySelector(".ticket-action-row").prepend(jump);
+      }
     }
 
     const guestToken = () => new URLSearchParams(location.hash.slice(1)).get("token");
@@ -1091,7 +1193,7 @@
       if (token) history.replaceState(history.state, "", location.pathname + location.search);
       if (token) {
         view.replaceChildren();
-        heading(t("guest_title"), t("verify_intro"));
+        heading(t("guest_title"), t("verify_intro"), [], "shield-tick");
         const form = node("form", undefined, "ticket-compose ticket-guest-form ticket-surface");
         submit(
           form,
@@ -1119,9 +1221,9 @@
         if (error.status !== 401) failed(error);
       }
       view.replaceChildren();
-      heading(t("guest_title"), t("guest_description"));
+      heading(t("guest_title"), t("guest_description"), [], "sms");
       const form = node("form", undefined, "ticket-compose ticket-guest-form ticket-surface");
-      const purpose = node("fieldset", undefined, "d-flex flex-wrap gap-4 mb-4");
+      const purpose = node("fieldset", undefined, "ticket-purpose");
       purpose.append(node("legend", t("guest_purpose"), "fs-6 mb-2"));
       const choice = (value, key) => {
         const label = node("label", undefined, "d-inline-flex gap-2 align-items-center");
@@ -1161,7 +1263,17 @@
           });
           alert.classList.add("d-none");
           captcha.dispose();
-          form.replaceChildren(node("p", t("guest_sent"), "alert alert-success mb-0"));
+          const receipt = node("div", undefined, "ticket-receipt");
+          receipt.setAttribute("role", "status");
+          receipt.tabIndex = -1;
+          receipt.append(
+            icon("check-circle"),
+            node("h3", t("mail_heading")),
+            paragraph(t("guest_sent")),
+            paragraph(t("receipt_hint"))
+          );
+          form.replaceChildren(receipt);
+          receipt.focus();
         },
         error => {
           captcha.reset(error);
@@ -1190,8 +1302,8 @@
       const { items, topics } = await api(path);
       if (signal.aborted) return;
       view.replaceChildren();
+      staffNav(kind);
       heading(knowledgeTitle(kind), help("manage_intro"), [
-        button(t("back"), () => show(list)),
         button(help("add_entry"), () => show(() => knowledgeForm(kind, topics)), "btn btn-sm btn-primary")
       ]);
       if (!items.length) {
@@ -1202,10 +1314,14 @@
       for (const item of items) {
         const row = node("li");
         row.dataset.knowledgeSlug = item.slug;
-        const title = node("div", undefined, "d-grid gap-1");
+        const title = node("div", undefined, "ticket-knowledge-title");
         const link = node("a", item.title, "fw-bold");
         link.href = kind === "guide" ? "/support/guides/" + item.slug : "/support/faq#" + item.slug;
-        title.append(link, node("span", help("topic_" + item.topic), "text-muted fs-7"));
+        title.append(
+          icon(kind === "guide" ? "book-open" : "question-2"),
+          link,
+          node("span", help("topic_" + item.topic), "help-tag")
+        );
         const actions = node("div", undefined, "ticket-action-row");
         actions.append(
           button(help("edit_entry"), () => show(signal => knowledgeForm(kind, topics, item.slug, signal))),
@@ -1309,8 +1425,8 @@
       await loadMeta();
       if (signal.aborted) return;
       view.replaceChildren();
-      top([button(t("back"), () => show(list))]);
-      view.append(node("h2", t("reports"), "h4 mb-4"));
+      staffNav("reports");
+      heading(t("reports"), null, [], "chart-simple");
       const now = new Date();
       const day = 86400000;
       const datePart = value => {
@@ -1324,15 +1440,20 @@
       const categories = select([["", t("all")], ...categoryOptions()]);
       const people = select([["", t("all")], ...teamOptions()]);
       since.required = until.required = true;
-      const form = node("form", undefined, "d-flex flex-wrap gap-3 align-items-end");
+      const form = node("form", undefined, "ticket-filters ticket-report-filters ticket-surface");
       form.append(
         field(t("from"), since),
         field(t("to"), until),
         field(t("category"), categories),
         field(t("assignee"), people)
       );
-      const report = node("dl", undefined, "row row-cols-2 my-5");
-      const hours = value => (value === null ? "—" : (value / 3600000).toFixed(1) + " h");
+      const report = node("dl", undefined, "ticket-metrics");
+      report.setAttribute("aria-live", "polite");
+      const number = new Intl.NumberFormat(document.documentElement.lang, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      });
+      const hours = value => (value === null ? "—" : number.format(value / 3600000) + " h");
       const load = async () => {
         const start = new Date(since.value + "T00:00:00");
         const end = new Date(until.value + "T00:00:00");
@@ -1340,7 +1461,13 @@
         const query = new URLSearchParams({ from: start.toISOString(), to: end.toISOString() });
         if (categories.value) query.set("category", categories.value);
         if (people.value) query.set("assignee", people.value);
-        const data = await api("/reports?" + query);
+        report.setAttribute("aria-busy", "true");
+        let data;
+        try {
+          data = await api("/reports?" + query, { signal });
+        } finally {
+          report.removeAttribute("aria-busy");
+        }
         if (signal.aborted) return;
         const values = {
           tickets: data.tickets,
@@ -1348,20 +1475,40 @@
           resolved: data.resolved,
           first_reply: hours(data.firstReplyMs),
           resolution: hours(data.resolutionMs),
-          satisfaction: data.satisfaction === null ? "—" : data.satisfaction.toFixed(1) + " / 5",
+          satisfaction: data.satisfaction === null ? "—" : number.format(data.satisfaction) + " / 5",
           rated: data.rated
         };
+        const symbols = {
+          tickets: "messages",
+          answered: "send",
+          resolved: "check-circle",
+          first_reply: "timer",
+          resolution: "time",
+          satisfaction: "star",
+          rated: "people"
+        };
         report.replaceChildren(
-          ...Object.entries(values).flatMap(([key, value]) => [node("dt", t(key)), node("dd", value)])
+          ...Object.entries(values).map(([key, value]) => {
+            const card = node("div", undefined, "ticket-surface ticket-metric");
+            const title = node("dt", t(key));
+            title.prepend(icon(symbols[key]));
+            card.append(title, node("dd", value));
+            return card;
+          })
         );
       };
-      submit(form, t("filter"), load, failed);
+      const run = submit(form, t("filter"), load, failed);
       view.append(form, report);
-      await load();
+      run.disabled = true;
+      try {
+        await load();
+      } finally {
+        run.disabled = false;
+      }
     }
 
     function choosePeople(people, initial = []) {
-      const wrap = node("div", undefined, "d-flex flex-wrap gap-3");
+      const wrap = node("div", undefined, "ticket-people");
       for (const user of people) {
         const label = node("label", undefined, "form-check form-check-sm");
         const box = node("input", undefined, "form-check-input");
@@ -1374,7 +1521,7 @@
       return { wrap, selected: () => Array.from(wrap.querySelectorAll("input:checked"), control => control.value) };
     }
     function routingRule(form, key, initial, people) {
-      const block = node("fieldset", undefined, "border rounded p-4 my-3");
+      const block = node("fieldset", undefined, "ticket-rule");
       const mode = select(
         [
           ["all", t("all_staff")],
@@ -1382,6 +1529,7 @@
         ],
         initial.mode
       );
+      mode.setAttribute("aria-label", t(key));
       const chooser = choosePeople(people, initial.users);
       const summary = paragraph("");
       const update = () => {
@@ -1399,11 +1547,11 @@
       return () => ({ mode: mode.value, users: chooser.selected() });
     }
     function categoriesEditor(form, config, people) {
-      const box = node("fieldset", undefined, "border rounded p-4 my-3");
-      box.append(node("legend", t("category"), "float-none w-auto fs-6"));
+      const box = node("fieldset", undefined, "ticket-surface ticket-config-group");
+      box.append(node("legend", t("category")));
       const items = [];
       function add(item = { id: "", vi: "", en: "", assignees: [] }) {
-        const row = node("div", undefined, "border-bottom mb-3 pb-3");
+        const row = node("div", undefined, "ticket-config-item ticket-category");
         const key = input("text", item.id, 30);
         const vi = input("text", item.vi, 70);
         const en = input("text", item.en, 70);
@@ -1432,11 +1580,11 @@
       return () => items.filter(item => item.row.isConnected).map(item => item.get());
     }
     function templateEditor(form, config) {
-      const box = node("fieldset", undefined, "border rounded p-4 my-3");
-      box.append(node("legend", t("templates"), "float-none w-auto fs-6"));
+      const box = node("fieldset", undefined, "ticket-surface ticket-config-group");
+      box.append(node("legend", t("templates")));
       const items = [];
       function add(item = { label: "", text: "", language: "vi" }) {
-        const row = node("div", undefined, "border-bottom mb-3 pb-3");
+        const row = node("div", undefined, "ticket-config-item ticket-template");
         const label = input("text", item.label, 100);
         const text = node("textarea", undefined, textClass);
         text.rows = 3;
@@ -1469,23 +1617,33 @@
       const { settings, staff: people } = await api("/settings");
       if (signal.aborted) return;
       view.replaceChildren();
-      top([button(t("back"), () => show(list))]);
-      view.append(node("h2", t("settings"), "h4 mb-4"));
-      const form = node("form");
-      const inApp = routingRule(form, "in_app", settings.inApp, people);
-      const email = routingRule(form, "email_channel", settings.email, people);
-      const escalation = routingRule(form, "escalation", settings.escalation, people);
+      staffNav("settings");
+      const emailActivity = node("a", t("email_activity"), "btn btn-sm btn-light-primary");
+      emailActivity.href = "/admin?tab=outbox";
+      const emailTemplates = node("a", t("email_templates"), "btn btn-sm btn-light-primary");
+      emailTemplates.href = "/admin?tab=emails";
+      heading(t("settings"), null, [emailActivity, emailTemplates], "setting-2");
+      const form = node("form", undefined, "ticket-settings");
+      const notifications = node("fieldset", undefined, "ticket-surface ticket-config-group ticket-channels");
+      notifications.append(node("legend", t("notify_team")));
+      const inApp = routingRule(notifications, "in_app", settings.inApp, people);
+      const email = routingRule(notifications, "email_channel", settings.email, people);
+      const escalation = routingRule(notifications, "escalation", settings.escalation, people);
+      const deadlines = node("fieldset", undefined, "ticket-surface ticket-config-group ticket-deadlines");
       const hours = input("number", settings.replyHours);
       const days = input("number", settings.autoCloseDays);
       hours.min = days.min = "1";
       hours.max = "720";
       days.max = "90";
       hours.required = days.required = true;
-      form.append(field(t("reply_hours"), hours), field(t("auto_close_days"), days));
+      deadlines.append(
+        node("legend", t("deadlines")),
+        field(t("reply_hours"), hours),
+        field(t("auto_close_days"), days)
+      );
+      form.append(notifications, deadlines);
       const categories = categoriesEditor(form, settings, people);
       const templates = templateEditor(form, settings);
-      const status = node("p", "", "text-success mt-3");
-      status.setAttribute("role", "status");
       submit(
         form,
         t("save"),
@@ -1504,15 +1662,11 @@
           });
           meta = null;
           alert.classList.add("d-none");
-          status.textContent = t("saved");
+          App.toast(t("saved"));
         },
         failed
       );
-      const emailActivity = node("a", t("email_activity"), "btn btn-sm btn-light-primary ms-2");
-      emailActivity.href = "/admin?tab=outbox";
-      const emailTemplates = node("a", t("email_templates"), "btn btn-sm btn-light-primary ms-2");
-      emailTemplates.href = "/admin?tab=emails";
-      view.append(form, status, emailActivity, emailTemplates);
+      view.append(form);
     }
 
     const initialTicket = ticket || new URLSearchParams(location.search).get("ticket");
