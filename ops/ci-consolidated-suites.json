@@ -225,6 +225,7 @@
         "test/browser/mobile-footer-ajax.browser.test.js",
         "test/browser/navigation-n3.browser.test.js",
         "test/browser/page-loader-modes.browser.test.js",
+        "test/browser/production-update.browser.test.js",
         "test/browser/release-smoke-matrix.test.js",
         "test/browser/ui3-outbox-audit.browser.test.js",
         "services/pageNavigation.js",
@@ -255,6 +256,7 @@
       "tests": [
         "test/browser/navigation-n3.browser.test.js",
         "test/browser/page-loader-modes.browser.test.js",
+        "test/browser/production-update.browser.test.js",
         "test/browser/release-smoke-matrix.test.js",
         "test/browser/ui3-outbox-audit.browser.test.js",
         "test/browser/mobile-footer-ajax.browser.test.js",

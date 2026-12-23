@@ -1,3 +1,11 @@
+## Bảo trì từ bước xác minh · 1.146.3
+
+Tab đang mở nhận tín hiệu từ bước 1 của triển khai production và tự đối chiếu khi lỡ thông báo. Xem [cơ chế dự phòng và cách kiểm tra](PRODUCTION_UPDATE.md).
+
+## Cấu hình NotifyVN khi cài đặt · 1.146.2
+
+Bộ cài nguồn và deploy trực tiếp kiểm tra đích proxy trước khi nạp lại. Standalone và Nginx Manager sinh sẵn quy tắc riêng cho luồng. Fleet tự đối soát khi đổi bản. [Phạm vi tự động và trường hợp cần kiểm tra](NGINX_MANAGER.md#notifyvn-sse).
+
 ## NotifyVN và Tracing · 1.146.1
 
 Fleet chuyển chỉ thị tắt bộ đệm SSE cho Nginx HTTPS. Tracing đo một lần khi ứng dụng gửi khung dữ liệu đầu tiên. Nhịp giữ kết nối và thời điểm đóng luồng không thay đổi mẫu đã ghi. Xem [kiểm tra khi triển khai](NGINX_MANAGER.md#notifyvn-sse).

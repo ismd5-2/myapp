@@ -393,7 +393,7 @@ class RecoveryTest(unittest.TestCase):
         for bucket in (None, 128, 256, 512):
             for legacy in (False, True):
                 data = https_ingress.nginx_config(
-                    self.domain, 39080, state / "acme", tls=True, hash_bucket=bucket
+                    self.domain, 39080, state / "acme", tls=True, hash_bucket=bucket, notifyvn=not legacy
                 )
                 if legacy:
                     data = data.replace(b"Owned by Application Standalone.", b"Owned by ISMD5 Standalone.")

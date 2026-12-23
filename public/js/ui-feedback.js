@@ -221,38 +221,75 @@
     dialog.showModal();
   }
 
+  // Socket.IO delivers immediately. A visible tab also reconciles missed
+  // packets, including pages opened without a working Socket.IO transport.
+  let revision = 0,
+    checking = false,
+    adminLogin = false,
+    timer;
+  function scheduleCheck(delay = updateDialog ? 4000 : 15000) {
+    clearTimeout(timer);
+    if (!document.hidden && !adminLogin) timer = setTimeout(checkUpdate, delay);
+  }
+  function acceptUpdate(active) {
+    if (typeof active !== "boolean") return;
+    revision++;
+    setProductionUpdate(active);
+    scheduleCheck();
+  }
+  async function checkUpdate() {
+    if (checking || adminLogin || document.hidden) return;
+    checking = true;
+    const current = revision;
+    try {
+      const response = await fetch("/api/system/native-status", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!response.ok || response.redirected) return;
+      const { data } = await response.json();
+      if (current !== revision || adminLogin) return;
+      if (typeof data?.productionUpdate === "boolean") setProductionUpdate(data.productionUpdate);
+      // A rollback can restore an older server without the production flag.
+      else if (data?.maintenance === false && data.productionUpdate === undefined) setProductionUpdate(false);
+    } catch {
+      // A gateway error or disconnection never dismisses the dialog.
+    } finally {
+      checking = false;
+      scheduleCheck();
+    }
+  }
   function bindProductionUpdate(socket) {
-    let revision = 0;
-    socket.on("release:update", active => {
-      revision++;
-      setProductionUpdate(active);
+    socket.on("release:update", (active, options) => {
+      adminLogin = options?.adminLogin === true;
+      acceptUpdate(active);
     });
-    // A rollback to an older server may have no update event. Reconcile once
-    // on reconnect, never dismiss on disconnect or on an ambiguous response.
-    socket.on("connect", async () => {
-      if (!updateDialog) return;
-      const current = ++revision;
-      try {
-        const response = await fetch("/api/system/native-status", {
-          cache: "no-store",
-          signal: AbortSignal.timeout(8000)
-        });
-        if (!response.ok) return;
-        const { data } = await response.json();
-        if (
-          socket.connected &&
-          current === revision &&
-          (data?.productionUpdate === false || (data?.productionUpdate === undefined && data?.maintenance === false))
-        )
-          setProductionUpdate(false);
-      } catch {
-        // The next snapshot will settle the state.
-      }
+    socket.on("connect", () => scheduleCheck(1000));
+    socket.on("disconnect", () => scheduleCheck(500));
+  }
+  function observeResponse(response) {
+    if (![502, 503, 504].includes(response.status)) return false;
+    if (response.headers.get("X-Production-Update") !== "1") return false;
+    if (!adminLogin && !updateDialog) acceptUpdate(true);
+    return true;
+  }
+  if (typeof window.fetch === "function" && typeof window.addEventListener === "function") {
+    const resumeCheck = () => scheduleCheck(100);
+    window.addEventListener("online", resumeCheck);
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) resumeCheck();
     });
+    document.addEventListener("visibilitychange", resumeCheck);
+    scheduleCheck(2000);
   }
 
   window.App = Object.assign(window.App || {}, {
-    productionUpdate: { attach: bindProductionUpdate, active: () => Boolean(updateDialog), finished: () => finished },
+    productionUpdate: {
+      attach: bindProductionUpdate,
+      active: () => Boolean(updateDialog),
+      finished: () => finished,
+      observeResponse
+    },
     toast,
     alert: message => dialog({ text: String(message ?? ""), icon: "info" }),
     confirm: async (message, { signal, waitForClose } = {}) =>

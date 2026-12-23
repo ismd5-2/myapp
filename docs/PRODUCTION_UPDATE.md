@@ -1,6 +1,10 @@
-# Bảo trì tự động khi triển khai production · 1.145.0
+# Bảo trì tự động khi triển khai production · 1.146.3
 
-Sau khi xác minh có bản cần triển khai và lấy khóa, bộ triển khai AWS bật bảo trì trước khi dựng ảnh. Với Compose cũ, `deploy.sh` bật trước khi thay mã nguồn. Kiểm tra CI, xem trước và lần chạy không cần cập nhật không bật bảo trì. Khi thành công, lỗi dựng ảnh hoặc quay lui, bộ triển khai dọn tín hiệu trước khi nhả khóa. Cài đặt `maintenance` thủ công được giữ nguyên. Quản trị viên và đường đăng nhập `/login?admin=1` vẫn dùng cơ chế truy cập bảo trì hiện có khi máy chủ đang phục vụ.
+Bước 1 là xác minh bản phát hành. Khi Admin gửi yêu cầu thành công, ứng dụng bật bảo trì ngay. Khi quy trình GitHub bắt đầu xác minh, nó gửi tín hiệu OIDC qua địa chỉ HTTPS trong `ISMD5_PUBLIC_ORIGIN`. Cấu hình này phải trùng với tên miền công khai ứng dụng dùng cho báo cáo CI. Kiểm tra dòng `Production update notice accepted (start)` trong nhật ký. Tín hiệu gắn với kho mã, nhánh main, mã nguồn, lần chạy và hành động. Khi xác minh lỗi hoặc bị hủy, quy trình gửi tín hiệu kết thúc cho đúng lần chạy.
+
+Ứng dụng cũng đọc trạng thái triển khai từ máy chủ quản lý. Nếu thiếu địa chỉ công khai hoặc không nhận được tín hiệu, thời điểm mở hộp thoại phụ thuộc vào lần đọc trạng thái tiếp theo. Khi máy chủ nhận bàn giao, tệp trạng thái triển khai giữ bảo trì qua lúc thay phiên bản và quay lui. Một thông báo kết thúc đến trễ không thể tắt trạng thái của máy chủ. Bảo trì thủ công vẫn độc lập. Tab quản trị cũng hiện thông báo, trừ lối đăng nhập quản trị khẩn cấp.
+
+Tab đang hiển thị đối chiếu trạng thái sau mỗi 15 giây, khi kết nối lại và khi trở về trang. Khi đang hiện hộp thoại, thời gian này là 4 giây. Lỗi mạng không tự đóng hộp thoại. Chỉ tab đã nạp mã mới có thể tự đối chiếu khi bỏ lỡ sự kiện.
 
 - Thư mục dùng chung `locales/runtime` phải được gắn vào các tiến trình web. Tệp tạm `.managed-production-update` được làm mới mỗi 20 giây và thuộc nhóm tệp loại trừ khỏi sao lưu. Khi tiến trình triển khai bị ngắt đột ngột, ứng dụng bỏ qua tín hiệu sau 90 giây kể từ lần làm mới cuối. Kiểm tra khóa triển khai, nhật ký và trạng thái khôi phục trước khi xử lý tệp còn sót.
 - Website gửi trạng thái qua Socket.IO khi thay đổi và khi kết nối lại. Giữ nguyên tab để tiếp tục nhập liệu. Hộp thoại không ghi bản nháp vào bộ nhớ trình duyệt và không gửi lại thao tác ghi. Tải lại hoặc đóng tab có thể làm mất nội dung chưa lưu. Tab đã mở từ trước khi cài 1.145.0 cần tải phiên bản hỗ trợ tính năng trước lần cập nhật kế tiếp.

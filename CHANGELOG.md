@@ -1,3 +1,12 @@
+## 1.146.3 · 24/12/2026
+
+- Bảo trì tự động và hộp thoại bắt đầu từ bước xác minh bản phát hành. Tab quản trị cũng nhận thông báo. Lối đăng nhập quản trị khẩn cấp vẫn hoạt động.
+- Tab lỡ thông báo thời gian thực kiểm tra lại khi trở về trang, kết nối lại và trong lúc chờ. Hệ thống giữ nội dung người dùng đang nhập và không tải lại trang khi bảo trì kết thúc.
+
+## 1.146.2 · 24/12/2026
+
+- Bộ cài mã nguồn tự kiểm tra website Nginx trỏ vào ứng dụng và bổ sung chuyển tiếp SSE khi thiếu. Chạy lại không chèn trùng. Standalone và Nginx Manager tạo sẵn quy tắc cho NotifyVN khi thiết lập website ứng dụng.
+
 ## 1.146.1 · 24/12/2026
 
 - NotifyVN nhận dữ liệu và tín hiệu giữ kết nối qua hai lớp Nginx ngay khi máy chủ gửi. Fleet chuyển chỉ thị tắt bộ đệm cho riêng `/api/core/v1/notifyvn/events`.

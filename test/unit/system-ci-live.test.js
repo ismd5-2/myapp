@@ -29,6 +29,16 @@ test("CI progress verifies RSA signature, audience, expiry, repo/workflow/ref/ru
       ...options
     });
   assert.equal(live.claims(sign(), [key], sha).run_id, "123");
+  const source = { repositoryId: 78102345, repository: values.repository };
+  const gate = { workflow_ref: values.repository + "/.github/workflows/deploy.yml@refs/heads/main", workflow_sha: sha };
+  const start = { audience: live.AUDIENCE + "/deployment/start" };
+  const notice = sign(gate, start);
+  assert.equal(live.claims(notice, [key], sha, source, "start").run_id, "123");
+  assert.throws(() => live.claims(notice, [key], sha, source, "finish"));
+  assert.throws(() => live.claims(notice, [key], sha));
+  assert.throws(() => live.claims(sign(), [key], sha, source, "start"));
+  assert.throws(() => live.claims(sign({}, start), [key], sha, source, "start"));
+  assert.throws(() => live.claims(sign({ ...gate, workflow_sha: "x" }, start), [key], sha, source, "start"));
   assert.equal(
     live.claims(
       sign({

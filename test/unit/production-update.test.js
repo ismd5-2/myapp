@@ -35,8 +35,8 @@ test("production maintenance survives restart and does not overwrite manual main
     const rooms = [];
     const messages = [];
     update.connected({ data: { role }, join: name => rooms.push(name), emit: (...data) => messages.push(data) });
-    assert.deepEqual(rooms, role === "admin" ? [] : ["production-viewers"]);
-    assert.deepEqual(messages, [["release:update", role !== "admin"]]);
+    assert.deepEqual(rooms, ["production-viewers"]);
+    assert.deepEqual(messages, [["release:update", true]]);
   }
   update.stop();
   await update.start(io, directory);
@@ -48,6 +48,52 @@ test("production maintenance survives restart and does not overwrite manual main
   assert.deepEqual(events.at(-1), ["production-viewers", "release:update", false]);
   globalThis.configs.maintenance = false;
   assert.equal(policy.enabled(), false);
+});
+
+test("gate, cancellation and host handover keep one maintenance interval per deployment", async t => {
+  const { directory, marker, events, io } = fixture(t);
+  await update.start(io, directory);
+  const run = { sha: "b".repeat(40), runId: 123, attempt: 2 };
+  update.signal(run, true);
+  assert.equal(policy.enabled(), true);
+  assert.equal(fs.existsSync(marker), false);
+  update.signal({ ...run, attempt: 1 }, false);
+  assert.equal(update.active(), true);
+  update.signal(run, false);
+  assert.equal(update.active(), false);
+  update.signal(run, true);
+  assert.equal(update.active(), false);
+
+  const next = { ...run, attempt: 3 };
+  update.signal(next, true);
+  fs.writeFileSync(marker, "");
+  // Wait for the host heartbeat to take ownership before withdrawing the notice.
+  const renew = () => update.receive({ ...next, active: true, at: Date.now() + 1 });
+  await t.waitFor(() => assert.equal(renew(), false), { timeout: 5000 });
+  update.signal(next, false);
+  assert.equal(update.active(), true);
+  fs.unlinkSync(marker);
+  await t.waitFor(() => assert.equal(update.active(), false), { timeout: 5000 });
+  assert.deepEqual(
+    events.map(event => event[2]),
+    [true, false, true, false]
+  );
+});
+
+test("only current trusted deployment observations start the gate and failures clear it", async t => {
+  const { directory, io } = fixture(t);
+  await update.start(io, directory);
+  const source = { repository: "example/app", repositoryId: 42 };
+  const run = { ...source, sha: "c".repeat(40), runId: 123, attempt: 1, status: "in_progress" };
+  const snapshot = { ...source, historyObservedAt: Math.floor(Date.now() / 1000), runs: [run] };
+  update.observe({ ...snapshot, historyObservedAt: 1 });
+  update.observe({ ...snapshot, repositoryId: 1 });
+  update.observe({ ...snapshot, transportError: {} });
+  assert.equal(update.active(), false);
+  update.observe(snapshot);
+  assert.equal(update.active(), true);
+  update.observe({ ...snapshot, runs: [{ ...run, status: "completed", conclusion: "failure" }] });
+  assert.equal(update.active(), false);
 });
 
 test("a dead controller expires even if the file remains and no filesystem event arrives", async t => {
