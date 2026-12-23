@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const cluster = require("./realtimeCluster");
 
 // The controller renews this marker every 20s under the exclusive deployment lock.
 // This mount survives a container switch and is shared with the Fleet peers.
@@ -17,7 +18,8 @@ function signal(run, active, at = Date.now()) {
   if (!notify || !run) return;
   const { sha, runId, attempt, correlation } = run;
   const event = { sha, runId, attempt, correlation, active, at };
-  if (notify(event)) void require("./realtimeCluster").publish("production-gate", event).catch(() => {});
+  if (!notify(event)) return;
+  void cluster.publish("production-gate", event).catch(() => {});
 }
 
 function observe(snapshot) {
@@ -27,9 +29,11 @@ function observe(snapshot) {
   for (const run of snapshot.runs) {
     if (run.repositoryId !== snapshot.repositoryId || run.repository !== snapshot.repository) continue;
     const phase = run.host?.phase;
-    if (run.status === "completed" || phase === "deployment_failed") signal(run, false, at);
-    else if (["queued", "in_progress"].includes(run.status) && (!phase || phase === "checking_host"))
+    if (run.status === "completed" || phase === "deployment_failed") {
+      signal(run, false, at);
+    } else if (["queued", "in_progress"].includes(run.status) && (!phase || phase === "checking_host")) {
       signal(run, true, at);
+    }
   }
 }
 
@@ -57,7 +61,9 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
       if (host) settled.set(early.key, now);
       early = null;
     }
-    for (const [key, time] of settled) if (now - time > 2 * staleMs) settled.delete(key);
+    for (const [key, time] of settled) {
+      if (now - time > 2 * staleMs) settled.delete(key);
+    }
     publish(host || Boolean(early));
   }
 
@@ -67,11 +73,12 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
     const validId = Number.isSafeInteger(runId) && runId > 0 && Number.isSafeInteger(attempt) && attempt > 0;
     const key = validId ? runId + ":" + attempt : null;
     const request = /^[a-f0-9]{24}$/.test(correlation || "") ? correlation : null;
-    if (!key && !request) return false;
+    const id = key || request;
+    if (!id) return false;
     if (active) {
-      if (settled.has(key || request)) return false;
-      if (early && (early.at > at || (early.at === at && early.key === (key || request)))) return false;
-      early = { sha, key: key || request, at };
+      if (settled.has(id) || early?.at > at) return false;
+      if (early?.at === at && early.key === id) return false;
+      early = { sha, key: id, at };
     } else {
       if (!early || early.sha !== sha || (early.key !== key && early.key !== request)) return false;
       settled.set(early.key, Date.now());

@@ -68,7 +68,8 @@ test("gate, cancellation and host handover keep one maintenance interval per dep
   update.signal(next, true);
   fs.writeFileSync(marker, "");
   // Wait for the host heartbeat to take ownership before withdrawing the notice.
-  const renew = () => update.receive({ ...next, active: true, at: Date.now() + 1 });
+  let at = fs.statSync(marker).mtimeMs;
+  const renew = () => update.receive({ ...next, active: true, at: ++at });
   await t.waitFor(() => assert.equal(renew(), false), { timeout: 5000 });
   update.signal(next, false);
   assert.equal(update.active(), true);
@@ -85,7 +86,8 @@ test("only current trusted deployment observations start the gate and failures c
   await update.start(io, directory);
   const source = { repository: "example/app", repositoryId: 42 };
   const run = { ...source, sha: "c".repeat(40), runId: 123, attempt: 1, status: "in_progress" };
-  const snapshot = { ...source, historyObservedAt: Math.floor(Date.now() / 1000), runs: [run] };
+  t.mock.timers.enable({ apis: ["Date"], now: 1800000000000 });
+  const snapshot = { ...source, historyObservedAt: 1800000000, runs: [run] };
   update.observe({ ...snapshot, historyObservedAt: 1 });
   update.observe({ ...snapshot, repositoryId: 1 });
   update.observe({ ...snapshot, transportError: {} });
