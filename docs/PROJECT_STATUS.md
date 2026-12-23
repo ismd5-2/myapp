@@ -1,3 +1,7 @@
+## CPU của tiến trình web · 1.140.1
+
+Bộ thu Tổng quan và thao tác làm mới tình trạng hệ thống dùng chung thông tin tóm tắt. Mỗi lượt chỉ đọc danh mục, thông tin của bản sao mới nhất, kết quả diễn tập gần nhất và nhịp của bộ điều phối. Trạng thái tốt yêu cầu bản sao còn trong giới hạn RPO, diễn tập thành công trong 24 giờ và tín hiệu trong 120 giây. Kết quả diễn tập thuộc về bản được thử tại thời điểm đó. Luồng xác minh, phát hành và khôi phục vẫn kiểm tra dữ liệu thật.
+
 ## Trung tâm tác vụ · 1.139.1
 
 Năm bộ đếm và danh sách dùng chung phạm vi quyền cho tác vụ hệ thống và GitHub. Mỗi lần chạy lại có kết quả riêng. Lượt triển khai đã hoàn thành trên GitHub nhưng thiếu bằng chứng kích hoạt được giữ trong lịch sử với cảnh báo chưa xác minh. Không thay đổi quy tắc xác minh bản phát hành hoặc khôi phục.

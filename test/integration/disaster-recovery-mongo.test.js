@@ -139,6 +139,10 @@ test(
       assert.equal(drill.status, "success");
       assert.equal(drill.recoveryReady, true);
       assert.equal(drill.rtoMet, true);
+      const health = require("../../services/systemHealth");
+      const { recovery: summary } = await health.refresh();
+      assert.equal(summary.lastDrillAt, drill.checkedAt);
+      assert.equal(summary.drillFresh, true);
       const report = await disasterRecovery.status();
       assert.equal(report.local.verified, true);
       assert.equal(report.local.verifiedRpoMet, true);

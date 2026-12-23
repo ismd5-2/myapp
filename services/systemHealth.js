@@ -2,6 +2,8 @@
 const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
 const os = require("node:os");
+const path = require("node:path");
+const { safeBackupId } = require("./backupFormat");
 const email = require("./email");
 const logger = require("./logger");
 const AppError = require("./appError");
@@ -132,41 +134,69 @@ async function smtpInfo() {
   return require("./smtpHealth").snapshot();
 }
 
-// BK7: recovery health — backup freshness, last drill, and coordinator
-// liveness. Surfaces recovery readiness in the System Health Center without
-// blocking the snapshot on a slow recovery check.
+// The overview samples this even without viewers. Read only the newest
+// metadata. Verification and restore must still inspect the actual artifacts.
+async function backupSummary() {
+  let entries;
+  try {
+    entries = await require("./backupCatalog").entries();
+  } catch (error) {
+    if (error.code === "ENOENT") return { backupCount: 0, lastBackupAt: null };
+    throw error;
+  }
+  let latest = null,
+    backupCount = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !safeBackupId(entry.name)) continue;
+    backupCount++;
+    if (!latest || entry.name > latest) latest = entry.name;
+  }
+  if (!latest) return { backupCount, lastBackupAt: null };
+  const dir = path.join(require("./backup").BACKUP_ROOT, latest);
+  const { createdAt } = await require("./backupInventory").metadata(dir, latest);
+  return { backupCount, lastBackupAt: timestamp(createdAt) };
+}
+
+function timestamp(value) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+}
+
+async function coordinatorStatus() {
+  try {
+    const file = path.join(require("./backupControl").root(), "host.json");
+    const heartbeat = JSON.parse(await fs.readFile(file, "utf8"));
+    const age = Date.now() - Date.parse(heartbeat?.at);
+    return age >= 0 && age <= 120000 ? "up" : "stale";
+  } catch (error) {
+    return error.code === "ENOENT" ? "stale" : "down";
+  }
+}
+
 async function recoveryCheck() {
   try {
     const dr = require("./disasterRecovery");
-    const status = await dr.status();
-    const backups = await require("./backup")
-      .list({ readOnly: true, includeSize: false })
-      .catch(() => []);
-    const backup = backups[0] || null;
-    const drill = status.drill || null;
-    const drillFresh = drill ? dr.fresh(new Date(drill.checkedAt), 24) : false;
-    // Coordinator liveness: the host heartbeat must be recent.
-    let coordinator = "up";
-    try {
-      const control = require("./backupControl");
-      const heartbeat = JSON.parse(
-        await require("node:fs/promises")
-          .readFile(require("node:path").join(control.root(), "host.json"), "utf8")
-          .catch(() => "{}")
-      );
-      if (!heartbeat.at || Date.now() - new Date(heartbeat.at).getTime() > 120000) coordinator = "stale";
-    } catch {
-      coordinator = "down";
-    }
-    const status_ = backup && drillFresh && coordinator !== "down" ? "up" : coordinator === "down" ? "down" : "stale";
+    const [{ backupCount, lastBackupAt }, coordinator] = await Promise.all([backupSummary(), coordinatorStatus()]);
+    // This records the last attempt, including failures. It is not evidence
+    // that the newest backup has been verified.
+    const drill = require("./config").get("dr_last_drill", null);
+    const lastDrillAt = timestamp(drill?.checkedAt);
+    const drillFresh =
+      drill?.status === "success" &&
+      drill.success === true &&
+      drill.evidenceVersion === 2 &&
+      drill.scope === "isolated-data-files-credentials" &&
+      drill.recoveryReady === true &&
+      dr.fresh(lastDrillAt, 24);
+    const current = coordinator === "up" && drillFresh && dr.fresh(lastBackupAt, dr.targets().rpoHours);
+    const status = coordinator === "down" ? "down" : current ? "up" : "stale";
     return {
-      status: status_,
-      lastBackupAt: backup?.createdAt || null,
-      backupCount: backups.length,
-      lastDrillAt: drill?.checkedAt || null,
+      status,
+      lastBackupAt,
+      backupCount,
+      lastDrillAt,
       drillFresh,
       coordinator,
-      reason: status_ === "down" ? "recovery_coordinator_unavailable" : status_ === "stale" ? "recovery_stale" : null,
+      reason: status === "down" ? "recovery_coordinator_unavailable" : status === "stale" ? "recovery_stale" : null,
       checkedAt: new Date().toISOString()
     };
   } catch (error) {

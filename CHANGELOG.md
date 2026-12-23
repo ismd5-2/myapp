@@ -1,3 +1,7 @@
+## 1.140.1 · 23/12/2026
+
+- Giảm CPU của tiến trình web khi cập nhật tình trạng hệ thống. Tổng quan chỉ đọc thông tin của bản sao lưu mới nhất và kết quả diễn tập đã lưu. Trạng thái chuyển sang cảnh báo khi dữ liệu quá hạn hoặc bộ điều phối mất nhịp.
+
 ## 1.140.0 · 23/12/2026
 
 - Làm lại danh mục và trang quản lý tiện ích trên điện thoại và máy tính. Có thể tìm theo tên, mô tả hoặc mã không dấu, lọc theo danh mục, bật menu nhanh và ghim tiện ích. Nút Quay lại của trình duyệt khôi phục bộ lọc.
