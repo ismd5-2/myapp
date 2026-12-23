@@ -1,5 +1,5 @@
-<section data-addon-page="website-crawler">
-<div class="card shadow-sm"><div class="card-header"><div class="card-title"><h2><%= tAddon("title") %></h2></div></div>
+<section data-addon-page="website-crawler" class="tool-space tool-split crawler-space">
+<div class="card shadow-sm"><div class="card-header"><div class="card-title"><i class="ki-outline ki-global" aria-hidden="true"></i><h2><%= tAddon("setup") %></h2></div></div>
 <div class="card-body"><p class="text-muted"><%= tAddon("description") %></p><form data-crawler-form autocomplete="off">
 <div class="row g-4"><div class="col-12"><label for="crawler-url" class="form-label"><%= tAddon("url") %></label><input id="crawler-url" name="url" type="url" value="" class="form-control form-control-sm" required maxlength="4096" placeholder="https://example.com"></div>
 <fieldset class="col-12" data-crawler-mode hidden>
@@ -11,19 +11,22 @@
 <p class="form-text"><%= tAddon("chromiumHint") %></p>
 <label class="form-check"><input type="checkbox" name="scroll" class="form-check-input" checked><span class="form-check-label"><%= tAddon("scroll") %></span></label>
 </div>
-<div class="col-12 col-md-3" data-crawler-http><label for="crawler-method" class="form-label"><%= tAddon("method") %></label><select id="crawler-method" name="method" class="form-select form-select-sm"><option value="GET">GET</option><option value="POST">POST</option></select></div>
+</div>
+<details class="tool-settings" data-crawler-http data-request-settings><summary><%= tAddon("requests") %></summary>
+<div class="row g-4 mt-1">
+<div class="col-12" data-crawler-http><label for="crawler-method" class="form-label"><%= tAddon("method") %></label><select id="crawler-method" name="method" class="form-select form-select-sm"><option value="GET">GET</option><option value="POST">POST</option></select></div>
 <div class="col-12 col-md-6" data-crawler-http><label for="crawler-headers" class="form-label"><%= tAddon("headers") %></label><textarea id="crawler-headers" name="headers" class="form-control form-control-sm font-monospace" rows="3" autocomplete="off" spellcheck="false">{}</textarea></div>
 <div class="col-12 col-md-6" data-crawler-http><label for="crawler-body" class="form-label"><%= tAddon("body") %></label><textarea id="crawler-body" name="body" class="form-control form-control-sm font-monospace" rows="3" autocomplete="off" spellcheck="false"></textarea></div>
 <div class="col-12" data-crawler-http><label for="crawler-cookie" class="form-label"><%= tAddon("cookie") %></label><textarea id="crawler-cookie" name="cookie" class="form-control form-control-sm font-monospace" rows="3" autocomplete="off" spellcheck="false"></textarea></div>
 <div class="col-12 col-md-6" data-crawler-http><label for="crawler-auth" class="form-label"><%= tAddon("auth") %></label><select id="crawler-auth" name="auth" class="form-select form-select-sm"><option value="none"><%= tAddon("none") %></option><option value="basic">basic</option><option value="bearer">bearer</option></select></div>
 <div class="col-12 col-md-6" data-crawler-http><label for="crawler-username" class="form-label"><%= tAddon("username") %></label><input id="crawler-username" name="username" type="text" value="" class="form-control form-control-sm" autocomplete="off"></div>
 <div class="col-12 col-md-6" data-crawler-http><label for="crawler-password" class="form-label"><%= tAddon("password") %></label><input id="crawler-password" name="password" type="password" value="" class="form-control form-control-sm" autocomplete="new-password"></div>
-<div class="col-12 col-md-6" data-crawler-http><label for="crawler-token" class="form-label"><%= tAddon("token") %></label><input id="crawler-token" name="token" type="password" value="" class="form-control form-control-sm" autocomplete="off"></div></div><p class="form-text mt-4" data-crawler-http><%= tAddon("authHint") %></p>
-<details class="border rounded p-4 mt-5" data-crawler-http><summary class="fw-semibold"><%= tAddon("login") %></summary><div class="row g-4 mt-1"><div class="col-12 col-md-6"><label for="crawler-loginUrl" class="form-label"><%= tAddon("loginUrl") %></label><input id="crawler-loginUrl" name="loginUrl" type="url" value="" class="form-control form-control-sm" placeholder="https://example.com/login"></div>
+<div class="col-12 col-md-6" data-crawler-http><label for="crawler-token" class="form-label"><%= tAddon("token") %></label><input id="crawler-token" name="token" type="password" value="" class="form-control form-control-sm" autocomplete="off"></div></div><p class="form-text mt-4" data-crawler-http><%= tAddon("authHint") %></p></details>
+<details class="tool-settings" data-crawler-http data-login-settings><summary class="fw-semibold"><%= tAddon("login") %></summary><div class="row g-4 mt-1"><div class="col-12 col-md-6"><label for="crawler-loginUrl" class="form-label"><%= tAddon("loginUrl") %></label><input id="crawler-loginUrl" name="loginUrl" type="url" value="" class="form-control form-control-sm" placeholder="https://example.com/login"></div>
 <div class="col-12 col-md-6"><label for="crawler-loginMethod" class="form-label"><%= tAddon("loginMethod") %></label><select id="crawler-loginMethod" name="loginMethod" class="form-select form-select-sm"><option value="POST">POST</option><option value="GET">GET</option></select></div>
 <div class="col-12 col-md-6"><label for="crawler-loginHeaders" class="form-label"><%= tAddon("loginHeaders") %></label><textarea id="crawler-loginHeaders" name="loginHeaders" class="form-control form-control-sm font-monospace" rows="3" autocomplete="off" spellcheck="false">{"content-type":"application/x-www-form-urlencoded"}</textarea></div>
 <div class="col-12 col-md-6"><label for="crawler-loginBody" class="form-label"><%= tAddon("loginBody") %></label><textarea id="crawler-loginBody" name="loginBody" class="form-control form-control-sm font-monospace" rows="3" autocomplete="off" spellcheck="false"></textarea></div></div></details>
-<details class="border rounded p-4 mt-5" open><summary class="fw-semibold"><%= tAddon("options") %></summary><div class="row g-4 mt-1"><div class="col-6 col-lg-4"><label for="crawler-maxPages" class="form-label"><%= tAddon("maxPages") %></label><input id="crawler-maxPages" name="maxPages" type="number" value="25" class="form-control form-control-sm" required min="1" max="100"></div>
+<details class="tool-settings" open><summary class="fw-semibold"><%= tAddon("options") %></summary><div class="row g-4 mt-1"><div class="col-6 col-lg-4"><label for="crawler-maxPages" class="form-label"><%= tAddon("maxPages") %></label><input id="crawler-maxPages" name="maxPages" type="number" value="25" class="form-control form-control-sm" required min="1" max="100"></div>
 <div class="col-6 col-lg-4"><label for="crawler-maxDepth" class="form-label"><%= tAddon("maxDepth") %></label><input id="crawler-maxDepth" name="maxDepth" type="number" value="2" class="form-control form-control-sm" required min="0" max="10"></div>
 <div class="col-6 col-lg-4"><label for="crawler-maxMiB" class="form-label"><%= tAddon("maxMiB") %></label><input id="crawler-maxMiB" name="maxMiB" type="number" value="50" class="form-control form-control-sm" required min="1" max="100"></div>
 <div class="col-6 col-lg-4"><label for="crawler-delayMs" class="form-label"><%= tAddon("delayMs") %></label><input id="crawler-delayMs" name="delayMs" type="number" value="200" class="form-control form-control-sm" required min="100" max="5000"></div>
@@ -31,7 +34,7 @@
 /signout</textarea></div></div>
 <label class="form-check form-check-custom form-check-solid my-4" data-crawler-http><input name="respectRobots" type="checkbox" class="form-check-input" checked><span class="form-check-label"><%= tAddon("respectRobots") %></span></label></details>
 <p class="form-text mt-4"><%= tAddon("retention") %></p><p class="form-text" data-crawler-http><%= tAddon("zipHint") %></p>
-<button type="submit" class="btn btn-sm btn-primary mt-3" data-crawler-start><%= tAddon("start") %></button>
+<button type="submit" class="btn btn-sm btn-primary mt-3 w-100" data-crawler-start><%= tAddon("start") %></button>
 </form></div></div>
-<div class="card shadow-sm mt-6"><div class="card-header"><div class="card-title"><h3><%= tAddon("jobs") %></h3></div><div class="card-toolbar"><button type="button" data-crawler-refresh class="btn btn-sm btn-light-primary"><%= tAddon("refresh") %></button></div></div><div class="card-body" data-crawler-jobs aria-live="polite"></div></div>
+<div class="card"><div class="card-header"><div class="card-title"><i class="ki-outline ki-folder" aria-hidden="true"></i><h3><%= tAddon("jobs") %></h3></div><div class="card-toolbar"><button type="button" data-crawler-refresh class="btn btn-sm btn-light-primary"><%= tAddon("refresh") %></button></div></div><div class="card-body" data-crawler-jobs aria-live="polite"></div></div>
 </section>

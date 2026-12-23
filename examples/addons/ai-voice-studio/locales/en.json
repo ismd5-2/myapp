@@ -1,5 +1,7 @@
 {
   "screen": {
+    "compose": "Compose narration",
+    "history": "My audio",
     "title": "AI Voice Studio",
     "description": "Generate Vietnamese speech using Kokoro on VPS 2.",
     "apiTitle": "Developer API",
@@ -16,6 +18,8 @@
     "download": "Download audio"
   },
   "status": {
+    "retry": "Try again",
+    "noVoices": "Unable to load voices",
     "idle": "Enter text to begin.",
     "loading": "Loading voices...",
     "generating": "Generating audio...",

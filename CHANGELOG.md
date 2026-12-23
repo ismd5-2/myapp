@@ -1,3 +1,8 @@
+## Giao diện 14 tiện ích · 24/12/2026
+
+- Các tiện ích dùng màu, bảng, thẻ và biểu mẫu theo giao diện hệ thống. Danh sách công cụ dài có thể thu gọn trên điện thoại. Ghi chú, Rút gọn link và Internet Toolbox có bộ lọc và hiển thị số kết quả.
+- Banking có lối tắt đến từng nhóm chức năng. AI Voice Studio và Website Crawler tách phần nhập khỏi danh sách tác vụ. Xem [phiên bản và cách cập nhật từng tiện ích](docs/ADDONS.md).
+
 ## 1.148.1 · 24/12/2026
 
 - Nginx và Fleet dừng hiển thị trang cập nhật sau 90 giây mất tín hiệu. Bộ cài và triển khai tự kiểm tra, bổ sung mô-đun HTTP njs khi thiếu trên máy chủ tương thích. Xem [hướng dẫn](docs/PRODUCTION_UPDATE.md).

@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "internet-toolbox",
   "name": "Internet Toolbox Dashboard",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "core": ">=1.64.0 <2.0.0",
   "description": "Dashboard tìm kiếm, phân loại, yêu thích và truy cập nhanh toàn bộ tiện ích Internet đã bật.",
   "entry": "server.js",
@@ -12,10 +12,13 @@
   "settings": [],
   "display": {
     "assets": [
-      "assets/internet-toolbox.js"
+      "assets/internet-toolbox.js",
+      "assets/tool-space.css"
     ],
     "publicAssets": [],
-    "styles": []
+    "styles": [
+      "assets/tool-space.css"
+    ]
   },
   "limits": [
     {

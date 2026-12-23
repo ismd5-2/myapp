@@ -1,5 +1,7 @@
 {
   "screen": {
+    "compose": "Soạn lời đọc",
+    "history": "Bản thu của tôi",
     "title": "AI Voice Studio",
     "description": "Tạo giọng đọc tiếng Việt bằng Kokoro chạy trên VPS 2.",
     "apiTitle": "API cho lập trình viên",
@@ -16,6 +18,8 @@
     "download": "Tải âm thanh"
   },
   "status": {
+    "retry": "Thử lại",
+    "noVoices": "Chưa tải được giọng đọc",
     "idle": "Nhập văn bản để bắt đầu.",
     "loading": "Đang tải giọng đọc...",
     "generating": "Đang tạo âm thanh...",

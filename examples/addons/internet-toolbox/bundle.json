@@ -1,3 +1,4 @@
 {
-  "assets/internet-toolbox.js": "../_shared/assets/internet-toolbox.js"
+  "assets/internet-toolbox.js": "../_shared/assets/internet-toolbox.js",
+  "assets/tool-space.css": "../_shared/assets/tool-space.css"
 }

@@ -1,4 +1,6 @@
 {
+  "setup": "Tạo tác vụ",
+  "requests": "Yêu cầu HTTP và xác thực",
   "title": "Website Crawler — Tải source website",
   "description": "Tải HTML, JS, CSS, ảnh/font của cùng origin; giữ tên file và cây thư mục gốc, không giới hạn số tài nguyên. URL nhúng từ YouTube/CDN khác giữ nguyên và không tải.",
   "url": "URL bắt đầu",

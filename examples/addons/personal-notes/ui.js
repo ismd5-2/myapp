@@ -46,8 +46,9 @@
     const friendly = error =>
       messages[String(error?.message || "")] || error?.message || tr("Có lỗi xảy ra.", "Something went wrong.");
 
+    host.classList.add("tool-space", "library-space");
     const heading = document.createElement("div");
-    heading.className = "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5";
+    heading.className = "tool-bar";
     const headingTitle = document.createElement("h2");
     headingTitle.className = "mb-0";
     headingTitle.textContent = tr("Ghi chú của tôi", "My notes");
@@ -64,7 +65,61 @@
     list.className = "row g-4";
     const editorHost = document.createElement("div");
     editorHost.className = "mt-5";
-    host.replaceChildren(heading, notice, list, editorHost);
+    const filters = document.createElement("div");
+    filters.className = "tool-filter";
+    const query = document.createElement("input");
+    query.type = "search";
+    query.placeholder = tr("Tìm tiêu đề ghi chú…", "Search note titles…");
+    query.setAttribute("aria-label", query.placeholder);
+    query.className = "form-control form-control-sm";
+    const scope = document.createElement("select");
+    scope.className = "form-select form-select-sm";
+    scope.setAttribute("aria-label", tr("Lọc danh sách", "Filter items"));
+    scope.add(new Option(tr("Tất cả", "All"), "all"));
+    scope.add(new Option(tr("Có mật khẩu", "Password protected"), "protected"));
+    scope.add(new Option(tr("Đang chia sẻ", "Shared"), "shared"));
+    const total = document.createElement("output");
+    total.className = "tool-count";
+    total.setAttribute("aria-label", tr("Kết quả", "Results"));
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "btn btn-sm btn-light-primary";
+    reset.textContent = tr("Xóa bộ lọc", "Clear filters");
+    const empty = document.createElement("p");
+    empty.className = "tool-status";
+    empty.textContent = tr("Không có kết quả phù hợp.", "No matching items.");
+    empty.hidden = true;
+    filters.append(query, scope, total, reset);
+    filters.hidden = true;
+    const normalize = value =>
+      String(value)
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d");
+    let entries = [];
+    function applyFilter() {
+      const term = normalize(query.value.trim());
+      let count = 0;
+      for (const entry of entries) {
+        const show = entry.text.includes(term) && (scope.value === "all" || entry[scope.value]);
+        entry.col.hidden = !show;
+        if (show) count++;
+      }
+      filters.hidden = !entries.length;
+      total.textContent = count + " / " + entries.length;
+      reset.disabled = !query.value && scope.value === "all";
+      empty.hidden = !entries.length || count > 0;
+    }
+    query.addEventListener("input", applyFilter);
+    scope.addEventListener("change", applyFilter);
+    reset.addEventListener("click", () => {
+      query.value = "";
+      scope.value = "all";
+      applyFilter();
+      query.focus();
+    });
+    host.replaceChildren(heading, notice, filters, empty, list, editorHost);
     let editorLifetime;
     function closeEditor() {
       editorLifetime?.abort();
@@ -684,7 +739,9 @@
     }
 
     function renderList(notes) {
+      entries = [];
       list.replaceChildren();
+      applyFilter();
       if (!notes.length) {
         const empty = document.createElement("div");
         empty.className = "col-12";
@@ -748,27 +805,32 @@
         updated.textContent = tr("Cập nhật", "Updated") + ": " + formatTime(meta.updatedAt);
         const actions = document.createElement("div");
         actions.className = "d-flex flex-wrap gap-2 mt-auto";
-        actions.append(
-          button(tr("Mở", "Open"), "btn btn-sm btn-primary", () => openNote(meta)),
-          button(tr("Xóa", "Delete"), "btn btn-sm btn-light-danger", () => removeNote(meta))
-        );
-        if (meta.shareSlug) {
-          actions.append(
-            button(tr("Gửi link", "Send link"), "btn btn-sm btn-light-primary", async () => {
-              try {
-                await sharePublicUrl(meta.title, meta.shareSlug);
-              } catch (error) {
-                if (error?.name !== "AbortError") showNotice(friendly(error), true);
+        actions.append(button(tr("Mở", "Open"), "btn btn-sm btn-primary", () => openNote(meta)));
+        const more = [];
+        if (meta.shareSlug)
+          more.push(
+            {
+              label: tr("Gửi link", "Send link"),
+              action: async () => {
+                try {
+                  await sharePublicUrl(meta.title, meta.shareSlug);
+                } catch (error) {
+                  if (error?.name !== "AbortError") showNotice(friendly(error), true);
+                }
               }
-            })
+            },
+            { divider: true }
           );
-        }
+        more.push({ label: tr("Xóa", "Delete"), danger: true, action: () => removeNote(meta) });
+        actions.append(App.actionMenu(more, { label: tr("Thao tác", "Actions") }));
 
         body.append(title, badges, updated, actions);
         card.append(body);
         col.append(card);
+        entries.push({ col, text: normalize(meta.title), protected: meta.locked, shared: meta.shareSlug });
         list.append(col);
       }
+      applyFilter();
     }
 
     async function refresh() {

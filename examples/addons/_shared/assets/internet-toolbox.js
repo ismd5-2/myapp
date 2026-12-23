@@ -30,7 +30,11 @@
     })();
 
     function persist() {
-      localStorage.setItem(storageKey, JSON.stringify(state));
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(state));
+      } catch {
+        // Keep favorites usable in memory when this browser disallows storage.
+      }
     }
 
     function category(id) {
@@ -50,35 +54,56 @@
       persist();
     }
 
+    mount.classList.add("tool-space", "internet-space");
+    const titles = {
+      Network: t("Mạng", "Network"),
+      Developer: t("Lập trình", "Developer"),
+      Content: t("Nội dung", "Content"),
+      Web: "Web",
+      Share: t("Chia sẻ", "Sharing"),
+      Other: t("Khác", "Other")
+    };
     const heading = document.createElement("div");
-    heading.className = "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5";
-    const title = document.createElement("div");
-    title.innerHTML =
-      '<h2 class="mb-1">' +
-      t("Internet Toolbox", "Internet Toolbox") +
-      '</h2><div class="text-muted fs-7">' +
-      t(
-        "Tìm nhanh tiện ích Internet, đánh dấu yêu thích và mở lại công cụ gần đây.",
-        "Quickly find Internet utilities, favorite tools and reopen recent items."
-      ) +
-      "</div>";
+    heading.className = "tool-filter";
     const search = document.createElement("input");
-    search.className = "form-control form-control-sm w-250px";
+    search.className = "form-control form-control-sm";
     search.type = "search";
     search.placeholder = t("Tìm tiện ích…", "Search utilities…");
-    heading.append(title, search);
-
-    const quick = document.createElement("div");
-    quick.className = "row g-4 mb-6";
+    search.setAttribute("aria-label", search.placeholder);
+    const scope = document.createElement("select");
+    scope.className = "form-select form-select-sm";
+    scope.setAttribute("aria-label", t("Hiển thị", "Show"));
+    scope.add(new Option(t("Tất cả tiện ích", "All utilities"), "all"));
+    scope.add(new Option(t("Yêu thích", "Favorites"), "favorites"));
+    scope.add(new Option(t("Dùng gần đây", "Recent"), "recent"));
+    for (const [value, caption] of Object.entries(titles)) {
+      scope.add(new Option(caption, value));
+    }
+    const count = document.createElement("output");
+    count.className = "tool-count";
+    count.setAttribute("aria-label", t("Kết quả", "Results"));
+    const clear = document.createElement("button");
+    clear.className = "btn btn-sm btn-light-primary";
+    clear.type = "button";
+    clear.textContent = t("Xóa bộ lọc", "Clear filters");
+    clear.addEventListener("click", () => {
+      search.value = "";
+      scope.value = "all";
+      render();
+      search.focus();
+    });
+    heading.append(search, scope, count, clear);
     const host = document.createElement("div");
-    host.className = "row g-4";
-    mount.replaceChildren(heading, quick, host);
+    host.className = "tool-catalog";
+    host.setAttribute("aria-busy", "true");
+    host.textContent = t("Đang tải tiện ích…", "Loading utilities…");
+    mount.replaceChildren(heading, host);
 
     let all = [];
 
-    function card(item, compact = false) {
+    function card(item) {
       const col = document.createElement("div");
-      col.className = compact ? "col-12 col-md-6 col-xl-3" : "col-12 col-md-6 col-xl-4";
+      col.className = "tool-item";
       const box = document.createElement("article");
       box.className = "card border h-100";
       const body = document.createElement("div");
@@ -92,17 +117,24 @@
       name.textContent = item.name;
       const badge = document.createElement("span");
       badge.className = "badge badge-light-primary";
-      badge.textContent = category(item.id);
+      badge.textContent = titles[category(item.id)];
       info.append(name, badge);
 
       const star = document.createElement("button");
       star.type = "button";
       star.className = "btn btn-sm btn-icon btn-light-warning";
       star.title = t("Yêu thích", "Favorite");
+      star.setAttribute("aria-pressed", String(state.favorites.includes(item.id)));
+      star.setAttribute("aria-label", star.title + " · " + item.name);
+      star.dataset.favorite = item.id;
       star.textContent = state.favorites.includes(item.id) ? "★" : "☆";
       star.addEventListener("click", () => {
         favorite(item.id);
         render();
+        (
+          Array.from(host.querySelectorAll("[data-favorite]")).find(button => button.dataset.favorite === item.id) ||
+          scope
+        ).focus({ preventScroll: true });
       });
       top.append(info, star);
 
@@ -122,74 +154,68 @@
       return col;
     }
 
-    function section(titleText, items, target) {
-      if (!items.length) return;
-      const headingCol = document.createElement("div");
-      headingCol.className = "col-12";
-      const h = document.createElement("h3");
-      h.className = "fs-5 mb-0";
-      h.textContent = titleText;
-      headingCol.append(h);
-      target.append(headingCol);
-      for (const item of items) target.append(card(item, target === quick));
-    }
-
+    const normalize = value =>
+      String(value)
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d");
     function render() {
-      const query = search.value.trim().toLowerCase();
-      const visible = all.filter(item => {
-        const haystack = (
-          item.name +
-          " " +
-          (item.description || "") +
-          " " +
-          item.id +
-          " " +
-          category(item.id)
-        ).toLowerCase();
-        return !query || haystack.includes(query);
+      const words = normalize(search.value.trim()).split(/\s+/);
+      const group = scope.value;
+      const items =
+        group === "all"
+          ? all
+          : Object.hasOwn(titles, group)
+            ? all.filter(item => category(item.id) === group)
+            : state[group].map(id => all.find(item => item.id === id)).filter(Boolean);
+      const visible = items.filter(item => {
+        const haystack = normalize(
+          [item.name, item.description, item.id, category(item.id), titles[category(item.id)]].join(" ")
+        );
+        return words.every(word => haystack.includes(word));
       });
-
-      quick.replaceChildren();
+      count.textContent = visible.length + " / " + items.length;
+      clear.disabled = !search.value && group === "all";
       host.replaceChildren();
-
-      if (!query) {
-        section(
-          t("Yêu thích", "Favorites"),
-          state.favorites.map(id => all.find(item => item.id === id)).filter(Boolean),
-          quick
-        );
-        section(
-          t("Dùng gần đây", "Recent"),
-          state.recent.map(id => all.find(item => item.id === id)).filter(Boolean),
-          quick
-        );
-      }
-
-      const groups = new Map();
-      for (const item of visible) {
-        const key = category(item.id);
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(item);
-      }
-
-      for (const [group, items] of groups) section(group, items, host);
-
+      for (const item of visible) host.append(card(item));
       if (!visible.length) {
-        const empty = document.createElement("div");
-        empty.className = "col-12 text-center text-muted py-10";
-        empty.textContent = t("Không tìm thấy tiện ích.", "No utilities found.");
+        const empty = document.createElement("p");
+        empty.className = "tool-status tool-wide";
+        empty.textContent =
+          !items.length && group === "favorites"
+            ? t("Bấm ngôi sao trên thẻ để lưu tiện ích tại đây.", "Select the star on a card to save it here.")
+            : !items.length && group === "recent"
+              ? t(
+                  "Các tiện ích bạn mở từ đây sẽ xuất hiện trong danh sách này.",
+                  "Tools you open here will appear in this list."
+                )
+              : t("Không tìm thấy tiện ích.", "No utilities found.");
         host.append(empty);
       }
     }
-
-    search.addEventListener("input", render);
-
-    App.request("/api/addons")
-      .then(response => {
+    async function load() {
+      host.setAttribute("aria-busy", "true");
+      search.disabled = scope.disabled = clear.disabled = true;
+      try {
+        const response = await App.request("/api/addons");
         all = (response.data || []).filter(item => item.id !== "internet-toolbox");
+        search.disabled = scope.disabled = false;
         render();
-      })
-      .catch(error => App.toast(error.message, true));
+      } catch (error) {
+        const retry = document.createElement("button");
+        retry.className = "btn btn-sm btn-light-primary";
+        retry.type = "button";
+        retry.textContent = t("Thử lại", "Retry");
+        retry.addEventListener("click", load, { once: true });
+        host.replaceChildren(document.createTextNode(error.message), retry);
+      } finally {
+        host.removeAttribute("aria-busy");
+      }
+    }
+    scope.addEventListener("change", render);
+    search.addEventListener("input", render);
+    void load();
   }
 
   window.InternetToolbox = { init };
