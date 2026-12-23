@@ -763,9 +763,14 @@ fleet_hook end
 fleet_manager_start
 
 # Provision fixed Nginx helper permissions after successful release verification.
-# This never starts/reloads Nginx or installs packages.
+# Provisioning itself never starts/reloads Nginx or installs packages.
 if [ -f /www/server/app-update/nginx-manager-host.py ]; then
     python3 /www/server/app-update/nginx-manager-host.py --provision
+    # Only a direct app vhost can match. Fleet manages its own upstream separately.
+    if origin=$(docker compose exec -T "$SERVICE" node -p 'process.env.APP_URL'); then
+        python3 -I /www/server/app-update/nginx-manager-host.py --notifyvn "$origin" 3000 ||
+            echo "WARNING: NotifyVN Nginx configuration needs review." >&2
+    fi
 fi
 
 echo "======================================"

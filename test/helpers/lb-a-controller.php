@@ -21,6 +21,7 @@ foreach (['mutable_image', 'production_project', 'nginx_injection', 'port_confli
 if ($rejected!==4) throw new RuntimeException('unsafe configuration accepted');
 $r=lbConfig($c,['a'=>false,'b'=>true]);
 foreach (['server 127.0.0.1:13001 down;', 'server 127.0.0.1:13002;', 'ip_hash;', 'proxy_next_upstream off;',
+ 'location = /api/core/v1/notifyvn/events { proxy_pass_header X-Accel-Buffering; proxy_pass http://ismd5_http; }',
  'proxy_read_timeout 75s;', 'set_real_ip_from 127.0.0.1;'] as $expected)
  if (strpos($r,$expected)===false) throw new RuntimeException('proxy invariant missing: '.$expected);
 if (strpos(lbConfig($c,['a'=>false,'b'=>false]),'set $lb_available 0;')===false)
