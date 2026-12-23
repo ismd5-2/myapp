@@ -1,3 +1,7 @@
+## Điều hướng quản trị · 1.140.2
+
+Sau khi xác minh thiết bị, các lần vào Admin trong cùng tài liệu dùng chung hàm khởi tạo của phiên bản đang tải. Nếu phiên bản đổi hoặc tệp tải lỗi, trình duyệt tải lại mã ở lượt tiếp theo. Phạm vi quyền và dữ liệu từng màn hình vẫn lấy từ lần truy cập hiện tại. Giao diện không lưu kết quả xác minh vào bộ nhớ dùng chung.
+
 ## CPU của tiến trình web · 1.140.1
 
 Bộ thu Tổng quan và thao tác làm mới tình trạng hệ thống dùng chung thông tin tóm tắt. Mỗi lượt chỉ đọc danh mục, thông tin của bản sao mới nhất, kết quả diễn tập gần nhất và nhịp của bộ điều phối. Trạng thái tốt yêu cầu bản sao còn trong giới hạn RPO, diễn tập thành công trong 24 giờ và tín hiệu trong 120 giây. Kết quả diễn tập thuộc về bản được thử tại thời điểm đó. Luồng xác minh, phát hành và khôi phục vẫn kiểm tra dữ liệu thật.

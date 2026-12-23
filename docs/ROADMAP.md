@@ -1,3 +1,7 @@
+## Kiểm tra chuyển mục quản trị · 1.140.2
+
+Trên Chrome di động, chuyển từ Người dùng qua Thiết lập và SEO rồi quay về. Kiểm tra số lượt tải `admin.js`, trạng thái thiết bị và nội dung theo quyền. Khi phiên bản thay đổi hoặc lần tải trước lỗi, kiểm tra mã được nạp lại. Đối chiếu hiệu năng với số liệu trên thiết bị nếu Chrome tự đóng.
+
 ## Theo dõi CPU sau bản 1.140.1
 
 Đối chiếu CPU của tiến trình web và tệp đang mở khi nhàn rỗi, khi mở Tổng quan và khi sao lưu. Kiểm tra riêng chi phí đóng gói, thời gian chuyển bản, lỗi 5xx và các tiến trình kiểm thử ngoài ứng dụng. Chỉ điều chỉnh lịch và tài nguyên của tác vụ sao lưu sau khi có số đo riêng cho tác vụ này.

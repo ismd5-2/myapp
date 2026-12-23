@@ -1,3 +1,7 @@
+## 1.140.2 · 23/12/2026
+
+- Khi chuyển mục trong cùng tab quản trị, trình duyệt chỉ tải mã khởi tạo bảng điều khiển một lần cho mỗi phiên bản. Từng lượt vào vẫn kiểm tra thiết bị và quyền truy cập.
+
 ## 1.140.1 · 23/12/2026
 
 - Giảm CPU của tiến trình web khi cập nhật tình trạng hệ thống. Tổng quan chỉ đọc thông tin của bản sao lưu mới nhất và kết quả diễn tập đã lưu. Trạng thái chuyển sang cảnh báo khi dữ liệu quá hạn hoặc bộ điều phối mất nhịp.
