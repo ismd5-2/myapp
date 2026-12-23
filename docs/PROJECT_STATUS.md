@@ -22,6 +22,10 @@ Năm bộ đếm và danh sách dùng chung phạm vi quyền cho tác vụ hệ
 
 Tám trang giữ nguyên đường dẫn. Các biểu mẫu Thiết lập gửi mã phiên bản theo nhóm. Hàng đợi lưu người nhận khi xác nhận và kiểm tra lại quyền trước từng lô. Các số liệu cài đặt và lỗi HTTP phụ thuộc vào sự đồng ý thống kê của người dùng. Xem [phạm vi và giới hạn](ADMIN_WEBSITE_UPGRADE_PLAN.md).
 
+## Giai đoạn 5 · Vòng phụ thuộc mới
+
+Fast CI kiểm tra đường nạp mô-đun mới giữa hai bản Git. Bước này bao gồm CommonJS dùng `require()` ở cấp mô-đun. Báo cáo chất lượng từ giai đoạn 4 tiếp tục chạy độc lập khi các bước trước đạt. Xem [quy tắc CI](CI_POLICY.md).
+
 ## Giai đoạn 4 · Cảnh báo chất lượng mã
 
 Fast CI so sánh các nhóm JavaScript và TypeScript bị ảnh hưởng giữa điểm chung và đầu PR. [Hướng dẫn đọc cảnh báo](CI_POLICY.md) phân biệt phát hiện mới với nhóm chưa quét được. Các điều kiện merge và phát hành giữ nguyên.

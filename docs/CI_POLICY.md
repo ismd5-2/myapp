@@ -10,6 +10,16 @@ Mỗi nhóm kiểm tra giao thức, Task Center, danh tính container và dọn 
 
 Đọc bảng thời gian trong Summary của từng job hoặc các dòng `LAB_TIMING` trong log (mili giây). Các bước con nằm trong thời gian kịch bản và một số bước chuẩn bị chạy đồng thời. Đo thời gian chờ từ lúc job đầu tiên bắt đầu đến khi check tổng hợp kết thúc. Cộng thời gian từng job để theo dõi mức sử dụng runner. So sánh trung vị ít nhất ba lượt cùng SHA và ghi riêng thời gian xếp hàng. Với hai job, cả bốn lượt #132–#135 đều đạt ngay lần đầu trên cùng SHA, trung vị 15 phút 21 giây.
 
+## Giai đoạn 5 · Kiểm tra vòng phụ thuộc trên PR
+
+Fast CI chạy [ci-module-cycles.js](../scripts/ci-module-cycles.js) trước bộ quét cảnh báo khi PR thay đổi mã JS, TS hoặc `package.json`. Áp dụng cho cả lượt kiểm thử theo phạm vi và lượt chạy toàn bộ unit trên PR. Không cần tải bộ quét bên ngoài cho bước này.
+
+**Điều kiện chặn.** Với hai bản Git ở điểm chung của hai nhánh và đầu PR, bộ kiểm tra lập đồ thị từ cú pháp mã nguồn mà không chạy mã của hai bản. Với mỗi liên kết mới từ A sang B, nếu có đường quay về A trong bản PR, Fast CI trả mã lỗi. Dòng báo lỗi chỉ đến A và liệt kê đường đi ngắn nhất tìm được từ B về A. Mỗi liên kết mới chỉ tính một lần, tối đa 10 đường đi được in. Vòng chỉ có liên kết cũ vẫn được giữ. Khi Git nhận diện đổi tên, các đường dẫn cũ được quy về tên mới trước khi so sánh.
+
+**Phạm vi.** Kiểm tra tệp nguồn ở gốc, services, models, routers, middleware, config, locales, scripts, admin-assets/js, public/js và examples/addons. Phân tích import, export có đường dẫn tương đối và require trực tiếp ở cấp mô-đun. Bỏ qua khai báo chỉ có kiểu, nạp động, lời gọi trong thân hàm, bộ thử, thư mục vendor, tệp minify và liên kết tượng trưng. Không suy diễn alias, nội dung gói bên ngoài, đường dẫn tính lúc chạy hoặc các ánh xạ tùy chỉnh của trình đóng gói. Đây là kiểm tra tĩnh, không chứng minh một vòng sẽ gây lỗi khi chạy.
+
+**Cách kiểm tra lại.** Với Node 22, phụ thuộc từ lockfile và lịch sử hai nhánh có chung tổ tiên, chạy `node scripts/ci-module-cycles.js "$(git rev-parse origin/main)" "$(git rev-parse HEAD)"`. Chạy `node --test test/unit/ci-module-cycles.test.js` để thử trường hợp tạo vòng, sửa vòng và đổi tên. Lỗi đọc Git hoặc thiếu bộ phân tích làm bước kiểm tra thất bại. Cảnh báo kích thước, đồng hồ trong kiểm thử và kết quả riêng của deslop-please không chặn PR.
+
 ## Giai đoạn 4 · Cảnh báo chất lượng trên PR
 
 Fast checks gọi [ci-deslop.py](../scripts/ci-deslop.py) trên GitHub Actions khi chạy Fast CI cho PR có đủ SHA. Lượt phát hành trên main và kiểm thử chọn tệp bằng `CI_CHANGED_FILES` không gọi bộ quét. Không có workflow hoặc quyền GitHub bổ sung.
