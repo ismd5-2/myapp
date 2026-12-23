@@ -108,7 +108,10 @@ test("a filtered page advances to the next eligible message", async t => {
   assert.deepEqual(first.items, []);
   assert.equal(first.cursor, time + ":" + id(20));
   const next = await feed.snapshot(user, "vi", first.cursor);
-  assert.deepEqual(next.items.map(item => item.id), [id(21)]);
+  assert.deepEqual(
+    next.items.map(item => item.id),
+    [id(21)]
+  );
   assert.equal(next.more, false);
 });
 
@@ -164,5 +167,8 @@ test("FCM snapshot shares the SSE position and isolates the device test message"
   const next = await fcm.snapshot(req);
   assert.equal(next.more, false);
   assert.equal(next.cursor, time + ":" + id(22));
-  assert.deepEqual(next.items.map(item => item.id), [id(21), id(22), id(999)]);
+  assert.deepEqual(
+    next.items.map(item => item.id),
+    [id(21), id(22), id(999)]
+  );
 });

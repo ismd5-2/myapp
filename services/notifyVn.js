@@ -66,7 +66,7 @@ async function snapshot(user, lang, cursor) {
   const notification = require("./notification");
   const now = Date.now();
   // New pairings start at a server boundary. Never use the phone clock.
-  const baseline = (now - 1) + ":ffffffffffffffffffffffff";
+  const baseline = now - 1 + ":ffffffffffffffffffffffff";
   if (cursor === "init") return { now, items: [], cursor: baseline, more: false };
   const after = cursor && position.exec(cursor);
   const filter = {

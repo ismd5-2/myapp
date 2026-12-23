@@ -4,7 +4,7 @@
 
 ## QuangIT
 
-1. Cài NotifyVN 0.1.22 (code 23) cùng chữ ký với bản cũ. Cấp quyền đọc thông báo, bật đọc tự động và kết nối tai nghe nếu đang dùng chế độ chỉ đọc qua tai nghe.
+1. NotifyVN 0.1.22 (code 23) dùng chứng chỉ mới. Nếu đang dùng bản ký cũ, hãy xuất cài đặt và bảo đảm có thể cấp lại khóa QuangIT trước khi gỡ bản cũ. Gỡ ứng dụng sẽ xóa dữ liệu trên máy. Cài mới, nhập lại cài đặt và ghép lại QuangIT. Cấp quyền đọc thông báo, bật đọc tự động và kết nối tai nghe nếu đang dùng chế độ chỉ đọc qua tai nghe.
 2. Trên QuangIT từ 1.115.0, vào **API key và tích hợp** và tạo một khóa riêng cho điện thoại. Chỉ chọn `notifyvn.read`. Trong NotifyVN mở **Cài đặt → QuangIT → Kết nối QuangIT**, nhập địa chỉ gốc HTTPS của chính máy chủ và khóa. Khóa được mã hóa bằng Android Keystore và gắn với địa chỉ đã nhập. Chờ trạng thái **Đã kết nối**.
 3. Để một hệ thống gửi tin cho bạn, tạo khóa thứ hai chỉ có `notifyvn.send`. Giữ khóa trong biến môi trường trên máy gửi. Đổi mã sự kiện cho mỗi tin mới. Ví dụ khi `QUANGIT_ORIGIN` chứa URL gốc không có dấu gạch chéo cuối, chạy lệnh sau trên máy gửi.
 
@@ -23,7 +23,7 @@ Kênh `GET /api/core/v1/notifyvn/events` dùng SSE qua HTTPS, tối đa 5 kết 
 
 ### Đồng bộ sau khi mất mạng
 
-Cập nhật máy chủ lên 1.147.0 trước, kiểm tra chỉ mục Notification theo user, createdAt, _id và giữ nguyên header `Last-Event-ID` qua proxy cho cả `events` và `snapshot`, rồi cài đè NotifyVN 0.1.22. Khi ghép mới, ứng dụng gửi `init` để bắt đầu từ thời gian máy chủ. Khi nâng cấp thiết bị đã ghép mà chưa có mốc, lần đầu gửi `recent` để áp dụng cửa sổ cũ (20 tin trong 5 phút). Nếu máy chủ cũ chưa hỗ trợ, ứng dụng tiếp tục dùng cửa sổ này. Không thể khôi phục đầy đủ giai đoạn trước khi có mốc. Ngắt và xóa khóa hoặc đổi kết nối sẽ xóa mốc.
+Cập nhật máy chủ lên 1.147.0 trước, kiểm tra chỉ mục Notification theo user, createdAt, _id và giữ nguyên header `Last-Event-ID` qua proxy cho cả `events` và `snapshot`, rồi cài mới NotifyVN 0.1.22. Khi ghép mới, ứng dụng gửi `init` để bắt đầu từ thời gian máy chủ. Khi nâng cấp thiết bị đã ghép mà chưa có mốc, lần đầu gửi `recent` để áp dụng cửa sổ cũ (20 tin trong 5 phút). Nếu máy chủ cũ chưa hỗ trợ, ứng dụng tiếp tục dùng cửa sổ này. Không thể khôi phục đầy đủ giai đoạn trước khi có mốc. Ngắt và xóa khóa hoặc đổi kết nối sẽ xóa mốc.
 
 Từ lần sau, SSE và FCM dùng chung mốc `createdAtMs:objectId` theo thứ tự tăng dần. Máy chủ gửi tối đa 20 bản ghi mỗi trang, kể cả khi một số tin bị ẩn vì có nội dung nhạy cảm. SSE tự gửi trang kế tiếp. Với FCM, ứng dụng gọi tiếp khi `more=true`. Tin thử Firebase không thay đổi mốc hộp thư. Ứng dụng chờ khi hàng đợi đọc QuangIT đầy. Mốc được lưu khi tin được xếp vào hàng đợi hoặc bị loại theo cài đặt. Nếu Android dừng ứng dụng giữa lúc đọc, âm thanh chưa phát xong có thể bị mất.
 
