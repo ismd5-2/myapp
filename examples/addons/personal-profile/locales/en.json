@@ -121,5 +121,10 @@
   "unmute": "Turn sound on",
   "mute": "Mute",
   "startMusic": "Play music",
+  "pauseMusic": "Pause music",
+  "previousTrack": "Previous track",
+  "nextTrack": "Next track",
+  "seek": "Seek",
+  "volume": "Volume",
   "trackFailed": "This track could not play. Try another track or reload the page."
 }

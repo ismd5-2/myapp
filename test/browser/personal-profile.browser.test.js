@@ -124,6 +124,8 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       await checkLayout();
       await page.locator("#pp-tab-design").click();
       await page.locator("input[name=cover][value=night]").click();
+      // Keep the swatch above the fixed mobile navigation bar.
+      await page.$eval('[data-color="#0d9488"]', el => el.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.locator('[data-color="#0d9488"]').click();
       await page.waitForSelector(live + " [data-cover=night]");
       await checkLayout();
@@ -310,6 +312,35 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       await page.waitForFunction(() => localStorage.getItem("personal-profile:nguyen-minh-anh:sound") === "on", {
         timeout: 3000
       });
+      const player = ".profile-player";
+      const playing = player + ".is-playing";
+      const barState = () => page.$eval(".profile-player-bars span", el => getComputedStyle(el).animationPlayState);
+      assert.equal(await page.$eval("[data-song-title]", el => el.textContent), "Song");
+      assert.equal(await page.$eval("audio", el => el.hidden && el.paused), true);
+      assert.equal(await barState(), "paused");
+      await page.locator("[data-toggle-music]").click();
+      await page.waitForSelector(playing);
+      assert.equal(await barState(), "running");
+      await page.locator("[data-toggle-music]").click();
+      await page.waitForSelector(playing, { hidden: true });
+      assert.equal(await page.$eval("audio", el => el.paused), true);
+      assert.equal(await barState(), "paused");
+      await page.$eval("[data-seek]", input => {
+        input.value = "2";
+        input.dispatchEvent(new Event("input"));
+      });
+      assert.equal(await page.$eval("audio", el => el.currentTime), 2);
+      assert.equal(await page.$eval("[data-elapsed]", el => el.textContent), "0:02");
+      assert.equal(await page.$eval("[data-remaining]", el => el.textContent), "0:03");
+      await page.locator("[data-volume-toggle]").click();
+      await page.locator("[data-mute]").click();
+      assert.equal(await page.$eval("audio", el => el.muted), true);
+      await page.locator("[data-mute]").click();
+      await page.locator("[data-volume-toggle]").click();
+      await page.locator("[data-next]").click();
+      assert.equal(await page.$eval("[data-song-title]", el => el.textContent), "Second");
+      await page.locator("[data-previous]").click();
+      assert.equal(await page.$eval("[data-song-title]", el => el.textContent), "Song");
       await page.locator("[data-track]:nth-child(2)").click();
       await page.waitForSelector('[data-track]:nth-child(2)[aria-pressed="true"]', { timeout: 3000 });
       await page.waitForFunction(
@@ -323,6 +354,8 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       await page.waitForSelector('[data-track]:first-child[aria-pressed="true"]', { timeout: 5000 });
       await page.locator("[data-video-sound]").click();
       assert.equal(await page.$eval("audio", el => el.paused), true);
+      await page.waitForSelector(playing, { hidden: true });
+      assert.equal(await barState(), "paused");
       assert.doesNotMatch(await page.$eval("body", el => el.innerText), /Private/);
       await checkLayout();
       await context.close();

@@ -134,16 +134,66 @@
               <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
                 <span class="profile-section-icon"><i class="fas fa-music" aria-hidden="true"></i></span>
                 <h2 class="fs-3 fw-bold mb-0"><%= tAddon("audio") %></h2>
-                <button class="btn btn-sm btn-primary ms-auto" type="button" data-start-music hidden>
-                  <i class="fas fa-play me-1" aria-hidden="true"></i><%= tAddon("startMusic") %>
-                </button>
               </div>
-              <audio controls preload="none" class="w-100" src="<%= audioPath + tracks[0].id %>" aria-label="<%= tracks[0].title %>"></audio>
+              <%# From Uiverse.io by Vosoone - https://uiverse.io/Vosoone/orange-dog-20
+                  MIT License, Copyright (c) Vosoone (Vosoone) %>
+              <audio controls preload="metadata" class="w-100" src="<%= audioPath + tracks[0].id %>" aria-label="<%= tracks[0].title %>"></audio>
+              <div class="profile-player" hidden>
+                <div class="profile-player-info">
+                  <div class="profile-player-cover" aria-hidden="true"></div>
+                  <div class="profile-player-details">
+                    <div data-song-title aria-live="polite" title="<%= tracks[0].title %>"><%= tracks[0].title %></div>
+                    <div class="profile-player-owner"><%= profile.name %></div>
+                  </div>
+                  <div class="profile-player-bars" aria-hidden="true">
+                    <% for (let i = 0; i < 8; i++) { %>
+                      <span style="--bar-delay:<%= i / 10 %>s"></span>
+                    <% } %>
+                  </div>
+                </div>
+                <div class="profile-player-times">
+                  <span data-elapsed>0:00</span>
+                  <span data-remaining>–:––</span>
+                </div>
+                <div class="profile-player-progress">
+                  <input type="range" data-seek min="0" max="0" step="0.1" value="0" disabled aria-label="<%= tAddon("seek") %>">
+                </div>
+                <div class="profile-player-buttons">
+                  <button type="button" data-previous aria-label="<%= tAddon("previousTrack") %>">
+                    <svg width="22" height="22" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M.5 3.5A.5.5 0 0 0 0 4v8a.5.5 0 0 0 1 0V8.753l6.267 3.636c.54.313 1.233-.066 1.233-.697v-2.94l6.267 3.636c.54.314 1.233-.065 1.233-.696V4.308c0-.63-.693-1.01-1.233-.696L8.5 7.248v-2.94c0-.63-.692-1.01-1.233-.696L1 7.248V4a.5.5 0 0 0-.5-.5"/>
+                    </svg>
+                  </button>
+                  <button type="button" data-toggle-music data-play="<%= tAddon("startMusic") %>"
+                    data-pause="<%= tAddon("pauseMusic") %>" aria-label="<%= tAddon("startMusic") %>">
+                    <svg width="30" height="30" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                      <path data-play-icon d="M11.596 8.697l-6.363 3.692c-.54.314-1.233-.065-1.233-.696V4.308c0-.63.693-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393"/>
+                      <path data-pause-icon d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5m5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5"/>
+                    </svg>
+                  </button>
+                  <button type="button" data-next aria-label="<%= tAddon("nextTrack") %>">
+                    <svg width="22" height="22" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M15.5 3.5a.5.5 0 0 1 .5.5v8a.5.5 0 0 1-1 0V8.753l-6.267 3.636c-.54.314-1.233-.066-1.233-.697v-2.94l-6.267 3.636C.693 12.703 0 12.324 0 11.693V4.308c0-.63.693-1.01 1.233-.696L7.5 7.248v-2.94c0-.63.693-1.01 1.233-.696L15 7.248V4a.5.5 0 0 1 .5-.5"/>
+                    </svg>
+                  </button>
+                  <button type="button" data-volume-toggle aria-label="<%= tAddon("volume") %>" aria-expanded="false" aria-controls="profile-volume">
+                    <svg width="20" height="20" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M6.634 1.135A7 7 0 0 1 15 8a.5.5 0 0 1-1 0 6 6 0 1 0-6.5 5.98v-1.005A5 5 0 1 1 13 8a.5.5 0 0 1-1 0 4 4 0 1 0-4.5 3.969v-1.011A2.999 2.999 0 1 1 11 8a.5.5 0 0 1-1 0 2 2 0 1 0-2.5 1.936v-1.07a1 1 0 1 1 1 0V15.5a.5.5 0 0 1-1 0v-.518a7 7 0 0 1-.866-13.847"/>
+                    </svg>
+                  </button>
+                </div>
+                <div id="profile-volume" hidden>
+                  <button type="button" data-mute="<%= tAddon("mute") %>" data-unmute="<%= tAddon("unmute") %>" aria-label="<%= tAddon("mute") %>">
+                    <i class="fas fa-volume-high" aria-hidden="true"></i>
+                  </button>
+                  <input type="range" min="0" max="100" value="100" aria-label="<%= tAddon("volume") %>">
+                </div>
+              </div>
               <div data-track-error class="text-danger mt-2" role="alert" hidden><%= tAddon("trackFailed") %></div>
-              <div class="d-flex flex-wrap gap-2 mt-3">
+              <div class="profile-playlist d-flex flex-wrap gap-2 mt-5">
                 <% for (const [index,track] of tracks.entries()) { %>
                   <button type="button" class="btn btn-sm btn-light-primary text-start" data-track="<%= audioPath + track.id %>"
-                    aria-pressed="<%= index === 0 %>"><%= index+1 %>. <%= track.title %></button>
+                    aria-pressed="<%= index === 0 %>"><%= index+1 %>. <span><%= track.title %></span></button>
                 <% } %>
               </div>
             </div>

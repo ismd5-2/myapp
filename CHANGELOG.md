@@ -1,3 +1,7 @@
+## Addon Profile cá nhân 1.4.0 · 23/12/2026
+
+- Trang công khai và bản xem trước đã lưu có thẻ nhạc nền với sóng động, thời gian còn lại, thanh tua, nút chuyển bài và điều chỉnh âm lượng. [Cập nhật gói trong Thư viện tiện ích](docs/PERSONAL_PROFILE_ADDON.md#kiểm-tra-khi-cập-nhật) để áp dụng cho hồ sơ hiện có.
+
 ## 1.145.1 · 23/12/2026
 
 - Trong [Quản lý Cloudflare](docs/CLOUDFLARE_MANAGER.md), chọn **Sửa** trên dòng DNS để chỉnh giá trị, so sánh trước và sau rồi áp dụng ngay trong bảng. Bảng tự sắp xếp lại trên màn hình hẹp. Menu **Thao tác** giữ các lệnh kiểm tra DNS, đổi proxy và xóa.

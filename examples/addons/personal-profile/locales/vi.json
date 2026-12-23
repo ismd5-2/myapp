@@ -121,5 +121,10 @@
   "unmute": "Bật âm thanh",
   "mute": "Tắt âm thanh",
   "startMusic": "Phát nhạc nền",
+  "pauseMusic": "Tạm dừng nhạc",
+  "previousTrack": "Bài trước",
+  "nextTrack": "Bài tiếp theo",
+  "seek": "Tua nhạc",
+  "volume": "Âm lượng",
   "trackFailed": "Không phát được bài này. Hãy thử bài khác hoặc tải lại trang."
 }

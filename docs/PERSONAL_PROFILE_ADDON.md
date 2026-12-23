@@ -1,4 +1,4 @@
-# Profile cá nhân 1.3.0
+# Profile cá nhân 1.4.0
 
 Tiện ích dùng core từ 1.64.0 đến trước 2.0.0. Mở **Thư viện tiện ích → Profile cá nhân** để cài hoặc cập nhật, bật tiện ích rồi vào `/addons/personal-profile`. Bản cài đặt dùng gói riêng. Cập nhật mã nguồn website chưa thay thế gói đã cài.
 
@@ -33,12 +33,12 @@ Trang chỉ yêu cầu một video tự phát khi hơn nửa khung hình xuất 
 1. Mở **Nội dung → Nhạc nền → Thêm tệp âm thanh**. Chọn tối đa 5 tệp MP3, M4A, OGG, Opus hoặc WAV, tối đa 8 MiB mỗi tệp, trong giới hạn tải lên được quản trị viên cho phép. Khả năng phát từng định dạng phụ thuộc trình duyệt. Có thể dùng nhạc nền riêng mà không cần thêm video.
 2. Nghe thử, đặt tên bài và chọn **Hiển thị**. Dùng **Thao tác** để đổi thứ tự hoặc bỏ bài. Bật **Tự phát nhạc** để thử phát ngay khi mở trang, **Lặp danh sách** để trở về bài đầu sau bài cuối.
 3. Chọn **Lưu nháp** để tải tệp lên, rồi **Xem bản đã lưu** để nghe thử. Chọn **Thao tác → Xuất bản** để thay danh sách công khai. Bài hiển thị có thể được khách tải về. Chỉ dùng âm thanh mà bạn có quyền chia sẻ.
-4. Khách có thể chọn bài, tạm dừng, tua hoặc thay đổi âm lượng bằng trình phát. Nếu bị chặn tự phát, chọn **Phát nhạc nền**. Video tự phát sẽ ưu tiên tắt tiếng khi nhạc đang phát. Bật tiếng video sẽ tạm dừng nhạc.
+4. Trên bản xem trước đã lưu và trang công khai, thẻ nhạc hiện tên bài, tên chủ hồ sơ, thời gian đã phát và thời gian còn lại. Nhấn nút giữa để phát hoặc tạm dừng, kéo thanh tiến trình để tua. Chọn bài trong danh sách hoặc dùng hai nút chuyển bài. Khi chỉ có một bài, hai nút này phát lại từ đầu. Nhấn biểu tượng radar bên phải để chỉnh âm lượng hoặc tắt tiếng. Nếu bị chặn tự phát, nhấn nút phát ở giữa thẻ. Video tự phát sẽ ưu tiên tắt tiếng khi nhạc đang phát. Bật tiếng video sẽ tạm dừng nhạc.
 
 Máy chủ lưu tệp riêng theo chủ hồ sơ và kiểm tra bản nháp hoặc bản đã xuất bản cho mỗi lần đọc, kể cả khi tua. Tệp tải lên chưa gắn với bản nháp có hạn dùng 24 giờ. Tệp không còn trong cả hai phiên bản được dọn khi lưu thay đổi. Ngừng công khai sẽ ngắt truy cập công khai và giữ bản nháp.
 
 ## Kiểm tra khi cập nhật
 
-Trong **Thư viện tiện ích**, kiểm tra thay đổi cho phép trang công khai tải `assets/playback.js` rồi cập nhật gói chính thức. Không cần đổi tuyến, cấp quyền mới cho tài khoản hay chuyển đổi dữ liệu. Bản cập nhật không tự bật âm thanh cho hồ sơ đang có.
+Trong **Thư viện tiện ích**, cập nhật **Profile cá nhân** lên **1.4.0**. Bản 1.3.0 đã có các tài nguyên cần thiết. Nếu đang dùng bản cũ hơn, kiểm tra thay đổi cho phép trang công khai tải `assets/playback.js` trước khi cập nhật. Không cần đổi tuyến, cấp quyền mới cho tài khoản hay chuyển đổi dữ liệu. Bản cập nhật không tự bật âm thanh cho hồ sơ đang có.
 
 Với gói chính thức 1.1.0, 1.1.1 hoặc 1.2.0 đang làm trang chủ, có thể kiểm tra bằng `node scripts/upgrade-official-profile-footer.js --check` trong container ứng dụng. Đối chiếu phiên bản và thay đổi tài nguyên công khai duy nhất. Khi đã duyệt, dùng `node scripts/upgrade-official-profile-footer.js --apply <capabilityFingerprint>` với giá trị từ lần kiểm tra. Sau khi ứng dụng nạp gói, kiểm tra trang chủ, đường dẫn cũ, ảnh đại diện, bản nháp, mục ẩn và phát nhạc. Nếu cần quay lui, dùng lịch sử gói trong Quản lý tiện ích.

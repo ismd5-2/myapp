@@ -20,7 +20,7 @@ const officialExample = require("../services/addons/example");
 
 const ID = "personal-profile";
 const FROM_VERSIONS = ["1.1.0", "1.1.1", "1.2.0"];
-const TO_VERSION = "1.3.0";
+const TO_VERSION = "1.4.0";
 
 async function main() {
   const flag = process.argv[2] || "--check";
