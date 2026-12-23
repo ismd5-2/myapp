@@ -90,6 +90,28 @@ module.exports = async ({ api, authorized, guest, moderator, regular }) => {
       (await api(privateUrl + `/orders/${large.data.id}/status`, moderator.headers, "POST", { from, status })).status,
       200
     );
+  const queueUrl = privateUrl + "/orders?status=active&mode=delivery&sort=oldest&summary=1";
+  const queue = (await api(queueUrl, moderator.headers)).data;
+  assert.ok(queue.items.some(row => row.id === large.data.id));
+  assert.ok(queue.items.every(row => row.customer.mode === "delivery" && row.nextStatuses.length));
+  assert.equal(
+    queue.total,
+    Object.values(queue.counts).reduce((sum, n) => sum + n, 0)
+  );
+  assert.ok(queue.counts.ready >= 1);
+  assert.ok(queue.items.every((row, i) => !i || row.createdAt >= queue.items[i - 1].createdAt));
+  assert.equal((await api(queueUrl + "&id=" + large.data.id, authorized)).data.total, 1);
+  assert.equal((await api(privateUrl + "/orders?mode=unknown", authorized)).status, 400);
+  assert.equal((await api(privateUrl + "/orders?status=active", guest)).status, 401);
+  assert.equal(
+    (
+      await api(privateUrl + "/orders/" + large.data.id + "/status", authorized, "POST", {
+        from: "new",
+        status: "confirmed"
+      })
+    ).status,
+    409
+  );
   const ready = (await get()).data;
   assert.deepEqual(ready.nextStatuses, ["shipping", "cancelled"]);
   assert.equal(

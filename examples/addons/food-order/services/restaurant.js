@@ -13,6 +13,7 @@ const TRANSITIONS = {
   completed: [],
   cancelled: []
 };
+const ACTIVE = Object.keys(TRANSITIONS).filter(status => TRANSITIONS[status].length);
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 
 module.exports = ({ host, Menu, Order }) => {
@@ -722,19 +723,37 @@ module.exports = ({ host, Menu, Order }) => {
     const limit = query.limit === undefined ? 30 : Number(query.limit);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) fail("Số dòng không hợp lệ.");
     const filter = {};
-    if (query.status && query.status !== "all") {
-      if (!Object.hasOwn(TRANSITIONS, query.status)) fail("Trạng thái không hợp lệ.");
+    if (query.mode) {
+      if (!MODES.includes(query.mode)) fail("food_order.errors.invalid_mode");
+      filter["customer.mode"] = query.mode;
+    }
+    if (query.id) {
+      if (typeof query.id !== "string" || !/^[a-f0-9-]{36}$/.test(query.id)) fail("food_order.errors.not_found", 404);
+      filter._id = query.id;
+    }
+    const active = { ...filter, status: { $in: ACTIVE } };
+    if (query.status === "active") filter.status = active.status;
+    else if (query.status && query.status !== "all") {
+      if (typeof query.status !== "string" || !Object.hasOwn(TRANSITIONS, query.status))
+        fail("Trạng thái không hợp lệ.");
       filter.status = query.status;
     }
-    const [rows, total] = await Promise.all([
+    // Keep historical API ordering. The counter asks for oldest first and counts only open orders.
+    const direction = query.sort === "oldest" ? 1 : -1;
+    const [rows, total, summary] = await Promise.all([
       Order.find(filter)
-        .sort({ createdAt: -1, _id: -1 })
+        .sort({ createdAt: direction, _id: direction })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
-      Order.countDocuments(filter)
+      Order.countDocuments(filter),
+      page === 1 && query.summary === "1"
+        ? Order.aggregate([{ $match: active }, { $group: { _id: "$status", count: { $sum: 1 } } }])
+        : null
     ]);
-    return { items: rows.map(receipt), total, page, pages: Math.max(1, Math.ceil(total / limit)) };
+    const result = { items: rows.map(receipt), total, page, pages: Math.max(1, Math.ceil(total / limit)) };
+    if (summary) result.counts = Object.fromEntries(summary.map(row => [row._id, row.count]));
+    return result;
   }
   async function status(orderId, input, user) {
     record(input);

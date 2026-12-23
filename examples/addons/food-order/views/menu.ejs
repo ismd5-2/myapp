@@ -15,34 +15,74 @@
   <script src="/api/addons/food-order/assets/assets/checkout.js" defer></script>
   <script src="/api/addons/food-order/assets/assets/menu.js" defer></script>
 </head>
-<body data-food-menu data-site-theme="<%= typeof systemData !== 'undefined' ? systemData.dynamicConfig.site_theme : 'system' %>" style="--accent:<%= menu.restaurant.accent %>">
+<body data-food-menu data-app-authenticated="<%= Boolean(user) %>" data-site-theme="<%= typeof systemData !== 'undefined' ? systemData.dynamicConfig.site_theme : 'system' %>" style="--accent:<%= menu.restaurant.accent %>">
+  <% const en = i18n.language === "en", shop = menu.restaurant; %>
+  <svg width="0" height="0" aria-hidden="true" class="position-absolute" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="bowl" viewBox="0 0 24 24"><path d="M2 11h20a10 10 0 0 1-20 0ZM8 21h8M7 8c2-2-2-3 0-5m5 5c2-2-2-4 0-6m5 6c2-2-2-3 0-5"/></symbol>
+    <symbol id="bag" viewBox="0 0 24 24"><path d="M4 8h16l1 13H3L4 8Zm4 2V7a4 4 0 0 1 8 0v3M9 15q3 4 6 0"/></symbol>
+  </svg>
   <header class="topbar">
-    <a class="brand" href="/share/food-order"><span class="symbol symbol-45px"><span class="symbol-label bg-primary text-white fs-2 fw-bold"><%= menu.restaurant.name.slice(0,1) %></span></span><span><%= menu.restaurant.name %><small><%= t("food_order.guest.title") %></small></span></a>
+    <a class="brand" href="/share/food-order" aria-label="<%= shop.name %>">
+      <svg class="mark" aria-hidden="true"><use href="#bowl"/></svg><span><%= shop.name %></span>
+    </a>
     <div class="top-actions">
-      <% if(menu.restaurant.phone) { %><a class="phone" href="tel:<%= menu.restaurant.phone.replace(/[^+0-9]/g,'') %>"><%= menu.restaurant.phone %></a><% } %>
-      <button type="button" class="btn btn-sm btn-light" data-theme-toggle aria-label="<%= t("food_order.guest.theme") %>" title="<%= t("food_order.guest.theme") %>"><%= t("food_order.guest.theme_short") %></button>
+      <% if(shop.phone) { %>
+        <a class="phone" href="tel:<%= shop.phone.replace(/[^+0-9]/g,'') %>" aria-label="<%= shop.phone %>">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 4 4-2 4 6-3 3q2 3 5 5l3-3 6 4-2 4C12 23 1 12 3 4Z"/></svg>
+          <span><%= shop.phone %></span>
+        </a>
+      <% } %>
+      <button type="button" class="theme-switch" data-theme-toggle aria-label="<%= t("food_order.guest.theme") %>" title="<%= t("food_order.guest.theme") %>">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g></svg>
+      </button>
       <label class="visually-hidden" for="food-language"><%= t("food_order.guest.language") %></label>
-      <select id="food-language" class="form-select form-select-sm" data-language><option value="vi" <%= i18n.language === 'vi' ? 'selected' : '' %>>VI</option><option value="en" <%= i18n.language === 'en' ? 'selected' : '' %>>EN</option></select>
-      <button type="button" class="btn btn-sm btn-light-primary" data-my-order><%= t("food_order.guest.my_orders") %></button>
-      <% if(user && ['admin','moderator'].includes(user.role)) { %><a class="btn btn-sm btn-light" href="/addons/food-order"><%= t("food_order.guest.manage") %></a><% } %>
+      <select id="food-language" class="form-select form-select-sm" data-language><option value="vi" <%= !en ? 'selected' : '' %>>VI</option><option value="en" <%= en ? 'selected' : '' %>>EN</option></select>
+      <button type="button" class="btn btn-sm btn-light-primary" data-my-order aria-label="<%= t("food_order.guest.my_orders") %>">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h14v20l-3-2-4 2-4-2-3 2ZM9 7h6m-6 4h6m-6 4h3"/></svg><span><%= t("food_order.guest.my_orders") %></span>
+      </button>
     </div>
   </header>
   <main class="menu-shell">
-    <section class="hero card">
-      <div><div class="eyebrow"><%= t("food_order.guest.welcome") %></div><h1><%= menu.restaurant.name %></h1><p><%= menu.restaurant.tagline %></p><button class="btn btn-sm btn-light-primary" type="button" data-about><%= t("food_order.guest.about") %> ↗</button></div>
-      <% if(menu.restaurant.cover) { %><img src="<%= menu.restaurant.cover %>" alt="<%= t("food_order.guest.cover_alt") %>" class="hero-image"><% } %>
+    <section class="hero">
+      <% if(shop.cover) { %><img src="<%= shop.cover %>" alt="<%= t("food_order.guest.cover_alt") %>" class="hero-image" fetchpriority="high"><% } %>
+      <div class="hero-copy">
+        <h1><%= shop.name %></h1>
+        <% if(shop.tagline) { %><p><%= shop.tagline %></p><% } %>
+        <div class="shop-meta">
+          <% if(shop.hours) { %><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><%= shop.hours %></span><% } %>
+          <button type="button" data-about><%= t("food_order.guest.about") %> ↗</button>
+          <% if(menu.initialTable && shop.modes.includes("dine_in")) { %><strong><%= en ? "Table" : "Bàn" %> <%= menu.initialTable %></strong><% } %>
+          <% if(user && ['admin','moderator'].includes(user.role)) { %><a href="/addons/food-order"><%= t("food_order.guest.manage") %> ↗</a><% } %>
+        </div>
+      </div>
     </section>
     <% if(presentation.intro) { %><section class="custom-intro"><%- presentation.intro %></section><% } %>
     <div class="alert alert-warning" data-paused <%= menu.restaurant.acceptOrders ? 'hidden' : '' %>><%= t("food_order.guest.paused") %></div>
     <div class="menu-layout">
-      <aside class="category-sidebar"><h2><%= t("food_order.guest.menu") %></h2><nav data-categories aria-label="<%= t("food_order.guest.categories") %>"></nav><div class="store-note"><strong><%= t("food_order.guest.fresh") %></strong><p><%= menu.restaurant.hours %></p><p><%= t("food_order.guest.pay_on_receipt") %></p></div></aside>
       <section class="catalog">
-        <div class="search-box"><label class="visually-hidden" for="food-search"><%= t("food_order.guest.search") %></label><input id="food-search" class="form-control form-control-solid" type="search" placeholder="<%= t("food_order.guest.search_placeholder") %>" data-search><button class="btn btn-sm btn-light" type="button" data-clear-search aria-label="<%= t("food_order.guest.clear_search") %>">×</button></div>
-        <nav class="mobile-categories" data-mobile-categories aria-label="<%= t("food_order.guest.categories") %>"></nav>
-        <div class="catalog-heading"><h2 data-category-title><%= t("food_order.guest.menu") %></h2><span class="badge badge-light" data-result-count aria-live="polite"></span></div>
+        <div class="menu-tools">
+          <div class="catalog-heading">
+            <h2 data-category-title><%= t("food_order.guest.menu") %></h2>
+            <span data-result-count aria-live="polite"></span>
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <label class="visually-hidden" for="food-search"><%= t("food_order.guest.search") %></label>
+              <input id="food-search" type="search" placeholder="<%= t("food_order.guest.search_placeholder") %>" data-search>
+              <button type="button" data-clear-search aria-label="<%= t("food_order.guest.clear_search") %>" hidden>×</button>
+            </div>
+          </div>
+          <div class="menu-filters">
+            <nav data-categories aria-label="<%= t("food_order.guest.categories") %>"></nav>
+            <select class="form-select form-select-sm" data-sort aria-label="<%= en ? "Sort dishes" : "Sắp xếp món" %>">
+              <option value="menu"><%= en ? "Default" : "Mặc định" %></option>
+              <option value="asc"><%= en ? "Price ↑" : "Giá ↑" %></option>
+              <option value="desc"><%= en ? "Price ↓" : "Giá ↓" %></option>
+            </select>
+          </div>
+        </div>
         <div class="product-grid" data-products></div><div class="empty" data-empty hidden><%= t("food_order.guest.empty_results") %></div>
       </section>
-      <aside class="cart-panel card"><div class="cart-heading"><h2><%= t("food_order.guest.cart") %></h2><span class="badge badge-light-primary" data-cart-count></span></div><div data-cart></div><div class="cart-total"><span><%= t("food_order.guest.subtotal") %></span><strong data-subtotal>0 ₫</strong></div><button class="btn btn-primary w-100" type="button" data-checkout disabled><%= t("food_order.guest.continue") %> →</button><p class="cart-hint"><%= t("food_order.guest.pay_on_receipt") %></p></aside>
+      <aside class="cart-panel card"><div class="cart-heading"><svg aria-hidden="true"><use href="#bag"/></svg><h2><%= t("food_order.guest.cart") %></h2><span class="badge badge-light-primary" data-cart-count></span></div><div data-cart></div><div class="cart-total"><span><%= t("food_order.guest.subtotal") %></span><strong data-subtotal>0 ₫</strong></div><button class="btn btn-primary w-100" type="button" data-checkout disabled><%= t("food_order.guest.continue") %> →</button><p class="cart-hint"><%= t("food_order.guest.pay_on_receipt") %></p></aside>
     </div>
     <% if(menu.reviews && menu.reviews.length) { %>
       <section class="customer-reviews" aria-label="<%= t("food_order.guest.reviews") %>"><h2><%= t("food_order.guest.review_title") %></h2>
@@ -51,7 +91,7 @@
     <% } %>
     <footer class="menu-footer"><strong><%= menu.restaurant.name %></strong><span><%= menu.restaurant.hours %></span><% if(user) { %><a href="/profile"><%= t("food_order.guest.account") %></a><% } else { %><a href="/auth/login"><%= t("food_order.guest.admin_login") %></a><% } %></footer>
   </main>
-  <button type="button" class="mobile-cart btn btn-primary" data-mobile-cart hidden><span data-mobile-count></span><strong data-mobile-total></strong><span><%= t("food_order.guest.view_cart") %> →</span></button>
+  <button type="button" class="mobile-cart btn btn-primary" data-mobile-cart hidden><svg aria-hidden="true"><use href="#bag"/></svg><span data-mobile-count></span><strong data-mobile-total></strong><span><%= t("food_order.guest.view_cart") %> →</span></button>
   <dialog class="food-dialog modal-content" data-dialog aria-labelledby="food-dialog-title"><div class="dialog-top"><h2 id="food-dialog-title" data-dialog-title></h2><button type="button" class="btn btn-icon btn-sm btn-light" data-close aria-label="<%= t("food_order.guest.close") %>">×</button></div><div data-dialog-body></div></dialog>
 </body>
 </html>

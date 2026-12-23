@@ -119,7 +119,8 @@ test("Food paginated APIs reject malformed/oversized limit and page", async () =
 
 test("Food admin orders and feedback use Metronic infinite scroll and cleanup", () => {
   const ui = fs.readFileSync("examples/addons/food-order/assets/admin.js", "utf8");
-  assert.match(ui, /\/orders\?status=" \+ encodeURIComponent\(filter\) \+ "&page=1&limit=10/);
+  assert.match(ui, /request\(orderUrl\(1\)\)/);
+  assert.match(ui, /request\(orderUrl\(nextPage\)\)/);
   assert.match(ui, /\/feedback\?page=1&limit=10/);
   assert.equal((ui.match(/App\.infiniteTable\(\{/g) || []).length, 2);
   assert.equal((ui.match(/threshold: 0\.8/g) || []).length, 2);

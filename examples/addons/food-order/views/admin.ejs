@@ -1,5 +1,17 @@
+<% const en = addon.language === "en"; %>
 <div data-food-admin>
-  <div class="d-flex justify-content-between flex-wrap gap-3 mb-5"><div><h2>Menu &amp; Đơn hàng</h2><p class="text-muted">Khách đặt món không cần tài khoản. Quản lý menu và theo dõi đơn tại đây.</p></div><a href="/share/food-order" target="_blank" rel="noopener" class="btn btn-sm btn-light-primary align-self-start">Mở menu công khai ↗</a></div>
-  <div class="d-flex flex-wrap gap-3 mb-5"><button type="button" class="btn btn-sm btn-primary" data-tab="orders">Đơn hàng</button><button type="button" class="btn btn-sm btn-light-primary" data-tab="menu">Cài đặt Quán</button><button type="button" class="btn btn-sm btn-light-primary" data-tab="statistics">Thống kê</button></div>
-  <div data-admin-notice role="status" class="mb-4"></div><div data-admin-content>Đang tải…</div>
+  <header class="counter-header">
+    <div>
+      <h2><%= en ? "Order desk" : "Quầy nhận đơn" %></h2>
+      <span class="text-gray-600"><%= en ? "Track each order from the counter to the customer." : "Theo dõi từng đơn từ lúc khách gọi món đến khi phục vụ." %></span>
+    </div>
+    <a href="/share/food-order" target="_blank" rel="noopener" class="btn btn-sm btn-light-primary"><%= en ? "View menu" : "Mở menu công khai" %> ↗</a>
+  </header>
+  <nav class="counter-tabs" aria-label="<%= en ? "Restaurant" : "Quản lý quán" %>">
+    <button type="button" class="btn btn-sm btn-primary" data-tab="orders" aria-pressed="true"><i class="ki-outline ki-receipt" aria-hidden="true"></i><%= en ? "Orders" : "Đơn hàng" %></button>
+    <button type="button" class="btn btn-sm btn-light-primary" data-tab="menu" aria-pressed="false"><i class="ki-outline ki-setting-2" aria-hidden="true"></i><%= en ? "Settings" : "Cài đặt Quán" %></button>
+    <button type="button" class="btn btn-sm btn-light-primary" data-tab="statistics" aria-pressed="false"><i class="ki-outline ki-chart-simple" aria-hidden="true"></i><%= en ? "Reports" : "Thống kê" %></button>
+  </nav>
+  <div data-admin-notice role="status" class="mb-4"></div>
+  <div data-admin-content><%= en ? "Loading…" : "Đang tải…" %></div>
 </div>

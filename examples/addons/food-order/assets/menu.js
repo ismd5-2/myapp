@@ -16,10 +16,13 @@
   const accent = /^#[a-f0-9]{6}$/i.test(menu.restaurant.accent) ? menu.restaurant.accent : "#a43f32";
   const rgb = [1, 3, 5].map(offset => parseInt(accent.slice(offset, offset + 2), 16));
   root.style.setProperty("--bs-primary-rgb", rgb.join(","));
-  root.style.setProperty(
-    "--bs-primary-inverse",
-    (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 > 150 ? "#111" : "#fff"
-  );
+  const [r, g, b] = rgb.map(channel => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  root.style.setProperty("--bs-primary-inverse", luminance > 0.179 ? "#000" : "#fff");
+  if (luminance > 0.14) root.style.setProperty("--ink-light", "color-mix(in srgb, var(--accent) 43%, black)");
   const systemTheme = matchMedia("(prefers-color-scheme: dark)");
   const setTheme = value =>
     document.documentElement.setAttribute(
@@ -159,6 +162,7 @@
     $("[data-dialog-title]").textContent = title;
     const body = $("[data-dialog-body]");
     body.replaceChildren();
+    $("[data-dialog]").scrollTop = 0;
     if (!$("[data-dialog]").open) $("[data-dialog]").showModal();
     return body;
   }
@@ -205,22 +209,42 @@
     return { p, unitPrice, selected, total: unitPrice * item.quantity };
   }
   cart = cart.filter(item => itemDetails(item));
+  function icon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg"),
+      use = document.createElementNS(ns, "use");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#" + name);
+    svg.append(use);
+    return svg;
+  }
   function categories() {
-    for (const target of [$("[data-categories]"), $("[data-mobile-categories]")]) {
-      target.replaceChildren();
-      for (const c of [{ id: "all", name: App.t("food_order.guest.all") }, ...menu.categories]) {
-        const b = button(
-          c.name,
-          () => {
-            category = c.id;
-            categories();
-            renderProducts();
-          },
-          "category-btn btn btn-sm " + (category === c.id ? "btn-primary active" : "btn-light")
-        );
-        b.setAttribute("aria-pressed", String(category === c.id));
-        target.append(b);
-      }
+    const target = $("[data-categories]");
+    for (const c of [{ id: "all", name: App.t("food_order.guest.all") }, ...menu.categories]) {
+      const b = button(
+        c.name,
+        () => {
+          category = c.id;
+          for (const item of target.children) item.setAttribute("aria-pressed", String(item === b));
+          b.scrollIntoView({ block: "nearest", inline: "nearest" });
+          renderProducts();
+        },
+        "category-btn btn btn-sm"
+      );
+      b.setAttribute("aria-pressed", String(category === c.id));
+      target.append(b);
+    }
+  }
+  function markQuantities() {
+    const quantities = new Map();
+    for (const item of cart) quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
+    for (const badge of root.querySelectorAll("[data-in-cart]")) {
+      const amount = quantities.get(badge.dataset.inCart) || 0;
+      badge.hidden = !amount;
+      badge.textContent = amount ? "✓ " + itemCount(amount) : "";
+      badge
+        .closest(".product-open")
+        .setAttribute("aria-description", amount ? App.t("food_order.guest.cart") + " · " + itemCount(amount) : "");
     }
   }
   function renderProducts() {
@@ -231,11 +255,13 @@
         .replace(/[\u0300-\u036f]/g, "")
         .replace(/đ/g, "d")
         .toLowerCase();
+    const needle = normalize(query.trim());
     const rows = menu.products.filter(
-      p =>
-        (category === "all" || p.categoryId === category) &&
-        normalize(p.name + " " + p.description).includes(normalize(query))
+      p => (category === "all" || p.categoryId === category) && normalize(p.name + " " + p.description).includes(needle)
     );
+    const sort = $("[data-sort]").value;
+    if (sort !== "menu") rows.sort((a, b) => (sort === "asc" ? a.price - b.price : b.price - a.price));
+    $("[data-clear-search]").hidden = !query;
     $("[data-category-title]").textContent =
       category === "all"
         ? App.t("food_order.guest.menu")
@@ -246,7 +272,13 @@
       ...rows.map(p => {
         const card = node("article", "", "product-card"),
           b = button("", () => detail(p), "product-open");
-        b.setAttribute("aria-label", App.t("food_order.guest.choose_prefix") + p.name);
+        b.setAttribute(
+          "aria-label",
+          (p.available ? App.t("food_order.guest.choose_prefix") : App.t("food_order.guest.sold_out") + " · ") +
+            p.name +
+            " · " +
+            money(p.price)
+        );
         b.disabled = !p.available;
         const imageWrap = node("div", "", "product-image-wrap");
         if (p.image) {
@@ -255,7 +287,14 @@
           img.alt = p.name;
           img.loading = "lazy";
           imageWrap.append(img);
-        } else imageWrap.append(node("div", menu.restaurant.name.slice(0, 1), "product-placeholder"));
+        } else {
+          const placeholder = node("div", "", "product-placeholder");
+          placeholder.append(icon("bowl"));
+          imageWrap.append(placeholder);
+        }
+        const badge = node("span", "", "in-cart");
+        badge.dataset.inCart = p.id;
+        imageWrap.append(badge);
         if (!p.available || p.featured)
           imageWrap.append(
             node(
@@ -273,6 +312,9 @@
         return card;
       })
     );
+    markQuantities();
+    const tools = $(".menu-tools");
+    if (tools.parentElement.getBoundingClientRect().top < 0) tools.parentElement.scrollIntoView({ block: "start" });
   }
   function quantity(value, onChange, min = 0, max = 30, name = App.t("food_order.guest.item"), editable = false) {
     const r = node("div", "", "quantity"),
@@ -323,7 +365,7 @@
     target.replaceChildren();
     if (!cart.length) {
       const empty = node("div", "", "empty-cart");
-      empty.append(node("span", "♧"), node("p", App.t("food_order.guest.empty_cart")));
+      empty.append(icon("bag"), node("p", App.t("food_order.guest.empty_cart")));
       target.append(empty);
     }
     cart.forEach((item, index) => {
@@ -361,6 +403,7 @@
   const count = () => cart.reduce((sum, item) => sum + item.quantity, 0);
   function saveCart() {
     store("food-order.cart", cart);
+    markQuantities();
     renderCart($("[data-cart]"));
     const modalCart = $("[data-dialog-body] [data-dialog-cart]");
     if (modalCart) renderCart(modalCart);
@@ -836,7 +879,11 @@
     body.append(
       node("p", App.t("food_order.guest.thanks"), "summary-note"),
       code,
-      node("span", labels[order.status] || order.status, "receipt-status"),
+      node(
+        "span",
+        labels[order.status] || order.status,
+        order.status === "cancelled" ? "badge badge-light-danger" : "receipt-status"
+      ),
       node(
         "p",
         modes[order.customer.mode] +
@@ -844,6 +891,24 @@
         "summary-note"
       )
     );
+    const steps = ["new", "confirmed", "preparing", "ready"];
+    if (order.customer.mode === "delivery") steps.push("shipping", "delivered");
+    steps.push("completed");
+    const index = steps.indexOf(order.status);
+    if (index >= 0) {
+      const progress = node("div", "", "order-progress");
+      progress.setAttribute("aria-hidden", "true");
+      steps.forEach((step, i) => progress.append(node("span", "", i <= index ? "reached" : "")));
+      body.append(progress);
+      if (index + 1 < steps.length)
+        body.append(
+          node(
+            "p",
+            (App.i18n.language === "en" ? "Next step · " : "Bước tiếp theo · ") + labels[steps[index + 1]],
+            "summary-note"
+          )
+        );
+    }
     for (const item of order.items) {
       const line = node("div", "", "receipt-line");
       line.append(node("span", item.quantity + " × " + item.name), node("strong", money(item.total)));
@@ -912,6 +977,7 @@
       body.append(a);
     }
   });
+  $("[data-sort]").addEventListener("change", renderProducts);
   $("[data-search]").addEventListener("input", e => {
     query = e.target.value;
     renderProducts();
