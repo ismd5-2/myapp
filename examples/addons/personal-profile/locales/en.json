@@ -107,6 +107,7 @@
   "playback": "Playback mode",
   "soundHint": "If the browser blocks sound or music is playing, the video will try to start muted.",
   "audio": "Background music",
+  "playlist": "Playlist",
   "trackTitle": "Track title",
   "playMusic": "Autoplay music",
   "loopMusic": "Repeat playlist",

@@ -35,6 +35,9 @@
      MIT License, Copyright (c) Vosoone (Vosoone) */
   if (music) {
     const tracks = [...music.querySelectorAll("[data-track]")];
+    const trackCount = tracks.length || 1;
+    const playlist = music.querySelector("#profile-playlist");
+    const playlistToggle = music.querySelector("[data-toggle-playlist]");
     const error = music.querySelector("[data-track-error]");
     const card = music.querySelector(".profile-player");
     const title = card.querySelector("[data-song-title]");
@@ -73,15 +76,15 @@
     }
     async function play(next = index) {
       error.hidden = true;
-      if (next !== index || audio.error) {
+      if (next !== index) {
         tracks[index].setAttribute("aria-pressed", "false");
         index = next;
         const track = tracks[index];
         track.setAttribute("aria-pressed", "true");
-        title.textContent = title.title = track.querySelector("span").textContent;
+        title.textContent = title.title = track.textContent;
         audio.setAttribute("aria-label", title.textContent);
         audio.src = track.dataset.track;
-      }
+      } else if (audio.error) audio.load();
       try {
         await audio.play();
       } catch (reason) {
@@ -91,8 +94,8 @@
       }
     }
     function skip(offset) {
-      if (tracks.length === 1) audio.currentTime = 0;
-      play((index + offset + tracks.length) % tracks.length);
+      if (trackCount === 1) audio.currentTime = 0;
+      play((index + offset + trackCount) % trackCount);
     }
     toggle.addEventListener("click", () => (audio.paused || audio.error ? play() : audio.pause()));
     card.querySelector("[data-previous]").addEventListener("click", () => skip(-1));
@@ -115,7 +118,14 @@
         audio.muted = false;
       } else audio.muted = !audio.muted;
     });
-    tracks.forEach((track, i) => track.addEventListener("click", () => play(i)));
+    if (playlist) {
+      playlistToggle.hidden = false;
+      playlistToggle.addEventListener("click", () => {
+        playlist.hidden = !playlist.hidden;
+        playlistToggle.setAttribute("aria-expanded", String(!playlist.hidden));
+      });
+      tracks.forEach((track, i) => track.addEventListener("click", () => play(i)));
+    }
     for (const event of ["durationchange", "timeupdate", "emptied"]) audio.addEventListener(event, updateTime);
     audio.addEventListener("playing", () => {
       interrupted = false;
@@ -138,7 +148,7 @@
       error.hidden = false;
     });
     audio.addEventListener("ended", () => {
-      if (index + 1 < tracks.length || music.dataset.loop === "true") play((index + 1) % tracks.length);
+      if (index + 1 < trackCount || music.dataset.loop === "true") play((index + 1) % trackCount);
     });
     error.hidden = !audio.error;
     updateTime();

@@ -341,13 +341,15 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       assert.equal(await page.$eval("[data-song-title]", el => el.textContent), "Second");
       await page.locator("[data-previous]").click();
       assert.equal(await page.$eval("[data-song-title]", el => el.textContent), "Song");
+      assert.equal(await page.$eval("#profile-playlist", el => el.hidden), true);
+      await page.locator("[data-toggle-playlist]").click();
       await page.locator("[data-track]:nth-child(2)").click();
       await page.waitForSelector('[data-track]:nth-child(2)[aria-pressed="true"]', { timeout: 3000 });
       await page.waitForFunction(
         () => !document.querySelector("audio").paused && document.querySelector("audio").currentTime > 0,
         { timeout: 8000, polling: 100 }
       );
-      assert.equal(await page.$eval("[data-track][aria-pressed=true]", el => el.textContent), "2. Second");
+      assert.equal(await page.$eval("[data-track][aria-pressed=true]", el => el.textContent), "Second");
       await page.$eval("audio", audio => {
         audio.currentTime = audio.duration - 0.1;
       });

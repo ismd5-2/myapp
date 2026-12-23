@@ -520,15 +520,16 @@
   margin-inline: auto;
   padding: 18px;
   border-radius: 35px;
-  background: #000;
-  box-shadow: 0 8px 20px rgb(0 0 0 / 40%);
-  color: #fff;
+  --player-accent: color-mix(in srgb, var(--profile-accent) 55%, var(--bs-gray-900));
+  --player-muted: color-mix(in srgb, var(--bs-gray-900) 76%, var(--profile-tint));
+  background: var(--profile-tint);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--profile-ink) 9%, transparent);
+  color: var(--profile-ink);
   font: 16px/1.25 -apple-system, system-ui, sans-serif;
   transition: all 0.3s ease;
 }
-.profile-playlist {
+.profile-music #profile-playlist {
   max-width: 420px;
-  margin-inline: auto;
 }
 .profile-player-info,
 .profile-player-times,
@@ -547,8 +548,12 @@
   width: 64px;
   height: 64px;
   border-radius: 16px;
-  background: linear-gradient(135deg, #ff9a9e, #fad0c4);
-  box-shadow: 0 4px 10px rgb(0 0 0 / 50%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--profile-accent) 35%, white),
+    color-mix(in srgb, var(--profile-accent) 75%, #161622)
+  );
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--profile-ink) 15%, transparent);
   transition: transform 0.3s ease;
 }
 .profile-player-cover:hover {
@@ -570,7 +575,7 @@
 .profile-player-owner {
   margin-top: 2px;
   font-size: 0.9em;
-  color: #d1d1d6;
+  color: var(--player-muted);
 }
 .profile-player-bars {
   display: flex;
@@ -581,7 +586,7 @@
 .profile-player-bars span {
   width: 3px;
   height: 6px;
-  background: linear-gradient(180deg, #00c6ff, #0072ff);
+  background: linear-gradient(180deg, var(--player-accent), var(--profile-ink));
   border-radius: 2px;
   animation: profile-music-bounce 0.8s ease-in-out var(--bar-delay) infinite paused;
 }
@@ -595,7 +600,7 @@
 }
 .profile-player-times {
   font-size: 0.8em;
-  color: #8e8e93;
+  color: var(--player-muted);
   font-variant-numeric: tabular-nums;
 }
 .profile-player-progress {
@@ -603,7 +608,7 @@
   height: 4px;
   margin: 8px 0 10px;
   border-radius: 2px;
-  background: rgb(255 255 255 / 10%);
+  background: color-mix(in srgb, var(--profile-ink) 15%, transparent);
 }
 .profile-player-progress::before,
 .profile-player-progress::after {
@@ -613,16 +618,18 @@
 }
 .profile-player-progress::before {
   width: var(--played, 0%);
-  background: linear-gradient(90deg, #00c6ff, #0072ff);
+  background: linear-gradient(90deg, var(--player-accent), var(--profile-ink));
   border-radius: inherit;
 }
 .profile-player-progress::after {
   left: var(--played, 0%);
-  transform: translateX(-50%);
+  top: 50%;
+  transform: translate(-50%, -50%);
   width: 10px;
-  background: white;
-  border-radius: 2px;
-  box-shadow: 0 0 6px rgb(0 0 0 / 50%);
+  height: 10px;
+  border: 2px solid var(--bs-body-bg);
+  background: var(--profile-ink);
+  border-radius: 50%;
   pointer-events: none;
 }
 .profile-player.is-playing .profile-player-progress:not(:active)::before {
@@ -642,7 +649,7 @@
 }
 .profile-player-progress:focus-within,
 .profile-player button:focus-visible {
-  outline: 2px solid #00c6ff;
+  outline: 2px solid var(--profile-ink);
   outline-offset: 4px;
 }
 .profile-player-buttons {
@@ -657,13 +664,21 @@
   border-radius: 50%;
   border: 0;
   background: none;
-  color: #fff;
+  color: inherit;
   cursor: pointer;
   transition: background 0.2s, transform 0.2s;
 }
-.profile-player :is([data-toggle-music], [data-volume-toggle]):hover,
+.profile-player [data-toggle-music] {
+  color: var(--bs-body-bg);
+  background: var(--profile-ink);
+}
+.profile-player [data-toggle-music]:hover {
+  background: var(--player-accent);
+  transform: scale(1.05);
+}
+.profile-player [data-volume-toggle]:hover,
 .profile-player [aria-expanded="true"] {
-  background: rgb(255 255 255 / 10%);
+  background: color-mix(in srgb, var(--profile-ink) 15%, transparent);
   transform: scale(1.05);
 }
 .profile-player:not(.is-playing) [data-pause-icon],
@@ -673,7 +688,7 @@
 .profile-player #profile-volume input {
   flex: 1;
   min-width: 0;
-  accent-color: #0072ff;
+  accent-color: var(--profile-ink);
 }
 .profile-player [data-mute] i {
   color: inherit;

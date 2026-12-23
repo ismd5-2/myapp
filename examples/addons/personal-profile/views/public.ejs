@@ -134,6 +134,12 @@
               <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
                 <span class="profile-section-icon"><i class="fas fa-music" aria-hidden="true"></i></span>
                 <h2 class="fs-3 fw-bold mb-0"><%= tAddon("audio") %></h2>
+                <% if (tracks.length > 1) { %>
+                  <button type="button" class="btn btn-sm btn-light-primary ms-auto" data-toggle-playlist hidden
+                    aria-expanded="false" aria-controls="profile-playlist">
+                    <i class="fas fa-list-ul" aria-hidden="true"></i><%= tAddon("playlist") %>
+                  </button>
+                <% } %>
               </div>
               <%# From Uiverse.io by Vosoone - https://uiverse.io/Vosoone/orange-dog-20
                   MIT License, Copyright (c) Vosoone (Vosoone) %>
@@ -190,12 +196,14 @@
                 </div>
               </div>
               <div data-track-error class="text-danger mt-2" role="alert" hidden><%= tAddon("trackFailed") %></div>
-              <div class="profile-playlist d-flex flex-wrap gap-2 mt-5">
-                <% for (const [index,track] of tracks.entries()) { %>
-                  <button type="button" class="btn btn-sm btn-light-primary text-start" data-track="<%= audioPath + track.id %>"
-                    aria-pressed="<%= index === 0 %>"><%= index+1 %>. <span><%= track.title %></span></button>
-                <% } %>
-              </div>
+              <% if (tracks.length > 1) { %>
+                <div id="profile-playlist" class="d-flex flex-column gap-2 mt-5 mx-auto" hidden>
+                  <% for (const [index,track] of tracks.entries()) { %>
+                    <button type="button" class="btn btn-sm btn-light-primary text-start" data-track="<%= audioPath + track.id %>"
+                      aria-pressed="<%= index === 0 %>"><%= track.title %></button>
+                  <% } %>
+                </div>
+              <% } %>
             </div>
           </section>
         <% } %>

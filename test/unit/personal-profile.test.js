@@ -94,6 +94,7 @@ test("public profile escapes user content, hides disabled rows and renders video
   assert.ok(html.includes("assets/playback.js"));
   assert.ok(html.includes("/api/addons/personal-profile/audio/" + "2".repeat(24)));
   assert.doesNotMatch(html, /PRIVATE SONG|111111111111111111111111|<tag>/);
+  assert.doesNotMatch(html, /data-toggle-playlist|data-track=|1\. Song/);
   assert.match(html, /data-song-title[^>]*>Song &#34;&lt;tag&gt;&#34;<\/div>/);
   assert.ok(html.includes("noindex,nofollow"));
   assert.ok(html.includes("/css/home.css"));
