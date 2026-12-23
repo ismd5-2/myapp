@@ -1,9 +1,3 @@
-## NotifyVN qua Nginx Fleet · 1.146.1 · 24/12/2026
-
-Khi phát hành, đồng bộ `scripts/vps-primary-agent.php` qua quy trình cập nhật hiện có. Fleet kiểm tra cấu hình bằng `nginx -t` trước khi nạp lại. Trong cấu hình do Fleet tạo, chỉ `location = /api/core/v1/notifyvn/events` chuyển tiếp `X-Accel-Buffering`. Nginx HTTPS phía ngoài phải xử lý giá trị `no`. Nếu có thêm proxy, tắt bộ đệm phản hồi riêng cho đường dẫn này tại mỗi lớp còn lại. Giữ nguyên nhóm máy, quyền và thời gian chờ hiện có.
-
-Kiểm tra qua HTTPS bằng khóa thử có quyền `notifyvn.read`. Máy khách cần nhận ngay khung `data:`, sau đó nhận `: keepalive` mỗi 20 giây khi chờ. Không ghi khóa hoặc nội dung thông báo vào log. Đối chiếu `request.stream_ready.firstEventMs` trong log ứng dụng (từ đầu yêu cầu tới khi ứng dụng ghi khung đầu tiên) với thời gian nhận tại máy khách. Tracing dùng một mẫu cho mỗi luồng. Nếu chưa gửi khung nào, phản hồi kết thúc vẫn được đo như trước. `request.completed` ở mức debug giữ tổng thời gian. Kết thúc sau 5 phút hoặc khi chuyển phiên bản không tạo thêm mẫu. Khi quay lui, khôi phục cả ứng dụng và helper Fleet của bản trước qua quy trình phát hành rồi kiểm tra lại cấu hình đang chạy.
-
 ## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
 
 ## [Quản trị Website · 1.139.0](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md)
@@ -66,7 +60,7 @@ Xem [hướng dẫn vận hành Docker](docs/DOCKER_ADMIN_OPERATIONS.md) để �
 
 ## NotifyVN và Firebase Cloud Messaging · 1.115.0 · 15/12/2026
 
-Kênh FCM là tùy chọn và mặc định tắt. Giữ nguyên Compose, TLS, cổng và quy trình cấp khóa. Với SSE, proxy phải giữ kết nối, cho phép tiêu đề X-API-Key và không đệm luồng sự kiện. Với FCM, cho phép máy chủ kết nối HTTPS đi tới oauth2.googleapis.com và fcm.googleapis.com. Đồng bộ đồng hồ, duy trì khóa mã hóa hiện tại và sao lưu an toàn kho khóa khi chuyển VPS. Các thông tin xác thực dùng AES-256-GCM qua secretCrypto và được đưa vào kiểm kê xoay khóa. Đảm bảo chỉ mục duy nhất có điều kiện trên apikeys.fcm.tokenHash và TTL 30 ngày trên notifyvnfcmlogs.at được tạo trong quy trình tạo chỉ mục của hệ thống.
+Kênh FCM là tùy chọn và mặc định tắt. Giữ nguyên Compose, TLS, cổng và quy trình cấp khóa. SSE cần giữ kết nối, X-API-Key và [tắt đệm qua Fleet 1.146.1](docs/NGINX_MANAGER.md#notifyvn-sse). Với FCM, cho phép máy chủ kết nối HTTPS đi tới oauth2.googleapis.com và fcm.googleapis.com. Đồng bộ đồng hồ, duy trì khóa mã hóa hiện tại và sao lưu an toàn kho khóa khi chuyển VPS. Các thông tin xác thực dùng AES-256-GCM qua secretCrypto và được đưa vào kiểm kê xoay khóa. Đảm bảo chỉ mục duy nhất có điều kiện trên apikeys.fcm.tokenHash và TTL 30 ngày trên notifyvnfcmlogs.at được tạo trong quy trình tạo chỉ mục của hệ thống.
 
 Trong Admin Dashboard → API & Tích hợp → Firebase Cloud Messaging, dùng secrets.read để xem và secrets.write cùng xác minh quản trị gần đây để thay đổi. Thêm ứng dụng Android com.ismd5.notifyvn vào dự án Firebase và bật Firebase Cloud Messaging API. Chọn google-services.json và tệp JSON của tài khoản dịch vụ chỉ có quyền gửi FCM trong cùng dự án. Không đưa khóa vào Git, APK hay nhật ký. Lưu cấu hình tắt gửi cho tới khi kiểm tra kết nối thành công và bật lại. Kiểm tra gọi OAuth và xác thực yêu cầu gửi bằng validate_only. Chỉ thao tác Gửi thử mới kiểm tra một điện thoại cụ thể. Khi chưa có Firebase, bỏ qua các bước này và dùng SSE.
 

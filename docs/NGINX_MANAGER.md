@@ -1,3 +1,9 @@
+## NotifyVN SSE
+
+Từ bản 1.146.1 ngày 24/12/2026, đồng bộ `scripts/vps-primary-agent.php` qua quy trình cập nhật hiện có. Fleet kiểm tra cấu hình bằng `nginx -t` trước khi nạp lại. Trong cấu hình do Fleet tạo, chỉ `location = /api/core/v1/notifyvn/events` chuyển tiếp `X-Accel-Buffering`. Nginx HTTPS phía ngoài phải xử lý giá trị `no`. Nếu có thêm proxy, tắt bộ đệm phản hồi riêng cho đường dẫn này tại mỗi lớp còn lại. Giữ nguyên nhóm máy, quyền và thời gian chờ hiện có.
+
+Kiểm tra qua HTTPS bằng khóa thử có quyền `notifyvn.read`. Máy khách cần nhận ngay khung `data:`, sau đó nhận `: keepalive` mỗi 20 giây khi chờ. Không ghi khóa hoặc nội dung thông báo vào log. Đối chiếu trường `firstEventMs` của sự kiện `request.stream_ready` trong log ứng dụng (từ đầu yêu cầu tới khi ứng dụng ghi khung đầu tiên) với thời gian nhận tại máy khách. Tracing dùng một mẫu cho mỗi luồng. Nếu chưa gửi khung nào, phản hồi kết thúc vẫn được đo như trước. `request.completed` ở mức debug giữ tổng thời gian. Kết thúc sau 5 phút hoặc khi chuyển phiên bản không tạo thêm mẫu. Khi quay lui, khôi phục cả ứng dụng và helper Fleet của bản trước qua quy trình phát hành rồi kiểm tra lại cấu hình đang chạy.
+
 ## Preserve early API errors through Fleet — 1.81.1, 2026-11-14
 
 Production verification after 1.81.0 found a second transport edge case: Node.js

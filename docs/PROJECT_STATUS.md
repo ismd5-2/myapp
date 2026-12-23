@@ -1,6 +1,6 @@
 ## NotifyVN và Tracing · 1.146.1
 
-Fleet chuyển chỉ thị tắt bộ đệm SSE cho Nginx HTTPS. Tracing đo một lần khi ứng dụng gửi khung dữ liệu đầu tiên. Nhịp giữ kết nối và thời điểm đóng luồng không thay đổi mẫu đã ghi. Xem [kiểm tra khi triển khai](../DEPLOYMENT.md).
+Fleet chuyển chỉ thị tắt bộ đệm SSE cho Nginx HTTPS. Tracing đo một lần khi ứng dụng gửi khung dữ liệu đầu tiên. Nhịp giữ kết nối và thời điểm đóng luồng không thay đổi mẫu đã ghi. Xem [kiểm tra khi triển khai](NGINX_MANAGER.md#notifyvn-sse).
 
 ## Profile cá nhân 1.5.0
 
