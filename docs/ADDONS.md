@@ -18,6 +18,15 @@
 7. **Chỉnh giao diện hiển thị** cho phép sửa tên, mô tả và HTML đầu trang của từng addon. HTML được lọc như trình sửa layout; dùng **Dùng giao diện gốc** để bỏ tùy chỉnh. Tên/mô tả áp dụng cả danh sách và menu người dùng.
 8. Addon khai báo `native.homepage` có nút **Cho phép làm trang chủ** riêng cho Admin. Chỉ một addon đang bật được chọn; áp dụng tại `/` cho khách, User, Moderator và Admin, không phụ thuộc ghim/bật tiện ích cá nhân. Chọn addon khác sẽ bỏ lựa chọn cũ. Tắt addon tạm trả về homepage gốc; bật lại dùng quyền đã cấp. Gỡ xóa quyền này; cài lại phải cấp lại. Cập nhật/rollback sang gói không hỗ trợ homepage cũng thu hồi quyền.
 
+## Developer Toolbox 2.8.0
+
+Gói đã cài giữ phiên bản cũ khi cập nhật ứng dụng. Quản trị viên mở **Quản trị → Tiện ích → Thư viện Tiện ích**, tìm **Developer Toolbox** và chọn **Cập nhật**. Nếu cài lần đầu, hãy bật tiện ích sau khi cài.
+
+- Mở **Developer Toolbox** tại `/addons/developer-toolbox`. Trên điện thoại, bấm **Chọn công cụ**. Lọc theo nhóm hoặc nhập tên tiếng Việt có dấu, không dấu, tên tiếng Anh hoặc mã công cụ. Chẳng hạn, nhập `so sanh json` và nhấn Enter để mở kết quả đầu tiên. Dùng phím ↓ để chuyển từ ô tìm kiếm sang danh sách.
+- Bấm ngôi sao cạnh tên để thêm hoặc bỏ **Yêu thích**. Trình duyệt chỉ lưu mã các công cụ yêu thích trên thiết bị. Nếu không cho phép lưu, danh sách có hiệu lực trong lần mở hiện tại.
+- Trên máy tính, bấm **Mở rộng vùng làm việc** để ẩn danh mục. Bấm **Hiện danh mục** để quay lại. Mở rộng, tìm kiếm hoặc chọn lại cùng công cụ đều giữ nguyên nội dung. Sao chép kết quả cần giữ trước khi chuyển công cụ hoặc tải lại trang.
+- **Sao chép liên kết công cụ** tạo đường dẫn như `/addons/developer-toolbox?dt_tool=json-to-yaml`. Liên kết chỉ nêu mã công cụ. Người nhận cần đăng nhập và có quyền sử dụng tiện ích.
+
 <a id="addon-performance"></a>
 
 ## Hiệu năng addon · 1.141.0

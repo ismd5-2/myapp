@@ -10,7 +10,7 @@
         {
           id: "token-generator",
           category: "crypto",
-          name: ["Secure Token Generator", "Secure Token Generator"],
+          name: ["Tạo token an toàn", "Secure Token Generator"],
           description: "P2 tool #3",
           assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -19,7 +19,7 @@
         {
           id: "bcrypt-tool",
           category: "crypto",
-          name: ["Bcrypt Hash & Verify", "Bcrypt Hash & Verify"],
+          name: ["Băm và kiểm tra bcrypt", "Bcrypt Hash & Verify"],
           description: "P2 tool #4",
           assets: ["assets/p2-security.js", "assets/p2-security-vendor.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -28,7 +28,7 @@
         {
           id: "ulid-generator",
           category: "crypto",
-          name: ["ULID Generator", "ULID Generator"],
+          name: ["Tạo ULID", "ULID Generator"],
           description: "P2 tool #5",
           assets: ["assets/p2-security.js", "assets/p2-security-vendor.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -37,7 +37,7 @@
         {
           id: "encryption",
           category: "crypto",
-          name: ["AES Encryption / Decryption", "AES Encryption / Decryption"],
+          name: ["Mã hóa và giải mã AES", "AES Encryption / Decryption"],
           description: "P2 tool #6",
           assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -46,7 +46,7 @@
         {
           id: "bip39",
           category: "crypto",
-          name: ["BIP39 Mnemonic (Testing Only)", "BIP39 Mnemonic (Testing Only)"],
+          name: ["Cụm từ BIP39 (chỉ thử nghiệm)", "BIP39 Mnemonic (Testing Only)"],
           description: "P2 tool #7",
           assets: ["assets/p2-security.js", "assets/p2-security-vendor.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -55,7 +55,7 @@
         {
           id: "hmac-generator",
           category: "crypto",
-          name: ["HMAC Generator", "HMAC Generator"],
+          name: ["Tạo mã HMAC", "HMAC Generator"],
           description: "P2 tool #8",
           assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -64,7 +64,7 @@
         {
           id: "rsa-keypair",
           category: "crypto",
-          name: ["RSA Key Pair Generator", "RSA Key Pair Generator"],
+          name: ["Tạo cặp khóa RSA", "RSA Key Pair Generator"],
           description: "P2 tool #9",
           assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -73,7 +73,7 @@
         {
           id: "password-strength",
           category: "crypto",
-          name: ["Password Strength Estimator", "Password Strength Estimator"],
+          name: ["Đánh giá độ mạnh mật khẩu", "Password Strength Estimator"],
           description: "P2 tool #10",
           assets: [
             "assets/p2-security.js",
@@ -88,7 +88,7 @@
         {
           id: "pdf-signature-checker",
           category: "crypto",
-          name: ["PDF Signature Inspector (UNVERIFIED)", "PDF Signature Inspector (UNVERIFIED)"],
+          name: ["Cấu trúc chữ ký PDF (chưa xác minh)", "PDF Signature Inspector (UNVERIFIED)"],
           description: "P2 tool #11",
           assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -97,7 +97,7 @@
         {
           id: "otp-generator",
           category: "web",
-          name: ["TOTP / OTP Generator", "TOTP / OTP Generator"],
+          name: ["Tạo mã TOTP / OTP", "TOTP / OTP Generator"],
           description: "P2 tool #38",
           assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
           global: "DeveloperToolboxP2SecurityViews",
@@ -106,7 +106,7 @@
         {
           id: "qr-code",
           category: "image",
-          name: ["QR Code Generator", "QR Code Generator"],
+          name: ["Tạo mã QR", "QR Code Generator"],
           description: "P2 tool #48",
           assets: ["assets/p2-media-vendor.js", "assets/p2-media-views.js"],
           global: "DeveloperToolboxP2MediaViews",
@@ -115,7 +115,7 @@
         {
           id: "wifi-qr",
           category: "image",
-          name: ["WiFi QR Generator", "WiFi QR Generator"],
+          name: ["Tạo mã QR WiFi", "WiFi QR Generator"],
           description: "P2 tool #49",
           assets: ["assets/p2-media-vendor.js", "assets/p2-media-views.js"],
           global: "DeveloperToolboxP2MediaViews",
@@ -124,7 +124,7 @@
         {
           id: "camera-recorder",
           category: "image",
-          name: ["Camera Recorder", "Camera Recorder"],
+          name: ["Quay video", "Camera Recorder"],
           description: "P2 tool #51",
           assets: ["assets/p2-media-views.js"],
           global: "DeveloperToolboxP2MediaViews",
@@ -133,7 +133,7 @@
         {
           id: "mac-lookup",
           category: "network",
-          name: ["MAC Vendor Lookup (Offline OUI)", "MAC Vendor Lookup (Offline OUI)"],
+          name: ["Tra hãng từ địa chỉ MAC", "MAC Vendor Lookup (Offline OUI)"],
           description: "P2 tool #69",
           assets: ["assets/p2-extras-views.js"],
           global: "DeveloperToolboxP2ExtrasViews",
@@ -142,7 +142,7 @@
         {
           id: "chronometer",
           category: "measurement",
-          name: ["Chronometer / Stopwatch", "Chronometer / Stopwatch"],
+          name: ["Đồng hồ bấm giờ", "Chronometer / Stopwatch"],
           description: "P2 tool #75",
           assets: ["assets/p2-extras-views.js"],
           global: "DeveloperToolboxP2ExtrasViews",
@@ -151,7 +151,7 @@
         {
           id: "benchmark-builder",
           category: "development",
-          name: ["Benchmark Builder", "Benchmark Builder"],
+          name: ["Đo hiệu năng", "Benchmark Builder"],
           description: "P2 tool #77",
           assets: ["assets/p2-extras-views.js"],
           global: "DeveloperToolboxP2ExtrasViews",
@@ -160,7 +160,7 @@
         {
           id: "phone-parser",
           category: "data",
-          name: ["Phone Number Parser", "Phone Number Parser"],
+          name: ["Phân tích số điện thoại", "Phone Number Parser"],
           description: "P2 tool #85",
           assets: ["assets/p2-media-vendor.js", "assets/p2-media-views.js"],
           global: "DeveloperToolboxP2MediaViews",
@@ -169,7 +169,7 @@
         {
           id: "integer-base",
           category: "converter",
-          name: ["Integer Base Converter", "Integer Base Converter"],
+          name: ["Chuyển đổi hệ đếm", "Integer Base Converter"],
           description: "P2 tool #14",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -178,7 +178,7 @@
         {
           id: "roman-numeral",
           category: "converter",
-          name: ["Roman Numeral Converter", "Roman Numeral Converter"],
+          name: ["Chuyển số La Mã", "Roman Numeral Converter"],
           description: "P2 tool #15",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -187,7 +187,7 @@
         {
           id: "color-converter",
           category: "converter",
-          name: ["Color Converter", "Color Converter"],
+          name: ["Chuyển đổi màu sắc", "Color Converter"],
           description: "P2 tool #17",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -196,7 +196,7 @@
         {
           id: "case-converter",
           category: "converter",
-          name: ["Case Converter", "Case Converter"],
+          name: ["Đổi chữ hoa và chữ thường", "Case Converter"],
           description: "P2 tool #18",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -205,7 +205,7 @@
         {
           id: "nato-alphabet",
           category: "converter",
-          name: ["NATO Phonetic Alphabet", "NATO Phonetic Alphabet"],
+          name: ["Bảng chữ cái NATO", "NATO Phonetic Alphabet"],
           description: "P2 tool #19",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -214,7 +214,7 @@
         {
           id: "text-to-binary",
           category: "converter",
-          name: ["Text ↔ Binary", "Text ↔ Binary"],
+          name: ["Văn bản ↔ Nhị phân", "Text ↔ Binary"],
           description: "P2 tool #20",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -223,7 +223,7 @@
         {
           id: "text-to-unicode",
           category: "converter",
-          name: ["Text ↔ Unicode", "Text ↔ Unicode"],
+          name: ["Văn bản ↔ Unicode", "Text ↔ Unicode"],
           description: "P2 tool #21",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -241,7 +241,7 @@
         {
           id: "html-entities",
           category: "web",
-          name: ["HTML Entities", "HTML Entities"],
+          name: ["Ký tự đặc biệt HTML", "HTML Entities"],
           description: "P2 tool #33",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -250,7 +250,7 @@
         {
           id: "device-info",
           category: "web",
-          name: ["Device Information", "Device Information"],
+          name: ["Thông tin thiết bị", "Device Information"],
           description: "P2 tool #35",
           assets: ["assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -259,7 +259,7 @@
         {
           id: "meta-tag-generator",
           category: "web",
-          name: ["Meta Tag Generator", "Meta Tag Generator"],
+          name: ["Tạo thẻ meta", "Meta Tag Generator"],
           description: "P2 tool #37",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -268,7 +268,7 @@
         {
           id: "mime-types",
           category: "web",
-          name: ["MIME Types", "MIME Types"],
+          name: ["Tra kiểu MIME", "MIME Types"],
           description: "P2 tool #39",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -277,7 +277,7 @@
         {
           id: "keycode-tester",
           category: "development",
-          name: ["Keyboard Keycode Tester", "Keyboard Keycode Tester"],
+          name: ["Kiểm tra mã phím", "Keyboard Keycode Tester"],
           description: "P2 tool #41",
           assets: ["assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -286,7 +286,7 @@
         {
           id: "slugify",
           category: "text",
-          name: ["Slugify", "Slugify"],
+          name: ["Tạo đường dẫn slug", "Slugify"],
           description: "P2 tool #42",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -295,7 +295,7 @@
         {
           id: "html-editor",
           category: "web",
-          name: ["HTML Editor", "HTML Editor"],
+          name: ["Soạn thảo HTML", "HTML Editor"],
           description: "P2 tool #43",
           assets: ["assets/p2-render.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -304,7 +304,7 @@
         {
           id: "safelink-decoder",
           category: "web",
-          name: ["Outlook Safe Links Decoder", "Outlook Safe Links Decoder"],
+          name: ["Giải mã Outlook Safe Links", "Outlook Safe Links Decoder"],
           description: "P2 tool #47",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -313,7 +313,7 @@
         {
           id: "svg-placeholder",
           category: "image",
-          name: ["SVG Placeholder Generator", "SVG Placeholder Generator"],
+          name: ["Tạo ảnh mẫu SVG", "SVG Placeholder Generator"],
           description: "P2 tool #50",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -322,7 +322,7 @@
         {
           id: "random-port",
           category: "development",
-          name: ["Random Port", "Random Port"],
+          name: ["Chọn cổng ngẫu nhiên", "Random Port"],
           description: "P2 tool #54",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -331,7 +331,7 @@
         {
           id: "email-normalizer",
           category: "text",
-          name: ["Email Normalizer", "Email Normalizer"],
+          name: ["Chuẩn hóa email", "Email Normalizer"],
           description: "P2 tool #63",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -340,7 +340,7 @@
         {
           id: "random-mac",
           category: "network",
-          name: ["MAC Address Generator", "MAC Address Generator"],
+          name: ["Tạo địa chỉ MAC", "MAC Address Generator"],
           description: "P2 tool #70",
           assets: ["assets/p2-convert.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -349,7 +349,7 @@
         {
           id: "math-evaluator",
           category: "math",
-          name: ["Math Evaluator", "Math Evaluator"],
+          name: ["Tính biểu thức", "Math Evaluator"],
           description: "P2 tool #72",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -358,7 +358,7 @@
         {
           id: "eta-calculator",
           category: "math",
-          name: ["ETA Calculator", "ETA Calculator"],
+          name: ["Ước tính thời gian", "ETA Calculator"],
           description: "P2 tool #73",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -367,7 +367,7 @@
         {
           id: "percentage-calculator",
           category: "math",
-          name: ["Percentage Calculator", "Percentage Calculator"],
+          name: ["Tính phần trăm", "Percentage Calculator"],
           description: "P2 tool #74",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -376,7 +376,7 @@
         {
           id: "temperature-converter",
           category: "measurement",
-          name: ["Temperature Converter", "Temperature Converter"],
+          name: ["Chuyển đổi nhiệt độ", "Temperature Converter"],
           description: "P2 tool #76",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -385,7 +385,7 @@
         {
           id: "lorem-ipsum",
           category: "text",
-          name: ["Lorem Ipsum", "Lorem Ipsum"],
+          name: ["Văn bản mẫu Lorem Ipsum", "Lorem Ipsum"],
           description: "P2 tool #78",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -394,7 +394,7 @@
         {
           id: "text-statistics",
           category: "text",
-          name: ["Text Statistics", "Text Statistics"],
+          name: ["Thống kê văn bản", "Text Statistics"],
           description: "P2 tool #79",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -403,7 +403,7 @@
         {
           id: "emoji-explorer",
           category: "text",
-          name: ["Emoji Explorer", "Emoji Explorer"],
+          name: ["Tra cứu emoji", "Emoji Explorer"],
           description: "P2 tool #80",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -412,7 +412,7 @@
         {
           id: "string-obfuscator",
           category: "text",
-          name: ["String Obfuscator ROT13", "String Obfuscator ROT13"],
+          name: ["Biến đổi chuỗi ROT13", "String Obfuscator ROT13"],
           description: "P2 tool #81",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -421,7 +421,7 @@
         {
           id: "numeronym",
           category: "text",
-          name: ["Numeronym Generator", "Numeronym Generator"],
+          name: ["Viết tắt bằng số", "Numeronym Generator"],
           description: "P2 tool #83",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -430,7 +430,7 @@
         {
           id: "ascii-art",
           category: "text",
-          name: ["ASCII Art", "ASCII Art"],
+          name: ["Tạo chữ nghệ thuật ASCII", "ASCII Art"],
           description: "P2 tool #84",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -439,7 +439,7 @@
         {
           id: "iban-validator",
           category: "data",
-          name: ["IBAN Validator", "IBAN Validator"],
+          name: ["Kiểm tra IBAN", "IBAN Validator"],
           description: "P2 tool #86",
           assets: ["assets/p2-math.js", "assets/p2-views.js"],
           global: "DeveloperToolboxP2Views",
@@ -484,7 +484,7 @@
         {
           id: "list-converter",
           category: "converter",
-          name: ["List Converter", "List Converter"],
+          name: ["Chuyển đổi danh sách", "List Converter"],
           description: "P1 tool #26",
           assets: ["assets/p1-data.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -529,7 +529,7 @@
         {
           id: "url-parser",
           category: "web",
-          name: ["URL Parser", "URL Parser"],
+          name: ["Phân tích URL", "URL Parser"],
           description: "P1 tool #34",
           assets: ["assets/p1-network.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -538,7 +538,7 @@
         {
           id: "basic-auth",
           category: "web",
-          name: ["Basic Auth Generator", "Basic Auth Generator"],
+          name: ["Tạo Basic Auth", "Basic Auth Generator"],
           description: "P1 tool #36",
           assets: ["assets/p1-network.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -547,7 +547,7 @@
         {
           id: "http-status",
           category: "web",
-          name: ["HTTP Status Codes", "HTTP Status Codes"],
+          name: ["Tra mã trạng thái HTTP", "HTTP Status Codes"],
           description: "P1 tool #45",
           assets: ["assets/p1-network.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -556,7 +556,7 @@
         {
           id: "git-memo",
           category: "development",
-          name: ["Git Memo", "Git Memo"],
+          name: ["Tra lệnh Git", "Git Memo"],
           description: "P1 tool #53",
           assets: ["assets/p1-developer.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -574,7 +574,7 @@
         {
           id: "sql-formatter",
           category: "development",
-          name: ["SQL Formatter", "SQL Formatter"],
+          name: ["Định dạng SQL", "SQL Formatter"],
           description: "P1 tool #58",
           assets: ["assets/p1-developer.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -583,7 +583,7 @@
         {
           id: "chmod-calculator",
           category: "development",
-          name: ["Chmod Calculator", "Chmod Calculator"],
+          name: ["Tính quyền chmod", "Chmod Calculator"],
           description: "P1 tool #59",
           assets: ["assets/p1-developer.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -592,7 +592,7 @@
         {
           id: "xml-formatter",
           category: "converter",
-          name: ["XML Formatter", "XML Formatter"],
+          name: ["Định dạng XML", "XML Formatter"],
           description: "P1 tool #61",
           assets: ["assets/p1-data.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -601,7 +601,7 @@
         {
           id: "yaml-viewer",
           category: "development",
-          name: ["YAML Viewer", "YAML Viewer"],
+          name: ["Xem YAML", "YAML Viewer"],
           description: "P1 tool #62",
           assets: ["assets/p1-data.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -610,7 +610,7 @@
         {
           id: "regex-cheatsheet",
           category: "development",
-          name: ["Regex Cheatsheet", "Regex Cheatsheet"],
+          name: ["Tra cú pháp Regex", "Regex Cheatsheet"],
           description: "P1 tool #65",
           assets: ["assets/p1-developer.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -619,7 +619,7 @@
         {
           id: "ipv4-subnet",
           category: "network",
-          name: ["IPv4 Subnet Calculator", "IPv4 Subnet Calculator"],
+          name: ["Tính mạng con IPv4", "IPv4 Subnet Calculator"],
           description: "P1 tool #66",
           assets: ["assets/p1-network.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -628,7 +628,7 @@
         {
           id: "ipv4-converter",
           category: "network",
-          name: ["IPv4 Address Converter", "IPv4 Address Converter"],
+          name: ["Chuyển đổi địa chỉ IPv4", "IPv4 Address Converter"],
           description: "P1 tool #67",
           assets: ["assets/p1-network.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -637,7 +637,7 @@
         {
           id: "ipv4-range-expander",
           category: "network",
-          name: ["IPv4 Range Expander", "IPv4 Range Expander"],
+          name: ["Liệt kê dải IPv4", "IPv4 Range Expander"],
           description: "P1 tool #68",
           assets: ["assets/p1-network.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -646,7 +646,7 @@
         {
           id: "ipv6-ula",
           category: "network",
-          name: ["IPv6 ULA Generator", "IPv6 ULA Generator"],
+          name: ["Tạo IPv6 ULA", "IPv6 ULA Generator"],
           description: "P1 tool #71",
           assets: ["assets/p1-network.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -655,7 +655,7 @@
         {
           id: "text-diff",
           category: "text",
-          name: ["Text Diff", "Text Diff"],
+          name: ["So sánh văn bản", "Text Diff"],
           description: "P1 tool #82",
           assets: ["assets/p1-developer.js", "assets/p1-views.js"],
           global: "DeveloperToolboxP1Views",
@@ -664,7 +664,7 @@
         {
           id: "url-codec",
           category: "web",
-          name: ["URL Encode / Decode", "URL Encode / Decode"],
+          name: ["Mã hóa và giải mã URL", "URL Encode / Decode"],
           assets: ["components/url-codec/assets/client-internet-tools.js"],
           global: "ClientInternetTools",
           args: ["url-codec"]
@@ -672,14 +672,14 @@
         {
           id: "json-tools",
           category: "development",
-          name: ["JSON Format", "JSON Format"],
+          name: ["Định dạng JSON", "JSON Format"],
           assets: ["assets/json-formatter.js"],
           global: "DeveloperJsonFormatter",
           args: []
         },
         {
           id: "json-minify",
-          name: ["JSON Minify", "JSON Minify"],
+          name: ["Thu gọn JSON", "JSON Minify"],
           category: "development",
           assets: ["assets/json-diff.js", "assets/p0-views.js"],
           global: "DeveloperToolboxP0Views",
@@ -687,7 +687,7 @@
         },
         {
           id: "json-diff",
-          name: ["JSON Diff", "JSON Diff"],
+          name: ["So sánh JSON", "JSON Diff"],
           category: "development",
           assets: ["assets/json-diff.js", "assets/p0-views.js"],
           global: "DeveloperToolboxP0Views",
@@ -704,7 +704,7 @@
         {
           id: "hash-generator",
           category: "crypto",
-          name: ["Hash", "Hash"],
+          name: ["Tạo mã băm", "Hash"],
           assets: ["components/hash-generator/assets/security-client-tools.js"],
           global: "SecurityClientTools",
           args: ["hash-generator"]
@@ -712,7 +712,7 @@
         {
           id: "uuid-generator",
           category: "crypto",
-          name: ["UUID", "UUID"],
+          name: ["Tạo UUID", "UUID"],
           assets: ["components/hash-generator/assets/security-client-tools.js"],
           global: "SecurityClientTools",
           args: ["uuid-generator"]
@@ -720,14 +720,14 @@
         {
           id: "password-generator",
           category: "crypto",
-          name: ["Password", "Password"],
+          name: ["Tạo mật khẩu", "Password"],
           assets: ["components/hash-generator/assets/security-client-tools.js"],
           global: "SecurityClientTools",
           args: ["password-generator"]
         },
         {
           id: "jwt-decoder",
-          name: ["JWT Parser & Verifier", "JWT Parser & Verifier"],
+          name: ["Đọc và xác minh JWT", "JWT Parser & Verifier"],
           category: "web",
           assets: ["assets/jwt-verifier.js", "assets/p0-views.js"],
           global: "DeveloperToolboxP0Views",
@@ -736,7 +736,7 @@
         {
           id: "timestamp-converter",
           category: "converter",
-          name: ["Timestamp", "Timestamp"],
+          name: ["Chuyển đổi thời gian", "Timestamp"],
           assets: ["components/timestamp-converter/assets/developer-tools.js"],
           global: "DeveloperClientTools",
           args: ["timestamp-converter"]
@@ -744,14 +744,14 @@
         {
           id: "cron-expression",
           category: "development",
-          name: ["Cron", "Cron"],
+          name: ["Biểu thức Cron", "Cron"],
           assets: ["components/timestamp-converter/assets/developer-tools.js"],
           global: "DeveloperClientTools",
           args: ["cron-expression"]
         },
         {
           id: "regex-tester",
-          name: ["Regex Tester", "Regex Tester"],
+          name: ["Thử Regex", "Regex Tester"],
           category: "development",
           assets: ["assets/p0-views.js"],
           global: "DeveloperToolboxP0Views",
@@ -760,7 +760,7 @@
         {
           id: "code-formatter",
           category: "development",
-          name: ["Code Formatter", "Code Formatter"],
+          name: ["Định dạng mã nguồn", "Code Formatter"],
           assets: ["components/timestamp-converter/assets/developer-tools.js"],
           global: "DeveloperClientTools",
           args: ["code-formatter"],
@@ -777,7 +777,7 @@
         {
           id: "markdown-editor",
           category: "converter",
-          name: ["Markdown", "Markdown"],
+          name: ["Soạn thảo Markdown", "Markdown"],
           assets: ["components/markdown-editor/assets/content-media-tools.js"],
           global: "ContentMediaTools",
           args: ["markdown-editor"]
@@ -785,7 +785,7 @@
         {
           id: "text-tools",
           category: "text",
-          name: ["Text Tools", "Text Tools"],
+          name: ["Xử lý văn bản", "Text Tools"],
           assets: ["components/markdown-editor/assets/content-media-tools.js"],
           global: "ContentMediaTools",
           args: ["text-tools"]
@@ -793,17 +793,37 @@
         {
           id: "user-agent-parser",
           category: "web",
-          name: ["User-Agent", "User-Agent"],
+          name: ["Phân tích User-Agent", "User-Agent"],
           assets: ["components/user-agent-parser/assets/web-inspector-tools.js"],
           global: "WebInspectorTools",
           args: ["user-agent-parser"]
         }
       ]
     });
-  if (window.DeveloperToolboxWorkbench) return start();
+  if (window.DeveloperToolboxWorkbench?.revision === (root.dataset.addonRevision || "")) return start();
   const script = document.createElement("script");
   script.src = "/api/addons/developer-toolbox/assets/assets/workbench.js";
   script.defer = true;
-  script.addEventListener("load", start, { once: true });
+  script.addEventListener(
+    "load",
+    () => {
+      if (root.isConnected) start();
+    },
+    { once: true }
+  );
+  script.addEventListener(
+    "error",
+    () => {
+      script.remove();
+      if (!root.isConnected) return;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-sm btn-light-primary";
+      retry.textContent = root.dataset.lang === "vi" ? "Tải lại danh mục công cụ" : "Retry loading tools";
+      retry.addEventListener("click", () => globalThis.location.reload(), { once: true });
+      root.querySelector("[data-addon-mount]")?.replaceChildren(retry);
+    },
+    { once: true }
+  );
   document.head.append(script);
 })();

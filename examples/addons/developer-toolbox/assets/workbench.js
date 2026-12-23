@@ -39,194 +39,320 @@
   function init(root, options) {
     if (!root || root.dataset.workbenchReady === "1") return;
     root.dataset.workbenchReady = "1";
+    global.DeveloperToolboxWorkbench.revision = root.dataset.addonRevision || "";
     const mount = root.querySelector("[data-addon-mount]");
     if (!mount) return;
     const vi = root.dataset.lang === "vi";
     const t = (a, b) => (vi ? a : b);
-    const config = options || {},
-      tools = config.tools || [],
-      id = config.id || "developer-toolbox";
+    const { tools, id } = options;
+    const nameOf = tool => (vi ? tool.name[0] : tool.name[1] || tool.name[0]);
+    const groups = new Map([
+      ["crypto", [t("Mật mã", "Crypto"), "shield-tick", "violet"]],
+      ["development", [t("Lập trình", "Development"), "code", "blue"]],
+      ["converter", [t("Chuyển đổi", "Conversion"), "arrow-right-left", "teal"]],
+      ["web", ["Web", "chrome", "blue"]],
+      ["network", [t("Mạng", "Network"), "router", "amber"]],
+      ["image", [t("Đa phương tiện", "Media"), "picture", "rose"]],
+      ["math", [t("Toán học", "Math"), "calculator", "violet"]],
+      ["measurement", [t("Đo lường", "Measurement"), "time", "teal"]],
+      ["text", [t("Văn bản", "Text"), "text", "amber"]],
+      ["data", [t("Dữ liệu", "Data"), "data", "teal"]]
+    ]);
+    const symbols = {
+      "token-generator": "key-square",
+      "bcrypt-tool": "lock",
+      "ulid-generator": "barcode",
+      "rsa-keypair": "key",
+      "password-strength": "password-check",
+      "pdf-signature-checker": "file",
+      "otp-generator": "time",
+      "qr-code": "scan-barcode",
+      "phone-parser": "phone",
+      "camera-recorder": "picture",
+      "color-converter": "color-swatch",
+      "git-memo": "book-open",
+      "code-formatter": "message-programming",
+      "json-diff": "arrow-right-left",
+      "text-diff": "arrow-right-left",
+      "json-tools": "code",
+      "json-minify": "size",
+      "sql-formatter": "data",
+      "keycode-tester": "keyboard",
+      "device-info": "devices",
+      "regex-tester": "magnifier",
+      "text-statistics": "chart-simple",
+      "markdown-editor": "notepad-edit"
+    };
+    function icon(name) {
+      const el = create("i", undefined, "ki-outline ki-" + name);
+      el.setAttribute("aria-hidden", "true");
+      return el;
+    }
+    function emblem(tool) {
+      const [, symbol, tone] = groups.get(tool.category);
+      const tile = create("span", undefined, "dt-symbol dt-tone-" + tone);
+      tile.append(icon(symbols[tool.id] || symbol));
+      return tile;
+    }
+    function button(klass, label, symbol) {
+      const el = create("button", undefined, "btn btn-sm " + klass);
+      el.type = "button";
+      if (symbol) el.append(icon(symbol));
+      if (label) el.append(create("span", label));
+      return el;
+    }
+    function annotate(el, label) {
+      el.title = label;
+      el.setAttribute("aria-label", label);
+    }
     const storageKey = "ismd5:developer-toolbox:favorites:v1";
-    let favorites = [];
+    const favorites = new Set();
     try {
-      const raw = global.localStorage.getItem(storageKey);
-      const data = JSON.parse(raw || "[]");
-      if (Array.isArray(data)) favorites = data.filter(v => typeof v === "string").slice(0, 86);
+      const saved = JSON.parse(global.localStorage.getItem(storageKey) || "[]");
+      if (Array.isArray(saved)) for (const tool of tools) if (saved.includes(tool.id)) favorites.add(tool.id);
     } catch {}
     let selected = null,
       sequence = 0,
-      searchText = "",
-      category = "all";
-    const categories = [
-      ["all", t("Tất cả", "All")],
-      ["favorites", t("Yêu thích", "Favorites")],
-      ["development", t("Lập trình", "Development")],
-      ["crypto", t("Mật mã", "Crypto")],
-      ["converter", t("Chuyển đổi", "Converter")],
-      ["web", "Web"],
-      ["network", t("Mạng", "Network")],
-      ["image", t("Đa phương tiện", "Media")],
-      ["math", t("Toán học", "Math")],
-      ["measurement", t("Đo lường", "Measurement")],
-      ["text", t("Văn bản", "Text")],
-      ["data", t("Dữ liệu", "Data")]
-    ];
-    const labels = new Map(categories);
+      savedOnly = false;
     const normalize = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ", "d");
     const searchable = new Map(
       tools.map(tool => [
         tool,
-        normalize([tool.id, ...tool.name, tool.description, tool.category, labels.get(tool.category)].join(" "))
+        normalize([tool.id, ...tool.name, tool.category, groups.get(tool.category)[0]].join(" "))
       ])
     );
+    const suffix = Math.random().toString(36).slice(2);
     const layout = create("div", undefined, "dt-layout");
     const sidebar = create("aside", undefined, "card dt-catalog");
     sidebar.setAttribute("aria-label", t("Danh mục công cụ", "Tool catalog"));
     const titlebar = create("div", undefined, "dt-catalog-bar");
-    const catalogTitle = create("h2", t("Danh mục", "Catalog"), "fs-4 fw-bold mb-0");
-    const toggle = create("button", t("Chọn công cụ", "Choose a tool"), "btn btn-sm btn-primary dt-toggle");
-    toggle.type = "button";
+    const catalogTitle = create("h2", t("Công cụ", "Tools"), "fs-4 fw-bold mb-0");
+    const count = create("span", undefined, "dt-result-count");
+    count.setAttribute("role", "status");
+    const toggle = button("btn-light-primary dt-toggle", t("Chọn công cụ", "Choose tool"), "magnifier");
     toggle.setAttribute("aria-expanded", "false");
-    titlebar.append(catalogTitle, toggle);
+    titlebar.append(catalogTitle, count, toggle);
     const controls = create("div", undefined, "dt-catalog-controls");
-    const suffix = Math.random().toString(36).slice(2);
     controls.id = "dt-catalog-" + suffix;
+    sidebar.id = "dt-sidebar-" + suffix;
     toggle.setAttribute("aria-controls", controls.id);
+    const field = create("div", undefined, "dt-search-box");
     const search = create("input", undefined, "form-control dt-search");
     search.type = "search";
-    search.placeholder = t("Tìm theo tên hoặc nhóm…", "Search by name or category…");
+    search.placeholder = t("Tìm công cụ…", "Find a tool…");
     search.setAttribute("aria-label", t("Tìm công cụ", "Find tools"));
     search.autocomplete = "off";
-    const categoryWrap = create("div", undefined, "dt-categories");
-    categoryWrap.setAttribute("role", "group");
-    categoryWrap.setAttribute("aria-label", t("Nhóm công cụ", "Tool categories"));
-    const toolList = create("div", undefined, "list-group dt-tool-list");
+    search.spellcheck = false;
+    field.append(icon("magnifier"), search);
+    const group = create("select", undefined, "form-select form-select-sm dt-group");
+    group.setAttribute("aria-label", t("Nhóm công cụ", "Tool category"));
+    group.dataset.uiSelect = "plain";
+    group.add(new Option(t("Tất cả các nhóm", "All categories"), "all"));
+    const inventory = [];
+    for (const [key, [label]] of groups) {
+      const members = tools.filter(tool => tool.category === key);
+      if (!members.length) continue;
+      group.add(new Option(label + " (" + members.length + ")", key));
+      inventory.push(...members);
+    }
+    const tabs = create("div", undefined, "nav nav-tabs nav-line-tabs dt-categories");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", t("Lọc danh sách", "Filter list"));
+    const all = button("nav-link", t("Tất cả", "All"));
+    const saved = button("nav-link", t("Yêu thích", "Favorites"), "star");
+    all.dataset.dtCategory = "all";
+    saved.dataset.dtCategory = "favorites";
+    const savedCount = create("span", undefined, "badge badge-light");
+    saved.append(savedCount);
+    tabs.append(all, saved);
+    const toolList = create("div", undefined, "dt-tool-list");
     toolList.setAttribute("role", "tablist");
     toolList.setAttribute("aria-label", t("Công cụ", "Tools"));
     toolList.setAttribute("aria-orientation", "vertical");
-    const count = create("p", undefined, "dt-result-count mb-0");
-    count.setAttribute("role", "status");
     const empty = create("div", undefined, "dt-empty");
+    const emptyText = create("p", undefined, "mb-3");
+    const reset = button("btn-light-primary", t("Xem tất cả công cụ", "Show all tools"));
+    empty.append(icon("magnifier"), emptyText, reset);
     empty.hidden = true;
-    const emptyText = create("p", undefined, "mb-2");
-    const reset = create("button", t("Xem tất cả công cụ", "Show all tools"), "btn btn-sm btn-light");
-    reset.type = "button";
-    empty.append(emptyText, reset);
-    controls.append(search, categoryWrap, count, toolList, empty);
+    const groupField = create("div", undefined, "dt-group-field");
+    const groupLabel = create("label", group.getAttribute("aria-label"), "visually-hidden");
+    group.id = "dt-group-" + suffix;
+    groupLabel.htmlFor = group.id;
+    groupField.append(groupLabel, group);
+    controls.append(field, groupField, tabs, toolList, empty);
     sidebar.append(titlebar, controls);
+
     const workspace = create("section", undefined, "card dt-workspace");
     const top = create("div", undefined, "dt-workspace-bar");
     const identity = create("div", undefined, "dt-identity");
-    const sectionLabel = create("div", t("Bàn làm việc", "Workbench"), "dt-eyebrow");
-    const heading = create("h2", t("Chọn công cụ", "Choose a tool"), "fs-2 fw-bold mb-0");
+    const sectionLabel = create("div", undefined, "dt-eyebrow");
+    const heading = create("h2", undefined, "fw-bold mb-0");
     heading.id = "dt-title-" + suffix;
     heading.tabIndex = -1;
     identity.append(sectionLabel, heading);
-    const star = create("button", t("☆ Yêu thích", "☆ Favorite"), "btn btn-sm btn-light dt-favorite");
-    star.type = "button";
-    star.hidden = true;
-    top.append(identity, star);
+    const star = button("btn-icon dt-favorite", "", "star");
+    const share = button("btn-icon dt-share", "", "share");
+    annotate(share, t("Sao chép liên kết công cụ", "Copy tool link"));
+    share.hidden = !global.App?.copyText && !global.navigator.clipboard?.writeText;
+    const expand = button("btn-icon dt-expand", "", "maximize");
+    expand.setAttribute("aria-controls", sidebar.id);
+    const actions = create("div", undefined, "dt-actions");
+    actions.append(star, share, expand);
+    top.append(identity, actions);
     const host = create("div", undefined, "dt-panel");
-    const hostId = "dt-panel-" + suffix;
-    host.id = hostId;
+    host.id = "dt-panel-" + suffix;
     host.setAttribute("role", "tabpanel");
     host.setAttribute("aria-labelledby", heading.id);
-    host.setAttribute("tabindex", "0");
+    host.tabIndex = 0;
     const status = create("div", undefined, "dt-tool-status");
     status.setAttribute("role", "status");
     workspace.append(top, status, host);
     layout.append(sidebar, workspace);
     mount.replaceChildren(layout);
+    global.App?.ui?.mount?.(controls);
 
+    function setWide(wide) {
+      layout.classList.toggle("dt-wide", wide);
+      if (!wide && selected) reveal(entries.get(selected));
+      expand.setAttribute("aria-pressed", String(wide));
+      annotate(expand, wide ? t("Hiện danh mục", "Show catalog") : t("Mở rộng vùng làm việc", "Expand workspace"));
+      expand.replaceChildren(icon(wide ? "row-horizontal" : "maximize"));
+    }
+    setWide(false);
+    expand.addEventListener("click", () => setWide(!layout.classList.contains("dt-wide")));
+    share.addEventListener("click", async () => {
+      // Build a clean deep link. Never include inputs, filters or the current query.
+      const url = new URL("/addons/" + encodeURIComponent(id), global.location.origin);
+      url.searchParams.set("dt_tool", selected.id);
+      if (global.App?.copyText) return global.App.copyText(url.href, { isActive: () => layout.isConnected });
+      try {
+        await global.navigator.clipboard.writeText(url.href);
+        global.App?.toast?.(t("Đã sao chép liên kết.", "Link copied."));
+      } catch {
+        global.App?.toast?.(t("Không thể sao chép liên kết.", "Could not copy link."), true);
+      }
+    });
+
+    function reveal(tab) {
+      if (!tab?.isConnected || !toolList.clientHeight) return;
+      const offset = tab.getBoundingClientRect().top - toolList.getBoundingClientRect().top;
+      if (offset < 0) toolList.scrollTop += offset;
+      else if (offset + tab.offsetHeight > toolList.clientHeight)
+        toolList.scrollTop += offset + tab.offsetHeight - toolList.clientHeight;
+    }
     function setCatalog(expanded) {
       sidebar.classList.toggle("dt-catalog-open", expanded);
       toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.textContent = expanded ? t("Đóng danh mục", "Close catalog") : t("Chọn công cụ", "Choose a tool");
+      toggle.replaceChildren(
+        icon(expanded ? "cross" : "magnifier"),
+        create("span", expanded ? t("Đóng", "Close") : t("Chọn công cụ", "Choose tool"))
+      );
+      if (expanded) reveal(toolList.querySelector('[aria-selected="true"]'));
     }
     toggle.addEventListener("click", () => setCatalog(toggle.getAttribute("aria-expanded") !== "true"));
     controls.addEventListener("keydown", event => {
-      if (event.key !== "Escape" || !toggle.getClientRects().length) return;
+      if (event.key !== "Escape" || !toggle.getClientRects().length || search.value) return;
       event.preventDefault();
       setCatalog(false);
       toggle.focus();
     });
-
-    const categoryButtons = new Map();
-    for (const [key, label] of categories) {
-      if (key !== "all" && key !== "favorites" && !tools.some(x => x.category === key)) continue;
-      const button = create("button", label, "btn btn-sm");
-      button.type = "button";
-      button.dataset.dtCategory = key;
-      button.addEventListener("click", () => {
-        category = key;
-        renderList();
-      });
-      categoryButtons.set(key, button);
-      categoryWrap.append(button);
-    }
-    function matches(tool, terms) {
-      const group = tool.category || "development";
-      if (category === "favorites" && !favorites.includes(tool.id)) return false;
-      if (category !== "all" && category !== "favorites" && category !== group) return false;
-      return terms.every(term => searchable.get(tool).includes(term));
-    }
     function updateFavorite() {
-      star.hidden = !selected;
-      if (!selected) return;
-      const active = favorites.includes(selected.id);
-      star.textContent = active ? t("★ Đã lưu", "★ Saved") : t("☆ Yêu thích", "☆ Favorite");
+      const active = favorites.has(selected.id);
+      annotate(star, active ? t("Bỏ yêu thích", "Remove from favorites") : t("Thêm vào yêu thích", "Add to favorites"));
       star.setAttribute("aria-pressed", String(active));
     }
-    function renderList() {
-      for (const [key, button] of categoryButtons) {
-        button.classList.toggle("btn-primary", key === category);
-        button.classList.toggle("btn-light", key !== category);
-        button.setAttribute("aria-pressed", String(key === category));
+    function choose(tool) {
+      if (selected !== tool) open(tool);
+      if (toggle.getClientRects().length) {
+        setCatalog(false);
+        heading.focus();
       }
-      const activeToolId = toolList.contains(document.activeElement) ? document.activeElement.dataset.toolId : null;
-      const terms = normalize(searchText).trim().split(/\s+/).filter(Boolean);
-      const visible = tools.filter(tool => matches(tool, terms));
-      count.textContent = String(visible.length) + " / " + String(tools.length) + " " + t("công cụ", "tools");
-      let focusTarget = null;
-      const fragment = document.createDocumentFragment();
-      for (const tool of visible) {
-        const tab = create(
-          "button",
-          (vi ? tool.name[0] : tool.name[1] || tool.name[0]) + (favorites.includes(tool.id) ? " ★" : ""),
-          "list-group-item list-group-item-action text-start dt-tool"
-        );
+    }
+    // Keep tab nodes (and keyboard focus) when the selection changes.
+    const entries = new Map(
+      inventory.map(tool => {
+        const tab = create("button", undefined, "dt-tool");
         tab.type = "button";
         tab.dataset.toolId = tool.id;
         tab.setAttribute("role", "tab");
-        tab.setAttribute("aria-controls", hostId);
+        tab.setAttribute("aria-controls", host.id);
+        tab.append(emblem(tool), create("span", nameOf(tool)), icon("star"));
+        tab.addEventListener("click", () => choose(tool));
+        return [tool, tab];
+      })
+    );
+    function renderList(refilter = false) {
+      all.classList.toggle("active", !savedOnly);
+      saved.classList.toggle("active", savedOnly);
+      all.setAttribute("aria-pressed", String(!savedOnly));
+      saved.setAttribute("aria-pressed", String(savedOnly));
+      const terms = normalize(search.value).trim().split(/\s+/).filter(Boolean);
+      const filtered = inventory.filter(
+        tool =>
+          (group.value === "all" || group.value === tool.category) &&
+          terms.every(term => searchable.get(tool).includes(term))
+      );
+      const pinned = filtered.filter(tool => favorites.has(tool.id));
+      savedCount.textContent = String(pinned.length);
+      const visible = savedOnly ? pinned : filtered;
+      count.textContent =
+        visible.length === tools.length ? String(tools.length) : visible.length + " / " + tools.length;
+      const first = visible.includes(selected) ? selected : visible[0];
+      for (const tool of visible) {
+        const tab = entries.get(tool);
         tab.setAttribute("aria-selected", String(selected === tool));
-        tab.tabIndex = (visible.includes(selected) ? selected : visible[0]) === tool ? 0 : -1;
-        if (selected === tool) tab.classList.add("active");
-        if (activeToolId === tool.id) focusTarget = tab;
-        tab.addEventListener("click", () => {
-          open(tool);
-          if (toggle.getClientRects().length) {
-            setCatalog(false);
-            heading.focus();
-          }
-        });
-        fragment.append(tab);
+        tab.classList.toggle("active", selected === tool);
+        tab.tabIndex = first === tool ? 0 : -1;
+        tab.lastChild.hidden = !favorites.has(tool.id);
       }
-      const scroll = toolList.scrollTop;
-      toolList.replaceChildren(fragment);
-      toolList.scrollTop = scroll;
-      if (focusTarget) focusTarget.focus({ preventScroll: true });
+      if (refilter) {
+        toolList.replaceChildren(...visible.map(x => entries.get(x)));
+        toolList.scrollTop = 0;
+      }
       empty.hidden = visible.length !== 0;
       emptyText.textContent =
-        category === "favorites" && !terms.length
-          ? t("Chưa có công cụ yêu thích.", "No favorite tools yet.")
+        savedOnly && group.value === "all" && !terms.length
+          ? t("Bấm ngôi sao cạnh tên công cụ để lưu vào đây.", "Use the star next to a tool’s name to save it here.")
           : t("Không tìm thấy công cụ.", "No matching tools.");
     }
     reset.addEventListener("click", () => {
-      category = "all";
-      search.value = searchText = "";
-      renderList();
+      savedOnly = false;
+      group.value = "all";
+      search.value = "";
+      renderList(true);
       search.focus();
+    });
+    all.addEventListener("click", () => {
+      savedOnly = false;
+      renderList(true);
+    });
+    saved.addEventListener("click", () => {
+      savedOnly = true;
+      renderList(true);
+    });
+    group.addEventListener("change", () => renderList(true));
+    search.addEventListener("input", () => renderList(true));
+    search.addEventListener("keydown", event => {
+      if (event.isComposing) return;
+      const first = toolList.firstElementChild;
+      if (!first || !["Enter", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      if (event.key === "ArrowDown") first.focus();
+      else {
+        first.click();
+        heading.focus();
+      }
+    });
+    star.addEventListener("click", () => {
+      if (favorites.has(selected.id)) favorites.delete(selected.id);
+      else favorites.add(selected.id);
+      try {
+        global.localStorage.setItem(storageKey, JSON.stringify([...favorites]));
+      } catch {
+        global.App?.toast?.(t("Chỉ lưu trong lần mở này.", "Saved for this visit only."), true);
+      }
+      updateFavorite();
+      renderList(savedOnly);
     });
     function cleanup() {
       const child = host.querySelector("[data-addon-page]");
@@ -238,11 +364,14 @@
       if (!tool) return;
       selected = tool;
       const ticket = ++sequence;
-      heading.textContent = vi ? tool.name[0] : tool.name[1] || tool.name[0];
-      sectionLabel.textContent = labels.get(tool.category) || t("Bàn làm việc", "Workbench");
+      heading.textContent = nameOf(tool);
+      top.querySelector(".dt-symbol")?.remove();
+      top.prepend(emblem(tool));
+      sectionLabel.textContent = groups.get(tool.category)[0];
       updateFavorite();
       renderList();
-      const active = () => root.isConnected && ticket === sequence;
+      reveal(entries.get(tool));
+      const active = () => layout.isConnected && ticket === sequence;
       cleanup();
       status.textContent = t("Đang tải công cụ...", "Loading tool...");
       try {
@@ -301,23 +430,14 @@
       event.preventDefault();
       focusTab(event.key);
     });
-    search.addEventListener("input", () => {
-      searchText = search.value;
-      toolList.scrollTop = 0;
-      renderList();
+    global.App?.mountAddon?.(root, ctx => {
+      ctx.onCleanup(() => {
+        ++sequence;
+        cleanup();
+        global.App?.ui?.unmount?.(controls);
+      });
     });
-    star.addEventListener("click", () => {
-      if (!selected) return;
-      favorites = favorites.includes(selected.id)
-        ? favorites.filter(v => v !== selected.id)
-        : [...favorites, selected.id];
-      try {
-        global.localStorage.setItem(storageKey, JSON.stringify(favorites));
-      } catch {}
-      updateFavorite();
-      renderList();
-    });
-    renderList();
+    renderList(true);
     const deep = new URL(global.location.href).searchParams.get("dt_tool");
     open(tools.find(x => x.id === deep) || tools[0]);
   }

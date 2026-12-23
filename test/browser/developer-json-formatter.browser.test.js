@@ -126,7 +126,7 @@ test("Developer Toolbox JSON formatter Chromium integration, i18n and mobile", {
             await click(page, tr("Kiểm tra", "Validate"));
             assert.equal(await output(page), "null");
 
-            await page.select("select", "4");
+            await page.select('[data-addon-page="json-tools"] select', "4");
             await page.$eval("textarea:not([readonly])", el => {
               el.value = '{"a":1}';
             });

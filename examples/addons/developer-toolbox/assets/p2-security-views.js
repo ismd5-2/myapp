@@ -24,13 +24,13 @@
     if (!mount) return;
     const vi = root.dataset.lang === "vi",
       t = (a, b) => (vi ? a : b);
-    const card = node("section", undefined, "card border"),
-      header = node("h2", id.replace(/-/g, " "), "card-header fs-4 fw-bold");
-    const body = node("div", undefined, "card-body"),
+    const card = node("section", undefined, "dt-form"),
+      fields = node("div", undefined, "dt-fields");
+    const body = node("div", undefined, "dt-source"),
       notice = node(
         "p",
         t(
-          "Hoạt động cục bộ trong browser; không truyền hoặc lưu thông tin nhạy cảm.",
+          "Dữ liệu nhạy cảm chỉ được xử lý trong trình duyệt, không lưu lại hoặc gửi lên máy chủ.",
           "Browser-local operations; sensitive inputs are not submitted or stored."
         ),
         "small text-muted"
@@ -76,7 +76,7 @@
     aux.rows = 3;
     aux.autocomplete = "off";
     auxLab.append(aux);
-    const file = node("input");
+    const file = node("input", undefined, "form-control form-control-sm");
     file.type = "file";
     file.accept = ".pdf,application/pdf";
     const fileLab = node(
@@ -91,7 +91,7 @@
     copy.type = "button";
     const clear = node("button", t("Xóa dữ liệu", "Clear data"), "btn btn-sm btn-light-danger");
     clear.type = "button";
-    const generate = node("button", t("Tạo secret mới", "Generate secret"), "btn btn-sm btn-light-primary");
+    const generate = node("button", t("Tạo khóa bí mật mới", "Generate secret"), "btn btn-sm btn-light-primary");
     generate.type = "button";
     generate.hidden = true;
     const actions = node("div", undefined, "d-flex gap-2 flex-wrap my-3");
@@ -104,8 +104,11 @@
     output.spellcheck = false;
     const outLab = node("label", t("Kết quả", "Output"), "form-label fw-semibold d-block");
     outLab.append(output);
-    body.append(notice, inputLab, selections, secretLab, auxLab, fileLab, actions, status, outLab);
-    card.append(header, body);
+    body.append(inputLab, selections, secretLab, auxLab, fileLab, actions, status);
+    outLab.classList.add("dt-result");
+    output.placeholder = t("Kết quả sẽ hiện ở đây", "Results will appear here");
+    fields.append(body, outLab);
+    card.append(notice, fields);
     mount.replaceChildren(card);
     const secure = global.DeveloperToolboxP2Security,
       vendor = global.DeveloperToolboxP2SecurityVendor;
@@ -118,14 +121,19 @@
     secretLab.hidden = true;
     switch (id) {
       case "token-generator":
-        mode = select("Format", ["hex", "base64url"]);
+        inputLab.firstChild.textContent = t("Độ dài (byte)", "Length (bytes)");
+        input.inputMode = "numeric";
+        input.rows = 1;
+        run.textContent = t("Tạo token", "Generate token");
+        output.rows = 5;
+        mode = select(t("Định dạng", "Format"), ["hex", "base64url"]);
         notice.textContent = t(
-          "Sử dụng CSPRNG của browser. Nhập số byte 8–256.",
-          "Uses browser CSPRNG. Specify 8–256 bytes."
+          "Chọn từ 8 đến 256 byte. Trình duyệt tạo token ngẫu nhiên ngay trên thiết bị.",
+          "Choose 8 to 256 bytes. Your browser generates a secure random token on this device."
         );
         break;
       case "bcrypt-tool":
-        mode = select("Operation", ["hash", "verify"]);
+        mode = select(t("Thao tác", "Operation"), ["hash", "verify"]);
         length = select("Cost", ["8", "9", "10", "11", "12"], "10");
         inputLab.firstChild.textContent = t("Mật khẩu", "Password");
         auxLab.hidden = false;
@@ -139,14 +147,14 @@
         break;
       case "encryption":
         secretLab.hidden = false;
-        mode = select("Mode", ["encrypt", "decrypt"]);
+        mode = select(t("Chế độ", "Mode"), ["encrypt", "decrypt"]);
         notice.textContent = t(
           "AES-256-GCM; PBKDF2-SHA256 310.000 vòng, salt và IV ngẫu nhiên. Không lưu passphrase.",
           "AES-256-GCM with PBKDF2-SHA256 310,000 iterations and random salt/IV. No passphrase storage."
         );
         break;
       case "bip39":
-        mode = select("Mode", ["generate", "validate"]);
+        mode = select(t("Chế độ", "Mode"), ["generate", "validate"]);
         length = select("Entropy bits", ["128", "160", "192", "224", "256"], "128");
         notice.textContent = t(
           "Chỉ dùng cho kiểm thử! Không nhập recovery phrase ví thật vào website. Không tạo ví hoặc gửi dữ liệu.",

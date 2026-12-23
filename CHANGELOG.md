@@ -38,6 +38,11 @@
 
 - Giảm giật khi chuyển mục quản trị trên điện thoại. Bộ lọc Trung tâm tác vụ dùng trạng thái hiển thị có sẵn và trình duyệt có thể giải phóng các màn hình cũ sau khi tải mô-đun.
 
+## Addon Developer Toolbox 2.8.0 · 23/12/2026
+
+- Lọc 89 công cụ theo nhóm, tìm theo nhiều từ và nhấn Enter để mở kết quả đầu tiên. Có thể sao chép liên kết chỉ chứa mã công cụ.
+- Đặt ô nhập và kết quả cạnh nhau khi đủ chỗ. Mở rộng vùng làm việc hoặc chọn lại công cụ đang dùng vẫn giữ nguyên nội dung. Xem [hướng dẫn cập nhật](docs/ADDONS.md#developer-toolbox-280).
+
 ## Addon Profile cá nhân 1.3.0 · 23/12/2026
 
 - Chọn phát thủ công, tự phát tắt tiếng hoặc thử tự phát có tiếng cho từng video YouTube. Giữ cách phát của video đã lưu.

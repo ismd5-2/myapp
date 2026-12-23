@@ -14,12 +14,12 @@
     if (!mount) return;
     const vi = root.dataset.lang === "vi",
       t = (a, b) => (vi ? a : b);
-    const card = make("section", undefined, "card border"),
-      header = make("h2", id.replace(/-/g, " "), "card-header fs-4 fw-bold"),
-      body = make("div", undefined, "card-body"),
+    const card = make("section", undefined, "dt-form"),
+      fields = make("div", undefined, "dt-fields"),
+      body = make("div", undefined, "dt-source"),
       notice = make(
         "p",
-        t("Xử lý trong browser, không tải lên máy chủ.", "Browser-local processing, no uploads."),
+        t("Dữ liệu được xử lý ngay trong trình duyệt, không gửi lên máy chủ.", "Browser-local processing, no uploads."),
         "small text-muted"
       );
     const input = make("textarea", undefined, "form-control font-monospace");
@@ -39,8 +39,20 @@
     output.readOnly = true;
     output.rows = 6;
     const preview = make("div", undefined, "mt-3");
-    body.append(notice, input, action, status, output, preview);
-    card.append(header, body);
+    const inputLabel = make(
+      "label",
+      id === "phone-parser" ? t("Số điện thoại", "Phone number") : t("Nội dung mã QR", "QR code content"),
+      "form-label fw-semibold"
+    );
+    inputLabel.append(input);
+    const result = make("div", undefined, "dt-result");
+    const outputLabel = make("label", t("Kết quả", "Result"), "form-label fw-semibold");
+    output.placeholder = t("Kết quả sẽ hiện ở đây", "Results will appear here");
+    outputLabel.append(output);
+    result.append(preview, outputLabel);
+    body.append(inputLabel, action, status);
+    fields.append(body, result);
+    card.append(notice, fields);
     mount.replaceChildren(card);
     let blob = null,
       uri = null,
@@ -110,7 +122,7 @@
         }
       });
     } else if (id === "wifi-qr") {
-      input.hidden = true;
+      inputLabel.hidden = true;
       stop.hidden = true;
       output.rows = 3;
       notice.textContent = t(
@@ -136,7 +148,9 @@
       hidden.type = "checkbox";
       const hiddenLabel = make("label", t("Mạng ẩn", "Hidden network"), "form-check-label");
       hiddenLabel.prepend(hidden);
-      rowOptions.append(ssidLabel, passLabel, auth, hiddenLabel);
+      const security = make("label", t("Bảo mật WiFi", "WiFi security"), "form-label");
+      security.append(auth);
+      rowOptions.append(ssidLabel, passLabel, security, hiddenLabel);
       body.insertBefore(rowOptions, action);
       run.addEventListener("click", async () => {
         run.disabled = true;
@@ -164,7 +178,7 @@
       stop.hidden = true;
       download.hidden = true;
       notice.textContent = t(
-        "Phân tích cú pháp số điện thoại ngoại tuyến; không kiểm tra số còn hoạt động.",
+        "Kiểm tra định dạng số điện thoại ngoại tuyến. Công cụ không xác định được số còn hoạt động hay không.",
         "Offline phone-number syntax, not number ownership/active status."
       );
       const countries = ["VN", "US", "GB", "SG", "FR", "DE", "JP", "AU", "IN"];
@@ -174,7 +188,10 @@
         o.value = value;
         country.append(o);
       }
-      body.insertBefore(country, action);
+      input.rows = 1;
+      const region = make("label", t("Quốc gia", "Country"), "form-label fw-semibold");
+      region.append(country);
+      body.insertBefore(region, action);
       run.addEventListener("click", () => {
         try {
           if (!vendor) throw Error("Phone parser unavailable.");
@@ -186,10 +203,10 @@
         }
       });
     } else if (id === "camera-recorder") {
-      input.hidden = true;
-      output.hidden = true;
+      inputLabel.hidden = true;
+      outputLabel.hidden = true;
       notice.textContent = t(
-        "Chỉ bật camera sau khi nhấn Bắt đầu và browser cho phép. Tối đa 60 giây; video lưu cục bộ, không tải lên server.",
+        "Camera chỉ bật sau khi bấm Bắt đầu quay và cấp quyền. Video dài tối đa 60 giây và chỉ lưu trên thiết bị.",
         "Camera starts only after your click and browser permission. Up to 60 seconds; video is local and never uploaded."
       );
       run.textContent = t("Bắt đầu quay", "Start recording");
