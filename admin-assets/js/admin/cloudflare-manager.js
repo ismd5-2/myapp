@@ -18,8 +18,9 @@ window.mountCloudflareManager = (root, { has }) => {
     aborter,
     disposed = false,
     activeEditor;
-  const heading = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5");
-  const tabs = el("div", "", "nav nav-tabs mb-5 flex-wrap");
+  const heading = el("div", "", "cf-heading d-flex flex-wrap align-items-center gap-3 mb-5");
+  const tabs = el("nav", "", "nav nav-line-tabs nav-line-tabs-2x gap-1 gap-sm-4 mb-5 flex-wrap");
+  tabs.setAttribute("aria-label", t("title"));
   const body = el("div");
   root.append(heading, tabs, body);
   const fullAdmin = has("*");
@@ -35,11 +36,11 @@ window.mountCloudflareManager = (root, { has }) => {
     } catch (error) {
       if (!disposed && error?.name !== "AbortError") App.toast(errorText(error), true);
     } finally {
-      if (control instanceof HTMLButtonElement && control.isConnected) control.disabled = false;
+      if (control instanceof HTMLButtonElement) control.disabled = false;
     }
   };
   const button = (key, work, primary = false) => {
-    const item = el("button", t(key), "btn btn-sm " + (primary ? "btn-primary" : "btn-light-primary"));
+    const item = el("button", t(key), "btn btn-sm " + (primary ? "btn-primary text-white" : "btn-light-primary"));
     item.type = "button";
     item.addEventListener("click", action(work));
     return item;
@@ -91,6 +92,18 @@ window.mountCloudflareManager = (root, { has }) => {
     return list;
   };
 
+  function zoneSummary(entries) {
+    const list = el("dl", "", "cf-zone-summary mb-5");
+    for (const [key, value] of entries) {
+      const group = el("div", "", "border rounded p-4");
+      const term = el("dt", t(key), "text-muted fs-7 fw-semibold mb-1");
+      const detail = el("dd", display(value), "text-break text-gray-900 fs-5 fw-semibold mb-0");
+      group.append(term, detail);
+      list.append(group);
+    }
+    return list;
+  }
+
   function form(title, submit) {
     body.querySelector("[data-cloudflare-editor]")?.remove();
     const card = el("section", "", "card card-flush border mb-5");
@@ -108,21 +121,21 @@ window.mountCloudflareManager = (root, { has }) => {
     return values;
   }
 
-  function editor(title, trigger, review, apply) {
+  function editor(title, trigger, review, apply, record) {
     activeEditor?.dispose();
     const version = generation;
     const zoneId = selected?.id;
     const content = el("div");
-    const values = el("div", "", "row g-4");
+    const values = el("fieldset", "", "row g-4");
     const details = el("div");
     const status = el("p", "", "text-danger mb-0 mt-3");
     status.setAttribute("role", "alert");
     const actions = el("div", "", "d-flex flex-wrap gap-3 mt-5");
     let plan;
     let pending = false;
-    let modal;
+    let view;
     const current = () =>
-      activeEditor === modal && modal.element.isConnected && isCurrent(version) && selected?.id === zoneId;
+      activeEditor === view && view.element.isConnected && isCurrent(version) && selected?.id === zoneId;
     const showStep = next => {
       plan = next;
       values.classList.toggle("d-none", Boolean(next));
@@ -136,12 +149,22 @@ window.mountCloudflareManager = (root, { has }) => {
     };
     const run = async (work, onSuccess, onError) => {
       if (pending || !current()) return;
+      if (record && !plan && Array.from(values.elements).some(control => !control.reportValidity())) return;
       pending = true;
+      const writing = record && plan;
+      if (writing) body.inert = true;
+      if (record) values.disabled = true;
+      content.setAttribute("aria-busy", "true");
       for (const control of actions.children) control.disabled = true;
+      if (record && !plan) {
+        cancel.disabled = false;
+        cancel.focus({ preventScroll: true });
+      }
       status.classList.add("d-none");
       status.textContent = "";
       try {
         const result = await work();
+        if (writing && isCurrent(version)) body.inert = false;
         if (current()) await onSuccess(result);
       } catch (error) {
         if (current()) {
@@ -152,6 +175,9 @@ window.mountCloudflareManager = (root, { has }) => {
         }
       } finally {
         pending = false;
+        if (writing && isCurrent(version)) body.inert = false;
+        values.disabled = false;
+        content.removeAttribute("aria-busy");
         for (const control of actions.children) control.disabled = false;
       }
     };
@@ -166,9 +192,12 @@ window.mountCloudflareManager = (root, { has }) => {
         run(
           () => apply(plan.data, zoneId),
           async finish => {
-            modal.dispose();
+            view.dispose();
             await finish?.();
-            if (!trigger?.isConnected && isCurrent(version)) body.querySelector("button")?.focus();
+            if (!trigger?.isConnected && isCurrent(version)) {
+              const next = record && body.querySelector('[data-dns-edit="' + CSS.escape(record.id) + '"]');
+              (next || body.querySelector("button"))?.focus({ preventScroll: true });
+            }
           },
           error => {
             if (error.status === 409) showStep(null);
@@ -176,27 +205,33 @@ window.mountCloudflareManager = (root, { has }) => {
         ),
       true
     );
-    actions.append(
-      nextButton,
-      back,
-      applyButton,
-      button("cancel", () => modal.dispose())
-    );
+    const cancel = button("cancel", () => view.dispose());
+    actions.append(nextButton, back, applyButton, cancel);
     details.tabIndex = -1;
     content.append(values, details, status, actions);
-    body.append(content);
-    const passwords = () => content.querySelectorAll('input[type="password"]');
-    modal = App.editors.open(content, {
-      title: [t(title), display(selected?.name)].filter(value => value !== "—").join(" · "),
-      record: true,
-      trigger,
-      onClose: () => {
-        passwords().forEach(control => (control.value = ""));
-        if (activeEditor === modal) activeEditor = null;
-        content.remove();
-      }
-    });
-    activeEditor = modal;
+    const onClose = () => {
+      content.querySelectorAll('input[type="password"]').forEach(control => (control.value = ""));
+      if (activeEditor === view) activeEditor = null;
+      content.remove();
+    };
+    if (record) {
+      view = inlineEditor(record, trigger, content, onClose);
+      content.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !event.isComposing && !cancel.disabled) {
+          event.stopPropagation();
+          cancel.click();
+        }
+      });
+    } else {
+      body.append(content);
+      view = App.editors.open(content, {
+        title: [t(title), display(selected?.name)].filter(value => value !== "—").join(" · "),
+        record: true,
+        trigger,
+        onClose
+      });
+    }
+    activeEditor = view;
     showStep(null);
     queueMicrotask(() => {
       if (current())
@@ -207,6 +242,7 @@ window.mountCloudflareManager = (root, { has }) => {
 
   function clear() {
     activeEditor?.dispose();
+    body.inert = false;
     aborter?.abort();
     aborter = new AbortController();
     table?.destroy();
@@ -222,7 +258,7 @@ window.mountCloudflareManager = (root, { has }) => {
         zones.map(zone => [zone.id, zone.name]),
         selected?.id
       );
-      picker.classList.add("mw-350px");
+      picker.classList.add("mw-350px", "flex-grow-1", "w-auto");
       picker.setAttribute("aria-label", t("zone"));
       picker.addEventListener(
         "change",
@@ -231,7 +267,7 @@ window.mountCloudflareManager = (root, { has }) => {
           await render();
         })
       );
-      heading.append(picker, button("refresh", load));
+      heading.append(el("span", t("zone"), "fw-semibold text-muted"), picker, button("refresh", load));
     }
     if (fullAdmin) heading.append(button("connect", event => zoneEditor(null, event.currentTarget), true));
   }
@@ -287,6 +323,7 @@ window.mountCloudflareManager = (root, { has }) => {
   function makeTable({ id, columns, filters = {}, fetchPage, row }) {
     const wrap = el("div", "", "table-responsive");
     const grid = el("table", "", "table table-row-dashed align-middle gy-3");
+    if (id === "admin.cloudflare-dns") wrap.classList.add("cf-dns-table");
     const head = grid.createTHead().insertRow();
     for (const key of columns) head.append(el("th", t(key), "text-nowrap"));
     const target = grid.createTBody();
@@ -295,12 +332,15 @@ window.mountCloudflareManager = (root, { has }) => {
     const version = generation;
     table = App.ui.dataTable({
       tableId: id,
-      mode: "offset",
+      mode: "page",
       search: id === "admin.cloudflare-dns",
       target,
       query: filters,
       isActive: () => isCurrent(version),
       fetchPage,
+      beforeRender: () => {
+        if (activeEditor?.row) activeEditor.dispose(false);
+      },
       append: (rows, context) => rows.forEach(item => context.target.append(row(item))),
       onError: error => App.toast(errorText(error), true)
     });
@@ -353,13 +393,18 @@ window.mountCloudflareManager = (root, { has }) => {
     }
   }
 
+  function recordValue(record) {
+    if (record.type === "CAA" && record.data) return [record.data.flags, record.data.tag, record.data.value].join(" ");
+    return record.content ?? JSON.stringify(record.data);
+  }
+
   function formatRecord(record) {
     return [
       record.type,
       record.name,
-      record.content || JSON.stringify(record.data || {}),
-      record.priority,
-      record.ttl,
+      recordValue(record),
+      record.priority != null ? t("priority") + " " + record.priority : "",
+      t("ttl") + " " + (record.ttl === 1 ? t("automatic") : record.ttl),
       typeof record.proxied === "boolean" ? t(record.proxied ? "proxied" : "dns_only") : ""
     ]
       .filter(value => value !== undefined && value !== "")
@@ -425,7 +470,7 @@ window.mountCloudflareManager = (root, { has }) => {
     });
   }
 
-  function recordPlan(title, trigger, input) {
+  function recordPlan(title, trigger, input, record) {
     return editor(
       title,
       trigger,
@@ -464,32 +509,124 @@ window.mountCloudflareManager = (root, { has }) => {
             await render();
           } else await table?.refresh();
         };
-      }
+      },
+      record
     );
   }
 
   function changeSummary(plan) {
-    const content = el("div");
+    const content = el("div", "", "cf-dns-summary");
     const after = ["saved", "ready"].includes(plan.state) ? plan.after : plan.desired;
     for (const [key, records] of [
       ["before", plan.before],
       ["after", after]
     ]) {
-      content.append(
+      const block = el("div", "", "rounded p-3 mb-3 " + (key === "after" ? "bg-light-primary" : "bg-light"));
+      block.append(
         el("h3", t(key), "fs-6"),
-        el("pre", (records || []).map(formatRecord).join("\n") || "—", "text-wrap text-break")
+        el("pre", (records || []).map(formatRecord).join("\n") || "—", "text-wrap text-break bg-transparent m-0 p-0")
       );
+      content.append(block);
     }
     return content;
   }
 
-  function recordEditor(record, subdomain, trigger) {
+  function proxyBadge(record) {
+    return el(
+      "span",
+      t(record.proxied ? "proxied" : "dns_only"),
+      "badge " + (record.proxied ? "badge-light-warning" : "badge-light")
+    );
+  }
+
+  function inlineEditor(record, trigger, content, onClose) {
+    // DataTables copies the cells into a new row in paged mode. Use the live trigger.
+    const row = trigger.closest("tr");
+    const cells = Array.from(row.cells);
+    const cell = el("td", "", "cf-dns-editor");
+    cell.colSpan = cells.length;
+    const header = el("div", "", "d-flex flex-wrap gap-3 align-items-center mb-3");
+    header.append(
+      el("span", record.type, "badge badge-light-primary"),
+      el("strong", record.name, "text-break text-gray-900"),
+      proxyBadge(record)
+    );
+    content.prepend(header);
+    cell.append(content);
+    row.replaceChildren(cell);
+    return {
+      element: content,
+      row,
+      dispose(restoreFocus = true) {
+        onClose();
+        row.replaceChildren(...cells);
+        if (restoreFocus) trigger.focus({ preventScroll: true });
+      }
+    };
+  }
+
+  function editRecord(record, trigger) {
+    const box = recordPlan(
+      "edit",
+      trigger,
+      () => {
+        const payload = { type: record.type, name: name.value.trim(), ttl: ttl.value || 1 };
+        if (priority) payload.priority = priority.value;
+        if (flags) payload.data = { flags: flags.value, tag: tag.value.trim(), value: value.value };
+        else payload.content = value.value;
+        return { action: "edit", recordId: record.id, record: payload };
+      },
+      record
+    );
+    const name = label("name", input("text", record.name), box, "col-12 col-lg-4");
+    name.required = true;
+    const long = ["TXT", "CAA"].includes(record.type);
+    const value = label(
+      "value",
+      long ? textarea(record.data?.value ?? record.content) : input("text", record.content),
+      box,
+      "col-12 col-lg-5"
+    );
+    value.required = true;
+    if (long) {
+      value.rows = 2;
+      value.dataset.uiAutosize = "";
+    }
+    const ttl = label(
+      "ttl",
+      input("number", record.proxied || record.ttl === 1 ? "" : record.ttl),
+      box,
+      "col-12 col-sm-6 col-lg-3"
+    );
+    ttl.placeholder = t("automatic");
+    ttl.disabled = Boolean(record.proxied);
+    ttl.min = "60";
+    ttl.max = "86400";
+    if (!ttl.disabled) ttl.after(el("span", t("ttl_hint"), "form-text d-block"));
+    let priority, flags, tag;
+    if (record.type === "MX") {
+      priority = label("priority", input("number", record.priority ?? 10), box, "col-12 col-sm-6 col-lg-3");
+      priority.required = true;
+      priority.min = "0";
+      priority.max = "65535";
+    }
+    if (record.type === "CAA") {
+      flags = label("flags", input("number", record.data?.flags ?? 0), box, "col-6 col-lg-3");
+      flags.required = true;
+      flags.min = "0";
+      flags.max = "255";
+      tag = label("tag", input("text", record.data?.tag || "issue"), box, "col-6 col-lg-3");
+      tag.required = true;
+      tag.maxLength = 15;
+    }
+  }
+
+  function recordEditor(subdomain, trigger) {
     let site = null;
-    const box = recordPlan(record ? "edit" : subdomain ? "subdomain" : "add", trigger, () => {
+    const box = recordPlan(subdomain ? "subdomain" : "add", trigger, () => {
       if (mode?.value === "site" && !site) throw new Error(t("site_configuration"));
       return {
-        action: record ? "edit" : mode?.value === "site" ? "site" : "create",
-        ...(record ? { recordId: record.id } : {}),
+        action: mode?.value === "site" ? "site" : "create",
         site: mode?.value === "site" ? site() : undefined,
         record: {
           type: type.value,
@@ -502,22 +639,14 @@ window.mountCloudflareManager = (root, { has }) => {
         }
       };
     });
-    const type = label(
-      "type",
-      select(
-        (subdomain ? types.slice(0, 3) : types).map(type => [type, type]),
-        record?.type
-      ),
-      box
-    );
-    type.disabled = Boolean(record);
-    const name = label("name", input("text", record?.name || ""), box);
-    const content = label("value", textarea(record?.data?.value ?? record?.content), box);
-    const ttl = label("ttl", input("number", String(record?.ttl ?? 1)), box);
-    const proxy = label("proxied", check(record?.proxied), box);
-    const priority = label("priority", input("number", String(record?.priority ?? 10)), box);
-    const flags = label("flags", input("number", String(record?.data?.flags ?? 0)), box);
-    const caaTag = label("tag", input("text", record?.data?.tag || "issue"), box);
+    const type = label("type", select((subdomain ? types.slice(0, 3) : types).map(type => [type, type])), box);
+    const name = label("name", input("text"), box);
+    const content = label("value", textarea(), box);
+    const ttl = label("ttl", input("number", "1"), box);
+    const proxy = label("proxied", check(false), box);
+    const priority = label("priority", input("number", "10"), box);
+    const flags = label("flags", input("number", "0"), box);
+    const caaTag = label("tag", input("text", "issue"), box);
     const configuredSite = subdomain && has("nginx.config.write") && has("nginx.config.read") && has("nginx.read");
     const mode = configuredSite
       ? label(
@@ -532,9 +661,8 @@ window.mountCloudflareManager = (root, { has }) => {
     const infra = el("div", "", "row g-4 mx-0 p-0");
     box.append(infra);
     const sync = () => {
-      proxy.closest("label").hidden = !types.slice(0, 3).includes(type.value) || record?.proxiable === false;
+      proxy.closest("label").hidden = !types.slice(0, 3).includes(type.value);
       if (proxy.closest("label").hidden) proxy.checked = false;
-      proxy.disabled = Boolean(record);
       ttl.disabled = proxy.checked;
       if (proxy.checked) ttl.value = 1;
       priority.closest("label").hidden = type.value !== "MX";
@@ -695,31 +823,46 @@ window.mountCloudflareManager = (root, { has }) => {
   }
 
   function showDns(version) {
-    const controls = el("div", "", "d-flex flex-wrap gap-3 mb-4");
+    const canWrite = fullAdmin && selected.dnsEnabled;
+    const tools = el("div", "", "cf-dns-tools d-flex align-items-center flex-wrap gap-2 mb-4");
+    tools.append(el("h3", t("records"), "fs-5 mb-0 me-auto"));
+    if (canWrite) {
+      tools.append(
+        button("add", event => recordEditor(false, event.currentTarget), true),
+        button("subdomain", event => recordEditor(true, event.currentTarget))
+      );
+      const files = App.actionMenu(
+        [
+          { label: t("import"), action: () => importDns(files.querySelector(".dropdown-toggle")) },
+          { label: t("export"), action: action(exportDns) }
+        ],
+        { label: t("files") }
+      );
+      tools.append(files);
+    } else {
+      tools.append(el("span", t("read_only"), "badge badge-light"));
+      if (fullAdmin) tools.append(button("export", exportDns));
+    }
+    const controls = el("div", "", "cf-dns-filters d-flex flex-wrap gap-2 mb-4");
     const recordType = select([["", t("all_types")], ...types.map(type => [type, type])]);
     const proxy = select([
       ["", t("all_status")],
       ["true", t("proxied")],
       ["false", t("dns_only")]
     ]);
-    recordType.classList.add("w-auto");
-    proxy.classList.add("w-auto");
-    recordType.setAttribute("aria-label", t("type"));
-    proxy.setAttribute("aria-label", t("proxy"));
-    controls.append(recordType, proxy);
-    const canWrite = fullAdmin && selected.dnsEnabled;
-    if (canWrite)
-      controls.append(
-        button("subdomain", event => recordEditor(null, true, event.currentTarget), true),
-        button("add", event => recordEditor(null, false, event.currentTarget))
-      );
-    if (canWrite) controls.append(button("import", event => importDns(event.currentTarget)));
-    if (fullAdmin) controls.append(button("export", exportDns));
-    body.append(controls);
+    for (const [control, key] of [
+      [recordType, "type"],
+      [proxy, "proxy"]
+    ]) {
+      control.classList.add("form-select-sm", "w-auto");
+      control.setAttribute("aria-label", t(key));
+      controls.append(control);
+    }
+    body.append(tools, controls);
     const path = scoped("/records");
     const handle = makeTable({
       id: "admin.cloudflare-dns",
-      columns: ["name", "type", "value", "ttl", "priority", "proxy", "actions"],
+      columns: ["type", "name", "value", "ttl", "proxy", "actions"],
       fetchPage: ({ page, limit, query, signal }) =>
         request(
           path +
@@ -734,30 +877,24 @@ window.mountCloudflareManager = (root, { has }) => {
           { signal }
         ),
       row: item => {
-        const actions = !types.includes(item.type)
-          ? []
-          : [
-              {
-                label: t("check_dns"),
-                action: event =>
-                  dnsDetails(
-                    path,
-                    item,
-                    version,
-                    event?.currentTarget?.closest(".dropdown")?.querySelector(".dropdown-toggle")
-                  ).catch(error => {
-                    if (isCurrent(version)) App.toast(errorText(error), true);
-                  })
-              }
-            ];
-        if (canWrite && types.includes(item.type)) {
-          actions.unshift({
-            label: t("edit"),
-            action: event =>
-              recordEditor(item, false, event?.currentTarget?.closest(".dropdown")?.querySelector(".dropdown-toggle"))
+        const buttons = el("div", "", "d-flex gap-2 align-items-center");
+        const supported = types.includes(item.type);
+        const actions = [];
+        if (supported) {
+          actions.push({
+            label: t("check_dns"),
+            action: action(event =>
+              dnsDetails(path, item, version, event.currentTarget.closest(".dropdown").querySelector("button"))
+            )
           });
+        }
+        if (canWrite && supported) {
+          const edit = button("edit_row", event => editRecord(item, event.currentTarget));
+          edit.dataset.dnsEdit = item.id;
+          edit.setAttribute("aria-label", t("edit") + " " + item.name + " " + item.type);
+          buttons.append(edit);
           if (item.proxiable && types.slice(0, 3).includes(item.type))
-            actions.splice(1, 0, {
+            actions.push({
               label: t(item.proxied ? "disable_proxy" : "enable_proxy"),
               action: action(() => preview({ action: "proxy", recordId: item.id, enabled: !item.proxied }))
             });
@@ -766,17 +903,30 @@ window.mountCloudflareManager = (root, { has }) => {
             { label: t("delete"), danger: true, action: action(() => preview({ action: "delete", recordId: item.id })) }
           );
         }
+        if (actions.length) {
+          const menu = App.actionMenu(actions, { label: t("actions"), fixed: true });
+          buttons.append(menu);
+        }
+        const value = el("div", display(recordValue(item)), "cf-dns-value font-monospace");
+        if (item.priority != null)
+          value.append(el("span", t("priority") + " " + item.priority, "d-block text-muted fs-8 mt-1"));
+        const ttl = el("span", item.ttl === 1 ? t("automatic") : display(item.ttl));
+        ttl.prepend(el("span", t("ttl") + " ", "cf-dns-label text-muted"));
         return tr([
-          item.name,
-          item.type,
-          item.content ?? JSON.stringify(item.data),
-          item.ttl === 1 ? "Auto" : item.ttl,
-          item.priority,
-          t(item.proxied ? "proxied" : "dns_only"),
-          actions.length ? App.actionMenu(actions, { label: t("actions") }) : "—"
+          el("span", item.type, "badge badge-light-primary"),
+          el("span", item.name, "fw-semibold text-gray-900"),
+          value,
+          ttl,
+          proxyBadge(item),
+          actions.length ? buttons : "—"
         ]);
       }
     });
+    const search = body.querySelector('input[type="search"]');
+    if (search) {
+      search.classList.remove("mb-3", "mw-350px");
+      controls.prepend(search);
+    }
     for (const control of [recordType, proxy])
       control.addEventListener(
         "change",
@@ -994,7 +1144,7 @@ window.mountCloudflareManager = (root, { has }) => {
     if (tab === "security") {
       const { tls, attack, waf, desired } = data.security;
       body.append(
-        summary([
+        zoneSummary([
           ["tls", tls.value || state(tls.state)],
           ["attack", attack.value || state(attack.state)],
           ["waf", waf.value ? waf.value.rules + " · " + waf.value.version : state(waf.state)]
@@ -1016,16 +1166,17 @@ window.mountCloudflareManager = (root, { has }) => {
     }
     const overview = data.overview.value || data.overview.lastRead || {};
     body.append(
-      summary([
+      zoneSummary([
         ["zone", data.name],
         ["status", overview.status || state(data.overview.state)],
         ["plan", overview.plan],
         ["setup", overview.setup],
-        ["time", overview.checkedAt ? App.formatDateTime(overview.checkedAt) : "—"],
         ["dnsEnabled", state(data.dnsEnabled ? "enabled" : "read_only")],
         ["cacheEnabled", state(data.cacheEnabled ? "enabled" : "read_only")]
       ])
     );
+    if (overview.checkedAt)
+      body.append(el("p", t("time") + " · " + App.formatDateTime(overview.checkedAt), "text-muted fs-7"));
     if (data.overview.state !== "confirmed") body.append(el("p", state(data.overview.state), "text-muted"));
     const controls = el("div", "", "d-flex flex-wrap gap-3");
     controls.append(

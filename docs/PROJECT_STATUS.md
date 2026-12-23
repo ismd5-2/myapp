@@ -1,3 +1,7 @@
+## Quản lý Cloudflare · 1.145.1
+
+[Chỉnh sửa DNS](CLOUDFLARE_MANAGER.md) và xem trước nằm trong từng dòng của bảng. Chế độ phân trang và cuộn dùng cùng quy trình xác nhận hiện có. Thêm bản ghi và tên miền phụ vẫn mở hộp thoại. Kiểm thử Chromium dùng phản hồi mô phỏng của Cloudflare.
+
 ## Bảo trì lúc cập nhật production · 1.145.0
 
 Bộ triển khai phát tín hiệu từ khi chuẩn bị dựng bản cập nhật đến khi kết thúc hoặc xử lý lỗi. Website dùng Socket.IO để khóa và mở lại tab tại chỗ. Kết nối lại nhận trạng thái hiện tại. Xem [cách kiểm tra và xử lý gián đoạn](PRODUCTION_UPDATE.md).

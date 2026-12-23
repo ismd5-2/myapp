@@ -14,7 +14,11 @@ Tab Cache chấp nhận nhiều URL, mỗi dòng một URL, và giữ path/query
 
 ## Biểu mẫu, chẩn đoán và nhập/xuất
 
-Thêm hoặc sửa bản ghi, thêm tên miền phụ và cấu hình kết nối mở trong hộp thoại. Chọn **Xem trước**, rà soát giá trị rồi chọn **Áp dụng**. Quay lại để đổi dữ liệu. Bản xem trước hết hạn hoặc xung đột cần được tạo lại. Trong cấu hình kết nối, để trống ô token để giữ giá trị đã lưu.
+Trong bảng DNS, quản trị viên toàn quyền chọn **Sửa** ngay trên dòng cần đổi khi zone cho phép ghi. Sửa hostname và giá trị. Để trống TTL để dùng chế độ tự động hoặc nhập từ 60 đến 86.400 giây. TTL tự động được khóa khi bật proxy. MX có thêm ưu tiên, CAA có thêm cờ và thẻ. Loại bản ghi được giữ nguyên. Muốn bật hoặc tắt proxy, dùng menu **Thao tác**.
+
+Chọn **Xem trước** để so sánh hai phiên bản trong dòng. **Quay lại chỉnh sửa** giữ các giá trị vừa nhập. **Hủy** hoặc Esc bỏ bản nháp. Chọn **Áp dụng** để ghi rồi kiểm tra kết quả. Nếu bản xem trước hết hạn hoặc xung đột, đối chiếu giá trị hiện tại trước khi xem trước lại. Hoàn tất dòng đang sửa trước khi đổi dòng, bộ lọc hoặc zone.
+
+Thêm bản ghi, thêm tên miền phụ và cấu hình kết nối vẫn mở hộp thoại. Trong cấu hình kết nối, để trống ô token để giữ giá trị đã lưu.
 
 Tại Tổng quan, **Kiểm tra kết nối** đọc danh tính zone và DNS theo quyền đã cấp. Chỉ thao tác thực tế mới cung cấp bằng chứng quyền ghi hoặc purge. **Kiểm tra DNS** hiển thị cấu hình Cloudflare, kết quả nameserver và resolver công khai, DNSSEC, TLS và phản hồi HTTPS khi áp dụng được. Trạng thái có mốc quan sát. Với proxy, địa chỉ công khai có thể là địa chỉ Cloudflare.
 
@@ -45,7 +49,11 @@ Select a zone under Advanced System → Infrastructure → Cloudflare. The manag
 
 To create a site, choose a running Nginx system instance with an approved upstream and a preinstalled TLS certificate profile covering the new hostname. Confirm the proposed DNS and Nginx change. The public HTTPS probe must match the generated vhost; proxy mode additionally expects Cloudflare HTTP evidence. Nginx Manager receipts control rollback and provide details if a host mutation needs attention. Purge only the listed URLs through Cache. The provider acceptance count represents accepted batches. Confirm fresh content independently using a known version or ETag.
 
-Add and edit records, create subdomains, and update connection settings in a modal. Preview and apply in the same dialog. Open the connection check to see which read calls succeeded. DNS diagnostics show authoritative and recursive observations, DNSSEC, TLS and public HTTPS results. Filter History to review edits, cache batches and task details. For an accepted purge URL, enter the expected new ETag to compare it to a public HEAD response.
+With full admin access and zone writes enabled, choose **Edit** on a DNS row. Edit the hostname, value, MX priority or CAA flags and tag. Leave TTL blank for automatic mode or enter 60 to 86,400 seconds. Proxied records always use automatic TTL. The type is fixed. Use **Actions** to change proxy status.
+
+Choose **Preview** to compare the values in the row. **Back to editing** keeps your draft. **Cancel** or Esc discards it. Choose **Apply** to write. If the preview expired or conflicts, check the current values and preview again. Finish the edit before switching rows, filters or zones.
+
+Adding records, creating subdomains and updating connections still use dialogs. Open the connection check to see which read calls succeeded. DNS diagnostics show authoritative and recursive observations, DNSSEC, TLS and public HTTPS results. Filter History to review edits, cache batches and task details. For an accepted purge URL, enter the expected new ETag to compare it to a public HEAD response.
 
 The version 1 JSON exchange supports A, AAAA, CNAME, MX, TXT and CAA on the same zone. Select at most 25 rows per preview. A row without an ID proposes a new record. A row with an ID updates that record. Set `"change": "delete"` on a selected row and confirm the zone name to delete it. Open History to observe public DNS after writing or to preview a restoration.
 
