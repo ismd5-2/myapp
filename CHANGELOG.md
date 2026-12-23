@@ -1,3 +1,7 @@
+## Addon Profile cá nhân 1.5.0 · 23/12/2026
+
+- [Nhạc nền](docs/PERSONAL_PROFILE_ADDON.md#nhạc-nền-từ-thiết-bị) thêm thanh Mini và chế độ Ẩn. Khách có thể đổi cách hiển thị khi đang nghe. Tự phát bắt đầu sau khi trang tải xong nếu trình duyệt cho phép.
+
 ## Addon Profile cá nhân 1.4.0 · 23/12/2026
 
 - Trang công khai và bản xem trước đã lưu có thẻ nhạc nền theo màu hồ sơ với sóng động, thời gian còn lại, thanh tua, nút chuyển bài và điều chỉnh âm lượng. Tên bài chỉ hiện trên thẻ. Khi có nhiều bài, nhấn **Danh sách** để chọn. [Cập nhật gói trong Thư viện tiện ích](docs/PERSONAL_PROFILE_ADDON.md#kiểm-tra-khi-cập-nhật) để áp dụng cho hồ sơ hiện có.

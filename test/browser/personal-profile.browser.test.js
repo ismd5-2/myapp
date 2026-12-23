@@ -133,6 +133,9 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       const videos = "[data-profile-group=videos]";
       await page.locator("#pp-tab-content").click();
       await page.locator(music + " summary").click();
+      const layout = music + " [data-field=player]";
+      assert.equal(await page.$eval(layout, el => el.value), "full");
+      await page.select(layout, "mini");
       await page.$eval("[data-profile-audio]", input => {
         const wav = new Uint8Array(80044);
         const view = new DataView(wav.buffer);
@@ -233,6 +236,7 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       assert.match(data.draft.avatar, /^data:image\/webp;base64,/);
       assert.equal(data.draft.cover, "night");
       assert.equal(data.draft.audio.tracks.length, 2);
+      assert.equal(data.draft.audio.player, "mini");
       assert.equal(data.draft.videos[0].mode, "sound");
       assert.equal(data.draft.accent, "#0d9488");
       assert.deepEqual(
@@ -318,8 +322,19 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       assert.equal(await page.$eval("[data-song-title]", el => el.textContent), "Song");
       assert.equal(await page.$eval("audio", el => el.hidden && el.paused), true);
       assert.equal(await barState(), "paused");
+      assert.ok(await page.$eval(".profile-music.is-mini", el => el.offsetHeight <= 52));
       await page.locator("[data-toggle-music]").click();
       await page.waitForSelector(playing);
+      await page.locator("[data-hide-player]").click();
+      assert.equal(await page.$eval("[data-music]", el => el.offsetHeight), 0);
+      await page.waitForFunction(() => document.querySelector("audio").currentTime > 0);
+      assert.equal(await page.$eval("audio", el => el.paused), false);
+      await page.locator("[data-background-toggle]").click();
+      assert.equal(await page.$eval("audio", el => el.paused), true);
+      await page.locator("[data-background-toggle]").click();
+      await page.locator("[data-show-player]").click();
+      await page.locator("[data-resize-player]").click();
+      await page.waitForSelector(playing, { visible: true });
       assert.equal(await barState(), "running");
       await page.locator("[data-toggle-music]").click();
       await page.waitForSelector(playing, { hidden: true });
@@ -360,6 +375,24 @@ test("personal profile editor and public page", { timeout: 150000 }, async () =>
       assert.equal(await barState(), "paused");
       assert.doesNotMatch(await page.$eval("body", el => el.innerText), /Private/);
       await checkLayout();
+
+      // Simulate a blocked first attempt on load. A direct click must still start the real WAV.
+      await page.evaluateOnNewDocument(() => {
+        if (window !== window.top) return;
+        localStorage.removeItem("personal-profile:nguyen-minh-anh:music");
+        const play = HTMLAudioElement.prototype.play;
+        window.musicStarts = [];
+        HTMLAudioElement.prototype.play = function () {
+          window.musicStarts.push(document.readyState);
+          if (window.musicStarts.length === 1) return Promise.reject(new DOMException("Blocked", "NotAllowedError"));
+          return play.call(this);
+        };
+      });
+      await page.reload({ waitUntil: "load" });
+      assert.deepEqual(await page.evaluate(() => window.musicStarts), ["complete"]);
+      assert.equal(await page.$eval("[data-track-error]", el => el.hidden), true);
+      await page.locator("[data-toggle-music]").click();
+      await page.waitForFunction(() => document.querySelector("audio").currentTime > 0);
       await context.close();
     }
     assert.deepEqual(errors, []);

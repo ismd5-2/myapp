@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "personal-profile",
   "name": "Profile cá nhân",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "core": ">=1.64.0 <2.0.0",
   "description": "Thiết kế trang cá nhân với ảnh bìa, liên kết, kỹ năng, video và nhạc nền. Xem nhanh khi chỉnh sửa và xuất bản khi sẵn sàng.",
   "entry": "server.js",
