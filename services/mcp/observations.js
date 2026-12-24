@@ -650,4 +650,5 @@ function advanced(...args) {
 }
 require("./evidence").install(advanced);
 require("./infrastructure").install(advanced, { nodes, digest, tools });
+require("./dataHealth").install(advanced, { digest });
 module.exports = { tools, allowed };

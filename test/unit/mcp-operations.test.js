@@ -1,6 +1,28 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+test("Repair preview honors MongoDB defaults, conflicts and unreadable models without writing a plan", async t => {
+  const source = require("../../services/repairTools");
+  const inspect = options =>
+    source.indexPlan({
+      schema: { indexes: () => [[{ age: 1 }, { unique: false, sparse: false }]] },
+      collection: { indexes: async () => [{ key: { age: 1 }, name: "age_1", ...options }] }
+    });
+  assert.equal((await inspect({})).conflicts.length, 0);
+  assert.equal((await inspect({ unique: true })).conflicts.length, 1);
+  const snapshot = {
+    checkedAt: new Date(),
+    indexes: { models: [], candidateCount: 3, ttlDriftCount: 1, conflictCount: 0, extraCount: 0 }
+  };
+  t.mock.method(require("../../services/databaseHealth"), "snapshot", () => snapshot);
+  const admin = { role: "admin", _id: "123" };
+  const read = () => require("../../services/mcp/catalog").read(admin, { owner: "123", tool: "repair_preview" }, {});
+  assert.equal((await read()).missing, 2);
+  assert.equal((await read()).mayExpireData, true);
+  snapshot.indexes.models.push({ error: "PRIVATE" });
+  assert.equal((await read()).missing, null);
+  assert.equal((await read()).diagnosis, "unavailable");
+});
 const { trend } = require("../../services/mcp/metrics");
 test("Trend projections reject stale, sparse and noisy series, preserving actual zero values", () => {
   const now = Date.now(),
