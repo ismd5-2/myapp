@@ -68,6 +68,7 @@
       core: true
     },
     { id: "fcm", area: "core", group: "integrations", label: "fcm.title", grant: "secrets.read", core: true },
+    { id: "pusher", area: "core", group: "integrations", label: "rt.title", grant: "api.read", core: true },
     { id: "mcp", area: "core", group: "integrations", label: "mcp.title", grant: "mcp.read", core: true },
     {
       id: "apiMonitor",
@@ -317,6 +318,7 @@
     entries.filter(
       item =>
         !item.aliasOf &&
+        (item.id !== "pusher" || !!globalThis.document?.querySelector("[data-pusher-admin]")) &&
         (item.id !== "ssh" || has("*")) &&
         (item.id !== "assistant" || role === "admin") &&
         (has(item.grant) || (item.id === "tasks" && (has("tasks.read") || has("jobs.read"))))

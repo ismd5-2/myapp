@@ -1,3 +1,7 @@
+## Pusher · 1.152.0
+
+Đối chiếu ba khoảng thời gian theo từng ứng dụng trên Admin và tài khoản. Kiểm tra menu hàng cuối trong bảng cuộn, cửa sổ hẹp và giao diện tối trước khi mở rộng nhóm dùng thử.
+
 ## Quản trị MCP · 1.150.0
 
 Sau phát hành chung P8–P20, đối chiếu SHA, Fleet và OAuth công khai. Theo [quy trình nghiệm thu](MCP_SERVER.md), chỉ thử quyền một tài nguyên với đăng ký chỉ đọc được duyệt. Theo dõi lỗi, độ trễ và tác vụ trùng trước khi mở rộng.

@@ -1,3 +1,8 @@
+## 1.152.0 · 25/12/2026
+
+- Chuyển quản trị [Pusher](docs/REALTIME_APPS.md) vào Admin Dashboard. Bổ sung biểu đồ sự kiện và lưu lượng theo ứng dụng, thẻ thống kê và chi tiết theo thời gian.
+- Menu Thao tác tự chọn hướng mở, giới hạn chiều cao theo màn hình và thoát khỏi vùng cuộn của bảng trên toàn hệ thống.
+
 ## 1.151.0 · 25/12/2026
 
 - Trang Quản lý Nginx hiển thị trạng thái dịch vụ, kết quả kiểm tra cấu hình, số worker và PID chính ngay đầu trang. Kết quả kiểm tra thất bại được phân biệt với trường hợp chưa có dữ liệu.
