@@ -690,7 +690,7 @@ function snapshot(user, input = {}) {
     sections,
     history: { ...history.budget(), viewWindowMinutes: filters.window },
     points: matching
-      ? ring
+      ? (input.latestOnly === true ? ring.slice(-1) : ring)
           .filter(item => item.at >= Date.now() - filters.window * 60000)
           .map(item => ({
             at: item.at,
@@ -785,6 +785,7 @@ function subscribe(socket, input = {}) {
   const options = {
     ...filterOptions(input),
     generation: String(input.generation || "").slice(0, 80),
+    latestOnly: input.latestOnly === true,
     workersOnly: input.workersOnly === true
   };
   const user = socket.data.user || { role: socket.data.role };

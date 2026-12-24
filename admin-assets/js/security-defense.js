@@ -1133,6 +1133,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     void refreshAll(false);
   };
   socket?.on("security:defense:metrics", onMetrics);
+  const stopFeed = App.watchAdminFeed?.("defense", onChanged);
   socket?.on("security:defense", onChanged);
   socket?.on("connect", onChanged);
   refresh.addEventListener("click", onChanged);
@@ -1148,6 +1149,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     summaryController?.abort();
     quarantinePager?.destroy();
     eventPager?.destroy();
+    stopFeed?.();
     socket?.off("security:defense:metrics", onMetrics);
     socket?.off("security:defense", onChanged);
     socket?.off("connect", onChanged);

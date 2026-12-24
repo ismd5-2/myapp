@@ -987,8 +987,17 @@
     return formDrafts.get(form)?.checkpoint();
   }
 
+  let scrollTimer = null;
+  function cancelScrollSave() {
+    if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+    scrollTimer = null;
+  }
+
   function rememberPageScroll() {
+    cancelScrollSave();
     const state = history.state || {};
+    const saved = state.appNavigation?.scroll;
+    if (saved?.[0] === scrollX && saved[1] === scrollY) return;
     history.replaceState({ ...state, appNavigation: { scroll: [scrollX, scrollY] } }, "", location.href);
   }
 
@@ -1031,18 +1040,23 @@
   syncNavigationLinks(location);
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   rememberPageScroll();
-  let scrollFrame = null;
+  // History writes cross the renderer boundary. Save once after a gesture,
+  // and flush before leaving the current entry. AJAX commits already save synchronously.
+  function flushScrollSave() {
+    if (scrollTimer === null) return;
+    cancelScrollSave();
+    if (!hydrating && location.pathname + location.search + location.hash === renderedUrl) rememberPageScroll();
+  }
   window.addEventListener(
     "scroll",
     () => {
-      if (scrollFrame !== null) return;
-      scrollFrame = requestAnimationFrame(() => {
-        scrollFrame = null;
-        if (!hydrating && location.pathname + location.search + location.hash === renderedUrl) rememberPageScroll();
-      });
+      cancelScrollSave();
+      scrollTimer = window.setTimeout(flushScrollSave, 180);
     },
     { passive: true }
   );
+  window.addEventListener("pagehide", flushScrollSave);
+  window.addEventListener("popstate", cancelScrollSave);
 
   function loadPage(url, push = true, replace = false, restoreScroll = null) {
     if (updating()) return Promise.resolve(false);
@@ -1325,19 +1339,26 @@
     return wrap;
   }
 
+  let dateFormatter;
   function formatDateTime(value, locale = document.documentElement.lang === "vi" ? "vi-VN" : "en-US") {
     if (value == null || value === "") return "";
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "";
-    return new Intl.DateTimeFormat(locale, {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false
-    }).format(date);
+    // A dashboard tick formats many timestamps with the same locale and options.
+    if (!dateFormatter || dateFormatter.locale !== locale)
+      dateFormatter = {
+        locale,
+        format: new Intl.DateTimeFormat(locale, {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false
+        }).format
+      };
+    return dateFormatter.format(date);
   }
 
   window.App = Object.assign(window.App || {}, {
@@ -1896,12 +1917,45 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     location.pathname === "/auth/login" && new URLSearchParams(location.search).get("approval") === "1";
   const socket = window.io({
     auth: {
+      scopedAdminFeeds: true,
       loginApproval: approvalMode,
       maintenanceLogin: /^\/(?:auth\/)?(?:login|forgot-password|reset-password)$/.test(location.pathname)
     },
     ...(approvalMode ? { transports: ["websocket"] } : {})
   });
   window.App.socket = socket;
+  // Only one admin view owns the panel. Discard stale cleanup and never queue
+  // intermediate selections while offline. User presence consists of deltas,
+  // so keep those while the Users screen is mounted even in a hidden tab.
+  let feedRevision = 0;
+  let currentFeed = null;
+  function syncAdminFeed() {
+    if (!socket.connected) return;
+    const feed = currentFeed && (!document.hidden || currentFeed.name === "users") ? currentFeed.name : null;
+    socket.emit("admin:feed", { feed, revision: ++feedRevision });
+  }
+  App.watchAdminFeed = (name, resume) => {
+    const owner = { name };
+    currentFeed = owner;
+    const visible = () => {
+      if (currentFeed !== owner || name === "users") return;
+      syncAdminFeed();
+      if (!document.hidden && socket.connected) resume?.();
+    };
+    const reconnect = () => {
+      if (currentFeed === owner) syncAdminFeed();
+    };
+    socket.on("connect", reconnect);
+    document.addEventListener("visibilitychange", visible);
+    syncAdminFeed();
+    return () => {
+      socket.off("connect", reconnect);
+      document.removeEventListener("visibilitychange", visible);
+      if (currentFeed !== owner) return;
+      currentFeed = null;
+      syncAdminFeed();
+    };
+  };
   App.productionUpdate?.attach(socket);
   let maintenanceClock;
   const maintenance = document.createElement("div");
