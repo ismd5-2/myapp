@@ -140,6 +140,7 @@ async function overview(req) {
     canAudit: access.scoped(req.user, "audit.read"),
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
     extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
+    directory: require("./directory").directory(req.user),
     readTools: catalog.bundleTools.filter(name => catalog.permitted(req.user, name)),
     tools: Object.keys(catalog.scopes).filter(name => catalog.permitted(req.user, name)),
     clients: items,
