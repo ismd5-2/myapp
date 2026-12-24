@@ -79,6 +79,8 @@ test("MCP checks the canonical site and advertises only pre-registered S256 clie
 });
 test("MCP grants require a source permission and expose no generic tools", () => {
   const known = [
+    "deployment_verify",
+    "backup_recovery_readiness",
     "mika_task_propose",
     "mika_task_status",
     "mika_task_cancel",
@@ -373,6 +375,8 @@ test("MCP version describes only the release, including an unknown SHA or editor
   assert.deepEqual(
     metadata("https://app.example.invalid", true).scopes_supported.sort(),
     [
+      "mcp.deployment.verify.read",
+      "mcp.backup.recovery.readiness.read",
       "mcp.mika.propose",
       "mcp.mika.status",
       "mcp.mika.cancel",

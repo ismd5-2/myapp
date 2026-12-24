@@ -7317,6 +7317,10 @@
     "limit": "Đã đủ 5 kết nối NotifyVN. Ngắt một thiết bị và thử lại sau một phút."
   },
   "mcp": {
+    "deployment_verify": "Xác minh triển khai",
+    "deployment_verifyHint": "Đối chiếu SHA, biên nhận, số tiến trình và trạng thái sẵn sàng.",
+    "backup_recovery_readiness": "Khả năng khôi phục",
+    "backup_recovery_readinessHint": "So sánh đúng điểm phục hồi và bằng chứng diễn tập từng kho.",
     "directory": "Công cụ và quyền",
     "filterScope": "Tìm tên công cụ hoặc quyền",
     "sourceGrants": "Quyền nguồn",

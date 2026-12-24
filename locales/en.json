@@ -7317,6 +7317,10 @@
     "limit": "All 5 NotifyVN connections are in use. Disconnect one device and retry in a minute."
   },
   "mcp": {
+    "deployment_verify": "Verify release",
+    "deployment_verifyHint": "Compare SHA, receipt, reporter coverage and readiness.",
+    "backup_recovery_readiness": "Recovery readiness",
+    "backup_recovery_readinessHint": "Compare recovery points and drill evidence for each store.",
     "directory": "Tools and permissions",
     "filterScope": "Find tools or permissions",
     "sourceGrants": "Source permissions",

@@ -643,4 +643,9 @@ add(
   }
 );
 require("./knowledge").install(add);
+function advanced(...args) {
+  add(...args);
+  tools[args[0]].advanced = true;
+}
+require("./evidence").install(advanced);
 module.exports = { tools, allowed };
