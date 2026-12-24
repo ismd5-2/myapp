@@ -1,3 +1,8 @@
+## 1.151.0 · 25/12/2026
+
+- Trang Quản lý Nginx hiển thị trạng thái dịch vụ, kết quả kiểm tra cấu hình, số worker và PID chính ngay đầu trang. Kết quả kiểm tra thất bại được phân biệt với trường hợp chưa có dữ liệu.
+- Trong [Nhật ký Nginx](docs/NGINX_MANAGER.md), có thể tìm bằng Enter, xóa bộ lọc, xem số dòng hiện có và tắt tự cuộn khi đang đọc. Giao diện cảnh báo khi thời điểm kết thúc sớm hơn thời điểm bắt đầu.
+
 ## 1.150.0 · 25/12/2026
 
 - Bổ sung [quản trị MCP nâng cao](docs/MCP_SERVER.md) từ P8 đến P20. Tra quyền theo công cụ, giới hạn gói theo môi trường, thời hạn và tài nguyên tương thích. Theo dõi quyết định truy cập, tạm dừng ứng dụng và dừng khẩn cấp.

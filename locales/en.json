@@ -12095,6 +12095,12 @@
     "desc_orphan_media_cleanup": "Use Storage: at least two scans 24 hours apart, approved manifest and revalidation before deletion."
   },
   "nginx_manager": {
+    "check_failed": "Check failed",
+    "reset_filters": "Reset filters",
+    "auto_scroll": "Auto-scroll",
+    "line_count": "Displayed lines",
+    "invalid_range": "End time must be at or after start time.",
+    "log_source": "Log source",
     "https": "HTTPS",
     "https_title": "HTTPS certificates",
     "https-issue": "Issue HTTPS certificate",

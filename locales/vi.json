@@ -12095,6 +12095,12 @@
     "desc_orphan_media_cleanup": "Dùng quản lý lưu trữ: ít nhất hai lần quét cách nhau 24 giờ, duyệt danh sách và kiểm tra lại trước khi xóa."
   },
   "nginx_manager": {
+    "check_failed": "Kiểm tra thất bại",
+    "reset_filters": "Xóa bộ lọc",
+    "auto_scroll": "Tự cuộn",
+    "line_count": "Số dòng đang xem",
+    "invalid_range": "Thời điểm kết thúc phải bằng hoặc sau thời điểm bắt đầu.",
+    "log_source": "Nguồn nhật ký",
     "https": "HTTPS",
     "https_title": "Chứng chỉ HTTPS",
     "https-issue": "Cấp chứng chỉ HTTPS",

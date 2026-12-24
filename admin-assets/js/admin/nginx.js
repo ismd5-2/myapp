@@ -17,6 +17,8 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     watching = false,
     logBox,
     statusBox,
+    lineCount,
+    autoScroll,
     viewerLines = [],
     drafts = [],
     historyHandle = null,
@@ -26,7 +28,8 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     selectorsCleanup,
     logReadSequence = 0;
   let prettyLogs = true,
-    wrapLogs = true;
+    wrapLogs = true,
+    followLogs = true;
   const pending = new Set();
   const url = suffix => base + "/hosts/" + encodeURIComponent(host) + suffix;
   const action = async fn => {
@@ -69,7 +72,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     historyHandle?.destroy();
     historyHandle = null;
     logBox = null;
-    statusBox = null;
+    statusBox = lineCount = autoScroll = null;
   }
   function paintLines(lines, prepend = false) {
     viewerLines = prepend ? [...lines, ...viewerLines] : [...viewerLines, ...lines];
@@ -84,7 +87,8 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       logBox.textContent = formatted.text;
       logBox.style.whiteSpace = wrapLogs ? "pre-wrap" : "pre";
       logBox.style.overflowWrap = wrapLogs ? "anywhere" : "normal";
-      if (!prepend) logBox.scrollTop = logBox.scrollHeight;
+      lineCount.textContent = t("line_count") + " · " + viewerLines.length;
+      if (!prepend && autoScroll.checked) logBox.scrollTop = logBox.scrollHeight;
     }
   }
   async function operation(actionName, params = {}) {
@@ -141,18 +145,48 @@ window.AdminModuleRegistry.define("nginx", ctx => {
   }
   async function overview(box) {
     const row = item();
-    box.append(node("h3", t("overview"), "fs-3"));
+    const header = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
+    header.append(
+      node("h3", t("overview"), "fs-3 mb-0"),
+      button(t("refresh"), () => action(load))
+    );
+    box.append(header);
     if (!row) {
       box.append(node("p", t("empty")));
       return;
     }
-    const dl = node("dl", "", "row");
+    const metrics = node("div", "", "row g-3 mb-6");
+    metrics.dataset.nginxMetrics = "1";
+    const valid = row.test?.valid;
+    for (const [label, value, tone] of [
+      ["state", row.state, row.state === "active" ? "success" : row.state === "failed" ? "danger" : "secondary"],
+      [
+        "test",
+        valid === true ? t("valid") : valid === false ? t("check_failed") : null,
+        valid === true ? "success" : valid === false ? "danger" : "secondary"
+      ],
+      ["workers", row.workers, "primary"],
+      ["main_pid", row.mainPid, "primary"]
+    ]) {
+      const column = node("div", "", "col-12 col-sm-6 col-xl-3");
+      const tile = node("div", "", "h-100 rounded border border-" + tone + " p-4");
+      tile.append(
+        node("div", t(label), "text-gray-600 fw-semibold mb-2"),
+        node(
+          "div",
+          value == null || value === "" ? t("unavailable") : String(value),
+          "fs-3 fw-bold text-break text-" + (tone === "secondary" ? "gray-800" : tone)
+        )
+      );
+      column.append(tile);
+      metrics.append(column);
+    }
+    box.append(metrics);
+    const dl = node("dl", "", "row gy-2 mb-5");
     for (const [label, value] of [
       ["kind", row.kind],
       ["os", snapshot.os],
       ["binary", row.binary],
-      ["main_pid", row.mainPid],
-      ["workers", row.workers],
       ["active_since", row.serviceDetails?.ActiveEnterTimestamp],
       ["sub_state", row.serviceDetails?.SubState],
       ["memory", row.serviceDetails?.MemoryCurrent],
@@ -160,10 +194,8 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       ["unit_file", row.serviceDetails?.FragmentPath],
       ["checked_at", App.formatDateTime(new Date(snapshot.checkedAt * 1000))],
       ["version", row.version],
-      ["state", row.state],
       ["startup", row.enabled],
-      ["config", row.config],
-      ["test", row.test?.valid === true ? t("valid") : t("unavailable")]
+      ["config", row.config]
     ]) {
       dl.append(
         node("dt", t(label), "col-sm-4"),
@@ -178,7 +210,6 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     if (row.test?.output) box.append(node("pre", row.test.output, "bg-light p-3 text-wrap text-break"));
     services(box);
     if (row.reason) box.append(node("p", t("controller_owned"), "text-muted"));
-    box.append(button(t("refresh"), () => action(load)));
   }
   function services(box) {
     if (!hasGrant("nginx.service.write") || !item()?.capabilities?.service) {
@@ -523,6 +554,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     const gen = generation,
       sequence = ++logReadSequence,
       chosenSource = source;
+    const stale = () => disposed || gen !== generation || sequence !== logReadSequence || chosenSource !== source;
     const data = await post(url("/logs"), {
       instance: selected,
       source,
@@ -530,8 +562,12 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       direction: older ? "older" : "newer",
       ...filters,
       query
+    }).catch(error => {
+      if (stale()) return;
+      statusBox.textContent = t("unavailable");
+      throw error;
     });
-    if (disposed || gen !== generation || sequence !== logReadSequence || chosenSource !== source) return;
+    if (stale()) return;
     if (!older) cursor = data.cursor;
     olderCursor = data.olderCursor;
     paintLines(data.lines, older);
@@ -579,6 +615,9 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       }
     );
     const search = node("input", "", "form-control");
+    picker.setAttribute("aria-label", t("log_source"));
+    search.type = "search";
+    search.setAttribute("aria-label", t("search"));
     search.placeholder = t("search");
     search.maxLength = 200;
     search.value = query;
@@ -630,24 +669,38 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       column.append(node("span", label, "form-label"), control);
       filterWrap.append(column);
     }
+    const applyFilters = () =>
+      action(async () => {
+        if (from.value && until.value && from.value > until.value) {
+          App.toast(t("invalid_range"), true);
+          until.focus();
+          return;
+        }
+        stopLive();
+        query = search.value;
+        filters = {
+          ...(statusFilter.value ? { status: statusFilter.value } : {}),
+          ...(ipFilter.value.trim() ? { ip: ipFilter.value.trim() } : {}),
+          ...(from.value ? { since: Date.parse(from.value) / 1000 } : {}),
+          ...(until.value ? { until: Date.parse(until.value) / 1000 } : {})
+        };
+        cursor = olderCursor = null;
+        viewerLines = [];
+        paintLines([]);
+        statusBox.textContent = t("loading");
+        await readLogs();
+      });
+    for (const input of [search, ipFilter])
+      input.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.isComposing) applyFilters();
+      });
     controls.append(
-      picker,
-      search,
-      button(t("search"), () =>
-        action(async () => {
-          stopLive();
-          query = search.value;
-          filters = {
-            ...(statusFilter.value ? { status: statusFilter.value } : {}),
-            ...(ipFilter.value ? { ip: ipFilter.value.trim() } : {}),
-            ...(from.value ? { since: Date.parse(from.value) / 1000 } : {}),
-            ...(until.value ? { until: Date.parse(until.value) / 1000 } : {})
-          };
-          cursor = olderCursor = null;
-          viewerLines = [];
-          await readLogs();
-        })
-      ),
+      button(t("search"), applyFilters),
+      button(t("reset_filters"), () => {
+        filters = {};
+        query = "";
+        return action(() => render("logs"));
+      }),
       button(t("live"), () => startLive()),
       button(t("pause"), stopLive),
       button(t("older"), () => action(() => readLogs(true)))
@@ -693,11 +746,34 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     );
     wrapping.setAttribute("aria-label", t("word_wrap"));
     wrapping.dataset.nginxLogWrap = "1";
-    controls.append(presentation, wrapping);
-    statusBox = node("p", t("loading"), "text-muted");
+    const fields = node("div", "", "row g-3 mb-4");
+    for (const [label, control] of [
+      ["log_source", picker],
+      ["search", search],
+      ["log_presentation", presentation],
+      ["word_wrap", wrapping]
+    ]) {
+      const column = node("label", "", "col-12 col-sm-6 col-xl-3");
+      column.append(node("span", t(label), "form-label"), control);
+      fields.append(column);
+    }
+    const toolbar = node("div", "", "d-flex flex-wrap align-items-center gap-4 mb-3");
+    statusBox = node("span", t("loading"), "badge badge-light-primary text-wrap");
+    statusBox.setAttribute("role", "status");
+    lineCount = node("span", "", "text-gray-600 fs-7");
+    const follow = node("label", "", "form-check form-switch d-flex align-items-center gap-2 ms-auto mb-0");
+    autoScroll = node("input", "", "form-check-input");
+    autoScroll.type = "checkbox";
+    autoScroll.checked = followLogs;
+    autoScroll.onchange = () => {
+      followLogs = autoScroll.checked;
+      if (followLogs) logBox.scrollTop = logBox.scrollHeight;
+    };
+    follow.append(autoScroll, node("span", t("auto_scroll"), "form-check-label"));
+    toolbar.append(statusBox, lineCount, follow);
     logBox = node("pre", "", "bg-dark text-light rounded p-4 text-break");
     logBox.style.cssText = "height:50vh;max-width:100%;overflow:auto;white-space:pre-wrap;";
-    box.append(filterWrap, controls, statusBox, logBox);
+    box.append(fields, filterWrap, controls, toolbar, logBox);
     viewerLines = [];
     cursor = olderCursor = null;
     await readLogs();
@@ -985,6 +1061,8 @@ window.AdminModuleRegistry.define("nginx", ctx => {
         }
       )
     );
+    container.querySelector("select").setAttribute("aria-label", t("instance"));
+    App.ui?.mount(container);
     await render();
   }
   async function nginx() {
@@ -1012,9 +1090,19 @@ window.AdminModuleRegistry.define("nginx", ctx => {
         await load();
       }
     );
+    hostPicker.setAttribute("aria-label", t("host"));
     const instancePicker = node("div");
     instancePicker.dataset.nginxInstance = "1";
-    top.append(hostPicker, instancePicker);
+    const selectors = node("div", "", "row g-4");
+    for (const [label, picker] of [
+      ["host", hostPicker],
+      ["instance", instancePicker]
+    ]) {
+      const column = node("div", "", "col-12 col-md-6");
+      column.append(node("div", t(label), "form-label"), picker);
+      selectors.append(column);
+    }
+    top.append(selectors);
     const tabs = node("ul", "", "nav nav-tabs nav-line-tabs mt-5 flex-wrap");
     tabs.setAttribute("role", "tablist");
     for (const key of ["overview", "configuration", "https", "logs", "installation", "history"]) {
