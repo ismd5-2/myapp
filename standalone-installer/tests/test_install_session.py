@@ -88,6 +88,8 @@ class SessionTest(unittest.TestCase):
             session, "ensure_docker", side_effect=lambda _: events.append("docker")
         ), patch.object(
             session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}
+        ), patch("pusher_host.provision", return_value="ready") as pusher, patch(
+            "pusher_host.hostname", return_value="rt.lab.example.com"
         ), patch.object(
             ingress, "install", side_effect=lambda *a: events.append("https") or {}
         ), contextlib.redirect_stdout(
@@ -100,6 +102,8 @@ class SessionTest(unittest.TestCase):
         self.assertFalse(hasattr(session, "admin_input"))
         self.assertFalse(hasattr(session, "create_admin"))
         self.assertEqual(prompts, ["Bạn xác nhận cài đặt? [y/n]: "])
+        pusher.assert_called_once_with(session.apply_engine.PROJECT, "rt.lab.example.com", False)
+        self.assertEqual(result["pusher"], "ready")
         self.assertEqual(result["setupUrl"], "https://lab.example.com/setup")
         self.assertFalse(result["firstAdministratorCreated"])
         self.assertNotIn("INSTALL-STANDALONE:", output.getvalue())

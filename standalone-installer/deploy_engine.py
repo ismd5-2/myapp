@@ -151,7 +151,7 @@ def inspect_host(domain: str) -> dict:
     return report
 
 
-def make_plan(manifest: dict, report: dict, image_selection=None) -> dict:
+def make_plan(manifest: dict, report: dict, image_selection=None, *, pusher_host=None) -> dict:
     host = report["host"]
     images = selected_images(manifest, image_selection)
     return {
@@ -164,6 +164,7 @@ def make_plan(manifest: dict, report: dict, image_selection=None) -> dict:
         "host": {"os": host["os"], "version": host["version"], "arch": host["arch"],
                  "aaPanel": host["aaPanel"], "nginx": host["nginx"]},
         "domain": report["domain"],
+        **({"pusherHost": fqdn(pusher_host)} if pusher_host else {}),
         "appBinding": f"127.0.0.1:{host['appPort']}",
         "isolated": {"internalDatabasePorts": True, "dedicatedComposeProject": True, "fleetWorkerEnabled": False},
         "ingress": {"kind": "aaPanel-nginx-preview" if host["aaPanel"] else "system-nginx-preview" if host["nginx"] != "none" else "new-nginx-preview",
@@ -231,7 +232,7 @@ def build_compose(plan: dict) -> dict:
     log = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
     project = project_name(plan)
     namespace = project.split("-", 1)[0]
-    return {
+    compose = {
         "name": project,
         "services": {
             "mongodb": {
@@ -293,6 +294,20 @@ def build_compose(plan: dict) -> dict:
             "redis-password": {"file": "./secrets/redis-password"}
         }
     }
+
+    # Only new installations opt in. Old plans must reproduce their exact signed layout.
+    if "pusherHost" in plan:
+        host = fqdn(plan["pusherHost"])
+        if host == plan["domain"]:
+            raise DeployPlanError("Pusher requires a separate host")
+        app = compose["services"]["app"]
+        app["environment"] = {"REALTIME_APPS_HOST": host, "QRT_MANAGED": "1"}
+        app["volumes"] += [
+            "realtime_control:/run/realtime",
+            f"/var/lib/quangit-pusher/{project}/operator:/run/realtime-ops:ro,z"
+        ]
+        compose["volumes"]["realtime_control"] = {}
+    return compose
 
 
 def generate_secrets(domain: str) -> dict[str, bytes]:

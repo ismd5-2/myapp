@@ -1,6 +1,10 @@
 ## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
 
-## [Realtime · 1.149.0](docs/REALTIME_APPS.md)
+## [Pusher tự động trên VPS mới · 1.153.0 · 25/12/2026](docs/REALTIME_APPS.md)
+
+Khi cài mới bằng root trên VPS dùng systemd, bộ cài nguồn và gói Standalone từ 1.153.0 tự chạy container Soketi riêng từ image app. Không cần mở cổng 26401 ra Internet. Với website `example.com`, trỏ thêm `rt.example.com` về VPS và cho phép HTTP/HTTPS. Bộ cài tự tạo vhost Nginx mới, kiểm tra đường dẫn HTTP rồi xin chứng chỉ. Nếu DNS chưa sẵn sàng, web vẫn chạy và bộ hẹn giờ sẽ thử lại. Cài offline dùng chứng chỉ có sẵn. Xem hướng dẫn Pusher để đổi tên miền, cấp quyền tạo DNS Cloudflare hoặc tắt trước khi cài.
+
+Máy cũ và cụm dùng overlay riêng giữ nguyên cấu hình. Khi chuyển máy, bảo vệ và lưu riêng cấu hình tùy chọn `/etc/quangit-pusher.json`, chứng chỉ do chủ máy cấp, dữ liệu ứng dụng và khóa mã hóa của core. Giữ tên dự án Compose và tệp môi trường hoặc kế hoạch Standalone. Tái tạo socket và dịch vụ trên VPS đích bằng đúng bộ cài. Xác nhận `quangit-pusher-sync.timer` hoạt động, kiểm tra kết nối và gửi thử từ Admin trước khi chuyển lưu lượng.
 
 ## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
 
@@ -1312,8 +1316,9 @@ sudo bash install.sh
 Bộ cài dùng Docker, Buildx và Compose có sẵn hoặc cài chúng từ kho Docker chính thức. Nó tạo `.env` và khóa riêng cho lần cài đầu, build ứng dụng từ lockfile, khởi chạy MongoDB và Redis nội bộ rồi xác minh Redis, health và readiness. Node.js, Chromium, PHP và các phụ thuộc ứng dụng nằm trong image. Nếu tài khoản đã có quyền Docker và đủ công cụ, chạy `bash install.sh` trực tiếp. Bộ cài cần Docker Compose từ 2.24.4.
 
 - **Thiết lập từ xa.** App mặc định ở `127.0.0.1:3000`. Từ máy cá nhân, chạy `ssh -L 3000:127.0.0.1:3000 user@vps` rồi mở `http://localhost:3000/setup` để tạo tài khoản quản trị đầu tiên. Đổi cổng bằng `--port 3100` khi cài mới và dùng cổng tương ứng cho đường hầm.
+- **Pusher.** Khi dùng `--url https://app.example.com`, tên mặc định là `rt.app.example.com`. Nếu chỉ dùng localhost, engine chạy nội bộ. Giữ `QRT_INSTALL_HOST` và danh sách `COMPOSE_FILE` có `ops/source-install/pusher.yml` khi cập nhật bản cài được quản lý.
 - **Tên miền.** Với reverse proxy HTTPS đã cấu hình, chạy `sudo bash install.sh --url https://app.example.com` và trỏ upstream tới cổng loopback. Phần 6 hướng dẫn thiết lập reverse proxy và HTTPS.
-- **Lệnh Docker Compose.** Cấu hình cổng của bộ cài nằm trong `ops/source-install/compose.yml`. Khi chạy lệnh Compose thủ công, dùng `docker compose -f docker-compose.yml -f ops/source-install/compose.yml` để lấy đúng cấu hình, kể cả với bản cài đã tạo trước đây.
+- **Lệnh Docker Compose.** Cấu hình cổng của bộ cài nằm trong `ops/source-install/compose.yml`. Chạy `docker compose` trong thư mục cài để đọc đủ `COMPOSE_FILE` từ `.env`. Với bản cài cũ chưa khai báo danh sách này, dùng `docker compose -f docker-compose.yml -f ops/source-install/compose.yml`.
 - **Chạy lại.** Giữ thư mục cài và tệp `.env` hiện tại để dùng đúng khóa và volume. Sau khi sửa lỗi tải gói hoặc cổng bận, chạy lại cùng lệnh để tiếp tục với image đã build. Cài từ Git ghi commit vào image. Với ZIP nguồn, release identity mặc định là `unknown`.
 
 Quy trình này dành cho bản cài mới từ source. Với VPS đang chuyển dữ liệu, dùng phần 8. Với các cụm production đã triển khai qua CI, dùng quy trình cập nhật ở phần 7.

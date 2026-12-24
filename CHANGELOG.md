@@ -1,3 +1,9 @@
+## 1.153.0 · 25/12/2026
+
+- VPS mới dùng bộ cài nguồn hoặc Standalone tự chạy Soketi trong container riêng và kết nối với core qua socket nội bộ. Admin quản lý tại [Pusher](docs/REALTIME_APPS.md).
+- Tự kiểm tra DNS, cấu hình Nginx, cấp và gia hạn chứng chỉ khi đủ điều kiện. Bộ cài vẫn hoàn tất phần web khi tên miền Pusher chưa sẵn sàng. Bản cài cũ giữ nguyên cách triển khai.
+- Theo dõi tình trạng engine, đồng bộ theo image ứng dụng và thử quay lại phiên bản trước nếu bản mới lỗi. Giữ trạng thái Dừng do Admin chọn.
+
 ## 1.152.0 · 25/12/2026
 
 - Chuyển quản trị [Pusher](docs/REALTIME_APPS.md) vào Admin Dashboard. Bổ sung biểu đồ sự kiện và lưu lượng theo ứng dụng, thẻ thống kê và chi tiết theo thời gian.

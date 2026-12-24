@@ -30,6 +30,8 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    // Embedded Soketi adds only ops/soketi runtime inputs. The docs and test exclusions stay identical.
+    ['5780c5b028c7951d1c02ba459f080c427d055cc2', 'efeb333b71b8ef4524a9488595d56825268c1545'],
     // Realtime adds a node-owned socket directory, excluding local state and nested dependencies.
     ['29ce2d60f468b6cd50c9764d2c1d00a4a2d36794', 'efeb333b71b8ef4524a9488595d56825268c1545'],
     // Separate install inputs and exclude local tooling. Runtime runbooks stay unchanged.

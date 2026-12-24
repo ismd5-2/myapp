@@ -1,3 +1,7 @@
+## Tự cài Pusher · 1.153.0
+
+Bộ cài mới dùng image ứng dụng đã đóng gói Soketi. Bộ điều khiển trên VPS theo dõi riêng container, DNS và TLS. Xem [điều kiện kích hoạt, trạng thái chờ và cách kiểm tra](REALTIME_APPS.md).
+
 ## Pusher · 1.152.0
 
 Màn hình quản trị nằm trong nhóm API & kết nối. [Pusher](REALTIME_APPS.md) dùng chung bảng và biểu đồ cho hai phạm vi quyền riêng. Menu thao tác trong bảng tự chọn hướng mở theo vùng hiển thị.

@@ -285,7 +285,10 @@ def update(statement, manifest, domain, distribution_host, prior_release, *, off
         rollback(root, journal, tx)
         raise UpdateError("Standalone update failed and the previous version was restored") from error
     journal.unlink()
-    return {"status": "updated", "commit": target, "previousCommit": current}
+    result = {"status": "updated", "commit": target, "previousCommit": current}
+    if "pusherHost" in plan:
+        result["pusher"] = install_recovery.restore_pusher(plan, offline is not None)
+    return result
 
 
 def enroll(domain, distribution_host, client: Path):

@@ -1,3 +1,7 @@
+## Tự cài Pusher · 1.153.0
+
+Khi nghiệm thu một VPS mới, đối chiếu bản nguồn và gói Standalone đã ký, thử cả trường hợp DNS trễ, khởi động lại VPS, cập nhật và quay lui. Giữ nguyên cụm AWS đang dùng cấu hình riêng. Xem [Pusher](REALTIME_APPS.md).
+
 ## Pusher · 1.152.0
 
 Đối chiếu ba khoảng thời gian theo từng ứng dụng trên Admin và tài khoản. Kiểm tra menu hàng cuối trong bảng cuộn, cửa sổ hẹp và giao diện tối trước khi mở rộng nhóm dùng thử.

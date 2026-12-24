@@ -14,11 +14,17 @@ ENV BANKING_CHROMIUM_PATH=/usr/bin/chromium-browser
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
+# Ship the offline-capable Pusher runtime inside the same release as the app.
+COPY ops/soketi/package*.json ops/soketi/*.js ops/soketi/prepare.sh /opt/quangit-soketi/
+RUN cd /opt/quangit-soketi && sh prepare.sh && npm cache clean --force
+LABEL pro.quangit.pusher="1"
+
 COPY --chown=node:node . .
 RUN npm run build:editor && npm run build:studio
 RUN mkdir -p public/uploads/avatars public/uploads/site public/custom backups \
     addon-data/staging addon-data/packages addon-data/backups locales/runtime \
     && chown -R node:node public/uploads public/custom backups addon-data locales/runtime
+RUN mkdir -p /run/realtime && chown node:node /run/realtime
 USER node
 EXPOSE 3000
 CMD ["npm", "start"]

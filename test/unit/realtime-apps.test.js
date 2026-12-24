@@ -30,6 +30,44 @@ test("Realtime policy starts closed, rejects locked accounts and does not permit
   await assert.rejects(bridge.live(Array(501).fill(appId)));
   await assert.rejects(manage.create({ user: owner, body: { name: "one" } }));
 });
+test("Only fresh managed hosts with recent TLS evidence default to enabled", async t => {
+  const file = require.resolve("../../services/realtimeApps/policy");
+  const cached = require.cache[file];
+  const env = { ...process.env };
+  t.after(() => {
+    require.cache[file] = cached;
+    for (const name of ["QRT_MANAGED", "REALTIME_APPS_HOST"]) {
+      if (env[name] === undefined) delete process.env[name];
+      else process.env[name] = env[name];
+    }
+  });
+  process.env.REALTIME_APPS_HOST = "rt.example.com";
+  process.env.QRT_MANAGED = "1";
+  delete require.cache[file];
+  const managed = require(file);
+  let saved = null;
+  t.mock.method(Policy, "findById", () => ({ lean: async () => saved }));
+  const fs = require("node:fs");
+  const stat = fs.statSync;
+  const receipt = { uid: 0, isFile: () => true, mtimeMs: Date.now() };
+  t.mock.method(fs, "statSync", (path, ...args) => {
+    if (path === "/run/realtime-ops/ready") return receipt;
+    return stat(path, ...args);
+  });
+  assert.equal((await managed.policy()).enabled, true);
+  saved = { enabled: false, revision: 1 };
+  assert.equal((await managed.policy()).enabled, false);
+  saved = null;
+  receipt.mtimeMs -= 1000000;
+  assert.equal((await managed.policy()).enabled, false);
+  receipt.mtimeMs = Date.now();
+  receipt.uid = 1000;
+  assert.equal((await managed.policy()).enabled, false);
+  receipt.uid = 0;
+  delete process.env.QRT_MANAGED;
+  assert.equal((await managed.policy()).enabled, false);
+});
+
 test("Realtime owner scope and output are independent of user-supplied identity", () => {
   assert.deepEqual(manage.find(owner, appId), { ownerId: owner._id, appId });
   assert.throws(() => manage.find(owner, "unknown"));

@@ -17,6 +17,8 @@ Cài ISMD5 từ mã nguồn trên máy Linux x86_64.
   --help      Hiện hướng dẫn
 
 Tự cài Docker Engine, Buildx và Compose khi cần trên Ubuntu 22.04/24.04.
+VPS mới dùng root và systemd tự chạy Pusher riêng tại rt.<tên miền ứng dụng>.
+Xem docs/REALTIME_APPS.md để chọn tên miền khác hoặc tắt trước khi cài.
 Máy Linux đã có Docker có thể chạy với tài khoản có quyền dùng Docker.
 Với quyền root, tự chuẩn bị njs và bổ sung chuyển tiếp SSE trên Nginx trỏ đúng cổng app.
 HELP
@@ -47,6 +49,9 @@ fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 cd -- "$root"
 install_compose=ops/source-install/compose.yml
+pusher_compose=ops/source-install/pusher.yml
+pusher_files=()
+unset QRT_INSTALL_HOST
 for file in Dockerfile docker-compose.yml "$install_compose" package-lock.json .env.example deploy/mongo-init.js scripts/nginx-manager-host.py standalone-installer/{nginx_update.py,production-update.mjs}; do
   [[ -f $file ]] || fail "Thiếu $file. Hãy giải nén đầy đủ mã nguồn GitHub."
 done
@@ -123,7 +128,7 @@ ensure_docker() {
 ensure_docker
 compose() {
   docker_local compose --project-directory "$root" --env-file "$root/.env" \
-    -f "$root/docker-compose.yml" -f "$root/$install_compose" "$@"
+    -f "$root/docker-compose.yml" -f "$root/$install_compose" "${pusher_files[@]}" "$@"
 }
 compose_version=$(docker_local compose version --short)
 if ! printf '2.24.4\n%s\n' "${compose_version#v}" | sort -V -C; then
@@ -142,6 +147,12 @@ if [[ ! -e .env && ! -L .env ]]; then
        -z $(docker_local ps -aq --filter "$project_label") ]] || fail 'Đã có dữ liệu của bản cài này. Khôi phục .env gốc trước khi chạy tiếp.'
   done
 
+  pusher_host=''
+  if ((EUID == 0)) && [[ -d /run/systemd/system ]]; then
+    pusher_host=$(python3 -I standalone-installer/pusher_host.py host "$app_url")
+  else
+    printf 'Pusher tự động cần cài bằng root trên VPS dùng systemd.\n' >&2
+  fi
   (
     umask 077
     staged=$(mktemp .env.install.XXXXXX)
@@ -161,8 +172,13 @@ if [[ ! -e .env && ! -L .env ]]; then
       esac
       printf '%s\n' "$line"
     done < .env.example > "$staged"
+    files=$install_compose
+    if [[ $pusher_host ]]; then
+      files="$files:$pusher_compose"
+      printf '\nQRT_INSTALL_HOST=%s\n' "$pusher_host" >> "$staged"
+    fi
     printf '\nCOMPOSE_FILE=docker-compose.yml:%s\nCOMPOSE_PROJECT_NAME=%s\nAPP_HOST_PORT=%s\n' \
-      "$install_compose" "$project" "$port" >> "$staged"
+      "$files" "$project" "$port" >> "$staged"
     [[ ! -L .env.install-updater-key ]] || fail 'Đường dẫn tệp updater dự phòng không hợp lệ.'
     if [[ ! -e .env.install-updater-key ]]; then
       (set -o noclobber; : > .env.install-updater-key)
@@ -179,9 +195,13 @@ if [[ -e .git ]] && command -v git >/dev/null; then
   export RELEASE_SHA
 fi
 
+if grep -Fxq "COMPOSE_FILE=docker-compose.yml:$install_compose:$pusher_compose" .env; then
+  pusher_files=(-f "$root/$pusher_compose")
+fi
 settings=$(compose config --format json | python3 -c '
 import json, os, re, sys
-app = json.load(sys.stdin)["services"]["app"]
+project = json.load(sys.stdin)
+app = project["services"]["app"]
 ports = app.get("ports", [])
 if len(ports) != 1 or ports[0].get("host_ip") != "127.0.0.1" or ports[0].get("target") != 3000:
     sys.exit("Lỗi: Compose phải công bố app trên cổng loopback.")
@@ -201,6 +221,8 @@ if not key or not os.path.isfile(key):
     sys.exit("Lỗi: UPDATE_SSH_KEY_PATH phải trỏ tới một tệp thường đã tồn tại.")
 print(port)
 print(url)
+print(project["name"])
+print(env.get("REALTIME_APPS_HOST", ""))
 ')
 mapfile -t config <<< "$settings"
 [[ -z $port || $port == "${config[0]}" ]] || fail 'Cổng khác với cấu hình đã lưu. Sửa APP_HOST_PORT và APP_URL trong .env.'
@@ -229,3 +251,8 @@ case "$setup_status" in
   3??) printf 'ISMD5 đã sẵn sàng: %s\n' "${config[1]}" ;;
   *) fail 'Trang thiết lập chưa sẵn sàng.' ;;
 esac
+
+if ((${#pusher_files[@]})); then
+  ((EUID == 0)) || fail 'Chạy lại bộ cài bằng root để duy trì Pusher.'
+  python3 -I standalone-installer/pusher_host.py source "${config[2]}" "${config[3]}"
+fi
