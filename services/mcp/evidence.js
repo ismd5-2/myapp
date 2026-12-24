@@ -128,6 +128,7 @@ async function deployed(user, args, now) {
 const point = z.strictObject({
   state: z.enum(["not_configured", "unavailable", "missing", "untested", "failed", "stale", "verified"]),
   latestAt: stamp,
+  ageHours: num,
   checkedAt: stamp,
   pointAt: stamp,
   drillMs: num,
@@ -149,7 +150,10 @@ function store(row, remote) {
   const unavailable = !row || row.error;
   const matchesLatest = !!(
     !unavailable &&
-    row.latest &&
+    row.latest?.id &&
+    record?.status === "success" &&
+    record.source === (remote ? "offsite" : "local") &&
+    (record.backupId ?? record.id) === row.latest.id &&
     (remote ? row.enabled && row.configured && row.state === "verified" : row.verified === true)
   );
   const meetsRpo = matchesLatest ? row.rpoMet === true : null;
@@ -163,12 +167,15 @@ function store(row, remote) {
           ? meetsRpo
             ? "verified"
             : "stale"
-          : record?.status === "failed" && record.backupId === row.latest.id
+          : record?.status === "failed" &&
+              record.source === (remote ? "offsite" : "local") &&
+              record.backupId === row.latest.id
             ? "failed"
             : "untested";
   return {
     state,
     latestAt: iso(remote ? row?.latest?.at : row?.latest?.createdAt),
+    ageHours: count(remote ? (matchesLatest ? row?.ageHours : null) : row?.latest?.ageHours),
     checkedAt: iso(record?.checkedAt),
     pointAt: iso(record?.recoveryCreatedAt),
     drillMs: count(record?.durationMs),
@@ -216,7 +223,7 @@ function install(add) {
     async () =>
       recoveryReport(
         await require("../disasterRecovery")
-          .status()
+          .status({ readOnly: true })
           .catch(() => null)
       )
   );

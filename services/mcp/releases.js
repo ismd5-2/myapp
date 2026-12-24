@@ -230,7 +230,7 @@ function install(add, { digest, taskRows, projectTask, taskShape }) {
         production(),
         require("./dataHealth").migrations(),
         require("../disasterRecovery")
-          .status()
+          .status({ readOnly: true })
           .catch(() => null)
       ]);
       return {
@@ -286,14 +286,14 @@ function install(add, { digest, taskRows, projectTask, taskShape }) {
   add(
     "backup_verification_history",
     ["backups.read", "backups.verify", "tasks.read"],
-    "Last twenty visible verification and drill tasks, separated by source and backup reference.",
+    "Last twenty visible creation, verification and drill tasks, separated by source and backup reference.",
     empty,
     z.strictObject({
       items: z
         .array(
           z.strictObject({
             ...taskShape,
-            action: z.enum(["drill", "verify"]),
+            action: z.enum(["create", "drill", "verify"]),
             store: z.enum(["local", "offsite", "unknown"]),
             ref: ref.nullable()
           })
@@ -302,11 +302,11 @@ function install(add, { digest, taskRows, projectTask, taskShape }) {
       limited: flag
     }),
     async (u, a, now) => {
-      const rows = await taskRows(u, {}, { kind: { $in: ["backup_verify", "disaster_recovery_drill"] } }, 20);
+      const rows = await taskRows(u, {}, { kind: { $in: ["backup", "backup_verify", "disaster_recovery_drill"] } }, 20);
       return {
         ...rows,
         items: rows.items.map(r => {
-          const action = r.kind === "backup_verify" ? "verify" : "drill",
+          const action = r.kind === "backup" ? "create" : r.kind === "backup_verify" ? "verify" : "drill",
             store =
               action === "verify"
                 ? "local"
@@ -341,7 +341,7 @@ function install(add, { digest, taskRows, projectTask, taskShape }) {
     }),
     async (u, a) => {
       const data = await require("../disasterRecovery")
-          .status()
+          .status({ readOnly: true })
           .catch(() => null),
         r = data?.[a.store],
         proof = r?.evidence;

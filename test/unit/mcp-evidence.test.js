@@ -47,7 +47,7 @@ test("Deployment evidence binds the current repository, attempt, exact serving S
   assert.equal(verify({ ...input, health: { ready: false, timestamp } }).state, "unready");
 });
 test("A different or failed verification never certifies a new archive or full-service RTO", () => {
-  const record = { backupId: "secret", success: true, durationMs: 8 };
+  const record = { backupId: "secret", status: "success", source: "local", success: true, durationMs: 8 };
   const local = { latest: { id: "new" }, verified: false, rpoMet: true, evidence: record };
   const data = {
     local,
@@ -63,5 +63,19 @@ test("A different or failed verification never certifies a new archive or full-s
   assert(!JSON.stringify(r).includes("secret"));
   assert.equal(recoveryReport({ ...data, offsite: { error: true } }).offsite.state, "unavailable");
   assert.equal(recoveryReport(null).ready, null);
-  assert.equal(recoveryReport({ ...data, local: { ...local, verified: true } }).local.state, "verified");
+  const verified = { ...local, verified: true };
+  const proof = { ...verified, latest: { id: "secret", ageHours: 7 } };
+  assert.equal(recoveryReport({ ...data, local: verified }).local.state, "untested");
+  const sample = recoveryReport({ ...data, local: proof });
+  assert.equal(sample.local.state, "verified");
+  assert.equal(sample.local.ageHours, 7);
+  const offsite = { ...proof, state: "verified", enabled: true, configured: true };
+  assert.equal(recoveryReport({ ...data, offsite }).offsite.state, "untested");
+  for (const status of ["success", "failed"]) {
+    const point = { ...offsite, evidence: { ...record, source: "offsite", status } };
+    assert.equal(
+      recoveryReport({ ...data, offsite: point }).offsite.state,
+      status === "success" ? "verified" : "failed"
+    );
+  }
 });

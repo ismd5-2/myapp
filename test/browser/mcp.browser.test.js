@@ -273,6 +273,37 @@ for (const groupName of ["browser", "panels", "bundle"])
             await press(page, "#mcp-work-releaseFlow " + selector("agentPause"));
             await confirm(page, labels.agentStopConfirm);
             await page.waitForSelector(selector("flowSave"), { visible: true });
+            const english = await open(
+              [
+                "mcp.write",
+                "system.write",
+                "audit.read",
+                "updates.read",
+                "incidents.read",
+                "tasks.read",
+                "system.read",
+                "capacity.read",
+                "loadbalancer.read"
+              ],
+              "en",
+              "operations"
+            );
+            for (const [tab, target] of [
+              ["directory", "#mcp-work-directory input"],
+              ["monitor", "#mcp-work-monitor"],
+              ["watchers", '[data-mcp-watch="cpu"]'],
+              ["releaseFlow", selector("flowPreview")]
+            ]) {
+              await press(english, "#mcp-nav-" + tab);
+              await english.waitForSelector(target, { visible: true });
+              if (tab === "releaseFlow") {
+                await english.select('#mcp-work-releaseFlow select[name="flowScenario"]', "incomplete");
+                await press(english, target);
+                await english.waitForSelector('[data-mcp-verdict="incomplete"]', { visible: true });
+              }
+              await layout(english, tab + " en");
+            }
+            await english.close();
             await click("disableOps");
             await confirm(page, labels.disableOpsConfirm);
             assert.equal(await require("../../models/Mcp").Agent.countDocuments({ enabled: true }), 0);

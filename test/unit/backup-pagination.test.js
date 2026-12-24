@@ -75,6 +75,20 @@ test("Filesystem cursor stays stable after a newer backup and handles missing me
       if (id !== ids[0])
         await io.writeFile(path.join(backup.BACKUP_ROOT, id, "backup.json"), JSON.stringify({ id, reason: "fixture" }));
     }
+    const catalog = require("../../services/backupCatalog");
+    const size = catalog.size;
+    let checked = false;
+    try {
+      catalog.size = async (dir, id, options) => {
+        checked = options?.readOnly === true;
+        return size(dir, id, options);
+      };
+      const observation = await backup.page({ limit: 1, offset: 0, readOnly: true });
+      assert.equal(observation.items[0].id, ids[0]);
+      assert.equal(checked, true);
+    } finally {
+      catalog.size = size;
+    }
     const first = await backup.page({ limit: 10 });
     assert.deepEqual(
       first.items.map(item => item.id),

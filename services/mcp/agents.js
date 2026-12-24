@@ -268,8 +268,10 @@ let timer,
   stopping = false;
 async function tick() {
   const now = new Date();
-  await require("./automation").tick();
-  await require("./flows").tick();
+  for (const worker of [require("./automation"), require("./flows")]) {
+    if (stopping) return;
+    await worker.tick().catch(() => require("../logger").warn("mcp.agent_tick_failed"));
+  }
   const due = await Agent.find({
     kind: { $in: Object.keys(report.recipes) },
     enabled: true,

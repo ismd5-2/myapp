@@ -119,12 +119,10 @@ async function view(req) {
     version: row?.flowVersion || 0,
     config: row?.config || { steps: template, channel: "admin", threshold: 2 },
     canNotify: access.scoped(req.user, "notifications.write"),
-    history: (row?.history || [])
-      .slice(0, 10)
-      .map(entry => ({
-        ...entry,
-        pending: !!(row.enabled && entry.version === row.flowVersion && entry.pending && entry.expiresAt > new Date())
-      }))
+    history: (row?.history || []).slice(0, 10).map(entry => ({
+      ...entry,
+      pending: !!(row.enabled && entry.version === row.flowVersion && entry.pending && entry.expiresAt > new Date())
+    }))
   };
 }
 async function preview(req) {
@@ -194,7 +192,10 @@ async function pause(req) {
   return { enabled: false };
 }
 function candidate(p, row, now) {
-  if (!p || stale(p.historyObservedAt * 1000, now, 45000)) return null;
+  if (!p?.repositoryId || !p.repository || !Array.isArray(p.runs) || stale(p.historyObservedAt * 1000, now, 45000))
+    return null;
+  // Don't assess an older deployment while a dispatch or attempt is unresolved.
+  if (p.runs.some(r => r.status !== "completed")) return null;
   const seen = +row.signalState?.at || +row.started;
   const runs = p.runs
     .filter(
@@ -203,10 +204,12 @@ function candidate(p, row, now) {
         r.repository === p.repository &&
         r.assessment?.eligibleHistory &&
         Date.parse(r.assessment.observedAt) > seen &&
-        Date.parse(r.assessment.observedAt) <= now
+        !stale(r.assessment.observedAt, now, 3600000)
     )
     .sort((a, b) => Date.parse(b.assessment.observedAt) - Date.parse(a.assessment.observedAt));
   const r = runs[0];
+  if (r && p.runs.some(other => other.runId > r.runId || (other.runId === r.runId && other.attempt > r.attempt)))
+    return null;
   return (
     r && {
       repositoryId: p.repositoryId,

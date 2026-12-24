@@ -343,10 +343,13 @@ for (const platform of [false, true, "ops"])
               const row = await register(account, options);
               assert.equal(row.status, 201);
               const grant = await issue(account, row.payload.data);
-              t.mock.method(require("../../services/disasterRecovery"), "status", async () => ({
-                local: { latest: { id: "hidden-id" }, verified: false },
-                offsite: { enabled: false }
-              }));
+              t.mock.method(require("../../services/disasterRecovery"), "status", async opts => {
+                assert.equal(opts.readOnly, true);
+                return {
+                  local: { latest: { id: "hidden-id" }, verified: false },
+                  offsite: { enabled: false }
+                };
+              });
               const sdk = await connect(endpoint, grant.access_token);
               try {
                 const report = await sdk.callTool({ name: "backup_recovery_readiness", arguments: {} });
@@ -576,6 +579,7 @@ for (const platform of [false, true, "ops"])
                     {
                       repositoryId: 9,
                       repository: "demo/repo",
+                      status: "completed",
                       runId: 119,
                       attempt: 2,
                       sha,
@@ -615,6 +619,10 @@ for (const platform of [false, true, "ops"])
                     receipt: entry.receipt,
                     accept: true
                   });
+                source.runs.unshift({ status: "in_progress", runId: 120 });
+                assert.equal((await answer()).status, 409);
+                assert.equal((await view()).history[0].pending, true);
+                source.runs.shift();
                 assert.deepEqual((await Promise.all([answer(), answer()])).map(r => r.status).sort(), [200, 409]);
                 await due();
                 await flows.tick();

@@ -37,6 +37,7 @@ test("Flow replay cursor rejects prior attempts, bad sources and stale provider 
       {
         repositoryId: 7,
         repository: "demo",
+        status: "completed",
         runId: 33,
         attempt: 2,
         assessment: { eligibleHistory: true, observedAt: at.toISOString() }
@@ -47,4 +48,13 @@ test("Flow replay cursor rejects prior attempts, bad sources and stale provider 
   assert(!flow.candidate(source, { ...row, signalState: { at } }, now));
   assert(!flow.candidate({ ...source, repositoryId: 4 }, row, now));
   assert(!flow.candidate(source, row, now + 50000));
+  for (const change of [
+    { status: "requested" },
+    { status: "in_progress" },
+    { status: "completed", runId: 34 },
+    { status: "completed", runId: 33, attempt: 3 }
+  ])
+    assert(!flow.candidate({ ...source, runs: [...source.runs, change] }, row, now));
+  const later = now + 3700000;
+  assert(!flow.candidate({ ...source, historyObservedAt: later / 1000 }, row, later));
 });

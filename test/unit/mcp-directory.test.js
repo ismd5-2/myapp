@@ -15,6 +15,7 @@ test("MCP directory accounts for all OAuth scopes, keeps special operations out 
     assert(e.required.length > 1);
     if (e.risk === "R2" || e.kind === "mika") assert(!catalog.bundleTools.includes(e.name));
   }
+  assert(entries.find(e => e.name === "docker_diagnostics").required.includes("role=admin"));
   for (const name of Object.values(profiles).flat()) assert(catalog.bundleTools.includes(name));
   assert.deepEqual(directory({ role: "user" }).profiles, {});
   assert.deepEqual(catalog.names({ tool: "system_health" }), ["system_health"]);

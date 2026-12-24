@@ -56,6 +56,7 @@ function directory(user, enabled = false, actions = {}) {
       kind: linked ? "mika" : catalog.bundleTools.includes(name) ? "bundle" : "single",
       required: [
         "mcp.write",
+        ...(tools[name]?.adminOnly ? ["role=admin"] : []),
         ...required.map(g =>
           g === "tasks.read" ? "tasks.read / system.read" : g === "tasks.actions" ? "tasks.actions / system.write" : g
         )
