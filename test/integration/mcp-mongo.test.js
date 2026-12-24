@@ -689,8 +689,20 @@ for (const platform of [false, true])
             assert.equal((await read("dns_change_preview", draft)).before, 60);
             assert.equal((await read("dns_change_preview", { ...draft, version: "0".repeat(16) })).state, "changed");
             assert.equal(await read("dns_change_preview", { ...draft, url: "https://example.invalid" }), null);
+            const incident = await require("../../models/Incident").create({
+              fingerprint: "PRIVATE_1",
+              title: "PRIVATE_"
+            });
+            t.after(() => incident.deleteOne());
+            t.mock.method(require("../../services/storage"), "stats", async () => ({ files: 1, bytes: 500 }));
+            t.mock.method(require("../../services/moduleRegistry"), "snapshot", async () => ({
+              items: [{ id: "PRIVATE_", dependencies: [], version: "PRIVATE_" }],
+              summary: { degraded: 0 }
+            }));
+            t.mock.method(require("../../services/credentials"), "list", async () => ({ items: [], total: 0 }));
             const attempt = { runId: 77, attempt: 2 };
             const fixtures = {
+              incident_timeline: { incidentId: String(incident._id) },
               github_pr_details: { number: 1 },
               github_ci_diagnostics: attempt,
               deployment_timeline: attempt,

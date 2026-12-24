@@ -584,6 +584,7 @@ window.renderMcp = (panel, active) => {
   function toolArgs(client, name) {
     if (name === "task_retry_request") return { eventId: "example-1" };
     if (name === "knowledge_fetch") return { id: "ops:connect" };
+    if (name === "incident_timeline") return { incidentId: "0".repeat(24) };
     if (name === "github_pr_details") return { number: 1 };
     if (name === "release_compare") return { from: { runId: 1, attempt: 1 }, to: { runId: 2, attempt: 1 } };
     if (name === "recovery_preview") return { store: "local" };
