@@ -1,3 +1,8 @@
+## 1.149.0 · Realtime trong core · 25/12/2026
+
+- Người dùng trong nhóm thử có thể tạo ứng dụng, nhận khóa một lần, thử kênh riêng và xem lưu lượng. Admin quản lý hạn mức, khóa ứng dụng và theo dõi các tác vụ vận hành.
+- Soketi chạy riêng, tắt mặc định. Giữ Socket.IO nội bộ và cấu hình gửi Pusher hiện có. Xem [phạm vi tương thích và quy trình triển khai](docs/REALTIME_APPS.md).
+
 ## 1.148.2 · 25/12/2026
 
 - Giảm tải khi để trang mở sau đăng nhập. Admin chỉ nhận số liệu trực tiếp cho màn hình tương ứng. Trang tổng quan chỉ cập nhật chi tiết đang mở và nhận mẫu mới nhất khi thu gọn biểu đồ.

@@ -16,6 +16,9 @@
           <div class="menu-item"><a class="menu-link" href="/wallet"><span class="menu-icon"><i class="ki-outline ki-wallet fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("wallet.my_wallet")%></span></a></div>
           <div class="menu-item"><a class="menu-link" href="/shop"><span class="menu-icon"><i class="ki-outline ki-shop fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("shop.title")%></span></a></div>
           <div class="menu-item"><a class="menu-link" href="/affiliate"><span class="menu-icon"><i class="ki-outline ki-people fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("affiliate.title")%></span></a></div>
+<% if (typeof realtimeAppsVisible !== "undefined" && realtimeAppsVisible) { %>
+          <div class="menu-item"><a class="menu-link" href="/realtime"><span class="menu-icon"><i class="ki-outline ki-pulse fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("rt.title")%></span></a></div>
+<% } %>
           <% if (systemData.dataUser && systemData.canAdmin === true) { %>
           <div class="menu-item"><a class="menu-link" href="/admin"><span class="menu-icon"><i class="ki-outline ki-shield-tick fs-2" aria-hidden="true"></i></span><span class="menu-title"><%=t("nav.admin")%></span></a></div>
           <% } %>

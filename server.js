@@ -24,6 +24,7 @@ const systemUpdateEmails = require("./services/systemUpdateEmails");
 const lifecycle = require("./services/nodeLifecycle");
 const internalReadiness = require("./services/internalReadiness");
 const urlBlocklist = require("./services/urlBlocklist");
+const realtimeApps = require("./services/realtimeApps/runtime");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -138,6 +139,7 @@ function connectWeb() {
 }
 
 async function listenWeb() {
+  if (!preview) await realtimeApps.start(services.realtime);
   if (process.env.NODE_ENV === "production") readinessServer = await internalReadiness.listen(server);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -269,6 +271,7 @@ async function shutdown(signal) {
       await services.systemTasks.stop({ timeoutMs: 1000 });
       await services.tasks.stop();
     }
+    realtimeApps.stop();
     services.realtime.close?.();
     if (readinessServer?.listening) await new Promise(resolve => readinessServer.close(resolve));
     if (server?.listening) await new Promise(resolve => server.close(resolve));

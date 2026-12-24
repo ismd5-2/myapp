@@ -775,6 +775,7 @@
     "test/unit/pwa-worker.test.js",
     "test/unit/qr-studio-pagination.test.js",
     "test/unit/qr-studio.test.js",
+    "test/unit/realtime-apps.test.js",
     "test/unit/realtime-cluster.test.js",
     "test/unit/recovery-center.test.js",
     "test/unit/recovery-escrow.test.js",

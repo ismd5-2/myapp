@@ -30,6 +30,8 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    // Realtime adds a node-owned socket directory, excluding local state and nested dependencies.
+    ['29ce2d60f468b6cd50c9764d2c1d00a4a2d36794', 'efeb333b71b8ef4524a9488595d56825268c1545'],
     // Separate install inputs and exclude local tooling. Runtime runbooks stay unchanged.
     ['91ec37b41842a81c8a5870febc09ecf1d48fd314', 'a799a06549bff0f926d95f124619dc752c44845a'],
     // The assistant image also ships the recovery and queue review runbook.

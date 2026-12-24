@@ -1,3 +1,7 @@
+## Realtime · 1.149.0
+
+Xác minh SHA và TLS sau phát hành, thử hai ứng dụng của Admin rồi tăng dần nhóm người dùng. Theo dõi thời gian thu hồi, tài nguyên, độ trễ và khoảng trống số liệu. Cụm nhiều VPS và tính phí cần nghiệm thu riêng. [Các bước triển khai](REALTIME_APPS.md).
+
 ## Chuyển VPS · 1.148.1
 
 Khi chuyển máy, kiểm tra mô-đun njs với Nginx thực tế, chạy lại bộ cài để xác nhận không cài trùng, sau đó xác minh HTML và JSON khi tín hiệu hết hạn. Xem [quy trình](PRODUCTION_UPDATE.md).

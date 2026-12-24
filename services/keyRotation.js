@@ -18,6 +18,7 @@ const scopes = [
   ["users", "settings.f2a.secret"],
   ["users", "settings.f2a.pendingSecret"],
   ["webhookendpoints", "secretEncrypted"],
+  ["realtimeapps", "secretEncrypted"],
   ["emailoutboxes", "payload"],
   ["emailbatchcontents", "payload"],
   ["loginflows", "verifier"],

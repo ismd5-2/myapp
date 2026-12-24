@@ -254,6 +254,8 @@ def contract(raw, blueprint):
         for mount in service.get("volumes", []):
             if name == "app" and mount in (template.OBSERVATION_MOUNT, template.CRAWLER_CONTROL_MOUNT):
                 continue
+            if name == "app" and mount in template.REALTIME_MOUNTS:
+                continue
             if name in template.TASK_JOURNAL_SERVICES and mount in template.TASK_JOURNAL_MOUNTS:
                 continue
             parts = mount.split(":")
@@ -277,6 +279,11 @@ def runtime_semantics(resolved, states):
         require((host.get("PortBindings") or {}) == ports, "actual_published_ports_drift:" + name)
         networks = {resolved["networks"][key]["name"] for key in expected.get("networks", {})}
         require(set(state["NetworkSettings"]["Networks"]) == networks, "actual_network_drift:" + name)
+        realtime = {k: v for k, v in env.items() if k.startswith("REALTIME_APPS_")}
+        expected_rt = {k: v for k, v in expected.get("environment", {}).items() if k.startswith("REALTIME_APPS_")}
+        require(realtime == expected_rt and (not realtime or (
+            name == "app" and realtime == module("production-compose-template").REALTIME_ENV
+        )), "realtime_environment_drift:" + name)
         mika = {k: v for k, v in env.items() if k.startswith("MIKA_")}
         configured = {k: str(v) for k, v in expected.get("environment", {}).items() if k.startswith("MIKA_")}
         require(mika == configured and (not mika or name == "app"), "mika_environment_drift:" + name)

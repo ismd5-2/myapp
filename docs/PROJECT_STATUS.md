@@ -1,3 +1,7 @@
+## Realtime · 1.149.0
+
+Core có màn hình ứng dụng và quản trị, kết nối Unix với Soketi, thống kê theo phút cùng tác vụ vận hành. Mặc định tắt. Đã thử bằng dữ liệu giả trên một máy. [Điều kiện nghiệm thu trên tên miền thực](REALTIME_APPS.md).
+
 ## Bảo trì tự động · 1.148.1
 
 Đồng bộ thời hạn 90 giây giữa ứng dụng và cấu hình Nginx. Bộ cài nguồn, Standalone HTTPS trực tuyến và triển khai Production kiểm tra njs. Xem [phạm vi và điều kiện](PRODUCTION_UPDATE.md).

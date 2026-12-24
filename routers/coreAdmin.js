@@ -38,6 +38,7 @@ router.get("/api-management/scopes", (_req, res) => {
   const policy = requestRateLimits.get("api-key");
   return res.apiSuccess({
     scopes: require("../services/apiScopes").SCOPES,
+    realtimeConfigured: require("../services/realtimeApps/policy").configured,
     defaultRateLimit: policy.requests,
     rateLimitWindowMinutes: policy.windowMinutes
   });
