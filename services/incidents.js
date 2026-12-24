@@ -348,7 +348,29 @@ async function event(item, type, actor, data = {}, bucket = require("crypto").ra
   }
   publish({ id, type });
 }
+// Acknowledge exactly one unchanged episode. Never close, reassign or remove quarantine.
+async function acknowledge(user, id, preview, receipt) {
+  const permissions = require("./adminPermissions");
+  if (!permissions.can(user, "incidents.read") || !permissions.can(user, "incidents.write"))
+    throw new AppError(403, "errors.forbidden");
+  const item = await Incident.findOneAndUpdate(
+    {
+      ...filterFor({ status: "active" }, user._id),
+      _id: id,
+      episode: preview.episode,
+      $and: [{ status: preview.status }],
+      updatedAt: new Date(preview.updatedAt),
+      lastSeenAt: new Date(preview.lastSeenAt),
+      "acknowledgement.episode": { $ne: preview.episode }
+    },
+    { $set: { acknowledgement: { episode: preview.episode, at: new Date(), actor: user._id, receipt } } },
+    { returnDocument: "after" }
+  );
+  if (!item) return false;
+  await event(item, "acknowledged", user._id, {}, receipt);
+  return true;
+}
 async function discard(req, id) {
   return require("./trash").discard("core.incidents", { _id: new Incident.base.Types.ObjectId(String(id)) }, req);
 }
-module.exports = { capture, list, filterFor, setStatus, fingerprint, event, publish, discard };
+module.exports = { acknowledge, capture, list, filterFor, setStatus, fingerprint, event, publish, discard };

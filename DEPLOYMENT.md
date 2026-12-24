@@ -1,3 +1,5 @@
+## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
+
 ## [Realtime · 1.149.0](docs/REALTIME_APPS.md)
 
 ## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
@@ -11,8 +13,6 @@
 ## [Điều phối và theo dõi phát hành · 1.135.0](docs/RELEASE_CENTER.md)
 
 ## [Cache Docker cho Deploy Production · 1.133.1 · 19/12/2026](docs/AWS_SOURCE_RELEASE.md#docker-build-cache)
-
-## [MCP 1.127.0 · 36 phạm vi OAuth và quay lui](docs/MCP_SERVER.md)
 
 ## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026
 

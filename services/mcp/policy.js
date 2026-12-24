@@ -35,7 +35,15 @@ function origin() {
 }
 async function policy() {
   const p = await Policy.findById(key).lean();
-  return { enabled: p?.enabled === true, revision: p?.revision || "off" };
+  return {
+    enabled: !p?.halted && p?.enabled === true,
+    revision: p?.revision || "off",
+    halted: p?.halted === true,
+    emergencyEpoch: p?.emergencyEpoch || "initial",
+    operations: !p?.halted && p?.operations === true,
+    actions: p?.operations && !p.halted ? p.actions || {} : {},
+    operationsRevision: p?.operationsRevision || "off"
+  };
 }
 async function receipt(req, action, client, decision, reason, extra = {}) {
   // Never forward the caller's headers, query, arguments, state, callback,
@@ -69,10 +77,12 @@ async function principal(client, grant, { issuing = false } = {}) {
   const { user, device, session } = identity;
   return {
     user,
-    until:
+    until: Math.min(
+      client.validUntil?.getTime() ?? Infinity,
       sessions.background(client) && grant.background
         ? device.expiresAt.getTime()
         : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime())
+    )
   };
 }
 async function actor(owner, grant, detached) {
@@ -126,9 +136,32 @@ async function adminActor(req) {
 async function backgroundActor(owner, device) {
   return (await actor(owner, { device }, true))?.user || null;
 }
+function usable(client, p) {
+  if (
+    client.tool === "bundle" &&
+    client.tools?.some(t => require("./observations").tools[t]?.advanced) &&
+    !client.operationsRevision
+  )
+    return false;
+  if (
+    require("./requests").has(client.tool) &&
+    (!client.operationsRevision || !client.actionRevision || client.actionRevision !== p.actions?.[client.tool])
+  )
+    return false;
+  return (
+    !p.halted && (!client.operationsRevision || (p.operations && p.operationsRevision === client.operationsRevision))
+  );
+}
 async function current(client, revision) {
   const p = await policy();
-  return !client.paused && p.enabled && p.revision === revision && client.origin === origin();
+  return (
+    usable(client, p) &&
+    require("./limits").live(client) &&
+    !client.paused &&
+    p.enabled &&
+    p.revision === revision &&
+    client.origin === origin()
+  );
 }
 async function disconnect(filter) {
   return Client.findOneAndUpdate(
@@ -153,6 +186,7 @@ module.exports = {
   principal,
   backgroundActor,
   adminActor,
+  usable,
   current,
   disconnect
 };

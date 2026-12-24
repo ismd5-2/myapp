@@ -1,3 +1,7 @@
+## Quản trị MCP · 1.150.0
+
+Sau phát hành chung P8–P20, đối chiếu SHA, Fleet và OAuth công khai. Theo [quy trình nghiệm thu](MCP_SERVER.md), chỉ thử quyền một tài nguyên với đăng ký chỉ đọc được duyệt. Theo dõi lỗi, độ trễ và tác vụ trùng trước khi mở rộng.
+
 ## Realtime · 1.149.0
 
 Xác minh SHA và TLS sau phát hành, thử hai ứng dụng của Admin rồi tăng dần nhóm người dùng. Theo dõi thời gian thu hồi, tài nguyên, độ trễ và khoảng trống số liệu. Cụm nhiều VPS và tính phí cần nghiệm thu riêng. [Các bước triển khai](REALTIME_APPS.md).

@@ -16,8 +16,11 @@ const taskIds = z
   .refine(ids => new Set(ids).size === ids.length);
 const observations = require("./observations");
 const extensions = require("./extensions");
+const limits = require("./limits");
 const mika = require("../mika/delegation");
+const requests = require("./requests");
 const scopes = Object.freeze({
+  ...requests.scopes,
   mika_task_propose: "mcp.mika.propose",
   mika_task_status: "mcp.mika.status",
   mika_task_cancel: "mcp.mika.cancel",
@@ -94,6 +97,7 @@ function single(client, name) {
 function bundleAllowed(user, client) {
   const tools = names(client);
   return (
+    limits.live(client) &&
     !!tools.length &&
     tools.every(name => bundleTools.includes(name) && permitted(user, name)) &&
     (client.durationHours === 8 || permissions.can(user, "system.write"))
@@ -107,6 +111,7 @@ const annotations = Object.freeze({
 });
 function permitted(user, tool) {
   if (!permissions.can(user, "mcp.write")) return false;
+  if (requests.has(tool)) return requests.actions[tool].grants.every(g => permissions.can(user, g));
   if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
   if (tool === "mika_task_propose") return mika.permitted(user);
   switch (tool) {
@@ -186,11 +191,19 @@ async function selection(user, client) {
   return { binding: createHash("sha256").update(JSON.stringify(identity)).digest("hex"), docs: values.map(v => v.doc) };
 }
 async function authorized(user, client) {
+  if (!limits.live(client)) return false;
   if (client.tool === "bundle") {
     if (!bundleAllowed(user, client)) return false;
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
   }
   if (!permitted(user, client.tool)) return false;
+  if (requests.has(client.tool))
+    return (
+      String(client.owner) === String(user._id) &&
+      !!client.binding &&
+      !!client.actionRevision &&
+      !!client.operationsRevision
+    );
   if (client.tool === "mika_task_propose") return !!(await mika.resolve(user, client));
   if (client.tool === "addon_report")
     return (
@@ -218,14 +231,16 @@ function taskState(doc, user, now) {
   });
 }
 async function read(user, client, args, now = Date.now) {
-  if (!Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
+  if (!limits.live(client) || !Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
   const { inputSchema, outputSchema } = definitions[client.tool];
   if (!inputSchema.safeParse(args).success) return null;
   if (client.tool === "addon_report")
     return client.owner && String(client.owner) === String(user._id) ? extensions.read(client) : null;
   if (Object.hasOwn(observations.tools, client.tool)) {
     if (!client.owner || String(client.owner) !== String(user._id)) return null;
-    const result = await observations.tools[client.tool].read(user, args, now());
+    const result = client.targetRef
+      ? await limits.restricted(observations.tools, user, client, args, now())
+      : await observations.tools[client.tool].read(user, args, now(), client);
     return result ? outputSchema.parse(result) : null;
   }
   if (client.tool === "system_health") {
@@ -264,17 +279,18 @@ function register(server, user, client, beforeSend) {
   }
   if (!permitted(user, client.tool)) throw new Error("unavailable");
   if (client.tool === "mika_task_propose") return mika.register(server, user, client, beforeSend);
-  if (client.tool === "task_retry_request") {
+  if (client.tool === "task_retry_request" || requests.has(client.tool)) {
     server.registerTool(
       client.tool,
       {
         description:
+          requests.actions[client.tool]?.description ??
           "Propose retrying verification of the one registered backup task. Only the owner may approve it in Admin. Reuse eventId on retries. No restore.",
         annotations: { ...annotations, readOnlyHint: false, openWorldHint: true },
         inputSchema: z.strictObject({ eventId: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/) }),
         outputSchema: z.strictObject({
           id: z.string().regex(/^[a-f0-9]{64}$/),
-          state: z.enum(["pending", "expired", "declined", "running", "done", "invalid", "unknown"]),
+          state: z.enum(["pending", "expired", "declined", "running", "done", "reviewed", "invalid", "unknown"]),
           expiresAt: z.iso.datetime()
         })
       },

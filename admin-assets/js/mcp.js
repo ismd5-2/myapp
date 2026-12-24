@@ -142,7 +142,7 @@ window.renderMcp = (panel, active) => {
     badge.dataset.mcpState = enabled ? "on" : "off";
     group.append(icon("shield-tick"), el("h3", t("access"), "fs-4 fw-bold mb-0"), badge);
     heading.append(group);
-    if (canSwitch && (endpoint || enabled)) {
+    if (canSwitch && !data.halted && (endpoint || enabled)) {
       heading.append(
         button(enabled ? "disable" : "enable", enabled ? "light-danger" : "primary", () =>
           act({
@@ -155,6 +155,49 @@ window.renderMcp = (panel, active) => {
       );
     }
     body.append(heading, el("p", t(enabled ? "online" : "offline"), "text-gray-700 mt-3 mb-5"));
+    if (data.halted) body.append(note("halted", "danger"));
+    if (canSwitch) {
+      const actions = box("d-flex flex-wrap gap-2 mb-4");
+      const change = action =>
+        act({
+          confirm: action + "Confirm",
+          perform: () => request("/control", "PUT", { action, revision, operationsRevision: data.operationsRevision }),
+          success: "savedControl"
+        });
+      if (!data.halted) {
+        const key = data.operations ? "disableOps" : "enableOps";
+        actions.append(button(key, "light-primary", () => change(key)));
+      }
+      const key = data.halted ? "releaseHalt" : "haltAll";
+      actions.append(button(key, "light-danger", () => change(key)));
+      body.append(actions);
+      if (data.operations && data.actions?.length) {
+        const toggles = el("details", "", "mb-4");
+        toggles.append(el("summary", t("approvals"), "fw-semibold text-gray-900 cursor-pointer"));
+        for (const item of data.actions) {
+          const entry = box(row + " py-3 border-bottom");
+          const key = item.revision ? "denyRequest" : "grantRequest";
+          entry.append(
+            el("span", t(item.name), "text-wrap"),
+            button(key, item.revision ? "light-danger" : "light-primary", () =>
+              act({
+                confirm: key + "Confirm",
+                success: "savedControl",
+                perform: () =>
+                  request("/action", "PUT", {
+                    name: item.name,
+                    operationsRevision: data.operationsRevision,
+                    previous: item.revision,
+                    enabled: !item.revision
+                  })
+              })
+            )
+          );
+          toggles.append(entry);
+        }
+        body.append(toggles);
+      }
+    }
     if (endpoint) {
       const address = box(row + " bg-light rounded p-4");
       address.append(
@@ -221,6 +264,11 @@ window.renderMcp = (panel, active) => {
     const nested = box("rounded border p-4 p-md-5");
     const checkList = box("row g-3");
     nested.append(el("h4", t("readTools"), "fs-5 mb-2"), el("p", t("readCount"), "text-gray-600 mb-4"), checkList);
+    const preset = el("select", "", "form-select form-select-solid mb-4");
+    preset.setAttribute("aria-label", t("presetGrant"));
+    preset.append(new Option(t("presetGrant"), ""));
+    for (const key of Object.keys(data.directory.profiles)) preset.append(new Option(t("label" + key), key));
+    nested.insertBefore(preset, checkList);
     const controls = [];
     for (const name of data.readTools) {
       const column = box("col-12 col-lg-6 min-w-0");
@@ -245,6 +293,30 @@ window.renderMcp = (panel, active) => {
       controls.push(check);
     }
     const selected = () => controls.filter(c => c.checked).map(c => c.value);
+    preset.addEventListener("change", () => {
+      if (!preset.value) return;
+      for (const c of controls) c.checked = data.directory.profiles[preset.value].includes(c.value);
+      choose("bundle");
+    });
+    const restrict = box("row g-4 mt-2");
+    for (const key of ["targetRef", "validMinutes"]) {
+      const group = box("col-12 col-lg-6"),
+        label = el("label", t(key), "form-label"),
+        field = el("input", "", "form-control form-control-solid");
+      field.id = label.htmlFor = "mcp-" + key;
+      field.name = key;
+      if (key === "validMinutes") {
+        field.type = "number";
+        field.min = 1;
+        field.max = 129600;
+      } else {
+        field.maxLength = 16;
+        field.pattern = "[0-9a-f]{16}";
+      }
+      group.append(label, field);
+      restrict.append(group);
+    }
+    nested.append(restrict, el("p", t("targetRefHelp"), "text-gray-600 mt-2 fs-7"), line("boundEnv", data.environment));
     const duration = box("d-flex flex-wrap gap-2 mt-2");
     const warning = note("longWarning");
     warning.classList.add("mt-3");
@@ -351,7 +423,20 @@ window.renderMcp = (panel, active) => {
     phone.pattern = "[a-f0-9]{24}";
     phone.setAttribute("aria-label", phone.placeholder);
     fields.append(phone);
+    const target = el("textarea", "", "form-control font-monospace");
+    target.rows = 5;
+    target.maxLength = 1000;
+    target.setAttribute("aria-label", t("requestParams"));
+    const targetBox = box("col-12");
+    targetBox.append(el("span", t("requestParams"), "form-label"), target);
+    fields.append(targetBox);
+    target.addEventListener("input", () => target.setCustomValidity(""));
     const choose = tool => {
+      const action = data.actions?.find(x => x.name === tool);
+      targetBox.hidden = target.disabled = !action;
+      target.required = !!action;
+      target.value = action ? JSON.stringify(action.sample, null, 2) : "";
+      target.setCustomValidity("");
       phone.hidden = phone.disabled = tool !== "mika_task_propose";
       phone.required = !phone.disabled;
       reportRow.hidden = report.disabled = tool !== "addon_report";
@@ -431,6 +516,15 @@ window.renderMcp = (panel, active) => {
       values.name = values.name.trim();
       values.redirectUri = values.redirectUri.trim();
       values.perMinute = Number(values.perMinute);
+      if (!target.disabled) {
+        try {
+          values.parameters = JSON.parse(target.value);
+        } catch {
+          target.setCustomValidity(t("requestParams"));
+          target.reportValidity();
+          return;
+        }
+      }
       if (!ids.disabled) values.taskIds = parseIds();
       if (values.tool === "addon_report") {
         const binding = reports.find(item => item.revision === values.report);
@@ -442,6 +536,10 @@ window.renderMcp = (panel, active) => {
       if (values.tool === "task_retry_request") values.alertRequests = !alertRow.hidden && alertBox.checked;
       if (values.tool === "bundle") {
         values.tools = selected();
+        values.boundary = data.environment;
+        if (!values.targetRef) delete values.targetRef;
+        if (values.validMinutes) values.validMinutes = Number(values.validMinutes);
+        else delete values.validMinutes;
         if (!values.tools.length || values.tools.length > 12) return App.toast(t("readCount"), true);
         values.durationHours = Number(values.durationHours);
         values.allowedIps = ips.value
@@ -473,6 +571,8 @@ window.renderMcp = (panel, active) => {
       line("scope", client.scope, true)
     );
     if (client.extension) fields.append(line("extensionSelect", reportLabel(client.extension), true));
+    if (client.parameters)
+      fields.append(line("requestParams", JSON.stringify(client.parameters), true), line("boundEnv", client.boundary));
     if (client.taskId) fields.append(line("taskId", client.taskId, true));
     if (client.alertRequests) fields.append(note("alertRequests", "info"));
     if (client.taskIds?.length) {
@@ -486,6 +586,9 @@ window.renderMcp = (panel, active) => {
         line("readTools", client.tools.map(t).join(" · ")),
         line("duration", t("duration" + client.durationHours))
       );
+      if (client.validUntil) fields.append(line("untilGrant", date(client.validUntil)));
+      if (client.boundary) fields.append(line("boundEnv", client.boundary));
+      if (client.targetRef) fields.append(line("targetRef", client.targetRef, true));
       if (client.allowedIps?.length) fields.append(line("allowedIps", client.allowedIps.join(", "), true));
       if (client.perHour) fields.append(line("perHour", client.hourlyUsed + " / " + client.perHour));
       if (client.perDay) fields.append(line("perDay", client.dailyUsed + " / " + client.perDay));
@@ -531,7 +634,22 @@ window.renderMcp = (panel, active) => {
   function toolArgs(client, name) {
     if (name === "task_retry_request") return { eventId: "example-1" };
     if (name === "knowledge_fetch") return { id: "ops:connect" };
-    if (name === "dns_list") return { zoneRef: "0000000000000000" };
+    if (name === "incident_timeline") return { incidentId: "0".repeat(24) };
+    if (name === "github_pr_details") return { number: 1 };
+    if (name === "release_compare") return { from: { runId: 1, attempt: 1 }, to: { runId: 2, attempt: 1 } };
+    if (name === "recovery_preview") return { store: "local" };
+    if (["github_ci_diagnostics", "deployment_timeline", "rollback_preview", "deployment_verify"].includes(name))
+      return { runId: 1, attempt: 1 };
+    const refs = {
+      vps_maintenance_preview: "nodeRef",
+      vps_capacity_forecast: "reporterRef",
+      docker_diagnostics: "containerRef"
+    };
+    if (Object.hasOwn(refs, name)) return { [refs[name]]: "0000000000000000" };
+    if (name === "dns_change_preview")
+      return { zoneRef: "0".repeat(16), recordRef: "0".repeat(16), version: "0".repeat(16), ttl: 300 };
+    if (["domain_health", "cloudflare_traffic", "dns_diagnostics", "dns_list"].includes(name))
+      return { zoneRef: "0000000000000000" };
     return name === "task_status" ? { taskId: client.taskId } : {};
   }
   function showInspector(client) {
@@ -681,7 +799,7 @@ window.renderMcp = (panel, active) => {
         pane.append(container);
       }
     }
-    if (data.canManage && !sending && client.tool !== "task_retry_request") {
+    if (data.canManage && !sending && !client.parameters && client.tool !== "task_retry_request") {
       const preview = tab("preview");
       if (canPreview(client)) {
         const result = box("mt-4");
@@ -754,7 +872,32 @@ window.renderMcp = (panel, active) => {
                     line("elapsed", elapsed),
                     button("clear", "light", clear)
                   );
-                  result.replaceChildren(caption, code);
+                  result.replaceChildren(caption);
+                  if (selected === "deployment_timeline") {
+                    const comparison = box("row g-3 mb-4");
+                    for (const key of ["before", "after"]) {
+                      const sampleWindow = sample.result[key],
+                        col = box("col-12 col-md-6");
+                      const tile = box("border rounded p-3 h-100");
+                      tile.append(el("h5", t("window_" + key)));
+                      if (sampleWindow?.ratePct != null) {
+                        const bar = el("progress", "", "w-100");
+                        bar.max = 100;
+                        bar.value = sampleWindow.ratePct;
+                        bar.setAttribute("aria-label", t("errorRate"));
+                        tile.append(
+                          line("errorRate", sampleWindow.ratePct.toFixed(2) + "%"),
+                          bar,
+                          line("p95Ms", sampleWindow.worstP95Ms ?? "—"),
+                          line("sampleTime", date(sampleWindow.at))
+                        );
+                      } else tile.append(note("unmeasured", "info"));
+                      col.append(tile);
+                      comparison.append(col);
+                    }
+                    result.append(comparison);
+                  }
+                  result.append(code);
                   clearPreview = setTimeout(clear, 60000);
                 } catch (err) {
                   if (attached()) clear();
@@ -1045,6 +1188,7 @@ window.renderMcp = (panel, active) => {
       const proposing = client.tool === "task_retry_request";
       if (client.mikaDevice)
         card.append(line("mikaDevice", client.mikaDevice), note("mika_task_proposeHint", "warning"));
+      if (client.parameters) card.append(note(client.tool + "Hint", "warning"));
       if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
       const background = client.tool === "bundle" && client.durationHours !== 8;
@@ -1053,13 +1197,15 @@ window.renderMcp = (panel, active) => {
         act({
           secure: accept,
           confirm: accept
-            ? proposing
-              ? "confirmRequests"
-              : background
-                ? "confirmBackground"
-                : sending
-                  ? "confirmSend"
-                  : "confirmApprove"
+            ? client.parameters
+              ? "confirmApp"
+              : proposing
+                ? "confirmRequests"
+                : background
+                  ? "confirmBackground"
+                  : sending
+                    ? "confirmSend"
+                    : "confirmApprove"
             : null,
           perform: async () => {
             const { redirect } = await request("/consent/decide", "POST", {

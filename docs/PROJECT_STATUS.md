@@ -1,3 +1,7 @@
+## Quản trị MCP · 1.150.0
+
+P8–P20 bổ sung 45 công cụ đọc, 14 loại đề nghị, quản lý quyền và theo dõi có điều kiện. Các nhóm mới tắt mặc định. Xem [hướng dẫn và giới hạn](MCP_SERVER.md), gồm phân biệt biên nhận xét duyệt với thực thi tại màn hình nghiệp vụ và điều kiện xác minh triển khai.
+
 ## Realtime · 1.149.0
 
 Core có màn hình ứng dụng và quản trị, kết nối Unix với Soketi, thống kê theo phút cùng tác vụ vận hành. Mặc định tắt. Đã thử bằng dữ liệu giả trên một máy. [Điều kiện nghiệm thu trên tên miền thực](REALTIME_APPS.md).

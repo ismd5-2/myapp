@@ -9,7 +9,9 @@ const { Client } = require("../../models/Mcp");
 const profiles = require("../adminAssistantProfiles");
 const provider = require("../adminAssistantProvider");
 const usage = require("../adminAssistantUsage");
+const doctor = require("./doctor");
 const recipes = Object.freeze({
+  ...doctor.recipes,
   health: ["system_health"],
   tasks: ["task_summary"],
   backups: ["backup_health"],
@@ -44,10 +46,30 @@ async function model(rule, user) {
 async function observe(rule, user) {
   if (!permitted(user, rule.kind)) throw Error("forbidden");
   const metrics = {},
+    findings = [],
     issues = [];
   for (const tool of recipes[rule.kind]) {
     const reading = await catalog.read(user, { tool, owner: user._id }, {});
     if (!reading) throw Error("missing");
+    if (doctor.advanced(rule.kind)) {
+      doctor.diagnose(tool, reading, metrics, issues, findings);
+      if (tool === "system_health" && (!reading.ready || reading.stale))
+        findings.push({
+          tool,
+          issue: "readiness",
+          impact: "service",
+          certainty: reading.stale ? "incomplete" : "measured",
+          observedAt: reading.observedAt
+        });
+      if (tool === "task_summary" && (reading.failed24h || reading.stale))
+        findings.push({
+          tool,
+          issue: reading.failed24h ? "failures" : "stale",
+          impact: "review",
+          certainty: "measured",
+          observedAt: null
+        });
+    }
     if (tool === "system_health") {
       metrics.ready = reading.ready && !reading.stale;
       if (!metrics.ready) issues.push("readiness");
@@ -81,7 +103,7 @@ async function observe(rule, user) {
     if (metrics.expiring) issues.push("expiry");
     if (metrics.nearLimit) issues.push("quota");
   }
-  return { metrics, issues };
+  return { metrics, issues, ...(doctor.advanced(rule.kind) ? { findings } : {}) };
 }
 async function prioritize(user, profile, observed, guard) {
   const choices = observed.issues.length ? observed.issues : ["clear"];
@@ -89,7 +111,7 @@ async function prioritize(user, profile, observed, guard) {
   const input = {
     instructions:
       "Select the single most important supported issue for an operator to review. If no issues exist select clear. Use only the supplied enum. No actions.",
-    messages: [{ role: "user", content: JSON.stringify(observed) }],
+    messages: [{ role: "user", content: JSON.stringify({ metrics: observed.metrics, issues: observed.issues }) }],
     tools: [],
     maxTokens: Math.min(256, profile.maxOutputTokens || 256),
     signal: AbortSignal.any([guard.signal, AbortSignal.timeout(20000)]),
@@ -113,4 +135,4 @@ async function prioritize(user, profile, observed, guard) {
     return { focus: choices[0], mode: error.i18nKey === "admin_ai.budget_exceeded" ? "budget" : "fallback" };
   }
 }
-module.exports = { recipes, permitted, available, model, observe, prioritize };
+module.exports = { advanced: doctor.advanced, recipes, permitted, available, model, observe, prioritize };

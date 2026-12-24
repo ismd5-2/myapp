@@ -89,7 +89,7 @@ async function authenticate(digest, origin, req) {
   })
     .select("+grant +sessions +binding +bindings")
     .lean();
-  if (!client || !sessions.permittedIp(req, client)) return null;
+  if (!client || !access.usable(client, server) || !sessions.permittedIp(req, client)) return null;
   if (sessions.managed(client)) {
     client.grant = sessions.active(client, server.revision).find(g => g.accessHash === digest && g.accessUntil > now);
     if (!client.grant) return null;
@@ -226,7 +226,8 @@ async function dispatch(req, origin, signal) {
       if (
         signal.aborted ||
         method !== "tools/call" ||
-        !["notifyvn_send", "task_retry_request", "mika_task_propose"].includes(client.tool)
+        (!require("./requests").has(client.tool) &&
+          !["notifyvn_send", "task_retry_request", "mika_task_propose"].includes(client.tool))
       )
         return false;
       await record("admit", tool);

@@ -29,7 +29,8 @@ async function preview(req) {
   const tool = input.data.tool || catalog.names(client)[0];
   if (!catalog.names(client).includes(tool) || !Object.hasOwn(catalog.definitions, tool)) return reject("forbidden");
   const selected = catalog.single(client, tool);
-  if (!server.enabled || client.paused || client.origin !== access.origin()) return reject("inactive");
+  if (!access.usable(client, server) || !server.enabled || client.paused || client.origin !== access.origin())
+    return reject("inactive");
   const actor = await access.principal(client, proof);
   if (!actor) return reject("forbidden");
   const match = { _id: client._id, owner: req.user._id, generation: client.generation, paused: { $ne: true } };
@@ -130,6 +131,55 @@ async function dashboard(req) {
     .limit(2001)
     .maxTimeMS(2000)
     .lean();
+  const changes = await Audit.find({
+    actor: owner,
+    resource: "mcp",
+    action: {
+      $in: [
+        "mcp.control",
+        "mcp.approval",
+        "mcp.pause",
+        "mcp.resume",
+        "mcp.remove",
+        "mcp.revoke",
+        "mcp.flow_decision",
+        "mcp.watch",
+        "mcp.agent_pause",
+        "mcp.agent_schedule"
+      ]
+    },
+    "metadata.decision": { $in: ["allow", "deny", "admit"] },
+    createdAt: { $gte: new Date(since) }
+  })
+    .select("target createdAt action metadata.tool metadata.reason metadata.decision")
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(30)
+    .maxTimeMS(1300)
+    .lean();
+  const known = new Set([
+    "enableOps",
+    "disableOps",
+    "enable_action",
+    "disable_action",
+    "haltAll",
+    "releaseHalt",
+    "paused",
+    "declined",
+    "review",
+    "unknown",
+    "invalid",
+    "decision_recorded",
+    "verification_finished"
+  ]);
+  const history = changes.map(r => ({
+    at: r.createdAt,
+    action: r.action.slice(4),
+    name: byRef.get(r.target)?.name || null,
+    tool: Object.hasOwn(catalog.scopes, r.metadata?.tool) ? r.metadata.tool : null,
+    decision: r.metadata.decision,
+    reason: known.has(r.metadata.reason) ? r.metadata.reason : null
+  }));
+  const recent = [];
   const totals = projectActivity(rows.slice(0, 2000), 2000);
   const hours = Array.from({ length: 24 }, (_, i) => ({ at: new Date(since + i * 3600000), allowed: 0, denied: 0 }));
   const tools = new Map();
@@ -142,10 +192,24 @@ async function dashboard(req) {
     if (!entry || !["allow", "deny"].includes(decision)) continue;
     const label = decision === "deny" ? "denied" : "allowed";
     entry[label]++;
+    if (recent.length < 20)
+      recent.push({
+        at: r.createdAt,
+        name: entry.name,
+        tool: Object.hasOwn(catalog.scopes, tool) ? tool : null,
+        allowed: label === "allowed",
+        durationMs:
+          Number.isSafeInteger(r.metadata.durationMs) && r.metadata.durationMs >= 0 && r.metadata.durationMs <= 60000
+            ? r.metadata.durationMs
+            : null
+      });
     hours[Math.min(23, Math.floor((r.createdAt.getTime() - since) / 3600000))][label]++;
     if (method === "tools/call" && Object.hasOwn(catalog.scopes, tool)) tools.set(tool, 1 + (tools.get(tool) || 0));
   }
   return {
+    recent,
+    history,
+    at: new Date(),
     allowed: totals.allowed,
     denied: totals.denied,
     averageMs: totals.averageMs,

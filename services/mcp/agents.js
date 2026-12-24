@@ -43,9 +43,10 @@ function ownerKey(req) {
 async function list(req) {
   access.requireGrant(req.user);
   const rows = await Agent.find({ owner: req.user._id }).lean();
+  const policy = await access.policy();
   const items = Object.keys(report.recipes).flatMap(kind => {
     const row = rows.find(entry => entry.kind === kind);
-    const canUse = report.permitted(req.user, kind);
+    const canUse = report.permitted(req.user, kind) && (!report.advanced(kind) || policy.operations);
     if (!canUse && !row?.enabled) return [];
     const item = { kind, canUse, revision: row?.revision || null, enabled: !!row?.enabled };
     if (row && canUse)
@@ -70,6 +71,7 @@ async function save(req) {
   if (!report.permitted(req.user, key.kind)) throw new AppError(403, "errors.forbidden");
   if (args.notify) access.requireGrant(req.user, "notifications.write");
   const item = {
+    emergencyEpoch: await require("./safety").guard(),
     ...key,
     revision: access.nonce(),
     enabled: true,
@@ -83,6 +85,11 @@ async function save(req) {
     profile: args.ai?.id || null,
     profileRevision: args.ai?.revision ?? null
   };
+  if (report.advanced(key.kind)) {
+    const p = await access.policy();
+    if (!p.operations) throw invalid();
+    item.operationsRevision = p.operationsRevision;
+  }
   if (args.ai) {
     try {
       await report.model(item, req.user);
@@ -123,6 +130,11 @@ async function disable(req) {
   return { enabled: false };
 }
 async function actor(rule) {
+  await require("./safety").guard(rule);
+  if (report.advanced(rule.kind)) {
+    const p = await access.policy();
+    if (!p.operations || p.operationsRevision !== rule.operationsRevision) throw invalid();
+  }
   const user = await access.backgroundActor(rule.owner, rule.device);
   if (
     !user ||
@@ -256,7 +268,12 @@ let timer,
   stopping = false;
 async function tick() {
   const now = new Date();
+  for (const worker of [require("./automation"), require("./flows")]) {
+    if (stopping) return;
+    await worker.tick().catch(() => require("../logger").warn("mcp.agent_tick_failed"));
+  }
   const due = await Agent.find({
+    kind: { $in: Object.keys(report.recipes) },
     enabled: true,
     nextAt: { $lte: now },
     $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }]
@@ -279,7 +296,7 @@ function start() {
       .finally(() => {
         pending = null;
       });
-  }, 60000);
+  }, 30000);
   timer.unref();
 }
 async function stop() {

@@ -4,6 +4,7 @@ const { Policy, Client, Flow } = require("../../models/Mcp");
 const AppError = require("../appError");
 const access = require("./policy");
 const catalog = require("./catalog");
+const limits = require("./limits");
 const sessions = require("./sessions");
 const extensions = require("./extensions");
 
@@ -32,11 +33,16 @@ const base = {
   redirectUri: z.string().trim().max(512).refine(validRedirect),
   perMinute: z.number().int().min(1).max(30).default(30)
 };
+const proposals = require("./requests");
 const registration = z.discriminatedUnion("tool", [
+  ...proposals.names.map(name =>
+    z.strictObject({ ...base, tool: z.literal(name), parameters: proposals.actions[name].schema })
+  ),
   z.strictObject({ ...base, tool: z.literal("mika_task_propose"), mikaDevice: z.string().regex(/^[a-f0-9]{24}$/) }),
   z.strictObject({
     ...base,
     ...sessions.options,
+    ...limits.options,
     tool: z.literal("bundle"),
     tools: z.array(z.enum(catalog.bundleTools)).min(1).max(12),
     taskId: z
@@ -74,10 +80,14 @@ function view(client, revision) {
     name: client.name,
     redirectUri: client.redirectUri,
     tool: client.tool,
+    ...(proposals.has(client.tool) ? { parameters: client.parameters } : {}),
     ...(client.mikaDevice && { mikaDevice: String(client.mikaDevice) }),
     ...(client.tool === "addon_report" ? { extension: client.extension } : {}),
     alertRequests: client.alertRequests === true,
     scope: catalog.scope(client),
+    boundary: client.boundary,
+    validUntil: client.validUntil,
+    targetRef: client.targetRef,
     tools: catalog.names(client),
     durationHours: bundle ? client.durationHours : 8,
     allowedIps: client.allowedIps || [],
@@ -116,7 +126,10 @@ async function overview(req) {
   const items = await Promise.all(
     clients.map(async client => {
       if (sessions.managed(client)) {
-        const live = server.enabled && origin === client.origin ? sessions.active(client, server.revision) : [];
+        const live =
+          access.usable(client, server) && server.enabled && origin === client.origin
+            ? sessions.active(client, server.revision)
+            : [];
         client.sessions = (
           await Promise.all(live.map(async g => ((await access.principal(client, g)) ? g : null)))
         ).filter(Boolean);
@@ -126,7 +139,10 @@ async function overview(req) {
       if (
         !sessions.managed(client) &&
         item.authorizedUntil &&
-        (!server.enabled || item.originChanged || !(await access.principal(client, client.grant)))
+        (!access.usable(client, server) ||
+          !server.enabled ||
+          item.originChanged ||
+          !(await access.principal(client, client.grant)))
       )
         item.authorizedUntil = null;
       return item;
@@ -135,13 +151,32 @@ async function overview(req) {
   return {
     enabled: server.enabled,
     revision: server.revision,
+    halted: server.halted,
+    operationsRevision: server.operationsRevision,
+    operations: server.operations,
+    canFlow: server.operations && require("./flows").permitted(req.user),
+    actions: proposals.names
+      .filter(name => server.operations && catalog.permitted(req.user, name))
+      .map(name => ({ name, sample: proposals.actions[name].sample, revision: server.actions[name] || null })),
     endpoint: origin ? origin + "/mcp" : null,
     canManage: access.scoped(req.user),
     canAudit: access.scoped(req.user, "audit.read"),
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
     extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
-    readTools: catalog.bundleTools.filter(name => catalog.permitted(req.user, name)),
-    tools: Object.keys(catalog.scopes).filter(name => catalog.permitted(req.user, name)),
+    environment: require("../releaseIdentity").current().environment,
+    directory: require("./directory").directory(req.user, server.operations, server.actions),
+    readTools: catalog.bundleTools.filter(
+      name =>
+        (!proposals.has(name) || server.actions[name]) &&
+        (server.operations || !require("./observations").tools[name]?.advanced) &&
+        catalog.permitted(req.user, name)
+    ),
+    tools: Object.keys(catalog.scopes).filter(
+      name =>
+        (!proposals.has(name) || server.actions[name]) &&
+        (server.operations || !require("./observations").tools[name]?.advanced) &&
+        catalog.permitted(req.user, name)
+    ),
     clients: items,
     limit: 12
   };
@@ -151,7 +186,7 @@ async function toggle(req) {
   access.requireGrant(req.user, "system.write");
   const { enabled, revision } = parse(z.strictObject({ enabled: z.boolean(), revision: z.string().max(64) }), req.body);
   const curr = await access.policy();
-  if (curr.revision !== revision || enabled === curr.enabled) throw new AppError(409, "mcp.stale");
+  if (curr.halted || curr.revision !== revision || enabled === curr.enabled) throw new AppError(409, "mcp.stale");
   if (enabled) {
     access.origin();
     await access.receipt(req, "enable", null, "admit", "verified");
@@ -182,7 +217,19 @@ async function register(req) {
       tools.has("task_watchlist") !== Boolean(data.taskIds)
     )
       throw new AppError(400, "mcp.invalid");
+    if (data.validMinutes) {
+      data.validUntil = new Date(Date.now() + data.validMinutes * 60000);
+      delete data.validMinutes;
+    }
+    if (data.tools.some(n => require("./observations").tools[n]?.advanced)) {
+      const p = await access.policy();
+      if (!p.operations) throw new AppError(403, "errors.forbidden");
+      data.operationsRevision = p.operationsRevision;
+    }
+    if (!limits.live(data)) throw new AppError(400, "mcp.invalid");
     if (!catalog.bundleAllowed(req.user, data)) throw new AppError(403, "errors.forbidden");
+    if (data.targetRef && !(await limits.target(require("./observations").tools, req.user, data, Date.now())))
+      throw new AppError(403, "errors.forbidden");
     data.bindings = {};
     for (const name of ["task_status", "task_watchlist"])
       if (tools.has(name)) {
@@ -193,6 +240,16 @@ async function register(req) {
   } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
+  if (proposals.has(data.tool)) {
+    const p = await access.policy();
+    if (!p.operations || !p.actions[data.tool]) throw new AppError(403, "errors.forbidden");
+    data.boundary = require("../releaseIdentity").current().environment;
+    data.operationsRevision = p.operationsRevision;
+    data.actionRevision = p.actions[data.tool];
+    const verified = await proposals.resolve(req.user, data);
+    if (!verified) throw new AppError(409, "mcp.stale");
+    binding = verified.binding;
+  }
   if (data.tool === "mika_task_propose") {
     const c = await require("../../models/Mika")
       .Connection.findOne({ device: data.mikaDevice, owner: req.user._id, confirmed: true, verifiedAt: { $ne: null } })

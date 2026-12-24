@@ -212,6 +212,26 @@ async function summary(id) {
   };
 }
 
+// Read a single complete UTC day for a saved zone. This query never accepts free-form provider input.
+async function traffic(id, now = Date.now()) {
+  const zone = await get(id),
+    date = new Date(now - 86400000).toISOString().slice(0, 10);
+  const body = {
+    query:
+      "query Traffic($zone: String!, $day: Date!) { viewer { zones(filter: {zoneTag: $zone}) { zoneTag httpRequests1dGroups(limit: 1, filter: {date: $day}) { dimensions { date } sum { requests cachedRequests bytes cachedBytes } } } } }",
+    variables: { zone: zone._id, day: date }
+  };
+  const token = zone.readToken || zone.dnsToken;
+  const options = { method: "POST", body };
+  let data;
+  if (token) data = await defense.requestWithToken(crypto.decrypt(token), "/graphql", options);
+  else if (defense.settings().zoneId === zone._id) data = await defense.request("/graphql", options);
+  else throw D.fail("read_credentials", 409);
+  const rows = data?.viewer?.zones,
+    group = rows?.[0]?.httpRequests1dGroups?.[0];
+  return rows?.length === 1 && rows[0].zoneTag === zone._id && group?.dimensions?.date === date ? group.sum : null;
+}
+
 async function records(id, query = {}) {
   const zone = await get(id);
   const page = Math.max(1, Math.min(100000, Number.parseInt(query.page, 10) || 1));
@@ -270,6 +290,7 @@ module.exports = {
   locked,
   wants,
   records,
+  traffic,
   siblings,
   byId
 };

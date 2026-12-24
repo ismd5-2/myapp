@@ -93,7 +93,19 @@ for (const groupName of ["browser", "panels", "bundle"])
                   "mcp.write",
                   "system.write",
                   "audit.read",
-                  ...(panelsOnly ? ["addons.manage", "backups.read", "backups.verify"] : [])
+                  ...(panelsOnly
+                    ? [
+                        "addons.manage",
+                        "backups.read",
+                        "backups.verify",
+                        "incidents.read",
+                        "updates.read",
+                        "tasks.read",
+                        "system.read",
+                        "capacity.read",
+                        "loadbalancer.read"
+                      ]
+                    : [])
                 ],
                 "vi"
               );
@@ -191,6 +203,13 @@ for (const groupName of ["browser", "panels", "bundle"])
         if (groupName !== "bundle") {
           assert.equal(await page.$eval("[data-mcp-state]", el => el.textContent), "Đang tắt");
           if (panelsOnly) {
+            await press(page, '[data-bs-target="#mcp-work-directory"]');
+            await page.waitForSelector("#mcp-work-directory input", { visible: true });
+            await page.type("#mcp-work-directory input", "mcp.system.health.read");
+            assert.deepEqual(await page.$$eval("#mcp-work-directory code", nodes => nodes.map(n => n.textContent)), [
+              "system_health"
+            ]);
+
             // These panel tests run with inbound MCP disabled. No API access is
             // granted to an external client by opening these panels or a schedule.
             await press(page, "#mcp-nav-approvals");
@@ -231,6 +250,62 @@ for (const groupName of ["browser", "panels", "bundle"])
             await press(page, report + selector("agentPause"));
             await confirm(page, labels.agentStopConfirm);
             await page.waitForSelector(report + selector("agentSave"), { visible: true });
+            await click("enableOps");
+            await confirm(page, labels.enableOpsConfirm);
+            await press(page, "#mcp-nav-monitor");
+            await page.waitForSelector("#mcp-work-monitor .border-bottom", { visible: true });
+            await layout(page, "live access history");
+            await press(page, "#mcp-nav-watchers");
+            await page.waitForSelector('[data-mcp-watch="cpu"]', { visible: true });
+            await layout(page, "event conditions");
+            await press(page, "#mcp-nav-releaseFlow");
+            await press(page, selector("stepDown"));
+            assert.equal(
+              await page.$eval("#mcp-work-releaseFlow ol li:nth-child(2)", n => n.dataset.mcpStep),
+              "timeline"
+            );
+            await page.select('#mcp-work-releaseFlow select[name="flowScenario"]', "regression");
+            await press(page, selector("flowPreview"));
+            await page.waitForSelector('[data-mcp-verdict="regression"]', { visible: true });
+            await layout(page, "release flow");
+            await press(page, selector("flowSave"));
+            await confirm(page, labels.flowConfirm);
+            await press(page, "#mcp-work-releaseFlow " + selector("agentPause"));
+            await confirm(page, labels.agentStopConfirm);
+            await page.waitForSelector(selector("flowSave"), { visible: true });
+            const english = await open(
+              [
+                "mcp.write",
+                "system.write",
+                "audit.read",
+                "updates.read",
+                "incidents.read",
+                "tasks.read",
+                "system.read",
+                "capacity.read",
+                "loadbalancer.read"
+              ],
+              "en",
+              "operations"
+            );
+            for (const [tab, target] of [
+              ["directory", "#mcp-work-directory input"],
+              ["monitor", "#mcp-work-monitor"],
+              ["watchers", '[data-mcp-watch="cpu"]'],
+              ["releaseFlow", selector("flowPreview")]
+            ]) {
+              await press(english, "#mcp-nav-" + tab);
+              await english.waitForSelector(target, { visible: true });
+              if (tab === "releaseFlow") {
+                await english.select('#mcp-work-releaseFlow select[name="flowScenario"]', "incomplete");
+                await press(english, target);
+                await english.waitForSelector('[data-mcp-verdict="incomplete"]', { visible: true });
+              }
+              await layout(english, tab + " en");
+            }
+            await english.close();
+            await click("disableOps");
+            await confirm(page, labels.disableOpsConfirm);
             assert.equal(await require("../../models/Mcp").Agent.countDocuments({ enabled: true }), 0);
             assert.equal(await require("../../models/Mcp").Remote.countDocuments(), 0);
             assert.equal(await page.$eval("[data-mcp-state]", el => el.textContent), labels.off);

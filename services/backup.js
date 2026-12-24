@@ -420,9 +420,19 @@ async function list({ readOnly = false, includeSize = true } = {}) {
 
 // The legacy list remains for recovery/retention consumers. Inventory only
 // measures the selected page, rather than recursively sizing every archive.
-async function page({ limit = 10, cursor = null, offset = null, pattern = null, filters = null } = {}) {
-  await ensureDir(BACKUP_ROOT);
-  const entries = await catalog.entries();
+async function page({
+  limit = 10,
+  cursor = null,
+  offset = null,
+  pattern = null,
+  filters = null,
+  readOnly = false
+} = {}) {
+  if (!readOnly) await ensureDir(BACKUP_ROOT);
+  const entries = await catalog.entries().catch(error => {
+    if (readOnly && error.code === "ENOENT") return [];
+    throw error;
+  });
   const ids = entries
     .filter(entry => entry.isDirectory() && safeBackupId(entry.name))
     .map(entry => entry.name)
@@ -446,7 +456,10 @@ async function page({ limit = 10, cursor = null, offset = null, pattern = null, 
       if (offset === null) break;
       continue;
     }
-    const [sizeBytes, evidence] = await Promise.all([catalog.size(dir, id).catch(() => null), inventory.evidence(id)]);
+    const [sizeBytes, evidence] = await Promise.all([
+      catalog.size(dir, id, { readOnly }).catch(() => null),
+      inventory.evidence(id)
+    ]);
     items.push({ ...item, sizeBytes, evidence });
   }
   if (offset !== null) return { items, total };

@@ -9,6 +9,11 @@ const options = { timestamps: true, versionKey: false };
 const policy = new Schema(
   {
     _id: String,
+    halted: Boolean,
+    emergencyEpoch: String,
+    operationsRevision: String,
+    operations: Boolean,
+    actions: Schema.Types.Mixed,
     enabled: { type: Boolean, default: false },
     revision: { type: String, required: true }
   },
@@ -57,6 +62,20 @@ const client = new Schema(
         "notifyvn_send",
         "mika_task_propose",
         "task_retry_request",
+        "incident_acknowledge_request",
+        "cache_refresh_request",
+        "webhook_retry_request",
+        "job_action_request",
+        "backup_create_request",
+        "backup_check_request",
+        "recovery_drill_request",
+        "ssl_renewal_request",
+        "ci_retry_request",
+        "container_restart_request",
+        "maintenance_request",
+        "dns_change_request",
+        "feature_change_request",
+        "release_request",
         "addon_report",
         "bundle"
       ],
@@ -65,6 +84,12 @@ const client = new Schema(
     tools: { type: [String], default: undefined },
     bindings: { type: Map, of: String, select: false },
     durationHours: Number,
+    operationsRevision: String,
+    validUntil: Date,
+    boundary: String,
+    targetRef: String,
+    parameters: Schema.Types.Mixed,
+    actionRevision: String,
     alertRequests: Boolean,
     extension: { type: Schema.Types.Mixed },
     allowedIps: { type: [String], default: undefined },
@@ -122,7 +147,12 @@ const approval = new Schema(
     revision: String,
     taskId: id,
     snapshot: String,
-    state: { type: String, enum: ["pending", "declined", "expired", "running", "done", "unknown", "invalid"] },
+    tool: String,
+    preview: Schema.Types.Mixed,
+    state: {
+      type: String,
+      enum: ["pending", "declined", "expired", "running", "done", "reviewed", "unknown", "invalid"]
+    },
     notified: Boolean,
     expiresAt: Date,
     retainUntil: { type: Date, expires: 0 }
@@ -134,6 +164,7 @@ approval.index({ client: 1, generation: 1 }, { unique: true, partialFilterExpres
 const remote = new Schema(
   {
     owner: { type: id, required: true },
+    emergencyEpoch: String,
     provider: { type: String, enum: ["docs", "github"], required: true },
     encrypted: { type: String, select: false },
     binding: { type: String, select: false },
@@ -150,7 +181,13 @@ remote.index({ owner: 1, provider: 1 }, { unique: true });
 const agent = new Schema(
   {
     owner: { type: id, required: true },
+    emergencyEpoch: String,
+    operationsRevision: String,
     kind: { type: String, required: true },
+    started: Date,
+    flowVersion: Number,
+    config: Schema.Types.Mixed,
+    signalState: Schema.Types.Mixed,
     revision: { type: String, required: true },
     enabled: { type: Boolean, default: false },
     device: { type: id, select: false },
