@@ -32,7 +32,7 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode() + b"\n"
 
 
-def expected_inputs(commit, base_image, mongodb, redis, *, distribution_host="test.quangit.pro"):
+def expected_inputs(commit, base_image, mongodb, redis, *, distribution_host="github"):
     if not REPO_SLUG.fullmatch(REPO) or ".." in REPO or not REPO_ID.fullmatch(REPOSITORY_ID):
         raise PermitError("Permit requires the approved source repository")
     if (
@@ -42,7 +42,7 @@ def expected_inputs(commit, base_image, mongodb, redis, *, distribution_host="te
         or not re.fullmatch(r"docker\.io/library/redis@sha256:[a-f0-9]{64}", redis)
     ):
         raise PermitError("Permit requires the exact source and approved immutable image references")
-    if distribution_host not in ("test.quangit.pro", "lab.quangit.pro"):
+    if distribution_host != "github":
         raise PermitError("Unapproved distribution hostname")
     return {
         "schemaVersion": 1,
@@ -58,7 +58,7 @@ def expected_inputs(commit, base_image, mongodb, redis, *, distribution_host="te
     }
 
 
-def prepare(commit, base_image, mongodb, redis, *, now=None, ttl=3600, distribution_host="test.quangit.pro"):
+def prepare(commit, base_image, mongodb, redis, *, now=None, ttl=3600, distribution_host="github"):
     now = int(time.time()) if now is None else now
     if type(now) is not int or type(ttl) is not int or not 1 <= ttl <= MAX_TTL:
         raise PermitError("Invalid permit lifetime")
@@ -153,7 +153,7 @@ def main():
     parser.add_argument("--mongodb", required=True)
     parser.add_argument("--redis", required=True)
     parser.add_argument(
-        "--distribution-host", choices=("test.quangit.pro", "lab.quangit.pro"), default="test.quangit.pro"
+        "--distribution-host", choices=("github",), default="github"
     )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()

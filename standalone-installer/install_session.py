@@ -302,34 +302,20 @@ def ensure_docker(domain: str) -> None:
 
 
 def pull_images(manifest, distribution_host, services=None):
-    from distribution import image_locations, OFFLINE_REGISTRY, runtime_images, VPS_MIRRORS
+    from distribution import image_locations, OFFLINE_REGISTRY
 
-    registry = manifest["registryImages"]
-    original = runtime_images(registry, manifest.get("registryMirrors", {}))
+    images = manifest["registryImages"]
     if distribution_host == OFFLINE_REGISTRY:
-        sources = [image_locations(registry, OFFLINE_REGISTRY)]
-    elif distribution_host == "auto":
-        sources = [registry, *(image_locations(registry, host) for host in VPS_MIRRORS)]
-    elif distribution_host in VPS_MIRRORS:
-        sources = [image_locations(registry, distribution_host), registry]
-    elif distribution_host == "install.quangit.pro":
-        sources = [registry]
-    else:
+        images = image_locations(images, OFFLINE_REGISTRY)
+    elif distribution_host not in ("github", "auto"):
         raise SessionError("Unapproved image distribution source")
     result = {}
-    for name in services or registry:
-        choices = [source[name] for source in sources]
-        if distribution_host == "auto":
-            choices.append(original[name])
-        for ref in dict.fromkeys(choices):
-            try:
-                apply_engine.docker(["pull", ref], timeout=900)
-                result[name] = ref
-                break
-            except apply_engine.ImageUnavailable:
-                continue
-        else:
-            raise SessionError(f"No registry supplies the verified {name} image")
+    for name in services or images:
+        try:
+            apply_engine.docker(["pull", images[name]], timeout=900)
+        except apply_engine.ImageUnavailable as error:
+            raise SessionError(f"Registry does not supply the verified {name} image") from error
+        result[name] = images[name]
     return result
 
 
