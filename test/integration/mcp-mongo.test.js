@@ -123,6 +123,8 @@ for (const platform of [false, true, "ops"])
             "addons.manage"
           ],
           triage: [
+            "capacity.read",
+            "notifications.write",
             "features.read",
             "features.write",
             "mcp.read",
@@ -490,6 +492,53 @@ for (const platform of [false, true, "ops"])
                 assert.equal((await controls("disableOps")).status, 200);
               }
             );
+            await t.test("Competing event consumers keep an uncertain delivery and do not replay it", async t => {
+              const subject = people.triage;
+              const args = {
+                channel: "notifyvn",
+                revision: null,
+                quietFrom: 0,
+                quietUntil: 0,
+                recovery: true,
+                background: true,
+                hold: 0,
+                threshold: 90,
+                cooldown: 10
+              };
+              assert.equal((await subject.call("/watch/cpu", "PUT", args)).status, 409);
+              await controls("enableOps");
+              assert.equal(
+                (await subject.call("/watch/cpu", "PUT", { ...args, url: "https://example.invalid" })).status,
+                400
+              );
+              assert.equal((await subject.call("/watch/cpu", "PUT", args)).status, 200);
+              const automation = require("../../services/mcp/automation");
+              const { Agent } = require("../../models/Mcp");
+              const signal = t.mock.method(require("../../services/mcp/signals"), "observe", async () => ({
+                value: 95,
+                at: Date.now(),
+                source: "test",
+                bad: true
+              }));
+              const notify = t.mock.method(require("../../services/notifyVn"), "send", async () => {
+                throw Error("response lost");
+              });
+              await Promise.all([automation.tick(), automation.tick()]);
+              assert.equal(notify.mock.callCount(), 1);
+              const view = async () => (await subject.call("/watch")).payload.data.items.find(r => r.name === "cpu");
+              assert.equal((await view()).history[0].delivery, "unknown");
+              const due = () => Agent.updateOne({ kind: "watch:cpu" }, { $set: { nextAt: new Date(0) } });
+              await due();
+              await automation.tick();
+              assert.equal(notify.mock.callCount(), 1);
+              signal.mock.mockImplementation(async () => ({ value: 12, at: Date.now(), source: "test", bad: false }));
+              await due();
+              await automation.tick();
+              assert.equal(notify.mock.callCount(), 2);
+              assert.equal((await view()).history[0].status, "recovered");
+              await controls("disableOps");
+              assert.equal((await Agent.findOne({ kind: "watch:cpu" })).enabled, false);
+            });
             return;
           }
           await t.test("Mika SDK client, PKCE, admin approval, isolation and revocation", async t => {

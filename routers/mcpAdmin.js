@@ -22,6 +22,12 @@ router.put("/action", requireAction, recent, async (req, res) =>
 router.put("/control", requireAction, recent, async (req, res) =>
   res.apiSuccess(await require("../services/mcp/safety").control(req))
 );
+const automation = require("../services/mcp/automation");
+router.get("/watch", async (req, res) => res.apiSuccess(await automation.list(req)));
+router.put("/watch/:name", requireAction, recent, async (req, res) => res.apiSuccess(await automation.save(req)));
+router.delete("/watch/:name/:revision", requireAction, async (req, res) =>
+  res.apiSuccess(await automation.disable(req))
+);
 router.get("/agents", async (req, res) => res.apiSuccess(await agents.list(req)));
 router.put("/agents/:kind", requireAction, recent, async (req, res) => res.apiSuccess(await agents.save(req)));
 router.delete("/agents/:kind/:revision", async (req, res) => res.apiSuccess(await agents.disable(req)));

@@ -268,7 +268,9 @@ let timer,
   stopping = false;
 async function tick() {
   const now = new Date();
+  await require("./automation").tick();
   const due = await Agent.find({
+    kind: { $in: Object.keys(report.recipes) },
     enabled: true,
     nextAt: { $lte: now },
     $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }]
@@ -291,7 +293,7 @@ function start() {
       .finally(() => {
         pending = null;
       });
-  }, 60000);
+  }, 30000);
   timer.unref();
 }
 async function stop() {

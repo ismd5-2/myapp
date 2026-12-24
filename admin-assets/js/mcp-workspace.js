@@ -573,6 +573,100 @@ window.mcpWorkspace = context => {
     }
     host.append(grid);
   }
+  async function watchers(host, current, open) {
+    const { items, canNotify } = await request("/watch");
+    if (!current()) return;
+    host.append(note("watchHint", "info"));
+    const grid = box("row g-4 mt-1");
+    for (const item of items) {
+      const col = box("col-12 col-xl-6"),
+        card = box("border rounded p-4 d-flex flex-column gap-4 h-100");
+      card.dataset.mcpWatch = item.name;
+      card.append(el("h4", t("watch_" + item.name), "fs-5 m-0"));
+      const path = "/watch/" + item.name;
+      const change = (method, url, body) =>
+        context.act({
+          confirm: method === "PUT" ? "watchConfirm" : "agentStopConfirm",
+          success: "savedControl",
+          perform: async () => {
+            if (!current()) return;
+            await request(url, method, body);
+            if (current()) await open();
+          }
+        });
+      if (item.enabled) {
+        if (item.canUse) {
+          card.append(line("watchState", t("watch_" + item.state)), line("agentLast", date(item.lastAt)));
+          for (const [key, v] of Object.entries(item.config))
+            card.append(
+              line(
+                "watch_" + key,
+                typeof v === "boolean"
+                  ? t(v ? "metricYes" : "metricNo")
+                  : key === "channel"
+                    ? t("watch_" + v)
+                    : String(v)
+              )
+            );
+        }
+        card.append(button("agentPause", "light-danger", () => change("DELETE", path + "/" + item.revision)));
+      } else if (item.canUse) {
+        const form = el("form", "", "row g-3");
+        const values = { cooldown: 30, quietFrom: 0, quietUntil: 0, ...item.defaults, ...item.config };
+        const controls = {};
+        for (const key of ["threshold", "hold", "cooldown", "quietFrom", "quietUntil"]) {
+          if (values[key] === undefined) continue;
+          const field = el("label", t("watch_" + key), "col-12 col-sm-6 form-label");
+          const input = el("input", "", "form-control form-control-solid mt-2");
+          input.name = key;
+          input.type = "number";
+          input.required = true;
+          input.min = key === "cooldown" ? "1" : "0";
+          input.max = String(key === "threshold" ? item.max : key.startsWith("quiet") ? 23 : 1440);
+          input.value = String(values[key]);
+          field.append(input);
+          form.append(field);
+          controls[key] = input;
+        }
+        const channel = selector("watch_channel", [
+          ["admin", t("watch_admin")],
+          ...(canNotify ? [["notifyvn", "NotifyVN"]] : [])
+        ]);
+        const recovery = selector("watch_recovery", [
+          [1, t("metricYes")],
+          [0, t("metricNo")]
+        ]);
+        if (values.channel === "notifyvn" && canNotify) channel.input.value = "notifyvn";
+        recovery.input.value = values.recovery === false ? "0" : "1";
+        form.append(channel.label, recovery.label);
+        form.addEventListener("submit", event => event.preventDefault());
+        card.append(
+          form,
+          button("watchStart", "primary", () => {
+            if (!form.reportValidity()) return;
+            const body = {
+              background: true,
+              revision: item.revision,
+              channel: channel.input.value,
+              recovery: recovery.input.value === "1"
+            };
+            for (const [k, input] of Object.entries(controls)) body[k] = input.valueAsNumber;
+            return change("PUT", path, body);
+          })
+        );
+      }
+      for (const r of item.history?.slice(0, 5) || [])
+        card.append(
+          line(
+            "watchState",
+            date(r.at) + " · " + t("watch_" + r.status) + " · " + (r.value ?? "—") + " · " + t("delivery_" + r.delivery)
+          )
+        );
+      col.append(card);
+      grid.append(col);
+    }
+    host.append(grid);
+  }
   function directory(host) {
     const lookup = el("input", "", "form-control form-control-solid mb-4");
     lookup.type = "search";
@@ -610,7 +704,7 @@ window.mcpWorkspace = context => {
     host.append(lookup, grid);
     draw();
   }
-  const panels = { directory, traffic, approvals, library, remotes, extensions, agents };
+  const panels = { watchers, directory, traffic, approvals, library, remotes, extensions, agents };
   function update() {
     const data = snapshot();
     const keys = [
@@ -620,6 +714,7 @@ window.mcpWorkspace = context => {
       ...(data.tools.some(n => n.endsWith("_request")) ? ["approvals"] : []),
       ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
       ...(data.canManage ? ["remotes", "agents"] : []),
+      ...(data.canSwitch && data.operations ? ["watchers"] : []),
       ...(data.tools.includes("addon_report") ? ["extensions"] : [])
     ];
     const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage, data.directory]);
