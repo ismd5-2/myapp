@@ -72,6 +72,7 @@ function cookieValue(header, name) {
 function clearAdminSubscriptions(socket) {
   if (socket.data.editorRoom) require("./codeEditor").rooms.revoke(socket);
   socket.data.apiMonitorWatching = false;
+  socket.data.adminFeed = null;
   syncApiMonitorWatch();
   nginxLive.unsubscribe(socket);
   require("./adminOperations").unsubscribe(socket);
@@ -141,9 +142,24 @@ function clusterPublish(type, payload = {}) {
     .catch(error => logger.warn("realtime.cluster_publish_failed", { error, type }));
 }
 
-function localEmitPermission(grant, event, data) {
+// The current web shell requests only the feed used by its mounted Admin view.
+// Legacy clients keep their existing delivery contract. Feed selection never grants access.
+const adminFeeds = new Map([
+  ["analytics:online", "analytics"],
+  ["analytics:changed", "analytics"],
+  ["admin:user-presence", "users"],
+  ["core:database-health", "database"],
+  ["security:defense:metrics", "defense"],
+  ["operations:changed", "operations"]
+]);
+
+const adminFeedNames = new Set(adminFeeds.values());
+
+function localEmitPermission(grant, event, data, createData) {
   if (!io) return;
+  const feed = adminFeeds.get(event);
   for (const socket of io.sockets.sockets.values()) {
+    if (feed && socket.data.scopedAdminFeeds && socket.data.adminFeed !== feed) continue;
     if (
       socket.data.userId &&
       !socket.data.sessionInvalid &&
@@ -151,14 +167,23 @@ function localEmitPermission(grant, event, data) {
       (!event.startsWith("api-monitor:") || socket.data.apiMonitorWatching === true) &&
       Date.now() < socket.data.expiresAt &&
       require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, grant)
-    )
+    ) {
+      if (createData && data === undefined) data = createData();
       socket.emit(event, data);
+    }
   }
 }
 
 function broadcastOnline() {
-  if (!io) return;
-  localEmitPermission("analytics.read", "analytics:online", analytics.onlineSnapshot());
+  localEmitPermission("analytics.read", "analytics:online", undefined, analytics.onlineSnapshot);
+}
+
+function broadcastUserPresence(userId) {
+  localEmitPermission("users.read", "admin:user-presence", undefined, () => ({
+    userId,
+    ...userPresence.snapshot(userId),
+    onlineCount: userPresence.onlineCount()
+  }));
 }
 
 async function resyncCluster() {
@@ -369,6 +394,7 @@ function init(server) {
             );
             if (!socket.data.adminAccessVerified) {
               socket.data.apiMonitorWatching = false;
+              socket.data.adminFeed = null;
               socket.leave(adminChannel());
               nginxLive.unsubscribe(socket);
               require("./adminOperations").unsubscribe(socket);
@@ -752,7 +778,18 @@ function init(server) {
         userAgent: socket.data.userAgent
       });
 
-      if (canAdmin("analytics.read")) socket.emit("analytics:online", analytics.onlineSnapshot());
+      socket.data.scopedAdminFeeds = socket.handshake.auth?.scopedAdminFeeds === true;
+      if (socket.data.scopedAdminFeeds && socket.data.userId) {
+        let revision = 0;
+        socket.on("admin:feed", input => {
+          // Async session verification can finish out of order during rapid tab changes.
+          if (!Number.isSafeInteger(input?.revision) || input.revision <= revision) return;
+          revision = input.revision;
+          socket.data.adminFeed = socket.data.adminAccessVerified && adminFeedNames.has(input.feed) ? input.feed : null;
+          if (socket.data.adminFeed === "analytics" && canAdmin("analytics.read"))
+            socket.emit("analytics:online", analytics.onlineSnapshot());
+        });
+      } else if (canAdmin("analytics.read")) socket.emit("analytics:online", analytics.onlineSnapshot());
       let visibleSince = 0,
         currentVisit = "";
       function untrack() {
@@ -827,11 +864,7 @@ function init(server) {
         if (!socket.data.userId) return;
         await userPresence.touch(socket, payload);
         publishUserPresence(socket, payload);
-        localEmitPermission("users.read", "admin:user-presence", {
-          userId: socket.data.userId,
-          ...userPresence.snapshot(socket.data.userId),
-          onlineCount: userPresence.onlineCount()
-        });
+        broadcastUserPresence(socket.data.userId);
       });
 
       socket.on("analytics:hello", handleActivity);
@@ -871,11 +904,7 @@ function init(server) {
           clusterPublish("user-presence-disconnect", {
             data: { userId: socket.data.userId, socketId: socket.id }
           });
-          localEmitPermission("users.read", "admin:user-presence", {
-            userId: socket.data.userId,
-            ...userPresence.snapshot(socket.data.userId),
-            onlineCount: userPresence.onlineCount()
-          });
+          broadcastUserPresence(socket.data.userId);
         }
         if (socket.data.visitorId && tracking.enabled()) {
           const data = base();
@@ -1117,23 +1146,13 @@ async function onClusterMessage(message) {
     case "user-presence-touch": {
       userPresence.applyTouch(payload.data || {});
       const userId = String(payload.data?.userId || "");
-      if (userId)
-        localEmitPermission("users.read", "admin:user-presence", {
-          userId,
-          ...userPresence.snapshot(userId),
-          onlineCount: userPresence.onlineCount()
-        });
+      if (userId) broadcastUserPresence(userId);
       return;
     }
     case "user-presence-disconnect": {
       userPresence.applyDisconnect(payload.data || {});
       const userId = String(payload.data?.userId || "");
-      if (userId)
-        localEmitPermission("users.read", "admin:user-presence", {
-          userId,
-          ...userPresence.snapshot(userId),
-          onlineCount: userPresence.onlineCount()
-        });
+      if (userId) broadcastUserPresence(userId);
       return;
     }
     case "visitor-presence-connect":

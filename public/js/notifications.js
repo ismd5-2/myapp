@@ -195,7 +195,11 @@
     return words.justNow;
   }
   function updateTimes() {
-    for (const time of list.querySelectorAll("time")) time.textContent = relativeTime(time.dateTime);
+    if (!list.getClientRects().length) return;
+    for (const time of list.querySelectorAll("time")) {
+      const label = relativeTime(time.dateTime);
+      if (time.textContent !== label) time.textContent = label;
+    }
   }
   function paintRead(box, read) {
     box.dataset.read = read ? "1" : "0";

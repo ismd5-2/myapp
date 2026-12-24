@@ -1032,6 +1032,7 @@
       }
     };
     window.App?.socket?.on("admin:user-presence", adminPresenceHandler);
+    const stopFeed = App.watchAdminFeed?.("users");
     return {
       views: { users },
       cleanup() {
@@ -1040,6 +1041,7 @@
         window.AdminEmail?.dispose();
         userInfinite?.destroy();
         userInfinite = null;
+        stopFeed?.();
         if (adminPresenceHandler) window.App?.socket?.off("admin:user-presence", adminPresenceHandler);
         adminPresenceHandler = null;
       }

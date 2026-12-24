@@ -179,23 +179,23 @@
     root.querySelectorAll?.("table").forEach(syncLocalTable);
   }
 
+  // A live collection follows AJAX replacements without a selector scan on every scroll.
+  const tables = document.getElementsByTagName("table");
   function revealLocalTables() {
-    document.querySelectorAll("table").forEach(table => {
-      if (table.dataset.appInfiniteRemote === "1" || table.dataset.infiniteTable === "off") return;
-      if (tableScrollProgress(table, tableScrollRoot(table)) < TABLE_SCROLL_THRESHOLD) return;
+    for (const table of tables) {
       const state = localTableStates.get(table);
+      if (!state || table.dataset.appInfiniteRemote === "1" || table.dataset.infiniteTable === "off") continue;
       const body = table.tBodies?.[0];
-      if (!state || !body || !table.isConnected) return;
-      const rows = Array.from(body.rows);
-      if (state.visible >= rows.length) return;
+      if (!body || state.visible >= body.rows.length) continue;
+      if (tableScrollProgress(table, tableScrollRoot(table)) < TABLE_SCROLL_THRESHOLD) continue;
       state.visible += LOCAL_TABLE_SIZE;
       syncLocalTable(table);
-    });
+    }
   }
 
   let localTableFrame = 0;
   const onLocalTableScroll = () => {
-    if (localTableFrame) return;
+    if (localTableFrame || !tables.length) return;
     localTableFrame = requestAnimationFrame(() => {
       localTableFrame = 0;
       revealLocalTables();

@@ -1638,6 +1638,7 @@
         }, 1500);
       };
       window.App?.socket?.on("analytics:changed", changed);
+      const stopFeed = App.watchAdminFeed?.("analytics", changed);
       window.App?.socket?.on("connect", changed);
       const legacy = node("section");
       legacy.append(
@@ -1670,6 +1671,7 @@
         visitorInfinite = null;
         clearTimeout(liveTimer);
         clearTimeout(searchTimer);
+        stopFeed?.();
         window.App?.socket?.off("analytics:changed", changed);
         window.App?.socket?.off("connect", changed);
       };

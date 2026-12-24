@@ -1,3 +1,8 @@
+## 1.148.2 · 25/12/2026
+
+- Giảm tải khi để trang mở sau đăng nhập. Admin chỉ nhận số liệu trực tiếp cho màn hình tương ứng. Trang tổng quan chỉ cập nhật chi tiết đang mở và nhận mẫu mới nhất khi thu gọn biểu đồ.
+- Giảm số lần ghi lịch sử khi cuộn trang. Các bảng chỉ được đo để tải thêm khi còn hàng chưa hiển thị. Khi chuyển trang bằng AJAX, hệ thống lưu ngay vị trí cuộn để dùng khi quay lại.
+
 ## Giao diện 14 tiện ích · 24/12/2026
 
 - Các tiện ích dùng màu, bảng, thẻ và biểu mẫu theo giao diện hệ thống. Danh sách công cụ dài có thể thu gọn trên điện thoại. Ghi chú, Rút gọn link và Internet Toolbox có bộ lọc và hiển thị số kết quả.

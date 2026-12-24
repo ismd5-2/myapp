@@ -846,10 +846,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     const onSnapshot = state => draw(state);
     const onReconnect = () => reload().catch(error => App.toast(error.message, true));
     App.socket?.on("core:database-health", onSnapshot);
+    const stopFeed = App.watchAdminFeed?.("database", onReconnect);
     App.socket?.on("connect", onReconnect);
     activeCleanup = () => {
       disposed = true;
       clearTables();
+      stopFeed?.();
       App.socket?.off("core:database-health", onSnapshot);
       App.socket?.off("connect", onReconnect);
     };

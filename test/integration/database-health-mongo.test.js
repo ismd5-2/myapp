@@ -58,7 +58,8 @@ test(
         const session = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "Health test" });
         const client = await httpClient(base, session.token);
         client.live = await socketClient(base, session.token, services.realtime);
-        sockets.push(client.live);
+        client.scoped = await socketClient(base, session.token, services.realtime, { scopedAdminFeeds: true });
+        sockets.push(client.live, client.scoped);
         clients.push(client);
       }
       const [reader, outsider] = clients;
@@ -81,6 +82,29 @@ test(
         outsider.live.events.some(([event]) => event === "core:database-health"),
         false
       );
+      // A marker sent on the same ordered transport proves which broadcasts arrived.
+      async function select(live, feed, revision) {
+        const processed = new Promise(resolve => live.socket.once("admin:feed", resolve));
+        live.send("admin:feed", { feed, revision });
+        await processed;
+      }
+      async function expectScoped(live, marker, expected) {
+        services.realtime.emitLocalPermission("database.read", "core:database-health", { marker });
+        live.socket.emit("test:barrier", marker);
+        await until(() => live.events.some(([name, value]) => name === "test:barrier" && value === marker));
+        assert.equal(
+          live.events.some(([name, value]) => name === "core:database-health" && value.marker === marker),
+          expected
+        );
+      }
+      await expectScoped(reader.scoped, "off-screen", false);
+      await select(reader.scoped, "database", 1);
+      await select(outsider.scoped, "database", 1);
+      await expectScoped(reader.scoped, "active", true);
+      await expectScoped(outsider.scoped, "denied", false);
+      await select(reader.scoped, null, 3);
+      await select(reader.scoped, "database", 2);
+      await expectScoped(reader.scoped, "stale", false);
       const before = await Sample.countDocuments();
       services.cache.clear("databaseHealth");
       await health.inspect({ force: true });
