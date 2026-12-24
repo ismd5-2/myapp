@@ -269,6 +269,7 @@ let timer,
 async function tick() {
   const now = new Date();
   await require("./automation").tick();
+  await require("./flows").tick();
   const due = await Agent.find({
     kind: { $in: Object.keys(report.recipes) },
     enabled: true,

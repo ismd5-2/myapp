@@ -93,7 +93,19 @@ for (const groupName of ["browser", "panels", "bundle"])
                   "mcp.write",
                   "system.write",
                   "audit.read",
-                  ...(panelsOnly ? ["addons.manage", "backups.read", "backups.verify"] : [])
+                  ...(panelsOnly
+                    ? [
+                        "addons.manage",
+                        "backups.read",
+                        "backups.verify",
+                        "incidents.read",
+                        "updates.read",
+                        "tasks.read",
+                        "system.read",
+                        "capacity.read",
+                        "loadbalancer.read"
+                      ]
+                    : [])
                 ],
                 "vi"
               );
@@ -238,6 +250,28 @@ for (const groupName of ["browser", "panels", "bundle"])
             await press(page, report + selector("agentPause"));
             await confirm(page, labels.agentStopConfirm);
             await page.waitForSelector(report + selector("agentSave"), { visible: true });
+            await click("enableOps");
+            await confirm(page, labels.enableOpsConfirm);
+            await press(page, "#mcp-nav-watchers");
+            await page.waitForSelector('[data-mcp-watch="cpu"]', { visible: true });
+            await layout(page, "event conditions");
+            await press(page, "#mcp-nav-releaseFlow");
+            await press(page, selector("stepDown"));
+            assert.equal(
+              await page.$eval("#mcp-work-releaseFlow ol li:nth-child(2)", n => n.dataset.mcpStep),
+              "timeline"
+            );
+            await page.select('#mcp-work-releaseFlow select[name="flowScenario"]', "regression");
+            await press(page, selector("flowPreview"));
+            await page.waitForSelector('[data-mcp-verdict="regression"]', { visible: true });
+            await layout(page, "release flow");
+            await press(page, selector("flowSave"));
+            await confirm(page, labels.flowConfirm);
+            await press(page, "#mcp-work-releaseFlow " + selector("agentPause"));
+            await confirm(page, labels.agentStopConfirm);
+            await page.waitForSelector(selector("flowSave"), { visible: true });
+            await click("disableOps");
+            await confirm(page, labels.disableOpsConfirm);
             assert.equal(await require("../../models/Mcp").Agent.countDocuments({ enabled: true }), 0);
             assert.equal(await require("../../models/Mcp").Remote.countDocuments(), 0);
             assert.equal(await page.$eval("[data-mcp-state]", el => el.textContent), labels.off);

@@ -123,6 +123,10 @@ for (const platform of [false, true, "ops"])
             "addons.manage"
           ],
           triage: [
+            "updates.read",
+            "tasks.read",
+            "loadbalancer.read",
+            "system.read",
             "capacity.read",
             "notifications.write",
             "features.read",
@@ -539,6 +543,95 @@ for (const platform of [false, true, "ops"])
               await controls("disableOps");
               assert.equal((await Agent.findOne({ kind: "watch:cpu" })).enabled, false);
             });
+            await t.test(
+              "Release checklist survives worker restart, decision races and an emergency shutdown",
+              async t => {
+                const who = people.triage;
+                const { Agent } = require("../../models/Mcp");
+                const flows = require("../../services/mcp/flows"),
+                  evidence = require("../../services/mcp/evidence"),
+                  catalog = require("../../services/mcp/catalog");
+                const body = {
+                  revision: null,
+                  background: true,
+                  config: { steps: flows.template, threshold: 2, channel: "notifyvn" }
+                };
+                assert.equal((await who.call("/flow", "PUT", body)).status, 403);
+                assert.equal((await controls("enableOps")).status, 200);
+                assert.equal((await operator.call("/flow")).status, 403);
+                const example = await who.call("/flow/preview", "POST", { config: body.config, example: "regression" });
+                assert.equal(example.status, 200);
+                assert.equal(example.payload.data.result, "regression");
+                assert.equal(await Agent.countDocuments({ kind: "flow:release" }), 0);
+                assert.equal((await who.call("/flow", "PUT", body)).status, 200);
+                assert.equal((await who.call("/flow", "PUT", body)).status, 409);
+                const now = Date.now(),
+                  sha = "a".repeat(40);
+                await Agent.updateOne({ kind: "flow:release" }, { $set: { started: new Date(now - 3600000) } });
+                const source = {
+                  repositoryId: 9,
+                  repository: "demo/repo",
+                  historyObservedAt: now / 1000,
+                  runs: [
+                    {
+                      repositoryId: 9,
+                      repository: "demo/repo",
+                      runId: 119,
+                      attempt: 2,
+                      sha,
+                      assessment: { eligibleHistory: true, observedAt: new Date(now - 1800000).toISOString() }
+                    }
+                  ]
+                };
+                t.mock.method(evidence, "production", async () => source);
+                const read = t.mock.method(catalog, "read", async (u, client, args) => {
+                  assert.equal(args.runId, 119);
+                  assert.equal(args.attempt, 2);
+                  if (client.tool === "deployment_verify")
+                    return { state: "verified", expectedSha: sha, expectedReporters: 2, matchedReporters: 2 };
+                  return {
+                    item: { success: true, sha },
+                    before: { ratePct: 1, samples: 10, reporters: 2 },
+                    after: { ratePct: 6, samples: 20, reporters: 2 }
+                  };
+                });
+                const notify = t.mock.method(require("../../services/notifyVn"), "send", async () => {
+                  throw Error("lost");
+                });
+                const view = async () => (await who.call("/flow")).payload.data;
+                await Promise.all([flows.tick(), flows.tick()]);
+                const latest = await view(),
+                  entry = latest.history[0];
+                assert.equal(entry.pending, true);
+                assert.equal(entry.delivery, "unknown");
+                const due = () => Agent.updateOne({ kind: "flow:release" }, { $set: { nextAt: new Date(0) } });
+                await due();
+                await flows.tick();
+                assert.equal(notify.mock.callCount(), 1);
+                assert.equal(read.mock.callCount(), 2);
+                const answer = () =>
+                  who.call("/flow/decision", "POST", {
+                    revision: latest.revision,
+                    receipt: entry.receipt,
+                    accept: true
+                  });
+                assert.deepEqual((await Promise.all([answer(), answer()])).map(r => r.status).sort(), [200, 409]);
+                await due();
+                await flows.tick();
+                assert.equal(notify.mock.callCount(), 1);
+                assert.equal((await view()).history[0].decision, "reviewed");
+                assert.equal((await who.call("/flow/" + latest.revision, "DELETE")).status, 200);
+                const stopped = await view();
+                assert.equal((await who.call("/flow", "PUT", { ...body, revision: stopped.revision })).status, 200);
+                const revision = await view();
+                assert.equal(revision.version, 2);
+                assert.equal(revision.history[0].version, 1);
+                assert.equal((await controls("haltAll")).status, 200);
+                assert.equal((await Agent.findOne({ kind: "flow:release" })).enabled, false);
+                assert.equal((await controls("releaseHalt")).status, 200);
+                assert.equal((await who.call("/flow")).status, 403);
+              }
+            );
             return;
           }
           await t.test("Mika SDK client, PKCE, admin approval, isolation and revocation", async t => {

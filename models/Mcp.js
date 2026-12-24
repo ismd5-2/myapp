@@ -185,6 +185,7 @@ const agent = new Schema(
     operationsRevision: String,
     kind: { type: String, required: true },
     started: Date,
+    flowVersion: Number,
     config: Schema.Types.Mixed,
     signalState: Schema.Types.Mixed,
     revision: { type: String, required: true },

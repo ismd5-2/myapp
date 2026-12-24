@@ -154,6 +154,7 @@ async function overview(req) {
     halted: server.halted,
     operationsRevision: server.operationsRevision,
     operations: server.operations,
+    canFlow: server.operations && require("./flows").permitted(req.user),
     actions: proposals.names
       .filter(name => server.operations && catalog.permitted(req.user, name))
       .map(name => ({ name, sample: proposals.actions[name].sample, revision: server.actions[name] || null })),

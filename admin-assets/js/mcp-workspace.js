@@ -667,6 +667,207 @@ window.mcpWorkspace = context => {
     }
     host.append(grid);
   }
+  async function releaseFlow(host, current, open) {
+    const data = await request("/flow");
+    if (!current()) return;
+    const config = data.config;
+    const disabled = data.enabled;
+    const canvas = box("row g-4"),
+      editor = box("col-12 col-xl-6 min-w-0"),
+      sidebar = box("col-12 col-xl-6 min-w-0");
+    const chain = el("ol", "", "list-unstyled d-flex flex-column gap-2");
+    const draft = box("border rounded p-4 d-flex flex-column gap-4");
+    const result = box("mt-4 text-break");
+    result.setAttribute("aria-live", "polite");
+    const invalidate = () => result.replaceChildren();
+    function swap() {
+      if (disabled) return;
+      [config.steps[1], config.steps[2]] = [config.steps[2], config.steps[1]];
+      invalidate();
+      render();
+    }
+    let moving = null;
+    function render() {
+      chain.replaceChildren();
+      for (const [index, key] of config.steps.entries()) {
+        const tile = el(
+          "li",
+          "",
+          row + " border rounded py-3 px-4 " + (key === "condition" ? "bg-light-warning" : "bg-light-primary")
+        );
+        tile.dataset.mcpStep = key;
+        tile.append(
+          el("span", String(index + 1).padStart(2, "0") + "  " + t("step_" + key), "fw-semibold text-gray-900 " + wrap)
+        );
+        if (!disabled && [1, 2].includes(index)) {
+          tile.draggable = true;
+          tile.classList.add("cursor-move");
+          tile.addEventListener("dragstart", e => {
+            moving = index;
+            e.dataTransfer.setData("text/plain", key);
+          });
+          tile.addEventListener("dragend", () => {
+            moving = null;
+          });
+          tile.addEventListener("dragover", e => {
+            if (moving && moving !== index) e.preventDefault();
+          });
+          tile.addEventListener("drop", e => {
+            e.preventDefault();
+            if (moving && moving !== index) swap();
+            moving = null;
+          });
+          tile.append(
+            button(index === 1 ? "stepDown" : "stepUp", "light", swap, index === 1 ? "arrow-down" : "arrow-up")
+          );
+        }
+        chain.append(tile);
+      }
+    }
+    const threshold = el("input", "", "form-control form-control-solid mt-2");
+    threshold.type = "number";
+    threshold.min = "0";
+    threshold.max = "100";
+    threshold.step = "0.1";
+    threshold.value = String(config.threshold);
+    threshold.required = true;
+    threshold.disabled = disabled;
+    const label = el("label", t("flowThreshold"), "form-label");
+    label.append(threshold);
+    const channel = selector("watch_channel", [
+      ["admin", t("watch_admin")],
+      ...(data.canNotify ? [["notifyvn", "NotifyVN"]] : [])
+    ]);
+    channel.input.disabled = disabled;
+    channel.input.value = config.channel;
+    const example = selector(
+      "flowScenario",
+      ["healthy", "incomplete", "regression"].map(k => [k, t("flow_" + k)])
+    );
+    draft.append(label, channel.label);
+    for (const [k, blocks] of [
+      ["flowNotify", ["notify"]],
+      ["flowReview", ["request", "wait"]]
+    ]) {
+      const toggle = el("input", "", "form-check-input");
+      toggle.type = "checkbox";
+      toggle.disabled = disabled;
+      toggle.checked = config.steps.includes(blocks[0]);
+      const group = el("label", "", "form-check form-check-custom gap-3");
+      group.append(toggle, el("span", t(k), "form-check-label " + wrap));
+      toggle.addEventListener("change", () => {
+        config.steps = config.steps.filter(s => !blocks.includes(s));
+        if (toggle.checked) config.steps.splice(k === "flowNotify" ? 4 : config.steps.length - 1, 0, ...blocks);
+        if (k === "flowNotify") {
+          channel.input.disabled = !toggle.checked;
+          if (!toggle.checked) channel.input.value = "admin";
+        }
+        invalidate();
+        render();
+      });
+      draft.append(group);
+    }
+    channel.input.disabled = disabled || !config.steps.includes("notify");
+    draft.append(example.label);
+    draft.addEventListener("input", invalidate);
+    function display(record) {
+      const card = box("border rounded p-4 mb-3");
+      card.dataset.mcpVerdict = record.result;
+      card.append(
+        el("h5", t("flow_" + record.result), "fs-6 mb-3"),
+        line("flowRates", [record.before, record.after].map(r => (r == null ? "—" : r.toFixed(2) + "%")).join(" → ")),
+        line("flowCoverage", (record.matched ?? "—") + " / " + (record.expected ?? "—"))
+      );
+      if (!record.dryRun)
+        card.append(
+          line("flowVersion", record.version + " · " + date(record.at)),
+          line("flowRun", record.runId + " / " + record.attempt + " · " + record.sha, true),
+          el("small", t("delivery_" + record.delivery))
+        );
+      for (const s of record.receipts)
+        card.append(
+          el(
+            "div",
+            t("step_" + s.step) + " · " + t("flowState_" + s.status) + " · " + date(s.at),
+            "border-top fs-7 py-2 " + wrap
+          )
+        );
+      if (record.pending) {
+        const buttons = box(row);
+        for (const accept of [false, true])
+          buttons.append(
+            button(accept ? "approveReview" : "decline", accept ? "primary" : "light-danger", () =>
+              change(
+                "/decision",
+                "POST",
+                { accept, receipt: record.receipt, revision: data.revision },
+                accept ? "flowDecision" : "confirmReject"
+              )
+            )
+          );
+        card.append(note("flowNoChange"), line("expires", date(record.expiresAt)), buttons);
+      } else if (record.decision === "reviewed") {
+        const link = el("a", t("nativeReview"), "btn btn-light-primary btn-sm");
+        link.href = "/admin?tab=updates";
+        card.append(link);
+      } else if (record.decision) card.append(line("watchState", t("status_" + record.decision)));
+      return card;
+    }
+    const change = (path, method, body, confirm) =>
+      context.act({
+        confirm,
+        success: "savedControl",
+        perform: async () => {
+          if (!current()) return;
+          await request("/flow" + path, method, body);
+          if (current()) await open();
+        }
+      });
+    function payload() {
+      return { ...config, steps: [...config.steps], channel: channel.input.value, threshold: threshold.valueAsNumber };
+    }
+    draft.append(
+      button(
+        "flowPreview",
+        "light-primary",
+        () => {
+          if (!threshold.reportValidity()) return;
+          const sample = { example: example.input.value, config: payload() };
+          return context.act({
+            perform: async () => {
+              if (!current()) return;
+              const r = await request("/flow/preview", "POST", sample);
+              if (
+                current() &&
+                example.input.value === sample.example &&
+                JSON.stringify(sample.config) === JSON.stringify(payload())
+              )
+                result.replaceChildren(note("flowSample", "info"), display(r));
+            }
+          });
+        },
+        "play"
+      )
+    );
+    if (disabled)
+      draft.append(
+        button("agentPause", "light-danger", () => change("/" + data.revision, "DELETE", undefined, "agentStopConfirm"))
+      );
+    else
+      draft.append(
+        button("flowSave", "primary", () => {
+          if (threshold.reportValidity())
+            return change("", "PUT", { revision: data.revision, background: true, config: payload() }, "flowConfirm");
+        })
+      );
+    editor.append(el("h4", t("flowVersion") + " " + (data.version || "—"), "fs-5 mb-3"), chain);
+    sidebar.append(draft, result);
+    canvas.append(editor, sidebar);
+    host.append(note("flowHint", "info"), canvas);
+    render();
+    if (data.history.length) host.append(el("h4", t("flowHistory"), "mt-6 fs-5"));
+    for (const record of data.history) host.append(display(record));
+  }
   function directory(host) {
     const lookup = el("input", "", "form-control form-control-solid mb-4");
     lookup.type = "search";
@@ -704,7 +905,7 @@ window.mcpWorkspace = context => {
     host.append(lookup, grid);
     draw();
   }
-  const panels = { watchers, directory, traffic, approvals, library, remotes, extensions, agents };
+  const panels = { releaseFlow, watchers, directory, traffic, approvals, library, remotes, extensions, agents };
   function update() {
     const data = snapshot();
     const keys = [
@@ -715,6 +916,7 @@ window.mcpWorkspace = context => {
       ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
       ...(data.canManage ? ["remotes", "agents"] : []),
       ...(data.canSwitch && data.operations ? ["watchers"] : []),
+      ...(data.canFlow ? ["releaseFlow"] : []),
       ...(data.tools.includes("addon_report") ? ["extensions"] : [])
     ];
     const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage, data.directory]);

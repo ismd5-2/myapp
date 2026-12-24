@@ -22,6 +22,18 @@ router.put("/action", requireAction, recent, async (req, res) =>
 router.put("/control", requireAction, recent, async (req, res) =>
   res.apiSuccess(await require("../services/mcp/safety").control(req))
 );
+const flows = require("../services/mcp/flows");
+router.get("/flow", async (req, res) => res.apiSuccess(await flows.view(req)));
+router.post(
+  "/flow/preview",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "mcp-flow-preview" }),
+  async (req, res) => res.apiSuccess(await flows.preview(req))
+);
+router.put("/flow", requireAction, recent, async (req, res) => res.apiSuccess(await flows.save(req)));
+router.delete("/flow/:revision", requireAction, async (req, res) => res.apiSuccess(await flows.pause(req)));
+router.post("/flow/decision", requireAction, recent, async (req, res) => res.apiSuccess(await flows.decide(req)));
 const automation = require("../services/mcp/automation");
 router.get("/watch", async (req, res) => res.apiSuccess(await automation.list(req)));
 router.put("/watch/:name", requireAction, recent, async (req, res) => res.apiSuccess(await automation.save(req)));
