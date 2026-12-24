@@ -370,6 +370,7 @@ function githubCenterRun(int $runId, ?callable $api = null): array
     return ['url' => $url, 'jobs' => $jobs, 'total' => (int) ($response['total_count'] ?? 0),
         'repositoryId' => $source['repositoryId'], 'runId' => $runId, 'sha' => $run['head_sha'] ?? null,
         'attempt' => $run['run_attempt'] ?? null,
+        'pullRequestCheck' => githubCenterControllableRun($run) && ($run['conclusion'] ?? null) === 'failure',
         'attemptBound' => isset($run['run_attempt']) && !empty($jobs) && count($jobs) === count($response['jobs']) &&
             !array_filter($response['jobs'], static fn($job) => ($job['run_attempt'] ?? null) !== $run['run_attempt'] ||
                 ($job['head_sha'] ?? null) !== ($run['head_sha'] ?? null))];

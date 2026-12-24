@@ -290,7 +290,7 @@ function register(server, user, client, beforeSend) {
         inputSchema: z.strictObject({ eventId: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/) }),
         outputSchema: z.strictObject({
           id: z.string().regex(/^[a-f0-9]{64}$/),
-          state: z.enum(["pending", "expired", "declined", "running", "done", "invalid", "unknown"]),
+          state: z.enum(["pending", "expired", "declined", "running", "done", "reviewed", "invalid", "unknown"]),
           expiresAt: z.iso.datetime()
         })
       },

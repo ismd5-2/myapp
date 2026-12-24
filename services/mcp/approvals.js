@@ -120,6 +120,7 @@ async function list(req) {
       ...outcome(record),
       name: permitted.find(c => c._id === record.client).name,
       tool: record.tool || "task_retry_request",
+      route: requests.actions[record.tool]?.route,
       ...(record.taskId
         ? { taskId: String(record.taskId) }
         : { parameters: permitted.find(c => c._id === record.client).parameters, preview: record.preview }),
@@ -208,7 +209,8 @@ async function decide(req) {
     await access.receipt(req, "approval", client, "deny", state);
     throw new AppError(409, entered ? "mcp.outcomeUnknown" : "mcp.stale");
   }
-  await Approval.updateOne({ _id: record._id, state: "running" }, { $set: { state: "done" } });
+  const outcomeState = requests.actions[client.tool]?.route ? "reviewed" : "done";
+  await Approval.updateOne({ _id: record._id, state: "running" }, { $set: { state: outcomeState } });
   access.changed(req.user._id);
   await access.receipt(
     req,
@@ -217,6 +219,6 @@ async function decide(req) {
     "allow",
     requests.has(client.tool) ? "decision_recorded" : "verification_finished"
   );
-  return { state: "done" };
+  return { state: outcomeState };
 }
 module.exports = { propose, list, decide, eligible };

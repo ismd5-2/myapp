@@ -63,6 +63,19 @@ const client = new Schema(
         "mika_task_propose",
         "task_retry_request",
         "incident_acknowledge_request",
+        "cache_refresh_request",
+        "webhook_retry_request",
+        "job_action_request",
+        "backup_create_request",
+        "backup_check_request",
+        "recovery_drill_request",
+        "ssl_renewal_request",
+        "ci_retry_request",
+        "container_restart_request",
+        "maintenance_request",
+        "dns_change_request",
+        "feature_change_request",
+        "release_request",
         "addon_report",
         "bundle"
       ],
@@ -136,7 +149,10 @@ const approval = new Schema(
     snapshot: String,
     tool: String,
     preview: Schema.Types.Mixed,
-    state: { type: String, enum: ["pending", "declined", "expired", "running", "done", "unknown", "invalid"] },
+    state: {
+      type: String,
+      enum: ["pending", "declined", "expired", "running", "done", "reviewed", "unknown", "invalid"]
+    },
     notified: Boolean,
     expiresAt: Date,
     retainUntil: { type: Date, expires: 0 }

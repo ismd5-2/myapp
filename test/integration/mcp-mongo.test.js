@@ -122,7 +122,15 @@ for (const platform of [false, true, "ops"])
             "updates.read",
             "addons.manage"
           ],
-          triage: ["mcp.read", "mcp.write", "incidents.read", "incidents.write", "system.write"],
+          triage: [
+            "features.read",
+            "features.write",
+            "mcp.read",
+            "mcp.write",
+            "incidents.read",
+            "incidents.write",
+            "system.write"
+          ],
           recoveryReader: [
             "mcp.write",
             "mcp.read",
@@ -431,6 +439,54 @@ for (const platform of [false, true, "ops"])
                 assert.equal(await Event.countDocuments({ incident: item._id, type: "acknowledged" }), 1);
                 assert.equal((await register(account, options)).status, 409);
                 assert.equal((await change(false)).status, 200);
+                assert.equal((await controls("disableOps")).status, 200);
+              }
+            );
+            await t.test(
+              "Feature reviews bind the exact revision, retain a native handoff and never apply changes",
+              async t => {
+                const who = people.triage,
+                  model = require("../../models/FeatureFlag");
+                const flag = await model.create({ key: "mcp-review", name: "PRIVATE_flag", enabled: false });
+                t.after(() => flag.deleteOne());
+                const tool = "feature_change_request";
+                assert.equal((await controls("enableOps")).status, 200);
+                const { operationsRevision } = (await who.call()).payload.data;
+                assert.equal(
+                  (await who.call("/action", "PUT", { operationsRevision, name: tool, enabled: true, previous: null }))
+                    .status,
+                  200
+                );
+                const flags = await require("../../services/mcp/catalog").read(
+                  who.user,
+                  { tool: "feature_flag_status", owner: who.user._id },
+                  {}
+                );
+                const flagRef = flags.items.find(f => f.revision === 0).ref;
+                const submit = async revision => {
+                  const registered = await register(who, {
+                    name,
+                    redirectUri: callback,
+                    tool,
+                    parameters: { flagRef, enabled: true, revision }
+                  });
+                  assert.equal(registered.status, 201);
+                  const grant = await issue(who, registered.payload.data);
+                  const sdk = await connect(endpoint, grant.access_token);
+                  try {
+                    const r = await sdk.callTool({ name: tool, arguments: { eventId: "review" } });
+                    const path = "/approvals/" + r.structuredContent.id;
+                    return () => who.call(path, "POST", { accept: true });
+                  } finally {
+                    await sdk.close();
+                  }
+                };
+                const stale = await submit(0);
+                await model.updateOne({ _id: flag._id }, { $inc: { revision: 1 } });
+                assert.equal((await stale()).status, 409);
+                const accept = await submit(1);
+                assert.equal((await accept()).payload.data.state, "reviewed");
+                assert.equal((await model.findById(flag._id).lean()).enabled, false);
                 assert.equal((await controls("disableOps")).status, 200);
               }
             );

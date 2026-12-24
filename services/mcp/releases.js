@@ -152,6 +152,8 @@ function install(add, { digest, taskRows, projectTask, taskShape }) {
     run,
     z.strictObject({
       bound: flag,
+      pullRequestCheck: flag,
+      repository: ref.nullable(),
       sha: sha.nullable(),
       limited: flag,
       failures: z
@@ -180,6 +182,8 @@ function install(add, { digest, taskRows, projectTask, taskShape }) {
           }
       return {
         bound,
+        pullRequestCheck: bound && data.pullRequestCheck === true,
+        repository: bound ? digest("repository", data.repositoryId) : null,
         sha: bound ? data.sha : null,
         limited: !bound || data.total > data.jobs.length || data.jobs.some(j => j.steps.length >= 25),
         failures

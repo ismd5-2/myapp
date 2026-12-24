@@ -131,6 +131,11 @@ window.mcpWorkspace = context => {
           el("code", JSON.stringify(item.preview), "text-break")
         );
       else card.append(note("checkImpact", "info"));
+      if (item.route && item.state === "reviewed") {
+        const link = el("a", t("nativeReview"), "btn btn-sm btn-light-primary align-self-start");
+        link.href = item.route;
+        card.append(link);
+      }
       if (item.notified === false) card.append(note("alertFailed"));
       if (item.state === "unknown") card.append(note("outcomeUnknown"));
       if (item.state === "pending") {
@@ -151,7 +156,7 @@ window.mcpWorkspace = context => {
         const buttons = box("d-flex flex-wrap justify-content-end gap-3");
         buttons.append(
           button("decline", "light-danger", () => answer(false)),
-          button("approveOnce", "primary", () => answer(true))
+          button(item.route ? "approveReview" : "approveOnce", "primary", () => answer(true))
         );
         card.append(buttons);
       }

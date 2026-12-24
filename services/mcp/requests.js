@@ -3,6 +3,7 @@ const { z } = require("zod");
 const { createHash } = require("node:crypto");
 const id = z.string().regex(/^[a-f0-9]{24}$/);
 const actions = {
+  ...require("./reviews"),
   incident_acknowledge_request: {
     grants: ["incidents.read", "incidents.write"],
     description:
