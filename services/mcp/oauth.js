@@ -91,6 +91,7 @@ async function authorize(req, origin) {
   if (
     !server.enabled ||
     !client ||
+    !access.usable(client, server) ||
     client.paused ||
     client.origin !== origin ||
     client.redirectUri !== body.redirect_uri

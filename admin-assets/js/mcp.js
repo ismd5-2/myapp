@@ -142,7 +142,7 @@ window.renderMcp = (panel, active) => {
     badge.dataset.mcpState = enabled ? "on" : "off";
     group.append(icon("shield-tick"), el("h3", t("access"), "fs-4 fw-bold mb-0"), badge);
     heading.append(group);
-    if (canSwitch && (endpoint || enabled)) {
+    if (canSwitch && !data.halted && (endpoint || enabled)) {
       heading.append(
         button(enabled ? "disable" : "enable", enabled ? "light-danger" : "primary", () =>
           act({
@@ -155,6 +155,23 @@ window.renderMcp = (panel, active) => {
       );
     }
     body.append(heading, el("p", t(enabled ? "online" : "offline"), "text-gray-700 mt-3 mb-5"));
+    if (data.halted) body.append(note("halted", "danger"));
+    if (canSwitch) {
+      const actions = box("d-flex flex-wrap gap-2 mb-4");
+      const change = action =>
+        act({
+          confirm: action + "Confirm",
+          perform: () => request("/control", "PUT", { action, revision, operationsRevision: data.operationsRevision }),
+          success: "savedControl"
+        });
+      if (!data.halted) {
+        const key = data.operations ? "disableOps" : "enableOps";
+        actions.append(button(key, "light-primary", () => change(key)));
+      }
+      const key = data.halted ? "releaseHalt" : "haltAll";
+      actions.append(button(key, "light-danger", () => change(key)));
+      body.append(actions);
+    }
     if (endpoint) {
       const address = box(row + " bg-light rounded p-4");
       address.append(
@@ -567,6 +584,7 @@ window.renderMcp = (panel, active) => {
   function toolArgs(client, name) {
     if (name === "task_retry_request") return { eventId: "example-1" };
     if (name === "knowledge_fetch") return { id: "ops:connect" };
+    if (name === "deployment_verify") return { runId: 1, attempt: 1 };
     if (name === "dns_list") return { zoneRef: "0000000000000000" };
     return name === "task_status" ? { taskId: client.taskId } : {};
   }

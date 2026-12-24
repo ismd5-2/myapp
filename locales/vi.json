@@ -7317,6 +7317,16 @@
     "limit": "Đã đủ 5 kết nối NotifyVN. Ngắt một thiết bị và thử lại sau một phút."
   },
   "mcp": {
+    "enableOps": "Bật công cụ nâng cao",
+    "enableOpsConfirm": "Cho phép đăng ký mới các công cụ nâng cao? Quyền ứng dụng cũ giữ nguyên.",
+    "disableOps": "Ngắt công cụ nâng cao",
+    "disableOpsConfirm": "Ngắt các gói có công cụ nâng cao? Cần đăng ký mới để kết nối lại.",
+    "haltAll": "Dừng khẩn cấp",
+    "haltAllConfirm": "Ngắt mọi ứng dụng MCP, lịch báo cáo và kết nối ra của tất cả tài khoản? Đề nghị đang chờ sẽ mất hiệu lực. Đối soát các tác vụ đã gửi trước khi tiếp tục.",
+    "halted": "MCP đang bị khóa khẩn cấp. Kiểm tra tác vụ đã gửi trước khi gỡ khóa.",
+    "releaseHalt": "Gỡ khóa khẩn cấp",
+    "releaseHaltConfirm": "Chỉ gỡ khóa. Kết nối vào vẫn tắt. Tạo lại kết nối ra, cấp lại quyền và bật lịch riêng.",
+    "savedControl": "Đã cập nhật chính sách.",
     "deployment_verify": "Xác minh triển khai",
     "deployment_verifyHint": "Đối chiếu SHA, biên nhận, số tiến trình và trạng thái sẵn sàng.",
     "backup_recovery_readiness": "Khả năng khôi phục",

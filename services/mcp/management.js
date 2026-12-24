@@ -121,7 +121,10 @@ async function overview(req) {
   const items = await Promise.all(
     clients.map(async client => {
       if (sessions.managed(client)) {
-        const live = server.enabled && origin === client.origin ? sessions.active(client, server.revision) : [];
+        const live =
+          access.usable(client, server) && server.enabled && origin === client.origin
+            ? sessions.active(client, server.revision)
+            : [];
         client.sessions = (
           await Promise.all(live.map(async g => ((await access.principal(client, g)) ? g : null)))
         ).filter(Boolean);
@@ -140,15 +143,24 @@ async function overview(req) {
   return {
     enabled: server.enabled,
     revision: server.revision,
+    halted: server.halted,
+    operationsRevision: server.operationsRevision,
+    operations: server.operations,
     endpoint: origin ? origin + "/mcp" : null,
     canManage: access.scoped(req.user),
     canAudit: access.scoped(req.user, "audit.read"),
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
     extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
     environment: require("../releaseIdentity").current().environment,
-    directory: require("./directory").directory(req.user),
-    readTools: catalog.bundleTools.filter(name => catalog.permitted(req.user, name)),
-    tools: Object.keys(catalog.scopes).filter(name => catalog.permitted(req.user, name)),
+    directory: require("./directory").directory(req.user, server.operations),
+    readTools: catalog.bundleTools.filter(
+      name =>
+        (server.operations || !require("./observations").tools[name]?.advanced) && catalog.permitted(req.user, name)
+    ),
+    tools: Object.keys(catalog.scopes).filter(
+      name =>
+        (server.operations || !require("./observations").tools[name]?.advanced) && catalog.permitted(req.user, name)
+    ),
     clients: items,
     limit: 12
   };
@@ -158,7 +170,7 @@ async function toggle(req) {
   access.requireGrant(req.user, "system.write");
   const { enabled, revision } = parse(z.strictObject({ enabled: z.boolean(), revision: z.string().max(64) }), req.body);
   const curr = await access.policy();
-  if (curr.revision !== revision || enabled === curr.enabled) throw new AppError(409, "mcp.stale");
+  if (curr.halted || curr.revision !== revision || enabled === curr.enabled) throw new AppError(409, "mcp.stale");
   if (enabled) {
     access.origin();
     await access.receipt(req, "enable", null, "admit", "verified");
@@ -192,6 +204,11 @@ async function register(req) {
     if (data.validMinutes) {
       data.validUntil = new Date(Date.now() + data.validMinutes * 60000);
       delete data.validMinutes;
+    }
+    if (data.tools.some(n => require("./observations").tools[n]?.advanced)) {
+      const p = await access.policy();
+      if (!p.operations) throw new AppError(403, "errors.forbidden");
+      data.operationsRevision = p.operationsRevision;
     }
     if (!limits.live(data)) throw new AppError(400, "mcp.invalid");
     if (!catalog.bundleAllowed(req.user, data)) throw new AppError(403, "errors.forbidden");

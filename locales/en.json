@@ -7317,6 +7317,16 @@
     "limit": "All 5 NotifyVN connections are in use. Disconnect one device and retry in a minute."
   },
   "mcp": {
+    "enableOps": "Enable advanced tools",
+    "enableOpsConfirm": "Allow new advanced tool registrations? Existing scopes stay unchanged.",
+    "disableOps": "Disable advanced tools",
+    "disableOpsConfirm": "Invalidate bundles with advanced tools? A new registration will be needed.",
+    "haltAll": "Emergency stop",
+    "haltAllConfirm": "Stop all inbound clients, schedules and outbound connections for all owners? Pending approvals expire. Reconcile any dispatched operations.",
+    "halted": "Emergency lock active. Check dispatched work before unlocking.",
+    "releaseHalt": "Unlock MCP",
+    "releaseHaltConfirm": "Unlock only. Inbound access remains off. Recreate outbound connections, reauthorize and schedule separately.",
+    "savedControl": "Policy updated.",
     "deployment_verify": "Verify release",
     "deployment_verifyHint": "Compare SHA, receipt, reporter coverage and readiness.",
     "backup_recovery_readiness": "Recovery readiness",

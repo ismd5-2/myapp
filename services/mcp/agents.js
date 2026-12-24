@@ -70,6 +70,7 @@ async function save(req) {
   if (!report.permitted(req.user, key.kind)) throw new AppError(403, "errors.forbidden");
   if (args.notify) access.requireGrant(req.user, "notifications.write");
   const item = {
+    emergencyEpoch: await require("./safety").guard(),
     ...key,
     revision: access.nonce(),
     enabled: true,
@@ -123,6 +124,7 @@ async function disable(req) {
   return { enabled: false };
 }
 async function actor(rule) {
+  await require("./safety").guard(rule);
   const user = await access.backgroundActor(rule.owner, rule.device);
   if (
     !user ||

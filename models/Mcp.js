@@ -9,6 +9,10 @@ const options = { timestamps: true, versionKey: false };
 const policy = new Schema(
   {
     _id: String,
+    halted: Boolean,
+    emergencyEpoch: String,
+    operationsRevision: String,
+    operations: Boolean,
     enabled: { type: Boolean, default: false },
     revision: { type: String, required: true }
   },
@@ -65,6 +69,7 @@ const client = new Schema(
     tools: { type: [String], default: undefined },
     bindings: { type: Map, of: String, select: false },
     durationHours: Number,
+    operationsRevision: String,
     validUntil: Date,
     boundary: String,
     targetRef: String,
@@ -137,6 +142,7 @@ approval.index({ client: 1, generation: 1 }, { unique: true, partialFilterExpres
 const remote = new Schema(
   {
     owner: { type: id, required: true },
+    emergencyEpoch: String,
     provider: { type: String, enum: ["docs", "github"], required: true },
     encrypted: { type: String, select: false },
     binding: { type: String, select: false },
@@ -153,6 +159,7 @@ remote.index({ owner: 1, provider: 1 }, { unique: true });
 const agent = new Schema(
   {
     owner: { type: id, required: true },
+    emergencyEpoch: String,
     kind: { type: String, required: true },
     revision: { type: String, required: true },
     enabled: { type: Boolean, default: false },

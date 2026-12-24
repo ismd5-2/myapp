@@ -28,14 +28,14 @@ const profiles = {
   Security: ["logs_summary", "incident_list", "security_overview", "permission_review"],
   Operator: ["task_list", "task_failures", "task_summary", "incident_list", "backup_health"]
 };
-function directory(user) {
+function directory(user, enabled = false) {
   const entries = Object.entries(catalog.scopes).map(([name, scope]) => {
     const linked = mika.tools.includes(name);
     const required = linked
       ? ["mika.read", "android.write", "mika.run", "mika.approve", "mika.cancel"]
       : tools[name]?.grants || special[name];
     if (!required) throw Error("Unclassified MCP permission");
-    const allowed = catalog.permitted(user, linked ? "mika_task_propose" : name);
+    const allowed = (enabled || !tools[name]?.advanced) && catalog.permitted(user, linked ? "mika_task_propose" : name);
     const risk = ["mika_task_propose", "mika_task_cancel", "task_retry_request", "notifyvn_send"].includes(name)
       ? "R2"
       : name.endsWith("_preview")

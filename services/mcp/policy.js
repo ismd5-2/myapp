@@ -35,7 +35,14 @@ function origin() {
 }
 async function policy() {
   const p = await Policy.findById(key).lean();
-  return { enabled: p?.enabled === true, revision: p?.revision || "off" };
+  return {
+    enabled: !p?.halted && p?.enabled === true,
+    revision: p?.revision || "off",
+    halted: p?.halted === true,
+    emergencyEpoch: p?.emergencyEpoch || "initial",
+    operations: !p?.halted && p?.operations === true,
+    operationsRevision: p?.operationsRevision || "off"
+  };
 }
 async function receipt(req, action, client, decision, reason, extra = {}) {
   // Never forward the caller's headers, query, arguments, state, callback,
@@ -128,9 +135,15 @@ async function adminActor(req) {
 async function backgroundActor(owner, device) {
   return (await actor(owner, { device }, true))?.user || null;
 }
+function usable(client, p) {
+  return (
+    !p.halted && (!client.operationsRevision || (p.operations && p.operationsRevision === client.operationsRevision))
+  );
+}
 async function current(client, revision) {
   const p = await policy();
   return (
+    usable(client, p) &&
     require("./limits").live(client) &&
     !client.paused &&
     p.enabled &&
@@ -161,6 +174,7 @@ module.exports = {
   principal,
   backgroundActor,
   adminActor,
+  usable,
   current,
   disconnect
 };

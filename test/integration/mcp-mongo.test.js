@@ -120,6 +120,17 @@ for (const platform of [false, true])
             "updates.read",
             "addons.manage"
           ],
+          recoveryReader: [
+            "mcp.write",
+            "mcp.read",
+            "backups.read",
+            "backups.verify",
+            "system.read",
+            "updates.read",
+            "tasks.read",
+            "capacity.read",
+            "loadbalancer.read"
+          ],
           reviewer: [
             "mcp.write",
             "tasks.read",
@@ -292,6 +303,69 @@ for (const platform of [false, true])
         const first = await issue();
         const call = (token, method, params) => rpc(endpoint, token, method, params);
         if (platform) {
+          async function controls(action, who = operator) {
+            const { revision, operationsRevision } = (await operator.call()).payload.data;
+            return who.call("/control", "PUT", { action, revision, operationsRevision });
+          }
+          await t.test("Advanced scopes are opt-in and cannot survive a control change", async t => {
+            const account = people.recoveryReader;
+            await approve(account.token);
+            const options = {
+              name,
+              redirectUri: callback,
+              tool: "bundle",
+              tools: ["backup_recovery_readiness", "deployment_verify"],
+              boundary: "test",
+              validMinutes: 60
+            };
+            assert.equal((await register(account, options)).status, 403);
+            assert.equal((await controls("enableOps", owner)).status, 403);
+            assert.equal((await controls("enableOps")).status, 200);
+            assert.equal((await register(account, { ...options, boundary: "production" })).status, 400);
+            const row = await register(account, options);
+            assert.equal(row.status, 201);
+            const grant = await issue(account, row.payload.data);
+            t.mock.method(require("../../services/disasterRecovery"), "status", async () => ({
+              local: { latest: { id: "hidden-id" }, verified: false },
+              offsite: { enabled: false }
+            }));
+            const sdk = await connect(endpoint, grant.access_token);
+            try {
+              const report = await sdk.callTool({ name: "backup_recovery_readiness", arguments: {} });
+              assert.equal(report.structuredContent.local.state, "untested");
+              assert(!JSON.stringify(report).includes("hidden-id"));
+              t.mock.method(require("../../services/systemUpdates"), "readProduction", async () => ({
+                repositoryId: 33,
+                repository: "demo/repo",
+                runs: [{ repositoryId: 33, repository: "demo/repo", runId: 77, attempt: 2, sha: "a".repeat(40) }]
+              }));
+              t.mock.method(require("../../services/githubRepository"), "current", async () => ({
+                repositoryId: 33,
+                repository: "demo/repo"
+              }));
+              t.mock.method(require("../../services/health"), "ready", () => ({
+                timestamp: new Date(0).toISOString(),
+                ready: true
+              }));
+              const args = { runId: 77, attempt: 2 };
+              const viaSdk = await sdk.callTool({ name: "deployment_verify", arguments: args });
+              const preview = await account.call("/clients/" + row.payload.data.id + "/preview", "POST", {
+                tool: "deployment_verify",
+                arguments: args
+              });
+              assert.equal(preview.status, 200);
+              assert.equal(viaSdk.structuredContent.expectedSha, "a".repeat(40));
+              assert.equal(viaSdk.structuredContent.ready, null);
+              assert.deepEqual(preview.payload.data.result, viaSdk.structuredContent);
+            } finally {
+              await sdk.close();
+            }
+            assert.equal((await controls("disableOps")).status, 200);
+            assert.equal((await call(grant.access_token, "tools/list")).status, 401);
+            assert.equal((await controls("enableOps")).status, 200);
+            assert.equal((await call(grant.access_token, "tools/list")).status, 401);
+            assert.equal((await controls("disableOps")).status, 200);
+          });
           await t.test("Mika SDK client, PKCE, admin approval, isolation and revocation", async t => {
             const env = { ...process.env };
             const flags = ["MIKA_ENABLED", "MIKA_MCP_INBOUND", "MIKA_SCHEDULES", "MIKA_MULTI_DEVICE", "MIKA_ENDPOINTS"];
@@ -536,6 +610,8 @@ for (const platform of [false, true])
             const catalog = require("../../services/mcp/catalog");
             t.mock.method(require("../../services/backup"), "list", async () => []);
             t.mock.method(require("../../services/githubRepository"), "current", async () => ({ repositoryId: 33 }));
+            t.mock.method(require("../../services/systemUpdates"), "readProduction", async () => null);
+            t.mock.method(require("../../services/disasterRecovery"), "status", async () => null);
             const zone = "a".repeat(32);
             await require("../../models/CloudflareManagerZone").create({
               _id: zone,
@@ -556,11 +632,13 @@ for (const platform of [false, true])
             for (const name of Object.keys(models)) {
               const result = await read(
                 name,
-                name === "dns_list"
-                  ? { zoneRef: items[0].ref }
-                  : name === "knowledge_fetch"
-                    ? { id: "ops:connect" }
-                    : {}
+                name === "deployment_verify"
+                  ? { runId: 77, attempt: 2 }
+                  : name === "dns_list"
+                    ? { zoneRef: items[0].ref }
+                    : name === "knowledge_fetch"
+                      ? { id: "ops:connect" }
+                      : {}
               );
               assert.ok(result, name);
               assert.doesNotMatch(
@@ -1442,6 +1520,18 @@ for (const platform of [false, true])
         await toggle(true);
         assert.equal((await call(reconnect.access_token, "tools/list")).status, 401);
         assert.equal((await decide(operator, pending.request, true)).status, 404);
+        const activeBeforeHalt = await issue(operator, monitor);
+        const stop = async action => {
+          const { revision, operationsRevision } = (await operator.call()).payload.data;
+          return operator.call("/control", "PUT", { action, revision, operationsRevision });
+        };
+        assert.equal((await stop("haltAll")).status, 200);
+        assert.equal((await call(activeBeforeHalt.access_token, "tools/list")).status, 401);
+        assert.equal((await operator.call()).payload.data.halted, true);
+        assert.equal((await stop("releaseHalt")).status, 200);
+        assert.equal((await operator.call()).payload.data.enabled, false);
+        await toggle(true);
+        assert.equal((await call(activeBeforeHalt.access_token, "tools/list")).status, 401);
         const finalGrant = await issue(operator, monitor);
         const privateView = await operator.call();
         assert.equal(privateView.status, 200);

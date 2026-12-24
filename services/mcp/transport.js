@@ -89,7 +89,7 @@ async function authenticate(digest, origin, req) {
   })
     .select("+grant +sessions +binding +bindings")
     .lean();
-  if (!client || !sessions.permittedIp(req, client)) return null;
+  if (!client || !access.usable(client, server) || !sessions.permittedIp(req, client)) return null;
   if (sessions.managed(client)) {
     client.grant = sessions.active(client, server.revision).find(g => g.accessHash === digest && g.accessUntil > now);
     if (!client.grant) return null;

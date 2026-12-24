@@ -60,10 +60,11 @@ async function add(req) {
   );
   const binding = git ? fingerprint(await source.current()) : undefined;
   const encrypted = git ? cipher.encrypt(data.token) : undefined;
+  const emergencyEpoch = await require("./safety").guard();
   await Remote.init();
   await access.receipt(req, "remote_add", null, "admit", key.provider);
   try {
-    await Remote.create({ ...key, encrypted, binding, revision: access.nonce() });
+    await Remote.create({ ...key, emergencyEpoch, encrypted, binding, revision: access.nonce() });
   } catch (e) {
     if (e.code === 11000) throw new AppError(409, "mcp.stale");
     throw e;
@@ -92,6 +93,7 @@ async function run(req) {
   const repository = git ? await source.current() : null;
   if (git && fingerprint(repository) !== entry.binding) throw new AppError(409, "mcp.remoteSource");
   const check = async () => {
+    await require("./safety").guard(entry);
     const current = await access.adminActor(req);
     if (!current || !allowed(current, key.provider)) throw new AppError(403, "errors.forbidden");
     if (!(await Remote.exists(filter))) throw new AppError(409, "mcp.stale");

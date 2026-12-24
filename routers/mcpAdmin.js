@@ -16,6 +16,9 @@ router.use((_req, res, next) => {
 const remotes = require("../services/mcp/remotes");
 const recent = require("../middleware/recentAuth");
 const agents = require("../services/mcp/agents");
+router.put("/control", requireAction, recent, async (req, res) =>
+  res.apiSuccess(await require("../services/mcp/safety").control(req))
+);
 router.get("/agents", async (req, res) => res.apiSuccess(await agents.list(req)));
 router.put("/agents/:kind", requireAction, recent, async (req, res) => res.apiSuccess(await agents.save(req)));
 router.delete("/agents/:kind/:revision", async (req, res) => res.apiSuccess(await agents.disable(req)));
