@@ -100,6 +100,71 @@ window.mcpWorkspace = context => {
     grid.append(apps, tools);
     host.append(grid);
   }
+  async function monitor(host, current) {
+    const status = el("div", "", "text-gray-700 mb-4");
+    status.setAttribute("role", "status");
+    const grid = box("row g-4");
+    host.append(status, grid);
+    let timer,
+      stopped = false;
+    dispose = () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+    async function refresh() {
+      if (!current() || stopped) return;
+      if (document.visibilityState !== "hidden") {
+        try {
+          const report = await request("/dashboard");
+          if (!current() || stopped) return;
+          status.textContent = t("monitorInterval") + " · " + date(report.at);
+          const columns = [];
+          for (const key of ["recent", "history"]) {
+            const col = box("col-12 col-xl-6 min-w-0");
+            col.append(el("h4", t("monitor_" + key), "fs-5 mb-4"));
+            for (const entry of report[key]) {
+              const item = box("border-bottom py-3");
+              item.append(
+                el(
+                  "div",
+                  [entry.name, entry.tool ? t(entry.tool) : null, entry.action ? t("log_" + entry.action) : null]
+                    .filter(Boolean)
+                    .join(" · ") || t("clients"),
+                  "fw-bold text-gray-900 " + wrap
+                )
+              );
+              const decision = entry.decision ? t("log_" + entry.decision) : t(entry.allowed ? "allowed" : "denied");
+              item.append(
+                el(
+                  "div",
+                  [
+                    date(entry.at),
+                    decision,
+                    entry.durationMs != null ? entry.durationMs + " ms" : null,
+                    entry.reason ? t("change_" + entry.reason) : null
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                  "fs-7 text-gray-700 " + wrap
+                )
+              );
+              col.append(item);
+            }
+            if (!report[key].length) col.append(note("noTraffic", "info"));
+            columns.push(col);
+          }
+          grid.replaceChildren(...columns);
+        } catch (err) {
+          if (!current() || stopped) return;
+          grid.replaceChildren();
+          status.textContent = t("monitorStale");
+          if ([401, 403].includes(err.status || err.statusCode)) return;
+        }
+      }
+      if (current() && !stopped) timer = setTimeout(refresh, 15000);
+    }
+    await refresh();
+  }
   async function approvals(host, current, open) {
     const { items } = await request("/approvals");
     if (!current()) return;
@@ -905,13 +970,24 @@ window.mcpWorkspace = context => {
     host.append(lookup, grid);
     draw();
   }
-  const panels = { releaseFlow, watchers, directory, traffic, approvals, library, remotes, extensions, agents };
+  const panels = {
+    monitor,
+    releaseFlow,
+    watchers,
+    directory,
+    traffic,
+    approvals,
+    library,
+    remotes,
+    extensions,
+    agents
+  };
   function update() {
     const data = snapshot();
     const keys = [
       "clients",
       "directory",
-      ...(data.canAudit ? ["traffic"] : []),
+      ...(data.canAudit ? ["traffic", "monitor"] : []),
       ...(data.tools.some(n => n.endsWith("_request")) ? ["approvals"] : []),
       ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
       ...(data.canManage ? ["remotes", "agents"] : []),

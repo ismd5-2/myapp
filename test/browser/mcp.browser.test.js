@@ -252,6 +252,9 @@ for (const groupName of ["browser", "panels", "bundle"])
             await page.waitForSelector(report + selector("agentSave"), { visible: true });
             await click("enableOps");
             await confirm(page, labels.enableOpsConfirm);
+            await press(page, "#mcp-nav-monitor");
+            await page.waitForSelector("#mcp-work-monitor .border-bottom", { visible: true });
+            await layout(page, "live access history");
             await press(page, "#mcp-nav-watchers");
             await page.waitForSelector('[data-mcp-watch="cpu"]', { visible: true });
             await layout(page, "event conditions");

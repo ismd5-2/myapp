@@ -138,6 +138,12 @@ async function backgroundActor(owner, device) {
 }
 function usable(client, p) {
   if (
+    client.tool === "bundle" &&
+    client.tools?.some(t => require("./observations").tools[t]?.advanced) &&
+    !client.operationsRevision
+  )
+    return false;
+  if (
     require("./requests").has(client.tool) &&
     (!client.operationsRevision || !client.actionRevision || client.actionRevision !== p.actions?.[client.tool])
   )
