@@ -331,3 +331,56 @@ test("N7 DOM meta tampering cannot promote a different scope into the active doc
   assert.equal(await navigation, false);
   assert.equal(f.target.innerHTML, "");
 });
+
+test("N3 coalesces continuous scrolling and keeps the final position and feature state", () => {
+  const f = fixture();
+  const pending = new Set();
+  f.window.setTimeout = fn => {
+    pending.add(fn);
+    return fn;
+  };
+  f.window.clearTimeout = fn => pending.delete(fn);
+  const original = f.history.state;
+  for (let y = 1; y <= 120; y++) {
+    f.context.scrollY = y;
+    f.callbacks.scroll();
+  }
+  assert.equal(f.history.state, original);
+  assert.equal(pending.size, 1);
+  [...pending][0]();
+  assert.equal(pending.size, 0);
+  assert.deepEqual([...f.history.state.appNavigation.scroll], [0, 120]);
+  assert.equal(f.history.state.feature, "keep");
+  const saved = f.history.state;
+  f.callbacks.scroll();
+  f.callbacks.pagehide();
+  assert.equal(f.history.state, saved);
+  assert.equal(pending.size, 0);
+  f.context.scrollY = 270;
+  f.callbacks.scroll();
+  f.callbacks.pagehide();
+  assert.equal(f.history.state.appNavigation.scroll[1], 270);
+});
+
+test("N3 saves pending scroll before an AJAX push and discards pending writes on history traversal", async () => {
+  const f = fixture();
+  const writes = [];
+  const replace = f.history.replaceState.bind(f.history);
+  f.history.replaceState = (state, title, href) => {
+    writes.push([href, state.appNavigation.scroll[1]]);
+    replace(state, title, href);
+  };
+  f.context.scrollY = 405;
+  f.callbacks.scroll();
+  const next = f.api.navigate("/wallet");
+  await tick();
+  f.requests[0].pending.resolve(response());
+  assert.equal(await next, true);
+  f.callbacks.pagehide();
+  assert.deepEqual(writes, [["https://example.test/app", 405]]);
+  f.context.scrollY = 700;
+  f.callbacks.scroll();
+  f.callbacks.popstate();
+  f.callbacks.pagehide();
+  assert.equal(writes.length, 1);
+});

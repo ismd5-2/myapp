@@ -135,6 +135,26 @@ test(
             );
             if (first) {
               assert.equal(await page.$("[data-operation-chart] .apexcharts-canvas"), null);
+              await page.waitForFunction(() => App.socket?.connected);
+              const socketId = await page.evaluate(() => App.socket.id);
+              const peer = services.realtime.io.sockets.sockets.get(socketId);
+              assert.equal(peer.data.scopedAdminFeeds, true);
+              assert.equal(peer.data.adminFeed || null, null);
+              const section = "[data-operation-section] .card-body";
+              assert.equal(await page.$eval(section, el => el.childElementCount), 0);
+              await page.$eval(section, el => {
+                const details = el.closest("details");
+                details.parentElement.closest("details").open = true;
+                details.open = true;
+              });
+              await page.waitForFunction(
+                selector => document.querySelector(selector).childElementCount > 0,
+                {},
+                section
+              );
+              await page.$eval(section, el => {
+                el.closest("details").parentElement.closest("details").open = false;
+              });
               const chartToggle = "[data-operation-chart] summary";
               await page.$eval(chartToggle, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
               await page.locator(chartToggle).click();

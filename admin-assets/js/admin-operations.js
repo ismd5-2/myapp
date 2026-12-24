@@ -1405,6 +1405,7 @@
     };
     retry.addEventListener("click", refresh);
     App.socket?.on("operations:changed", onUpdate);
+    const stopFeed = App.watchAdminFeed?.("operations", onConnect);
     App.socket?.on("connect", onConnect);
     onConnect();
     return () => {
@@ -1414,6 +1415,7 @@
       controllers.clear();
       retry.removeEventListener("click", refresh);
       form.onsubmit = null;
+      stopFeed?.();
       App.socket?.off("operations:changed", onUpdate);
       App.socket?.off("connect", onConnect);
     };

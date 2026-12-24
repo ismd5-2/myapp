@@ -59,7 +59,9 @@ function fixture(loadMore) {
   table.rect = { top: 25, bottom: 125, height: 100 };
   const tbody = new FakeElement("tbody");
   tbody.table = table;
+  const localTables = [];
   const document = {
+    getElementsByTagName: () => localTables,
     createElement: tag => new FakeElement(tag),
     body: new FakeElement("body"),
     documentElement: { clientHeight: 100 },
@@ -88,7 +90,7 @@ function fixture(loadMore) {
   }
   window.App = { t: key => key };
   document.addEventListener = () => {};
-  document.querySelectorAll = () => [];
+  document.querySelectorAll = () => localTables;
   const make = new Function(
     "document",
     "window",
@@ -99,8 +101,10 @@ function fixture(loadMore) {
     "IntersectionObserver",
     "HTMLTableElement",
     "MutationObserver",
+    "HTMLTableSectionElement",
     scripts + "\nreturn window.App.infiniteTable;"
   );
+  let onAdd;
   const infiniteTable = make(
     document,
     window,
@@ -114,13 +118,25 @@ function fixture(loadMore) {
     Observer,
     FakeElement,
     class {
+      constructor(callback) {
+        onAdd = callback;
+      }
       observe() {}
-    }
+    },
+    class {}
   );
+  const localScroll = window.listeners.get("scroll");
   const handle = infiniteTable({ target: tbody, hasMore: () => true, loadMore });
   const retry = elements.find(e => e.tagName === "BUTTON");
   const status = elements.find(e => e.dataset.appInfiniteStatus === "1");
-  return { table, tbody, window, observerState, handle, retry, status };
+  function addTable(count) {
+    const local = new FakeElement("table");
+    local.tBodies = [{ rows: Array.from({ length: count }, () => new FakeElement("tr")) }];
+    localTables.push(local);
+    onAdd([{ type: "childList", target: document.body, addedNodes: [local] }]);
+    return local;
+  }
+  return { table, tbody, window, observerState, handle, retry, status, addTable, localScroll };
 }
 
 test("80% is measured per table rather than per page", async () => {
@@ -166,4 +182,15 @@ test("only one request in flight; failure pauses scroll and Retry resumes", asyn
   assert.equal(calls, 3, "manual retry succeeds");
   assert.equal(x.status.classList.contains("d-none"), true);
   x.handle.destroy();
+});
+
+test("local scroll measures only tables with rows left and includes newly inserted tables", () => {
+  const x = fixture(async () => {});
+  const scroll = x.localScroll;
+  const short = x.addTable(4);
+  short.getClientRects = () => assert.fail("short table must not trigger layout");
+  const long = x.addTable(15);
+  assert.equal(long.tBodies[0].rows[14].hidden, true);
+  scroll();
+  assert.equal(long.tBodies[0].rows[14].hidden, false);
 });

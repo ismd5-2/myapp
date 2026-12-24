@@ -44,6 +44,10 @@
         : "/admin?tab=" + encodeURIComponent(tab);
       return link;
     };
+    function setText(element, value) {
+      const next = String(value ?? "");
+      if (element.textContent !== next) element.textContent = next;
+    }
     function renderCard(name, metric, host) {
       if (!cards.has(name)) {
         const wrap = node("div", "", "col-12 col-sm-6 col-xl-3");
@@ -60,8 +64,8 @@
         cards.set(name, { value, status, detail, wrap });
       }
       const card = cards.get(name);
-      card.value.textContent = format(metric);
-      card.status.textContent = t(metric.state) + " · " + t(metric.scope) + " · " + metric.source;
+      setText(card.value, format(metric));
+      setText(card.status, t(metric.state) + " · " + t(metric.scope) + " · " + metric.source);
       const extras = [];
       if (metric.usedPercent !== undefined && metric.usedPercent !== null)
         extras.push(Number(metric.usedPercent).toFixed(1) + "%");
@@ -69,7 +73,7 @@
         extras.push(t("oldest") + ": " + metric.oldestSeconds + "s");
       if (metric.sampleCount !== undefined) extras.push(t("samples") + ": " + metric.sampleCount);
       if (metric.measuredAt) extras.push(App.formatDateTime(metric.measuredAt));
-      card.detail.textContent = extras.join(" · ");
+      setText(card.detail, extras.join(" · "));
       card.value.classList.toggle("text-warning", metric.state !== "available");
     }
     async function overview() {
@@ -448,14 +452,17 @@
           const value = signal.getValue(section);
           const data = section?.data;
           if (source === "runtime") {
-            signal.value.textContent = value || t("unverified");
+            setText(signal.value, value || t("unverified"));
             signal.value.title = value || t("runtime_unverified");
-            signal.freshness.textContent = value
-              ? [
-                  t(data.runtime.source === "editor" ? "runtime_source_editor" : "runtime_source_process"),
-                  data.runtimeObservedAt ? App.formatDateTime(data.runtimeObservedAt) : t("runtime_unverified")
-                ].join(" · ")
-              : "";
+            setText(
+              signal.freshness,
+              value
+                ? [
+                    t(data.runtime.source === "editor" ? "runtime_source_editor" : "runtime_source_process"),
+                    data.runtimeObservedAt ? App.formatDateTime(data.runtimeObservedAt) : t("runtime_unverified")
+                  ].join(" · ")
+                : ""
+            );
             continue;
           }
           if (source === "release") {
@@ -468,27 +475,33 @@
             signal.value.title =
               value ?? (data?.deploymentHistoryAvailable ? t("deployment_empty") : t("deployment_unverified"));
             signal.value.classList.toggle("text-danger", failedDeployment(run));
-            signal.freshness.textContent = [
-              run?.sha?.slice(0, 12),
-              run?.startedAt ? App.formatDateTime(run.startedAt) : "",
-              run && !exactRun ? t("deployment_run_unverified") : ""
-            ]
-              .filter(Boolean)
-              .join(" · ");
+            setText(
+              signal.freshness,
+              [
+                run?.sha?.slice(0, 12),
+                run?.startedAt ? App.formatDateTime(run.startedAt) : "",
+                run && !exactRun ? t("deployment_run_unverified") : ""
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            );
             continue;
           }
-          signal.value.textContent = value ?? t("unavailable");
+          setText(signal.value, value ?? t("unavailable"));
           if (source === "health") signal.value.dataset.health = data?.status || "unknown";
           signal.value.classList.toggle(
             "text-danger",
             (typeof value === "number" && value > 0) || (source === "health" && section?.data?.status === "down")
           );
-          signal.freshness.textContent = [
-            value == null || section.state === "available" ? "" : t(section.state),
-            section?.measuredAt ? App.formatDateTime(section.measuredAt) : ""
-          ]
-            .filter(Boolean)
-            .join(" · ");
+          setText(
+            signal.freshness,
+            [
+              value == null || section.state === "available" ? "" : t(section.state),
+              section?.measuredAt ? App.formatDateTime(section.measuredAt) : ""
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          );
         }
         const providerRows = (snapshot.sections.release?.data?.providers || []).map(row => [
           row.id,
@@ -617,10 +630,15 @@
           wrap.append(details);
           sectionHost.append(wrap);
           sections.set(name, { wrap, details, state, content, signature: null });
+          details.addEventListener("toggle", () => {
+            if (details.open && !disposed && latest?.sections[name]) renderSection(name, latest.sections[name]);
+          });
         }
         const item = sections.get(name);
-        item.state.textContent = t(section.state);
+        setText(item.state, t(section.state));
         item.state.classList.toggle("badge-light-warning", section.state !== "available");
+        // Skip serialization and DOM rebuilds for collapsed diagnostics.
+        if (!telemetry.open || !item.details.open) return;
         // Open state, focus and the surrounding workspace survive live updates.
         const signature = JSON.stringify(section.data);
         if (signature === item.signature) return;
@@ -740,8 +758,15 @@
         );
       }
       let latest;
+      telemetry.addEventListener("toggle", () => {
+        if (!telemetry.open || disposed || !latest) return;
+        for (const [name, item] of sections)
+          if (item.details.open && latest.sections[name]) renderSection(name, latest.sections[name]);
+      });
       chartCard.addEventListener("toggle", () => {
-        if (latest) renderChart(latest);
+        if (disposed || !latest) return;
+        if (chartCard.open) renderChart(latest);
+        watch();
       });
       function render(value, expected = generation) {
         if (
@@ -775,7 +800,7 @@
               option.value = host.id;
               nodeFilter.append(option);
             }
-            option.textContent = host.label;
+            setText(option, host.label);
           }
           if (filters.node !== "local" && !ids.has(filters.node)) {
             filters.node = "local";
@@ -785,33 +810,37 @@
           }
           nodeFilter.value = filters.node;
         }
-        release.textContent = ["v" + value.release.coreVersion, value.release.releaseSha?.slice(0, 12)]
-          .filter(Boolean)
-          .join(" · ");
+        setText(
+          release,
+          ["v" + value.release.coreVersion, value.release.releaseSha?.slice(0, 12)].filter(Boolean).join(" · ")
+        );
         connectionStatus(paused ? "paused" : socket?.connected ? "live" : "offline");
         for (const [name, metric] of Object.entries(value.kpis || {})) renderCard(name, metric, kpis);
         strip.hidden = !value.services?.length;
-        strip.replaceChildren(
-          node("strong", t("services")),
-          ...(value.services || []).map(service => {
-            const badge = node(
-              "span",
-              service.name +
-                " · " +
-                (service.status === "up"
-                  ? t("available")
-                  : ["disabled", "stopped", "unavailable", "not_configured", "blocked"].includes(service.status)
-                    ? t(service.status)
-                    : service.status),
-              "badge text-wrap text-start " +
-                (service.state === "available" && service.status === "up"
-                  ? "badge-light-success"
-                  : "badge-light-warning")
-            );
-            badge.title = service.source + " · " + service.coverage + " · " + (service.measuredAt || "—");
-            return badge;
-          })
-        );
+        if (!strip.firstChild) strip.append(node("strong", t("services")));
+        const services = value.services || [];
+        while (strip.childElementCount > services.length + 1) strip.lastElementChild.remove();
+        services.forEach((service, index) => {
+          let badge = strip.children[index + 1];
+          if (!badge) {
+            badge = node("span");
+            strip.append(badge);
+          }
+          setText(
+            badge,
+            service.name +
+              " · " +
+              (service.status === "up"
+                ? t("available")
+                : ["disabled", "stopped", "unavailable", "not_configured", "blocked"].includes(service.status)
+                  ? t(service.status)
+                  : service.status)
+          );
+          badge.className =
+            "badge text-wrap text-start " +
+            (service.state === "available" && service.status === "up" ? "badge-light-success" : "badge-light-warning");
+          badge.title = service.source + " · " + service.coverage + " · " + (service.measuredAt || "—");
+        });
         for (const [name, section] of Object.entries(value.sections || {}))
           if (name !== "failedJobs") renderSection(name, section);
         for (const [name, item] of sections)
@@ -909,15 +938,19 @@
       function watch() {
         if (disposed || paused || document.hidden || !socket?.connected) return;
         const expected = generation;
-        socket.emit("admin-operations:watch", { ...filters, generation: String(expected), enabled: true }, ack => {
-          if (disposed || paused || expected !== generation) return;
-          if (ack?.error) {
-            error.textContent = t("permission_denied");
-            error.classList.remove("d-none");
-            return;
+        socket.emit(
+          "admin-operations:watch",
+          { ...filters, generation: String(expected), enabled: true, latestOnly: !chartCard.open },
+          ack => {
+            if (disposed || paused || expected !== generation) return;
+            if (ack?.error) {
+              error.textContent = t("permission_denied");
+              error.classList.remove("d-none");
+              return;
+            }
+            if (ack) render(ack, expected);
           }
-          if (ack) render(ack, expected);
-        });
+        );
       }
       async function resync() {
         if (disposed || paused || document.hidden) return;
@@ -952,7 +985,9 @@
       nodeFilter.addEventListener("change", changed);
       windowFilter.addEventListener("change", changed);
       socket = App.socket;
-      const update = value => render(value),
+      const update = value => {
+          if (!document.hidden) render(value);
+        },
         disconnected = () => {
           connectionStatus(paused ? "paused" : "offline");
         };
