@@ -7317,6 +7317,18 @@
     "limit": "All 5 NotifyVN connections are in use. Disconnect one device and retry in a minute."
   },
   "mcp": {
+    "loadbalancer_status": "Routing readiness",
+    "loadbalancer_statusHint": "Count eligible application nodes by environment.",
+    "vps_maintenance_preview": "Maintenance preview",
+    "vps_maintenance_previewHint": "Check remaining capacity before draining one node.",
+    "loadbalancer_traffic": "Traffic distribution",
+    "loadbalancer_trafficHint": "Share of fresh API samples by reporter.",
+    "vps_capacity_forecast": "Memory forecast",
+    "vps_capacity_forecastHint": "Next-day RSS by VPS metrics reference, with sample count and confidence.",
+    "docker_resource_usage": "Local Docker metrics inventory",
+    "docker_resource_usageHint": "Admin only. Get local container references for diagnostics.",
+    "docker_diagnostics": "Docker usage and errors",
+    "docker_diagnosticsHint": "CPU, memory, failures and coverage gaps in the last hour.",
     "enableOps": "Enable advanced tools",
     "enableOpsConfirm": "Allow new advanced tool registrations? Existing scopes stay unchanged.",
     "disableOps": "Disable advanced tools",

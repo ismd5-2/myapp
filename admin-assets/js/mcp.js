@@ -585,6 +585,12 @@ window.renderMcp = (panel, active) => {
     if (name === "task_retry_request") return { eventId: "example-1" };
     if (name === "knowledge_fetch") return { id: "ops:connect" };
     if (name === "deployment_verify") return { runId: 1, attempt: 1 };
+    const refs = {
+      vps_maintenance_preview: "nodeRef",
+      vps_capacity_forecast: "reporterRef",
+      docker_diagnostics: "containerRef"
+    };
+    if (Object.hasOwn(refs, name)) return { [refs[name]]: "0000000000000000" };
     if (name === "dns_list") return { zoneRef: "0000000000000000" };
     return name === "task_status" ? { taskId: client.taskId } : {};
   }

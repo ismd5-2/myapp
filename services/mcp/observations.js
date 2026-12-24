@@ -44,6 +44,7 @@ function add(name, grants, description, inputSchema, outputSchema, read) {
 }
 function allowed(user, name) {
   if (!Object.hasOwn(tools, name)) return false;
+  if (tools[name].adminOnly && user?.role !== "admin") return false;
   return tools[name].grants.every(grant =>
     grant === "tasks.read" ? access.canRead(user) : permission.can(user, grant)
   );
@@ -648,4 +649,5 @@ function advanced(...args) {
   tools[args[0]].advanced = true;
 }
 require("./evidence").install(advanced);
+require("./infrastructure").install(advanced, { nodes, digest, tools });
 module.exports = { tools, allowed };

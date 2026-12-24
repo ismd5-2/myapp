@@ -629,16 +629,64 @@ for (const platform of [false, true])
             const { items } = await read("cloudflare_zones");
             assert.equal(await read("dns_list", { zoneRef: "0".repeat(16) }), null);
             assert.equal(dns.mock.callCount(), 0);
+            const now = Date.now();
+            const local = "a".repeat(64);
+            t.mock.method(require("../../services/dockerInventory"), "snapshot", async () => ({
+              status: "online",
+              collectedAt: new Date(),
+              containers: [{ containerId: local }]
+            }));
+            t.mock.method(require("../../services/dockerObserve"), "history", async (req, id) => {
+              assert.equal(id, local);
+              return {
+                now: now / 1000,
+                stale: false,
+                samples: [{ at: now / 1000, avg: [0, 200] }],
+                events: [{ action: "oom", service: "PRIVATE_" }],
+                eventsLimited: false
+              };
+            });
+            const { createHash } = require("node:crypto");
+            const ref = (k, v) =>
+              createHash("sha256")
+                .update(k + ":" + v)
+                .digest("hex")
+                .slice(0, 16);
+            const reporter = await require("../../models/ClusterCapacityNode").create({
+              _id: "PRIVATE_mcp",
+              measuredAt: new Date(),
+              summary: { slo: { api: { samples: 0 } } }
+            });
+            t.after(() => reporter.deleteOne());
+            const item = await require("../../models/VpsNode").collection.insertOne({
+              environment: "test",
+              activeRegistration: true,
+              state: "active",
+              role: "app"
+            });
+            t.after(() => require("../../models/VpsNode").collection.deleteOne({ _id: item.insertedId }));
+            const fixtures = {
+              vps_maintenance_preview: { nodeRef: ref("node", item.insertedId) },
+              vps_capacity_forecast: { reporterRef: ref("capacity", reporter._id) },
+              docker_diagnostics: { containerRef: ref("local-container", local) }
+            };
+            assert.equal(
+              (await read("vps_maintenance_preview", fixtures.vps_maintenance_preview)).wouldDrainLast,
+              true
+            );
+            assert.equal((await read("docker_diagnostics", fixtures.docker_diagnostics)).oom, 1);
+            assert.equal(await read("docker_diagnostics", { containerRef: ref("docker", local.slice(0, 12)) }), null);
             for (const name of Object.keys(models)) {
               const result = await read(
                 name,
-                name === "deployment_verify"
-                  ? { runId: 77, attempt: 2 }
-                  : name === "dns_list"
-                    ? { zoneRef: items[0].ref }
-                    : name === "knowledge_fetch"
-                      ? { id: "ops:connect" }
-                      : {}
+                fixtures[name] ??
+                  (name === "deployment_verify"
+                    ? { runId: 77, attempt: 2 }
+                    : name === "dns_list"
+                      ? { zoneRef: items[0].ref }
+                      : name === "knowledge_fetch"
+                        ? { id: "ops:connect" }
+                        : {})
               );
               assert.ok(result, name);
               assert.doesNotMatch(

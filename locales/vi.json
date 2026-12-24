@@ -7317,6 +7317,18 @@
     "limit": "Đã đủ 5 kết nối NotifyVN. Ngắt một thiết bị và thử lại sau một phút."
   },
   "mcp": {
+    "loadbalancer_status": "Máy nhận tải",
+    "loadbalancer_statusHint": "Đếm máy ứng dụng sẵn sàng theo môi trường.",
+    "vps_maintenance_preview": "Xem trước bảo trì",
+    "vps_maintenance_previewHint": "Kiểm tra số máy còn nhận tải sau khi rút một máy.",
+    "loadbalancer_traffic": "Phân phối lưu lượng",
+    "loadbalancer_trafficHint": "Tỷ trọng mẫu API còn mới theo tiến trình đo.",
+    "vps_capacity_forecast": "Dự báo bộ nhớ",
+    "vps_capacity_forecastHint": "Dự báo RSS theo mã từ số đo VPS, kèm số mẫu và mức tin cậy.",
+    "docker_resource_usage": "Nguồn đo Docker cục bộ",
+    "docker_resource_usageHint": "Chỉ Admin, lấy mã container để đọc chẩn đoán.",
+    "docker_diagnostics": "Số đo và lỗi Docker",
+    "docker_diagnosticsHint": "CPU, bộ nhớ, lỗi và khoảng trống quan sát trong giờ qua.",
     "enableOps": "Bật công cụ nâng cao",
     "enableOpsConfirm": "Cho phép đăng ký mới các công cụ nâng cao? Quyền ứng dụng cũ giữ nguyên.",
     "disableOps": "Ngắt công cụ nâng cao",
