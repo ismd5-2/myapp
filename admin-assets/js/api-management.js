@@ -22,6 +22,11 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   host.append(root);
   const docs = node("a", App.t("open_api.title"), "btn btn-sm btn-light-primary mb-4");
   docs.href = "/open-api";
+  if (state.realtimeConfigured) {
+    const rt = node("a", App.t("rt.title"), "btn btn-sm btn-light-primary me-3 mb-4");
+    rt.href = "/realtime?admin=1";
+    root.append(rt);
+  }
   docs.target = "_blank";
   docs.rel = "noopener";
   root.append(

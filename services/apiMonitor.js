@@ -261,6 +261,7 @@ function middleware(req, res, next) {
     // without serializing a potentially large object a second time.
     if (
       !res.locals?.mcpPrivate &&
+      !res.locals?.realtimePrivate &&
       (policy.record || apiMonitorWatching()) &&
       /(?:application\/json|\+json)\b/i.test(String(res.get("content-type") || "")) &&
       (typeof body === "string" || Buffer.isBuffer(body))

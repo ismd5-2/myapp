@@ -26,6 +26,18 @@ const { publicCaptchaSettings } = require("../services/loginMethodsSettings");
 const { page } = require("../services/view");
 
 const router = express.Router();
+const realtimeApps = require("../services/realtimeApps/policy");
+const permissions = require("../services/permissionEngine");
+router.get("/realtime", middleware.pageAuth, (req, res, next) => {
+  const staff = req.query.admin === "1";
+  if (!realtimeApps.configured || !(staff ? permissions.can(req.user, "api.read") : realtimeApps.permitted(req.user)))
+    return res.sendStatus(403);
+  return page("realtime/content", req.t("rt.title"), {
+    staff,
+    write: staff && permissions.can(req.user, "api.write"),
+    operate: staff && permissions.can(req.user, "system.write")
+  })(req, res, next);
+});
 
 router.get(
   "/open-api",

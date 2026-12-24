@@ -41,3 +41,6 @@ docs/**
 __pycache__/
 
 *.py[cod]
+
+.qrt-runtime/
+**/node_modules
