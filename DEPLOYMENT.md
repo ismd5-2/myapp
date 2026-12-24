@@ -102,9 +102,9 @@ Fleet sinh `proxy_max_temp_file_size 0` cho Nginx trung gian. Phản hồi lớn
 
 Sau khi cập nhật host helper qua pipeline, Fleet đối soát lại cấu hình, chạy `nginx -t` trước reload và giữ cấu hình trước nếu kiểm tra thất bại. Kiểm tra bằng file chia sẻ lớn: số byte tải qua ứng dụng, Fleet và HTTPS phải bằng `Content-Length`; đối chiếu `proxy-error.log` không còn `Permission denied` khi ghi proxy temp. Không dùng HTTP 200 đơn lẻ để xác nhận lượt tải hoàn chỉnh. Khi rollback helper, đối chiếu lại cấu hình Fleet trước khi thử tải file lớn.
 
-## Phát hành Standalone qua hai kênh và gói offline
+## Standalone trên GitHub · 25/12/2026 · core 1.152.0
 
-ISMD5 Standalone dùng chung bản đã ký cho kênh Cloudflare/GitHub và VPS, và có thể đóng gói để cài hoặc cập nhật offline trên Ubuntu 24.04 x86_64. Xem [hai kênh phát hành](standalone-installer/ONLINE_INSTALL.md#hai-kênh-phân-phối) và [gói offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+Máy đích tải bootstrap, client và phiên bản từ nhánh `gh-pages` qua GitHub Raw, tải ZIP và bằng chứng từ GitHub Releases, kéo app theo digest từ GHCR public. MongoDB và Redis dùng Docker Hub. Máy ký chỉ cần hoạt động lúc phát hành. Không cần dịch vụ phân phối trên VPS. Sau khi kích hoạt bản đã ký và kiểm tra `--check`, đăng ký lại timer trên máy cũ theo [hướng dẫn cài và phát hành](standalone-installer/ONLINE_INSTALL.md). Giữ nguyên [luồng offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký). Các URL Lab ở phần lịch sử bên dưới đã ngừng dùng.
 
 ## Lab CI trước phát hành — 07/12/2026
 

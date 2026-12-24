@@ -293,6 +293,14 @@ class RecoveryTest(unittest.TestCase):
         self.assertTrue(result["resumed"])
         self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
 
+    def test_retired_mirror_recovery_never_pulls(self):
+        with self.controller() as calls, patch.object(
+            apply_engine, "ready", side_effect=[False, False, True]
+        ), patch.object(recovery, "VPS_MIRRORS", ("ghcr.io",)):
+            recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            command = calls.compose.call_args.args[1]
+            self.assertEqual(command[command.index("--pull") + 1], "never")
+
     def test_resume_keeps_foreign_host_blockers_and_readiness_gates(self):
         for kwargs in ({"blockers": ["foreign Fleet or site"]}, {"ready": False}):
             with self.subTest(kwargs=kwargs), self.controller(**kwargs) as calls, self.assertRaises(

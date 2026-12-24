@@ -15,7 +15,7 @@ import tempfile
 
 import apply_engine
 import deploy_engine
-from distribution import selected_images, DistributionError, OFFLINE_REGISTRY
+from distribution import selected_images, DistributionError, OFFLINE_REGISTRY, VPS_MIRRORS
 from install_session import SessionError
 
 
@@ -249,7 +249,10 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
         ):
             raise SessionError("Recovery host checks blocked; existing data retained")
         if not apply_engine.ready(port, owner["commit"]):
-            pull = []
+            # Historical plans may name a retired mirror. Only reuse the exact
+            # local copies in that case. Never fetch from the old server.
+            legacy = any(ref.split("/", 1)[0] in VPS_MIRRORS for ref in plan["release"]["imageDigests"].values())
+            pull = ["--pull", "never"] if legacy else []
             if offline is not None:
                 from install_session import pull_images
 
