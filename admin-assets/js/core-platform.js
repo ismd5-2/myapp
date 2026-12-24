@@ -131,6 +131,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     ["transfer", App.t("frontend.core_platform.import_export"), "transfer.read"],
     ["trash", App.t("frontend.core_platform.trash"), "trash.read"],
     ["api", App.t("frontend.core_platform.api_management"), "api.read"],
+    ...(root?.querySelector("[data-pusher-admin]") ? [["pusher", App.t("rt.title"), "api.read"]] : []),
     ["fcm", App.t("fcm.title"), "secrets.read"],
     ["mcp", App.t("mcp.title"), "mcp.read"],
     ["apiMonitor", App.t("frontend.core_platform.api_monitor"), "api.read"],
@@ -3210,6 +3211,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         ]);
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderMcp(host, active));
+      } else if (id === "pusher") {
+        await loadScript("/js/realtime-apps.js");
+        if (destroyed || current !== id || generation !== storageGeneration || !host.isConnected) return;
+        host.append(root.querySelector("[data-pusher-admin]").content.cloneNode(true));
+        own(id, window.mountPusherApps(host.querySelector("[data-rt-apps]")));
       } else if (id === "api" || id === "apiMonitor") {
         await loadScript("/api/admin/assets/js/api-monitor.js");
         if (!destroyed && current === id && host.isConnected)

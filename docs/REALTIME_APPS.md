@@ -1,10 +1,10 @@
 # Realtime trong core · Vận hành trên một VPS
 
-Phiên bản 1.149.0. Mặc định chưa mở dịch vụ. Website và Socket.IO nội bộ vẫn dùng cấu hình hiện có. Máy chủ khách hàng chỉ định rõ host của Realtime để gửi sự kiện. Trình duyệt dùng WSS. Dữ liệu nghiệp vụ vẫn do website của khách lưu và đồng bộ khi mất kết nối.
+Phiên bản 1.152.0. Mặc định chưa mở dịch vụ. Website và Socket.IO nội bộ vẫn dùng cấu hình hiện có. Máy chủ khách hàng chỉ định rõ host của Realtime để gửi sự kiện. Trình duyệt dùng WSS. Dữ liệu nghiệp vụ vẫn do website của khách lưu và đồng bộ khi mất kết nối.
 
 ## Người dùng
 
-Vào **Realtime → Ứng dụng của tôi**, tạo ứng dụng rồi lưu App Secret trong kho bí mật của máy chủ. Màn hình cấp khóa chỉ hiện bí mật một lần. App ID xác định ứng dụng, App Key dùng cho trình duyệt. Khi mất bí mật, đổi cả bộ khóa và cập nhật cả website lẫn backend.
+Vào **Pusher → Ứng dụng của tôi**, tạo ứng dụng rồi lưu App Secret trong kho bí mật của máy chủ. Màn hình cấp khóa chỉ hiện bí mật một lần. App ID xác định ứng dụng, App Key dùng cho trình duyệt. Khi mất bí mật, đổi cả bộ khóa và cập nhật cả website lẫn backend.
 
 - Trong **Thông tin kết nối**, dùng ví dụ JavaScript với pusher-js, Node.js với pusher, PHP với pusher/pusher-php-server. Ứng dụng Laravel có thể cấu hình driver pusher, cùng app_id, key, secret và options.host, options.port 443, options.scheme https, options.useTLS true. Dùng transport ws với forceTLS và tắt thống kê ngoài.
 - Với kênh private và presence, backend của khách xác minh người đang đăng nhập và quyền vào kênh trước khi ký socket_id, channel_name và dữ liệu thành viên. Bộ lọc Origin chỉ bổ sung giới hạn trình duyệt. Kênh public không dành cho dữ liệu cá nhân.
@@ -43,7 +43,9 @@ Sao lưu tệp Compose đang dùng với quyền 0600. Riêng dịch vụ app nh
 
 Theo mặc định, nút kiểm tra đo kết nối TLS và tình trạng nhận mẫu. Để thêm điều khiển container, dùng bản mã tin cậy tại /opt/quangit-realtime, đặt tệp /etc/quangit-realtime.env quyền 0600 của root chứa REALTIME_APPS_HOST, QRT_PROJECT_DIR, QRT_OPERATOR=1 và override nếu có. Cài unit deploy/quangit-realtime-operator.service vào systemd, daemon-reload và enable --now unit. Xuất cùng biến QRT_OPERATOR=1 khi chạy lệnh cài. Chỉ app được gắn socket điều khiển. Dịch vụ host nhận các thao tác cố định, chỉ dùng bản đã chuẩn bị tại máy, từ chối đối số lệnh hoặc URL tùy ý.
 
-Vào **Admin → API & Tích hợp → Realtime**. Quyền api.read xem, api.write khóa và đặt giới hạn theo ứng dụng, system.write thay đổi chính sách và điều khiển dịch vụ. Xem tiến trình ở Trung tâm tác vụ. Nếu lỗi, kiểm tra DNS/TLS, trạng thái engine, quyền socket, dung lượng và image đã chuẩn bị trước khi thử lại. Dùng lệnh stage trên host để chuẩn bị bản mới từ nguồn đã rà soát. Sau đó chọn nâng cấp trên Dashboard hoặc dùng lệnh upgrade. Có thể dùng start, stop, status hoặc rollback. Nếu không có bản trước, dừng để kiểm tra thay vì tự chọn image khác.
+Vào **Admin Dashboard → Hệ thống nâng cao → API & kết nối → Pusher** (/admin?tab=core&coreTab=pusher). Quyền api.read xem, api.write khóa và đặt giới hạn theo ứng dụng, system.write thay đổi chính sách và điều khiển dịch vụ. Xem tiến trình ở Trung tâm tác vụ. Nếu lỗi, kiểm tra DNS/TLS, trạng thái engine, quyền socket, dung lượng và image đã chuẩn bị trước khi thử lại. Dùng lệnh stage trên host để chuẩn bị bản mới từ nguồn đã rà soát. Sau đó chọn nâng cấp trên Dashboard hoặc dùng lệnh upgrade. Có thể dùng start, stop, status hoặc rollback. Nếu không có bản trước, dừng để kiểm tra thay vì tự chọn image khác.
+
+Đường dẫn quản trị cũ /realtime?admin=1 chuyển về Dashboard sau khi kiểm tra quyền. Chủ ứng dụng tiếp tục dùng /realtime. Chọn ứng dụng trong danh sách đang hiển thị để xem sự kiện, lượt phát theo kênh và lưu lượng theo phút trong một giờ hoặc theo giờ trong 24 giờ hay 7 ngày. Các mốc theo giờ thiết bị. Bảng chi tiết giữ nguyên các nguyên nhân từ chối.
 
 Chỉ bật chính sách sau khi xác nhận SHA, health, ready, đăng nhập và Socket.IO. Thử với hai ứng dụng Admin, sau đó cấu hình cờ realtime.apps theo danh sách người dùng thử, tỷ lệ mặc định bằng 0. Không dùng cờ toàn hệ thống cho đợt thử. Đối chiếu các lượt thu hồi sau phục hồi bản sao lưu. Nếu thiếu chứng cứ, giữ dịch vụ dừng, khóa ứng dụng và cấp lại khóa trước khi mở.
 

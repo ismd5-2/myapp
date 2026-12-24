@@ -1,3 +1,7 @@
+## Pusher · 1.152.0
+
+Màn hình quản trị nằm trong nhóm API & kết nối. [Pusher](REALTIME_APPS.md) dùng chung bảng và biểu đồ cho hai phạm vi quyền riêng. Menu thao tác trong bảng tự chọn hướng mở theo vùng hiển thị.
+
 ## Quản trị MCP · 1.150.0
 
 P8–P20 bổ sung 45 công cụ đọc, 14 loại đề nghị, quản lý quyền và theo dõi có điều kiện. Các nhóm mới tắt mặc định. Xem [hướng dẫn và giới hạn](MCP_SERVER.md), gồm phân biệt biên nhận xét duyệt với thực thi tại màn hình nghiệp vụ và điều kiện xác minh triển khai.

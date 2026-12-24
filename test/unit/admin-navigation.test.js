@@ -7,11 +7,11 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 45);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 45);
+  assert.equal(nav.entries.length, 46);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 46);
   for (const [area, count, groups] of [
     ["system", 15, 6],
-    ["core", 28, 6],
+    ["core", 29, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -72,7 +72,7 @@ test("navigation retains delegated grants and full-admin-only SSH/assistant", ()
 test("every registered System/Core feature has a navigation destination", () => {
   const core = fs.readFileSync("admin-assets/js/core-platform.js", "utf8");
   const admin = fs.readFileSync("admin-assets/js/admin.js", "utf8");
-  const box = { App: { t: key => key }, root: { dataset: { adminRole: "admin" } } };
+  const box = { App: { t: key => key }, root: { dataset: { adminRole: "admin" }, querySelector: () => true } };
   const registeredCore = vm
     .runInNewContext(core.match(/const tabs = (\[[\s\S]*?\n  \])\.filter/)[1], box)
     .map(item => item[0]);
@@ -115,5 +115,19 @@ test("legacy job routes keep the queue filter for users with jobs access", () =>
     );
   } finally {
     sandbox.location.search = previous;
+  }
+});
+
+test("Pusher requires a configured admin template and API read access", () => {
+  const entry = nav.entries.find(e => e.id === "pusher");
+  assert.equal(nav.url(entry), "/admin?tab=core&coreTab=pusher");
+  assert.equal(entry.group, "integrations");
+  assert.ok(!nav.available(() => true, "admin").includes(entry));
+  sandbox.document = { querySelector: selector => selector === "[data-pusher-admin]" };
+  try {
+    assert.ok(nav.available(key => key === "api.read", "user").includes(entry));
+    assert.ok(!nav.available(key => key === "system.read", "user").includes(entry));
+  } finally {
+    delete sandbox.document;
   }
 });

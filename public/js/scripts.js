@@ -1287,9 +1287,102 @@
     navigate(location.href, { push: false, scroll: event.state?.appNavigation?.scroll }).catch(() => location.reload());
   });
 
+  // Keep the menu in its DOM tree for delegated events and Bootstrap keyboard handling.
+  // The top layer escapes table overflow, even inside transformed modal windows.
+  document.addEventListener("shown.bs.dropdown", event => {
+    const trigger = event.target;
+    if (!trigger.closest("table, .table-responsive, .app-action-menu")) return;
+    const menu = trigger.parentElement?.querySelector(":scope > .dropdown-menu.show");
+    if (!menu || menu.hasAttribute("popover") || menu.classList.contains("app-floating-menu")) return;
+    const listeners = new AbortController();
+    const parent = menu.parentElement,
+      sibling = menu.nextSibling;
+    const topLayer = typeof menu.showPopover === "function";
+    menu.classList.add("app-floating-menu");
+    if (topLayer) {
+      menu.setAttribute("popover", "manual");
+      menu.showPopover();
+    } else {
+      (trigger.closest(".modal, .offcanvas") || document.body).append(menu);
+      menu.addEventListener(
+        "keydown",
+        e => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            close();
+            trigger.focus();
+          }
+        },
+        { signal: listeners.signal }
+      );
+    }
+    let frame;
+    function position() {
+      const box = trigger.getBoundingClientRect();
+      const view = window.visualViewport;
+      const margin = 10;
+      const left = (view?.offsetLeft || 0) + margin;
+      const top = (view?.offsetTop || 0) + margin;
+      const right = left + (view?.width || document.documentElement.clientWidth) - margin * 2;
+      const bottom = top + (view?.height || window.innerHeight) - margin * 2;
+      if (
+        !trigger.isConnected ||
+        !box.width ||
+        box.bottom < top ||
+        box.top > bottom ||
+        box.left > right ||
+        box.right < left
+      )
+        return close();
+      const below = bottom - box.bottom - 6,
+        above = box.top - top - 6;
+      menu.style.setProperty("--menu-width", right - left + "px");
+      const up = above > below && menu.scrollHeight + 2 > below;
+      menu.style.setProperty("--menu-height", Math.max(0, up ? above : below) + "px");
+      const x = menu.classList.contains("dropdown-menu-end") ? box.right - menu.offsetWidth : box.left;
+      menu.style.setProperty("--menu-x", Math.max(left, Math.min(right - menu.offsetWidth, x)) + "px");
+      menu.style.setProperty("--menu-y", (up ? box.top - menu.offsetHeight - 6 : box.bottom + 6) + "px");
+    }
+    function schedule(e) {
+      if (e.target === menu || frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        position();
+      });
+    }
+    function close() {
+      window.bootstrap?.Dropdown.getInstance(trigger)?.hide();
+      cleanup();
+    }
+    function cleanup() {
+      if (listeners.signal.aborted) return;
+      listeners.abort();
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      unregister();
+      if (topLayer) {
+        if (menu.matches(":popover-open")) menu.hidePopover();
+        menu.removeAttribute("popover");
+      } else parent.insertBefore(menu, sibling?.parentElement === parent ? sibling : null);
+      menu.classList.remove("app-floating-menu");
+      for (const name of ["x", "y", "width", "height"]) menu.style.removeProperty("--menu-" + name);
+    }
+    const unregister = onPageCleanup(close);
+    const observer = new MutationObserver(() => {
+      if (!trigger.isConnected || !menu.isConnected) close();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    trigger.addEventListener("hidden.bs.dropdown", cleanup, { signal: listeners.signal });
+    for (const target of [window, window.visualViewport]) {
+      for (const type of ["scroll", "resize"])
+        target?.addEventListener(type, schedule, { capture: true, passive: true, signal: listeners.signal });
+    }
+    position();
+  });
+
   function actionMenu(items = [], options = {}) {
     const wrap = document.createElement("div");
-    wrap.className = "dropdown d-inline-block";
+    wrap.className = "dropdown d-inline-block app-action-menu";
 
     const toggle = document.createElement("button");
     toggle.type = "button";

@@ -93,3 +93,31 @@ test("Realtime counters distinguish channel deliveries and deduplicate durable s
   assert.equal(metrics.delta({ events: 1 }, { events: 2 }).events, 0);
   assert.throws(() => metrics.ingest({ ...heartbeat, usage: [{ ...row, events: -1 }] }, []));
 });
+
+test("Pusher templates separate admin controls and account actions in both languages", async () => {
+  const ejs = require("ejs");
+  for (const lang of ["vi", "en"]) {
+    const dict = require("../../locales/" + lang + ".json");
+    const t = key => key.split(".").reduce((value, name) => value[name], dict);
+    const render = (staff, operate) =>
+      ejs.renderFile("views/themes/default/realtime/panel.ejs", { staff, write: false, operate, t });
+    const account = await render(false, false);
+    const reader = await render(true, false);
+    const operator = await render(true, true);
+    for (const html of [account, reader, operator]) {
+      assert.equal(t("rt.title"), "Pusher");
+      assert.deepEqual(
+        [...html.matchAll(/data-hours="(\d+)"/g)].map(m => Number(m[1])),
+        [1, 24, 168]
+      );
+      assert.match(html, /data-rt-plots/);
+    }
+    assert.match(account, /Pusher<\/h1>/);
+    assert.doesNotMatch(reader, /<h1/);
+    assert.match(account, /data-rt-new/);
+    assert.doesNotMatch(account, /data-rt-ops|data-reauth-scope/);
+    assert.doesNotMatch(reader, /data-rt-new|data-rt-ops/);
+    assert.match(operator, /data-rt-ops/);
+    assert.match(operator, /data-reauth-scope="admin"/);
+  }
+});

@@ -32,11 +32,8 @@ router.get("/realtime", middleware.pageAuth, (req, res, next) => {
   const staff = req.query.admin === "1";
   if (!realtimeApps.configured || !(staff ? permissions.can(req.user, "api.read") : realtimeApps.permitted(req.user)))
     return res.sendStatus(403);
-  return page("realtime/content", req.t("rt.title"), {
-    staff,
-    write: staff && permissions.can(req.user, "api.write"),
-    operate: staff && permissions.can(req.user, "system.write")
-  })(req, res, next);
+  if (staff) return res.redirect("/admin?tab=core&coreTab=pusher");
+  return page("realtime/content", req.t("rt.title"))(req, res, next);
 });
 
 router.get(
@@ -283,7 +280,17 @@ router.get(
   "/admin",
   middleware.pageAuth,
   middleware.admin,
-  page("admin", req => title(req, "pages.admin_title"))
+  page(
+    "admin",
+    req => title(req, "pages.admin_title"),
+    req => ({
+      pusherAccess: realtimeApps.configured &&
+        permissions.can(req.user, "api.read") && {
+          write: permissions.can(req.user, "api.write"),
+          operate: permissions.can(req.user, "system.write")
+        }
+    })
+  )
 );
 
 router.get("/p/:slug", async (req, res, next) => {
