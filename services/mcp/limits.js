@@ -12,7 +12,14 @@ const options = {
 const families = {
   vps_list: ["vps_list", "vps_health"],
   docker_list: ["docker_list", "docker_health"],
-  cloudflare_zones: ["cloudflare_zones", "dns_list"],
+  cloudflare_zones: [
+    "cloudflare_zones",
+    "dns_list",
+    "dns_diagnostics",
+    "dns_change_preview",
+    "domain_health",
+    "cloudflare_traffic"
+  ],
   android_list_devices: ["android_list_devices", "android_device_health"],
   addon_list: ["addon_list", "addon_status"]
 };
@@ -45,6 +52,10 @@ async function restricted(source, user, client, args, now) {
   const name = client.tool;
   if (name === family(name)) return { items: [row], limited: false };
   switch (name) {
+    case "domain_health":
+    case "cloudflare_traffic":
+    case "dns_diagnostics":
+    case "dns_change_preview":
     case "dns_list":
       return row.ref === args.zoneRef ? source[name].read(user, args, now) : null;
     case "addon_status":

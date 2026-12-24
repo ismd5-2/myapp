@@ -7317,6 +7317,18 @@
     "limit": "All 5 NotifyVN connections are in use. Disconnect one device and retry in a minute."
   },
   "mcp": {
+    "domain_health": "Domain health",
+    "domain_healthHint": "Provider state and TLS, without asserting public resolution.",
+    "cloudflare_traffic": "Cloudflare traffic",
+    "cloudflare_trafficHint": "Requests, bytes and cache hit rate for the previous UTC day.",
+    "dns_diagnostics": "DNS diagnostics",
+    "dns_diagnosticsHint": "References and revisions eligible for a TTL preview.",
+    "dns_change_preview": "DNS TTL preview",
+    "dns_change_previewHint": "Compare TTL against a fresh record in the same zone.",
+    "nginx_health": "Nginx health",
+    "nginx_healthHint": "Primary host services and configuration checks.",
+    "ssl_certificates": "TLS certificate expiry",
+    "ssl_certificatesHint": "Days remaining and automatic renewal, without domain names.",
     "database_health": "MongoDB health",
     "database_healthHint": "Connection and last measured latency.",
     "database_statistics": "Database totals",

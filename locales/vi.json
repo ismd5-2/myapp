@@ -7317,6 +7317,18 @@
     "limit": "Đã đủ 5 kết nối NotifyVN. Ngắt một thiết bị và thử lại sau một phút."
   },
   "mcp": {
+    "domain_health": "Trạng thái tên miền",
+    "domain_healthHint": "Trạng thái và TLS theo nhà cung cấp, chưa xác minh phân giải công khai.",
+    "cloudflare_traffic": "Lưu lượng Cloudflare",
+    "cloudflare_trafficHint": "Lượt yêu cầu, dung lượng và tỷ lệ trúng cache ngày UTC trước.",
+    "dns_diagnostics": "Chẩn đoán DNS",
+    "dns_diagnosticsHint": "Mã và phiên bản bản ghi đủ điều kiện xem trước TTL.",
+    "dns_change_preview": "Xem trước TTL",
+    "dns_change_previewHint": "So sánh TTL với phiên bản vừa đọc trong đúng vùng.",
+    "nginx_health": "Trạng thái Nginx",
+    "nginx_healthHint": "Dịch vụ trên máy chính và kết quả kiểm tra cấu hình.",
+    "ssl_certificates": "Hạn chứng chỉ TLS",
+    "ssl_certificatesHint": "Số ngày còn lại và trạng thái tự gia hạn, ẩn tên miền.",
     "database_health": "Sức khỏe MongoDB",
     "database_healthHint": "Kết nối và độ trễ tại lần đo gần nhất.",
     "database_statistics": "Dung lượng MongoDB",

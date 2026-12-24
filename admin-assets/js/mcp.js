@@ -591,7 +591,10 @@ window.renderMcp = (panel, active) => {
       docker_diagnostics: "containerRef"
     };
     if (Object.hasOwn(refs, name)) return { [refs[name]]: "0000000000000000" };
-    if (name === "dns_list") return { zoneRef: "0000000000000000" };
+    if (name === "dns_change_preview")
+      return { zoneRef: "0".repeat(16), recordRef: "0".repeat(16), version: "0".repeat(16), ttl: 300 };
+    if (["domain_health", "cloudflare_traffic", "dns_diagnostics", "dns_list"].includes(name))
+      return { zoneRef: "0000000000000000" };
     return name === "task_status" ? { taskId: client.taskId } : {};
   }
   function showInspector(client) {

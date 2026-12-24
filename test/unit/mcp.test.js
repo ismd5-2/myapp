@@ -79,6 +79,12 @@ test("MCP checks the canonical site and advertises only pre-registered S256 clie
 });
 test("MCP grants require a source permission and expose no generic tools", () => {
   const known = [
+    "domain_health",
+    "cloudflare_traffic",
+    "dns_diagnostics",
+    "dns_change_preview",
+    "nginx_health",
+    "ssl_certificates",
     "database_health",
     "database_statistics",
     "database_growth_forecast",
@@ -407,6 +413,12 @@ test("MCP version describes only the release, including an unknown SHA or editor
       "mcp.redis.health.read",
       "mcp.cache.statistics.read",
       "mcp.migration.status.read",
+      "mcp.domain.health.read",
+      "mcp.cloudflare.traffic.read",
+      "mcp.dns.diagnostics.read",
+      "mcp.dns.change.preview.read",
+      "mcp.nginx.health.read",
+      "mcp.ssl.certificates.read",
       "mcp.mika.propose",
       "mcp.mika.status",
       "mcp.mika.cancel",

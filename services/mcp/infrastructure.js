@@ -133,7 +133,7 @@ function install(add, { nodes, digest, tools }) {
     z.strictObject({ available: flag, at: time, limited: flag, items: z.array(z.strictObject({ ref })).max(20) }),
     async (u, a, now) => {
       const data = await inventory(),
-        available = data.status === "online" && !stale(data.collectedAt, now, 90000);
+        available = data.status === "online" && !stale(data.collectedAt, Math.max(now, Date.now()), 90000);
       return {
         available,
         at: iso(data.collectedAt),
@@ -160,14 +160,15 @@ function install(add, { nodes, digest, tools }) {
     }),
     async (user, a, now) => {
       const data = await inventory();
-      if (data.status !== "online" || stale(data.collectedAt, now, 90000)) return null;
+      if (data.status !== "online" || stale(data.collectedAt, Math.max(now, Date.now()), 90000)) return null;
       const found = data.containers.slice(0, 20).filter(c => localRef(c.containerId) === a.containerRef);
       if (found.length !== 1) return null;
       const r = await require("../dockerObserve").history({ user }, found[0].containerId, "1h");
       const last = r.samples.at(-1),
         at = iso(last?.at * 1000),
-        old = r.stale || stale(at, now, 120000),
-        eventGap = r.eventsStale || r.eventGap || r.eventsLimited || stale(r.now * 1000, now, 120000);
+        old = r.stale || stale(at, Math.max(now, Date.now()), 120000),
+        eventGap =
+          r.eventsStale || r.eventGap || r.eventsLimited || stale(r.now * 1000, Math.max(now, Date.now()), 120000);
       const count = action =>
         eventGap ? null : r.events.filter(e => e.action === action && (action !== "die" || e.exitCode > 0)).length;
       return {

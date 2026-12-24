@@ -621,7 +621,10 @@ for (const platform of [false, true])
             const dns = t.mock.method(require("../../services/cloudflareManagerZones"), "records", async id => {
               assert.equal(id, zone);
               return {
-                items: [{ type: "TXT", name: "PRIVATE_DOMAIN", content: "PRIVATE_TXT", proxied: false }],
+                items: [
+                  { type: "TXT", name: "PRIVATE_DOMAIN", content: "PRIVATE_TXT", proxied: false },
+                  { id: "PRIVATE_ID", modified_on: "1", type: "A", ttl: 60, proxied: false }
+                ],
                 total: 1
               };
             });
@@ -665,7 +668,32 @@ for (const platform of [false, true])
               role: "app"
             });
             t.after(() => require("../../models/VpsNode").collection.deleteOne({ _id: item.insertedId }));
+            const manager = require("../../services/cloudflareManagerZones");
+            t.mock.method(manager, "summary", async () => {
+              throw Error("PRIVATE_");
+            });
+            t.mock.method(manager, "traffic", async () => ({ requests: 10, cachedRequests: 3 }));
+            const nginx = require("../../services/nginxManager");
+            t.mock.method(nginx, "snapshot", async () => ({ instances: [{ state: "active", config: "PRIVATE_" }] }));
+            t.mock.method(nginx, "httpsStatus", async () => ({
+              available: true,
+              items: [{ domain: "PRIVATE_", expiresAt: Math.floor(now / 1000) + 3 * 86400 }]
+            }));
+            const zoneArgs = { zoneRef: items[0].ref };
+            assert.equal(await read("dns_diagnostics", { zoneRef: "0".repeat(16) }), null);
+            assert.equal((await read("domain_health", zoneArgs)).active, null);
+            assert.equal((await read("cloudflare_traffic", zoneArgs)).hitPct, 30);
+            assert.equal((await read("ssl_certificates")).items[0].days, 2);
+            const { recordRef, version } = (await read("dns_diagnostics", zoneArgs)).items[0];
+            const draft = { ...zoneArgs, recordRef, version, ttl: 300 };
+            assert.equal((await read("dns_change_preview", draft)).before, 60);
+            assert.equal((await read("dns_change_preview", { ...draft, version: "0".repeat(16) })).state, "changed");
+            assert.equal(await read("dns_change_preview", { ...draft, url: "https://example.invalid" }), null);
             const fixtures = {
+              domain_health: zoneArgs,
+              cloudflare_traffic: zoneArgs,
+              dns_diagnostics: zoneArgs,
+              dns_change_preview: draft,
               vps_maintenance_preview: { nodeRef: ref("node", item.insertedId) },
               vps_capacity_forecast: { reporterRef: ref("capacity", reporter._id) },
               docker_diagnostics: { containerRef: ref("local-container", local) }
@@ -694,7 +722,7 @@ for (const platform of [false, true])
                 /PRIVATE_|sensitive@|errors?Message|displayName|accessHash|bearer|sourceId|mcpc_/i
               );
             }
-            assert.equal(dns.mock.callCount(), 1);
+            assert.equal(dns.mock.callCount(), 6);
             const scoped = await register(owner, {
               name,
               redirectUri: callback,
