@@ -1,6 +1,6 @@
 ## Đa ngôn ngữ · 1.153.0
 
-Danh mục vi/en có 13.100 khóa. Máy chủ kiểm tra khóa và biến ngay khi khởi động. Trang quản trị nạp tóm tắt và mỗi lần 25 câu. [Quy trình biên tập](FRONTEND_I18N.md) tách nháp theo người dùng, kiểm tra lại từng câu khi xuất bản và lưu 250 thay đổi gần nhất cho mỗi ngôn ngữ. Các bản dịch đã công bố vẫn ở định dạng managed.json phiên bản 1.
+Danh mục vi/en có 13.101 khóa. Máy chủ kiểm tra khóa và biến ngay khi khởi động. Trang quản trị nạp tóm tắt và mỗi lần 25 câu. [Quy trình biên tập](FRONTEND_I18N.md) tách nháp theo người dùng, kiểm tra lại từng câu khi xuất bản và lưu 250 thay đổi gần nhất cho mỗi ngôn ngữ. Các bản dịch đã công bố vẫn ở định dạng managed.json phiên bản 1.
 
 ## Pusher · 1.152.0
 

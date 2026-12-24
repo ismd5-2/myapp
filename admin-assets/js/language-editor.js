@@ -134,7 +134,17 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       await open(active);
     })
   );
-  actions.append(discard, jump, showConflicts, save);
+  let suggestions = [];
+  const acceptPage = button(tr("acceptPage"), () => {
+    for (const item of suggestions) {
+      if (!edits.has(item.key) && !conflicts.has(item.key))
+        edits.set(item.key, { ...item, base: item.value, value: item.suggestion });
+    }
+    edited();
+    void draw();
+  });
+  acceptPage.hidden = true;
+  actions.append(discard, jump, showConflicts, acceptPage, save);
   const bulk = node("details", "", "border p-4 rounded mb-4");
   const batch = node("div", "", "d-flex gap-3 my-3 flex-wrap align-items-center");
   bulk.append(node("summary", tr("bulk"), "fw-bold cursor-pointer"), batch);
@@ -290,6 +300,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   async function draw(preserve = false) {
     const id = ++requestId;
     const current = query();
+    acceptPage.hidden = true;
+    suggestions = [];
     const focus = preserve && rows.contains(document.activeElement) ? document.activeElement : null;
     const local =
       ["changed", "conflict"].includes(current.filter) || (current.filter === "invalid" && jump.hidden === false);
@@ -317,7 +329,11 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         );
         for (const row of matching) merge(row);
       }
-      const target = focus?.dataset.translationKey;
+      if (writable && current.filter === "review") {
+        suggestions = matching.filter(item => item.suggestion && !edits.has(item.key));
+        acceptPage.hidden = !suggestions.length;
+      }
+      const target = focus === document.activeElement ? focus?.dataset.translationKey : null;
       const pos = target ? [focus.selectionStart, focus.selectionEnd] : null;
       rows.replaceChildren(...matching.map(cardFor));
       if (!matching.length)
@@ -437,9 +453,9 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
             action: () =>
               perform(async () => {
                 if (!(await App.confirm(tr("confirmTranslate")))) return;
-                await request("/" + item.code + "/translate", { method: "POST" });
+                const job = await request("/" + item.code + "/translate", { method: "POST" });
                 pendingRefresh = true;
-                App.toast(App.t("language_auto.started"));
+                App.toast(job ? App.t("language_auto.started") : wn("empty"));
               })
           }
         ];

@@ -1,7 +1,3 @@
-## [Đa ngôn ngữ · 1.153.0](docs/FRONTEND_I18N.md)
-
-Giữ bản sao có thể khôi phục của `locales/runtime/managed.json` cùng image và lockfile trước nâng cấp. Chạy web và worker cùng phiên bản Node 22 với phụ thuộc từ `npm ci`. Dùng volume cũ, không cần đổi biến môi trường hoặc chuyển dữ liệu. Kiểm tra đăng nhập vi/en, đổi ngôn ngữ, mở Admin và xác nhận bản nháp chưa công khai. Khi cần quay lui, tạm dừng dịch, giữ lại tệp hiện tại, dừng worker và cô lập các tác vụ dịch đang chờ trước khi quay về image cũ. Worker cũ có thể công bố trực tiếp kết quả. Chỉ khôi phục bản sao cũ khi cần, sau khi đối chiếu các bản đã xuất bản kể từ lúc sao lưu. Bản cũ chỉ hỗ trợ mã hai chữ cái và không hiển thị nháp hay lịch sử mới.
-
 ## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
 
 ## [Realtime · 1.149.0](docs/REALTIME_APPS.md)
@@ -1263,10 +1259,9 @@ Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không ch�
 Compose thêm CLUSTER_EXPECTED_NODES (mặc định 1, 1..64) và CLUSTER_NODE_LABEL (không chứa bí mật). Giữ một node production hiện tại; chỉ đặt 2 khi rollout R8 có gate. Mongo tạo ba collection ClusterCapacityNode/Sample/Coordinator với unique instance/bucket và TTL 24 giờ/30 ngày cho node/history; không drop/change index lịch sử cũ. Xem [CLUSTER_OBSERVABILITY.md](docs/CLUSTER_OBSERVABILITY.md) về heartbeat, histogram, budget và outage/resync.
 
 
-## Frontend i18n — core 1.43.0
+## [Đa ngôn ngữ · 1.153.0](docs/FRONTEND_I18N.md)
 
-Bản dịch JS frontend lấy từ từ điển được quản lý tại locales/runtime; giữ volume này khi deploy/chuyển VPS. Không cần token hoặc biến môi trường mới. Sau lưu tại Quản lý ngôn ngữ, mở lại trang hoặc tải lại để áp dụng lên các thành phần đang mở; nội dung mới dựng dùng dictionary được refresh. Hướng dẫn: [FRONTEND_I18N.md](docs/FRONTEND_I18N.md).
-
+Giữ volume `locales/runtime` và sao lưu `managed.json` trước cập nhật. Nâng web và worker cùng phiên bản. Tải lại màn hình sau khi xuất bản. Khi quay lui, dừng worker và cô lập tác vụ dịch chờ duyệt vì worker cũ có thể xuất bản trực tiếp.
 
 ## Nút Full CI trong quản trị — core 1.42.2
 

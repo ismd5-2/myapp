@@ -117,12 +117,12 @@ function engine(code) {
 function namespace(key) {
   return key.includes(".") ? key.slice(0, key.indexOf(".")) : "common";
 }
-function snapshot(lang, state = localeStore.read()) {
+function snapshot(lang, state = localeStore.read(), skipCurrent = false) {
   const active = languages(state).map(item => item.code);
   const code = tags.match(lang, active, DEFAULT);
   const instance = engine(code);
   const definitions = new Map(state.keys.map(item => [item.key, item]));
-  const layers = instance.languages.map(tag => [tag, state.languages[tag]]);
+  const layers = instance.languages.map(tag => [tag, skipCurrent && tag === code ? undefined : state.languages[tag]]);
   function value(key) {
     const definition = definitions.get(key);
     for (const [tag, override] of layers) {
@@ -247,5 +247,6 @@ module.exports = {
   bundle,
   flattenKeys,
   customKeys,
+  fallbackReader: (code, state) => snapshot(code, state, true).value,
   baseDictionary: lang => dictionaries[lang]
 };

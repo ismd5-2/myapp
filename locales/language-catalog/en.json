@@ -29,5 +29,6 @@
   "pause": "Pause",
   "paused": "Paused",
   "resume": "Resume translation",
-  "confirmTranslate": "Send missing entries to the selected provider for review suggestions?"
+  "confirmTranslate": "Send missing entries to the selected provider for review suggestions?",
+  "acceptPage": "Use suggestions for unedited entries on this page"
 }

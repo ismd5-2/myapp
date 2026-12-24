@@ -51,7 +51,7 @@ function resolve(config, path = "/", lang = "vi", fallback = {}) {
       ...require("./languageTags")
         .parents(lang)
         .reverse()
-        .map(tag => g.locales[tag])
+        .map(tag => Object.fromEntries(Object.entries(g.locales[tag] || {}).filter(([, text]) => text)))
     );
   const siteName = g.siteName || globalThis.configs?.app_name || process.env.APP_NAME || "";
   const raw = p.title || locale.title || g.title || fallback.title || siteName;

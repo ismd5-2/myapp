@@ -29,5 +29,6 @@
   "pause": "Tạm dừng",
   "paused": "Đã tạm dừng",
   "resume": "Tiếp tục dịch",
-  "confirmTranslate": "Gửi nội dung còn thiếu đến dịch vụ đã chọn để tạo đề xuất chờ duyệt?"
+  "confirmTranslate": "Gửi nội dung còn thiếu đến dịch vụ đã chọn để tạo đề xuất chờ duyệt?",
+  "acceptPage": "Dùng các đề xuất chưa sửa trên trang này"
 }

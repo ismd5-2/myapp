@@ -204,3 +204,33 @@ test("module bundles require an Admin scope bound to the same user, and exclude 
   catalog.publish("vi", "A", draft);
   assert.equal((await frontend.refresh(req)).cacheKey, undefined);
 });
+
+test("localized email and SEO keep regional overrides with parent fallback", t => {
+  fixture(t);
+  const email = require("../../services/emailTemplates");
+  const options = { subject: "Hello", body: "Welcome", subjects: { fr: "Bonjour" }, bodies: { fr: "Bienvenue" } };
+  const message = email.render("welcome", { language: "fr-CA" }, options);
+  assert.equal(message.subject, "Bonjour");
+  assert.equal(message.text, "Bienvenue");
+  assert.throws(() => email.validate("welcome", { ...options, subjects: { "fr/CA": "bad" } }), { statusCode: 400 });
+  const seo = require("../../services/seoValidation");
+  const config = seo.defaults();
+  config.global.locales.fr = { title: "Bonjour", description: "Bienvenue" };
+  config.global.locales["fr-CA"] = { title: "Allô", description: "" };
+  const meta = require("../../services/seoRendering").resolve(seo.normalize(config), "/", "fr-CA");
+  assert.ok(meta.title.includes("Allô"));
+  assert.equal(meta.description, "Bienvenue");
+  assert.equal(meta.locale, "fr_CA");
+});
+
+test("reset preview resolves parent text, including an existing count override", t => {
+  const { publish, save } = fixture(t);
+  publish("fr-CA", "login", "Ouvrir");
+  assert.equal(save("fr-CA", "login", "").changes[0].next, "Connexion");
+  publish("en", "admin_roadmap.selected_count", "Picked {{count}}");
+  assert.equal(i18n.translate("en", "admin_roadmap.selected_count", { count: 1 }), "Picked 1");
+  assert.equal(
+    i18n.bundle("en", ["admin_roadmap.selected_count"])["admin_roadmap.selected_count_other"],
+    "Picked {{count}}"
+  );
+});

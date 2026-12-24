@@ -31,6 +31,7 @@ function context(state, code) {
       : (viOverrides[key] ?? base.vi[key]);
   };
   const viOverrides = code === "vi" ? overrides : languages.flatten(state.languages.vi?.messages);
+  const resetValue = i18n.fallbackReader(code, state);
   function describe(key) {
     const def = custom.get(key);
     const vi = def ? (def.values.vi ?? Object.values(def.values)[0]) : base.vi[key];
@@ -62,7 +63,7 @@ function context(state, code) {
     keys,
     custom,
     value,
-    fallback,
+    resetValue,
     source,
     describe,
     revision: row.translation?.revision || 0,
@@ -154,7 +155,7 @@ function preview(ctx, input) {
       ...current,
       base: before,
       value: value.trim() ? value : "",
-      next: value.trim() ? value : ctx.fallback(key)
+      next: value.trim() ? value : ctx.resetValue(key)
     };
   });
   return { name, changes: rows };
@@ -174,7 +175,7 @@ function draft(code, actor) {
         source: change.original,
         currentSource: info.source,
         current: info.value,
-        next: change.value || ctx.fallback(change.key)
+        next: change.value || ctx.resetValue(change.key)
       };
     })
   };

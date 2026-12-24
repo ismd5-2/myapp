@@ -100,7 +100,7 @@ router.post("/:code/batch", async (req, res) => {
   if (revision !== catalog.context(store.read(), code).revision) throw new AppError(409, "languages.key_conflict");
   const missing = translation.entries(code, keys).map(item => item.key);
   if (missing.length) {
-    await translation.enqueue(code, missing);
+    if (!(await translation.enqueue(code, missing))) return res.apiSuccess({ count: 0 });
     await audit.record(req, {
       action: "language.translation.batch",
       resource: "language",
