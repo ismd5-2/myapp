@@ -1,4 +1,4 @@
-# MCP Server · 1.127.0
+# MCP Server · 1.149.0
 
 Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Server** tại `/admin?tab=core&coreTab=mcp`. Bản cài và bản nâng cấp chưa có cấu hình đều bắt đầu ở trạng thái tắt. Có thể tạo đăng ký trước khi bật. Không cần thêm tiến trình, cổng, thông tin đăng nhập dùng chung hoặc nhà cung cấp AI.
 
@@ -6,7 +6,7 @@ Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Ser
 
 Admin gọi `/api/admin/core/mcp` bằng phiên quản trị hiện có. Ứng dụng MCP bên ngoài thực hiện OAuth rồi gọi `POST /mcp` bằng access token. Hai đường này tách biệt. Cookie đăng nhập và API key cũ không cấp quyền cho MCP. Máy chủ không gửi dữ liệu tới ứng dụng khi chưa có yêu cầu.
 
-Ứng dụng bên ngoài dùng MCP Client để xin quyền vào QuangIT. QuangIT cũng có thể chạy một MCP Client riêng để tra tài liệu OpenAI và PR GitHub. Bộ lập lịch chỉ chạy các báo cáo đã được chủ tài khoản cho phép. Tác nhân AI tùy chọn xếp ưu tiên trong báo cáo. Tắt máy chủ nhận kết nối vào không dừng lịch và không xóa thông tin xác thực kết nối ra ngoài.
+Ứng dụng bên ngoài dùng MCP Client để xin quyền vào QuangIT. QuangIT cũng có thể chạy một MCP Client riêng để tra tài liệu OpenAI và PR GitHub. Bộ lập lịch chạy báo cáo, theo dõi sự kiện và quy trình đã được chủ tài khoản cho phép. Tác nhân AI tùy chọn xếp ưu tiên trong báo cáo. Tắt máy chủ nhận kết nối vào không dừng lịch và không xóa thông tin xác thực kết nối ra ngoài.
 
 Nâng cấp giữ nguyên quyền cũ. Chủ tài khoản phải chủ động cấp quyền mới, thêm kết nối hoặc đặt lịch. Phiên bản này không cung cấp trình chạy lệnh, truy cập giao diện điện thoại, tự khôi phục dữ liệu, đăng bài hoặc nhắn tin mạng xã hội. Hồ sơ Facebook cá nhân vẫn dùng bản nháp và người dùng tự gửi. Fanpage cần tích hợp Meta chính thức được ủy quyền riêng.
 
@@ -56,7 +56,7 @@ Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng I
 
 ## P0–P2 · Quyền, phiên và danh mục
 
-Đăng ký riêng giữ cơ chế tối đa 8 giờ, 120 lần đổi, giới hạn theo phiên đăng nhập và thiết bị. Gói chỉ đọc cho phép chọn 1–12 trong 33 công cụ, tối đa 5 phiên riêng đang hoạt động. Tên phạm vi cách nhau bằng một dấu cách. Không tự cấp thêm khi nâng cấp. Sai tập phạm vi hoặc đổi tác vụ đã đăng ký đều bị từ chối. Quyền gửi NotifyVN, đề nghị xác minh và báo cáo tiện ích cần đăng ký riêng.
+Đăng ký riêng giữ cơ chế tối đa 8 giờ, 120 lần đổi, giới hạn theo phiên đăng nhập và thiết bị. Gói chỉ đọc cho phép chọn 1–12 công cụ đủ điều kiện, tối đa 5 phiên riêng đang hoạt động. Tên phạm vi cách nhau bằng một dấu cách. Không tự cấp thêm khi nâng cấp. Sai tập phạm vi hoặc đổi tác vụ đã đăng ký đều bị từ chối. Quyền gửi NotifyVN, đề nghị xác minh và báo cáo tiện ích cần đăng ký riêng.
 
 - Gói 8 giờ gắn phiên đăng nhập. Gói 24 giờ, 7 ngày, 30 ngày, 90 ngày và liên tục cần thêm `system.write` và xác nhận chạy nền rõ ràng. Mỗi lượt làm mới kiểm tra lại quyền hiện tại và thiết bị đã duyệt. Đăng xuất không thay thao tác thu hồi quyền nền.
 - Liên tục không có ngày kết thúc cố định. Hạn thực tế là thời điểm sớm hơn giữa giới hạn thiết bị, thời hạn đã chọn và 30 ngày kể từ lần cấp hoặc đổi gần nhất. Thiết bị tin cậy theo [chính sách hiện hành](../services/adminDeviceTrust.js) có hạn 90 ngày. Không có bearer token vĩnh viễn. Dùng mục phiên để ngắt từng phiên, hoặc tạm dừng cả ứng dụng.
@@ -133,13 +133,57 @@ Mỗi chủ tài khoản có tối đa một lịch cho từng loại sức kh�
 - Mặc định dùng kết quả cục bộ. Chỉ tài khoản quản trị viên mới được chọn hồ sơ Trợ lý AI đã bật, có hạn mức lượt/ngày và đã cấu hình. Yêu cầu xác nhận riêng việc gửi số đếm và cờ trạng thái. Dùng ngân sách chung, đầu ra giới hạn 256 token, không cấp công cụ cho mô hình. AI chỉ chọn một ưu tiên trong các vấn đề đã đo được. Lỗi nhà cung cấp, phản hồi ngoài danh sách hoặc hết ngân sách dùng kết quả cục bộ. Hồ sơ bị đổi hoặc quyền hết hiệu lực khiến lịch dừng.
 - Báo cáo kết nối đếm quyền làm mới còn hạn sắp hết trong 24 giờ và ứng dụng đã dùng ít nhất 80% hạn mức phút tại lúc đo. Đây là số liệu theo lần lấy mẫu. Khả năng hoạt động thực tế còn phụ thuộc phiên và quyền. Tùy chọn NotifyVN cần `notifications.write`. Chỉ tạo tin cho chủ tài khoản khi trạng thái cảnh báo thay đổi hoặc đến kỳ báo cáo ngày. Không gửi số liệu, liên kết kích hoạt hay văn bản do mô hình sinh.
 
+## Quản trị nâng cao P8–P20
+
+### Cấp quyền có giới hạn
+
+1. Mở **Công cụ và quyền**, tìm theo tên hoặc phạm vi OAuth. Đối chiếu quyền nguồn, vai trò, cấp rủi ro và cách đăng ký. Danh mục được tạo từ [mã đăng ký](../services/mcp/directory.js). Bản 1.149.0 có 98 phạm vi, trong đó 78 công cụ có thể vào gói đọc. Metadata mô tả khả năng của phần mềm. `tools/list` chỉ trả công cụ được phép cho phiên hiện tại.
+2. Các nhóm mới tắt mặc định. Muốn dùng, người có `mcp.write` và `system.write` xác thực lại rồi bật quản trị nâng cao. Bật từng loại đề nghị riêng khi cần. Bật một nhóm không đổi quyền ứng dụng cũ, không bật máy chủ kết nối vào và không đặt lịch.
+3. Chọn mẫu Viewer, Monitor, Developer, DevOps, Database, Security hoặc Operator rồi bỏ các quyền không cần. Có thể giới hạn gói theo môi trường `production` hoặc `test`, thời hạn 1–129600 phút và mã tham chiếu 16 ký tự hex từ danh sách đã cấp. Thời hạn này có thể kết thúc trước phiên. Khi tăng quyền, tạo đăng ký và lấy chấp thuận mới.
+4. Gói giới hạn một tài nguyên chỉ dùng các công cụ tương thích trong [cùng nhóm](../services/mcp/limits.js) VPS, Docker, vùng Cloudflare, thiết bị Android hoặc tiện ích. Không trộn với tổng toàn cụm hay công cụ khác nhóm. Nếu đổi chủ, mất quyền, không còn đúng một kết quả hoặc mã vùng khác đích đã chọn thì kiểm tra lại đăng ký. Không tự nới giới hạn khi không tìm thấy đích.
+5. So sánh bản xem thử trong Admin với ứng dụng cùng quyền. Theo dõi quyết định cho ứng dụng của mình và các thay đổi gần đây bằng `audit.read`. Khi đang xem, bảng làm mới sau 15 giây. Đóng bảng khi không cần. Thiếu số liệu hoặc nguồn quá cũ thì đối chiếu dịch vụ gốc.
+
+### Dùng báo cáo để ra quyết định
+
+| Nhóm | Cách dùng | Khi nào cần kiểm tra thêm |
+| --- | --- | --- |
+| P8 | Tra tình trạng định tuyến, phân phối tải, dung lượng VPS, tải và chẩn đoán Docker. Xem trước khi bảo trì. | Dự báo cần ít nhất 6 mẫu trong khoảng từ một ngày. Kiểm tra nút cuối còn nhận tải. Số đo Docker cục bộ yêu cầu vai trò admin. |
+| P9 | Xem mức tăng MongoDB, chỉ mục, nhóm truy vấn chậm, Redis, cache và migration. | `repair_preview` đọc kết quả dự kiến. Cần vào Repair Center để lập và duyệt kế hoạch. |
+| P10 | Đối chiếu tên miền, lưu lượng, cache, DNS, Nginx và hạn TLS. | So sánh bản ghi hiện tại và dự kiến bằng mã vùng, mã bản ghi và phiên bản. Xác minh DNS đang phục vụ độc lập sau thay đổi. |
+| P11 | Gọi `deployment_verify` với `runId` và `attempt`. Đọc PR, bước CI lỗi, lịch sử, so sánh hai bản, điều kiện phát hành và quay lui. | Chỉ kết luận `verified` khi đúng kho, biên nhận kích hoạt, SHA đang chạy, readiness và đủ số nguồn báo cáo còn mới theo cấu hình. Thiếu nguồn thì kiểm tra Fleet. Đối chiếu lỗi, p95 và sự cố trong hai cửa sổ 15 phút. |
+| P12 | Gọi `backup_recovery_readiness` với đối tượng trống. So sánh từng kho, tuổi dữ liệu, điểm diễn tập, lịch sử tạo và kiểm tra bản sao. | Kết quả phải khớp đúng kho và bản mới nhất. Đo thời gian khôi phục toàn dịch vụ riêng với thử dữ liệu. Bản xem trước không tải, khôi phục hay diễn tập thật. |
+| P13 | Rà soát sự cố, phiên quản trị, quyền, thông tin xác thực và quyết định truy cập. | Chỉ xác nhận đã tiếp nhận sự cố còn hiệu lực sau khi duyệt. Xử lý và đóng sự cố tại Trung tâm sự cố. |
+| P14 | Đối chiếu cờ, phụ thuộc, phiên bản, cách ly, API, webhook, NotifyVN, dung lượng và chi phí AI. | Số liệu chi phí chỉ là ước tính theo nguồn hiện có. Xem hạn mức ở dịch vụ gốc. |
+
+### Duyệt đề nghị và dừng khẩn cấp
+
+R0 dùng để quan sát, R1 để xem trước. Với thao tác mới R2 hoặc R3, quản trị viên bật cờ tương ứng rồi tạo đăng ký riêng gắn đối số cố định. Kiểm tra đích và bản xem trước khi duyệt trong vòng 5 phút. Cần đúng chủ, quyền hiện hành, phiên tin cậy, xác thực lại và cùng trạng thái tài nguyên. Nếu hai người hoặc hai tab cùng bấm, chỉ một lượt được nhận xử lý. Đọc lại kết quả khi mất phản hồi. Không phát lại chỉ vì thiếu phản hồi.
+
+- P13 và P17 cho phép `incident_acknowledge_request` ghi nhận người tiếp nhận và sự kiện của đúng lần phát sinh. Cơ chế đề nghị kiểm tra lại bản sao ở P3 giữ giới hạn cũ.
+- 13 loại R3 trong [danh sách đề nghị](../services/mcp/reviews.js) dừng ở `reviewed`. Mở màn hình gốc để áp dụng chính sách của dịch vụ, xem lại đích và tự quyết định. Duyệt MCP không tự đổi DNS, khởi động lại dịch vụ, chạy CI, tạo bản sao, phục hồi, phát hành hoặc quay lui.
+- Tạm dừng một ứng dụng khi cần cô lập. Tắt quản trị nâng cao thu hồi thế hệ quyền nâng cao và cờ thao tác. **Dừng khẩn cấp** chặn kết nối vào, vô hiệu hóa lịch, kết nối ra và đề nghị chờ. Gỡ dừng vẫn giữ máy chủ và các nhóm mới tắt. Kiểm tra biên nhận ở dịch vụ gốc cho thao tác đã bắt đầu trước khi cấp quyền lại.
+
+### Tác nhân, sự kiện và trình dựng
+
+- **P18** có tám mẫu chẩn đoán về hạ tầng, dữ liệu, sao lưu, DevOps, bảo mật, hiệu năng, chi phí và tổng hợp. Đọc bằng chứng, độ mới và bước đề nghị. Chẩn đoán cục bộ hoạt động khi tắt AI.
+- **P19** theo dõi CPU hoặc đĩa máy chính, TLS, lỗi xác thực của chủ tài khoản, CI, sao lưu và triển khai. Đặt ngưỡng và thời gian duy trì cho tín hiệu đo được, khoảng nghỉ, giờ yên lặng theo Việt Nam, thông báo hồi phục và kênh Admin hoặc NotifyVN của mình. Thiếu mẫu liên tiếp làm mất bằng chứng duy trì. Sự kiện lấy từ nguồn hệ thống theo chu kỳ.
+- **P20** kéo thả đổi thứ tự hai bước đọc trong mẫu sau triển khai, chọn ngưỡng tăng tỷ lệ lỗi theo điểm phần trăm, thông báo và cặp yêu cầu duyệt với chờ quyết định. Chạy thử ba tình huống hoặc một lượt triển khai cụ thể trước khi lưu. Không có tác động khi chạy thử. Cần cho phép chạy nền riêng.
+- Luồng đợi 15 phút để có dữ liệu sau triển khai. Chỉ chọn lượt đủ bằng chứng trong giờ gần nhất khi không có lượt mới hơn hoặc đang chạy. Kết quả có thể tốt, suy giảm hoặc chưa đủ dữ liệu. Đề nghị chờ xét tối đa 5 phút. Duyệt chỉ chuyển sang xem xét thủ công. Tạm dừng trước khi tạo phiên bản kế tiếp. Xem tối đa 10 lần gần nhất và trạng thái từng bước. Nếu giao nhận là `unknown`, đối chiếu tại kênh nhận trước khi gửi lại.
+- API Admin dưới `/api/admin/core/mcp` dùng `PUT /control`, `PUT /action`, `GET /watch`, `PUT /watch/:name`, `DELETE /watch/:name/:revision`, `GET /flow`, `POST /flow/preview`, `PUT /flow`, `DELETE /flow/:revision`, `POST /flow/decision`. Tải lại trạng thái khi nhận 409. Giữ CSRF, xác thực lại và quyền nguồn tại máy chủ.
+
+### Phát hành và quay lui
+
+Kiểm thử SDK OAuth với PKCE, hai tài khoản, quyền ngoài phạm vi, thu hồi, mất phản hồi, lịch trùng và giao diện Việt–Anh trên dữ liệu giả. Phát hành chung ứng dụng, worker, mã quản trị, bản dịch và bộ đọc thông tin phát hành của máy chủ qua pipeline. Giữ nguyên cấu hình quyền. Đối chiếu SHA, health, readiness, Fleet, hai metadata OAuth và các đường từ chối ẩn danh. Chỉ thử có đăng nhập với phiên Admin tin cậy và ứng dụng chỉ đọc đã duyệt.
+
+Nếu thấy đọc chéo, ghi lặp hoặc sai quyền, dừng khẩn cấp. Đối soát tác vụ và lưu biên nhận trước khi quay lui. Dừng lịch và thu hồi cả đăng ký mới lẫn phiên liên quan trước khi chạy mã cũ vì mã cũ có thể chưa hiểu cờ hoặc giới hạn mới. Kiểm tra tương thích dữ liệu và bản sao đã xác minh. Dùng pipeline với bản tốt đã xác nhận, đo lại các chỉ số và quyền cũ. Xử lý riêng tác động đã xảy ra tại dịch vụ gốc.
+
 ## Hợp đồng kỹ thuật
 
 Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và `resource` thành `https://app.example.com/mcp`. Lấy URL thật từ giao diện. Không tự thêm dấu gạch chéo cuối.
 
 | Đường dẫn | Chức năng |
 | --- | --- |
-| `GET /.well-known/oauth-protected-resource/mcp` | Metadata tài nguyên, issuer và 36 phạm vi hỗ trợ |
+| `GET /.well-known/oauth-protected-resource/mcp` | Metadata tài nguyên, issuer và danh mục phạm vi hỗ trợ |
 | `GET /.well-known/oauth-authorization-server` | Metadata issuer, PKCE và các endpoint OAuth |
 | `GET /mcp/oauth/authorize` | `response_type=code`, `client_id`, `redirect_uri`, `scope` khớp toàn bộ tập đã đăng ký, `resource`, `state` ngẫu nhiên, `code_challenge` và `code_challenge_method=S256`. Trình duyệt tới Admin với mã yêu cầu tạm ở fragment |
 | `POST /mcp/oauth/token` | Form URL encoded gồm `client_id`, `resource`, `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri`. Gia hạn dùng `grant_type=refresh_token`, `client_id`, `resource`, `refresh_token` và có thể kèm lại cùng phạm vi |
@@ -172,7 +216,7 @@ Các API còn lại dùng tiền tố `/api/admin/core/mcp`. Thay đổi trạng
 | `GET /agents`, `PUT /agents/:kind`, `DELETE /agents/:kind/:revision` | Xem lịch sử, bật hoặc dừng lịch |
 | `POST /agents/:kind/run` | Chạy một lượt với `revision` hiện tại |
 
-## Triển khai 1.127.0
+## Triển khai 1.149.0
 
 Cập nhật đồng bộ ứng dụng, worker, Admin, bản dịch và tệp khóa. Gói chạy chính thức cần SDK Client 2.5.0. Giữ URL chính HTTPS, proxy tin cậy và khóa mã hóa hiện có. Không cần thêm biến môi trường hay cổng.
 
@@ -195,7 +239,7 @@ NODE_ENV=test MONGO_URI=mongodb://127.0.0.1:27017/app_ci PASSKEY_BROWSER_BIN=/us
   test/integration/mcp-mongo.test.js test/browser/mcp.browser.test.js
 ```
 
-- Sau deploy, đối chiếu SHA tại health, readiness và trạng thái di động. Kiểm tra cả hai metadata trả đúng 36 phạm vi, issuer và resource, POST không có Bearer trả 401 với `WWW-Authenticate`, GET MCP trả 405 và API Admin chặn người chưa đăng nhập. Metadata công khai vẫn hoạt động khi máy chủ đang tắt.
+- Sau deploy, đối chiếu SHA tại health, readiness và trạng thái di động. Kiểm tra cả hai metadata trả đúng tập phạm vi từ `services/mcp/catalog.js`, issuer và resource, POST không có Bearer trả 401 với `WWW-Authenticate`, GET MCP trả 405 và API Admin chặn người chưa đăng nhập. Metadata công khai vẫn hoạt động khi máy chủ đang tắt.
 - Chỉ nghiệm thu có đăng nhập khi có phiên và thiết bị được phép. Thử tài khoản chỉ đọc trước. Nếu mở thử trên production, dùng một ứng dụng sức khỏe được duyệt, xác minh đúng ba trường, thu hồi rồi kiểm tra token cũ. Dọn đăng ký thử và khôi phục trạng thái ban đầu. Không dùng dữ liệu khách hàng hoặc tự tạo phiên quản trị để nghiệm thu.
 - Nếu phát hiện trả thừa dữ liệu, sai quyền hoặc không thu hồi được, ngắt toàn bộ ngay. Khi không vào được Admin, tạm chặn các đường MCP bên ngoài ở proxy theo quy trình sự cố. Quay lui bằng pipeline về bản tốt đã xác minh. Giữ dữ liệu và nhật ký để đối chiếu. Dừng từng lịch, xóa cấu hình ra ngoài và thu hồi token nhà cung cấp khi cô lập. Trước khi phục hồi bản sao lưu, cô lập cả đường vào và ra, ngăn bộ lập lịch chạy trên bản phục hồi. Sau phục hồi, vô hiệu hóa phiên cũ và tắt MCP trước khi mở lưu lượng. Chỉ gỡ chặn khi đã kiểm tra lại quyền và thử thu hồi thành công.
 

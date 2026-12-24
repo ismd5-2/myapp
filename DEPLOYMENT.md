@@ -1,3 +1,5 @@
+## [MCP P8–P20 · 1.149.0](docs/MCP_SERVER.md)
+
 ## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
 
 ## [Quản trị Website · 1.139.0](docs/ADMIN_WEBSITE_UPGRADE_PLAN.md)

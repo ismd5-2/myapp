@@ -1,3 +1,7 @@
+## Quản trị MCP · 1.149.0
+
+P8–P20 bổ sung 45 công cụ đọc, 14 loại đề nghị, quản lý quyền và theo dõi có điều kiện. Các nhóm mới tắt mặc định. Xem [hướng dẫn và giới hạn](MCP_SERVER.md), gồm phân biệt biên nhận xét duyệt với thực thi tại màn hình nghiệp vụ và điều kiện xác minh triển khai.
+
 ## Bảo trì tự động · 1.148.1
 
 Đồng bộ thời hạn 90 giây giữa ứng dụng và cấu hình Nginx. Bộ cài nguồn, Standalone HTTPS trực tuyến và triển khai Production kiểm tra njs. Xem [phạm vi và điều kiện](PRODUCTION_UPDATE.md).

@@ -1,3 +1,7 @@
+## Quản trị MCP · 1.149.0
+
+Sau phát hành chung P8–P20, đối chiếu SHA, Fleet và OAuth công khai. Theo [quy trình nghiệm thu](MCP_SERVER.md), chỉ thử quyền một tài nguyên với đăng ký chỉ đọc được duyệt. Theo dõi lỗi, độ trễ và tác vụ trùng trước khi mở rộng.
+
 ## Chuyển VPS · 1.148.1
 
 Khi chuyển máy, kiểm tra mô-đun njs với Nginx thực tế, chạy lại bộ cài để xác nhận không cài trùng, sau đó xác minh HTML và JSON khi tín hiệu hết hạn. Xem [quy trình](PRODUCTION_UPDATE.md).
