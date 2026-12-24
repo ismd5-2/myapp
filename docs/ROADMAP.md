@@ -1,3 +1,7 @@
+## Đa ngôn ngữ · 1.153.0
+
+Đã bổ sung danh mục phân trang, luồng duyệt, lịch sử, thuật ngữ và gói dịch theo module Admin. Theo dõi dung lượng kho bản dịch, tỷ lệ câu chờ duyệt và dung lượng gói khi mở thêm tab. Ưu tiên rà soát bằng người bản ngữ, màn hình RTL, mẫu thư và nội dung riêng của từng tiện ích trước khi mở thêm thị trường.
+
 ## Pusher · 1.152.0
 
 Đối chiếu ba khoảng thời gian theo từng ứng dụng trên Admin và tài khoản. Kiểm tra menu hàng cuối trong bảng cuộn, cửa sổ hẹp và giao diện tối trước khi mở rộng nhóm dùng thử.

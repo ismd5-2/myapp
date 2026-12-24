@@ -134,7 +134,10 @@ router.get("/", (req, res) => res.apiSuccess(i18n.languages()));
 for (const method of ["post", "put"])
   router[method](method === "post" ? "/" : "/:code", async (req, res, next) => {
     try {
-      const item = await languages.save({ ...req.body, code: req.params.code || req.body?.code }, method === "post");
+      const item = await languages.save(
+        { translationRevision: 0, ...req.body, code: req.params.code || req.body?.code },
+        method === "post"
+      );
       translation.notify(item.code);
       await audit.record(req, { action: "language.save", resource: "language", target: item.code });
       res.apiSuccess(item, method === "post" ? 201 : 200);

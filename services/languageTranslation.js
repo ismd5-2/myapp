@@ -44,8 +44,7 @@ function flatten(value, prefix = "", result = {}) {
 }
 const builtins = Object.fromEntries(i18n.SUPPORTED.map(code => [code, flatten(i18n.baseDictionary(code))]));
 const fingerprint = text => crypto.createHash("sha256").update(text).digest("base64url");
-function entries(code, keys) {
-  const state = store.read();
+function entries(code, keys, state = store.read()) {
   const available = i18n.languages(state);
   if (!available.some(row => row.code === code)) return [];
   const language = state.languages[code] || {};
@@ -104,14 +103,15 @@ function glossary(code, items) {
   notify(code);
 }
 function status(code) {
-  return { ...store.read().languages[code]?.translation, missing: entries(code).length };
+  const { keys, ...status } = store.read().languages[code]?.translation || {};
+  return { ...status, missing: entries(code).length };
 }
 function notify(code) {
   require("./realtime").emitLocalPermission("languages.read", "admin:languages", { code });
 }
 function mark(code, data) {
   store.update(state => {
-    if (!i18n.languages().some(item => item.code === code)) return;
+    if (!i18n.languages(state).some(item => item.code === code)) return;
     state.languages[code] ||= {
       code,
       name: i18n.languages().find(item => item.code === code).name,
@@ -258,62 +258,72 @@ async function enqueue(code, keys, options = {}) {
 }
 async function run(payload, context = {}) {
   const { code, keys, generation } = payload;
-  const currentGeneration = () => store.read().languages[code]?.translationGeneration || "builtin";
+  const currentGeneration = () => {
+    const language = store.read().languages[code];
+    return language?.deleted ? null : language?.translationGeneration || "builtin";
+  };
   if (!i18n.languages().some(item => item.code === code) || currentGeneration() !== generation)
     return { obsolete: true };
   const paused = () => store.read().languages[code]?.translation?.manualPause;
   if (paused()) return { paused: true };
   mark(code, { status: "running", error: "" });
   try {
+    // Commit a batch under one file lock. Re-read the sources and targets after
+    // provider calls, so concurrent manual edits and regenerated locales win.
+    const batch = [];
     let translated = 0;
-    for (const row of entries(code, keys).slice(0, 10)) {
-      context.assertLease?.();
-      if (paused()) return { paused: true };
-      const settings = store.read().languages[code] || {};
-      const hash = fingerprint(row.text);
-      const known = row.source === "vi" && (settings.glossary?.[hash]?.value || settings.memory?.[hash]);
-      const value =
-        known ||
-        (await module.exports.translate(
-          row.text,
-          row.source,
-          code,
-          context.signal,
-          row.source === "vi" ? Object.values(settings.glossary || {}) : []
-        ));
-      if (paused()) return { paused: true };
-      if (currentGeneration() !== generation) return { obsolete: true };
-      if (i18n.variables(value).join(" ") !== i18n.variables(row.text).join(" "))
-        throw new Error("translation_variables_changed");
-      context.assertLease?.();
-      store.update(state => {
-        if (currentGeneration() !== generation) return;
-        const pending = entries(code, [row.key])[0];
-        if (!pending || pending.text !== row.text || pending.source !== row.source) return;
-        const language = (state.languages[code] ||= {
-          code,
-          name: i18n.languages().find(item => item.code === code).name,
-          messages: {},
-          customMessages: {}
+    try {
+      for (const row of entries(code, keys).slice(0, 10)) {
+        context.assertLease?.();
+        if (paused()) return { paused: true };
+        if (currentGeneration() !== generation) return { obsolete: true };
+        const settings = store.read().languages[code] || {};
+        const sourceHash = fingerprint(row.text);
+        const known = row.source === "vi" && (settings.glossary?.[sourceHash]?.value || settings.memory?.[sourceHash]);
+        const value =
+          known ||
+          (await module.exports.translate(
+            row.text,
+            row.source,
+            code,
+            context.signal,
+            row.source === "vi" ? Object.values(settings.glossary || {}) : []
+          ));
+        if (i18n.variables(value).join(" ") !== i18n.variables(row.text).join(" "))
+          throw new Error("translation_variables_changed");
+        batch.push({ ...row, value, sourceHash });
+      }
+    } finally {
+      if (batch.length && !context.signal?.aborted) {
+        context.assertLease?.();
+        store.update(state => {
+          const language = state.languages[code];
+          if (
+            !language ||
+            language.deleted ||
+            (language.translationGeneration || "builtin") !== generation ||
+            language.translation?.manualPause
+          )
+            return;
+          const pending = new Map(
+            entries(
+              code,
+              batch.map(row => row.key),
+              state
+            ).map(row => [row.key, row])
+          );
+          for (const { key, text, source, value, sourceHash } of batch) {
+            const row = pending.get(key);
+            if (!row || row.text !== text || row.source !== source) continue;
+            (language.suggestions ||= {})[key] = { value, sourceHash };
+            translated++;
+          }
         });
-        if (payload.review) {
-          (language.suggestions ||= {})[row.key] = { value, sourceHash: hash };
-          translated++;
-          return;
-        }
-        if (row.custom) (language.customMessages ||= {})[row.key] = value;
-        else {
-          let target = (language.messages ||= {});
-          const parts = row.key.split(".");
-          for (const part of parts.slice(0, -1)) target = target[part] ||= {};
-          target[parts.at(-1)] = value;
-        }
-        language.translation = { ...language.translation, revision: (language.translation?.revision || 0) + 1 };
-        translated++;
-      });
+      }
     }
     context.assertLease?.();
     if (currentGeneration() !== generation) return { obsolete: true };
+    if (paused()) return { paused: true };
     if (entries(code, keys).length) {
       await queue.enqueue(JOB, payload, { delayMs: 1500, maxAttempts: 3 });
       mark(code, { status: "queued", error: "" });

@@ -1,3 +1,7 @@
+## Đa ngôn ngữ · 1.153.0
+
+Danh mục vi/en có 13.100 khóa. Máy chủ kiểm tra khóa và biến ngay khi khởi động. Trang quản trị nạp tóm tắt và mỗi lần 25 câu. [Quy trình biên tập](FRONTEND_I18N.md) tách nháp theo người dùng, kiểm tra lại từng câu khi xuất bản và lưu 250 thay đổi gần nhất cho mỗi ngôn ngữ. Các bản dịch đã công bố vẫn ở định dạng managed.json phiên bản 1.
+
 ## Pusher · 1.152.0
 
 Màn hình quản trị nằm trong nhóm API & kết nối. [Pusher](REALTIME_APPS.md) dùng chung bảng và biểu đồ cho hai phạm vi quyền riêng. Menu thao tác trong bảng tự chọn hướng mở theo vùng hiển thị.

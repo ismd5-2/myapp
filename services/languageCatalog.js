@@ -72,8 +72,9 @@ function context(state, code) {
 function metrics(ctx) {
   let missing = 0;
   for (const key of ctx.keys) if (!ctx.value(key).trim()) missing++;
+  const review = Object.keys(ctx.row.suggestions || {}).filter(key => !ctx.describe(key).stale).length;
   const { keys, ...status } = ctx.row.translation || {};
-  return { ...status, revision: ctx.revision, missing, review: Object.keys(ctx.row.suggestions || {}).length };
+  return { ...status, revision: ctx.revision, missing, review };
 }
 function summary() {
   const state = store.read();
@@ -140,8 +141,9 @@ function preview(ctx, input) {
   const { changes } = input;
   if (!Array.isArray(changes) || changes.length > ctx.keys.length) throw invalid();
   const name = typeof input.name === "string" ? input.name.trim() : ctx.name;
-  if (!name || name.length > 80) throw invalid();
+  if (!name) throw invalid();
   if (name !== ctx.name && input.baseName !== ctx.name) throw conflict();
+  if (name === ctx.name && !changes.length) throw invalid();
   languages.validate({ code: ctx.code, name, translations: changes });
   const rows = changes.map(({ key, base: before, value, suggestion, original }) => {
     if (before !== ctx.value(key)) throw conflict();
@@ -233,7 +235,6 @@ function applyEntry(row, ctx, entry, actor, at) {
     const memory = (row.memory ||= {});
     const hash = translation.fingerprint(ctx.source(key));
     memory[hash] = value;
-    if (Object.keys(memory).length > 1000) delete memory[Object.keys(memory)[0]];
   }
   return { key, before, after: entry.next, actor, at, origin: origins[key]?.type || "base", reviewed: !!suggestion };
 }
@@ -251,6 +252,7 @@ function publish(code, actor, input) {
     });
     const at = new Date().toISOString();
     const history = changes.map(entry => applyEntry(row, ctx, entry, actor, at));
+    if (row.memory) for (const hash of Object.keys(row.memory).slice(0, -1000)) delete row.memory[hash];
     if (row.name !== name) history.push({ before: row.name, after: name, at, actor });
     row.name = name;
     row.history = [...history, ...(row.history || [])].slice(0, 250);

@@ -1,6 +1,6 @@
 ## Phạm vi bản dịch theo trang
 
-- Khi tải module theo yêu cầu, truyền đường dẫn đầy đủ cho `loadScript` để bộ chọn theo được phụ thuộc. Ví dụ, `loadScript("/api/admin/assets/js/workflow-studio.js")` giúp trang Admin lấy cả nhóm `workflow_studio.*`. Đường dẫn ghép từ tên module lúc chạy sẽ bị bỏ sót khi quét mã. Kiểm thử trình duyệt cần dùng gói dịch đã lọc cho trang và `public/js/i18n.js`.
+- Admin tải khóa dùng chung trước. Mỗi lần mở module qua `loadScript("/api/admin/assets/js/…")`, trình duyệt tải gói khóa từ đúng đường dẫn asset, kèm tham số `scope` đã ký. Máy chủ kiểm tra tài khoản, quyền của asset và thiết bị. Luôn truyền đường dẫn đầy đủ cho bộ tải. Yêu cầu trùng dùng chung kết quả, kể cả khi đang tải.
 - HTML trang và fragment AJAX chứa mã phạm vi. Trang đầy đủ tải từ điển qua tệp JavaScript cùng origin trước khi chạy frontend. Fragment tải JSON qua request riêng trước khi chạy script của trang mới.
 - Từ điển gồm các khóa được tham chiếu bởi script của trang, các module phụ thuộc và giao diện chung được giữ lại khi điều hướng AJAX. SSR và API tiếp tục dịch ở máy chủ. Addon có thể dùng thêm bản dịch từ gói đã cài.
 - Hai endpoint /api/system/translations.js và /api/system/translations kiểm chữ ký, thời hạn và tài khoản của phạm vi. Phạm vi Admin kiểm lại quyền Admin. Phạm vi addon kiểm phiên bản gói và quyền theo endpoint hoặc view đã cấp. Máy chủ tự chọn khóa cho từng phạm vi.
@@ -11,18 +11,26 @@
 
 # i18n cho JavaScript frontend
 
-Đối chiếu 2026-10-08, core 1.43.0.
-
 ## Chỉnh chữ trong Dashboard
 
-1. Vào **Quản trị → Website → Quản lý ngôn ngữ**.
-2. Mở ngôn ngữ cần sửa, tìm theo nội dung hoặc khóa. Nội dung mới thường có tiền tố **frontend.**; chữ dùng chung tái sử dụng khóa có sẵn như common.*, admin.*, notifications.*.
-3. Sửa nội dung và bấm **Lưu ngôn ngữ**. Giữ nguyên các biến được ghi dưới ô nhập, ví dụ {{name}}, {{count}}.
-4. Mở lại trang hoặc tải lại trang để dựng lại các thành phần đang hiển thị. Sau khi lưu, trình Quản lý ngôn ngữ làm mới bản dịch theo phạm vi trang. Điều hướng AJAX tải hoặc dùng lại bản dịch theo phiên bản mới trước khi chạy script.
+1. Vào **Quản trị → Website → Quản lý ngôn ngữ**, chọn ngôn ngữ rồi tìm theo nhóm chức năng, khóa hoặc nội dung. Cần quyền `languages.read` để xem và `languages.write` để sửa.
+2. Sửa ở nhiều trang, giữ các biến như `{{name}}`, `{{count}}` và `{{appName}}`. Xóa nội dung để dùng lại bản mặc định hoặc bản dự phòng. Bộ lọc **Đã sửa** gom các câu đang sửa.
+3. Chọn **Lưu nháp và xem trước**. Bản nháp được giữ riêng theo tài khoản và ngôn ngữ sau khi tải lại. Đối chiếu các câu trước và sau, rồi bấm **Xuất bản** và xác nhận. Khi hai người thay cùng một câu, chọn bản muốn giữ và lưu nháp lại. Các thay đổi trên khóa độc lập được giữ nguyên.
+4. Mở lịch sử để xem người sửa, thời điểm và nội dung của 250 thay đổi gần nhất. Khôi phục đưa câu cũ vào bản nháp. Xem lại và xuất bản để áp dụng. Tải lại màn hình đang mở để dựng lại các nhãn đã hiển thị.
+5. Khi thêm ngôn ngữ hoặc thêm khóa, thao tác tạo có hiệu lực ngay. Có thể bỏ chọn dịch tự động. Các đề xuất dịch đều phải duyệt trước khi hiển thị cho người dùng.
 
-Ví dụ thẻ CI: frontend.admin_updates.full_system_tests. Các khóa khác có thể tìm bằng nội dung như Chạy Full CI, Xem log lỗi. Từ điển nền có 2.186 khóa; bản dịch chỉnh trong admin lưu riêng tại locales/runtime và được giữ qua deploy.
+### Dịch hàng loạt và nhập xuất
 
-Có thể thêm ngôn ngữ mới trong cùng trang; frontend dùng mã ngôn ngữ đang chọn thay vì tự quyết định chỉ vi/en. Ô để trống dùng bản dịch dự phòng.
+- Chọn nhà cung cấp trước khi dịch. Nội dung nguồn sẽ được gửi tới dịch vụ đã cấu hình. Chế độ tự động có thể dùng MyMemory khi Google không khả dụng. Không nhập dữ liệu bí mật vào bản dịch. Một lượt gửi theo tìm kiếm và nhóm chức năng lấy tối đa 500 câu còn thiếu. Có thể tạm dừng và tiếp tục trong menu ngôn ngữ.
+- Nhập thuật ngữ theo từng dòng `tiếng Việt = bản dịch`. Hệ thống giữ biến khi gửi dịch và dùng lại tối đa 1.000 câu nguồn đã có bản dịch được duyệt cho mỗi ngôn ngữ. Mở **Chờ duyệt**, chọn **Dùng đề xuất** rồi sửa, lưu nháp và xuất bản. Lọc **Nguồn đã thay đổi** để rà soát lại.
+- Xuất Excel, JSON hoặc CSV để làm việc ngoại tuyến. Giữ mã ngôn ngữ, khóa và phiên bản. Chỉ các câu thay đổi được đưa vào trình sửa sau khi nhập. Khi phiên bản đã đổi, xuất lại và đối chiếu. Tệp CSV đặt dấu nháy đơn trước tiền tố công thức.
+- Các API tóm tắt và phân trang dùng `/api/admin/languages/schema?compact=1` và `/api/admin/languages/:code/catalog`. Lưu nháp bằng `PUT /:code/draft`, sau đó gửi đúng ID nháp tới `POST /:code/publish`. API PUT toàn bộ ngôn ngữ cũ cần `translationRevision` khi đã có phiên bản mới.
+
+### Quy tắc ngôn ngữ
+
+- Tên ngôn ngữ dùng mã hai hoặc ba chữ cái, có thể thêm hệ chữ và vùng, ví dụ `zh-Hant-TW`, `pt-BR`. Thứ tự lựa chọn là cookie, cấu hình website, tiêu đề Accept-Language theo trọng số, sau đó ngôn ngữ mặc định. Tra cứu lần lượt theo mã đầy đủ, mã cha, vi và en. Khóa tự thêm có thể dùng bản đầu tiên nếu vẫn còn thiếu.
+- Dùng `req.t` và `App.t`. Khóa có biến đếm hỗ trợ các dạng `_one` và `_other` theo Intl.PluralRules. Định dạng bằng `App.i18n.date`, `App.i18n.number` và `App.i18n.currency`. Kiểm tra cả chiều RTL khi thêm ngôn ngữ viết từ phải sang trái.
+- Chạy `node scripts/check-project.js` để đối chiếu khóa và biến thô giữa vi/en. Kiểm thử danh mục ở `test/unit/language-catalog.test.js`, kiểm thử Chromium dùng MongoDB riêng tại `test/browser/page-i18n.browser.test.js`.
 
 ## Quy ước viết JS
 
@@ -34,7 +42,7 @@ Không dịch mã API, tên trường, enum gửi server, CSS selector, đườn
 
 ## Phạm vi rà soát
 
-- Toàn bộ file JavaScript ứng dụng tại public/js/*.js (trừ bundle thư viện) và public/js/admin/*.js; thêm public/sw.js. Những file không có text hiển thị vẫn được kiểm tra.
+- Toàn bộ file JavaScript ứng dụng tại public/js/*.js (trừ bundle thư viện) và admin-assets/js/**/*.js; thêm public/sw.js. Những file không có text hiển thị vẫn được kiểm tra.
 - Hơn 1.500 text trước đây bị ghi cứng đã được chuyển vào từ điển: quản trị, Core Platform, quản lý tiện ích, ngôn ngữ, layout, credentials, CI/update, SSH, DR operations, thông báo, tìm kiếm, health/SLO/tasks/trash/webhook.
 - public/js/custom/, public/js/*.bundle.js, public/plugins/, public/default/ và public/js/vendor/ là bộ Metronic/thư viện hoặc bản tham khảo legacy. Không viết lại mã của nhà cung cấp để ghép vào dictionary ứng dụng; các màn hình ứng dụng dùng API/helper của core.
 - JS trong các gói examples/addons/*/assets và _shared/assets là mã tiện ích độc lập, không nằm trong frontend lõi. Chúng có vòng đời cài/cập nhật riêng; thay source mẫu không tự đổi package đã cài. Việc chuyển text của từng tiện ích cần cập nhật package/i18n của tiện ích đó; bản 1.43.0 không tuyên bố đã chuyển toàn bộ các gói này.

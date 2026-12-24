@@ -132,6 +132,16 @@ function snapshot(lang, state = localeStore.read()) {
       } else {
         const text = getPath(override?.messages, key);
         if (typeof text === "string" && text.trim()) return text;
+        const label = pluralLabels.get(key);
+        if (label) {
+          const previous = getPath(override?.messages, label);
+          if (
+            typeof previous === "string" &&
+            previous.trim() &&
+            previous !== instance.getResource(tag, namespace(label), label)
+          )
+            return previous;
+        }
         const base = instance.getResource(tag, namespace(key), key);
         if (typeof base === "string") return base;
       }
@@ -212,6 +222,11 @@ for (const code of SUPPORTED) {
     }
   }
 }
+// Preserve existing managed count labels until the editor supplies a
+// category-specific translation for the same locale.
+const pluralLabels = new Map();
+for (const [label, forms] of plurals) for (const form of forms) pluralLabels.set(form, label);
+
 module.exports = {
   variables,
   direction: lang => {

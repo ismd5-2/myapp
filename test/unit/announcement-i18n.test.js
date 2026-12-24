@@ -135,6 +135,17 @@ test("worker checkpoints translations, preserves manual edits, and rejects stale
     delete state.languages.zh.customMessages;
     translation.translate = async () => "这是通知";
     await translation.run({ code: "zh", keys: ["custom.notice"], generation: "v1" });
+    // Old queued jobs without a review flag must wait for publication too.
+    const catalog = require("../../services/languageCatalog");
+    assert.equal(i18n.translate("zh", "custom.notice"), "Đây là thông báo");
+    assert.equal(state.languages.zh.suggestions["custom.notice"].value, "这是通知");
+    const draft = catalog.saveDraft("zh", "reviewer", {
+      generation: "v1",
+      revision: 0,
+      draftId: "",
+      changes: [{ key: "custom.notice", base: "", value: "这是通知" }]
+    });
+    catalog.publish("zh", "reviewer", draft);
     assert.equal(i18n.translate("zh", "custom.notice"), "这是通知");
     await assert.rejects(languages.save({ code: "zh", name: "中文", translations: [], translationRevision: 0 }), {
       statusCode: 409
@@ -149,6 +160,7 @@ test("worker checkpoints translations, preserves manual edits, and rejects stale
     };
     await translation.run({ code: "zh", keys: ["custom.notice"], generation: "v2" });
     assert.equal(state.languages.zh.customMessages?.["custom.notice"], undefined);
+    assert.equal(state.languages.zh.suggestions?.["custom.notice"], undefined);
   } finally {
     store.read = originals.read;
     store.update = originals.update;
