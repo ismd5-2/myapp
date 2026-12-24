@@ -1,3 +1,11 @@
+## Tổng quan và nhật ký · 1.151.0
+
+Chọn máy chủ và tiến trình Nginx cần xem trong mục **Instance**. Trong **Tổng quan**, kiểm tra trạng thái dịch vụ, kết quả kiểm tra cấu hình, số worker và PID chính. Bấm **Làm mới** để lấy dữ liệu mới nhất. Khi kiểm tra cấu hình thất bại, đọc đầu ra của Nginx bên dưới các thông số.
+
+Trong **Nhật ký**, nhấn Enter ở ô tìm kiếm hoặc địa chỉ IP để áp dụng bộ lọc. **Xóa bộ lọc** giữ nguồn đang chọn và tải lại nhật ký. Cả hai thao tác đều dừng chế độ trực tiếp. Bấm **Trực tiếp** để tiếp tục nhận dòng mới.
+
+Tắt **Tự cuộn** để đọc các dòng phía trên trong khi vẫn nhận dữ liệu. Bật lại để đến cuối nhật ký. Số dòng hiển thị chỉ tính dữ liệu đang giữ trong trình xem, tối đa 2.000 dòng.
+
 ## NotifyVN SSE
 
 Từ 1.146.2, ứng dụng vẫn gửi `X-Accel-Buffering: no` trên luồng NotifyVN dù chạy từ mã nguồn, Node hay Docker. Nginx mặc định xử lý chỉ thị này ngay tại lớp đầu tiên. Để lớp kế tiếp cũng xử lý được, proxy trung gian cần chuyển tiếp chỉ thị đó.
