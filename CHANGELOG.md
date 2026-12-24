@@ -2,6 +2,13 @@
 
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy đã cài cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.153.0 · 25/12/2026
+
+- Quản trị → Website → Quản lý ngôn ngữ hỗ trợ tìm kiếm theo nhóm, sửa nhiều trang, lưu nháp riêng, xem trước, xuất bản và khôi phục từng thay đổi. Nhập xuất JSON, CSV và Excel.
+- Dịch nền đưa kết quả vào hàng chờ duyệt, hỗ trợ tạm dừng, tiếp tục, thuật ngữ và dùng lại câu đã duyệt. Đánh dấu khi câu nguồn thay đổi.
+- Đồng bộ tra cứu trên máy chủ và trình duyệt với i18next và Intl. Sửa 13 cặp câu lệch biến, bổ sung mã vùng, chiều chữ và cách hiển thị số ít, số nhiều.
+- Tải bản dịch theo từng phần của Admin. Mở rộng lựa chọn ngôn ngữ cho mẫu email, SEO, Push, PWA và tiện ích. Xem [hướng dẫn](docs/FRONTEND_I18N.md).
+
 ## 1.152.0 · 25/12/2026
 
 - Chuyển quản trị [Pusher](docs/REALTIME_APPS.md) vào Admin Dashboard. Bổ sung biểu đồ sự kiện và lưu lượng theo ứng dụng, thẻ thống kê và chi tiết theo thời gian.

@@ -24,7 +24,14 @@ const en = loadDictionary("en");
 const viKeys = flatten(vi),
   enKeys = flatten(en);
 if (JSON.stringify(viKeys) !== JSON.stringify(enKeys)) fail("Locale keys differ between vi and en");
-else ok(`Locale parity (${viKeys.length} keys)`);
+else {
+  try {
+    require("../services/i18n").validateDictionaries();
+    ok(`Locale parity (${viKeys.length} keys and placeholders)`);
+  } catch (error) {
+    fail(error.message);
+  }
+}
 try {
   const coverage = require("./check-admin-guides").checkAdminGuides();
   ok(

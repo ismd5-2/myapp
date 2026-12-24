@@ -33,7 +33,7 @@ const SITE_FIELDS = Object.freeze({
   appName: ["app_name", "string", 120],
   description: ["siteDescription", "string", 500],
   theme: ["site_theme", "string", 10],
-  language: ["site_language", "string", 10],
+  language: ["site_language", "string", 12],
   announcementEnabled: ["site_announcement_enabled", "boolean"],
   announcementTitle: ["site_announcement_title", "string", 160],
   announcementContent: ["site_announcement_content", "string", 64000],

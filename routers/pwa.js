@@ -97,7 +97,7 @@ router.get("/manifest.webmanifest", (req, res) => {
     name,
     short_name: name,
     description: String(c.siteDescription || c.site_description || name),
-    lang: c.site_language === "en" ? "en" : "vi",
+    lang: require("../services/i18n").normalize(c.site_language),
     start_url: "/app",
     scope: "/",
     display: "standalone",

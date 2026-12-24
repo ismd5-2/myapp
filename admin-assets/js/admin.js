@@ -253,7 +253,9 @@
     const lazyScripts = (window.__adminLazyScripts ||= new Map());
     const versioned =
       /\/(?:system-tasks|task-center-(?:header|live|v2)|admin-(?:release-progress|updates|email)|core-storage-view|code-editor-preview)\.js$/;
-    function loadScript(src) {
+    async function loadScript(src) {
+      await window.App?.i18n?.loadModule?.(src);
+      if (root.isConnected === false) throw new DOMException("View disposed", "AbortError");
       const release = root.dataset.release || "dev";
       const key = versioned.test(src) ? src + "?v=" + release : src;
       if (lazyScripts.has(key)) return lazyScripts.get(key);
@@ -530,6 +532,7 @@
       const src = moduleSources[name];
       if (!src) throw new Error(App.t("frontend.admin.unknown_admin_module") + name);
       if (!moduleRegistry.factories[name]) await loadScript(src);
+      else await window.App?.i18n?.loadModule?.(src);
       const factory = moduleRegistry.factories[name];
       if (typeof factory !== "function") throw new Error(App.t("frontend.admin.admin_module_did_not_register") + name);
       const controller = new AbortController(),

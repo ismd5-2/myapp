@@ -1,6 +1,9 @@
 "use strict";
 const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
@@ -22,6 +25,9 @@ test(
     assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:37067\/page_i18n_ci$/);
     await mongoose.connect(uri, { dbName: "page_i18n_ci" });
     const prior = globalThis.configs;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "page-i18n-"));
+    const previousDir = process.env.LOCALES_RUNTIME_DIR;
+    process.env.LOCALES_RUNTIME_DIR = dir;
     let browser, server;
     try {
       await mongoose.connection.dropDatabase();
@@ -58,7 +64,7 @@ test(
       assert.match(html, /src="\/api\/system\/translations\.js\?scope=/);
       assert.doesNotMatch(html, /data-core-i18n|data-addon-i18n-json|"messages":|frontend\.scripts\.try_again/);
       browser = await puppeteer.launch({
-        executablePath: "/usr/bin/chromium-browser",
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
@@ -70,7 +76,7 @@ test(
         if (request.url().includes("/api/system/translations")) refreshes.push(request.url());
       });
       for (const lang of ["vi", "en"]) {
-        for (const width of [390, 1280]) {
+        for (const width of [320, 390, 1280]) {
           await page.setViewport({ width, height: 844 });
           await page.setCookie({ name: "lang", value: lang, url: origin });
           await page.goto(origin + "/auth/login", { waitUntil: "networkidle0" });
@@ -125,15 +131,79 @@ test(
       const scope = await page.evaluate(() =>
         new URL(document.querySelector("script[data-app-i18n-boot]").src).searchParams.get("scope")
       );
-      assert.notEqual(await page.evaluate(() => App.t("database_explorer.title")), "database_explorer.title");
+      await page.waitForFunction(() => App.t("frontend.users.disabled") !== "frontend.users.disabled");
+      assert.equal(await page.evaluate(() => App.t("language_catalog.publish")), "language_catalog.publish");
+      const moduleSrc = "/api/admin/assets/js/language-editor.js";
+      const result = await page.evaluate(async src => {
+        await Promise.all([App.i18n.loadModule(src), App.i18n.loadModule(src)]);
+        const calls = performance
+          .getEntriesByType("resource")
+          .filter(entry => entry.name.includes(src + "?scope=")).length;
+        await App.refreshTranslations();
+        return { calls, publish: App.t("language_catalog.publish") };
+      }, moduleSrc);
+      assert.deepEqual(result, { calls: 1, publish: i18n.translate("en", "language_catalog.publish") });
+      assert.equal((await fetch(origin + moduleSrc + "?scope=" + encodeURIComponent(scope))).status, 401);
       for (const suffix of ["", ".js"]) {
         const blocked = await fetch(
           origin + "/api/system/translations" + suffix + "?scope=" + encodeURIComponent(scope)
         );
         assert.equal(blocked.status, 403);
       }
+      for (const lang of ["vi", "en"]) {
+        await page.setCookie({ name: "lang", value: lang, url: origin });
+        await page.goto(origin + "/admin?tab=languages", { waitUntil: "networkidle0" });
+        await page.waitForSelector("[data-translation-key]");
+        const saveText = await page.$eval("[data-language-save]", button => button.textContent);
+        assert.equal(saveText, i18n.translate(lang, "language_catalog.draft"));
+        for (const width of [320, 390, 1280]) {
+          await page.setViewport({ width, height: 844 });
+          for (const mode of ["dark", "light"]) {
+            const layout = await page.evaluate(theme => {
+              document.documentElement.dataset.bsTheme = theme;
+              const panel = document.querySelector("[data-language-editor]");
+              return {
+                overflow: panel.scrollWidth - panel.clientWidth,
+                count: panel.querySelectorAll("[data-translation-key]").length
+              };
+            }, mode);
+            assert.equal(layout.count, 25);
+            assert.ok(layout.overflow <= 1, JSON.stringify({ width, mode, lang, layout }));
+          }
+        }
+      }
+      const selector = '[data-translation-key="auth.remember_me"]';
+      const search = "[data-translation-search]";
+      await page.type(search, "auth.remember_me");
+      await page.waitForSelector(selector);
+      await page.$eval(selector, input => {
+        input.value = "Draft A";
+        input.dispatchEvent(new Event("input"));
+      });
+      await page.$eval(search, input => {
+        input.value = "auth.password_min";
+        input.dispatchEvent(new Event("input"));
+      });
+      const password = '[data-translation-key="auth.password_min"]';
+      await page.waitForSelector(password);
+      await page.$eval(password, input => {
+        input.value = "Draft B {{min}}";
+        input.dispatchEvent(new Event("input"));
+      });
+      await page.click("[data-language-save]");
+      await page.waitForSelector("[data-language-publish]", { visible: true });
+      assert.notEqual(i18n.translate("vi", "auth.remember_me"), "Draft A");
+      await page.reload({ waitUntil: "networkidle0" });
+      await page.waitForSelector("[data-language-publish]", { visible: true });
+      assert.equal(await page.$eval(selector, input => input.value), "Draft A");
+      assert.equal(await page.$eval(password, input => input.value), "Draft B {{min}}");
+      await page.click("[data-language-publish]");
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      await page.click(".swal2-confirm");
+      await page.waitForFunction(() => document.querySelector("[data-language-publish]")?.parentElement.hidden);
+      assert.equal(i18n.translate("vi", "auth.remember_me"), "Draft A");
       assert.deepEqual(errors, []);
-      console.log("PASS: vi/en × 390/1280, scoped wallet/shop AJAX, Admin/guest scope isolation");
+      console.log("PASS: vi/en × 320/390/1280, scoped wallet/shop AJAX, Admin/guest scope isolation");
     } finally {
       await browser?.close();
       services.realtime.close();
@@ -143,6 +213,9 @@ test(
       await mongoose.connection.dropDatabase().catch(() => {});
       await mongoose.disconnect();
       globalThis.configs = prior;
+      if (previousDir) process.env.LOCALES_RUNTIME_DIR = previousDir;
+      else delete process.env.LOCALES_RUNTIME_DIR;
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   }
 );

@@ -6,6 +6,7 @@ const optionalAuth = require("../middleware/optionalAuth");
 const rateLimit = require("../middleware/rateLimit");
 const permissions = require("../services/adminPermissions");
 const trust = require("../services/adminDeviceTrust");
+const frontendI18n = require("../services/frontendI18n");
 const assets = require("../services/adminBrowserAssets");
 
 const router = express.Router();
@@ -36,6 +37,9 @@ router.get("/{*asset}", auth, async (req, res) => {
   )
     return res.apiError(403, "errors.forbidden");
   if (!rule.entry && !(await trust.authorize(req, res))) return res.apiError(403, "admin_device.required");
+  if (req.query.scope !== undefined) {
+    return res.json(await frontendI18n.refresh(req, assets.prefix + "/" + name));
+  }
   return res.sendFile(name, {
     root:
       process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true" && process.env.STAGING_SANDBOX === "true"
