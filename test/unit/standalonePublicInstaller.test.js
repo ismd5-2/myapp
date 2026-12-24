@@ -99,7 +99,12 @@ test("bootstrap pins its actual client, rejects changed download before executio
     );
     const result = spawnSync("bash", ["standalone-installer/bootstrap.sh", "--check"], {
       cwd: root,
-      env: { ...process.env, PATH: tmp, GITHUB_REPOSITORY: "sample-team/widget", ISMD5_TEST_CAPTURE: path.join(tmp, "capture") },
+      env: {
+        ...process.env,
+        PATH: tmp,
+        GITHUB_REPOSITORY: "sample-team/widget",
+        ISMD5_TEST_CAPTURE: path.join(tmp, "capture")
+      },
       encoding: "utf8",
       timeout: 15000
     });
@@ -108,12 +113,21 @@ test("bootstrap pins its actual client, rejects changed download before executio
     assert.doesNotMatch(result.stderr, /Traceback|SHOULD_NOT_EXECUTE/);
     const url = "https://raw.githubusercontent.com/sample-team/widget/gh-pages/ismd5-installer/client.py";
     assert.ok(fs.readFileSync(path.join(tmp, "capture"), "utf8").includes(url));
-    const automatic = spawnSync("bash", ["standalone-installer/bootstrap.sh", "--distribution-host", "auto", "--check"], {
-      cwd: root,
-      env: { ...process.env, PATH: tmp, GITHUB_REPOSITORY: "sample-team/widget", ISMD5_TEST_CAPTURE: path.join(tmp, "capture") },
-      encoding: "utf8",
-      timeout: 15000
-    });
+    const automatic = spawnSync(
+      "bash",
+      ["standalone-installer/bootstrap.sh", "--distribution-host", "auto", "--check"],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          PATH: tmp,
+          GITHUB_REPOSITORY: "sample-team/widget",
+          ISMD5_TEST_CAPTURE: path.join(tmp, "capture")
+        },
+        encoding: "utf8",
+        timeout: 15000
+      }
+    );
     assert.equal(automatic.status, 3, automatic.stderr);
     assert.match(automatic.stderr, /checksum mismatch/);
     assert.ok(fs.readFileSync(path.join(tmp, "capture"), "utf8").includes(url));
@@ -123,7 +137,12 @@ test("bootstrap pins its actual client, rejects changed download before executio
       ["standalone-installer/bootstrap.sh", "--distribution-host", "evil.example", "--check"],
       {
         cwd: root,
-        env: { ...process.env, PATH: tmp, GITHUB_REPOSITORY: "sample-team/widget", ISMD5_TEST_CAPTURE: path.join(tmp, "capture") },
+        env: {
+          ...process.env,
+          PATH: tmp,
+          GITHUB_REPOSITORY: "sample-team/widget",
+          ISMD5_TEST_CAPTURE: path.join(tmp, "capture")
+        },
         encoding: "utf8",
         timeout: 15000
       }
