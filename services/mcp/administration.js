@@ -40,16 +40,14 @@ function install(add, { digest, tools, ownAudit }) {
         20
       );
       return {
-        items: rows
-          .slice(0, 20)
-          .map(r => ({
-            id: String(r._id),
-            at: iso(r.lastSeenAt),
-            severity: r.severity,
-            status: r.status,
-            episode: r.episode,
-            acknowledged: r.acknowledgement?.episode === r.episode
-          })),
+        items: rows.slice(0, 20).map(r => ({
+          id: String(r._id),
+          at: iso(r.lastSeenAt),
+          severity: r.severity,
+          status: r.status,
+          episode: r.episode,
+          acknowledged: r.acknowledgement?.episode === r.episode
+        })),
         limited: rows.length > 20
       };
     }
@@ -81,12 +79,10 @@ function install(add, { digest, tools, ownAudit }) {
       );
       return {
         episode: doc.episode,
-        items: rows
-          .slice(0, 20)
-          .map(r => ({
-            at: iso(r.createdAt),
-            type: ["status", "acknowledged", "assignment"].includes(r.type) ? r.type : "other"
-          })),
+        items: rows.slice(0, 20).map(r => ({
+          at: iso(r.createdAt),
+          type: ["status", "acknowledged", "assignment"].includes(r.type) ? r.type : "other"
+        })),
         limited: rows.length > 20
       };
     }
@@ -217,14 +213,12 @@ function install(add, { digest, tools, ownAudit }) {
         20
       );
       return {
-        items: rows
-          .slice(0, 20)
-          .map(r => ({
-            ref: digest("flag", r._id),
-            enabled: r.enabled === true,
-            revision: number(r.revision),
-            rollout: number(r.rollout)
-          })),
+        items: rows.slice(0, 20).map(r => ({
+          ref: digest("flag", r._id),
+          enabled: r.enabled === true,
+          revision: number(r.revision),
+          rollout: number(r.rollout)
+        })),
         limited: rows.length > 20
       };
     }
@@ -252,14 +246,12 @@ function install(add, { digest, tools, ownAudit }) {
         version: version(r.coreVersion),
         degraded: number(r.summary.degraded),
         quarantined: addons.quarantined,
-        items: r.items
-          .slice(0, 40)
-          .map(x => ({
-            ref: digest("module", x.id),
-            version: version(x.version),
-            healthy: x.status === "healthy",
-            dependencies: x.dependencies.slice(0, 16).map(k => digest("module", k))
-          })),
+        items: r.items.slice(0, 40).map(x => ({
+          ref: digest("module", x.id),
+          version: version(x.version),
+          healthy: x.status === "healthy",
+          dependencies: x.dependencies.slice(0, 16).map(k => digest("module", k))
+        })),
         limited: addons.limited || r.items.length > 40 || r.items.some(x => x.dependencies.length > 16)
       };
     }

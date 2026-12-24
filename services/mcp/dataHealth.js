@@ -133,17 +133,15 @@ function install(add, { digest }) {
     async (u, a, now) => {
       const rows = require("../databasePerformance").summary(now);
       return {
-        items: rows
-          .slice(0, 10)
-          .map(r => ({
-            ref: digest("shape", r.id),
-            count: number(r.count),
-            errors: number(r.errors),
-            meanMs: number(r.meanMs),
-            p95Ms: number(r.p95Ms),
-            maxMs: number(r.maxMs),
-            lastAt: iso(r.lastAt)
-          })),
+        items: rows.slice(0, 10).map(r => ({
+          ref: digest("shape", r.id),
+          count: number(r.count),
+          errors: number(r.errors),
+          meanMs: number(r.meanMs),
+          p95Ms: number(r.p95Ms),
+          maxMs: number(r.maxMs),
+          lastAt: iso(r.lastAt)
+        })),
         limited: rows.length > 10
       };
     }
