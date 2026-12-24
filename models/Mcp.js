@@ -182,6 +182,7 @@ const agent = new Schema(
   {
     owner: { type: id, required: true },
     emergencyEpoch: String,
+    operationsRevision: String,
     kind: { type: String, required: true },
     revision: { type: String, required: true },
     enabled: { type: Boolean, default: false },

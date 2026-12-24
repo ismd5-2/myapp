@@ -404,7 +404,14 @@ window.mcpWorkspace = context => {
       for (const [key, value] of Object.entries(entry.metrics)) {
         const col = box("col-12 col-sm-6");
         col.append(
-          line("metric_" + key, typeof value === "boolean" ? t(value ? "metricYes" : "metricNo") : String(value))
+          line(
+            "metric_" + key,
+            value == null
+              ? t("unmeasured")
+              : typeof value === "boolean"
+                ? t(value ? "metricYes" : "metricNo")
+                : String(value)
+          )
         );
         group.append(col);
       }
@@ -421,6 +428,25 @@ window.mcpWorkspace = context => {
         details.append(
           el("p", entry.issues.map(issue => t("focus_" + issue)).join(" · "), "fs-7 text-gray-700 " + wrap)
         );
+      for (const finding of entry.findings || []) {
+        const record = box("border-start border-3 border-warning ps-4 mt-4");
+        record.append(
+          el("strong", t("focus_" + finding.issue)),
+          el(
+            "p",
+            t(finding.tool) +
+              " · " +
+              t("impact_" + finding.impact) +
+              " · " +
+              t("certainty_" + finding.certainty) +
+              " · " +
+              (finding.observedAt ? date(finding.observedAt) : t("atRun")),
+            "fs-7 text-gray-700 my-1"
+          ),
+          el("p", t("next_" + finding.issue), "fs-7 mb-0")
+        );
+        details.append(record);
+      }
       area.append(details);
     }
     return area;

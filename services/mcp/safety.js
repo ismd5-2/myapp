@@ -66,6 +66,19 @@ async function control(req) {
   access.changed();
   // Persist the block first. A failed cleanup or audit cannot release the lock.
   if (stop) await sweep();
+  if (action === "disableOps") {
+    await Agent.updateMany(
+      { enabled: true, operationsRevision },
+      {
+        $set: { enabled: false, state: "revoked", revision: access.nonce() },
+        $unset: { device: 1, runRef: 1, leaseUntil: 1, nextAt: 1 }
+      }
+    );
+    await Approval.updateMany(
+      { state: "pending", tool: { $in: require("./requests").names } },
+      { $set: { state: "invalid" } }
+    );
+  }
   await access.receipt(req, "control", null, "allow", action);
   return { updated: true };
 }
