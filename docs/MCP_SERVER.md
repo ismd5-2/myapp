@@ -1,4 +1,4 @@
-# MCP Server · 1.149.0
+# MCP Server · 1.150.0
 
 Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Server** tại `/admin?tab=core&coreTab=mcp`. Bản cài và bản nâng cấp chưa có cấu hình đều bắt đầu ở trạng thái tắt. Có thể tạo đăng ký trước khi bật. Không cần thêm tiến trình, cổng, thông tin đăng nhập dùng chung hoặc nhà cung cấp AI.
 
@@ -137,7 +137,7 @@ Mỗi chủ tài khoản có tối đa một lịch cho từng loại sức kh�
 
 ### Cấp quyền có giới hạn
 
-1. Mở **Công cụ và quyền**, tìm theo tên hoặc phạm vi OAuth. Đối chiếu quyền nguồn, vai trò, cấp rủi ro và cách đăng ký. Danh mục được tạo từ [mã đăng ký](../services/mcp/directory.js). Bản 1.149.0 có 98 phạm vi, trong đó 78 công cụ có thể vào gói đọc. Metadata mô tả khả năng của phần mềm. `tools/list` chỉ trả công cụ được phép cho phiên hiện tại.
+1. Mở **Công cụ và quyền**, tìm theo tên hoặc phạm vi OAuth. Đối chiếu quyền nguồn, vai trò, cấp rủi ro và cách đăng ký. Danh mục được tạo từ [mã đăng ký](../services/mcp/directory.js). Bản 1.150.0 có 98 phạm vi, trong đó 78 công cụ có thể vào gói đọc. Metadata mô tả khả năng của phần mềm. `tools/list` chỉ trả công cụ được phép cho phiên hiện tại.
 2. Các nhóm mới tắt mặc định. Muốn dùng, người có `mcp.write` và `system.write` xác thực lại rồi bật quản trị nâng cao. Bật từng loại đề nghị riêng khi cần. Bật một nhóm không đổi quyền ứng dụng cũ, không bật máy chủ kết nối vào và không đặt lịch.
 3. Chọn mẫu Viewer, Monitor, Developer, DevOps, Database, Security hoặc Operator rồi bỏ các quyền không cần. Có thể giới hạn gói theo môi trường `production` hoặc `test`, thời hạn 1–129600 phút và mã tham chiếu 16 ký tự hex từ danh sách đã cấp. Thời hạn này có thể kết thúc trước phiên. Khi tăng quyền, tạo đăng ký và lấy chấp thuận mới.
 4. Gói giới hạn một tài nguyên chỉ dùng các công cụ tương thích trong [cùng nhóm](../services/mcp/limits.js) VPS, Docker, vùng Cloudflare, thiết bị Android hoặc tiện ích. Không trộn với tổng toàn cụm hay công cụ khác nhóm. Nếu đổi chủ, mất quyền, không còn đúng một kết quả hoặc mã vùng khác đích đã chọn thì kiểm tra lại đăng ký. Không tự nới giới hạn khi không tìm thấy đích.
@@ -216,7 +216,7 @@ Các API còn lại dùng tiền tố `/api/admin/core/mcp`. Thay đổi trạng
 | `GET /agents`, `PUT /agents/:kind`, `DELETE /agents/:kind/:revision` | Xem lịch sử, bật hoặc dừng lịch |
 | `POST /agents/:kind/run` | Chạy một lượt với `revision` hiện tại |
 
-## Triển khai 1.149.0
+## Triển khai 1.150.0
 
 Cập nhật đồng bộ ứng dụng, worker, Admin, bản dịch và tệp khóa. Gói chạy chính thức cần SDK Client 2.5.0. Giữ URL chính HTTPS, proxy tin cậy và khóa mã hóa hiện có. Không cần thêm biến môi trường hay cổng.
 

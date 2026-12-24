@@ -1,4 +1,6 @@
-## [MCP P8–P20 · 1.149.0](docs/MCP_SERVER.md)
+## [MCP P8–P20 · 1.150.0](docs/MCP_SERVER.md)
+
+## [Realtime · 1.149.0](docs/REALTIME_APPS.md)
 
 ## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
 

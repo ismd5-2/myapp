@@ -1,0 +1,16 @@
+# The audited AWS web project keeps a single Compose file. Only the engine runs here.
+name: quangit-realtime
+services:
+  soketi:
+    extends:
+      file: compose.realtime.yml
+      service: soketi
+    volumes:
+      - type: bind
+        source: /var/lib/quangit-realtime/core
+        target: /run/realtime
+        read_only: true
+        bind:
+          create_host_path: false
+networks:
+  realtime_edge: {}

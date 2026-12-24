@@ -82,6 +82,8 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     csrfToken: req?.csrfToken ? req.csrfToken() : "",
     cspNonce: req?.cspNonce || "",
     cspScope: req?.res?.get?.("X-App-CSP-Scope") || null,
+    realtimeAppsVisible:
+      require("./realtimeApps/policy").configured && require("./realtimeApps/policy").permitted(user),
     adminGrants: require("./permissionEngine").effective(user).grants,
     i18n: { language: req?.lang || "vi", t, messages: {} },
     systemData: {
@@ -186,6 +188,7 @@ function page(pageName, title, options = {}) {
       if (
         pageName !== "admin" &&
         !pageName.startsWith("wallet/") &&
+        !pageName.startsWith("realtime/") &&
         !pageName.startsWith("shop/") &&
         !pageName.startsWith("affiliate/") &&
         !pageName.startsWith("support/") &&

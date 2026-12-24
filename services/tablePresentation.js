@@ -30,6 +30,8 @@ const definitions = {
   "admin.backup-recovery": ["operations", "backups.read"],
   "admin.wallet-history": ["users", "wallets.read"],
   "account.wallet-history": ["account", null],
+  "account.realtime-apps": ["account", null],
+  "admin.realtime-apps": ["operations", "api.read"],
   "admin.analytics-visitors": ["operations", "analytics.read"],
   "admin.analytics-visits": ["operations", "analytics.read"],
   "admin.support-tickets": ["operations", "support.write"],

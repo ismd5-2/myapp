@@ -417,6 +417,10 @@ function forRequest(req) {
     return "layout.publish";
   if (req.method === "POST" && /^\/api\/admin\/layout\/publish\/?$/.test(url)) return "layout.publish";
   if (req.method === "POST" && /^\/api\/admin\/layout\/(?:preview|visual-check)\/?$/.test(url)) return "layout.read";
+  if (/^\/api\/admin\/realtime(?:\/|$)/.test(url)) {
+    if (/\/(?:policy|service)\/?$/.test(url)) return "system.write";
+    return ["GET", "HEAD"].includes(req.method) ? "api.read" : "api.write";
+  }
   if (url === "/api/admin/table-presentation") return null; // The router checks the table or settings grant.
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;

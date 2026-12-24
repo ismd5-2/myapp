@@ -1,9 +1,14 @@
-## 1.149.0 · 25/12/2026
+## 1.150.0 · 25/12/2026
 
 - Bổ sung [quản trị MCP nâng cao](docs/MCP_SERVER.md) từ P8 đến P20. Tra quyền theo công cụ, giới hạn gói theo môi trường, thời hạn và tài nguyên tương thích. Theo dõi quyết định truy cập, tạm dừng ứng dụng và dừng khẩn cấp.
 - Bổ sung 45 công cụ đọc và xem trước về hạ tầng, dữ liệu, tên miền, phát hành, sao lưu, sự cố và quản trị. Kiểm tra SHA theo đúng lượt chạy và so sánh điểm phục hồi đã diễn tập theo từng kho.
 - Thêm 14 loại đề nghị. Một loại ghi nhận tiếp nhận sự cố sau duyệt. 13 loại còn lại chuyển sang màn hình nghiệp vụ để người quản trị quyết định. Các quyền mới tắt mặc định.
 - Thêm tám mẫu chẩn đoán, cảnh báo theo điều kiện và trình dựng quy trình sau triển khai có chạy thử, phiên bản và lịch sử từng bước. Giữ quyền ứng dụng cũ.
+
+## 1.149.0 · Realtime trong core · 25/12/2026
+
+- Người dùng trong nhóm thử có thể tạo ứng dụng, nhận khóa một lần, thử kênh riêng và xem lưu lượng. Admin quản lý hạn mức, khóa ứng dụng và theo dõi các tác vụ vận hành.
+- Soketi chạy riêng, tắt mặc định. Giữ Socket.IO nội bộ và cấu hình gửi Pusher hiện có. Xem [phạm vi tương thích và quy trình triển khai](docs/REALTIME_APPS.md).
 
 ## 1.148.2 · 25/12/2026
 

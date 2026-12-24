@@ -671,6 +671,51 @@ class SourceReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "non_application_image_change"):
             release.scope(raw, candidate, IMAGE)
 
+    def test_realtime_pilot_preserves_only_the_dedicated_host_and_exact_app_sockets(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        app = raw["services"]["app"]
+        app["environment"].update(template.REALTIME_ENV)
+        app["volumes"].extend(template.REALTIME_MOUNTS)
+        before = copy.deepcopy(raw)
+        release.contract(raw, blueprint)
+        self.assertEqual(raw, before)
+        proposed = release.candidate(raw, IMAGE, True)
+        release.scope(raw, proposed, IMAGE, True)
+        release.contract(proposed, blueprint)
+        for mount in template.REALTIME_MOUNTS:
+            self.assertIn(mount, proposed["services"]["app"]["volumes"])
+        for patch in [
+            {"REALTIME_APPS_HOST": "other.test"},
+            {"REALTIME_APPS_SOCKET": "/tmp/other.sock"},
+        ]:
+            invalid = copy.deepcopy(raw)
+            invalid["services"]["app"]["environment"].update(patch)
+            with self.assertRaisesRegex(Exception, "invalid Realtime pilot"):
+                release.contract(invalid, blueprint)
+        for mount in template.REALTIME_MOUNTS:
+            for replacement in [[], [mount, mount], [mount[:-2] + ("rw" if mount.endswith(":ro") else "ro")],
+                                ["/tmp" + mount]]:
+                invalid = copy.deepcopy(raw)
+                mounts = invalid["services"]["app"]["volumes"]
+                mounts.remove(mount)
+                mounts.extend(replacement)
+                with self.assertRaisesRegex(Exception, "invalid Realtime pilot"):
+                    release.contract(invalid, blueprint)
+        for mount, reason in zip(template.REALTIME_MOUNTS, (
+                "unsupported volume mode", "unknown or unsafe production bind target")):
+            invalid = copy.deepcopy(raw)
+            invalid["services"]["vps-manager"]["volumes"].append(mount)
+            with self.assertRaisesRegex(Exception, reason):
+                release.contract(invalid, blueprint)
+        resolved, states = self.semantics_fixture()
+        resolved["services"]["app"]["environment"].update(template.REALTIME_ENV)
+        states["app"]["Config"]["Env"].append("REALTIME_APPS_HOST=rt.quangit.pro")
+        release.runtime_semantics(resolved, states)
+        states["app"]["Config"]["Env"].append("REALTIME_APPS_SOCKET=/tmp/other.sock")
+        with self.assertRaisesRegex(release.Blocked, "realtime_environment_drift"):
+            release.runtime_semantics(resolved, states)
+
     def test_crawler_pilot_preserves_the_fixed_readonly_socket_for_one_app_user(self):
         raw, blueprint = fixture()
         template = release.module("production-compose-template")
