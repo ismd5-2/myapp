@@ -16,6 +16,7 @@ const taskIds = z
   .refine(ids => new Set(ids).size === ids.length);
 const observations = require("./observations");
 const extensions = require("./extensions");
+const limits = require("./limits");
 const mika = require("../mika/delegation");
 const scopes = Object.freeze({
   mika_task_propose: "mcp.mika.propose",
@@ -94,6 +95,7 @@ function single(client, name) {
 function bundleAllowed(user, client) {
   const tools = names(client);
   return (
+    limits.live(client) &&
     !!tools.length &&
     tools.every(name => bundleTools.includes(name) && permitted(user, name)) &&
     (client.durationHours === 8 || permissions.can(user, "system.write"))
@@ -186,6 +188,7 @@ async function selection(user, client) {
   return { binding: createHash("sha256").update(JSON.stringify(identity)).digest("hex"), docs: values.map(v => v.doc) };
 }
 async function authorized(user, client) {
+  if (!limits.live(client)) return false;
   if (client.tool === "bundle") {
     if (!bundleAllowed(user, client)) return false;
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
@@ -218,14 +221,16 @@ function taskState(doc, user, now) {
   });
 }
 async function read(user, client, args, now = Date.now) {
-  if (!Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
+  if (!limits.live(client) || !Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
   const { inputSchema, outputSchema } = definitions[client.tool];
   if (!inputSchema.safeParse(args).success) return null;
   if (client.tool === "addon_report")
     return client.owner && String(client.owner) === String(user._id) ? extensions.read(client) : null;
   if (Object.hasOwn(observations.tools, client.tool)) {
     if (!client.owner || String(client.owner) !== String(user._id)) return null;
-    const result = await observations.tools[client.tool].read(user, args, now());
+    const result = client.targetRef
+      ? await limits.restricted(observations.tools, user, client, args, now())
+      : await observations.tools[client.tool].read(user, args, now(), client);
     return result ? outputSchema.parse(result) : null;
   }
   if (client.tool === "system_health") {

@@ -191,6 +191,13 @@ for (const groupName of ["browser", "panels", "bundle"])
         if (groupName !== "bundle") {
           assert.equal(await page.$eval("[data-mcp-state]", el => el.textContent), "Đang tắt");
           if (panelsOnly) {
+            await press(page, '[data-bs-target="#mcp-work-directory"]');
+            await page.waitForSelector("#mcp-work-directory input", { visible: true });
+            await page.type("#mcp-work-directory input", "mcp.system.health.read");
+            assert.deepEqual(await page.$$eval("#mcp-work-directory code", nodes => nodes.map(n => n.textContent)), [
+              "system_health"
+            ]);
+
             // These panel tests run with inbound MCP disabled. No API access is
             // granted to an external client by opening these panels or a schedule.
             await press(page, "#mcp-nav-approvals");

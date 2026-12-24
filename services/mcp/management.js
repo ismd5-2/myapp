@@ -4,6 +4,7 @@ const { Policy, Client, Flow } = require("../../models/Mcp");
 const AppError = require("../appError");
 const access = require("./policy");
 const catalog = require("./catalog");
+const limits = require("./limits");
 const sessions = require("./sessions");
 const extensions = require("./extensions");
 
@@ -37,6 +38,7 @@ const registration = z.discriminatedUnion("tool", [
   z.strictObject({
     ...base,
     ...sessions.options,
+    ...limits.options,
     tool: z.literal("bundle"),
     tools: z.array(z.enum(catalog.bundleTools)).min(1).max(12),
     taskId: z
@@ -78,6 +80,9 @@ function view(client, revision) {
     ...(client.tool === "addon_report" ? { extension: client.extension } : {}),
     alertRequests: client.alertRequests === true,
     scope: catalog.scope(client),
+    boundary: client.boundary,
+    validUntil: client.validUntil,
+    targetRef: client.targetRef,
     tools: catalog.names(client),
     durationHours: bundle ? client.durationHours : 8,
     allowedIps: client.allowedIps || [],
@@ -140,6 +145,7 @@ async function overview(req) {
     canAudit: access.scoped(req.user, "audit.read"),
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
     extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
+    environment: require("../releaseIdentity").current().environment,
     directory: require("./directory").directory(req.user),
     readTools: catalog.bundleTools.filter(name => catalog.permitted(req.user, name)),
     tools: Object.keys(catalog.scopes).filter(name => catalog.permitted(req.user, name)),
@@ -183,7 +189,14 @@ async function register(req) {
       tools.has("task_watchlist") !== Boolean(data.taskIds)
     )
       throw new AppError(400, "mcp.invalid");
+    if (data.validMinutes) {
+      data.validUntil = new Date(Date.now() + data.validMinutes * 60000);
+      delete data.validMinutes;
+    }
+    if (!limits.live(data)) throw new AppError(400, "mcp.invalid");
     if (!catalog.bundleAllowed(req.user, data)) throw new AppError(403, "errors.forbidden");
+    if (data.targetRef && !(await limits.target(require("./observations").tools, req.user, data, Date.now())))
+      throw new AppError(403, "errors.forbidden");
     data.bindings = {};
     for (const name of ["task_status", "task_watchlist"])
       if (tools.has(name)) {

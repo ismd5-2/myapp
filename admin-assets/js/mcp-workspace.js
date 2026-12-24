@@ -533,18 +533,56 @@ window.mcpWorkspace = context => {
     }
     host.append(grid);
   }
-  const panels = { traffic, approvals, library, remotes, extensions, agents };
+  function directory(host) {
+    const lookup = el("input", "", "form-control form-control-solid mb-4");
+    lookup.type = "search";
+    lookup.placeholder = t("filterScope");
+    lookup.setAttribute("aria-label", lookup.placeholder);
+    const grid = box("row g-4");
+    const entries = snapshot().directory.entries;
+    function draw() {
+      const value = lookup.value.trim().toLowerCase();
+      grid.replaceChildren();
+      for (const item of entries) {
+        if (![item.name, t(item.name), item.scope, ...item.required].join(" ").toLowerCase().includes(value)) continue;
+        const cell = box("col-12 col-xl-6"),
+          card = box("border rounded p-4 h-100"),
+          header = box(row + " mb-3");
+        header.append(
+          el("strong", t(item.name), "fs-6 " + wrap),
+          el(
+            "span",
+            item.risk + " · " + t(item.allowed ? "allowed" : "needGrant"),
+            "badge text-wrap text-start badge-light-" + (item.allowed ? "success" : "warning")
+          )
+        );
+        card.append(
+          header,
+          el("code", item.name, "d-block mb-3 " + wrap),
+          line("scope", item.scope, true),
+          line("sourceGrants", item.required.join(" · "), true)
+        );
+        cell.append(card);
+        grid.append(cell);
+      }
+    }
+    lookup.addEventListener("input", draw);
+    host.append(lookup, grid);
+    draw();
+  }
+  const panels = { directory, traffic, approvals, library, remotes, extensions, agents };
   function update() {
     const data = snapshot();
     const keys = [
       "clients",
+      "directory",
       ...(data.canAudit ? ["traffic"] : []),
       ...(data.tools.includes("task_retry_request") ? ["approvals"] : []),
       ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
       ...(data.canManage ? ["remotes", "agents"] : []),
       ...(data.tools.includes("addon_report") ? ["extensions"] : [])
     ];
-    const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
+    const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage, data.directory]);
     if (signature === next) return;
     clear();
     signature = next;

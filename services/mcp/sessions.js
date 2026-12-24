@@ -66,7 +66,7 @@ function expiry(grant, actor, now) {
   return Math.min(actor.until, grant.absoluteUntil?.getTime() ?? Infinity, now + idle);
 }
 function active(client, revision, now = Date.now()) {
-  if (client.paused) return [];
+  if (client.paused || !require("./limits").live(client, now)) return [];
   const grants = managed(client) ? client.sessions || [] : [client.grant];
   return grants.filter(g => g && g.revision === revision && g.refreshUntil?.getTime() > now);
 }

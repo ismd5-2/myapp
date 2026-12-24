@@ -221,6 +221,11 @@ window.renderMcp = (panel, active) => {
     const nested = box("rounded border p-4 p-md-5");
     const checkList = box("row g-3");
     nested.append(el("h4", t("readTools"), "fs-5 mb-2"), el("p", t("readCount"), "text-gray-600 mb-4"), checkList);
+    const preset = el("select", "", "form-select form-select-solid mb-4");
+    preset.setAttribute("aria-label", t("presetGrant"));
+    preset.append(new Option(t("presetGrant"), ""));
+    for (const key of Object.keys(data.directory.profiles)) preset.append(new Option(t("label" + key), key));
+    nested.insertBefore(preset, checkList);
     const controls = [];
     for (const name of data.readTools) {
       const column = box("col-12 col-lg-6 min-w-0");
@@ -245,6 +250,30 @@ window.renderMcp = (panel, active) => {
       controls.push(check);
     }
     const selected = () => controls.filter(c => c.checked).map(c => c.value);
+    preset.addEventListener("change", () => {
+      if (!preset.value) return;
+      for (const c of controls) c.checked = data.directory.profiles[preset.value].includes(c.value);
+      choose("bundle");
+    });
+    const restrict = box("row g-4 mt-2");
+    for (const key of ["targetRef", "validMinutes"]) {
+      const group = box("col-12 col-lg-6"),
+        label = el("label", t(key), "form-label"),
+        field = el("input", "", "form-control form-control-solid");
+      field.id = label.htmlFor = "mcp-" + key;
+      field.name = key;
+      if (key === "validMinutes") {
+        field.type = "number";
+        field.min = 1;
+        field.max = 129600;
+      } else {
+        field.maxLength = 16;
+        field.pattern = "[0-9a-f]{16}";
+      }
+      group.append(label, field);
+      restrict.append(group);
+    }
+    nested.append(restrict, el("p", t("targetRefHelp"), "text-gray-600 mt-2 fs-7"), line("boundEnv", data.environment));
     const duration = box("d-flex flex-wrap gap-2 mt-2");
     const warning = note("longWarning");
     warning.classList.add("mt-3");
@@ -442,6 +471,10 @@ window.renderMcp = (panel, active) => {
       if (values.tool === "task_retry_request") values.alertRequests = !alertRow.hidden && alertBox.checked;
       if (values.tool === "bundle") {
         values.tools = selected();
+        values.boundary = data.environment;
+        if (!values.targetRef) delete values.targetRef;
+        if (values.validMinutes) values.validMinutes = Number(values.validMinutes);
+        else delete values.validMinutes;
         if (!values.tools.length || values.tools.length > 12) return App.toast(t("readCount"), true);
         values.durationHours = Number(values.durationHours);
         values.allowedIps = ips.value
@@ -486,6 +519,9 @@ window.renderMcp = (panel, active) => {
         line("readTools", client.tools.map(t).join(" · ")),
         line("duration", t("duration" + client.durationHours))
       );
+      if (client.validUntil) fields.append(line("untilGrant", date(client.validUntil)));
+      if (client.boundary) fields.append(line("boundEnv", client.boundary));
+      if (client.targetRef) fields.append(line("targetRef", client.targetRef, true));
       if (client.allowedIps?.length) fields.append(line("allowedIps", client.allowedIps.join(", "), true));
       if (client.perHour) fields.append(line("perHour", client.hourlyUsed + " / " + client.perHour));
       if (client.perDay) fields.append(line("perDay", client.dailyUsed + " / " + client.perDay));

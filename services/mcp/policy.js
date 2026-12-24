@@ -69,10 +69,12 @@ async function principal(client, grant, { issuing = false } = {}) {
   const { user, device, session } = identity;
   return {
     user,
-    until:
+    until: Math.min(
+      client.validUntil?.getTime() ?? Infinity,
       sessions.background(client) && grant.background
         ? device.expiresAt.getTime()
         : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime())
+    )
   };
 }
 async function actor(owner, grant, detached) {
@@ -128,7 +130,13 @@ async function backgroundActor(owner, device) {
 }
 async function current(client, revision) {
   const p = await policy();
-  return !client.paused && p.enabled && p.revision === revision && client.origin === origin();
+  return (
+    require("./limits").live(client) &&
+    !client.paused &&
+    p.enabled &&
+    p.revision === revision &&
+    client.origin === origin()
+  );
 }
 async function disconnect(filter) {
   return Client.findOneAndUpdate(
