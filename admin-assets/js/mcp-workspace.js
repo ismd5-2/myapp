@@ -107,7 +107,7 @@ window.mcpWorkspace = context => {
       host.append(note("approvalEmpty", "info"));
       return;
     }
-    host.append(el("p", t("checkImpact"), "text-gray-700"));
+
     for (const item of items) {
       const card = box("rounded border p-4 mt-4 d-flex flex-column gap-4");
       const heading = box(row);
@@ -117,17 +117,26 @@ window.mcpWorkspace = context => {
       );
       const info = box(row);
       info.append(
-        line("taskId", item.taskId, true),
+        item.parameters
+          ? line("requestParams", JSON.stringify(item.parameters), true)
+          : line("taskId", item.taskId, true),
         line("sessionStart", date(item.at)),
         line("expires", date(item.expiresAt))
       );
       card.append(heading, info);
+      if (item.parameters)
+        card.append(
+          el("strong", t(item.tool)),
+          note(item.tool + "Hint"),
+          el("code", JSON.stringify(item.preview), "text-break")
+        );
+      else card.append(note("checkImpact", "info"));
       if (item.notified === false) card.append(note("alertFailed"));
       if (item.state === "unknown") card.append(note("outcomeUnknown"));
       if (item.state === "pending") {
         const answer = accept =>
           context.act({
-            confirm: accept ? "confirmRetry" : "confirmReject",
+            confirm: accept ? (item.parameters ? "confirmAction" : "confirmRetry") : "confirmReject",
             secure: accept,
             success: "decided",
             perform: async () => {
@@ -577,7 +586,7 @@ window.mcpWorkspace = context => {
       "clients",
       "directory",
       ...(data.canAudit ? ["traffic"] : []),
-      ...(data.tools.includes("task_retry_request") ? ["approvals"] : []),
+      ...(data.tools.some(n => n.endsWith("_request")) ? ["approvals"] : []),
       ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
       ...(data.canManage ? ["remotes", "agents"] : []),
       ...(data.tools.includes("addon_report") ? ["extensions"] : [])

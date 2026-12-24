@@ -18,7 +18,9 @@ const observations = require("./observations");
 const extensions = require("./extensions");
 const limits = require("./limits");
 const mika = require("../mika/delegation");
+const requests = require("./requests");
 const scopes = Object.freeze({
+  ...requests.scopes,
   mika_task_propose: "mcp.mika.propose",
   mika_task_status: "mcp.mika.status",
   mika_task_cancel: "mcp.mika.cancel",
@@ -109,6 +111,7 @@ const annotations = Object.freeze({
 });
 function permitted(user, tool) {
   if (!permissions.can(user, "mcp.write")) return false;
+  if (requests.has(tool)) return requests.actions[tool].grants.every(g => permissions.can(user, g));
   if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
   if (tool === "mika_task_propose") return mika.permitted(user);
   switch (tool) {
@@ -194,6 +197,13 @@ async function authorized(user, client) {
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
   }
   if (!permitted(user, client.tool)) return false;
+  if (requests.has(client.tool))
+    return (
+      String(client.owner) === String(user._id) &&
+      !!client.binding &&
+      !!client.actionRevision &&
+      !!client.operationsRevision
+    );
   if (client.tool === "mika_task_propose") return !!(await mika.resolve(user, client));
   if (client.tool === "addon_report")
     return (
@@ -269,11 +279,12 @@ function register(server, user, client, beforeSend) {
   }
   if (!permitted(user, client.tool)) throw new Error("unavailable");
   if (client.tool === "mika_task_propose") return mika.register(server, user, client, beforeSend);
-  if (client.tool === "task_retry_request") {
+  if (client.tool === "task_retry_request" || requests.has(client.tool)) {
     server.registerTool(
       client.tool,
       {
         description:
+          requests.actions[client.tool]?.description ??
           "Propose retrying verification of the one registered backup task. Only the owner may approve it in Admin. Reuse eventId on retries. No restore.",
         annotations: { ...annotations, readOnlyHint: false, openWorldHint: true },
         inputSchema: z.strictObject({ eventId: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/) }),

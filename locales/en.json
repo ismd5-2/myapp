@@ -7317,6 +7317,15 @@
     "limit": "All 5 NotifyVN connections are in use. Disconnect one device and retry in a minute."
   },
   "mcp": {
+    "grantRequest": "Enable requests",
+    "denyRequest": "Disable requests",
+    "grantRequestConfirm": "Allow separate registration for this request type? Each request still needs approval.",
+    "denyRequestConfirm": "Invalidate all registrations and pending requests of this type?",
+    "requestParams": "Fixed target (JSON)",
+    "confirmAction": "Approve once for this exact target and revision?",
+    "confirmApp": "Allow this app to request approval for the selected target only?",
+    "incident_acknowledge_request": "Request incident acknowledgement",
+    "incident_acknowledge_requestHint": "Binds one episode. Approval records acknowledgement without changing status or quarantine.",
     "incident_list": "Active incidents",
     "incident_listHint": "Statuses and episodes without descriptions.",
     "incident_timeline": "Incident timeline",

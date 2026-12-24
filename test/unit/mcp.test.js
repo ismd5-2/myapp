@@ -79,6 +79,7 @@ test("MCP checks the canonical site and advertises only pre-registered S256 clie
 });
 test("MCP grants require a source permission and expose no generic tools", () => {
   const known = [
+    "incident_acknowledge_request",
     "incident_list",
     "incident_timeline",
     "security_overview",
@@ -463,6 +464,7 @@ test("MCP version describes only the release, including an unknown SHA or editor
       "mcp.notifyvn.health.read",
       "mcp.storage.usage.read",
       "mcp.ai.budget.read",
+      "mcp.incident.acknowledge.request",
       "mcp.mika.propose",
       "mcp.mika.status",
       "mcp.mika.cancel",

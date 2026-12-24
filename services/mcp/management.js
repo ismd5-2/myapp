@@ -33,7 +33,11 @@ const base = {
   redirectUri: z.string().trim().max(512).refine(validRedirect),
   perMinute: z.number().int().min(1).max(30).default(30)
 };
+const proposals = require("./requests");
 const registration = z.discriminatedUnion("tool", [
+  ...proposals.names.map(name =>
+    z.strictObject({ ...base, tool: z.literal(name), parameters: proposals.actions[name].schema })
+  ),
   z.strictObject({ ...base, tool: z.literal("mika_task_propose"), mikaDevice: z.string().regex(/^[a-f0-9]{24}$/) }),
   z.strictObject({
     ...base,
@@ -76,6 +80,7 @@ function view(client, revision) {
     name: client.name,
     redirectUri: client.redirectUri,
     tool: client.tool,
+    ...(proposals.has(client.tool) ? { parameters: client.parameters } : {}),
     ...(client.mikaDevice && { mikaDevice: String(client.mikaDevice) }),
     ...(client.tool === "addon_report" ? { extension: client.extension } : {}),
     alertRequests: client.alertRequests === true,
@@ -134,7 +139,10 @@ async function overview(req) {
       if (
         !sessions.managed(client) &&
         item.authorizedUntil &&
-        (!server.enabled || item.originChanged || !(await access.principal(client, client.grant)))
+        (!access.usable(client, server) ||
+          !server.enabled ||
+          item.originChanged ||
+          !(await access.principal(client, client.grant)))
       )
         item.authorizedUntil = null;
       return item;
@@ -146,20 +154,27 @@ async function overview(req) {
     halted: server.halted,
     operationsRevision: server.operationsRevision,
     operations: server.operations,
+    actions: proposals.names
+      .filter(name => server.operations && catalog.permitted(req.user, name))
+      .map(name => ({ name, sample: proposals.actions[name].sample, revision: server.actions[name] || null })),
     endpoint: origin ? origin + "/mcp" : null,
     canManage: access.scoped(req.user),
     canAudit: access.scoped(req.user, "audit.read"),
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
     extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
     environment: require("../releaseIdentity").current().environment,
-    directory: require("./directory").directory(req.user, server.operations),
+    directory: require("./directory").directory(req.user, server.operations, server.actions),
     readTools: catalog.bundleTools.filter(
       name =>
-        (server.operations || !require("./observations").tools[name]?.advanced) && catalog.permitted(req.user, name)
+        (!proposals.has(name) || server.actions[name]) &&
+        (server.operations || !require("./observations").tools[name]?.advanced) &&
+        catalog.permitted(req.user, name)
     ),
     tools: Object.keys(catalog.scopes).filter(
       name =>
-        (server.operations || !require("./observations").tools[name]?.advanced) && catalog.permitted(req.user, name)
+        (!proposals.has(name) || server.actions[name]) &&
+        (server.operations || !require("./observations").tools[name]?.advanced) &&
+        catalog.permitted(req.user, name)
     ),
     clients: items,
     limit: 12
@@ -224,6 +239,16 @@ async function register(req) {
   } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
+  if (proposals.has(data.tool)) {
+    const p = await access.policy();
+    if (!p.operations || !p.actions[data.tool]) throw new AppError(403, "errors.forbidden");
+    data.boundary = require("../releaseIdentity").current().environment;
+    data.operationsRevision = p.operationsRevision;
+    data.actionRevision = p.actions[data.tool];
+    const verified = await proposals.resolve(req.user, data);
+    if (!verified) throw new AppError(409, "mcp.stale");
+    binding = verified.binding;
+  }
   if (data.tool === "mika_task_propose") {
     const c = await require("../../models/Mika")
       .Connection.findOne({ device: data.mikaDevice, owner: req.user._id, confirmed: true, verifiedAt: { $ne: null } })

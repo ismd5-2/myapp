@@ -1,6 +1,6 @@
 "use strict";
-// The MCP caller can only propose a new verification of the backup already
-// bound to the registration. No restore, arbitrary job or caller-supplied text.
+// Proposals bind the exact registered target. The caller cannot supply a different target or approve its own request.
+const requests = require("./requests");
 const { z } = require("zod");
 const { Approval, Client } = require("../../models/Mcp");
 const native = require("../tasks/nativeActions");
@@ -27,8 +27,15 @@ async function propose(user, client, args) {
   const id = access.hash(JSON.stringify([client._id, client.generation, args.eventId]));
   const previous = await Approval.findById(id).lean();
   if (previous) return outcome(previous);
-  const task = await catalog.visible(user, String(client.taskId));
-  if (!task || !eligible(user, task.doc) || !(await catalog.authorized(user, client))) throw conflict();
+  const custom = requests.has(client.tool);
+  const task = custom ? null : await catalog.visible(user, String(client.taskId));
+  const proof = custom ? await requests.resolve(user, client) : null;
+  if (
+    !(await catalog.authorized(user, client)) ||
+    !(await access.current(client, client.grant.revision)) ||
+    (custom ? !proof || proof.binding !== client.binding : !task || !eligible(user, task.doc))
+  )
+    throw conflict();
   const now = Date.now();
   const app = { client: client._id, generation: client.generation };
   await Approval.init();
@@ -50,7 +57,9 @@ async function propose(user, client, args) {
       owner: user._id,
       revision: client.grant.revision,
       taskId: client.taskId,
-      snapshot: snapshot(task.doc),
+      tool: client.tool,
+      preview: proof?.preview,
+      snapshot: custom ? proof.binding : snapshot(task.doc),
       state: "pending",
       expiresAt: new Date(now + 300000),
       retainUntil: new Date(now + 30 * 86400000)
@@ -75,11 +84,12 @@ async function propose(user, client, args) {
 }
 async function list(req) {
   access.requireGrant(req.user);
-  if (!catalog.permitted(req.user, "task_retry_request")) throw new AppError(403, "errors.forbidden");
+  if (!["task_retry_request", ...requests.names].some(n => catalog.permitted(req.user, n)))
+    throw new AppError(403, "errors.forbidden");
   const owner = req.user._id;
   const [policy, clients] = await Promise.all([
     access.policy(),
-    Client.find({ owner, tool: "task_retry_request", paused: { $ne: true } })
+    Client.find({ owner, tool: { $in: ["task_retry_request", ...requests.names] }, paused: { $ne: true } })
       .select("+binding +grant")
       .limit(12)
       .lean()
@@ -87,6 +97,7 @@ async function list(req) {
   const permitted = (
     await Promise.all(
       clients.map(async c =>
+        access.usable(c, policy) &&
         c.grant?.revision === policy.revision &&
         c.grant.refreshUntil > new Date() &&
         c.origin === access.origin() &&
@@ -108,7 +119,10 @@ async function list(req) {
     items: records.map(record => ({
       ...outcome(record),
       name: permitted.find(c => c._id === record.client).name,
-      taskId: String(record.taskId),
+      tool: record.tool || "task_retry_request",
+      ...(record.taskId
+        ? { taskId: String(record.taskId) }
+        : { parameters: permitted.find(c => c._id === record.client).parameters, preview: record.preview }),
       at: record.createdAt,
       notified: record.notified
     }))
@@ -119,8 +133,8 @@ async function source(user, proposal) {
     _id: proposal.client,
     owner: user._id,
     generation: proposal.generation,
-    tool: "task_retry_request",
-    taskId: proposal.taskId
+    tool: proposal.tool || "task_retry_request",
+    ...(proposal.taskId ? { taskId: proposal.taskId } : {})
   })
     .select("+grant +binding")
     .lean();
@@ -136,7 +150,8 @@ async function source(user, proposal) {
 }
 async function decide(req) {
   access.requireGrant(req.user);
-  if (!catalog.permitted(req.user, "task_retry_request")) throw new AppError(403, "errors.forbidden");
+  if (!["task_retry_request", ...requests.names].some(n => catalog.permitted(req.user, n)))
+    throw new AppError(403, "errors.forbidden");
   const args = z.strictObject({ accept: z.boolean() }).safeParse(req.body);
   if (!args.success || !/^[a-f0-9]{64}$/.test(req.params.id)) throw new AppError(400, "mcp.invalid");
   const filter = { _id: req.params.id, owner: req.user._id, state: "pending", expiresAt: { $gt: new Date() } };
@@ -145,7 +160,9 @@ async function decide(req) {
   const client = await source(req.user, record);
   const accept = args.data.accept;
   if (accept) {
-    await access.receipt(req, "approval", client, "admit", "verify_backup", { ref: record._id.slice(0, 16) });
+    await access.receipt(req, "approval", client, "admit", requests.has(client.tool) ? client.tool : "verify_backup", {
+      ref: record._id.slice(0, 16)
+    });
   }
   const claim = await Approval.updateOne(
     { ...filter, expiresAt: { $gt: new Date() } },
@@ -159,16 +176,31 @@ async function decide(req) {
   }
   let entered = false;
   try {
-    const current = await catalog.visible(req.user, String(client.taskId));
-    if (!current || !eligible(req.user, current.doc) || snapshot(current.doc) !== record.snapshot) throw conflict();
-    await require("../backgroundWrites").run(writer =>
-      native.execute(req, current.doc, "retry", writer, async latest => {
-        if (!eligible(req.user, latest) || snapshot(latest) !== record.snapshot) throw conflict();
-        await source(req.user, record);
-        if (record.expiresAt <= new Date()) throw conflict();
+    if (requests.has(client.tool)) {
+      const proof = await requests.resolve(req.user, client);
+      if (!proof || proof.binding !== record.snapshot || proof.binding !== client.binding) throw conflict();
+      await source(req.user, record);
+      if (record.expiresAt <= new Date()) throw conflict();
+      const action = requests.actions[client.tool];
+      if (action.apply) {
         entered = true;
-      })
-    );
+        if (!(await action.apply(req.user, client.parameters, proof.preview, record._id))) {
+          entered = false;
+          throw conflict();
+        }
+      }
+    } else {
+      const current = await catalog.visible(req.user, String(client.taskId));
+      if (!current || !eligible(req.user, current.doc) || snapshot(current.doc) !== record.snapshot) throw conflict();
+      await require("../backgroundWrites").run(writer =>
+        native.execute(req, current.doc, "retry", writer, async latest => {
+          if (!eligible(req.user, latest) || snapshot(latest) !== record.snapshot) throw conflict();
+          await source(req.user, record);
+          if (record.expiresAt <= new Date()) throw conflict();
+          entered = true;
+        })
+      );
+    }
   } catch {
     const state = entered ? "unknown" : "invalid";
     await Approval.updateOne({ _id: record._id, state: "running" }, { $set: { state } });
@@ -178,7 +210,13 @@ async function decide(req) {
   }
   await Approval.updateOne({ _id: record._id, state: "running" }, { $set: { state: "done" } });
   access.changed(req.user._id);
-  await access.receipt(req, "approval", client, "allow", "verification_finished");
+  await access.receipt(
+    req,
+    "approval",
+    client,
+    "allow",
+    requests.has(client.tool) ? "decision_recorded" : "verification_finished"
+  );
   return { state: "done" };
 }
 module.exports = { propose, list, decide, eligible };

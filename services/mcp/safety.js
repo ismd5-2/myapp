@@ -47,7 +47,7 @@ async function control(req) {
     throw bad();
   if (!stop) await access.receipt(req, "control", null, "admit", action);
   if (resume) await sweep();
-  const update = { operations: enable, operationsRevision: access.nonce() };
+  const update = { actions: {}, operations: enable, operationsRevision: access.nonce() };
   if (stop || resume)
     Object.assign(update, { halted: stop, enabled: false, revision: access.nonce(), emergencyEpoch: access.nonce() });
   if (revision === "off") Object.assign(update, { enabled: false, revision: access.nonce() });
@@ -69,4 +69,32 @@ async function control(req) {
   await access.receipt(req, "control", null, "allow", action);
   return { updated: true };
 }
-module.exports = { control, guard };
+async function setAction(req) {
+  access.requireGrant(req.user);
+  access.requireGrant(req.user, "system.write");
+  const registry = require("./requests");
+  const data = z
+    .strictObject({
+      name: z.enum(registry.names),
+      operationsRevision: z.string(),
+      previous: z.string().nullable(),
+      enabled: z.boolean()
+    })
+    .safeParse(req.body);
+  if (!data.success) throw new AppError(400, "mcp.invalid");
+  const { name, operationsRevision, previous, enabled } = data.data;
+  if (Boolean(previous) === enabled) throw bad();
+  for (const grant of registry.actions[name].grants) access.requireGrant(req.user, grant);
+  const field = "actions." + name;
+  await access.receipt(req, "control", null, "admit", enabled ? "enable_action" : "disable_action", { tool: name });
+  const result = await Policy.updateOne(
+    { _id: access.key, halted: { $ne: true }, operations: true, operationsRevision, [field]: previous },
+    enabled ? { $set: { [field]: access.nonce() } } : { $unset: { [field]: 1 } }
+  );
+  if (!result.modifiedCount) throw bad();
+  access.changed();
+  if (!enabled) await Approval.updateMany({ state: "pending", tool: name }, { $set: { state: "invalid" } });
+  await access.receipt(req, "control", null, "allow", enabled ? "enable_action" : "disable_action", { tool: name });
+  return { updated: true };
+}
+module.exports = { control, guard, setAction };

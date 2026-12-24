@@ -29,7 +29,8 @@ async function preview(req) {
   const tool = input.data.tool || catalog.names(client)[0];
   if (!catalog.names(client).includes(tool) || !Object.hasOwn(catalog.definitions, tool)) return reject("forbidden");
   const selected = catalog.single(client, tool);
-  if (!server.enabled || client.paused || client.origin !== access.origin()) return reject("inactive");
+  if (!access.usable(client, server) || !server.enabled || client.paused || client.origin !== access.origin())
+    return reject("inactive");
   const actor = await access.principal(client, proof);
   if (!actor) return reject("forbidden");
   const match = { _id: client._id, owner: req.user._id, generation: client.generation, paused: { $ne: true } };

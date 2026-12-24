@@ -13,6 +13,7 @@ const policy = new Schema(
     emergencyEpoch: String,
     operationsRevision: String,
     operations: Boolean,
+    actions: Schema.Types.Mixed,
     enabled: { type: Boolean, default: false },
     revision: { type: String, required: true }
   },
@@ -61,6 +62,7 @@ const client = new Schema(
         "notifyvn_send",
         "mika_task_propose",
         "task_retry_request",
+        "incident_acknowledge_request",
         "addon_report",
         "bundle"
       ],
@@ -73,6 +75,8 @@ const client = new Schema(
     validUntil: Date,
     boundary: String,
     targetRef: String,
+    parameters: Schema.Types.Mixed,
+    actionRevision: String,
     alertRequests: Boolean,
     extension: { type: Schema.Types.Mixed },
     allowedIps: { type: [String], default: undefined },
@@ -130,6 +134,8 @@ const approval = new Schema(
     revision: String,
     taskId: id,
     snapshot: String,
+    tool: String,
+    preview: Schema.Types.Mixed,
     state: { type: String, enum: ["pending", "declined", "expired", "running", "done", "unknown", "invalid"] },
     notified: Boolean,
     expiresAt: Date,

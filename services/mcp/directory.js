@@ -28,19 +28,27 @@ const profiles = {
   Security: ["logs_summary", "incident_list", "security_overview", "permission_review"],
   Operator: ["task_list", "task_failures", "task_summary", "incident_list", "backup_health"]
 };
-function directory(user, enabled = false) {
+const proposals = require("./requests");
+function directory(user, enabled = false, actions = {}) {
   const entries = Object.entries(catalog.scopes).map(([name, scope]) => {
     const linked = mika.tools.includes(name);
     const required = linked
       ? ["mika.read", "android.write", "mika.run", "mika.approve", "mika.cancel"]
-      : tools[name]?.grants || special[name];
+      : tools[name]?.grants || proposals.actions[name]?.grants || special[name];
     if (!required) throw Error("Unclassified MCP permission");
-    const allowed = (enabled || !tools[name]?.advanced) && catalog.permitted(user, linked ? "mika_task_propose" : name);
-    const risk = ["mika_task_propose", "mika_task_cancel", "task_retry_request", "notifyvn_send"].includes(name)
-      ? "R2"
-      : name.endsWith("_preview")
-        ? "R1"
-        : "R0";
+    const allowed =
+      (!proposals.has(name) || !!actions[name]) &&
+      (enabled || !tools[name]?.advanced) &&
+      catalog.permitted(user, linked ? "mika_task_propose" : name);
+    const risk = proposals.has(name)
+      ? proposals.actions[name].apply
+        ? "R2"
+        : "R3"
+      : ["mika_task_propose", "mika_task_cancel", "task_retry_request", "notifyvn_send"].includes(name)
+        ? "R2"
+        : name.endsWith("_preview")
+          ? "R1"
+          : "R0";
     return {
       name,
       scope,

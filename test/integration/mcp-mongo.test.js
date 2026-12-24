@@ -52,11 +52,13 @@ function rpc(endpoint, token, method, params = {}, headers = {}) {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
   });
 }
-for (const platform of [false, true])
+for (const platform of [false, true, "ops"])
   test(
-    platform
-      ? "MCP platform from registered client to source services"
-      : "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
+    platform === "ops"
+      ? "Advanced MCP controls and proposals on an independent server"
+      : platform
+        ? "MCP platform from registered client to source services"
+        : "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
     {
       timeout: 90000,
       skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci MongoDB"
@@ -66,7 +68,7 @@ for (const platform of [false, true])
       // of its requests still share the normal IP, Auth and Mongo quota checks.
       t.after(() => require("../../middleware/rateLimit").reset());
       // Drop only at teardown. Dropping a just-opened database races Mongoose index creation.
-      const fixture = platform ? "platform" : "legacy";
+      const fixture = platform === "ops" ? "operations" : platform ? "platform" : "legacy";
       await mongoose.connect(process.env.MONGO_URI, {
         dbName: "app_ci_mcp_" + fixture + "_" + randomBytes(8).toString("hex")
       });
@@ -120,6 +122,7 @@ for (const platform of [false, true])
             "updates.read",
             "addons.manage"
           ],
+          triage: ["mcp.read", "mcp.write", "incidents.read", "incidents.write", "system.write"],
           recoveryReader: [
             "mcp.write",
             "mcp.read",
@@ -307,65 +310,132 @@ for (const platform of [false, true])
             const { revision, operationsRevision } = (await operator.call()).payload.data;
             return who.call("/control", "PUT", { action, revision, operationsRevision });
           }
-          await t.test("Advanced scopes are opt-in and cannot survive a control change", async t => {
-            const account = people.recoveryReader;
-            await approve(account.token);
-            const options = {
-              name,
-              redirectUri: callback,
-              tool: "bundle",
-              tools: ["backup_recovery_readiness", "deployment_verify"],
-              boundary: "test",
-              validMinutes: 60
-            };
-            assert.equal((await register(account, options)).status, 403);
-            assert.equal((await controls("enableOps", owner)).status, 403);
-            assert.equal((await controls("enableOps")).status, 200);
-            assert.equal((await register(account, { ...options, boundary: "production" })).status, 400);
-            const row = await register(account, options);
-            assert.equal(row.status, 201);
-            const grant = await issue(account, row.payload.data);
-            t.mock.method(require("../../services/disasterRecovery"), "status", async () => ({
-              local: { latest: { id: "hidden-id" }, verified: false },
-              offsite: { enabled: false }
-            }));
-            const sdk = await connect(endpoint, grant.access_token);
-            try {
-              const report = await sdk.callTool({ name: "backup_recovery_readiness", arguments: {} });
-              assert.equal(report.structuredContent.local.state, "untested");
-              assert(!JSON.stringify(report).includes("hidden-id"));
-              t.mock.method(require("../../services/systemUpdates"), "run", async () => ({
-                repositoryId: 33,
-                repository: "demo/repo",
-                runs: [{ repositoryId: 33, repository: "demo/repo", runId: 77, attempt: 2, sha: "a".repeat(40) }]
+          if (platform === "ops") {
+            await t.test("Advanced scopes are opt-in and cannot survive a control change", async t => {
+              const account = people.recoveryReader;
+              await approve(account.token);
+              const options = {
+                name,
+                redirectUri: callback,
+                tool: "bundle",
+                tools: ["backup_recovery_readiness", "deployment_verify"],
+                boundary: "test",
+                validMinutes: 60
+              };
+              assert.equal((await register(account, options)).status, 403);
+              assert.equal((await controls("enableOps", owner)).status, 403);
+              assert.equal((await controls("enableOps")).status, 200);
+              assert.equal((await register(account, { ...options, boundary: "production" })).status, 400);
+              const row = await register(account, options);
+              assert.equal(row.status, 201);
+              const grant = await issue(account, row.payload.data);
+              t.mock.method(require("../../services/disasterRecovery"), "status", async () => ({
+                local: { latest: { id: "hidden-id" }, verified: false },
+                offsite: { enabled: false }
               }));
-              t.mock.method(require("../../services/githubRepository"), "current", async () => ({
-                repositoryId: 33,
-                repository: "demo/repo"
-              }));
-              t.mock.method(require("../../services/health"), "ready", () => ({
-                timestamp: new Date(0).toISOString(),
-                ready: true
-              }));
-              const args = { runId: 77, attempt: 2 };
-              const viaSdk = await sdk.callTool({ name: "deployment_verify", arguments: args });
-              const preview = await account.call("/clients/" + row.payload.data.id + "/preview", "POST", {
-                tool: "deployment_verify",
-                arguments: args
-              });
-              assert.equal(preview.status, 200);
-              assert.equal(viaSdk.structuredContent.expectedSha, "a".repeat(40));
-              assert.equal(viaSdk.structuredContent.ready, null);
-              assert.deepEqual(preview.payload.data.result, viaSdk.structuredContent);
-            } finally {
-              await sdk.close();
-            }
-            assert.equal((await controls("disableOps")).status, 200);
-            assert.equal((await call(grant.access_token, "tools/list")).status, 401);
-            assert.equal((await controls("enableOps")).status, 200);
-            assert.equal((await call(grant.access_token, "tools/list")).status, 401);
-            assert.equal((await controls("disableOps")).status, 200);
-          });
+              const sdk = await connect(endpoint, grant.access_token);
+              try {
+                const report = await sdk.callTool({ name: "backup_recovery_readiness", arguments: {} });
+                assert.equal(report.structuredContent.local.state, "untested");
+                assert(!JSON.stringify(report).includes("hidden-id"));
+                t.mock.method(require("../../services/systemUpdates"), "run", async () => ({
+                  repositoryId: 33,
+                  repository: "demo/repo",
+                  runs: [{ repositoryId: 33, repository: "demo/repo", runId: 77, attempt: 2, sha: "a".repeat(40) }]
+                }));
+                t.mock.method(require("../../services/githubRepository"), "current", async () => ({
+                  repositoryId: 33,
+                  repository: "demo/repo"
+                }));
+                t.mock.method(require("../../services/health"), "ready", () => ({
+                  timestamp: new Date(0).toISOString(),
+                  ready: true
+                }));
+                const args = { runId: 77, attempt: 2 };
+                const viaSdk = await sdk.callTool({ name: "deployment_verify", arguments: args });
+                const preview = await account.call("/clients/" + row.payload.data.id + "/preview", "POST", {
+                  tool: "deployment_verify",
+                  arguments: args
+                });
+                assert.equal(preview.status, 200);
+                assert.equal(viaSdk.structuredContent.expectedSha, "a".repeat(40));
+                assert.equal(viaSdk.structuredContent.ready, null);
+                assert.deepEqual(preview.payload.data.result, viaSdk.structuredContent);
+              } finally {
+                await sdk.close();
+              }
+              assert.equal((await controls("disableOps")).status, 200);
+              assert.equal((await call(grant.access_token, "tools/list")).status, 401);
+              assert.equal((await controls("enableOps")).status, 200);
+              assert.equal((await call(grant.access_token, "tools/list")).status, 401);
+              assert.equal((await controls("disableOps")).status, 200);
+            });
+            await t.test(
+              "Only an unchanged incident episode can be acknowledged once using fresh Admin approval",
+              async t => {
+                const account = people.triage;
+                await approve(account.token);
+                const Incident = require("../../models/Incident");
+                const Event = require("../../models/IncidentEvent");
+                const item = await Incident.create({ fingerprint: "PRIVATE_episode", title: "PRIVATE_issue" });
+                t.after(async () => {
+                  await Event.deleteMany({ incident: item._id });
+                  await item.deleteOne();
+                });
+                const tool = "incident_acknowledge_request",
+                  parameters = { incidentId: String(item._id) };
+                const options = { name, redirectUri: callback, tool, parameters };
+                assert.equal((await controls("enableOps")).status, 200);
+                assert.equal((await register(account, options)).status, 403);
+                const change = async enabled => {
+                  const { operationsRevision, actions } = (await account.call()).payload.data;
+                  return account.call("/action", "PUT", {
+                    name: tool,
+                    previous: actions.find(r => r.name === tool).revision,
+                    operationsRevision,
+                    enabled
+                  });
+                };
+                assert.equal((await change(true)).status, 200);
+                assert.equal(
+                  (await register(account, { ...options, parameters: { ...parameters, status: "resolved" } })).status,
+                  400
+                );
+                const request = async () => {
+                  const r = await register(account, options);
+                  assert.equal(r.status, 201);
+                  const grant = await issue(account, r.payload.data);
+                  const sdk = await connect(endpoint, grant.access_token);
+                  try {
+                    const ask = () => sdk.callTool({ name: tool, arguments: { eventId: "event-1" } });
+                    const proposal = (await ask()).structuredContent;
+                    assert.equal(proposal.state, "pending");
+                    assert.deepEqual((await ask()).structuredContent, proposal);
+                    const path = "/approvals/" + proposal.id;
+                    const queue = (await account.call("/approvals")).payload.data.items;
+                    assert.ok(queue.some(row => row.id === proposal.id && row.preview.episode === 1));
+                    assert.doesNotMatch(JSON.stringify(queue), /PRIVATE_/);
+                    return () => account.call(path, "POST", { accept: true });
+                  } finally {
+                    await sdk.close();
+                  }
+                };
+                const stale = await request();
+                await Incident.updateOne({ _id: item._id }, { $set: { status: "investigating" } });
+                assert.equal((await stale()).status, 409);
+                const accept = await request();
+                assert.deepEqual((await Promise.all([accept(), accept()])).map(r => r.status).sort(), [200, 409]);
+                const after = await Incident.findById(item._id).lean();
+                assert.equal(after.status, "investigating");
+                assert.equal(after.acknowledgement.episode, 1);
+                assert.equal(await Event.countDocuments({ incident: item._id, type: "acknowledged" }), 1);
+                assert.equal((await register(account, options)).status, 409);
+                assert.equal((await change(false)).status, 200);
+                assert.equal((await controls("disableOps")).status, 200);
+              }
+            );
+            return;
+          }
           await t.test("Mika SDK client, PKCE, admin approval, isolation and revocation", async t => {
             const env = { ...process.env };
             const flags = ["MIKA_ENABLED", "MIKA_MCP_INBOUND", "MIKA_SCHEDULES", "MIKA_MULTI_DEVICE", "MIKA_ENDPOINTS"];

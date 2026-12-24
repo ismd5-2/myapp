@@ -41,6 +41,7 @@ async function policy() {
     halted: p?.halted === true,
     emergencyEpoch: p?.emergencyEpoch || "initial",
     operations: !p?.halted && p?.operations === true,
+    actions: p?.operations && !p.halted ? p.actions || {} : {},
     operationsRevision: p?.operationsRevision || "off"
   };
 }
@@ -136,6 +137,11 @@ async function backgroundActor(owner, device) {
   return (await actor(owner, { device }, true))?.user || null;
 }
 function usable(client, p) {
+  if (
+    require("./requests").has(client.tool) &&
+    (!client.operationsRevision || !client.actionRevision || client.actionRevision !== p.actions?.[client.tool])
+  )
+    return false;
   return (
     !p.halted && (!client.operationsRevision || (p.operations && p.operationsRevision === client.operationsRevision))
   );

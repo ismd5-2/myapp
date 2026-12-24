@@ -7317,6 +7317,15 @@
     "limit": "Đã đủ 5 kết nối NotifyVN. Ngắt một thiết bị và thử lại sau một phút."
   },
   "mcp": {
+    "grantRequest": "Bật đề nghị",
+    "denyRequest": "Tắt đề nghị",
+    "grantRequestConfirm": "Cho phép đăng ký riêng loại đề nghị này? Từng yêu cầu vẫn cần duyệt.",
+    "denyRequestConfirm": "Vô hiệu hóa các đăng ký và đề nghị đang chờ của loại này?",
+    "requestParams": "Đích cố định (JSON)",
+    "confirmAction": "Duyệt một lần cho đúng đối tượng và phiên bản đang hiển thị?",
+    "confirmApp": "Cho phép ứng dụng này tạo đề nghị cho đúng đích đã chọn?",
+    "incident_acknowledge_request": "Đề nghị tiếp nhận sự cố",
+    "incident_acknowledge_requestHint": "Gắn với một đợt sự cố. Duyệt chỉ ghi nhận tiếp nhận, giữ nguyên trạng thái và cách ly.",
     "incident_list": "Sự cố đang mở",
     "incident_listHint": "Trạng thái và đợt sự cố, ẩn nội dung.",
     "incident_timeline": "Diễn biến sự cố",

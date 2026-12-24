@@ -171,6 +171,32 @@ window.renderMcp = (panel, active) => {
       const key = data.halted ? "releaseHalt" : "haltAll";
       actions.append(button(key, "light-danger", () => change(key)));
       body.append(actions);
+      if (data.operations && data.actions?.length) {
+        const toggles = el("details", "", "mb-4");
+        toggles.append(el("summary", t("approvals"), "fw-semibold text-gray-900 cursor-pointer"));
+        for (const item of data.actions) {
+          const entry = box(row + " py-3 border-bottom");
+          const key = item.revision ? "denyRequest" : "grantRequest";
+          entry.append(
+            el("span", t(item.name), "text-wrap"),
+            button(key, item.revision ? "light-danger" : "light-primary", () =>
+              act({
+                confirm: key + "Confirm",
+                success: "savedControl",
+                perform: () =>
+                  request("/action", "PUT", {
+                    name: item.name,
+                    operationsRevision: data.operationsRevision,
+                    previous: item.revision,
+                    enabled: !item.revision
+                  })
+              })
+            )
+          );
+          toggles.append(entry);
+        }
+        body.append(toggles);
+      }
     }
     if (endpoint) {
       const address = box(row + " bg-light rounded p-4");
@@ -397,7 +423,20 @@ window.renderMcp = (panel, active) => {
     phone.pattern = "[a-f0-9]{24}";
     phone.setAttribute("aria-label", phone.placeholder);
     fields.append(phone);
+    const target = el("textarea", "", "form-control font-monospace");
+    target.rows = 5;
+    target.maxLength = 1000;
+    target.setAttribute("aria-label", t("requestParams"));
+    const targetBox = box("col-12");
+    targetBox.append(el("span", t("requestParams"), "form-label"), target);
+    fields.append(targetBox);
+    target.addEventListener("input", () => target.setCustomValidity(""));
     const choose = tool => {
+      const action = data.actions?.find(x => x.name === tool);
+      targetBox.hidden = target.disabled = !action;
+      target.required = !!action;
+      target.value = action ? JSON.stringify(action.sample, null, 2) : "";
+      target.setCustomValidity("");
       phone.hidden = phone.disabled = tool !== "mika_task_propose";
       phone.required = !phone.disabled;
       reportRow.hidden = report.disabled = tool !== "addon_report";
@@ -477,6 +516,15 @@ window.renderMcp = (panel, active) => {
       values.name = values.name.trim();
       values.redirectUri = values.redirectUri.trim();
       values.perMinute = Number(values.perMinute);
+      if (!target.disabled) {
+        try {
+          values.parameters = JSON.parse(target.value);
+        } catch {
+          target.setCustomValidity(t("requestParams"));
+          target.reportValidity();
+          return;
+        }
+      }
       if (!ids.disabled) values.taskIds = parseIds();
       if (values.tool === "addon_report") {
         const binding = reports.find(item => item.revision === values.report);
@@ -523,6 +571,8 @@ window.renderMcp = (panel, active) => {
       line("scope", client.scope, true)
     );
     if (client.extension) fields.append(line("extensionSelect", reportLabel(client.extension), true));
+    if (client.parameters)
+      fields.append(line("requestParams", JSON.stringify(client.parameters), true), line("boundEnv", client.boundary));
     if (client.taskId) fields.append(line("taskId", client.taskId, true));
     if (client.alertRequests) fields.append(note("alertRequests", "info"));
     if (client.taskIds?.length) {
@@ -749,7 +799,7 @@ window.renderMcp = (panel, active) => {
         pane.append(container);
       }
     }
-    if (data.canManage && !sending && client.tool !== "task_retry_request") {
+    if (data.canManage && !sending && !client.parameters && client.tool !== "task_retry_request") {
       const preview = tab("preview");
       if (canPreview(client)) {
         const result = box("mt-4");
@@ -1138,6 +1188,7 @@ window.renderMcp = (panel, active) => {
       const proposing = client.tool === "task_retry_request";
       if (client.mikaDevice)
         card.append(line("mikaDevice", client.mikaDevice), note("mika_task_proposeHint", "warning"));
+      if (client.parameters) card.append(note(client.tool + "Hint", "warning"));
       if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
       const background = client.tool === "bundle" && client.durationHours !== 8;
@@ -1146,13 +1197,15 @@ window.renderMcp = (panel, active) => {
         act({
           secure: accept,
           confirm: accept
-            ? proposing
-              ? "confirmRequests"
-              : background
-                ? "confirmBackground"
-                : sending
-                  ? "confirmSend"
-                  : "confirmApprove"
+            ? client.parameters
+              ? "confirmApp"
+              : proposing
+                ? "confirmRequests"
+                : background
+                  ? "confirmBackground"
+                  : sending
+                    ? "confirmSend"
+                    : "confirmApprove"
             : null,
           perform: async () => {
             const { redirect } = await request("/consent/decide", "POST", {

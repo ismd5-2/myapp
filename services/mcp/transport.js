@@ -226,7 +226,8 @@ async function dispatch(req, origin, signal) {
       if (
         signal.aborted ||
         method !== "tools/call" ||
-        !["notifyvn_send", "task_retry_request", "mika_task_propose"].includes(client.tool)
+        (!require("./requests").has(client.tool) &&
+          !["notifyvn_send", "task_retry_request", "mika_task_propose"].includes(client.tool))
       )
         return false;
       await record("admit", tool);
