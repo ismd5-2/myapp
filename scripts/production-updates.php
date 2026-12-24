@@ -326,7 +326,9 @@ function githubCenterDetail(array $input, ?callable $api = null): array
         ($fresh['base']['sha'] ?? '') !== $baseSha || ($fresh['head']['sha'] ?? '') !== $headSha)
         throw new ProductionUpdateFailure('read_pull_request', 'github_pull_changed', 409);
     $total = (int) ($pull['changed_files'] ?? 0);
-    return ['revision' => $key, 'head' => $headSha, 'base' => $baseSha, 'total' => $total,
+    return ['repositoryId' => $source['repositoryId'], 'number' => $number,
+        'state' => $fresh['state'] ?? null, 'merged' => $fresh['merged'] ?? null,
+        'revision' => $key, 'head' => $headSha, 'base' => $baseSha, 'total' => $total,
         'files' => githubCenterFiles($files), 'next' => count($files) === 20 && $page < 150 && ($page * 20 < $total),
         'url' => 'https://github.com/' . $repo . '/pull/' . $number . '/files'];
 }
@@ -365,7 +367,12 @@ function githubCenterRun(int $runId, ?callable $api = null): array
             'status' => substr((string) ($job['conclusion'] ?? $job['status'] ?? ''), 0, 35),
             'url' => $url . '/job/' . $job['id'], 'steps' => $steps];
     }
-    return ['url' => $url, 'jobs' => $jobs, 'total' => (int) ($response['total_count'] ?? 0)];
+    return ['url' => $url, 'jobs' => $jobs, 'total' => (int) ($response['total_count'] ?? 0),
+        'repositoryId' => $source['repositoryId'], 'runId' => $runId, 'sha' => $run['head_sha'] ?? null,
+        'attempt' => $run['run_attempt'] ?? null,
+        'attemptBound' => isset($run['run_attempt']) && !empty($jobs) && count($jobs) === count($response['jobs']) &&
+            !array_filter($response['jobs'], static fn($job) => ($job['run_attempt'] ?? null) !== $run['run_attempt'] ||
+                ($job['head_sha'] ?? null) !== ($run['head_sha'] ?? null))];
 }
 
 function githubCenterWrite(string $input, ?callable $api = null): array

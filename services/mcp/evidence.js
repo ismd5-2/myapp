@@ -73,11 +73,29 @@ function verify({ run, source, runtime, health, rows, expected, now, ttl }) {
     conflictingReporters: conflict
   });
 }
+// Do not signal maintenance, publish or start an update poll during a read.
+async function production() {
+  const [source, snapshot] = await Promise.all([
+    require("../githubRepository").current(),
+    require("../systemUpdates")
+      .run("production-status")
+      .catch(() => null)
+  ]);
+  if (
+    !source?.repositoryId ||
+    !source.repository ||
+    snapshot?.repositoryId !== source.repositoryId ||
+    snapshot.repository !== source.repository ||
+    snapshot.error ||
+    snapshot.transportError ||
+    !Array.isArray(snapshot.runs)
+  )
+    return null;
+  return require("../releaseAssessment").describe(snapshot);
+}
 async function deployed(user, args, now) {
   const [snapshot, source, rows] = await Promise.all([
-    require("../systemUpdates")
-      .readProduction()
-      .catch(() => null),
+    production(),
     require("../githubRepository").current(),
     require("../../models/ClusterCapacityNode")
       .find({})
@@ -103,7 +121,7 @@ async function deployed(user, args, now) {
     runtime: require("../releaseIdentity").current(),
     health: require("../health").ready(),
     expected: Number(process.env.CLUSTER_EXPECTED_NODES || 1),
-    now,
+    now: Math.max(now, Date.now()),
     ttl: require("../clusterCapacity").STALE_MS
   });
 }
@@ -203,4 +221,4 @@ function install(add) {
       )
   );
 }
-module.exports = { install, verify, recoveryReport };
+module.exports = { install, verify, recoveryReport, production, deployed };

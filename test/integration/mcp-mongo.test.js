@@ -334,7 +334,7 @@ for (const platform of [false, true])
               const report = await sdk.callTool({ name: "backup_recovery_readiness", arguments: {} });
               assert.equal(report.structuredContent.local.state, "untested");
               assert(!JSON.stringify(report).includes("hidden-id"));
-              t.mock.method(require("../../services/systemUpdates"), "readProduction", async () => ({
+              t.mock.method(require("../../services/systemUpdates"), "run", async () => ({
                 repositoryId: 33,
                 repository: "demo/repo",
                 runs: [{ repositoryId: 33, repository: "demo/repo", runId: 77, attempt: 2, sha: "a".repeat(40) }]
@@ -610,7 +610,7 @@ for (const platform of [false, true])
             const catalog = require("../../services/mcp/catalog");
             t.mock.method(require("../../services/backup"), "list", async () => []);
             t.mock.method(require("../../services/githubRepository"), "current", async () => ({ repositoryId: 33 }));
-            t.mock.method(require("../../services/systemUpdates"), "readProduction", async () => null);
+            t.mock.method(require("../../services/systemUpdates"), "run", async () => null);
             t.mock.method(require("../../services/disasterRecovery"), "status", async () => null);
             const zone = "a".repeat(32);
             await require("../../models/CloudflareManagerZone").create({
@@ -689,7 +689,14 @@ for (const platform of [false, true])
             assert.equal((await read("dns_change_preview", draft)).before, 60);
             assert.equal((await read("dns_change_preview", { ...draft, version: "0".repeat(16) })).state, "changed");
             assert.equal(await read("dns_change_preview", { ...draft, url: "https://example.invalid" }), null);
+            const attempt = { runId: 77, attempt: 2 };
             const fixtures = {
+              github_pr_details: { number: 1 },
+              github_ci_diagnostics: attempt,
+              deployment_timeline: attempt,
+              rollback_preview: attempt,
+              release_compare: { from: attempt, to: attempt },
+              recovery_preview: { store: "local" },
               domain_health: zoneArgs,
               cloudflare_traffic: zoneArgs,
               dns_diagnostics: zoneArgs,

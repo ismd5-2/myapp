@@ -584,7 +584,11 @@ window.renderMcp = (panel, active) => {
   function toolArgs(client, name) {
     if (name === "task_retry_request") return { eventId: "example-1" };
     if (name === "knowledge_fetch") return { id: "ops:connect" };
-    if (name === "deployment_verify") return { runId: 1, attempt: 1 };
+    if (name === "github_pr_details") return { number: 1 };
+    if (name === "release_compare") return { from: { runId: 1, attempt: 1 }, to: { runId: 2, attempt: 1 } };
+    if (name === "recovery_preview") return { store: "local" };
+    if (["github_ci_diagnostics", "deployment_timeline", "rollback_preview", "deployment_verify"].includes(name))
+      return { runId: 1, attempt: 1 };
     const refs = {
       vps_maintenance_preview: "nodeRef",
       vps_capacity_forecast: "reporterRef",
@@ -817,7 +821,32 @@ window.renderMcp = (panel, active) => {
                     line("elapsed", elapsed),
                     button("clear", "light", clear)
                   );
-                  result.replaceChildren(caption, code);
+                  result.replaceChildren(caption);
+                  if (selected === "deployment_timeline") {
+                    const comparison = box("row g-3 mb-4");
+                    for (const key of ["before", "after"]) {
+                      const sampleWindow = sample.result[key],
+                        col = box("col-12 col-md-6");
+                      const tile = box("border rounded p-3 h-100");
+                      tile.append(el("h5", t("window_" + key)));
+                      if (sampleWindow?.ratePct != null) {
+                        const bar = el("progress", "", "w-100");
+                        bar.max = 100;
+                        bar.value = sampleWindow.ratePct;
+                        bar.setAttribute("aria-label", t("errorRate"));
+                        tile.append(
+                          line("errorRate", sampleWindow.ratePct.toFixed(2) + "%"),
+                          bar,
+                          line("p95Ms", sampleWindow.worstP95Ms ?? "—"),
+                          line("sampleTime", date(sampleWindow.at))
+                        );
+                      } else tile.append(note("unmeasured", "info"));
+                      col.append(tile);
+                      comparison.append(col);
+                    }
+                    result.append(comparison);
+                  }
+                  result.append(code);
                   clearPreview = setTimeout(clear, 60000);
                 } catch (err) {
                   if (attached()) clear();

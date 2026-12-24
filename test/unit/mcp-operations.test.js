@@ -23,6 +23,31 @@ test("Repair preview honors MongoDB defaults, conflicts and unreadable models wi
   assert.equal((await read()).missing, null);
   assert.equal((await read()).diagnosis, "unavailable");
 });
+test("Signed-off attempts never inherit jobs or PR merge flags from another revision", async t => {
+  const admin = { role: "admin", _id: "123" };
+  const read = (tool, args) => require("../../services/mcp/catalog").read(admin, { owner: "123", tool }, args);
+  const r = {
+    repositoryId: 88,
+    number: 5,
+    state: "closed",
+    merged: false,
+    runId: 8,
+    attempt: 3,
+    sha: "e".repeat(40),
+    attemptBound: true,
+    total: 1,
+    jobs: [{ status: "failure", steps: [{ name: "Private test suite", status: "failure" }] }]
+  };
+  t.mock.method(require("../../services/githubRepository"), "current", async () => ({ repositoryId: 88 }));
+  t.mock.method(require("../../services/systemUpdates"), "run", async () => r);
+  assert.equal((await read("github_pr_details", { number: 5 })).state, "closed");
+  const request = attempt => read("github_ci_diagnostics", { runId: 8, attempt });
+  assert.equal((await request(2)).bound, false);
+  assert.deepEqual((await request(3)).failures, [{ job: 1, step: 1, group: "test" }]);
+  r.repositoryId = 89;
+  assert.equal((await request(3)).bound, false);
+  assert.equal((await read("github_pr_details", { number: 5 })).state, "unknown");
+});
 const { trend } = require("../../services/mcp/metrics");
 test("Trend projections reject stale, sparse and noisy series, preserving actual zero values", () => {
   const now = Date.now(),

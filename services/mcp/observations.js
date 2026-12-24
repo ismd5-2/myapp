@@ -71,7 +71,7 @@ async function taskRows(user, query, extra = {}, limit = 10) {
   const { scope, filter } = tasks.filterTask({ user, query });
   const docs = await Task.find({ $and: [scope, filter, extra, { deletedAt: null, erasedAt: null }] })
     .select(
-      "status progress stale updatedAt kind actor category sourceNamespace metadata.sha metadata.runId metadata.runAttempt metadata.workflow deletedAt"
+      "status progress stale updatedAt kind actor category sourceNamespace metadata.sha metadata.runId metadata.runAttempt metadata.workflow metadata.backupId metadata.source deletedAt"
     )
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit + 1)
@@ -652,4 +652,5 @@ require("./evidence").install(advanced);
 require("./infrastructure").install(advanced, { nodes, digest, tools });
 require("./dataHealth").install(advanced, { digest });
 require("./edge").install(advanced, { digest, zones });
+require("./releases").install(advanced, { digest, taskRows, projectTask, taskShape });
 module.exports = { tools, allowed };
