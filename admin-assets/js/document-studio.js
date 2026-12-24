@@ -10,11 +10,17 @@
     let stopped = false,
       state,
       id,
-      language = document.documentElement.lang === "en" ? "en" : "vi",
+      language = App.i18n?.language || (document.documentElement.lang === "en" ? "en" : "vi"),
       dirty = false,
       busy = false,
       generation = 0,
       tools = null;
+    const locales = new Map([
+      ["vi", App.t("frontend.error_page_manager.vietnamese")],
+      ["en", "English"]
+    ]);
+    for (const { code, name } of App.i18n?.languages || []) locales.set(code, name);
+    if (!locales.has(language)) language = "vi";
     const t = key => App.t(`nc.` + key),
       selector = el("select", "", "form-select mb-5"),
       status = el("div", "", "text-muted mb-4"),
@@ -112,7 +118,8 @@
       if (!state) return;
       const d = state.draft;
       d.html ||= { vi: "", en: "" };
-      d.html[language] = source.value;
+      if (source.value || ["vi", "en"].includes(language)) d.html[language] = source.value;
+      else delete d.html[language];
       d.css = css.value;
       d.mode = id.endsWith(":layout") && mode.value === "text" ? "default" : mode.value;
       d.layout = layout.value;
@@ -230,8 +237,8 @@
         form.inert = selector.disabled = false;
       }
     };
-    for (const lang of ["vi", "en"]) {
-      const b = el("button", lang === "vi" ? App.t("frontend.error_page_manager.vietnamese") : "English", "nav-link");
+    for (const [lang, label] of locales) {
+      const b = el("button", label, "nav-link");
       b.type = "button";
       b.dataset.language = lang;
       b.setAttribute("role", "tab");
@@ -467,7 +474,7 @@
     mode.addEventListener("change", () => {
       capture();
       if (mode.value === "full" && !id.endsWith(":layout")) {
-        for (const lang of ["vi", "en"])
+        for (const lang of new Set(["vi", "en", language, ...Object.keys(state.draft.bodies || {})]))
           if (!state.draft.html[lang]?.trim())
             state.draft.html[lang] =
               "<main><h1>{{subject}}</h1><p>" +

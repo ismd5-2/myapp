@@ -100,7 +100,7 @@ async function subscribe(userId, sessionId, value, language) {
       $set: {
         ...subscription,
         session: sessionId,
-        language: language === "en" ? "en" : "vi",
+        language: i18n.normalize(language),
         expiresAt: session.expiresAt
       }
     },

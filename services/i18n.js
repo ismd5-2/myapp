@@ -1,6 +1,8 @@
 /**
  * Đa ngôn ngữ: nạp file locale, chuẩn hoá mã ngôn ngữ và dịch chuỗi có tham số.
  */
+const i18next = require("i18next");
+const tags = require("./languageTags");
 const loadDictionary = require("../locales");
 const logger = require("./logger");
 const localeStore = require("./localeStore");
@@ -32,8 +34,14 @@ function validateDictionaries() {
     const keys = flattenKeys(dictionaries[lang]);
     const missing = [...base].filter(key => !keys.has(key));
     const extra = [...keys].filter(key => !base.has(key));
-    if (missing.length || extra.length) {
+    const invalid = [...base].filter(
+      key =>
+        variables(getPath(dictionaries[DEFAULT], key)).join(" ") !==
+        variables(getPath(dictionaries[lang], key)).join(" ")
+    );
+    if (missing.length || extra.length || invalid.length) {
       const details = [
+        invalid.length ? "variables: " + invalid.join(", ") : "",
         missing.length ? `missing: ${missing.join(", ")}` : "",
         extra.length ? `extra: ${extra.join(", ")}` : ""
       ]
@@ -44,109 +52,126 @@ function validateDictionaries() {
   }
 }
 
-function languages() {
+function variables(text) {
+  return [...new Set(Array.from(String(text).matchAll(/{{\s*([^}\s]+)\s*}}/g), m => m[1]))].sort();
+}
+
+function languages(state = localeStore.read()) {
   const records = new Map(
     Object.entries(BUILTINS).map(([code, name]) => [code, { code, name, messages: dictionaries[code] }])
   );
-  for (const [key, value] of Object.entries(localeStore.read().languages).map(([code, value]) => [
-    `language_${code}`,
-    value
-  ])) {
-    if (!/^language_[a-z]{2}$/.test(key) || !value || typeof value !== "object") continue;
-    const code = key.slice(9);
-    if (value.deleted) records.delete(code);
-    else records.set(code, { code, name: value.name, messages: value.messages, customMessages: value.customMessages });
+  for (const [code, row] of Object.entries(state.languages)) {
+    if (!row || tags.canonical(code) !== code) continue;
+    if (row.deleted) records.delete(code);
+    else records.set(code, { code, name: row.name, messages: row.messages, customMessages: row.customMessages });
   }
   return [...records.values()];
 }
 
 function normalize(value, fallback = DEFAULT) {
   if (typeof value !== "string") return fallback;
-  const lang = value.trim().toLowerCase().split(/[-_]/)[0];
-  return languages().some(item => item.code === lang) ? lang : fallback;
+  return tags.match(
+    value,
+    languages().map(row => row.code),
+    fallback
+  );
 }
 
 function dictionary(lang) {
   return languages().find(item => item.code === lang)?.messages || dictionaries[lang];
 }
-
 function customKeys() {
-  const rows = localeStore.read().keys;
-  return Array.isArray(rows) ? rows : [];
-}
-
-function bundle(lang, selectedKeys) {
-  // Resolve the managed state once for the whole page, rather than stat/read it per key.
-  const normalized = normalize(lang);
-  const language = languages().find(item => item.code === normalized);
-  const custom = new Map(customKeys().map(item => [item.key, item]));
-  const keys = selectedKeys
-    ? new Set(selectedKeys)
-    : new Set([...flattenKeys(dictionaries[DEFAULT]), ...custom.keys()]);
-  return Object.fromEntries(
-    [...keys].map(key => {
-      const definition = custom.get(key);
-      const value = definition
-        ? (language?.customMessages?.[key] ??
-          definition.values[normalized] ??
-          definition.values[DEFAULT] ??
-          definition.values[FALLBACK] ??
-          Object.values(definition.values)[0])
-        : (getPath(language?.messages, key) ??
-          getPath(dictionaries[normalized], key) ??
-          getPath(dictionaries[DEFAULT], key) ??
-          getPath(dictionaries[FALLBACK], key));
-      return [key, value];
-    })
-  );
+  return localeStore.read().keys;
 }
 
 function getPath(object, key) {
-  if (!object || !key) return undefined;
   return String(key)
     .split(".")
-    .reduce((value, part) => value?.[part], object);
-}
-
-function interpolate(text, vars = {}) {
-  return String(text).replace(/{{\s*([^}\s]+)\s*}}/g, (_, key) =>
-    Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : `{{${key}}}`
-  );
-}
-
-function resolve(lang, key) {
-  const normalized = normalize(lang);
-  const custom = customKeys().find(item => item.key === key);
-  if (custom) {
-    const language = languages().find(item => item.code === normalized);
-    return (
-      language?.customMessages?.[key] ??
-      custom.values[normalized] ??
-      custom.values[DEFAULT] ??
-      custom.values[FALLBACK] ??
-      Object.values(custom.values)[0]
+    .reduce(
+      (node, part) => (node && typeof node === "object" && Object.hasOwn(node, part) ? node[part] : undefined),
+      object
     );
-  }
-  return (
-    getPath(dictionary(normalized), key) ??
-    getPath(dictionaries[normalized], key) ??
-    getPath(dictionaries[DEFAULT], key) ??
-    getPath(dictionaries[FALLBACK], key)
-  );
 }
 
+// The immutable source dictionaries are shared. Managed overrides stay in the
+// request snapshot, never in a global mutable i18next language or resource store.
+const resources = {};
+const engines = new Map();
+function engine(code) {
+  if (!engines.has(code)) {
+    const instance = i18next.createInstance();
+    instance.init({
+      lng: code,
+      fallbackLng: [DEFAULT, FALLBACK],
+      resources,
+      initAsync: false,
+      keySeparator: false,
+      nsSeparator: false,
+      ignoreJSONStructure: false,
+      showSupportNotice: false
+    });
+    engines.set(code, instance);
+  }
+  return engines.get(code);
+}
+function namespace(key) {
+  return key.includes(".") ? key.slice(0, key.indexOf(".")) : "common";
+}
+function snapshot(lang, state = localeStore.read()) {
+  const active = languages(state).map(item => item.code);
+  const code = tags.match(lang, active, DEFAULT);
+  const instance = engine(code);
+  const definitions = new Map(state.keys.map(item => [item.key, item]));
+  const layers = instance.languages.map(tag => [tag, state.languages[tag]]);
+  function value(key) {
+    const definition = definitions.get(key);
+    for (const [tag, override] of layers) {
+      if (definition) {
+        const text = override?.customMessages?.[key] ?? definition.values[tag];
+        if (typeof text === "string" && text.trim()) return text;
+      } else {
+        const text = getPath(override?.messages, key);
+        if (typeof text === "string" && text.trim()) return text;
+        const base = instance.getResource(tag, namespace(key), key);
+        if (typeof base === "string") return base;
+      }
+    }
+    if (definition) return Object.values(definition.values)[0];
+  }
+  return { code, value, definitions };
+}
+function bundle(lang, selectedKeys) {
+  const { value, definitions } = snapshot(lang);
+  const keys = new Set(selectedKeys || [...baseKeys, ...definitions.keys()]);
+  for (const key of keys) if (plurals.has(key)) for (const form of plurals.get(key)) keys.add(form);
+  return Object.fromEntries([...keys].map(key => [key, value(key)]));
+}
 function has(lang, key) {
-  return resolve(lang, key) !== undefined;
+  return typeof key === "string" && snapshot(lang).value(key) !== undefined;
 }
-
-function translate(lang, key, vars = {}) {
-  const value = resolve(lang, key);
-  vars = { appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5"), ...vars };
-  if (value === undefined) {
-    if (process.env.NODE_ENV !== "production") logger.warn("i18n.missing_key", { key, lang: normalize(lang) });
-    return String(key);
-  }
-  return interpolate(value, vars);
+function translator(lang) {
+  const { code, value } = snapshot(lang);
+  const appName = String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5");
+  return (key, vars = {}) => {
+    key = String(key);
+    let text;
+    if (plurals.has(key) && Number.isFinite(vars?.count)) {
+      const category = new Intl.PluralRules(code).select(vars.count);
+      text = value(key + "_" + category) ?? value(key + "_other");
+    }
+    text ??= value(key);
+    if (text === undefined) return key;
+    const data = { appName, ...vars };
+    return text.replace(/{{\s*([^}\s]+)\s*}}/g, (_, name) =>
+      Object.hasOwn(data, name) ? String(data[name]) : "{{" + name + "}}"
+    );
+  };
+}
+function translate(lang, key, vars) {
+  const result = translator(lang)(key, vars);
+  if (result === key && process.env.NODE_ENV !== "production" && !has(lang, key))
+    logger.warn("i18n.missing_key", { key, lang: normalize(lang) });
+  return result;
 }
 
 function detect(req) {
@@ -155,39 +180,44 @@ function detect(req) {
   const configured = normalize(globalThis.configs?.site_language, null);
   if (configured) return configured;
   const header = req.get?.("accept-language") || "";
-  for (const part of header.split(",")) {
-    const candidate = normalize(part.split(";")[0], null);
+  const choices = header
+    .split(",")
+    .slice(0, 32)
+    .map(part => {
+      const [tag, quality = "1"] = part.split(/;\s*q=/i);
+      return { tag, q: Number(quality) };
+    })
+    .filter(({ q }) => q > 0 && q <= 1)
+    .sort((a, b) => b.q - a.q);
+  for (const { tag } of choices) {
+    const candidate = normalize(tag, null);
     if (candidate) return candidate;
   }
   return normalize(DEFAULT, languages()[0]?.code || DEFAULT);
 }
 
-function translator(lang) {
-  // Capture one managed snapshot per render, without stat/read on each translated key.
-  const available = languages();
-  const normalized = typeof lang === "string" ? lang.toLowerCase().split(/[-_]/)[0] : DEFAULT;
-  const language = available.find(item => item.code === normalized) || available.find(item => item.code === DEFAULT);
-  const custom = new Map(customKeys().map(item => [item.key, item]));
-  return (key, vars = {}) => {
-    const definition = custom.get(key);
-    const value = definition
-      ? (language?.customMessages?.[key] ??
-        definition.values[language?.code] ??
-        definition.values[DEFAULT] ??
-        definition.values[FALLBACK] ??
-        Object.values(definition.values)[0])
-      : (getPath(language?.messages, key) ??
-        getPath(dictionaries[DEFAULT], key) ??
-        getPath(dictionaries[FALLBACK], key));
-    return interpolate(value === undefined ? key : value, {
-      appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5"),
-      ...vars
-    });
-  };
-}
-
 loadDictionaries();
+const baseKeys = flattenKeys(dictionaries[DEFAULT]);
+const plurals = new Map();
+for (const code of SUPPORTED) {
+  const groups = (resources[code] = Object.create(null));
+  for (const key of baseKeys) {
+    (groups[namespace(key)] ||= Object.create(null))[key] = getPath(dictionaries[code], key);
+    if (code === DEFAULT && key.endsWith("_other") && baseKeys.has(key.slice(0, -6))) {
+      const base = key.slice(0, -6);
+      plurals.set(
+        base,
+        ["zero", "one", "two", "few", "many", "other"].map(form => base + "_" + form).filter(k => baseKeys.has(k))
+      );
+    }
+  }
+}
 module.exports = {
+  variables,
+  direction: lang => {
+    const code = normalize(lang);
+    return engine(code).dir(code);
+  },
   SUPPORTED,
   DEFAULT,
   FALLBACK,

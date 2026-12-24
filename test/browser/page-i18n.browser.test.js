@@ -58,7 +58,7 @@ test(
       assert.match(html, /src="\/api\/system\/translations\.js\?scope=/);
       assert.doesNotMatch(html, /data-core-i18n|data-addon-i18n-json|"messages":|frontend\.scripts\.try_again/);
       browser = await puppeteer.launch({
-        executablePath: "/usr/bin/chromium-browser",
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
@@ -70,7 +70,7 @@ test(
         if (request.url().includes("/api/system/translations")) refreshes.push(request.url());
       });
       for (const lang of ["vi", "en"]) {
-        for (const width of [390, 1280]) {
+        for (const width of [320, 390, 1280]) {
           await page.setViewport({ width, height: 844 });
           await page.setCookie({ name: "lang", value: lang, url: origin });
           await page.goto(origin + "/auth/login", { waitUntil: "networkidle0" });
@@ -125,7 +125,19 @@ test(
       const scope = await page.evaluate(() =>
         new URL(document.querySelector("script[data-app-i18n-boot]").src).searchParams.get("scope")
       );
-      assert.notEqual(await page.evaluate(() => App.t("database_explorer.title")), "database_explorer.title");
+      await page.waitForFunction(() => App.t("frontend.users.disabled") !== "frontend.users.disabled");
+      assert.equal(await page.evaluate(() => App.t("language_catalog.publish")), "language_catalog.publish");
+      const moduleSrc = "/api/admin/assets/js/language-editor.js";
+      const result = await page.evaluate(async src => {
+        await Promise.all([App.i18n.loadModule(src), App.i18n.loadModule(src)]);
+        const calls = performance
+          .getEntriesByType("resource")
+          .filter(entry => entry.name.includes(src + "?scope=")).length;
+        await App.refreshTranslations();
+        return { calls, publish: App.t("language_catalog.publish") };
+      }, moduleSrc);
+      assert.deepEqual(result, { calls: 1, publish: i18n.translate("en", "language_catalog.publish") });
+      assert.equal((await fetch(origin + moduleSrc + "?scope=" + encodeURIComponent(scope))).status, 401);
       for (const suffix of ["", ".js"]) {
         const blocked = await fetch(
           origin + "/api/system/translations" + suffix + "?scope=" + encodeURIComponent(scope)
@@ -133,7 +145,7 @@ test(
         assert.equal(blocked.status, 403);
       }
       assert.deepEqual(errors, []);
-      console.log("PASS: vi/en × 390/1280, scoped wallet/shop AJAX, Admin/guest scope isolation");
+      console.log("PASS: vi/en × 320/390/1280, scoped wallet/shop AJAX, Admin/guest scope isolation");
     } finally {
       await browser?.close();
       services.realtime.close();

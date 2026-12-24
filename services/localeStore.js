@@ -9,6 +9,7 @@ const WRITER_STALE_MS = 300000;
 function directory() {
   return process.env.LOCALES_RUNTIME_DIR || path.join(__dirname, "..", "locales", "runtime");
 }
+const empty = Object.freeze({ version: 1, languages: Object.freeze({}), keys: Object.freeze([]) });
 let cached;
 let cachedIdentity;
 function read() {
@@ -24,7 +25,7 @@ function read() {
     cachedIdentity = identity;
     return state;
   } catch (error) {
-    if (error.code === "ENOENT") return { version: 1, languages: {}, keys: [] };
+    if (error.code === "ENOENT") return empty;
     throw error;
   }
 }

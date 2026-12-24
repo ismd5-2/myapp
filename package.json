@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.152.0",
+  "version": "1.153.0",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -57,6 +57,7 @@
     "esbuild": "0.28.2",
     "express": "^5.1.0",
     "htmlparser2": "^10.1.0",
+    "i18next": "27.2.16",
     "jsonwebtoken": "^9.0.3",
     "monaco-editor": "0.57.0",
     "mongoose": "9.13.3",

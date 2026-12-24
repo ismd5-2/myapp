@@ -1,0 +1,206 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const catalog = require("../../services/languageCatalog");
+const i18n = require("../../services/i18n");
+const tags = require("../../services/languageTags");
+const store = require("../../services/localeStore");
+const translation = require("../../services/languageTranslation");
+const frontend = require("../../services/frontendI18n");
+const queue = require("../../services/jobQueue");
+const conflict = { statusCode: 409 };
+function fixture(t) {
+  let state = {
+    version: 1,
+    keys: [{ key: "custom.title", values: { vi: "Bản tin", en: "News" } }],
+    languages: {
+      fr: { code: "fr", name: "Français", messages: { login: "Connexion" }, translationGeneration: "gen" },
+      "fr-CA": { code: "fr-CA", name: "Canada", messages: {} },
+      ar: { code: "ar", name: "Arabic", messages: {} },
+      en: { code: "en", name: "English", messages: { login: "Sign in" } }
+    }
+  };
+  t.mock.method(store, "read", () => state);
+  t.mock.method(store, "update", callback => {
+    const next = structuredClone(state);
+    const result = callback(next);
+    state = next;
+    return result;
+  });
+  t.mock.method(translation, "notify", () => {});
+  t.mock.method(queue, "enqueue", async () => ({ _id: "job" }));
+  const save = (code, key, value, actor = "A", extra = {}) => {
+    const ctx = catalog.context(state, code);
+    return catalog.saveDraft(code, actor, {
+      generation: ctx.generation,
+      revision: ctx.revision,
+      draftId: "",
+      changes: [{ key, value, base: ctx.value(key), original: ctx.source(key) }],
+      ...extra
+    });
+  };
+  return {
+    save,
+    publish: (code, key, value, actor = "A") => catalog.publish(code, actor, save(code, key, value, actor))
+  };
+}
+test("script and region normalization, direction, parent overrides and server/client fallback match", t => {
+  fixture(t);
+  assert.equal(tags.canonical("zh_hant_tw"), "zh-Hant-TW");
+  assert.equal(tags.canonical("pt-br"), "pt-BR");
+  assert.equal(tags.canonical("en-x-private"), null);
+  assert.equal(i18n.normalize("FR_ca"), "fr-CA");
+  assert.equal(i18n.normalize("fr-BE"), "fr");
+  assert.equal(i18n.direction("ar"), "rtl");
+  const prior = globalThis.configs;
+  globalThis.configs = { app_name: "Demo" };
+  t.after(() => {
+    globalThis.configs = prior;
+  });
+  assert.equal(i18n.detect({ get: () => "fr;q=0.1,en-US;q=0.8,ar;q=0" }), "en");
+  assert.equal(i18n.detect({ cookies: { lang: "FR_ca" }, get: () => "en" }), "fr-CA");
+  assert.equal(i18n.translate("fr-CA", "login"), "Connexion");
+  assert.equal(i18n.translate("en", "login"), "Sign in");
+  assert.equal(i18n.translate("en", "admin_roadmap.selected_count", { count: 1 }), "1 record selected");
+  assert.equal(i18n.translate("en", "admin_roadmap.selected_count", { count: 2 }), "2 records selected");
+  assert.equal(i18n.translate("fr", "custom.title"), "Bản tin");
+  const raw = i18n.bundle("en");
+  const base = require("../../services/languages").flatten(i18n.baseDictionary("en"));
+  for (const key of Object.keys(base)) assert.equal(raw[key], key === "login" ? "Sign in" : base[key], key);
+  assert.deepEqual(i18n.variables(raw["auth.password_min"]), ["min"]);
+  assert.doesNotThrow(() => i18n.validateDictionaries());
+});
+test("compact catalog paginates and returns only the requested module", t => {
+  fixture(t);
+  const data = catalog.summary();
+  assert.ok(data.total > 13000);
+  assert.ok(!data.keys && !data.languages.some(item => item.values || item.messages));
+  const first = catalog.page("fr"),
+    second = catalog.page("fr", { page: 1 });
+  assert.equal(first.rows.length, 25);
+  assert.equal(second.rows.length, 25);
+  assert.ok(first.rows.at(-1).key < second.rows[0].key);
+  assert.equal(catalog.page("fr", { module: "custom", q: "news" }).rows[0].key, "custom.title");
+  assert.equal(catalog.missing("fr", {}).length, 500);
+  assert.throws(() => catalog.page("zz"), { statusCode: 404 });
+});
+test("private drafts preserve other edits and reject concurrent changes on the same key, replay and invalid variables", t => {
+  const { save, publish } = fixture(t);
+  const first = save("fr", "login", "Entrer");
+  assert.equal(i18n.translate("fr", "login"), "Connexion");
+  assert.equal(catalog.draft("fr", "B"), null);
+  assert.throws(() => save("fr", "login", "New"), conflict);
+  assert.throws(() => catalog.publish("fr", "B", first), conflict);
+  publish("fr", "custom.title", "Nouvelles", "B");
+  assert.equal(catalog.publish("fr", "A", first).revision, 2);
+  assert.equal(i18n.translate("fr", "login"), "Entrer");
+  assert.equal(i18n.translate("fr", "custom.title"), "Nouvelles");
+  assert.throws(() => catalog.publish("fr", "A", first), conflict);
+  assert.throws(() => save("fr", "auth.password_min", "invalid"), { i18nKey: "languages.variables" });
+  const later = save("fr", "login", "Nouvelle version");
+  publish("fr", "login", "Accéder", "B");
+  assert.throws(() => catalog.publish("fr", "A", later), conflict);
+  const record = catalog.history("fr")[0];
+  assert.deepEqual([record.actor, record.before, record.current], ["B", "Entrer", "Accéder"]);
+  catalog.saveDraft("fr", "A", { discard: true, draftId: later.id });
+  publish("fr", record.key, record.before);
+  assert.equal(i18n.translate("fr", "login"), "Entrer");
+  assert.throws(() => save("fr", "login", "Stale", "A", { generation: "old" }), conflict);
+});
+test("csv and json exports round-trip punctuation and spreadsheet prefixes, reject invalid revisions and duplicate rows", t => {
+  const { publish } = fixture(t);
+  publish("fr", "login", '=1+1,"a"\nB');
+  for (const format of ["json", "csv"]) {
+    const content = catalog.exportRows("fr", format);
+    if (format === "csv") assert.match(content, /"'=1\+1,/);
+    const input = { format, content, revision: 1 };
+    assert.deepEqual(catalog.importRows("fr", input), []);
+    assert.throws(() => catalog.importRows("fr", { ...input, revision: 0 }), conflict);
+    const rows = catalog.importRows("fr", { ...input, content: content.replace("=1+1", "=2+2") });
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].value, '=2+2,"a"\nB');
+  }
+  const load = (translations, code = "fr") =>
+    catalog.importRows("fr", {
+      format: "json",
+      revision: 1,
+      content: JSON.stringify({ code, translations, revision: 1 })
+    });
+  const row = { key: "login", value: "Bon" };
+  assert.throws(() => load([row, row]), { statusCode: 400 });
+  assert.throws(() => load([{ key: "__proto__", value: "" }]), { statusCode: 400 });
+  assert.throws(() => load([row], "en"), conflict);
+  assert.throws(() => load([{ key: "auth.password_min", value: "Wrong" }]), { i18nKey: "languages.variables" });
+});
+test("new jobs wait for review, support manual pause, stale-source detection and translation memory", async t => {
+  const { save, publish } = fixture(t);
+  const key = "create_an_account";
+  const source = i18n.translate("vi", key);
+  translation.glossary("fr", [{ source, value: "Créer un compte" }]);
+  const external = t.mock.method(translation, "translate", async () => "Provider");
+  await translation.enqueue("fr", [key]);
+  const payload = queue.enqueue.mock.calls[0].arguments[1];
+  assert.equal(payload.review, true);
+  translation.pause("fr", true);
+  assert.deepEqual(await translation.run(payload), { paused: true });
+  await translation.retry("fr");
+  assert.equal((await translation.run(payload)).translated, 1);
+  assert.equal(i18n.translate("fr", key), source);
+  const suggestion = catalog.page("fr", { filter: "review" }).rows[0];
+  assert.equal(suggestion.suggestion, "Créer un compte");
+  publish("fr", key, suggestion.suggestion);
+  assert.equal(catalog.history("fr")[0].origin, "machine");
+  assert.equal(catalog.page("fr", { filter: "review" }).total, 0);
+  translation.glossary("fr", []);
+  publish("fr", key, "");
+  assert.equal((await translation.run(payload)).translated, 1);
+  assert.equal(external.mock.callCount(), 0);
+  const saved = save("fr", key, suggestion.suggestion);
+  publish("vi", key, "Đăng ký mới");
+  assert.throws(() => catalog.publish("fr", "A", saved), conflict);
+  assert.equal(catalog.page("fr", { filter: "stale" }).rows[0].key, key);
+  assert.ok(catalog.missing("fr", { q: key }).includes(key));
+  assert.equal(catalog.page("vi", { filter: "stale" }).total, 0);
+});
+test("module bundles require an Admin scope bound to the same user, and exclude unrelated modules", async t => {
+  const { save } = fixture(t);
+  const user = { role: "admin", _id: "test" };
+  const src = name => "/api/admin/assets/js/" + name + ".js";
+  const sign = () =>
+    frontend
+      .finalize(
+        '<script src="' + src("admin-access") + '"></script>',
+        { user, originalUrl: "/admin", lang: "vi" },
+        { partial: true }
+      )
+      .match(/data-app-i18n-scope="([^"]+)"/)[1];
+  const req = { user, query: { scope: sign() } };
+  const main = await frontend.refresh(req);
+  assert.ok(main.modular);
+  assert.ok(!main.messages["language_catalog.publish"]);
+  const schema = await frontend.refresh(req, src("language-editor"));
+  assert.ok(schema.messages["language_catalog.publish"]);
+  assert.ok(!schema.messages["admin_ai.title"]);
+  assert.ok((await frontend.refresh(req, src("log-formatter"))).messages["log_format.cache_initialized"]);
+  await assert.rejects(frontend.refresh({ ...req, user: { ...user, _id: "other" } }, src("language-editor")), {
+    statusCode: 403
+  });
+  await assert.rejects(frontend.refresh(req, "/js/scripts.js"), { statusCode: 403 });
+  const modules = [
+    "admin-access",
+    "admin-navigation",
+    "ui-admin",
+    "task-center-live",
+    "task-center-header",
+    "admin/overview",
+    "log-formatter"
+  ];
+  let bytes = 0;
+  for (const name of modules)
+    bytes += Buffer.byteLength(JSON.stringify((await frontend.refresh(req, src(name))).messages));
+  assert.ok(bytes < 180000, String(bytes));
+  const draft = save("vi", "login", "New");
+  assert.equal((await frontend.refresh(req)).cacheKey, main.cacheKey);
+  catalog.publish("vi", "A", draft);
+  assert.equal((await frontend.refresh(req)).cacheKey, undefined);
+});

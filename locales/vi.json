@@ -765,6 +765,8 @@
     "bulk_resume": "Tiếp tục xử lý",
     "bulk_progress": "Đã xử lý {{count}}/{{total}} sự cố",
     "trash_empty": "Không có sự cố đã xử lý đủ điều kiện chuyển vào Thùng rác.",
+    "selected_count_one": "Đã chọn {{count}} hồ sơ",
+    "selected_count_other": "Đã chọn {{count}} hồ sơ",
     "selected_count": "Đã chọn {{count}} hồ sơ",
     "select_incident": "Chọn hồ sơ",
     "group_preview": "Xem trước nhóm trùng",
@@ -2147,6 +2149,7 @@
     "download_expired": "Đã hết thời gian tải"
   },
   "auth": {
+    "remember_me": "Ghi nhớ tôi",
     "required_register_fields": "Vui lòng nhập tên hoặc tên đăng nhập, email và mật khẩu",
     "password_min": "Mật khẩu phải có ít nhất {{min}} ký tự",
     "password_mismatch": "Mật khẩu xác nhận không khớp",
@@ -8303,7 +8306,7 @@
     "webhooks": {
       "summary": "Cấu hình việc gửi hoặc tiếp nhận sự kiện qua Webhook mà {{appName}} hỗ trợ.",
       "prepare": "Cần webhooks.read/webhooks.write; chuẩn bị HTTPS endpoint của đối tác và cơ chế xác minh chữ ký nếu được hỗ trợ.",
-      "steps": "Điều hướng hiện tại: Hệ thống nâng cao → API & kết nối → Webhook. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nVào Webhooks, xem danh sách endpoint và sự kiện đang đăng ký.\nTạo hoặc chỉnh endpoint, chọn loại sự kiện cần xử lý.\nCấu hình xác thực và bí mật ký theo hướng dẫn của dịch vụ nhận.\nLưu và dùng thao tác kiểm tra/gửi thử nếu giao diện có.\nQuan sát kết quả gửi, mã phản hồi và lịch sử thử lại.\nTắt endpoint không còn sử dụng.\nSo sánh event đã chọn với Available Events, tránh khai báo tên không tồn tại.\nKiểm consumer trả status thành công nhanh, chuyển xử lý dài sang hàng đợi nội bộ để tránh timeout.\nTạo Test và đối chiếu event ID, kết quả HTTP, thời điểm, attempts trong history.\nNếu muốn ngắt, Disable endpoint, theo dõi delivery cũ và khôi phục sau khi đã sửa lỗi.\nKhi quay vòng signing secret, đồng bộ thay đổi phía nhận trước khi phát sự kiện tiếp.",
+      "steps": "Điều hướng hiện tại: Hệ thống nâng cao → API & kết nối → Webhook. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nVào Webhooks, xem danh sách endpoint và sự kiện đang đăng ký.\nTạo hoặc chỉnh endpoint, chọn loại sự kiện cần xử lý.\nCấu hình xác thực và bí mật ký theo hướng dẫn của dịch vụ nhận.\nLưu và dùng thao tác kiểm tra/gửi thử nếu giao diện có.\nQuan sát kết quả gửi, mã phản hồi và lịch sử thử lại.\nTắt endpoint không còn sử dụng.\nSo sánh event đã chọn với Available Events, tránh khai báo tên không tồn tại.\nKiểm consumer trả status thành công nhanh, chuyển xử lý dài sang hàng đợi nội bộ để tránh timeout.\nTạo Test và đối chiếu event ID, kết quả HTTP, thời điểm, attempts trong history.\nNếu muốn ngắt, Disable endpoint, theo dõi delivery cũ và khôi phục sau khi đã sửa lỗi.\nKhi thay khóa ký, đồng bộ thay đổi giữa {{appName}} và bên nhận trước khi phát sự kiện tiếp.",
       "check": "Đảm bảo phía nhận xác minh chữ ký, xử lý trùng sự kiện và trả phản hồi phù hợp.",
       "fix": "Nếu giao nhận thất bại, kiểm tra HTTPS, tường lửa, timeout, response code và secret.\nDelivery vẫn retry: kiểm HTTP status, DNS/TLS, timeout và firewall ở phía nhận.\nHMAC mismatch: kiểm secret, nguyên dạng payload và thuật toán xác minh của consumer.\nTest queued nhưng không gửi: kiểm worker, job backlog và tình trạng endpoint disabled.\nNhận sự kiện trùng: xử lý idempotent theo event ID, không đơn giản tắt retry.",
       "warning": "Không cấu hình URL nội bộ hoặc endpoint không tin cậy; không tiết lộ bí mật ký.",
@@ -11210,6 +11213,8 @@
     "user": "Người dùng",
     "email": "Email",
     "search": "Tìm theo tên, tài khoản hoặc email",
+    "selected_count_one": "Đã chọn {{count}} người dùng",
+    "selected_count_other": "Đã chọn {{count}} người dùng",
     "selected_count": "Đã chọn {{count}} người dùng",
     "subject": "Tiêu đề",
     "html": "Nội dung HTML",

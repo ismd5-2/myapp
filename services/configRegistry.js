@@ -80,6 +80,13 @@ function definition(key) {
     reload: consumer ? "live" : "consumer_defined",
     consumer,
     ...entry,
+    ...(key === "site_language"
+      ? {
+          options: require("./i18n")
+            .languages()
+            .map(item => item.code)
+        }
+      : {}),
     manager
   };
 }

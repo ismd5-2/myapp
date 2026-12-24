@@ -765,6 +765,8 @@
     "bulk_resume": "Resume batch",
     "bulk_progress": "Processed {{count}} of {{total}}",
     "trash_empty": "No resolved incidents are eligible for Trash.",
+    "selected_count_one": "{{count}} record selected",
+    "selected_count_other": "{{count}} records selected",
     "selected_count": "{{count}} records selected",
     "select_incident": "Select record",
     "group_preview": "Preview duplicates",
@@ -2147,6 +2149,7 @@
     "download_expired": "Download expired"
   },
   "auth": {
+    "remember_me": "Remember me",
     "required_register_fields": "Name or username, email and password are required",
     "password_min": "Password must be at least {{min}} characters",
     "password_mismatch": "Passwords do not match",
@@ -7741,7 +7744,7 @@
     "untilGrant": "Valid until",
     "title": "MCP Server",
     "loading": "Loading MCP settings…",
-    "access": "Inbound MCP access",
+    "access": "Inbound MCP access to {{appName}}",
     "endpoint": "Server endpoint",
     "on": "Enabled",
     "off": "Disabled",
@@ -7751,7 +7754,7 @@
     "disable": "Disconnect inbound clients",
     "confirmEnable": "Enable MCP for the entire site? Each app will still need the account owner’s approval.",
     "confirmDisable": "Invalidate all inbound grants, codes and requests across the site? Clients will need new consent. Schedules and outbound connections are independent.",
-    "stopped": "All inbound MCP connections have been disconnected.",
+    "stopped": "All inbound MCP connections to {{appName}} have been disconnected.",
     "started": "MCP is on.",
     "configure": "Check the website URL and HTTPS settings before enabling MCP.",
     "copy": "Copy",
@@ -8129,7 +8132,7 @@
       "warning": "Blocking an app, stopping, upgrading or rolling back can disconnect clients. Disabling service affects all accounts. Keep app secrets on the server."
     },
     "fcm": {
-      "summary": "NotifyVN can sync over HTTPS when a Firebase signal arrives while SSE is disconnected.",
+      "summary": "NotifyVN can sync with {{appName}} over HTTPS when a Firebase signal arrives while SSE is disconnected.",
       "prepare": "Use secrets.read to view, secrets.write and recent verification to make changes. Prepare two JSON files for the same Firebase project with sending permission.",
       "controls": "Save configuration replaces credentials and disables FCM.\nCheck connection authenticates and validates a send without delivery.\nEnable or disable FCM across the installation.\nSend test signals one device. Pause and Resume control that key.\nRefresh the status or search by key name, project or result code.",
       "states": "Not configured means no files saved.\nOff still allows a connection check.\nRegistered means a token is present.\nAccepted means Firebase accepted a request.\nRegistration needed means the binding was removed or expired.",
@@ -8138,7 +8141,7 @@
       "check": "Check the project and key name. Verify audible speech outside quiet hours using an allowed audio output.",
       "fix": "For authentication failures check the key and server clock.\nFor permission failures verify API enablement and sending rights.\nFor silent phones check Play services, network, reader access, filters and headphones. Reconnect.",
       "checklist": "Package and project match.\nConnection verified.\nBoth sides enabled.\nTest reception verified on the phone.",
-      "warning": "Never share private keys. Disable FCM, revoke the Google key and replace settings after exposure. Revoke the reader key for a lost phone. Restore with the same encryption keys."
+      "warning": "Never share private keys. Disable FCM, revoke the Google key and replace settings after exposure. Revoke the reader key in {{appName}} for a lost phone. Restore with the same encryption keys."
     },
     "mcp": {
       "summary": "Manage applications using {{appName}} MCP, inspect activity, review requests and schedule reports. Outbound connections and reports have independent controls.",
@@ -8154,7 +8157,7 @@
     },
     "cloudflare": {
       "summary": "Manage Cloudflare zones, DNS, and feature-specific access. Review defense settings alongside observed traffic evidence.",
-      "prepare": "Obtain Cloudflare credentials scoped to the zone before connecting them.\nFor HTTPS sites, prepare a managed Nginx host and an existing certificate covering the hostname.",
+      "prepare": "Obtain Cloudflare credentials scoped to the zone before connecting it to {{appName}}.\nFor HTTPS sites, prepare a managed Nginx host and an existing certificate covering the hostname.",
       "controls": "Overview selects the zone, refreshes access, and opens connection settings. Security links to Defense Center.\nDNS creates, edits, checks, switches proxy or deletes records. History provides details, reconciliation and restoration.\nCache previews a URL list and queues jobs for the Task Center.\nConnect zone takes an ID and token. Connection and permissions controls access to DNS writes and cache purge.",
       "states": "Saved means Cloudflare confirmed configuration. DNS observed refers to the result at the observation point.\nWebsite ready means routing and HTTPS checks passed. Unknown operations require reconciliation.\nMissing permission applies to features the token cannot read. Review its API scope.\nQueued and running show work before Cloudflare returns a result.",
       "steps": "Select the right zone, then open DNS or Cache.\nEnter the values, inspect the preview, and confirm the hostname when requested.\nRead History, check DNS or open the Task Center to follow URL purge.\nCheck the feature-scoped token and your {{appName}} access before opening a write action.\nChoose DNS only or DNS with Nginx and HTTPS when creating a subdomain.\nReview the records and type the full hostname before deleting or disabling proxy.\nCheck TLS configuration, origin revision and routing when provisioning HTTPS.\nCheck the task reference and DNS evidence during acceptance.",
@@ -8243,7 +8246,7 @@
     "credentials": {
       "summary": "Manage supported module credentials and inspect configured status without exposing secret values publicly.",
       "prepare": "Requires secrets.read or secrets.write. Identify the consuming service and key rotation policy first.",
-      "steps": "Current navigation: Advanced System → API & connections → Secrets / Credentials. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen Secrets / Credentials.\nReview configured and missing entries.\nSelect the credential type and enter a new value in the protected form.\nSave using the proper access level; masked values must not be reconstructed.\nRun a connection test in the consuming module when available.\nRotate keys with the provider when expired or compromised.\nDistinguish credentials managed in this dashboard from externally managed environment values.\nBefore selecting Encrypt Legacy, verify the encryption key and compatibility requirements.\nRecord the change time and affected module for Audit/Logs correlation.\nWhere possible, overlap key validity long enough to test the replacement before retiring the old key.\n\nKeep independent escrow of every key needed for retained backups. An operator prepares a private versioned keyring through the documented CLI, retaining the legacy key ID. Review the preview counts before starting conversion. A restarted worker continues its durable cursor after the dead lease expires. Cancel requests stop at the next record boundary. Investigate partial failures and use a new preview for remaining records. Addon-owned ciphertext is outside the core conversion inventory.",
+      "steps": "Current navigation: Advanced System → API & connections → Secrets / Credentials. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen Secrets / Credentials.\nReview configured and missing entries.\nSelect the credential type and enter a new value in the protected form.\nSave using the proper access level; masked values must not be reconstructed.\nRun a connection test in the consuming module when available.\nRotate keys with the provider when expired or compromised.\nDistinguish credentials managed by {{appName}} from externally managed environment values.\nBefore selecting Encrypt Legacy, verify the encryption key and compatibility requirements.\nRecord the change time and affected module for Audit/Logs correlation.\nWhere possible, overlap key validity long enough to test the replacement before retiring the old key.\n\nKeep independent escrow of every key needed for retained backups. An operator prepares a private versioned keyring through the documented CLI, retaining the legacy key ID. Review the preview counts before starting conversion. A restarted worker continues its durable cursor after the dead lease expires. Cancel requests stop at the next record boundary. Investigate partial failures and use a new preview for remaining records. Addon-owned ciphertext is outside the core conversion inventory.",
       "check": "Verify the related service works and authentication errors have not increased.",
       "fix": "For failed connections, check the provider's key scope, expiration, endpoint, and permissions.\nInvalid validation result: verify scope, expiration, provider host, and system clock.\nEncryption failure: diagnose the AES-256-GCM key; never save plaintext simply to suppress the error.\nProvider unreachable: distinguish unavailable transport from an explicitly revoked key.",
       "warning": "Never copy secrets into logs, URLs, messages, or screenshots; separate staging and production keys.\n\nCompletion is not permission to destroy old keys. Recover an old encrypted backup with its retained keys before changing retention. No production key is rotated merely to test the feature.",
@@ -8259,7 +8262,7 @@
       "check": "Check the worker heartbeat, verified steps, exact node SHA, Active state and applied routing.100% appears only after the operation goal is verified. Test HTTPS access, sessions and shared files after add/rebuild. HTTP202 means accepted. Realtime logs carry durable sequences and resume after reconnect. Copy diagnostics exports sanitized metadata only.",
       "fix": "Unreachable SSH: check host power, address, port and provider firewall; transient network failures are retried with backoff. Authentication/sudo failure or expired credentials: edit the connection, supply bootstrap credentials and retry.\nChanged fingerprint/machine identity requires independent verification before editing; pins are never silently ignored. Resolve capacity, conflicting ports and unsupported OS conditions without replacing unrelated services.\nA shared-state/readiness/SHA failure keeps the node out of traffic. Review the failed step, diagnostic code and log. Missing mounts prevent the app from starting.\nDrain timeout means work has not completed; the tool does not force deletion. Unique data or other consumers require preservation/backup first.\nA paused rollout requires reviewing the failed node and rollback outcome. Automatic rollback requires migration compatibility. Retry after resolving the cause. Missing GitHub Actions scope requires fixing the existing host credential or using the existing Deploy Production pipeline.\nCleanup_pending means remote removal is not yet verified; it must not be treated as Removed.\nAfter rollback, Retry prepares and deploys the requested release again. A restored release receives traffic only after shared MongoDB/Redis/storage checks pass. A physical host move rotates the data transport key and identity and revokes the previous host before admitting its replacement. If retired-host cleanup is pending, finish it before moving to a third host.\nnetwork_tunnel_not_ready includes service state, listener checks and a bounded journal for the managed link. network_storage_mount_failed also identifies the resource and underlying mount code, including timeout124. An installation that never mounted storage can be removed without restoring NFS; local data/consumer checks still apply. A task for an outdated VPS revision is cancelled without changing current routing. A first-attempt unsupported-OS rejection can prove the original host was never provisioned; partial failures and unknown history still require cleanup.\nTunnel snapshots are stored as bounded redacted text in operation events and as the last observed network diagnostic on the node, so they survive cleanup. Older events containing null diagnostic fields cannot be reconstructed automatically; original host logs are needed for those records.",
       "warning": "App-node load balancing still depends on the primary controller, shared Mongo/Redis and storage. It does not certify infrastructure HA or Recovery/PITR. Removal does not cancel a provider VM/subscription. Do not remove the controller or last serving node. Shared data, retained backups, aaPanel and unrelated services are preserved. Existing single-node backup/restore gates remain; use an appropriate maintenance procedure for recovery. Do not enable legacy A/B and managed fleet on the same ingress. Unsupported TLS/SRV/network profiles are blocked; databases are never made public automatically.\nEmpty-install cleanup also checks the actual kernel mount inventory and local shared directories. Unexpected mounts, files or symlinks block cleanup; preserve and investigate them before retrying.",
-      "controls": "Refresh state retrieves a fresh snapshot without restarting operations.\nAdd VPS is an inline SSH form. Observe fingerprint reads the host key. Install & join confirms once and runs the full workflow.\nTable actions include Details, Inspect, Edit, Rebuild, Drain, Resume and Remove. Editing a table record uses a modal; Save & rebuild creates a new operation.\nProgress & diagnostics shows states, steps, percentage, elapsed time, ETA only when comparable successful history exists, live logs and paginated history. Retry resumes incomplete steps. Cancel stops only work that is still safely cancellable; existing effects remain recorded.\nAutomatic GitHub updates controls the primary pipeline and peer rolling policy. Synchronize fleet requests the approved cluster release.\nThe legacy A/B compatibility controller keeps its existing manifest workflow; its descriptive inventory does not provision a VPS.",
+      "controls": "Refresh state retrieves a fresh snapshot without restarting operations.\nAdd VPS is an inline SSH form. Observe fingerprint reads the host key. Install & join confirms once and runs the full workflow.\nTable actions include Details, Inspect, Edit, Rebuild, Drain, Resume and Remove from {{appName}}. Editing a table record uses a modal; Save & rebuild creates a new operation.\nProgress & diagnostics shows states, steps, percentage, elapsed time, ETA only when comparable successful history exists, live logs and paginated history. Retry resumes incomplete steps. Cancel stops only work that is still safely cancellable; existing effects remain recorded.\nAutomatic GitHub updates controls the primary pipeline and peer rolling policy. Synchronize fleet requests the approved cluster release.\nThe legacy A/B compatibility controller keeps its existing manifest workflow; its descriptive inventory does not provision a VPS.",
       "states": "Registered does not mean installed or admitted. Provisioning/Rebuilding identifies active lifecycle work. Active requires successful admission.\nQueued/Running means pending/executing. Blocked requires a condition or member completion. Failed means the step did not complete. Cleanup_pending retains unverified remote cleanup. Cancelled records the unfinished work that was stopped. Succeeded means the operation goal was verified.\nAn unavailable worker or old sample is not proof of a failed host: refresh or inspect for actual diagnostics. ETA stays unknown without sufficient comparable history.99% may still be waiting for verification; only verified success is100%.\nWaiting for members differs from a failure-paused rollout; inspect the child operation before retrying.",
       "scenario": "For an AlmaLinux9 x86_64 VPS, enter its address, root/key and fingerprint, then confirm Install & join. Follow bootstrap → private network/storage → artifact → deploy → verify → join. Traffic starts after verification. When approved main changes, the existing pipeline updates the primary, then peers drain/deploy/verify one at a time. A failed candidate pauses later nodes and attempts a compatible rollback. Resolve the cause, retry and compare fleet SHAs. To retire a host, choose Remove. A powered-off host remains cleanup_pending until it returns and cleanup can be verified.",
       "checklist": "Verify the host/fingerprint/environment and permissions; the target must not be the controller.\nRequire actual worker/SSH/capacity diagnostics and resolve all blockers.\nVerify image/SHA, DB/Redis/storage/addons and routing before admission.\nKeep another healthy serving node before drain/rebuild; preserve unique data and check other consumers before cleanup.\nReview the final operation receipt, HTTPS, auth/socket and shared files.\nRetain rollback artifacts and checkpoints according to retention; app load balancing is not infrastructure HA/PITR."
@@ -8273,7 +8276,7 @@
       "warning": "Never import untrusted data directly into production without backup and rollback procedures.",
       "controls": "Current navigation: Advanced System → Data & storage → Import / Export. Open Feature menu on mobile; use the grouped sidebar on desktop.\nResource Selection: choose only supported content (e.g., SEO/analytics configuration, custom roles, feature flags, safe layout blocks).\nExport/Download JSON: build an export package in the allowed scope.\nImport: upload a JSON package or paste JSON text.\nValidate/Preview: classify creates/updates/unchanged entries and report schema errors without writing data.\nApply Import: submit a previously checked package with appropriate write permission.\nImport History: entry counts and validated/importing/completed/stopped statuses. Drop or choose one JSON file. Removing it invalidates the preview receipt; read/pasted source remains available for editing and a new preview. Selecting a file never applies an import.",
       "states": "Validated: syntax/schema accepted; nothing has been imported yet.\nImporting: work is underway, so avoid submitting the same package again.\nCompleted: the import operation ended; inspect actual created/updated records.\nStopped/Invalid: the batch was rejected or interrupted; review per-entry issues.\nCreate/Update/Unchanged: anticipated effects in a preview, not committed results.",
-      "scenario": "Example: move a feature flag configuration from staging to production. Export only Feature Flags, inspect the JSON, then Validate Preview at the destination. Review updates to sensitive flags before Apply. Verify resulting flags and use a small test cohort rather than enabling 100% immediately.",
+      "scenario": "Example: move a feature flag configuration from staging to {{appName}}. Export only Feature Flags, inspect the JSON, then Validate Preview at the destination. Review updates to sensitive flags before Apply. Verify resulting flags and use a small test cohort rather than enabling 100% immediately.",
       "checklist": "JSON stays within the UI's 2 MB and 500-entry package limits.\nSource/destination and resource categories are correct.\nBackups exist and preview errors/conflicts were reviewed.\nCompleted results and destination records were independently checked."
     },
     "trash": {
@@ -8301,7 +8304,7 @@
       "checklist": "Correct owner and least-privilege scope selected.\nExpiry/quota match consumer requirements; one-time plaintext stored securely.\nBoth authorized and unauthorized API behavior tested.\nUsage reviewed and a revocation/rotation plan exists."
     },
     "webhooks": {
-      "summary": "Configure supported webhook event delivery or receiving endpoints.",
+      "summary": "Configure webhook delivery or receiving endpoints supported by {{appName}}.",
       "prepare": "Requires webhooks.read/webhooks.write. Prepare a trusted HTTPS endpoint and signature validation where supported.",
       "steps": "Current navigation: Advanced System → API & connections → Webhooks. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen Webhooks and inspect registered endpoints and events.\nCreate or edit an endpoint and select relevant events.\nConfigure authentication and signing secrets as supported.\nSave and use a test action when available.\nInspect delivery responses and retry history.\nDisable unused endpoints.\nCompare entered names with Available Events to avoid unsupported subscriptions.\nHave the consumer return its HTTP response quickly and queue long processing internally.\nAfter Test, correlate event ID, response code, attempts, and timing.\nDisable a broken endpoint until its dependencies are fixed, then review pending history.\nCoordinate signing-key rotation between {{appName}} and the recipient before restoring traffic.",
       "check": "Ensure the recipient validates signatures, handles duplicates, and returns suitable HTTP responses.",
@@ -11034,7 +11037,7 @@
     "rebuild": "Rebuild",
     "drain": "Drain traffic",
     "resume": "Rejoin fleet",
-    "remove": "Decommission VPS",
+    "remove": "Decommission VPS in {{appName}}",
     "confirm_rebuild": "Rebuild this server? The system verifies its connection, drains new traffic and verifies the result before rejoining.",
     "confirm_drain": "Drain this server from new traffic and work? Another healthy server is required.",
     "confirm_resume": "Verify and rejoin this server?",
@@ -11097,7 +11100,7 @@
       "drain": "Drain traffic & wait for work",
       "leave": "Remove routing",
       "data": "Check retained data",
-      "cleanup": "Remove owned resources",
+      "cleanup": "Remove resources owned by {{appName}}",
       "revoke": "Revoke access & retain audit",
       "connection": "Test SSH",
       "inventory": "Read host inventory",
@@ -11210,6 +11213,8 @@
     "user": "User",
     "email": "Email",
     "search": "Search name, username or email",
+    "selected_count_one": "{{count}} user selected",
+    "selected_count_other": "{{count}} users selected",
     "selected_count": "{{count}} users selected",
     "subject": "Subject",
     "html": "HTML content",
@@ -11419,7 +11424,7 @@
     "auto_cloudflare": "Sync Cloudflare WAF rules automatically",
     "auto_pause": "Pause automation for this hostname",
     "automation_help": "Choose edge targets once. {{appName}} syncs rules after creation, edits, disabling, and removal.",
-    "automation_existing_targets": "Select the servers that already apply rules to keep them managed.",
+    "automation_existing_targets": "Select the servers that already apply rules so {{appName}} can keep managing them.",
     "save_automation": "Save automation",
     "sensitive_section": "Sensitive paths",
     "sensitive_enabled": "Automatically add sensitive paths to the URL blocklist",

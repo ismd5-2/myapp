@@ -14,16 +14,13 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     ctx
       ? ctx.request("/api/admin/languages" + path, options)
       : (await App.request("/api/admin/languages" + path, options)).data;
-  let schema = await request("/schema");
+  let schema = await request("/schema?compact=1");
   if (ctx && !ctx.isActive("languages")) return;
   const root = node("section");
   root.dataset.languageEditor = "1";
   panel.replaceChildren(root);
   let items = schema.languages,
     selected = null,
-    values = {},
-    initialValues = {},
-    editingRevision = 0,
     dirty = false,
     page = 0,
     saving = false;
@@ -54,15 +51,15 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   metadata.append(autoWrap);
   const code = node("input", "", "form-control");
   code.required = true;
-  code.pattern = "[a-z]{2}";
-  code.maxLength = 2;
-  code.placeholder = "vi, en, fr…";
+  code.pattern = "[a-zA-Z]{2,3}((?:_|-)[a-zA-Z]{4})?((?:_|-)([a-zA-Z]{2}|[0-9]{3}))?";
+  code.maxLength = 12;
+  code.placeholder = "vi, en, zh-Hant, pt-BR";
   code.dataset.languageCode = "1";
   const name = node("input", "", "form-control");
   name.required = true;
   if (!App.adminEditorUnlimited) name.maxLength = 80;
   name.dataset.languageName = "1";
-  field(App.t("frontend.language_editor.language_code_2_letters"), code);
+  field(App.t("language_catalog.code"), code);
   field(App.t("setup.name"), name);
   const copy = node("select", "", "form-select");
   const emptyCopy = node("option", App.t("frontend.language_editor.do_not_copy"));
@@ -70,430 +67,659 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   copy.append(emptyCopy);
   const copyWrap = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-5");
   field(App.t("frontend.language_editor.copy_translations_from"), copy, copyWrap, "flex-grow-1");
-  const copyButton = button(
-    App.t("frontend.language_editor.copy"),
-    async () => {
-      if (!copy.value || saving) return;
-      if (
-        dirty &&
-        !(await App.confirm(App.t("frontend.language_editor.replace_your_current_translations_with_a_copy")))
-      )
-        return;
-      values = { ...items.find(item => item.code === copy.value).values };
-      dirty = true;
-      draw();
-    },
-    "btn btn-sm btn-light-primary"
-  );
-  copyWrap.append(copyButton);
-  const tools = node("div", "", "row g-3 mb-5");
+  const tr = (key, vars) => App.t(["language_catalog", key].join("."), vars);
+  const edits = new Map();
+
+  let active,
+    draftId = "",
+    requestId = 0,
+    session = 0,
+    timer,
+    pendingRefresh = false;
+  const select = options => {
+    const control = node("select", "", "form-select");
+    for (const [value, label] of options) control.add(new Option(label, value));
+    return control;
+  };
   const search = node("input", "", "form-control");
   search.type = "search";
-  search.placeholder = App.t("frontend.language_editor.search_text_or_translation_keys");
   search.dataset.translationSearch = "1";
-  const filter = node("select", "", "form-select");
-  for (const [value, title] of [
+  search.placeholder = App.t("frontend.language_editor.search_text_or_translation_keys");
+  const filter = select([
     ["all", App.t("frontend.language_editor.all_translations")],
     ["missing", App.t("frontend.language_editor.empty_translations")],
     ["changed", w("modified")],
+    ["conflict", w("conflict")],
     ["invalid", w("invalid")],
-    ["conflict", w("conflict")]
-  ]) {
-    const option = node("option", title);
-    option.value = value;
-    filter.append(option);
-  }
-  const source = node("select", "", "form-select");
-  for (const [value, title] of [
+    ...["review", "stale", "base", "manual", "machine", "custom"].map(value => [value, tr(value)])
+  ]);
+  const source = select([
     ["vi", App.t("frontend.language_editor.vietnamese")],
     ["en", App.t("frontend.language_editor.english")]
-  ]) {
-    const option = node("option", title);
-    option.value = value;
-    source.append(option);
-  }
+  ]);
+  const area = select([["", tr("allModules")], ...schema.modules.map(id => [id, id])]);
+  const tools = node("div", "", "row g-3 mb-4");
   field(App.t("admin.search"), search, tools, "col-md-6");
-  field(App.t("frontend.language_editor.show"), filter, tools, "col-md-3");
-  field(App.t("frontend.language_editor.reference_text"), source, tools, "col-md-3");
+  field(tr("module"), area, tools);
+  field(App.t("frontend.language_editor.show"), filter, tools);
+  field(App.t("frontend.language_editor.reference_text"), source, tools);
+  const counter = node("div", "", "my-3 text-muted");
+  counter.setAttribute("aria-live", "polite");
+  const rows = node("div", "", "d-flex flex-column gap-4");
+  rows.dataset.translationRows = "1";
+  const prev = button(App.t("frontend.language_editor.previous"), () => {
+    page--;
+    void draw();
+  });
+  const next = button(App.t("frontend.language_editor.next"), () => {
+    page++;
+    void draw();
+  });
+  const status = node("span");
+  const pagination = node("div", "", "d-flex flex-wrap align-items-center gap-3 my-4");
+  pagination.append(prev, status, next);
+  const actions = node("div", "", "d-flex flex-wrap justify-content-end gap-3 mb-4");
+  const save = node("button", tr("draft"), "btn btn-sm btn-primary");
+  save.type = "submit";
+  save.dataset.languageSave = "1";
+  const review = node("section", "", "website-review my-4");
+  review.hidden = true;
+  const history = node("section", "", "my-4");
+  const jump = button(w("next_error"), () => showFilter("invalid"));
+  const showConflicts = button(w("remaining"), () => showFilter("conflict"), "btn btn-sm btn-light-warning");
+  const discard = button(App.t("frontend.language_editor.cancel_changes"), () =>
+    perform(async () => {
+      if (!(await canDiscard()) || (draftId && !(await App.confirm(tr("discard"))))) return;
+      if (draftId) await request("/" + selected + "/draft", { method: "PUT", body: { draftId, discard: true } });
+      await open(active);
+    })
+  );
+  actions.append(discard, jump, showConflicts, save);
+  const bulk = node("details", "", "border p-4 rounded mb-4");
+  const batch = node("div", "", "d-flex gap-3 my-3 flex-wrap align-items-center");
+  bulk.append(node("summary", tr("bulk"), "fw-bold cursor-pointer"), batch);
   const hint = node(
     "p",
     App.t("frontend.language_editor.leave_a_translation_empty_to_use_its_fallback_keys_are_read_only_"),
     "text-muted fs-7"
   );
-  const counter = node("p", "", "text-muted fs-7");
-  counter.setAttribute("aria-live", "polite");
-  const rows = node("div", "", "d-flex flex-column gap-4");
-  rows.dataset.translationRows = "1";
-  const pagination = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 my-5");
-  const status = node("span", "", "text-muted fs-7");
-  const previous = button(App.t("frontend.language_editor.previous"), () => {
-    page--;
-    draw();
-  });
-  const next = button(App.t("frontend.language_editor.next"), () => {
-    page++;
-    draw();
-  });
-  pagination.append(previous, status, next);
-  const changed = key => (values[key] || "") !== (initialValues[key] || "");
-  const validEntry = (item, value) => {
-    if (!value.trim()) return true;
-    if (!value.includes("{{")) return !item.variables.length;
-    const actual = [...new Set([...value.matchAll(/{{\s*([^}\s]+)\s*}}/g)].map(match => match[1]))].sort();
-    return JSON.stringify(actual) === JSON.stringify(item.variables);
-  };
-  const jump = button(w("next_error"), () => {
-    const invalid = schema.keys.filter(item => !validEntry(item, values[item.key] || ""));
-    const idx = invalid.findIndex(item => item.key === jump.dataset.last);
-    const item = invalid[(idx + 1) % invalid.length];
-    if (!item) return;
-    jump.dataset.last = item.key;
-    search.value = "";
-    filter.value = "invalid";
-    page = Math.floor(((idx + 1) % invalid.length) / pageSize);
-    draw();
-    Array.from(rows.querySelectorAll("textarea"))
-      .find(el => el.dataset.translationKey === item.key)
-      ?.focus();
-  });
-  const showConflicts = button(
-    w("remaining"),
-    () => {
-      filter.value = "conflict";
-      search.value = "";
-      page = 0;
-      draw();
-    },
-    "btn btn-sm btn-light-warning"
-  );
-  const actions = node("div", "", "d-flex justify-content-end gap-3 mt-5");
-  const save = node("button", App.t("frontend.language_editor.save_language"), "btn btn-sm btn-primary");
-  save.type = "submit";
-  save.dataset.languageSave = "1";
-  const cancel = button(App.t("frontend.language_editor.cancel_changes"), async () => {
-    if (saving || !(await canDiscard())) return;
-    open(selected ? items.find(item => item.code === selected) : null);
-  });
-  actions.append(cancel, save);
-  const bulk = node("details", "", "website-review");
-  const file = node("input", "", "form-control");
-  file.type = "file";
-  file.accept = ".xlsx";
-  file.setAttribute("aria-label", wn("xlsxImport"));
-  const download = button(wn("xlsxExport"), () => {
-    if (!selected || dirty) return App.toast(wn("saveFirst"), true);
-    const link = node("a");
-    link.href = "/api/admin/languages/" + encodeURIComponent(selected) + "/workbook";
-    link.download = "translations-" + selected + ".xlsx";
-    link.click();
-  });
-  const upload = button(wn("xlsxImport"), async () => {
-    const input = file.files[0];
-    if (!selected || dirty) return App.toast(wn("saveFirst"), true);
-    if (!input || input.size > 2800000) return App.toast(wn("xlsxInvalid"), true);
-    const code = selected,
-      revision = editingRevision;
-    upload.disabled = true;
-    try {
-      const content = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error(wn("xlsxInvalid")));
-        reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.readAsDataURL(input);
-      });
-      const { changes } = await request("/" + code + "/workbook", { method: "POST", body: { content, revision } });
-      if (!root.isConnected) return;
-      if (!changes.length) return App.toast(wn("empty"));
-      if (!(await App.confirm(wn("xlsxConfirm", { count: changes.length })))) return;
-      if (!root.isConnected || selected !== code || editingRevision !== revision || dirty || saving)
-        return App.toast(wn("conflict"), true);
-      for (const change of changes) values[change.key] = change.value;
-      dirty = true;
-      file.value = "";
-      filter.value = "changed";
-      search.value = "";
-      page = 0;
-      draw();
-    } catch (error) {
-      App.toast(error.message, true);
-    } finally {
-      upload.disabled = false;
-    }
-  });
-  const translate = button(wn("batch"), async () => {
-    if (!selected || dirty) return App.toast(wn("saveFirst"), true);
-    const query = search.value.trim().toLowerCase();
-    const keys = schema.keys
-      .filter(
-        row => !values[row.key]?.trim() && [row.key, row.vi, row.en].some(text => text.toLowerCase().includes(query))
-      )
-      .slice(0, 500)
-      .map(row => row.key);
-    if (!keys.length) return App.toast(wn("empty"));
-    const code = selected,
-      revision = editingRevision;
-    translate.disabled = true;
-    try {
-      if (
-        !(await App.confirm(wn("batchAsk") + " (" + keys.length + ")")) ||
-        !root.isConnected ||
-        code !== selected ||
-        revision !== editingRevision ||
-        dirty
-      )
-        return;
-      const result = await request("/" + code + "/batch", { method: "POST", body: { keys, revision } });
-      App.toast(result.count ? wn("batchSent", { count: result.count }) : wn("empty"));
-      await refreshStatus();
-    } catch (e) {
-      App.toast(e.message, true);
-    } finally {
-      translate.disabled = false;
-    }
-  });
-  bulk.append(
-    node("summary", wn("xlsxExport") + (writable ? " · " + wn("batch") : ""), "fw-bold cursor-pointer"),
-    node("small", wn("xlsxHint"), "text-muted"),
-    download
-  );
-  if (writable) bulk.append(file, upload, translate);
-  form.append(heading, metadata, copyWrap, hint, tools, counter, bulk, jump, showConflicts, rows, pagination, actions);
+  form.append(heading, metadata, copyWrap, bulk, history, hint, tools, counter, actions, review, rows, pagination);
   root.append(toolbar, list, form);
-
+  const report = error => {
+    if (root.isConnected && error.name !== "AbortError") App.toast(error.message, true);
+  };
   async function canDiscard() {
     return !dirty || (await App.confirm(App.t("frontend.language_editor.you_have_unsaved_changes_discard_them")));
   }
+  async function perform(action) {
+    if (saving) return;
+    saving = true;
+    form.inert = true;
+    try {
+      await action();
+    } catch (error) {
+      report(error);
+      if (error.status === 409) pendingRefresh = true;
+    } finally {
+      saving = false;
+      form.inert = false;
+      if (pendingRefresh) void refreshStatus();
+    }
+  }
+  function valid(row) {
+    if (!row.value.trim()) return true;
+    const actual = [...new Set(Array.from(row.value.matchAll(/{{\s*([^}\s]+)\s*}}/g), m => m[1]))].sort();
+    return JSON.stringify(actual) === JSON.stringify(row.variables);
+  }
   function updateCounter() {
-    let filled = 0,
-      same = 0,
-      modified = 0,
-      invalid = 0;
-    for (const item of schema.keys) {
-      if (changed(item.key)) modified++;
-      if (!values[item.key]?.trim()) continue;
-      filled++;
-      if (values[item.key].trim() === (item[source.value] || "").trim()) same++;
-      if (!validEntry(item, values[item.key])) invalid++;
-    }
-    jump.hidden = !invalid;
-    jump.textContent = w("next_error") + " (" + invalid + ")";
+    const changes = [...edits.values()];
+    const bad = changes.filter(row => !valid(row)).length;
+    jump.hidden = !bad;
+    jump.textContent = w("next_error") + " (" + bad + ")";
     showConflicts.hidden = !conflicts.size;
-    const meter = [...list.querySelectorAll("[data-translation-edits]")].find(
-      el => el.dataset.translationEdits === selected
-    );
-    if (meter) meter.textContent = w("key_count", { count: modified });
-    counter.textContent = wn("quality", { filled, total: schema.keys.length, invalid, same });
+    showConflicts.textContent = w("remaining") + " (" + conflicts.size + ")";
+    const missing =
+      (active?.translation.missing ?? schema.total) +
+      changes.reduce((n, row) => n + Number(!row.value.trim()) - Number(!row.base.trim()), 0);
+    const same = changes.filter(row => row.value.trim() && row.value === row[source.value]).length;
+    counter.textContent = tr("progress", {
+      filled: schema.total - missing,
+      total: schema.total,
+      changed: edits.size,
+      invalid: bad,
+      same
+    });
   }
-  function draw() {
-    const query = search.value.trim().toLowerCase();
-    const matching = schema.keys.filter(
-      item =>
-        (filter.value !== "missing" || !values[item.key]?.trim()) &&
-        (filter.value !== "invalid" || !validEntry(item, values[item.key] || "")) &&
-        (filter.value !== "changed" || changed(item.key)) &&
-        (filter.value !== "conflict" || conflicts.has(item.key)) &&
-        [item.key, item.vi, item.en, values[item.key] || ""].some(text => text.toLowerCase().includes(query))
-    );
-    page = Math.max(0, Math.min(page, Math.ceil(matching.length / pageSize) - 1));
+  function edited() {
+    dirty = true;
+    review.hidden = true;
     updateCounter();
-    rows.replaceChildren();
-    for (const item of matching.slice(page * pageSize, (page + 1) * pageSize)) {
-      const card = node("div", "", "website-translation");
-      card.append(
-        node("div", item.key, "text-muted fs-8 mb-2 text-break"),
-        node("p", item[source.value], "fw-semibold mb-3 text-break")
-      );
-      const input = node("textarea", "", "form-control");
-      input.rows = 2;
-      if (!App.adminEditorUnlimited) input.maxLength = 10000;
-      input.dataset.translationKey = item.key;
-      input.disabled = saving || !writable;
-      input.value = values[item.key] || "";
-      input.placeholder = item[selected === "en" ? "en" : "vi"];
-      const check = () => {
-        const valid = validEntry(item, input.value);
-        input.setCustomValidity(
-          valid ? "" : App.t("frontend.language_editor.preserve_these_variables") + item.variables.join(", ")
-        );
-        input.classList.toggle("is-invalid", !valid);
-        return valid;
-      };
-      input.addEventListener("input", () => {
-        values[item.key] = input.value;
-        dirty = true;
-        updateCounter();
-        check();
-      });
-      input.addEventListener("change", check);
-      check();
-      const wrap = node("label", "", "d-block");
-      wrap.append(node("span", App.t("frontend.language_editor.translation"), "form-label"), input);
-      card.append(wrap);
-      if (item.variables.length)
-        card.append(
-          node(
-            "div",
-            App.t("frontend.language_editor.preserve") + item.variables.map(value => "{{" + value + "}}").join(" · "),
-            "form-text text-break"
-          )
-        );
-      if (conflicts.has(item.key)) {
-        const conflict = node("div", "", "website-review");
-        const resolve = useRemote => {
-          if (useRemote) values[item.key] = conflicts.get(item.key);
-          conflicts.delete(item.key);
-          draw();
-        };
-        conflict.append(
-          node("b", w("conflict")),
-          node("p", conflicts.get(item.key), "text-break"),
-          button(w("keep"), () => resolve(false)),
-          button(w("take"), () => resolve(true))
-        );
-        card.append(conflict);
-      }
-      rows.append(card);
-    }
-    if (!matching.length)
-      rows.append(node("p", App.t("frontend.language_editor.no_matching_translations"), "text-muted"));
-    previous.disabled = saving || page === 0;
-    next.disabled = saving || (page + 1) * pageSize >= matching.length;
-    status.textContent =
-      App.t("frontend.language_editor.page") +
-      " " +
-      (page + 1) +
-      "/" +
-      Math.max(1, Math.ceil(matching.length / pageSize));
   }
-  function open(item) {
+  function change(item, value) {
+    const row = edits.get(item.key) || { ...item, base: item.value };
+    if (value === row.base && !conflicts.has(row.key)) edits.delete(item.key);
+    else edits.set(item.key, { ...row, value });
+    edited();
+  }
+  function showFilter(value) {
+    search.value = "";
+    area.value = "";
+    filter.value = value;
+    page = 0;
+    void draw();
+  }
+  function merge(row) {
+    const edit = edits.get(row.key);
+    if (!edit) return;
+    if (row.value === edit.value && row.source === edit.source) {
+      edits.delete(row.key);
+      conflicts.delete(row.key);
+    } else if (row.value !== edit.base || row.source !== edit.source) conflicts.set(row.key, row);
+    else conflicts.delete(row.key);
+  }
+  function cardFor(item) {
+    const row = edits.get(item.key) || item;
+    const card = node("div", "", "website-translation");
+    const label = node("div", item.key, "fs-8 text-muted text-break");
+    label.append(node("span", tr(row.origin), "badge badge-light ms-2"));
+    if (row.stale) label.append(node("span", tr("stale"), "badge badge-light-warning ms-2"));
+    card.append(label, node("p", source.value === "vi" ? row.source : row.en, "fw-semibold mb-3 text-break"));
+    const input = node("textarea", "", "form-control");
+    input.rows = 2;
+    input.dataset.translationKey = item.key;
+    input.disabled = !writable;
+    input.value = row.value;
+    input.placeholder = row[selected === "en" ? "en" : "vi"];
+    const check = () => {
+      const ok = valid({ ...row, value: input.value });
+      input.setCustomValidity(
+        ok ? "" : App.t("frontend.language_editor.preserve_these_variables") + row.variables.join(", ")
+      );
+      input.classList.toggle("is-invalid", !ok);
+    };
+    input.addEventListener("input", () => {
+      change(item, input.value);
+      check();
+    });
+    check();
+    const wrap = node("label", "", "d-block");
+    wrap.append(node("span", App.t("frontend.language_editor.translation"), "form-label"), input);
+    card.append(wrap);
+    if (row.variables.length)
+      card.append(
+        node(
+          "small",
+          App.t("frontend.language_editor.preserve") + row.variables.map(v => "{{" + v + "}}").join(" · "),
+          "text-muted text-break"
+        )
+      );
+    if (item.suggestion) {
+      const suggestion = node("div", item.suggestion, "website-review text-break");
+      if (writable)
+        suggestion.append(
+          button(tr("accept"), () => {
+            input.value = item.suggestion;
+            input.dispatchEvent(new Event("input"));
+            input.focus();
+          })
+        );
+      card.append(suggestion);
+    }
+    if (conflicts.has(row.key)) {
+      const other = conflicts.get(row.key);
+      const resolve = take => {
+        conflicts.delete(row.key);
+        if (take) edits.delete(row.key);
+        else edits.set(row.key, { ...other, base: other.value, value: row.value });
+        edited();
+        void draw();
+      };
+      const box = node("div", w("conflict"), "website-review text-break");
+      box.append(
+        node("p", other.value),
+        button(w("keep"), () => resolve(false)),
+        button(w("take"), () => resolve(true))
+      );
+      card.append(box);
+    }
+    return card;
+  }
+  function query() {
+    return { q: search.value.trim(), filter: filter.value, module: area.value, page };
+  }
+  async function draw(preserve = false) {
+    const id = ++requestId;
+    const current = query();
+    const focus = preserve && rows.contains(document.activeElement) ? document.activeElement : null;
+    const local =
+      ["changed", "conflict"].includes(current.filter) || (current.filter === "invalid" && jump.hidden === false);
+    try {
+      let matching, total;
+      if (local) {
+        const result = [...edits.values()].filter(
+          item =>
+            (current.filter !== "conflict" || conflicts.has(item.key)) &&
+            (current.filter !== "invalid" || !valid(item)) &&
+            (!current.module || (item.key.includes(".") ? item.key.split(".")[0] : "common") === current.module) &&
+            [item.key, item.value, item.vi, item.en].some(s => s.toLowerCase().includes(current.q.toLowerCase()))
+        );
+        total = result.length;
+        page = Math.max(0, Math.min(page, Math.ceil(total / pageSize) - 1));
+        matching = result.slice(page * pageSize, (page + 1) * pageSize);
+      } else {
+        const data = await request("/" + (selected || "vi") + "/catalog?" + new URLSearchParams(current));
+        if (id !== requestId || !root.isConnected) return;
+        if (active && data.generation !== active.generation) throw new Error(wn("conflict"));
+        total = data.total;
+        page = data.page;
+        matching = data.rows.map(item =>
+          selected ? item : { ...item, value: "", suggestion: null, origin: "missing" }
+        );
+        for (const row of matching) merge(row);
+      }
+      const target = focus?.dataset.translationKey;
+      const pos = target ? [focus.selectionStart, focus.selectionEnd] : null;
+      rows.replaceChildren(...matching.map(cardFor));
+      if (!matching.length)
+        rows.append(node("p", App.t("frontend.language_editor.no_matching_translations"), "text-muted"));
+      prev.disabled = page === 0;
+      next.disabled = (page + 1) * pageSize >= total;
+      status.textContent =
+        App.t("frontend.language_editor.page") +
+        " " +
+        (page + 1) +
+        "/" +
+        Math.max(1, Math.ceil(total / pageSize)) +
+        " · " +
+        total;
+      updateCounter();
+      if (target) {
+        const replacement = [...rows.querySelectorAll("textarea")].find(
+          input => input.dataset.translationKey === target
+        );
+        replacement?.focus({ preventScroll: true });
+        replacement?.setSelectionRange(...pos);
+      }
+    } catch (error) {
+      if (id === requestId) {
+        report(error);
+        rows.replaceChildren(button(App.t("frontend.scripts.try_again"), () => draw()));
+      }
+    }
+  }
+  async function open(item) {
+    const current = ++session;
+    ++requestId;
+    clearTimeout(timer);
     form.hidden = false;
     keyForm.hidden = true;
+    active = item;
     selected = item?.code || null;
+    dirty = false;
+    draftId = "";
+    review.hidden = true;
+    history.replaceChildren();
+    rows.replaceChildren();
     file.value = "";
     bulk.hidden = !selected;
-    values = { ...item?.values };
-    conflicts.clear();
-    initialValues = { ...values };
-    list.querySelectorAll("[data-translation-edits]").forEach(el => (el.textContent = ""));
-    editingRevision = item?.translation?.revision || 0;
-    dirty = false;
-    page = 0;
-    autoWrap.hidden = Boolean(item);
+    autoWrap.hidden = !!selected;
     autoTranslate.checked = true;
-    code.value = item?.code || "";
-    code.disabled = Boolean(item);
+    code.disabled = !!item;
+    code.value = selected || "";
     name.value = item?.name || "";
     heading.textContent = item
       ? App.t("frontend.language_editor.edit_language") + item.name
       : App.t("frontend.language_editor.add_language");
+    save.textContent = item ? tr("draft") : App.t("frontend.language_editor.save_language");
     source.value = selected === "vi" ? "en" : "vi";
-    search.value = "";
+    copy.value = area.value = search.value = "";
     filter.value = "all";
-    copy.value = "";
-    draw();
+    page = 0;
+    edits.clear();
+    conflicts.clear();
+    if (writable && selected) {
+      const stored = await request("/" + selected + "/draft");
+      if (current !== session || !root.isConnected) return;
+      if (stored) {
+        draftId = stored.id;
+        name.value = stored.name;
+        for (const row of stored.changes) {
+          edits.set(row.key, row);
+          merge({ ...row, value: row.current, source: row.currentSource });
+        }
+        filter.value = conflicts.size ? "conflict" : "changed";
+        preview(stored);
+      }
+    }
+    await draw();
   }
   function drawList() {
     list.replaceChildren();
     while (copy.options.length > 1) copy.remove(1);
     for (const item of items) {
-      const option = node("option", item.name);
-      option.value = item.code;
-      copy.append(option);
-      const row = node(
+      copy.add(new Option(item.name, item.code));
+      const row = node("div", "", "border rounded p-4 d-flex gap-4 align-items-center flex-wrap");
+      const info = node("div", "", "flex-grow-1 text-break");
+      const state = item.translation;
+      const title =
+        item.name +
+        " (" +
+        item.code +
+        ")" +
+        (item.code === schema.defaultLanguage ? App.t("frontend.language_editor.default") : "");
+      const progress = node("progress", "", "w-100");
+      progress.max = schema.total;
+      progress.value = schema.total - state.missing;
+      progress.setAttribute("aria-label", title);
+      const message = node(
         "div",
-        "",
-        "d-flex flex-wrap justify-content-between align-items-center gap-3 border rounded p-4"
+        tr("status", { total: schema.total, missing: state.missing, review: state.review }),
+        "small text-muted"
       );
-      row.append(
-        node(
-          "span",
-          item.name +
-            " (" +
-            item.code +
-            ")" +
-            (item.code === schema.defaultLanguage ? App.t("frontend.language_editor.default") : "")
-        )
-      );
-      const progress = node("div", "", "text-muted fs-7 w-100");
-      progress.dataset.translationStatus = item.code;
-      const state = item.translation || {};
-      const statusLabels = {
-        queued: App.t("language_auto.queued"),
-        running: App.t("language_auto.running"),
-        paused: App.t("language_auto.paused"),
-        failed: App.t("language_auto.failed"),
-        completed: App.t("language_auto.completed")
-      };
-      progress.textContent =
-        (statusLabels[state.status] || "") + " · " + App.t("language_auto.missing", { count: state.missing || 0 });
-      const edits = node("span", "", "text-primary fs-7");
-      edits.dataset.translationEdits = item.code;
-      row.append(progress, edits);
-      if (!writable) {
-        row.append(button(App.t("frontend.language_editor.reference_text"), () => open(item)));
-        list.append(row);
-        continue;
-      }
-      row.append(
-        App.actionMenu(
-          [
-            {
-              label: App.t("admin.edit"),
-              action: async () => {
-                if (!saving && (await canDiscard())) {
-                  open(item);
-                  name.focus();
-                }
-              }
-            },
-            {
-              label: App.t("language_auto.retry"),
-              action: async () => {
-                if (saving) return;
-                try {
-                  await request("/" + item.code + "/translate", { method: "POST" });
-                  App.toast(App.t("language_auto.started"));
-                  await refreshStatus();
-                } catch (error) {
-                  App.toast(error.message, true);
-                }
-              }
-            },
+      message.dataset.translationStatus = item.code;
+      if (state.status)
+        message.append(" · " + (state.manualPause ? tr("paused") : App.t(["language_auto", state.status].join("."))));
+      info.append(node("strong", title), progress, message);
+      row.append(info);
+      const edit = () =>
+        perform(async () => {
+          if (await canDiscard()) {
+            await open(item);
+            name.focus();
+          }
+        });
+      if (!writable) row.append(button(App.t("frontend.language_editor.reference_text"), edit));
+      else {
+        const controls = [
+          { label: App.t("admin.edit"), action: edit },
+          {
+            label: state.manualPause ? tr("resume") : App.t("language_auto.retry"),
+            action: () =>
+              perform(async () => {
+                if (!(await App.confirm(tr("confirmTranslate")))) return;
+                await request("/" + item.code + "/translate", { method: "POST" });
+                pendingRefresh = true;
+                App.toast(App.t("language_auto.started"));
+              })
+          }
+        ];
+        if (["queued", "running"].includes(state.status))
+          controls.push({
+            label: tr("pause"),
+            action: () =>
+              perform(async () => {
+                await request("/" + item.code + "/pause", { method: "POST" });
+                pendingRefresh = true;
+              })
+          });
+        if (item.code !== schema.defaultLanguage)
+          controls.push(
             { divider: true },
             {
               label: App.t("admin.delete"),
               danger: true,
-              action: async () => {
-                if (
-                  saving ||
-                  !(await canDiscard()) ||
-                  !(await App.confirm(App.t("frontend.language_editor.delete_language") + item.name + "?"))
-                )
-                  return;
-                try {
+              action: () =>
+                perform(async () => {
+                  if (
+                    !(await canDiscard()) ||
+                    !(await App.confirm(App.t("frontend.language_editor.delete_language") + item.name + "?"))
+                  )
+                    return;
                   await request("/" + item.code, { method: "DELETE" });
-                  items = items.filter(value => value.code !== item.code);
-                  drawList();
-                  open(null);
+                  await reload();
+                  await open(items[0]);
                   App.toast(App.t("frontend.language_editor.language_deleted"));
-                } catch (error) {
-                  App.toast(error.message, true);
-                }
-              }
+                })
             }
-          ],
-          { label: App.t("login_security.actions") }
-        )
-      );
+          );
+        row.append(App.actionMenu(controls, { label: App.t("login_security.actions") }));
+      }
       list.append(row);
     }
   }
+  async function reload() {
+    schema = await request("/schema?compact=1");
+    items = schema.languages;
+    drawList();
+    const previous = area.value;
+    area.replaceChildren(new Option(tr("allModules"), ""), ...schema.modules.map(key => new Option(key, key)));
+    area.value = schema.modules.includes(previous) ? previous : "";
+  }
+  function applyChanges(changes) {
+    for (const item of changes) {
+      const base = item.base ?? item.value;
+      if (base !== item.value) edits.set(item.key, { ...item, base });
+    }
+    edited();
+    showFilter("changed");
+  }
+  const copyButton = button(
+    App.t("frontend.language_editor.copy"),
+    () =>
+      perform(async () => {
+        if (!copy.value || !(await canDiscard())) return;
+        const result = await request("/" + (selected || "-") + "/copy?from=" + encodeURIComponent(copy.value));
+        edits.clear();
+        conflicts.clear();
+        applyChanges(result);
+      }),
+    "btn btn-sm btn-light-primary"
+  );
+  copyWrap.append(copyButton);
+  const file = node("input", "", "form-control");
+  file.type = "file";
+  file.accept = ".xlsx,.csv,.json";
+  file.setAttribute("aria-label", tr("import"));
+  for (const format of ["xlsx", "json", "csv"])
+    batch.append(
+      button(format.toUpperCase(), () => {
+        if (!selected || dirty) return App.toast(wn("saveFirst"), true);
+        const link = node("a");
+        link.href = "/api/admin/languages/" + selected + (format === "xlsx" ? "/workbook" : "/export?format=" + format);
+        link.download = "translations-" + selected + "." + format;
+        link.click();
+      })
+    );
+  const upload = button(tr("import"), () =>
+    perform(async () => {
+      if (dirty || edits.size) return App.toast(wn("saveFirst"), true);
+      const input = file.files[0];
+      if (!input || input.size > 4 * 1024 * 1024) return App.toast(wn("xlsxInvalid"), true);
+      const format = input.name.split(".").pop().toLowerCase();
+      const revision = active.translation.revision;
+      let changes;
+      if (format === "xlsx") {
+        const content = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error(wn("xlsxInvalid")));
+          reader.onload = () => resolve(reader.result.split(",")[1]);
+          reader.readAsDataURL(input);
+        });
+        ({ changes } = await request("/" + selected + "/workbook", { method: "POST", body: { content, revision } }));
+      } else {
+        ({ changes } = await request("/" + selected + "/import", {
+          method: "POST",
+          body: { content: await input.text(), revision, format }
+        }));
+      }
+      if (!changes.length) return App.toast(wn("empty"));
+      if (!(await App.confirm(wn("xlsxConfirm", { count: changes.length })))) return;
+      file.value = "";
+      applyChanges(changes);
+    })
+  );
+  const translate = button(wn("batch"), () =>
+    perform(async () => {
+      if (dirty || edits.size) return App.toast(wn("saveFirst"), true);
+      if (!(await App.confirm(wn("batchAsk")))) return;
+      const data = await request("/" + selected + "/batch", {
+        method: "POST",
+        body: { filter: query(), revision: active.translation.revision }
+      });
+      App.toast(data.count ? wn("batchSent", { count: data.count }) : wn("empty"));
+      pendingRefresh = true;
+    })
+  );
+  const showHistory = button(tr("history"), () =>
+    perform(async () => {
+      if (history.childElementCount) {
+        history.replaceChildren();
+        return;
+      }
+      const entries = await request("/" + selected + "/history");
+      history.append(node("h4", tr("history")));
+      if (!entries.length) history.append(node("p", wn("empty")));
+      for (const changeRow of entries) {
+        const box = node("div", "", "website-review text-break my-3");
+        box.append(
+          node("strong", changeRow.key || App.t("setup.name")),
+          node("small", changeRow.actor + " · " + App.formatDateTime(changeRow.at)),
+          node("p", changeRow.before + " → " + changeRow.after)
+        );
+        if (writable)
+          box.append(
+            button(tr("restore"), async () => {
+              if (!(await App.confirm(tr("restoreConfirm")))) return;
+              if (changeRow.key) {
+                edits.set(changeRow.key, { ...changeRow.entry, base: changeRow.current, value: changeRow.before });
+                showFilter("changed");
+              } else name.value = changeRow.before;
+              edited();
+            })
+          );
+        history.append(box);
+      }
+    })
+  );
+  batch.append(showHistory);
+  const glossary = button(tr("glossary"), () =>
+    perform(async () => {
+      const data = await request("/" + selected + "/glossary");
+      const field = node("textarea", "", "form-control");
+      field.rows = 6;
+      field.value = data.map(term => term.source + " = " + term.value).join("\n");
+      field.setAttribute("aria-label", tr("glossary"));
+      const saveTerms = button(App.t("admin.save"), () =>
+        perform(async () => {
+          const terms = field.value
+            .split(/\r?\n/)
+            .filter(line => line.trim())
+            .map(line => {
+              const [first, ...rest] = line.split(" = ");
+              return { source: first, value: rest.join(" = ") };
+            });
+          await request("/" + selected + "/glossary", { method: "PUT", body: { terms } });
+          history.replaceChildren();
+          App.toast(App.t("frontend.language_editor.language_saved"));
+        })
+      );
+      history.replaceChildren(node("h4", tr("glossary")), node("p", tr("glossaryHint")), field, saveTerms);
+    })
+  );
+  if (writable) batch.append(file, upload, translate, glossary);
+  function preview(stored) {
+    review.hidden = false;
+    const title = node("h4", tr("preview", { count: stored.changes.length }) + " · " + stored.name);
+    const container = node("div");
+    const publish = button(
+      tr("publish"),
+      () =>
+        perform(async () => {
+          if (dirty || conflicts.size || draftId !== stored.id) return App.toast(wn("conflict"), true);
+          if (!(await App.confirm(tr("publishConfirm")))) return;
+          const result = await request("/" + selected + "/publish", { method: "POST", body: { id: stored.id } });
+          draftId = "";
+          dirty = false;
+          edits.clear();
+          conflicts.clear();
+          review.hidden = true;
+          App.toast(App.t("frontend.language_editor.language_saved"));
+          await reload();
+          await open(items.find(item => item.code === result.code));
+          await App.refreshTranslations();
+        }),
+      "btn btn-sm btn-primary"
+    );
+    publish.dataset.languagePublish = "1";
+    review.replaceChildren(title, container, publish);
+    function render(offset) {
+      container.replaceChildren();
+      for (const row of stored.changes.slice(offset, offset + pageSize)) {
+        const box = node("div", "", "website-comparison text-break");
+        box.append(
+          node("strong", row.key),
+          node("span", row.base || "—"),
+          node("span", row.next || row.value || tr("fallback"))
+        );
+        container.append(box);
+      }
+      if (offset) container.append(button(App.t("frontend.language_editor.previous"), () => render(offset - pageSize)));
+      if (offset + pageSize < stored.changes.length)
+        container.append(button(App.t("frontend.language_editor.next"), () => render(offset + pageSize)));
+    }
+    render(0);
+  }
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!writable || !form.reportValidity()) return;
+    void perform(async () => {
+      if (conflicts.size) return showFilter("conflict");
+      if ([...edits.values()].some(item => !valid(item))) return showFilter("invalid");
+      const changes = [...edits.values()].map(({ key, value, base, suggestion, source }) => ({
+        key,
+        value,
+        base,
+        original: source,
+        ...(value === suggestion ? { suggestion } : {})
+      }));
+      if (!selected) {
+        const created = await request("", {
+          method: "POST",
+          body: {
+            code: code.value,
+            name: name.value,
+            autoTranslate: autoTranslate.checked,
+            translations: changes.map(({ key, value }) => ({ key, value }))
+          }
+        });
+        dirty = false;
+        await reload();
+        await open(items.find(item => item.code === created.code));
+        return App.toast(App.t("frontend.language_editor.language_saved"));
+      }
+      if (!changes.length && name.value === active.name) return App.toast(wn("empty"));
+      const stored = await request("/" + selected + "/draft", {
+        method: "PUT",
+        body: {
+          draftId,
+          generation: active.generation,
+          revision: active.translation.revision,
+          baseName: active.name,
+          name: name.value,
+          changes
+        }
+      });
+      draftId = stored.id;
+      dirty = false;
+      preview(stored);
+      App.toast(tr("stored"));
+    });
+  });
+  name.addEventListener("input", edited);
+  code.addEventListener("input", edited);
+  for (const control of [filter, area, source, search])
+    control.addEventListener(control === search ? "input" : "change", () => {
+      page = 0;
+      clearTimeout(timer);
+      if (control === search) timer = setTimeout(draw, 180);
+      else void draw();
+    });
   toolbar.append(
     button(
       App.t("frontend.language_editor.add_language"),
       async () => {
         if (!saving && (await canDiscard())) {
-          open(null);
+          await open(null);
           code.focus();
         }
       },
@@ -537,7 +763,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         if (saving || !(await canDiscard())) return;
         keyForm.hidden = true;
         form.hidden = false;
-        open(selected ? items.find(item => item.code === selected) : null);
+        await open(selected ? items.find(item => item.code === selected) : null);
       },
       "btn btn-sm btn-light ms-3"
     )
@@ -548,7 +774,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       App.t("frontend.language_editor.add_translation_key"),
       async () => {
         if (saving || !(await canDiscard())) return;
-        open(selected ? items.find(item => item.code === selected) : null);
+        await open(selected ? items.find(item => item.code === selected) : null);
         form.hidden = true;
         keyForm.hidden = false;
         key.value = "";
@@ -591,98 +817,18 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         }
       });
       await App.refreshTranslations();
-      const fresh = await request("/schema");
+      await reload();
       if (!root.isConnected) return;
-      schema = fresh;
-      items = fresh.languages;
-      keyForm.hidden = true;
-      form.hidden = false;
-      drawList();
-      const added = key.value.trim();
-      open(items.find(item => item.code === selected) || items[0]);
-      search.value = added;
-      draw();
+      await open(items.find(item => item.code === selected) || items[0]);
+      search.value = key.value.trim();
+      await draw();
       App.toast(App.t("frontend.language_editor.key_and_translations_added"));
     } catch (error) {
-      App.toast(error.message, true);
+      report(error);
     } finally {
       saving = false;
-      controls.forEach(input => {
-        input.disabled = false;
-      });
-      draw();
-    }
-  });
-  code.addEventListener("input", () => {
-    code.value = code.value.toLowerCase();
-    dirty = true;
-  });
-  name.addEventListener("input", () => {
-    dirty = true;
-  });
-  for (const control of [search, filter, source])
-    control.addEventListener(control === search ? "input" : "change", () => {
-      page = 0;
-      draw();
-    });
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (saving || !writable) return;
-    if (conflicts.size) {
-      showConflicts.click();
-      return;
-    }
-    // Check every row, including values on filtered or paginated-out pages.
-    const invalid = schema.keys.find(item => !validEntry(item, values[item.key] || ""));
-    if (invalid) {
-      search.value = invalid.key;
-      filter.value = "all";
-      page = 0;
-      draw();
-      const target = [...rows.querySelectorAll("textarea")].find(el => el.dataset.translationKey === invalid.key);
-      target?.focus();
-      target?.reportValidity();
-      App.toast(App.t("frontend.language_editor.check_variables_in_translation") + invalid.key, true);
-      return;
-    }
-    if (!form.reportValidity()) return;
-    saving = true;
-    save.disabled = true;
-    save.textContent = App.t("frontend.language_editor.saving");
-    // Keep inputs stable while the request is in flight without losing edit/create state.
-    for (const input of form.querySelectorAll("input, textarea, select, button"))
-      input.dataset.wasDisabled = input.disabled ? "1" : "0";
-    for (const input of form.querySelectorAll("input, textarea, select, button")) input.disabled = true;
-    try {
-      const item = await request(selected ? "/" + selected : "", {
-        method: selected ? "PUT" : "POST",
-        body: {
-          code: code.value,
-          name: name.value,
-          autoTranslate: !selected && autoTranslate.checked,
-          translationRevision: editingRevision,
-          translations: schema.keys.map(item => ({ key: item.key, value: values[item.key] || "" }))
-        }
-      });
-      await App.refreshTranslations();
-      const fresh = await request("/schema");
-      items = fresh.languages;
-      schema = fresh;
-      if (!root.isConnected) return;
-      drawList();
-      open(items.find(value => value.code === item.code));
-      App.toast(App.t("frontend.language_editor.language_saved"));
-    } catch (error) {
-      App.toast(error.message, true);
-      await refreshStatus();
-    } finally {
-      saving = false;
-      for (const input of form.querySelectorAll("input, textarea, select, button"))
-        input.disabled = input.dataset.wasDisabled === "1";
-      code.disabled = Boolean(selected);
-      save.disabled = false;
-      save.textContent = App.t("frontend.language_editor.save_language");
-      draw();
+      controls.forEach(input => (input.disabled = false));
+      if (pendingRefresh) void refreshStatus();
     }
   });
   const translationForm = node("form", "", "card card-body border mb-6");
@@ -750,65 +896,51 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       controls.forEach(item => (item.disabled = false));
     }
   });
-  let refreshing = false,
-    refreshAgain = false;
+  let refreshing = false;
   async function refreshStatus() {
     if (!root.isConnected) return;
-    if (refreshing) {
-      refreshAgain = true;
+    if (refreshing || saving) {
+      pendingRefresh = true;
       return;
     }
+    pendingRefresh = false;
     refreshing = true;
+    const opened = session;
     try {
-      const fresh = await request("/schema");
-      if (!root.isConnected) return;
-      const current = fresh.languages.find(item => item.code === selected);
-      if (current) {
-        for (const key of new Set([
-          ...Object.keys(values),
-          ...Object.keys(current.values),
-          ...Object.keys(initialValues)
-        ])) {
-          const next = current.values[key] || "";
-          if (!changed(key) || values[key] === next) {
-            values[key] = next;
-            conflicts.delete(key);
-          } else if (next !== (initialValues[key] || "")) conflicts.set(key, next);
+      await reload();
+      if (opened !== session || !root.isConnected || !selected || form.hidden) return;
+      const current = items.find(item => item.code === selected);
+      if (!current || current.generation !== active.generation) return App.toast(wn("conflict"), true);
+      if (current.translation.revision !== active.translation.revision || edits.size) {
+        if (edits.size) {
+          const result = await request("/" + selected + "/compare", {
+            method: "POST",
+            body: { keys: [...edits.keys()] }
+          });
+          if (opened !== session || !root.isConnected) return;
+          for (const row of result) merge(row);
         }
-        initialValues = { ...current.values };
-        editingRevision = current.translation?.revision || 0;
+        if (name.value === active.name) name.value = current.name;
+        else if (active.name !== current.name) return App.toast(wn("conflict"), true);
+        const translationChanged = current.translation.revision !== active.translation.revision;
+        active = current;
+        if (translationChanged && current.code === App.i18n?.language) await App.refreshTranslations();
       }
-      items = fresh.languages;
-      schema = fresh;
-      if (current) {
-        for (const input of rows.querySelectorAll("textarea[data-translation-key]")) {
-          const next = values[input.dataset.translationKey] || "";
-          if (input.value !== next) {
-            input.value = next;
-            input.dispatchEvent(new Event("change"));
-          }
-        }
-      }
-      drawList();
-      updateCounter();
-      if (filter.value === "conflict" || rows.querySelector(".website-review")) draw();
-      await App.refreshTranslations();
+      if (opened === session) await draw(true);
     } catch (error) {
-      if (root.isConnected) App.toast(error.message, true);
+      report(error);
     } finally {
       refreshing = false;
-      if (refreshAgain) {
-        refreshAgain = false;
-        void refreshStatus();
-      }
+      if (pendingRefresh && !saving) void refreshStatus();
     }
   }
-  const onLanguages = () => {
-    void refreshStatus();
-  };
+  const onLanguages = () => void refreshStatus();
   App.socket?.on("admin:languages", onLanguages);
   App.socket?.on("connect", onLanguages);
   const cleanup = () => {
+    ++session;
+    ++requestId;
+    clearTimeout(timer);
     unregister?.();
     draft?.destroy();
     App.socket?.off("admin:languages", onLanguages);
@@ -821,5 +953,5 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   observer.observe(panel, { childList: true });
   App.onPageCleanup?.(cleanup);
   drawList();
-  open(items[0] || null);
+  await open(items[0]);
 };

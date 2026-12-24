@@ -42,30 +42,66 @@ function flatten(value, prefix = "", result = {}) {
   }
   return result;
 }
+const builtins = Object.fromEntries(i18n.SUPPORTED.map(code => [code, flatten(i18n.baseDictionary(code))]));
+const fingerprint = text => crypto.createHash("sha256").update(text).digest("base64url");
 function entries(code, keys) {
-  const language = i18n.languages().find(item => item.code === code);
-  if (!language) return [];
-  const builtin = { ...flatten(i18n.baseDictionary(code)), ...flatten(language.messages) };
-  const custom = i18n.customKeys();
-  const base = flatten(i18n.baseDictionary("vi"));
-  const reference = i18n.bundle("vi");
-  const references = new Map([["vi", reference]]);
-  const installed = new Set(i18n.languages().map(item => item.code));
-  const rows = Object.entries(base)
-    .filter(([key]) => !builtin[key]?.trim())
-    .map(([key, text]) => ({ key, text: reference[key] ?? text, source: "vi", custom: false }));
-  for (const item of custom) {
+  const state = store.read();
+  const available = i18n.languages(state);
+  if (!available.some(row => row.code === code)) return [];
+  const language = state.languages[code] || {};
+  const selected = keys ? new Set(keys) : null;
+  const rows = [];
+  const add = (key, text, source, custom) => {
+    if (!language.suggestions?.[key] || language.suggestions[key].sourceHash !== fingerprint(text))
+      rows.push({ key, text, source, custom });
+  };
+  const get = (obj, key) => key.split(".").reduce((v, k) => v?.[k], obj);
+  for (const key of selected || Object.keys(builtins.vi)) {
+    if (!Object.hasOwn(builtins.vi, key) || builtins[code]?.[key] || get(language.messages, key)?.trim()) continue;
+    add(key, get(state.languages.vi?.messages, key) || builtins.vi[key], "vi", false);
+  }
+  for (const item of state.keys) {
+    if (selected && !selected.has(item.key)) continue;
     if ((language.customMessages?.[item.key] ?? item.values[code])?.trim()) continue;
     const source = item.sourceLanguage || (item.values.vi ? "vi" : Object.keys(item.values)[0]);
-    if (installed.has(source) && !references.has(source)) references.set(source, i18n.bundle(source));
-    rows.push({
-      key: item.key,
-      text: references.get(source)?.[item.key] ?? item.values[source],
-      source,
-      custom: true
-    });
+    add(item.key, state.languages[source]?.customMessages?.[item.key] ?? item.values[source], source, true);
   }
-  return keys ? rows.filter(row => keys.includes(row.key)) : rows;
+  return rows;
+}
+function pause(code, paused) {
+  store.update(state => {
+    if (!i18n.languages(state).some(item => item.code === code)) throw new AppError(404, "errors.not_found");
+    const row = state.languages[code];
+    if (!row?.translation) throw new AppError(409, "languages.key_conflict");
+    row.translation.manualPause = paused;
+    row.translation.status = paused ? "paused" : "completed";
+  });
+  notify(code);
+}
+function glossary(code, items) {
+  if (!Array.isArray(items) || items.length > 500) throw new AppError(400, "languages.invalid");
+  const terms = {};
+  for (const term of items) {
+    if (
+      !term ||
+      typeof term.source !== "string" ||
+      typeof term.value !== "string" ||
+      !term.source.trim() ||
+      !term.value.trim() ||
+      term.source.length > 300 ||
+      term.value.length > 300 ||
+      /[{}\r\n]/.test(term.source + term.value)
+    )
+      throw new AppError(400, "languages.invalid");
+    terms[fingerprint(term.source.trim())] = { source: term.source.trim(), value: term.value.trim() };
+  }
+  store.update(state => {
+    const language = i18n.languages(state).find(row => row.code === code);
+    if (!language) throw new AppError(404, "errors.not_found");
+    const row = (state.languages[code] ||= { code, name: language.name, messages: {} });
+    row.glossary = terms;
+  });
+  notify(code);
 }
 function status(code) {
   return { ...store.read().languages[code]?.translation, missing: entries(code).length };
@@ -79,7 +115,7 @@ function mark(code, data) {
     state.languages[code] ||= {
       code,
       name: i18n.languages().find(item => item.code === code).name,
-      messages: i18n.baseDictionary(code) || {},
+      messages: {},
       customMessages: {}
     };
     state.languages[code].translation = {
@@ -108,14 +144,30 @@ async function http(url, options, signal) {
   if (!response.ok) throw new Error("translation_provider_unavailable");
   return response.json();
 }
-async function translate(text, source, target, signal) {
+async function translate(text, source, target, signal, terms = []) {
   if (source === target) return text;
   const tokens = [];
-  const masked = text.replace(/{{\s*([^}\s]+)\s*}}/g, value => {
+  let masked = text.replace(/{{\s*([^}\s]+)\s*}}/g, value => {
     const token = "QITVAR" + tokens.length + "END";
     tokens.push({ token, value });
     return token;
   });
+  if (terms.length) {
+    const dictionary = new Map(terms.map(term => [term.source, term.value]));
+    const escaped = [...dictionary.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(term => term.replace(/[.*+?^$\{\}()|[\]\\]/g, "\\$&"));
+    const pattern = new RegExp(
+      "QITVAR[0-9]+END|(?<![\\p{L}\\p{N}])(?:" + escaped.join("|") + ")(?![\\p{L}\\p{N}])",
+      "gu"
+    );
+    masked = masked.replace(pattern, word => {
+      if (!dictionary.has(word)) return word;
+      const token = "QITVAR" + tokens.length + "END";
+      tokens.push({ token, value: dictionary.get(word) });
+      return token;
+    });
+  }
   const selected = settings();
   const key = config.get("translation_google_api_key", "");
   let translated;
@@ -139,7 +191,7 @@ async function translate(text, source, target, signal) {
     // MyMemory limits q to 500 UTF-8 bytes; split by code points, preserving whitespace.
     const parts = [];
     let part = "";
-    for (const char of masked.match(/QITVAR\d+END|[\s\S]/g) || []) {
+    for (const char of masked.match(/QITVAR\d+END|[\s\S]/gu) || []) {
       if (Buffer.byteLength(part + char) > 450) {
         parts.push(part);
         part = "";
@@ -167,10 +219,10 @@ async function translate(text, source, target, signal) {
     translated = output.join("");
   }
   for (const { token, value } of tokens) {
-    if (!translated.includes(token)) throw new Error("translation_variables_changed");
+    if (translated.split(token).length !== 2) throw new Error("translation_variables_changed");
     translated = translated.split(token).join(value);
   }
-  const variables = value => [...new Set([...value.matchAll(/{{\s*([^}\s]+)\s*}}/g)].map(match => match[1]))].sort();
+  const { variables } = i18n;
   if (
     !translated.trim() ||
     translated.length > 10000 ||
@@ -181,12 +233,12 @@ async function translate(text, source, target, signal) {
 }
 async function enqueue(code, keys, options = {}) {
   const rows = entries(code, keys);
-  if (!rows.length) return null;
+  if (!rows.length || store.read().languages[code]?.translation?.manualPause) return null;
   const language = i18n.languages().find(item => item.code === code);
   const generation = store.read().languages[code]?.translationGeneration || "builtin";
   const job = await queue.enqueue(
     JOB,
-    { code, keys, generation },
+    { code, keys, generation, review: true },
     {
       ...options,
       maxAttempts: 3,
@@ -201,7 +253,7 @@ async function enqueue(code, keys, options = {}) {
           crypto.createHash("sha256").update(JSON.stringify(rows)).digest("hex")
     }
   );
-  mark(code, { status: "queued", error: "" });
+  mark(code, { status: "queued", error: "", keys: keys || null, manualPause: false });
   return { id: String(job._id), code: language.code };
 }
 async function run(payload, context = {}) {
@@ -209,12 +261,30 @@ async function run(payload, context = {}) {
   const currentGeneration = () => store.read().languages[code]?.translationGeneration || "builtin";
   if (!i18n.languages().some(item => item.code === code) || currentGeneration() !== generation)
     return { obsolete: true };
+  const paused = () => store.read().languages[code]?.translation?.manualPause;
+  if (paused()) return { paused: true };
   mark(code, { status: "running", error: "" });
   try {
     let translated = 0;
     for (const row of entries(code, keys).slice(0, 10)) {
       context.assertLease?.();
-      const value = await module.exports.translate(row.text, row.source, code, context.signal);
+      if (paused()) return { paused: true };
+      const settings = store.read().languages[code] || {};
+      const hash = fingerprint(row.text);
+      const known = row.source === "vi" && (settings.glossary?.[hash]?.value || settings.memory?.[hash]);
+      const value =
+        known ||
+        (await module.exports.translate(
+          row.text,
+          row.source,
+          code,
+          context.signal,
+          row.source === "vi" ? Object.values(settings.glossary || {}) : []
+        ));
+      if (paused()) return { paused: true };
+      if (currentGeneration() !== generation) return { obsolete: true };
+      if (i18n.variables(value).join(" ") !== i18n.variables(row.text).join(" "))
+        throw new Error("translation_variables_changed");
       context.assertLease?.();
       store.update(state => {
         if (currentGeneration() !== generation) return;
@@ -226,6 +296,11 @@ async function run(payload, context = {}) {
           messages: {},
           customMessages: {}
         });
+        if (payload.review) {
+          (language.suggestions ||= {})[row.key] = { value, sourceHash: hash };
+          translated++;
+          return;
+        }
         if (row.custom) (language.customMessages ||= {})[row.key] = value;
         else {
           let target = (language.messages ||= {});
@@ -246,6 +321,8 @@ async function run(payload, context = {}) {
     return { translated, missing: entries(code).length };
   } catch (error) {
     if (context.signal?.aborted) throw error;
+    if (currentGeneration() !== generation) return { obsolete: true };
+    if (paused()) return { paused: true };
     mark(code, { status: error.quota ? "paused" : "failed", error: error.quota ? "quota" : "provider" });
     if (error.quota) {
       await queue.enqueue(JOB, payload, { delayMs: 24 * 60 * 60 * 1000, maxAttempts: 3 });
@@ -267,6 +344,26 @@ function init() {
 }
 async function retry(code) {
   if (!i18n.languages().some(item => item.code === code)) throw new AppError(404, "errors.not_found");
-  return enqueue(code, undefined, { dedupeKey: undefined, delayMs: 1 });
+  const current = store.read().languages[code]?.translation;
+  if (current?.manualPause) pause(code, false);
+  return enqueue(code, current?.manualPause ? current.keys || undefined : undefined, {
+    dedupeKey: undefined,
+    delayMs: 1
+  });
 }
-module.exports = { queueMissing, settings, configure, entries, status, translate, enqueue, run, init, retry };
+module.exports = {
+  fingerprint,
+  notify,
+  pause,
+  glossary,
+  queueMissing,
+  settings,
+  configure,
+  entries,
+  status,
+  translate,
+  enqueue,
+  run,
+  init,
+  retry
+};

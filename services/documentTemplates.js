@@ -49,7 +49,8 @@ function validate(id, value) {
     Object.assign(out, require("./emailTemplates").validate(id.slice(6), value));
     if (value.mode === "full") return out;
   }
-  for (const lang of ["vi", "en"]) {
+  for (const lang of new Set(["vi", "en", ...Object.keys(value.html || {})])) {
+    if (require("./languageTags").canonical(lang) !== lang) throw new AppError(400, "layout.invalid");
     const clean = html.validate(value.html?.[lang] ?? "", value.css ?? "", d.variables, {
       language: lang,
       requiredVariable: value.mode === "full" ? "{{body}}" : undefined
@@ -229,7 +230,7 @@ function common(purpose) {
 }
 function wrap(purpose, body, values = {}, standalone = false, commonOverride) {
   const layout = commonOverride === undefined ? common(purpose) : commonOverride,
-    lang = values.language === "en" ? "en" : "vi";
+    lang = require("./languageTags").match(values.language, Object.keys(layout?.html || {}), "vi");
   return !standalone && layout?.mode === "full"
     ? html.document(layout.html[lang], layout.css, { ...values, body }, ["body"])
     : html.document(body);

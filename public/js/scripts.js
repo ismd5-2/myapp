@@ -1433,7 +1433,7 @@
   }
 
   let dateFormatter;
-  function formatDateTime(value, locale = document.documentElement.lang === "vi" ? "vi-VN" : "en-US") {
+  function formatDateTime(value, locale = window.App?.i18n?.locale || document.documentElement.lang || "vi-VN") {
     if (value == null || value === "") return "";
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "";
