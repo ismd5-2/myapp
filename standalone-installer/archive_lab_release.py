@@ -79,15 +79,13 @@ def verify_release(directory, download):
 
 
 def archive_release(output: Path, expected_commit: str, source_layout: Path | None = None) -> None:
-    online_install.BASE_URL = LAB_HOST + "/ismd5-installer"
     output.mkdir(mode=0o700)
     with tempfile.TemporaryDirectory(prefix="ismd5-standalone-archive-") as directory:
         work = Path(directory).resolve()
-        fetch = online_install.fetch
 
         def download(relative, destination, limit):
             print(f"Reading signed release file {destination.name}", flush=True)
-            fetch(relative, destination, limit)
+            online_install.download_file(f"{LAB_HOST}/ismd5-installer/{relative}", destination, limit)
 
         statement, _ = verify_release(work, download)
         if statement["commit"] != expected_commit:

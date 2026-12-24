@@ -11,7 +11,7 @@ người chủ động chọn đầu ra máy đọc.
 Tải lại bootstrap và chạy bằng root, dùng **đúng tên miền của lần cài trước**:
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o install.sh && bash install.sh --distribution-host lab.quangit.pro --domain app.example.com
+curl -fsS https://raw.githubusercontent.com/ismd5-2/myapp/gh-pages/install.sh -o install.sh && bash install.sh --domain app.example.com
 ```
 
 Chọn `y` để tiếp tục khi bộ cài nhận diện được cài đặt dở thuộc chính nó.

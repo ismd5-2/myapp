@@ -1,3 +1,7 @@
+## Chưa phát hành
+
+- Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy đã cài cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
+
 ## 1.153.0 · 25/12/2026
 
 - Quản trị → Website → Quản lý ngôn ngữ hỗ trợ tìm kiếm theo nhóm, sửa nhiều trang, lưu nháp riêng, xem trước, xuất bản và khôi phục từng thay đổi. Nhập xuất JSON, CSV và Excel.
