@@ -3,6 +3,7 @@ const middleware = require("../middleware");
 const languages = require("../services/languages");
 const i18n = require("../services/i18n");
 const audit = require("../services/audit");
+const permissions = require("../services/adminPermissions");
 const translation = require("../services/languageTranslation");
 const router = express.Router();
 const catalog = require("../services/languageCatalog");
@@ -25,6 +26,10 @@ const actor = req => String(req.user._id || req.user.id);
 router.use((req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   next();
+});
+router.get("/translation/lara", async (req, res) => {
+  if (!permissions.can(req.user, "languages.write")) throw new AppError(403, "errors.forbidden");
+  res.apiSuccess(await translation.usage());
 });
 router.get("/:code/catalog", (req, res) => res.apiSuccess(catalog.page(req.params.code, req.query)));
 router.get("/:code/copy", (req, res) => res.apiSuccess(catalog.copy(req.params.code, req.query.from)));

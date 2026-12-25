@@ -420,3 +420,61 @@ test("auto tries every available Lara ID before MyMemory, while authentication e
   await assert.rejects(translation.translate("Annuler", "vi", "fr", controller.signal), { name: "AbortError" });
   assert.equal(mock.mock.callCount(), 4);
 });
+
+test("Lara estimates use UTC cycles, clamp short months and keep separate balances", () => {
+  const { snapshot } = require("../../services/laraUsage");
+  const now = Date.UTC(2028, 1, 29);
+  const doc = {
+    _id: "opaque",
+    resetDay: 31,
+    days: { "2028-01-30": 999, "2028-01-31": 60, "2028-02-28": 40 }
+  };
+  const prior = snapshot(doc, now - 1);
+  assert.equal(prior.remaining, 9900);
+  assert.equal(prior.resetAt, now);
+  const next = snapshot(doc, now);
+  assert.equal(next.remaining, 10000);
+  assert.equal(next.resetAt, Date.UTC(2028, 2, 31));
+  assert.equal(snapshot({ limit: 1, days: doc.days }, now).remaining, 0);
+  assert.equal(snapshot({}, Date.UTC(2027, 11, 31)).resetAt, Date.UTC(2028, 0, 1));
+});
+
+test("Lara separates active leases, legacy cooldown, throttling, exhaustion and unconfirmed refill", () => {
+  const { snapshot } = require("../../services/laraUsage");
+  const now = Date.UTC(2027, 0, 2);
+  const doc = { _id: "opaque", active: [{ token: "private", until: now + 1000 }, { until: now - 1 }] };
+  const active = snapshot(doc, now);
+  assert.equal(active.activeUntil, now + 1000);
+  assert.doesNotMatch(JSON.stringify(active), /private/);
+  assert.equal(snapshot(doc, now, now + 10).reason, "waiting");
+  doc.rateUntil = now + 60000;
+  assert.equal(snapshot(doc, now).reason, "rate");
+  assert.equal(snapshot(doc, now).remaining, 10000);
+  doc.quotaUntil = now + 86400000;
+  const exhausted = snapshot(doc, now);
+  assert.equal(exhausted.reason, "quota");
+  assert.equal(exhausted.retryAt, doc.quotaUntil);
+  assert.equal(exhausted.remaining, 0);
+  const after = snapshot(doc, doc.quotaUntil);
+  assert.equal(after.activeUntil, null);
+  assert.equal(after.reason, null);
+  assert.equal(after.retryAt, null);
+  assert.equal(after.remaining, null);
+  assert.equal(snapshot({ ...doc, lastUsedAt: doc.quotaUntil + 1 }, doc.quotaUntil + 2).remaining, 10000);
+});
+
+test("Lara rejects invalid calibration and unconfigured references", async () => {
+  const { adjust } = require("../../services/laraUsage");
+  const valid = { ref: "opaque", limit: 100, resetDay: 1 };
+  for (const values of [
+    { limit: 0 },
+    { limit: 1.2 },
+    { resetDay: 32 },
+    { remaining: 101 },
+    { remaining: -1 },
+    { remaining: "1" }
+  ]) {
+    await assert.rejects(adjust([{ ...valid, ...values }], ["opaque"]), { statusCode: 400 });
+  }
+  await assert.rejects(adjust([valid], ["other"]), { statusCode: 409 });
+});
