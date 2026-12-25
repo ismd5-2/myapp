@@ -266,3 +266,157 @@ test("corrupt output cannot block later keys or become visible to visitors", asy
   assert.equal(store.read().languages.fr.translation.error, "variables");
   assert.equal(jobs.length, 1);
 });
+
+function laraFixture(t, provider = "lara") {
+  const jobs = fixture(t);
+  const credentials = require("../../services/credentialProviders");
+  globalThis.configs = {
+    translation_provider: provider,
+    translation_lara_api_key: "original-id",
+    translation_lara_secret: "original-secret"
+  };
+  const save = t.mock.method(config, "setMany", async rows => {
+    for (const { key, value } of rows)
+      globalThis.configs[key] = credentials.keys.has(key) ? credentials.encode(value) : value;
+  });
+  const update = input => translation.configure({ provider, email: "", ...input });
+  const second = { id: "second-id", secret: "second-secret" };
+  const third = { id: "third-id", secret: "third-secret" };
+  return { ...jobs, save, update, second, third };
+}
+
+test("Lara import merges encrypted pairs in order, replaces secrets and removes only selected keys", async t => {
+  const { update, second, third } = laraFixture(t);
+  const original = translation.settings();
+  const result = await update({ laraKeys: [second, third] });
+  assert.equal(result.laraKeyRefs.length, 3);
+  assert.equal(result.laraKeyRefs[0], original.laraKeyRefs[0]);
+  assert.doesNotMatch(
+    JSON.stringify([globalThis.configs, result, catalog.summary()]),
+    /(?:original|second|third)-(?:id|secret)/
+  );
+  assert.ok(config.maskConfig({ key: "translation_lara_api_keys", value: "hidden" }).masked);
+  assert.deepEqual(await update({ laraKeys: [] }), result);
+  assert.deepEqual(await update({ laraKeys: [{ ...second, secret: "new-secret" }] }), result);
+  const next = await update({ removeLaraKeys: [result.laraKeyRefs[0]] });
+  assert.deepEqual(next.laraKeyRefs, result.laraKeyRefs.slice(1));
+  assert.equal(config.get("translation_lara_api_key"), second.id);
+  assert.equal(config.get("translation_lara_secret"), "new-secret");
+  assert.deepEqual(JSON.parse(config.get("translation_lara_api_keys")), [third]);
+  await assert.rejects(update({ removeLaraKeys: original.laraKeyRefs }), { statusCode: 409 });
+  assert.equal((await update({ clearLaraKey: true })).hasLaraKey, false);
+  assert.equal(config.get("translation_lara_api_keys"), "");
+});
+
+test("Lara rejects malformed, duplicate and oversized imports before writing any credentials", async t => {
+  const { update, second, save } = laraFixture(t);
+  for (const laraKeys of [
+    [second, null],
+    [second, { id: "other" }],
+    [second, { ...second, id: " second-id " }],
+    [{ id: 1, secret: "x" }],
+    [{ ...second, secret: " " }],
+    [{ ...second, secret: "a\nb" }],
+    [{ ...second, secret: "x".repeat(501) }],
+    "not a list",
+    null,
+    Array.from({ length: 50 }, (_, i) => ({ ...second, id: "id-" + i }))
+  ]) {
+    await assert.rejects(update({ laraKeys, googleKey: "different" }), { statusCode: 400 });
+  }
+  assert.equal(config.get("translation_lara_api_key"), "original-id");
+  assert.equal(save.mock.callCount(), 0);
+});
+
+test("pinned Lara retries the same masked text, skips exhausted IDs across batches and reuses them after expiry", async t => {
+  const { update, second, third } = laraFixture(t);
+  await update({ laraKeys: [second, third] });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 1) });
+  const attempts = [];
+  const fetch = t.mock.method(global, "fetch", async () => {
+    throw new Error("unexpected provider");
+  });
+  t.mock.method(Translator.prototype, "translate", async function (text, from, to, options) {
+    const { id, secret } = this.client.accessKey;
+    attempts.push([id, secret, text]);
+    assert.equal(options.noTrace, true);
+    if (id === "original-id") throw Object.assign(new Error(), { statusCode: 402 });
+    if (id === second.id && attempts.length === 2) throw Object.assign(new Error(), { statusCode: 429 });
+    return { translation: "OK " + text };
+  });
+  const call = text => translation.translate(text, "vi", "fr");
+  assert.equal(await call("Chào {{user}}"), "OK Chào {{user}}");
+  assert.equal(await call("Tiếp"), "OK Tiếp");
+  t.mock.timers.tick(60001);
+  assert.equal(await call("Khác"), "OK Khác");
+  assert.deepEqual(attempts, [
+    ["original-id", "original-secret", "Chào QITVAR0END"],
+    [second.id, second.secret, "Chào QITVAR0END"],
+    [third.id, third.secret, "Chào QITVAR0END"],
+    [third.id, third.secret, "Tiếp"],
+    [second.id, second.secret, "Khác"]
+  ]);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("Lara job preserves progress, waits for the earliest key and resumes only untranslated items", async t => {
+  const { update, second, create, jobs } = laraFixture(t);
+  await update({ laraKeys: [second] });
+  await create("fr", "auto");
+  const payload = { ...jobs[0].payload, keys: ["login", "password"] };
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 1) });
+  const calls = [];
+  t.mock.method(Translator.prototype, "translate", async function (text) {
+    calls.push([this.client.accessKey.id, text]);
+    if (calls.length === 1) return { translation: "Connexion" };
+    if (calls.length === 2) throw Object.assign(new Error(), { type: "QuotaExceeded" });
+    if (calls.length === 3) throw Object.assign(new Error(), { statusCode: 429 });
+    return { translation: "Mot de passe" };
+  });
+  assert.equal((await translation.run(payload)).paused, true);
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[1].options.delayMs, 60000);
+  assert.equal(i18n.translate("fr", "login"), "Connexion");
+  assert.equal(store.read().languages.fr.translation.error, "quota");
+  await assert.rejects(translation.translate("Autre", "vi", "fr"), { quota: true, delayMs: 60000 });
+  assert.equal(calls.length, 3);
+  t.mock.timers.tick(60001);
+  assert.equal((await translation.run(jobs[1].payload)).translated, 1);
+  assert.deepEqual(calls[3], calls[2]);
+  assert.equal(i18n.translate("fr", "password"), "Mot de passe");
+  assert.equal(store.read().languages.fr.translation.status, "completed");
+});
+
+test("auto tries every available Lara ID before MyMemory, while authentication errors and cancellation never rotate", async t => {
+  const { update, second } = laraFixture(t, "auto");
+  await update({ laraKeys: [second] });
+  const seen = [];
+  const mock = t.mock.method(Translator.prototype, "translate", async function () {
+    seen.push(this.client.accessKey.id);
+    throw Object.assign(new Error(), { statusCode: 402 });
+  });
+  t.mock.method(global, "fetch", async url => {
+    seen.push(url.hostname);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ responseStatus: 200, responseData: { translatedText: "Bonjour" } })
+    };
+  });
+  assert.equal(await translation.translate("Chào", "vi", "fr"), "Bonjour");
+  assert.deepEqual(seen, ["original-id", second.id, "api.mymemory.translated.net"]);
+  cache.clear("languages.quotas");
+  await update({ provider: "lara" });
+  mock.mock.mockImplementation(async () => {
+    throw Object.assign(new Error("sensitive"), { statusCode: 401 });
+  });
+  await assert.rejects(translation.translate("Autre", "vi", "fr"), { message: "translation_provider_unavailable" });
+  assert.equal(mock.mock.callCount(), 3);
+  const controller = new AbortController();
+  mock.mock.mockImplementation(async () => {
+    controller.abort();
+    throw Object.assign(new Error(), { statusCode: 429 });
+  });
+  await assert.rejects(translation.translate("Annuler", "vi", "fr", controller.signal), { name: "AbortError" });
+  assert.equal(mock.mock.callCount(), 4);
+});

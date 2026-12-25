@@ -1,3 +1,7 @@
+## Lara Translate · 1.155.0
+
+Quản lý ngôn ngữ hỗ trợ tối đa 50 cặp khóa Lara, nhập tay và [nhập JSON](FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550). Từng ID có thời gian chờ riêng. Danh mục vi/en có 13.129 khóa.
+
 ## Dịch tự động · 1.154.0
 
 Danh mục vi/en có 13.121 khóa. Ba chế độ dịch dùng chung hàng đợi, lịch sử và cơ chế kiểm tra phiên bản. Bổ sung Lara, bộ đệm 7 ngày và chuyển dịch vụ trong chế độ tự động. [Hướng dẫn quản trị](FRONTEND_I18N.md).

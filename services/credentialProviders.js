@@ -129,6 +129,8 @@ const PROVIDERS = [
   }
 ];
 const keys = new Set(PROVIDERS.map(item => item.id));
+// Structured credentials are edited as pairs in Language Management only.
+keys.add("translation_lara_api_keys");
 function encryptionReady() {
   try {
     require("./secretKeyring").active();

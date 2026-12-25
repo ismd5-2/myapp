@@ -566,7 +566,14 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     }
   }
   async function reload() {
+    const previousKeys = schema.translation.laraKeyRefs;
     schema = await request("/schema?compact=1");
+    if (
+      !saving &&
+      !savedKeys.querySelector("input:checked") &&
+      previousKeys.join() !== schema.translation.laraKeyRefs.join()
+    )
+      showSavedKeys();
     items = schema.languages;
     drawList();
     const previous = area.value;
@@ -939,24 +946,85 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   googleKey.placeholder = App.t(
     schema.translation?.hasGoogleKey ? "language_auto.key_configured" : "language_auto.key_empty"
   );
-  const laraId = node("input", "", "form-control");
-  const laraSecret = node("input", "", "form-control");
-  const setLaraState = () => {
-    for (const input of [laraId, laraSecret]) {
+  const lara = node("fieldset", "", "border rounded p-4 mb-4");
+  const laraTitle = node("legend", "", "fs-6 fw-bold mb-2");
+  const savedKeys = node("div", "", "d-flex flex-wrap gap-4 mb-3");
+  const keyRows = node("div");
+  const keyFile = node("input", "", "form-control");
+  keyFile.type = "file";
+  keyFile.accept = ".json,application/json";
+  keyFile.dataset.laraImport = "1";
+  const keyLimit = schema.translation.laraKeyLimit;
+  const addPair = () => {
+    if (keyRows.childElementCount >= keyLimit) return App.toast(modeText("lara_limit", { limit: keyLimit }), true);
+    const row = node("div", "", "row g-3 align-items-end mb-3");
+    for (const key of ["lara_id", "lara_secret"]) {
+      const input = node("input", "", "form-control");
       input.type = "password";
       input.autocomplete = "new-password";
-      input.value = "";
-      input.placeholder = modeText(schema.translation?.hasLaraKey ? "key_configured" : "lara_empty");
+      input.dataset.laraField = key;
+      field(modeText(key), input, row, "col-12 col-md");
     }
+    const actions = node("div", "", "col-12 col-md-auto");
+    actions.append(button(modeText("lara_remove_row"), () => row.remove(), "btn btn-light-danger btn-sm"));
+    row.append(actions);
+    keyRows.append(row);
   };
-  setLaraState();
+  const showSavedKeys = () => {
+    const refs = schema.translation.laraKeyRefs;
+    laraTitle.textContent = modeText("lara_saved", { count: refs.length });
+    savedKeys.replaceChildren();
+    refs.forEach((ref, index) => {
+      const label = node("label", "", "form-check form-check-custom gap-2");
+      const box = node("input", "", "form-check-input");
+      box.type = "checkbox";
+      box.value = ref;
+      label.append(box, node("span", modeText("lara_remove", { number: index + 1, ref: ref.slice(0, 8) })));
+      savedKeys.append(label);
+    });
+  };
+  function resetKeys() {
+    keyFile.value = "";
+    keyRows.replaceChildren();
+    showSavedKeys();
+    addPair();
+  }
+  resetKeys();
+  lara.append(
+    laraTitle,
+    savedKeys,
+    node("p", modeText("lara_help", { limit: keyLimit }), "fs-7 text-gray-700"),
+    keyRows,
+    button(modeText("lara_add"), addPair, "btn btn-sm btn-light-primary mb-4")
+  );
+  field(modeText("lara_import"), keyFile, lara, "d-block mb-2");
+  lara.append(node("code", '[{"id":"ACCESS_KEY_ID","secret":"ACCESS_KEY_SECRET"}]', "text-break"));
+  async function newKeys() {
+    const pairs = [];
+    for (const row of keyRows.children) {
+      const [id, secret] = [...row.querySelectorAll("input")].map(input => input.value.trim());
+      if (id || secret) pairs.push({ id, secret });
+    }
+    const file = keyFile.files[0];
+    if (file) {
+      try {
+        if (file.size > 256 * 1024) throw new Error();
+        const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+        const rows = Array.isArray(data) ? data : data?.laraKeys;
+        if (!Array.isArray(rows) || !rows.length || rows.length > keyLimit) throw new Error();
+        for (const row of rows) pairs.push({ id: row.id, secret: row.secret });
+      } catch {
+        throw new Error(modeText("lara_invalid"));
+      }
+    }
+    return pairs;
+  }
   const email = node("input", "", "form-control");
   email.type = "email";
   email.value = schema.translation?.email || "";
   field(App.t("language_auto.provider"), provider, translationForm, "d-block mb-3");
   field(App.t("language_auto.google_key"), googleKey, translationForm, "d-block mb-3");
-  field(modeText("lara_id"), laraId, translationForm, "d-block mb-3");
-  field(modeText("lara_secret"), laraSecret, translationForm, "d-block mb-3");
+  translationForm.append(lara);
   field(App.t("language_auto.email"), email, translationForm, "d-block mb-3");
   translationForm.append(node("p", App.t("language_auto.help"), "text-muted fs-7"));
   const settingsSave = node("button", App.t("admin.save"), "btn btn-sm btn-primary align-self-start");
@@ -977,27 +1045,29 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   translationForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (saving || !translationForm.reportValidity()) return;
-    if (
-      !!laraId.value.trim() !== !!laraSecret.value.trim() ||
-      (provider.value === "lara" && !schema.translation.hasLaraKey && !laraId.value.trim())
-    )
-      return App.toast(modeText("lara_pair"), true);
     saving = true;
     const controls = [...translationForm.querySelectorAll("input, select, button")];
     controls.forEach(item => (item.disabled = true));
     try {
+      const laraKeys = await newKeys();
+      const removeLaraKeys = [...savedKeys.querySelectorAll("input:checked")].map(box => box.value);
+      if (provider.value === "lara" && !laraKeys.length && removeLaraKeys.length === savedKeys.childElementCount)
+        return App.toast(modeText("lara_pair"), true);
+      if (removeLaraKeys.length && !(await App.confirm(modeText("lara_confirm", { count: removeLaraKeys.length }))))
+        return;
+      if (!root.isConnected) return;
       schema.translation = await request("/translation/settings", {
         method: "PUT",
         body: {
           provider: provider.value,
           googleKey: googleKey.value,
           email: email.value,
-          laraId: laraId.value,
-          laraSecret: laraSecret.value
+          laraKeys,
+          removeLaraKeys
         }
       });
       googleKey.value = "";
-      setLaraState();
+      resetKeys();
       draft?.markClean();
       googleKey.placeholder = App.t(
         schema.translation.hasGoogleKey ? "language_auto.key_configured" : "language_auto.key_empty"
@@ -1008,6 +1078,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     } finally {
       saving = false;
       controls.forEach(item => (item.disabled = false));
+      if (pendingRefresh) void refreshStatus();
     }
   });
   let refreshing = false;

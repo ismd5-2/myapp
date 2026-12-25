@@ -17,7 +17,7 @@ const cache = require("../../services/cache");
 test(
   "page-scoped i18n: vi/en login, real authenticated AJAX navigation, Admin scope isolation",
   {
-    skip: !process.env.PAGE_I18N_MONGO_URI && "requires disposable PAGE_I18N_MONGO_URI",
+    skip: !process.env.PAGE_I18N_MONGO_URI && "requires disposable replica set PAGE_I18N_MONGO_URI",
     timeout: 120000
   },
   async () => {
@@ -154,6 +154,11 @@ test(
         await page.setCookie({ name: "lang", value: lang, url: origin });
         await page.goto(origin + "/admin?tab=languages", { waitUntil: "networkidle0" });
         await page.waitForSelector("[data-translation-key]");
+        await page.$eval("[data-lara-import]", input => (input.closest("details").open = true));
+        assert.equal(
+          await page.$eval("[data-lara-import]", input => input.closest("label").querySelector("span").textContent),
+          i18n.translate(lang, "language_auto.lara_import")
+        );
         const saveText = await page.$eval("[data-language-save]", button => button.textContent);
         assert.equal(saveText, i18n.translate(lang, "language_catalog.draft"));
         for (const width of [320, 390, 1280]) {
@@ -202,6 +207,57 @@ test(
       await page.click(".swal2-confirm");
       await page.waitForFunction(() => document.querySelector("[data-language-publish]")?.parentElement.hidden);
       assert.equal(i18n.translate("vi", "auth.remember_me"), "Draft A");
+      await services.config.setMany(
+        Object.entries(globalThis.configs).map(([key, value]) => ({ key, value, type: typeof value }))
+      );
+      const file = path.join(dir, "lara.json");
+      fs.writeFileSync(file, JSON.stringify([{ id: "import-fixture-id", secret: "import-fixture-secret" }]));
+      const upload = await page.$("[data-lara-import]");
+      await upload.evaluate(input => (input.closest("details").open = true));
+      await upload.uploadFile(file);
+      await page.type('[data-lara-field="lara_id"]', "manual-fixture-id");
+      await page.type('[data-lara-field="lara_secret"]', "manual-fixture-secret");
+      const saveSettings = async () => {
+        const response = page.waitForResponse(r => r.url().endsWith("/languages/translation/settings"));
+        await upload.evaluate(input => input.form.requestSubmit());
+        const res = await response;
+        assert.equal(res.status(), 200);
+        const data = (await res.json()).data;
+        assert.doesNotMatch(JSON.stringify(data), /fixture-(id|secret)/);
+        await page.waitForFunction(
+          count => {
+            const input = document.querySelector("[data-lara-import]");
+            return (
+              !input.disabled &&
+              !input.files.length &&
+              input.form.querySelectorAll('input[type="checkbox"]').length === count
+            );
+          },
+          {},
+          data.laraKeyRefs.length
+        );
+        return data.laraKeyRefs;
+      };
+      const refs = await saveSettings();
+      assert.equal(refs.length, 2);
+      assert.equal(await page.$eval('[data-lara-field="lara_secret"]', input => input.value), "");
+      assert.equal(services.config.get("translation_lara_api_key"), "manual-fixture-id");
+      const rows = await mongoose.connection
+        .collection("configs")
+        .find({ key: /^translation_lara_/ })
+        .toArray();
+      assert.equal(rows.length, 3);
+      for (const row of rows) {
+        assert.equal(row.public, false);
+        assert.match(row.value, /^v[12]\./);
+      }
+      await upload.evaluate(input => input.form.querySelector('input[type="checkbox"]').click());
+      const saving = saveSettings();
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      await page.click(".swal2-confirm");
+      assert.deepEqual(await saving, refs.slice(1));
+      assert.equal(services.config.get("translation_lara_api_key"), "import-fixture-id");
+      assert.equal(services.config.get("translation_lara_secret"), "import-fixture-secret");
       assert.deepEqual(errors, []);
       console.log("PASS: vi/en × 320/390/1280, scoped wallet/shop AJAX, Admin/guest scope isolation");
     } finally {

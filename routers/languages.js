@@ -10,9 +10,11 @@ const store = require("../services/localeStore");
 router.use(middleware.auth, middleware.admin);
 router.put("/translation/settings", async (req, res, next) => {
   try {
-    const item = await translation.configure(req.body);
-    await audit.record(req, { action: "language.translation.settings", resource: "language" });
-    res.apiSuccess(item);
+    await audit.transaction(req, { action: "language.translation.settings", resource: "language" }, tx =>
+      translation.configure(req.body, tx)
+    );
+    translation.notify("");
+    res.apiSuccess(translation.settings());
   } catch (error) {
     next(error);
   }
