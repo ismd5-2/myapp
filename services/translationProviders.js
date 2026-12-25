@@ -2,6 +2,7 @@
 const crypto = require("node:crypto");
 const { Translator, AccessKey } = require("@translated/lara");
 const config = require("./config");
+const laraKeys = require("./laraKeys");
 const cache = require("./cache");
 const AppError = require("./appError");
 const DAY = 86400000;
@@ -15,13 +16,13 @@ function settings() {
   return {
     provider: config.get("translation_provider", "auto"),
     hasGoogleKey: !!config.get("translation_google_api_key", ""),
-    hasLaraKey: !!(config.get("translation_lara_api_key", "") && config.get("translation_lara_secret", "")),
+    ...laraKeys.summary(),
     email: config.get("translation_mymemory_email", "")
   };
 }
-async function configure(input = {}) {
+async function configure(input = {}, tx) {
   if (
-    !["auto", ...providers].includes(input.provider) ||
+    !["auto", ...providers].includes(input?.provider) ||
     [input.googleKey, input.laraId, input.laraSecret].some(
       v => v !== undefined && (typeof v !== "string" || v.length > 500 || /[\r\n]/.test(v))
     ) ||
@@ -35,15 +36,15 @@ async function configure(input = {}) {
     { key: "translation_provider", value: input.provider, type: "string" },
     { key: "translation_mymemory_email", value: input.email.trim(), type: "string" }
   ];
-  for (const [key, value, clear] of [
-    ["translation_google_api_key", input.googleKey, input.clearGoogleKey],
-    ["translation_lara_api_key", input.laraId, input.clearLaraKey],
-    ["translation_lara_secret", input.laraSecret, input.clearLaraKey]
-  ]) {
-    if (value?.trim() || clear === true) rows.push({ key, value: clear === true ? "" : value.trim(), type: "string" });
-  }
-  await config.setMany(rows);
-  return settings();
+  if (input.googleKey?.trim() || input.clearGoogleKey === true)
+    rows.push({
+      key: "translation_google_api_key",
+      value: input.clearGoogleKey === true ? "" : input.googleKey.trim(),
+      type: "string"
+    });
+  rows.push(...(await laraKeys.changes(input, tx)));
+  await config.setMany(rows, tx);
+  if (!tx) return settings();
 }
 
 function decode(text) {
@@ -74,8 +75,7 @@ async function http(url, options, signal) {
   if (!response.ok || !data) throw unavailable();
   return data;
 }
-async function google(text, source, target, signal) {
-  const key = config.get("translation_google_api_key", "");
+async function google(text, source, target, signal, { id: key }) {
   if (!key) throw new Error("translation_google_key_required");
   const data = await http(
     "https://translation.googleapis.com/language/translate/v2",
@@ -89,9 +89,7 @@ async function google(text, source, target, signal) {
   return decode(data.data?.translations?.[0]?.translatedText || "");
 }
 let laraClient;
-async function lara(text, source, target, signal) {
-  const id = config.get("translation_lara_api_key", "");
-  const secret = config.get("translation_lara_secret", "");
+async function lara(text, source, target, signal, { id, secret }) {
   if (!id || !secret) throw new Error("translation_lara_key_required");
   const key = digest([id, secret]);
   if (laraClient?.key !== key)
@@ -105,14 +103,13 @@ async function lara(text, source, target, signal) {
     if (
       error.statusCode === 429 ||
       error.statusCode === 402 ||
-      /quota|usage.?limit|out.?of.?credits/i.test(error.type || "")
+      /quota|usage.?limit|out.?of.?credits|insufficient.?credits/i.test(error.type || "")
     )
       throw quota(error.statusCode === 429 ? 60000 : DAY);
     throw unavailable();
   }
 }
-async function mymemory(text, source, target, signal) {
-  const email = config.get("translation_mymemory_email", "");
+async function mymemory(text, source, target, signal, { id: email }) {
   const parts = [];
   let part = "";
   for (const char of text.match(/QITVAR\d+END|[\s\S]/gu) || []) {
@@ -143,42 +140,46 @@ async function mymemory(text, source, target, signal) {
   return output.join("");
 }
 const adapters = { google, lara, mymemory };
+function accounts(provider) {
+  if (provider === "lara") return laraKeys.read();
+  return [{ id: config.get(provider === "google" ? "translation_google_api_key" : "translation_mymemory_email", "") }];
+}
+
 async function request(text, source, target, signal, restore) {
-  const selected = settings();
-  const auto = selected.provider === "auto";
-  const order = auto
-    ? providers.filter(id => id === "mymemory" || (id === "google" ? selected.hasGoogleKey : selected.hasLaraKey))
-    : [selected.provider];
+  const selected = config.get("translation_provider", "auto");
+  const auto = selected === "auto";
   let retryAt = Infinity,
     last;
-  for (const id of order) {
+  for (const id of auto ? providers : [selected]) {
     signal?.throwIfAborted();
     if (!providers.includes(id)) throw unavailable();
-    const account = digest([
-      id,
-      id === "google"
-        ? config.get("translation_google_api_key", "")
-        : id === "lara"
-          ? config.get("translation_lara_api_key", "")
-          : selected.email
-    ]);
-    const until = await cache.remember(LIMITS, account, () => undefined);
-    if (until > Date.now()) {
-      retryAt = Math.min(retryAt, until);
-      continue;
-    }
-    try {
-      const result = await adapters[id](text, source, target, signal);
+    const keys = accounts(id);
+    if (!auto && !keys.length) throw new Error("translation_lara_key_required");
+    for (const key of keys) {
+      if (auto && !key.id && id !== "mymemory") continue;
+      const account = digest([id, key.id]);
+      const until = await cache.remember(LIMITS, account, () => undefined);
       signal?.throwIfAborted();
-      if (typeof result !== "string" || !result.trim()) throw unavailable();
-      return restore(result);
-    } catch (error) {
-      signal?.throwIfAborted();
-      if (error.quota) {
+      if (until > Date.now()) {
+        retryAt = Math.min(retryAt, until);
+        continue;
+      }
+      try {
+        const result = await adapters[id](text, source, target, signal, key);
+        signal?.throwIfAborted();
+        if (typeof result !== "string" || !result.trim()) throw unavailable();
+        return restore(result);
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (!error.quota) {
+          if (!auto) throw error;
+          last = error;
+          break;
+        }
         const next = Date.now() + error.delayMs;
         cache.set(LIMITS, account, next, { ttlMs: error.delayMs });
         retryAt = Math.min(retryAt, next);
-      } else last = error;
+      }
     }
   }
   if (retryAt !== Infinity) throw quota(Math.max(1000, retryAt - Date.now()));
@@ -187,7 +188,7 @@ async function request(text, source, target, signal, restore) {
 
 async function cached(text, source, target, signal, terms, produce) {
   signal?.throwIfAborted();
-  const key = digest(["v1", settings().provider, source, target, text, terms]);
+  const key = digest(["v1", config.get("translation_provider", "auto"), source, target, text, terms]);
   const value = await cache.remember(CACHE, key, produce, { ttlMs: 7 * DAY, maxEntries: 4000, distributed: true });
   signal?.throwIfAborted();
   return value;

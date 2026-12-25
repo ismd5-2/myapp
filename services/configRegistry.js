@@ -55,6 +55,7 @@ function definition(key) {
   const entry = Object.hasOwn(definitions, key) ? definitions[key] : {};
   const group = Object.entries(prefixes).find(([, expression]) => new RegExp(expression).test(key))?.[0] || "custom";
   let manager = null;
+  if (key === "translation_lara_api_keys") manager = "languages";
   if (/^(?:email_template_|document_template_)/.test(key)) manager = "email-studio";
   if (/^(site_(?:logo|favicon|announcement)|pwa_)/.test(key) || key === "table_presentation")
     manager = "website-settings";

@@ -7,7 +7,7 @@
 - Trình duyệt lưu các từ điển đã tải trong bộ nhớ của tài liệu. Khi quay lại cùng phạm vi với cùng ngôn ngữ và phiên bản bản dịch, frontend tái sử dụng từ điển. Làm mới từ trình Quản lý ngôn ngữ xóa bộ nhớ đệm. Response đến muộn không được ghi đè từ điển của trang mới.
 - Service Worker dùng scope=push cố định, giới hạn ở hai khóa tiêu đề và nội dung mặc định của thông báo. Nội dung bản dịch công khai vẫn có thể đọc từ tài nguyên riêng của trang.
 - Endpoint JavaScript tuần tự hóa dữ liệu với JSON.stringify rồi escape ký tự <, U+2028 và U+2029. Khi thêm cách ghép khóa động mới ngoài template prefix và [namespace,key].join, mở rộng bộ chọn trong services/frontendI18n.js và kiểm thử thiếu khóa.
-- Kiểm thử gồm test/unit/page-i18n.test.js, test/unit/frontend-i18n.test.js và test/browser/page-i18n.browser.test.js với Mongo riêng tại PAGE_I18N_MONGO_URI.
+- Kiểm thử gồm test/unit/page-i18n.test.js, test/unit/frontend-i18n.test.js và test/browser/page-i18n.browser.test.js với MongoDB replica set riêng tại PAGE_I18N_MONGO_URI.
 
 # i18n cho JavaScript frontend
 
@@ -31,10 +31,30 @@
 - Khi chuyển sang tự xuất bản, các đề xuất đang chờ duyệt vẫn cần duyệt. Hệ thống giữ bản dịch đã nhập, khóa có nháp riêng và lựa chọn dùng lại câu mặc định. Đổi chế độ làm mất hiệu lực tác vụ cũ. Khi tạm dừng, các khóa mới sẽ được rà lại lúc tiếp tục.
 - API tạo ngôn ngữ nhận `translationMode` với giá trị `auto`, `review` hoặc `manual`. Client cũ dùng `autoTranslate: false` khi tạo sẽ chọn thủ công. Để đổi, gửi `mode`, `generation` và `revision` hiện tại đến `PUT /api/admin/languages/:code/mode`. Khi nhận 409, tải lại thông tin trước khi thao tác tiếp.
 
+### Nhiều khóa Lara Translate từ 1.155.0
+
+1. Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động**. Chọn **Lara Translate** nếu chỉ muốn gửi nội dung cho Lara. Chế độ **Tự động** thử Google trước, rồi Lara và cuối cùng là MyMemory.
+2. Điền Access Key ID và Access Key Secret. Bấm **Thêm cặp khóa** để nhập thêm hoặc chọn [tệp JSON mẫu](lara-keys.example.json) sau khi thay các giá trị mẫu. Có thể nhập tay và chọn tệp cùng lúc. Tệp tối đa 256 KB, dùng mảng các cặp như bên dưới hoặc đối tượng có trường `laraKeys` chứa mảng.
+3. Bấm **Lưu** rồi kiểm tra số khóa. Cặp cũ vẫn đứng đầu. Các ID mới được thêm theo thứ tự nhập tay rồi đến thứ tự trong tệp. Nhập lại ID đã lưu để đổi Secret tại vị trí cũ. Tối đa 50 cặp sau khi lưu. ID trùng trong cùng lượt nhập, thiếu một trong hai giá trị hoặc vượt giới hạn sẽ hủy toàn bộ lượt lưu.
+4. **Bỏ dòng** xóa dòng chưa lưu. Để gỡ khóa đã lưu, chọn **Gỡ khóa** theo thứ tự và mã nhận diện, bấm **Lưu** rồi xác nhận. Muốn gỡ hết khi đang chọn riêng Lara, chuyển dịch vụ trước. Mã nhận diện là phần đầu của SHA-256 của ID. API quản trị không trả lại ID hay Secret.
+5. Nếu tác vụ đã chờ hạn mức trước khi thêm khóa, bấm **Dịch phần còn thiếu** để thử ngay hoặc đợi đến mốc đã hẹn. Các tác vụ đang chạy sẽ dùng danh sách mới cho câu tiếp theo sau khi đồng bộ cấu hình.
+
+```json
+[
+  { "id": "ACCESS_KEY_ID_1", "secret": "ACCESS_KEY_SECRET_1" },
+  { "id": "ACCESS_KEY_ID_2", "secret": "ACCESS_KEY_SECRET_2" }
+]
+```
+
+Khi Lara báo hết hạn mức, hệ thống thử lại chính câu đó với khóa tiếp theo. Lỗi 429 tạm bỏ qua ID trong 60 giây. Lỗi 402 và lỗi hạn mức sử dụng tạm bỏ qua ID trong 24 giờ. Hết tất cả khóa khi chọn riêng Lara thì tác vụ giữ kết quả đã dịch và chờ mốc thử lại gần nhất. Lỗi xác thực, lỗi mạng và lỗi biến trong câu dịch không làm đổi khóa. Kiểm tra khóa khi gặp lỗi xác thực.
+
+[Lara tính hạn mức theo gói tài khoản](https://support.laratranslate.com/en/api-rate-limits). Các khóa cùng tài khoản có thể dùng chung hạn mức. Chỉ nhập khóa được phép sử dụng và kiểm tra giới hạn chi tiêu trên từng tài khoản. SDK dùng `noTrace`. Ứng dụng mã hóa khóa khi lưu. Giữ tệp JSON chứa khóa thật ở nơi riêng tư và không đưa vào Git.
+
+API `PUT /api/admin/languages/translation/settings` nhận `provider`, `email`, `laraKeys` và `removeLaraKeys` (mảng mã đầy đủ từ `translation.laraKeyRefs`). Hai mảng trống giữ nguyên các khóa. Client cũ vẫn có thể thay cặp đầu qua `laraId` và `laraSecret`. `clearLaraKey: true` gỡ toàn bộ khóa Lara.
+
 ### Dịch hàng loạt và nhập xuất
 
 - Chọn nhà cung cấp trước khi dịch. Nội dung nguồn sẽ được gửi tới dịch vụ đã cấu hình. Khi chọn **Tự động**, thứ tự là Google Cloud → Lara Translate → MyMemory. Dịch vụ thiếu khóa hoặc hết hạn mức sẽ được bỏ qua. Chọn đích danh một dịch vụ để giới hạn nơi nhận nội dung. Không nhập dữ liệu bí mật vào bản dịch. Một lượt gửi theo tìm kiếm và nhóm chức năng lấy tối đa 500 câu còn thiếu. Có thể tạm dừng và tiếp tục trong menu ngôn ngữ.
-- Với Lara, nhập cùng lúc Access Key ID và Access Key Secret. Để trống cả hai khi muốn giữ khóa cũ. Hệ thống dùng SDK với `noTrace` và lưu khóa trong kho mã hóa hiện có. Tài khoản trả phí có thể bị tính tiền. Cấu hình giới hạn chi tiêu ở nhà cung cấp trước khi bật dịch toàn bộ danh mục.
 - Bộ đệm dùng bộ nhớ và Redis nếu đã bật, tối đa 7 ngày, phân biệt chế độ nhà cung cấp, cặp ngôn ngữ, câu nguồn và thuật ngữ. Không lưu kết quả lỗi. Khi tất cả dịch vụ hết hạn mức, tác vụ chờ mốc thử lại sớm nhất. Thời gian mặc định là 24 giờ khi không có thông tin khác. Bản dịch hoàn tất được giữ lại.
 - Nhập thuật ngữ theo từng dòng `tiếng Việt = bản dịch`. Hệ thống giữ biến khi gửi dịch và dùng lại tối đa 1.000 câu nguồn đã có bản dịch được duyệt cho mỗi ngôn ngữ. Mở **Chờ duyệt**, chọn **Dùng đề xuất** rồi sửa, lưu nháp và xuất bản. Lọc **Nguồn đã thay đổi** để rà soát lại.
 - Xuất Excel, JSON hoặc CSV để làm việc ngoại tuyến. Giữ mã ngôn ngữ, khóa và phiên bản. Chỉ các câu thay đổi được đưa vào trình sửa sau khi nhập. Khi phiên bản đã đổi, xuất lại và đối chiếu. Tệp CSV đặt dấu nháy đơn trước tiền tố công thức.
