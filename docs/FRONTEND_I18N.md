@@ -1,28 +1,81 @@
 ## Phạm vi bản dịch theo trang
 
-- Khi tải module theo yêu cầu, truyền đường dẫn đầy đủ cho `loadScript` để bộ chọn theo được phụ thuộc. Ví dụ, `loadScript("/api/admin/assets/js/workflow-studio.js")` giúp trang Admin lấy cả nhóm `workflow_studio.*`. Đường dẫn ghép từ tên module lúc chạy sẽ bị bỏ sót khi quét mã. Kiểm thử trình duyệt cần dùng gói dịch đã lọc cho trang và `public/js/i18n.js`.
+- Admin tải khóa dùng chung trước. Mỗi lần mở module qua `loadScript("/api/admin/assets/js/…")`, trình duyệt tải gói khóa từ đúng đường dẫn asset, kèm tham số `scope` đã ký. Máy chủ kiểm tra tài khoản, quyền của asset và thiết bị. Luôn truyền đường dẫn đầy đủ cho bộ tải. Yêu cầu trùng dùng chung kết quả, kể cả khi đang tải.
 - HTML trang và fragment AJAX chứa mã phạm vi. Trang đầy đủ tải từ điển qua tệp JavaScript cùng origin trước khi chạy frontend. Fragment tải JSON qua request riêng trước khi chạy script của trang mới.
 - Từ điển gồm các khóa được tham chiếu bởi script của trang, các module phụ thuộc và giao diện chung được giữ lại khi điều hướng AJAX. SSR và API tiếp tục dịch ở máy chủ. Addon có thể dùng thêm bản dịch từ gói đã cài.
 - Hai endpoint /api/system/translations.js và /api/system/translations kiểm chữ ký, thời hạn và tài khoản của phạm vi. Phạm vi Admin kiểm lại quyền Admin. Phạm vi addon kiểm phiên bản gói và quyền theo endpoint hoặc view đã cấp. Máy chủ tự chọn khóa cho từng phạm vi.
 - Trình duyệt lưu các từ điển đã tải trong bộ nhớ của tài liệu. Khi quay lại cùng phạm vi với cùng ngôn ngữ và phiên bản bản dịch, frontend tái sử dụng từ điển. Làm mới từ trình Quản lý ngôn ngữ xóa bộ nhớ đệm. Response đến muộn không được ghi đè từ điển của trang mới.
 - Service Worker dùng scope=push cố định, giới hạn ở hai khóa tiêu đề và nội dung mặc định của thông báo. Nội dung bản dịch công khai vẫn có thể đọc từ tài nguyên riêng của trang.
 - Endpoint JavaScript tuần tự hóa dữ liệu với JSON.stringify rồi escape ký tự <, U+2028 và U+2029. Khi thêm cách ghép khóa động mới ngoài template prefix và [namespace,key].join, mở rộng bộ chọn trong services/frontendI18n.js và kiểm thử thiếu khóa.
-- Kiểm thử gồm test/unit/page-i18n.test.js, test/unit/frontend-i18n.test.js và test/browser/page-i18n.browser.test.js với Mongo riêng tại PAGE_I18N_MONGO_URI.
+- Kiểm thử gồm test/unit/page-i18n.test.js, test/unit/frontend-i18n.test.js và test/browser/page-i18n.browser.test.js với MongoDB replica set riêng tại PAGE_I18N_MONGO_URI.
 
 # i18n cho JavaScript frontend
 
-Đối chiếu 2026-10-08, core 1.43.0.
-
 ## Chỉnh chữ trong Dashboard
 
-1. Vào **Quản trị → Website → Quản lý ngôn ngữ**.
-2. Mở ngôn ngữ cần sửa, tìm theo nội dung hoặc khóa. Nội dung mới thường có tiền tố **frontend.**; chữ dùng chung tái sử dụng khóa có sẵn như common.*, admin.*, notifications.*.
-3. Sửa nội dung và bấm **Lưu ngôn ngữ**. Giữ nguyên các biến được ghi dưới ô nhập, ví dụ {{name}}, {{count}}.
-4. Mở lại trang hoặc tải lại trang để dựng lại các thành phần đang hiển thị. Sau khi lưu, trình Quản lý ngôn ngữ làm mới bản dịch theo phạm vi trang. Điều hướng AJAX tải hoặc dùng lại bản dịch theo phiên bản mới trước khi chạy script.
+1. Vào **Quản trị → Website → Quản lý ngôn ngữ**, chọn ngôn ngữ rồi tìm theo nhóm chức năng, khóa hoặc nội dung. Cần quyền `languages.read` để xem và `languages.write` để sửa.
+2. Sửa ở nhiều trang, giữ các biến như `{{name}}`, `{{count}}` và `{{appName}}`. Xóa nội dung để dùng lại bản mặc định hoặc bản dự phòng. Bộ lọc **Đã sửa** gom các câu đang sửa.
+3. Chọn **Lưu nháp và xem trước**. Bản nháp được giữ riêng theo tài khoản và ngôn ngữ sau khi tải lại. Đối chiếu các câu trước và sau, rồi bấm **Xuất bản** và xác nhận. Khi hai người thay cùng một câu, chọn bản muốn giữ và lưu nháp lại. Các thay đổi trên khóa độc lập được giữ nguyên.
+4. Mở lịch sử để xem người sửa, thời điểm và nội dung của 250 thay đổi gần nhất. Khôi phục đưa câu cũ vào bản nháp. Xem lại và xuất bản để áp dụng. Tải lại màn hình đang mở để dựng lại các nhãn đã hiển thị.
+5. Khi thêm ngôn ngữ, chọn một trong ba chế độ dưới đây. Để đổi cho ngôn ngữ đang dùng, mở **Sửa**, chọn chế độ mới rồi bấm **Áp dụng chế độ dịch**. Việc này có hiệu lực độc lập với bản nháp.
 
-Ví dụ thẻ CI: frontend.admin_updates.full_system_tests. Các khóa khác có thể tìm bằng nội dung như Chạy Full CI, Xem log lỗi. Từ điển nền có 2.186 khóa; bản dịch chỉnh trong admin lưu riêng tại locales/runtime và được giữ qua deploy.
+### Chế độ dịch từ 1.154.0
 
-Có thể thêm ngôn ngữ mới trong cùng trang; frontend dùng mã ngôn ngữ đang chọn thay vì tự quyết định chỉ vi/en. Ô để trống dùng bản dịch dự phòng.
+| Chế độ | Câu còn thiếu và khóa mới |
+| --- | --- |
+| Dịch và tự động xuất bản | Dịch nền và xuất bản từng nhóm đã kiểm tra biến. Lịch sử ghi người thực hiện là `system`. |
+| Dịch và chờ duyệt | Đưa câu dịch vào **Chờ duyệt**. Đây là mặc định cho ngôn ngữ cũ và mới. |
+| Dịch thủ công | Chỉ dùng nội dung đã có, nội dung tự nhập hoặc nhập từ tệp. Không gọi dịch vụ dịch. |
+
+- Khi thêm khóa trong Admin, nhập ít nhất một câu nguồn. Mỗi ngôn ngữ tự xuất bản được xếp lịch nếu ô của nó trống. Ô tạo đề xuất chỉ điều khiển các ngôn ngữ chờ duyệt. Sau cập nhật, lúc khởi động web, hệ thống rà các khóa thiếu trong danh mục lõi cho ngôn ngữ tự xuất bản. Các từ điển riêng của tiện ích nằm ngoài danh mục này.
+- Khi chuyển sang tự xuất bản, các đề xuất đang chờ duyệt vẫn cần duyệt. Hệ thống giữ bản dịch đã nhập, khóa có nháp riêng và lựa chọn dùng lại câu mặc định. Đổi chế độ làm mất hiệu lực tác vụ cũ. Khi tạm dừng, các khóa mới sẽ được rà lại lúc tiếp tục.
+- API tạo ngôn ngữ nhận `translationMode` với giá trị `auto`, `review` hoặc `manual`. Client cũ dùng `autoTranslate: false` khi tạo sẽ chọn thủ công. Để đổi, gửi `mode`, `generation` và `revision` hiện tại đến `PUT /api/admin/languages/:code/mode`. Khi nhận 409, tải lại thông tin trước khi thao tác tiếp.
+
+### Nhiều khóa Lara Translate từ 1.155.0
+
+1. Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động**. Chọn **Lara Translate** nếu chỉ muốn gửi nội dung cho Lara. Chế độ **Tự động** thử Google trước, rồi Lara và cuối cùng là MyMemory.
+2. Điền Access Key ID và Access Key Secret. Bấm **Thêm cặp khóa** để nhập thêm hoặc chọn [tệp JSON mẫu](lara-keys.example.json) sau khi thay các giá trị mẫu. Có thể nhập tay và chọn tệp cùng lúc. Tệp tối đa 256 KB, dùng mảng các cặp như bên dưới hoặc đối tượng có trường `laraKeys` chứa mảng.
+3. Bấm **Lưu** rồi kiểm tra số khóa. Cặp cũ vẫn đứng đầu. Các ID mới được thêm theo thứ tự nhập tay rồi đến thứ tự trong tệp. Nhập lại ID đã lưu để đổi Secret tại vị trí cũ. Tối đa 50 cặp sau khi lưu. ID trùng trong cùng lượt nhập, thiếu một trong hai giá trị hoặc vượt giới hạn sẽ hủy toàn bộ lượt lưu.
+4. **Bỏ dòng** xóa dòng chưa lưu. Để gỡ khóa đã lưu, chọn **Gỡ khóa** theo thứ tự và mã nhận diện, bấm **Lưu** rồi xác nhận. Muốn gỡ hết khi đang chọn riêng Lara, chuyển dịch vụ trước. Mã nhận diện là phần đầu của SHA-256 của ID. API quản trị không trả lại ID hay Secret.
+5. Nếu tác vụ đã chờ hạn mức trước khi thêm khóa, bấm **Dịch phần còn thiếu** để thử ngay hoặc đợi đến mốc đã hẹn. Các tác vụ đang chạy sẽ dùng danh sách mới cho câu tiếp theo sau khi đồng bộ cấu hình.
+
+```json
+[
+  { "id": "ACCESS_KEY_ID_1", "secret": "ACCESS_KEY_SECRET_1" },
+  { "id": "ACCESS_KEY_ID_2", "secret": "ACCESS_KEY_SECRET_2" }
+]
+```
+
+Khi Lara báo hết hạn mức, hệ thống thử lại chính câu đó với khóa tiếp theo. Lỗi 429 tạm bỏ qua ID trong 60 giây. Lỗi 402 và lỗi hạn mức sử dụng tạm bỏ qua ID trong 24 giờ. Hết tất cả khóa khi chọn riêng Lara thì tác vụ giữ kết quả đã dịch và chờ mốc thử lại gần nhất. Lỗi xác thực, lỗi mạng và lỗi biến trong câu dịch không làm đổi khóa. Kiểm tra khóa khi gặp lỗi xác thực.
+
+[Lara tính hạn mức theo gói tài khoản](https://support.laratranslate.com/en/api-rate-limits). Các khóa cùng tài khoản có thể dùng chung hạn mức. Chỉ nhập khóa được phép sử dụng và kiểm tra giới hạn chi tiêu trên từng tài khoản. SDK dùng `noTrace`. Ứng dụng mã hóa khóa khi lưu. Giữ tệp JSON chứa khóa thật ở nơi riêng tư và không đưa vào Git.
+
+API `PUT /api/admin/languages/translation/settings` nhận `provider`, `email`, `laraKeys` và `removeLaraKeys` (mảng mã đầy đủ từ `translation.laraKeyRefs`). Hai mảng trống giữ nguyên các khóa. Client cũ vẫn có thể thay cặp đầu qua `laraId` và `laraSecret`. `clearLaraKey: true` gỡ toàn bộ khóa Lara.
+
+### Hạn mức từng khóa Lara từ 1.156.0
+
+Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động** sau khi lưu khóa. Số thứ tự và mã rút gọn giúp nhận diện từng khóa. Bảng tự cập nhật qua Socket.IO. **Cập nhật trạng thái** đọc lại dữ liệu của hệ thống mà không gửi yêu cầu dịch.
+
+- **Đang dịch** xuất hiện khi có yêu cầu đang xử lý. **Ưu tiên khi dùng Lara** là khóa đầu tiên có thể thử. Các khóa còn lại ở trạng thái **Dự phòng**. Khi chọn tự động, Google vẫn được thử trước Lara.
+- **Hết hạn mức** và **Tạm giới hạn tần suất** đi kèm giờ có thể thử lại theo đồng hồ của trình duyệt. Hệ thống chờ lần lượt 24 giờ và 60 giây theo quy tắc trên. Lara có thể cấp lại hạn mức vào thời điểm khác. Khi hết thời gian chờ do cạn hạn mức, hệ thống chờ lượt dịch thành công hoặc số dư mới do quản trị viên nhập để cập nhật ước tính.
+- Số dư mặc định dựa trên [gói API miễn phí](https://developers.laratranslate.com/docs/pricing-page) với 10.000 ký tự/tháng, từ 00:00 UTC ngày 1. Ứng dụng trừ số ký tự nguồn thực gửi, kể cả mã thay thế cho biến, khi Lara trả kết quả thành công. Bản dịch dùng lại từ bộ đệm và yêu cầu thất bại không trừ thêm. Số dư ước tính bằng 0 không tự chặn dịch hay đổi khóa.
+- SDK hiện tại không trả số dư. Lịch sử trước khi nâng cấp, dịch ở nơi khác và các khóa dùng chung tài khoản có thể làm số liệu chênh lệch. Kiểm tra [API Overview của Lara](https://support.laratranslate.com/en/how-to-track-api-usage-on-lara), mở **Chỉnh hạn mức và số dư** dưới khóa tương ứng, điền các ô cần đổi và bấm **Lưu**. Nhập số dư sẽ thay bộ đếm ước tính của khóa. Để trống ô này để giữ số đếm. Ngày bắt đầu được tính theo UTC, dùng ngày cuối tháng nếu tháng ngắn hơn. Điều chỉnh số dư không xóa thời gian chờ.
+
+Quyền `languages.write` cho phép đọc `GET /api/admin/languages/translation/lara` và nhận sự kiện `admin:lara-usage`. API lưu cài đặt nhận thêm mảng tùy chọn `laraBudgets` gồm `ref`, `limit`, `resetDay` và `remaining` tùy chọn. Bộ đếm gắn với mã băm của ID, vẫn giữ khi đổi Secret hoặc gỡ rồi thêm lại cùng ID.
+
+### Dịch hàng loạt và nhập xuất
+
+- Chọn nhà cung cấp trước khi dịch. Nội dung nguồn sẽ được gửi tới dịch vụ đã cấu hình. Khi chọn **Tự động**, thứ tự là Google Cloud → Lara Translate → MyMemory. Dịch vụ thiếu khóa hoặc hết hạn mức sẽ được bỏ qua. Chọn đích danh một dịch vụ để giới hạn nơi nhận nội dung. Không nhập dữ liệu bí mật vào bản dịch. Một lượt gửi theo tìm kiếm và nhóm chức năng lấy tối đa 500 câu còn thiếu. Có thể tạm dừng và tiếp tục trong menu ngôn ngữ.
+- Bộ đệm dùng bộ nhớ và Redis nếu đã bật, tối đa 7 ngày, phân biệt chế độ nhà cung cấp, cặp ngôn ngữ, câu nguồn và thuật ngữ. Không lưu kết quả lỗi. Khi tất cả dịch vụ hết hạn mức, tác vụ chờ mốc thử lại sớm nhất. Thời gian mặc định là 24 giờ khi không có thông tin khác. Bản dịch hoàn tất được giữ lại.
+- Nhập thuật ngữ theo từng dòng `tiếng Việt = bản dịch`. Hệ thống giữ biến khi gửi dịch và dùng lại tối đa 1.000 câu nguồn đã có bản dịch được duyệt cho mỗi ngôn ngữ. Mở **Chờ duyệt**, chọn **Dùng đề xuất** rồi sửa, lưu nháp và xuất bản. Lọc **Nguồn đã thay đổi** để rà soát lại.
+- Xuất Excel, JSON hoặc CSV để làm việc ngoại tuyến. Giữ mã ngôn ngữ, khóa và phiên bản. Chỉ các câu thay đổi được đưa vào trình sửa sau khi nhập. Khi phiên bản đã đổi, xuất lại và đối chiếu. Tệp CSV đặt dấu nháy đơn trước tiền tố công thức.
+- Các API tóm tắt và phân trang dùng `/api/admin/languages/schema?compact=1` và `/api/admin/languages/:code/catalog`. Lưu nháp bằng `PUT /:code/draft`, sau đó gửi đúng ID nháp tới `POST /:code/publish`. API PUT toàn bộ ngôn ngữ cũ cần `translationRevision` khi đã có phiên bản mới.
+
+### Quy tắc ngôn ngữ
+
+- Tên ngôn ngữ dùng mã hai hoặc ba chữ cái, có thể thêm hệ chữ và vùng, ví dụ `zh-Hant-TW`, `pt-BR`. Thứ tự lựa chọn là cookie, cấu hình website, tiêu đề Accept-Language theo trọng số, sau đó ngôn ngữ mặc định. Tra cứu lần lượt theo mã đầy đủ, mã cha, vi và en. Khóa tự thêm có thể dùng bản đầu tiên nếu vẫn còn thiếu.
+- Dùng `req.t` và `App.t`. Khóa có biến đếm hỗ trợ các dạng `_one` và `_other` theo Intl.PluralRules. Định dạng bằng `App.i18n.date`, `App.i18n.number` và `App.i18n.currency`. Kiểm tra cả chiều RTL khi thêm ngôn ngữ viết từ phải sang trái.
+- Chạy `node scripts/check-project.js` để đối chiếu khóa và biến thô giữa vi/en. Kiểm thử danh mục ở `test/unit/language-catalog.test.js`, kiểm thử Chromium dùng MongoDB riêng tại `test/browser/page-i18n.browser.test.js`.
 
 ## Quy ước viết JS
 
@@ -34,10 +87,14 @@ Không dịch mã API, tên trường, enum gửi server, CSS selector, đườn
 
 ## Phạm vi rà soát
 
-- Toàn bộ file JavaScript ứng dụng tại public/js/*.js (trừ bundle thư viện) và public/js/admin/*.js; thêm public/sw.js. Những file không có text hiển thị vẫn được kiểm tra.
+- Toàn bộ file JavaScript ứng dụng tại public/js/*.js (trừ bundle thư viện) và admin-assets/js/**/*.js; thêm public/sw.js. Những file không có text hiển thị vẫn được kiểm tra.
 - Hơn 1.500 text trước đây bị ghi cứng đã được chuyển vào từ điển: quản trị, Core Platform, quản lý tiện ích, ngôn ngữ, layout, credentials, CI/update, SSH, DR operations, thông báo, tìm kiếm, health/SLO/tasks/trash/webhook.
 - public/js/custom/, public/js/*.bundle.js, public/plugins/, public/default/ và public/js/vendor/ là bộ Metronic/thư viện hoặc bản tham khảo legacy. Không viết lại mã của nhà cung cấp để ghép vào dictionary ứng dụng; các màn hình ứng dụng dùng API/helper của core.
 - JS trong các gói examples/addons/*/assets và _shared/assets là mã tiện ích độc lập, không nằm trong frontend lõi. Chúng có vòng đời cài/cập nhật riêng; thay source mẫu không tự đổi package đã cài. Việc chuyển text của từng tiện ích cần cập nhật package/i18n của tiện ích đó; bản 1.43.0 không tuyên bố đã chuyển toàn bộ các gói này.
+
+## Triển khai và quay lui
+
+Giữ bản sao có thể khôi phục của `locales/runtime/managed.json` cùng image và lockfile trước nâng cấp. Chạy web và worker cùng phiên bản Node 22 với phụ thuộc từ `npm ci`. Dùng volume cũ, không cần đổi biến môi trường hoặc chuyển dữ liệu. Kiểm tra đăng nhập vi/en, đổi ngôn ngữ, mở Admin và xác nhận bản nháp chưa công khai. Khi cần quay lui, tạm dừng dịch, giữ lại tệp hiện tại, dừng worker và cô lập các tác vụ dịch đang chờ trước khi quay về image cũ. Worker cũ có thể công bố trực tiếp kết quả. Chỉ khôi phục bản sao cũ khi cần, sau khi đối chiếu các bản đã xuất bản kể từ lúc sao lưu. Bản cũ chỉ hỗ trợ mã hai chữ cái và không hiển thị nháp hay lịch sử mới.
 
 ## Kiểm tra
 

@@ -86,7 +86,13 @@ function i18nDefinition(input) {
   const locales = {};
   const files = new Set();
   for (const [language, file] of entries) {
-    if (!/^[a-z]{2}$/.test(language) || !filePath(file) || !file.endsWith(".json") || files.has(file)) throw fail();
+    if (
+      require("../languageTags").canonical(language) !== language ||
+      !filePath(file) ||
+      !file.endsWith(".json") ||
+      files.has(file)
+    )
+      throw fail();
     locales[language] = file;
     files.add(file);
   }

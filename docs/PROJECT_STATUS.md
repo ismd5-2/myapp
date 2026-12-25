@@ -1,6 +1,22 @@
-## Tự cài Pusher · 1.153.0
+## Tự cài Pusher · 1.157.0
 
 Bộ cài mới dùng image ứng dụng đã đóng gói Soketi. Bộ điều khiển trên VPS theo dõi riêng container, DNS và TLS. Xem [điều kiện kích hoạt, trạng thái chờ và cách kiểm tra](REALTIME_APPS.md).
+
+## Hạn mức Lara · 1.156.0
+
+Danh mục vi/en có 13.152 khóa. [Dịch tự động](FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560) cập nhật trạng thái từng khóa qua Socket.IO. Số dư là ước tính tại ứng dụng. Thời gian chờ lấy từ chính cơ chế chuyển khóa.
+
+## Lara Translate · 1.155.0
+
+Quản lý ngôn ngữ hỗ trợ tối đa 50 cặp khóa Lara, nhập tay và [nhập JSON](FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550). Từng ID có thời gian chờ riêng. Danh mục vi/en có 13.129 khóa.
+
+## Dịch tự động · 1.154.0
+
+Danh mục vi/en có 13.121 khóa. Ba chế độ dịch dùng chung hàng đợi, lịch sử và cơ chế kiểm tra phiên bản. Bổ sung Lara, bộ đệm 7 ngày và chuyển dịch vụ trong chế độ tự động. [Hướng dẫn quản trị](FRONTEND_I18N.md).
+
+## Đa ngôn ngữ · 1.153.0
+
+Danh mục vi/en có 13.101 khóa. Máy chủ kiểm tra khóa và biến ngay khi khởi động. Trang quản trị nạp tóm tắt và mỗi lần 25 câu. [Quy trình biên tập](FRONTEND_I18N.md) tách nháp theo người dùng, kiểm tra lại từng câu khi xuất bản và lưu 250 thay đổi gần nhất cho mỗi ngôn ngữ. Các bản dịch đã công bố vẫn ở định dạng managed.json phiên bản 1.
 
 ## Pusher · 1.152.0
 

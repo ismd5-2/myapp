@@ -1,0 +1,64 @@
+name: Standalone signed candidate upload
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Exact approved main SHA
+        required: true
+        type: string
+      public_key:
+        description: Base64 of publisher-public.pem
+        required: true
+        type: string
+      signature:
+        description: Base64 of the detached publisher.sig for the canonical release statement
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standalone-signed-candidate
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.sha == inputs.commit_sha && github.event.repository.id == github.repository_id &&
+      github.event.repository.fork == false && github.event.repository.visibility == 'public' &&
+      (vars.ISMD5_STANDALONE_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_RELEASE_ENABLED) == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify authorized actor, main CI and Lab
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: bash scripts/ci-production-gate.sh
+      - name: Verify signed release and upload only the pre-release assets
+        if: steps.gate.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
+          SIGNATURE: ${{ inputs.signature }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          umask 077
+          python3 -B standalone-installer/release_assets.py

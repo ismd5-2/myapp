@@ -112,6 +112,10 @@ function fixture(t, changedFile) {
           botLogin: "ismd5-production-updates[bot]",
           revision: 1
         }),
+        // A manual release runs these tests too. Only explicit dispatch cases supply an actor.
+        GITHUB_EVENT_NAME: "push",
+        GITHUB_ACTOR: "",
+        GITHUB_ACTOR_ID: "",
         GITHUB_REPOSITORY: "sample-lab/widget",
         GITHUB_REPOSITORY_ID: "78102345",
         GITHUB_OUTPUT: output,

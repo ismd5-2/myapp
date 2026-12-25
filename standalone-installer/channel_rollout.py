@@ -12,11 +12,12 @@ import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
+import stat as filemode
 import tempfile
 import urllib.request
-import zipfile
 
+import github_channel
+from github_channel import RolloutError, api, gh
 import install_recovery
 import online_install
 import oci_mirror
@@ -30,32 +31,18 @@ REPO = online_install.REPOSITORY
 REPOSITORY_ID = int(online_install.REPOSITORY_ID) if online_install.REPO_ID.fullmatch(online_install.REPOSITORY_ID) else None
 REQUEST = "standalone-main-release.yml"
 RELEASE = "standalone-image-release.yml"
-HOSTS = ("lab.quangit.pro", "test.quangit.pro")
-
-
-class RolloutError(ValueError):
-    pass
-
-
-def gh(*args, data=None):
-    try:
-        return subprocess.run(["gh", *args], input=data, capture_output=True, check=True, timeout=40).stdout
-    except (OSError, subprocess.SubprocessError) as error:
-        raise RolloutError("GitHub release metadata or dispatch is unavailable") from error
-
-
-def api(path):
-    suffix = "/" + path if path else ""
-    return json.loads(gh("api", f"repos/{REPO}{suffix}"))
 
 
 def current_main():
-    if not online_install.REPO_SLUG.fullmatch(REPO) or not REPOSITORY_ID:
+    if not online_install.REPO_SLUG.fullmatch(REPO) or ".." in REPO or REPO.endswith("/.") or not REPOSITORY_ID:
         raise RolloutError("Verified GitHub repository context required")
     repository = api("")
     if repository.get("id") != REPOSITORY_ID or repository.get("full_name") != REPO:
         raise RolloutError("Unexpected canonical repository")
-    return api("branches/main")["commit"]["sha"]
+    sha = api("branches/main")["commit"]["sha"]
+    if not online_install.COMMIT.fullmatch(sha):
+        raise RolloutError("Unexpected main revision")
+    return sha
 
 
 def runs(workflow, sha):
@@ -103,17 +90,35 @@ def publisher_lock(path: Path):
         os.close(fd)
 
 
-def permit(sha, args):
+def signing_inputs(args):
+    """Keep both secrets on the publisher. Pass only a file path to OpenSSL."""
     key = args.publisher_key
-    if not key.is_absolute() or key.resolve() != key or key.is_symlink() or key.stat().st_mode & 0o077 or key.stat().st_uid != 0:
-        raise RolloutError("Unsafe publisher key path or permissions")
+    password = getattr(args, "publisher_passphrase_file", None)
+    for path in (key, password):
+        if path is None:
+            continue
+        info = path.lstat()
+        if (not path.is_absolute() or path.resolve() != path or not filemode.S_ISREG(info.st_mode)
+                or info.st_uid != 0 or info.st_mode & 0o077):
+            raise RolloutError("Unsafe publisher key or passphrase file")
+    if password is not None and key.samefile(password):
+        raise RolloutError("Publisher key and passphrase must be separate files")
+    options = ("-passin", "file:" + str(password)) if password is not None else ()
+    der = online_install.openssl("pkey", "-in", str(key), *options, "-pubout", "-outform", "DER")
+    if hashlib.sha256(der).hexdigest() != online_install.TRUSTED_PUBLISHER_KEY_SHA256:
+        raise RolloutError("This key does not match the active Standalone publisher")
+    return str(key), options
+
+
+def permit(sha, args):
+    key, options = signing_inputs(args)
     statement = publication_permit.prepare(sha, args.base_image, args.mongodb, args.redis,
                                           distribution_host=args.distribution_host)
-    public = online_install.openssl("pkey", "-in", str(key), "-pubout").decode()
+    public = online_install.openssl("pkey", "-in", key, *options, "-pubout").decode()
     with tempfile.TemporaryDirectory(prefix="standalone-publisher-") as directory:
         path = Path(directory) / "permit.json"
         path.write_bytes(publication_permit.canonical(statement))
-        signature = online_install.openssl("pkeyutl", "-sign", "-inkey", str(key), "-rawin", "-in", str(path))
+        signature = online_install.openssl("pkeyutl", "-sign", "-inkey", key, *options, "-rawin", "-in", str(path))
     envelope = {"statement": statement, "publicKey": public, "signature": base64.b64encode(signature).decode()}
     publication_permit.verify(envelope, publication_permit.expected_inputs(
         sha, args.base_image, args.mongodb, args.redis, distribution_host=args.distribution_host))
@@ -175,26 +180,6 @@ def public_root(root):
     return root
 
 
-def stage_verifier(args, work):
-    source = Path(online_install.cosign_verifier(work))
-    tools = args.public_root / "tools"
-    tools.mkdir(mode=0o755, exist_ok=True)
-    if tools.is_symlink() or tools.stat().st_uid != os.geteuid() or tools.stat().st_mode & 0o022:
-        raise RolloutError("Unsafe public Standalone tools directory")
-    target = args.public_root / online_install.COSIGN_MIRROR_PATH
-    if target.is_symlink() or (target.exists() and (
-        not target.is_file() or online_install.sha(target) != online_install.COSIGN_SHA256
-    )):
-        raise RolloutError("Public Sigstore verifier differs from the approved binary")
-    if not target.exists():
-        with tempfile.TemporaryDirectory(prefix=".standalone-verifier-", dir=tools) as temp:
-            staged = Path(temp) / "cosign"
-            shutil.copyfile(source, staged)
-            staged.chmod(0o644)
-            os.link(staged, target)
-    return str(source)
-
-
 def stage_databases(args, statement, work):
     if not getattr(args, "mirror_databases", False):
         return
@@ -208,6 +193,31 @@ def stage_databases(args, statement, work):
         oci_mirror.stage_mirror(layout, digest, statement["commit"], args.public_root, service=service)
 
 
+def prepare_build(source, sha, build, work):
+    artifacts = work / "artifacts"
+    gh("run", "download", str(build["id"]), "--repo", REPO, "--name",
+       f"ismd5-standalone-image-receipt-{sha}", "--dir", str(artifacts))
+    candidate_dir = work / "candidate"
+    release_publisher.prepare(artifacts / "release.zip", artifacts / "image-receipt.json", source, sha, candidate_dir)
+    return candidate_dir
+
+
+def verify_build(source, sha, work, candidate_dir, signature, public):
+    sealed = work / "sealed"
+    pin = online_install.TRUSTED_PUBLISHER_KEY_SHA256
+    release_publisher.seal(candidate_dir, source, sha, signature, public, pin, sealed)
+    statement = release_publisher.validate_signed_release(sealed, source, sha, pin)
+    github_channel.client_files(sealed / "release.zip", source)
+    verifier = online_install.cosign_verifier(work)
+    if not release_publisher.verify_oci(statement, evidence=sealed, gh_binary=verifier):
+        raise RolloutError("Independent verification of the ZIP and image failed")
+    digest = statement["registryImages"]["app"].rsplit("@", 1)[-1]
+    registry = oci_mirror.Registry()
+    layout = work / "oci"
+    oci_mirror.export(registry, digest, layout)
+    return sealed, statement, layout
+
+
 def stage_release(args):
     sha = current_main()
     require_evidence(sha)
@@ -218,109 +228,86 @@ def stage_release(args):
     if releases.resolve() != releases or releases.stat().st_uid != 0 or releases.stat().st_mode & 0o022:
         raise RolloutError("Unsafe public Standalone release directory")
     if destination.exists():
-        with tempfile.TemporaryDirectory(prefix="standalone-staged-") as temp:
-            work = Path(temp)
-            candidate(args, sha, work)
-            statement = json.loads((work / "statement.json").read_bytes())
-            digest = statement["registryImages"]["app"].rsplit("@", 1)[-1]
-            layout = destination / "oci"
-            if not layout.exists():
-                registry = oci_mirror.Registry(os.environ.get("GITHUB_ACTOR"), os.environ.get("GH_TOKEN"))
-                layout = work / "oci"
-                oci_mirror.export(registry, digest, layout)
-            oci_mirror.stage_mirror(layout, digest, sha, root)
-            stage_databases(args, statement, work)
-            if statement.get("provenanceProfile"):
-                stage_verifier(args, work)
+        verify_local(args, sha)
+        if getattr(args, "mirror_databases", False):
+            with tempfile.TemporaryDirectory(prefix="standalone-db-") as temp:
+                statement = online_install.load_json(destination / "statement.json")
+                digest = statement["registryImages"]["app"].rsplit("@", 1)[1]
+                layout = destination / "oci"
+                if not layout.exists():
+                    layout = Path(temp) / "oci"
+                    oci_mirror.export(oci_mirror.Registry(), digest, layout)
+                oci_mirror.stage_mirror(layout, digest, sha, root)
+                stage_databases(args, statement, Path(temp))
         return {"status": "already-staged", "commit": sha, "run": build["id"]}
-    key = args.publisher_key
-    if not key.is_absolute() or key.resolve() != key or key.is_symlink() or key.stat().st_uid != 0 or key.stat().st_mode & 0o077:
-        raise RolloutError("Unsafe publisher key path or permissions")
+    key, options = signing_inputs(args)
     with tempfile.TemporaryDirectory(prefix=".standalone-stage-", dir=root) as temp:
         work = Path(temp)
-        artifacts = work / "artifacts"
-        gh("run", "download", str(build["id"]), "--repo", REPO, "--name",
-           f"ismd5-standalone-image-receipt-{sha}", "--dir", str(artifacts))
-        candidate_dir, sealed = work / "candidate", work / "sealed"
-        release_publisher.prepare(artifacts / "release.zip", artifacts / "image-receipt.json", args.source, sha, candidate_dir)
+        candidate_dir = prepare_build(args.source, sha, build, work)
         signature = work / "publisher.sig"
-        signature.write_bytes(online_install.openssl("pkeyutl", "-sign", "-inkey", str(key), "-rawin",
+        signature.write_bytes(online_install.openssl("pkeyutl", "-sign", "-inkey", key, *options, "-rawin",
                                                       "-in", str(candidate_dir / "statement.json")))
         public = work / "publisher-public.pem"
-        public.write_bytes(online_install.openssl("pkey", "-in", str(key), "-pubout"))
-        pin = online_install.TRUSTED_PUBLISHER_KEY_SHA256
-        release_publisher.seal(candidate_dir, args.source, sha, signature, public, pin, sealed)
-        statement = release_publisher.validate_signed_release(sealed, args.source, sha, pin)
-        verifier = stage_verifier(args, work) if statement.get("provenanceProfile") else "gh"
-        if not release_publisher.verify_oci(statement, evidence=sealed, gh_binary=verifier):
-            raise RolloutError("Independent verification of the ZIP and image failed")
+        public.write_bytes(online_install.openssl("pkey", "-in", key, *options, "-pubout"))
+        sealed, statement, layout = verify_build(args.source, sha, work, candidate_dir, signature, public)
         digest = statement["registryImages"]["app"].rsplit("@", 1)[-1]
-        registry = oci_mirror.Registry(os.environ.get("GITHUB_ACTOR"), os.environ.get("GH_TOKEN"))
-        layout = work / "oci"
-        oci_mirror.export(registry, digest, layout)
         if current_main() != sha:
             raise RolloutError("Main changed before staging the verified release")
         serving = work / "serving"
         serving.mkdir(mode=0o755)
-        for name in ("statement.json", "release.zip", "image-receipt.json", "app-manifest.json", "attestation.jsonl",
-                     "installer-attestation.jsonl", "publisher.sig", "publisher-public.pem"):
+        for name in online_install.RELEASE_FILES:
             target = serving / name
             shutil.copyfile(sealed / name, target)
             target.chmod(0o644)
         release_candidate.publish_new(serving, destination)
-        oci_mirror.stage_mirror(layout, digest, sha, root)
-        stage_databases(args, statement, work)
+        if args.mirror_databases:
+            oci_mirror.stage_mirror(layout, digest, sha, root)
+            stage_databases(args, statement, work)
     return {"status": "signed-candidate-staged", "commit": sha, "run": build["id"]}
 
 
-def candidate(args, sha, directory):
-    completed_build(sha)
-    online_install.BASE_URL = f"https://{args.distribution_host}/ismd5-installer"
-    verified, _ = online_install.verified_release(directory, sha)
-    if verified.get("repository") != REPO or verified.get("commit") != sha:
-        raise RolloutError("Signed candidate differs from current main")
-    root = public_root(args.public_root)
-    staged = root / "releases" / sha / "statement.json"
-    if not staged.is_file() or staged.resolve() != staged or json.loads(staged.read_bytes()) != verified:
-        raise RolloutError("The published candidate does not match the local release directory")
-    with zipfile.ZipFile(directory / "release.zip") as bundle:
-        files = {name: bundle.read("payload/standalone-installer/" + name)
-                 for name in ("online_install.py", "bootstrap.sh")}
-    digest = hashlib.sha256(files["online_install.py"]).hexdigest().encode()
-    match = re.search(rb"(?m)^client_sha256='([a-f0-9]{64})'$", files["bootstrap.sh"])
-    if not match or match.group(1) != digest:
-        raise RolloutError("Signed bootstrap and client checksums differ")
-    return files, verified
+def verify_local(args, sha):
+    directory = public_root(args.public_root) / "releases" / sha
+    for name in online_install.RELEASE_FILES:
+        path = directory / name
+        if (path.resolve() != path or not path.is_file() or path.stat().st_uid != os.geteuid()
+                or path.stat().st_mode & 0o022):
+            raise RolloutError("Unsafe cached release asset")
+    online_install.verify_publisher_signature(directory, "statement.json", "publisher.sig")
+    statement = online_install.load_json(directory / "statement.json")
+    expected = release_publisher.expected_statement(directory / "release.zip", directory / "image-receipt.json",
+                                                    args.source, sha)
+    if statement != expected or statement.get("provenanceProfile") != online_install.SIGSTORE_PROFILE:
+        raise RolloutError("Staged candidate differs from the exact main source")
+    if not release_publisher.verify_oci(statement, evidence=directory):
+        raise RolloutError("Invalid local provenance")
+    return directory, github_channel.client_files(directory / "release.zip", args.source)
 
 
 def stage_client(args):
     sha = current_main()
     require_evidence(sha)
-    with tempfile.TemporaryDirectory(prefix="standalone-client-") as temp:
-        files, _ = candidate(args, sha, Path(temp))
+    completed_build(sha)
+    directory, files = verify_local(args, sha)
     if current_main() != sha:
         raise RolloutError("Main changed while staging the Standalone client")
-    previous = {}
-    for name in files:
-        path = args.public_root / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_uid != 0 or path.stat().st_mode & 0o022:
-            raise RolloutError("Expected an owned public bootstrap/client pair")
-        previous[name] = path.read_bytes()
-    try:
-        for name, data in files.items():
-            atomic_write(args.public_root / name, data, 0o644)
-    except Exception:
-        for name, data in previous.items():
-            atomic_write(args.public_root / name, data, 0o644)
-        raise
-    return {"status": "installer-client-staged", "commit": sha}
+    github_channel.publish_assets(sha, directory)
+    # These files are local QA inputs. Nothing is served by the signing host.
+    for name, data in files.items():
+        atomic_write(args.public_root / name, data, 0o644)
+    return {"status": "github-candidate-published", "commit": sha}
+
+
+def candidate(args, sha):
+    completed_build(sha)
+    directory, files = verify_local(args, sha)
+    return files, github_channel.verify_public(sha, directory)
 
 
 def activate(args):
     sha = current_main()
     request = require_evidence(sha)
-    with tempfile.TemporaryDirectory(prefix="standalone-promote-") as temp:
-        files, statement = candidate(args, sha, Path(temp))
+    files, statement = candidate(args, sha)
     root = args.public_root
     for name, expected in files.items():
         if (root / name).is_symlink() or (root / name).read_bytes() != expected:
@@ -332,20 +319,24 @@ def activate(args):
         raise RolloutError("Unsafe existing Standalone channel pointer")
     if current_main() != sha:
         raise RolloutError("Main changed during installation verification")
-    if channel.exists() and json.loads(channel.read_bytes()).get("commit") == sha:
-        return {"status": "channel-current", "commit": sha, "evidenceRun": request}
+    published = github_channel.publish_channel(sha, files)
     previous = channel.read_bytes() if channel.exists() else None
     if previous is not None:
         atomic_write(args.lock.parent / "previous-latest.json", previous)
-    value = {"schemaVersion": 1, "status": "ready", "commit": sha, "repository": REPO}
-    atomic_write(channel, (json.dumps(value, sort_keys=True) + "\n").encode(), 0o644)
-    return {"status": "channel-activated", "commit": sha, "evidenceRun": request}
+    pointer = github_channel.channel_tree(sha, files)["ismd5-installer/latest.json"]
+    atomic_write(channel, pointer.encode(), 0o644)
+    return {"status": "channel-activated", "commit": sha, "channelCommit": published, "evidenceRun": request}
 
 
 def poll(args):
     sha = current_main()
     channel = public_root(args.public_root) / "latest.json"
     if channel.is_file() and not channel.is_symlink() and json.loads(channel.read_bytes()).get("commit") == sha:
+        with tempfile.TemporaryDirectory(prefix="standalone-current-") as temp:
+            pointer = Path(temp) / "latest.json"
+            online_install.fetch("latest.json", pointer, 8192)
+            if pointer.read_bytes() != channel.read_bytes():
+                raise RolloutError("The public GitHub channel differs from the local activation record")
         return {"status": "channel-current", "commit": sha}
     require_evidence(sha)
     build = runs(RELEASE, sha)
@@ -367,101 +358,45 @@ def poll(args):
     return activate(args)
 
 
-def verify_cloud_assets(release, commit, statement):
-    base = f"https://github.com/{online_install.CLOUD_RELEASE_REPOSITORY}/releases/download/standalone-{commit}"
-    with tempfile.TemporaryDirectory(prefix="standalone-cloud-assets-") as temp:
-        target = Path(temp)
-        for name in online_install.RELEASE_FILES:
-            original = release / name
-            output = target / name
-            online_install.download_file(f"{base}/{name}", output, original.stat().st_size,
-                                         redirects=online_install.ReleaseRedirect)
-            if online_install.sha(output) != online_install.sha(original):
-                raise RolloutError("Public GitHub assets differ from the verified release")
-        digest = statement["registryImages"]["app"].rsplit("@", 1)[1]
-        # Use anonymous auth deliberately to verify that a new user can pull.
-        oci_mirror.Registry().download("manifests", digest, target / "ghcr-manifest")
-
-
-def export_cloud(args):
-    sha = args.commit
-    if not online_install.COMMIT.fullmatch(sha):
-        raise RolloutError("Cloudflare export requires an exact release commit")
-    root = public_root(args.public_root)
-    with tempfile.TemporaryDirectory(prefix="standalone-cloud-") as temp:
-        work = Path(temp)
-        files, statement = candidate(args, sha, work)
-        active = {"schemaVersion": 1, "status": "unavailable"}
-        if args.ready:
-            pointer = root / "latest.json"
-            if pointer.is_symlink() or not pointer.is_file():
-                raise RolloutError("Unsafe active channel pointer")
-            active = json.loads(pointer.read_bytes())
-            if active != {"schemaVersion": 1, "status": "ready", "commit": sha}:
-                raise RolloutError("Cloudflare activation export requires the exact active VPS release")
-            verify_cloud_assets(work, sha, statement)
-        # The cloud channel and immutable GitHub assets are separate deployable
-        # directories. Publish assets first, then deploy the Pages directory.
-        def write(output):
-            pages = output / "pages"
-            client = pages / "ismd5-installer"
-            assets = output / f"standalone-{sha}"
-            client.mkdir(parents=True)
-            assets.mkdir()
-            (pages / "install.sh").write_bytes(files["bootstrap.sh"])
-            (client / "client.py").write_bytes(files["online_install.py"])
-            (client / "latest.json").write_text(json.dumps(active, sort_keys=True) + "\n")
-            (pages / "_headers").write_text(
-                "/install.sh\n  Cache-Control: no-store\n"
-                "/ismd5-installer/*\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n"
-            )
-            for name in online_install.RELEASE_FILES:
-                shutil.copyfile(work / name, assets / name)
-
-        release_publisher.publish_dir(args.output, write)
-    return {"status": "cloud-exported", "commit": sha, "repository": online_install.CLOUD_RELEASE_REPOSITORY,
-            "releaseTag": f"standalone-{sha}", "appImage": statement["registryImages"]["app"]}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lock", type=Path, required=True)
     sub = parser.add_subparsers(dest="action", required=True)
     release = sub.add_parser("dispatch")
-    release.add_argument("--publisher-key", type=Path, required=True)
     for name in ("base-image", "mongodb", "redis"):
         release.add_argument("--" + name, required=True)
     promotion = sub.add_parser("activate")
     staging = sub.add_parser("stage-client")
     signed = sub.add_parser("stage-release")
     automated = sub.add_parser("poll")
-    cloud = sub.add_parser("export-cloud")
-    cloud.add_argument("--commit", required=True)
-    cloud.add_argument("--output", type=Path, required=True)
-    cloud.add_argument("--ready", action="store_true", help="verify published GitHub assets and export the ready pointer")
-    for command in (signed, automated):
+    for command in (signed, staging, promotion, automated):
         command.add_argument("--source", type=Path, required=True)
+    for command in (signed, automated):
         command.add_argument("--mirror-databases", action="store_true")
-    automated.add_argument("--publisher-key", type=Path, required=True)
-    signed.add_argument("--publisher-key", type=Path, required=True)
+    for command in (release, signed, automated):
+        command.add_argument("--publisher-key", type=Path, required=True)
+        command.add_argument("--publisher-passphrase-file", type=Path,
+                             help="Private root-owned file for decrypting the publisher key locally")
     for name in ("base-image", "mongodb", "redis"):
         automated.add_argument("--" + name, required=True)
-    for command in (signed, staging, promotion, automated, cloud):
-        command.add_argument("--public-root", type=Path, required=True)
+    for command in (signed, staging, promotion, automated):
+        command.add_argument("--public-root", type=Path, required=True, help="Private local staging directory, never served")
     for command in (promotion, automated):
         command.add_argument("--qa-domain", required=True)
         command.add_argument("--install-receipt", type=Path, required=True)
-    for command in (release, signed, staging, promotion, automated, cloud):
-        command.add_argument("--distribution-host", choices=HOSTS, required=True)
+    for command in (release, automated):
+        command.add_argument("--distribution-host", choices=("github",), default="github")
     args = parser.parse_args()
     with publisher_lock(args.lock):
         actions = {"dispatch": dispatch, "stage-release": stage_release,
-                   "stage-client": stage_client, "activate": activate, "poll": poll, "export-cloud": export_cloud}
+                   "stage-client": stage_client, "activate": activate, "poll": poll}
         print(json.dumps(actions[args.action](args)))
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (RolloutError, OSError, ValueError, KeyError) as error:
+    except (RolloutError, OSError, ValueError, KeyError, online_install.InstallError,
+            release_candidate.ReleaseError, release_publisher.PublisherError, oci_mirror.MirrorError,
+            publication_permit.PermitError) as error:
         raise SystemExit(str(error) if isinstance(error, RolloutError) else "Standalone publication gate did not pass")

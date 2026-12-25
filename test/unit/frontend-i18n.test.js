@@ -194,7 +194,7 @@ test("translation injection preserves full-document doctype and fragment hydrati
     "</body></html>";
   const result = finalize(marked, req);
   assert.doesNotMatch(result, /data-core-i18n|data-addon-i18n-json|"legacy"/);
-  assert.match(result, /data-app-i18n-boot[^>]+><\/script><script src="\/js\/i18n\.js\?v=3">/);
+  assert.match(result, /data-app-i18n-boot[^>]+><\/script><script src="\/js\/i18n\.js\?v=4">/);
   const fragment = finalize("<main>Home</main>" + script, req, { partial: true });
   assert.match(
     fragment,

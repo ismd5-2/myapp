@@ -1,6 +1,6 @@
 # Realtime trong core · Vận hành trên một VPS
 
-Phiên bản 1.153.0. Bản cài mới tự chuẩn bị Pusher cho Admin sau khi kiểm tra HTTPS. Các máy đang chạy giữ nguyên chính sách. Website và Socket.IO nội bộ vẫn dùng cấu hình hiện có. Máy chủ khách hàng chỉ định rõ host của Realtime để gửi sự kiện. Trình duyệt dùng WSS. Dữ liệu nghiệp vụ vẫn do website của khách lưu và đồng bộ khi mất kết nối.
+Phiên bản 1.157.0. Bản cài mới tự chuẩn bị Pusher cho Admin sau khi kiểm tra HTTPS. Các máy đang chạy giữ nguyên chính sách. Website và Socket.IO nội bộ vẫn dùng cấu hình hiện có. Máy chủ khách hàng chỉ định rõ host của Realtime để gửi sự kiện. Trình duyệt dùng WSS. Dữ liệu nghiệp vụ vẫn do website của khách lưu và đồng bộ khi mất kết nối.
 
 ## Người dùng
 

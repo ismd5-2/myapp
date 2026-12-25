@@ -19,7 +19,7 @@ Use --offline-bundle FILE with the companion client.py for locally supplied pack
 Default installation asks for domain and y/n confirmation,
 then prepares Docker, starts the app and configures HTTPS.
 Create the first administrator in the browser at /setup.
-Use --distribution-host install.quangit.pro, test.quangit.pro, lab.quangit.pro, or auto.
+Online installations and updates use GitHub. --distribution-host auto also selects GitHub.
 An unavailable/unverified release stops before host-service changes.
 Readiness, migrations, resource ownership and existing-site checks remain required.
 HELP
@@ -35,7 +35,8 @@ done
 work=$(mktemp -d /tmp/ismd5-bootstrap.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 client="$work/online_install.py"
-distribution_host='test.quangit.pro'
+channel_repository=''
+distribution_host='github'
 arguments=("$@")
 offline=false
 for ((i=0; i<${#arguments[@]}; i++)); do
@@ -50,11 +51,10 @@ for ((i=0; i<${#arguments[@]}; i++)); do
   fi
 done
 case "$distribution_host" in
-  test.quangit.pro|lab.quangit.pro|install.quangit.pro) hosts=("$distribution_host") ;;
-  auto) hosts=(install.quangit.pro test.quangit.pro lab.quangit.pro) ;;
+  github|auto) ;;
   *) echo 'ERROR: Unapproved distribution hostname.' >&2; exit 3 ;;
 esac
-client_sha256='fb77bcce51fea9fefe11f5a5d185bf8c7cfda9c2fed35b539d5adf8f76e663b0'
+client_sha256='bcf16a59e0b3da471aa06dfd339b5027d541afb948cb07f9a50fbc3fce9881ca'
 run_client() {
   local actual_sha256
   actual_sha256=$(python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$client")
@@ -69,36 +69,20 @@ if [[ $offline == true ]]; then
   run_client "$@"
   exit
 fi
-for host in "${hosts[@]}"; do
-  client_url="https://$host/ismd5-installer/client.py"
-  if command -v curl >/dev/null 2>&1; then
-    if curl --fail --silent --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 90 \
-      --max-filesize 1048576 --output "$client" -- "$client_url"; then
-      :
-    else
-      status=$?
-      case "$status" in
-        5|6|7|18|22|28|52|55|56) continue ;;
-        *) echo 'ERROR: HTTPS installer download rejected.' >&2; exit 3 ;;
-      esac
-    fi
-  elif command -v wget >/dev/null 2>&1; then
-    if (ulimit -f 2048; wget --https-only --max-redirect=0 --timeout=30 --tries=1 \
-      --quiet --output-document="$client" -- "$client_url"); then
-      :
-    else
-      status=$?
-      case "$status" in
-        4|8) continue ;;
-        *) echo 'ERROR: HTTPS installer download rejected.' >&2; exit 3 ;;
-      esac
-    fi
-  else
-    echo 'ERROR: curl or wget is required.' >&2
-    exit 3
-  fi
-  run_client "$@"
-  exit
-done
-echo 'ERROR: No installer source was available.' >&2
-exit 3
+repository=${channel_repository:-${GITHUB_REPOSITORY:-}}
+if [[ ! $repository =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}$ || $repository == *..* || $repository == */. ]]; then
+  echo 'ERROR: Missing verified GitHub channel configuration.' >&2
+  exit 3
+fi
+client_url="https://raw.githubusercontent.com/$repository/gh-pages/ismd5-installer/client.py"
+if command -v curl >/dev/null 2>&1; then
+  curl --fail --silent --show-error --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 90 \
+    --max-filesize 1048576 --output "$client" -- "$client_url" || exit 3
+elif command -v wget >/dev/null 2>&1; then
+  (ulimit -f 2048; wget --https-only --max-redirect=0 --timeout=30 --tries=1 \
+    --quiet --output-document="$client" -- "$client_url") || exit 3
+else
+  echo 'ERROR: curl or wget is required.' >&2
+  exit 3
+fi
+run_client "$@"

@@ -15,6 +15,9 @@ import distribution
 import install_session
 import online_install
 import offline_bundle
+import github_channel
+import package
+import subprocess
 
 
 class DistributionChannelsTest(unittest.TestCase):
@@ -24,71 +27,89 @@ class DistributionChannelsTest(unittest.TestCase):
         self.work = Path(workspace.name)
         self.commit = "a" * 40
 
-    def test_missing_cloud_asset_falls_back_to_same_commit_without_partial_file(self):
-        path = f"releases/{self.commit}/release.zip"
+    def test_github_downloads_never_follow_pointer_repository_or_need_a_prior_pointer(self):
         calls = []
 
-        def download(url, destination, limit, **kwargs):
-            calls.append(url)
-            if len(calls) == 1:
-                destination.write_bytes(b"partial")
-                raise online_install.SourceUnavailable("interrupted")
-            self.assertFalse(destination.exists())
-            destination.write_bytes(b"signed release")
+        def download(url, destination, limit, *, redirects):
+            calls.append((url, redirects))
+            if url.endswith("latest.json"):
+                destination.write_text(json.dumps({"schemaVersion": 1, "commit": self.commit, "status": "ready",
+                    "repository": online_install.CHANNEL_REPOSITORY, "repositoryId": online_install.CHANNEL_ID}))
+            else:
+                destination.write_bytes(b"asset")
 
-        cloud = f"https://{online_install.CLOUD_HOST}/ismd5-installer"
-        vps = f"https://{online_install.VPS_HOSTS[0]}/ismd5-installer"
-        with (
-            patch.object(online_install, "BASE_URL", cloud),
-            patch.object(online_install, "FALLBACK_URLS", (vps,)),
-            patch.object(online_install, "download_file", side_effect=download),
-        ):
-            online_install.fetch(path, self.work / "release.zip", 500)
-        self.assertIn(f"/standalone-{self.commit}/release.zip", calls[0])
-        self.assertEqual(calls[1], f"{vps}/{path}")
-        self.assertEqual((self.work / "release.zip").read_bytes(), b"signed release")
+        repo = online_install.CHANNEL_REPOSITORY
+        with patch.object(online_install, "download_file", side_effect=download):
+            online_install.fetch(f"releases/{self.commit}/release.zip", self.work / self.commit, 512)
+            self.assertEqual(calls[-1], (f"https://github.com/{repo}/releases/download/standalone-{self.commit}/release.zip",
+                                        online_install.ReleaseRedirect))
+            online_install.fetch("latest.json", self.work / "latest.json", 512)
+            self.assertEqual(calls[-1], (f"https://raw.githubusercontent.com/{repo}/gh-pages/ismd5-installer/latest.json",
+                                        online_install.NoRedirect))
 
-    def test_only_immutable_releases_can_use_the_previous_vps_route(self):
-        calls = []
-        def download(url, destination, limit, **kwargs):
-            calls.append(url)
-            if "/ismd5-installer/" in url:
-                raise online_install.SourceUnavailable("unavailable")
-            destination.write_bytes(b"publisher-confirmed release")
-        with (
-            patch.object(online_install, "BASE_URL", f"https://{online_install.VPS_HOSTS[0]}/ismd5-installer"),
-            patch.object(online_install, "FALLBACK_URLS", ()),
-            patch.object(online_install, "download_file", side_effect=download),
-        ):
-            with self.assertRaises(online_install.SourceUnavailable):
-                online_install.fetch("latest.json", self.work / "latest.json", 512)
-            self.assertEqual(len(calls), 1)
-            relative = f"releases/{self.commit}/release.zip"
-            online_install.fetch(relative, self.work / "release.zip", 512)
-            self.assertEqual(len(calls), 3)
-            self.assertTrue(calls[-1].endswith("/quangit-installer/" + relative))
+    def test_channel_cannot_redirect_or_reactivate_the_archive(self):
+        for repo, sha in (("other/project", self.commit), (online_install.CHANNEL_REPOSITORY, online_install.RETIRED_COMMIT)):
+            def download(url, destination, limit, **kwargs):
+                destination.write_text(json.dumps({"repository": repo, "repositoryId": online_install.CHANNEL_ID,
+                                                   "commit": sha, "status": "ready"}))
+            with patch.object(online_install, "download_file", side_effect=download):
+                with self.assertRaisesRegex(online_install.InstallError, "identity"):
+                    online_install.fetch("latest.json", self.work / "latest.json", 512)
+            self.assertFalse((self.work / "latest.json").exists())
 
-    def test_transport_integrity_error_does_not_try_another_source(self):
-        with (
-            patch.object(online_install, "FALLBACK_URLS", ("https://lab.quangit.pro/ismd5-installer",)),
-            patch.object(online_install, "download_file", side_effect=online_install.InstallError("TLS rejected")) as call,
-        ):
-            with self.assertRaisesRegex(online_install.InstallError, "TLS rejected"):
-                online_install.fetch("latest.json", self.work / "latest.json", 500)
-        call.assert_called_once()
+    def test_retired_release_stops_before_network_or_execution(self):
+        sha = online_install.RETIRED_COMMIT
+        with patch.object(online_install, "download_file") as download:
+            with self.assertRaisesRegex(online_install.InstallError, "1.72.3"):
+                online_install.fetch(f"releases/{sha}/release.zip", self.work / "release.zip", 512)
+            for offline in (False, True):
+                with self.assertRaisesRegex(online_install.InstallError, "1.72.3"):
+                    online_install.verified_release(self.work, sha, offline=offline)
+            download.assert_not_called()
 
-    def test_registry_fallback_keeps_the_authentic_digest(self):
+    def test_no_fallback_on_tls_failure_or_missing_asset(self):
+        for error in (online_install.InstallError("TLS rejected"), online_install.SourceUnavailable("404")):
+            with patch.object(online_install, "download_file", side_effect=error) as call:
+                with self.assertRaises(type(error)):
+                    online_install.fetch(f"releases/{self.commit}/release.zip", self.work / "release.zip", 500)
+            call.assert_called_once()
+            self.assertFalse((self.work / "release.zip").exists())
+
+    def test_registry_selection_never_contacts_a_mirror(self):
         digest = "sha256:" + "a" * 64
-        canonical = f"ghcr.io/sample-team/ismd5-standalone@{digest}"
-        manifest = {"registryImages": {"app": canonical}}
-        mirror = f"unapproved.example/ismd5-standalone@{digest}"
-        with patch.object(apply_engine, "docker", side_effect=[apply_engine.ImageUnavailable("unavailable"), ""]) as call:
-            selection = install_session.pull_images(manifest, "auto")
-        self.assertEqual(call.call_args_list[0].args[0], ["pull", canonical])
-        self.assertEqual(selection["app"], f"test.quangit.pro/ismd5-standalone@{digest}")
-        self.assertEqual(distribution.selected_images(manifest, selection), selection)
+        canonical = f"ghcr.io/sample-team/widget-standalone@{digest}"
+        manifest = {"registryImages": {"app": canonical},
+                    "registryMirrors": {"app": f"test.quangit.pro/ismd5-standalone@{digest}"}}
+        for channel in ("auto", "github"):
+            with patch.object(apply_engine, "docker", side_effect=apply_engine.ImageUnavailable("missing")) as call:
+                with self.assertRaises(install_session.SessionError):
+                    install_session.pull_images(manifest, channel)
+            call.assert_called_once_with(["pull", canonical], timeout=900)
+            with patch.object(apply_engine, "docker"):
+                self.assertEqual(install_session.pull_images(manifest, channel), manifest["registryImages"])
         with self.assertRaises(distribution.DistributionError):
-            distribution.selected_images(manifest, {"app": mirror})
+            distribution.selected_images(manifest, {"app": f"unapproved.example/ismd5-standalone@{digest}"})
+
+    def test_package_binds_bootstrap_and_timer_without_environment(self):
+        source = Path(__file__).resolve().parents[2]
+        archive = self.work / "release.zip"
+        subprocess.run([sys.executable, str(source / "standalone-installer/package.py"), "--root", str(source),
+                        "--github-channel", "--commit", self.commit, "--version", "1.0.0", "--output", str(archive)],
+                       capture_output=True, check=True)
+        self.assertNotIn("registryMirrors", distribution.verify_bundle(archive))
+        files = github_channel.client_files(archive, source)
+        client = files["online_install.py"]
+        bootstrap = files["bootstrap.sh"]
+        self.assertIn(hashlib.sha256(client).hexdigest().encode(), bootstrap)
+        self.assertIn(f"channel_repository='{github_channel.REPO}'".encode(), bootstrap)
+        path = self.work / "client.py"
+        path.write_bytes(client)
+        result = subprocess.check_output([sys.executable, "-I", "-c",
+            "import runpy,sys; c=runpy.run_path(sys.argv[1]); print(c['CHANNEL_REPOSITORY'], c['CHANNEL_ID'])",
+            str(path)], env={})
+        self.assertEqual(result.decode().strip(), github_channel.REPO + " " + github_channel.REPOSITORY_ID)
+        with self.assertRaises(distribution.DistributionError):
+            package.github_client(bootstrap, client, "owner/../bad", "12")
 
     def test_offline_parts_reassemble_before_archive_verification(self):
         private = self.work / "private.pem"

@@ -46,7 +46,13 @@ function readHtml(html) {
 function resolve(config, path = "/", lang = "vi", fallback = {}) {
   const g = config.global,
     p = config.pages.find(x => x.path === path) || {},
-    locale = g.locales[lang] || {};
+    locale = Object.assign(
+      {},
+      ...require("./languageTags")
+        .parents(lang)
+        .reverse()
+        .map(tag => Object.fromEntries(Object.entries(g.locales[tag] || {}).filter(([, text]) => text)))
+    );
   const siteName = g.siteName || globalThis.configs?.app_name || process.env.APP_NAME || "";
   const raw = p.title || locale.title || g.title || fallback.title || siteName;
   const title = g.titleTemplate
@@ -74,7 +80,7 @@ function resolve(config, path = "/", lang = "vi", fallback = {}) {
     maxImagePreview: g.maxImagePreview,
     alternates: (p.alternates || []).map(x => ({ ...x, url: new URL(x.url, origin() || "https://localhost").href })),
     schema: p.schema || null,
-    locale: lang === "en" ? "en_US" : "vi_VN"
+    locale: require("./languageTags").formatLocale(lang).replaceAll("-", "_")
   };
 }
 function structured(config, meta) {

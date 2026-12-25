@@ -4,6 +4,20 @@ const AppError = require("./appError");
 
 const PROVIDERS = [
   {
+    id: "translation_lara_api_key",
+    provider: "Lara Translate",
+    module: "languages",
+    label: "Access key ID",
+    mode: "local"
+  },
+  {
+    id: "translation_lara_secret",
+    provider: "Lara Translate",
+    module: "languages",
+    label: "Access key secret",
+    mode: "local"
+  },
+  {
     id: "translation_google_api_key",
     provider: "Google Cloud Translation",
     module: "languages",
@@ -115,6 +129,8 @@ const PROVIDERS = [
   }
 ];
 const keys = new Set(PROVIDERS.map(item => item.id));
+// Structured credentials are edited as pairs in Language Management only.
+keys.add("translation_lara_api_keys");
 function encryptionReady() {
   try {
     require("./secretKeyring").active();

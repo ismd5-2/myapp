@@ -1,6 +1,9 @@
 # Cài đặt và tiếp tục sau lỗi
 
-Bản sửa 1.72.3 dùng luồng terminal ngắn: nhập tên miền, xác nhận `y` hoặc `n`,
+Bản 1.72.3 đã ngừng phân phối. Máy dùng bản này cần [chuyển thủ công](ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ).
+Các bước sau áp dụng cho bản đã ký bằng khóa mới và đã kích hoạt trên GitHub.
+
+Trong terminal, nhập tên miền, xác nhận `y` hoặc `n`,
 chờ ứng dụng/HTTPS sẵn sàng rồi mở `https://TEN-MIEN/setup` để tạo admin bằng
 chức năng web hiện có. Terminal không hỏi tên, username, email hoặc mật khẩu;
 không in JSON kế hoạch hoặc yêu cầu chép lại domain/SHA. `--json` chỉ dành cho
@@ -11,7 +14,7 @@ người chủ động chọn đầu ra máy đọc.
 Tải lại bootstrap và chạy bằng root, dùng **đúng tên miền của lần cài trước**:
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o install.sh && bash install.sh --distribution-host lab.quangit.pro --domain app.example.com
+curl -fsS https://raw.githubusercontent.com/ismd5-2/myapp/gh-pages/install.sh -o install.sh && bash install.sh --domain app.example.com
 ```
 
 Chọn `y` để tiếp tục khi bộ cài nhận diện được cài đặt dở thuộc chính nó.
@@ -52,9 +55,6 @@ cũ và bảo toàn volume.
 ## Phạm vi xác minh và phát hành
 
 Chỉ bản đã qua CI, ký và nghiệm thu thực tế mới được đưa vào kênh tải.
-Xem [trạng thái phát hành](REMAINING_ACCEPTANCE.md) để biết commit đang phục vụ;
-bằng chứng của bản `6c66c04` ngày 05/11 không thay thế nghiệm thu bản sửa này.
-Kênh lab hiện đã phát hành đồng bộ bootstrap/client của signed source
-`b86cf76334dcf05e128007b7035eeab832ebba88` (1.72.3). Phạm vi nghiệm thu mới chỉ
-là Ubuntu 24.04 LTS x86_64 trên quangpro; không suy ra PASS các OS khác.
-[Bằng chứng thực tế](LAB_ACCEPTANCE_2026-11-10.md).
+Kiểm tra kênh theo [hướng dẫn cài đặt](ONLINE_INSTALL.md).
+[Bằng chứng thử nghiệm 1.72.3](LAB_ACCEPTANCE_2026-11-10.md) chỉ có giá trị
+lịch sử trên Ubuntu 24.04 LTS x86_64.

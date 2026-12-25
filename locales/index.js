@@ -41,6 +41,7 @@ function loadDictionary(lang) {
   const map = read(`system-map/${lang}.json`);
   Object.assign(dictionary.vps, map.messages);
   for (const [field, value] of Object.entries(map.help)) dictionary.core_help.loadbalancer[field] += `\n${value}`;
+  dictionary.language_catalog = read("language-catalog/" + lang + ".json");
   return dictionary;
 }
 

@@ -1,5 +1,13 @@
 # GitHub setup for the Standalone installer release
 
+## GitHub distribution · 2026-12-25
+
+Follow [the GitHub rollout](ONLINE_INSTALL.md#phát-hành-từ-main) for current
+commands. Use `distribution_host=github` in the manual workflow and permit.
+Keep the approved external signing key offline between releases. Never copy
+it to Actions. Only a verified public repository and anonymously readable
+GHCR package can publish the download channel. Private evidence stays private.
+
 ## Public and private repository support — 2026-12-02
 
 Use the repository and numeric ID supplied by GitHub Actions. When preparing
@@ -27,8 +35,10 @@ out the full source snapshot and OCI archive.
 
 New releases use `ghcr.io/<owner>/<repository>-standalone` in lowercase.
 The publisher-authenticated statement binds the repository, ID and digest.
-Keep the actual issuer and registry recorded for older releases. The
-publisher key pin stays the same. Before activating a release with the current
+Keep the actual issuer and registry recorded for older releases. The approved
+[Ed25519 key](ONLINE_INSTALL.md) changed on 2026-12-25. Historical signatures
+cannot authorize releases with the new client. The 1.72.3 archive was removed.
+Before activating a release with the current
 issuer, roll out the reviewed bootstrap and client together so the bootstrap
 checksum matches the client. The updated pair verifies public downloads
 without a GitHub login. Staging and pointer activation remain separately approved.
@@ -97,24 +107,6 @@ migration and measured installation gates remain required. The default `actions`
 transport remains available; this option does not increase an account budget or
 delete historical evidence.
 
-## Thiết lập nhanh cho chủ repository
-
-1. Đối chiếu ID trong GitHub App với `GITHUB_REPOSITORY_ID`. Chọn `actions` cho repository public
-   hoặc một trong hai kênh evidence đã hỗ trợ cho repository private.
-2. Mở **Settings → Secrets and variables → Actions → Variables**,
-   kiểm tra **Repository variable** `ISMD5_STANDALONE_RELEASE_ENABLED=true`.
-3. Giữ cấu hình Actions đang hoạt động và ngân sách Billing đủ cho runner.
-   Không cần tạo Environment mang tên biến, Required reviewers trả phí hoặc
-   thêm token/private key để chạy lane này.
-4. Mỗi lần phát hành vẫn phải dùng main đã PASS CI, lệnh chạy workflow thủ công
-   và permit có chữ ký cho đúng SHA/image/domain. Bật biến không tự phát hành.
-   Khóa riêng tiếp tục nằm trên quangpro; không gửi vào chat hay GitHub Secrets.
-
-Khi ismd52 bảo trì, dùng `lab.quangit.pro` và truyền rõ
-`--distribution-host lab.quangit.pro` trong lệnh cài. Việc tải bộ cài không yêu
-cầu tài khoản GitHub hoặc checkout source. Trạng thái lab và production được
-ghi riêng trong [bản nghiệm thu](REMAINING_ACCEPTANCE.md).
-
 ## Why the previous environment instructions were insufficient
 
 GitHub Free/Pro/Team support Required reviewers and GitHub artifact attestations
@@ -131,7 +123,7 @@ source SHA and artifact digests. It does not publish the source repository or
 the private GitHub Actions artifact. The distributable app image is a separate,
 explicitly published product.
 
-## Confirmed enablement and real publication
+## Historical enablement and publication of 1.72.3 (retired)
 
 Owner-enabled `ISMD5_STANDALONE_RELEASE_ENABLED=true` passed the actual
 canonical-repository gate. [Release #42842399773](https://github.com/ismd5/myapp/actions/runs/42842399773)
@@ -146,9 +138,8 @@ graph. No private GitHub release was published, historical artifact deleted or
 account budget changed.
 
 An integration's Variables administration HTTP 403 does not invalidate this
-successful actual enablement check. No additional variable or environment setup
-is needed for this already enabled lane; channel activation and installation
-acceptance are recorded separately in [the delivery record](REMAINING_ACCEPTANCE.md).
+historical enablement check. Verify current enablement on the selected repository.
+See [the delivery record](REMAINING_ACCEPTANCE.md) for past acceptance results.
 
 The signed app digest is
 `sha256:340575df56d4cff0522c51116871f23dc1256ad6462fb549ba6fc670349eda23`.
@@ -178,7 +169,7 @@ Keep the existing working Actions settings. The release job declares
 `packages:write` and `id-token:write`; other jobs do not inherit registry-write
 permission. The default Actions evidence transport remains available. Its
 temporary `GITHUB_TOKEN` is provided by GitHub.
-The publisher key remains on quangpro. No new personal token or private-key
+The publisher key remains on an independently controlled signing machine. No new personal token or private-key
 secret needs to be sent to Codex or entered into this workflow.
 
 If the connected integration returns HTTP 403 for Variables, the repository
@@ -203,73 +194,6 @@ another commit was pushed, use that commit's new run; the exact-head guard will
 reject an obsolete run. Once runtime succeeds, mark the PR Ready and wait for
 its required Fast/Native checks. Merge and main CI precede a newly permitted,
 manual signed release. A zero-step failure or skipped job is never PASS.
-
-## What must happen for each release
-
-The operator first verifies the exact current main SHA and its CI. On quangpro,
-`publication_permit.py --action prepare` creates an unsigned canonical statement
-binding the selected `owner/repository`, its immutable GitHub ID,
-that SHA, the approved immutable Node/MongoDB/Redis image references,
-the selected distribution hostname, a nonce and a lifetime of at most two hours.
-The external Ed25519 key signs these bytes locally. The envelope contains only
-the statement, public key and signature. Preparing a statement is not approval;
-the signature is required.
-
-The authorized operator dispatches **ISMD5 Standalone OCI Image Release** on
-`main` with the exact SHA, `PUBLISH-STANDALONE-IMAGE:<SHA>`, the pinned images,
-`distribution_host`, and the signed `publication_permit`. The allowed hosts are
-`test.quangit.pro` and `lab.quangit.pro`; changing the host requires a matching
-signed permit. Codex can prepare and submit these public inputs through the
-existing Actions connection after the owner enables the variable.
-
-Before any registry login or image push, the workflow verifies current main,
-source cleanliness, exact inputs, the pinned Ed25519 signature and permit expiry.
-It then proves its real GitHub-hosted/main/manual identity through Fulcio/Rekor.
-If that preflight fails, image publication does not run. There is no unchecked
-fallback or disabled transparency verification.
-
-After the image build, both the immutable app manifest and exact installer ZIP
-receive separate SLSA provenance bundles. Consumers verify the checksum-pinned
-cosign binary, Fulcio certificate identity/issuer, repository, workflow SHA,
-main ref, manual trigger, exact artifact digest and build-source checksums, with
-transparency inclusion required. The external publisher independently seals
-the final ZIP/receipt/proof hashes. A JSON receipt alone never authenticates
-a build.
-
-The workflow does not activate the download channel or install on a VPS. Actual
-candidate installation, HTTPS, data persistence, backup/restore, application
-rollback and actual OS-profile acceptance remain separate gates. For the current
-b86 delivery, the owner selected Ubuntu 24.04 only; its scoped evidence does not
-claim the generic twelve-case matrix passed.
-
-## Lab transport while ismd52 is maintained
-
-The reviewed read-only distribution service can serve the same signed files and
-digest-identical OCI blobs on quangpro at `lab.quangit.pro`. Existing app routes
-continue to use the app backend. Only `/install.sh`, `/ismd5-installer/`,
-`/v2/` and `/v2/ismd5-standalone/` use the distribution backend. No account,
-upload, directory listing, registry tag/catalog or write API is added.
-
-Run the lab command in a root shell after staging and acceptance:
-
-```bash
-curl --fail --silent --show-error --proto '=https' \
-  https://lab.quangit.pro/install.sh -o install.sh \
-  && bash install.sh --distribution-host lab.quangit.pro
-```
-
-The script verifies the exact client checksum before executing it. Selecting
-the lab transport does not relax the publisher signature, provenance, readiness,
-migrations, ownership or local confirmation gates. A non-root operator can use
-`sudo bash` for the final step; root shells need no `sudo` package. Before channel activation,
-`--check` reports unavailable and makes no host-service changes; an operator's
-exact signed candidate still requires prior private local lab authorization.
-
-The bootstrap's original `test.quangit.pro` default is unchanged. During its
-maintenance, use the explicit `--distribution-host lab.quangit.pro` argument
-above; omit neither it nor TLS verification. End users need no
-GitHub login or source checkout. Real installation still requires root, a valid
-app domain and the normal local y/n confirmation, followed by the existing browser `/setup`.
 
 ## Updater credentials after a repository transfer
 

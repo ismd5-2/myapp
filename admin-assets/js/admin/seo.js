@@ -457,9 +457,10 @@
         "large"
       ]);
       for (const k of ["index", "follow"]) control(global, k, g[k], v => (g[k] = v), "checkbox");
-      for (const lang of ["vi", "en"]) {
+      const labels = new Map((App.i18n?.languages || []).map(item => [item.code, item.name]));
+      for (const lang of new Set(["vi", "en", ...labels.keys(), ...Object.keys(g.locales)])) {
         const box = node("div", "", "border rounded p-4 my-4");
-        box.append(node("h3", t(lang), "fs-6"));
+        box.append(node("h3", labels.get(lang) || (["vi", "en"].includes(lang) ? t(lang) : lang), "fs-6"));
         g.locales[lang] ||= {};
         for (const k of ["title", "description"])
           control(

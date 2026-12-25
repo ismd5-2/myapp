@@ -1,145 +1,60 @@
+# Cài và cập nhật Standalone từ GitHub
+
+Sau khi nhà phát hành kích hoạt bản đã ký, máy đích tải ba tệp nhỏ từ nhánh
+`gh-pages` của repository public qua GitHub Raw. Không cần bật Pages, gắn tên
+miền tải, đăng nhập GitHub hay chạy dịch vụ phân phối trên VPS. Nếu bật GitHub
+Pages từ thư mục gốc của nhánh này, có thể dùng địa chỉ Pages để tải `install.sh`.
+Các lệnh dưới đây dùng GitHub Raw. Trước lần kích hoạt đầu tiên, URL có thể trả 404.
+
 ## Pusher trên VPS cài mới
 
-Từ gói 1.153.0, bộ cài hiển thị tên miền Pusher trước khi xác nhận. Nếu cài web tại `example.com`, trỏ thêm `rt.example.com` về VPS và mở HTTP/HTTPS. Có thể cấp quyền tạo DNS Cloudflare trước khi cài. Soketi dùng ngay image app đã xác minh, kể cả khi cài offline. Nếu chưa có DNS hoặc TLS, web vẫn hoàn tất và bộ hẹn giờ thử lại. Xem [tùy chọn tên miền, chứng chỉ riêng và cách tắt](../docs/REALTIME_APPS.md). Các chế độ kiểm tra và xem trước không cài dịch vụ.
+Từ gói 1.157.0, bộ cài hiển thị tên miền Pusher trước khi xác nhận. Nếu cài web tại `example.com`, trỏ thêm `rt.example.com` về VPS và mở HTTP/HTTPS. Có thể cấp quyền tạo DNS Cloudflare trước khi cài. Soketi dùng ngay image app đã xác minh, kể cả khi cài offline. Nếu chưa có DNS hoặc TLS, web vẫn hoàn tất và bộ hẹn giờ thử lại. Xem [tùy chọn tên miền, chứng chỉ riêng và cách tắt](../docs/REALTIME_APPS.md). Các chế độ kiểm tra và xem trước không cài dịch vụ.
 
-## Hai kênh phân phối
+## Kiểm tra và cài mới
 
-Khi đưa kênh Cloudflare vào hoạt động, `install.quangit.pro` phục vụ bootstrap,
-client và `latest.json` trên Cloudflare Pages. GitHub Releases của repo được phép công bố
-phục vụ tám tệp đã ký từ tag `standalone-<commit>`. Kênh Cloudflare dùng GHCR
-public cho app, còn MongoDB và Redis dùng image ghim digest của Docker Hub.
-Kênh VPS có thể phục vụ cả ba image và bản sao công cụ Cosign đã ghim checksum.
-
-Để chọn trực tiếp kênh Cloudflare sau khi cấu hình tên miền:
+Trên máy Ubuntu 24.04 LTS x86_64 có Python 3, OpenSSL và curl hoặc wget,
+dùng tài khoản root. Trỏ DNS của tên miền ứng dụng tới máy này, mở 80/443
+cho ACME và HTTPS. Kiểm tra trước khi cài.
 
 ```bash
-curl -fsS https://install.quangit.pro/install.sh -o install.sh
-bash install.sh --distribution-host install.quangit.pro
-```
-
-Khi chạy với `--distribution-host auto`, client ưu tiên Cloudflare và thử lần
-lượt `test.quangit.pro`, `lab.quangit.pro` khi nguồn bị gián đoạn. Nếu chưa tải
-được script từ Cloudflare, lấy script từ một VPS đã cập nhật rồi chạy cùng tùy
-chọn `auto`. Khi đã chọn một commit, mọi lần thử lại ZIP, bằng chứng và image đều
-giữ đúng commit và digest đã chọn. Lỗi TLS, chữ ký hoặc checksum làm dừng thao tác.
-
-Các VPS đã đăng ký cập nhật có thể chạy lại `--enroll-updates --domain TEN_MIEN
---distribution-host auto` với client mới để đổi cấu hình nguồn cho cùng miền.
-Luồng kiểm tra quan hệ commit của cập nhật online tiếp tục xác minh qua GitHub API.
-
-### Chuẩn bị và công bố kênh Cloudflare
-
-1. Dùng publisher hiện có để staging bản đã ký. Bổ sung `--mirror-databases`
-   vào `stage-release` hoặc `poll` để staging cả MongoDB và Redis trên VPS.
-2. Chạy `channel_rollout.py --lock <file> export-cloud --commit <SHA>
-   --public-root <root> --distribution-host <VPS> --output <dir>`. Thư mục
-   `standalone-<SHA>` chứa đúng tài sản cần tải lên GitHub Releases bởi publisher.
-   Tạo release có tag `standalone-<SHA>` trỏ tới cùng commit. Xuất bản package GHCR
-   với quyền đọc public để trình cài tải được ẩn danh.
-3. Sau nghiệm thu và kích hoạt bản trên VPS, chạy lại lệnh xuất với `--ready`
-   và một thư mục đích mới. Lệnh tải lại tài sản GitHub bằng truy cập công khai,
-   đối chiếu checksum và xác minh manifest app từ GHCR ẩn danh theo digest, rồi
-   tạo thư mục `pages` với tệp chỉ phiên bản đã sẵn sàng.
-4. Triển khai thư mục `pages` lên Cloudflare Pages và gắn `install.quangit.pro`.
-   Giữ bản Pages trước và các tag phát hành cũ để khôi phục. Nếu việc công bố
-   Pages thất bại sau khi kênh VPS đã đổi, khôi phục tệp chỉ phiên bản trước trên
-   VPS hoặc hoàn tất triển khai lại cùng commit sau khi xác minh tình trạng cả
-   hai đầu.
-
-Xem [cài từ gói offline](DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
-
-## GitHub repository visibility
-
-Standalone works with public and private repositories. The authenticated publisher
-statement and the two Sigstore proofs establish the repository identity and exact
-artifacts independently of the machine running the installer. Keep existing
-issuer names in historical evidence. See [publisher setup](GITHUB_PRIVATE_RELEASE.md).
-
-## Release verification
-
-The publication candidate uses externally signed short-lived permits and public Sigstore
-image/ZIP provenance; private-repository Required reviewers and GitHub artifact
-attestation APIs are not required. The original administrative enable,
-manual/current-main, exact-source and independent publisher checks remain.
-See [GitHub configuration](GITHUB_PRIVATE_RELEASE.md). Historical references
-below to the unavailable environment-review lane describe the earlier design.
-
-Use `--distribution-host lab.quangit.pro` for the reviewed lab transport during
-ismd52 maintenance. The bootstrap and Python client accept only that host or
-the default `test.quangit.pro`; both retain the same independently pinned key
-and all provenance checks. Signed app mirrors may use either approved host at
-the identical original digest. The standalone read-only distribution service
-has no account/upload/write APIs and the app's existing routes remain separate.
-An unavailable channel still exits before host-service changes.
-
-The **Archive signed Standalone Lab release** workflow stores the existing public
-Lab release and exact OCI graph as a GitHub pre-release. The tag on `main`
-records archive publication. The signed statement records the original source
-commit. The workflow checks
-the publisher signature, signed file hashes and both Sigstore proofs before
-exporting the image by digest. The archive includes the original evidence and
-checksums for recovery. Installation endpoints still require a running registry
-and the signed channel distribution files.
-
-If the GitHub runner cannot retrieve the existing public channel, the owner
-can select `quangpro` in the archive workflow. That runner reads the existing
-public OCI layout from disk and prepares a temporary artifact using read-only
-repository permissions. The GitHub runner independently
-verifies the signed files and OCI graph before it publishes the release.
-If publication fails after the source artifact is uploaded, enter that
-completed run ID in `artifact_run` to verify and publish the existing artifact.
-
-# Public terminal installation
-
-The active lab entry point is `https://lab.quangit.pro/install.sh` while
-ismd52/test.quangit.pro is under maintenance. Select this transport explicitly
-with `--distribution-host lab.quangit.pro`. The user
-downloads one small script and runs it; no Git checkout or manual ZIP extraction
-is required. The bootstrap downloads a checksum-pinned client, verifies the
-publisher signature and independently verifies GitHub provenance for **both the
-installer ZIP and app image before importing code from the package**.
-
-## Availability
-
-The lab channel is active on signed source
-`b86cf76334dcf05e128007b7035eeab832ebba88` (core 1.72.3). The current release's
-owner-selected lab scope is Ubuntu 24.04 LTS x86_64 with system Nginx on quangpro;
-it is not a new twelve-OS/aaPanel certification. Exact-source CI, signed release,
-real HTTPS recovery and all within-profile data/rollback gates remain required.
-The existing native lab app remains on `6c66c04`, with its two users and nine
-volumes retained; activating the download channel does not upgrade that app.
-See [measured evidence](LAB_ACCEPTANCE_2026-11-10.md).
-
-The release is bound to the immutable repository ID supplied by GitHub.
-Publication remains manual/main-only with the independently signed permit and
-separate app/installer Sigstore proofs. The original bootstrap default remains
-`test.quangit.pro`; during its maintenance use the explicit lab transport below.
-No paid private-repo reviewers or GitHub artifact-attestation API is required.
-
-## Terminal installation
-
-```bash
-# Run in a root shell on the server where the new app will be installed.
-URL=https://lab.quangit.pro/install.sh
+URL=https://raw.githubusercontent.com/ismd5-2/myapp/gh-pages/install.sh
 if command -v curl >/dev/null 2>&1; then
-  curl --fail --show-error --silent --proto '=https' --tlsv1.2 -o install.sh "$URL"
+  curl -fsS --proto '=https' --tlsv1.2 -o install.sh "$URL"
 else
   wget --https-only --max-redirect=0 -O install.sh "$URL"
-fi && bash install.sh --distribution-host lab.quangit.pro
+fi && bash install.sh --check --json
 ```
 
-With curl installed, the same root command is:
+Chỉ tiếp tục khi thấy `signed-release-verified` và SHA đúng với bản được duyệt.
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o install.sh && bash install.sh --distribution-host lab.quangit.pro
+bash install.sh
 ```
 
-For the current measured release, use a fresh Ubuntu 24.04 LTS x86_64 server,
-and a new app hostname with DNS pointing to that server. HTTP/HTTPS ports must
-be reachable for ACME and the app. The distribution hostname above hosts the
-download; enter your own new app hostname when prompted. See the exact
-[supported OS profiles and ownership checks](OS_SUPPORT.md). Non-root operators
-can use `sudo bash` for the final step; a root shell needs no sudo package.
+Nhập tên miền, xác nhận `y` rồi mở `https://TEN-MIEN/setup` để tạo quản trị viên.
+Xem [điều kiện hệ điều hành](OS_SUPPORT.md) và [cài offline](DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+
+## Chuyển máy đang dùng kênh cũ
+
+**Bản 1.72.3 đã ngừng phát hành.** Release và tag lưu trữ của bản này đã
+được gỡ. Client mới từ chối bản này cả online lẫn offline. Nếu máy còn dùng
+1.72.3, giữ nguyên dữ liệu và image cục bộ, sao lưu và thử khôi phục riêng
+trước khi lập kế hoạch chuyển thủ công. Không chạy lệnh đăng ký lại bên dưới.
+
+Với bản đã ký bằng khóa hiện hành, tải lại script và kiểm tra như trên.
+Dùng đúng tên miền của máy đã cài.
+Lệnh đăng ký lại thay client và timer cục bộ trên máy khỏe mạnh. Việc đổi
+nguồn trên GitHub không tự sửa timer đã cài ở máy khác.
+
+```bash
+bash install.sh --check-update --domain app.example.com
+bash install.sh --enroll-updates --domain app.example.com
+```
+
+Cả mặc định `github` và `--distribution-host auto` đều chỉ dùng GitHub.
+Client cũ không nhận khóa mới qua mạng. Chữ ký của khóa trước không còn
+được client mới chấp nhận. Nếu thiếu bản gốc, có migration mới hoặc đổi
+digest của MongoDB/Redis, dừng để kiểm tra nâng cấp có sao lưu.
 
 Use `--domain app.example.com` to supply the domain in advance. `--check` verifies
 the release without installing; `--dry-run --domain ...` previews the host plan.
@@ -160,8 +75,7 @@ implemented; this installer uses a DNS hostname and a CA-verified certificate.
 Python 3, OpenSSL and curl or wget are bootstrap prerequisites. The provenance
 verifier is downloaded into private temporary storage with pinned archive and
 executable SHA-256 values. Portable GitHub-signed bundles allow verification
-without a private-source repository login. The app's read-only HTTPS mirror
-serves the **identical immutable digest** as GHCR; MongoDB/Redis retain official
+without a private-source repository login. The application image comes from public GHCR. MongoDB/Redis retain official
 digest-pinned public image references. No GitHub/GHCR account is needed by the
 new installation's public transport.
 
@@ -204,100 +118,101 @@ secrets and volumes; an unknown installation is never taken over. The low-level
 without the new admin/HTTPS session; it still requires the existing private lab
 marker and exact confirmation. Never label that local-only result HTTPS-ready.
 
-## Public service and release artifacts
+## Phát hành từ main
 
-The Build Center handler serves only `/install.sh`, the fixed client/channel
-paths and these release files below a 40-character commit path:
+Thao tác trên máy Linux tin cậy có Git, GitHub CLI, Python 3 và OpenSSL.
+Máy này chỉ cần hoạt động khi ký, kiểm tra và phát hành. Từ 25/12/2026,
+khóa Ed25519 đã duyệt có SHA-256 của DER SPKI là
+`9e03d3856ec0215dfebec77ddc03961c42ddd74fa0184d6b170a6099b9d2ef58`.
+Khóa riêng PKCS#8 đã mã hóa và tệp mã mở khóa phải thuộc root, quyền 0600,
+trong thư mục riêng của root, nằm ngoài Git và Actions. Cất hai bản sao lưu
+ở hai nơi riêng biệt. Không dùng khóa APK. Kiểm tra quyền Actions đọc và dispatch,
+Contents ghi cho tag, Release và nhánh `gh-pages`. Giới hạn quyền ghi nhánh
+này cho người phát hành vì `install.sh` chạy với quyền root.
 
-- statement.json, publisher.sig, publisher-public.pem;
-- image-receipt.json, release.zip;
-- app-manifest.json, attestation.jsonl, installer-attestation.jsonl.
+1. Xác minh tên, ID và quyền public của repo, dùng checkout sạch đủ lịch sử
+   trên đúng SHA của `main`. Để phát hành thủ công, đặt biến repository
+   `ISMD5_STANDALONE_RELEASE_ENABLED=true` theo [chính sách phát hành](GITHUB_PRIVATE_RELEASE.md).
+   Biến `ISMD5_STANDALONE_AUTO_RELEASE_ENABLED` chỉ điều khiển bước kiểm tra
+   tự động sau CI. Không cần bật biến này để chạy thủ công.
+   Chạy **Standalone main release readiness** cho SHA này. Phải có CI và Lab
+   trên GitHub Actions đạt yêu cầu. Bản private vẫn dùng được luồng bằng chứng
+   và đóng gói offline riêng. Không dùng kênh tải public cho repo private.
+2. Trong shell root, đặt `PUBLISHER_KEY` thành đường dẫn tuyệt đối đến khóa
+   đã mã hóa và `PUBLISHER_PASSPHRASE_FILE` tới tệp chứa mã mở khóa.
+   Đặt `BASE_IMAGE`, `MONGODB_IMAGE`, `REDIS_IMAGE` thành ba tham chiếu
+   đã duyệt của Docker Hub kèm `@sha256:...`. Thư mục `--public-root` chỉ là
+   bộ nhớ đệm cục bộ, không cấu hình Nginx để phục vụ thư mục này.
 
-Root: `/srv/ismd5-standalone-public`, root-owned 0755 with public files 0644.
-The separate digest-only registry supports GET/HEAD for `/v2/` and
-`/v2/ismd5-standalone/{manifests,blobs}/sha256:<64hex>`. It reads only registered,
-fully hash-verified OCI content. No catalog, tag listing, writes, arbitrary paths,
-symlinks, account data or private signing files are exposed. Existing Build
-Center accounts, APKs, uploads, catalogs and private downloads keep their auth.
+```bash
+export GITHUB_REPOSITORY=ismd5-2/myapp
+export GITHUB_REPOSITORY_ID=1414460988
+STATE=/var/lib/ismd5-standalone-publisher/github
+install -d -m 700 "$STATE" "$STATE/cache" "$STATE/cache/releases"
+rollout=(python3 standalone-installer/channel_rollout.py --lock "$STATE/publish.lock")
+local_args=(--source "$PWD" --public-root "$STATE/cache")
+signing=(--publisher-key "$PUBLISHER_KEY" --publisher-passphrase-file "$PUBLISHER_PASSPHRASE_FILE")
+"${rollout[@]}" dispatch "${signing[@]}" --base-image "$BASE_IMAGE" \
+  --mongodb "$MONGODB_IMAGE" --redis "$REDIS_IMAGE"
+```
 
-The manual release lane builds/attests the app, exports and validates its exact
-OCI graph, checks release hygiene, packages/attests the installer ZIP, and exports
-the two cryptographic bundles plus a credentialless shallow exact-source snapshot.
-Its private Actions artifact contains the source snapshot and OCI archive for
-the publisher; these are not served by the generic installer file route.
+3. Chờ workflow thủ công **Standalone OCI Image Release** thành công.
+   Đặt riêng package `ghcr.io/ismd5-2/myapp-standalone` ở chế độ public.
+   Xác minh anonymous pull trước khi mở kênh. Chạy hai bước sau theo thứ tự.
 
-The publisher prepares/seals/verifies the real ZIP and receipt through the
-existing `release_publisher.py`. Optional portable evidence is included in the
-canonical signed statement and sealed checksums. The original publisher API and
-legacy operator receipts remain compatible; the public client requires both
-portable provenance bundles. The verifier enforces repo, signer workflow,
-source commit, main ref, private GitHub Sigstore trust and GitHub-hosted runner.
+```bash
+"${rollout[@]}" stage-release "${local_args[@]}" "${signing[@]}" &&
+  "${rollout[@]}" stage-client "${local_args[@]}"
+```
 
-The dedicated signer lives at
-`quangpro:/var/lib/ismd5-standalone-publisher/signing-v1/`.
-Private key remains 0600, outside Git, CI, packages and public storage. Initial
-DER SPKI pin, obtained through the separate management channel:
+   Bước đầu kiểm tra source, ký và đối chiếu hai chứng thực Sigstore cùng
+   toàn bộ đồ thị OCI. Thêm `--mirror-databases` khi cần giữ cả ba image cho
+   gói offline. Bước sau tạo pre-release `standalone-<SHA>` chỉ chứa
+   `statement.json`, `publisher-public.pem`, `publisher.sig`, `release.zip`,
+   `image-receipt.json`, `app-manifest.json`, `attestation.jsonl` và
+   `installer-attestation.jsonl`. Tải lại ẩn danh để đối chiếu. Không ghi đè tag cũ.
+   Nếu máy ký bị từ chối tại `uploads.github.com`, sau khi ký và xác minh
+   bằng `stage-release`, có thể nhờ GitHub Actions tải tệp lên. Chỉ truyền
+   khóa **công khai** và chữ ký. Workflow lấy lại artifact của đúng bản dựng,
+   dựng lại statement từ lịch sử đầy đủ, kiểm tra khóa đã ghim, cả hai
+   chứng thực và toàn bộ image trước khi tạo pre-release. Nếu tag đã có,
+   workflow chỉ kiểm tra lại, không ghi đè. Đợi workflow thành công rồi chạy
+   lại `stage-client` để kiểm tra tải ẩn danh và lưu client cho máy thử.
 
-`d4e94f7f9171b5f7a90fcd4be8784ea4e49e8122963afaae2eaa588288b45448`
+```bash
+SHA=$(git rev-parse HEAD)
+release_dir="$STATE/cache/releases/$SHA"
+gh workflow run standalone-release-assets.yml --ref main -f commit_sha="$SHA" \
+  -f public_key="$(base64 -w0 "$release_dir/publisher-public.pem")" \
+  -f signature="$(base64 -w0 "$release_dir/publisher.sig")"
+```
 
-Signer initialization/healthcheck is not publication or independent acceptance.
-Never repurpose APK keys or production credentials. Root-script client hashes
-must be updated in the same reviewed commit when its bytes or pin change.
+4. Chuyển riêng `$STATE/cache/online_install.py` đã xác minh sang máy thử
+   Ubuntu sạch được phép, đối chiếu SHA-256, giữ marker QA riêng của root.
+   Đặt `SHA` và `QA_DOMAIN` đúng bản thử. Chạy tương tác trên máy thử.
 
-Stage only a verified sealed release and the verified OCI graph. The mirror's
-atomic inventory retains previous digests for rollback; staging does not enable
-the installer channel. Activate `latest.json` atomically only after the actual
-release and required real acceptance, with schemaVersion 1, status ready and the
-exact commit. Preserve original Build Center source additions, including its
-newer OTA routes, when deploying the two scoped handler calls/modules. Back up
-the original server and restart only its service; no test-host TLS/vhost rewrite
-is required.
+```bash
+python3 -I online_install.py --candidate-commit "$SHA" --experimental-lab --domain "$QA_DOMAIN" --json
+```
 
-For operator QA before public activation, `--candidate-commit FULL_SHA
---experimental-lab` selects one exact signed release. It requires a pre-existing
-private root-owned lab marker before download; it never creates that authority
-or relaxes either signature/provenance check. Candidate mode runs the complete
-admin/HTTPS session and never changes the public channel. A normal fresh install
-uses the active channel and requires no manually prepared marker.
+5. Lưu đối tượng JSON cuối cùng vào `$STATE/qa.json` trên máy ký với quyền
+   root 0600 qua kênh riêng. Giữ trang `/setup` trên máy thử đến khi hoàn tất
+   kiểm tra. Dùng cùng `QA_DOMAIN` trên máy ký.
 
-## Verification scope
+```bash
+"${rollout[@]}" activate "${local_args[@]}" --install-receipt "$STATE/qa.json" --qa-domain "$QA_DOMAIN"
+```
 
-Regression tests cover real fixture Ed25519 signatures, tampering, ZIP paths,
-both pre-import provenance boundaries, registry redirect credential isolation,
-digest-identical mirror handling, cancellation/ownership/HTTPS rollback, actual
-loopback first-admin requests and strict readiness.
+   Hệ thống xác minh lại SHA, chữ ký, tài sản công khai, HTTPS, readiness và
+   biểu mẫu setup trước khi cập nhật nhánh trong một commit. Giữ lịch sử nhánh,
+   tag, bằng chứng và digest cũ. Nếu nhánh đã có nội dung khác, dừng để kiểm tra.
+   Chờ cache GitHub làm mới rồi tải lại bootstrap từ máy độc lập và chạy
+   `bash install.sh --check --json --expected-commit "$SHA"`. Khi cache trả về
+   cặp tệp lệch checksum, đợi rồi tải lại cả hai. Không bỏ kiểm tra checksum.
+   Muốn quay về bản đã duyệt, kiểm tra khả năng tải tag và image trước rồi
+   revert commit kích hoạt trên `gh-pages` bằng commit mới. Máy đang chạy
+   không tự hạ cấp. Giữ nguyên sao lưu, volume và thông tin sở hữu.
 
-The dedicated `standalone-install-acceptance.yml` runs only on the installer
-feature branch, with read-only repository permissions and an exact open-PR head
-gate. It builds an ephemeral app, authenticates Mongo/Redis, exercises first-admin
-setup/login/uploads/restart and actual isolated database restore. It never
-publishes, uses SSH/production keys or claims real CA/OS certification. Final
-exact-head results belong to the PR. Real cold install, HTTPS, full application
-rollback remain separate measured acceptance. This release uses the owner-selected
-Ubuntu 24.04 scope; historical multi-OS results are not relabeled as this release
-passing a full matrix.
-
-## Phát hành từ main và tự cập nhật VPS
-
-Khi biến repo `ISMD5_STANDALONE_AUTO_RELEASE_ENABLED` được bật, workflow
-**Standalone main release readiness** xác minh Fast CI và Lab của đúng commit.
-Máy publisher dùng lệnh `channel_rollout.py ... poll` dưới khóa riêng để lấy
-yêu cầu đã đạt, cấp permit Ed25519 cục bộ và dispatch workflow phát hành có sẵn.
-Bộ điều phối tải artifact của đúng lượt, đối chiếu bản Git sạch trên publisher,
-xác minh hai chứng thực Sigstore rồi ký và staging ZIP cùng OCI digest. Giữ
-`ISMD5_STANDALONE_RELEASE_ENABLED` và khóa độc lập của publisher theo chính
-sách phát hành. GitHub Actions chỉ nhận permit ngắn hạn.
-
-Bước kiểm thử cài mới dùng một VPS sạch đã được duyệt. Trên máy thử, chạy
-`install.sh --candidate-commit SHA --experimental-lab --domain TÊN_MIỀN --json`
-theo điều kiện QA hiện có. Lưu JSON của lần cài mới bằng kênh riêng vào tệp
-receipt trên publisher. Lượt `poll` tiếp theo kiểm receipt đúng SHA, HTTPS,
-readiness và biểu mẫu `/setup`, rồi đổi `latest.json` bằng thao tác nguyên tử.
-Giữ lại pointer đã dùng nếu thiếu bằng chứng hoặc có bước lỗi. Có thể dùng các
-lệnh `dispatch`, `stage-release`, `stage-client`, `activate` khi xử lý từng bước.
-
-Máy publisher cần có GitHub CLI với quyền đọc bằng chứng và dispatch workflow,
-khóa công bố đã ghim, checkout sạch của đúng `main` cùng các digest Node,
-MongoDB và Redis đã duyệt. Chạy `poll --help` để xem các tham số. Thư mục chứa
-khóa, lock và receipt QA thuộc root. Lượt phát hành mới vẫn cần VPS canary và
-bằng chứng cài mới của đúng bản đã ký trước khi chuyển kênh.
+Bước ký và máy thử HTTPS không phải dịch vụ phân phối thường trực. Sau khi
+xác minh kênh công khai, máy đích chỉ cần truy cập GitHub, GHCR, Docker Hub,
+kho gói hệ điều hành, Docker và các dịch vụ HTTPS liên quan.

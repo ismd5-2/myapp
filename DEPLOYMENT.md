@@ -1,6 +1,6 @@
 ## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
 
-## [Pusher tự động · 1.153.0 · 25/12/2026](docs/REALTIME_APPS.md)
+## [Pusher tự động · 1.157.0 · 25/12/2026](docs/REALTIME_APPS.md)
 
 ## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
 
@@ -102,9 +102,13 @@ Fleet sinh `proxy_max_temp_file_size 0` cho Nginx trung gian. Phản hồi lớn
 
 Sau khi cập nhật host helper qua pipeline, Fleet đối soát lại cấu hình, chạy `nginx -t` trước reload và giữ cấu hình trước nếu kiểm tra thất bại. Kiểm tra bằng file chia sẻ lớn: số byte tải qua ứng dụng, Fleet và HTTPS phải bằng `Content-Length`; đối chiếu `proxy-error.log` không còn `Permission denied` khi ghi proxy temp. Không dùng HTTP 200 đơn lẻ để xác nhận lượt tải hoàn chỉnh. Khi rollback helper, đối chiếu lại cấu hình Fleet trước khi thử tải file lớn.
 
-## Phát hành Standalone qua hai kênh và gói offline
+## Standalone trên GitHub · 25/12/2026 · core 1.153.0
 
-ISMD5 Standalone dùng chung bản đã ký cho kênh Cloudflare/GitHub và VPS, và có thể đóng gói để cài hoặc cập nhật offline trên Ubuntu 24.04 x86_64. Xem [hai kênh phát hành](standalone-installer/ONLINE_INSTALL.md#hai-kênh-phân-phối) và [gói offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+Đã đổi khóa Ed25519 và gỡ bản lưu 1.72.3. Máy chạy 1.72.3 cần sao lưu, kiểm tra khôi phục và chuyển thủ công. Trên máy ký, giữ riêng khóa đã mã hóa và tệp mã mở khóa, không đưa vào Git hay Actions. Bật `ISMD5_STANDALONE_RELEASE_ENABLED` để kiểm tra và phát hành thủ công. Cờ tự động chỉ áp dụng cho sự kiện sau CI. Trước khi kích hoạt, xác minh lại CI, Lab, chứng thực, tải ẩn danh và cài thử HTTPS trên đúng SHA.
+
+Nếu máy ký bị chặn khi tải tài sản lên GitHub Releases, dùng workflow thủ công `standalone-release-assets.yml` sau khi ký độc lập. Runner chỉ nhận SHA, khóa công khai và chữ ký, kiểm tra lại gói, nguồn và image trước khi đăng pre-release. Vẫn cần nghiệm thu HTTPS để kích hoạt.
+
+Máy đích tải bootstrap, client và phiên bản từ nhánh `gh-pages` qua GitHub Raw, tải ZIP và bằng chứng từ GitHub Releases, kéo app theo digest từ GHCR public. MongoDB và Redis dùng Docker Hub. Máy ký chỉ cần hoạt động lúc phát hành. Không cần dịch vụ phân phối trên VPS. Sau khi kích hoạt bản đã ký và kiểm tra `--check`, đăng ký lại timer trên máy dùng cùng khóa theo [hướng dẫn cài và phát hành](standalone-installer/ONLINE_INSTALL.md). Giữ nguyên [luồng offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký). Các URL Lab ở phần lịch sử bên dưới đã ngừng dùng.
 
 ## Lab CI trước phát hành — 07/12/2026
 
@@ -560,7 +564,7 @@ channel remains signed b86/core 1.72.3 and is not rebuilt by this change.
 
 ## Standalone 1.72.3 Ubuntu lab delivery — 2026-11-10
 
-The public `lab.quangit.pro/install.sh` channel serves existing signed source
+The former `lab.quangit.pro/install.sh` channel served signed source
 `b86cf76334dcf05e128007b7035eeab832ebba88` / core 1.72.3; unrelated later main
 changes do not rebuild or replace that artifact. Exact-source runtime passes
 155 Node/385 Python; main CI/quangpro and signed release 42842399773 pass.
@@ -663,18 +667,8 @@ passed. Phase 16 volumes/database starts and unrelated sites remain preserved.
 PR #326 fixes Mongo backup passwords beginning with `-` using attached option
 values and a real regression in CI. Runtime 42019127585 passed 152 Node/337 Python;
 Fast/Native 42019135708, main CI 42020151542 and signed release 42020747856 passed.
-The lab channel uses the actual tested source even after documentation-only merges.
-
-Run in a root shell on a new supported server with its own new app hostname:
-
-```bash
-curl -fsS https://lab.quangit.pro/install.sh -o ismd5-install.sh && bash ismd5-install.sh --distribution-host lab.quangit.pro
-```
-
-No GitHub login/source checkout is required. Existing/partial projects require
-explicit recovery; the fresh installer never replaces their data. The private
-GitHub variable is already enabled; signing/identity/readiness/migration gates
-remain required. ismd52 stays under maintenance. The normal `6c66c04` production
+The Lab download endpoint has retired. See the GitHub instructions below.
+The normal `6c66c04` production
 attempt is separately blocked by `fleet_rollout_incomplete`; no manual Fleet or
 Load Balance repair was performed and no production certification is claimed.
 
@@ -770,13 +764,8 @@ the source repository retains the visibility chosen by its owner. Read
 [GitHub setup](standalone-installer/GITHUB_PRIVATE_RELEASE.md) before enabling
 the repository variable or running a release. The private key stays on quangpro.
 
-During ismd52 maintenance, the approved `lab.quangit.pro` distribution host can
-serve signed files and digest-identical app images. Bootstrap/client host
-selection is restricted to the two reviewed domains. An optional owned Nginx
-integration forwards only installer/registry routes to the loopback read-only
-8788 service; app routes remain intact. Default app installations do not enable
-this distribution listener. Active-channel readiness, signatures, provenance,
-migrations and ownership gates remain mandatory.
+The VPS distribution servers and registry routes described in the November
+records have been superseded by the [GitHub channel](standalone-installer/ONLINE_INSTALL.md).
 
 ## Complete standalone session candidate — 2026-11-04
 
@@ -786,28 +775,9 @@ before the new vhost is active. This wait still requires the exact challenge
 token, valid certificate, expected app SHA and compatible migrations/healthy
 subsystems; it never follows redirects or accepts an unrelated response.
 
-The source now connects the public bootstrap to Docker provisioning, private
-first-admin creation and create-only Nginx/aaPanel HTTPS with certificate renewal.
-See [ONLINE_INSTALL.md](standalone-installer/ONLINE_INSTALL.md). The active
-`test.quangit.pro` channel remains unavailable until the signed release and real
-acceptance are complete; code/fixture PASS is not a successful installation.
-
-Installer and image GitHub provenance are checked before importing package code;
-the public installer uses exported cryptographic bundles and a checksum-pinned
-temporary verifier. A narrowly scoped, read-only app registry under
-`test.quangit.pro/v2/ismd5-standalone/` serves only registered immutable blobs,
-retaining the exact original GHCR image digest. It cannot push/list tags or
-expose account files. Existing Build Center catalog/account/upload/download/OTA
-routes retain their authentication and behavior.
-
-The first administrator is prompted locally; its password is neither a command
-argument nor written to a receipt. Setup runs over loopback with normal CSRF and
-origin checks before an app proxy is created. The temporary HTTP vhost serves
-only ACME challenges and returns 503 for application paths. Certbot uses webroot,
-never its Nginx rewrite mode. New renewal units and the vhost are create-only;
-failed HTTPS removes only the unchanged owned vhost and retains app volumes.
-SELinux Enforcing remains enabled; labels affect only the new private install
-tree and a dedicated proxy port policy. Firewall settings remain unchanged.
+This historical candidate used a read-only VPS mirror. See the current
+[GitHub distribution and HTTPS setup](standalone-installer/ONLINE_INSTALL.md)
+and [recovery instructions](standalone-installer/RECOVERY.md).
 
 Publisher profile initialized privately on quangpro:
 `/var/lib/ismd5-standalone-publisher/publisher.json`; the Ed25519 private key
@@ -819,23 +789,6 @@ Release attempt #41835860604 was skipped by the existing enable gate. Current
 integration reads/writes of Variables/Environment administration return HTTP 403.
 The environment exists but has not yet been observed with required reviewers
 and main-only policy. Never bypass those gates or borrow production credentials.
-
-## Public standalone terminal entry — 2026-11-04
-
-The owner requests a public command-line install entry at
-`https://test.quangit.pro/install.sh`, without manual source download or login.
-See [ONLINE_INSTALL.md](standalone-installer/ONLINE_INSTALL.md) for commands,
-deployment and recovery scope. The public handler serves only the installer
-bootstrap/client/channel and five named release files from a separate directory;
-existing Build Center accounts, APKs, catalog, uploads and private downloads
-retain their authentication. No Nginx/TLS rewrite is needed.
-
-The current signed release and independently approved publisher pin are pending:
-`--check` and install stop explicitly before host changes. Do not substitute the
-source-preview ZIP. Real app install remains experimental lab-only and retains
-the existing private marker, exact domain/commit confirmation, immutable image
-and readiness/migrations gates. Automatic OS provisioning, ingress and `ipssl`
-are not enabled by this entry point.
 
 ## Standalone rollout authorization update — 2026-11-04
 
@@ -1259,10 +1212,19 @@ Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không ch�
 Compose thêm CLUSTER_EXPECTED_NODES (mặc định 1, 1..64) và CLUSTER_NODE_LABEL (không chứa bí mật). Giữ một node production hiện tại; chỉ đặt 2 khi rollout R8 có gate. Mongo tạo ba collection ClusterCapacityNode/Sample/Coordinator với unique instance/bucket và TTL 24 giờ/30 ngày cho node/history; không drop/change index lịch sử cũ. Xem [CLUSTER_OBSERVABILITY.md](docs/CLUSTER_OBSERVABILITY.md) về heartbeat, histogram, budget và outage/resync.
 
 
-## Frontend i18n — core 1.43.0
+## [Hạn mức Lara · 1.156.0 · 25/12/2026](docs/FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560)
 
-Bản dịch JS frontend lấy từ từ điển được quản lý tại locales/runtime; giữ volume này khi deploy/chuyển VPS. Không cần token hoặc biến môi trường mới. Sau lưu tại Quản lý ngôn ngữ, mở lại trang hoặc tải lại để áp dụng lên các thành phần đang mở; nội dung mới dựng dùng dictionary được refresh. Hướng dẫn: [FRONTEND_I18N.md](docs/FRONTEND_I18N.md).
+Nâng web và worker cùng phiên bản. MongoDB tự tạo collection `larausages` chứa mã tham chiếu, số đếm, cấu hình ước tính và thời gian hoạt động của từng khóa. Sao lưu cùng `configs`. Không thêm biến môi trường hay tác vụ định kỳ. Khóa cũ bắt đầu với ước tính mặc định, cần đối chiếu số dư đầu kỳ đang dùng với Lara. Khi quay về 1.155.0, giữ collection này và hiệu chỉnh số dư sau khi nâng lại vì phiên bản cũ không ghi nhận lượt dịch.
 
+## [Khóa Lara Translate · 1.155.0 · 25/12/2026](docs/FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550)
+
+Nâng cùng phiên bản web và worker. Lưu cấu hình dịch dùng giao dịch trên replica set MongoDB hiện có. Giữ khóa mã hóa và sao lưu collection `configs`. Cặp đầu dùng hai mục cũ, các cặp bổ sung lưu mã hóa trong `translation_lara_api_keys`. Không cần nhập lại khóa hay thêm biến môi trường. Khi quay về 1.154.0 chỉ cặp đầu được dùng.
+
+## [Đa ngôn ngữ · 1.154.0 · 25/12/2026](docs/FRONTEND_I18N.md)
+
+Dựng lại image từ lockfile bằng npm ci để có SDK Lara. Dùng cùng kho ngôn ngữ, khóa mã hóa và cấu hình dịch trên web và worker. Không bắt buộc thêm biến môi trường. Chỉ ngôn ngữ chọn tự xuất bản mới được rà khóa thiếu khi web khởi động. Kiểm tra hạn mức nhà cung cấp trước khi bật.
+
+Giữ volume `locales/runtime` và sao lưu `managed.json` trước cập nhật. Nâng web và worker cùng phiên bản. Tải lại màn hình sau khi xuất bản. Khi quay lui, dừng worker và cô lập tác vụ dịch chờ duyệt vì worker cũ có thể xuất bản trực tiếp.
 
 ## Nút Full CI trong quản trị — core 1.42.2
 

@@ -1,8 +1,36 @@
-## 1.153.0 · 25/12/2026
+## Chưa phát hành
+
+- Cho phép tải bản thử nghiệm Standalone đã ký lên GitHub Releases qua Actions khi máy ký không thể tải trực tiếp. Khóa riêng luôn ở ngoài GitHub.
+- Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
+- Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
+
+## 1.157.0 · 25/12/2026
 
 - VPS mới dùng bộ cài nguồn hoặc Standalone tự chạy Soketi trong container riêng và kết nối với core qua socket nội bộ. Admin quản lý tại [Pusher](docs/REALTIME_APPS.md).
 - Tự kiểm tra DNS, cấu hình Nginx, cấp và gia hạn chứng chỉ khi đủ điều kiện. Bộ cài vẫn hoàn tất phần web khi tên miền Pusher chưa sẵn sàng. Bản cài cũ giữ nguyên cách triển khai.
 - Theo dõi tình trạng engine, đồng bộ theo image ứng dụng và thử quay lại phiên bản trước nếu bản mới lỗi. Giữ trạng thái Dừng do Admin chọn.
+
+## 1.156.0 · 25/12/2026
+
+- Trong **Dịch tự động**, xem [hạn mức từng khóa Lara](docs/FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560), khóa đang dịch, khóa dự phòng và giờ có thể thử lại. Phân biệt giới hạn tần suất với hết hạn mức.
+- Chỉnh hạn mức tháng, số dư ước tính và ngày bắt đầu chu kỳ cho từng khóa. Hệ thống chỉ ghi nhận ký tự nguồn khi Lara trả kết quả thành công.
+
+## 1.155.0 · 25/12/2026
+
+- Trong **Quản lý ngôn ngữ → Dịch tự động**, thêm, đổi và gỡ từng cặp khóa Lara hoặc [nhập từ JSON](docs/FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550). Giữ nguyên khóa đang dùng khi nâng cấp.
+- Khi Lara báo hết hạn mức, hệ thống thử lại câu đang dịch bằng khóa tiếp theo. Nếu hết mọi khóa, chế độ Lara chờ tới lượt thử lại gần nhất, còn chế độ tự động chuyển sang MyMemory.
+
+## 1.154.0 · 25/12/2026
+
+- Mỗi ngôn ngữ có thể tự xuất bản, chờ duyệt hoặc dịch thủ công. Ngôn ngữ cũ tiếp tục chờ duyệt. Khóa mới trong Admin và khóa bổ sung trong bản phát hành được tự dịch cho các ngôn ngữ bật tự xuất bản.
+- Bổ sung Lara Translate, bộ đệm 7 ngày và chuyển dịch vụ khi hết hạn mức. Theo dõi mốc thử lại, bảo vệ câu nhập tay và nháp riêng. Xem [cách cấu hình](docs/FRONTEND_I18N.md).
+
+## 1.153.0 · 25/12/2026
+
+- Quản trị → Website → Quản lý ngôn ngữ hỗ trợ tìm kiếm theo nhóm, sửa nhiều trang, lưu nháp riêng, xem trước, xuất bản và khôi phục từng thay đổi. Nhập xuất JSON, CSV và Excel.
+- Dịch nền đưa kết quả vào hàng chờ duyệt, hỗ trợ tạm dừng, tiếp tục, thuật ngữ và dùng lại câu đã duyệt. Đánh dấu khi câu nguồn thay đổi.
+- Đồng bộ tra cứu trên máy chủ và trình duyệt với i18next và Intl. Sửa 13 cặp câu lệch biến, bổ sung mã vùng, chiều chữ và cách hiển thị số ít, số nhiều.
+- Tải bản dịch theo từng phần của Admin. Mở rộng lựa chọn ngôn ngữ cho mẫu email, SEO, Push, PWA và tiện ích. Xem [hướng dẫn](docs/FRONTEND_I18N.md).
 
 ## 1.152.0 · 25/12/2026
 

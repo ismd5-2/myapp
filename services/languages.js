@@ -1,5 +1,6 @@
 const editorPolicy = require("./adminEditorPolicy");
 /** Admin language edits persist atomically under locales/runtime. */
+const { canonical } = require("./languageTags");
 const config = require("./config");
 const i18n = require("./i18n");
 const AppError = require("./appError");
@@ -15,9 +16,7 @@ function flatten(value, prefix = "", result = {}) {
   }
   return result;
 }
-function variables(value) {
-  return [...new Set([...String(value).matchAll(/{{\s*([^}\s]+)\s*}}/g)].map(match => match[1]))].sort();
-}
+const { variables } = i18n;
 function schema() {
   const vi = flatten(i18n.baseDictionary("vi"));
   const en = flatten(i18n.baseDictionary("en"));
@@ -36,6 +35,7 @@ function schema() {
       name: item.name,
       translation: translation.status(item.code),
       values: {
+        ...flatten(i18n.baseDictionary(item.code)),
         ...flatten(item.messages),
         ...Object.fromEntries(
           i18n
@@ -73,12 +73,9 @@ function fromInputs(rows) {
 }
 
 function validate(input) {
-  const code = String(input.code || "")
-    .trim()
-    .toLowerCase();
+  const code = canonical(input.code);
   const name = String(input.name || "").trim();
-  if (!/^[a-z]{2}$/.test(code) || !name || name.length > editorPolicy.cap(80))
-    throw new AppError(400, "languages.invalid");
+  if (!code || !name || name.length > editorPolicy.cap(80)) throw new AppError(400, "languages.invalid");
   if (input.translations !== undefined && input.messages !== undefined) throw new AppError(400, "languages.invalid");
   const customMessages = {};
   const custom = new Map(i18n.customKeys().map(item => [item.key, item]));
@@ -143,6 +140,10 @@ function validate(input) {
 async function save(input, creating = false) {
   if (input.autoTranslate !== undefined && typeof input.autoTranslate !== "boolean")
     throw new AppError(400, "languages.invalid");
+  const mode =
+    input.translationMode === undefined ? (input.autoTranslate === false ? "manual" : "review") : input.translationMode;
+  if (!translation.modes.includes(mode) || (!creating && input.translationMode !== undefined))
+    throw new AppError(400, "languages.invalid");
   const saved = localeStore.update(state => {
     const item = validate(input);
     const exists = i18n.languages().some(row => row.code === item.code);
@@ -158,15 +159,16 @@ async function save(input, creating = false) {
     )
       throw new AppError(409, "languages.key_conflict");
     state.languages[item.code] = {
+      ...(!creating ? previous : null),
       ...item,
       translation: creating
-        ? previous?.translation
+        ? { mode }
         : { ...previous?.translation, revision: (previous?.translation?.revision || 0) + 1 },
       translationGeneration: creating ? crypto.randomUUID() : previous?.translationGeneration || "builtin"
     };
     return item;
   });
-  if (creating && input.autoTranslate !== false) await translation.queueMissing(saved.code);
+  if (creating && mode !== "manual") await translation.queueMissing(saved.code);
   return saved;
 }
 
@@ -177,6 +179,7 @@ async function remove(code) {
     const current = i18n.normalize(config.get("site_language", "vi"));
     if (list.length <= 1 || code === current) throw new AppError(409, "languages.default_protected");
     state.languages[code] = { deleted: true };
+    if (state.drafts) delete state.drafts[code];
   });
 }
 async function addKey(input) {
@@ -228,8 +231,11 @@ async function addKey(input) {
     state.keys = next;
     return item;
   });
-  if (input.autoTranslate !== false)
-    for (const { code } of i18n.languages()) await translation.queueMissing(code, [saved.key]);
+  for (const { code } of i18n.languages()) {
+    const mode = translation.mode(localeStore.read().languages[code]);
+    if (mode === "auto" || (mode === "review" && input.autoTranslate !== false))
+      await translation.queueMissing(code, [saved.key]);
+  }
   return saved;
 }
-module.exports = { validate, save, remove, schema, fromInputs, addKey };
+module.exports = { flatten, validate, save, remove, schema, fromInputs, addKey };

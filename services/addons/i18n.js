@@ -22,14 +22,6 @@ function interpolate(text, vars = {}) {
   );
 }
 
-function locale(value, definition) {
-  const normalized = String(value || "")
-    .trim()
-    .toLowerCase()
-    .split(/[-_]/)[0];
-  return Object.hasOwn(definition.locales, normalized) ? normalized : definition.default;
-}
-
 async function dictionaries(doc) {
   const definition = doc.manifest?.i18n;
   if (!definition) return null;
@@ -50,11 +42,11 @@ async function bundle(doc, lang) {
   const definition = doc.manifest?.i18n;
   if (!definition) return {};
   const loaded = await dictionaries(doc);
-  const selected = locale(lang, definition);
+  const selected = require("../languageTags").parents(lang).reverse();
   return {
     ...flatten(loaded[definition.fallback] || {}),
     ...flatten(loaded[definition.default] || {}),
-    ...flatten(loaded[selected] || {})
+    ...Object.assign({}, ...selected.map(tag => flatten(loaded[tag] || {})))
   };
 }
 
