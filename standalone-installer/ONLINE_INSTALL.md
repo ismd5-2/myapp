@@ -167,6 +167,22 @@ signing=(--publisher-key "$PUBLISHER_KEY" --publisher-passphrase-file "$PUBLISHE
    `statement.json`, `publisher-public.pem`, `publisher.sig`, `release.zip`,
    `image-receipt.json`, `app-manifest.json`, `attestation.jsonl` và
    `installer-attestation.jsonl`. Tải lại ẩn danh để đối chiếu. Không ghi đè tag cũ.
+   Nếu máy ký bị từ chối tại `uploads.github.com`, sau khi ký và xác minh
+   bằng `stage-release`, có thể nhờ GitHub Actions tải tệp lên. Chỉ truyền
+   khóa **công khai** và chữ ký. Workflow lấy lại artifact của đúng bản dựng,
+   dựng lại statement từ lịch sử đầy đủ, kiểm tra khóa đã ghim, cả hai
+   chứng thực và toàn bộ image trước khi tạo pre-release. Nếu tag đã có,
+   workflow chỉ kiểm tra lại, không ghi đè. Đợi workflow thành công rồi chạy
+   lại `stage-client` để kiểm tra tải ẩn danh và lưu client cho máy thử.
+
+```bash
+SHA=$(git rev-parse HEAD)
+release_dir="$STATE/cache/releases/$SHA"
+gh workflow run standalone-release-assets.yml --ref main -f commit_sha="$SHA" \
+  -f public_key="$(base64 -w0 "$release_dir/publisher-public.pem")" \
+  -f signature="$(base64 -w0 "$release_dir/publisher.sig")"
+```
+
 4. Chuyển riêng `$STATE/cache/online_install.py` đã xác minh sang máy thử
    Ubuntu sạch được phép, đối chiếu SHA-256, giữ marker QA riêng của root.
    Đặt `SHA` và `QA_DOMAIN` đúng bản thử. Chạy tương tác trên máy thử.
