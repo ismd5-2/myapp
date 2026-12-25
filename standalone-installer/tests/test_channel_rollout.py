@@ -1,4 +1,6 @@
 from argparse import Namespace
+import hashlib
+import subprocess
 import json
 from pathlib import Path
 import sys
@@ -34,6 +36,44 @@ class ChannelRolloutTest(unittest.TestCase):
         for name, data in self.files.items():
             (self.root / name).write_bytes(data)
         rollout.atomic_write(self.args.install_receipt, b"{}")
+
+    def test_manual_and_automatic_readiness_require_their_own_approval(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        readiness = (workflows / rollout.REQUEST).read_text()
+        manual, auto = readiness.split("github.event_name == 'workflow_run' &&")
+        self.assertIn("github.event_name == 'workflow_dispatch' &&", manual)
+        self.assertIn("vars.ISMD5_STANDALONE_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_RELEASE_ENABLED) == 'true'", manual)
+        self.assertNotIn("AUTO_RELEASE_ENABLED", manual)
+        self.assertIn("vars.ISMD5_STANDALONE_AUTO_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED) == 'true'", auto)
+        self.assertIn("github.event.workflow_run.head_sha == github.sha", auto)
+        self.assertIn("run: bash scripts/ci-production-gate.sh", readiness)
+
+    def test_encrypted_publisher_must_match_pin_before_signing(self):
+        secret = self.root / "unlock"
+        secret.write_text("test-only-passphrase\n")
+        secret.chmod(0o600)
+        key = self.root / "signer.pem"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "Ed25519", "-aes-256-cbc",
+                        "-pass", "file:" + str(secret), "-out", str(key)], check=True, capture_output=True)
+        key.chmod(0o600)
+        der = rollout.online_install.openssl("pkey", "-in", str(key), "-passin", "file:" + str(secret),
+                                            "-pubout", "-outform", "DER")
+        self.args.publisher_key = key
+        self.args.publisher_passphrase_file = secret
+        info = Path.lstat
+
+        def owned(path):
+            result = info(path)
+            return Namespace(st_uid=0, st_mode=result.st_mode)
+
+        with patch.object(Path, "lstat", owned):
+            with self.assertRaisesRegex(rollout.RolloutError, "active Standalone publisher"):
+                rollout.signing_inputs(self.args)
+            with patch.object(rollout.online_install, "TRUSTED_PUBLISHER_KEY_SHA256", hashlib.sha256(der).hexdigest()):
+                self.assertEqual(rollout.signing_inputs(self.args), (str(key), ("-passin", "file:" + str(secret))))
+            secret.chmod(0o644)
+            with self.assertRaisesRegex(rollout.RolloutError, "Unsafe"):
+                rollout.signing_inputs(self.args)
 
     def test_failed_clean_install_leaves_existing_channel(self):
         with (

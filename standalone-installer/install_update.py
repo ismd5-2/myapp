@@ -18,7 +18,7 @@ import deploy_engine
 import https_ingress
 import install_recovery
 from distribution import OFFLINE_REGISTRY, runtime_images, selected_images
-from online_install import HOSTS, NoRedirect, REPOSITORY, REPOSITORY_ID, REPO_SLUG, REPO_ID
+from online_install import HOSTS, RETIRED_COMMIT, NoRedirect, REPOSITORY, REPOSITORY_ID, REPO_SLUG, REPO_ID
 
 UNIT = deploy_engine.installed_project() + "-update"
 STATE = Path("/var/lib") / (UNIT + "r")
@@ -293,6 +293,8 @@ def enroll(domain, distribution_host, client: Path):
     if fixture or os.geteuid() != 0:
         raise UpdateError("Enrolling Standalone updates requires root")
     owner, checkpoint, plan = install_recovery.identity(root, domain)
+    if owner["commit"] == RETIRED_COMMIT:
+        raise UpdateError("Standalone 1.72.3 requires a manual migration before enrolling updates")
     port = int(plan["appBinding"].rsplit(":", 1)[-1])
     if checkpoint["state"] != "ready-local" or not apply_engine.ready(port, owner["commit"]):
         raise UpdateError("Complete the existing installation before enrolling updates")

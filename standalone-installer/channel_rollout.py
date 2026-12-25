@@ -6,11 +6,13 @@ import argparse
 import base64
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import stat as filemode
 import tempfile
 import urllib.request
 
@@ -88,17 +90,35 @@ def publisher_lock(path: Path):
         os.close(fd)
 
 
-def permit(sha, args):
+def signing_inputs(args):
+    """Keep both secrets on the publisher. Pass only a file path to OpenSSL."""
     key = args.publisher_key
-    if not key.is_absolute() or key.resolve() != key or key.is_symlink() or key.stat().st_mode & 0o077 or key.stat().st_uid != 0:
-        raise RolloutError("Unsafe publisher key path or permissions")
+    password = getattr(args, "publisher_passphrase_file", None)
+    for path in (key, password):
+        if path is None:
+            continue
+        info = path.lstat()
+        if (not path.is_absolute() or path.resolve() != path or not filemode.S_ISREG(info.st_mode)
+                or info.st_uid != 0 or info.st_mode & 0o077):
+            raise RolloutError("Unsafe publisher key or passphrase file")
+    if password is not None and key.samefile(password):
+        raise RolloutError("Publisher key and passphrase must be separate files")
+    options = ("-passin", "file:" + str(password)) if password is not None else ()
+    der = online_install.openssl("pkey", "-in", str(key), *options, "-pubout", "-outform", "DER")
+    if hashlib.sha256(der).hexdigest() != online_install.TRUSTED_PUBLISHER_KEY_SHA256:
+        raise RolloutError("This key does not match the active Standalone publisher")
+    return str(key), options
+
+
+def permit(sha, args):
+    key, options = signing_inputs(args)
     statement = publication_permit.prepare(sha, args.base_image, args.mongodb, args.redis,
                                           distribution_host=args.distribution_host)
-    public = online_install.openssl("pkey", "-in", str(key), "-pubout").decode()
+    public = online_install.openssl("pkey", "-in", key, *options, "-pubout").decode()
     with tempfile.TemporaryDirectory(prefix="standalone-publisher-") as directory:
         path = Path(directory) / "permit.json"
         path.write_bytes(publication_permit.canonical(statement))
-        signature = online_install.openssl("pkeyutl", "-sign", "-inkey", str(key), "-rawin", "-in", str(path))
+        signature = online_install.openssl("pkeyutl", "-sign", "-inkey", key, *options, "-rawin", "-in", str(path))
     envelope = {"statement": statement, "publicKey": public, "signature": base64.b64encode(signature).decode()}
     publication_permit.verify(envelope, publication_permit.expected_inputs(
         sha, args.base_image, args.mongodb, args.redis, distribution_host=args.distribution_host))
@@ -195,9 +215,7 @@ def stage_release(args):
                 oci_mirror.stage_mirror(layout, digest, sha, root)
                 stage_databases(args, statement, Path(temp))
         return {"status": "already-staged", "commit": sha, "run": build["id"]}
-    key = args.publisher_key
-    if not key.is_absolute() or key.resolve() != key or key.is_symlink() or key.stat().st_uid != 0 or key.stat().st_mode & 0o077:
-        raise RolloutError("Unsafe publisher key path or permissions")
+    key, options = signing_inputs(args)
     with tempfile.TemporaryDirectory(prefix=".standalone-stage-", dir=root) as temp:
         work = Path(temp)
         artifacts = work / "artifacts"
@@ -206,10 +224,10 @@ def stage_release(args):
         candidate_dir, sealed = work / "candidate", work / "sealed"
         release_publisher.prepare(artifacts / "release.zip", artifacts / "image-receipt.json", args.source, sha, candidate_dir)
         signature = work / "publisher.sig"
-        signature.write_bytes(online_install.openssl("pkeyutl", "-sign", "-inkey", str(key), "-rawin",
+        signature.write_bytes(online_install.openssl("pkeyutl", "-sign", "-inkey", key, *options, "-rawin",
                                                       "-in", str(candidate_dir / "statement.json")))
         public = work / "publisher-public.pem"
-        public.write_bytes(online_install.openssl("pkey", "-in", str(key), "-pubout"))
+        public.write_bytes(online_install.openssl("pkey", "-in", key, *options, "-pubout"))
         pin = online_install.TRUSTED_PUBLISHER_KEY_SHA256
         release_publisher.seal(candidate_dir, args.source, sha, signature, public, pin, sealed)
         statement = release_publisher.validate_signed_release(sealed, args.source, sha, pin)
@@ -333,7 +351,6 @@ def main():
     parser.add_argument("--lock", type=Path, required=True)
     sub = parser.add_subparsers(dest="action", required=True)
     release = sub.add_parser("dispatch")
-    release.add_argument("--publisher-key", type=Path, required=True)
     for name in ("base-image", "mongodb", "redis"):
         release.add_argument("--" + name, required=True)
     promotion = sub.add_parser("activate")
@@ -344,8 +361,10 @@ def main():
         command.add_argument("--source", type=Path, required=True)
     for command in (signed, automated):
         command.add_argument("--mirror-databases", action="store_true")
-    automated.add_argument("--publisher-key", type=Path, required=True)
-    signed.add_argument("--publisher-key", type=Path, required=True)
+    for command in (release, signed, automated):
+        command.add_argument("--publisher-key", type=Path, required=True)
+        command.add_argument("--publisher-passphrase-file", type=Path,
+                             help="Private root-owned file for decrypting the publisher key locally")
     for name in ("base-image", "mongodb", "redis"):
         automated.add_argument("--" + name, required=True)
     for command in (signed, staging, promotion, automated):

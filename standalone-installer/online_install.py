@@ -46,7 +46,7 @@ REPOSITORY_ID = os.environ.get(_PREFIX + "GITHUB_REPOSITORY_ID", "")
 # need a checkout, GitHub credentials, or ambient repository configuration.
 CHANNEL_REPOSITORY = "" or REPOSITORY
 CHANNEL_ID = "" or REPOSITORY_ID
-ARCHIVED_COMMIT = "b86cf76334dcf05e128007b7035eeab832ebba88"
+RETIRED_COMMIT = "b86cf76334dcf05e128007b7035eeab832ebba88"
 RELEASE_FILES = (
     "statement.json", "publisher-public.pem", "publisher.sig", "release.zip",
     "image-receipt.json", "attestation.jsonl", "app-manifest.json", "installer-attestation.jsonl",
@@ -64,9 +64,9 @@ BUILD_SOURCES = (
     "package-lock.json",
     ".dockerignore",
 )
-# Populate only after independent approval of the publisher's DER SPKI digest.
+# Publisher v2. The retired signer cannot authorize new permits, ZIPs or offline bundles.
 # A key/pin supplied by latest.json is never a trust anchor.
-TRUSTED_PUBLISHER_KEY_SHA256 = "d4e94f7f9171b5f7a90fcd4be8784ea4e49e8122963afaae2eaa588288b45448"
+TRUSTED_PUBLISHER_KEY_SHA256 = "9e03d3856ec0215dfebec77ddc03961c42ddd74fa0184d6b170a6099b9d2ef58"
 MAX_ZIP_BYTES = 128 * 1024 * 1024  # online installer tooling; images use registries
 GH_VERSION = "2.103.3"
 GH_ARCHIVE_SHA256 = "4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d"
@@ -188,8 +188,9 @@ def fetch(relative: str, destination: Path, limit: int) -> None:
         raise InstallError("Missing verified GitHub channel configuration")
     if match:
         # Prior-release validation must also work without a latest.json file.
-        prefix = "standalone-archive" if match[1] == ARCHIVED_COMMIT else "standalone"
-        url = f"https://github.com/{repository}/releases/download/{prefix}-{match[1]}/{match[2]}"
+        if match[1] == RETIRED_COMMIT:
+            raise InstallError("Standalone 1.72.3 đã ngừng phát hành. Giữ dữ liệu và chuyển thủ công từ bản sao lưu.")
+        url = f"https://github.com/{repository}/releases/download/standalone-{match[1]}/{match[2]}"
     else:
         url = f"https://raw.githubusercontent.com/{repository}/gh-pages/ismd5-installer/latest.json"
     with tempfile.TemporaryDirectory(prefix=".download-", dir=destination.parent) as work:
@@ -200,7 +201,7 @@ def fetch(relative: str, destination: Path, limit: int) -> None:
             if channel.get("status") == "unavailable":
                 raise SourceUnavailable("GitHub has no active Standalone release")
             if (channel.get("repository") != repository or channel.get("repositoryId") != CHANNEL_ID
-                    or channel.get("commit") == ARCHIVED_COMMIT):
+                    or channel.get("commit") == RETIRED_COMMIT):
                 raise InstallError("Unexpected GitHub channel identity")
         os.link(staged, destination)
 
@@ -632,6 +633,8 @@ def verified_release(directory: Path, candidate_commit=None, *, expected_commit=
         raise InstallError("Chưa cấu hình khóa publisher được phê duyệt; dừng trước khi cài đặt.")
     if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
         raise InstallError("Installer channel requires an exact release commit")
+    if commit == RETIRED_COMMIT:
+        raise InstallError("Standalone 1.72.3 đã ngừng phát hành. Giữ dữ liệu và chuyển thủ công từ bản sao lưu.")
     if expected_commit is not None and commit != expected_commit:
         raise InstallError("Release commit differs from the independently approved SHA")
     prefix = "releases/" + commit + "/"
@@ -811,6 +814,8 @@ def check_update(manifest: dict, domain: str) -> dict:
     port = int(plan["appBinding"].rsplit(":", 1)[1])
     if checkpoint["state"] != "ready-local" or not engine.ready(port, owner["commit"]):
         raise InstallError("The installed Standalone release did not pass readiness")
+    if owner["commit"] == RETIRED_COMMIT:
+        raise InstallError("Standalone 1.72.3 cần chuyển thủ công từ bản sao lưu trước khi đăng ký cập nhật.")
     return {
         "status": "up-to-date" if owner["commit"] == manifest["commit"] else "update-available",
         "installed": {"version": installed["version"], "commit": owner["commit"]},
