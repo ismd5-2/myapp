@@ -52,6 +52,17 @@ Khi Lara báo hết hạn mức, hệ thống thử lại chính câu đó với
 
 API `PUT /api/admin/languages/translation/settings` nhận `provider`, `email`, `laraKeys` và `removeLaraKeys` (mảng mã đầy đủ từ `translation.laraKeyRefs`). Hai mảng trống giữ nguyên các khóa. Client cũ vẫn có thể thay cặp đầu qua `laraId` và `laraSecret`. `clearLaraKey: true` gỡ toàn bộ khóa Lara.
 
+### Hạn mức từng khóa Lara từ 1.156.0
+
+Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động** sau khi lưu khóa. Số thứ tự và mã rút gọn giúp nhận diện từng khóa. Bảng tự cập nhật qua Socket.IO. **Cập nhật trạng thái** đọc lại dữ liệu của hệ thống mà không gửi yêu cầu dịch.
+
+- **Đang dịch** xuất hiện khi có yêu cầu đang xử lý. **Ưu tiên khi dùng Lara** là khóa đầu tiên có thể thử. Các khóa còn lại ở trạng thái **Dự phòng**. Khi chọn tự động, Google vẫn được thử trước Lara.
+- **Hết hạn mức** và **Tạm giới hạn tần suất** đi kèm giờ có thể thử lại theo đồng hồ của trình duyệt. Hệ thống chờ lần lượt 24 giờ và 60 giây theo quy tắc trên. Lara có thể cấp lại hạn mức vào thời điểm khác. Khi hết thời gian chờ do cạn hạn mức, hệ thống chờ lượt dịch thành công hoặc số dư mới do quản trị viên nhập để cập nhật ước tính.
+- Số dư mặc định dựa trên [gói API miễn phí](https://developers.laratranslate.com/docs/pricing-page) với 10.000 ký tự/tháng, từ 00:00 UTC ngày 1. Ứng dụng trừ số ký tự nguồn thực gửi, kể cả mã thay thế cho biến, khi Lara trả kết quả thành công. Bản dịch dùng lại từ bộ đệm và yêu cầu thất bại không trừ thêm. Số dư ước tính bằng 0 không tự chặn dịch hay đổi khóa.
+- SDK hiện tại không trả số dư. Lịch sử trước khi nâng cấp, dịch ở nơi khác và các khóa dùng chung tài khoản có thể làm số liệu chênh lệch. Kiểm tra [API Overview của Lara](https://support.laratranslate.com/en/how-to-track-api-usage-on-lara), mở **Chỉnh hạn mức và số dư** dưới khóa tương ứng, điền các ô cần đổi và bấm **Lưu**. Nhập số dư sẽ thay bộ đếm ước tính của khóa. Để trống ô này để giữ số đếm. Ngày bắt đầu được tính theo UTC, dùng ngày cuối tháng nếu tháng ngắn hơn. Điều chỉnh số dư không xóa thời gian chờ.
+
+Quyền `languages.write` cho phép đọc `GET /api/admin/languages/translation/lara` và nhận sự kiện `admin:lara-usage`. API lưu cài đặt nhận thêm mảng tùy chọn `laraBudgets` gồm `ref`, `limit`, `resetDay` và `remaining` tùy chọn. Bộ đếm gắn với mã băm của ID, vẫn giữ khi đổi Secret hoặc gỡ rồi thêm lại cùng ID.
+
 ### Dịch hàng loạt và nhập xuất
 
 - Chọn nhà cung cấp trước khi dịch. Nội dung nguồn sẽ được gửi tới dịch vụ đã cấu hình. Khi chọn **Tự động**, thứ tự là Google Cloud → Lara Translate → MyMemory. Dịch vụ thiếu khóa hoặc hết hạn mức sẽ được bỏ qua. Chọn đích danh một dịch vụ để giới hạn nơi nhận nội dung. Không nhập dữ liệu bí mật vào bản dịch. Một lượt gửi theo tìm kiếm và nhóm chức năng lấy tối đa 500 câu còn thiếu. Có thể tạm dừng và tiếp tục trong menu ngôn ngữ.

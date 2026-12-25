@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const { Translator, AccessKey } = require("@translated/lara");
 const config = require("./config");
 const laraKeys = require("./laraKeys");
+const laraUsage = require("./laraUsage");
 const cache = require("./cache");
 const AppError = require("./appError");
 const DAY = 86400000;
@@ -19,6 +20,11 @@ function settings() {
     ...laraKeys.summary(),
     email: config.get("translation_mymemory_email", "")
   };
+}
+const cooldown = (provider, id) => cache.remember(LIMITS, digest([provider, id]), () => undefined);
+async function usage() {
+  const rows = await laraUsage.list(laraKeys.read(), id => cooldown("lara", id));
+  return { rows, now: Date.now() };
 }
 async function configure(input = {}, tx) {
   if (
@@ -44,6 +50,10 @@ async function configure(input = {}, tx) {
     });
   rows.push(...(await laraKeys.changes(input, tx)));
   await config.setMany(rows, tx);
+  if (input.laraBudgets !== undefined) {
+    const refs = (await laraKeys.configured(tx)).map(laraKeys.ref);
+    await laraUsage.adjust(input.laraBudgets, refs, tx);
+  }
   if (!tx) return settings();
 }
 
@@ -94,20 +104,22 @@ async function lara(text, source, target, signal, { id, secret }) {
   const key = digest([id, secret]);
   if (laraClient?.key !== key)
     laraClient = { key, client: new Translator(new AccessKey(id, secret), { connectionTimeoutMs: 15000 }) };
-  try {
-    const result = await laraClient.client.translate(text, source, target, { noTrace: true, timeoutInMillis: 15000 });
-    signal?.throwIfAborted();
-    return result.translation;
-  } catch (error) {
-    signal?.throwIfAborted();
-    if (
-      error.statusCode === 429 ||
-      error.statusCode === 402 ||
-      /quota|usage.?limit|out.?of.?credits|insufficient.?credits/i.test(error.type || "")
-    )
-      throw quota(error.statusCode === 429 ? 60000 : DAY);
-    throw unavailable();
-  }
+  const { client } = laraClient;
+  return laraUsage.track({ id }, text, signal, async () => {
+    try {
+      const result = await client.translate(text, source, target, { noTrace: true, timeoutInMillis: 15000 });
+      return result.translation;
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error.statusCode === 429) throw Object.assign(quota(60000), { reason: "rate" });
+      if (
+        error.statusCode === 402 ||
+        /quota|usage.?limit|out.?of.?credits|insufficient.?credits/i.test(error.type || "")
+      )
+        throw Object.assign(quota(), { reason: "quota" });
+      throw unavailable();
+    }
+  });
 }
 async function mymemory(text, source, target, signal, { id: email }) {
   const parts = [];
@@ -157,8 +169,7 @@ async function request(text, source, target, signal, restore) {
     if (!auto && !keys.length) throw new Error("translation_lara_key_required");
     for (const key of keys) {
       if (auto && !key.id && id !== "mymemory") continue;
-      const account = digest([id, key.id]);
-      const until = await cache.remember(LIMITS, account, () => undefined);
+      const until = await cooldown(id, key.id);
       signal?.throwIfAborted();
       if (until > Date.now()) {
         retryAt = Math.min(retryAt, until);
@@ -176,8 +187,8 @@ async function request(text, source, target, signal, restore) {
           last = error;
           break;
         }
-        const next = Date.now() + error.delayMs;
-        cache.set(LIMITS, account, next, { ttlMs: error.delayMs });
+        const next = error.retryAt || Date.now() + error.delayMs;
+        cache.set(LIMITS, digest([id, key.id]), next, { ttlMs: Math.max(1, next - Date.now()) });
         retryAt = Math.min(retryAt, next);
       }
     }
@@ -193,4 +204,4 @@ async function cached(text, source, target, signal, terms, produce) {
   signal?.throwIfAborted();
   return value;
 }
-module.exports = { settings, configure, request, cached };
+module.exports = { settings, configure, usage, request, cached };

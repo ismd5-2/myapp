@@ -566,14 +566,16 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     }
   }
   async function reload() {
-    const previousKeys = schema.translation.laraKeyRefs;
+    const previousProvider = schema.translation.provider;
     schema = await request("/schema?compact=1");
     if (
       !saving &&
       !savedKeys.querySelector("input:checked") &&
-      previousKeys.join() !== schema.translation.laraKeyRefs.join()
+      ![...savedKeys.querySelectorAll("input[type=number]")].some(input => input.value) &&
+      [...keyCards.keys()].join() !== schema.translation.laraKeyRefs.join()
     )
       showSavedKeys();
+    else if (previousProvider !== schema.translation.provider) renderUsage();
     items = schema.languages;
     drawList();
     const previous = area.value;
@@ -948,7 +950,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   );
   const lara = node("fieldset", "", "border rounded p-4 mb-4");
   const laraTitle = node("legend", "", "fs-6 fw-bold mb-2");
-  const savedKeys = node("div", "", "d-flex flex-wrap gap-4 mb-3");
+  const settings = node("details", "", "mb-5");
+  const savedKeys = node("div", "", "d-flex flex-column gap-4 mb-3");
   const keyRows = node("div");
   const keyFile = node("input", "", "form-control");
   keyFile.type = "file";
@@ -970,19 +973,157 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     row.append(actions);
     keyRows.append(row);
   };
+  const keyCards = new Map();
+  const usageInfo = node("div", "", "mb-4");
+  const usageHint = node("p", "", "fs-7 text-gray-700 mb-2");
+  const refreshUsage = button(modeText("lara_refresh"), loadUsage, "btn btn-sm btn-light-primary");
+  usageInfo.append(usageHint, refreshUsage);
+  let usageTimer,
+    clockOffset = 0,
+    usageRequest = 0;
+  const numbers = new Intl.NumberFormat(App.i18n?.locale || document.documentElement.lang || undefined);
+  function renderUsage() {
+    clearTimeout(usageTimer);
+    if (!settings.open || !root.isConnected) return;
+    const now = Date.now() + clockOffset;
+    const enabled = ["auto", "lara"].includes(schema.translation.provider);
+    let next = enabled;
+    let refreshAt = Infinity;
+    for (const card of keyCards.values()) {
+      const { row, badge, amount, bar, retry, dates, adjust, inputs } = card;
+      if (!row) continue;
+      const blocked = row.retryAt > now;
+      let state = "disabled";
+      if (blocked) state = row.reason;
+      else if (row.activeUntil > now) state = "active";
+      else if (next) state = "next";
+      else if (enabled) state = "ready";
+      if (!blocked) next = false;
+      for (const at of [row.retryAt, row.activeUntil, row.resetAt]) if (at > now) refreshAt = Math.min(refreshAt, at);
+      if (card.rendered === row && badge.dataset.laraState === state) continue;
+      card.rendered = row;
+      const color =
+        { active: "success", next: "primary", quota: "danger", rate: "warning", waiting: "warning" }[state] ||
+        "secondary";
+      badge.className = "badge badge-light-" + color + " text-wrap";
+      badge.textContent = modeText("lara_" + state);
+      badge.dataset.laraState = state;
+      retry.textContent = blocked ? modeText("lara_retry", { time: App.formatDateTime(row.retryAt) }) : "";
+      retry.hidden = !blocked;
+      amount.textContent =
+        row.remaining === null
+          ? modeText("lara_unknown")
+          : modeText("lara_remaining", {
+              remaining: numbers.format(row.remaining),
+              limit: numbers.format(row.limit)
+            });
+      bar.hidden = row.remaining === null;
+      bar.max = row.limit;
+      bar.value = row.remaining || 0;
+      bar.setAttribute("aria-label", amount.textContent);
+      dates.textContent = [
+        row.lastUsedAt && modeText("lara_last", { time: App.formatDateTime(row.lastUsedAt) }),
+        modeText("lara_reset", { time: App.formatDateTime(row.resetAt) })
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      adjust.hidden = false;
+      for (const key of Object.keys(inputs)) inputs[key].placeholder = row[key] ?? "";
+    }
+    // Refresh once at a status boundary. Longer monthly cycles exceed the browser timer range.
+    if (Number.isFinite(refreshAt)) usageTimer = setTimeout(loadUsage, Math.min(2147483647, refreshAt - now + 100));
+  }
+  function acceptUsage(row) {
+    const card = keyCards.get(row.ref);
+    if (card && (!card.row || row.revision >= card.row.revision)) card.row = row;
+  }
+  async function loadUsage() {
+    clearTimeout(usageTimer);
+    const current = ++usageRequest;
+    if (!writable || !settings.open || !keyCards.size || !root.isConnected) return;
+    usageHint.textContent = modeText("lara_loading");
+    refreshUsage.disabled = true;
+    try {
+      const data = await request("/translation/lara");
+      if (current !== usageRequest || !root.isConnected) return;
+      clockOffset = data.now - Date.now();
+      data.rows.forEach(acceptUsage);
+      usageHint.textContent = modeText("lara_estimate");
+      renderUsage();
+    } catch (error) {
+      if (current !== usageRequest || !root.isConnected) return;
+      usageHint.textContent = modeText("lara_load_error");
+      App.toast(error.message, true);
+    } finally {
+      if (current === usageRequest) refreshUsage.disabled = false;
+    }
+  }
+  const onUsage = row => {
+    if (!settings.open || !keyCards.has(row.ref)) return;
+    acceptUsage(row);
+    renderUsage();
+  };
+  settings.addEventListener("toggle", loadUsage);
   const showSavedKeys = () => {
     const refs = schema.translation.laraKeyRefs;
     laraTitle.textContent = modeText("lara_saved", { count: refs.length });
+    usageInfo.hidden = !refs.length;
+    keyCards.clear();
     savedKeys.replaceChildren();
     refs.forEach((ref, index) => {
-      const label = node("label", "", "form-check form-check-custom gap-2");
+      const card = node("div", "", "border rounded p-4 text-break");
+      card.dataset.laraKey = ref;
+      const title = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-2");
+      const identity = { number: index + 1, ref: ref.slice(0, 8) };
+      const badge = node("span");
+      const label = node("label", "", "form-check form-check-custom gap-2 ms-auto");
       const box = node("input", "", "form-check-input");
       box.type = "checkbox";
       box.value = ref;
-      label.append(box, node("span", modeText("lara_remove", { number: index + 1, ref: ref.slice(0, 8) })));
-      savedKeys.append(label);
+      box.setAttribute("aria-label", modeText("lara_remove", identity));
+      label.append(box, node("span", modeText("lara_detach"), "fs-7 text-danger"));
+      title.append(node("strong", modeText("lara_key", identity)), badge, label);
+      const amount = node("div", "", "fw-semibold");
+      const bar = node("progress", "", "w-100 h-6px mb-2");
+      bar.hidden = true;
+      const retry = node("div", "", "fw-bold text-gray-900");
+      const dates = node("div", "", "fs-7 text-gray-700");
+      const adjust = node("details", "", "mt-3");
+      adjust.hidden = true;
+      const fields = node("div", "", "row g-3 mt-1");
+      const inputs = {};
+      for (const [key, caption, min, max] of [
+        ["limit", "lara_monthly", 1, 1000000000],
+        ["remaining", "lara_balance", 0, 1000000000],
+        ["resetDay", "lara_day", 1, 31]
+      ]) {
+        const input = node("input", "", "form-control form-control-sm");
+        input.type = "number";
+        input.min = min;
+        input.max = max;
+        input.dataset.laraBudget = key;
+        inputs[key] = input;
+        field(modeText(caption), input, fields, "col-12 col-md");
+      }
+      adjust.append(node("summary", modeText("lara_adjust"), "fw-semibold fs-7 text-primary"), fields);
+      card.append(title, amount, bar, retry, dates, adjust);
+      savedKeys.append(card);
+      keyCards.set(ref, { badge, amount, bar, retry, dates, adjust, box, inputs });
     });
+    void loadUsage();
   };
+  function budgetEdits() {
+    const changes = [];
+    for (const [ref, { row, box, inputs }] of keyCards) {
+      if (box.checked || !row || !Object.values(inputs).some(input => input.value !== "")) continue;
+      const limit = Number(inputs.limit.value || row.limit);
+      const resetDay = Number(inputs.resetDay.value || row.resetDay);
+      const remaining = inputs.remaining.value === "" ? undefined : Number(inputs.remaining.value);
+      if (remaining > limit) throw new Error(modeText("lara_budget_invalid"));
+      changes.push({ ref, limit, resetDay, remaining });
+    }
+    return changes.length ? changes : undefined;
+  }
   function resetKeys() {
     keyFile.value = "";
     keyRows.replaceChildren();
@@ -992,6 +1133,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   resetKeys();
   lara.append(
     laraTitle,
+    usageInfo,
     savedKeys,
     node("p", modeText("lara_help", { limit: keyLimit }), "fs-7 text-gray-700"),
     keyRows,
@@ -1030,7 +1172,6 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const settingsSave = node("button", App.t("admin.save"), "btn btn-sm btn-primary align-self-start");
   settingsSave.type = "submit";
   translationForm.append(settingsSave);
-  const settings = node("details", "", "mb-5");
   settings.append(node("summary", App.t("language_auto.settings"), "fw-semibold mb-3"), translationForm);
   if (writable) root.insertBefore(settings, list);
   else {
@@ -1063,7 +1204,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
           googleKey: googleKey.value,
           email: email.value,
           laraKeys,
-          removeLaraKeys
+          removeLaraKeys,
+          laraBudgets: budgetEdits()
         }
       });
       googleKey.value = "";
@@ -1121,13 +1263,20 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       if (pendingRefresh && !saving) void refreshStatus();
     }
   }
-  const onLanguages = () => void refreshStatus();
+  const onLanguages = event => {
+    void refreshStatus();
+    if (!event?.code && !saving) void loadUsage();
+  };
+  if (writable) App.socket?.on("admin:lara-usage", onUsage);
   App.socket?.on("admin:languages", onLanguages);
   App.socket?.on("connect", onLanguages);
   const cleanup = () => {
     ++session;
     ++requestId;
     clearTimeout(timer);
+    clearTimeout(usageTimer);
+    ++usageRequest;
+    if (writable) App.socket?.off("admin:lara-usage", onUsage);
     unregister?.();
     draft?.destroy();
     App.socket?.off("admin:languages", onLanguages);

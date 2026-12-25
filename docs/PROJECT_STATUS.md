@@ -1,3 +1,7 @@
+## Hạn mức Lara · 1.156.0
+
+Danh mục vi/en có 13.152 khóa. [Dịch tự động](FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560) cập nhật trạng thái từng khóa qua Socket.IO. Số dư là ước tính tại ứng dụng. Thời gian chờ lấy từ chính cơ chế chuyển khóa.
+
 ## Lara Translate · 1.155.0
 
 Quản lý ngôn ngữ hỗ trợ tối đa 50 cặp khóa Lara, nhập tay và [nhập JSON](FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550). Từng ID có thời gian chờ riêng. Danh mục vi/en có 13.129 khóa.

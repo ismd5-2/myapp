@@ -1,3 +1,7 @@
+## Hạn mức Lara · 1.156.0
+
+Đã bổ sung số dư ước tính theo chu kỳ, trạng thái từng khóa và giờ có thể thử lại. Đối chiếu số dư với API Overview khi dùng chung tài khoản. Nếu SDK Lara hỗ trợ truy vấn hạn mức, ưu tiên số liệu và thời gian cấp lại từ nhà cung cấp.
+
 ## Lara Translate · 1.155.0
 
 Đã bổ sung nhập nhiều cặp khóa và thử lại câu đang dịch với khóa tiếp theo khi hết hạn mức. Khi mở rộng số ngôn ngữ, kiểm tra hạn mức dùng chung và chi phí ở từng tài khoản Lara.

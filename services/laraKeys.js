@@ -58,6 +58,15 @@ function summary() {
   return { hasLaraKey: keys.length > 0, laraKeyRefs: keys.map(ref), laraKeyLimit: MAX_KEYS };
 }
 
+async function configured(tx) {
+  if (!tx) return read();
+  const docs = await Config.find({ key: { $in: [ID, SECRET, EXTRA] } })
+    .session(tx.session)
+    .lean();
+  const values = new Map(docs.map(doc => [doc.key, credentials.decode(doc.value)]));
+  return read(key => values.get(key));
+}
+
 async function changes(input, tx) {
   const additions = normalize(input.laraKeys === undefined ? [] : input.laraKeys);
   const remove = input.removeLaraKeys === undefined ? [] : input.removeLaraKeys;
@@ -69,15 +78,7 @@ async function changes(input, tx) {
   if ((clear || replace) && (additions.length || remove.length)) throw invalid();
 
   // Merge against the same MongoDB snapshot we update, including on transaction retries.
-  let get = config.get;
-  if (tx) {
-    const docs = await Config.find({ key: { $in: [ID, SECRET, EXTRA] } })
-      .session(tx.session)
-      .lean();
-    const values = new Map(docs.map(doc => [doc.key, credentials.decode(doc.value)]));
-    get = key => values.get(key);
-  }
-  const current = clear ? [] : read(get);
+  const current = clear ? [] : await configured(tx);
   const kept = current.filter(key => !remove.includes(ref(key)));
   if (current.length - kept.length !== remove.length) throw new AppError(409, "credentials.changed");
   if (replace && !clear) {
@@ -96,4 +97,4 @@ async function changes(input, tx) {
   ];
 }
 
-module.exports = { read, summary, changes };
+module.exports = { ref, read, configured, summary, changes };

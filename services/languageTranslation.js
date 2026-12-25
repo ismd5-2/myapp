@@ -1,4 +1,4 @@
-const { settings, configure, request, cached } = require("./translationProviders");
+const { settings, configure, usage, request, cached } = require("./translationProviders");
 const { fingerprint, applyEntry, record } = require("./languagePublication");
 const i18n = require("./i18n");
 const store = require("./localeStore");
@@ -393,6 +393,7 @@ module.exports = {
   queueMissing,
   settings,
   configure,
+  usage,
   entries,
   status,
   translate,

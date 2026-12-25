@@ -1212,6 +1212,10 @@ Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không ch�
 Compose thêm CLUSTER_EXPECTED_NODES (mặc định 1, 1..64) và CLUSTER_NODE_LABEL (không chứa bí mật). Giữ một node production hiện tại; chỉ đặt 2 khi rollout R8 có gate. Mongo tạo ba collection ClusterCapacityNode/Sample/Coordinator với unique instance/bucket và TTL 24 giờ/30 ngày cho node/history; không drop/change index lịch sử cũ. Xem [CLUSTER_OBSERVABILITY.md](docs/CLUSTER_OBSERVABILITY.md) về heartbeat, histogram, budget và outage/resync.
 
 
+## [Hạn mức Lara · 1.156.0 · 25/12/2026](docs/FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560)
+
+Nâng web và worker cùng phiên bản. MongoDB tự tạo collection `larausages` chứa mã tham chiếu, số đếm, cấu hình ước tính và thời gian hoạt động của từng khóa. Sao lưu cùng `configs`. Không thêm biến môi trường hay tác vụ định kỳ. Khóa cũ bắt đầu với ước tính mặc định, cần đối chiếu số dư đầu kỳ đang dùng với Lara. Khi quay về 1.155.0, giữ collection này và hiệu chỉnh số dư sau khi nâng lại vì phiên bản cũ không ghi nhận lượt dịch.
+
 ## [Khóa Lara Translate · 1.155.0 · 25/12/2026](docs/FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550)
 
 Nâng cùng phiên bản web và worker. Lưu cấu hình dịch dùng giao dịch trên replica set MongoDB hiện có. Giữ khóa mã hóa và sao lưu collection `configs`. Cặp đầu dùng hai mục cũ, các cặp bổ sung lưu mã hóa trong `translation_lara_api_keys`. Không cần nhập lại khóa hay thêm biến môi trường. Khi quay về 1.154.0 chỉ cặp đầu được dùng.

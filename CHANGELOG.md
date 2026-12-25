@@ -4,6 +4,11 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.156.0 · 25/12/2026
+
+- Trong **Dịch tự động**, xem [hạn mức từng khóa Lara](docs/FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560), khóa đang dịch, khóa dự phòng và giờ có thể thử lại. Phân biệt giới hạn tần suất với hết hạn mức.
+- Chỉnh hạn mức tháng, số dư ước tính và ngày bắt đầu chu kỳ cho từng khóa. Hệ thống chỉ ghi nhận ký tự nguồn khi Lara trả kết quả thành công.
+
 ## 1.155.0 · 25/12/2026
 
 - Trong **Quản lý ngôn ngữ → Dịch tự động**, thêm, đổi và gỡ từng cặp khóa Lara hoặc [nhập từ JSON](docs/FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550). Giữ nguyên khóa đang dùng khi nâng cấp.
