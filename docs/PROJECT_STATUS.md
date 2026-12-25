@@ -1,3 +1,7 @@
+## Dịch tự động · 1.154.0
+
+Danh mục vi/en có 13.121 khóa. Ba chế độ dịch dùng chung hàng đợi, lịch sử và cơ chế kiểm tra phiên bản. Bổ sung Lara, bộ đệm 7 ngày và chuyển dịch vụ trong chế độ tự động. [Hướng dẫn quản trị](FRONTEND_I18N.md).
+
 ## Đa ngôn ngữ · 1.153.0
 
 Danh mục vi/en có 13.101 khóa. Máy chủ kiểm tra khóa và biến ngay khi khởi động. Trang quản trị nạp tóm tắt và mỗi lần 25 câu. [Quy trình biên tập](FRONTEND_I18N.md) tách nháp theo người dùng, kiểm tra lại từng câu khi xuất bản và lưu 250 thay đổi gần nhất cho mỗi ngôn ngữ. Các bản dịch đã công bố vẫn ở định dạng managed.json phiên bản 1.

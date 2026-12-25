@@ -68,6 +68,7 @@ async function bootstrap() {
   await services.permissionEngine.init();
   require("./services/cloudflareManagerOperations").register();
   require("./services/codeEditorPreviewSetup").register();
+  services.languageTranslation.init();
   if (role === "worker") {
     await services.systemTasks.init();
     await services.tasks.init({ runOnStart: true });
@@ -93,8 +94,8 @@ async function bootstrap() {
   await services.systemTasks.init();
   await services.tasks.init({ runOnStart: true });
   await services.webhooks.init();
-  services.languageTranslation.init();
   await services.jobQueue.init();
+  await services.languageTranslation.reconcile();
   await services.cron.init();
   await services.androidAutomationTriggers.init();
   await services.androidAutomationBatches.init();

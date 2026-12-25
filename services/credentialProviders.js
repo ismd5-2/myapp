@@ -4,6 +4,20 @@ const AppError = require("./appError");
 
 const PROVIDERS = [
   {
+    id: "translation_lara_api_key",
+    provider: "Lara Translate",
+    module: "languages",
+    label: "Access key ID",
+    mode: "local"
+  },
+  {
+    id: "translation_lara_secret",
+    provider: "Lara Translate",
+    module: "languages",
+    label: "Access key secret",
+    mode: "local"
+  },
+  {
     id: "translation_google_api_key",
     provider: "Google Cloud Translation",
     module: "languages",

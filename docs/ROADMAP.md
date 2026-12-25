@@ -1,3 +1,7 @@
+## Dịch tự động · 1.154.0
+
+Đã hỗ trợ chọn chế độ từng ngôn ngữ và dịch các khóa mới. Khi triển khai thêm thị trường, theo dõi hạn mức, kiểm tra chất lượng dịch bằng người bản ngữ và rà soát chi phí trước khi bật tự xuất bản. [Hướng dẫn quản trị](FRONTEND_I18N.md).
+
 ## Đa ngôn ngữ · 1.153.0
 
 Đã bổ sung danh mục phân trang, luồng duyệt, lịch sử, thuật ngữ và gói dịch theo module Admin. Theo dõi dung lượng kho bản dịch, tỷ lệ câu chờ duyệt và dung lượng gói khi mở thêm tab. Ưu tiên rà soát bằng người bản ngữ, màn hình RTL, mẫu thư và nội dung riêng của từng tiện ích trước khi mở thêm thị trường.

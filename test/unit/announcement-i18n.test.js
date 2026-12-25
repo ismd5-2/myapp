@@ -169,7 +169,8 @@ test("worker checkpoints translations, preserves manual edits, and rejects stale
   }
 });
 
-test("both provider adapters preserve interpolation and detect quota; Google auto fallback is explicit", async () => {
+test("both provider adapters preserve interpolation and detect quota; Google auto fallback is explicit", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 1) });
   const oldFetch = global.fetch,
     oldConfig = globalThis.configs;
   try {
@@ -206,6 +207,7 @@ test("both provider adapters preserve interpolation and detect quota; Google aut
       json: async () => ({ responseStatus: 429, quotaFinished: true })
     });
     await assert.rejects(translation.translate("Đây là thông báo", "vi", "en"), error => error.quota === true);
+    t.mock.timers.tick(86400001);
     global.fetch = async () => ({
       ok: true,
       status: 200,

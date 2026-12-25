@@ -61,6 +61,16 @@ router.put("/:code/glossary", async (req, res) => {
   await audit.record(req, { action: "language.glossary", resource: "language", target: req.params.code });
   res.apiSuccess();
 });
+router.put("/:code/mode", async (req, res) => {
+  const item = await translation.changeMode(req.params.code, req.body);
+  await audit.record(req, {
+    action: "language.translation.mode",
+    resource: "language",
+    target: req.params.code,
+    metadata: { mode: item.mode }
+  });
+  res.apiSuccess(item);
+});
 router.post("/:code/pause", async (req, res) => {
   translation.pause(req.params.code, true);
   await audit.record(req, { action: "language.translation.pause", resource: "language", target: req.params.code });
