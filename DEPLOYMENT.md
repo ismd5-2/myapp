@@ -1,6 +1,6 @@
 ## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
 
-## [Realtime · 1.149.0](docs/REALTIME_APPS.md)
+## [Pusher tự động · 1.157.0 · 25/12/2026](docs/REALTIME_APPS.md)
 
 ## [CPU web · 1.140.1](docs/ADMIN_OPERATIONS.md#web-cpu)
 
@@ -1265,20 +1265,19 @@ Trước rollback source cũ, dừng/drain worker và kiểm job đang chạy; k
 
 ## Cài từ mã nguồn bằng một lệnh
 
-Sau khi clone repository hoặc giải nén **Download ZIP** từ GitHub, mở thư mục chứa `install.sh` trên VPS Ubuntu 22.04/24.04 x86_64 có AVX và chạy:
+Trên Ubuntu 22.04/24.04 x86_64 có AVX, clone hoặc giải nén ZIP từ GitHub. Trong thư mục mã nguồn chạy
 
 ```bash
 sudo bash install.sh
 ```
 
-Bộ cài dùng Docker, Buildx và Compose có sẵn hoặc cài chúng từ kho Docker chính thức. Nó tạo `.env` và khóa riêng cho lần cài đầu, build ứng dụng từ lockfile, khởi chạy MongoDB và Redis nội bộ rồi xác minh Redis, health và readiness. Node.js, Chromium, PHP và các phụ thuộc ứng dụng nằm trong image. Nếu tài khoản đã có quyền Docker và đủ công cụ, chạy `bash install.sh` trực tiếp. Bộ cài cần Docker Compose từ 2.24.4.
+Bộ cài dùng Docker, Buildx, Compose ≥ 2.24.4 có sẵn hoặc cài từ kho Docker chính thức. Lần đầu tạo `.env` và khóa, build từ lockfile, chạy MongoDB và Redis nội bộ, kiểm tra Redis, health và readiness. Image có Node.js, Chromium và PHP. Nếu đủ công cụ và quyền Docker, có thể chạy `bash install.sh`.
 
-- **Thiết lập từ xa.** App mặc định ở `127.0.0.1:3000`. Từ máy cá nhân, chạy `ssh -L 3000:127.0.0.1:3000 user@vps` rồi mở `http://localhost:3000/setup` để tạo tài khoản quản trị đầu tiên. Đổi cổng bằng `--port 3100` khi cài mới và dùng cổng tương ứng cho đường hầm.
-- **Tên miền.** Với reverse proxy HTTPS đã cấu hình, chạy `sudo bash install.sh --url https://app.example.com` và trỏ upstream tới cổng loopback. Phần 6 hướng dẫn thiết lập reverse proxy và HTTPS.
-- **Lệnh Docker Compose.** Cấu hình cổng của bộ cài nằm trong `ops/source-install/compose.yml`. Khi chạy lệnh Compose thủ công, dùng `docker compose -f docker-compose.yml -f ops/source-install/compose.yml` để lấy đúng cấu hình, kể cả với bản cài đã tạo trước đây.
-- **Chạy lại.** Giữ thư mục cài và tệp `.env` hiện tại để dùng đúng khóa và volume. Sau khi sửa lỗi tải gói hoặc cổng bận, chạy lại cùng lệnh để tiếp tục với image đã build. Cài từ Git ghi commit vào image. Với ZIP nguồn, release identity mặc định là `unknown`.
-
-Quy trình này dành cho bản cài mới từ source. Với VPS đang chuyển dữ liệu, dùng phần 8. Với các cụm production đã triển khai qua CI, dùng quy trình cập nhật ở phần 7.
+- Dùng `ssh -L 3000:127.0.0.1:3000 user@vps`, mở `http://localhost:3000/setup` để tạo Admin đầu tiên. Nếu chọn `--port 3100` khi cài, đổi cổng tương ứng.
+- Khi đã có proxy HTTPS (phần 6) tới cổng loopback, dùng `sudo bash install.sh --url https://app.example.com`.
+- Với root và systemd, bản cài mới và Standalone tự chạy [Soketi](docs/REALTIME_APPS.md). Trỏ thêm `rt.app.example.com` về VPS cho HTTPS. Localhost chỉ chạy nội bộ.
+- Giữ thư mục và `.env` khi chạy lại để dùng đúng khóa, volume và image. Dùng `docker compose` để đọc đủ `COMPOSE_FILE`. Máy cũ thiếu biến này dùng `docker compose -f docker-compose.yml -f ops/source-install/compose.yml`.
+- Image ghi commit Git hoặc `unknown` nếu cài từ ZIP. Khi cập nhật production qua CI xem phần 7, chuyển dữ liệu xem phần 8.
 
 ## 1. Cần chuẩn bị
 

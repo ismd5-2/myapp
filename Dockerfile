@@ -31,6 +31,11 @@ COPY --chown=node:node scripts/build-code-editor.js scripts/build-studio-editor.
 COPY --chown=node:node services/codeEditorVendor.js services/studioEditorVendor.js ./services/
 RUN npm run build:editor && npm run build:studio
 
+# Ship the offline-capable Pusher runtime inside the same release as the app.
+COPY ops/soketi/package*.json ops/soketi/*.js ops/soketi/prepare.sh /opt/quangit-soketi/
+RUN cd /opt/quangit-soketi && sh prepare.sh && npm cache clean --force
+LABEL pro.quangit.pusher="1"
+
 COPY --chown=node:node . .
 
 # Thư mục ghi runtime (ảnh đại diện, custom code, backup) phải thuộc về user chạy app.

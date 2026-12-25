@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const Policy = require("../../models/RealtimePolicy");
 const flags = require("../featureFlags");
 const host = String(process.env.REALTIME_APPS_HOST || "").toLowerCase();
@@ -13,6 +14,18 @@ function permitted(user) {
   );
 }
 async function policy() {
-  return (await Policy.findById("core").lean()) || { enabled: false, apps: 3, revision: 0 };
+  const saved = await Policy.findById("core").lean();
+  if (saved) return saved;
+  // Only a fresh managed installation with a host-verified TLS route defaults to the Admin pilot.
+  let enabled = false;
+  if (configured && process.env.QRT_MANAGED === "1") {
+    try {
+      const receipt = fs.statSync("/run/realtime-ops/ready");
+      enabled = receipt.isFile() && receipt.uid === 0 && Date.now() - receipt.mtimeMs < 900000;
+    } catch {
+      // DNS, certificates and the host operator may still be provisioning.
+    }
+  }
+  return { enabled, apps: 3, revision: 0 };
 }
 module.exports = { configured, host: configured ? host : "", permitted, policy };

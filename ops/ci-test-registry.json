@@ -103,6 +103,7 @@
     "standalone-installer/tests/test_private_evidence.py",
     "standalone-installer/tests/test_publication_audit_smoke.py",
     "standalone-installer/tests/test_publication_permit.py",
+    "standalone-installer/tests/test_pusher_host.py",
     "standalone-installer/tests/test_release_candidate.py",
     "standalone-installer/tests/test_release_publisher.py",
     "standalone-installer/tests/test_rpm_metadata.py",

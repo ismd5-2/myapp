@@ -1,3 +1,7 @@
+## Tự cài Pusher · 1.157.0
+
+Bộ cài mới dùng image ứng dụng đã đóng gói Soketi. Bộ điều khiển trên VPS theo dõi riêng container, DNS và TLS. Xem [điều kiện kích hoạt, trạng thái chờ và cách kiểm tra](REALTIME_APPS.md).
+
 ## Hạn mức Lara · 1.156.0
 
 Danh mục vi/en có 13.152 khóa. [Dịch tự động](FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560) cập nhật trạng thái từng khóa qua Socket.IO. Số dư là ước tính tại ứng dụng. Thời gian chờ lấy từ chính cơ chế chuyển khóa.

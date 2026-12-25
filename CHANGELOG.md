@@ -4,6 +4,12 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.157.0 · 25/12/2026
+
+- VPS mới dùng bộ cài nguồn hoặc Standalone tự chạy Soketi trong container riêng và kết nối với core qua socket nội bộ. Admin quản lý tại [Pusher](docs/REALTIME_APPS.md).
+- Tự kiểm tra DNS, cấu hình Nginx, cấp và gia hạn chứng chỉ khi đủ điều kiện. Bộ cài vẫn hoàn tất phần web khi tên miền Pusher chưa sẵn sàng. Bản cài cũ giữ nguyên cách triển khai.
+- Theo dõi tình trạng engine, đồng bộ theo image ứng dụng và thử quay lại phiên bản trước nếu bản mới lỗi. Giữ trạng thái Dừng do Admin chọn.
+
 ## 1.156.0 · 25/12/2026
 
 - Trong **Dịch tự động**, xem [hạn mức từng khóa Lara](docs/FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560), khóa đang dịch, khóa dự phòng và giờ có thể thử lại. Phân biệt giới hạn tần suất với hết hạn mức.

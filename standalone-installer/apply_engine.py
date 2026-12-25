@@ -369,7 +369,7 @@ def apply(args) -> dict:
             raise ApplyError("Offline docker-save image loading not yet certified; online pinned images only")
         report = inspect_host(domain)
         selection = getattr(args, "image_selection", None)
-        plan = make_plan(release, report, selection)
+        plan = make_plan(release, report, selection, pusher_host=getattr(args, "pusher_host", None))
         check_prepared(args.prepared, plan)
         ensure_no_project_resources()
         # Validate rendered Compose before creating any installation directories.

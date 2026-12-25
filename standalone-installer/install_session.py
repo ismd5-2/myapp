@@ -336,7 +336,11 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         prepare=False,
         workspace=None,
     )
+    import pusher_host
+    options.pusher_host = pusher_host.hostname(domain)
     preview = workflow.build_workflow(options)
+    if options.pusher_host:
+        print("Pusher · " + options.pusher_host + " (Soketi, Nginx, TLS, systemd)")
     import https_ingress
 
     if https_ingress.STATE.exists() or https_ingress.STATE.is_symlink():
@@ -378,6 +382,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
                 experimental_lab=True,
                 confirm=phrase,
                 image_selection=getattr(options, "image_selection", None),
+                pusher_host=options.pusher_host,
             )
         )
     port = int(result["appBinding"].rsplit(":", 1)[1])
@@ -387,8 +392,10 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         ingress = https_ingress.install(domain, port, statement["commit"])
     else:
         ingress = https_ingress.install(domain, port, statement["commit"], local_tls=offline.tls)
+    pusher = pusher_host.provision(apply_engine.PROJECT, options.pusher_host, offline is not None)
     return {
         **result,
+        "pusher": pusher,
         "status": "ready-https",
         "phase": "standalone-install-session",
         "tls": "verified",

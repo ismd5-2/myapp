@@ -6,6 +6,10 @@ miền tải, đăng nhập GitHub hay chạy dịch vụ phân phối trên VPS
 Pages từ thư mục gốc của nhánh này, có thể dùng địa chỉ Pages để tải `install.sh`.
 Các lệnh dưới đây dùng GitHub Raw. Trước lần kích hoạt đầu tiên, URL có thể trả 404.
 
+## Pusher trên VPS cài mới
+
+Từ gói 1.157.0, bộ cài hiển thị tên miền Pusher trước khi xác nhận. Nếu cài web tại `example.com`, trỏ thêm `rt.example.com` về VPS và mở HTTP/HTTPS. Có thể cấp quyền tạo DNS Cloudflare trước khi cài. Soketi dùng ngay image app đã xác minh, kể cả khi cài offline. Nếu chưa có DNS hoặc TLS, web vẫn hoàn tất và bộ hẹn giờ thử lại. Xem [tùy chọn tên miền, chứng chỉ riêng và cách tắt](../docs/REALTIME_APPS.md). Các chế độ kiểm tra và xem trước không cài dịch vụ.
+
 ## Kiểm tra và cài mới
 
 Trên máy Ubuntu 24.04 LTS x86_64 có Python 3, OpenSSL và curl hoặc wget,

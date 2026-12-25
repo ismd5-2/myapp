@@ -1,3 +1,7 @@
+## Tự cài Pusher · 1.157.0
+
+Khi nghiệm thu một VPS mới, đối chiếu bản nguồn và gói Standalone đã ký, thử cả trường hợp DNS trễ, khởi động lại VPS, cập nhật và quay lui. Giữ nguyên cụm AWS đang dùng cấu hình riêng. Xem [Pusher](REALTIME_APPS.md).
+
 ## Hạn mức Lara · 1.156.0
 
 Đã bổ sung số dư ước tính theo chu kỳ, trạng thái từng khóa và giờ có thể thử lại. Đối chiếu số dư với API Overview khi dùng chung tài khoản. Nếu SDK Lara hỗ trợ truy vấn hạn mức, ưu tiên số liệu và thời gian cấp lại từ nhà cung cấp.

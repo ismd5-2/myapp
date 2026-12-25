@@ -1,6 +1,6 @@
 # Realtime trong core · Vận hành trên một VPS
 
-Phiên bản 1.152.0. Mặc định chưa mở dịch vụ. Website và Socket.IO nội bộ vẫn dùng cấu hình hiện có. Máy chủ khách hàng chỉ định rõ host của Realtime để gửi sự kiện. Trình duyệt dùng WSS. Dữ liệu nghiệp vụ vẫn do website của khách lưu và đồng bộ khi mất kết nối.
+Phiên bản 1.157.0. Bản cài mới tự chuẩn bị Pusher cho Admin sau khi kiểm tra HTTPS. Các máy đang chạy giữ nguyên chính sách. Website và Socket.IO nội bộ vẫn dùng cấu hình hiện có. Máy chủ khách hàng chỉ định rõ host của Realtime để gửi sự kiện. Trình duyệt dùng WSS. Dữ liệu nghiệp vụ vẫn do website của khách lưu và đồng bộ khi mất kết nối.
 
 ## Người dùng
 
@@ -11,7 +11,20 @@ Vào **Pusher → Ứng dụng của tôi**, tạo ứng dụng rồi lưu App S
 - Mục **Gửi thử** mở một kênh riêng tạm thời. Nếu có giới hạn Origin, thêm cả gốc HTTPS của Dashboard. Chỉ báo thành công sau khi backend chấp nhận yêu cầu và trình duyệt nhận đúng mã thử.
 - Hỗ trợ WebSocket và các lệnh có chữ ký POST `/apps/{id}/events`, GET `/apps/{id}/channels` cho danh sách kênh cơ bản. Chưa hỗ trợ gửi theo lô, API người dùng, webhook tùy chỉnh, client events, cache channels, phát lại, fallback HTTP hoặc đầy đủ API Pusher Cloud.
 
-## Chuẩn bị hạ tầng
+## Cài mới bằng mã nguồn hoặc Standalone
+
+Dùng root trên VPS Linux có systemd, Docker Compose và một core. Với bộ cài nguồn, truyền `--url https://example.com`. Với Standalone, nhập tên miền web như thường lệ. Mặc định Pusher dùng `rt.example.com`. Nếu cài tại `app.example.com` thì tên mặc định là `rt.app.example.com`. Cài nguồn chỉ với localhost sẽ chạy engine nội bộ.
+
+- Trỏ DNS đến đúng VPS, cho phép TCP 80 và 443. Cổng 26401 chỉ nghe trên loopback. Bộ cài kiểm tra HTTP trước khi xin chứng chỉ bằng Certbot. Nginx hoặc aaPanel phải nạp tệp cấu hình và cho phép proxy tới loopback. Bộ cài giữ nguyên vhost có sẵn hoặc đã bị chỉnh tay.
+- Có thể đặt trước `/etc/quangit-pusher.json` thuộc root, quyền 0600. Chọn tên riêng bằng `{"host":"rt.example.com"}` hoặc tắt tính năng ngay từ đầu bằng `{"enabled":false}`. Muốn tự tạo DNS, thêm đối tượng `cloudflare` gồm `zoneId`, `address` là IP công khai của VPS và `token` chỉ có quyền đọc, tạo bản ghi DNS trong zone tương ứng. Giữ token ngoài mã nguồn. Bộ cài chỉ tạo bản ghi mới ở chế độ DNS only, giữ nguyên bản ghi hiện hữu.
+- Với bộ cài offline, đặt `fullchain.pem` và `privkey.pem` của tên Pusher tại `/etc/quangit-pusher/tls/` và bảo vệ khóa riêng. Dùng CA được các client tin cậy. Chế độ này không gọi nhà cung cấp DNS hoặc ACME. Có thể dùng chứng chỉ đã có tại `/etc/letsencrypt/live/<tên Pusher>/`. Chủ máy gia hạn chứng chỉ cung cấp riêng.
+- `ready` nghĩa là engine đã phản hồi và đường HTTPS đã qua kiểm tra. `pending-dns-or-http` thường do DNS hoặc cổng 80. `pending-local-tls` cần chứng chỉ có sẵn. Khi chờ, kiểm tra `journalctl -u quangit-pusher-sync.service`, DNS và `nginx -t`. Lỗi từ trước khi tạo bộ hẹn giờ cần xử lý nguyên nhân rồi chạy lại bộ cài. Không xóa volume để thử lại.
+- Kiểm tra `systemctl status quangit-pusher.service quangit-pusher-sync.timer`, `docker inspect --format '{{.State.Health.Status}}' quangit-pusher-soketi-1` và `curl -fsS http://127.0.0.1:26401/ready`. Trong Admin Dashboard → Hệ thống nâng cao → API & kết nối → Pusher, kiểm tra kết nối rồi bấm **Gửi thử** trong một ứng dụng. Chính sách đã lưu và quyền của tài khoản vẫn được ưu tiên.
+- Cứ khoảng hai phút bộ hẹn giờ kiểm tra sức khỏe, phiên bản và TLS. Engine chỉ dùng image ID của app khỏe mạnh, không nhận biến bí mật của app hoặc Docker socket. Khi cập nhật lỗi, hệ thống thử phục hồi image trước, chờ 15 phút rồi thử lại. Dừng thủ công được giữ qua các chu kỳ. Khi quay lui bằng Admin, bấm nâng cấp để theo lại bản hiện tại hoặc chờ app đổi phiên bản.
+
+## Chuẩn bị thủ công cho máy cũ
+
+Chỉ dùng phần dưới với máy chưa có bộ điều khiển tự động. Không chạy hai bộ cài trên cùng cổng.
 
 Chỉ áp dụng cho một core web và một engine. Cần image core của bản này, MongoDB với chỉ mục duy nhất, khóa mã hóa của core và Docker Compose v2. Lưu khóa giải mã tách khỏi dữ liệu sao lưu. Kiểm tra UID và GID 1000 của hai container. Không gắn Docker socket hay cấp thông tin MongoDB cho engine. Bảo vệ thư mục dự án, cấu hình môi trường, image và scripts để chỉ người quản lý VPS có thể sửa.
 

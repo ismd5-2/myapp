@@ -207,6 +207,7 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
                     "setupUrl": "https://" + domain + "/setup",
                     "tls": "verified",
                     "alreadyInstalled": True,
+                    "pusher": restore_pusher(plan, local),
                     "volumesRetained": True,
                     "ingress": installed,
                 }
@@ -275,8 +276,16 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
             "setupUrl": "https://" + domain + "/setup",
             "tls": "verified",
             "resumed": True,
+            "pusher": restore_pusher(plan, local),
             "volumesRetained": True,
             "ingress": ingress,
         }
     finally:
         os.close(fd)
+
+
+def restore_pusher(plan, offline):
+    if "pusherHost" not in plan:
+        return "unmanaged"
+    import pusher_host
+    return pusher_host.provision(plan["project"], plan["pusherHost"], offline)
