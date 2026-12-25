@@ -54,7 +54,7 @@ case "$distribution_host" in
   github|auto) ;;
   *) echo 'ERROR: Unapproved distribution hostname.' >&2; exit 3 ;;
 esac
-client_sha256='dd0749f866a53a6ec2cfc149c9b9c2714cce6b80eb749a86c731513ad5b0ca69'
+client_sha256='bcf16a59e0b3da471aa06dfd339b5027d541afb948cb07f9a50fbc3fce9881ca'
 run_client() {
   local actual_sha256
   actual_sha256=$(python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$client")

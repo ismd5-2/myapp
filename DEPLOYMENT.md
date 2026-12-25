@@ -102,9 +102,11 @@ Fleet sinh `proxy_max_temp_file_size 0` cho Nginx trung gian. Phản hồi lớn
 
 Sau khi cập nhật host helper qua pipeline, Fleet đối soát lại cấu hình, chạy `nginx -t` trước reload và giữ cấu hình trước nếu kiểm tra thất bại. Kiểm tra bằng file chia sẻ lớn: số byte tải qua ứng dụng, Fleet và HTTPS phải bằng `Content-Length`; đối chiếu `proxy-error.log` không còn `Permission denied` khi ghi proxy temp. Không dùng HTTP 200 đơn lẻ để xác nhận lượt tải hoàn chỉnh. Khi rollback helper, đối chiếu lại cấu hình Fleet trước khi thử tải file lớn.
 
-## Standalone trên GitHub · 25/12/2026 · core 1.152.0
+## Standalone trên GitHub · 25/12/2026 · core 1.153.0
 
-Máy đích tải bootstrap, client và phiên bản từ nhánh `gh-pages` qua GitHub Raw, tải ZIP và bằng chứng từ GitHub Releases, kéo app theo digest từ GHCR public. MongoDB và Redis dùng Docker Hub. Máy ký chỉ cần hoạt động lúc phát hành. Không cần dịch vụ phân phối trên VPS. Sau khi kích hoạt bản đã ký và kiểm tra `--check`, đăng ký lại timer trên máy cũ theo [hướng dẫn cài và phát hành](standalone-installer/ONLINE_INSTALL.md). Giữ nguyên [luồng offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký). Các URL Lab ở phần lịch sử bên dưới đã ngừng dùng.
+Đã đổi khóa Ed25519 và gỡ bản lưu 1.72.3. Máy chạy 1.72.3 cần sao lưu, kiểm tra khôi phục và chuyển thủ công. Trên máy ký, giữ riêng khóa đã mã hóa và tệp mã mở khóa, không đưa vào Git hay Actions. Bật `ISMD5_STANDALONE_RELEASE_ENABLED` để kiểm tra và phát hành thủ công. Cờ tự động chỉ áp dụng cho sự kiện sau CI. Trước khi kích hoạt, xác minh lại CI, Lab, chứng thực, tải ẩn danh và cài thử HTTPS trên đúng SHA.
+
+Máy đích tải bootstrap, client và phiên bản từ nhánh `gh-pages` qua GitHub Raw, tải ZIP và bằng chứng từ GitHub Releases, kéo app theo digest từ GHCR public. MongoDB và Redis dùng Docker Hub. Máy ký chỉ cần hoạt động lúc phát hành. Không cần dịch vụ phân phối trên VPS. Sau khi kích hoạt bản đã ký và kiểm tra `--check`, đăng ký lại timer trên máy dùng cùng khóa theo [hướng dẫn cài và phát hành](standalone-installer/ONLINE_INSTALL.md). Giữ nguyên [luồng offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký). Các URL Lab ở phần lịch sử bên dưới đã ngừng dùng.
 
 ## Lab CI trước phát hành — 07/12/2026
 

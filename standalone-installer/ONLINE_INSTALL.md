@@ -32,7 +32,13 @@ Xem [điều kiện hệ điều hành](OS_SUPPORT.md) và [cài offline](DISTRI
 
 ## Chuyển máy đang dùng kênh cũ
 
-Tải lại script và kiểm tra như trên. Dùng đúng tên miền của máy đã cài.
+**Bản 1.72.3 đã ngừng phát hành.** Release và tag lưu trữ của bản này đã
+được gỡ. Client mới từ chối bản này cả online lẫn offline. Nếu máy còn dùng
+1.72.3, giữ nguyên dữ liệu và image cục bộ, sao lưu và thử khôi phục riêng
+trước khi lập kế hoạch chuyển thủ công. Không chạy lệnh đăng ký lại bên dưới.
+
+Với bản đã ký bằng khóa hiện hành, tải lại script và kiểm tra như trên.
+Dùng đúng tên miền của máy đã cài.
 Lệnh đăng ký lại thay client và timer cục bộ trên máy khỏe mạnh. Việc đổi
 nguồn trên GitHub không tự sửa timer đã cài ở máy khác.
 
@@ -42,11 +48,9 @@ bash install.sh --enroll-updates --domain app.example.com
 ```
 
 Cả mặc định `github` và `--distribution-host auto` đều chỉ dùng GitHub.
-Bản lưu `standalone-archive-b86cf76334dcf05e128007b7035eeab832ebba88`
-giữ nguyên chữ ký và issuer cũ để xác minh bản trước. Không kích hoạt
-bản lưu này làm bản cài mới. Máy còn tham chiếu mirror cũ chỉ khôi phục
-được nếu vẫn giữ image cục bộ. Nếu thiếu bản gốc, có migration mới hoặc
-đổi digest của MongoDB/Redis, dừng để kiểm tra nâng cấp có sao lưu.
+Client cũ không nhận khóa mới qua mạng. Chữ ký của khóa trước không còn
+được client mới chấp nhận. Nếu thiếu bản gốc, có migration mới hoặc đổi
+digest của MongoDB/Redis, dừng để kiểm tra nâng cấp có sao lưu.
 
 Use `--domain app.example.com` to supply the domain in advance. `--check` verifies
 the release without installing; `--dry-run --domain ...` previews the host plan.
@@ -113,20 +117,26 @@ marker and exact confirmation. Never label that local-only result HTTPS-ready.
 ## Phát hành từ main
 
 Thao tác trên máy Linux tin cậy có Git, GitHub CLI, Python 3 và OpenSSL.
-Máy này chỉ cần hoạt động khi ký, kiểm tra và phát hành. Khóa Ed25519 đã
-ghim phải thuộc root, quyền 0600, nằm ngoài Git và Actions. Không tạo khóa
-mới để thay thế, không dùng khóa APK. Kiểm tra quyền Actions đọc và dispatch,
+Máy này chỉ cần hoạt động khi ký, kiểm tra và phát hành. Từ 25/12/2026,
+khóa Ed25519 đã duyệt có SHA-256 của DER SPKI là
+`9e03d3856ec0215dfebec77ddc03961c42ddd74fa0184d6b170a6099b9d2ef58`.
+Khóa riêng PKCS#8 đã mã hóa và tệp mã mở khóa phải thuộc root, quyền 0600,
+trong thư mục riêng của root, nằm ngoài Git và Actions. Cất hai bản sao lưu
+ở hai nơi riêng biệt. Không dùng khóa APK. Kiểm tra quyền Actions đọc và dispatch,
 Contents ghi cho tag, Release và nhánh `gh-pages`. Giới hạn quyền ghi nhánh
 này cho người phát hành vì `install.sh` chạy với quyền root.
 
 1. Xác minh tên, ID và quyền public của repo, dùng checkout sạch đủ lịch sử
-   trên đúng SHA của `main`. Cấu hình `ISMD5_STANDALONE_AUTO_RELEASE_ENABLED`
-   và `ISMD5_STANDALONE_RELEASE_ENABLED` theo [chính sách phát hành](GITHUB_PRIVATE_RELEASE.md).
+   trên đúng SHA của `main`. Để phát hành thủ công, đặt biến repository
+   `ISMD5_STANDALONE_RELEASE_ENABLED=true` theo [chính sách phát hành](GITHUB_PRIVATE_RELEASE.md).
+   Biến `ISMD5_STANDALONE_AUTO_RELEASE_ENABLED` chỉ điều khiển bước kiểm tra
+   tự động sau CI. Không cần bật biến này để chạy thủ công.
    Chạy **Standalone main release readiness** cho SHA này. Phải có CI và Lab
    trên GitHub Actions đạt yêu cầu. Bản private vẫn dùng được luồng bằng chứng
    và đóng gói offline riêng. Không dùng kênh tải public cho repo private.
 2. Trong shell root, đặt `PUBLISHER_KEY` thành đường dẫn tuyệt đối đến khóa
-   hiện có, `BASE_IMAGE`, `MONGODB_IMAGE`, `REDIS_IMAGE` thành ba tham chiếu
+   đã mã hóa và `PUBLISHER_PASSPHRASE_FILE` tới tệp chứa mã mở khóa.
+   Đặt `BASE_IMAGE`, `MONGODB_IMAGE`, `REDIS_IMAGE` thành ba tham chiếu
    đã duyệt của Docker Hub kèm `@sha256:...`. Thư mục `--public-root` chỉ là
    bộ nhớ đệm cục bộ, không cấu hình Nginx để phục vụ thư mục này.
 
@@ -137,7 +147,8 @@ STATE=/var/lib/ismd5-standalone-publisher/github
 install -d -m 700 "$STATE" "$STATE/cache" "$STATE/cache/releases"
 rollout=(python3 standalone-installer/channel_rollout.py --lock "$STATE/publish.lock")
 local_args=(--source "$PWD" --public-root "$STATE/cache")
-"${rollout[@]}" dispatch --publisher-key "$PUBLISHER_KEY" --base-image "$BASE_IMAGE" \
+signing=(--publisher-key "$PUBLISHER_KEY" --publisher-passphrase-file "$PUBLISHER_PASSPHRASE_FILE")
+"${rollout[@]}" dispatch "${signing[@]}" --base-image "$BASE_IMAGE" \
   --mongodb "$MONGODB_IMAGE" --redis "$REDIS_IMAGE"
 ```
 
@@ -146,7 +157,7 @@ local_args=(--source "$PWD" --public-root "$STATE/cache")
    Xác minh anonymous pull trước khi mở kênh. Chạy hai bước sau theo thứ tự.
 
 ```bash
-"${rollout[@]}" stage-release "${local_args[@]}" --publisher-key "$PUBLISHER_KEY" &&
+"${rollout[@]}" stage-release "${local_args[@]}" "${signing[@]}" &&
   "${rollout[@]}" stage-client "${local_args[@]}"
 ```
 

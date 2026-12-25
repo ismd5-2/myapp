@@ -35,8 +35,10 @@ out the full source snapshot and OCI archive.
 
 New releases use `ghcr.io/<owner>/<repository>-standalone` in lowercase.
 The publisher-authenticated statement binds the repository, ID and digest.
-Keep the actual issuer and registry recorded for older releases. The
-publisher key pin stays the same. Before activating a release with the current
+Keep the actual issuer and registry recorded for older releases. The approved
+[Ed25519 key](ONLINE_INSTALL.md) changed on 2026-12-25. Historical signatures
+cannot authorize releases with the new client. The 1.72.3 archive was removed.
+Before activating a release with the current
 issuer, roll out the reviewed bootstrap and client together so the bootstrap
 checksum matches the client. The updated pair verifies public downloads
 without a GitHub login. Staging and pointer activation remain separately approved.
@@ -121,7 +123,7 @@ source SHA and artifact digests. It does not publish the source repository or
 the private GitHub Actions artifact. The distributable app image is a separate,
 explicitly published product.
 
-## Confirmed enablement and real publication
+## Historical enablement and publication of 1.72.3 (retired)
 
 Owner-enabled `ISMD5_STANDALONE_RELEASE_ENABLED=true` passed the actual
 canonical-repository gate. [Release #42842399773](https://github.com/ismd5/myapp/actions/runs/42842399773)
@@ -136,9 +138,8 @@ graph. No private GitHub release was published, historical artifact deleted or
 account budget changed.
 
 An integration's Variables administration HTTP 403 does not invalidate this
-successful actual enablement check. No additional variable or environment setup
-is needed for this already enabled lane; channel activation and installation
-acceptance are recorded separately in [the delivery record](REMAINING_ACCEPTANCE.md).
+historical enablement check. Verify current enablement on the selected repository.
+See [the delivery record](REMAINING_ACCEPTANCE.md) for past acceptance results.
 
 The signed app digest is
 `sha256:340575df56d4cff0522c51116871f23dc1256ad6462fb549ba6fc670349eda23`.

@@ -40,16 +40,15 @@ class DistributionChannelsTest(unittest.TestCase):
 
         repo = online_install.CHANNEL_REPOSITORY
         with patch.object(online_install, "download_file", side_effect=download):
-            for commit, prefix in ((self.commit, "standalone"), (online_install.ARCHIVED_COMMIT, "standalone-archive")):
-                online_install.fetch(f"releases/{commit}/release.zip", self.work / commit, 512)
-                self.assertEqual(calls[-1], (f"https://github.com/{repo}/releases/download/{prefix}-{commit}/release.zip",
-                                            online_install.ReleaseRedirect))
+            online_install.fetch(f"releases/{self.commit}/release.zip", self.work / self.commit, 512)
+            self.assertEqual(calls[-1], (f"https://github.com/{repo}/releases/download/standalone-{self.commit}/release.zip",
+                                        online_install.ReleaseRedirect))
             online_install.fetch("latest.json", self.work / "latest.json", 512)
             self.assertEqual(calls[-1], (f"https://raw.githubusercontent.com/{repo}/gh-pages/ismd5-installer/latest.json",
                                         online_install.NoRedirect))
 
     def test_channel_cannot_redirect_or_reactivate_the_archive(self):
-        for repo, sha in (("other/project", self.commit), (online_install.CHANNEL_REPOSITORY, online_install.ARCHIVED_COMMIT)):
+        for repo, sha in (("other/project", self.commit), (online_install.CHANNEL_REPOSITORY, online_install.RETIRED_COMMIT)):
             def download(url, destination, limit, **kwargs):
                 destination.write_text(json.dumps({"repository": repo, "repositoryId": online_install.CHANNEL_ID,
                                                    "commit": sha, "status": "ready"}))
@@ -57,6 +56,16 @@ class DistributionChannelsTest(unittest.TestCase):
                 with self.assertRaisesRegex(online_install.InstallError, "identity"):
                     online_install.fetch("latest.json", self.work / "latest.json", 512)
             self.assertFalse((self.work / "latest.json").exists())
+
+    def test_retired_release_stops_before_network_or_execution(self):
+        sha = online_install.RETIRED_COMMIT
+        with patch.object(online_install, "download_file") as download:
+            with self.assertRaisesRegex(online_install.InstallError, "1.72.3"):
+                online_install.fetch(f"releases/{sha}/release.zip", self.work / "release.zip", 512)
+            for offline in (False, True):
+                with self.assertRaisesRegex(online_install.InstallError, "1.72.3"):
+                    online_install.verified_release(self.work, sha, offline=offline)
+            download.assert_not_called()
 
     def test_no_fallback_on_tls_failure_or_missing_asset(self):
         for error in (online_install.InstallError("TLS rejected"), online_install.SourceUnavailable("404")):
