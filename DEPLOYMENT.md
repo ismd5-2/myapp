@@ -106,6 +106,8 @@ Sau khi cập nhật host helper qua pipeline, Fleet đối soát lại cấu h�
 
 Đã đổi khóa Ed25519 và gỡ bản lưu 1.72.3. Máy chạy 1.72.3 cần sao lưu, kiểm tra khôi phục và chuyển thủ công. Trên máy ký, giữ riêng khóa đã mã hóa và tệp mã mở khóa, không đưa vào Git hay Actions. Bật `ISMD5_STANDALONE_RELEASE_ENABLED` để kiểm tra và phát hành thủ công. Cờ tự động chỉ áp dụng cho sự kiện sau CI. Trước khi kích hoạt, xác minh lại CI, Lab, chứng thực, tải ẩn danh và cài thử HTTPS trên đúng SHA.
 
+Nếu máy ký bị chặn khi tải tài sản lên GitHub Releases, dùng workflow thủ công `standalone-release-assets.yml` sau khi ký độc lập. Runner chỉ nhận SHA, khóa công khai và chữ ký, kiểm tra lại gói, nguồn và image trước khi đăng pre-release. Vẫn cần nghiệm thu HTTPS để kích hoạt.
+
 Máy đích tải bootstrap, client và phiên bản từ nhánh `gh-pages` qua GitHub Raw, tải ZIP và bằng chứng từ GitHub Releases, kéo app theo digest từ GHCR public. MongoDB và Redis dùng Docker Hub. Máy ký chỉ cần hoạt động lúc phát hành. Không cần dịch vụ phân phối trên VPS. Sau khi kích hoạt bản đã ký và kiểm tra `--check`, đăng ký lại timer trên máy dùng cùng khóa theo [hướng dẫn cài và phát hành](standalone-installer/ONLINE_INSTALL.md). Giữ nguyên [luồng offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký). Các URL Lab ở phần lịch sử bên dưới đã ngừng dùng.
 
 ## Lab CI trước phát hành — 07/12/2026

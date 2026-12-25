@@ -1,4 +1,5 @@
 from argparse import Namespace
+import base64
 import hashlib
 import subprocess
 import json
@@ -13,6 +14,7 @@ import repository_fixture  # noqa: F401
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import channel_rollout as rollout
 import github_channel as github
+import release_assets
 
 
 class ChannelRolloutTest(unittest.TestCase):
@@ -159,6 +161,42 @@ class ChannelRolloutTest(unittest.TestCase):
             self.assertEqual(github.publish_channel(self.sha, self.files), next_commit)
             self.assertEqual(api.call_args_list[4].kwargs["body"]["parents"], [self.old])
             api.assert_called_with("git/refs/heads/gh-pages", method="PATCH", body={"sha": next_commit, "force": False})
+
+    def test_candidate_upload_reverifies_build_and_never_activates_channel(self):
+        pem = b"-----BEGIN PUBLIC KEY-----\n" + b"A" * 59 + b"=\n-----END PUBLIC KEY-----\n"
+        key, signature = base64.b64encode(pem), base64.b64encode(b"s" * 64)
+        with (
+            patch.object(github, "require_public"),
+            patch.object(rollout, "current_main", return_value=self.sha) as main,
+            patch.object(rollout, "require_evidence", return_value=27),
+            patch.object(rollout, "completed_build", return_value={"id": 81}) as build,
+            patch.object(rollout, "prepare_build", return_value=self.root) as prepare,
+            patch.object(rollout, "verify_build", return_value=(self.root, self.statement, None)) as verify,
+            patch.object(github, "publish_assets") as publish,
+            patch.object(github, "publish_channel") as activate,
+        ):
+            with self.assertRaisesRegex(rollout.RolloutError, "stale"):
+                release_assets.upload(self.root, self.old, key, signature)
+            for public, sig in [(base64.b64encode(pem + b"extra"), signature), (key, "AA==")]:
+                with self.assertRaisesRegex(rollout.RolloutError, "detached"):
+                    release_assets.upload(self.root, self.sha, public, sig)
+            prepare.assert_not_called()
+            verify.side_effect = rollout.RolloutError("Bad signature")
+            with self.assertRaisesRegex(rollout.RolloutError, "Bad signature"):
+                release_assets.upload(self.root, self.sha, key, signature)
+            verify.side_effect = None
+            main.side_effect = [self.sha, self.old]
+            with self.assertRaisesRegex(rollout.RolloutError, "changed"):
+                release_assets.upload(self.root, self.sha, key, signature)
+            main.side_effect = None
+            build.side_effect = [{"id": 81}, {"id": 82}]
+            with self.assertRaisesRegex(rollout.RolloutError, "changed"):
+                release_assets.upload(self.root, self.sha, key, signature)
+            build.side_effect = None
+            publish.assert_not_called()
+            release_assets.upload(self.root, self.sha, key, signature)
+            publish.assert_called_once_with(self.sha, self.root)
+            activate.assert_not_called()
 
     def test_existing_tag_never_overwritten_or_retargeted(self):
         tag = "standalone-" + self.sha

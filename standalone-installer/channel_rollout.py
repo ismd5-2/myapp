@@ -193,6 +193,31 @@ def stage_databases(args, statement, work):
         oci_mirror.stage_mirror(layout, digest, statement["commit"], args.public_root, service=service)
 
 
+def prepare_build(source, sha, build, work):
+    artifacts = work / "artifacts"
+    gh("run", "download", str(build["id"]), "--repo", REPO, "--name",
+       f"ismd5-standalone-image-receipt-{sha}", "--dir", str(artifacts))
+    candidate_dir = work / "candidate"
+    release_publisher.prepare(artifacts / "release.zip", artifacts / "image-receipt.json", source, sha, candidate_dir)
+    return candidate_dir
+
+
+def verify_build(source, sha, work, candidate_dir, signature, public):
+    sealed = work / "sealed"
+    pin = online_install.TRUSTED_PUBLISHER_KEY_SHA256
+    release_publisher.seal(candidate_dir, source, sha, signature, public, pin, sealed)
+    statement = release_publisher.validate_signed_release(sealed, source, sha, pin)
+    github_channel.client_files(sealed / "release.zip", source)
+    verifier = online_install.cosign_verifier(work)
+    if not release_publisher.verify_oci(statement, evidence=sealed, gh_binary=verifier):
+        raise RolloutError("Independent verification of the ZIP and image failed")
+    digest = statement["registryImages"]["app"].rsplit("@", 1)[-1]
+    registry = oci_mirror.Registry()
+    layout = work / "oci"
+    oci_mirror.export(registry, digest, layout)
+    return sealed, statement, layout
+
+
 def stage_release(args):
     sha = current_main()
     require_evidence(sha)
@@ -218,27 +243,14 @@ def stage_release(args):
     key, options = signing_inputs(args)
     with tempfile.TemporaryDirectory(prefix=".standalone-stage-", dir=root) as temp:
         work = Path(temp)
-        artifacts = work / "artifacts"
-        gh("run", "download", str(build["id"]), "--repo", REPO, "--name",
-           f"ismd5-standalone-image-receipt-{sha}", "--dir", str(artifacts))
-        candidate_dir, sealed = work / "candidate", work / "sealed"
-        release_publisher.prepare(artifacts / "release.zip", artifacts / "image-receipt.json", args.source, sha, candidate_dir)
+        candidate_dir = prepare_build(args.source, sha, build, work)
         signature = work / "publisher.sig"
         signature.write_bytes(online_install.openssl("pkeyutl", "-sign", "-inkey", key, *options, "-rawin",
                                                       "-in", str(candidate_dir / "statement.json")))
         public = work / "publisher-public.pem"
         public.write_bytes(online_install.openssl("pkey", "-in", key, *options, "-pubout"))
-        pin = online_install.TRUSTED_PUBLISHER_KEY_SHA256
-        release_publisher.seal(candidate_dir, args.source, sha, signature, public, pin, sealed)
-        statement = release_publisher.validate_signed_release(sealed, args.source, sha, pin)
-        github_channel.client_files(sealed / "release.zip", args.source)
-        verifier = online_install.cosign_verifier(work)
-        if not release_publisher.verify_oci(statement, evidence=sealed, gh_binary=verifier):
-            raise RolloutError("Independent verification of the ZIP and image failed")
+        sealed, statement, layout = verify_build(args.source, sha, work, candidate_dir, signature, public)
         digest = statement["registryImages"]["app"].rsplit("@", 1)[-1]
-        registry = oci_mirror.Registry()
-        layout = work / "oci"
-        oci_mirror.export(registry, digest, layout)
         if current_main() != sha:
             raise RolloutError("Main changed before staging the verified release")
         serving = work / "serving"
