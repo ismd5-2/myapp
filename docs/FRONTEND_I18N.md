@@ -17,11 +17,25 @@
 2. Sửa ở nhiều trang, giữ các biến như `{{name}}`, `{{count}}` và `{{appName}}`. Xóa nội dung để dùng lại bản mặc định hoặc bản dự phòng. Bộ lọc **Đã sửa** gom các câu đang sửa.
 3. Chọn **Lưu nháp và xem trước**. Bản nháp được giữ riêng theo tài khoản và ngôn ngữ sau khi tải lại. Đối chiếu các câu trước và sau, rồi bấm **Xuất bản** và xác nhận. Khi hai người thay cùng một câu, chọn bản muốn giữ và lưu nháp lại. Các thay đổi trên khóa độc lập được giữ nguyên.
 4. Mở lịch sử để xem người sửa, thời điểm và nội dung của 250 thay đổi gần nhất. Khôi phục đưa câu cũ vào bản nháp. Xem lại và xuất bản để áp dụng. Tải lại màn hình đang mở để dựng lại các nhãn đã hiển thị.
-5. Khi thêm ngôn ngữ hoặc thêm khóa, thao tác tạo có hiệu lực ngay. Có thể bỏ chọn dịch tự động. Các đề xuất dịch đều phải duyệt trước khi hiển thị cho người dùng.
+5. Khi thêm ngôn ngữ, chọn một trong ba chế độ dưới đây. Để đổi cho ngôn ngữ đang dùng, mở **Sửa**, chọn chế độ mới rồi bấm **Áp dụng chế độ dịch**. Việc này có hiệu lực độc lập với bản nháp.
+
+### Chế độ dịch từ 1.154.0
+
+| Chế độ | Câu còn thiếu và khóa mới |
+| --- | --- |
+| Dịch và tự động xuất bản | Dịch nền và xuất bản từng nhóm đã kiểm tra biến. Lịch sử ghi người thực hiện là `system`. |
+| Dịch và chờ duyệt | Đưa câu dịch vào **Chờ duyệt**. Đây là mặc định cho ngôn ngữ cũ và mới. |
+| Dịch thủ công | Chỉ dùng nội dung đã có, nội dung tự nhập hoặc nhập từ tệp. Không gọi dịch vụ dịch. |
+
+- Khi thêm khóa trong Admin, nhập ít nhất một câu nguồn. Mỗi ngôn ngữ tự xuất bản được xếp lịch nếu ô của nó trống. Ô tạo đề xuất chỉ điều khiển các ngôn ngữ chờ duyệt. Sau cập nhật, lúc khởi động web, hệ thống rà các khóa thiếu trong danh mục lõi cho ngôn ngữ tự xuất bản. Các từ điển riêng của tiện ích nằm ngoài danh mục này.
+- Khi chuyển sang tự xuất bản, các đề xuất đang chờ duyệt vẫn cần duyệt. Hệ thống giữ bản dịch đã nhập, khóa có nháp riêng và lựa chọn dùng lại câu mặc định. Đổi chế độ làm mất hiệu lực tác vụ cũ. Khi tạm dừng, các khóa mới sẽ được rà lại lúc tiếp tục.
+- API tạo ngôn ngữ nhận `translationMode` với giá trị `auto`, `review` hoặc `manual`. Client cũ dùng `autoTranslate: false` khi tạo sẽ chọn thủ công. Để đổi, gửi `mode`, `generation` và `revision` hiện tại đến `PUT /api/admin/languages/:code/mode`. Khi nhận 409, tải lại thông tin trước khi thao tác tiếp.
 
 ### Dịch hàng loạt và nhập xuất
 
-- Chọn nhà cung cấp trước khi dịch. Nội dung nguồn sẽ được gửi tới dịch vụ đã cấu hình. Chế độ tự động có thể dùng MyMemory khi Google không khả dụng. Không nhập dữ liệu bí mật vào bản dịch. Một lượt gửi theo tìm kiếm và nhóm chức năng lấy tối đa 500 câu còn thiếu. Có thể tạm dừng và tiếp tục trong menu ngôn ngữ.
+- Chọn nhà cung cấp trước khi dịch. Nội dung nguồn sẽ được gửi tới dịch vụ đã cấu hình. Khi chọn **Tự động**, thứ tự là Google Cloud → Lara Translate → MyMemory. Dịch vụ thiếu khóa hoặc hết hạn mức sẽ được bỏ qua. Chọn đích danh một dịch vụ để giới hạn nơi nhận nội dung. Không nhập dữ liệu bí mật vào bản dịch. Một lượt gửi theo tìm kiếm và nhóm chức năng lấy tối đa 500 câu còn thiếu. Có thể tạm dừng và tiếp tục trong menu ngôn ngữ.
+- Với Lara, nhập cùng lúc Access Key ID và Access Key Secret. Để trống cả hai khi muốn giữ khóa cũ. Hệ thống dùng SDK với `noTrace` và lưu khóa trong kho mã hóa hiện có. Tài khoản trả phí có thể bị tính tiền. Cấu hình giới hạn chi tiêu ở nhà cung cấp trước khi bật dịch toàn bộ danh mục.
+- Bộ đệm dùng bộ nhớ và Redis nếu đã bật, tối đa 7 ngày, phân biệt chế độ nhà cung cấp, cặp ngôn ngữ, câu nguồn và thuật ngữ. Không lưu kết quả lỗi. Khi tất cả dịch vụ hết hạn mức, tác vụ chờ mốc thử lại sớm nhất. Thời gian mặc định là 24 giờ khi không có thông tin khác. Bản dịch hoàn tất được giữ lại.
 - Nhập thuật ngữ theo từng dòng `tiếng Việt = bản dịch`. Hệ thống giữ biến khi gửi dịch và dùng lại tối đa 1.000 câu nguồn đã có bản dịch được duyệt cho mỗi ngôn ngữ. Mở **Chờ duyệt**, chọn **Dùng đề xuất** rồi sửa, lưu nháp và xuất bản. Lọc **Nguồn đã thay đổi** để rà soát lại.
 - Xuất Excel, JSON hoặc CSV để làm việc ngoại tuyến. Giữ mã ngôn ngữ, khóa và phiên bản. Chỉ các câu thay đổi được đưa vào trình sửa sau khi nhập. Khi phiên bản đã đổi, xuất lại và đối chiếu. Tệp CSV đặt dấu nháy đơn trước tiền tố công thức.
 - Các API tóm tắt và phân trang dùng `/api/admin/languages/schema?compact=1` và `/api/admin/languages/:code/catalog`. Lưu nháp bằng `PUT /:code/draft`, sau đó gửi đúng ID nháp tới `POST /:code/publish`. API PUT toàn bộ ngôn ngữ cũ cần `translationRevision` khi đã có phiên bản mới.

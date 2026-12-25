@@ -5,6 +5,7 @@ const store = require("./localeStore");
 const i18n = require("./i18n");
 const languages = require("./languages");
 const translation = require("./languageTranslation");
+const publication = require("./languagePublication");
 const config = require("./config");
 const AppError = require("./appError");
 const invalid = () => new AppError(400, "languages.invalid");
@@ -75,7 +76,7 @@ function metrics(ctx) {
   for (const key of ctx.keys) if (!ctx.value(key).trim()) missing++;
   const review = Object.keys(ctx.row.suggestions || {}).filter(key => !ctx.describe(key).stale).length;
   const { keys, ...status } = ctx.row.translation || {};
-  return { ...status, revision: ctx.revision, missing, review };
+  return { ...status, mode: translation.mode(ctx.row), revision: ctx.revision, missing, review };
 }
 function summary() {
   const state = store.read();
@@ -208,37 +209,6 @@ function saveDraft(code, actor, input) {
     return { id, changes: checked.changes, name: checked.name };
   });
 }
-function applyEntry(row, ctx, entry, actor, at) {
-  const { key, base: before, value } = entry;
-  const suggestion = row.suggestions?.[key];
-  const machine = !!entry.suggestion && entry.suggestion === value;
-  let target, field;
-  if (ctx.custom.has(key)) {
-    target = row.customMessages ||= {};
-    field = key;
-  } else {
-    target = row.messages ||= {};
-    const parts = key.split(".");
-    field = parts.pop();
-    for (const part of parts) target = target[part] ||= {};
-  }
-  if (value) target[field] = value;
-  else delete target[field];
-  if (row.suggestions) delete row.suggestions[key];
-  const origins = (row.origins ||= {});
-  if (!value) delete origins[key];
-  else
-    origins[key] = {
-      type: machine ? "machine" : "manual",
-      sourceHash: translation.fingerprint(ctx.code === "vi" && !ctx.custom.has(key) ? value : ctx.source(key))
-    };
-  if (value && ctx.code !== "vi" && !ctx.custom.has(key)) {
-    const memory = (row.memory ||= {});
-    const hash = translation.fingerprint(ctx.source(key));
-    memory[hash] = value;
-  }
-  return { key, before, after: entry.next, actor, at, origin: origins[key]?.type || "base", reviewed: !!suggestion };
-}
 function publish(code, actor, input) {
   const result = store.update(state => {
     const ctx = context(state, code);
@@ -252,12 +222,13 @@ function publish(code, actor, input) {
       translationGeneration: ctx.generation
     });
     const at = new Date().toISOString();
-    const history = changes.map(entry => applyEntry(row, ctx, entry, actor, at));
+    const history = changes.map(entry =>
+      publication.applyEntry(row, { ...entry, code, custom: ctx.custom.has(entry.key) }, actor, at)
+    );
     if (row.memory) for (const hash of Object.keys(row.memory).slice(0, -1000)) delete row.memory[hash];
     if (row.name !== name) history.push({ before: row.name, after: name, at, actor });
     row.name = name;
-    row.history = [...history, ...(row.history || [])].slice(0, 250);
-    row.translation = { ...row.translation, revision: ctx.revision + 1 };
+    publication.record(row, history);
     delete state.drafts[code][actor];
     return { code, name, revision: row.translation.revision, count: changes.length };
   });

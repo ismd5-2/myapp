@@ -1212,7 +1212,9 @@ Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không ch�
 Compose thêm CLUSTER_EXPECTED_NODES (mặc định 1, 1..64) và CLUSTER_NODE_LABEL (không chứa bí mật). Giữ một node production hiện tại; chỉ đặt 2 khi rollout R8 có gate. Mongo tạo ba collection ClusterCapacityNode/Sample/Coordinator với unique instance/bucket và TTL 24 giờ/30 ngày cho node/history; không drop/change index lịch sử cũ. Xem [CLUSTER_OBSERVABILITY.md](docs/CLUSTER_OBSERVABILITY.md) về heartbeat, histogram, budget và outage/resync.
 
 
-## [Đa ngôn ngữ · 1.153.0](docs/FRONTEND_I18N.md)
+## [Đa ngôn ngữ · 1.154.0 · 25/12/2026](docs/FRONTEND_I18N.md)
+
+Dựng lại image từ lockfile bằng npm ci để có SDK Lara. Dùng cùng kho ngôn ngữ, khóa mã hóa và cấu hình dịch trên web và worker. Không bắt buộc thêm biến môi trường. Chỉ ngôn ngữ chọn tự xuất bản mới được rà khóa thiếu khi web khởi động. Kiểm tra hạn mức nhà cung cấp trước khi bật.
 
 Giữ volume `locales/runtime` và sao lưu `managed.json` trước cập nhật. Nâng web và worker cùng phiên bản. Tải lại màn hình sau khi xuất bản. Khi quay lui, dừng worker và cô lập tác vụ dịch chờ duyệt vì worker cũ có thể xuất bản trực tiếp.
 

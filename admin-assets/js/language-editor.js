@@ -42,13 +42,6 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     wrap.append(node("span", caption, "form-label d-block"), control);
     target.append(wrap);
   };
-  const autoTranslate = node("input", "", "form-check-input");
-  autoTranslate.type = "checkbox";
-  autoTranslate.checked = true;
-  autoTranslate.dataset.autoTranslate = "language";
-  const autoWrap = node("label", "", "form-check d-flex gap-3 col-12");
-  autoWrap.append(autoTranslate, node("span", App.t("language_auto.new_language"), "form-check-label text-gray-800"));
-  metadata.append(autoWrap);
   const code = node("input", "", "form-control");
   code.required = true;
   code.pattern = "[a-zA-Z]{2,3}((?:_|-)[a-zA-Z]{4})?((?:_|-)([a-zA-Z]{2}|[0-9]{3}))?";
@@ -61,6 +54,68 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   name.dataset.languageName = "1";
   field(App.t("language_catalog.code"), code);
   field(App.t("setup.name"), name);
+  const modeText = (key, vars) => App.t(["language_auto", key].join("."), vars);
+  const modes = [
+    ["auto", "success"],
+    ["review", "warning"],
+    ["manual", "secondary"]
+  ];
+  const choices = node("fieldset", "", "col-12");
+  choices.append(node("legend", modeText("mode"), "form-label mb-3"));
+  const cards = node("div", "", "row g-3");
+  const options = new Map();
+  const chosen = () => cards.querySelector("input:checked").value;
+  const applyMode = button(
+    modeText("apply"),
+    () =>
+      perform(async () => {
+        if (!selected || !active || !writable) return;
+        if (dirty) return App.toast(wn("saveFirst"), true);
+        const mode = chosen();
+        if (mode === active.translation.mode || !(await App.confirm(modeText("confirm_" + mode)))) return;
+        await request("/" + selected + "/mode", {
+          method: "PUT",
+          body: { mode, generation: active.generation, revision: active.translation.revision }
+        });
+        pendingRefresh = true;
+        App.toast(modeText("saved"));
+      }),
+    "btn btn-sm btn-light-primary mt-3"
+  );
+  applyMode.dataset.applyMode = "1";
+  function renderMode(value) {
+    for (const [id, { radio, card, color }] of options) {
+      radio.checked = id === value;
+      card.classList.toggle("border-" + color, radio.checked);
+      card.classList.toggle("bg-light-" + color, radio.checked);
+    }
+    applyMode.hidden = !selected || value === active?.translation.mode;
+    translate.hidden = active?.translation.mode === "manual";
+  }
+  for (const [id, color] of modes) {
+    const col = node("div", "", "col-12 col-lg-4");
+    const card = node("label", "", "d-flex h-100 gap-3 align-items-start border rounded p-4 cursor-pointer");
+    const radio = node("input", "", "form-check-input flex-shrink-0 mt-1");
+    radio.type = "radio";
+    radio.name = "translationMode";
+    radio.value = id;
+    radio.dataset.translationMode = id;
+    const text = node("span", "", "text-break");
+    text.append(
+      node("strong", modeText("mode_" + id), "d-block text-gray-900 mb-1"),
+      node("span", modeText("hint_" + id), "d-block text-gray-700 fs-7")
+    );
+    card.append(radio, text);
+    col.append(card);
+    cards.append(col);
+    options.set(id, { radio, card, color });
+    radio.addEventListener("change", () => {
+      renderMode(id);
+      if (!selected) edited();
+    });
+  }
+  choices.append(cards, applyMode);
+  if (writable) metadata.append(choices);
   const copy = node("select", "", "form-select");
   const emptyCopy = node("option", App.t("frontend.language_editor.do_not_copy"));
   emptyCopy.value = "";
@@ -378,8 +433,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     rows.replaceChildren();
     file.value = "";
     bulk.hidden = !selected;
-    autoWrap.hidden = !!selected;
-    autoTranslate.checked = true;
+    renderMode(item?.translation.mode || "review");
     code.disabled = !!item;
     code.value = selected || "";
     name.value = item?.name || "";
@@ -434,8 +488,25 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       );
       message.dataset.translationStatus = item.code;
       if (state.status)
-        message.append(" · " + (state.manualPause ? tr("paused") : App.t(["language_auto", state.status].join("."))));
-      info.append(node("strong", title), progress, message);
+        message.append(
+          " · " +
+            (state.manualPause
+              ? tr("paused")
+              : state.error === "variables"
+                ? modeText("unsafe")
+                : App.t(["language_auto", state.status].join(".")))
+        );
+      if (state.retryAt && state.status === "paused" && !state.manualPause)
+        message.append(" · " + modeText("retry_at", { time: new Date(state.retryAt).toLocaleString() }));
+      const color = modes.find(([id]) => id === state.mode)?.[1] || "warning";
+      const badge = node(
+        "span",
+        modeText("mode_" + state.mode),
+        "badge badge-light-" + color + " text-wrap text-start"
+      );
+      const label = node("div", "", "d-flex gap-2 align-items-center flex-wrap mb-2");
+      label.append(node("strong", title), badge);
+      info.append(label, progress, message);
       row.append(info);
       const edit = () =>
         perform(async () => {
@@ -452,14 +523,15 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
             label: state.manualPause ? tr("resume") : App.t("language_auto.retry"),
             action: () =>
               perform(async () => {
-                if (!(await App.confirm(tr("confirmTranslate")))) return;
+                if (!(await App.confirm(state.mode === "auto" ? modeText("run_auto") : tr("confirmTranslate")))) return;
                 const job = await request("/" + item.code + "/translate", { method: "POST" });
                 pendingRefresh = true;
                 App.toast(job ? App.t("language_auto.started") : wn("empty"));
               })
           }
         ];
-        if (["queued", "running"].includes(state.status))
+        if (state.mode === "manual") controls.pop();
+        if (state.mode !== "manual" && ["queued", "running"].includes(state.status))
           controls.push({
             label: tr("pause"),
             action: () =>
@@ -567,7 +639,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const translate = button(wn("batch"), () =>
     perform(async () => {
       if (dirty || edits.size) return App.toast(wn("saveFirst"), true);
-      if (!(await App.confirm(wn("batchAsk")))) return;
+      if (!(await App.confirm(active.translation.mode === "auto" ? modeText("run_auto") : wn("batchAsk")))) return;
       const data = await request("/" + selected + "/batch", {
         method: "POST",
         body: { filter: query(), revision: active.translation.revision }
@@ -694,7 +766,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
           body: {
             code: code.value,
             name: name.value,
-            autoTranslate: autoTranslate.checked,
+            translationMode: chosen(),
             translations: changes.map(({ key, value }) => ({ key, value }))
           }
         });
@@ -802,7 +874,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
           input.dataset.newKeyLanguage = item.code;
           input.placeholder =
             item.code === "vi" ? App.t("frontend.language_editor.vietnam") : item.code === "en" ? "Vietnam" : "";
-          field(item.name + " (" + item.code + ")", input, keyFields);
+          field(item.name + " (" + item.code + ") · " + modeText("mode_" + item.translation.mode), input, keyFields);
         }
         key.focus();
       },
@@ -853,6 +925,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   for (const [value, key] of [
     ["auto", "language_auto.auto"],
     ["google", "language_auto.google"],
+    ["lara", "language_auto.lara"],
     ["mymemory", "language_auto.mymemory"]
   ]) {
     const option = node("option", App.t(key));
@@ -866,11 +939,24 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   googleKey.placeholder = App.t(
     schema.translation?.hasGoogleKey ? "language_auto.key_configured" : "language_auto.key_empty"
   );
+  const laraId = node("input", "", "form-control");
+  const laraSecret = node("input", "", "form-control");
+  const setLaraState = () => {
+    for (const input of [laraId, laraSecret]) {
+      input.type = "password";
+      input.autocomplete = "new-password";
+      input.value = "";
+      input.placeholder = modeText(schema.translation?.hasLaraKey ? "key_configured" : "lara_empty");
+    }
+  };
+  setLaraState();
   const email = node("input", "", "form-control");
   email.type = "email";
   email.value = schema.translation?.email || "";
   field(App.t("language_auto.provider"), provider, translationForm, "d-block mb-3");
   field(App.t("language_auto.google_key"), googleKey, translationForm, "d-block mb-3");
+  field(modeText("lara_id"), laraId, translationForm, "d-block mb-3");
+  field(modeText("lara_secret"), laraSecret, translationForm, "d-block mb-3");
   field(App.t("language_auto.email"), email, translationForm, "d-block mb-3");
   translationForm.append(node("p", App.t("language_auto.help"), "text-muted fs-7"));
   const settingsSave = node("button", App.t("admin.save"), "btn btn-sm btn-primary align-self-start");
@@ -891,15 +977,27 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   translationForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (saving || !translationForm.reportValidity()) return;
+    if (
+      !!laraId.value.trim() !== !!laraSecret.value.trim() ||
+      (provider.value === "lara" && !schema.translation.hasLaraKey && !laraId.value.trim())
+    )
+      return App.toast(modeText("lara_pair"), true);
     saving = true;
     const controls = [...translationForm.querySelectorAll("input, select, button")];
     controls.forEach(item => (item.disabled = true));
     try {
       schema.translation = await request("/translation/settings", {
         method: "PUT",
-        body: { provider: provider.value, googleKey: googleKey.value, email: email.value }
+        body: {
+          provider: provider.value,
+          googleKey: googleKey.value,
+          email: email.value,
+          laraId: laraId.value,
+          laraSecret: laraSecret.value
+        }
       });
       googleKey.value = "";
+      setLaraState();
       draft?.markClean();
       googleKey.placeholder = App.t(
         schema.translation.hasGoogleKey ? "language_auto.key_configured" : "language_auto.key_empty"
@@ -939,7 +1037,9 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         if (name.value === active.name) name.value = current.name;
         else if (active.name !== current.name) return App.toast(wn("conflict"), true);
         const translationChanged = current.translation.revision !== active.translation.revision;
+        const changedMode = active.translation.mode !== current.translation.mode;
         active = current;
+        if (changedMode) renderMode(current.translation.mode);
         if (translationChanged && current.code === App.i18n?.language) await App.refreshTranslations();
       }
       if (opened === session) await draw(true);

@@ -140,6 +140,10 @@ function validate(input) {
 async function save(input, creating = false) {
   if (input.autoTranslate !== undefined && typeof input.autoTranslate !== "boolean")
     throw new AppError(400, "languages.invalid");
+  const mode =
+    input.translationMode === undefined ? (input.autoTranslate === false ? "manual" : "review") : input.translationMode;
+  if (!translation.modes.includes(mode) || (!creating && input.translationMode !== undefined))
+    throw new AppError(400, "languages.invalid");
   const saved = localeStore.update(state => {
     const item = validate(input);
     const exists = i18n.languages().some(row => row.code === item.code);
@@ -158,13 +162,13 @@ async function save(input, creating = false) {
       ...(!creating ? previous : null),
       ...item,
       translation: creating
-        ? previous?.translation
+        ? { mode }
         : { ...previous?.translation, revision: (previous?.translation?.revision || 0) + 1 },
       translationGeneration: creating ? crypto.randomUUID() : previous?.translationGeneration || "builtin"
     };
     return item;
   });
-  if (creating && input.autoTranslate !== false) await translation.queueMissing(saved.code);
+  if (creating && mode !== "manual") await translation.queueMissing(saved.code);
   return saved;
 }
 
@@ -227,8 +231,11 @@ async function addKey(input) {
     state.keys = next;
     return item;
   });
-  if (input.autoTranslate !== false)
-    for (const { code } of i18n.languages()) await translation.queueMissing(code, [saved.key]);
+  for (const { code } of i18n.languages()) {
+    const mode = translation.mode(localeStore.read().languages[code]);
+    if (mode === "auto" || (mode === "review" && input.autoTranslate !== false))
+      await translation.queueMissing(code, [saved.key]);
+  }
   return saved;
 }
 module.exports = { flatten, validate, save, remove, schema, fromInputs, addKey };
