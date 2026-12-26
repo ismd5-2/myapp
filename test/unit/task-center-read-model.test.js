@@ -2,6 +2,78 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { filterTask } = require("../../services/tasks/readModel");
 
+function summarySocket(userId, grants) {
+  const data = {
+    userId,
+    authSessionId: "session-" + userId,
+    user: { _id: userId, role: "user", permissions: { admin: grants } },
+    adminAccessVerified: true,
+    expiresAt: Date.now() + 60000
+  };
+  const socket = { data, connected: true };
+  const handler = require("../../services/tasks").summaryHandler(socket);
+  return {
+    socket,
+    async request() {
+      let result;
+      await handler(response => (result = response));
+      return result;
+    }
+  };
+}
+
+test("Task Center summary shares only concurrent reads on the same authorized socket", async t => {
+  const tasks = require("../../services/tasks");
+  const first = summarySocket("first", ["tasks.read"]);
+  const second = summarySocket("second", ["system.read"]);
+  const pending = Promise.withResolvers();
+  const reads = t.mock.method(tasks.readModel, "summary", async ({ user }) => {
+    if (user._id === "first") await pending.promise;
+    return { total: user._id === "first" ? 1 : 7 };
+  });
+  const initial = first.request();
+  first.socket.data.user = structuredClone(first.socket.data.user);
+  const concurrent = first.request();
+  assert.deepEqual(await second.request(), { summary: { total: 7 } });
+  assert.equal(reads.mock.callCount(), 2);
+  pending.resolve();
+  assert.deepEqual(await initial, { summary: { total: 1 } });
+  assert.deepEqual(await concurrent, { summary: { total: 1 } });
+  assert.deepEqual(await first.request(), { summary: { total: 1 } });
+  assert.equal(reads.mock.callCount(), 3);
+});
+
+test("Task Center summary checks the session and domain grants before reading and again before replying", async t => {
+  const tasks = require("../../services/tasks");
+  const reads = t.mock.method(tasks.readModel, "summary", async () => ({ total: 42 }));
+  assert.deepEqual(await summarySocket("denied", []).request(), { error: "forbidden" });
+  assert.equal(reads.mock.callCount(), 0);
+  const scoped = summarySocket("scoped", ["tasks.read", "cron.read"]);
+  const previous = scoped.request();
+  scoped.socket.data.user.permissions.admin = ["tasks.read"];
+  assert.deepEqual(await scoped.request(), { error: "busy" });
+  assert.deepEqual(await previous, { error: "forbidden" });
+  assert.equal(reads.mock.callCount(), 1);
+  for (const revoke of [
+    socket => (socket.connected = false),
+    socket => (socket.data.adminAccessVerified = false),
+    socket => (socket.data.sessionInvalid = true),
+    socket => (socket.data.expiresAt = 0),
+    socket => (socket.data.user.permissions.admin = [])
+  ]) {
+    const { request, socket } = summarySocket("scoped", ["tasks.read", "cron.read"]);
+    const result = request();
+    revoke(socket);
+    assert.deepEqual(await result, { error: "forbidden" });
+  }
+  const { request } = summarySocket("retry", ["tasks.read"]);
+  reads.mock.mockImplementationOnce(async () => {
+    throw new Error("internal detail");
+  });
+  assert.deepEqual(await request(), { error: "unavailable" });
+  assert.deepEqual(await request(), { summary: { total: 42 } });
+});
+
 test("live Task Center entries respect category access and exist only during the native operation", async t => {
   const mongoose = require("mongoose");
   const OperationLock = require("../../models/OperationLock");

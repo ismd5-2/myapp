@@ -42,6 +42,39 @@ function authorizedSocket(socket, user = socket?.data?.user || { role: socket?.d
     access.canRead(user)
   );
 }
+function summaryHandler(socket) {
+  let pending;
+  function scope() {
+    const { user, userId, authSessionId } = socket.data;
+    if (!authSessionId || !user?._id || String(user._id) !== userId || !authorizedSocket(socket, user)) return null;
+    // Each packet refreshes the user object. Compare effective grants because
+    // a domain grant can change while tasks.read remains valid.
+    return JSON.stringify([userId, authSessionId, require("../permissionEngine").effective(user).grants]);
+  }
+  return async ack => {
+    if (typeof ack !== "function") return;
+    const key = scope();
+    if (!key) return ack({ error: "forbidden" });
+    if (pending && pending.key !== key) return ack({ error: "busy" });
+    try {
+      pending ??= {
+        key,
+        result: require("./readModel")
+          .summary({ user: socket.data.user })
+          .finally(() => {
+            pending = null;
+          })
+      };
+      const summary = await pending.result;
+      if (scope() !== key) return ack({ error: "forbidden" });
+      ack({ summary });
+    } catch (error) {
+      const status = error?.statusCode || error?.status;
+      if (status === 401 || status === 403 || scope() !== key) return ack({ error: "forbidden" });
+      ack({ error: status === 429 ? "busy" : "unavailable" });
+    }
+  };
+}
 async function subscribe(socket) {
   const user = socket?.data?.user || { role: socket?.data?.role };
   if (!authorizedSocket(socket, user)) throw Object.assign(new Error("forbidden"), { status: 403, code: "forbidden" });
@@ -106,6 +139,7 @@ module.exports = {
   pagination,
   stateMachine,
   snapshot,
+  summaryHandler,
   subscribe,
   unsubscribe,
   notifyLocal,

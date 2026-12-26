@@ -7,6 +7,10 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.161.1 · 27/12/2026
+
+- Thanh trên cùng và [Trung tâm tác vụ](docs/DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611) dùng chung số liệu qua Socket.IO theo quyền từng tài khoản. Chỉ gọi HTTP `/api/admin/system/tasks/summary` khi mất kết nối hoặc không kết nối được.
+
 ## 1.161.0 · 27/12/2026
 
 - SSH Terminal thu gọn biểu mẫu sau khi kết nối, hiển thị máy chủ và thời lượng phiên. Thêm tìm kiếm trong đầu ra, sao chép vùng chọn, cuộn về dòng mới nhất và phím điều khiển trên điện thoại. Sáu lệnh mẫu chỉ điền vào ô trống để quản trị viên xem trước.

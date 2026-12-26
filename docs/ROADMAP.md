@@ -1,3 +1,7 @@
+## Trung tâm tác vụ · 1.161.1
+
+Khi kiểm tra Trung tâm tác vụ, đối chiếu bộ đếm trên thanh trên cùng và trong trang với tài khoản giới hạn quyền. Thử mất kết nối, nối lại và đổi tab theo [hướng dẫn](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611).
+
 ## SSH Terminal · 1.161.0
 
 Khi nghiệm thu trên điện thoại, mở bàn phím ở chế độ mở rộng, xoay màn hình, tìm trong đầu ra và thử ngắt kết nối. Đối chiếu khóa máy chủ qua kênh tin cậy trước khi mở phiên. [Kiểm thử giao diện](../test/browser/ssh-terminal-visual.test.js) dùng Chromium và mô phỏng phản hồi Socket.IO.

@@ -566,6 +566,7 @@ function init(server) {
           ack({ error: "unavailable" });
         }
       });
+      socket.on("task-center:summary", tasks.summaryHandler(socket));
       socket.on("task-center:watch", async (enabled, ack) => {
         if (!canAdmin("tasks.read") && !canAdmin("system.read"))
           return typeof ack === "function" && ack({ error: "forbidden" });
