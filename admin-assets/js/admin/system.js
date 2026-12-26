@@ -145,7 +145,10 @@
         () => {
           const expand = formCard.classList.toggle("d-none") === false;
           openForm.setAttribute("aria-expanded", String(expand));
-          if (expand) name.focus({ preventScroll: true });
+          if (expand) {
+            name.focus({ preventScroll: true });
+            void showRoutes();
+          }
         },
         "btn btn-sm btn-primary"
       );
@@ -230,6 +233,36 @@
       url.placeholder = "https://example.com/endpoint";
       url.maxLength = 2048;
       control(urlCol, "URL (HTTP/HTTPS)", url, App.t("frontend.system.supports_public_http_and_https_destinations"));
+      const outbound = choices([
+        ["inherit", App.t("egress.inherit")],
+        ["direct", App.t("egress.direct")]
+      ]);
+      const fullAdmin = root.dataset.adminRole === "admin" && canWrite;
+      let loadingRoutes = false;
+      async function showRoutes() {
+        if (!fullAdmin || loadingRoutes) return;
+        loadingRoutes = true;
+        try {
+          const items = await request("/api/admin/cron/outbound");
+          if (!isCurrent() || !Array.isArray(items)) return;
+          const selected = outbound.value;
+          while (outbound.options.length > 2) outbound.remove(2);
+          for (const item of items) outbound.append(new Option(item.name, item.id));
+          if (selected && ![...outbound.options].some(o => o.value === selected))
+            outbound.append(new Option(App.t("egress.unavailable"), selected));
+          outbound.value = selected;
+          window.jQuery?.(outbound).trigger("change.select2");
+        } catch (error) {
+          if (isCurrent()) App.toast(error.message, true);
+        } finally {
+          loadingRoutes = false;
+        }
+      }
+      if (fullAdmin) {
+        const col = node("div", "", "col-12");
+        httpGrid.append(col);
+        control(col, App.t("egress.connection"), outbound, App.t("egress.cronHint"));
+      }
       const advanced = document.createElement("details");
       advanced.className = "mt-3";
       advanced.append(
@@ -516,6 +549,7 @@
         enabled.checked = true;
         redirect.checked = false;
         saveResponse.checked = true;
+        outbound.value = "inherit";
         cleanupDays.value = "30";
         misfire.value = "once";
         weekdays.forEach((el, i) => {
@@ -558,6 +592,11 @@
         timeout.value = job.request?.timeoutSeconds || 10;
         redirect.checked = job.request?.redirectSuccess === true;
         saveResponse.checked = job.request?.saveResponse === true;
+        const selected = job.request?.outbound || "inherit";
+        if (![...outbound.options].some(o => o.value === selected))
+          outbound.append(new Option(App.t("egress.unavailable"), selected));
+        outbound.value = selected;
+        void showRoutes();
         headers.value = Object.entries(job.request?.headers || {})
           .map(([key, value]) => key + ": " + value)
           .join("\n");
@@ -622,6 +661,7 @@
                 headers: headerValues,
                 body: bodyInput.disabled ? "" : bodyInput.value,
                 redirectSuccess: redirect.checked,
+                ...(fullAdmin ? { outbound: outbound.value } : {}),
                 saveResponse: saveResponse.checked
               };
 

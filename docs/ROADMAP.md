@@ -1,3 +1,7 @@
+## Proxy & VPN · 1.163.0
+
+Theo [kế hoạch P0–P3 và tiêu chí nghiệm thu](OUTBOUND_PROXY_VPN.md), đối chiếu IP thực của từng nhà cung cấp và từng loại công việc, kiểm tra dự phòng, thông báo, cài mới, nâng cấp, ngắt và khôi phục VPN. Không bật quy tắc mặc định trong khi thử một hồ sơ.
+
 ## Nghiệm thu giờ website và Thống kê · 1.162.0
 
 Thử [lưu và tải lại thiết lập](../test/browser/site-time.browser.test.js) trên máy có múi giờ khác website. Đối chiếu mốc qua nửa đêm, ngày đổi giờ mùa hè và các cột mới trong CSV. Khi kiểm tra [Thống kê](../test/browser/analytics-attribution.test.js), so sánh máy có và thiếu mã mẫu. Xác minh tải trang và cập nhật trực tuyến không gọi IPinfo, bấm tra IP công khai mới tạo truy vấn.

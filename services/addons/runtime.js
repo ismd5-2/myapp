@@ -89,11 +89,15 @@ async function hostCall(definition, user, method, args, state = {}) {
       throw new AppError(429, "addons.budget_exceeded");
     const input = args[0];
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new AppError(400, "errors.validation");
-    return require("../cronHttp").runHttp({
-      ...input,
-      timeoutSeconds: Math.max(1, Math.min(10, Number(input.timeoutSeconds) || 10)),
-      saveResponse: input.saveResponse !== false
-    });
+    return require("../cronHttp").runHttp(
+      {
+        ...input,
+        outbound: "inherit",
+        timeoutSeconds: Math.max(1, Math.min(10, Number(input.timeoutSeconds) || 10)),
+        saveResponse: input.saveResponse !== false
+      },
+      { scope: "addon:" + definition.id }
+    );
   }
   if (method === "log") {
     logger.info("addon.message", { addon: definition.id, message: String(args[0]).slice(0, 1000) });

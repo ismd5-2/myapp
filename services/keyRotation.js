@@ -17,6 +17,7 @@ const version = require("../package.json").version;
 const scopes = [
   ["users", "settings.f2a.secret"],
   ["users", "settings.f2a.pendingSecret"],
+  ["outboundpolicies", "secretEncrypted"],
   ["webhookendpoints", "secretEncrypted"],
   ["realtimeapps", "secretEncrypted"],
   ["emailoutboxes", "payload"],

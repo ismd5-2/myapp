@@ -54,6 +54,7 @@ const files = {
     grants: ["email.read", "users.read"]
   },
   "js/admin-navigation.js": {},
+  "js/egress.js": { grants: ["*"] },
   "js/admin-operations-tools.js": {
     grants: ["system.read", "layout.code", "cache.read", "capacity.read", "database.performance.read"]
   },

@@ -392,10 +392,13 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         ingress = https_ingress.install(domain, port, statement["commit"])
     else:
         ingress = https_ingress.install(domain, port, statement["commit"], local_tls=offline.tls)
+    import vpn_host
+    vpn_status = vpn_host.provision(apply_engine.PROJECT)
     pusher = pusher_host.provision(apply_engine.PROJECT, options.pusher_host, offline is not None)
     return {
         **result,
         "pusher": pusher,
+        "vpn": vpn_status,
         "status": "ready-https",
         "phase": "standalone-install-session",
         "tls": "verified",

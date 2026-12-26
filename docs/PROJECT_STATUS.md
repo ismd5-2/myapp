@@ -1,3 +1,7 @@
+## Proxy & VPN · 1.163.0
+
+[Trung tâm Proxy & VPN](OUTBOUND_PROXY_VPN.md) quản lý đầu ra HTTP(S) theo dịch vụ và từng Cron. Mặc định trực tiếp. Cần hồ sơ có quyền sử dụng để nghiệm thu IP nhà cung cấp và thử ngắt đường hầm. Đối chiếu trạng thái triển khai với SHA đang chạy.
+
 ## Giờ website, thiết bị và tra cứu IP · 1.162.0
 
 Thiết lập website có bản xem trước, lịch sử và khôi phục múi giờ, định dạng ngày giờ. Trình duyệt và máy chủ dùng chung [bộ định dạng](../public/js/site-time.js). [Báo cáo](ANALYTICS_REPORTS.md) tính ngày theo múi giờ website. [Thống kê](ANALYTICS_ATTRIBUTION.md) nhận diện thiết bị theo dữ liệu trình duyệt cung cấp và chỉ gọi IPinfo khi có yêu cầu tra cứu.

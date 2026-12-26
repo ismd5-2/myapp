@@ -1,0 +1,152 @@
+"""Opt-in reconciliation of private, per-profile gateways with the verified running app image."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path("/var/lib/quangit-vpn")
+UNITS = Path("/etc/systemd/system")
+OWNER = "pro.quangit.vpn.owner"
+GEN = "pro.quangit.vpn.generation"
+HEX = re.compile(r"[a-f0-9]{64}")
+UUID = re.compile(r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("VPN owner or input mismatch")
+
+
+def run(*args, data=None):
+    return subprocess.run(args, input=data, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          timeout=30, check=True).stdout.strip()
+
+
+def docker(*args, **kwargs):
+    return run("/usr/bin/docker", "--host", "unix:///var/run/docker.sock", *args, **kwargs)
+
+
+def current(project):
+    cid = docker("ps", "--no-trunc", "-q", "--filter", "label=com.docker.compose.project=" + project,
+                 "--filter", "label=com.docker.compose.service=app", "--filter", "health=healthy")
+    require(HEX.fullmatch(cid))
+    app = json.loads(docker("inspect", cid))[0]
+    image = app["Image"]
+    require(re.fullmatch("sha256:[a-f0-9]{64}", image))
+    require(app["Config"]["Labels"].get("pro.quangit.vpn") == "1")
+    nets = app["NetworkSettings"]["Networks"]
+    network = next((name for name in (project + "_frontend", project + "_default") if name in nets), None)
+    require(network)
+    return cid, image, network
+
+
+def launch(project, image, network, row):
+    cid = docker("run", "-d", "--pull=never", "--network", network, "--network-alias", "qit-vpn-" + row["id"],
+                 "--name", project + "-vpn-" + row["id"], "--label", OWNER + "=" + project,
+                 "--label", GEN + "=" + row["generation"], "--user", "0:0", "--read-only",
+                 "--cap-drop=ALL", "--cap-add=NET_ADMIN", "--security-opt=no-new-privileges",
+                 "--sysctl", "net.ipv6.conf.all.disable_ipv6=1", "--memory", "96m", "--pids-limit", "32",
+                 "--cpus", "0.35", "--tmpfs", "/run/qit:rw,noexec,nosuid,nodev,mode=0700,size=2m",
+                 "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,mode=0700,size=2m",
+                 *(["--device", "/dev/net/tun"] if row["type"] == "openvpn" else []),
+                 "--entrypoint", "/usr/bin/python3", image, "-I", "/app/scripts/vpn_gateway.py")
+    require(HEX.fullmatch(cid))
+    docker("exec", "-i", cid, "sh", "-c", "umask 077 && cat >/run/qit/new && mv /run/qit/new /run/qit/profile",
+           data=json.dumps(row))
+
+
+def sync(project):
+    cid, image, network = current(project)
+    rows = json.loads(docker("exec", cid, "node", "scripts/vpn-profiles.js", "--host-pipe"))
+    require(isinstance(rows, list) and len(rows) <= 6)
+    wanted = {}
+    for row in rows:
+        require(row["type"] in ("openvpn", "wireguard") and UUID.fullmatch(row["id"])
+                and UUID.fullmatch(row["generation"]) and HEX.fullmatch(row["token"]))
+        wanted[row["id"]] = row
+    ids = docker("ps", "-aq", "--no-trunc", "--filter", "label=" + OWNER + "=" + project)
+    for old in ids.splitlines():
+        require(HEX.fullmatch(old))
+        info = json.loads(docker("inspect", old))[0]
+        labels = info["Config"]["Labels"]
+        prefix = "/" + project + "-vpn-"
+        name = info["Name"]
+        require(name.startswith(prefix) and labels.get(OWNER) == project and UUID.fullmatch(name[len(prefix):]))
+        key = name[len(prefix):]
+        row = wanted.get(key)
+        if (row and info["Image"] == image and info["State"]["Running"] and
+                labels.get(GEN) == row["generation"] and network in info["NetworkSettings"]["Networks"]):
+            wanted.pop(key)
+        else:
+            docker("rm", "-f", old)
+    for row in wanted.values():
+        launch(project, image, network, row)
+
+
+def write(path, text):
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
+        tmp.write(text)
+    os.replace(tmp.name, path)
+
+
+def install(project):
+    require(re.fullmatch("[a-z0-9][a-z0-9_-]{0,60}", project))
+    ROOT.mkdir(mode=0o700, exist_ok=True)
+    require(not ROOT.is_symlink() and ROOT.stat().st_uid == 0 and not ROOT.stat().st_mode & 0o077)
+    marker = ROOT / "owner"
+    unit = UNITS / "quangit-vpn.service"
+    timer = UNITS / "quangit-vpn.timer"
+    if marker.exists():
+        require(marker.read_text() == project)
+    else:
+        require(not unit.exists() and not timer.exists())
+        write(marker, project)
+    write(ROOT / "host.py", Path(__file__).read_text())
+    write(unit, """[Unit]
+Description=QuangIT VPN gateways
+After=docker.service
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=120
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ExecStart=/usr/bin/python3 -I /var/lib/quangit-vpn/host.py sync
+""")
+    write(timer, """[Unit]
+Description=Reconcile QuangIT VPN gateways
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=45s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target
+""")
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", "quangit-vpn.timer")
+    run("systemctl", "--no-block", "start", "quangit-vpn.service")
+    return "managed"
+
+
+def provision(project):
+    if os.environ.get("QUANGIT_VPN_ENABLED") != "1":
+        return "disabled"
+    try:
+        return install(project)
+    except Exception as error:
+        print("Proxy & VPN · pending · " + type(error).__name__, file=sys.stderr)
+        return "pending"
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["sync"]:
+        sync((ROOT / "owner").read_text())
+    elif len(sys.argv) == 3 and sys.argv[1] == "install":
+        print(install(sys.argv[2]))
+    else:
+        sys.exit(2)

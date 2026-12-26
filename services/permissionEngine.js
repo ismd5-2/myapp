@@ -394,6 +394,7 @@ function forRequest(req) {
   const url = String(req.originalUrl || req.path || "")
     .split("?")[0]
     .toLowerCase();
+  if (/^\/api\/admin\/egress(?:\/|$)/.test(url)) return "egress.admin";
   // Task Center endpoints apply their own capability- and domain-scoped checks.
   if (/^\/api\/admin\/system\/tasks(?:\/|$)/.test(url)) return null;
   if (/^\/api\/admin\/support(?:\/|$)/i.test(url)) return "support.write";

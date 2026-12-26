@@ -117,6 +117,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
 
   const tabs = [
     ["management", App.t("management.title"), "modules.read"],
+    ...(root?.dataset.adminRole === "admin" ? [["egress", App.t("egress.title"), "secrets.read"]] : []),
     ["nginx", App.t("nginx_manager.title"), "nginx.read"],
     ["cloudflare", App.t("cloudflare_manager.title"), "cloudflare.read"],
     ["vpsCapacity", App.t("admin_ops.capacity_title"), "capacity.read"],
@@ -3138,6 +3139,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       } else if (id === "cloudflare") {
         await loadScript("/api/admin/assets/js/admin/cloudflare-manager.js");
         if (!destroyed && current === id && host.isConnected) own(id, window.mountCloudflareManager(host, { has }));
+      } else if (id === "egress") {
+        await loadScript("/api/admin/assets/js/egress.js");
+        const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
+        if (active()) own(id, window.renderEgress(host, active, tableShell));
       } else if (id === "nginx") {
         await loadScript("/api/admin/assets/js/admin/nginx.js");
         if (destroyed || current !== id || !host.isConnected) return;

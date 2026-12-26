@@ -59,6 +59,7 @@ function network(config, limits, controller, transport) {
       controller.signal.throwIfAborted();
       const cookie = jar.header(url);
       const response = await transport(url, {
+        outboundAgent: config.outboundAgent,
         signal: controller.signal,
         timeoutMs: robots ? 5000 : 10000,
         maxBytes: robots ? Math.min(MIB, limits.file) : limits.file,

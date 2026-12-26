@@ -39,6 +39,7 @@ const downloadLimit = require("../middleware/rateLimit")({
 });
 const router = express.Router();
 router.use(auth, admin);
+router.use("/egress", require("./egress"));
 router.use("/nginx", require("./nginx"));
 router.use("/cloudflare-manager", require("./cloudflareManager"));
 router.use("/email-batches", require("./emailBatches"));
@@ -1118,6 +1119,22 @@ function auditCron(job) {
     cleanup: job.cleanup
   };
 }
+const outboundPolicy = require("../services/egress/policy");
+const outboundStore = require("../services/egress/store");
+async function cronRoute(req, request, previous = "inherit") {
+  const next = request?.outbound || "inherit";
+  if (previous === next) return;
+  if (req.user?.role !== "admin") throw new AppError(403, "errors.forbidden");
+  if (
+    !["direct", "inherit"].includes(next) &&
+    !outboundPolicy.choices(await outboundStore.load()).some(row => row.id === next)
+  )
+    throw new AppError(400, "egress.invalid");
+}
+router.get("/cron/outbound", async (req, res) => {
+  if (req.user?.role !== "admin") throw new AppError(403, "errors.forbidden");
+  return res.apiSuccess(outboundPolicy.choices(await outboundStore.load()));
+});
 router.get("/cron", async (req, res) => {
   // Unpaged legacy contract is kept for older integrations; current UI uses cursor paging.
   if (
@@ -1272,6 +1289,7 @@ router.post("/cron", async (req, res) => {
   if (!name || !CRON_TASKS.includes(task)) throw new AppError(400, "errors.validation");
   const schedule = cronSchedule.normalizeSchedule(req.body.schedule || { type: "daily", time: "03:00" });
   const request = task === "http" ? cronHttp.normalizeRequest(req.body.request) : undefined;
+  if (request) await cronRoute(req, request);
   const cleanup = CLEANUP_TASKS.includes(task)
     ? {
         retentionDays: validation.integer(req.body.cleanup?.retentionDays, {
@@ -1339,7 +1357,10 @@ router.patch("/cron/:id", async (req, res) => {
     job.schedule = cronSchedule.normalizeSchedule({ ...job.toObject().schedule, ...req.body.schedule });
   }
   if (job.task === "http") {
-    job.request = cronHttp.normalizeRequest(req.body.request !== undefined ? req.body.request : job.toObject().request);
+    const next = cronHttp.normalizeRequest(req.body.request !== undefined ? req.body.request : job.toObject().request);
+    if (req.body.request?.outbound === undefined && job.request?.outbound) next.outbound = job.request.outbound;
+    await cronRoute(req, next, job.request?.outbound);
+    job.request = next;
   } else {
     job.request = undefined;
   }
