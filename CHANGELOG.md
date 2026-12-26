@@ -7,6 +7,13 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.159.0 · 26/12/2026
+
+- [ISMD5 Native 0.8.0](docs/ANDROID_NATIVE_UI.md) mở trang chủ cho khách và tài khoản đã đăng nhập. Thêm hồ sơ, tùy chọn thông báo, phiên thiết bị, phê duyệt đăng nhập, lịch sử ví, cửa hàng và phiếu hỗ trợ.
+- Đồng bộ sáu ô OTP với website. Dùng cùng nhận diện thiết bị khi đăng nhập và theo dõi phê duyệt. Mất kết nối theo dõi vẫn cho phép kiểm tra bằng HTTPS.
+- Giữ các chứng thư App Links trước đây và thêm chứng thư của APK 0.7.0. Cho phép Passkey trên ứng dụng ký bằng khóa này tại tên miền production. Xem [cách kiểm tra và tắt](docs/ANDROID_NATIVE_UI.md#passkey).
+- Quản trị có thể trả lời phiếu hỗ trợ và lưu ghi chú theo quyền. Sửa phân trang đơn hàng và yêu cầu nạp tiền.
+
 ## 1.158.0 · 26/12/2026
 
 - Nền chưa đọc bao trọn nút chấp nhận, từ chối và chi tiết. Trang duyệt đăng nhập hiển thị thiết bị, vị trí ước tính theo IP, giờ địa phương và thời gian còn lại. Tra cứu trên máy chủ bằng dữ liệu DB-IP, không gửi IP cho bên ngoài.

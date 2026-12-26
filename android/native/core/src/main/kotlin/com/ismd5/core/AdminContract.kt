@@ -14,6 +14,7 @@ enum class AdminSection(
     OVERVIEW(AdminGroup.HOME, null, "/api/admin"),
     USERS(AdminGroup.HOME, "users.read", "/api/admin/users", true),
     ADDONS(AdminGroup.HOME, "addons.manage", "/api/admin/addons"),
+    SUPPORT(AdminGroup.HOME, "support.write", "/api/admin/support/tickets", true),
     AUDIT(AdminGroup.HOME, "audit.read", "/api/admin/audit"),
     PERMISSIONS(AdminGroup.HOME, "permissions.read", "/api/admin/core/permissions"),
 
@@ -173,7 +174,7 @@ data class AdminUserActivity(val lastLoginAt: String, val lastSeenAt: String,
 
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
     val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null,
-    val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList())
+    val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(), val nextCursor: String? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
@@ -229,21 +230,23 @@ object AdminContract {
                 AdminSection.ADDONS -> item(record["manifest"].obj()?.first("name")
                     ?: record.first("_id", "name"), record["manifest"].obj()?.first("version")
                     ?: record.first("enabled"))
+                AdminSection.SUPPORT -> item(record.first("subject"), listOfNotNull(record.first("status"),
+                    record.first("priority"), record.first("updatedAt")).joinToString(" · "))
                 AdminSection.AUDIT -> item(record.first("action"), listOfNotNull(
                     record.first("resource"), record.first("createdAt")).joinToString(" · "))
                 AdminSection.PERMISSIONS -> item(record.first("name", "key"),
                     record.first("description", "key"))
                 AdminSection.FEATURES -> item(record.first("name", "key"), record.first("enabled", "rollout"))
-                AdminSection.WALLETS -> item(record.first("name", "username", "userId", "user"),
+                AdminSection.WALLETS -> item(record.first("userName", "name", "username", "userId", "user"),
                     record.first("balance", "available", "currency"))
                 AdminSection.DEPOSITS -> item(record.first("reference", "code", "_id"),
-                    record.first("status", "amount"))
+                    listOfNotNull(record.first("status"), record.first("amount"), record.first("userName")).joinToString(" · "))
                 AdminSection.PRODUCTS -> item(record.first("name", "title", "sku", "_id"),
                     record.first("price", "status"))
-                AdminSection.ORDERS -> item(record.first("orderCode", "code", "_id"),
-                    record.first("status", "total"))
+                AdminSection.ORDERS -> item(record.first("reference", "orderCode", "code", "_id", "id"),
+                    listOfNotNull(record.first("status"), record.first("total"), record.first("createdAt")).joinToString(" · "))
                 AdminSection.AFFILIATE -> item(record.first("code", "reference", "_id"),
-                    record.first("status", "amount"))
+                    listOfNotNull(record.first("status"), record.first("amount"), record.first("userName")).joinToString(" · "))
                 AdminSection.CRON -> item(record.first("name", "key", "_id"),
                     record.first("enabled", "schedule"))
                 AdminSection.BACKUPS -> item(record.first("name", "filename", "id"),
@@ -260,13 +263,15 @@ object AdminContract {
             }
             val id = record.first("_id", "id")
             val type = when (section) { AdminSection.INCIDENTS -> "incident"; AdminSection.JOBS -> "job"; AdminSection.BACKUPS -> "backup"; else -> "" }
-            if (id != null && NativeOperation.validId(type, id)) row?.copy(id = id) else row
+            if (id != null && (NativeOperation.validId(type, id) || section == AdminSection.SUPPORT && objectId.matches(id))) row?.copy(id = id) else row
         }
         val total = (obj?.get("total") as? JsonPrimitive)?.intOrNull
+        val cursor = obj?.first("nextCursor", "next")?.takeIf(objectId::matches)
         val more = section.pageable && when {
+            section == AdminSection.DEPOSITS || section == AdminSection.ORDERS -> cursor != null
             total != null -> page * 20 < total
             else -> source.size >= 20
         }
-        return AdminContent(metrics, rows, more, sitePreferences, seoDraft, announcement, users)
+        return AdminContent(metrics, rows, more, sitePreferences, seoDraft, announcement, users, cursor)
     }
 }
