@@ -15,7 +15,7 @@ const sourceKeys = Object.keys(base.vi).sort();
 const pageSize = 25;
 const group = key => (key.includes(".") ? key.split(".")[0] : "common");
 function context(state, code) {
-  const language = i18n.languages(state).find(item => item.code === code);
+  const language = i18n.managedLanguages(state).find(item => item.code === code);
   if (!language) throw new AppError(404, "errors.not_found");
   const row = state.languages[code] || {};
   const custom = new Map(state.keys.map(item => [item.key, item]));
@@ -86,9 +86,9 @@ function summary() {
     modules: [...new Set(keys.map(group))].sort(),
     defaultLanguage: i18n.normalize(config.get("site_language", "vi")),
     translation: translation.settings(),
-    languages: i18n.languages(state).map(({ code, name }) => {
+    languages: i18n.managedLanguages(state).map(({ code, name, enabled }) => {
       const ctx = context(state, code);
-      return { code, name, generation: ctx.generation, translation: metrics(ctx) };
+      return { code, name, enabled, generation: ctx.generation, translation: metrics(ctx) };
     })
   };
 }

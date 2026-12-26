@@ -1,3 +1,7 @@
+## Ngôn ngữ website · 1.164.0
+
+Khi nâng cấp, đối chiếu lựa chọn trên website với các công tắc trong [Ngôn ngữ](FRONTEND_I18N.md). Dùng khóa thử và dữ liệu riêng để kiểm tra nhập lại tệp Lara, thứ tự khóa, gỡ khóa và hạn mức. Kiểm tra một ngôn ngữ đang tắt vẫn xuất được tệp và không nhận kết quả của tác vụ cũ sau khi bật lại.
+
 ## Proxy & VPN · 1.163.0
 
 Theo [kế hoạch P0–P3 và tiêu chí nghiệm thu](OUTBOUND_PROXY_VPN.md), đối chiếu IP thực của từng nhà cung cấp và từng loại công việc, kiểm tra dự phòng, thông báo, cài mới, nâng cấp, ngắt và khôi phục VPN. Không bật quy tắc mặc định trong khi thử một hồ sơ.

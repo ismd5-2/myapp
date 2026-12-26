@@ -17,7 +17,10 @@
 2. Sửa ở nhiều trang, giữ các biến như `{{name}}`, `{{count}}` và `{{appName}}`. Xóa nội dung để dùng lại bản mặc định hoặc bản dự phòng. Bộ lọc **Đã sửa** gom các câu đang sửa.
 3. Chọn **Lưu nháp và xem trước**. Bản nháp được giữ riêng theo tài khoản và ngôn ngữ sau khi tải lại. Đối chiếu các câu trước và sau, rồi bấm **Xuất bản** và xác nhận. Khi hai người thay cùng một câu, chọn bản muốn giữ và lưu nháp lại. Các thay đổi trên khóa độc lập được giữ nguyên.
 4. Mở lịch sử để xem người sửa, thời điểm và nội dung của 250 thay đổi gần nhất. Khôi phục đưa câu cũ vào bản nháp. Xem lại và xuất bản để áp dụng. Tải lại màn hình đang mở để dựng lại các nhãn đã hiển thị.
-5. Khi thêm ngôn ngữ, chọn một trong ba chế độ dưới đây. Để đổi cho ngôn ngữ đang dùng, mở **Sửa**, chọn chế độ mới rồi bấm **Áp dụng chế độ dịch**. Việc này có hiệu lực độc lập với bản nháp.
+5. Ở mỗi dòng, dùng công tắc để bật hoặc tắt ngôn ngữ trên website. Khi tắt, khách không còn chọn được ngôn ngữ đó. Các yêu cầu tiếp theo dùng ngôn ngữ còn bật theo quy tắc lựa chọn bên dưới. Muốn tắt ngôn ngữ mặc định, chọn ngôn ngữ khác trong **Thiết lập website** trước. Luôn giữ ít nhất một ngôn ngữ đang bật.
+6. Admin vẫn sửa, xuất bản, nhập và xuất tệp khi ngôn ngữ tắt. Các bản nháp, câu đã dịch, lịch sử, thuật ngữ và chế độ dịch được giữ nguyên. Tác vụ dịch cũ mất hiệu lực, kể cả khi bật lại ngay. Lệnh đã gửi đến nhà cung cấp có thể vẫn bị tính phí. Sau khi bật lại, chọn **Dịch phần còn thiếu** nếu cần tiếp tục ngay.
+7. Trong **Dịch tự động**, chọn ngôn ngữ đích và **Chế độ dịch**. Khi thêm ngôn ngữ, chế độ được lưu cùng ngôn ngữ. Để thay đổi chế độ hiện tại, bấm **Áp dụng chế độ dịch**. **Dịch hàng loạt** dùng nhóm và ô tìm kiếm của trình sửa, ẩn khi chọn dịch thủ công hoặc tắt ngôn ngữ. Cấu hình dịch vụ dùng chung có nút **Lưu** riêng.
+8. API `PUT /api/admin/languages/:code/enabled` nhận `enabled` kiểu boolean và `generation` từ schema quản trị. Các mục cũ mặc định đang bật. Tải lại khi nhận 409.
 
 ### Chế độ dịch từ 1.154.0
 
@@ -34,10 +37,12 @@
 ### Nhiều khóa Lara Translate từ 1.155.0
 
 1. Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động**. Chọn **Lara Translate** nếu chỉ muốn gửi nội dung cho Lara. Chế độ **Tự động** thử Google trước, rồi Lara và cuối cùng là MyMemory.
-2. Điền Access Key ID và Access Key Secret. Bấm **Thêm cặp khóa** để nhập thêm hoặc chọn [tệp JSON mẫu](lara-keys.example.json) sau khi thay các giá trị mẫu. Có thể nhập tay và chọn tệp cùng lúc. Tệp tối đa 256 KB, dùng mảng các cặp như bên dưới hoặc đối tượng có trường `laraKeys` chứa mảng.
-3. Bấm **Lưu** rồi kiểm tra số khóa. Cặp cũ vẫn đứng đầu. Các ID mới được thêm theo thứ tự nhập tay rồi đến thứ tự trong tệp. Nhập lại ID đã lưu để đổi Secret tại vị trí cũ. Tối đa 50 cặp sau khi lưu. ID trùng trong cùng lượt nhập, thiếu một trong hai giá trị hoặc vượt giới hạn sẽ hủy toàn bộ lượt lưu.
-4. **Bỏ dòng** xóa dòng chưa lưu. Để gỡ khóa đã lưu, chọn **Gỡ khóa** theo thứ tự và mã nhận diện, bấm **Lưu** rồi xác nhận. Muốn gỡ hết khi đang chọn riêng Lara, chuyển dịch vụ trước. Mã nhận diện là phần đầu của SHA-256 của ID. API quản trị không trả lại ID hay Secret.
-5. Nếu tác vụ đã chờ hạn mức trước khi thêm khóa, bấm **Dịch phần còn thiếu** để thử ngay hoặc đợi đến mốc đã hẹn. Các tác vụ đang chạy sẽ dùng danh sách mới cho câu tiếp theo sau khi đồng bộ cấu hình.
+2. Điền Access Key ID và Access Key Secret. Bấm **Thêm cặp khóa** để nhập thêm hoặc chọn [tệp JSON mẫu](lara-keys.example.json) sau khi thay các giá trị mẫu. Có thể nhập tay và chọn tệp cùng lúc. Dùng mảng các cặp như bên dưới hoặc đối tượng có trường `laraKeys` chứa mảng.
+3. Bấm **Lưu** rồi kiểm tra số khóa. Cặp cũ vẫn đứng đầu. Các ID mới được thêm theo thứ tự nhập tay rồi đến thứ tự trong tệp. Nhập lại ID đã lưu để đổi Secret tại vị trí cũ. Không giới hạn số cặp theo danh sách. Giới hạn dung lượng yêu cầu và tài liệu MongoDB vẫn áp dụng. ID trùng trong cùng lượt nhập hoặc thiếu một trong hai giá trị sẽ hủy toàn bộ lượt lưu.
+4. Mở **Danh sách và hạn mức** rồi mở từng khóa để xem thông tin. **Bỏ dòng** xóa dòng chưa lưu. Để gỡ khóa đã lưu, chọn **Gỡ khóa** theo thứ tự và mã nhận diện, bấm **Lưu** rồi xác nhận. Muốn gỡ hết khi đang chọn riêng Lara, chuyển dịch vụ trước. Mã nhận diện là phần đầu của SHA-256 của ID. API quản trị không trả lại ID hay Secret.
+5. **Xuất khóa Lara đã lưu** yêu cầu cả `languages.write` và `secrets.write` cùng xác minh thao tác nhạy cảm trong 5 phút gần nhất. Đặt và xác nhận mật khẩu riêng từ 12 đến 128 ký tự. Lưu mật khẩu tách khỏi tệp `lara-keys.json`. Nếu mất mật khẩu, cần xuất lại từ hệ thống còn giữ khóa. Tệp chỉ chứa các cặp khóa đã lưu theo thứ tự sử dụng. Hạn mức, bộ đếm và khóa đang nhập dở không đi theo tệp.
+6. Để nhập lại, chọn tệp trong phần Lara, bấm **Lưu** rồi nhập mật khẩu tệp. Có thể nhập sang hệ thống khác. Tệp hỏng hoặc sai mật khẩu sẽ hủy toàn bộ lượt lưu. API `POST /api/admin/languages/translation/lara/export` nhận `password`, chỉ trả dữ liệu đã mã hóa và ghi số lượng vào nhật ký. Khi nhập, gửi `laraBackup` gồm `file` và `password` cùng cấu hình dịch.
+7. Nếu tác vụ đã chờ hạn mức trước khi thêm khóa, bấm **Dịch phần còn thiếu** để thử ngay hoặc đợi đến mốc đã hẹn. Các tác vụ đang chạy sẽ dùng danh sách mới cho câu tiếp theo sau khi đồng bộ cấu hình.
 
 ```json
 [
@@ -54,7 +59,7 @@ API `PUT /api/admin/languages/translation/settings` nhận `provider`, `email`, 
 
 ### Hạn mức từng khóa Lara từ 1.156.0
 
-Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động** sau khi lưu khóa. Số thứ tự và mã rút gọn giúp nhận diện từng khóa. Bảng tự cập nhật qua Socket.IO. **Cập nhật trạng thái** đọc lại dữ liệu của hệ thống mà không gửi yêu cầu dịch.
+Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động** sau khi lưu khóa. Danh sách thu gọn mặc định và chỉ tải hạn mức khi mở. Số thứ tự và mã rút gọn giúp nhận diện từng khóa. Bảng tự cập nhật qua Socket.IO. **Cập nhật trạng thái** đọc lại dữ liệu của hệ thống mà không gửi yêu cầu dịch.
 
 - **Đang dịch** xuất hiện khi có yêu cầu đang xử lý. **Ưu tiên khi dùng Lara** là khóa đầu tiên có thể thử. Các khóa còn lại ở trạng thái **Dự phòng**. Khi chọn tự động, Google vẫn được thử trước Lara.
 - **Hết hạn mức** và **Tạm giới hạn tần suất** đi kèm giờ có thể thử lại theo đồng hồ của trình duyệt. Hệ thống chờ lần lượt 24 giờ và 60 giây theo quy tắc trên. Lara có thể cấp lại hạn mức vào thời điểm khác. Khi hết thời gian chờ do cạn hạn mức, hệ thống chờ lượt dịch thành công hoặc số dư mới do quản trị viên nhập để cập nhật ước tính.
@@ -68,7 +73,7 @@ Quyền `languages.write` cho phép đọc `GET /api/admin/languages/translation
 - Chọn nhà cung cấp trước khi dịch. Nội dung nguồn sẽ được gửi tới dịch vụ đã cấu hình. Khi chọn **Tự động**, thứ tự là Google Cloud → Lara Translate → MyMemory. Dịch vụ thiếu khóa hoặc hết hạn mức sẽ được bỏ qua. Chọn đích danh một dịch vụ để giới hạn nơi nhận nội dung. Không nhập dữ liệu bí mật vào bản dịch. Một lượt gửi theo tìm kiếm và nhóm chức năng lấy tối đa 500 câu còn thiếu. Có thể tạm dừng và tiếp tục trong menu ngôn ngữ.
 - Bộ đệm dùng bộ nhớ và Redis nếu đã bật, tối đa 7 ngày, phân biệt chế độ nhà cung cấp, cặp ngôn ngữ, câu nguồn và thuật ngữ. Không lưu kết quả lỗi. Khi tất cả dịch vụ hết hạn mức, tác vụ chờ mốc thử lại sớm nhất. Thời gian mặc định là 24 giờ khi không có thông tin khác. Bản dịch hoàn tất được giữ lại.
 - Nhập thuật ngữ theo từng dòng `tiếng Việt = bản dịch`. Hệ thống giữ biến khi gửi dịch và dùng lại tối đa 1.000 câu nguồn đã có bản dịch được duyệt cho mỗi ngôn ngữ. Mở **Chờ duyệt**, chọn **Dùng đề xuất** rồi sửa, lưu nháp và xuất bản. Lọc **Nguồn đã thay đổi** để rà soát lại.
-- Xuất Excel, JSON hoặc CSV để làm việc ngoại tuyến. Giữ mã ngôn ngữ, khóa và phiên bản. Chỉ các câu thay đổi được đưa vào trình sửa sau khi nhập. Khi phiên bản đã đổi, xuất lại và đối chiếu. Tệp CSV đặt dấu nháy đơn trước tiền tố công thức.
+- Từ menu **Thao tác** của đúng ngôn ngữ, chọn **Xuất XLSX**, **Xuất JSON** hoặc **Xuất CSV** để tải bản đang dùng. Để nhập, chọn **Nhập Excel, JSON hoặc CSV**, chọn tệp, xác nhận số thay đổi rồi lưu nháp, xem trước và xuất bản. Giữ mã ngôn ngữ, khóa và phiên bản. Chỉ các câu thay đổi được đưa vào trình sửa sau khi nhập. Khi phiên bản đã đổi, xuất lại và đối chiếu. Tệp CSV đặt dấu nháy đơn trước tiền tố công thức.
 - Các API tóm tắt và phân trang dùng `/api/admin/languages/schema?compact=1` và `/api/admin/languages/:code/catalog`. Lưu nháp bằng `PUT /:code/draft`, sau đó gửi đúng ID nháp tới `POST /:code/publish`. API PUT toàn bộ ngôn ngữ cũ cần `translationRevision` khi đã có phiên bản mới.
 
 ### Quy tắc ngôn ngữ
@@ -93,6 +98,18 @@ Không dịch mã API, tên trường, enum gửi server, CSS selector, đườn
 - JS trong các gói examples/addons/*/assets và _shared/assets là mã tiện ích độc lập, không nằm trong frontend lõi. Chúng có vòng đời cài/cập nhật riêng; thay source mẫu không tự đổi package đã cài. Việc chuyển text của từng tiện ích cần cập nhật package/i18n của tiện ích đó; bản 1.43.0 không tuyên bố đã chuyển toàn bộ các gói này.
 
 ## Triển khai và quay lui
+
+**Ngôn ngữ website 1.164.0**
+
+Nâng web và worker cùng phiên bản. Sao lưu `locales/runtime/managed.json`, `configs`, `larausages` và giữ kho khóa mã hóa hiện có. Không thêm biến môi trường. Ngôn ngữ cũ mặc định đang bật. Trạng thái tắt dừng tác vụ dịch còn chờ và giữ bản nháp. Tệp khóa Lara xuất từ Admin dùng mật khẩu riêng, chỉ chuyển các cặp khóa. Lưu mật khẩu riêng với tệp và giữ giới hạn dung lượng yêu cầu phù hợp khi nhập.
+
+Trước khi quay về bản cũ, lưu tệp khóa và giảm danh sách về tối đa 50 cặp trên phiên bản mới nếu đang vượt ngưỡng. Bản cũ không đọc được danh sách lớn và có thể hiển thị lại ngôn ngữ đã tắt. Kiểm tra danh sách công khai, tạm dừng các tác vụ dịch liên quan trước khi quay lui.
+
+**Hạn mức Lara từ 1.156.0**
+
+Nâng web và worker cùng phiên bản. MongoDB tự tạo collection `larausages` chứa mã tham chiếu, số đếm, cấu hình ước tính và thời gian hoạt động của từng khóa. Sao lưu cùng `configs`. Không thêm biến môi trường hay tác vụ định kỳ. Khóa cũ bắt đầu với ước tính mặc định, cần đối chiếu số dư đầu kỳ đang dùng với Lara. Khi quay về 1.155.0, giữ collection này và hiệu chỉnh số dư sau khi nâng lại vì phiên bản cũ không ghi nhận lượt dịch.
+
+**Bản dịch và tác vụ đang chờ**
 
 Giữ bản sao có thể khôi phục của `locales/runtime/managed.json` cùng image và lockfile trước nâng cấp. Chạy web và worker cùng phiên bản Node 22 với phụ thuộc từ `npm ci`. Dùng volume cũ, không cần đổi biến môi trường hoặc chuyển dữ liệu. Kiểm tra đăng nhập vi/en, đổi ngôn ngữ, mở Admin và xác nhận bản nháp chưa công khai. Khi cần quay lui, tạm dừng dịch, giữ lại tệp hiện tại, dừng worker và cô lập các tác vụ dịch đang chờ trước khi quay về image cũ. Worker cũ có thể công bố trực tiếp kết quả. Chỉ khôi phục bản sao cũ khi cần, sau khi đối chiếu các bản đã xuất bản kể từ lúc sao lưu. Bản cũ chỉ hỗ trợ mã hai chữ cái và không hiển thị nháp hay lịch sử mới.
 

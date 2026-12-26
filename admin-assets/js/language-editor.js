@@ -36,6 +36,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const list = node("div", "", "d-flex flex-column gap-3 mb-7");
   const form = node("form", "", "border rounded p-4 p-md-6");
   const heading = node("h3", "", "fs-3 mb-5");
+  heading.tabIndex = -1;
   const metadata = node("div", "", "row g-4 mb-5");
   const field = (caption, control, target = metadata, cls = "col-md-6") => {
     const wrap = node("label", "", cls);
@@ -60,7 +61,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     ["review", "warning"],
     ["manual", "secondary"]
   ];
-  const choices = node("fieldset", "", "col-12");
+  const choices = node("fieldset", "", "mb-4");
   choices.append(node("legend", modeText("mode"), "form-label mb-3"));
   const cards = node("div", "", "row g-3");
   const options = new Map();
@@ -90,7 +91,10 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       card.classList.toggle("bg-light-" + color, radio.checked);
     }
     applyMode.hidden = !selected || value === active?.translation.mode;
-    translate.hidden = active?.translation.mode === "manual";
+    choices.disabled = active?.enabled === false;
+    batchControls.hidden = !selected || active?.translation.mode === "manual" || choices.disabled;
+    translate.disabled = active?.translation.manualPause || !applyMode.hidden;
+    unavailable.hidden = !choices.disabled;
   }
   for (const [id, color] of modes) {
     const col = node("div", "", "col-12 col-lg-4");
@@ -115,7 +119,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     });
   }
   choices.append(cards, applyMode);
-  if (writable) metadata.append(choices);
+
   const copy = node("select", "", "form-select");
   const emptyCopy = node("option", App.t("frontend.language_editor.do_not_copy"));
   emptyCopy.value = "";
@@ -136,6 +140,28 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     for (const [value, label] of options) control.add(new Option(label, value));
     return control;
   };
+  const target = select([]);
+  target.dataset.translationTarget = "1";
+  const automatic = node("section", "", "card card-body border mb-4");
+  field(tr("target"), target, automatic, "d-block mb-4");
+  const unavailable = node("p", tr("enableFirst"), "text-muted fs-7");
+  const batchControls = node("div", "", "border-top pt-4");
+  const batchScope = node("div", "", "fs-7 text-muted mb-3 text-break");
+  automatic.append(choices, unavailable, batchControls);
+  target.addEventListener("change", () => {
+    const item = items.find(row => row.code === target.value);
+    target.value = selected || "";
+    if (item && item.code !== selected)
+      void perform(async () => {
+        if (await canDiscard()) await open(item);
+      });
+  });
+  function renderTargets() {
+    target.replaceChildren(...items.map(item => new Option(item.name + " (" + item.code + ")", item.code)));
+    if (!selected) target.add(new Option(App.t("frontend.language_editor.add_language"), ""), 0);
+    target.value = selected || "";
+    target.disabled = !selected;
+  }
   const search = node("input", "", "form-control");
   search.type = "search";
   search.dataset.translationSearch = "1";
@@ -219,7 +245,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   async function perform(action) {
     if (saving) return;
     saving = true;
-    form.inert = true;
+    root.inert = true;
     try {
       await action();
     } catch (error) {
@@ -227,7 +253,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       if (error.status === 409) pendingRefresh = true;
     } finally {
       saving = false;
-      form.inert = false;
+      root.inert = false;
       if (pendingRefresh) void refreshStatus();
     }
   }
@@ -355,6 +381,10 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   async function draw(preserve = false) {
     const id = ++requestId;
     const current = query();
+    batchScope.textContent = tr("batchScope", {
+      module: current.module || tr("allModules"),
+      query: current.q || tr("allTerms")
+    });
     acceptPage.hidden = true;
     suggestions = [];
     const focus = preserve && rows.contains(document.activeElement) ? document.activeElement : null;
@@ -432,7 +462,11 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     history.replaceChildren();
     rows.replaceChildren();
     file.value = "";
+    automatic.hidden = false;
+    renderTargets();
+    if (!selected) settings.open = true;
     bulk.hidden = !selected;
+    bulk.open = false;
     renderMode(item?.translation.mode || "review");
     code.disabled = !!item;
     code.value = selected || "";
@@ -463,8 +497,45 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     }
     await draw();
   }
+  function toggleFor(item) {
+    const enabled = item.enabled !== false;
+    const locked = item.code === schema.defaultLanguage;
+    const label = node("label", "", "form-check form-switch form-check-custom form-check-solid gap-2");
+    const control = node("input", "", "form-check-input");
+    control.type = "checkbox";
+    control.setAttribute("role", "switch");
+    control.setAttribute("aria-label", tr("visibility", { name: item.name }));
+    control.dataset.languageEnabled = item.code;
+    control.checked = enabled;
+    control.disabled = locked || !writable;
+    if (locked) label.title = tr("defaultLocked");
+    label.append(control, node("span", tr(enabled ? "enabled" : "disabled"), "fs-7 fw-semibold"));
+    control.addEventListener("change", () => {
+      control.checked = enabled;
+      void perform(async () => {
+        if (enabled && !(await App.confirm(tr("confirmDisable", { name: item.name })))) return;
+        if (!root.isConnected) return;
+        await request("/" + item.code + "/enabled", {
+          method: "PUT",
+          body: { enabled: !enabled, generation: item.generation }
+        });
+        pendingRefresh = true;
+        App.toast(tr(enabled ? "disabledName" : "enabledName", { name: item.name }));
+      });
+    });
+    return label;
+  }
+  const formats = ["xlsx", "json", "csv"];
+  function downloadLanguage(item, format) {
+    if (item.code === selected && dirty) return App.toast(wn("saveFirst"), true);
+    const link = node("a");
+    link.href = "/api/admin/languages/" + item.code + (format === "xlsx" ? "/workbook" : "/export?format=" + format);
+    link.download = "translations-" + item.code + "." + format;
+    link.click();
+  }
   function drawList() {
     list.replaceChildren();
+    renderTargets();
     while (copy.options.length > 1) copy.remove(1);
     for (const item of items) {
       copy.add(new Option(item.name, item.code));
@@ -507,19 +578,44 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       const label = node("div", "", "d-flex gap-2 align-items-center flex-wrap mb-2");
       label.append(node("strong", title), badge);
       info.append(label, progress, message);
-      row.append(info);
-      const edit = () =>
-        perform(async () => {
-          if (await canDiscard()) {
+      row.dataset.languageRow = item.code;
+      row.append(info, toggleFor(item));
+      const show = async section => {
+        let focus;
+        await perform(async () => {
+          if (item.code !== selected || form.hidden) {
+            if (!(await canDiscard())) return;
             await open(item);
-            name.focus();
           }
+          if (section === "auto") {
+            settings.open = true;
+            focus = target;
+          } else if (section === "import") {
+            bulk.open = true;
+            focus = file;
+          } else focus = heading;
         });
-      if (!writable) row.append(button(App.t("frontend.language_editor.reference_text"), edit));
-      else {
-        const controls = [
-          { label: App.t("admin.edit"), action: edit },
-          {
+        focus?.focus();
+      };
+      const controls = [
+        {
+          label: App.t(writable ? "admin.edit" : "frontend.language_editor.reference_text"),
+          action: () => show("edit")
+        }
+      ];
+      if (writable)
+        controls.push(
+          { label: modeText("settings"), action: () => show("auto") },
+          { label: tr("import"), action: () => show("import") }
+        );
+      for (const format of formats)
+        controls.push({
+          label: tr("export", { format: format.toUpperCase() }),
+          action: () => downloadLanguage(item, format)
+        });
+      if (writable) {
+        if (item.enabled && state.mode !== "manual")
+          controls.push({
             label: state.manualPause ? tr("resume") : App.t("language_auto.retry"),
             action: () =>
               perform(async () => {
@@ -528,10 +624,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
                 pendingRefresh = true;
                 App.toast(job ? App.t("language_auto.started") : wn("empty"));
               })
-          }
-        ];
-        if (state.mode === "manual") controls.pop();
-        if (state.mode !== "manual" && ["queued", "running"].includes(state.status))
+          });
+        if (item.enabled && state.mode !== "manual" && ["queued", "running"].includes(state.status))
           controls.push({
             label: tr("pause"),
             action: () =>
@@ -560,8 +654,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
                 })
             }
           );
-        row.append(App.actionMenu(controls, { label: App.t("login_security.actions") }));
       }
+      row.append(App.actionMenu(controls, { label: App.t("login_security.actions") }));
       list.append(row);
     }
   }
@@ -572,12 +666,19 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       !saving &&
       !savedKeys.querySelector("input:checked") &&
       ![...savedKeys.querySelectorAll("input[type=number]")].some(input => input.value) &&
-      [...keyCards.keys()].join() !== schema.translation.laraKeyRefs.join()
+      savedRefs.join() !== schema.translation.laraKeyRefs.join()
     )
       showSavedKeys();
     else if (previousProvider !== schema.translation.provider) renderUsage();
+    const availability = rows =>
+      rows
+        .filter(row => row.enabled)
+        .map(row => row.code)
+        .join();
+    const changed = availability(items) !== availability(schema.languages);
     items = schema.languages;
     drawList();
+    if (changed) await App.refreshTranslations();
     const previous = area.value;
     area.replaceChildren(new Option(tr("allModules"), ""), ...schema.modules.map(key => new Option(key, key)));
     area.value = schema.modules.includes(previous) ? previous : "";
@@ -607,16 +708,9 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   file.type = "file";
   file.accept = ".xlsx,.csv,.json";
   file.setAttribute("aria-label", tr("import"));
-  for (const format of ["xlsx", "json", "csv"])
-    batch.append(
-      button(format.toUpperCase(), () => {
-        if (!selected || dirty) return App.toast(wn("saveFirst"), true);
-        const link = node("a");
-        link.href = "/api/admin/languages/" + selected + (format === "xlsx" ? "/workbook" : "/export?format=" + format);
-        link.download = "translations-" + selected + "." + format;
-        link.click();
-      })
-    );
+  file.dataset.languageImport = "1";
+  for (const format of formats)
+    batch.append(button(tr("export", { format: format.toUpperCase() }), () => downloadLanguage(active, format)));
   const upload = button(tr("import"), () =>
     perform(async () => {
       if (dirty || edits.size) return App.toast(wn("saveFirst"), true);
@@ -657,6 +751,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       pendingRefresh = true;
     })
   );
+  translate.dataset.translationBatch = "1";
+  batchControls.append(node("h4", tr("batchTitle"), "fs-6 mb-2"), batchScope, translate);
   const showHistory = button(tr("history"), () =>
     perform(async () => {
       if (history.childElementCount) {
@@ -713,7 +809,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       history.replaceChildren(node("h4", tr("glossary")), node("p", tr("glossaryHint")), field, saveTerms);
     })
   );
-  if (writable) batch.append(file, upload, translate, glossary);
+  if (writable) batch.append(glossary, file, upload);
   function preview(stored) {
     review.hidden = false;
     const title = node("h4", tr("preview", { count: stored.changes.length }) + " · " + stored.name);
@@ -872,7 +968,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       async () => {
         if (saving || !(await canDiscard())) return;
         await open(selected ? items.find(item => item.code === selected) : null);
-        form.hidden = true;
+        form.hidden = automatic.hidden = true;
         keyForm.hidden = false;
         key.value = "";
         keyFields.replaceChildren();
@@ -929,7 +1025,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     }
   });
   const translationForm = node("form", "", "card card-body border mb-6");
-  translationForm.append(node("h3", App.t("language_auto.settings"), "fs-4"));
+  translationForm.append(node("h3", tr("services"), "fs-5 mb-4"));
   const provider = node("select", "", "form-select");
   for (const [value, key] of [
     ["auto", "language_auto.auto"],
@@ -951,15 +1047,17 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const lara = node("fieldset", "", "border rounded p-4 mb-4");
   const laraTitle = node("legend", "", "fs-6 fw-bold mb-2");
   const settings = node("details", "", "mb-5");
-  const savedKeys = node("div", "", "d-flex flex-column gap-4 mb-3");
+  const savedPanel = node("details", "", "border rounded p-3 mb-4");
+  savedPanel.dataset.laraSaved = "1";
+  const savedSummary = node("summary", "", "fw-semibold cursor-pointer text-primary");
+  const savedKeys = node("div", "", "d-flex flex-column gap-3 mt-3");
+  let savedRefs = [];
   const keyRows = node("div");
   const keyFile = node("input", "", "form-control");
   keyFile.type = "file";
   keyFile.accept = ".json,application/json";
   keyFile.dataset.laraImport = "1";
-  const keyLimit = schema.translation.laraKeyLimit;
   const addPair = () => {
-    if (keyRows.childElementCount >= keyLimit) return App.toast(modeText("lara_limit", { limit: keyLimit }), true);
     const row = node("div", "", "row g-3 align-items-end mb-3");
     for (const key of ["lara_id", "lara_secret"]) {
       const input = node("input", "", "form-control");
@@ -984,7 +1082,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const numbers = new Intl.NumberFormat(App.i18n?.locale || document.documentElement.lang || undefined);
   function renderUsage() {
     clearTimeout(usageTimer);
-    if (!settings.open || !root.isConnected) return;
+    if (!settings.open || !savedPanel.open || !root.isConnected) return;
     const now = Date.now() + clockOffset;
     const enabled = ["auto", "lara"].includes(schema.translation.provider);
     let next = enabled;
@@ -1040,7 +1138,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   async function loadUsage() {
     clearTimeout(usageTimer);
     const current = ++usageRequest;
-    if (!writable || !settings.open || !keyCards.size || !root.isConnected) return;
+    if (!writable || !settings.open || !savedPanel.open || !savedRefs.length || !root.isConnected) return;
+    if (!keyCards.size) renderSavedKeys();
     usageHint.textContent = modeText("lara_loading");
     refreshUsage.disabled = true;
     try {
@@ -1059,21 +1158,27 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     }
   }
   const onUsage = row => {
-    if (!settings.open || !keyCards.has(row.ref)) return;
+    if (!settings.open || !savedPanel.open || !keyCards.has(row.ref)) return;
     acceptUsage(row);
     renderUsage();
   };
   settings.addEventListener("toggle", loadUsage);
-  const showSavedKeys = () => {
-    const refs = schema.translation.laraKeyRefs;
-    laraTitle.textContent = modeText("lara_saved", { count: refs.length });
-    usageInfo.hidden = !refs.length;
+  savedPanel.addEventListener("toggle", loadUsage);
+  function showSavedKeys() {
+    savedRefs = schema.translation.laraKeyRefs;
+    laraTitle.textContent = modeText("lara_saved", { count: savedRefs.length });
+    savedPanel.hidden = !savedRefs.length;
+    exportKeys.hidden = !savedRefs.length;
+    savedSummary.textContent = tr("keyDetails", { count: savedRefs.length });
     keyCards.clear();
     savedKeys.replaceChildren();
-    refs.forEach((ref, index) => {
-      const card = node("div", "", "border rounded p-4 text-break");
+    void loadUsage();
+  }
+  function renderSavedKeys() {
+    savedRefs.forEach((ref, index) => {
+      const card = node("details", "", "border rounded p-3 text-break");
       card.dataset.laraKey = ref;
-      const title = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-2");
+      const title = node("summary", "", "cursor-pointer fw-semibold");
       const identity = { number: index + 1, ref: ref.slice(0, 8) };
       const badge = node("span");
       const label = node("label", "", "form-check form-check-custom gap-2 ms-auto");
@@ -1082,7 +1187,10 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       box.value = ref;
       box.setAttribute("aria-label", modeText("lara_remove", identity));
       label.append(box, node("span", modeText("lara_detach"), "fs-7 text-danger"));
-      title.append(node("strong", modeText("lara_key", identity)), badge, label);
+      title.append(node("strong", modeText("lara_key", identity)), " ", badge);
+      const actions = node("div", "", "d-flex flex-wrap gap-2 align-items-center my-3");
+      actions.append(label);
+      box.addEventListener("change", () => title.classList.toggle("text-danger", box.checked));
       const amount = node("div", "", "fw-semibold");
       const bar = node("progress", "", "w-100 h-6px mb-2");
       bar.hidden = true;
@@ -1106,12 +1214,11 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         field(modeText(caption), input, fields, "col-12 col-md");
       }
       adjust.append(node("summary", modeText("lara_adjust"), "fw-semibold fs-7 text-primary"), fields);
-      card.append(title, amount, bar, retry, dates, adjust);
+      card.append(title, actions, amount, bar, retry, dates, adjust);
       savedKeys.append(card);
       keyCards.set(ref, { badge, amount, bar, retry, dates, adjust, box, inputs });
     });
-    void loadUsage();
-  };
+  }
   function budgetEdits() {
     const changes = [];
     for (const [ref, { row, box, inputs }] of keyCards) {
@@ -1130,36 +1237,66 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     showSavedKeys();
     addPair();
   }
+  const exportKeys = button(
+    tr("exportKeys"),
+    () =>
+      perform(async () => {
+        if (!(await App.ensureRecentAuth({ sensitive: true, strict: true })) || !root.isConnected) return;
+        const password = await App.prompt(tr("setPassword"), "", { password: true });
+        if (password === null || !root.isConnected) return;
+        if (password.trim().length < 12 || password.length > 128) return App.toast(tr("passwordLength"), true);
+        const confirmation = await App.prompt(tr("confirmPassword"), "", { password: true });
+        if (confirmation === null || !root.isConnected) return;
+        if (confirmation !== password) return App.toast(tr("passwordMismatch"), true);
+        const backup = await request("/translation/lara/export", { method: "POST", body: { password } });
+        if (!root.isConnected) return;
+        const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
+        const link = node("a");
+        link.href = url;
+        link.download = "lara-keys.json";
+        try {
+          link.click();
+        } finally {
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+      }),
+    "btn btn-sm btn-light-primary mt-3"
+  );
+  exportKeys.dataset.laraExport = "1";
+  savedPanel.append(savedSummary, usageInfo, savedKeys);
   resetKeys();
   lara.append(
     laraTitle,
-    usageInfo,
-    savedKeys,
-    node("p", modeText("lara_help", { limit: keyLimit }), "fs-7 text-gray-700"),
+    savedPanel,
+    node("p", modeText("lara_help"), "fs-7 text-gray-700"),
     keyRows,
     button(modeText("lara_add"), addPair, "btn btn-sm btn-light-primary mb-4")
   );
   field(modeText("lara_import"), keyFile, lara, "d-block mb-2");
-  lara.append(node("code", '[{"id":"ACCESS_KEY_ID","secret":"ACCESS_KEY_SECRET"}]', "text-break"));
+  lara.append(node("code", '[{"id":"ACCESS_KEY_ID","secret":"ACCESS_KEY_SECRET"}]', "text-break d-block"));
+  if (ctx?.hasGrant("secrets.write")) lara.append(exportKeys);
   async function newKeys() {
-    const pairs = [];
+    const laraKeys = [];
     for (const row of keyRows.children) {
       const [id, secret] = [...row.querySelectorAll("input")].map(input => input.value.trim());
-      if (id || secret) pairs.push({ id, secret });
+      if (id || secret) laraKeys.push({ id, secret });
     }
     const file = keyFile.files[0];
-    if (file) {
-      try {
-        if (file.size > 256 * 1024) throw new Error();
-        const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
-        const rows = Array.isArray(data) ? data : data?.laraKeys;
-        if (!Array.isArray(rows) || !rows.length || rows.length > keyLimit) throw new Error();
-        for (const row of rows) pairs.push({ id: row.id, secret: row.secret });
-      } catch {
-        throw new Error(modeText("lara_invalid"));
-      }
+    if (!file) return { laraKeys };
+    let data;
+    try {
+      data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+    } catch {
+      throw new Error(modeText("lara_invalid"));
     }
-    return pairs;
+    if (data?.format === "lara-keys-v1") {
+      const password = await App.prompt(tr("openBackup"), "", { password: true });
+      return password === null ? null : { laraKeys, laraBackup: { file: data, password } };
+    }
+    const rows = Array.isArray(data) ? data : data?.laraKeys;
+    if (!Array.isArray(rows) || !rows.length) throw new Error(modeText("lara_invalid"));
+    for (const row of rows) laraKeys.push({ id: row?.id, secret: row?.secret });
+    return { laraKeys };
   }
   const email = node("input", "", "form-control");
   email.type = "email";
@@ -1172,8 +1309,13 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const settingsSave = node("button", App.t("admin.save"), "btn btn-sm btn-primary align-self-start");
   settingsSave.type = "submit";
   translationForm.append(settingsSave);
-  settings.append(node("summary", App.t("language_auto.settings"), "fw-semibold mb-3"), translationForm);
-  if (writable) root.insertBefore(settings, list);
+  settings.dataset.automaticTranslation = "1";
+  settings.append(
+    node("summary", App.t("language_auto.settings"), "fw-bold fs-5 cursor-pointer mb-3"),
+    automatic,
+    translationForm
+  );
+  if (writable) root.insertBefore(settings, keyForm);
   else {
     toolbar.querySelectorAll("button").forEach(el => el.remove());
     actions.remove();
@@ -1187,12 +1329,19 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     event.preventDefault();
     if (saving || !translationForm.reportValidity()) return;
     saving = true;
+    root.inert = true;
     const controls = [...translationForm.querySelectorAll("input, select, button")];
     controls.forEach(item => (item.disabled = true));
     try {
-      const laraKeys = await newKeys();
+      const imported = await newKeys();
+      if (!imported || !root.isConnected) return;
       const removeLaraKeys = [...savedKeys.querySelectorAll("input:checked")].map(box => box.value);
-      if (provider.value === "lara" && !laraKeys.length && removeLaraKeys.length === savedKeys.childElementCount)
+      if (
+        provider.value === "lara" &&
+        !imported.laraKeys.length &&
+        !imported.laraBackup &&
+        removeLaraKeys.length === savedRefs.length
+      )
         return App.toast(modeText("lara_pair"), true);
       if (removeLaraKeys.length && !(await App.confirm(modeText("lara_confirm", { count: removeLaraKeys.length }))))
         return;
@@ -1203,7 +1352,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
           provider: provider.value,
           googleKey: googleKey.value,
           email: email.value,
-          laraKeys,
+          ...imported,
           removeLaraKeys,
           laraBudgets: budgetEdits()
         }
@@ -1219,6 +1368,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       App.toast(error.message, true);
     } finally {
       saving = false;
+      root.inert = false;
       controls.forEach(item => (item.disabled = false));
       if (pendingRefresh) void refreshStatus();
     }
@@ -1238,7 +1388,13 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       if (opened !== session || !root.isConnected || !selected || form.hidden) return;
       const current = items.find(item => item.code === selected);
       if (!current || current.generation !== active.generation) return App.toast(wn("conflict"), true);
-      if (current.translation.revision !== active.translation.revision || edits.size) {
+      const visibilityChanged = active.enabled !== current.enabled;
+      if (
+        current.translation.revision !== active.translation.revision ||
+        edits.size ||
+        visibilityChanged ||
+        active.translation.manualPause !== current.translation.manualPause
+      ) {
         if (edits.size) {
           const result = await request("/" + selected + "/compare", {
             method: "POST",
@@ -1252,7 +1408,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         const translationChanged = current.translation.revision !== active.translation.revision;
         const changedMode = active.translation.mode !== current.translation.mode;
         active = current;
-        if (changedMode) renderMode(current.translation.mode);
+        if (changedMode || visibilityChanged) renderMode(current.translation.mode);
+        else renderMode(chosen());
         if (translationChanged && current.code === App.i18n?.language) await App.refreshTranslations();
       }
       if (opened === session) await draw(true);

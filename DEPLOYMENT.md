@@ -1,3 +1,7 @@
+## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
+
+Trước khi quay lui, xuất tệp Lara và giảm danh sách xuống tối đa 50 cặp nếu cần.
+
 ## [Proxy & VPN · 1.163.0](docs/OUTBOUND_PROXY_VPN.md)
 
 ## [Giờ và CSV · 1.162.0](docs/ANALYTICS_REPORTS.md)
@@ -1232,7 +1236,7 @@ Compose thêm CLUSTER_EXPECTED_NODES (mặc định 1, 1..64) và CLUSTER_NODE_L
 
 ## [Hạn mức Lara · 1.156.0 · 25/12/2026](docs/FRONTEND_I18N.md#hạn-mức-từng-khóa-lara-từ-11560)
 
-Nâng web và worker cùng phiên bản. MongoDB tự tạo collection `larausages` chứa mã tham chiếu, số đếm, cấu hình ước tính và thời gian hoạt động của từng khóa. Sao lưu cùng `configs`. Không thêm biến môi trường hay tác vụ định kỳ. Khóa cũ bắt đầu với ước tính mặc định, cần đối chiếu số dư đầu kỳ đang dùng với Lara. Khi quay về 1.155.0, giữ collection này và hiệu chỉnh số dư sau khi nâng lại vì phiên bản cũ không ghi nhận lượt dịch.
+Nâng đồng thời web và worker. Sao lưu `larausages` cùng `configs`. Khi quay về 1.155.0, giữ bộ đếm và đối chiếu số dư sau khi nâng lại. Xem [chi tiết](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui).
 
 ## [Khóa Lara Translate · 1.155.0 · 25/12/2026](docs/FRONTEND_I18N.md#nhiều-khóa-lara-translate-từ-11550)
 

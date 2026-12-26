@@ -30,9 +30,10 @@ function schema() {
     keys: Object.keys(vi)
       .sort()
       .map(key => ({ key, vi: vi[key], en: en[key], variables: variables(vi[key]) })),
-    languages: i18n.languages().map(item => ({
+    languages: i18n.managedLanguages().map(item => ({
       code: item.code,
       name: item.name,
+      enabled: item.enabled,
       translation: translation.status(item.code),
       values: {
         ...flatten(i18n.baseDictionary(item.code)),
@@ -146,11 +147,10 @@ async function save(input, creating = false) {
     throw new AppError(400, "languages.invalid");
   const saved = localeStore.update(state => {
     const item = validate(input);
-    const exists = i18n.languages().some(row => row.code === item.code);
+    const exists = i18n.managedLanguages(state).find(row => row.code === item.code);
     if (creating && exists) throw new AppError(409, "languages.exists");
     if (!creating && !exists) throw new AppError(404, "errors.not_found");
-    if (input.translations === undefined)
-      item.customMessages = i18n.languages().find(row => row.code === item.code)?.customMessages || {};
+    if (input.translations === undefined) item.customMessages = exists?.customMessages || {};
     const previous = state.languages[item.code];
     if (
       !creating &&
@@ -172,12 +172,41 @@ async function save(input, creating = false) {
   return saved;
 }
 
+function removable(state, code) {
+  const item = i18n.managedLanguages(state).find(row => row.code === code);
+  if (!item) throw new AppError(404, "errors.not_found");
+  const current = i18n.normalize(config.get("site_language", "vi"), undefined, state);
+  if (item.enabled && (code === current || i18n.languages(state).length <= 1))
+    throw new AppError(409, "languages.default_protected");
+  return item;
+}
+
+function setEnabled(code, input) {
+  if (typeof input?.enabled !== "boolean") throw new AppError(400, "languages.invalid");
+  return localeStore.update(state => {
+    const item = removable(state, code);
+    const row = (state.languages[code] ||= { code, name: item.name, messages: {} });
+    if (input.generation !== (row.translationGeneration || "builtin") || item.enabled === input.enabled)
+      throw new AppError(409, "languages.key_conflict");
+    row.enabled = input.enabled;
+    // Invalidate jobs already queued or in flight, even across a quick off/on cycle.
+    // A visibility change does not invalidate drafts or offline translation files.
+    if (!row.enabled) {
+      const { revision = 0, modeVersion = 0, manualPause } = row.translation || {};
+      row.translation = {
+        mode: translation.mode(row),
+        revision,
+        modeVersion: modeVersion + 1,
+        ...(manualPause ? { manualPause, status: "paused" } : {})
+      };
+    }
+    return { code, enabled: row.enabled };
+  });
+}
+
 async function remove(code) {
   return localeStore.update(state => {
-    const list = i18n.languages();
-    if (!list.some(item => item.code === code)) throw new AppError(404, "errors.not_found");
-    const current = i18n.normalize(config.get("site_language", "vi"));
-    if (list.length <= 1 || code === current) throw new AppError(409, "languages.default_protected");
+    removable(state, code);
     state.languages[code] = { deleted: true };
     if (state.drafts) delete state.drafts[code];
   });
@@ -196,7 +225,7 @@ async function addKey(input) {
     const existing = i18n.customKeys();
     if (i18n.flattenKeys(i18n.baseDictionary("vi")).has(key) || existing.some(item => item.key === key))
       throw new AppError(409, "languages.key_exists");
-    const codes = new Set(i18n.languages().map(item => item.code));
+    const codes = new Set(i18n.managedLanguages(state).map(item => item.code));
     if (
       !Array.isArray(input.translations) ||
       input.translations.length !== codes.size ||
@@ -238,4 +267,4 @@ async function addKey(input) {
   }
   return saved;
 }
-module.exports = { flatten, validate, save, remove, schema, fromInputs, addKey };
+module.exports = { flatten, validate, save, setEnabled, remove, schema, fromInputs, addKey };

@@ -4,17 +4,16 @@ const Config = require("../models/Config");
 const credentials = require("./credentialProviders");
 const config = require("./config");
 const AppError = require("./appError");
+const keyFile = require("./laraKeyFile");
 
 const ID = "translation_lara_api_key";
 const SECRET = "translation_lara_secret";
 const EXTRA = "translation_lara_api_keys";
-const MAX_KEYS = 50;
 const invalid = () => new AppError(400, "language_auto.lara_invalid");
 const ref = ({ id }) => crypto.createHash("sha256").update(id).digest("hex").slice(0, 24);
 
 function normalize(rows) {
   if (!Array.isArray(rows)) throw invalid();
-  if (rows.length > MAX_KEYS) throw new AppError(400, "language_auto.lara_limit", { limit: MAX_KEYS });
   const seen = new Set();
   return rows.map(row => {
     const id = row?.id;
@@ -44,7 +43,7 @@ function read(get = config.get) {
   const extra = get(EXTRA, "");
   if (extra) {
     try {
-      keys.push(...normalize(JSON.parse(extra)).filter(item => item.id !== id || !secret));
+      for (const item of normalize(JSON.parse(extra))) if (item.id !== id || !secret) keys.push(item);
     } catch {
       // Do not expose the input in a JSON parse error.
       throw new AppError(503, "credentials.unavailable");
@@ -55,7 +54,7 @@ function read(get = config.get) {
 
 function summary() {
   const keys = read();
-  return { hasLaraKey: keys.length > 0, laraKeyRefs: keys.map(ref), laraKeyLimit: MAX_KEYS };
+  return { hasLaraKey: keys.length > 0, laraKeyRefs: keys.map(ref) };
 }
 
 async function configured(tx) {
@@ -68,10 +67,13 @@ async function configured(tx) {
 }
 
 async function changes(input, tx) {
-  const additions = normalize(input.laraKeys === undefined ? [] : input.laraKeys);
+  const manual = input.laraKeys === undefined ? [] : input.laraKeys;
+  if (!Array.isArray(manual)) throw invalid();
+  const additions = normalize(
+    input.laraBackup === undefined ? manual : manual.concat(await keyFile.open(input.laraBackup))
+  );
   const remove = input.removeLaraKeys === undefined ? [] : input.removeLaraKeys;
-  if (!Array.isArray(remove) || remove.length > MAX_KEYS || remove.some(key => typeof key !== "string"))
-    throw invalid();
+  if (!Array.isArray(remove) || remove.some(key => typeof key !== "string")) throw invalid();
   const clear = input.clearLaraKey === true;
   const replace = !!input.laraId?.trim();
   if (!replace && !clear && !additions.length && !remove.length) return [];
@@ -79,7 +81,8 @@ async function changes(input, tx) {
 
   // Merge against the same MongoDB snapshot we update, including on transaction retries.
   const current = clear ? [] : await configured(tx);
-  const kept = current.filter(key => !remove.includes(ref(key)));
+  const removed = new Set(remove);
+  const kept = current.filter(key => !removed.has(ref(key)));
   if (current.length - kept.length !== remove.length) throw new AppError(409, "credentials.changed");
   if (replace && !clear) {
     const [primary] = normalize([{ id: input.laraId, secret: input.laraSecret }]);
@@ -87,7 +90,6 @@ async function changes(input, tx) {
   }
   // Re-importing an ID rotates the secret in place without adding a retry.
   const merged = new Map([...kept, ...additions].map(key => [key.id, key]));
-  if (merged.size > MAX_KEYS) throw new AppError(400, "language_auto.lara_limit", { limit: MAX_KEYS });
   if (replace && merged.size !== kept.length) throw invalid();
   const [first, ...extra] = merged.values();
   return [
@@ -97,4 +99,9 @@ async function changes(input, tx) {
   ];
 }
 
-module.exports = { ref, read, configured, summary, changes };
+async function exportFile(password, tx) {
+  const pairs = normalize(await configured(tx));
+  return { count: pairs.length, file: await keyFile.seal(pairs, password) };
+}
+
+module.exports = { ref, read, configured, summary, changes, exportFile };

@@ -5,6 +5,8 @@ const i18n = require("../services/i18n");
 const audit = require("../services/audit");
 const permissions = require("../services/adminPermissions");
 const translation = require("../services/languageTranslation");
+const { requireAction } = require("../middleware/adminAction");
+const laraKeys = require("../services/laraKeys");
 const router = express.Router();
 const catalog = require("../services/languageCatalog");
 const store = require("../services/localeStore");
@@ -26,6 +28,16 @@ const actor = req => String(req.user._id || req.user.id);
 router.use((req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   next();
+});
+router.post("/translation/lara/export", requireAction, async (req, res) => {
+  if (!permissions.can(req.user, "languages.write") || !permissions.can(req.user, "secrets.write"))
+    throw new AppError(403, "errors.forbidden");
+  const { file } = await audit.transaction(
+    req,
+    ({ count }) => ({ action: "language.lara.export", resource: "language", metadata: { count } }),
+    tx => laraKeys.exportFile(req.body?.password, tx)
+  );
+  res.apiSuccess(file);
 });
 router.get("/translation/lara", async (req, res) => {
   if (!permissions.can(req.user, "languages.write")) throw new AppError(403, "errors.forbidden");
@@ -67,6 +79,17 @@ router.put("/:code/glossary", async (req, res) => {
   translation.glossary(req.params.code, req.body?.terms);
   await audit.record(req, { action: "language.glossary", resource: "language", target: req.params.code });
   res.apiSuccess();
+});
+router.put("/:code/enabled", async (req, res) => {
+  const item = languages.setEnabled(req.params.code, req.body);
+  translation.notify(item.code);
+  await audit.record(req, {
+    action: "language.visibility",
+    resource: "language",
+    target: item.code,
+    metadata: { enabled: item.enabled }
+  });
+  res.apiSuccess(item);
 });
 router.put("/:code/mode", async (req, res) => {
   const item = await translation.changeMode(req.params.code, req.body);
@@ -147,7 +170,7 @@ router.post("/keys", async (req, res, next) => {
     next(error);
   }
 });
-router.get("/", (req, res) => res.apiSuccess(i18n.languages()));
+router.get("/", (req, res) => res.apiSuccess(i18n.managedLanguages()));
 for (const method of ["post", "put"])
   router[method](method === "post" ? "/" : "/:code", async (req, res, next) => {
     try {

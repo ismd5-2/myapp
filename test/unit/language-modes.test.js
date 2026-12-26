@@ -319,13 +319,121 @@ test("Lara rejects malformed, duplicate and oversized imports before writing any
     [{ ...second, secret: "a\nb" }],
     [{ ...second, secret: "x".repeat(501) }],
     "not a list",
-    null,
-    Array.from({ length: 50 }, (_, i) => ({ ...second, id: "id-" + i }))
+    null
   ]) {
     await assert.rejects(update({ laraKeys, googleKey: "different" }), { statusCode: 400 });
   }
   assert.equal(config.get("translation_lara_api_key"), "original-id");
   assert.equal(save.mock.callCount(), 0);
+});
+
+test("Lara files round-trip over 50 pairs without leaking credentials, including removal and calibration", async t => {
+  const { update, save } = laraFixture(t);
+  const keys = require("../../services/laraKeys");
+  const pairs = Array.from({ length: 128 }, (_, i) => ({ id: "fixture-" + i, secret: "value-" + i }));
+  const password = "backup passphrase for fixtures";
+  const summary = await update({ laraKeys: pairs });
+  assert.equal(summary.laraKeyRefs.length, 129);
+  assert.equal(summary.laraKeyLimit, undefined);
+  const expected = keys.read();
+  const { file, count } = await keys.exportFile(password);
+  assert.equal(count, expected.length);
+  assert.doesNotMatch(JSON.stringify([file, summary]), /fixture-|original-secret|passphrase|value-/);
+  const { adjust } = require("../../services/laraUsage");
+  const writes = t.mock.method(require("../../models/LaraUsage"), "updateOne", async () => ({}));
+  await adjust(
+    summary.laraKeyRefs.map(ref => ({ ref, limit: 100, resetDay: 1 })),
+    summary.laraKeyRefs
+  );
+  assert.equal(writes.mock.callCount(), 129);
+  await update({ removeLaraKeys: summary.laraKeyRefs.slice(1) });
+  assert.deepEqual(keys.read(), expected.slice(0, 1));
+  const before = save.mock.callCount();
+  for (const laraBackup of [
+    { file, password: "a different password" },
+    { file: { ...file, content: file.content.slice(1) }, password },
+    { file: { ...file, format: "unknown" }, password }
+  ])
+    await assert.rejects(update({ laraBackup }), { statusCode: 400 });
+  await assert.rejects(update({ laraKeys: [pairs[0]], laraBackup: { file, password } }), { statusCode: 400 });
+  assert.equal(save.mock.callCount(), before);
+  await update({ laraBackup: { file, password } });
+  assert.deepEqual(keys.read(), expected);
+  await assert.rejects(keys.exportFile("short"), { statusCode: 400 });
+});
+
+test("disabled locales retain drafts and offline files, suppress old jobs and stay available in Admin", async t => {
+  const { jobs, create } = fixture(t);
+  await create("fr", "auto");
+  const ctx = catalog.context(store.read(), "fr");
+  const saved = catalog.saveDraft("fr", "user", {
+    draftId: "",
+    generation: ctx.generation,
+    revision: ctx.revision,
+    changes: [{ key: "login", value: "Connexion", base: "" }]
+  });
+  const file = catalog.exportRows("fr", "json");
+  const toggle = enabled => languages.setEnabled("fr", { enabled, generation: ctx.generation });
+  assert.throws(() => toggle(0), { statusCode: 400 });
+  assert.throws(() => languages.setEnabled("fr", { enabled: false, generation: "old" }), { statusCode: 409 });
+  assert.throws(() => languages.setEnabled("vi", { enabled: false, generation: "builtin" }), { statusCode: 409 });
+  toggle(false);
+  assert.equal(i18n.normalize("fr", null), null);
+  assert.equal(i18n.detect({ cookies: { lang: "fr" } }), "vi");
+  assert.equal(catalog.summary().languages.find(item => item.code === "fr").enabled, false);
+  assert.equal(languages.schema().languages.find(item => item.code === "fr").enabled, false);
+  assert.equal(catalog.draft("fr", "user").id, saved.id);
+  assert.deepEqual(catalog.importRows("fr", { format: "json", content: file, revision: ctx.revision }), []);
+  await assert.rejects(create("fr", "review"), { statusCode: 409 });
+  assert.equal(await translation.enqueue("fr", ["login"]), null);
+  await translation.reconcile();
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(await translation.run(jobs[0].payload), { obsolete: true });
+  catalog.publish("fr", "user", saved);
+  assert.equal(catalog.history("fr")[0].after, "Connexion");
+  assert.equal(i18n.translate("fr", "login"), i18n.translate("vi", "login"));
+  toggle(true);
+  assert.equal(i18n.translate("fr", "login"), "Connexion");
+  assert.deepEqual(await translation.run(jobs[0].payload), { obsolete: true });
+  assert.equal(translation.status("fr").mode, "auto");
+});
+
+test("the configured language remains available when a built-in is switched off", async t => {
+  fixture(t);
+  globalThis.configs.site_language = "en";
+  languages.setEnabled("vi", { enabled: false, generation: "builtin" });
+  assert.deepEqual(
+    i18n.languages().map(item => item.code),
+    ["en"]
+  );
+  assert.equal(i18n.normalize("vi"), "en");
+  assert.equal(i18n.translate("vi", "login"), i18n.translate("en", "login"));
+  await assert.rejects(languages.remove("en"), { statusCode: 409 });
+  await languages.remove("vi");
+  assert.equal(i18n.managedLanguages().length, 1);
+});
+
+test("disabled parents do not override enabled fallback translations in regional catalogs", async t => {
+  const { create } = fixture(t);
+  await create("fr", "manual");
+  await create("fr-CA", "manual");
+  await languages.addKey({
+    key: "transfer.greeting",
+    translations: [
+      { code: "vi", value: "Xin chào" },
+      { code: "en", value: "Hello" },
+      { code: "fr", value: "Bonjour" },
+      { code: "fr-CA", value: "" }
+    ],
+    autoTranslate: false
+  });
+  assert.equal(i18n.translate("fr-CA", "transfer.greeting"), "Bonjour");
+  languages.setEnabled("fr", { enabled: false, generation: store.read().languages.fr.translationGeneration });
+  assert.equal(i18n.translate("fr-CA", "transfer.greeting"), "Xin chào");
+  globalThis.configs.site_language = "en";
+  languages.setEnabled("vi", { enabled: false, generation: "builtin" });
+  assert.equal(i18n.translate("fr-CA", "transfer.greeting"), "Hello");
+  assert.equal(i18n.translate("fr-CA", "login"), i18n.translate("en", "login"));
 });
 
 test("pinned Lara retries the same masked text, skips exhausted IDs across batches and reuses them after expiry", async t => {

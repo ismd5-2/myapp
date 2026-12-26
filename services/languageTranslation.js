@@ -100,7 +100,7 @@ function glossary(code, items) {
     terms[fingerprint(term.source.trim())] = { source: term.source.trim(), value: term.value.trim() };
   }
   store.update(state => {
-    const language = i18n.languages(state).find(row => row.code === code);
+    const language = i18n.managedLanguages(state).find(row => row.code === code);
     if (!language) throw new AppError(404, "errors.not_found");
     const row = (state.languages[code] ||= { code, name: language.name, messages: {} });
     row.glossary = terms;
@@ -183,6 +183,7 @@ function current(state, payload) {
   const language = state.languages[payload.code];
   return (
     !language?.deleted &&
+    language?.enabled !== false &&
     (language?.translationGeneration || "builtin") === payload.generation &&
     (language?.translation?.modeVersion || 0) === (payload.modeVersion || 0) &&
     mode(language) !== "manual" &&
