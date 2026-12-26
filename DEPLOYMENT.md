@@ -1,6 +1,6 @@
-### Giờ website và IPinfo · 1.162.0 · 27/12/2026
+## [Giờ và CSV · 1.162.0](docs/ANALYTICS_REPORTS.md)
 
-Cho phép HTTPS ra `ipinfo.io:443` nếu cần tra IP công khai khi bấm nút trong Thống kê. Không cần token. Kiểm tra múi giờ trong Thiết lập website và [cập nhật cách đọc CSV](docs/ANALYTICS_REPORTS.md) khi nâng cấp.
+IPinfo dùng HTTPS tới `ipinfo.io:443`.
 
 ## 1.161.2 · Phiên, thông báo và sao lưu
 
