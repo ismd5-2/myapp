@@ -26,9 +26,9 @@ import androidx.compose.ui.unit.dp
     if (allowPassword) {
         AuthField(R.string.current_password, password, !ui.busy, secret = true) { password = it }
         if (methods.twoFactor) {
-            AuthField(if (action) R.string.admin_totp else R.string.code, code, !ui.busy, secret = true) { code = it }
+            VerificationCode(code, !ui.busy, allowRecovery = !action) { code = it }
         }
-        val codeReady = !methods.twoFactor || if (action) Regex("[0-9]{6}").matches(code) else code.isNotBlank()
+        val codeReady = !methods.twoFactor || validCode(code, !action)
         AuthAction(R.string.admin_verify, password.isNotEmpty() && codeReady, ui.busy) {
             vm.verifyAdmin(password, code.trim())
             password = ""

@@ -1,12 +1,28 @@
-# ISMD5 Native · Giao diện và xác thực 0.7.0
+# ISMD5 Native · Giao diện và xác thực 0.8.0
 
-Gói `com.ismd5.app` trong `android/native` dùng Kotlin và Jetpack Compose. Mã phiên bản dự kiến là 17. Đối chiếu lại với kho phát hành trước khi cấp bản ký. Các ứng dụng Agent, NotifyVN và TWA giữ nguyên.
+Gói `com.ismd5.app` trong `android/native` dùng Kotlin và Jetpack Compose. Mã phiên bản là 18. Đối chiếu lại với kho phát hành trước khi cấp bản ký. Các ứng dụng Agent, NotifyVN và TWA giữ nguyên.
+
+## Trang chủ và tài khoản
+
+Ứng dụng mở trang chủ. Tên và các liên kết liên hệ lấy từ hồ sơ công khai trên website qua HTTPS không kèm cookie. Chỉ mở SMS, email, Facebook hoặc Zalo khi người dùng bấm vào nút tương ứng. Nếu trang tùy chỉnh không có các mục này thì vẫn có nút mở website. App không chạy mã HTML hoặc JavaScript của trang.
+
+Sau khi đăng nhập, app gọi cùng API tổng quan với trang /app. Có thể xem ví, giao dịch, nạp tiền, sản phẩm, đơn hàng và phiếu hỗ trợ. Các bước thanh toán và tạo giao dịch, quản lý tiện ích, liên kết giới thiệu, tệp đính kèm và tính năng quản trị nâng cao mở trên website. Trình duyệt dùng phiên riêng. Thông báo trong app được làm mới khi đang mở, còn tùy chọn Web Push điều khiển thông báo trên trình duyệt.
+
+Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, xem hoạt động, tạo Passkey, thay đổi yêu cầu phê duyệt và thu hồi phiên khác. Trên thiết bị mới nhập mã email hoặc chờ thiết bị đang đăng nhập xác nhận rồi bấm Kiểm tra phê duyệt. Mở liên kết không tự duyệt. Kiểm tra IP, thiết bị và thời gian trước khi xác nhận. Vị trí ước tính chỉ được tra cứu khi bấm xem và có thể trống. Thiết bị chưa được xác minh quản trị chỉ nhận giao diện người dùng. Nút Quản trị mới mở bước xác minh thiết bị.
+
+## Passkey
+
+Bản 0.8.0 dùng cùng chứng thư với bản thử 0.7.0. Cả ứng dụng và máy chủ lấy vân tay công khai từ trường `nativeSha256` trong `android/native/review-certificate.json`. Không thay chứng thư của các bản trước. Quan hệ mở URL và quyền chia sẻ thông tin đăng nhập được khai báo riêng. Cấu hình tin cậy của bản review cũ vẫn độc lập.
+
+Máy chủ chọn cấu hình bằng APP_URL chính thức, không dùng Host do máy khách gửi. Tên miền production của bản Native bật mặc định với HTTPS. Các cài đặt khác mặc định tắt. Nếu cần ngừng ngay việc cấp và xác minh thử thách cho bản này, đặt `PASSKEY_NATIVE_ENABLED=false` trong môi trường tiến trình ứng dụng và triển khai lại theo quy trình được duyệt. Khi dùng tên miền riêng, chỉ bật sau khi kiểm tra APK, chứng thư và tên miền tương ứng. Không thay đổi danh sách tin cậy bằng dữ liệu trong yêu cầu của máy khách.
+
+Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi JSON của `/.well-known/assetlinks.json` phải trả 200 trực tiếp. Quyền `common.get_login_creds` chỉ chứa chứng thư đã cho phép. Gọi `/api/auth/native/capabilities` với tiêu đề `X-Native-Passkey: native`. Những máy khách cũ không gửi tiêu đề vẫn dùng cờ review. Kiểm tra đăng ký và đăng nhập bằng khóa màn hình trên điện thoại thật, thử từ chối, sai mã, mất kết nối và đổi tài khoản. Khi cần rollback dùng quy trình triển khai phiên bản trước và duy trì cùng khóa ký APK.
 
 ## Những thay đổi người dùng sẽ thấy
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Bốn nhóm điều hướng và 23 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Bốn nhóm điều hướng và 24 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư có bộ lọc chưa đọc trên các trang đã tải. Số chưa đọc do máy chủ trả về. Người dùng có thể tải thêm, làm mới và tự đánh dấu đã đọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.
@@ -34,6 +50,6 @@ Trên điện thoại, thử cả tiếng Việt và tiếng Anh, cỡ chữ l�
 
 ## Phạm vi nghiệm thu
 
-API và chính sách trên máy chủ giữ nguyên. Trước khi đóng [A4](ANDROID_A4_ACCEPTANCE.md), kiểm tra đăng ký mở và đóng, thiết bị mới, khôi phục phiên sau khi khởi động lại, thu hồi quyền, CAPTCHA, email, mã 2FA và Passkey với đúng chứng chỉ và tài khoản kiểm thử. Kết quả mô phỏng không thay thế kiểm thử trực tiếp trên điện thoại.
+Trước khi đóng [A4](ANDROID_A4_ACCEPTANCE.md), kiểm tra đăng ký mở và đóng, thiết bị mới, khôi phục phiên sau khi khởi động lại, thu hồi quyền, CAPTCHA, email, mã 2FA và Passkey với đúng chứng chỉ và tài khoản kiểm thử. Kết quả mô phỏng không thay thế kiểm thử trực tiếp trên điện thoại.
 
 Nếu cần hoàn tác trước khi phát hành, hoàn tác thay đổi giao diện trên nhánh nguồn. Sau phát hành, dùng lại mã giao diện đã ổn định với mã phiên bản cao hơn và cùng chứng chỉ. Thực hiện [quy trình OTA](MORPHE_OTA_STANDARD.md).

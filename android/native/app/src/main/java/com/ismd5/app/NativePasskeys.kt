@@ -21,6 +21,15 @@ internal object NativePasskeys {
         return fingerprint == BuildConfig.PASSKEY_CERT_SHA256
     }
 
+    suspend fun create(context: Context, options: String): String {
+        if (Build.VERSION.SDK_INT < 28) throw ProtocolFailure()
+        val result = CredentialManager.create(context).createCredential(
+            context, androidx.credentials.CreatePublicKeyCredentialRequest(options)
+        )
+        return (result as? androidx.credentials.CreatePublicKeyCredentialResponse)?.registrationResponseJson
+            ?: throw ProtocolFailure()
+    }
+
     suspend fun authenticate(context: Context, options: String): String {
         val result = CredentialManager.create(context).getCredential(
             context = context,
