@@ -1,10 +1,6 @@
-## Phiên đăng nhập, NotifyVN và sao lưu · 1.158.1
+## 1.158.1 · Phiên, thông báo và sao lưu
 
-Triển khai cùng phiên bản cho web và worker. Production cần MongoDB replica set có giao dịch và hỗ trợ đọc snapshot ngoài giao dịch (MongoDB 5.0 trở lên). Trường nội bộ `users.notifyVnClock` được tạo khi ghi thông báo đủ điều kiện. Ứng dụng tiếp tục dùng mốc thời gian và ID hiện có. Không cần chạy migration hay xóa Redis. Tải lại tài liệu MongoDB đã mở nếu gặp xung đột phiên bản.
-
-Nếu MongoDB báo `SnapshotTooOld`, kiểm tra thời gian xuất và cửa sổ lưu lịch sử, sau đó tạo lại bản sao. Giữ bản đã xác minh gần nhất cho đến khi bản mới vượt qua xác minh cô lập. Khi có `backup.incremental_damaged`, kiểm tra dung lượng và giới hạn 30 mốc. Lịch sẽ tạo mốc đầy đủ và giữ nguyên mốc hỏng.
-
-Khôi phục ví, sổ giao dịch, dữ liệu bán hàng và hoa hồng cùng một mốc cơ sở dữ liệu. Nếu gặp `backup_finance_mismatch`, giữ khóa phục hồi, kiểm tra checkpoint và chọn bản nhất quán đã xác minh theo quy trình hiện hành. Trước khi mở lại hàng đợi, kiểm tra số lô thư và số người nhận còn lại. Nếu cần quay lui mã, dùng pipeline hiện có để đưa web và worker về cùng phiên bản, giữ dữ liệu và xác minh lại trước mọi lần khôi phục.
+Đồng bộ web và worker trên MongoDB replica set 5.0 trở lên. Đọc [điều kiện sao lưu, xác minh tài chính và quay lui](docs/RECOVERY_CENTER.md) trước khi khôi phục. Không cần migration hoặc xóa Redis.
 
 ## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)
 
