@@ -9,7 +9,6 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const focusTask = focusedTask?.id || "";
   let ended = false;
   let pager = null;
-  let summaryController = null;
   let insightController = null;
   let detailController = null;
   let sectionController = null;
@@ -478,13 +477,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (active()) listStatus.textContent = error.message || t("load_error");
     });
   }
-  async function refreshSummary() {
-    summaryController?.abort();
-    const controller = new AbortController();
-    summaryController = controller;
+  const refreshSummary = () => window.TaskCenterLive.refreshSummary();
+  function renderSummary(data) {
+    if (!active()) return;
     try {
-      const data = await api("/api/admin/system/tasks/summary", { signal: controller.signal });
-      if (!active() || controller.signal.aborted) return;
       update(data);
       const dispatch = data.recoveryDispatch;
       restoreWarning.hidden = data.restoreReviewRequired !== true && !dispatch?.held;
@@ -605,13 +601,16 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       }
       if (technical.childElementCount > 1) telemetryStatus.append(technical);
     } catch (error) {
-      if (active() && !controller.signal.aborted) telemetryStatus.textContent = error.message || t("load_error");
+      if (active()) telemetryStatus.textContent = error.message || t("load_error");
     }
+  }
+  function refreshLists() {
+    return Promise.all([reloadList(), runningPager?.refresh()]);
   }
   async function refresh() {
     if (!active()) return;
     if (options.detailOnly) return options.onRefresh?.();
-    await Promise.all([refreshSummary(), reloadList(), runningPager?.refresh()]);
+    await Promise.all([refreshSummary(), refreshLists()]);
   }
   function scheduleFallback() {
     clearTimeout(fallbackTimer);
@@ -621,7 +620,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     fallbackTimer = setTimeout(async () => {
       fallbackTimer = null;
       if (!active() || liveState === "online" || document.hidden) return;
-      await refresh();
+      await refreshLists();
       fallbackDelay = Math.min(60000, Math.round(fallbackDelay * 1.8));
       scheduleFallback();
     }, delay);
@@ -1610,7 +1609,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     changeTimer = setTimeout(() => {
       changeTimer = null;
       if (!active()) return;
-      void refresh();
+      void refreshLists();
       if (refreshDetailOnChange) {
         refreshDetailOnChange = false;
         void refreshOpenDetail();
@@ -1634,7 +1633,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     clearTimeout(fallbackTimer);
     fallbackTimer = null;
     fallbackDelay = 5000;
-    void refresh();
+    void refreshLists();
     void refreshOpenDetail();
   }
   if (options.detailOnly) {
@@ -1740,6 +1739,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   });
   liveRelease = window.TaskCenterLive?.acquire({
     onChanged,
+    onSummary: renderSummary,
+    onSummaryError() {
+      if (active()) telemetryStatus.textContent = t("load_error");
+    },
     onState: onLiveState,
     onSnapshot: onLiveSnapshot
   });
@@ -1748,7 +1751,6 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     setConnection("offline");
     scheduleFallback();
   }
-  void refreshSummary();
   if (focusTask && github) {
     pinned.hidden = false;
     pinnedRows.reconcile([focusedTask]);
@@ -1759,7 +1761,6 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     clearTimeout(searchTimer);
     clearTimeout(changeTimer);
     clearTimeout(fallbackTimer);
-    summaryController?.abort();
     insightController?.abort();
     detailController?.abort();
     sectionController?.abort();

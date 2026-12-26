@@ -66,6 +66,16 @@ Trình duyệt tiếp tục dùng một kết nối `App.socket`. Mỗi lần k�
 
 Khi đo, đăng nhập, bật thống kê và mở một trang được theo dõi. Sau khi kết nối ổn định, xem các sự kiện ứng dụng trong 4 chu kỳ ở thẻ Network. Trình duyệt có hỗ trợ gửi 4 gói hoạt động trong 4 chu kỳ, không tính ping/pong, đổi trang, thay đổi kích thước hoặc ẩn/hiện tab. Thử lại khi đổi kích thước, đóng và mở trang từ bộ nhớ trình duyệt, đổi lựa chọn cookie và kết nối sang máy khác. Kiểm tra riêng bộ đếm API khi không có người theo dõi, khi mở API Monitor và khi đóng tab.
 
+## Trung tâm tác vụ 1.159.1
+
+Thanh trên cùng và trang Trung tâm tác vụ dùng chung một đăng ký `task-center:watch` trong mỗi tab. Sau khi máy chủ xác nhận đăng ký, trình duyệt lấy số liệu bằng `task-center:summary` qua Socket.IO. Khi có `task-center:changed`, trình duyệt gom các sự kiện trong 250 ms. Nếu lần đọc trước còn chờ, trình duyệt chỉ lên lịch đọc bù một lần. Nút làm mới cũng dùng socket.
+
+Máy chủ tính số liệu theo cùng phạm vi quyền với API, kiểm tra lại phiên và quyền trước khi trả kết quả cho đúng socket. Không phát số liệu tổng hợp lên kênh chung. Khi socket còn kết nối, lỗi hoặc hết thời gian chờ phản hồi không kích hoạt HTTP.
+
+Khi mất kết nối hoặc không kết nối được, tab đang hiển thị mới gọi `GET /api/admin/system/tasks/summary`. Lần tự kiểm tra đầu tiên sau 0,5 giây. Khoảng chờ tiếp theo tăng từ 5 giây lên tối đa 60 giây. Khi kết nối lại, tab hủy HTTP đang chờ và đăng ký lại. Khi ẩn tab hoặc rời Admin, trình duyệt dừng kiểm tra.
+
+Để xác minh, lọc `/system/tasks/summary` trong Network khi tải Admin, mở bảng tác vụ và làm mới. Bộ lọc phải trống khi socket hoạt động. Các API danh sách và chi tiết vẫn dùng HTTP. Trong môi trường thử nghiệm, ngắt riêng socket, thay đổi số tác vụ đang chạy rồi nối lại. Kiểm tra hai bộ đếm cùng cập nhật và yêu cầu HTTP dự phòng dừng.
+
 ## Shared rate limit
 
 Production mặc định:

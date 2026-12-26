@@ -1,3 +1,7 @@
+## Trung tâm tác vụ · 1.159.1
+
+Khi kiểm tra Trung tâm tác vụ, đối chiếu bộ đếm trên thanh trên cùng và trong trang với tài khoản giới hạn quyền. Thử mất kết nối, nối lại và đổi tab theo [hướng dẫn](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11591).
+
 ## MCP P29–P40 · 1.159.0
 
 Đối chiếu [mẫu báo cáo](MCP_DESK.md) với nguồn thực khi có quyền. Xác minh APK trên máy có Android Build Tools, pin và RAM trên điện thoại thật, chi phí theo hóa đơn và số liệu ngân hàng tại nguồn riêng. Đánh giá kết nối trực tiếp từng nhà cung cấp sau khi có nhu cầu và quyền phù hợp.

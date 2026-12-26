@@ -17,6 +17,74 @@
       } catch (_) {}
     }
   };
+
+  // Both views consume the same scoped result for the lifetime of this watch.
+  let summary = null;
+  let summaryRequest = null;
+  let summaryTimer = null;
+  let summaryAgain = false;
+  let summaryDelay = 5000;
+  let disconnected = false;
+
+  function resetSummary() {
+    clearTimeout(summaryTimer);
+    summaryTimer = null;
+    summaryRequest?.abort();
+    summaryRequest = null;
+    summary = null;
+    summaryAgain = false;
+    summaryDelay = 5000;
+  }
+  function scheduleSummary(delay) {
+    clearTimeout(summaryTimer);
+    if (subscribers.size && !document.hidden) summaryTimer = setTimeout(refreshSummary, delay);
+  }
+  async function refreshSummary() {
+    if (!subscribers.size || document.hidden || (!socket?.connected && !disconnected)) return;
+    clearTimeout(summaryTimer);
+    summaryTimer = null;
+    if (summaryRequest) {
+      summaryAgain = true;
+      return;
+    }
+    const controller = new AbortController();
+    summaryRequest = controller;
+    const online = socket?.connected;
+    let retry = !online;
+    try {
+      const result = online
+        ? await socket.timeout(10000).emitWithAck("task-center:summary")
+        : await window.App.request("/api/admin/system/tasks/summary", { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const data = online ? result?.summary : result?.data;
+      if (!data) {
+        summary = null;
+        retry = result?.error !== "forbidden";
+        publish("onSummaryError");
+        return;
+      }
+      summary = { data, receivedAt: Date.now() };
+      if (online) summaryDelay = 5000;
+      publish("onSummary", data);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      summary = null;
+      retry = ![401, 403].includes(error.status);
+      publish("onSummaryError");
+    } finally {
+      if (summaryRequest === controller) {
+        summaryRequest = null;
+        if (summaryAgain) {
+          summaryAgain = false;
+          scheduleSummary(250);
+        } else if (retry) {
+          scheduleSummary(summaryDelay);
+          summaryDelay = Math.min(60000, summaryDelay * 2);
+        }
+      }
+    }
+  }
+
   const clearRetry = () => {
     clearTimeout(retryTimer);
     retryTimer = null;
@@ -31,6 +99,7 @@
     }, delay);
   }
   function releaseWatch(notify = true) {
+    resetSummary();
     clearRetry();
     watchGeneration++;
     const shouldUnwatch = watchRequested;
@@ -47,6 +116,7 @@
     if (!subscribers.size || document.hidden) return;
     if (!socket?.connected) {
       publish("onState", "offline");
+      if (disconnected && !summaryTimer && !summaryRequest) scheduleSummary(500);
       return;
     }
     if (watchRequested) return;
@@ -56,16 +126,17 @@
     const generation = ++watchGeneration;
     publish("onState", "connecting");
     try {
-      socket.emit("task-center:watch", true, result => {
+      socket.timeout(10000).emit("task-center:watch", true, (error, result) => {
         if (generation !== watchGeneration) return;
         if (!subscribers.size || document.hidden) {
           releaseWatch();
           return;
         }
-        if (result?.error) {
+        if (error || result?.error) {
           watchRequested = false;
           watchActive = false;
           publish("onState", "offline");
+          publish("onSummaryError");
           scheduleRetry();
           return;
         }
@@ -74,6 +145,7 @@
         clearRetry();
         publish("onState", "online");
         publish("onSnapshot", result || {});
+        void refreshSummary();
       });
     } catch (_) {
       watchRequested = false;
@@ -83,6 +155,8 @@
     }
   }
   const onConnect = () => {
+    disconnected = false;
+    resetSummary();
     watchRequested = false;
     watchActive = false;
     watchGeneration++;
@@ -90,6 +164,10 @@
     ensureWatch();
   };
   const onDisconnect = () => {
+    if (disconnected) return;
+    disconnected = true;
+    resetSummary();
+    scheduleSummary(500);
     clearRetry();
     watchRequested = false;
     watchActive = false;
@@ -97,15 +175,20 @@
     publish("onState", "offline");
   };
   const onChanged = change => {
-    if (!subscribers.size) return;
+    if (!subscribers.size || document.hidden || !socket?.connected) return;
+    // A burst of task events produces one read, plus at most one catch-up
+    // if another change arrives while that read is in flight.
+    if (!summaryTimer) scheduleSummary(250);
     publish("onChanged", change || {});
   };
   const onClosed = () => {
+    resetSummary();
     clearRetry();
     watchRequested = false;
     watchActive = false;
     watchGeneration++;
     publish("onState", "offline");
+    scheduleRetry();
   };
   const onVisibility = () => {
     if (document.hidden) releaseWatch();
@@ -114,8 +197,11 @@
   function attach() {
     if (attached) return;
     attached = true;
+    if (socket?.connected) disconnected = false;
+    else if (!socket || socket.active === false) disconnected = true;
     socket?.on("connect", onConnect);
     socket?.on("disconnect", onDisconnect);
+    socket?.on("connect_error", onDisconnect);
     socket?.on("task-center:changed", onChanged);
     socket?.on("task-center:closed", onClosed);
     document.addEventListener("visibilitychange", onVisibility);
@@ -126,6 +212,7 @@
     attached = false;
     socket?.off("connect", onConnect);
     socket?.off("disconnect", onDisconnect);
+    socket?.off("connect_error", onDisconnect);
     socket?.off("task-center:changed", onChanged);
     socket?.off("task-center:closed", onClosed);
     document.removeEventListener("visibilitychange", onVisibility);
@@ -136,6 +223,10 @@
     attach();
     try {
       callbacks.onState?.(watchActive ? "online" : socket?.connected ? "connecting" : "offline");
+      // Share the initial paint, but recheck access and time-based metrics
+      // when a new view opens later in the same Admin session.
+      if (summary && Date.now() - summary.receivedAt < 1000) callbacks.onSummary?.(summary.data);
+      else if (watchActive && !summaryRequest && !summaryTimer) void refreshSummary();
     } catch (_) {}
     ensureWatch();
     let released = false;
@@ -574,6 +665,7 @@
     categoryIcon,
     emptyState,
     acquire,
+    refreshSummary,
     phaseLabel,
     progressView,
     renderProgress,

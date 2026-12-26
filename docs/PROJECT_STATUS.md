@@ -1,3 +1,7 @@
+## Trung tâm tác vụ · 1.159.1
+
+Thanh trên cùng và trang tác vụ dùng chung [số liệu qua Socket.IO](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11591). HTTP dự phòng dừng ngay khi kết nối lại.
+
 ## MCP P29–P40 · 1.159.0
 
 [Trợ lý vận hành](MCP_DESK.md) có 16 nhóm báo cáo, bộ nhớ mã hóa, lịch có điều kiện, 116 phạm vi OAuth và 94 công cụ cho gói đọc. Dữ liệu ngoài được nhập thủ công. Không tự tạo lịch, kích hoạt kết nối hoặc thay quyền cũ.

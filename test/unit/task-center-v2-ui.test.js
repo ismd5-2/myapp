@@ -41,7 +41,10 @@ test("global header and inspector share one permission-scoped realtime watch", (
   assert.match(headerUI, /if \(!active\(\) \|\| document\.hidden\) return;/);
   assert.match(headerUI, /onChanged: scheduleRefresh/);
   assert.match(headerUI, /onSnapshot: scheduleRefresh/);
-  assert.match(headerUI.slice(headerUI.indexOf("liveRelease = window.TaskCenterLive")), /void refresh\(\)/);
+  for (const view of [headerUI, ui]) {
+    assert.match(view, /onSummary: renderSummary/);
+    assert.doesNotMatch(view, /tasks\/summary/);
+  }
   assert.match(headerUI, /\("system\.read"\) && !hasGrant\("tasks\.read"\)/);
   assert.match(headerUI, /tasks\/list\?status=running&limit=/);
   assert.match(headerUI, /TaskCenterLive\?\.acquire/);
