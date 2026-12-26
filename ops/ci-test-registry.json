@@ -28,6 +28,7 @@
     "android/native/app/src/test/java/com/ismd5/app/MorpheComposeTest.kt",
     "android/native/app/src/test/java/com/ismd5/app/NativeUpdatesTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/AccountLinkTest.kt",
+    "android/native/core/src/test/kotlin/com/ismd5/core/AccountTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/AdminContractTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/AdminExpansionTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/AdminUserUpdateTest.kt",
