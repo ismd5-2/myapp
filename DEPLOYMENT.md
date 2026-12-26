@@ -1,3 +1,5 @@
+## [MCP 1.159.0 · Triển khai và khôi phục P29–P40](docs/MCP_DESK.md#phát-hành-và-khôi-phục)
+
 ## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)
 
 ### Vị trí khi duyệt đăng nhập · 1.158.0
