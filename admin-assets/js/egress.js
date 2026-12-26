@@ -1,6 +1,6 @@
 "use strict";
 window.renderEgress = (host, active, tableShell) => {
-  const t = (key, vars) => App.t("egress." + key, vars);
+  const t = (key, vars) => App.t(`egress.${key}`, vars);
   const el = (tag, text = "", cls = "") => {
     const node = document.createElement(tag);
     node.className = cls;
