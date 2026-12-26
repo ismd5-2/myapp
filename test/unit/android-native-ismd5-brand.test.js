@@ -45,7 +45,17 @@ test("the web locale uses the already-supported runtime appName placeholder", ()
     assert.doesNotMatch(locale, /quangit(?!-release\/)/i);
     assert.match(locale, /{{appName}}/);
   }
-  assert.match(read("services/i18n.js"), /appName: String\(globalThis\.configs\?\.app_name/);
+  const { translate } = require("../../services/i18n");
+  const original = globalThis.configs;
+  try {
+    for (const appName of ["Test Alpha", "Test Beta"]) {
+      globalThis.configs = { ...original, app_name: appName };
+      for (const lang of ["vi", "en"]) assert.ok(translate(lang, "mobile.home_title").includes(appName));
+    }
+  } finally {
+    if (original === undefined) delete globalThis.configs;
+    else globalThis.configs = original;
+  }
   assert.match(read("public/js/i18n.js"), /appName: \(typeof config/);
 });
 

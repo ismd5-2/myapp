@@ -10,8 +10,8 @@ android {
         applicationId 'com.ismd5.app'
         minSdk 24
         targetSdk 36
-        versionCode 16
-        versionName '0.6.1-Morphe'
+        versionCode 17
+        versionName '0.7.0-Morphe'
         manifestPlaceholders = [siteHost: rootProject.siteHost]
         buildConfigField 'String', 'SITE_HOST', '"' + rootProject.siteHost + '"'
         buildConfigField 'String', 'UPDATE_ORIGIN', '"https://' + rootProject.updateHost + '"'

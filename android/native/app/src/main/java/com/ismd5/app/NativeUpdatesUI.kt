@@ -14,9 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -137,6 +135,7 @@ internal val LocalNativeUpdates=staticCompositionLocalOf<NativeUpdateController?
         val state=controller.state
         if(!controller.visible && state.phase=="available" && !state.deferred) {
             AlertDialog(onDismissRequest={NativeUpdateManager.defer(context)},
+                icon = { IconTile(R.drawable.ic_download) },
                 title={Text(stringResource(R.string.update_available))},
                 text={Text(stringResource(R.string.update_new_version,state.release?.versionName.orEmpty()))},
                 confirmButton={TextButton(onClick={controller.download()}) {
@@ -153,97 +152,88 @@ internal val LocalNativeUpdates=staticCompositionLocalOf<NativeUpdateController?
     siteName: String,currentVersion: String,state: NativeUpdateState,
     close: ()->Unit,download: ()->Unit,install: ()->Unit,check: ()->Unit
 ) {
-    val release=state.release
-    val progress=if(release!=null) (state.received.toFloat()/release.sizeBytes).coerceIn(0f,1f) else 0f
-    Column(Modifier.fillMaxSize().morpheBackdrop().windowInsetsPadding(WindowInsets.safeDrawing)
-        .padding(horizontal=24.dp,vertical=20.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-            Icon(painterResource(R.drawable.ic_app),null,Modifier.size(48.dp),tint=Color.Unspecified)
-            Column(Modifier.weight(1f)) {
-                Text(updateStatusText(state),style=MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.update_version_line,siteName,release?.versionName ?: currentVersion),
-                    style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    val release = state.release
+    val progress = if (release != null && release.sizeBytes > 0)
+        (state.received.toFloat() / release.sizeBytes).coerceIn(0f, 1f) else 0f
+    val colors = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
+    LaunchedEffect(state.phase) { scroll.scrollTo(0) }
+    Box(Modifier.fillMaxSize().morpheBackdrop().windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(scroll)
+            .padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppMark()
+                Text(stringResource(R.string.update_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = close) { Glyph(R.drawable.ic_close, R.string.update_close) }
             }
-        }
-        if(release!=null && state.phase in listOf("available","ready")) {
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(top=22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.update_release_to, currentVersion,release.versionName),
-                    style=MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.update_size,release.sizeBytes/1048576.0),
-                    color=MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.update_changes_heading),style=MaterialTheme.typography.titleMedium)
-                var any=false
-                for((key,title) in listOf(
-                    "features" to R.string.update_changes_features,
-                    "fixes" to R.string.update_changes_fixes,
-                    "improvements" to R.string.update_changes_improvements)) {
-                    val items=release.changes[key].orEmpty()
-                    if(items.isNotEmpty()) {
-                        any=true
-                        Text(stringResource(title)+" · "+items.size,
-                            color=MaterialTheme.colorScheme.primary,
-                            style=MaterialTheme.typography.labelLarge)
-                        items.forEach {entry->Text("• "+entry,style=MaterialTheme.typography.bodyMedium)}
-                    }
-                }
-                if(!any) Text(release.notes.ifBlank {stringResource(R.string.update_no_notes)},
-                    style=MaterialTheme.typography.bodyMedium)
-                if(release.history.isNotEmpty()) {
-                    Text(stringResource(R.string.update_history),style=MaterialTheme.typography.titleMedium)
-                    release.history.forEach {(v,date)->
-                        Text("● v"+v+" · "+date,
-                            style=MaterialTheme.typography.bodySmall,
-                            color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+            MorpheBanner {
+                Glyph(R.drawable.ic_download, size = 26)
+                Spacer(Modifier.height(18.dp))
+                Text(updateStatusText(state), style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.update_version_line, siteName.ifBlank { stringResource(R.string.app_name) },
+                    release?.versionName ?: currentVersion), style = MaterialTheme.typography.bodyMedium)
             }
-        }
-        Box(Modifier.weight(if(release!=null && state.phase in listOf("available","ready")) 0.4f else 1f)
-            .fillMaxWidth(),contentAlignment=Alignment.Center) {
-            Column(horizontalAlignment=Alignment.CenterHorizontally,
-                verticalArrangement=Arrangement.spacedBy(28.dp)) {
-                if(state.phase=="downloading") {
-                    Box(Modifier.size(228.dp),contentAlignment=Alignment.Center) {
-                        CircularProgressIndicator(progress={progress},modifier=Modifier.fillMaxSize(),
-                            strokeWidth=8.dp,strokeCap=StrokeCap.Round)
-                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.update_percent,(progress*100).toInt()),
-                                fontSize=44.sp,fontWeight=FontWeight.Bold)
-                            Text(stringResource(R.string.update_bytes,state.received/1048576.0,
-                                (release?.sizeBytes ?: 0)/1048576.0),
-                                color=MaterialTheme.colorScheme.onSurfaceVariant)
+            when (state.phase) {
+                "downloading" -> MorphePanel {
+                    Box(Modifier.align(Alignment.CenterHorizontally).size(196.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize(),
+                            trackColor = colors.surfaceVariant, strokeWidth = 10.dp, strokeCap = StrokeCap.Round)
+                        Text(stringResource(R.string.update_percent, (progress * 100).toInt()),
+                            fontSize = 36.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                    }
+                    Text(stringResource(R.string.update_bytes, state.received / 1048576.0,
+                        (release?.sizeBytes ?: 0) / 1048576.0), Modifier.align(Alignment.CenterHorizontally),
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.update_background), style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant)
+                }
+                "checking" -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                "installing" -> MorphePanel {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.update_restart_notice))
+                }
+                "available", "ready" -> if (release != null) {
+                    MorphePanel {
+                        Text(stringResource(R.string.update_release_to, currentVersion, release.versionName),
+                            style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.update_size, release.sizeBytes / 1048576.0),
+                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = if (state.phase == "ready") install else download,
+                            shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text(stringResource(if (state.phase == "ready") R.string.update_install else R.string.update_download))
                         }
                     }
-                } else if(state.phase=="checking") {
-                    CircularProgressIndicator(Modifier.size(72.dp))
-                } else {
-                    Icon(painterResource(R.drawable.ic_app),null,Modifier.size(110.dp),tint=Color.Unspecified)
-                    Text(stringResource(when(state.phase) {
-                        "installing" -> R.string.update_restart_notice
-                        "ready" -> R.string.update_ready
-                        "error" -> if(state.error=="download") R.string.update_download_failed else R.string.update_check_failed
-                        "current" -> R.string.update_current
-                        else -> R.string.update_available
-                    }),style=MaterialTheme.typography.bodyLarge)
+                    MorphePanel {
+                        Text(stringResource(R.string.update_changes_heading), style = MaterialTheme.typography.titleMedium)
+                        val sections = listOf("features" to R.string.update_changes_features,
+                            "fixes" to R.string.update_changes_fixes, "improvements" to R.string.update_changes_improvements)
+                            .filter { release.changes[it.first].orEmpty().isNotEmpty() }
+                        if (sections.isEmpty()) Text(release.notes.ifBlank { stringResource(R.string.update_no_notes) },
+                            style = MaterialTheme.typography.bodyMedium)
+                        sections.forEach { (key, title) ->
+                            val entries = release.changes[key].orEmpty()
+                            Text(stringResource(title) + " · " + entries.size, color = colors.primary,
+                                style = MaterialTheme.typography.labelLarge)
+                            entries.forEach { Text("• " + it, style = MaterialTheme.typography.bodyMedium) }
+                        }
+                    }
+                    if (release.history.isNotEmpty()) MorphePanel {
+                        Text(stringResource(R.string.update_history), style = MaterialTheme.typography.titleMedium)
+                        release.history.forEach { (version, date) ->
+                            Text(listOf(version, date).filter(String::isNotBlank).joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                "error" -> Button(onClick = if (state.error == "download" && release != null) download else check,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = MaterialTheme.shapes.small) {
+                    Text(stringResource(R.string.retry))
                 }
             }
-        }
-        if(state.phase in listOf("available","ready","error")) {
-            Button(onClick={
-                when {
-                    state.phase=="ready" -> install()
-                    state.phase=="error" && state.error!="download" -> check()
-                    else -> download()
-                }
-            },modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
-                Text(stringResource(if(state.phase=="ready") R.string.update_install
-                    else if(state.phase=="error") R.string.retry else R.string.update_download))
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        OutlinedButton(onClick=close,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
-            Text(stringResource(R.string.update_close))
+            OutlinedButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.update_close)) }
         }
     }
 }

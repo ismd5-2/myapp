@@ -1,128 +1,66 @@
 package com.ismd5.app
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-
-private val DayColors = lightColorScheme(
-    primary = Color(0xFF5877D4), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE8EBF8), onPrimaryContainer = Color(0xFF293754),
-    background = Color(0xFFF8F7FC), onBackground = Color(0xFF20212B),
-    surface = Color.White, onSurface = Color(0xFF20212B),
-    surfaceVariant = Color(0xFFF0EEF7), onSurfaceVariant = Color(0xFF686B7C),
-    outline = Color(0xFF788B94), outlineVariant = Color(0xFFE0DFEA),
-    error = Color(0xFFBA1A1A)
-)
-private val NightColors = darkColorScheme(
-    primary = Color(0xFFA7BAFF), onPrimary = Color(0xFF142448),
-    primaryContainer = Color(0xFF293754), onPrimaryContainer = Color(0xFFD7E0FF),
-    background = Color(0xFF111217), onBackground = Color(0xFFEDEDF5),
-    surface = Color(0xFF1F2028), onSurface = Color(0xFFEDEDF5),
-    surfaceVariant = Color(0xFF292B36), onSurfaceVariant = Color(0xFFA9ABBD),
-    outline = Color(0xFF8195A4), outlineVariant = Color(0xFF3B3D4C),
-    error = Color(0xFFFFB4AB)
-)
-
-@Composable internal fun NativeTheme(content: @Composable () -> Unit) {
-    val context=androidx.compose.ui.platform.LocalContext.current
-    val preferences=remember { NativeAppearance(context) }
-    val dark=when(preferences.mode) {
-        "dark" -> true
-        "light" -> false
-        else -> isSystemInDarkTheme()
-    }
-    val base=if(dark) NightColors else DayColors
-    val raw=Color(android.graphics.Color.parseColor(preferences.accent))
-    val accent=if(dark) androidx.compose.ui.graphics.lerp(raw,Color.White,0.45f)
-        else if(android.graphics.Color.luminance(android.graphics.Color.parseColor(preferences.accent))>0.6)
-            androidx.compose.ui.graphics.lerp(raw,Color.Black,0.60f) else raw
-    val colors=base.copy(primary=accent,
-        onPrimary=if(dark) Color(0xFF111217) else Color.White,
-        primaryContainer=androidx.compose.ui.graphics.lerp(base.surface,accent,0.18f),
-        onPrimaryContainer=base.onSurface)
-    CompositionLocalProvider(LocalNativeAppearance provides preferences,
-        LocalContentColor provides colors.onBackground) {
-        MaterialTheme(
-            colorScheme=colors,
-            shapes=Shapes(
-                extraSmall=RoundedCornerShape(12.dp),small=RoundedCornerShape(18.dp),
-                medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(28.dp),
-                extraLarge=RoundedCornerShape(36.dp)),
-            typography=Typography(
-                headlineLarge=MaterialTheme.typography.headlineLarge.copy(
-                    fontWeight=FontWeight.Bold,fontSize=30.sp,lineHeight=38.sp),
-                titleLarge=MaterialTheme.typography.titleLarge.copy(fontWeight=FontWeight.SemiBold),
-                labelLarge=MaterialTheme.typography.labelLarge.copy(fontWeight=FontWeight.SemiBold,fontSize=15.sp),
-                bodyLarge=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp,lineHeight=24.sp),
-                bodyMedium=MaterialTheme.typography.bodyMedium.copy(fontSize=14.sp,lineHeight=22.sp)
-            ),content=content)
-    }
-}
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 
 @Composable internal fun AuthFrame(
     padding: PaddingValues, title: String, subtitle: String, busy: Boolean, siteName: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier.fillMaxSize().morpheBackdrop().padding(padding).imePadding(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF142D3C)) {
-                    Icon(painterResource(R.drawable.ic_app), null,
-                        modifier = Modifier.padding(4.dp).size(44.dp), tint = Color.Unspecified)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(siteName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(stringResource(R.string.account_space), style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant)
-                }
+    val scroll = rememberScrollState()
+    LaunchedEffect(title) { scroll.scrollTo(0) }
+    Box(Modifier.fillMaxSize().morpheBackdrop().padding(padding).consumeWindowInsets(padding)
+        .imePadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 506.dp).fillMaxWidth().verticalScroll(scroll)
+            .padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppMark()
+                Text(stringResource(R.string.app_name), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 NativeSettingsButton(siteName)
             }
-            Spacer(Modifier.height(28.dp))
-            Text(title, style = MaterialTheme.typography.headlineLarge)
-            Spacer(Modifier.height(8.dp))
-            if (subtitle.isNotBlank()) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                Spacer(Modifier.height(24.dp))
-            }
-            MorpheCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Keep a fixed progress slot so controls do not jump during requests.
-                    Box(Modifier.fillMaxWidth().height(4.dp)) {
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-                    content()
+            Spacer(Modifier.height(16.dp))
+            MorpheBanner {
+                Glyph(R.drawable.ic_shield, size = 26)
+                Spacer(Modifier.height(16.dp))
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE0E9FF))
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            Text(siteName, Modifier.align(Alignment.CenterHorizontally),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(14.dp))
+            MorpheCard(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(4.dp)) {
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(siteName, Modifier.align(Alignment.CenterHorizontally), maxLines = 2,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
         }
     }
 }
@@ -131,94 +69,130 @@ private val NightColors = darkColorScheme(
     label: Int, value: String, enabled: Boolean, secret: Boolean = false,
     email: Boolean = false, change: (String) -> Unit
 ) {
-    var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = value,
-        onValueChange = { if (it.length <= (if (secret) 128 else 2048)) change(it) },
-        label = { Text(stringResource(label)) },
-        enabled = enabled, singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            focusedContainerColor = MaterialTheme.colorScheme.surface
-        ),
-        visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (secret) KeyboardType.Password else if (email) KeyboardType.Email else KeyboardType.Text,
-            autoCorrectEnabled = false
-        ),
-        trailingIcon = if (secret) {
-            {
-                TextButton(onClick = { visible = !visible }, enabled = enabled,
-                    modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(if (visible) R.string.hide_password else R.string.show_password),
-                        style = MaterialTheme.typography.labelMedium)
+    var visible by remember(label) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val icon = when {
+        label == R.string.code -> R.drawable.ic_shield
+        secret -> R.drawable.ic_lock
+        label == R.string.email || label == R.string.email_link -> R.drawable.ic_mail
+        else -> R.drawable.ic_person
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val title = stringResource(label)
+        Text(title, style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(
+            value = value,
+            onValueChange = { if (it.length <= (if (secret) 128 else 2048)) change(it) },
+            enabled = enabled, singleLine = true,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
+            shape = MaterialTheme.shapes.small,
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = colors.outlineVariant,
+                unfocusedContainerColor = colors.surfaceVariant.copy(alpha = 0.48f),
+                focusedContainerColor = colors.surface, focusedLeadingIconColor = colors.primary
+            ),
+            leadingIcon = { Glyph(icon, size = 20) },
+            visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (secret) KeyboardType.Password else if (email) KeyboardType.Email else KeyboardType.Text,
+                autoCorrectEnabled = false
+            ),
+            trailingIcon = if (secret) {
+                {
+                    IconButton(onClick = { visible = !visible }, enabled = enabled) {
+                        Glyph(if (visible) R.drawable.ic_hidden else R.drawable.ic_eye,
+                            if (visible) R.string.hide_password else R.string.show_password, 20)
+                    }
                 }
-            }
-        } else null
-    )
+            } else null
+        )
+    }
 }
 
 @Composable internal fun AuthAction(label: Int, enabled: Boolean, busy: Boolean, click: () -> Unit) {
-    val modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
     val text: @Composable RowScope.() -> Unit = {
-        Text(stringResource(label), modifier = Modifier.padding(vertical = 4.dp))
+        val icon = when (label) {
+            R.string.inbox_title -> R.drawable.ic_bell
+            R.string.passkey_signin, R.string.captcha -> R.drawable.ic_shield
+            R.string.logout -> R.drawable.ic_logout
+            R.string.retry, R.string.recheck -> R.drawable.ic_refresh
+            else -> null
+        }
+        if (icon != null) {
+            Glyph(icon, size = 19)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(stringResource(label), Modifier.weight(1f, fill = false).padding(vertical = 4.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (label in listOf(R.string.login, R.string.register, R.string.continue_action)) {
+            Spacer(Modifier.width(10.dp))
+            Glyph(R.drawable.ic_arrow, size = 19)
+        }
     }
+    val shape = MaterialTheme.shapes.small
     when (label) {
-        R.string.captcha, R.string.captcha_done, R.string.have_reset_link, R.string.resend ->
-            OutlinedButton(onClick = click, enabled = enabled && !busy, modifier = modifier,
-                shape = RoundedCornerShape(28.dp),
+        R.string.captcha, R.string.captcha_done, R.string.have_reset_link, R.string.resend, R.string.passkey_signin ->
+            OutlinedButton(onClick = click, enabled = enabled && !busy, modifier = modifier, shape = shape,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = text)
         R.string.admin_entry, R.string.forget_device, R.string.logout, R.string.recheck ->
-            TextButton(onClick = click, enabled = enabled && !busy, modifier = modifier,
-                shape = RoundedCornerShape(28.dp),
+            TextButton(onClick = click, enabled = enabled && !busy, modifier = modifier, shape = shape,
                 colors = ButtonDefaults.textButtonColors(contentColor =
                     if (label == R.string.logout || label == R.string.forget_device) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.primary), content = text)
-        else -> Button(onClick = click, enabled = enabled && !busy, modifier = modifier,
-            shape = RoundedCornerShape(28.dp), content = text)
+        else -> Button(onClick = click, enabled = enabled && !busy, modifier = modifier, shape = shape, content = text)
     }
 }
 
-
 @Composable internal fun AppLoading(padding: PaddingValues, siteName: String) {
     Box(Modifier.fillMaxSize().morpheBackdrop().padding(padding), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF142D3C)) {
-                Icon(painterResource(R.drawable.ic_app), null,
-                    modifier = Modifier.padding(8.dp).size(60.dp), tint = Color.Unspecified)
-            }
-            Text(siteName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 3.dp)
-            Text(stringResource(R.string.loading),
-                style = MaterialTheme.typography.bodyMedium,
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            AppMark(76)
+            Text(siteName.ifBlank { stringResource(R.string.app_name) },
+                style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            LinearProgressIndicator(Modifier.width(132.dp).height(4.dp))
+            Text(stringResource(R.string.loading), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
+// Mirrors only the visible format rules from services/passwordPolicy.js.
+// The server checks common passwords and account-specific restrictions.
+private val passwordGroups = listOf(
+    Regex("""\p{Ll}""") to R.string.password_letters,
+    Regex("""\p{Lu}""") to R.string.password_uppercase,
+    Regex("""\p{N}""") to R.string.password_number,
+    Regex("""[^\p{L}\p{N}]""") to R.string.password_special
+)
+
+internal class PasswordCriteria(value: String) {
+    val longEnough = value.codePointCount(0, value.length) >= 10
+    val bytes = value.toByteArray(Charsets.UTF_8).size
+    val items = passwordGroups.map { (pattern, label) -> pattern.containsMatchIn(value) to label }
+    val groups = items.count { it.first }
+    val valid = longEnough && bytes <= 72 && groups >= 2
+}
+
 @Composable internal fun PasswordValidation(password: String) {
-    val items = listOf(
-        (password.length >= 8) to R.string.password_length,
-        (password.any(Char::isUpperCase) && password.any(Char::isLowerCase)) to R.string.password_letters,
-        password.any(Char::isDigit) to R.string.password_number,
-        (password.any { !it.isLetterOrDigit() }) to R.string.password_special
-    )
-    val strength = items.count { it.first }
+    val rules = remember(password) { PasswordCriteria(password) }
+    val strength = rules.groups
+    val items = rules.items
+    val colors = MaterialTheme.colorScheme
     val color = when {
-        strength <= 1 -> MaterialTheme.colorScheme.error
-        strength <= 2 -> Color(0xFFC78D17)
-        else -> MaterialTheme.colorScheme.primary
+        rules.bytes > 72 -> colors.error
+        rules.valid -> colors.primary
+        else -> colors.onSurfaceVariant
     }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text((if (rules.longEnough) "✓ " else "· ") + stringResource(R.string.password_length) +
+            "   ·   " + stringResource(R.string.password_rule, rules.bytes),
+            style = MaterialTheme.typography.bodySmall, color = color)
         LinearProgressIndicator(progress = { strength / 4f }, modifier = Modifier.fillMaxWidth().height(5.dp),
-            color = color, trackColor = MaterialTheme.colorScheme.outlineVariant)
+            color = color, trackColor = colors.outlineVariant)
         Text(stringResource(R.string.password_strength, strength),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         for (pair in items.chunked(2)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { (met, label) ->

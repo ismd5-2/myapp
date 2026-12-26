@@ -8,9 +8,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ismd5.core.AdminAccess
@@ -55,7 +54,9 @@ internal fun groupLabel(group: AdminGroup) = when (group) {
     AdminGroup.BUSINESS -> R.string.admin_group_business
     AdminGroup.OPERATIONS -> R.string.admin_group_operations
 }
-private fun metricLabel(key: String) = when (key) {
+internal fun metricLabel(key: String) = when (key) {
+    "reason" -> R.string.metric_reason
+    "checkedAt" -> R.string.metric_checked
     "users" -> R.string.metric_users
     "admins" -> R.string.metric_admins
     "cronJobs" -> R.string.metric_cron
@@ -115,7 +116,7 @@ private fun metricLabel(key: String) = when (key) {
                 }
         }
         Text(stringResource(R.string.metric_language), style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("vi" to R.string.admin_language_vi, "en" to R.string.admin_language_en)
                 .forEach { (key, text) ->
                     FilterChip(selected = language == key, onClick = { language = key },
@@ -207,7 +208,7 @@ private fun metricLabel(key: String) = when (key) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.admin_announcement_heading),
             style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = enabled, onClick = { enabled = true }, enabled = !busy,
                 label = { Text(stringResource(R.string.admin_announcement_on)) })
             FilterChip(selected = !enabled, onClick = { enabled = false }, enabled = !busy,
@@ -243,6 +244,20 @@ private fun metricLabel(key: String) = when (key) {
     }
 }
 
+@Composable private fun userRole(role: String) = stringResource(when (role) {
+    "admin" -> R.string.role_admin
+    "moderator" -> R.string.role_moderator
+    "user" -> R.string.role_member
+    else -> R.string.admin_user_unknown
+})
+
+@Composable private fun userStatus(status: String) = stringResource(when (status) {
+    "active" -> R.string.admin_user_status_active
+    "disabled" -> R.string.admin_user_status_disabled
+    "banned" -> R.string.admin_user_status_banned
+    else -> R.string.admin_user_unknown
+})
+
 @Composable private fun UsersPanel(
     users: List<AdminUser>, query: String, selected: AdminUser?,
     activity: AdminUserActivity?, failed: Boolean, busy: Boolean,
@@ -254,10 +269,15 @@ private fun metricLabel(key: String) = when (key) {
         OutlinedButton(onClick = back, enabled = !busy) {
             Text(stringResource(R.string.admin_user_back))
         }
-        Text(selected.name, style = MaterialTheme.typography.titleLarge)
-        Text(selected.email, style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(R.string.admin_user_role) + ": " + selected.role)
-        Text(stringResource(R.string.admin_user_status) + ": " + selected.status)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(R.drawable.ic_person)
+            Column(Modifier.weight(1f)) {
+                Text(selected.name, style = MaterialTheme.typography.titleLarge)
+                Text(selected.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Text(stringResource(R.string.admin_user_role) + ": " + userRole(selected.role))
+        Text(stringResource(R.string.admin_user_status) + ": " + userStatus(selected.status))
         if (failed) {
             Text(stringResource(R.string.admin_user_activity_error), color = MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
@@ -274,8 +294,11 @@ private fun metricLabel(key: String) = when (key) {
                     R.string.admin_user_yes else R.string.admin_user_no)
             )
             fields.forEach { (label, value) ->
-                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-                Text(value.ifBlank { stringResource(R.string.admin_user_unknown) })
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(value.ifBlank { stringResource(R.string.admin_user_unknown) })
+                }
             }
             OutlinedButton(onClick = retry, enabled = !busy) {
                 Text(stringResource(R.string.admin_refresh))
@@ -300,7 +323,7 @@ private fun metricLabel(key: String) = when (key) {
             )
             Text(stringResource(R.string.admin_user_edit_status),
                 style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = editedStatus == "active",
                     onClick = { editedStatus = "active" }, enabled = !busy,
                     label = { Text(stringResource(R.string.admin_user_status_active)) })
@@ -318,8 +341,11 @@ private fun metricLabel(key: String) = when (key) {
             if (confirmUser) AlertDialog(
                 onDismissRequest = { confirmUser = false },
                 title = { Text(stringResource(R.string.admin_user_confirm)) },
-                text = { Text(stringResource(R.string.admin_user_confirm_help,
-                    selected.name, editedName.trim(), editedStatus)) },
+                text = {
+                    val editedStatusLabel = userStatus(editedStatus)
+                    Text(stringResource(R.string.admin_user_confirm_help,
+                        selected.name, editedName.trim(), editedStatusLabel))
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         confirmUser = false
@@ -336,7 +362,7 @@ private fun metricLabel(key: String) = when (key) {
         return
     }
     var term by remember(query) { mutableStateOf(query) }
-    OutlinedTextField(value = term, onValueChange = { if (it.length <= 100) term = it },
+    OutlinedTextField(leadingIcon = { Glyph(R.drawable.ic_search) }, value = term, onValueChange = { if (it.length <= 100) term = it },
         modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
         label = { Text(stringResource(R.string.admin_user_search)) })
     OutlinedButton(onClick = { search(term.trim()) },
@@ -344,15 +370,19 @@ private fun metricLabel(key: String) = when (key) {
         Text(stringResource(R.string.admin_user_search_action))
     }
     users.forEach { user ->
-        MorpheCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(user.name, style = MaterialTheme.typography.titleSmall)
-                Text(user.email, style = MaterialTheme.typography.bodySmall)
-                Text(user.role + " · " + user.status,
-                    style = MaterialTheme.typography.labelSmall)
-                OutlinedButton(onClick = { select(user.id) }, enabled = !busy) {
-                    Text(stringResource(R.string.admin_user_details))
-                }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(R.drawable.ic_person)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(user.name, style = MaterialTheme.typography.titleMedium)
+                Text(user.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(userRole(user.role) + " · " + userStatus(user.status), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            OutlinedButton(onClick = { select(user.id) }, enabled = !busy,
+                modifier = Modifier.size(48.dp), contentPadding = PaddingValues(0.dp)) {
+                Glyph(R.drawable.ic_next, R.string.admin_user_details, 18)
             }
         }
     }
@@ -377,148 +407,140 @@ private fun metricLabel(key: String) = when (key) {
         title = { Text(selectedOperation.title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.operation_status, selectedOperation.status))
-            selectedOperation.progress?.let { Text(stringResource(R.string.operation_progress, it)) }
+            selectedOperation.progress?.let {
+                LinearProgressIndicator(progress = { it / 100f }, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.operation_progress, it))
+            }
             selectedOperation.startedAt?.let { Text(stringResource(R.string.operation_started, it)) }
             selectedOperation.finishedAt?.let { Text(stringResource(R.string.operation_finished, it)) }
             selectedOperation.attempts?.let { Text(stringResource(R.string.operation_attempts, it)) }
         } }, confirmButton = { TextButton(onClick = closeOperation) { Text(stringResource(R.string.admin_cancel)) } })
-    val group=section.group
+    val group = section.group
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
+    val sections = allowed.filter { it.group == group }
+    val groups = AdminGroup.entries.filter { candidate -> allowed.any { it.group == candidate } }
     val sitePreferences = data?.sitePreferences
     val seoDraft = data?.seoDraft
     val announcement = data?.announcement
-    var draftName by remember(siteName) { mutableStateOf(siteName) }
-    var confirmName by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().morpheBackdrop().padding(padding).padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(siteName,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.admin_dashboard),style=MaterialTheme.typography.headlineSmall)
+    val editable = (section == AdminSection.SITE && access.can("settings.write")) ||
+        (section == AdminSection.SEO && access.can("seo.write")) ||
+        (section == AdminSection.USERS && canWriteUsers)
+    var draftName by remember(siteName, section) { mutableStateOf(siteName) }
+    var confirmName by remember(section) { mutableStateOf(false) }
+    BackHandler(enabled = selectedUser != null && selectedOperation == null) { if (!busy) backToUsers() }
+    if (confirmName && section == AdminSection.SITE && access.can("settings.write")) {
+        AlertDialog(
+            onDismissRequest = { confirmName = false },
+            title = { Text(stringResource(R.string.admin_confirm_site_name)) },
+            text = { Text(draftName.trim()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmName = false
+                    changeSiteName(draftName.trim())
+                }, enabled = !busy) { Text(stringResource(R.string.admin_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmName = false }) {
+                    Text(stringResource(R.string.admin_cancel))
+                }
             }
-            NativeSettingsButton(siteName)
+        )
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().morpheBackdrop().padding(padding).consumeWindowInsets(padding)
+        .imePadding(), contentAlignment = Alignment.TopCenter) {
+        val docked = maxHeight >= 420.dp
+        val navigate: @Composable () -> Unit = {
+            if (groups.size > 1) NativeGroupNavigation(group, groups, busy) { item ->
+                allowed.firstOrNull { it.group == item }?.let(select)
+            }
         }
-        val sections=allowed.filter { it.group==group }
-        OutlinedButton(onClick = openInbox, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.inbox_title)) }
-        if(sections.isNotEmpty()) {
-            ScrollableTabRow(selectedTabIndex=sections.indexOf(section).coerceAtLeast(0),
-                edgePadding=0.dp,containerColor=androidx.compose.ui.graphics.Color.Transparent,
-                divider={}) {
-                sections.forEach { item ->
-                    Tab(selected=section==item,onClick={select(item)},enabled=!busy,
-                        text={Text(stringResource(sectionLabel(item)))})
-                }
-            }
-        }
-        Text(stringResource(if ((section == AdminSection.SITE && access.can("settings.write")) ||
-            (section == AdminSection.SEO && access.can("seo.write")) ||
-            (section == AdminSection.USERS && canWriteUsers))
-            R.string.admin_edit_limited else R.string.admin_readonly),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (confirmName && section == AdminSection.SITE && access.can("settings.write")) {
-            AlertDialog(
-                onDismissRequest = { confirmName = false },
-                title = { Text(stringResource(R.string.admin_confirm_site_name)) },
-                text = { Text(draftName.trim()) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        confirmName = false
-                        changeSiteName(draftName.trim())
-                    }, enabled = !busy) { Text(stringResource(R.string.admin_confirm)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmName = false }) {
-                        Text(stringResource(R.string.admin_cancel))
-                    }
-                }
-            )
-        }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (section == AdminSection.SITE && access.can("settings.write") &&
-                sitePreferences != null && !failed) {
-                OutlinedTextField(value = draftName, onValueChange = {
-                    if (it.length <= 120) draftName = it
-                }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.metric_app_name)) })
-                OutlinedButton(onClick = { confirmName = true },
-                    enabled = !busy && draftName.trim().isNotEmpty() &&
-                        draftName.trim() != siteName && draftName.none(Char::isISOControl)) {
-                    Text(stringResource(R.string.admin_save_site_name))
-                }
-                SiteSettingsEditor(sitePreferences, busy, updateSitePreferences)
-                if (announcement != null) {
-                    HorizontalDivider()
-                    AnnouncementEditor(announcement, busy, updateAnnouncement)
-                }
-                HorizontalDivider()
-            }
-            if (section == AdminSection.SEO && access.can("seo.write") &&
-                seoDraft != null && !failed) {
-                SeoDraftEditor(seoDraft, busy, saveSeoDraft)
-                HorizontalDivider()
-            }
-            if (failed) {
-                Text(stringResource(R.string.admin_load_failed), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
-            } else if (!busy && data != null) {
-                data.metrics.forEach { metric ->
-                    MorpheCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(stringResource(metricLabel(metric.title)),
-                                style = MaterialTheme.typography.labelMedium)
-                            Text(metric.detail, style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.widthIn(max = 880.dp).fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val scroll = rememberScrollState()
+            LaunchedEffect(section, page, selectedUser?.id, userQuery) { scroll.scrollTo(0) }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DashboardHeader(siteName, busy, openInbox, refreshSession, logout)
+                if (!docked) navigate()
+                if (sections.size > 1) {
+                    key(group) {
+                        PrimaryScrollableTabRow(selectedTabIndex = sections.indexOf(section).coerceAtLeast(0),
+                            edgePadding = 0.dp, containerColor = Color.Transparent, divider = {}) {
+                            sections.forEach { item ->
+                                Tab(selected = section == item, onClick = { select(item) }, enabled = !busy,
+                                    text = { Text(stringResource(sectionLabel(item))) })
+                            }
                         }
                     }
                 }
-                if (section == AdminSection.USERS) {
-                    UsersPanel(data.users, userQuery, selectedUser, userActivity, userActivityError,
-                        busy, searchUsers, selectUser, backToUsers, retryUserActivity,
-                        canWriteUsers, currentUserId, updateUser)
-                }
-                if (section != AdminSection.USERS) data.rows.forEach { row ->
-                    MorpheCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(row.title, style = MaterialTheme.typography.titleSmall)
-                            row.id?.let { id -> OutlinedButton(onClick = { inspectOperation(id) }, enabled = !busy) {
-                                Text(stringResource(R.string.operation_details))
-                            } }
-                            if (row.detail.isNotBlank())
-                                Text(row.detail, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionBanner(section, editable, busy, retry)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (failed) {
+                    MorphePanel {
+                        Text(stringResource(R.string.admin_load_failed), color = MaterialTheme.colorScheme.error)
+                        OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
+                    }
+                } else if (data != null) {
+                    if (selectedUser == null) MetricGrid(data.metrics)
+                    if (section == AdminSection.OVERVIEW) QuickAccess(allowed, busy, select)
+                    if (section == AdminSection.SITE && access.can("settings.write") && sitePreferences != null) {
+                        MorphePanel {
+                            OutlinedTextField(value = draftName, onValueChange = {
+                                if (it.length <= 120) draftName = it
+                            }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.metric_app_name)) })
+                            OutlinedButton(onClick = { confirmName = true },
+                                enabled = !busy && draftName.trim().isNotEmpty() &&
+                                    draftName.trim() != siteName && draftName.none(Char::isISOControl)) {
+                                Text(stringResource(R.string.admin_save_site_name))
+                            }
+                        }
+                        MorphePanel { SiteSettingsEditor(sitePreferences, busy, updateSitePreferences) }
+                        if (announcement != null) {
+                            MorphePanel { AnnouncementEditor(announcement, busy, updateAnnouncement) }
+                        }
+                    }
+                    if (section == AdminSection.SEO && access.can("seo.write") && seoDraft != null) {
+                        MorphePanel { SeoDraftEditor(seoDraft, busy, saveSeoDraft) }
+                    }
+                    if (section == AdminSection.USERS) {
+                        MorphePanel {
+                            UsersPanel(data.users, userQuery, selectedUser, userActivity, userActivityError,
+                                busy, searchUsers, selectUser, backToUsers, retryUserActivity,
+                                canWriteUsers, currentUserId, updateUser)
+                        }
+                    }
+                    if (section != AdminSection.USERS) data.rows.forEach { row ->
+                        MorphePanel {
+                            Text(row.title, style = MaterialTheme.typography.titleMedium)
+                            if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            row.id?.let { id ->
+                                OutlinedButton(onClick = { inspectOperation(id) }, enabled = !busy) {
+                                    Text(stringResource(R.string.operation_details))
+                                }
+                            }
+                        }
+                    }
+                    if (section != AdminSection.USERS && data.metrics.isEmpty() && data.rows.isEmpty())
+                        MorphePanel { Text(stringResource(R.string.admin_empty)) }
+                    if (section.pageable && selectedUser == null) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            FilledTonalIconButton(onClick = { changePage(-1) }, enabled = page > 1 && !busy) {
+                                Glyph(R.drawable.ic_previous, R.string.admin_previous)
+                            }
+                            Text(stringResource(R.string.admin_page, page), style = MaterialTheme.typography.labelLarge)
+                            FilledTonalIconButton(onClick = { changePage(1) }, enabled = data.hasNext && !busy) {
+                                Glyph(R.drawable.ic_next, R.string.admin_next)
+                            }
                         }
                     }
                 }
-                if (section != AdminSection.USERS && data.metrics.isEmpty() && data.rows.isEmpty())
-                    Text(stringResource(R.string.admin_empty))
-                if (section.pageable && selectedUser == null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        OutlinedButton(onClick = { changePage(-1) }, enabled = page > 1 && !busy) {
-                            Text(stringResource(R.string.admin_previous))
-                        }
-                        Text(stringResource(R.string.admin_page, page))
-                        OutlinedButton(onClick = { changePage(1) }, enabled = data.hasNext && !busy) {
-                            Text(stringResource(R.string.admin_next))
-                        }
-                    }
-                }
+                Spacer(Modifier.height(4.dp))
             }
+            if (docked) navigate()
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = retry, enabled = !busy) {
-                Text(stringResource(R.string.admin_refresh))
-            }
-            TextButton(onClick = refreshSession, enabled = !busy) {
-                Text(stringResource(R.string.recheck))
-            }
-            TextButton(onClick = logout, enabled = !busy) {
-                Text(stringResource(R.string.logout))
-            }
-        }
-        NativeGroupNavigation(group,AdminGroup.entries.filter { candidate ->
-            allowed.any { it.group==candidate }
-        },busy) { item -> allowed.firstOrNull { it.group==item }?.let(select) }
     }
 }

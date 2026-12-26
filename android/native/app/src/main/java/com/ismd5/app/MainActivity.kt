@@ -619,7 +619,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun AuthScreen(ui: AuthUi, vm: AuthViewModel, language: String, browser: (String) -> Unit) {
+@Composable internal fun AuthScreen(ui: AuthUi, vm: AuthViewModel, language: String, browser: (String) -> Unit) {
     if (ui.inboxOpen && ui.session is SessionSnapshot.Verified && ui.screen in setOf(Screen.SESSION, Screen.DASHBOARD))
         NotificationInbox(ui.inbox, ui.busy, ui.inboxError, vm::closeInbox, { vm.loadInbox() }, { vm.loadInbox(true) }, vm::readNotice)
     val snackbar = remember { SnackbarHostState() }
@@ -684,6 +684,13 @@ class MainActivity : ComponentActivity() {
                 @Composable fun field(label: Int, value: String, secret: Boolean = false, email: Boolean = false, change: (String) -> Unit) {
                     AuthField(label, value, !ui.busy, secret, email, change)
                 }
+                @Composable fun ConfirmPassword() {
+                    field(R.string.confirm_password, confirm, true) { confirm = it }
+                    if (confirm.isNotEmpty() && confirm != password) {
+                        Text(stringResource(R.string.password_mismatch), color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 @Composable fun action(label: Int, enabled: Boolean = true, click: () -> Unit) {
                     AuthAction(label, enabled, ui.busy, click)
                 }
@@ -698,7 +705,8 @@ class MainActivity : ComponentActivity() {
                         if (ui.passkeyAvailable) action(R.string.passkey_signin) { vm.passkey(context) }
                         field(R.string.identifier, identifier, email = true) { identifier = it }
                         field(R.string.password, password, secret = true) { password = it }
-                        TextButton(onClick = { vm.navigate(Screen.FORGOT) }, enabled = !ui.busy) {
+                        TextButton(onClick = { vm.navigate(Screen.FORGOT) }, enabled = !ui.busy,
+                            modifier = Modifier.align(Alignment.End)) {
                             Text(stringResource(R.string.forgot), style = MaterialTheme.typography.labelMedium)
                         }
                         action(R.string.login, identifier.isNotBlank() && password.isNotEmpty()) {
@@ -709,9 +717,9 @@ class MainActivity : ComponentActivity() {
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            horizontalArrangement = Arrangement.Center) {
                             Text(stringResource(R.string.new_here), style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f))
+                                modifier = Modifier.weight(1f, fill = false))
                             TextButton(onClick = { vm.navigate(Screen.REGISTER) }, enabled = !ui.busy) {
                                 Text(stringResource(R.string.register))
                             }
@@ -722,8 +730,8 @@ class MainActivity : ComponentActivity() {
                         field(R.string.email, identifier, email = true) { identifier = it }
                         field(R.string.password, password, true) { password = it }
                         PasswordValidation(password)
-                        field(R.string.confirm_password, confirm, true) { confirm = it }
-                        action(R.string.register, name.isNotBlank() && identifier.length >= 3 && password.length in 8..128 && password == confirm) {
+                        ConfirmPassword()
+                        action(R.string.register, name.isNotBlank() && identifier.length >= 3 && password == confirm && PasswordCriteria(password).valid) {
                             vm.register(name, identifier, password, confirm); password = ""; confirm = ""
                         }
                         if (ui.captchaAvailable) action(R.string.captcha, identifier.isNotBlank()) { vm.captcha("register", identifier); password = ""; confirm = "" }
@@ -739,10 +747,9 @@ class MainActivity : ComponentActivity() {
                     Screen.RESET -> {
                         field(R.string.email_link, link) { link = it }
                         field(R.string.password, password, true) { password = it }
-                        field(R.string.confirm_password, confirm, true) { confirm = it }
-                        Text(stringResource(R.string.password_rule), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        action(R.string.reset, password.length in 8..128 && password == confirm) {
+                        PasswordValidation(password)
+                        ConfirmPassword()
+                        action(R.string.reset, password == confirm && PasswordCriteria(password).valid) {
                             vm.reset(link, password, confirm); password = ""; confirm = ""; link = ""
                         }
                     }
@@ -762,10 +769,9 @@ class MainActivity : ComponentActivity() {
                     Screen.CHANGE -> {
                         field(R.string.current_password, code, true) { code = it }
                         field(R.string.password, password, true) { password = it }
-                        field(R.string.confirm_password, confirm, true) { confirm = it }
-                        Text(stringResource(R.string.password_rule), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        action(R.string.reset, code.isNotEmpty() && password.length in 8..128 && password == confirm) {
+                        PasswordValidation(password)
+                        ConfirmPassword()
+                        action(R.string.reset, code.isNotEmpty() && password == confirm && PasswordCriteria(password).valid) {
                             vm.change(code, password, confirm); code = ""; password = ""; confirm = ""
                         }
                         action(R.string.logout) { vm.logout() }
