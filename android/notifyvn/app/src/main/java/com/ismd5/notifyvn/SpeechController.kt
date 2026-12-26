@@ -1,282 +1,267 @@
 package com.ismd5.notifyvn
 
 import android.content.Context
-import android.media.AudioFocusRequest
-import android.media.AudioAttributes
-import android.media.AudioDeviceCallback
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.os.SystemClock
 import android.speech.tts.Voice
 import java.util.ArrayDeque
-import java.util.Locale
 
-object SpeechController {
+internal enum class ReaderState { IDLE, STARTING, READY, SPEAKING, RECOVERING, FAILED }
+internal data class ReaderStatus(val state: ReaderState, val waiting: Int)
+
+/** Only the main looper owns the queue, active utterance, timers and session identity. */
+internal class SpeechReader(
+    private val app: Context,
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    private val create: () -> SpeechEngine = { AndroidSpeechEngine(app) }
+) {
+    private data class Item(val text: String, val remote: Boolean, val preview: Boolean,
+                            val voice: String?, val retried: Boolean = false)
     private val main = Handler(Looper.getMainLooper())
-    private data class Utterance(val text: String, val remote: Boolean = false)
-    private val queue = ArrayDeque<Utterance>()
-    private val voiceCallbacks = mutableListOf<(List<Voice>) -> Unit>()
-    private var engine: TextToSpeech? = null
-    private var ready = false
-    private var speaking = false
-    private var previewVoiceName: String? = null
-    private var counter = 0L
-    private var audioCallback: AudioDeviceCallback? = null
-    private var focusRequest: AudioFocusRequest? = null
-    private var focusManager: AudioManager? = null
-    private var focusHeld = false
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (change == AudioManager.AUDIOFOCUS_LOSS ||
-            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            main.post {
-                queue.clear()
-                engine?.stop()
-                speaking = false
-                releaseFocus()
-            }
+    private val queue = ArrayDeque<Item>()
+    private val callbacks = mutableListOf<(List<Voice>) -> Unit>()
+    private val audio = SpeechAudio(app, ::interrupt)
+    private var engine: SpeechEngine? = null
+    private var active: Item? = null
+    private var activeId: String? = null
+    private var sequence = 0L
+    private var state = ReaderState.IDLE
+    private var failures = 0
+    private var timer: Runnable? = null
+    private var expires = 0L
+    val status get() = ReaderStatus(state, queue.size)
+    val packageName get() = engine?.packageName
+
+    companion object {
+        const val INIT_MS = 12000L
+        private val retryDelays = longArrayOf(1000, 4000, 12000)
+        fun deadline(length: Int, rate: Float): Long =
+            (10000L + (length * 180L / rate.coerceIn(0.5f, 2f)).toLong()).coerceIn(15000L, 190000L)
+    }
+
+    private fun cancelTimer() {
+        timer?.let { main.removeCallbacks(it) }
+        timer = null
+    }
+
+    private fun after(delay: Long, action: () -> Unit) {
+        cancelTimer()
+        val task = Runnable { timer = null; action() }
+        expires = elapsed() + delay
+        timer = task
+        main.postDelayed(task, delay)
+    }
+
+    // Handler delays exclude deep sleep. Check again when a notification wakes the device.
+    fun onWake() {
+        val task = timer ?: return
+        if (elapsed() >= expires) {
+            main.removeCallbacks(task)
+            task.run()
         }
     }
 
-    private fun acquireFocus(context: Context) {
-        if (focusHeld || !AppSettings.enabled(context, AppSettings.AUDIO_DUCK)) return
-        val mgr = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(attrs).setAcceptsDelayedFocusGain(false)
-            .setOnAudioFocusChangeListener(focusListener, main).build()
-        focusManager = mgr
-        focusRequest = request
-        focusHeld = try {
-            mgr.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        } catch (error: Exception) {
-            // Android 15+ may reject audio focus while no activity/foreground service is active.
-            // Ducking is optional; never crash the listener or prevent TTS if rejected.
-            android.util.Log.w("NotifyVN-TTS", "Audio focus unavailable: " + error.message)
-            false
+    fun enqueue(text: String, remote: Boolean = false, preview: Boolean = false, voice: String? = null): Boolean {
+        if (text.isBlank() || !AudioOutputs.canSpeak(app)) return true
+        if (preview) clear() else onWake()
+        if (queue.count { it.remote == remote } >= 20) {
+            if (remote) return false // The feed worker retains its cursor and retries.
+            queue.remove(queue.first { !it.remote })
         }
-    }
-
-    private fun releaseFocus() {
-        if (focusHeld) {
-            try {
-                focusRequest?.let { focusManager?.abandonAudioFocusRequest(it) }
-            } catch (error: Exception) {
-                android.util.Log.w("NotifyVN-TTS", "Audio focus release: " + error.message)
-            }
-        }
-        focusHeld = false
-        focusRequest = null
-        focusManager = null
-    }
-
-    fun say(context: Context, text: String) {
-        val app = context.applicationContext
-        main.post {
-            if (!AppSettings.enabled(app, AppSettings.ENABLED) || !AudioOutputs.canSpeak(app)) return@post
-            previewVoiceName = null
-            if (queue.count { !it.remote } >= 20) queue.remove(queue.first { !it.remote })
-            queue.addLast(Utterance(text.take(500)))
-            ensureEngine(app)
-            speakNext(app)
-        }
-    }
-
-    // The feed retries on its worker instead of evicting unspoken messages.
-    internal fun tryRemote(app: Context, text: String): Boolean {
-        check(Looper.myLooper() == Looper.getMainLooper())
-        if (queue.count { it.remote } >= 20) return false
-        previewVoiceName = null
-        queue.addLast(Utterance(text.take(500), remote = true))
-        ensureEngine(app)
-        speakNext(app)
+        queue.addLast(Item(text.take(500), remote, preview, voice))
+        ensure()
+        advance()
+        ReaderHealth.changed()
         return true
     }
 
-    /** Apply a newly saved exclusion/filter immediately to pending speech. */
-    fun clearPending() {
-        main.post {
-            queue.clear()
-            engine?.stop()
-            speaking = false
-            releaseFocus()
+    fun voices(callback: (List<Voice>) -> Unit) {
+        if (state == ReaderState.READY || state == ReaderState.SPEAKING)
+            callback(engine?.voices.orEmpty())
+        else {
+            callbacks.add(callback)
+            ensure()
         }
+    }
+
+    private fun reportVoices() {
+        val voices = engine?.voices.orEmpty()
+        val pending = callbacks.toList()
+        callbacks.clear()
+        pending.forEach { it(voices) }
+    }
+
+    private fun ensure() {
+        if (engine != null || state == ReaderState.RECOVERING) return
+        state = ReaderState.STARTING
+        val session = create()
+        engine = session
+        after(INIT_MS) { recover(ReaderEvent.INIT_TIMEOUT) }
+        ReaderHealth.changed()
+        session.start({ ok ->
+            if (engine === session && state == ReaderState.STARTING) {
+                cancelTimer()
+                if (!ok) recover(ReaderEvent.INIT_FAILED)
+                else {
+                    state = ReaderState.READY
+                    if (queue.isEmpty()) recovered()
+                    reportVoices()
+                    advance()
+                    ReaderHealth.changed()
+                }
+            }
+        }, { id, outcome ->
+            if (engine === session && id == activeId) finish(outcome)
+        })
+    }
+
+    private fun advance() {
+        if (state != ReaderState.READY) return
+        val session = engine ?: return
+        if (!AudioOutputs.canSpeak(app)) {
+            queue.clear()
+            audio.release()
+            return
+        }
+        while (queue.isNotEmpty()) {
+            val item = queue.removeFirst()
+            if (!item.preview && (!AppSettings.enabled(app, AppSettings.ENABLED) ||
+                    AppSettings.withinQuietHours(app))) continue
+            val options = VoiceOptions.read(app, item.voice)
+            val id = "nv-" + ++sequence
+            active = item
+            activeId = id
+            state = ReaderState.SPEAKING
+            audio.acquire()
+            after(deadline(item.text.length, options.rate)) { recover(ReaderEvent.TIMEOUT) }
+            session.speak(id, item.text, options)
+            return
+        }
+        audio.release()
+    }
+
+    private fun finish(outcome: Outcome) {
+        when (outcome) {
+            Outcome.REJECTED -> {
+                // Only a synchronous rejection guarantees that playback never started.
+                active?.takeUnless { it.retried }?.let { queue.addFirst(it.copy(retried = true)) }
+                recover(ReaderEvent.REJECTED)
+            }
+            Outcome.ERROR -> recover(ReaderEvent.ERROR)
+            Outcome.DONE, Outcome.STOPPED -> {
+                if (outcome == Outcome.STOPPED) ReaderHealth.record(app, ReaderEvent.STOPPED)
+                else recovered()
+                cancelTimer()
+                active = null
+                activeId = null
+                state = ReaderState.READY
+                advance()
+                ReaderHealth.changed()
+            }
+        }
+    }
+
+    private fun recovered() {
+        if (failures > 0) ReaderHealth.record(app, ReaderEvent.RECOVERED)
+        failures = 0
+    }
+
+    private fun retire() {
+        cancelTimer()
+        activeId = null
+        active = null
+        audio.release()
+        val previous = engine
+        engine = null
+        state = ReaderState.IDLE
+        previous?.close()
+    }
+
+    private fun recover(reason: ReaderEvent) {
+        retire()
+        ReaderHealth.record(app, reason)
+        if (failures < retryDelays.size) {
+            state = ReaderState.RECOVERING
+            after(retryDelays[failures++]) {
+                state = ReaderState.IDLE
+                ensure()
+            }
+        } else {
+            // Do not loop forever or replay stale notifications when voice data is missing.
+            state = ReaderState.FAILED
+            failures = 0
+            queue.clear()
+            reportVoices()
+        }
+        ReaderHealth.changed()
+    }
+
+    fun interrupt(reason: ReaderEvent) {
+        if (active == null && queue.isEmpty()) return
+        ReaderHealth.record(app, reason)
+        clear()
+    }
+
+    fun clear() {
+        queue.clear()
+        if (active != null) {
+            cancelTimer()
+            active = null
+            activeId = null
+            state = ReaderState.READY
+            engine?.stop()
+        } else if (callbacks.isEmpty() && state == ReaderState.RECOVERING) {
+            cancelTimer()
+            state = ReaderState.IDLE
+        }
+        failures = 0
+        audio.release()
+        ReaderHealth.changed()
+    }
+
+    fun restart() {
+        retire()
+        failures = 0
+        ensure()
+    }
+}
+
+object SpeechController {
+    private val main = Handler(Looper.getMainLooper())
+    private var instance: SpeechReader? = null
+    internal fun reader(context: Context) =
+        instance ?: SpeechReader(context.applicationContext).also { instance = it }
+
+    fun say(context: Context, text: String) {
+        val app = context.applicationContext
+        val submit = Runnable {
+            if (AppSettings.enabled(app, AppSettings.ENABLED)) reader(app).enqueue(text)
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) submit.run() else main.post(submit)
+    }
+
+    internal fun tryRemote(app: Context, text: String): Boolean {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        return reader(app).enqueue(text, remote = true)
+    }
+
+    fun clearPending() {
+        if (Looper.myLooper() == Looper.getMainLooper()) instance?.clear()
+        else main.post { instance?.clear() }
     }
 
     fun availableVietnameseVoices(context: Context, callback: (List<Voice>) -> Unit) {
-        val app = context.applicationContext
-        main.post {
-            if (ready) {
-                callback(viVoices(engine))
-            } else {
-                voiceCallbacks.add(callback)
-                ensureEngine(app)
-            }
-        }
-    }
-
-    private fun viVoices(tts: TextToSpeech?): List<Voice> = try {
-        tts?.voices.orEmpty().filter { it.locale.language.equals("vi", true) }
-            .sortedWith(compareBy<Voice> { it.isNetworkConnectionRequired }.thenBy { it.name })
-    } catch (_: Exception) { emptyList() }
-
-    private fun notifyVoiceCallbacks() {
-        val voices = if (ready) viVoices(engine) else emptyList()
-        val callbacks = voiceCallbacks.toList()
-        voiceCallbacks.clear()
-        callbacks.forEach { it(voices) }
+        main.post { reader(context).voices(callback) }
     }
 
     fun preview(context: Context, text: String, voiceName: String? = null) {
-        val app = context.applicationContext
-        main.post {
-            if (!AudioOutputs.canSpeak(app)) return@post
-            queue.clear()
-            engine?.stop()
-            speaking = false
-            releaseFocus()
-            previewVoiceName = voiceName
-            queue.add(Utterance(text))
-            ensureEngine(app)
-            speakNext(app)
-        }
+        main.post { reader(context).enqueue(text, preview = true, voice = voiceName) }
     }
 
-    /** The user may have installed voice data through an external TTS installer. */
     fun refreshVoices(context: Context, callback: (List<Voice>) -> Unit) {
-        val app = context.applicationContext
-        main.post {
-            voiceCallbacks.add(callback)
-            queue.clear()
-            engine?.stop()
-            releaseFocus()
-            engine?.shutdown()
-            engine = null
-            ready = false
-            speaking = false
-            previewVoiceName = null
-            ensureEngine(app)
-        }
+        main.post { reader(context).apply { restart(); voices(callback) } }
     }
 
-    fun enginePackage(): String? = try {
-        engine?.defaultEngine
-    } catch (_: Exception) { null }
-
-    private fun ensureEngine(context: Context) {
-        if (audioCallback == null) {
-            val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val callback = object : AudioDeviceCallback() {
-                override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
-                    main.post {
-                        if (AppSettings.enabled(context, AppSettings.HEADPHONES_ONLY) &&
-                            !AudioOutputs.isExternalAudioConnected(context)) {
-                            queue.clear()
-                            engine?.stop()
-                            speaking = false
-                            releaseFocus()
-                        }
-                    }
-                }
-            }
-            manager.registerAudioDeviceCallback(callback, main)
-            audioCallback = callback
-        }
-        if (engine != null) return
-        ready = false
-        engine = TextToSpeech(context) { status ->
-            main.post {
-                val tts = engine ?: return@post
-                if (status != TextToSpeech.SUCCESS) {
-                    queue.clear()
-                    ready = false
-                    releaseFocus()
-                    notifyVoiceCallbacks()
-                    return@post
-                }
-                val result = tts.setLanguage(Locale.forLanguageTag("vi-VN"))
-                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    ready = false
-                    queue.clear()
-                    releaseFocus()
-                    notifyVoiceCallbacks()
-                    return@post
-                }
-                tts.setAudioAttributes(
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-                )
-                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String) {}
-                    override fun onDone(utteranceId: String) { finish(context) }
-                    @Deprecated("Android TTS compatibility")
-                    override fun onError(utteranceId: String) { finish(context) }
-                    override fun onError(utteranceId: String, errorCode: Int) { finish(context) }
-                })
-                ready = true
-                notifyVoiceCallbacks()
-                speakNext(context)
-            }
-        }
-    }
-
-    private fun finish(context: Context) {
-        main.post {
-            speaking = false
-            if (queue.isEmpty()) releaseFocus()
-            speakNext(context)
-        }
-    }
-
-    private fun speakNext(context: Context) {
-        if (!ready || speaking || queue.isEmpty()) {
-            if (!speaking && queue.isEmpty()) releaseFocus()
-            return
-        }
-        if (!AudioOutputs.canSpeak(context)) {
-            queue.clear()
-            releaseFocus()
-            return
-        }
-        acquireFocus(context)
-        val tts = engine ?: return
-        val female = AppSettings.enabled(context, AppSettings.FEMALE)
-        val voices = try {
-            tts.voices.orEmpty().filter { it.locale.language == "vi" }
-        } catch (_: Exception) { emptyList() }
-        val selected = previewVoiceName ?: AppSettings.voice(context)
-        val selectedVoice = voices.firstOrNull { it.name == selected }
-        if (selectedVoice != null) {
-            tts.voice = selectedVoice
-        } else if (female) {
-            val preferred = voices.firstOrNull { voice ->
-                voice.name.contains("female", true) ||
-                voice.name.contains("vif", true) ||
-                voice.name.contains("nu-", true)
-            }
-            if (preferred != null) tts.voice = preferred
-        } else {
-            tts.setLanguage(Locale.forLanguageTag("vi-VN"))
-        }
-        tts.setSpeechRate(AppSettings.speed(context))
-        tts.setPitch(AppSettings.number(context, AppSettings.PITCH, 1.0f).coerceIn(0.5f, 2f))
-        val options = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,
-                AppSettings.number(context, AppSettings.VOLUME, 1.0f).coerceIn(0f, 1f))
-        }
-        speaking = true
-        counter += 1
-        val result = tts.speak(queue.removeFirst().text, TextToSpeech.QUEUE_FLUSH, options, "nv-" + counter)
-        previewVoiceName = null
-        if (result == TextToSpeech.ERROR) {
-            speaking = false
-            if (queue.isEmpty()) releaseFocus()
-            speakNext(context)
-        }
-    }
+    fun enginePackage(): String? = instance?.packageName
 }

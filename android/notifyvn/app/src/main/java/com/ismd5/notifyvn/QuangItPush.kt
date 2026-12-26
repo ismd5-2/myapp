@@ -1,7 +1,6 @@
 package com.ismd5.notifyvn
 
 import android.app.Application
-import android.app.NotificationManager
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -10,11 +9,9 @@ import android.app.job.JobWorkItem
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -167,7 +164,7 @@ internal object QuangItPush {
                         "Đã đăng ký nhận tin nền"
                     }
                 }
-            }.getOrDefault("Chưa đăng ký được · Kiểm tra QuangIT và dịch vụ Google Play")
+            }.getOrDefault("Chưa đăng ký được · Kiểm tra máy chủ và dịch vụ Google Play")
             main.post {
                 if (pair.current(app)) {
                     val editor = QuangItFeed.prefs(app).edit()
@@ -192,25 +189,18 @@ internal object QuangItPush {
             .enqueue(job, JobWorkItem(Intent().putExtra("binding", pair.binding)))
     }
 
-    private fun granted(c: Context): Boolean {
-        val component = ComponentName(c, NotificationReaderService::class.java)
-        if (Build.VERSION.SDK_INT >= 27)
-            return c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
-        return Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners").orEmpty()
-            .split(":").any { it.equals(component.flattenToString(), true) }
-    }
 
     fun sync(c: Context, binding: String?) {
         val pair = pairing(c) ?: return
-        if (pair.binding != binding || !granted(c)) return
-        while (pair.current(c) && granted(c)) {
+        if (pair.binding != binding || !notificationAccess(c)) return
+        while (pair.current(c) && notificationAccess(c)) {
             val requested = QuangItFeed.resumeFrom(c)
             val page = QuangItFeed.parseFrame(pair.call("snapshot", cursor = requested), requested)
-            if (!QuangItFeed.consume(c, page) { pair.current(c) && granted(c) }) return
+            if (!QuangItFeed.consume(c, page) { pair.current(c) && notificationAccess(c) }) return
             if (!page.more) break
         }
         main.post {
-            if (pair.current(c) && granted(c)) {
+            if (pair.current(c) && notificationAccess(c)) {
                 state = "Đã nhận tín hiệu và đồng bộ"
                 QuangItFeed.onStatus?.invoke()
             }

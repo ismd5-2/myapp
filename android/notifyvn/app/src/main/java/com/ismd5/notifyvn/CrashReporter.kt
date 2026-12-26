@@ -1,7 +1,6 @@
 package com.ismd5.notifyvn
 
 import android.content.Context
-import android.util.Log
 
 /** Local-only error diagnostics, capped to avoid leaking large notification payloads. */
 object CrashReporter {
@@ -12,7 +11,7 @@ object CrashReporter {
             val message = java.text.SimpleDateFormat("HH:mm:ss dd/MM/yyyy",
                 java.util.Locale.getDefault()).format(java.util.Date()) +
                 " [" + tag + "] " +
-                Log.getStackTraceString(error).take(3500)
+                error.javaClass.simpleName + "\n" + error.stackTrace.take(12).joinToString("\n")
             context.getSharedPreferences(STORE,Context.MODE_PRIVATE)
                 .edit().putString(KEY,message).apply()
         } catch (_: Exception) { }

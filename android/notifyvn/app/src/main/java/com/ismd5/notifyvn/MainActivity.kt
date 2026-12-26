@@ -2,7 +2,6 @@ package com.ismd5.notifyvn
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.NotificationManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
@@ -45,7 +44,7 @@ class MainActivity : Activity() {
         const val REQUEST_EXPORT_CONFIG=7711
         const val REQUEST_IMPORT_CONFIG=7712
     }
-    private val purple get() = UiAppearance.accent(this)
+    private val purple get() = UiAppearance.actionColor(this)
     private val dark get() = UiAppearance.foreground(this)
     private val muted get() = UiAppearance.secondary(this)
     private val isDark get() = UiAppearance.isDark(this)
@@ -63,7 +62,7 @@ class MainActivity : Activity() {
     private var feedStatus: TextView? = null
     private val showFeedStatus: () -> Unit = {
         val host = QuangItFeed.origin(this)
-        feedStatus?.text = if (host.isEmpty()) "Chưa kết nối" else "$host\nSSE · ${QuangItFeed.status}\nFCM · ${QuangItPush.status(this)}"
+        feedStatus?.text = if (host.isEmpty()) "Chưa kết nối" else "SSE · ${QuangItFeed.status}\nFCM · ${QuangItPush.status(this)}"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -152,28 +151,29 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(22), dp(20), dp(17))
+            setPadding(dp(18), dp(10), dp(18), dp(10))
             setBackgroundColor(Color.TRANSPARENT)
         }
-        val headerForeground = dark
-        val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        heading.addView(text(getString(R.string.headline), 22f, headerForeground, true))
-        heading.addView(text(when(currentPage) {
-            "home" -> "Trang chủ"
-            "history" -> "Lịch sử thông báo"
-            else -> "Cài đặt ứng dụng"
-        }, 13f, muted))
-        header.addView(heading, LinearLayout.LayoutParams(0,
-            LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val indicator = text(if (AppSettings.enabled(this, AppSettings.ENABLED))
-            "● Đang bật" else "○ Đang tắt", 12f, purple, true).apply {
-            setPadding(dp(12),dp(9),dp(12),dp(9))
-            background=GradientDrawable().apply {
-                setColor(MorpheStyle.blend(UiAppearance.surface(this@MainActivity),purple,0.16f))
-                cornerRadius=dp(28).toFloat()
-            }
+        header.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher) },
+            LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
+        val title = when (currentPage) {
+            "home" -> getString(R.string.headline)
+            "history" -> "Lịch sử"
+            else -> "Cài đặt"
         }
-        header.addView(indicator)
+        header.addView(text(title, 23f, dark, true), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(text("Nhật ký", 14f, purple, true).apply {
+            tag = "reader_log"
+            contentDescription = "Nhật ký dịch vụ đọc"
+            val icon = getDrawable(R.drawable.ic_reader_pulse)?.mutate()?.apply { setTint(purple) }
+            setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
+            compoundDrawablePadding = dp(6)
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setPadding(dp(8), 0, dp(6), 0)
+            isFocusable = true
+            setOnClickListener { showReaderLog(this@MainActivity) }
+        })
         root.addView(header, blockParams())
 
         val scroll = ScrollView(this).apply {
@@ -183,7 +183,7 @@ class MainActivity : Activity() {
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(4), dp(18), dp(24))
+            setPadding(dp(16), 0, dp(16), dp(24))
         }
         scroll.addView(column)
         when (currentPage) {
@@ -199,7 +199,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             background=GradientDrawable().apply {
                 setColor(UiAppearance.surface(this@MainActivity))
-                cornerRadius=dp(40).toFloat()
+                cornerRadius=dp(26).toFloat()
                 setStroke(dp(1),UiAppearance.border(this@MainActivity))
             }
             setPadding(dp(6),dp(6),dp(6),dp(6))
@@ -215,9 +215,8 @@ class MainActivity : Activity() {
                     gravity=Gravity.CENTER
                     isSelected=active
                     background=GradientDrawable().apply {
-                        setColor(if(active) MorpheStyle.blend(UiAppearance.surface(this@MainActivity),purple,0.20f) else Color.TRANSPARENT)
-                        cornerRadius=dp(34).toFloat()
-                        if(active) setStroke(dp(1),MorpheStyle.blend(UiAppearance.surface(this@MainActivity),purple,0.42f))
+                        setColor(if(active) MorpheStyle.blend(UiAppearance.surface(this@MainActivity),purple,0.12f) else Color.TRANSPARENT)
+                        cornerRadius=dp(21).toFloat()
                     }
                     addView(ImageView(this@MainActivity).apply {
                         setImageResource(drawable)
@@ -228,7 +227,7 @@ class MainActivity : Activity() {
                         gravity=Gravity.CENTER
                         setPadding(0,dp(4),0,0)
                     })
-                    setPadding(dp(8),dp(8),dp(8),dp(8))
+                    setPadding(dp(2),dp(6),dp(2),dp(6))
                     minimumHeight=dp(58)
                     isClickable=true
                     isFocusable=true
@@ -241,7 +240,7 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
         root.addView(footer, blockParams().apply {
-            setMargins(dp(22),dp(8),dp(22),dp(16))
+            setMargins(dp(12),dp(6),dp(12),dp(10))
         })
         window.statusBarColor=UiAppearance.background(this)
         window.navigationBarColor=UiAppearance.background(this)
@@ -267,6 +266,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildHome(column: LinearLayout) {
+        column.addView(ReaderPanel(this, ::openNotificationListenerPermission), blockParams(bottom = 6))
         if (CrashReporter.latest(this).isNotBlank()) {
             val row=card(column)
             row.addView(text("Đã ghi nhận lỗi gần đây",14f,dark,true))
@@ -289,11 +289,6 @@ class MainActivity : Activity() {
                 }
             })
         }
-        column.addView(text(getString(R.string.morphe_home_heading),24f,dark,true),
-            blockParams(bottom=18))
-        val mainCard = card(column)
-        switchRow(mainCard, R.string.master_enabled, R.string.master_hint, AppSettings.ENABLED)
-
         section(column, "Phạm vi đọc thông báo")
         val modeCard = card(column)
         val choices = arrayOf("Đọc toàn bộ ứng dụng", "Đọc các ứng dụng được chọn")
@@ -308,12 +303,14 @@ class MainActivity : Activity() {
                                         position: Int, id: Long) {
                 val all = position == 0
                 if (AppSettings.readAll(this@MainActivity) != all) {
+                    SpeechController.clearPending()
                     AppSettings.setReadAll(this@MainActivity, all)
                     renderPage()
                 }
             }
         }
-        modeCard.addView(selectMode, blockParams(top = 8))
+        selectMode.minimumHeight = dp(48)
+        modeCard.addView(selectMode, blockParams())
         section(column, "Ứng dụng loại trừ")
         val excludedCard = card(column)
         val excluded = AppSettings.excludedApps(this).sorted()
@@ -1096,23 +1093,20 @@ class MainActivity : Activity() {
     }
 
     private fun buildHistory(column: LinearLayout) {
-        section(column, "Lịch sử thông báo")
-        val settings=card(column)
-        switchRow(settings,"Ghi lại thông báo đã đọc",AppSettings.HISTORY_ENABLED,
-            "Chỉ lưu văn bản đã đưa vào hàng đợi đọc trên điện thoại; không đồng bộ lên server.")
-        settings.addView(text(
-            "Lịch sử lưu tối đa 100 thông báo. Tắt ghi lịch sử sẽ ngừng lưu mới, " +
-            "không tự xóa dữ liệu cũ.",12f,muted),blockParams(top=8))
 
-        val list=NotificationHistory.entries(this)
-        val title=text("Thông báo đã lưu (" + list.size + ")",15f,dark,true)
-        settings.addView(title,blockParams(top=16))
+        val settings=card(column)
+        switchRow(settings,"Lưu lịch sử trên máy",AppSettings.HISTORY_ENABLED,
+            "Lưu tối đa 100 tin đã xếp hàng, kể cả tin chưa phát. Tắt để ngừng lưu tin mới.")
+        val list = NotificationHistory.entries(this)
+        section(column, "Thông báo đã lưu · " + list.size)
+        val entries = card(column)
         if (list.isEmpty()) {
-            settings.addView(text("Chưa có thông báo nào trong lịch sử.",13f,muted),
+            entries.addView(text("Chưa có thông báo nào trong lịch sử.",13f,muted),
                 blockParams(top=10))
         } else {
-            list.forEach { item ->
-                separator(settings)
+            list.forEachIndexed { index, saved ->
+                if (index > 0) separator(entries)
+                val item = saved.forDisplay()
                 val row=LinearLayout(this).apply {
                     orientation=LinearLayout.HORIZONTAL
                     gravity=Gravity.CENTER_VERTICAL
@@ -1120,7 +1114,8 @@ class MainActivity : Activity() {
                 val labels=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
                 val date=java.text.SimpleDateFormat("HH:mm:ss dd/MM/yyyy",
                     Locale.getDefault()).format(java.util.Date(item.time))
-                labels.addView(text(item.app + " · " + date,12f,muted,true))
+                labels.addView(text(item.app,15f,purple,true))
+                labels.addView(text(date,12f,muted), blockParams(top=3))
                 labels.addView(text(item.text,14f,dark).apply {
                     maxLines=5
                     setPadding(0,dp(5),0,0)
@@ -1128,7 +1123,7 @@ class MainActivity : Activity() {
                 row.addView(labels,LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,1f))
                 val play=ImageView(this).apply {
-                    setImageResource(android.R.drawable.ic_media_play)
+                    setImageResource(R.drawable.ic_reader_play)
                     setColorFilter(purple)
                     setPadding(dp(7),dp(7),dp(7),dp(7))
                     contentDescription="Nghe lại thông báo từ " + item.app
@@ -1137,17 +1132,17 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         if (!AudioOutputs.canSpeak(this@MainActivity))
                             Toast.makeText(this@MainActivity,
-                                "Kết nối thiết bị phát hoặc tắt chế độ chỉ tai nghe.",
+                                AudioOutputs.blockReason(this@MainActivity),
                                 Toast.LENGTH_LONG).show()
                         else SpeechController.preview(this@MainActivity,item.text)
                     }
                 }
-                row.addView(play,LinearLayout.LayoutParams(dp(42),dp(42)).apply {
+                row.addView(play,LinearLayout.LayoutParams(dp(48),dp(48)).apply {
                     leftMargin=dp(8)
                 })
-                settings.addView(row,blockParams(top=8,bottom=8))
+                entries.addView(row,blockParams(top=8,bottom=8))
             }
-            settings.addView(Button(this).apply {
+            entries.addView(Button(this).apply {
                 text="Xóa toàn bộ lịch sử"
                 isAllCaps=false
                 setOnClickListener {
@@ -1243,7 +1238,7 @@ class MainActivity : Activity() {
         }
         fields.addView(host)
         fields.addView(key)
-        val dialog = AlertDialog.Builder(this).setTitle("Kết nối QuangIT")
+        val dialog = AlertDialog.Builder(this).setTitle("Kết nối máy chủ")
             .setMessage("Trong API key và tích hợp, tạo khóa riêng chỉ có quyền notifyvn.read. " +
                 "Nhập địa chỉ HTTPS của hệ thống bạn tin cậy. Không dùng khóa gửi của AI.")
             .setView(ScrollView(this).apply { addView(fields) })
@@ -1273,44 +1268,6 @@ class MainActivity : Activity() {
     }
 
     private fun buildSettings(column: LinearLayout) {
-        section(column, "QuangIT")
-        val feed = card(column)
-        feedStatus = text("", 14f, dark, true).also { feed.addView(it) }
-        showFeedStatus()
-        feed.addView(text("Đọc thông báo hệ thống, tiện ích và tin từ API hoặc AI. " +
-            "Giữ giờ yên lặng, bộ lọc từ khóa và thiết bị âm thanh đã chọn. " +
-            "Nội dung thông báo trên điện thoại không gửi lên QuangIT.", 13f, muted), blockParams(top = 6))
-        val paired = QuangItFeed.origin(this).isNotEmpty()
-        feed.addView(Button(this).apply {
-            text = if (paired) "Đổi kết nối" else "Kết nối QuangIT"
-            setOnClickListener { showFeedEditor() }
-        }, blockParams(top = 8))
-        if (paired) {
-            feed.addView(Switch(this).apply {
-                text = "Nhận tín hiệu nền qua Firebase"
-                isChecked = QuangItPush.enabled(this@MainActivity)
-                setTextColor(dark)
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) QuangItPush.enable(this@MainActivity)
-                    else QuangItPush.disable(this@MainActivity)
-                    showFeedStatus()
-                }
-            }, blockParams(top = 10))
-            feed.addView(text("QuangIT gửi mã đăng ký thiết bị tới Google khi báo tin. " +
-                "Nội dung được tải trực tiếp từ QuangIT. Tắt FCM vẫn nhận qua SSE.", 13f, muted), blockParams(top = 5))
-            feed.addView(Button(this).apply {
-                text = "Kết nối lại"
-                setOnClickListener { QuangItFeed.restart() }
-            }, blockParams(top = 4))
-            feed.addView(Button(this).apply {
-                text = "Ngắt kết nối và xóa khóa trên máy"
-                setOnClickListener {
-                    QuangItFeed.forget(this@MainActivity)
-                    renderPage()
-                }
-            }, blockParams(top = 4))
-        }
-
         section(column,"Giao diện")
         val appearance=card(column)
         appearance.addView(text("Chế độ hiển thị",14f,dark,true))
@@ -1430,7 +1387,7 @@ class MainActivity : Activity() {
             setTextColor(purple)
             setOnClickListener {
                 if (!AudioOutputs.canSpeak(this@MainActivity)) {
-                    Toast.makeText(this@MainActivity, R.string.preview_blocked, Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, AudioOutputs.blockReason(this@MainActivity), Toast.LENGTH_LONG).show()
                 } else {
                     SpeechController.preview(this@MainActivity, getString(R.string.preview_text))
                 }
@@ -1460,6 +1417,43 @@ class MainActivity : Activity() {
         }
         batteryCard.addView(batteryButton, blockParams(top = 10))
 
+        section(column, "Thông báo từ máy chủ")
+        val feed = card(column)
+        feedStatus = text("", 14f, dark, true).also { feed.addView(it) }
+        showFeedStatus()
+        feed.addView(text("Nhận tin từ máy chủ hoặc API. Thông báo trên điện thoại vẫn ở trên máy.",
+            13f, muted), blockParams(top = 6))
+        val paired = QuangItFeed.origin(this).isNotEmpty()
+        feed.addView(Button(this).apply {
+            text = if (paired) "Đổi kết nối" else "Kết nối máy chủ"
+            setOnClickListener { showFeedEditor() }
+        }, blockParams(top = 8))
+        if (paired) {
+            feed.addView(Switch(this).apply {
+                text = "Nhận tín hiệu nền qua Firebase"
+                isChecked = QuangItPush.enabled(this@MainActivity)
+                setTextColor(dark)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) QuangItPush.enable(this@MainActivity)
+                    else QuangItPush.disable(this@MainActivity)
+                    showFeedStatus()
+                }
+            }, blockParams(top = 10))
+            feed.addView(text("Máy chủ gửi mã đăng ký thiết bị tới Google khi báo tin. " +
+                "Nội dung được tải trực tiếp từ máy chủ. Tắt FCM vẫn nhận qua SSE.", 13f, muted), blockParams(top = 5))
+            feed.addView(Button(this).apply {
+                text = "Kết nối lại"
+                setOnClickListener { QuangItFeed.restart() }
+            }, blockParams(top = 4))
+            feed.addView(Button(this).apply {
+                text = "Ngắt kết nối và xóa khóa trên máy"
+                setOnClickListener {
+                    QuangItFeed.forget(this@MainActivity)
+                    renderPage()
+                }
+            }, blockParams(top = 4))
+        }
+
         section(column, "Cập nhật ứng dụng")
         val updateCard = card(column)
         updateCard.addView(text("Phiên bản đang cài: " + packageManager.getPackageInfo(
@@ -1468,7 +1462,9 @@ class MainActivity : Activity() {
         updateCard.addView(updateStatus, blockParams(top = 8))
         switchRow(updateCard, "Tự động kiểm tra cập nhật", UpdateManager.AUTO_CHECK)
         switchRow(updateCard, "Tự động tải phiên bản mới", UpdateManager.AUTO_DOWNLOAD)
-        updateCard.addView(text("Nguồn: " + UpdateManager.source(this), 12f, muted),
+        val sourceLabel = if (UpdateManager.source(this) == UpdateManager.DEFAULT_FEED)
+            "Nguồn cập nhật mặc định" else "Nguồn cập nhật tùy chỉnh"
+        updateCard.addView(text(sourceLabel, 12f, muted),
             blockParams(top = 8))
         val changeSource = Button(this).apply {
             text = "Thay đổi nguồn cập nhật"
@@ -1614,6 +1610,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        SpeechController.reader(this).onWake()
+        ListenerRecovery.get(this).checkConnection()
         QuangItFeed.onStatus = showFeedStatus
         showFeedStatus()
         if (::updatePrompt.isInitialized) updatePrompt.start(opened=activityStopped)
@@ -1667,7 +1665,8 @@ class MainActivity : Activity() {
     private fun showUpdateSourceEditor() {
         val edit = EditText(this).apply {
             setSingleLine(true)
-            setText(UpdateManager.source(this@MainActivity))
+            hint = "Nguồn mặc định của NotifyVN"
+            setText(UpdateManager.source(this@MainActivity).takeUnless { it == UpdateManager.DEFAULT_FEED })
             setSelection(length())
             setPadding(dp(22),dp(12),dp(22),dp(12))
             inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI or
@@ -1682,7 +1681,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Hủy",null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (UpdateManager.setSource(this,edit.text.toString())) {
+                if (UpdateManager.setSource(this,edit.text.toString().ifBlank { UpdateManager.DEFAULT_FEED })) {
                     dialog.dismiss()
                     renderPage()
                 } else edit.error = "Chỉ chấp nhận URL HTTPS hợp lệ."
@@ -1738,15 +1737,11 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatuses() {
-        val component = ComponentName(this, NotificationReaderService::class.java)
-        val granted = if (Build.VERSION.SDK_INT >= 27) {
-            getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
-        } else {
-            val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
-            enabled.split(":").any { it.equals(component.flattenToString(), true) }
-        }
+        val granted = notificationAccess(this)
         accessStatus.text = getString(if (granted) R.string.access_ready else R.string.access_missing)
-        accessStatus.setTextColor(if (granted) Color.rgb(21, 129, 83) else Color.rgb(169, 75, 47))
+        val good = if (isDark) Color.rgb(95,218,161) else Color.rgb(21, 112, 73)
+        val warning = if (isDark) Color.rgb(255,186,151) else Color.rgb(155, 61, 35)
+        accessStatus.setTextColor(if (granted) good else warning)
         audioStatus.text = getString(if (AudioOutputs.isExternalAudioConnected(this))
             R.string.output_present else R.string.output_missing)
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -1755,8 +1750,7 @@ class MainActivity : Activity() {
             batteryStatus.text = if (unrestricted)
                 "✓ Android không áp dụng tối ưu hóa pin cho ứng dụng"
                 else "⚠ Android có thể tối ưu hóa pin của ứng dụng"
-            batteryStatus.setTextColor(if (unrestricted) Color.rgb(21, 129, 83)
-                else Color.rgb(169, 75, 47))
+            batteryStatus.setTextColor(if (unrestricted) good else warning)
         }
     }
 
@@ -1764,7 +1758,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = MorpheStyle.card(UiAppearance.surface(this@MainActivity),purple,dp(26).toFloat(),isDark)
+            background = MorpheStyle.card(UiAppearance.surface(this@MainActivity),purple,dp(20).toFloat(),isDark)
             elevation = 0f
         }
         parent.addView(box, blockParams())
@@ -1772,6 +1766,7 @@ class MainActivity : Activity() {
     }
 
     private fun styleControls(root: View) {
+        if (root is ReaderPanel) return
         if (root is SeekBar) {
             root.progressTintList=ColorStateList.valueOf(purple)
             root.thumbTintList=ColorStateList.valueOf(purple)
@@ -1787,13 +1782,14 @@ class MainActivity : Activity() {
             root.isAllCaps=false
             root.textSize=14f
             root.minHeight=dp(48)
+            root.stateListAnimator = null
             root.setTextColor(purple)
             root.backgroundTintList=null
             root.background=android.graphics.drawable.RippleDrawable(
                 ColorStateList.valueOf(MorpheStyle.blend(UiAppearance.surface(this),purple,0.35f)),
                 GradientDrawable().apply {
-                    setColor(MorpheStyle.blend(UiAppearance.surface(this@MainActivity),purple,0.14f))
-                    cornerRadius=dp(28).toFloat()
+                    setColor(MorpheStyle.blend(UiAppearance.surface(this@MainActivity),purple,0.095f))
+                    cornerRadius=dp(14).toFloat()
                 }, null)
             root.setPadding(dp(16),dp(10),dp(16),dp(10))
         }
@@ -1804,7 +1800,7 @@ class MainActivity : Activity() {
 
     private fun section(parent: LinearLayout, name: String) {
         val title = text(name, 17f, dark, true).apply {
-            setPadding(dp(5), dp(17), 0, dp(10))
+            setPadding(dp(2), dp(18), 0, dp(10))
         }
         parent.addView(title)
     }
@@ -1825,10 +1821,13 @@ class MainActivity : Activity() {
         row.addView(labels, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val toggle = Switch(this).apply {
             isChecked = AppSettings.enabled(this@MainActivity, key,
-                key != AppSettings.HISTORY_ENABLED)
+                key != AppSettings.HISTORY_ENABLED && key != AppSettings.QUIET_HOURS)
             setOnCheckedChangeListener { _, checked ->
                 AppSettings.setEnabled(this@MainActivity, key, checked)
-                if (key == AppSettings.ENABLED || key == AppSettings.HISTORY_ENABLED) {
+                if (key in listOf(AppSettings.READ_SENDER, AppSettings.READ_CONTENT,
+                        AppSettings.QUIET_HOURS, AppSettings.HEADPHONES_ONLY, AppSettings.NOISE_FILTER_ENABLED))
+                    SpeechController.clearPending()
+                if (key == AppSettings.HISTORY_ENABLED) {
                     renderPage()
                 } else if (key == UpdateManager.AUTO_CHECK) {
                     UpdateManager.schedule(this@MainActivity)
@@ -1891,6 +1890,7 @@ class MainActivity : Activity() {
             contentDescription = "Đọc thông báo " + displayName(packageId)
             setOnCheckedChangeListener { _, checked ->
                 AppSettings.setApp(this@MainActivity, packageId, checked)
+                if (!checked) SpeechController.clearPending()
             }
         }
         row.addView(toggle)
@@ -2048,6 +2048,7 @@ class MainActivity : Activity() {
             .setView(root)
             .setPositiveButton("Lưu") {_,_ ->
                 val before=AppSettings.allowedApps(this).toSet()
+                if (!checked.containsAll(before)) SpeechController.clearPending()
                 (before+checked).forEach {pkg ->AppSettings.setApp(this,pkg,pkg in checked)}
                 renderPage()
             }
@@ -2166,7 +2167,7 @@ class MainActivity : Activity() {
     private fun previewVoice(voiceName: String?) {
         if (!AudioOutputs.canSpeak(this)) {
             Toast.makeText(this,
-                "Chưa kết nối tai nghe. Hãy kết nối tai nghe hoặc đổi thiết bị phát ở Cài đặt.",
+                AudioOutputs.blockReason(this),
                 Toast.LENGTH_LONG).show()
             return
         }
