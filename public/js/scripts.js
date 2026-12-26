@@ -1997,7 +1997,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   });
 
   // notifications.js owns the initial inbox request even when the live connection is unavailable.
-  if (typeof window.io !== "function") return;
+  if (typeof window.io !== "function") return App.productionUpdate?.attach(null);
 
   const approvalMode =
     location.pathname === "/auth/login" && new URLSearchParams(location.search).get("approval") === "1";

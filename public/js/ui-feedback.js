@@ -221,56 +221,88 @@
     dialog.showModal();
   }
 
-  // Socket.IO delivers immediately. A visible tab also reconciles missed
-  // packets, including pages opened without a working Socket.IO transport.
-  let revision = 0,
-    checking = false,
+  // The server sends a snapshot on every connection. Only a failed connection
+  // or a disconnect enables HTTP, never a slow initial handshake.
+  let updateSocket,
+    fallback = false,
     adminLogin = false,
+    retryDelay = 15000,
+    pending,
     timer;
-  function scheduleCheck(delay = updateDialog ? 4000 : 15000) {
-    clearTimeout(timer);
-    if (!document.hidden && !adminLogin) timer = setTimeout(checkUpdate, delay);
+  function canCheck() {
+    return (
+      fallback && !updateSocket?.connected && !adminLogin && !document.hidden && typeof window.fetch === "function"
+    );
   }
-  function acceptUpdate(active) {
-    if (typeof active !== "boolean") return;
-    revision++;
-    setProductionUpdate(active);
-    scheduleCheck();
+  function cancelCheck() {
+    clearTimeout(timer);
+    pending?.abort();
+    pending = null;
+  }
+  function scheduleCheck(delay) {
+    clearTimeout(timer);
+    if (canCheck() && !pending) timer = setTimeout(checkUpdate, delay);
+  }
+  function startFallback() {
+    if (fallback) return;
+    fallback = true;
+    retryDelay = 15000;
+    scheduleCheck(500);
   }
   async function checkUpdate() {
-    if (checking || adminLogin || document.hidden) return;
-    checking = true;
-    const current = revision;
+    if (pending || !canCheck()) return;
+    const controller = new AbortController();
+    pending = controller;
+    const timeout = setTimeout(() => controller.abort(), 8000);
     try {
       const response = await fetch("/api/system/native-status", {
         cache: "no-store",
-        signal: AbortSignal.timeout(8000)
+        signal: controller.signal
       });
       if (!response.ok || response.redirected) return;
       const { data } = await response.json();
-      if (current !== revision || adminLogin) return;
+      if (controller.signal.aborted || !canCheck()) return;
       if (typeof data?.productionUpdate === "boolean") setProductionUpdate(data.productionUpdate);
       // A rollback can restore an older server without the production flag.
       else if (data?.maintenance === false && data.productionUpdate === undefined) setProductionUpdate(false);
     } catch {
       // A gateway error or disconnection never dismisses the dialog.
     } finally {
-      checking = false;
-      scheduleCheck();
+      clearTimeout(timeout);
+      if (pending === controller) {
+        pending = null;
+        scheduleCheck(updateDialog ? 4000 : retryDelay);
+        retryDelay = updateDialog ? 15000 : Math.min(retryDelay * 2, 60000);
+      }
     }
   }
+  function stopFallback() {
+    fallback = false;
+    cancelCheck();
+  }
   function bindProductionUpdate(socket) {
+    if (updateSocket) return;
+    updateSocket = socket;
+    if (!socket) return startFallback();
+    stopFallback();
     socket.on("release:update", (active, options) => {
       adminLogin = options?.adminLogin === true;
-      acceptUpdate(active);
+      setProductionUpdate(active);
     });
-    socket.on("connect", () => scheduleCheck(1000));
-    socket.on("disconnect", () => scheduleCheck(500));
+    socket.on("connect", stopFallback);
+    socket.on("disconnect", startFallback);
+    socket.on("connect_error", startFallback);
   }
   function observeResponse(response) {
     if (![502, 503, 504].includes(response.status)) return false;
     if (response.headers.get("X-Production-Update") !== "1") return false;
-    if (!adminLogin && !updateDialog) acceptUpdate(true);
+    if (!adminLogin && !updateDialog) {
+      cancelCheck();
+      setProductionUpdate(true);
+      // A delayed gateway response can arrive after the final release:update.
+      if (updateSocket?.connected) updateSocket.emit("release:status");
+      else scheduleCheck(4000);
+    }
     return true;
   }
   if (typeof window.fetch === "function" && typeof window.addEventListener === "function") {
@@ -280,7 +312,6 @@
       if (event.persisted) resumeCheck();
     });
     document.addEventListener("visibilitychange", resumeCheck);
-    scheduleCheck(2000);
   }
 
   window.App = Object.assign(window.App || {}, {

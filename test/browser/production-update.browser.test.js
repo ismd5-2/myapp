@@ -21,9 +21,11 @@ test(
     app.use(express.static(path.resolve(__dirname, "../../public")));
     app.use(require("../../middleware/i18n"));
     app.use(require("../../middleware/response"));
-    app.get("/api/system/native-status", (_req, res) =>
-      res.apiSuccess({ maintenance: update.active(), productionUpdate: update.active() })
-    );
+    let statusReads = 0;
+    app.get("/api/system/native-status", (_req, res) => {
+      statusReads++;
+      res.apiSuccess({ maintenance: update.active(), productionUpdate: update.active() });
+    });
     app.use(require("../../middleware/maintenance"));
     app.use("/api/system", require("../../routers/system"));
     app.get("/standalone", async (req, res) => {
@@ -125,6 +127,7 @@ test(
       if (process.env.UPDATE_SCREENSHOTS)
         await page.screenshot({ path: path.join(process.env.UPDATE_SCREENSHOTS, page.viewport().width + ".png") });
     }
+    assert.equal(statusReads, 0, "connected tabs receive updates entirely via Socket.IO");
     const reload = pages.pop();
     const response = await reload.reload({ waitUntil: "domcontentloaded" });
     assert.equal(response.status(), 503);
@@ -170,6 +173,17 @@ test(
     await standalone.waitForSelector(dialog, { hidden: true });
     await pages[1].bringToFront();
     assert.deepEqual(await pages[0].evaluate(() => window.backgroundRead), { reads: 1 });
+    // A delayed gateway response must not leave the connected tab locked.
+    const beforeRetry = statusReads;
+    const locked = await pages[1].evaluate(() => {
+      App.productionUpdate.observeResponse(
+        new Response(null, { status: 503, headers: { "X-Production-Update": "1" } })
+      );
+      return App.productionUpdate.active();
+    });
+    assert.equal(locked, true);
+    await pages[1].waitForSelector(dialog, { hidden: true });
+    assert.equal(statusReads, beforeRetry);
     // A tab missing both events must catch up on resume without a reload.
     await pages[1].evaluate(() => App.socket.disconnect());
     const retry = { ...run, attempt: 2 };
@@ -179,6 +193,7 @@ test(
     update.signal(retry, false);
     await pages[1].evaluate(() => window.dispatchEvent(new Event("online")));
     await pages[1].waitForSelector(dialog, { hidden: true });
+    assert.ok(statusReads >= beforeRetry + 2);
     assert.equal(await pages[1].$eval("#draft", el => el.value), "dx 123");
     assert.deepEqual(errors, []);
   }

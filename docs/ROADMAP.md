@@ -1,3 +1,7 @@
+## Thông báo cập nhật qua Socket.IO · 1.157.2
+
+Khi nghiệm thu bản mới, lọc `native-status` trong Network trên trang chính và trang standalone. Kiểm tra cả lúc đổi tab, mất kết nối và kết nối lại theo [hướng dẫn kiểm tra](PRODUCTION_UPDATE.md).
+
 ## Socket.IO · 1.157.1
 
 Sau khi triển khai, đối chiếu băng thông, độ trễ cập nhật, truy vấn MongoDB và số bản tin Redis ở cùng mức kết nối. Kiểm tra riêng khi mở và đóng API Monitor ở máy khác trong cụm. Xem [kịch bản đo](DISTRIBUTED_REALTIME.md#socketio-11571).
