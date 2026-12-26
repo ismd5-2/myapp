@@ -499,15 +499,59 @@ window.mcpWorkspace = context => {
       el("p", t("extensionHint"), "text-gray-600"),
       note(items.length ? "extensionSetup" : "extensionEmpty", "info")
     );
-    for (const item of items) {
-      const card = box(row + " py-4 border-bottom");
-      card.append(
-        line("extensionName", item.id + " @ " + item.version, true),
-        line("remoteTool", item.name, true),
-        line("extensionProjection", t("projection_" + item.projection))
-      );
-      host.append(card);
+    const query = el("input", "", "form-control my-4");
+    query.type = "search";
+    query.placeholder = t("deskSearch");
+    query.setAttribute("aria-label", t("deskSearch"));
+    const filter = selector("extensionProjection", [
+      ["", t("deskAll")],
+      ...Array.from(new Set(items.map(i => i.projection)), v => [v, t("projection_" + v)])
+    ]);
+    const list = box("min-w-0");
+    const count = el("p", "", "text-gray-700 mt-4");
+    count.setAttribute("role", "status");
+    if (items.length) host.append(query, filter.label, count, list);
+    function render() {
+      list.replaceChildren();
+      for (const item of items) {
+        if (filter.input.value && item.projection !== filter.input.value) continue;
+        if (!(item.id + " " + item.name).toLowerCase().includes(query.value.trim().toLowerCase())) continue;
+        const card = box(row + " py-4 border-bottom");
+        card.append(
+          line("extensionName", item.id + " @ " + item.version, true),
+          line("remoteTool", item.name, true),
+          line("extensionProjection", t("projection_" + item.projection))
+        );
+        const preview = box("w-100");
+        preview.setAttribute("aria-live", "polite");
+        card.append(line("deskPermission", "mcp.write · addons.manage · addon_report"));
+        if (snapshot().canManage) {
+          const { id, name, revision } = item;
+          card.append(
+            button("deskPreview", "light-primary", () =>
+              act({
+                perform: async () => {
+                  preview.replaceChildren();
+                  const result = await request("/extensions/preview", "POST", { id, name, revision });
+                  if (current() && card.isConnected)
+                    preview.append(el("pre", JSON.stringify(result.report, null, 2), "rounded bg-light p-4 " + wrap));
+                }
+              })
+            ),
+            button("deskRegister", "primary", () => {
+              document.getElementById("mcp-nav-clients")?.click();
+              context.registerReport(revision);
+            }),
+            preview
+          );
+        }
+        list.append(card);
+      }
+      count.textContent = t("extensions") + " · " + list.childElementCount;
     }
+    query.addEventListener("input", render);
+    filter.input.addEventListener("change", render);
+    render();
     const sample = el("details", "", "mt-5");
     sample.append(
       el("summary", t("extensionSample"), "text-primary fw-semibold cursor-pointer"),
@@ -1048,6 +1092,7 @@ window.mcpWorkspace = context => {
     draw();
   }
   const panels = {
+    desk: (host, current) => window.renderMcpDesk(context, host, current),
     monitor,
     releaseFlow,
     watchers,
@@ -1063,6 +1108,7 @@ window.mcpWorkspace = context => {
     const data = snapshot();
     const keys = [
       "clients",
+      ...(data.canSwitch && data.operations ? ["desk"] : []),
       "directory",
       ...(data.canAudit ? ["traffic", "monitor"] : []),
       ...(data.tools.some(n => n.endsWith("_request")) ? ["approvals"] : []),

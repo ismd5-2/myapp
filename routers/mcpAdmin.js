@@ -16,6 +16,42 @@ router.use((_req, res, next) => {
 const remotes = require("../services/mcp/remotes");
 const recent = require("../middleware/recentAuth");
 const agents = require("../services/mcp/agents");
+const desk = require("../services/mcp/desk/controller");
+router.post(
+  "/desk/:operation",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "mcp-desk" }),
+  async (req, res) => res.apiSuccess(await desk.handle(req))
+);
+router.post(
+  "/extensions/preview",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "mcp-addon-preview" }),
+  async (req, res) => {
+    const access = require("../services/mcp/policy");
+    const ext = require("../services/mcp/extensions");
+    const AppError = require("../services/appError");
+    const check = async () => {
+      const user = await access.adminActor(req);
+      if (!user) throw new AppError(403, "errors.forbidden");
+      access.requireGrant(user);
+      access.requireGrant(user, "addons.manage");
+      await require("../services/mcp/safety").guard(epoch);
+    };
+    const epoch = { emergencyEpoch: await require("../services/mcp/safety").guard() };
+    await check();
+    if (!ext.extension.safeParse(req.body).success) throw new AppError(400, "mcp.invalid");
+    await access.receipt(req, "addon_preview", null, "admit", "extension");
+    const result = await ext.read({ extension: req.body, binding: req.body.revision });
+    if (!result) throw new AppError(409, "mcp.stale");
+    await access.receipt(req, "addon_preview", null, "allow", "extension");
+    await check();
+    if (!(await ext.resolve(req.body))) throw new AppError(409, "mcp.stale");
+    res.apiSuccess(ext.definition.outputSchema.parse(result));
+  }
+);
 router.put("/action", requireAction, recent, async (req, res) =>
   res.apiSuccess(await require("../services/mcp/safety").setAction(req))
 );

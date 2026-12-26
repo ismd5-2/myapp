@@ -1,6 +1,10 @@
-## SSH Terminal · 1.159.0
+## SSH Terminal · 1.160.0
 
 Khi nghiệm thu trên điện thoại, mở bàn phím ở chế độ mở rộng, xoay màn hình, tìm trong đầu ra và thử ngắt kết nối. Đối chiếu khóa máy chủ qua kênh tin cậy trước khi mở phiên. [Kiểm thử giao diện](../test/browser/ssh-terminal-visual.test.js) dùng Chromium và mô phỏng phản hồi Socket.IO.
+
+## MCP P29–P40 · 1.159.0
+
+Đối chiếu [mẫu báo cáo](MCP_DESK.md) với nguồn thực khi có quyền. Xác minh APK trên máy có Android Build Tools, pin và RAM trên điện thoại thật, chi phí theo hóa đơn và số liệu ngân hàng tại nguồn riêng. Đánh giá kết nối trực tiếp từng nhà cung cấp sau khi có nhu cầu và quyền phù hợp.
 
 ## MCP P21–P28 · 1.158.0
 

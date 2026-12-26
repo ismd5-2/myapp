@@ -7,10 +7,16 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
-## 1.159.0 · 26/12/2026
+## 1.160.0 · 26/12/2026
 
 - SSH Terminal thu gọn biểu mẫu sau khi kết nối, hiển thị máy chủ và thời lượng phiên. Thêm tìm kiếm trong đầu ra, sao chép vùng chọn, cuộn về dòng mới nhất và phím điều khiển trên điện thoại. Sáu lệnh mẫu chỉ điền vào ô trống để quản trị viên xem trước.
 - Tách dữ liệu và sự kiện đóng giữa các phiên SSH liên tiếp. Xóa thông tin xác thực khi gửi hoặc đổi đích. Giữ quy trình kiểm tra dấu vân tay và quyền quản trị hiện có.
+
+## 1.159.0 · 26/12/2026
+
+- [Trợ lý vận hành MCP](docs/MCP_DESK.md) cho phép tạo quy trình chỉ đọc, lưu ghi chú mã hóa và đặt lịch theo giờ Việt Nam với hạn mức riêng.
+- Thêm bảy công cụ đọc về sự cố, CI, Android, SEO, truy cập, đặt món và đối soát ví nội bộ. Mở rộng danh mục tiện ích, xem thử và đăng ký báo cáo đã xác minh.
+- Hỗ trợ nhập số liệu tổng hợp có thời hạn và tạo báo cáo cục bộ về mã nguồn, chuyển máy và APK. Thêm bản nháp nội dung Việt và Anh.
 
 ## 1.158.0 · 26/12/2026
 

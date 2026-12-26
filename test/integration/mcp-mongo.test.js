@@ -1322,6 +1322,12 @@ for (const platform of [false, true, "ops"])
             assert.equal(list.length, 2);
             assert.deepEqual((await owner.call()).payload.data.extensions, []);
             const extension = { id, name: "runtime", revision: list[0].revision };
+            const preview = () => operator.call("/extensions/preview", "POST", extension);
+            const inspected = await preview();
+            assert.equal(inspected.status, 200);
+            assert.equal(inspected.payload.data.report.projection, "health");
+            assert.doesNotMatch(JSON.stringify(inspected.payload), /HIDDEN|digest|settings/);
+            assert.equal((await owner.call("/extensions/preview", "POST", extension)).status, 403);
             const data = { name, redirectUri: callback, tool: "addon_report", extension };
             assert.equal((await register(owner, data)).status, 403);
             assert.equal(
@@ -1357,7 +1363,9 @@ for (const platform of [false, true, "ops"])
             }
             await Addon.updateOne({ _id: id }, { $set: { "health.quarantinedAt": new Date() } });
             assert.deepEqual((await operator.call()).payload.data.extensions, []);
+            assert.equal((await preview()).status, 409);
             await Addon.updateOne({ _id: id }, { $set: { "health.quarantinedAt": null, digest: "b".repeat(64) } });
+            assert.equal((await preview()).status, 409);
             assert.equal((await operator.call("/clients/" + app.id + "/diagnostics")).payload.data.ready, false);
             assert.equal((await register(operator, data)).status, 409);
             await Addon.updateOne({ _id: id }, { $set: { digest } });

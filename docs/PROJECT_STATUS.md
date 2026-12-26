@@ -1,6 +1,10 @@
-## SSH Terminal · 1.159.0
+## SSH Terminal · 1.160.0
 
 [SSH Terminal](../admin-assets/js/admin-ssh.js) dành cho quản trị viên toàn quyền. Sau khi kết nối, Terminal dùng toàn bộ chiều rộng. Tìm kiếm, chọn và sao chép xử lý ngay trong trình duyệt. Chỉ lưu giao diện màu và cỡ chữ vào bộ nhớ cục bộ. Phím điều khiển gửi trực tiếp vào phiên hiện tại, lệnh mẫu phải bấm Gửi. Xem kiểm thử [trình duyệt](../test/browser/ssh-terminal-visual.test.js) và [cô lập phiên](../test/unit/ssh-revocation.test.js).
+
+## MCP P29–P40 · 1.159.0
+
+[Trợ lý vận hành](MCP_DESK.md) có 16 nhóm báo cáo, bộ nhớ mã hóa, lịch có điều kiện, 116 phạm vi OAuth và 94 công cụ cho gói đọc. Dữ liệu ngoài được nhập thủ công. Không tự tạo lịch, kích hoạt kết nối hoặc thay quyền cũ.
 
 ## MCP P21–P28 · 1.158.0
 
