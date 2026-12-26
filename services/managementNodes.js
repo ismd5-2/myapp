@@ -1,16 +1,77 @@
 const os = require("node:os");
+const { createHash } = require("node:crypto");
 const Model = require("../models/ManagementNode");
 const identity = require("./runtimeIdentity");
 let timer,
   pending,
-  previous = "",
+  previous,
+  sampling,
   lastBlocklist = "";
+function stateAt(row, now) {
+  if (row.draining) return "draining";
+  const age = now - new Date(row.lastSeenAt || 0).getTime();
+  return age >= -5000 && age < 20000 ? "online" : "offline";
+}
 function fresh(row) {
-  const age = Date.now() - new Date(row.lastSeenAt || 0).getTime();
-  return age >= -5000 && age < 20000 && !row.draining;
+  return stateAt(row, Date.now()) === "online";
 }
 function view(row) {
-  return { ...row, state: row.draining ? "draining" : fresh(row) ? "online" : "offline" };
+  return { ...row, state: stateAt(row, Date.now()) };
+}
+async function nodeSignature() {
+  // Stream in stable order so a large fleet needs no in-memory inventory or arbitrary cutoff.
+  const rows = Model.find()
+    .select("nodeId host role environment sourceSha coreVersion revision draining lastSeenAt")
+    .sort({ _id: 1 })
+    .lean()
+    .cursor({ batchSize: 500 });
+  // Heartbeat times are inputs to liveness, never changes in their own right.
+  const now = Date.now();
+  const hash = createHash("sha256");
+  for await (const row of rows) {
+    hash.update(
+      JSON.stringify([
+        row._id,
+        row.nodeId,
+        row.host,
+        row.role,
+        row.environment,
+        row.sourceSha,
+        row.coreVersion,
+        row.revision,
+        stateAt(row, now)
+      ])
+    );
+  }
+  return hash.digest("hex");
+}
+async function sampleManagement() {
+  const [nodes, run] = await Promise.all([
+    nodeSignature(),
+    require("../models/AutomationRun").findOne().sort({ updatedAt: -1 }).select("updatedAt status").lean()
+  ]);
+  const next = {
+    nodes,
+    runs: JSON.stringify([run?._id, run?.updatedAt, run?.status])
+  };
+  const before = previous;
+  previous = next;
+  if (!before) return;
+  const change = { nodes: before.nodes !== next.nodes, runs: before.runs !== next.runs };
+  if (change.nodes || change.runs) require("./realtime").managementChanged(change);
+}
+// Prime once on subscription, then reuse the existing heartbeat even without Redis.
+async function observeManagement(prime = false) {
+  if (sampling) return sampling;
+  if (prime && previous) return;
+  if (!require("./realtime").managementWatching()) {
+    previous = null;
+    return;
+  }
+  sampling = sampleManagement().finally(() => {
+    sampling = null;
+  });
+  return sampling;
 }
 async function heartbeat() {
   if (Model.db.readyState !== 1) return { state: "unavailable", reason: "database_disconnected" };
@@ -69,18 +130,7 @@ async function heartbeat() {
     lastBlocklist = blocklist;
     require("./realtime").emitLocalPermission("security.read", "security:url-blocklist", {});
   }
-  // Mongo-backed invalidation also reaches web clients when no Redis bridge exists.
-  const latestRun = await require("../models/AutomationRun")
-    .findOne()
-    .sort({ updatedAt: -1 })
-    .select("updatedAt")
-    .lean();
-  const nodes = await Model.find().select("lastSeenAt draining").limit(500).lean();
-  const signature = JSON.stringify([latestRun?.updatedAt, nodes.map(x => [x._id, x.lastSeenAt, fresh(x)])]);
-  if (signature !== previous) {
-    previous = signature;
-    require("./realtime").emitLocalPermission("modules.read", "management:changed", {});
-  }
+  await observeManagement();
   return row;
 }
 async function list(query = {}) {
@@ -180,4 +230,4 @@ async function stop() {
     { $set: { draining: true, lastSeenAt: new Date(), queue: require("./jobQueue").health() } }
   );
 }
-module.exports = { fresh, view, heartbeat, list, detail, queueHealth, start, stop };
+module.exports = { fresh, view, heartbeat, list, detail, queueHealth, start, stop, observeManagement };
