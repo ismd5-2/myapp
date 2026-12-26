@@ -163,6 +163,13 @@ test(
           await page.$eval("[data-lara-import]", input => input.closest("label").querySelector("span").textContent),
           i18n.translate(lang, "language_auto.lara_import")
         );
+        assert.equal(
+          await page.$$eval("[data-automatic-translation] [data-translation-mode]", radios => radios.length),
+          3
+        );
+        assert.ok(await page.$("[data-automatic-translation] [data-translation-batch]"));
+        assert.equal(await page.$eval('[data-language-enabled="vi"]', input => input.disabled && input.checked), true);
+        assert.equal(await page.$eval('[data-language-enabled="en"]', input => !input.disabled && input.checked), true);
         const saveText = await page.$eval("[data-language-save]", button => button.textContent);
         assert.equal(saveText, i18n.translate(lang, "language_catalog.draft"));
         for (const width of [320, 390, 1280]) {
@@ -181,6 +188,39 @@ test(
           }
         }
       }
+      const languageSwitch = '[data-language-enabled="en"]';
+      await page.click(languageSwitch);
+      await page.waitForSelector(".swal2-cancel", { visible: true });
+      await page.click(".swal2-cancel");
+      await page.waitForSelector(".swal2-container", { hidden: true });
+      await page.waitForFunction(sel => !document.querySelector(sel).closest("[inert]"), {}, languageSwitch);
+      assert.equal(await page.$eval(languageSwitch, input => input.checked), true);
+      await page.click(languageSwitch);
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      const switching = page.waitForResponse(r => r.url().endsWith("/languages/en/enabled"), { timeout: 8000 });
+      await page.click(".swal2-confirm");
+      assert.equal((await switching).status(), 200);
+      await page.waitForSelector(".swal2-container", { hidden: true });
+      await page.waitForFunction(
+        sel => !document.querySelector(sel).checked && App.i18n.language === "vi",
+        {},
+        languageSwitch
+      );
+      const publicLanguages = async () =>
+        (await (await fetch(origin + "/api/system/languages")).json()).data.map(row => row.code);
+      assert.deepEqual(await publicLanguages(), ["vi"]);
+      const offline = await page.evaluate(async () => {
+        const r = await fetch("/api/admin/languages/en/export?format=json");
+        return { status: r.status, code: (await r.json()).code };
+      });
+      assert.deepEqual(offline, { status: 200, code: "en" });
+      await page.click(languageSwitch);
+      await page.waitForFunction(
+        sel => document.querySelector(sel).checked && App.i18n.language === "en",
+        {},
+        languageSwitch
+      );
+      assert.deepEqual(await publicLanguages(), ["vi", "en"]);
       const selector = '[data-translation-key="auth.remember_me"]';
       const search = "[data-translation-search]";
       await page.type(search, "auth.remember_me");
@@ -209,7 +249,12 @@ test(
       await page.click("[data-language-publish]");
       await page.waitForSelector(".swal2-confirm", { visible: true });
       await page.click(".swal2-confirm");
-      await page.waitForFunction(() => document.querySelector("[data-language-publish]")?.parentElement.hidden);
+      await page.waitForFunction(
+        () =>
+          document.querySelector("[data-language-publish]")?.parentElement.hidden &&
+          !document.querySelector("[data-language-editor]").inert &&
+          !document.querySelector(".swal2-container")
+      );
       assert.equal(i18n.translate("vi", "auth.remember_me"), "Draft A");
       await services.config.setMany(
         Object.entries(globalThis.configs).map(([key, value]) => ({ key, value, type: typeof value }))
@@ -223,6 +268,7 @@ test(
       await page.type('[data-lara-field="lara_id"]', "manual-fixture-id");
       await page.type('[data-lara-field="lara_secret"]', "manual-fixture-secret");
       const saveSettings = async () => {
+        await page.waitForFunction(() => !document.querySelector("[data-language-editor]").inert);
         const response = page.waitForResponse(r => r.url().endsWith("/languages/translation/settings"));
         await upload.evaluate(input => input.form.requestSubmit());
         const res = await response;
@@ -235,7 +281,8 @@ test(
             return (
               !input.disabled &&
               !input.files.length &&
-              input.form.querySelectorAll('input[type="checkbox"]').length === count
+              (!input.form.querySelector("[data-lara-saved]").open ||
+                input.form.querySelectorAll('input[type="checkbox"]').length === count)
             );
           },
           {},
@@ -256,12 +303,18 @@ test(
         assert.equal(row.public, false);
         assert.match(row.value, /^v[12]\./);
       }
+      assert.equal(await page.$eval("[data-lara-saved]", details => details.open), false);
+      assert.equal(await page.$("[data-lara-key]"), null);
+      await page.click("[data-lara-saved] > summary");
       const first = '[data-lara-key="' + refs[0] + '"]';
       const second = '[data-lara-key="' + refs[1] + '"]';
       const waitState = (selector, state) =>
         page.waitForSelector(selector + ' [data-lara-state="' + state + '"]', { visible: true, timeout: 8000 });
       await waitState(first, "next");
       await waitState(second, "ready");
+      assert.equal(await page.$eval(second, card => card.open), false);
+      await page.click(second + " > summary");
+      assert.equal(await page.$eval(second, card => card.open), true);
       await page.$eval(second, card => {
         card.querySelector("details").open = true;
         card.querySelector('[data-lara-budget="limit"]').value = "2000";
@@ -356,6 +409,44 @@ test(
       assert.deepEqual(await saving, refs.slice(1));
       assert.equal(services.config.get("translation_lara_api_key"), "import-fixture-id");
       assert.equal(services.config.get("translation_lara_secret"), "import-fixture-secret");
+      const exportPath = "/api/admin/languages/translation/lara/export";
+      const denied = await page.evaluate(async path => {
+        try {
+          await App.request(path, { method: "POST", body: { password: "fixture passphrase" } });
+        } catch (error) {
+          return error.status;
+        }
+      }, exportPath);
+      assert.equal(denied, 403);
+      // Fresh action proof for the synthetic session in this disposable database only.
+      await require("../../models/AuthSession").updateOne(
+        { user: users[0]._id },
+        { $set: { adminActionAt: new Date() } }
+      );
+      const reply = page.waitForResponse(r => r.url().endsWith(exportPath));
+      const passwordDialog = async () => {
+        const control = await page.waitForSelector(".swal2-input[type=password]", { visible: true, timeout: 8000 });
+        await control.type("fixture passphrase");
+        await page.click(".swal2-confirm");
+        await page.waitForFunction(el => !el.isConnected, {}, control);
+      };
+      await page.click("[data-lara-export]");
+      await passwordDialog();
+      await passwordDialog();
+      const backupResponse = await reply;
+      assert.equal(backupResponse.status(), 200);
+      assert.match(backupResponse.headers()["cache-control"], /no-store/);
+      const backup = (await backupResponse.json()).data;
+      assert.equal(backup.format, "lara-keys-v1");
+      assert.doesNotMatch(JSON.stringify(backup), /fixture-(id|secret)|passphrase/);
+      const audit = await require("../../models/AuditLog").findOne({ action: "language.lara.export" }).lean();
+      assert.equal(audit.metadata.count, 1);
+      assert.doesNotMatch(JSON.stringify(audit), /fixture-(id|secret)|passphrase/);
+      fs.writeFileSync(file, JSON.stringify(backup));
+      await upload.uploadFile(file);
+      const importing = saveSettings();
+      await passwordDialog();
+      assert.deepEqual(await importing, refs.slice(1));
       assert.deepEqual(errors, []);
       console.log("PASS: vi/en × 320/390/1280, scoped wallet/shop AJAX, Admin/guest scope isolation");
     } finally {

@@ -104,13 +104,17 @@ async function main() {
         res.end(JSON.stringify(url.searchParams.has("compact") ? catalog.summary() : languages.schema()));
         return;
       }
-      const match = url.pathname.match(/^\/api\/admin\/languages\/([a-zA-Z-]+)\/(catalog|draft|publish|compare|mode)$/);
+      const match = url.pathname.match(
+        /^\/api\/admin\/languages\/([a-zA-Z-]+)\/(catalog|draft|publish|compare|mode|import|batch)$/
+      );
       if (match) {
         const [, code, action] = match;
         let result;
         if (action === "catalog") result = catalog.page(code, Object.fromEntries(url.searchParams));
         if (action === "draft")
           result = req.method === "GET" ? catalog.draft(code, "editor") : catalog.saveDraft(code, "editor", input);
+        if (action === "import") result = { changes: catalog.importRows(code, input) };
+        if (action === "batch") result = { count: catalog.missing(code, input.filter).length };
         if (action === "mode") result = await require("../../services/languageTranslation").changeMode(code, input);
         if (action === "publish") result = catalog.publish(code, "editor", input);
         if (action === "compare") result = input.keys.map(catalog.context(state, code).describe);
@@ -165,7 +169,43 @@ async function main() {
         "manual"
       ]);
       assert.equal(await page.$eval("[data-translation-mode]:checked", input => input.value), "review");
+      const row = '[data-language-row="ja"]';
+      const menu = await page.$$eval(row + " button", buttons => buttons.map(item => item.textContent));
+      for (const format of ["XLSX", "JSON", "CSV"]) assert.ok(menu.includes("Export " + format));
       if (width === 390) {
+        await page.$eval(row, item =>
+          [...item.querySelectorAll("button")]
+            .find(button => button.textContent === App.t("language_catalog.import"))
+            .click()
+        );
+        await page.waitForFunction(() => document.activeElement === document.querySelector("[data-language-import]"));
+        assert.equal(await page.$eval("[data-language-code]", input => input.value), "ja");
+        await page.$eval("[data-language-import]", input => {
+          const transfer = new DataTransfer();
+          const data = { code: "ja", revision: 0, translations: [{ key: "login", value: "ログイン" }] };
+          transfer.items.add(new File([JSON.stringify(data)], "translations-ja.json", { type: "application/json" }));
+          input.files = transfer.files;
+          [...input.closest("details").querySelectorAll("button")]
+            .find(button => button.textContent === App.t("language_catalog.import"))
+            .click();
+        });
+        await page.waitForFunction(
+          () => document.querySelector('[data-translation-key="login"]')?.value === "ログイン"
+        );
+        assert.equal(state.languages.ja.messages.login, undefined);
+        await page.$eval("[data-automatic-translation]", panel => (panel.open = true));
+        await page.select("[data-translation-target]", "zh");
+        await page.waitForFunction(
+          () =>
+            document.querySelector("[data-language-code]").value === "zh" &&
+            !document.querySelector("[data-translation-target]").closest("[inert]")
+        );
+        await page.type("[data-translation-search]", "login");
+        await page.click("[data-translation-batch]");
+        await page.waitForFunction(() => calls.some(call => call.url.endsWith("/zh/batch")));
+        assert.equal(requests.find(item => item.url.endsWith("/zh/batch")).input.filter.q, "login");
+        await page.waitForFunction(() => !document.querySelector("[data-translation-target]").closest("[inert]"));
+
         await page.evaluate(() =>
           [...document.querySelectorAll("button")].find(b => b.textContent === "Add translation key").click()
         );

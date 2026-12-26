@@ -56,25 +56,35 @@ function variables(text) {
   return [...new Set(Array.from(String(text).matchAll(/{{\s*([^}\s]+)\s*}}/g), m => m[1]))].sort();
 }
 
-function languages(state = localeStore.read()) {
+// The editor must keep disabled catalogs addressable, including built-ins.
+function managedLanguages(state = localeStore.read()) {
   const records = new Map(
-    Object.entries(BUILTINS).map(([code, name]) => [code, { code, name, messages: dictionaries[code] }])
+    Object.entries(BUILTINS).map(([code, name]) => [code, { code, name, enabled: true, messages: dictionaries[code] }])
   );
   for (const [code, row] of Object.entries(state.languages)) {
     if (!row || tags.canonical(code) !== code) continue;
     if (row.deleted) records.delete(code);
-    else records.set(code, { code, name: row.name, messages: row.messages, customMessages: row.customMessages });
+    else
+      records.set(code, {
+        code,
+        name: row.name,
+        enabled: row.enabled !== false,
+        messages: row.messages,
+        customMessages: row.customMessages
+      });
   }
   return [...records.values()];
 }
 
-function normalize(value, fallback = DEFAULT) {
-  if (typeof value !== "string") return fallback;
-  return tags.match(
-    value,
-    languages().map(row => row.code),
-    fallback
-  );
+function languages(state = localeStore.read()) {
+  return managedLanguages(state).filter(item => item.enabled);
+}
+
+function normalize(value, fallback, state = localeStore.read()) {
+  const active = languages(state).map(row => row.code);
+  const alternate =
+    fallback !== undefined ? fallback : tags.match(globalThis.configs?.site_language, active, active[0] || DEFAULT);
+  return tags.match(value, active, alternate);
 }
 
 function dictionary(lang) {
@@ -118,11 +128,18 @@ function namespace(key) {
   return key.includes(".") ? key.slice(0, key.indexOf(".")) : "common";
 }
 function snapshot(lang, state = localeStore.read(), skipCurrent = false) {
-  const active = languages(state).map(item => item.code);
-  const code = tags.match(lang, active, DEFAULT);
+  const code = skipCurrent ? lang : normalize(lang, undefined, state);
   const instance = engine(code);
   const definitions = new Map(state.keys.map(item => [item.key, item]));
-  const layers = instance.languages.map(tag => [tag, skipCurrent && tag === code ? undefined : state.languages[tag]]);
+  // Prefer enabled parents and source languages. Keep the immutable source as a
+  // last resort when a custom site has switched off both built-in languages.
+  const layers = [];
+  for (const tag of instance.languages) {
+    const row = state.languages[tag];
+    if (skipCurrent && tag === code) layers.push([tag, undefined]);
+    else if (row?.enabled !== false && !row?.deleted) layers.push([tag, row]);
+  }
+  if (!layers.some(([tag]) => SUPPORTED.includes(tag))) layers.push([DEFAULT, undefined]);
   function value(key) {
     const definition = definitions.get(key);
     for (const [tag, override] of layers) {
@@ -242,6 +259,7 @@ module.exports = {
   detect,
   has,
   validateDictionaries,
+  managedLanguages,
   languages,
   dictionary,
   bundle,

@@ -123,7 +123,7 @@ async function track(key, text, signal, translate) {
 
 async function adjust(items, allowed, tx) {
   if (items === undefined) return;
-  if (!Array.isArray(items) || items.length > 50) throw new AppError(400, "language_auto.lara_budget_invalid");
+  if (!Array.isArray(items)) throw new AppError(400, "language_auto.lara_budget_invalid");
   const refs = new Set(allowed);
   for (const item of items) {
     if (!refs.delete(item?.ref)) throw new AppError(409, "credentials.changed");

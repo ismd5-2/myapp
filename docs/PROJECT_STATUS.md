@@ -1,3 +1,7 @@
+## Ngôn ngữ website · 1.164.0
+
+[Quản lý ngôn ngữ](FRONTEND_I18N.md) tách danh sách đang bật khỏi danh mục Admin. Trạng thái được giữ trong kho ngôn ngữ hiện có. Ngôn ngữ tắt vẫn cho phép chỉnh sửa, nhập và xuất. Dịch tự động gom lựa chọn chế độ và dịch hàng loạt. Lara hỗ trợ danh sách thu gọn và tệp JSON mã hóa bằng mật khẩu, bỏ giới hạn 50 cặp khóa.
+
 ## Proxy & VPN · 1.163.0
 
 [Trung tâm Proxy & VPN](OUTBOUND_PROXY_VPN.md) quản lý đầu ra HTTP(S) theo dịch vụ và từng Cron. Mặc định trực tiếp. Cần hồ sơ có quyền sử dụng để nghiệm thu IP nhà cung cấp và thử ngắt đường hầm. Đối chiếu trạng thái triển khai với SHA đang chạy.

@@ -1,3 +1,9 @@
+## [Ngôn ngữ website · 1.164.0 · 27/12/2026](docs/FRONTEND_I18N.md)
+
+Nâng web và worker cùng phiên bản. Sao lưu `locales/runtime/managed.json`, `configs`, `larausages` và giữ kho khóa mã hóa hiện có. Không thêm biến môi trường. Ngôn ngữ cũ mặc định đang bật. Trạng thái tắt dừng tác vụ dịch còn chờ và giữ bản nháp. Tệp khóa Lara xuất từ Admin dùng mật khẩu riêng, chỉ chuyển các cặp khóa. Lưu mật khẩu riêng với tệp và giữ giới hạn dung lượng yêu cầu phù hợp khi nhập.
+
+Trước khi quay về bản cũ, lưu tệp khóa và giảm danh sách về tối đa 50 cặp trên phiên bản mới nếu đang vượt ngưỡng. Bản cũ không đọc được danh sách lớn và có thể hiển thị lại ngôn ngữ đã tắt. Kiểm tra danh sách công khai, tạm dừng các tác vụ dịch liên quan trước khi quay lui.
+
 ## [Proxy & VPN · 1.163.0](docs/OUTBOUND_PROXY_VPN.md)
 
 ## [Giờ và CSV · 1.162.0](docs/ANALYTICS_REPORTS.md)
