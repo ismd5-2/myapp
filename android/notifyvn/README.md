@@ -1,6 +1,13 @@
 # NotifyVN — Android Notification Reader
 
-Ứng dụng Android Native độc lập. Gói: `com.ismd5.notifyvn`. Phiên bản 0.1.23 (code 24).
+Ứng dụng Android Native độc lập cho gói `com.ismd5.notifyvn`. Phiên bản 0.1.24 (code 25).
+
+## Chống đọc lặp 0.1.24
+
+- Bộ lọc chạy trước khi lưu lịch sử và xếp hàng đọc. Ứng dụng đối chiếu hồ sơ Android, ứng dụng gửi, kênh, cuộc trò chuyện, tiêu đề và nội dung gốc đã chuẩn hóa khoảng trắng. Hai tin có cùng câu đọc vẫn được phân biệt nếu nội dung gốc hoặc thời điểm gửi trong dữ liệu tin nhắn khác nhau.
+- Mặc định, nội dung từ 80 ký tự hoặc tin có thời điểm gửi riêng được kiểm tra trong 60 giây, kể cả khi Android đổi mã thông báo. Tin ngắn thiếu thời điểm gửi dùng 30 giây nếu giữ nguyên mã và 2 giây nếu đổi mã. Cấu hình `dedupeSeconds` đã ký có thể điều chỉnh mốc 30 và 60 giây. Tin trùng không kéo dài khoảng chặn.
+- Bộ lọc giữ tối đa 200 mục gồm mã băm và mốc thời gian trong bộ nhớ tiến trình, dùng chung khi Android tạo lại dịch vụ. Bộ lọc vẫn hoạt động khi tắt Lịch sử. Khởi động lại toàn bộ tiến trình sẽ xóa bộ nhớ này. Hai tin giống hệt nhau, thiếu dữ liệu phân biệt và đến quá gần nhau vẫn có thể bị gộp.
+- Khi thử trên điện thoại, kiểm tra cả lịch sử lẫn số lần phát âm thanh. Thử đăng lại tin sau 1 giây và tin dài sau 42 giây với một thông báo khác xen giữa. Sau đó gửi hai tin ngắn giống nhau có thời điểm gửi riêng và kiểm tra cả hai đều được đọc.
 
 ## Dịch vụ đọc 0.1.23
 
@@ -62,7 +69,7 @@ Trong quản trị, chọn **Gửi thử** ở thiết bị đã đăng ký. Ki�
 - Giao diện thay đổi các lựa chọn và lưu trong SharedPreferences.
 
 ## Cách hoạt động
-`NotificationListenerService` → lọc package → lấy title và text → bỏ nhóm / OTP / nội dung ẩn → chống trùng trong 30 giây → tạo câu tiếng Việt → đọc bằng Android TextToSpeech.
+`NotificationListenerService` → lọc ứng dụng, nhóm, OTP và nội dung ẩn → tạo câu tiếng Việt → kiểm tra trùng theo tin gốc → lưu lịch sử nếu đã bật → xếp hàng đọc bằng Android TextToSpeech.
 
 Ứng dụng dùng INTERNET để kiểm tra cập nhật và nhận thông báo QuangIT khi bạn chủ động kết nối. Nội dung thông báo của các app trên máy không được gửi về QuangIT.
 

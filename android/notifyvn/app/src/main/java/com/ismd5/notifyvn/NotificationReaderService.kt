@@ -6,7 +6,9 @@ import android.service.notification.StatusBarNotification
 import android.os.Bundle
 
 class NotificationReaderService : NotificationListenerService() {
-    private val recent = mutableMapOf<String, Long>()
+    private companion object {
+        val recent = NotificationDeduplicator()
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -64,10 +66,11 @@ class NotificationReaderService : NotificationListenerService() {
         val summary = extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString()
         val info = extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()
         val ticker = notification.tickerText?.toString()
+        val messages = runCatching {
+            extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.filterIsInstance<Bundle>()
+        }.getOrNull()
         val androidMessages = runCatching {
-            extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-                ?.mapNotNull { (it as? Bundle)?.getCharSequence("text")?.toString() }
-                ?.joinToString(" ")
+            messages?.mapNotNull { it.getCharSequence("text")?.toString() }?.joinToString(" ")
         }.getOrNull()
         // All relevant notification text fields are inspected before history/TTS.
         if (NotificationFilters.matches(AppSettings.skipKeywords(this),
@@ -102,15 +105,8 @@ class NotificationReaderService : NotificationListenerService() {
             SpeechTextRules.apply(text,AppSettings.speechReplaceRules(this)),
             AppSettings.wordReplacementRules(this))
 
-        val now = System.currentTimeMillis()
-        val dedupeKey = notificationEvent.packageName + ":" + notificationEvent.key + ":" + spokenText
-        if ((recent[dedupeKey] ?: 0L) > now - HotUpdate.parameter(this,30)*1000L) return
-        recent[dedupeKey] = now
-        if (recent.size > 200) {
-            val old = recent.filterValues { it < now - 60_000L }.keys
-            old.forEach { recent.remove(it) }
-            if (recent.size > 200) recent.clear()
-        }
+        if (spokenText.isBlank() || !recent.accept(notificationEvent, title, body.orEmpty(),
+                messages?.lastOrNull(), HotUpdate.current(this)?.parameter)) return
         NotificationHistory.append(this, appLabel, spokenText)
         SpeechController.say(this, spokenText)
     }

@@ -1,5 +1,6 @@
 ## Chưa phát hành
 
+- [NotifyVN 0.1.24](android/notifyvn/README.md) hạn chế lưu và đọc lặp khi ứng dụng đăng lại thông báo hoặc dịch vụ kết nối lại. Dùng nội dung gốc và thời điểm gửi nếu có để phân biệt những tin có cùng câu đọc.
 - [NotifyVN 0.1.23](android/notifyvn/README.md) tự khôi phục khi bộ đọc ngừng phản hồi và khi mất kết nối nhận thông báo. Trang chủ mới có trạng thái đọc, số tin chờ, nút khởi động lại và nhật ký sự kiện cục bộ. Giao diện và lời đọc mặc định dùng tên trung lập cho nguồn tin máy chủ.
 - Cho phép tải bản thử nghiệm Standalone đã ký lên GitHub Releases qua Actions khi máy ký không thể tải trực tiếp. Khóa riêng luôn ở ngoài GitHub.
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
