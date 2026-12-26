@@ -3,37 +3,94 @@ package com.ismd5.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ismd5.core.NativeInbox
 
 @Composable internal fun NotificationInbox(inbox: NativeInbox?, busy: Boolean, failed: Boolean,
     close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit) {
-    AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.inbox_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.inbox_foreground), style = MaterialTheme.typography.bodySmall)
-                inbox?.let { Text(stringResource(R.string.inbox_unread, it.unread)) }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (failed) Text(stringResource(R.string.request_failed), color = MaterialTheme.colorScheme.error)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(inbox?.items ?: emptyList(), key = { it.id }) { notice ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(notice.title, style = MaterialTheme.typography.titleSmall)
-                                Text(notice.message, style = MaterialTheme.typography.bodyMedium)
-                                Text(notice.createdAt, style = MaterialTheme.typography.labelSmall)
-                                if (!notice.read) TextButton(onClick = { read(notice.id) }, enabled = !busy) { Text(stringResource(R.string.inbox_read)) }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        InboxContent(inbox, busy, failed, close, refresh, more, read)
+    }
+}
+
+@Composable internal fun InboxContent(inbox: NativeInbox?, busy: Boolean, failed: Boolean,
+    close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var unreadOnly by remember { mutableStateOf(false) }
+    val notices = inbox?.items.orEmpty().filter { !unreadOnly || !it.read }
+    val scroll = rememberLazyListState()
+    LaunchedEffect(unreadOnly) { scroll.scrollToItem(0) }
+    Box(Modifier.fillMaxSize().morpheBackdrop(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = close) { Glyph(R.drawable.ic_previous, R.string.update_close) }
+                Text(stringResource(R.string.inbox_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                IconButton(onClick = refresh, enabled = !busy) { Glyph(R.drawable.ic_refresh, R.string.inbox_refresh) }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = scroll, contentPadding = PaddingValues(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    MorpheBanner {
+                        Glyph(R.drawable.ic_bell)
+                        Spacer(Modifier.height(12.dp))
+                        if (inbox != null) Text(stringResource(R.string.inbox_unread, inbox.unread),
+                            style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.inbox_foreground), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilterChip(!unreadOnly, { unreadOnly = false }, { Text(stringResource(R.string.inbox_all)) })
+                        FilterChip(unreadOnly, { unreadOnly = true }, { Text(stringResource(R.string.inbox_filter_unread)) })
+                    }
+                }
+                if (failed) item {
+                    MorphePanel {
+                        Text(stringResource(R.string.request_failed), color = colors.error)
+                        OutlinedButton(onClick = refresh, enabled = !busy) { Text(stringResource(R.string.retry)) }
+                    }
+                }
+                items(notices, key = { it.id }) { notice ->
+                    val security = notice.category == "security"
+                    MorphePanel {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IconTile(if (security) R.drawable.ic_shield else R.drawable.ic_layers)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(if (security) R.string.inbox_security else R.string.inbox_system),
+                                    style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                                Text(notice.title, style = MaterialTheme.typography.titleMedium)
                             }
+                            if (!notice.read) Badge(containerColor = colors.primary)
+                        }
+                        Text(notice.message, style = MaterialTheme.typography.bodyMedium)
+                        Text(notice.createdAt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        if (!notice.read) FilledTonalButton(onClick = { read(notice.id) }, enabled = !busy) {
+                            Glyph(R.drawable.ic_check, size = 18)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.inbox_read))
                         }
                     }
-                    if (!busy && inbox?.items?.isEmpty() == true) item { Text(stringResource(R.string.inbox_empty)) }
-                    if (inbox?.nextCursor != null) item { TextButton(onClick = more, enabled = !busy) { Text(stringResource(R.string.inbox_more)) } }
+                }
+                if (!busy && !failed && inbox != null && notices.isEmpty()) item {
+                    MorphePanel {
+                        Text(stringResource(if (unreadOnly) R.string.inbox_no_unread else R.string.inbox_empty))
+                    }
+                }
+                if (inbox?.nextCursor != null) item {
+                    OutlinedButton(onClick = more, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.inbox_more))
+                    }
                 }
             }
-        }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.admin_cancel)) } },
-        dismissButton = { TextButton(onClick = refresh, enabled = !busy) { Text(stringResource(R.string.recheck)) } })
+        }
+    }
 }
