@@ -1,10 +1,9 @@
 "use strict";
 (() => {
-  const t = key => App.t(`frontend.login_methods.${key}`);
   const scripts = new Map();
   const googleOrigins = ["https://www.google.com", "https://www.recaptcha.net"];
-  const loadError = () => new Error(t("captcha_could_not_load_please_retry"));
-  const verifyError = () => new Error(t("captcha_verification_failed_please_retry"));
+  const loadError = () => new Error(App.t("frontend.login_methods.captcha_could_not_load_please_retry"));
+  const verifyError = () => new Error(App.t("frontend.login_methods.captcha_verification_failed_please_retry"));
   const captchaErrors = new Set([
     "login_methods.captcha_invalid",
     "login_methods.captcha_required",
@@ -88,7 +87,7 @@
     status.setAttribute("role", "status");
     retry.type = "button";
     retry.className = "btn btn-sm btn-light-primary";
-    retry.textContent = t("captcha_refresh");
+    retry.textContent = App.t("frontend.login_methods.captcha_refresh");
     retry.setAttribute("data-auth-captcha-refresh", "");
     controls.append(status, retry);
     box.replaceChildren(widget, controls);
@@ -101,9 +100,13 @@
     let pending;
     let verification;
     const sdk = () => (provider === "turnstile" ? window.turnstile : window.grecaptcha);
-    const setStatus = key => (status.textContent = t(key));
+    const setStatus = key => (status.textContent = App.t(key));
     const readyStatus = () =>
-      setStatus(provider === "recaptcha_v3" ? "captcha_ready_on_submit" : "please_complete_the_captcha_first");
+      setStatus(
+        provider === "recaptcha_v3"
+          ? "frontend.login_methods.captcha_ready_on_submit"
+          : "frontend.login_methods.please_complete_the_captcha_first"
+      );
 
     function clearWidget() {
       if (widgetId !== null) {
@@ -122,7 +125,7 @@
       const current = generation;
       if (!pending) {
         retry.disabled = true;
-        setStatus("captcha_loading");
+        setStatus("frontend.login_methods.captcha_loading");
         pending = loadSdk(provider, siteKey).finally(() => {
           if (current === generation) {
             pending = null;
@@ -140,12 +143,13 @@
         ) {
           clearWidget();
           const callbacks = {
-            "expired-callback": () => current === generation && setStatus("captcha_refresh_needed"),
-            "error-callback": () => current === generation && setStatus("captcha_refresh_needed")
+            "expired-callback": () =>
+              current === generation && setStatus("frontend.login_methods.captcha_refresh_needed"),
+            "error-callback": () => current === generation && setStatus("frontend.login_methods.captcha_refresh_needed")
           };
           const options = {
             sitekey: siteKey,
-            callback: () => current === generation && setStatus("captcha_ready"),
+            callback: () => current === generation && setStatus("frontend.login_methods.captcha_ready"),
             ...callbacks
           };
           if (provider === "turnstile")
@@ -160,7 +164,7 @@
         }
         readyStatus();
       } catch (_) {
-        if (current === generation) setStatus("captcha_refresh_needed");
+        if (current === generation) setStatus("frontend.login_methods.captcha_refresh_needed");
         throw loadError();
       }
     }
@@ -187,7 +191,7 @@
       if (provider === "recaptcha_v3") {
         if (verification) throw verifyError();
         retry.disabled = true;
-        setStatus("captcha_checking");
+        setStatus("frontend.login_methods.captcha_checking");
         try {
           verification = withDeadline(window.grecaptcha.execute(siteKey, { action }), 10000, verifyError);
           const value = await verification;
@@ -195,7 +199,7 @@
           readyStatus();
           return value;
         } catch (_) {
-          if (current === generation) setStatus("captcha_refresh_needed");
+          if (current === generation) setStatus("frontend.login_methods.captcha_refresh_needed");
           throw verifyError();
         } finally {
           if (current === generation) {
@@ -205,7 +209,8 @@
         }
       }
       const value = sdk().getResponse(widgetId);
-      if (typeof value !== "string" || !value) throw new Error(t("please_complete_the_captcha_first"));
+      if (typeof value !== "string" || !value)
+        throw new Error(App.t("frontend.login_methods.please_complete_the_captcha_first"));
       return value;
     }
 
@@ -216,10 +221,10 @@
           readyStatus();
         } catch (_) {
           clearWidget();
-          setStatus("captcha_refresh_needed");
+          setStatus("frontend.login_methods.captcha_refresh_needed");
         }
       }
-      if (captchaErrors.has(error?.data?.messageKey)) setStatus("captcha_refresh_needed");
+      if (captchaErrors.has(error?.data?.messageKey)) setStatus("frontend.login_methods.captcha_refresh_needed");
     }
 
     retry.addEventListener("click", async () => {

@@ -210,6 +210,8 @@
     "test/browser/task-center-restore-warning.browser.test.js",
     "test/browser/telegram-broadcast-selection.browser.test.js",
     "test/browser/trash.test.js",
+    "test/browser/ui-feedback.browser.test.js",
+    "test/browser/ui-otp.browser.test.js",
     "test/browser/ui1-ajax-lifecycle.browser.test.js",
     "test/browser/ui1-component-registry.browser.test.js",
     "test/browser/ui3-addon-runtime.browser.test.js",

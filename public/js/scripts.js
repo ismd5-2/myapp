@@ -348,6 +348,7 @@
     "/js/ui-feedback.js",
     "/js/ui-components.js",
     "/js/ui-forms.js",
+    "/js/ui-otp.js",
     "/js/ui-clipboard.js",
     "/js/ui-media.js",
     "/js/ui-editors.js",
@@ -1945,7 +1946,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     element.classList.add("d-none");
   }
   const title = form?.querySelector("[data-login-title]");
-  if (title) title.textContent = title.dataset.loginTitle2fa || title.textContent;
+  if (title) title.textContent = title.getAttribute("data-login-title-2fa") || title.textContent;
 }
 
 // Shared live connection for presence and authenticated notifications.

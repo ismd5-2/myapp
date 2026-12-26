@@ -2201,6 +2201,8 @@
     "reauth_unlink": "Confirm your identity to continue unlinking {{provider}} from this account.",
     "reauth_continue": "Verify and continue",
     "reauth_code": "2FA or recovery code",
+    "use_recovery_code": "Use a recovery code",
+    "use_authenticator_code": "Use an authenticator code",
     "reauth_totp": "6-digit authenticator code",
     "reauth_show_password": "Show password",
     "reauth_hide_password": "Hide password",

@@ -4,6 +4,16 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.157.4 · 26/12/2026
+
+- Dùng sáu ô rời để nhập OTP khi đăng nhập, phê duyệt qua email, bật hoặc tắt 2FA, quản lý Passkey và xác thực lại trên website. Có thể dán cả mã hoặc chạm vào một ô để sửa. Các luồng hỗ trợ mã khôi phục vẫn nhận mã dài.
+- Cho phép thử lại khi yêu cầu thiết lập hoặc tắt 2FA gặp lỗi.
+- Banking 1.5.1 dùng cùng giao diện và che các chữ số. Các bản đã cài cần nâng cấp tiện ích riêng.
+
+## 1.157.3 · 26/12/2026
+
+- Sửa lỗi ô nhập mật khẩu và văn bản lệch sang phải, tràn khỏi hộp thoại ở Hồ sơ, trang quản trị và các tiện ích dùng chung `App.prompt`.
+
 ## 1.157.2 · 26/12/2026
 
 - Website và trang standalone nhận [trạng thái cập nhật](docs/PRODUCTION_UPDATE.md) qua Socket.IO. Chỉ gọi `native-status` khi mất kết nối hoặc không kết nối được. Hủy yêu cầu HTTP đang chờ ngay khi socket kết nối lại.

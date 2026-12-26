@@ -335,6 +335,35 @@
         })
       ).isConfirmed === true,
     prompt: async (message, initialValue = "", options = {}) => {
+      if (options.otp && App.otp) {
+        // SweetAlert looks for its own input directly under the popup. Give the
+        // segmented field its own container and keep the same prompt contract.
+        const code = document.createElement("input");
+        code.type = "text";
+        code.className = "form-control";
+        code.autocomplete = "one-time-code";
+        code.maxLength = 128;
+        code.setAttribute("aria-label", String(message));
+        code.value = String(initialValue ?? "");
+        code.addEventListener("keydown", event => {
+          if (event.key !== "Enter" || event.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          window.Swal.clickConfirm();
+        });
+        const result = await dialog({
+          text: String(message),
+          showCancelButton: true,
+          focusConfirm: false,
+          willOpen() {
+            window.Swal.getHtmlContainer().after(code);
+            App.otp.mount(code, "recovery");
+          },
+          didOpen: () => code.focus(),
+          preConfirm: () => code.value
+        });
+        return result.isConfirmed ? result.value : null;
+      }
       const result = await dialog({
         text: String(message ?? ""),
         input: options.password ? "password" : "text",

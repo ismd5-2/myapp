@@ -32,6 +32,7 @@ const shell = [
   "/js/ui-feedback.js",
   "/js/ui-components.js",
   "/js/ui-forms.js",
+  "/js/ui-otp.js",
   "/js/ui-clipboard.js",
   "/js/ui-media.js",
   "/js/ui-editors.js",

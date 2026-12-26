@@ -454,7 +454,10 @@
           job.type !== "approval"
         );
         code.maxLength = 128;
-        code.autocomplete = "one-time-code";
+        if (job.type === "otp") {
+          code.autocomplete = "one-time-code";
+          App.otp?.mount(code, "provider");
+        } else code.autocomplete = "off";
         if (job.type === "approval") code.parentElement.hidden = true;
         submit(
           form,
@@ -505,6 +508,7 @@
               await load();
             } finally {
               code.value = "";
+              code.dispatchEvent(new Event("change"));
             }
           });
         });
