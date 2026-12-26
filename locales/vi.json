@@ -442,7 +442,7 @@
     "pruned": "Đã dọn {{count}} bản.",
     "dispatch_held": "Hàng đợi và lịch chạy đang tạm dừng sau khôi phục. Đối soát tại Trung tâm tác vụ trước khi cho chạy lại.",
     "review_changed": "Mốc khôi phục, hàng đợi hoặc kết quả đối soát đã đổi. Kiểm tra lại trước khi tiếp tục.",
-    "backlog": "Cần kiểm tra {{jobs}} tác vụ, {{mail}} thư, {{hooks}} webhook và {{cron}} lịch đang bật. Các nhóm có thể trùng nhau.",
+    "backlog": "Còn {{mailBatches}} lô đang chuẩn bị với khoảng {{mailRecipients}} người nhận chưa được tạo thư. Cần kiểm tra {{jobs}} tác vụ, {{mail}} thư, {{hooks}} webhook và {{cron}} lịch đang bật. Các nhóm có thể trùng nhau.",
     "resume": "Cho phép xử lý hàng đợi",
     "resume_confirm": "Anh/chị đã đối soát đơn hàng, ví, khoản thu và biên nhận bên ngoài, đồng thời xử lý các mục có thể trùng? Cho phép tác vụ tiếp tục ngay và giữ nguyên chế độ bảo trì?",
     "resumed": "Đã cho phép xử lý hàng đợi. Kiểm tra dịch vụ trước khi tắt bảo trì.",

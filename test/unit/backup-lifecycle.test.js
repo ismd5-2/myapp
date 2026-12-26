@@ -221,3 +221,19 @@ test("slow purge reports partial progress on the actor channel after the respons
   assert.equal(calls, 1);
   assert.deepEqual(events, [1, 2, "partial_success"]);
 });
+
+test("partial recovery cannot separate balances, payments, commissions, or entitlements", () => {
+  for (const name of [
+    "wallets",
+    "wallettransactions",
+    "walletdeposits",
+    "commerceorders",
+    "commerceentitlements",
+    "affiliatecommissions",
+    "affiliateaccounts",
+    "useraddons"
+  ]) {
+    assert.throws(() => selection.validate(["collection", name]), { statusCode: 400 });
+    assert.throws(() => control.selection("partial", ["collection", name]), { statusCode: 400 });
+  }
+});

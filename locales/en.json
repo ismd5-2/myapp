@@ -442,7 +442,7 @@
     "pruned": "Removed {{count}} backups.",
     "dispatch_held": "Dispatch and schedules paused after recovery. Review in Task Center before resuming.",
     "review_changed": "Recovery point, backlog or review changed. Recheck before continuing.",
-    "backlog": "Review {{jobs}} jobs, {{mail}} emails, {{hooks}} webhooks and {{cron}} enabled schedules. Groups may overlap.",
+    "backlog": "There are {{mailBatches}} unfinished batches with an estimated {{mailRecipients}} recipients still to prepare. Review {{jobs}} jobs, {{mail}} emails, {{hooks}} webhooks and {{cron}} enabled schedules. Groups may overlap.",
     "resume": "Resume dispatch",
     "resume_confirm": "Have you reconciled orders, wallets, payments and external receipts and resolved possible duplicates? Resume dispatch immediately and leave maintenance unchanged?",
     "resumed": "Dispatch resumed. Check the service before leaving maintenance.",

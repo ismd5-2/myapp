@@ -428,7 +428,7 @@ test(
       await independent.arrayBuffer();
       // Cursor includes _id so equal timestamps cannot drop alerts between pages.
       const time = new Date();
-      await Log.insertMany(
+      const fixtures = await Log.insertMany(
         Array.from({ length: 25 }, (_, i) => ({
           level: "warn",
           message: "tracing.slow_api",
@@ -443,8 +443,13 @@ test(
         ids.push(...page.items.map(row => row.id));
         cursor = page.cursor;
       } while (cursor);
-      assert.equal(ids.length, 25);
-      assert.equal(new Set(ids).size, 25);
+      // Other API calls may also cross the slow-request threshold on a busy runner.
+      assert.equal(new Set(ids).size, ids.length);
+      const expected = fixtures.map(row => String(row._id)).reverse();
+      assert.deepEqual(
+        ids.filter(id => expected.includes(id)),
+        expected
+      );
     } finally {
       for (const socket of sockets) socket.ws.close();
       realtime.close();

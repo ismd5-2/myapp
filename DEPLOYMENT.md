@@ -2,6 +2,10 @@
 
 Cho phép HTTPS ra `ipinfo.io:443` nếu cần tra IP công khai khi bấm nút trong Thống kê. Không cần token. Kiểm tra múi giờ trong Thiết lập website và [cập nhật cách đọc CSV](docs/ANALYTICS_REPORTS.md) khi nâng cấp.
 
+## 1.161.2 · Phiên, thông báo và sao lưu
+
+Đồng bộ web và worker trên MongoDB replica set 5.0 trở lên. Đọc [điều kiện sao lưu, xác minh tài chính và quay lui](docs/RECOVERY_CENTER.md) trước khi khôi phục. Không cần migration hoặc xóa Redis.
+
 ## [MCP 1.159.0 · Triển khai và khôi phục P29–P40](docs/MCP_DESK.md#phát-hành-và-khôi-phục)
 
 ## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)

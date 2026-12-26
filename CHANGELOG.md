@@ -13,6 +13,14 @@
 - Thống kê, phiên đăng nhập, phê duyệt và nhật ký hoạt động hiển thị thiết bị, hệ điều hành và trình duyệt theo thông tin có sẵn. Bỏ phiên bản Android giả định khi Chrome ẩn thông tin máy.
 - Thêm nút **Xem thông tin IP** trong [Thống kê](docs/ANALYTICS_ATTRIBUTION.md). Máy chủ chỉ gửi IP công khai tới IPinfo khi quản trị viên bấm nút. Việc tra vị trí khi duyệt đăng nhập vẫn xử lý cục bộ.
 
+## 1.161.2 · 27/12/2026
+
+- Phiên đăng nhập mới nhất có hiệu lực trên các máy chủ. Khi MongoDB tạm thời không phản hồi, Socket.IO đóng kết nối để thử lại và giữ thông tin đăng nhập. Trạng thái trực tuyến theo từng thiết bị. Redis tải lại cấu hình nếu có thay đổi trong lúc đọc.
+- Trình chỉnh sửa MongoDB giữ nguyên số nguyên 64 bit trong tài liệu lồng nhau. Thay đổi riêng kiểu BSON cũng yêu cầu tải lại bản ghi trước khi ghi đè.
+- Bản sao dùng chung một thời điểm đọc MongoDB. Khôi phục toàn bộ và xác minh cô lập đối soát ví, giao dịch, thanh toán, hoàn tiền, hoa hồng và quyền sử dụng. Chặn khôi phục riêng các bảng tài chính liên quan. Mốc gia tăng bị hỏng kích hoạt lần sao lưu đầy đủ mới.
+- Màn hình mở lại hàng đợi hiển thị cả lô email chưa chuẩn bị và số người nhận dự kiến còn lại. Thử lại thông báo website giữ giờ hẹn. NotifyVN nhận đủ tin khi các lần ghi hoàn tất khác thứ tự.
+- Giỏ hàng nhận mã sản phẩm viết hoa và chặn mã trùng. Trang quản trị giữ bộ lọc đơn hàng khi phân trang.
+
 ## 1.161.1 · 27/12/2026
 
 - Thanh trên cùng và [Trung tâm tác vụ](docs/DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611) dùng chung số liệu qua Socket.IO theo quyền từng tài khoản. Chỉ gọi HTTP `/api/admin/system/tasks/summary` khi mất kết nối hoặc không kết nối được.

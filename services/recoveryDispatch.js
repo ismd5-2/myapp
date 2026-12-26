@@ -27,17 +27,55 @@ async function assertReleased() {
   if (await held()) throw new AppError(409, "recovery_center.dispatch_held");
 }
 async function backlog() {
-  const [jobs, mail, hooks, cron] = await Promise.all([
+  const Outbox = require("../models/EmailOutbox");
+  const [batches, jobs, mail, hooks, cron] = await Promise.all([
+    Outbox.aggregate([
+      {
+        $match: {
+          status: { $in: ["batch", "batch_preparing"] },
+          "batch.prepared": false,
+          "batch.cancelled": false,
+          expiresAt: { $gt: new Date() }
+        }
+      },
+      // Already materialized children (including sent/skipped ones) must not
+      // appear in the estimate of recipients still to be prepared.
+      {
+        $lookup: {
+          from: Outbox.collection.name,
+          localField: "_id",
+          foreignField: "batchParent",
+          pipeline: [{ $count: "count" }],
+          as: "children"
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          mailBatches: { $sum: 1 },
+          mailRecipients: {
+            $sum: { $max: [0, { $subtract: ["$batch.total", { $ifNull: [{ $first: "$children.count" }, 0] }] }] }
+          }
+        }
+      }
+    ]),
     require("../models/CoreJob").countDocuments({ status: { $in: ["running", "queued", "retry"] } }),
-    require("../models/EmailOutbox").countDocuments({
+    Outbox.countDocuments({
       status: {
-        $in: ["pending", "running", "unknown", "batch_pending", "batch_running", "batch_unknown", "batch_preparing"]
+        $in: ["pending", "running", "unknown", "batch_pending", "batch_running", "batch_unknown"]
       }
     }),
     require("../models/WebhookDelivery").countDocuments({ status: { $in: ["queued", "running", "retry", "pending"] } }),
     require("../models/CronJob").countDocuments({ enabled: true, archivedAt: null, _trash: { $exists: false } })
   ]);
-  return { jobs, mail, hooks, cron };
+  return {
+    jobs,
+    mail,
+    hooks,
+    cron,
+    mailBatches: batches[0]?.mailBatches || 0,
+    mailRecipients: batches[0]?.mailRecipients || 0
+  };
 }
 function canRelease(user) {
   const permissions = require("./adminPermissions");

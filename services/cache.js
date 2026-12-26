@@ -703,24 +703,36 @@ async function rebuildGroupWithReport(namespace, assertLease) {
 }
 
 function scheduleRemoteRebuild(namespace) {
-  if (remoteRebuilds.has(namespace)) return remoteRebuilds.get(namespace);
-  const task = new Promise(resolve => setTimeout(resolve, 25))
-    .then(() =>
-      syncContext.run({ remote: true }, async () => {
-        const registered = rebuilders.get(namespace);
-        if (registered) await registered.handler();
-        else clearLocal(namespace);
-        return "applied";
-      })
-    )
-    .catch(error => {
-      try {
-        require("./logger").warn("cache.redis_rebuild_failed", { namespace, error });
-      } catch {}
-      return "failed";
-    })
-    .finally(() => remoteRebuilds.delete(namespace));
-  remoteRebuilds.set(namespace, task);
+  const pending = remoteRebuilds.get(namespace);
+  if (pending) {
+    pending.dirty = true;
+    return pending.task;
+  }
+  const state = { dirty: false };
+  const task = syncContext.run({ remote: true }, async () => {
+    try {
+      await new Promise(resolve => setTimeout(resolve, 25));
+      let outcome;
+      do {
+        state.dirty = false;
+        try {
+          const registered = rebuilders.get(namespace);
+          if (registered) await registered.handler();
+          else clearLocal(namespace);
+          outcome = "applied";
+        } catch (error) {
+          require("./logger").warn("cache.redis_rebuild_failed", { namespace, error });
+          outcome = "failed";
+        }
+        // A message received during a read requires one more read before acknowledging it.
+      } while (state.dirty);
+      return outcome;
+    } finally {
+      remoteRebuilds.delete(namespace);
+    }
+  });
+  state.task = task;
+  remoteRebuilds.set(namespace, state);
   return task;
 }
 
@@ -768,7 +780,9 @@ async function init() {
 }
 
 async function stop() {
-  await Promise.all([...remoteRebuilds.values(), ...refreshes.values()].map(task => task.catch(() => {})));
+  await Promise.all(
+    [...Array.from(remoteRebuilds.values(), item => item.task), ...refreshes.values()].map(task => task.catch(() => {}))
+  );
   remoteRebuilds.clear();
   await redis.stop();
 }

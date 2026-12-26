@@ -186,6 +186,7 @@ const userSchema = new mongoose.Schema(
       forcePasswordChange: { type: Boolean, default: false },
       forcePasswordChangeSetAt: { type: Date, default: null }
     },
+    notifyVnClock: { type: Date, select: false },
     activeSessionId: {
       type: mongoose.Schema.Types.ObjectId,
       default: null,
@@ -218,6 +219,7 @@ userSchema.set("toJSON", {
     delete ret.loginHistory;
     delete ret.registrationConsent;
     delete ret.activeSessionId;
+    delete ret.notifyVnClock;
     if (ret.accountControl) {
       delete ret.accountControl.lockReason;
       delete ret.accountControl.lockedBy;

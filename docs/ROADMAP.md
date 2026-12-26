@@ -2,6 +2,10 @@
 
 Thử [lưu và tải lại thiết lập](../test/browser/site-time.browser.test.js) trên máy có múi giờ khác website. Đối chiếu mốc qua nửa đêm, ngày đổi giờ mùa hè và các cột mới trong CSV. Khi kiểm tra [Thống kê](../test/browser/analytics-attribution.test.js), so sánh máy có và thiếu mã mẫu. Xác minh tải trang và cập nhật trực tuyến không gọi IPinfo, bấm tra IP công khai mới tạo truy vấn.
 
+## Giám sát sau phát hành · 1.161.2
+
+Theo dõi tuổi bản sao đã xác minh, thời gian xuất MongoDB và cảnh báo mốc gia tăng hỏng. Khi diễn tập, đối soát ví với sổ giao dịch và kiểm tra lần ghi tiếp theo ở môi trường cô lập. Kiểm tra lại số lô thư trước khi cho phép gửi sau khôi phục.
+
 ## Trung tâm tác vụ · 1.161.1
 
 Khi kiểm tra Trung tâm tác vụ, đối chiếu bộ đếm trên thanh trên cùng và trong trang với tài khoản giới hạn quyền. Thử mất kết nối, nối lại và đổi tab theo [hướng dẫn](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611).
