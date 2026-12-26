@@ -10,7 +10,7 @@ object UiAppearance {
     const val SYSTEM = "system"
     const val LIGHT = "light"
     const val DARK = "dark"
-    val presets = listOf("#573CA2", "#2563EB", "#047857", "#0F766E", "#B45309", "#BE185D")
+    val presets = listOf("#5043CA", "#2563EB", "#047857", "#0F766E", "#B45309", "#BE185D")
 
     fun mode(context: Context): String =
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
@@ -43,16 +43,22 @@ object UiAppearance {
         return if(isDark(context) && Color.luminance(selected)<0.40)
             MorpheStyle.blend(selected,Color.WHITE,0.45f) else selected
     }
+    /** Keep action labels legible even with very bright custom swatches. */
+    fun actionColor(context: Context): Int {
+        val color = accent(context)
+        return if (!isDark(context) && Color.luminance(color) > 0.18)
+            MorpheStyle.blend(color, Color.BLACK, 0.6f) else color
+    }
     fun background(context: Context): Int =
-        if(isDark(context)) Color.rgb(17,18,23) else Color.rgb(248,247,252)
+        if(isDark(context)) Color.rgb(14,17,27) else Color.rgb(245,246,251)
     fun surface(context: Context): Int =
-        if(isDark(context)) Color.rgb(31,32,40) else Color.WHITE
+        if(isDark(context)) Color.rgb(26,30,44) else Color.WHITE
     fun border(context: Context): Int =
         if(isDark(context)) Color.rgb(49,57,78) else Color.rgb(227,231,239)
     fun foreground(context: Context): Int =
-        if(isDark(context)) Color.rgb(235,239,249) else Color.rgb(37,42,57)
+        if(isDark(context)) Color.rgb(235,239,249) else Color.rgb(24,30,52)
     fun secondary(context: Context): Int =
-        if(isDark(context)) Color.rgb(168,177,197) else Color.rgb(106,111,128)
+        if(isDark(context)) Color.rgb(168,177,197) else Color.rgb(87,95,119)
     fun headerText(context: Context): Int =
-        if(Color.luminance(accent(context))>0.45) Color.BLACK else Color.WHITE
+        if(Color.luminance(accent(context))>0.18) Color.BLACK else Color.WHITE
 }
