@@ -1,3 +1,7 @@
+## SSH Terminal · 1.161.0
+
+[SSH Terminal](../admin-assets/js/admin-ssh.js) dành cho quản trị viên toàn quyền. Sau khi kết nối, Terminal dùng toàn bộ chiều rộng. Tìm kiếm, chọn và sao chép xử lý ngay trong trình duyệt. Chỉ lưu giao diện màu và cỡ chữ vào bộ nhớ cục bộ. Phím điều khiển gửi trực tiếp vào phiên hiện tại, lệnh mẫu phải bấm Gửi. Xem kiểm thử [trình duyệt](../test/browser/ssh-terminal-visual.test.js) và [cô lập phiên](../test/unit/ssh-revocation.test.js).
+
 ## Máy chủ và tự động hóa · 1.160.1
 
 Mỗi tiến trình web chỉ đọc dữ liệu phục vụ `management:changed` khi có người xem đủ quyền. Web hiện tại đăng ký theo tab và dừng nhận khi tab bị ẩn. Các máy khách cũ vẫn được kiểm tra quyền `modules.read`. Mỗi tiến trình chỉ báo cho kết nối cục bộ để tránh lặp giữa các máy.

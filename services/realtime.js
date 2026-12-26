@@ -727,6 +727,7 @@ function init(server) {
       });
 
       let lastSshConnect = 0;
+      let sshGeneration = 0;
       let lastSshProbe = 0;
       let lastSshTrust = 0;
       socket.on("ssh:probe", async (payload, ack) => {
@@ -758,9 +759,11 @@ function init(server) {
         if (!canAdmin()) return ack({ error: "forbidden" });
         if (Date.now() - lastSshConnect < 2000) return ack({ error: "busy" });
         lastSshConnect = Date.now();
+        const generation = ++sshGeneration;
         try {
           await sshTerminal.verifyKnown(socket, payload || {});
-          if (!canAdmin()) return ack({ error: "forbidden" });
+          // Navigating away can cancel a request before an SSH client even exists.
+          if (generation !== sshGeneration || !canAdmin()) return ack({ error: "forbidden" });
           const data = await sshTerminal.connect(socket, payload || {});
           if (!canAdmin()) {
             sshTerminal.close(socket, { emit: false });
@@ -779,6 +782,7 @@ function init(server) {
         if (canAdmin()) sshTerminal.resize(socket, value);
       });
       socket.on("ssh:disconnect", () => {
+        sshGeneration++;
         if (canAdmin()) sshTerminal.close(socket);
       });
 
