@@ -25,11 +25,14 @@ async function serves(sha) {
   return data.ready === true && (data.release?.releaseSha || data.releaseSha) === sha;
 }
 
+function channelFor(origin, environment) {
+  return createHash("sha256").update([origin, environment].join("|")).digest("hex");
+}
 async function check() {
   const origin = rendering.origin();
   const { releaseSha: sha, environment } = identity.current();
   if (!origin || !/^[0-9a-f]{40}$/.test(sha || "")) return null;
-  const channel = createHash("sha256").update([origin, environment].join("|")).digest("hex");
+  const channel = channelFor(origin, environment);
   const id = channel + ":" + sha;
   const now = new Date();
   const current = await Record.findById(id).select("checkedAt report sha").lean();
@@ -71,4 +74,4 @@ async function check() {
   await Record.updateOne({ _id: id, token }, { $set: { checkedAt, report }, $unset: { token: 1, leaseUntil: 1 } });
   return { sha, checkedAt, ...report };
 }
-module.exports = { check, regressions };
+module.exports = { check, regressions, channelFor };

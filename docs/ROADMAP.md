@@ -1,3 +1,7 @@
+## MCP P29–P40 · 1.159.0
+
+Đối chiếu [mẫu báo cáo](MCP_DESK.md) với nguồn thực khi có quyền. Xác minh APK trên máy có Android Build Tools, pin và RAM trên điện thoại thật, chi phí theo hóa đơn và số liệu ngân hàng tại nguồn riêng. Đánh giá kết nối trực tiếp từng nhà cung cấp sau khi có nhu cầu và quyền phù hợp.
+
 ## MCP P21–P28 · 1.158.0
 
 Sau khi cấp quyền riêng, đối chiếu một PR và một lượt CI với GitHub, kiểm tra thu hồi trên host MCP Apps đang sử dụng và so sánh số liệu Mika cùng đặt món với nguồn. Xem [phạm vi nghiệm thu](MCP_WORKSPACE.md). Không cấp thêm quyền cho đăng ký cũ khi phát hành.

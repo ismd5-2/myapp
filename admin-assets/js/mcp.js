@@ -1113,6 +1113,16 @@ window.renderMcp = (panel, active) => {
     note,
     signal,
     snapshot: () => data,
+    registerReport: revision => {
+      if (!editor.hidden || !data.canManage) return;
+      registration();
+      editor.querySelector('input[name="tool"][value="addon_report"]')?.click();
+      const select = editor.querySelector("#mcp-addon-report");
+      if (select) {
+        select.value = revision;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    },
     dismiss: () => {
       closeForm();
       closeInspector();

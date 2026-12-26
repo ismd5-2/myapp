@@ -27,6 +27,7 @@ const scopes = [
   ["apikeys", "fcm.encrypted"],
   ["adminassistantprofiles", "apiKey"],
   ["mcpremotes", "encrypted"],
+  ["mcpdeskrecords", "secret"],
   ["adminoperationhosts", "keyEncrypted"],
   ["vpsnodes", "connectionEncrypted"],
   ["vpsnodes", "desiredEncrypted"],
