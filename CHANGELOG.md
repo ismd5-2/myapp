@@ -4,9 +4,15 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
-## 1.157.1 · 26/12/2026
+## 1.157.2 · 26/12/2026
 
 - Website và trang standalone nhận [trạng thái cập nhật](docs/PRODUCTION_UPDATE.md) qua Socket.IO. Chỉ gọi `native-status` khi mất kết nối hoặc không kết nối được. Hủy yêu cầu HTTP đang chờ ngay khi socket kết nối lại.
+
+## 1.157.1 · 26/12/2026
+
+- Giảm số gói Socket.IO định kỳ cho tài khoản có bật thống kê. Sau khi máy chủ xác nhận hỗ trợ, trình duyệt gửi chung trạng thái tài khoản và lượt xem, bỏ thông tin thiết bị trùng lặp. Khi kết nối lại, trình duyệt xác nhận lại với máy chủ mới.
+- [Thống kê và danh sách người dùng](docs/DISTRIBUTED_REALTIME.md) gom cập nhật trong 250 ms, loại từng kết nối cũ sau 45 giây và giữ các tab còn hoạt động. Hộp thư dùng chung một luồng tải ban đầu.
+- API Monitor chỉ phát sự kiện bắt đầu và kết thúc khi có người theo dõi tại máy chủ hiện tại hoặc máy khác trong cụm. Bộ đếm và tùy chọn ghi lịch sử hoạt động độc lập.
 
 ## 1.157.0 · 25/12/2026
 

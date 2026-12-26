@@ -1,6 +1,10 @@
-## Thông báo cập nhật qua Socket.IO · 1.157.1
+## Thông báo cập nhật qua Socket.IO · 1.157.2
 
 Website và trang standalone nhận [trạng thái cập nhật](PRODUCTION_UPDATE.md) qua Socket.IO. Khi socket mất kết nối hoặc kết nối thất bại, tab đang hiển thị dùng HTTP dự phòng. Khi kết nối lại, tab hủy yêu cầu đang chờ.
+
+## Socket.IO · 1.157.1
+
+Trình duyệt và máy chủ thương lượng cách gửi gọn trạng thái theo từng kết nối. Đã kiểm tra đường truyền tương thích, thu hồi phiên, đồng bộ Redis và giới hạn cập nhật giao diện. Xem [cơ chế và cách đo](DISTRIBUTED_REALTIME.md#socketio-11571).
 
 ## Tự cài Pusher · 1.157.0
 

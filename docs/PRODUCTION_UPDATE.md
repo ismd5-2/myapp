@@ -1,10 +1,10 @@
-# Bảo trì tự động khi triển khai production · 1.157.1
+# Bảo trì tự động khi triển khai production · 1.157.2
 
 Bước 1 là xác minh bản phát hành. Khi Admin gửi yêu cầu thành công, ứng dụng bật bảo trì ngay. Khi quy trình GitHub bắt đầu xác minh, nó gửi tín hiệu OIDC qua địa chỉ HTTPS trong `ISMD5_PUBLIC_ORIGIN`. Khi chưa đặt biến này, quy trình dùng `https://quangit.pro` theo website production đã cấu hình. Cấu hình này phải trùng với tên miền công khai ứng dụng dùng cho báo cáo CI. Kiểm tra dòng `Production update notice accepted (start)` trong nhật ký. Tín hiệu gắn với kho mã, nhánh main, mã nguồn, lần chạy và hành động. Khi xác minh lỗi hoặc bị hủy, quy trình gửi tín hiệu kết thúc cho đúng lần chạy.
 
 Ứng dụng cũng đọc trạng thái triển khai từ máy chủ quản lý. Nếu không nhận được tín hiệu, thời điểm mở hộp thoại phụ thuộc vào lần đọc trạng thái tiếp theo. Khi máy chủ nhận bàn giao, tệp trạng thái triển khai giữ bảo trì qua lúc thay phiên bản và quay lui. Một thông báo kết thúc đến trễ không thể tắt trạng thái của máy chủ. Bảo trì thủ công vẫn độc lập. Tab quản trị cũng hiện thông báo, trừ lối đăng nhập quản trị khẩn cấp.
 
-Từ 1.157.1, website và trang standalone nhận `release:update` qua Socket.IO. Khi socket đang kết nối, chuyển tab, trở lại trang hoặc mở hộp thoại cập nhật đều không gọi `/api/system/native-status`. Nếu phản hồi 502, 503 hoặc 504 có `X-Production-Update: 1` đến muộn, trang hỏi lại một lần qua sự kiện `release:status` để tránh khóa trang sau khi cập nhật đã kết thúc.
+Từ 1.157.2, website và trang standalone nhận `release:update` qua Socket.IO. Khi socket đang kết nối, chuyển tab, trở lại trang hoặc mở hộp thoại cập nhật đều không gọi `/api/system/native-status`. Nếu phản hồi 502, 503 hoặc 504 có `X-Production-Update: 1` đến muộn, trang hỏi lại một lần qua sự kiện `release:status` để tránh khóa trang sau khi cập nhật đã kết thúc.
 
 Chỉ khi mất kết nối, kết nối thất bại hoặc không tải được Socket.IO, tab đang hiển thị mới dùng HTTP. Lần kiểm tra đầu tiên sau 0,5 giây, các lần tiếp theo cách nhau 15, 30 rồi tối đa 60 giây. Khi hộp thoại mở, tab kiểm tra mỗi 4 giây để sớm cho phép nhập liệu trở lại. Tab ẩn tạm dừng kiểm tra. Khi kết nối lại, trình duyệt hủy yêu cầu HTTP đang chờ và nhận trạng thái từ máy chủ qua socket. Lỗi mạng không tự đóng hộp thoại.
 

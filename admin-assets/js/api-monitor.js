@@ -125,11 +125,21 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
   let success = 0,
     fail = 0,
     pending = new Set();
-  const renderStats = () => {
-    statValues.enabled.textContent = String(overview.routes.filter(x => x.enabled).length);
+  let statsFrame;
+  const renderCounters = () => {
+    statsFrame = undefined;
+    if (!own()) return;
     statValues.active.textContent = String(pending.size);
     statValues.success.textContent = String(success);
     statValues.fail.textContent = String(fail);
+  };
+  const scheduleCounters = () => {
+    statsFrame ??= requestAnimationFrame(renderCounters);
+  };
+  const renderStats = () => {
+    cancelAnimationFrame(statsFrame);
+    renderCounters();
+    statValues.enabled.textContent = String(overview.routes.filter(x => x.enabled).length);
     record.checked = overview.settings.record === true;
     recordingStatus.textContent = overview.settings.record ? t("recording_7_days") : t("live_only");
     recordingStatus.className = "badge badge-light-" + (overview.settings.record ? "success" : "warning");
@@ -688,6 +698,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     run.addEventListener("click", () => load("run"));
     schedule.addEventListener("click", () => load("schedule"));
     reload.addEventListener("click", () => load());
+    const stopFeed = App.watchAdminFeed?.("journey");
     App.socket?.on("api-monitor:journey", sync);
     App.socket?.on("connect", sync);
     document.addEventListener("visibilitychange", sync);
@@ -695,6 +706,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     return () => {
       disposed = true;
       clearTimeout(timer);
+      stopFeed?.();
       App.socket?.off("api-monitor:journey", sync);
       App.socket?.off("connect", sync);
       document.removeEventListener("visibilitychange", sync);
@@ -714,8 +726,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     routeView = null;
     clearLive();
     current = tab;
-    if (App.socket?.connected)
-      App.socket.emit("api-monitor:watch", tab !== "management" && tab !== "journey" && !document.hidden);
+    watch();
     for (const [b, key] of [
       [liveTab, "live"],
       [historyTab, "history"],
@@ -769,7 +780,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
   const started = e => {
     if (!own()) return;
     pending.add(e.requestId);
-    renderStats();
+    scheduleCounters();
   };
   const finished = e => {
     if (!own()) return;
@@ -785,7 +796,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
       if (live.length > 60) liveDetails.delete(live.pop().requestId);
     }
     if (current === "live" && added) scheduleLive();
-    renderStats();
+    scheduleCounters();
   };
   const changed = () => {
     if (own()) loadOverview().catch(e => App.toast(e.message, true));
@@ -794,11 +805,14 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
   App.socket?.on("api-monitor:finish", finished);
   App.socket?.on("api-monitor:config", changed);
   App.socket?.on("api-monitor:catalog", changed);
-  let hasWatched = false;
+  let hasWatched = false,
+    watching = false;
   const watch = () => {
-    if (!own()) return;
+    if (!own() || !App.socket?.connected || !viewGeneration) return;
     const enabled = current !== "management" && current !== "journey" && !document.hidden;
-    App.socket?.emit("api-monitor:watch", enabled);
+    if (watching === enabled) return;
+    watching = enabled;
+    App.socket.emit("api-monitor:watch", enabled);
     if (!enabled) return;
     // After a deploy a connected browser may be served by a new Express
     // instance with a different first-party route catalogue.
@@ -808,12 +822,12 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     }
     hasWatched = true;
   };
-  const visibility = () => {
-    if (own()) watch();
+  const reconnect = () => {
+    watching = false;
+    watch();
   };
-  document.addEventListener("visibilitychange", visibility);
-  App.socket?.on("connect", watch);
-  if (App.socket?.connected) watch();
+  document.addEventListener("visibilitychange", watch);
+  App.socket?.on("connect", reconnect);
   const selectTab = tab =>
     show(tab).catch(error => {
       if (own()) App.toast(error.message, true);
@@ -890,9 +904,10 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     routeView?.cleanup();
     routeView = null;
     clearLive();
-    document.removeEventListener("visibilitychange", visibility);
-    App.socket?.off("connect", watch);
-    if (App.socket?.connected) App.socket.emit("api-monitor:watch", false);
+    cancelAnimationFrame(statsFrame);
+    document.removeEventListener("visibilitychange", watch);
+    App.socket?.off("connect", reconnect);
+    if (watching && App.socket?.connected) App.socket.emit("api-monitor:watch", false);
     App.socket?.off("api-monitor:start", started);
     App.socket?.off("api-monitor:finish", finished);
     App.socket?.off("api-monitor:config", changed);
