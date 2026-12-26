@@ -6,11 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.unit.dp
 import com.ismd5.core.*
 import org.junit.*
 import org.junit.runner.RunWith
@@ -34,50 +33,99 @@ class MorpheComposeTest {
     }
     @After fun finish() {controller.pause().stop().destroy()}
 
-    @Composable private fun dashboard(access: AdminAccess=AdminAccess(true,setOf("*"))) {
+    @Composable private fun DashboardFixture(
+        access: AdminAccess = AdminAccess(true, setOf("*")),
+        section: AdminSection = AdminSection.OVERVIEW,
+        select: (AdminSection) -> Unit = {}
+    ) {
+        val overview = AdminContent(listOf(AdminRow("users", "1,284"), AdminRow("admins", "6"),
+            AdminRow("cronJobs", "18"), AdminRow("backups", "34")), emptyList())
+        val people = listOf("Minh Anh", "Hoàng Nam", "Hà Vy").mapIndexed { i, name ->
+            AdminUser(i.toString().padStart(24, '0'), name, "demo$i@example.org", "user", "active", true)
+        }
         AdminDashboard(
-            padding=PaddingValues(),siteName="ismd5",access=access,
-            section=AdminSection.OVERVIEW,page=1,
-            data=AdminContent(listOf(AdminRow("users","42"),AdminRow("admins","2")),
-                listOf(AdminRow("Dữ liệu kiểm thử giao diện","UI fixture"))),
-            busy=false,failed=false,select={},changePage={},retry={},refreshSession={},logout={},
+            padding=PaddingValues(),siteName="ISMD5",access=access,
+            section = section, page = 1,
+            data = when (section) {
+                AdminSection.OVERVIEW -> overview
+                AdminSection.USERS -> AdminContent(listOf(AdminRow("total", "3")), emptyList(), users = people)
+                AdminSection.SITE -> AdminContent(listOf(AdminRow("appName", "ISMD5"),
+                    AdminRow("language", "vi")), emptyList(), sitePreferences = SitePreferences(
+                    "ISMD5", "Trang chủ ISMD5", "system", "skeleton", "vi"))
+                AdminSection.SEO -> AdminContent(listOf(AdminRow("revision", "12"),
+                    AdminRow("publishedRevision", "11")), emptyList(), seoDraft = SeoDraftSummary(
+                    12, 11, "ISMD5", "Tin tức và hướng dẫn sử dụng dịch vụ."))
+                AdminSection.ORDERS -> AdminContent(listOf(AdminRow("total", "24")),
+                    listOf(AdminRow("DH-00124", "Đã thanh toán"), AdminRow("DH-00123", "Chờ thanh toán"),
+                        AdminRow("DH-00122", "Đã thanh toán")), hasNext = true)
+                AdminSection.JOBS -> AdminContent(listOf(AdminRow("total", "2")), listOf(
+                    AdminRow("Đồng bộ dữ liệu", "Đang chạy", "a".repeat(24)),
+                    AdminRow("Sao lưu định kỳ", "Hoàn tất", "b".repeat(24))))
+                else -> AdminContent(emptyList(), emptyList())
+            },
+            busy=false,failed=false,select=select,changePage={},retry={},refreshSession={},logout={},
             changeSiteName={},updateSitePreferences={},saveSeoDraft={_,_->},updateAnnouncement={},
             userQuery="",selectedUser=null,userActivity=null,userActivityError=false,
             searchUsers={},selectUser={},backToUsers={},retryUserActivity={},canWriteUsers=false,
             currentUserId="fixture",updateUser={_,_->})
     }
+    private val notices = NativeInbox(listOf(
+        NativeNotice("1".repeat(24), "security", "Đăng nhập từ thiết bị mới",
+            "Kiểm tra hoạt động đăng nhập của bạn.", false, "10:32 · 26/12/2026"),
+        NativeNotice("2".repeat(24), "system", "Bảo trì định kỳ",
+            "Dịch vụ đã hoạt động trở lại.", true, "09:15 · 26/12/2026")
+    ), 1, null)
+
     private fun capture(mode: String) {
-        NativeAppearance(activity).save(mode,"#5877D4")
+        val vm = AuthViewModel(activity.application)
+        NativeAppearance(activity).save(mode, DEFAULT_ACCENT)
+        val controller = NativeUpdateController(activity)
         var screen by mutableStateOf("login")
-        val release=UpdateManifest(14,"0.5.2","https://updates.example.org/update.apk","a".repeat(64),45298483)
+        val release = UpdateManifest(17, "0.7.0", "https://updates.example.org/update.apk",
+            "a".repeat(64), 45298483, changes = mapOf("features" to listOf("Giao diện quản trị và hộp thư mới")))
         activity.setContent {
             NativeTheme {
-                Assert.assertEquals(MaterialTheme.colorScheme.onBackground,LocalContentColor.current)
-                when(screen) {
-                    "dashboard" -> dashboard()
-                    "download" -> NativeUpdateScreen("ismd5","0.5.1-Morphe",
-                        NativeUpdateState("downloading",release,43939528),{},{},{},{})
-                    "installing" -> NativeUpdateScreen("ismd5","0.5.1-Morphe",
-                        NativeUpdateState("installing",release,45298483),{},{},{},{})
-                    else -> AuthFrame(PaddingValues(),
-                        stringResource(if(screen=="login") R.string.welcome_back else R.string.register),
-                        stringResource(if(screen=="login") R.string.login_intro else R.string.register_intro),
-                        false,"ismd5") {
-                        if(screen=="register") AuthField(R.string.name,"",true) {}
-                        AuthField(R.string.email,"",true,email=true) {}
-                        AuthField(R.string.password,"",true,secret=true) {}
-                        if(screen=="register") {
-                            PasswordValidation("")
-                            AuthField(R.string.confirm_password,"",true,secret=true) {}
+                Assert.assertEquals(MaterialTheme.colorScheme.onBackground, LocalContentColor.current)
+                when (screen) {
+                    "dashboard" -> DashboardFixture()
+                    "users", "site", "seo", "orders", "jobs" ->
+                        DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
+                    "settings" -> CompositionLocalProvider(LocalNativeUpdates provides controller) {
+                        Box(Modifier.fillMaxSize().morpheBackdrop(), contentAlignment = Alignment.Center) {
+                            AppearancePanel("ISMD5") {}
                         }
-                        AuthAction(if(screen=="login") R.string.login else R.string.register,false,false) {}
+                    }
+                    "device", "action", "email_required" -> {
+                        val methods = AdminVerification(passkey = false, twoFactor = true)
+                        val (page, session) = when (screen) {
+                            "device" -> Screen.ADMIN_DEVICE to SessionSnapshot.AdminVerificationRequired(methods)
+                            "action" -> Screen.ADMIN_ACTION to SessionSnapshot.Verified("fixture", AdminAccess(true, setOf("*")))
+                            else -> Screen.VERIFY to SessionSnapshot.EmailVerificationRequired
+                        }
+                        AuthScreen(AuthUi(screen = page, session = session, adminVerification = methods), vm, "vi") {}
+                    }
+                    "inbox" -> InboxContent(notices, false, false, {}, {}, {}, {})
+                    "download", "installing", "available" -> NativeUpdateScreen("ISMD5", "0.6.1",
+                        NativeUpdateState(if (screen == "download") "downloading" else screen, release, 29239528),
+                        {}, {}, {}, {})
+                    else -> {
+                        val selected = Screen.valueOf(screen.uppercase())
+                        val state = AuthUi(screen = selected, siteName = "ISMD5", registrationEnabled = true,
+                            session = if (selected == Screen.SESSION) SessionSnapshot.Verified(
+                                "fixture", AdminAccess(false, emptySet())) else SessionSnapshot.Guest,
+                            challengeKind = ChallengeKind.TWO_FACTOR)
+                        AuthScreen(state, vm, "vi") {}
                     }
                 }
             }
         }
-        for(name in listOf("login","register","dashboard","download","installing")) {
+        for (name in listOf("login", "register", "forgot", "reset", "verify", "challenge", "change",
+            "session", "captcha", "connect", "connect_error", "dashboard", "users", "inbox", "download",
+            "installing", "available", "settings", "site", "seo", "orders", "jobs", "email_required", "device", "action")) {
             compose.runOnIdle {screen=name}
             compose.waitForIdle()
+            if (name == "login") compose.onNodeWithText(activity.getString(R.string.forgot)).assertIsDisplayed()
+            if (name == "dashboard") compose.onNodeWithText("1,284").assertIsDisplayed()
             val view=activity.window.decorView
             val bitmap=android.graphics.Bitmap.createBitmap(view.width,view.height,android.graphics.Bitmap.Config.ARGB_8888)
             compose.runOnIdle {view.draw(android.graphics.Canvas(bitmap))}
@@ -89,8 +137,100 @@ class MorpheComposeTest {
     }
     @Test fun lightScreens()=capture("light")
     @Test fun darkScreens()=capture("dark")
+    @Test fun allAdminSectionsRenderTheirOwnHeading() {
+        var current by mutableStateOf(AdminSection.OVERVIEW)
+        activity.setContent { NativeTheme { DashboardFixture(section = current) } }
+        for (section in AdminSection.entries) {
+            compose.runOnIdle { current = section }
+            val heading = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Heading)
+            compose.onNode(heading and hasText(activity.getString(sectionLabel(section)))).assertIsDisplayed()
+        }
+    }
+
+    @Test fun newPasswordHintsCountCodePointsAndUtf8Bytes() {
+        Assert.assertFalse(PasswordCriteria("a".repeat(8) + "🍉").valid)
+        Assert.assertTrue(PasswordCriteria("a".repeat(9) + "🍉").valid)
+        Assert.assertFalse(PasswordCriteria("abcdefghij").valid)
+        Assert.assertTrue(PasswordCriteria("ệ".repeat(23) + "2ab").valid)
+        Assert.assertFalse(PasswordCriteria("ệ".repeat(24) + "2").valid)
+    }
+
+    @Test fun inboxFilterKeepsTheSelectedReadOperation() {
+        var marked: String? = null
+        activity.setContent {
+            NativeTheme { InboxContent(notices, false, false, {}, {}, {}) { marked = it } }
+        }
+        compose.onNodeWithText(activity.getString(R.string.inbox_filter_unread)).performClick()
+        compose.onNodeWithText(notices.items.last().title).assertDoesNotExist()
+        compose.onNodeWithText(activity.getString(R.string.inbox_read)).performScrollTo().performClick()
+        Assert.assertEquals(notices.items.first().id, marked)
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h568dp-xhdpi")
+    fun narrowDashboardOnlyNavigatesToPermittedSections() {
+        var selected: AdminSection? = null
+        activity.setContent {
+            NativeTheme { DashboardFixture(AdminAccess(true, setOf("users.read"))) { selected = it } }
+        }
+        compose.onNodeWithText(activity.getString(R.string.admin_orders)).assertDoesNotExist()
+        compose.onNodeWithText(activity.getString(R.string.admin_analytics)).assertDoesNotExist()
+        compose.onNodeWithText(activity.getString(R.string.admin_group_operations)).assertDoesNotExist()
+        compose.onAllNodesWithText(activity.getString(R.string.admin_users)).onFirst().performClick()
+        Assert.assertEquals(AdminSection.USERS, selected)
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h568dp-xhdpi")
+    fun loginRemainsUsableOnSmallScreens() {
+        val vm = AuthViewModel(activity.application)
+        activity.setContent { NativeTheme { AuthScreen(AuthUi(screen = Screen.LOGIN,
+            siteName = "A long name for a website", registrationEnabled = true), vm, "en") {} } }
+        compose.onNodeWithContentDescription(activity.getString(R.string.show_password)).performScrollTo().performClick()
+        compose.onNodeWithContentDescription(activity.getString(R.string.hide_password)).assertExists()
+        compose.onNodeWithText(activity.getString(R.string.login)).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText(activity.getString(R.string.register)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun registrationRequiresExplicitConsentAndShowsThePolicy() {
+        val vm = AuthViewModel(activity.application)
+        var target = ""
+        activity.setContent {
+            NativeTheme { AuthScreen(AuthUi(screen = Screen.REGISTER, registrationEnabled = true), vm, "vi") { target = it } }
+        }
+        val consent = compose.onNodeWithText(activity.getString(R.string.privacy_consent))
+        consent.performScrollTo().assertIsOff()
+        val button = compose.onNode(hasText(activity.getString(R.string.register)) and hasClickAction())
+        for ((label, value) in listOf(R.string.name to "Demo", R.string.email to "demo@example.org",
+            R.string.password to "Example 678", R.string.confirm_password to "Example 678")) {
+            compose.onNodeWithContentDescription(activity.getString(label)).performScrollTo().performTextInput(value)
+        }
+        button.performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText(activity.getString(R.string.privacy_open)).performScrollTo().performClick()
+        Assert.assertEquals("https://${BuildConfig.SITE_HOST}/privacy", target)
+        consent.performScrollTo().performClick().assertIsOn()
+        button.performScrollTo().assertIsEnabled()
+    }
+
+    @Test fun guestCannotResendOrRegisterWhenClosed() {
+        val vm = AuthViewModel(activity.application)
+        var page by mutableStateOf(Screen.LOGIN)
+        activity.setContent { NativeTheme { AuthScreen(AuthUi(screen = page), vm, "vi") {} } }
+        compose.onNodeWithText(activity.getString(R.string.register)).assertDoesNotExist()
+        compose.runOnIdle { page = Screen.VERIFY }
+        compose.onNodeWithText(activity.getString(R.string.resend)).assertDoesNotExist()
+    }
+
+    @Test fun previewDoesNotPersistUntilSaved() {
+        NativeAppearance(activity).save("light", DEFAULT_ACCENT)
+        activity.setContent { NativeTheme { NativeSettingsButton("ISMD5") } }
+        compose.onNodeWithContentDescription(activity.getString(R.string.native_settings)).performClick()
+        compose.onNodeWithText(activity.getString(R.string.appearance_dark)).performClick()
+        Assert.assertEquals("light", NativeAppearance(activity).mode)
+        compose.onNodeWithText(activity.getString(R.string.appearance_save)).performScrollTo().performClick()
+        Assert.assertEquals("dark", NativeAppearance(activity).mode)
+    }
+
     @Test fun permissionsHideUnavailableBottomDestinations() {
-        activity.setContent {NativeTheme {dashboard(AdminAccess(true,emptySet()))}}
+        activity.setContent {NativeTheme {DashboardFixture(AdminAccess(true,emptySet()))}}
         compose.onNodeWithText(activity.getString(R.string.admin_group_operations)).assertDoesNotExist()
         compose.onNodeWithText(activity.getString(R.string.admin_group_website)).assertDoesNotExist()
         compose.onNodeWithText(activity.getString(R.string.admin_group_business)).assertDoesNotExist()

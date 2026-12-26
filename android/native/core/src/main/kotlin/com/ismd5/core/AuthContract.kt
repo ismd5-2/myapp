@@ -57,13 +57,17 @@ object AuthContract {
 
 data class LoginMethods(
     val google: Boolean, val facebook: Boolean, val telegram: Boolean,
-    val captcha: Boolean, val captchaRequired: Boolean
+    val captcha: Boolean, val captchaRequired: Boolean, val registrationEnabled: Boolean = false
 )
 sealed interface SessionSnapshot {
     data object Guest : SessionSnapshot
+    data object EmailVerificationRequired : SessionSnapshot
+    data class AdminVerificationRequired(val methods: AdminVerification) : SessionSnapshot
     data object PasswordChangeRequired : SessionSnapshot
     data class Verified(val userId: String, val admin: AdminAccess) : SessionSnapshot
 }
+data class AdminVerification(val passkey: Boolean, val twoFactor: Boolean, val passwordAvailable: Boolean = true)
+enum class AdminPurpose { DEVICE, ACTION }
 data class AdminAccess(val available: Boolean, val allowed: Set<String>) {
     fun can(grant: String): Boolean = available &&
         ("*" in allowed || grant in allowed || (grant.endsWith(".read") && grant.removeSuffix(".read") + ".write" in allowed))
