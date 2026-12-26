@@ -232,6 +232,24 @@ test(
       realtime.analyticsRecorded(false);
       await until(() => updates().length === 2);
       assert.equal(snapshots.callCount(), 1, "inactive dashboard should not serialize presence");
+      const nodes = require("../../services/managementNodes");
+      const change = { nodes: true, runs: false };
+      const managementEvents = client => client.events.filter(([name]) => name === "management:changed");
+      assert.equal(realtime.managementWatching(), false);
+      realtime.managementChanged(change);
+      await send(admin, "admin:feed", { feed: "management", revision: 3 });
+      await nodes.observeManagement(true);
+      assert.equal(realtime.managementWatching(), true);
+      realtime.managementChanged(change);
+      await until(() => managementEvents(admin).length);
+      assert.deepEqual(managementEvents(admin), [["management:changed", change]]);
+      assert.deepEqual(managementEvents(member), []);
+      assert.equal(
+        relayed.some(item => item.event === "management:changed"),
+        false
+      );
+      await send(admin, "admin:feed", { feed: null, revision: 4 });
+      assert.equal(realtime.managementWatching(), false);
       await send(member, "analytics:revoke", {});
       await send(member, "auth:activity", tick);
       assert.equal(analytics.onlineSnapshot().visitors, 0);

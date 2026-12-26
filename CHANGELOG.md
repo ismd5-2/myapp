@@ -7,6 +7,11 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.160.1 · 27/12/2026
+
+- Trang Máy chủ và tự động hóa chỉ tải lại bảng có thay đổi. Heartbeat vẫn chạy mỗi 5 giây. Khi trạng thái ổn định, thời điểm heartbeat mới không làm phát `management:changed`.
+- Giới hạn sự kiện theo trang quản trị đang xem và quyền truy cập. Khi quay lại trang hoặc kết nối lại, cả hai bảng đồng bộ một lần.
+
 ## 1.159.0 · 26/12/2026
 
 - [Trợ lý vận hành MCP](docs/MCP_DESK.md) cho phép tạo quy trình chỉ đọc, lưu ghi chú mã hóa và đặt lịch theo giờ Việt Nam với hạn mức riêng.

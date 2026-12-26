@@ -1,3 +1,7 @@
+## Máy chủ và tự động hóa · 1.160.1
+
+Khi kiểm tra sau nâng cấp, theo dõi `management:changed` và hai API `nodes`, `runs` trong Network. Trang ổn định qua nhiều nhịp heartbeat phải giữ im lặng. Kiểm tra thêm khi đổi tab, kết nối lại và khi một máy mất liên lạc trên 20 giây.
+
 ## MCP P29–P40 · 1.159.0
 
 Đối chiếu [mẫu báo cáo](MCP_DESK.md) với nguồn thực khi có quyền. Xác minh APK trên máy có Android Build Tools, pin và RAM trên điện thoại thật, chi phí theo hóa đơn và số liệu ngân hàng tại nguồn riêng. Đánh giá kết nối trực tiếp từng nhà cung cấp sau khi có nhu cầu và quyền phù hợp.

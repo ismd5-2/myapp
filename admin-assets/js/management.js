@@ -1,5 +1,5 @@
 "use strict";
-window.renderManagement = async host => {
+window.renderManagement = host => {
   const t = key => App.t(["management", key].join("."));
   const make = (tag, text = "", cls = "") =>
     Object.assign(document.createElement(tag), { textContent: text, className: cls });
@@ -8,9 +8,10 @@ window.renderManagement = async host => {
   const can = grant => grants.includes("*") || grants.includes(grant);
   let stopped = false,
     detailAbort,
-    reloadPending = false,
+    reloadPending = true,
     debounce;
-  const tables = [],
+  const tables = new Map(),
+    dirty = new Set(),
     dialogs = new Set();
   host.replaceChildren();
   host.dataset.management = "true";
@@ -162,7 +163,10 @@ window.renderManagement = async host => {
       if (!stopped) App.toast(e.message, true);
     }
   };
-  const table = (tableId, title, headers, path, render) => {
+  const report = e => {
+    if (!stopped && e.name !== "AbortError") App.toast(e.message, true);
+  };
+  const table = (tableId, title, headers, key, render) => {
     host.append(make("h3", title, "mt-6 mb-4"));
     const wrap = make("div", "", "table-responsive"),
       element = make("table", "", "table table-row-dashed align-middle"),
@@ -181,7 +185,8 @@ window.renderManagement = async host => {
       isActive: () => !stopped,
       fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
         request(
-          path +
+          "/" +
+            key +
             "?" +
             new URLSearchParams({
               limit,
@@ -196,19 +201,16 @@ window.renderManagement = async host => {
           render(item, row);
           target.append(item);
         }),
-      onError: e => {
-        if (!stopped && e.name !== "AbortError") App.toast(e.message, true);
-      }
+      onError: report
     });
-    tables.push(pager);
-    return pager.ready;
+    tables.set(key, pager);
   };
   const cells = (tr, values) => values.forEach(value => tr.append(make("td", String(value ?? "—"), "text-break")));
-  await table(
+  table(
     "admin.management-nodes",
     t("title"),
     ["node", "environment", "role", "state", "release", "last_seen", "actions"],
-    "/nodes",
+    "nodes",
     (tr, row) => {
       cells(tr, [
         row.nodeId + " / " + row.host,
@@ -231,43 +233,65 @@ window.renderManagement = async host => {
       tr.append(td);
     }
   );
-  if (!stopped)
-    await table("admin.management-runs", t("runs"), ["rule", "node", "state", "details"], "/runs", (tr, row) => {
-      cells(tr, [t(row.ruleId), row.targetNode, t(row.status)]);
-      const cell = make("td"),
-        button = make("button", t("details"), "btn btn-sm btn-light");
-      button.type = "button";
-      button.addEventListener("click", () =>
-        modal(t("details"), make("pre", JSON.stringify(row, null, 2), "text-wrap text-break"))
-      );
-      cell.append(button);
-      tr.append(cell);
-    });
-  const changed = async () => {
+  table("admin.management-runs", t("runs"), ["rule", "node", "state", "details"], "runs", (tr, row) => {
+    cells(tr, [t(row.ruleId), row.targetNode, t(row.status)]);
+    const cell = make("td"),
+      button = make("button", t("details"), "btn btn-sm btn-light");
+    button.type = "button";
+    button.addEventListener("click", () =>
+      modal(t("details"), make("pre", JSON.stringify(row, null, 2), "text-wrap text-break"))
+    );
+    cell.append(button);
+    tr.append(cell);
+  });
+  const flush = async () => {
     if (stopped || reloadPending) return;
     reloadPending = true;
     try {
-      await Promise.all(tables.map(x => x.refresh()));
-    } catch (e) {
-      if (!stopped) App.toast(e.message, true);
+      while (!stopped && !document.hidden && dirty.size) {
+        const batch = [...dirty];
+        dirty.clear();
+        await Promise.all(
+          batch.map(pager =>
+            Promise.resolve()
+              .then(() => pager.refresh())
+              .catch(report)
+          )
+        );
+      }
     } finally {
       reloadPending = false;
     }
   };
+  const changed = change => {
+    if (stopped || document.hidden) return;
+    // Older servers send {}. Reconnect, resume and manual refresh also resync both tables.
+    const all = !change?.nodes && !change?.runs;
+    for (const [key, pager] of tables) if (all || change[key]) dirty.add(pager);
+    void flush();
+  };
   search.addEventListener("input", () => {
     clearTimeout(debounce);
     debounce = setTimeout(() => {
-      void Promise.all(tables.map(pager => pager.reload({ q: search.value.trim() })));
+      void Promise.all([...tables.values()].map(pager => pager.reload({ q: search.value.trim() }))).catch(report);
     }, 250);
   });
   refresh.addEventListener("click", changed);
   const socket = App.socket;
+  const stopFeed = App.watchAdminFeed?.("management", changed);
   socket?.on("management:changed", changed);
   socket?.on("connect", changed);
+  void Promise.all([...tables.values()].map(pager => pager.ready.catch(report))).finally(() => {
+    reloadPending = false;
+    void flush();
+  });
   return () => {
     stopped = true;
+    stopFeed?.();
+    dirty.clear();
     clearTimeout(debounce);
     detailAbort?.abort();
+    refresh.removeEventListener("click", changed);
     tables.forEach(x => x.destroy());
     socket?.off("management:changed", changed);
     socket?.off("connect", changed);
