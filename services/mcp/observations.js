@@ -657,4 +657,6 @@ require("./administration").install(advanced, { digest, tools, ownAudit });
 require("./triage").install(advanced, tools, digest);
 require("./workspaceReports").install(advanced, { digest });
 require("./deviceOrders").install(advanced, tools);
+require("./desk/insights").install(advanced);
+require("./desk/commerce").install(advanced, tools, digest);
 module.exports = { tools, allowed };

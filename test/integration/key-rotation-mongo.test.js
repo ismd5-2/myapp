@@ -28,6 +28,8 @@ test(
       delete process.env.SECRET_KEYRING_FILE;
       process.env.TOTP_ENCRYPTION_KEY = "11".repeat(32);
       const old = cipher.encrypt("rotate-fixture-private");
+      const desk = mongoose.connection.db.collection("mcpdeskrecords");
+      await desk.insertOne({ slot: "memory", secret: cipher.encrypt("private-desk") });
       const remote = mongoose.connection.db.collection("mcpremotes");
       const { insertedId } = await remote.insertOne({
         owner: req.user._id,
@@ -50,7 +52,7 @@ test(
       const preview = await rotation.preview(req);
       assert.equal(
         preview.counts.reduce((n, item) => n + item.needsRotation, 0),
-        3
+        4
       );
       // Created after approval: must be left for a new preview, including string IDs.
       await mongoose.connection.db.collection("pushconfigs").insertOne({ _id: "zz-future", privateKey: old });
@@ -76,7 +78,10 @@ test(
         await new Promise(resolve => setTimeout(resolve, 20));
       } while (Date.now() < deadline);
       assert.equal(row.status, "completed", JSON.stringify(row));
-      assert.equal(row.changed, 3);
+      assert.equal(row.changed, 4);
+      const saved = await desk.findOne({ slot: "memory" });
+      assert.equal(cipher.inspect(saved.secret).keyId, "next");
+      assert.equal(cipher.decrypt(saved.secret), "private-desk");
       const rotated = await remote.findOne({ _id: insertedId });
       assert.equal(cipher.inspect(rotated.encrypted).keyId, "next");
       assert.equal(cipher.decrypt(rotated.encrypted), "rotate-fixture-outbound");

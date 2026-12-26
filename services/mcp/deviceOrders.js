@@ -229,4 +229,4 @@ function install(add, tools) {
   );
   tools.food_order_summary.adminOnly = true;
 }
-module.exports = { install, pipeline, totals, windowStart };
+module.exports = { install, pipeline, totals, windowStart, installation };

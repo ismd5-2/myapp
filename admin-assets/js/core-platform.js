@@ -3207,6 +3207,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       } else if (id === "mcp") {
         await Promise.all([
           loadScript("/api/admin/assets/js/mcp.js"),
+          loadScript("/api/admin/assets/js/mcp-desk.js"),
           loadScript("/api/admin/assets/js/mcp-workspace.js")
         ]);
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;

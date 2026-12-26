@@ -1,3 +1,7 @@
+## MCP P29–P40 · 1.159.0
+
+[Trợ lý vận hành](MCP_DESK.md) có 16 nhóm báo cáo, bộ nhớ mã hóa, lịch có điều kiện, 116 phạm vi OAuth và 94 công cụ cho gói đọc. Dữ liệu ngoài được nhập thủ công. Không tự tạo lịch, kích hoạt kết nối hoặc thay quyền cũ.
+
 ## MCP P21–P28 · 1.158.0
 
 [Hướng dẫn nghiệp vụ và kiểm thử](MCP_WORKSPACE.md) mô tả kết nối GitHub riêng, 109 phạm vi OAuth, 6 giao diện và 2 đề nghị xem xét mới. Có kiểm thử SDK với GitHub mô phỏng, MongoDB riêng, Chromium và hai máy chủ MCP trình duyệt. Chưa xác nhận tài khoản GitHub bên ngoài, thiết bị thật hoặc host MCP Apps cụ thể bằng các kiểm thử này. Giữ nguyên cờ và quyền khi nâng cấp.
