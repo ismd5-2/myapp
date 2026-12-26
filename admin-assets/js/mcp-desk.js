@@ -520,8 +520,8 @@ window.renderMcpDesk = async (ctx, host, current) => {
       "deskLanguage",
       "select",
       [
-        ["vi", "Tiếng Việt"],
-        ["en", "English"]
+        ["vi", App.t("legal.language_vi")],
+        ["en", App.t("legal.language_en")]
       ],
       document.documentElement.lang?.startsWith("en") ? "en" : "vi"
     );
