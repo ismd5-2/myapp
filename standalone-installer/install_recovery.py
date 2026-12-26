@@ -208,6 +208,7 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
                     "tls": "verified",
                     "alreadyInstalled": True,
                     "pusher": restore_pusher(plan, local),
+            "vpn": restore_vpn(plan),
                     "volumesRetained": True,
                     "ingress": installed,
                 }
@@ -282,6 +283,11 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
         }
     finally:
         os.close(fd)
+
+
+def restore_vpn(plan):
+    import vpn_host
+    return vpn_host.provision(plan["project"]) if "project" in plan else "disabled"
 
 
 def restore_pusher(plan, offline):

@@ -235,20 +235,23 @@ async function deliver(payload, context) {
   let result;
   let failure;
   try {
-    result = await http.runHttp({
-      url: delivery.url,
-      method: "POST",
-      body: delivery.body,
-      headers: headers(
-        secrets.decrypt(endpoint.secretEncrypted),
-        String(delivery._id),
-        Math.floor(Date.now() / 1000),
-        delivery.body
-      ),
-      timeoutSeconds: delivery.timeoutSeconds,
-      saveResponse: true,
-      redirectSuccess: false
-    });
+    result = await http.runHttp(
+      {
+        url: delivery.url,
+        method: "POST",
+        body: delivery.body,
+        headers: headers(
+          secrets.decrypt(endpoint.secretEncrypted),
+          String(delivery._id),
+          Math.floor(Date.now() / 1000),
+          delivery.body
+        ),
+        timeoutSeconds: delivery.timeoutSeconds,
+        saveResponse: true,
+        redirectSuccess: false
+      },
+      { scope: "webhook", signal: context.signal }
+    );
   } catch (error) {
     failure = error;
   }

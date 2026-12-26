@@ -16,7 +16,7 @@ FROM base AS runtime
 
 ENV NODE_ENV=production
 
-RUN apk add --no-cache chromium git bash nano python3 php84 php84-cli \
+RUN apk add --no-cache chromium git bash nano python3 php84 php84-cli openvpn wireguard-tools-wg iproute2 iptables \
     && ln -sf /usr/bin/php84 /usr/local/bin/php
 ENV BANKING_CHROMIUM_PATH=/usr/bin/chromium-browser
 
@@ -35,6 +35,7 @@ RUN npm run build:editor && npm run build:studio
 COPY ops/soketi/package*.json ops/soketi/*.js ops/soketi/prepare.sh /opt/quangit-soketi/
 RUN cd /opt/quangit-soketi && sh prepare.sh && npm cache clean --force
 LABEL pro.quangit.pusher="1"
+LABEL pro.quangit.vpn="1"
 
 COPY --chown=node:node . .
 

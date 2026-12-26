@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const { Translator, AccessKey } = require("@translated/lara");
 const config = require("./config");
 const laraKeys = require("./laraKeys");
+const transport = require("./egress/transport");
 const laraUsage = require("./laraUsage");
 const cache = require("./cache");
 const AppError = require("./appError");
@@ -69,10 +70,15 @@ function retryDelay(header, fallback) {
   return Number.isFinite(ms) ? Math.min(DAY, Math.max(1000, ms)) : fallback;
 }
 async function http(url, options, signal) {
-  const response = await fetch(url, {
-    ...options,
-    signal: AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])])
-  });
+  const deadline = AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]);
+  const agent = await transport.agent(
+    new URL(url).hostname === "translation.googleapis.com" ? "google" : "mymemory",
+    true,
+    deadline
+  );
+  const response = agent
+    ? await transport.fetchJSON(url, { ...options, signal: deadline }, agent)
+    : await fetch(url, { ...options, signal: deadline, redirect: "error" });
   let data;
   try {
     data = await response.json();
@@ -102,15 +108,30 @@ let laraClient;
 async function lara(text, source, target, signal, { id, secret }) {
   if (!id || !secret) throw new Error("translation_lara_key_required");
   const key = digest([id, secret]);
-  if (laraClient?.key !== key)
-    laraClient = { key, client: new Translator(new AccessKey(id, secret), { connectionTimeoutMs: 15000 }) };
-  const { client } = laraClient;
+  const agent = await transport.agent(
+    "lara",
+    true,
+    AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])])
+  );
+  let client;
+  if (agent) {
+    // The pinned Node SDK uses this instance agent for streaming translations.
+    // Never share a routed client with direct calls or a different credential.
+    client = new Translator(new AccessKey(id, secret), { connectionTimeoutMs: 15000, keepAlive: false });
+    if (!(client.client?.agent instanceof require("node:https").Agent)) throw new AppError(503, "egress.unavailable");
+    client.client.agent = agent;
+  } else {
+    if (laraClient?.key !== key)
+      laraClient = { key, client: new Translator(new AccessKey(id, secret), { connectionTimeoutMs: 15000 }) };
+    client = laraClient.client;
+  }
   return laraUsage.track({ id }, text, signal, async () => {
     try {
       const result = await client.translate(text, source, target, { noTrace: true, timeoutInMillis: 15000 });
       return result.translation;
     } catch (error) {
       signal?.throwIfAborted();
+      if (error?.i18nKey?.startsWith("egress.")) throw error;
       if (error.statusCode === 429) throw Object.assign(quota(60000), { reason: "rate" });
       if (
         error.statusCode === 402 ||
@@ -182,6 +203,7 @@ async function request(text, source, target, signal, restore) {
         return restore(result);
       } catch (error) {
         signal?.throwIfAborted();
+        if (error?.i18nKey?.startsWith("egress.")) throw error;
         if (!error.quota) {
           if (!auto) throw error;
           last = error;

@@ -129,6 +129,14 @@ function context(doc, directory) {
     },
     services: {
       manager: require("./manager"),
+      outboundAgent: permissions.has("network:outbound")
+        ? (secure, signal) =>
+            require("../egress/transport").agent(
+              doc._id === "website-crawler" ? "crawler" : "addon:" + doc._id,
+              secure,
+              signal
+            )
+        : undefined,
       backgroundWrites: require("../backgroundWrites"),
       publicShares: require("./publicShares"),
       AppError,

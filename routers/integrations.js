@@ -50,21 +50,33 @@ router.post("/pusher/auth", middleware.auth, (req, res) => {
   if (!payload) return res.apiError(503, "realtime.not_configured");
   return res.json(payload);
 });
-router.get("/tmproxy/current", middleware.auth, middleware.admin, async (req, res, next) => {
+router.use("/tmproxy", middleware.auth, middleware.admin, (req, res, next) => {
+  if (req.user.role !== "admin") return res.apiError(403, "errors.forbidden");
+  res.set("Cache-Control", "no-store");
+  next();
+});
+function publicProxy(result) {
+  const { public_ip, isp_name, location_name, https, socks5, timeout, next_request, expired_at } = result.data;
+  return {
+    code: result.code,
+    data: { public_ip, isp_name, location_name, https, socks5, timeout, next_request, expired_at }
+  };
+}
+router.get("/tmproxy/current", async (req, res, next) => {
   try {
-    return res.apiSuccess(await tmproxy.getCurrentProxy());
+    return res.apiSuccess(publicProxy(await tmproxy.getCurrentProxy()));
   } catch (e) {
     next(e);
   }
 });
-router.post("/tmproxy/new", middleware.auth, middleware.admin, async (req, res, next) => {
+router.post("/tmproxy/new", async (req, res, next) => {
   try {
-    return res.apiSuccess(await tmproxy.getNewProxy(req.body?.location || "random"));
+    return res.apiSuccess(publicProxy(await tmproxy.getNewProxy(req.body?.location || "random", req.body?.isp || 0)));
   } catch (e) {
     next(e);
   }
 });
-router.post("/tmproxy/test", middleware.auth, middleware.admin, async (req, res, next) => {
+router.post("/tmproxy/test", async (req, res, next) => {
   try {
     return res.apiSuccess(await tmproxy.testProxy(req.body?.proxy));
   } catch (e) {

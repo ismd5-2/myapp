@@ -261,7 +261,7 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
           .catch(error => logger.warn("cron.drill_wakeup_failed", { error }));
         locked.lastHttpStatus = null;
       } else if (locked.task === "http") {
-        const result = await http.runHttp(locked.request, { signal: controller.signal });
+        const result = await http.runHttp(locked.request, { signal: controller.signal, scope: "cron" });
         locked.lastHttpStatus = result.statusCode;
         response = result.response || "";
       } else if (locked.task === "tmproxy") {
@@ -410,6 +410,7 @@ async function tick() {
     await recoverExpired();
     if (!stopping && Date.now() >= nextRecoveryCheck) {
       nextRecoveryCheck = Date.now() + 60000;
+      require("./egress/monitor").schedule(logger);
       await reconcileRecovery().catch(error => logger.warn("cron.recovery_schedule_failed", { error }));
     }
     if (stopping) return;

@@ -252,6 +252,9 @@ case "$setup_status" in
   *) fail 'Trang thiết lập chưa sẵn sàng.' ;;
 esac
 
+if [[ ${QUANGIT_VPN_ENABLED:-0} == 1 ]]; then
+  python3 -I standalone-installer/vpn_host.py install "${config[2]}"
+fi
 if ((${#pusher_files[@]})); then
   ((EUID == 0)) || fail 'Chạy lại bộ cài bằng root để duy trì Pusher.'
   python3 -I standalone-installer/pusher_host.py source "${config[2]}" "${config[3]}"

@@ -11,6 +11,14 @@
       core: true
     },
     {
+      id: "egress",
+      area: "core",
+      group: "infrastructure",
+      label: "egress.title",
+      grant: "secrets.read",
+      core: true
+    },
+    {
       id: "nginx",
       area: "core",
       group: "infrastructure",
@@ -320,7 +328,7 @@
         !item.aliasOf &&
         (item.id !== "pusher" || !!globalThis.document?.querySelector("[data-pusher-admin]")) &&
         (item.id !== "ssh" || has("*")) &&
-        (item.id !== "assistant" || role === "admin") &&
+        (!["assistant", "egress"].includes(item.id) || role === "admin") &&
         (has(item.grant) || (item.id === "tasks" && (has("tasks.read") || has("jobs.read"))))
     );
   if (typeof module === "object" && module.exports) {

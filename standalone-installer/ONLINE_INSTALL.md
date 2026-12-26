@@ -1,5 +1,7 @@
 # Cài và cập nhật Standalone từ GitHub
 
+Từ 1.163.0, đặt QUANGIT_VPN_ENABLED=1 cho tiến trình cài đặt nếu muốn tự quản lý WireGuard/Proton và OpenVPN. Giữ biến này khi tiếp tục cài đặt bị gián đoạn. Trạng thái pending cần kiểm tra systemd. Mặc định không tạo gateway. Xem [cách xác minh và gỡ](../DEPLOYMENT.md).
+
 Sau khi nhà phát hành kích hoạt bản đã ký, máy đích tải ba tệp nhỏ từ nhánh
 `gh-pages` của repository public qua GitHub Raw. Không cần bật Pages, gắn tên
 miền tải, đăng nhập GitHub hay chạy dịch vụ phân phối trên VPS. Nếu bật GitHub

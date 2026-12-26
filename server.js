@@ -96,6 +96,7 @@ async function bootstrap() {
   await services.webhooks.init();
   await services.jobQueue.init();
   await services.languageTranslation.reconcile();
+  require("./services/egress/monitor").setup(services.notification, services.realtime);
   await services.cron.init();
   await services.androidAutomationTriggers.init();
   await services.androidAutomationBatches.init();
@@ -259,6 +260,7 @@ async function shutdown(signal) {
       await require("./services/releaseCenter").stop();
       await emailOutbox.stop();
       await services.cron.stop?.();
+      await require("./services/egress/monitor").shutdown();
       await services.androidAutomationBatches.stop();
       await services.androidAutomationTriggers.stop();
       services.databaseHealth.stop();

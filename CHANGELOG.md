@@ -7,6 +7,11 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.163.0 · 27/12/2026
+
+- [Proxy & VPN](docs/OUTBOUND_PROXY_VPN.md) quản lý đường ra cho Cron, dịch thuật, Webhook và tiện ích. Bổ sung nhóm dự phòng, theo dõi IP, độ trễ, lưu lượng, cảnh báo và làm mới TMProxy.
+- Thêm tùy chọn cài bộ điều phối WireGuard và OpenVPN cho Docker và Standalone. Mặc định không đổi kết nối đang chạy. Mẫu Website Crawler 1.5.0 dùng bộ chọn tuyến của lõi khi có hỗ trợ.
+
 ## 1.162.0 · 27/12/2026
 
 - Chọn múi giờ và một trong sáu định dạng ngày giờ tại **Admin Dashboard → Website → Thiết lập website**. Mặc định là `Asia/Ho_Chi_Minh` và `DD/MM/YYYY HH:mm:ss`. Giờ hiển thị, bộ lọc, biểu đồ và lịch gửi báo cáo truy cập theo thiết lập này. [CSV thống kê](docs/ANALYTICS_REPORTS.md) đổi hai cột UTC thành `from`, `to` và thêm `timezone`.
