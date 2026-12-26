@@ -50,6 +50,8 @@
           const code = codeInput.value.trim();
           const response = await App.request("/api/auth/2fa/confirm", { method: "POST", body: { code } });
           const data = response?.data || response;
+          codeInput.value = "";
+          codeInput.dispatchEvent(new Event("change"));
           const recovery = card.querySelector("[data-2fa-recovery]");
           card.querySelector("[data-2fa-recovery-codes]").textContent = (data.recoveryCodes || []).join("\n");
           prepareRecoveryDownload((data.recoveryCodes || []).join("\n"));

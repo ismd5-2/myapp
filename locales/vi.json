@@ -2201,6 +2201,8 @@
     "reauth_unlink": "Xác thực lại để tiếp tục hủy liên kết {{provider}} khỏi tài khoản này.",
     "reauth_continue": "Xác thực và tiếp tục",
     "reauth_code": "Mã 2FA hoặc mã khôi phục",
+    "use_recovery_code": "Dùng mã khôi phục",
+    "use_authenticator_code": "Dùng mã từ ứng dụng xác thực",
     "reauth_totp": "Mã xác thực 6 số",
     "reauth_show_password": "Hiện mật khẩu",
     "reauth_hide_password": "Ẩn mật khẩu",

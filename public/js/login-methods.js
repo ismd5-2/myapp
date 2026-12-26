@@ -107,6 +107,11 @@
   });
 
   const otpBox = form.querySelector("[data-telegram-code]");
+  const otp = form.querySelector('[name="telegramCode"]');
+  const clearCode = () => {
+    otp.value = "";
+    otp.dispatchEvent(new Event("change"));
+  };
   methods?.querySelector("[data-telegram-start]")?.addEventListener("click", async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -122,7 +127,7 @@
       stage = result.data;
       otpBox.hidden = false;
       form.querySelector('[name="password"]').closest(".fv-row").hidden = true;
-      form.querySelector('[name="telegramCode"]').focus();
+      otp.focus();
       App.toast(result.message);
     } catch (error) {
       resetCaptcha(error);
@@ -135,7 +140,7 @@
   form.querySelector("[data-telegram-restart]")?.addEventListener("click", () => {
     stage = null;
     otpBox.hidden = true;
-    form.querySelector('[name="telegramCode"]').value = "";
+    clearCode();
     form.querySelector('[name="password"]').closest(".fv-row").hidden = false;
   });
 
@@ -146,7 +151,7 @@
       body: { challenge: stage.challenge, code: data.telegramCode }
     });
     stage = null;
-    form.querySelector('[name="telegramCode"]').value = "";
+    clearCode();
     continueLogin(result);
     return true;
   }

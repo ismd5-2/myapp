@@ -97,9 +97,9 @@
   </div>
   <button type="button" class="btn btn-light-primary w-100 mt-3" data-telegram-start hidden><%=i18n.t("login_methods.telegram_signin")%></button>
 </div>
-<div class="mb-8" data-telegram-code hidden>
+<div class="fv-row mb-8" data-telegram-code hidden>
   <label class="form-label" for="telegram-login-code"><%=i18n.t("login_methods.otp_label")%></label>
-  <input id="telegram-login-code" type="text" name="telegramCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required class="form-control">
+  <input id="telegram-login-code" type="text" name="telegramCode" data-ui-otp="numeric" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required class="form-control">
   <p class="form-text"><%=i18n.t("login_methods.otp_hint")%></p>
   <button type="button" class="btn btn-link px-0" data-telegram-restart><%=i18n.t("login_methods.password_signin")%></button>
 </div>
@@ -132,16 +132,15 @@
                   <a href="<%=systemData.dynamicConfig.site_url%>/auth/forgot-password" class="link-primary disable-smooth"><%=i18n.t('forgot_password')%></a>
 								</div>
 								<!--end::Wrapper-->
-								<div class="mb-8 d-none" data-login-approval data-wait-title="<%=i18n.t('login_security.wait_title')%>" data-waiting="<%=i18n.t('login_security.waiting')%>" data-invalid="<%=i18n.t('login_security.invalid')%>">
+								<div class="fv-row mb-8 d-none" data-login-approval data-wait-title="<%=i18n.t('login_security.wait_title')%>" data-waiting="<%=i18n.t('login_security.waiting')%>" data-invalid="<%=i18n.t('login_security.invalid')%>">
                   <p class="text-muted"><%=i18n.t("login_security.wait_hint")%></p>
                   <label class="form-label" for="login-approval-code"><%=i18n.t("login_security.email_code")%></label>
-                  <input id="login-approval-code" type="text" name="approvalCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="form-control bg-transparent">
+                  <input id="login-approval-code" type="text" name="approvalCode" data-ui-otp="numeric" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="form-control bg-transparent">
                   <a href="/auth/login" class="link-primary d-inline-block mt-3 disable-smooth" data-login-restart><%=i18n.t("login_security.restart")%></a>
                 </div>
-                <div class="fv-row mb-8 d-none" data-2fa-login>
-                  <label class="form-label" for="login-two-factor"><%=i18n.t('auth.two_factor_prompt')%></label>
-                  <input id="login-two-factor" type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" required class="form-control bg-transparent" />
-                  <div class="form-text"><%=i18n.t('auth.two_factor_or_recovery')%></div>
+                <div class="fv-row text-center mb-4 d-none" data-2fa-login>
+                  <label class="form-label mb-4" for="login-two-factor"><%=i18n.t('auth.two_factor_or_recovery')%></label>
+                  <input id="login-two-factor" type="text" name="twoFactorCode" data-ui-otp="recovery" maxlength="128" inputmode="numeric" autocomplete="one-time-code" required class="form-control bg-transparent" />
                 </div>
                 <%-include("captcha-box")%>
 								<!--begin::Submit button-->
@@ -200,13 +199,15 @@
 		<script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js"></script>
 		<link rel="stylesheet" href="/css/ui-feedback.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
+		<link rel="stylesheet" href="/css/ui-otp.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
 		<script src="/js/ui-feedback.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>"></script>
 		<script src="/js/vendor/simplewebauthn.js"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/table-scroll.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/ui-components.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
+		<script src="/js/ui-otp.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/ui-forms.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
-		<script src="/js/passkeys.js"></script>
+		<script src="/js/passkeys.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>"></script>
 		<script src="/js/auth-captcha.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/login-methods.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 <!--end::Global Javascript Bundle-->

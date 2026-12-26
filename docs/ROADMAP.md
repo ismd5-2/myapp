@@ -1,3 +1,7 @@
+## Nhập OTP · 1.157.4
+
+Khi thay đổi màn hình xác thực, chạy lại [kiểm thử OTP](../test/browser/ui-otp.browser.test.js). Trên điện thoại, kiểm tra thêm gợi ý tự điền của hệ điều hành và bàn phím khi đổi sang mã khôi phục. Nâng cấp riêng Banking lên 1.5.1 ở những nơi đang dùng tiện ích này.
+
 ## Hộp thoại nhập liệu · 1.157.3
 
 Khi nâng cấp Metronic hoặc SweetAlert2, chạy lại [kiểm thử căn lề](../test/browser/ui-feedback.browser.test.js) và kiểm tra ô mật khẩu trong Hồ sơ → Bảo mật khi bàn phím điện thoại mở.

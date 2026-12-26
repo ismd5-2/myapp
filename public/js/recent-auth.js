@@ -50,10 +50,14 @@
       code.inputMode = sensitive ? "numeric" : "text";
       code.maxLength = sensitive ? 6 : 128;
       fields.append(codeLabel, code);
+      App.otp?.mount(code, sensitive ? "numeric" : "recovery");
     }
     const clear = () => {
       password.value = "";
-      if (code) code.value = "";
+      if (code) {
+        code.value = "";
+        code.dispatchEvent(new Event("change"));
+      }
       reveal(false);
     };
     clear();

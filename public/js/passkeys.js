@@ -42,7 +42,7 @@
       if (currentPassword === null || disposed) return null;
       let code;
       if (root.dataset.twoFactor === "1") {
-        code = await App.prompt(labels.code);
+        code = await App.prompt(labels.code, "", { otp: true });
         if (code === null || disposed) return null;
       }
       return { currentPassword, code };

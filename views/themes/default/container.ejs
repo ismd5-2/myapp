@@ -98,6 +98,7 @@
     <%-include('footer/scrolltop')%>
     <% if (framePreview) { %>
     <link rel="stylesheet" href="/css/ui-feedback.css?v=<%=assetRevision%>">
+    <link rel="stylesheet" href="/css/ui-otp.css?v=<%=assetRevision%>">
     <link rel="stylesheet" href="/css/ui-media.css?v=<%=assetRevision%>">
     <link rel="stylesheet" href="/css/ui-editors.css?v=<%=assetRevision%>">
     <% } else { %>
@@ -115,12 +116,14 @@
     <!--begin::Custom Javascript Bundle-->
     <script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js" defer></script>
     <link rel="stylesheet" href="/css/ui-feedback.css?v=<%=assetRevision%>">
+    <link rel="stylesheet" href="/css/ui-otp.css?v=<%=assetRevision%>">
     <link rel="stylesheet" href="/css/ui-media.css?v=<%=assetRevision%>">
     <script src="/js/ui-feedback.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>"></script>
     <script src="/js/vendor/simplewebauthn.js" defer></script>
     <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js?v=<%=assetRevision%>" defer></script>
     <script src="<%=systemData.dynamicConfig.site_url%>/js/table-scroll.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/ui-components.js?v=<%=assetRevision%>" defer></script>
+    <script src="/js/ui-otp.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/ui-forms.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/ui-clipboard.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/ui-media.js?v=<%=assetRevision%>" defer></script>
@@ -132,7 +135,7 @@
     <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
     <script src="/js/mobile-dashboard.js?v=<%=assetRevision%>" defer></script>
     <% } %>
-    <script src="/js/passkeys.js" defer></script>
+    <script src="/js/passkeys.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/recent-auth.js?v=<%=assetRevision%>" defer></script>
     <% if (allowCustomAppearance) { %>
     <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>
