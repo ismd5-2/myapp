@@ -34,9 +34,17 @@ test("production maintenance survives restart and does not overwrite manual main
   for (const role of ["guest", "user", "admin"]) {
     const rooms = [];
     const messages = [];
-    update.connected({ data: { role }, join: name => rooms.push(name), emit: (...data) => messages.push(data) });
+    const handlers = {};
+    update.connected({
+      data: { role },
+      join: name => rooms.push(name),
+      on: (event, handler) => (handlers[event] = handler),
+      emit: (...data) => messages.push(data)
+    });
     assert.deepEqual(rooms, ["production-viewers"]);
     assert.deepEqual(messages, [["release:update", true]]);
+    handlers["release:status"]();
+    assert.deepEqual(messages[1], ["release:update", true]);
   }
   update.stop();
   await update.start(io, directory);
@@ -190,7 +198,7 @@ test("a hung mount cannot extend the last lease or mislead reconnecting viewers"
   assert.equal(update.active(), false);
   assert.deepEqual(events.at(-1), ["production-viewers", "release:update", false]);
   const messages = [];
-  update.connected({ data: {}, join() {}, emit: (...data) => messages.push(data) });
+  update.connected({ data: {}, join() {}, on() {}, emit: (...data) => messages.push(data) });
   assert.deepEqual(messages, [["release:update", false]]);
   update.stop();
   pending.resolve(fs.lstatSync(marker));

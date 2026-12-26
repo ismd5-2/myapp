@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -25,8 +27,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.ismd5.core.*
 
-enum class Screen { CONNECT, CONNECT_ERROR, LOGIN, REGISTER, FORGOT, RESET, VERIFY, CHALLENGE, CHANGE, SESSION, DASHBOARD, CAPTCHA }
+enum class Screen { CONNECT, CONNECT_ERROR, LOGIN, REGISTER, FORGOT, RESET, VERIFY, CHALLENGE, CHANGE, SESSION, DASHBOARD, CAPTCHA, ADMIN_DEVICE, ADMIN_ACTION }
 data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false, val connected: Boolean = false,
+    val registrationEnabled: Boolean = false, val adminVerification: AdminVerification? = null,
     val captchaAvailable: Boolean = false, val passkeyAvailable: Boolean = false, val challengeKind: ChallengeKind? = null, val session: SessionSnapshot = SessionSnapshot.Guest,
     val notice: String? = null, val noticeId: Int? = null, val browserUrl: String? = null,
     val maintenance: Boolean = false, val siteName: String = "",
@@ -53,10 +56,14 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private var operationEpoch = 0
     private var privateSession = false
     private var foreground = true
+    private var registrationEnabled = false
     private var captchaAvailable = false
     private var passkeyAvailable = false
     private var inboxDirty = false
+    private var permissionsDirty = false
     private var language = "vi"
+    private fun loginState(reason: Int) = AuthUi(screen = Screen.LOGIN, connected = true, noticeId = reason,
+        registrationEnabled = registrationEnabled, captchaAvailable = captchaAvailable, passkeyAvailable = passkeyAvailable)
     private fun stopObserver() { generation++; observer?.close(); observer = null }
     private fun listen(pending: PendingChallenge? = null) {
         stopObserver()
@@ -70,15 +77,22 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                         sessionEpoch++
                         stopObserver()
                         privateSession = false
-                        mutable.value = AuthUi(screen = Screen.LOGIN, connected = true, noticeId = R.string.session_revoked)
+                        mutable.value = loginState(R.string.session_revoked)
                         withContext(Dispatchers.IO) { api.clearLocalSession() }
                     }
                     SessionEvent.DISCONNECTED -> if (privateSession) {
                         mutable.value = AuthUi(screen = Screen.CONNECT_ERROR, connected = false)
                     }
-                    SessionEvent.CONNECTED, SessionEvent.PERMISSIONS_CHANGED -> if (privateSession && job?.isActive != true) {
-                        mutable.value = AuthUi(screen = Screen.CONNECT)
-                        operation { showSession(withContext(Dispatchers.IO) { api.session() }, false) }
+                    SessionEvent.CONNECTED, SessionEvent.PERMISSIONS_CHANGED -> if (privateSession) {
+                        if (job?.isActive == true) {
+                            if (event == SessionEvent.PERMISSIONS_CHANGED) {
+                                permissionsDirty = true
+                                mutable.value = AuthUi(screen = Screen.CONNECT, busy = true)
+                            }
+                        } else {
+                            mutable.value = AuthUi(screen = Screen.CONNECT)
+                            operation { showSession(withContext(Dispatchers.IO) { api.session() }, false) }
+                        }
                     }
                     SessionEvent.APPROVED -> mutable.value = mutable.value.copy(noticeId = R.string.approval_received)
                     SessionEvent.IMPORTANT_NOTIFICATION -> if (privateSession) {
@@ -87,7 +101,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     SessionEvent.REJECTED, SessionEvent.EXPIRED -> {
                         stopObserver(); challenge = null
-                        mutable.value = AuthUi(screen = Screen.LOGIN, connected = true, noticeId = R.string.challenge_expired)
+                        mutable.value = loginState(R.string.challenge_expired)
                     }
                 }
             }
@@ -107,6 +121,49 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() { stopObserver(); super.onCleared() }
     private var pendingLink: AccountLink? = null
 
+    private suspend fun handleFailure(error: HttpFailure) {
+        val current = mutable.value
+        when {
+            error.key == "auth.registration_disabled" -> {
+                registrationEnabled = false
+                showSession(SessionSnapshot.Guest)
+                mutable.value = mutable.value.copy(noticeId = R.string.registration_closed)
+            }
+            privateSession && error.code == 403 && current.screen != Screen.CONNECT -> {
+                // Remove stale data before checking permissions again. Never replay a failed write.
+                stopObserver()
+                mutable.value = AuthUi(screen = Screen.CONNECT, busy = true, siteName = current.siteName)
+                try {
+                    val session = withContext(Dispatchers.IO) { api.session() }
+                    if (error.key == "auth.reauthentication_required" && session is SessionSnapshot.Verified &&
+                        session.admin.available && current.screen in setOf(Screen.DASHBOARD, Screen.ADMIN_ACTION)) {
+                        val methods = withContext(Dispatchers.IO) { api.adminActionMethods() }
+                        if (operationEpoch == sessionEpoch && foreground) {
+                            mutable.value = AuthUi(screen = Screen.ADMIN_ACTION, busy = true, connected = true,
+                                session = session, siteName = current.siteName, passkeyAvailable = passkeyAvailable,
+                                adminVerification = methods)
+                        }
+                    } else {
+                        showSession(session)
+                        if (mutable.value.screen == Screen.DASHBOARD) {
+                            mutable.value = mutable.value.copy(adminError = true, notice = error.notice)
+                        }
+                    }
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { mutable.value = AuthUi(screen = Screen.CONNECT_ERROR) }
+            }
+            privateSession && error.code in setOf(401, 403, 423) -> {
+                stopObserver()
+                withContext(Dispatchers.IO) { api.clearLocalSession() }
+                showSession(SessionSnapshot.Guest)
+                mutable.value = mutable.value.copy(noticeId = R.string.session_revoked)
+            }
+            current.screen == Screen.CONNECT -> mutable.value = AuthUi(screen = Screen.CONNECT_ERROR)
+            else -> mutable.value = current.copy(notice = error.notice,
+                noticeId = if (error.notice == null) R.string.request_failed else null)
+        }
+    }
+
     private fun operation(action: suspend () -> Unit) {
         if (job?.isActive == true) return
         operationEpoch = sessionEpoch
@@ -116,28 +173,24 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             try { action() }
             catch (error: CancellationException) { throw error }
             catch (error: HttpFailure) {
-                if (mutable.value.screen == Screen.CONNECT) mutable.value = mutable.value.copy(screen = Screen.CONNECT_ERROR, connected = false)
-                else mutable.value = mutable.value.copy(notice = error.notice,
-                    noticeId = if (error.notice == null) R.string.request_failed else null)
-                if (error.code in setOf(401, 403, 423) && privateSession) {
-                    stopObserver()
-                    privateSession = false
-                    withContext(Dispatchers.IO) { api.clearLocalSession() }
-                    mutable.value = mutable.value.copy(screen = Screen.LOGIN, session = SessionSnapshot.Guest)
-                }
+                handleFailure(error)
             } catch (_: IllegalArgumentException) {
                 mutable.value = mutable.value.copy(noticeId = R.string.invalid_fields)
             } catch (_: Exception) {
                 // A transport failure after POST can mean the operation committed. Never replay it here.
-                if (mutable.value.screen in setOf(Screen.CONNECT, Screen.SESSION, Screen.DASHBOARD))
-                    mutable.value = mutable.value.copy(screen = Screen.CONNECT_ERROR, connected = false,
-                        session = SessionSnapshot.Guest, notice = null, noticeId = null)
-                else mutable.value = mutable.value.copy(noticeId = R.string.unknown_result, session = SessionSnapshot.Guest)
+                if (privateSession || mutable.value.screen == Screen.CONNECT) {
+                    stopObserver()
+                    mutable.value = AuthUi(screen = Screen.CONNECT_ERROR, noticeId = R.string.unknown_result)
+                } else mutable.value = mutable.value.copy(noticeId = R.string.unknown_result)
             } finally {
                 if (expectedEpoch != sessionEpoch) {
                     stopObserver()
                     privateSession = false
-                    mutable.value = AuthUi(screen = Screen.LOGIN, connected = true, noticeId = R.string.session_revoked)
+                    mutable.value = loginState(R.string.session_revoked)
+                } else if (permissionsDirty && privateSession && foreground) {
+                    permissionsDirty = false
+                    mutable.value = AuthUi(screen = Screen.CONNECT)
+                    viewModelScope.launch { yield(); connect(language) }
                 } else {
                     mutable.value = mutable.value.copy(busy = false)
                     if (mutable.value.connected) pendingLink?.let { pendingLink = null; openLink(it) }
@@ -200,8 +253,11 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             return@operation
         }
         val result = withContext(Dispatchers.IO) { api.bootstrap(lang) }
+        registrationEnabled = result.methods.registrationEnabled
         captchaAvailable = result.methods.captcha
-        passkeyAvailable = withContext(Dispatchers.IO) { runCatching { api.nativePasskeys() }.getOrDefault(false) }
+        passkeyAvailable = withContext(Dispatchers.IO) {
+            runCatching { NativePasskeys.supported(getApplication()) && api.nativePasskeys() }.getOrDefault(false)
+        }
         showSession(result.session)
         pendingLink?.let { pendingLink = null; openLink(it) }
     }
@@ -209,24 +265,29 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         if (operationEpoch != sessionEpoch) return
         challenge = null
         privateSession = session != SessionSnapshot.Guest
+        if (!privateSession) permissionsDirty = false
         mutable.value = AuthUi(screen = when (session) {
             SessionSnapshot.Guest -> Screen.LOGIN
             SessionSnapshot.PasswordChangeRequired -> Screen.CHANGE
+            SessionSnapshot.EmailVerificationRequired -> Screen.VERIFY
+            is SessionSnapshot.AdminVerificationRequired -> Screen.ADMIN_DEVICE
             is SessionSnapshot.Verified -> if (session.admin.available) Screen.DASHBOARD else Screen.SESSION
         }, busy = true, connected = true, session = session, captchaAvailable = captchaAvailable, passkeyAvailable = passkeyAvailable,
-            siteName = mutable.value.siteName)
+            siteName = mutable.value.siteName, registrationEnabled = registrationEnabled,
+            adminVerification = (session as? SessionSnapshot.AdminVerificationRequired)?.methods)
         if (!foreground && privateSession) mutable.value = AuthUi(screen = Screen.CONNECT, busy = true)
         // The server intentionally rejects sockets while a password change is forced.
-        if (observe) { if (session is SessionSnapshot.Verified) listen() else stopObserver() }
+        if (session !is SessionSnapshot.Verified) stopObserver() else if (observe) listen()
     }
     fun refresh() {
-        if (mutable.value.screen !in setOf(Screen.SESSION, Screen.DASHBOARD, Screen.CHANGE)) return
+        if (mutable.value.busy || mutable.value.screen !in setOf(Screen.SESSION, Screen.DASHBOARD, Screen.CHANGE,
+            Screen.ADMIN_ACTION, Screen.ADMIN_DEVICE, Screen.VERIFY)) return
         // Hide private state before a foreground revalidation, including network failure.
         mutable.value = AuthUi(screen = Screen.CONNECT)
         connect(language)
     }
     fun navigate(screen: Screen) {
-        if (mutable.value.busy) return
+        if (mutable.value.busy || privateSession || (screen == Screen.REGISTER && !registrationEnabled)) return
         stopObserver()
         challenge = null
         handoff = null
@@ -244,12 +305,13 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private fun openLink(value: AccountLink) {
         // Receiving a link only opens a confirmation form. It never consumes the token automatically.
         stopObserver()
-        privateSession = false
         challenge = null
         handoff = null
         link = value
-        mutable.value = mutable.value.copy(screen = if (value.kind == AccountLinkKind.RESET) Screen.RESET else Screen.VERIFY,
-            browserUrl = null)
+        val state = mutable.value
+        mutable.value = AuthUi(screen = if (value.kind == AccountLinkKind.RESET) Screen.RESET else Screen.VERIFY,
+            connected = true, session = state.session, siteName = state.siteName, registrationEnabled = registrationEnabled,
+            passkeyAvailable = passkeyAvailable, captchaAvailable = captchaAvailable)
     }
     private suspend fun finish(step: LoginStep) {
         when (step) {
@@ -282,10 +344,11 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         val current = challenge ?: throw IllegalArgumentException()
         finish(withContext(Dispatchers.IO) { api.challenge(current, code) })
     }
-    fun register(name: String, email: String, password: String, confirm: String) = operation {
+    fun register(name: String, email: String, password: String, confirm: String, consent: Boolean) = operation {
+        require(registrationEnabled && consent && mutable.value.screen == Screen.REGISTER)
         val ticket = handoff?.takeIf { handoffAction == "register" && handoffIdentifier == email.trim().lowercase() }
         val verification = try {
-            withContext(Dispatchers.IO) { api.register(name, email, password, confirm, ticket) }
+            withContext(Dispatchers.IO) { api.register(name, email, password, confirm, consent, ticket) }
         } finally { handoff = null }
         mutable.value = mutable.value.copy(screen = if (verification) Screen.VERIFY else Screen.LOGIN,
             noticeId = if (verification) R.string.verification_required else R.string.registered)
@@ -310,11 +373,44 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             ?: AccountLink.parse(raw, BuildConfig.SITE_HOST)?.takeIf { it.kind == AccountLinkKind.VERIFY }?.token ?: throw IllegalArgumentException()
         withContext(Dispatchers.IO) { api.verifyEmail(token) }
         link = null
-        mutable.value = mutable.value.copy(screen = Screen.LOGIN, noticeId = R.string.email_verified)
+        showSession(if (privateSession) withContext(Dispatchers.IO) { api.session() } else SessionSnapshot.Guest)
+        mutable.value = mutable.value.copy(noticeId = R.string.email_verified)
     }
-    fun resend(identifier: String) = operation {
-        withContext(Dispatchers.IO) { api.resendVerification(identifier) }
-        mutable.value = mutable.value.copy(noticeId = R.string.forgot_accepted)
+    fun resend() = operation {
+        if (mutable.value.session != SessionSnapshot.EmailVerificationRequired) return@operation
+        withContext(Dispatchers.IO) { api.resendVerification() }
+        mutable.value = mutable.value.copy(noticeId = R.string.verification_sent)
+    }
+    fun verifyAdmin(password: String, code: String, context: android.content.Context? = null) = operation {
+        val ui = mutable.value
+        val methods = ui.adminVerification ?: return@operation
+        val purpose = when (ui.screen) {
+            Screen.ADMIN_DEVICE -> AdminPurpose.DEVICE
+            Screen.ADMIN_ACTION -> AdminPurpose.ACTION
+            else -> return@operation
+        }
+        if (context == null) {
+            require(methods.passwordAvailable && (methods.twoFactor || purpose == AdminPurpose.DEVICE))
+            require(!methods.twoFactor || code.isNotBlank())
+            withContext(Dispatchers.IO) { api.verifyAdminPassword(purpose, password, code) }
+        } else {
+            if (!methods.passkey || !passkeyAvailable) return@operation
+            try {
+                val challenge = withContext(Dispatchers.IO) { api.adminPasskeyOptions(purpose) }
+                val response = NativePasskeys.authenticate(context, challenge.optionsJson)
+                withContext(Dispatchers.IO) { api.verifyAdminPasskey(purpose, challenge, response) }
+            } catch (_: androidx.credentials.exceptions.GetCredentialException) {
+                if (foreground && mutable.value.screen == Screen.CONNECT) {
+                    showSession(withContext(Dispatchers.IO) { api.session() })
+                }
+                mutable.value = mutable.value.copy(noticeId = R.string.passkey_unavailable)
+                return@operation
+            }
+        }
+        showSession(withContext(Dispatchers.IO) { api.session() })
+        if (purpose == AdminPurpose.ACTION && mutable.value.screen == Screen.DASHBOARD) {
+            mutable.value = mutable.value.copy(noticeId = R.string.action_verified)
+        }
     }
     fun change(current: String, password: String, confirm: String) = operation {
         withContext(Dispatchers.IO) { api.changePassword(current, password, confirm) }
@@ -347,8 +443,11 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { api.adminEntry() }
         language = lang
         val result = withContext(Dispatchers.IO) { api.bootstrap(lang) }
+        registrationEnabled = result.methods.registrationEnabled
         captchaAvailable = result.methods.captcha
-        passkeyAvailable = withContext(Dispatchers.IO) { runCatching { api.nativePasskeys() }.getOrDefault(false) }
+        passkeyAvailable = withContext(Dispatchers.IO) {
+            runCatching { NativePasskeys.supported(getApplication()) && api.nativePasskeys() }.getOrDefault(false)
+        }
         showSession(result.session)
     }
 
@@ -493,7 +592,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                 if (mutable.value.userSelection?.id == selected.id && mutable.value.adminSection == AdminSection.USERS)
                     mutable.value = mutable.value.copy(userActivity = activity, userActivityError = false)
             } catch (error: HttpFailure) {
-                if (error.code == 401 || error.code == 403) throw error
+                if (error.code in setOf(401, 403, 423)) throw error
                 mutable.value = mutable.value.copy(userActivityError = true)
             } catch (_: Exception) {
                 mutable.value = mutable.value.copy(userActivityError = true)
@@ -538,12 +637,8 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.value.adminPage == page && mutable.value.userQuery == query)
                     mutable.value = mutable.value.copy(adminContent = result, adminError = false)
             } catch (error: HttpFailure) {
-                if (error.code == 401 || error.code == 403) {
-                    stopObserver()
-                    privateSession = false
-                    mutable.value = AuthUi(screen = Screen.LOGIN, connected = true, noticeId = R.string.session_revoked)
-                    withContext(Dispatchers.IO) { api.clearLocalSession() }
-                } else mutable.value = mutable.value.copy(adminContent = null, adminError = true)
+                if (error.code in setOf(401, 403, 423)) throw error
+                mutable.value = mutable.value.copy(adminContent = null, adminError = true)
             } catch (_: Exception) {
                 mutable.value = mutable.value.copy(adminContent = null, adminError = true)
             }
@@ -556,6 +651,10 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         handoffAction = action
         handoffIdentifier = identifier.trim().lowercase()
         mutable.value = mutable.value.copy(screen = Screen.CAPTCHA, browserUrl = value.browserUrl)
+    }
+    fun browserFailed() {
+        if (mutable.value.screen == Screen.CAPTCHA) captchaReturned()
+        mutable.value = mutable.value.copy(noticeId = R.string.browser_unavailable)
     }
     fun captchaReturned() {
         if (mutable.value.busy) return
@@ -590,13 +689,6 @@ class MainActivity : ComponentActivity() {
             model = vm
             val ui by vm.state.collectAsStateWithLifecycle()
             val language = if (resources.configuration.locales[0].language == "vi") "vi" else "en"
-            LaunchedEffect(ui.siteName) {
-                if (ui.siteName.isNotBlank()) {
-                    this@MainActivity.title = ui.siteName
-                    @Suppress("DEPRECATION")
-                    setTaskDescription(android.app.ActivityManager.TaskDescription(ui.siteName))
-                }
-            }
             LaunchedEffect(vm) {
                 vm.receiveLink(intent.dataString)
                 intent.data = null
@@ -608,10 +700,10 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(ui.screen, ui.adminSection, ui.adminPage, ui.adminError, ui.busy) {
                     if (ui.screen == Screen.DASHBOARD && !ui.busy && ui.adminContent == null && !ui.adminError) vm.loadAdmin()
                 }
-                NativeUpdatesHost(ui.siteName,openUpdates,{openUpdates=false}) {
+                NativeUpdatesHost(stringResource(R.string.app_name),openUpdates,{openUpdates=false}) {
                     AuthScreen(ui, vm, language) { url ->
                         try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                        catch (_: Exception) { vm.captchaReturned() }
+                        catch (_: android.content.ActivityNotFoundException) { vm.browserFailed() }
                     }
                 }
             }
@@ -627,7 +719,11 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); vm.noticeShown() } }
     BackHandler(enabled = ui.screen !in setOf(Screen.LOGIN, Screen.SESSION, Screen.DASHBOARD, Screen.CONNECT, Screen.CONNECT_ERROR)) {
         if (!ui.busy) {
-            if (ui.screen == Screen.CHANGE) vm.logout() else vm.navigate(Screen.LOGIN)
+            when {
+                ui.screen == Screen.ADMIN_ACTION -> vm.refresh()
+                ui.session != SessionSnapshot.Guest -> vm.logout()
+                else -> vm.navigate(Screen.LOGIN)
+            }
         }
     }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
@@ -641,6 +737,8 @@ class MainActivity : ComponentActivity() {
             Screen.RESET -> R.string.reset
             Screen.VERIFY -> R.string.verify
             Screen.CHALLENGE -> if (ui.challengeKind == ChallengeKind.TWO_FACTOR) R.string.two_factor else R.string.approval
+            Screen.ADMIN_DEVICE -> R.string.admin_device_title
+            Screen.ADMIN_ACTION -> R.string.admin_action_title
             Screen.CHANGE -> R.string.change_required
             Screen.SESSION -> R.string.signed_in
             Screen.CAPTCHA -> R.string.captcha
@@ -654,12 +752,14 @@ class MainActivity : ComponentActivity() {
             Screen.CONNECT_ERROR -> R.string.empty_subtitle
             Screen.DASHBOARD -> R.string.admin_dashboard
             Screen.CHALLENGE -> R.string.challenge_intro
+            Screen.ADMIN_DEVICE -> R.string.admin_device_help
+            Screen.ADMIN_ACTION -> R.string.admin_action_help
             Screen.CHANGE -> R.string.change_intro
             Screen.SESSION -> R.string.session_intro
             Screen.CAPTCHA -> R.string.captcha_intro
         })
         if (ui.screen == Screen.CONNECT) {
-            AppLoading(padding, ui.siteName)
+            AppLoading(padding, stringResource(R.string.app_name))
         } else if (ui.screen == Screen.DASHBOARD) {
             val access = (ui.session as? SessionSnapshot.Verified)?.admin
             if (access != null && access.available) {
@@ -672,7 +772,7 @@ class MainActivity : ComponentActivity() {
                     access.can("users.write"), (ui.session as SessionSnapshot.Verified).userId,
                     vm::updateAdminUser, ui.selectedOperation, vm::inspectOperation, vm::closeOperation, vm::openInbox)
             }
-        } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
+        } else AuthFrame(padding, title, subtitle, ui.busy, stringResource(R.string.app_name)) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.
             var identifier by remember { mutableStateOf("") }
             var name by remember { mutableStateOf("") }
@@ -716,7 +816,9 @@ class MainActivity : ComponentActivity() {
                             vm.captcha("login", identifier); password = ""
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        if (!ui.registrationEnabled) Text(stringResource(R.string.registration_closed),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center) {
                             Text(stringResource(R.string.new_here), style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f, fill = false))
@@ -731,8 +833,18 @@ class MainActivity : ComponentActivity() {
                         field(R.string.password, password, true) { password = it }
                         PasswordValidation(password)
                         ConfirmPassword()
-                        action(R.string.register, name.isNotBlank() && identifier.length >= 3 && password == confirm && PasswordCriteria(password).valid) {
-                            vm.register(name, identifier, password, confirm); password = ""; confirm = ""
+                        var consent by remember { mutableStateOf(false) }
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(consent, enabled = !ui.busy,
+                            role = Role.Checkbox) { consent = it }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(consent, onCheckedChange = null, enabled = !ui.busy)
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.privacy_consent), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        TextButton(onClick = { browser("https://${BuildConfig.SITE_HOST}/privacy") }, enabled = !ui.busy) {
+                            Text(stringResource(R.string.privacy_open))
+                        }
+                        action(R.string.register, ui.registrationEnabled && consent && name.isNotBlank() && identifier.length >= 3 && password == confirm && PasswordCriteria(password).valid) {
+                            vm.register(name, identifier, password, confirm, consent); password = ""; confirm = ""
                         }
                         if (ui.captchaAvailable) action(R.string.captcha, identifier.isNotBlank()) { vm.captcha("register", identifier); password = ""; confirm = "" }
                     }
@@ -756,8 +868,12 @@ class MainActivity : ComponentActivity() {
                     Screen.VERIFY -> {
                         field(R.string.email_link, link) { link = it }
                         action(R.string.verify) { vm.verify(link); link = "" }
-                        field(R.string.identifier, identifier, email = true) { identifier = it }
-                        action(R.string.resend, identifier.length >= 3) { vm.resend(identifier) }
+                        if (ui.session == SessionSnapshot.EmailVerificationRequired) {
+                            action(R.string.resend) { vm.resend() }
+                            action(R.string.recheck) { vm.refresh() }
+                        } else if (ui.session == SessionSnapshot.Guest) {
+                            Text(stringResource(R.string.verify_sign_in), style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                     Screen.CHALLENGE -> {
                         Text(stringResource(if (ui.challengeKind == ChallengeKind.TWO_FACTOR) R.string.two_factor_help else R.string.approval_help))
@@ -766,6 +882,7 @@ class MainActivity : ComponentActivity() {
                             vm.submitChallenge(code); code = ""
                         }
                     }
+                    Screen.ADMIN_DEVICE, Screen.ADMIN_ACTION -> AdminVerificationForm(ui, vm)
                     Screen.CHANGE -> {
                         field(R.string.current_password, code, true) { code = it }
                         field(R.string.password, password, true) { password = it }
@@ -789,7 +906,10 @@ class MainActivity : ComponentActivity() {
                         action(R.string.captcha_done) { vm.captchaReturned() }
                     }
                 }
-                if (ui.screen !in setOf(Screen.CONNECT, Screen.CONNECT_ERROR, Screen.LOGIN, Screen.SESSION, Screen.DASHBOARD, Screen.CHANGE, Screen.CAPTCHA))
+                if (ui.screen in setOf(Screen.VERIFY, Screen.RESET) && ui.session != SessionSnapshot.Guest)
+                    action(R.string.logout) { vm.logout() }
+                else if (ui.screen !in setOf(Screen.CONNECT, Screen.CONNECT_ERROR, Screen.LOGIN, Screen.SESSION, Screen.DASHBOARD,
+                    Screen.CHANGE, Screen.CAPTCHA, Screen.ADMIN_DEVICE, Screen.ADMIN_ACTION))
                     TextButton(onClick = { vm.navigate(Screen.LOGIN) }, enabled = !ui.busy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.back_login)) }
             }

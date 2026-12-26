@@ -10,15 +10,18 @@ class NotificationReaderService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        ListenerRecovery.get(this).attached(this)
         QuangItFeed.attached(this)
     }
 
     override fun onListenerDisconnected() {
+        ListenerRecovery.get(this).detached(this)
         QuangItFeed.detached(this)
         super.onListenerDisconnected()
     }
 
     override fun onDestroy() {
+        ListenerRecovery.get(this).detached(this)
         QuangItFeed.detached(this)
         super.onDestroy()
     }
@@ -29,7 +32,6 @@ class NotificationReaderService : NotificationListenerService() {
         } catch (error: Exception) {
             // Notifications from third-party apps may contain malformed extras.
             // Never let one notification crash the entire reader process.
-            android.util.Log.e("NotifyVN-Listener", "Notification rejected", error)
             CrashReporter.record(this, "notification-listener", error)
         }
     }

@@ -36,7 +36,12 @@ test("no legacy visual brand is baked into Android runtime sources or locale str
   const vm = read("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
   assert.match(vm, /siteName: String = ""/);
   assert.match(vm, /siteName = status\.siteName/);
-  assert.match(read("android/native/app/src/main/java/com/ismd5/app/AuthDesign.kt"), /Text\(siteName/);
+  assert.doesNotMatch(vm, /TaskDescription\(ui\.siteName\)|NativeUpdatesHost\(ui\.siteName/);
+  for (const locale of ["values", "values-vi"]) {
+    const xml = read("android/native/app/src/main/res/" + locale + "/strings.xml");
+    assert.match(xml, /<string name="app_name">ISMD5<\/string>/);
+    assert.doesNotMatch(xml, /quangit|morphe/i);
+  }
 });
 
 test("the web locale uses the already-supported runtime appName placeholder", () => {

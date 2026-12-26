@@ -25,6 +25,9 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.*
 
+// Older feeds may carry a distribution suffix. Validate original manifests unchanged.
+internal fun displayVersion(raw: String) = raw.removeSuffix("-Morphe")
+
 internal class NativeUpdateController(val context: Context) {
     var state by mutableStateOf(NativeUpdateManager.state(context))
         private set
@@ -137,7 +140,7 @@ internal val LocalNativeUpdates=staticCompositionLocalOf<NativeUpdateController?
             AlertDialog(onDismissRequest={NativeUpdateManager.defer(context)},
                 icon = { IconTile(R.drawable.ic_download) },
                 title={Text(stringResource(R.string.update_available))},
-                text={Text(stringResource(R.string.update_new_version,state.release?.versionName.orEmpty()))},
+                text={Text(stringResource(R.string.update_new_version,displayVersion(state.release?.versionName.orEmpty())))},
                 confirmButton={TextButton(onClick={controller.download()}) {
                     Text(stringResource(R.string.update_download))
                 }},
@@ -173,7 +176,7 @@ internal val LocalNativeUpdates=staticCompositionLocalOf<NativeUpdateController?
                 Text(updateStatusText(state), style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(R.string.update_version_line, siteName.ifBlank { stringResource(R.string.app_name) },
-                    release?.versionName ?: currentVersion), style = MaterialTheme.typography.bodyMedium)
+                    displayVersion(release?.versionName ?: currentVersion)), style = MaterialTheme.typography.bodyMedium)
             }
             when (state.phase) {
                 "downloading" -> MorphePanel {
@@ -196,7 +199,7 @@ internal val LocalNativeUpdates=staticCompositionLocalOf<NativeUpdateController?
                 }
                 "available", "ready" -> if (release != null) {
                     MorphePanel {
-                        Text(stringResource(R.string.update_release_to, currentVersion, release.versionName),
+                        Text(stringResource(R.string.update_release_to, displayVersion(currentVersion), displayVersion(release.versionName)),
                             style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.update_size, release.sizeBytes / 1048576.0),
                             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -222,7 +225,7 @@ internal val LocalNativeUpdates=staticCompositionLocalOf<NativeUpdateController?
                     if (release.history.isNotEmpty()) MorphePanel {
                         Text(stringResource(R.string.update_history), style = MaterialTheme.typography.titleMedium)
                         release.history.forEach { (version, date) ->
-                            Text(listOf(version, date).filter(String::isNotBlank).joinToString(" · "),
+                            Text(listOf(displayVersion(version), date).filter(String::isNotBlank).joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         }
                     }

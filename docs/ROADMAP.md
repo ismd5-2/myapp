@@ -1,3 +1,19 @@
+## Nhập OTP · 1.157.4
+
+Khi thay đổi màn hình xác thực, chạy lại [kiểm thử OTP](../test/browser/ui-otp.browser.test.js). Trên điện thoại, kiểm tra thêm gợi ý tự điền của hệ điều hành và bàn phím khi đổi sang mã khôi phục. Nâng cấp riêng Banking lên 1.5.1 ở những nơi đang dùng tiện ích này.
+
+## Hộp thoại nhập liệu · 1.157.3
+
+Khi nâng cấp Metronic hoặc SweetAlert2, chạy lại [kiểm thử căn lề](../test/browser/ui-feedback.browser.test.js) và kiểm tra ô mật khẩu trong Hồ sơ → Bảo mật khi bàn phím điện thoại mở.
+
+## Thông báo cập nhật qua Socket.IO · 1.157.2
+
+Khi nghiệm thu bản mới, lọc `native-status` trong Network trên trang chính và trang standalone. Kiểm tra cả lúc đổi tab, mất kết nối và kết nối lại theo [hướng dẫn kiểm tra](PRODUCTION_UPDATE.md).
+
+## Socket.IO · 1.157.1
+
+Sau khi triển khai, đối chiếu băng thông, độ trễ cập nhật, truy vấn MongoDB và số bản tin Redis ở cùng mức kết nối. Kiểm tra riêng khi mở và đóng API Monitor ở máy khác trong cụm. Xem [kịch bản đo](DISTRIBUTED_REALTIME.md#socketio-11571).
+
 ## Tự cài Pusher · 1.157.0
 
 Khi nghiệm thu một VPS mới, đối chiếu bản nguồn và gói Standalone đã ký, thử cả trường hợp DNS trễ, khởi động lại VPS, cập nhật và quay lui. Giữ nguyên cụm AWS đang dùng cấu hình riêng. Xem [Pusher](REALTIME_APPS.md).

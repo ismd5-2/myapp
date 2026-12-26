@@ -461,7 +461,7 @@ internal fun metricLabel(key: String) = when (key) {
             LaunchedEffect(section, page, selectedUser?.id, userQuery) { scroll.scrollTo(0) }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DashboardHeader(siteName, busy, openInbox, refreshSession, logout)
+                DashboardHeader(stringResource(R.string.app_name), busy, openInbox, refreshSession, logout)
                 if (!docked) navigate()
                 if (sections.size > 1) {
                     key(group) {

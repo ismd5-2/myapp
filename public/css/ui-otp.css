@@ -1,0 +1,117 @@
+/* A single native field over six equal slots, also inside narrow dialogs. */
+.app-otp {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 330px;
+  --otp-ink: #096ade;
+  --otp-empty: #f3f6fa;
+  --otp-filled: #ebf4ff;
+  --otp-dot: #98a6ba;
+  container-type: inline-size;
+}
+[data-bs-theme="dark"] .app-otp {
+  --otp-ink: #76b4ff;
+  --otp-empty: #292d39;
+  --otp-filled: #22354f;
+  --otp-dot: #7c879d;
+}
+.app-otp-track {
+  display: block;
+  position: relative;
+  direction: ltr;
+}
+.app-otp:not(.app-otp-plain) .app-otp-track > input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0 !important;
+  padding: 0;
+  opacity: 0;
+  font-size: 18px;
+  cursor: text;
+}
+.app-otp-cells {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  gap: clamp(4px, 2.6cqi, 10px);
+  pointer-events: none;
+  user-select: none;
+}
+.app-otp-plain .app-otp-cells {
+  display: none;
+}
+.app-otp-cells > span {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  height: clamp(48px, 17cqi, 57px);
+  border-radius: 12px;
+  background: var(--otp-empty);
+  font-size: 22px;
+  font-size: clamp(20px, 8cqi, 24px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--otp-ink);
+}
+.app-otp-cells > span:empty::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--otp-dot);
+}
+.app-otp-cells > span:not(:empty) {
+  background: var(--otp-filled);
+}
+.app-otp-track > input:focus + .app-otp-cells .active {
+  background: var(--bs-body-bg);
+  box-shadow: inset 0 0 0 2px currentColor;
+  box-shadow:
+    inset 0 0 0 2px currentColor,
+    0 0 0 3px color-mix(in srgb, currentColor 13%, transparent);
+}
+.app-otp-track > input:focus + .app-otp-cells .active:empty::before {
+  width: 2px;
+  height: 1em;
+  border-radius: 2px;
+  background: currentColor;
+}
+.app-otp-track > input:is(.is-invalid, [aria-invalid="true"]) + .app-otp-cells > span {
+  color: var(--bs-danger);
+  outline: 1px solid currentColor;
+}
+.app-otp-track > input:disabled + .app-otp-cells {
+  opacity: 0.6;
+}
+.app-otp .btn.app-otp-switch {
+  display: block;
+  color: var(--otp-ink);
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0.5rem 0;
+  white-space: normal;
+}
+.auth-system-page .app-otp {
+  margin-inline: auto;
+}
+.swal2-popup > .app-otp {
+  grid-column: 1 / -1;
+  margin: 1.5rem auto 0;
+}
+.recent-auth-dialog .app-otp {
+  max-width: 100%;
+}
+@media (forced-colors: active) {
+  .app-otp-cells > span {
+    border: 1px solid CanvasText;
+  }
+  .app-otp-track > input:focus + .app-otp-cells .active {
+    outline: 2px solid Highlight;
+  }
+}

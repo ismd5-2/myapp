@@ -14,7 +14,7 @@
     <string name="invalid_fields">Check the fields and password confirmation.</string>
     <string name="unknown_result">No confirmed result. The request may have completed. Check your session or email before trying again.</string>
     <string name="invalid_link">This email link is not supported.</string>
-    <string name="verification_required">Account created. Verify your email before signing in.</string>
+    <string name="verification_required">Account created. Check your inbox to verify your email.</string>
     <string name="registered">Account created. You can now sign in.</string>
     <string name="forgot_accepted">If this account is eligible, instructions will be sent to its email. Check spam too.</string>
     <string name="password_reset">Password updated.</string>
@@ -275,4 +275,18 @@
     <string name="admin_user_status_banned">Banned</string>
     <string name="password_uppercase">Uppercase</string>
     <string name="password_mismatch">Passwords do not match.</string>
+    <string name="registration_closed">New accounts are currently unavailable.</string>
+    <string name="privacy_consent">I agree to the privacy policy.</string>
+    <string name="privacy_open">Read the privacy policy</string>
+    <string name="verification_sent">Request received. Check your inbox.</string>
+    <string name="verify_sign_in">Sign in to request another verification email.</string>
+    <string name="admin_device_title">Verify this device</string>
+    <string name="admin_device_help">Verify this device to access the admin dashboard.</string>
+    <string name="admin_action_title">Confirm your identity</string>
+    <string name="admin_action_help">Verify your identity, then review and submit your changes again.</string>
+    <string name="admin_no_method">No supported method is available. Use the website to verify your identity.</string>
+    <string name="admin_totp">Six-digit authenticator code</string>
+    <string name="admin_verify">Verify</string>
+    <string name="action_verified">Identity confirmed. Review and submit the change again.</string>
+    <string name="browser_unavailable">Could not open the browser.</string>
 </resources>

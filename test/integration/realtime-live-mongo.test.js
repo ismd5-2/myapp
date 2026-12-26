@@ -9,8 +9,7 @@ const User = require("../../models/User");
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
 
-async function connect(base, token) {
-  const jar = {};
+async function connect(base, token, jar = {}, options = {}) {
   if (token) {
     const verified = await auth.verifySession(token);
     if (require("../../services/adminPermissions").any(verified.user))
@@ -31,20 +30,22 @@ async function connect(base, token) {
     }
   });
   const events = [];
+  let id;
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Socket handshake timed out")), 5000);
     ws.addEventListener("error", reject, { once: true });
     ws.addEventListener("message", event => {
       const packet = String(event.data);
-      if (packet.startsWith("0")) ws.send("40" + JSON.stringify({ token }));
+      if (packet.startsWith("0")) ws.send("40" + JSON.stringify({ token, ...options }));
       else if (packet.startsWith("40")) {
+        id = JSON.parse(packet.slice(2)).sid;
         clearTimeout(timer);
         resolve();
       } else if (packet.startsWith("42")) events.push(JSON.parse(packet.slice(2)));
       else if (packet === "2") ws.send("3");
     });
   });
-  return { ws, events };
+  return { ws, events, socket: realtime.io.sockets.sockets.get(id) };
 }
 test(
   "live events isolate webhook owners and restrict order updates to staff",
@@ -116,6 +117,132 @@ test(
     } finally {
       for (const client of clients) client.ws.close();
       realtime.close();
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);
+
+test(
+  "combined activity, scoped snapshots and API Monitor demand survive real session checks",
+  {
+    skip: !isolated && "requires disposable app_ci MongoDB",
+    timeout: 30000
+  },
+  async t => {
+    const { until } = require("../helpers/core-client");
+    const cluster = require("../../services/realtimeCluster");
+    const analytics = require("../../services/analytics");
+    const users = require("../../services/userPresence");
+    const monitor = require("../../services/apiMonitor");
+    const Session = require("../../models/Session");
+    const relayed = [];
+    t.mock.method(cluster, "publish", async (type, payload) => relayed.push({ type, ...payload }));
+    const handler = t.mock.method(cluster, "setHandler").mock;
+    const app = require("express")();
+    app.use(monitor.middleware);
+    app.get("/api/demo", (_req, res) => res.json({ ok: true }));
+    const server = http.createServer(app);
+    let admin, member;
+    await mongoose.connect(uri.replace(/app_ci$/, "app_ci_realtime_load"));
+    try {
+      await mongoose.connection.dropDatabase();
+      globalThis.configs = Object.freeze({ analytics_enabled: true });
+      const create = async role => {
+        const user = await User.create({
+          name: role,
+          username: "live-" + role,
+          email: role + "@example.invalid",
+          passwordHash: "unused",
+          role
+        });
+        return auth.createSession(user, { ip: "127.0.0.1", get: () => "test" });
+      };
+      const visitorId = "visitor-live",
+        sessionId = "session-live";
+      const visit = await require("../../models/Visit").create({ visitorId, sessionId, path: "/real" });
+      await Session.create({ visitorId, sessionId, source: { kind: "direct" }, lastVisitAt: visit.createdAt });
+      await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+      realtime.init(server);
+      const receive = handler.calls[0].arguments[0];
+      const base = "127.0.0.1:" + server.address().port;
+      admin = await connect("ws://" + base, (await create("admin")).token, {}, { scopedAdminFeeds: true });
+      member = await connect("ws://" + base, (await create("user")).token, {
+        qit_cookie_consent: "v1_analytics",
+        visitor_id: visitorId,
+        session_id: sessionId
+      });
+      const send = async (client, event, data) => {
+        const processed = require("node:events").once(client.socket, event);
+        client.ws.send("42" + JSON.stringify([event, data]));
+        await processed;
+      };
+      const liveSignals = () => relayed.filter(item => item.event?.startsWith("api-monitor:")).map(item => item.event);
+      const request = async () => (await fetch("http://" + base + "/api/demo")).json();
+      const total = monitor.stats().total;
+      await request();
+      assert.equal(monitor.stats().total, total + 1);
+      assert.deepEqual(liveSignals(), []);
+      await receive({ source: "other", type: "api-monitor-watch-state", payload: { watching: true } });
+      await request();
+      assert.deepEqual(liveSignals(), ["api-monitor:start", "api-monitor:finish"]);
+      await receive({ source: "other", type: "api-monitor-watch-state", payload: { watching: false } });
+      await send(member, "api-monitor:watch", true);
+      assert.equal(realtime.apiMonitorWatching(), false);
+      await send(admin, "api-monitor:watch", true);
+      await request();
+      await until(() => admin.events.some(([name]) => name === "api-monitor:finish"));
+      assert.equal(
+        member.events.some(([name]) => name.startsWith("api-monitor:")),
+        false
+      );
+      await send(admin, "api-monitor:watch", false);
+      assert.equal(realtime.apiMonitorWatching(), false);
+      const meta = {
+        client: { platform: "Android", viewportWidth: 390 },
+        path: "/real",
+        visible: true,
+        visitId: String(visit._id)
+      };
+      member.ws.send("421" + JSON.stringify(["auth:activity", meta]));
+      await until(() => users.snapshot(member.socket.data.userId).online);
+      assert.equal(analytics.onlineSnapshot().visitors, 0, "legacy auth payload must not create a visit");
+      const lookup = t.mock.method(Session, "findOne").mock;
+      const verify = t.mock.method(auth, "verifySession").mock;
+      const tick = { ...meta, client: undefined, useInitialClient: true, trackVisit: true };
+      await send(member, "auth:activity", tick);
+      await until(() => analytics.onlineSnapshot().items[0]?.source?.kind === "direct");
+      assert.equal(verify.callCount(), 1);
+      assert.equal(analytics.onlineSnapshot().items[0].client.viewportWidth, 390);
+      await send(member, "auth:activity", tick);
+      await until(() => relayed.filter(item => item.type === "visitor-presence-touch").length === 2);
+      assert.equal(lookup.callCount(), 1);
+      await send(admin, "admin:feed", { feed: "analytics", revision: 1 });
+      const snapshots = t.mock.method(analytics, "onlineSnapshot").mock;
+      const updates = () => relayed.filter(item => item.event === "analytics:changed");
+      for (let i = 0; i < 100; i++) realtime.analyticsRecorded(i === 1);
+      await until(() => updates().length);
+      assert.equal(snapshots.callCount(), 1);
+      assert.deepEqual(
+        updates().map(item => item.data.proxyWarning),
+        [true]
+      );
+      await send(admin, "admin:feed", { feed: null, revision: 2 });
+      realtime.analyticsRecorded(false);
+      await until(() => updates().length === 2);
+      assert.equal(snapshots.callCount(), 1, "inactive dashboard should not serialize presence");
+      await send(member, "analytics:revoke", {});
+      await send(member, "auth:activity", tick);
+      assert.equal(analytics.onlineSnapshot().visitors, 0);
+      await send(admin, "api-monitor:watch", true);
+      realtime.invalidateAdminAccess(admin.socket.data.userId);
+      assert.equal(realtime.apiMonitorWatching(), false);
+    } finally {
+      member?.ws.close();
+      admin?.ws.close();
+      realtime.close();
+      analytics.clearPresence();
       if (server.listening) await new Promise(resolve => server.close(resolve));
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

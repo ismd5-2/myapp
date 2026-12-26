@@ -7,15 +7,17 @@ const logger = require("./logger");
 
 const live = new Map();
 const STALE_MS = 45_000;
+let nextSweep = 0;
 
 function cleanPath(value) {
   const path = String(value || "/").slice(0, 500);
   return path.startsWith("/") && !path.startsWith("//") ? path : "/";
 }
-function active(userId) {
+function active(userId, now = Date.now()) {
   const entry = live.get(String(userId));
   if (!entry) return null;
-  if (Date.now() - entry.seenAt > STALE_MS || !entry.sockets.size) {
+  for (const [id, at] of entry.sockets) if (now - at > STALE_MS) entry.sockets.delete(id);
+  if (!entry.sockets.size) {
     live.delete(String(userId));
     return null;
   }
@@ -25,21 +27,30 @@ function active(userId) {
 function applyTouch({ userId, socketId, path = "/", client = {}, ip = "", userAgent = "", seenAt = Date.now() }) {
   const key = String(userId || "");
   if (!key || !socketId) return null;
-  const entry = active(key) || { sockets: new Set(), lastWrite: 0 };
-  entry.sockets.add(String(socketId));
+  const now = Date.now();
+  if (now >= nextSweep) {
+    nextSweep = now + STALE_MS;
+    for (const id of live.keys()) active(id, now);
+  }
+  const timestamp = Number(seenAt);
+  const at = Number.isFinite(timestamp) && timestamp > 0 ? timestamp : now;
+  const entry = active(key, now) || { sockets: new Map(), lastWrite: 0 };
+  if (now - at > STALE_MS) return null;
+  const id = String(socketId);
+  entry.sockets.set(id, Math.max(entry.sockets.get(id) || 0, at));
+  if (entry.seenAt > at) return entry;
   entry.path = cleanPath(path);
   entry.client = analytics.normalizeClient(client && typeof client === "object" ? client : {});
   entry.ip = String(ip || "").slice(0, 160);
   entry.userAgent = String(userAgent || "").slice(0, 1000);
-  const timestamp = Number(seenAt);
-  entry.seenAt = Math.max(Number.isFinite(timestamp) && timestamp > 0 ? timestamp : Date.now(), entry.seenAt || 0);
+  entry.seenAt = at;
   live.set(key, entry);
   return entry;
 }
 
 function applyDisconnect({ userId, socketId }) {
   const key = String(userId || "");
-  const entry = live.get(key);
+  const entry = active(key);
   if (!entry) return null;
   entry.sockets.delete(String(socketId || ""));
   if (!entry.sockets.size) live.delete(key);
@@ -48,10 +59,10 @@ function applyDisconnect({ userId, socketId }) {
 
 function exportState() {
   const items = [];
-  for (const key of [...live.keys()]) {
+  for (const key of live.keys()) {
     const entry = active(key);
     if (!entry) continue;
-    for (const socketId of entry.sockets) {
+    for (const [socketId, seenAt] of entry.sockets) {
       items.push({
         userId: key,
         socketId,
@@ -59,7 +70,7 @@ function exportState() {
         client: entry.client,
         ip: entry.ip,
         userAgent: entry.userAgent,
-        seenAt: entry.seenAt
+        seenAt
       });
     }
   }
@@ -93,7 +104,7 @@ async function touch(socket, payload = {}) {
     userAgent: socket.data.userAgent,
     seenAt: now
   });
-  if (now - entry.lastWrite < 15_000) return;
+  if (!entry || now - entry.lastWrite < 15_000) return;
   entry.lastWrite = now;
   try {
     await User.updateOne(
@@ -133,7 +144,7 @@ async function disconnect(socket) {
 }
 function onlineCount() {
   let count = 0;
-  for (const key of [...live.keys()]) if (active(key)) count += 1;
+  for (const key of live.keys()) if (active(key)) count += 1;
   return count;
 }
 function invalidate(userId) {

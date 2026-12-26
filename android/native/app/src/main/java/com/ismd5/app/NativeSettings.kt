@@ -99,7 +99,7 @@ import androidx.compose.ui.window.DialogProperties
                         IconTile(R.drawable.ic_download)
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(R.string.update_title), style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.update_current_version, controller.currentVersion),
+                            Text(stringResource(R.string.update_current_version, displayVersion(controller.currentVersion)),
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
@@ -113,7 +113,7 @@ import androidx.compose.ui.window.DialogProperties
                         }
                     }
                 }
-                if (siteName.isNotBlank()) Text(siteName, style = MaterialTheme.typography.labelSmall,
+                if (siteName.isNotBlank()) Text(stringResource(R.string.app_name), style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant)
             }
         }

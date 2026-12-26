@@ -1,9 +1,30 @@
 ## Chưa phát hành
 
-- ISMD5 Native trên Android có giao diện Morphe mới cho tài khoản, quản trị và cập nhật. Hộp thư cho phép lọc thông báo chưa đọc. Có thể xem thử giao diện và màu chủ đạo trước khi lưu.
+- [ISMD5 Native 0.7.0](docs/ANDROID_NATIVE_UI.md) làm mới giao diện tài khoản, quản trị, hộp thư và cập nhật. Sửa lưu phiên HTTPS, đồng ý chính sách khi đăng ký, xác minh email, thiết bị Admin và thao tác nhạy cảm.
+- [NotifyVN 0.1.23](android/notifyvn/README.md) tự khôi phục khi bộ đọc ngừng phản hồi và khi mất kết nối nhận thông báo. Trang chủ mới có trạng thái đọc, số tin chờ, nút khởi động lại và nhật ký sự kiện cục bộ. Giao diện và lời đọc mặc định dùng tên trung lập cho nguồn tin máy chủ.
 - Cho phép tải bản thử nghiệm Standalone đã ký lên GitHub Releases qua Actions khi máy ký không thể tải trực tiếp. Khóa riêng luôn ở ngoài GitHub.
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
+
+## 1.157.4 · 26/12/2026
+
+- Dùng sáu ô rời để nhập OTP khi đăng nhập, phê duyệt qua email, bật hoặc tắt 2FA, quản lý Passkey và xác thực lại trên website. Có thể dán cả mã hoặc chạm vào một ô để sửa. Các luồng hỗ trợ mã khôi phục vẫn nhận mã dài.
+- Cho phép thử lại khi yêu cầu thiết lập hoặc tắt 2FA gặp lỗi.
+- Banking 1.5.1 dùng cùng giao diện và che các chữ số. Các bản đã cài cần nâng cấp tiện ích riêng.
+
+## 1.157.3 · 26/12/2026
+
+- Sửa lỗi ô nhập mật khẩu và văn bản lệch sang phải, tràn khỏi hộp thoại ở Hồ sơ, trang quản trị và các tiện ích dùng chung `App.prompt`.
+
+## 1.157.2 · 26/12/2026
+
+- Website và trang standalone nhận [trạng thái cập nhật](docs/PRODUCTION_UPDATE.md) qua Socket.IO. Chỉ gọi `native-status` khi mất kết nối hoặc không kết nối được. Hủy yêu cầu HTTP đang chờ ngay khi socket kết nối lại.
+
+## 1.157.1 · 26/12/2026
+
+- Giảm số gói Socket.IO định kỳ cho tài khoản có bật thống kê. Sau khi máy chủ xác nhận hỗ trợ, trình duyệt gửi chung trạng thái tài khoản và lượt xem, bỏ thông tin thiết bị trùng lặp. Khi kết nối lại, trình duyệt xác nhận lại với máy chủ mới.
+- [Thống kê và danh sách người dùng](docs/DISTRIBUTED_REALTIME.md) gom cập nhật trong 250 ms, loại từng kết nối cũ sau 45 giây và giữ các tab còn hoạt động. Hộp thư dùng chung một luồng tải ban đầu.
+- API Monitor chỉ phát sự kiện bắt đầu và kết thúc khi có người theo dõi tại máy chủ hiện tại hoặc máy khác trong cụm. Bộ đếm và tùy chọn ghi lịch sử hoạt động độc lập.
 
 ## 1.157.0 · 25/12/2026
 

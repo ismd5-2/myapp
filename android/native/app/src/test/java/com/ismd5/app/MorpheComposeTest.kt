@@ -44,17 +44,17 @@ class MorpheComposeTest {
             AdminUser(i.toString().padStart(24, '0'), name, "demo$i@example.org", "user", "active", true)
         }
         AdminDashboard(
-            padding=PaddingValues(),siteName="QuangIT",access=access,
+            padding=PaddingValues(),siteName="ISMD5",access=access,
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
                 AdminSection.USERS -> AdminContent(listOf(AdminRow("total", "3")), emptyList(), users = people)
-                AdminSection.SITE -> AdminContent(listOf(AdminRow("appName", "QuangIT"),
+                AdminSection.SITE -> AdminContent(listOf(AdminRow("appName", "ISMD5"),
                     AdminRow("language", "vi")), emptyList(), sitePreferences = SitePreferences(
-                    "QuangIT", "Trang chủ QuangIT", "system", "skeleton", "vi"))
+                    "ISMD5", "Trang chủ ISMD5", "system", "skeleton", "vi"))
                 AdminSection.SEO -> AdminContent(listOf(AdminRow("revision", "12"),
                     AdminRow("publishedRevision", "11")), emptyList(), seoDraft = SeoDraftSummary(
-                    12, 11, "QuangIT", "Tin tức và hướng dẫn sử dụng dịch vụ."))
+                    12, 11, "ISMD5", "Tin tức và hướng dẫn sử dụng dịch vụ."))
                 AdminSection.ORDERS -> AdminContent(listOf(AdminRow("total", "24")),
                     listOf(AdminRow("DH-00124", "Đã thanh toán"), AdminRow("DH-00123", "Chờ thanh toán"),
                         AdminRow("DH-00122", "Đã thanh toán")), hasNext = true)
@@ -81,7 +81,7 @@ class MorpheComposeTest {
         NativeAppearance(activity).save(mode, DEFAULT_ACCENT)
         val controller = NativeUpdateController(activity)
         var screen by mutableStateOf("login")
-        val release = UpdateManifest(17, "0.7.0-Morphe", "https://updates.example.org/update.apk",
+        val release = UpdateManifest(17, "0.7.0", "https://updates.example.org/update.apk",
             "a".repeat(64), 45298483, changes = mapOf("features" to listOf("Giao diện quản trị và hộp thư mới")))
         activity.setContent {
             NativeTheme {
@@ -92,16 +92,25 @@ class MorpheComposeTest {
                         DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "settings" -> CompositionLocalProvider(LocalNativeUpdates provides controller) {
                         Box(Modifier.fillMaxSize().morpheBackdrop(), contentAlignment = Alignment.Center) {
-                            AppearancePanel("QuangIT") {}
+                            AppearancePanel("ISMD5") {}
                         }
                     }
+                    "device", "action", "email_required" -> {
+                        val methods = AdminVerification(passkey = false, twoFactor = true)
+                        val (page, session) = when (screen) {
+                            "device" -> Screen.ADMIN_DEVICE to SessionSnapshot.AdminVerificationRequired(methods)
+                            "action" -> Screen.ADMIN_ACTION to SessionSnapshot.Verified("fixture", AdminAccess(true, setOf("*")))
+                            else -> Screen.VERIFY to SessionSnapshot.EmailVerificationRequired
+                        }
+                        AuthScreen(AuthUi(screen = page, session = session, adminVerification = methods), vm, "vi") {}
+                    }
                     "inbox" -> InboxContent(notices, false, false, {}, {}, {}, {})
-                    "download", "installing", "available" -> NativeUpdateScreen("QuangIT", "0.6.1-Morphe",
+                    "download", "installing", "available" -> NativeUpdateScreen("ISMD5", "0.6.1",
                         NativeUpdateState(if (screen == "download") "downloading" else screen, release, 29239528),
                         {}, {}, {}, {})
                     else -> {
                         val selected = Screen.valueOf(screen.uppercase())
-                        val state = AuthUi(screen = selected, siteName = "QuangIT",
+                        val state = AuthUi(screen = selected, siteName = "ISMD5", registrationEnabled = true,
                             session = if (selected == Screen.SESSION) SessionSnapshot.Verified(
                                 "fixture", AdminAccess(false, emptySet())) else SessionSnapshot.Guest,
                             challengeKind = ChallengeKind.TWO_FACTOR)
@@ -112,7 +121,7 @@ class MorpheComposeTest {
         }
         for (name in listOf("login", "register", "forgot", "reset", "verify", "challenge", "change",
             "session", "captcha", "connect", "connect_error", "dashboard", "users", "inbox", "download",
-            "installing", "available", "settings", "site", "seo", "orders", "jobs")) {
+            "installing", "available", "settings", "site", "seo", "orders", "jobs", "email_required", "device", "action")) {
             compose.runOnIdle {screen=name}
             compose.waitForIdle()
             if (name == "login") compose.onNodeWithText(activity.getString(R.string.forgot)).assertIsDisplayed()
@@ -174,16 +183,45 @@ class MorpheComposeTest {
     fun loginRemainsUsableOnSmallScreens() {
         val vm = AuthViewModel(activity.application)
         activity.setContent { NativeTheme { AuthScreen(AuthUi(screen = Screen.LOGIN,
-            siteName = "A long name for a website"), vm, "en") {} } }
+            siteName = "A long name for a website", registrationEnabled = true), vm, "en") {} } }
         compose.onNodeWithContentDescription(activity.getString(R.string.show_password)).performScrollTo().performClick()
         compose.onNodeWithContentDescription(activity.getString(R.string.hide_password)).assertExists()
         compose.onNodeWithText(activity.getString(R.string.login)).performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText(activity.getString(R.string.register)).performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun registrationRequiresExplicitConsentAndShowsThePolicy() {
+        val vm = AuthViewModel(activity.application)
+        var target = ""
+        activity.setContent {
+            NativeTheme { AuthScreen(AuthUi(screen = Screen.REGISTER, registrationEnabled = true), vm, "vi") { target = it } }
+        }
+        val consent = compose.onNodeWithText(activity.getString(R.string.privacy_consent))
+        consent.performScrollTo().assertIsOff()
+        val button = compose.onNode(hasText(activity.getString(R.string.register)) and hasClickAction())
+        for ((label, value) in listOf(R.string.name to "Demo", R.string.email to "demo@example.org",
+            R.string.password to "Example 678", R.string.confirm_password to "Example 678")) {
+            compose.onNodeWithContentDescription(activity.getString(label)).performScrollTo().performTextInput(value)
+        }
+        button.performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText(activity.getString(R.string.privacy_open)).performScrollTo().performClick()
+        Assert.assertEquals("https://${BuildConfig.SITE_HOST}/privacy", target)
+        consent.performScrollTo().performClick().assertIsOn()
+        button.performScrollTo().assertIsEnabled()
+    }
+
+    @Test fun guestCannotResendOrRegisterWhenClosed() {
+        val vm = AuthViewModel(activity.application)
+        var page by mutableStateOf(Screen.LOGIN)
+        activity.setContent { NativeTheme { AuthScreen(AuthUi(screen = page), vm, "vi") {} } }
+        compose.onNodeWithText(activity.getString(R.string.register)).assertDoesNotExist()
+        compose.runOnIdle { page = Screen.VERIFY }
+        compose.onNodeWithText(activity.getString(R.string.resend)).assertDoesNotExist()
+    }
+
     @Test fun previewDoesNotPersistUntilSaved() {
         NativeAppearance(activity).save("light", DEFAULT_ACCENT)
-        activity.setContent { NativeTheme { NativeSettingsButton("QuangIT") } }
+        activity.setContent { NativeTheme { NativeSettingsButton("ISMD5") } }
         compose.onNodeWithContentDescription(activity.getString(R.string.native_settings)).performClick()
         compose.onNodeWithText(activity.getString(R.string.appearance_dark)).performClick()
         Assert.assertEquals("light", NativeAppearance(activity).mode)

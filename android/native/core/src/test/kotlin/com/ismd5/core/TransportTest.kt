@@ -56,11 +56,13 @@ class TransportTest {
     }
     @Test fun validMeStillRequiresServerPermissions() {
         csrf(); methods(); me()
+        server.enqueue(response(data = """{"verified":true}"""))
         server.enqueue(response(data = """{"allowed":["users.write"],"roles":[{"name":"ignored"}]}"""))
         val session = api.bootstrap("vi").session as SessionSnapshot.Verified
         assertTrue(session.admin.can("users.read"))
         assertFalse(session.admin.can("settings.read"))
         repeat(3) { server.takeRequest() }
+        assertEquals("/api/auth/admin-access/status", server.takeRequest().path)
         assertEquals("/api/admin/permissions", server.takeRequest().path)
     }
     @Test fun ordinaryUserForbiddenPermissionsDoNotOpenAdmin() {
@@ -117,10 +119,48 @@ class TransportTest {
         assertFalse(jar.loadForRequest(origin).any { it.name == "auth_token" })
         jar.saveFromResponse(origin, listOf(Cookie.Builder().name("auth_token").value("private-fixture")
             .hostOnlyDomain("localhost").secure().path("/").build()))
+        assertFalse(jar.loadForRequest(origin).any { it.name == "auth_token" })
+        jar.saveFromResponse(origin, listOf(Cookie.Builder().name("auth_token").value("private-fixture")
+            .hostOnlyDomain("localhost").httpOnly().secure().path("/").build()))
         assertTrue(jar.loadForRequest(origin).any { it.name == "auth_token" })
         assertTrue(jar.loadForRequest(origin.newBuilder().host("other.invalid").build()).isEmpty())
         assertTrue(jar.loadForRequest(origin.newBuilder().port(origin.port + 1).build()).isEmpty())
         jar.clearSession()
         assertFalse(jar.loadForRequest(origin).any { it.name == "auth_token" })
+    }
+
+    @Test fun sessionDeletionCannotFallBackToLegacyAndProofCannotCrossOrigins() {
+        val origin = server.url("/")
+        val jar = SessionCookies(origin)
+        fun accept(raw: String) {
+            jar.saveFromResponse(origin, listOf(requireNotNull(Cookie.parse(origin, raw))))
+        }
+        val suffix = "; Secure; HttpOnly; Path=/; Max-Age=3600"
+        accept("auth_token=legacy$suffix")
+        val old = jar.persistent()!!
+        val other = SessionCookies(origin.newBuilder().port(origin.port + 1).build())
+        fails<ProtocolFailure> { other.restore(old) }
+        jar.restore("auth_token=legacy$suffix".toByteArray())
+        accept("__Host-auth_token=production$suffix")
+        accept("auth_token=; Secure; HttpOnly; Path=/; Max-Age=0")
+        assertTrue(jar.loadForRequest(origin).any { it.name == "__Host-auth_token" })
+        jar.bindAccount("a".repeat(24))
+        accept("admin_device_${"a".repeat(24)}=${"b".repeat(64)}$suffix")
+        accept("__Host-auth_token=; Secure; HttpOnly; Path=/; Max-Age=0")
+        assertNull(jar.persistent())
+        assertEquals(listOf("lang"), jar.loadForRequest(origin).map { it.name })
+    }
+
+    @Test fun hostileOrExpiredSessionAttributesAreNotPersisted() {
+        val origin = server.url("/")
+        for (suffix in listOf("Secure; Path=/", "Secure; HttpOnly; Path=/account",
+            "Secure; HttpOnly; Domain=localhost; Path=/", "HttpOnly; Path=/", "Secure; HttpOnly; Path=/; Max-Age=0")) {
+            val jar = SessionCookies(origin)
+            val raw = "__Host-auth_token=fake; Max-Age=3600; $suffix"
+            val cookie = Cookie.parse(origin, raw)
+            if (cookie != null) jar.saveFromResponse(origin, listOf(cookie))
+            assertNull(jar.persistent())
+            fails<ProtocolFailure> { jar.restore(raw.toByteArray()) }
+        }
     }
 }

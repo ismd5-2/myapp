@@ -55,6 +55,17 @@ User presence và visitor analytics presence vẫn có in-memory snapshot để 
 
 MongoDB vẫn chỉ nhận lastSeen/lastPath theo nhịp ghi đã throttle; Redis không biến heartbeat thành write MongoDB trên mọi node.
 
+## Socket.IO 1.157.1
+
+Trình duyệt tiếp tục dùng một kết nối `App.socket`. Mỗi lần kết nối, trình duyệt gửi dữ liệu đầy đủ và chờ phản hồi của `auth:activity`. Máy chủ lưu bản thông tin thiết bị đầu tiên đã chuẩn hóa trong phạm vi kết nối đó. Khi được xác nhận, trình duyệt có thể dùng `useInitialClient` nếu dữ liệu vẫn giống lần đầu và `trackVisit` để gửi kèm hoạt động của lượt xem. Khi thông tin thiết bị thay đổi, trình duyệt gửi lại thông tin đầy đủ. Máy chủ cũ không trả lời trong 5 giây thì trình duyệt tiếp tục gửi hai sự kiện riêng. Máy chủ mới vẫn nhận kiểu cũ.
+
+- Giữ nhịp 15 giây, thời hạn online 45 giây cho từng kết nối, kiểm tra phiên trên mỗi gói và kiểm tra quyền trước khi gửi. Thống kê vẫn yêu cầu cookie đồng ý, đúng lượt xem, khách và phiên. Khi thu hồi đồng ý, trình duyệt ngừng gửi lượt xem và làm mới kết nối.
+- Mỗi máy gom thông báo thống kê trong cửa sổ 250 ms và giữ cảnh báo proxy nếu có. Chỉ dựng danh sách online khi có người nhận đủ quyền. Trang Người dùng nhận trạng thái mới nhất của từng người trong cửa sổ đó. Trạng thái trong bộ nhớ được cập nhật ngay. Thông báo, thu hồi phiên và lệnh điều khiển vẫn gửi ngay.
+- HTTP cập nhật nguồn truy cập tại máy ghi nhận. Socket đối chiếu nguồn khi đổi lượt xem và sau mỗi 60 giây nếu đã đọc được nguồn. Khi chưa tìm thấy nguồn, lần cập nhật tiếp theo sẽ thử lại.
+- API Monitor theo dõi người xem cục bộ và tín hiệu từ các máy khác, gia hạn sau 10 giây và hết hạn sau 25 giây nếu mất máy. Khi không có người xem, hệ thống vẫn đếm yêu cầu và ghi lịch sử nếu đã bật. Tab Hành trình chỉ nhận tín hiệu thay đổi hành trình.
+
+Khi đo, đăng nhập, bật thống kê và mở một trang được theo dõi. Sau khi kết nối ổn định, xem các sự kiện ứng dụng trong 4 chu kỳ ở thẻ Network. Trình duyệt có hỗ trợ gửi 4 gói hoạt động trong 4 chu kỳ, không tính ping/pong, đổi trang, thay đổi kích thước hoặc ẩn/hiện tab. Thử lại khi đổi kích thước, đóng và mở trang từ bộ nhớ trình duyệt, đổi lựa chọn cookie và kết nối sang máy khác. Kiểm tra riêng bộ đếm API khi không có người theo dõi, khi mở API Monitor và khi đóng tab.
+
 ## Shared rate limit
 
 Production mặc định:

@@ -107,6 +107,11 @@
   });
 
   const otpBox = form.querySelector("[data-telegram-code]");
+  const otp = form.querySelector('[name="telegramCode"]');
+  const clearCode = () => {
+    otp.value = "";
+    otp.dispatchEvent(new Event("change"));
+  };
   methods?.querySelector("[data-telegram-start]")?.addEventListener("click", async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -122,7 +127,7 @@
       stage = result.data;
       otpBox.hidden = false;
       form.querySelector('[name="password"]').closest(".fv-row").hidden = true;
-      form.querySelector('[name="telegramCode"]').focus();
+      otp.focus();
       App.toast(result.message);
     } catch (error) {
       resetCaptcha(error);
@@ -135,7 +140,7 @@
   form.querySelector("[data-telegram-restart]")?.addEventListener("click", () => {
     stage = null;
     otpBox.hidden = true;
-    form.querySelector('[name="telegramCode"]').value = "";
+    clearCode();
     form.querySelector('[name="password"]').closest(".fv-row").hidden = false;
   });
 
@@ -146,7 +151,7 @@
       body: { challenge: stage.challenge, code: data.telegramCode }
     });
     stage = null;
-    form.querySelector('[name="telegramCode"]').value = "";
+    clearCode();
     continueLogin(result);
     return true;
   }
@@ -164,17 +169,13 @@
   }
   if (params.has("socialError")) {
     const key = params.get("socialError");
-    const messages = {
-      "login_methods.link_required": App.t(
-        "frontend.login_methods.this_email_already_has_an_account_sign_in_and_link_google_faceboo"
-      ),
-      "login_methods.email_required": App.t(
-        "frontend.login_methods.the_provider_did_not_return_an_email_register_an_account_first_th"
-      ),
-      "login_methods.cancelled": App.t("login_methods.cancelled"),
-      "auth.registration_disabled": App.t("auth.registration_disabled"),
-      "auth.registration_consent_required": App.t("auth.registration_consent_required")
-    };
-    App.toast(messages[key] || App.t("login_methods.social_failed"), true);
+    const allowed = [
+      "login_methods.link_required",
+      "login_methods.email_required",
+      "login_methods.cancelled",
+      "auth.registration_disabled",
+      "auth.registration_consent_required"
+    ];
+    App.toast(App.t(allowed.includes(key) ? key : "login_methods.social_failed"), true);
   }
 })();

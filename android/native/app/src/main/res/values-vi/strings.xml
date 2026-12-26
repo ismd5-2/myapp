@@ -14,7 +14,7 @@
     <string name="invalid_fields">Kiểm tra thông tin và xác nhận mật khẩu.</string>
     <string name="unknown_result">Chưa xác nhận được kết quả. Thao tác có thể đã hoàn tất. Kiểm tra phiên hoặc email trước khi thử lại.</string>
     <string name="invalid_link">Đây không phải liên kết email được hỗ trợ.</string>
-    <string name="verification_required">Đã tạo tài khoản. Hãy xác minh email trước khi đăng nhập.</string>
+    <string name="verification_required">Đã tạo tài khoản. Hãy mở thư để xác minh email.</string>
     <string name="registered">Đã tạo tài khoản. Bạn có thể đăng nhập.</string>
     <string name="forgot_accepted">Nếu tài khoản đủ điều kiện, hướng dẫn sẽ được gửi tới email. Hãy kiểm tra cả thư rác.</string>
     <string name="password_reset">Đã cập nhật mật khẩu.</string>
@@ -275,4 +275,18 @@
     <string name="admin_user_status_banned">Đã bị cấm</string>
     <string name="password_uppercase">Chữ hoa</string>
     <string name="password_mismatch">Mật khẩu xác nhận chưa khớp.</string>
+    <string name="registration_closed">Hiện chưa mở đăng ký tài khoản.</string>
+    <string name="privacy_consent">Tôi đồng ý với chính sách quyền riêng tư.</string>
+    <string name="privacy_open">Xem chính sách quyền riêng tư</string>
+    <string name="verification_sent">Đã nhận yêu cầu gửi lại. Vui lòng kiểm tra hộp thư.</string>
+    <string name="verify_sign_in">Đăng nhập để yêu cầu gửi lại email xác minh.</string>
+    <string name="admin_device_title">Xác minh thiết bị</string>
+    <string name="admin_device_help">Xác minh thiết bị này để vào trang quản trị.</string>
+    <string name="admin_action_title">Xác nhận thao tác</string>
+    <string name="admin_action_help">Sau khi xác minh, hãy kiểm tra và xác nhận lại thay đổi.</string>
+    <string name="admin_no_method">Thiết bị chưa có phương thức phù hợp. Hãy xác minh trên website.</string>
+    <string name="admin_totp">Mã 6 số từ ứng dụng xác thực</string>
+    <string name="admin_verify">Xác minh</string>
+    <string name="action_verified">Đã xác minh. Hãy kiểm tra và gửi lại thay đổi.</string>
+    <string name="browser_unavailable">Không thể mở trình duyệt.</string>
 </resources>

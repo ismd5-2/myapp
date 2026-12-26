@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextOverflow
     padding: PaddingValues, title: String, subtitle: String, busy: Boolean, siteName: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
     val scroll = rememberScrollState()
     LaunchedEffect(title) { scroll.scrollTo(0) }
     Box(Modifier.fillMaxSize().morpheBackdrop().padding(padding).consumeWindowInsets(padding)
@@ -56,10 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
                 Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
             }
-            Spacer(Modifier.height(20.dp))
-            Text(siteName, Modifier.align(Alignment.CenterHorizontally), maxLines = 2,
-                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant)
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -158,27 +153,13 @@ import androidx.compose.ui.text.style.TextOverflow
     }
 }
 
-// Mirrors only the visible format rules from services/passwordPolicy.js.
-// The server checks common passwords and account-specific restrictions.
-private val passwordGroups = listOf(
-    Regex("""\p{Ll}""") to R.string.password_letters,
-    Regex("""\p{Lu}""") to R.string.password_uppercase,
-    Regex("""\p{N}""") to R.string.password_number,
-    Regex("""[^\p{L}\p{N}]""") to R.string.password_special
-)
-
-internal class PasswordCriteria(value: String) {
-    val longEnough = value.codePointCount(0, value.length) >= 10
-    val bytes = value.toByteArray(Charsets.UTF_8).size
-    val items = passwordGroups.map { (pattern, label) -> pattern.containsMatchIn(value) to label }
-    val groups = items.count { it.first }
-    val valid = longEnough && bytes <= 72 && groups >= 2
-}
+internal typealias PasswordCriteria = com.ismd5.core.NewPassword
 
 @Composable internal fun PasswordValidation(password: String) {
     val rules = remember(password) { PasswordCriteria(password) }
-    val strength = rules.groups
-    val items = rules.items
+    val strength = rules.present.count { it }
+    val items = rules.present.zip(listOf(R.string.password_letters, R.string.password_uppercase,
+        R.string.password_number, R.string.password_special))
     val colors = MaterialTheme.colorScheme
     val color = when {
         rules.bytes > 72 -> colors.error
