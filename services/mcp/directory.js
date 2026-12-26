@@ -15,6 +15,11 @@ const special = {
 const profiles = {
   Viewer: ["system_health", "system_version", "system_overview"],
   Monitor: ["system_health", "task_summary", "backup_health", "system_metrics"],
+  Triage: ["task_summary", "task_reconciliation", "incident_triage", "release_assessment"],
+  Support: ["support_queue", "support_reply_draft"],
+  Publishing: ["translation_health", "addon_compatibility"],
+  Mobile: ["android_device_health", "mika_readiness"],
+  Restaurant: ["food_order_summary"],
   Developer: [
     "github_ci_status",
     "github_pr_status",

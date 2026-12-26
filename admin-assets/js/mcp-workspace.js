@@ -253,6 +253,73 @@ window.mcpWorkspace = context => {
     }
     host.append(grid);
   }
+  function reviewForm(card, profiles) {
+    const mode = selector(
+      "remoteTopic",
+      ["review", "diagnose"].map(k => [k, t("topic_" + k)])
+    );
+    const field = (key, defaultValue = "") => {
+      const label = el("label", t(key), "form-label w-100 mb-0");
+      const input = el("input", "", "form-control form-control-solid mt-2");
+      input.type = "number";
+      input.min = "1";
+      input.max = "999999999999999";
+      input.required = true;
+      input.value = defaultValue;
+      label.append(input);
+      return { label, input };
+    };
+    const number = field("reviewNumber"),
+      run = field("reviewRun"),
+      attempt = field("reviewAttempt", "1");
+    const ai = selector("agentMode", [["", t("agentLocal")], ...profiles.map(p => [p.id, p.name + " · " + p.model])]);
+    const sync = () => {
+      const pr = mode.input.value === "review";
+      number.label.hidden = !pr;
+      run.label.hidden = attempt.label.hidden = pr;
+    };
+    mode.input.addEventListener("change", sync);
+    sync();
+    card.append(mode.label, number.label, run.label, attempt.label, ai.label);
+    return () => {
+      const topic = mode.input.value;
+      const fields = topic === "review" ? [number] : [run, attempt];
+      if (fields.some(f => !f.input.reportValidity())) return null;
+      const profile = profiles.find(p => p.id === ai.input.value);
+      const request = {
+        topic,
+        ...(topic === "review"
+          ? { number: Number(number.input.value) }
+          : { runId: Number(run.input.value), attempt: Number(attempt.input.value) })
+      };
+      if (profile) request.ai = { id: profile.id, revision: profile.revision, shareAggregates: true };
+      return request;
+    };
+  }
+  function showReview(output, result, params) {
+    const label = params.topic === "review" ? "#" + params.number : params.runId + " / " + params.attempt;
+    output.append(
+      line("remoteTopic", t("topic_" + params.topic) + " · " + label),
+      line("reviewSha", result.sha, true),
+      el("p", t("analysis_" + result.mode), "text-gray-600 my-2")
+    );
+    for (const [key, value] of Object.entries(result.metrics))
+      output.append(
+        line(
+          "review_" + key,
+          typeof value === "boolean" ? t(value ? "metricYes" : "metricNo") : (value ?? t("unmeasured"))
+        )
+      );
+    const order = [result.focus, ...result.issues.filter(i => i !== result.focus)];
+    for (const key of order)
+      output.append(
+        el(
+          "p",
+          t("suggest_" + key),
+          "mt-3 mb-0 " + (key === result.focus ? "fw-semibold text-gray-900" : "text-gray-700")
+        )
+      );
+  }
   async function remotes(host, current, open) {
     const { items } = await request("/remotes");
     if (!current()) return;
@@ -264,7 +331,8 @@ window.mcpWorkspace = context => {
     const grid = box("row g-5");
     for (const item of items) {
       const { provider, revision } = item;
-      const git = provider === "github",
+      const git = provider !== "docs",
+        review = provider === "github_review",
         path = "/remotes/" + provider;
       const col = box("col-12 col-xxl-6 min-w-0"),
         card = box("rounded border p-5 h-100 d-flex flex-column gap-4 min-w-0");
@@ -282,7 +350,7 @@ window.mcpWorkspace = context => {
         head,
         el("code", item.url, "bg-light text-gray-700 " + wrap),
         line("remoteTool", item.tool, true),
-        el("p", t(git ? "remoteGitHint" : "remoteDocsHint"), "text-gray-600 mb-0")
+        el("p", t(review ? "reviewHint" : git ? "remoteGitHint" : "remoteDocsHint"), "text-gray-600 mb-0")
       );
       const buttons = box("d-flex gap-3 flex-wrap mt-auto justify-content-end");
       const output = box("min-w-0");
@@ -329,6 +397,7 @@ window.mcpWorkspace = context => {
         stats(item.lastUsedAt, item.ok, item.calls);
         card.append(details);
         if (item.canUse) {
+          const form = review ? reviewForm(card, item.profiles) : null;
           const topic = el("select", "", "form-select form-select-solid");
           if (!git) {
             const label = el("label", t("remoteTopic"), "form-label w-100 mb-0");
@@ -340,19 +409,26 @@ window.mcpWorkspace = context => {
             label.append(topic);
             card.append(label);
           }
-          const run = read =>
-            context.act({
-              confirm: "remoteCallConfirm",
+          const run = read => {
+            const params = !read ? {} : form ? form() : { topic: git ? "open" : topic.value };
+            if (!params) return;
+            return context.act({
+              confirm: params.ai ? "reviewShare" : "remoteCallConfirm",
               perform: async () => {
                 if (!current()) return;
                 output.replaceChildren(el("span", t("loading"), "text-gray-600"));
                 try {
                   const data = await request(path + "/read", "POST", {
                     revision,
-                    ...(read ? { topic: git ? "open" : topic.value } : {})
+                    ...params
                   });
                   if (!current()) return;
                   stats(new Date(), true, ++item.calls);
+                  if (data.analysis) {
+                    output.replaceChildren();
+                    showReview(output, data.analysis, params);
+                    return;
+                  }
                   output.replaceChildren(
                     note(
                       data.available ? "remoteAvailable" : data.items.length ? "remoteResults" : "remoteEmpty",
@@ -386,9 +462,10 @@ window.mcpWorkspace = context => {
                 }
               }
             });
+          };
           buttons.append(
             button("remoteTest", "light-primary", () => run(false)),
-            button(git ? "remotePr" : "remoteSearch", "primary", () => run(true))
+            button(review ? "reviewAnalyze" : git ? "remotePr" : "remoteSearch", "primary", () => run(true))
           );
         }
         buttons.append(

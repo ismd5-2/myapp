@@ -3,8 +3,10 @@
 // definition, authorization header or server instruction can be supplied by
 // the caller or forwarded to another server.
 const transport = require("../adminAssistantTransport");
+const review = require("./githubReview");
 const definitions = Object.freeze({
   docs: { url: "https://developers.openai.com/mcp", tool: "search_openai_docs" },
+  github_review: { url: "https://api.githubcopilot.com/mcp/readonly", tool: review.tools.join(",") },
   github: { url: "https://api.githubcopilot.com/mcp/readonly", tool: "list_pull_requests" }
 });
 const topics = Object.freeze({
@@ -22,7 +24,10 @@ function fetchFor(profile, token, signal, check) {
     if (init.method === "GET") return new Response(null, { status: 405 });
     if (init.method !== "POST" || typeof init.body !== "string" || init.body.length > 8192) throw Error("request");
     const rpc = JSON.parse(init.body);
-    if (!methods.has(rpc.method) || (rpc.method === "tools/call" && rpc.params?.name !== profile.tool))
+    if (
+      !methods.has(rpc.method) ||
+      (rpc.method === "tools/call" && !profile.tool.split(",").includes(rpc.params?.name))
+    )
       throw Error("method");
     const incoming = new Headers(init.headers);
     const headers = {
@@ -34,7 +39,7 @@ function fetchFor(profile, token, signal, check) {
       const value = incoming.get(key);
       if (value && /^[\x21-\x7e]{1,256}$/.test(value)) headers[key] = value;
     }
-    if (profile === definitions.github) {
+    if (profile !== definitions.docs) {
       if (!token) throw Error("credential");
       headers.Authorization = "Bearer " + token;
       headers["X-MCP-Readonly"] = "true";
@@ -97,7 +102,7 @@ function project(provider, result) {
   }
   return [...paths].slice(0, 5).map(url => ({ url }));
 }
-async function run({ provider, token, topic, repository, check }) {
+async function run({ provider, token, topic, repository, check, input }) {
   const { Client, StreamableHTTPClientTransport } = require("@modelcontextprotocol/client");
   const profile = definitions[provider];
   const deadline = AbortSignal.timeout(14000);
@@ -113,18 +118,28 @@ async function run({ provider, token, topic, repository, check }) {
     await sdk.connect(conn, options);
     // Use raw SDK request to avoid compiling a remote server's JSON schemas.
     let cursor,
-      found = false;
+      needed = new Set(profile.tool.split(","));
     for (let i = 0; i < 4; i++) {
       const page = await sdk.request({ method: "tools/list", params: cursor ? { cursor } : {} }, options);
-      if (page.tools.some(tool => tool.name === profile.tool && tool.annotations?.readOnlyHint !== false)) {
-        found = true;
-        break;
-      }
+      for (const tool of page.tools) if (tool.annotations?.readOnlyHint !== false) needed.delete(tool.name);
+      if (!needed.size) break;
       cursor = page.nextCursor;
       if (!cursor || cursor.length > 512) break;
     }
-    if (!found) throw Error("tool");
+    if (needed.size) throw Error("tool");
     if (!topic) return { tool: profile.tool, available: true };
+    if (provider === "github_review") {
+      const analysis = await review.analyze(input, (name, args) =>
+        sdk.request(
+          {
+            method: "tools/call",
+            params: { name, arguments: { ...args, owner: repository.owner, repo: repository.name } }
+          },
+          options
+        )
+      );
+      return { tool: profile.tool, analysis };
+    }
     const args =
       provider === "docs"
         ? { query: topics[topic], limit: 5 }

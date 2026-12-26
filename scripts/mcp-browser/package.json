@@ -1,0 +1,9 @@
+{
+  "name": "quangit-mcp-browser-tests",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@playwright/mcp": "0.0.88",
+    "chrome-devtools-mcp": "1.17.0"
+  }
+}

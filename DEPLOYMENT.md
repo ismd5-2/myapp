@@ -1,3 +1,5 @@
+## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)
+
 ## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
 
 ## [Pusher tự động · 1.157.0 · 25/12/2026](docs/REALTIME_APPS.md)

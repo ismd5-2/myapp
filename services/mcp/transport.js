@@ -6,6 +6,7 @@ const sessions = require("./sessions");
 const { metadataPath } = require("./oauth");
 const version = require("../../package.json").version;
 const knowledge = require("./knowledge");
+const apps = require("./apps");
 const methods = new Set([
   ...knowledge.methods,
   "server/discover",
@@ -122,6 +123,7 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
     );
     catalog.register(server, actor.user, client, beforeSend);
     knowledge.register(server, catalog.names(client));
+    apps.register(server, catalog.names(client));
     return server;
   };
   let close;
@@ -158,7 +160,12 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
       if (Array.isArray(supported)) data.error.data = { supported };
       result.reason = "protocol";
     } else if (data.result?.isError) {
-      data.result = { isError: true, content: [{ type: "text", text: "unavailable" }] };
+      // Redact the payload, preserving the SDK discriminator only on revisions that emit it.
+      data.result = {
+        ...(data.result.resultType === "complete" ? { resultType: "complete" } : {}),
+        isError: true,
+        content: [{ type: "text", text: "unavailable" }]
+      };
       result.reason = "unavailable";
     } else if (body.method === "tools/call" && !data.result?.structuredContent) return error(403, "denied");
     return { ...result, data };
@@ -204,7 +211,8 @@ async function dispatch(req, origin, signal) {
       return error(400, "malformed");
     if (!method)
       return { status: 404, reason: "method", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
-    if (!knowledge.granted(catalog.names(client), method))
+    const appResource = method.startsWith("resources/") && catalog.names(client).some(apps.has);
+    if (!appResource && !knowledge.granted(catalog.names(client), method))
       return { status: 200, reason: "forbidden", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
     if (["tools/call", "prompts/get", "resources/read"].includes(method)) {
       if (!(await reserve(client, digest))) return error(429, "quota", { "Retry-After": "60" });
