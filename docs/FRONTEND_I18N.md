@@ -99,6 +99,18 @@ Không dịch mã API, tên trường, enum gửi server, CSS selector, đườn
 
 ## Triển khai và quay lui
 
+**Ngôn ngữ website 1.164.0**
+
+Nâng web và worker cùng phiên bản. Sao lưu `locales/runtime/managed.json`, `configs`, `larausages` và giữ kho khóa mã hóa hiện có. Không thêm biến môi trường. Ngôn ngữ cũ mặc định đang bật. Trạng thái tắt dừng tác vụ dịch còn chờ và giữ bản nháp. Tệp khóa Lara xuất từ Admin dùng mật khẩu riêng, chỉ chuyển các cặp khóa. Lưu mật khẩu riêng với tệp và giữ giới hạn dung lượng yêu cầu phù hợp khi nhập.
+
+Trước khi quay về bản cũ, lưu tệp khóa và giảm danh sách về tối đa 50 cặp trên phiên bản mới nếu đang vượt ngưỡng. Bản cũ không đọc được danh sách lớn và có thể hiển thị lại ngôn ngữ đã tắt. Kiểm tra danh sách công khai, tạm dừng các tác vụ dịch liên quan trước khi quay lui.
+
+**Hạn mức Lara từ 1.156.0**
+
+Nâng web và worker cùng phiên bản. MongoDB tự tạo collection `larausages` chứa mã tham chiếu, số đếm, cấu hình ước tính và thời gian hoạt động của từng khóa. Sao lưu cùng `configs`. Không thêm biến môi trường hay tác vụ định kỳ. Khóa cũ bắt đầu với ước tính mặc định, cần đối chiếu số dư đầu kỳ đang dùng với Lara. Khi quay về 1.155.0, giữ collection này và hiệu chỉnh số dư sau khi nâng lại vì phiên bản cũ không ghi nhận lượt dịch.
+
+**Bản dịch và tác vụ đang chờ**
+
 Giữ bản sao có thể khôi phục của `locales/runtime/managed.json` cùng image và lockfile trước nâng cấp. Chạy web và worker cùng phiên bản Node 22 với phụ thuộc từ `npm ci`. Dùng volume cũ, không cần đổi biến môi trường hoặc chuyển dữ liệu. Kiểm tra đăng nhập vi/en, đổi ngôn ngữ, mở Admin và xác nhận bản nháp chưa công khai. Khi cần quay lui, tạm dừng dịch, giữ lại tệp hiện tại, dừng worker và cô lập các tác vụ dịch đang chờ trước khi quay về image cũ. Worker cũ có thể công bố trực tiếp kết quả. Chỉ khôi phục bản sao cũ khi cần, sau khi đối chiếu các bản đã xuất bản kể từ lúc sao lưu. Bản cũ chỉ hỗ trợ mã hai chữ cái và không hiển thị nháp hay lịch sử mới.
 
 ## Kiểm tra
