@@ -7,6 +7,12 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.162.0 · 27/12/2026
+
+- Chọn múi giờ và một trong sáu định dạng ngày giờ tại **Admin Dashboard → Website → Thiết lập website**. Mặc định là `Asia/Ho_Chi_Minh` và `DD/MM/YYYY HH:mm:ss`. Giờ hiển thị, bộ lọc, biểu đồ và lịch gửi báo cáo truy cập theo thiết lập này. [CSV thống kê](docs/ANALYTICS_REPORTS.md) đổi hai cột UTC thành `from`, `to` và thêm `timezone`.
+- Thống kê, phiên đăng nhập, phê duyệt và nhật ký hoạt động hiển thị thiết bị, hệ điều hành và trình duyệt theo thông tin có sẵn. Bỏ phiên bản Android giả định khi Chrome ẩn thông tin máy.
+- Thêm nút **Xem thông tin IP** trong [Thống kê](docs/ANALYTICS_ATTRIBUTION.md). Máy chủ chỉ gửi IP công khai tới IPinfo khi quản trị viên bấm nút. Việc tra vị trí khi duyệt đăng nhập vẫn xử lý cục bộ.
+
 ## 1.161.1 · 27/12/2026
 
 - Thanh trên cùng và [Trung tâm tác vụ](docs/DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611) dùng chung số liệu qua Socket.IO theo quyền từng tài khoản. Chỉ gọi HTTP `/api/admin/system/tasks/summary` khi mất kết nối hoặc không kết nối được.

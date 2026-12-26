@@ -155,7 +155,7 @@
             { signal }
           ),
         (rows, item) => row(rows, [App.formatDateTime(item.at), render(item.values || item.rows)]),
-        App.adminUI.tableText("search_utc_date")
+        App.adminUI.tableText("search_site_date")
       );
     const openRecord = (content, title) => {
       host.append(content);

@@ -110,6 +110,14 @@
       return Number.isFinite(start) ? new Date(start + days * 86400000).toISOString().slice(0, 10) : "";
     }
 
+    // A calendar day may start after midnight when a zone jumps forward.
+    function dayStart(day, timeZone = settings().timeZone) {
+      if (typeof day !== "string" || !/^\d{4}-\d\d-\d\d$/.test(day) || addDays(day, 0) !== day) return NaN;
+      const midnight = parseInput(day + "T00:00", timeZone);
+      if (Number.isFinite(midnight)) return midnight;
+      return parseInput(addDays(day, -1) + "T23:59", timeZone) + 60000;
+    }
+
     function jsonReplacer(key, value) {
       if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value))
         return value;
@@ -119,6 +127,7 @@
     return {
       chartLabel: (label, timestamp) => display(timestamp, "both", settings()) || label,
       addDays,
+      dayStart,
       jsonReplacer,
       formats,
       defaultZone,
@@ -126,7 +135,11 @@
       settings,
       localInput,
       parseInput,
-      inputISO: value => new Date(parseInput(value)).toISOString(),
+      inputISO(value) {
+        const at = parseInput(value);
+        if (!Number.isFinite(at)) throw new RangeError(globalThis.App?.t?.("errors.validation") || "Invalid date");
+        return new Date(at).toISOString();
+      },
       formatDateTime: (value, options = settings()) => display(value, "both", options),
       formatDate: (value, options = settings()) => display(value, "date", options),
       formatTime: (value, options = settings()) => display(value, "time", options)

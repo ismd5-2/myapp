@@ -418,8 +418,8 @@
     "origin_import": "Nhập từ ngoài",
     "origin_other": "Nguồn khác",
     "sha": "SHA phiên bản",
-    "since": "Từ ngày (UTC)",
-    "until": "Đến ngày (UTC)",
+    "since": "Từ ngày (giờ website)",
+    "until": "Đến ngày (giờ website)",
     "filter": "Lọc",
     "reset": "Đặt lại",
     "checked": "Đã nhập thử",
@@ -498,7 +498,7 @@
     "empty": "Không tìm thấy dòng phù hợp"
   },
   "table_presentation": {
-    "search_utc_date": "Ngày theo UTC (YYYY-MM-DD)",
+    "search_site_date": "Ngày theo múi giờ website (YYYY-MM-DD)",
     "admin_update_test_registry": "Danh mục kiểm thử",
     "admin_operation_related_audit": "Nhật ký kiểm toán liên quan",
     "admin_operation_related_attempt": "Lượt xử lý sự cố liên quan",
@@ -1030,7 +1030,7 @@
       "history_status": "Trạng thái",
       "history_source": "Nguồn",
       "commit_filter": "Lọc theo SHA",
-      "history_date": "Ngày UTC",
+      "history_date": "Ngày theo múi giờ website",
       "runtime": "SHA runtime",
       "remote": "SHA trên GitHub",
       "evaluated": "SHA đã đánh giá",

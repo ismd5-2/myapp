@@ -29,7 +29,9 @@ test(
       await Config.create([
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "analytics_enabled", value: false, type: "boolean" },
-        { key: "site_url", value: base, type: "string" }
+        { key: "site_url", value: base, type: "string" },
+        { key: "site_time_zone", value: "Asia/Tokyo", type: "string" },
+        { key: "site_date_time_format", value: "YYYY-MM-DD HH:mm", type: "string" }
       ]);
       await services.config.load();
       const user = await User.create({
@@ -120,7 +122,7 @@ test(
           document.querySelector("[data-approval-location]")?.textContent.includes("Hanoi")
         );
         assert.equal(await page.$eval("[data-approval-device]", e => e.textContent), "Android · Chrome 159");
-        assert.equal(await page.$eval("[data-approval-zone]", e => e.textContent), "Asia/Ho_Chi_Minh");
+        assert.equal(await page.$eval("[data-approval-zone]", e => e.textContent), "Asia/Tokyo");
         assert.equal(
           await page.$eval("[data-approval-time]", el => App.formatDateTime(el.dateTime) === el.textContent),
           true

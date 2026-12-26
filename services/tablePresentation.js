@@ -1,5 +1,6 @@
 "use strict";
 
+const siteTime = require("./siteTime");
 const Config = require("../models/Config");
 const config = require("./config");
 const AppError = require("./appError");
@@ -299,10 +300,11 @@ function offset(query, limit) {
 
 function dateRange(value) {
   if (value === undefined || value === "") return null;
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw invalid();
-  const day = new Date(value + "T00:00:00.000Z");
-  if (!Number.isFinite(+day) || day.toISOString().slice(0, 10) !== value) throw invalid();
-  return { $gte: day, $lt: new Date(+day + 86400000) };
+  const start = siteTime.dayStart(value);
+  if (!Number.isFinite(start)) throw invalid();
+  const end = siteTime.dayStart(siteTime.addDays(value, 1));
+  if (!(end > start)) throw invalid();
+  return { $gte: new Date(start), $lt: new Date(end) };
 }
 
 function pattern(value) {

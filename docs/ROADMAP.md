@@ -1,3 +1,7 @@
+## Nghiệm thu giờ website và Thống kê · 1.162.0
+
+Thử [lưu và tải lại thiết lập](../test/browser/site-time.browser.test.js) trên máy có múi giờ khác website. Đối chiếu mốc qua nửa đêm, ngày đổi giờ mùa hè và các cột mới trong CSV. Khi kiểm tra [Thống kê](../test/browser/analytics-attribution.test.js), so sánh máy có và thiếu mã mẫu. Xác minh tải trang và cập nhật trực tuyến không gọi IPinfo, bấm tra IP công khai mới tạo truy vấn.
+
 ## Trung tâm tác vụ · 1.161.1
 
 Khi kiểm tra Trung tâm tác vụ, đối chiếu bộ đếm trên thanh trên cùng và trong trang với tài khoản giới hạn quyền. Thử mất kết nối, nối lại và đổi tab theo [hướng dẫn](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611).

@@ -23,7 +23,7 @@ function shiftDays(t, days, timezone = zone()) {
   return instant(wallTime(t, timezone) + days * day, timezone);
 }
 function startOfDay(t, days = 0, timezone = zone()) {
-  return instant(Date.parse(date(t, timezone)) + days * day, timezone);
+  return siteTime.dayStart(siteTime.addDays(date(t, timezone), days), timezone);
 }
 function floor(t, unit = day, timezone = zone()) {
   if (unit === day) return startOfDay(t, 0, timezone);

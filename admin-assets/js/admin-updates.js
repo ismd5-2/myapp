@@ -256,7 +256,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         (!statusFilter.value || outcome === statusFilter.value) &&
         (!sourceFilter.value || run.source === sourceFilter.value) &&
         (!shaFilter.value || String(run.sha || "").startsWith(shaFilter.value.trim().toLowerCase())) &&
-        (!dateFilter.value || String(run.startedAt || "").startsWith(dateFilter.value))
+        (!dateFilter.value || App.siteTime.localInput(run.startedAt).startsWith(dateFilter.value))
       );
     });
     const liveKeys = new Set(runs.map(productionRunKey));
@@ -1256,10 +1256,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     if (!active() || !center.open || reading || submitted) return;
     const custom = days.value === "0";
     for (const dateInput of dates) dateInput.parentNode.classList.toggle("d-none", !custom);
-    const from = custom
-      ? App.siteTime.parseInput(dates[0].value + "T00:00")
-      : Date.now() - Number(days.value) * 86400000;
-    const to = custom ? App.siteTime.parseInput(App.siteTime.addDays(dates[1].value, 1) + "T00:00") - 1 : Date.now();
+    const from = custom ? App.siteTime.dayStart(dates[0].value) : Date.now() - Number(days.value) * 86400000;
+    const to = custom ? App.siteTime.dayStart(App.siteTime.addDays(dates[1].value, 1)) - 1 : Date.now();
     if (!Number.isFinite(from + to) || from > to) {
       centerStatus.textContent = rc("choose");
       return;

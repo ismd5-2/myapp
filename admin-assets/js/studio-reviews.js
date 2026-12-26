@@ -206,7 +206,7 @@
               window.flatpickr(input, {
                 enableTime: true,
                 time_24hr: true,
-                minDate: "today",
+                minDate: App.siteTime.localInput(Date.now()).slice(0, 10),
                 dateFormat: "Y-m-d\\TH:i",
                 disableMobile: true,
                 allowInput: true,

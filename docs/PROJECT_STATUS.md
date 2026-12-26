@@ -1,3 +1,7 @@
+## Giờ website, thiết bị và tra cứu IP · 1.162.0
+
+Thiết lập website có bản xem trước, lịch sử và khôi phục múi giờ, định dạng ngày giờ. Trình duyệt và máy chủ dùng chung [bộ định dạng](../public/js/site-time.js). [Báo cáo](ANALYTICS_REPORTS.md) tính ngày theo múi giờ website. [Thống kê](ANALYTICS_ATTRIBUTION.md) nhận diện thiết bị theo dữ liệu trình duyệt cung cấp và chỉ gọi IPinfo khi có yêu cầu tra cứu.
+
 ## Trung tâm tác vụ · 1.161.1
 
 Thanh trên cùng và trang tác vụ dùng chung [số liệu qua Socket.IO](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611). HTTP dự phòng dừng ngay khi kết nối lại.

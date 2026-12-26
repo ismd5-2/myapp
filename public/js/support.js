@@ -1449,8 +1449,8 @@
       const hours = value => (value === null ? "—" : number.format(value / 3600000) + " h");
       const load = async () => {
         const query = new URLSearchParams({
-          from: App.siteTime.inputISO(since.value + "T00:00"),
-          to: App.siteTime.inputISO(App.siteTime.addDays(until.value, 1) + "T00:00")
+          from: new Date(App.siteTime.dayStart(since.value)).toISOString(),
+          to: new Date(App.siteTime.dayStart(App.siteTime.addDays(until.value, 1))).toISOString()
         });
         if (categories.value) query.set("category", categories.value);
         if (people.value) query.set("assignee", people.value);

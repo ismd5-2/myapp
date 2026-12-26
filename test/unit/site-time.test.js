@@ -76,3 +76,29 @@ test("only valid site settings are stored in the general revision and inherited 
   assert.match(detail.text, /2026-12-26 21:57/);
   assert.doesNotMatch(detail.text, /12:57:10.498Z/);
 });
+
+test("website day filters include the entire local day across midnight and DST", t => {
+  const old = globalThis.configs;
+  t.after(() => {
+    globalThis.configs = old;
+  });
+  const { dateRange } = require("../../services/tablePresentation");
+  globalThis.configs = {};
+  assert.deepEqual(dateRange("2026-12-26"), {
+    $gte: new Date("2026-12-25T17:00:00Z"),
+    $lt: new Date("2026-12-26T17:00:00Z")
+  });
+  assert.throws(() => dateRange("2026-02-30"));
+  assert.throws(() => dateRange(["2026-01-01"]));
+  assert.equal(dateRange(""), null);
+  globalThis.configs = { site_time_zone: "America/New_York" };
+  for (const [key, hours] of [
+    ["2026-03-08", 23],
+    ["2026-11-01", 25]
+  ]) {
+    const range = dateRange(key);
+    assert.equal(range.$lt - range.$gte, hours * 3600000);
+  }
+  assert.throws(() => siteTime.inputISO("2026-03-08T02:30"), RangeError);
+  assert.equal(siteTime.dayStart("2018-11-04", "America/Sao_Paulo"), Date.parse("2018-11-04T03:00:00Z"));
+});

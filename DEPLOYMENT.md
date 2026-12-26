@@ -1,3 +1,7 @@
+### Giờ website và IPinfo · 1.162.0 · 27/12/2026
+
+Cho phép HTTPS ra `ipinfo.io:443` nếu cần tra IP công khai khi bấm nút trong Thống kê. Không cần token. Kiểm tra múi giờ trong Thiết lập website và [cập nhật cách đọc CSV](docs/ANALYTICS_REPORTS.md) khi nâng cấp.
+
 ## [MCP 1.159.0 · Triển khai và khôi phục P29–P40](docs/MCP_DESK.md#phát-hành-và-khôi-phục)
 
 ## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)

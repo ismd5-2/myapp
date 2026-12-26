@@ -418,8 +418,8 @@
     "origin_import": "Imported",
     "origin_other": "Other",
     "sha": "Release SHA",
-    "since": "From (UTC)",
-    "until": "Through (UTC)",
+    "since": "From (website time)",
+    "until": "Through (website time)",
     "filter": "Apply",
     "reset": "Reset",
     "checked": "Test import verified",
@@ -498,7 +498,7 @@
     "empty": "No matching rows"
   },
   "table_presentation": {
-    "search_utc_date": "Date in UTC (YYYY-MM-DD)",
+    "search_site_date": "Date in website time (YYYY-MM-DD)",
     "admin_update_test_registry": "Test registry",
     "admin_operation_related_audit": "Related audit entries",
     "admin_operation_related_attempt": "Related incident attempts",
@@ -1030,7 +1030,7 @@
       "history_status": "Status",
       "history_source": "Source",
       "commit_filter": "Filter by SHA",
-      "history_date": "UTC date",
+      "history_date": "Date in website time",
       "runtime": "Runtime SHA",
       "remote": "Remote SHA",
       "evaluated": "Evaluated SHA",
