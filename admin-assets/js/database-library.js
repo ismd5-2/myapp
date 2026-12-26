@@ -82,7 +82,7 @@ window.DatabaseQueryLibrary = ({ database, collection, has, el, btn, active, rea
     const line = el("div", "", "d-flex gap-3 align-items-center justify-content-between py-2 border-bottom");
     line.dataset.dbTemplate = row.id;
     const link = btn(
-      (row.favorite ? "★ " : "") + (row.name || new Date(row.updatedAt).toLocaleString()),
+      (row.favorite ? "★ " : "") + (row.name || App.formatDateTime(row.updatedAt)),
       "btn-link text-start text-break text-wrap p-0"
     );
     link.onclick = () => open(row);

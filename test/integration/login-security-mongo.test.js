@@ -158,7 +158,7 @@ test(
       assert.equal(detailPage.status, 200);
       const markup = await detailPage.text();
       assert.match(markup, /Chrome Android new device/);
-      assert.match(markup, /Chrome · Android/);
+      assert.match(markup, /data-approval-device>Chrome Android new device</);
       assert.match(markup, /data-approval-location/);
       const locationPath = "/login-approvals/" + pending._id + "/location";
       const location = await old.request(locationPath + "?ip=8.8.8.8");

@@ -140,6 +140,7 @@ async function createSession(user, req, { passkeyId = null, credentialVerified =
     user: user._id,
     tokenHash: hash(token),
     userAgent: req.get("user-agent") || "",
+    deviceHints: req.deviceHints,
     ip: req.ip || "",
     expiresAt,
     credentialVerifiedAt: credentialVerified ? new Date() : null
@@ -165,6 +166,7 @@ async function createSession(user, req, { passkeyId = null, credentialVerified =
               {
                 sessionId: session._id,
                 ...loginSecurity.metadata(req),
+                deviceHints: req.deviceHints,
                 createdAt: new Date()
               }
             ],

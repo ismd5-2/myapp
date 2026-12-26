@@ -145,3 +145,106 @@ test("analytics alert needs two closed intervals and sufficient volume, recordin
   assert.equal(jobs.normalize(s).email, false);
   assert.throws(() => jobs.normalize({ ...s, drop: 101 }));
 });
+
+function setZone(t, zone) {
+  const original = globalThis.configs;
+  t.after(() => {
+    globalThis.configs = original;
+  });
+  globalThis.configs = { ...original, site_time_zone: zone, site_date_time_format: "HH:mm:ss DD/MM/YYYY" };
+}
+
+test("analytics uses the website calendar for the dashboard, daily query, heatmap and CSV", async t => {
+  setZone(t, "Australia/Eucla");
+  const when = Date.parse("2026-12-26T15:33:00Z");
+  t.mock.method(Date, "now", () => when);
+  const today = r.windowFor({ period: "1" });
+  assert.equal(today.start, Date.parse("2026-12-26T15:15:00Z"));
+  assert.equal(+require("../../services/analytics").startDate(1).start, today.start);
+  const data = r.aggregate(today, new Map(), new Map(), [row("a", "1", when - 1)]);
+  assert.equal(data.heat[6][0], 1);
+  assert.match(
+    jobs.csv(data),
+    /^\ufefffrom,to,timezone,complete,[^\r]+\r\n00:00:00 27\/12\/2026,00:18:00 27\/12\/2026,Australia\/Eucla,/
+  );
+  t.mock.method(require("../../models/Visit"), "aggregate", pipeline => {
+    assert.equal(pipeline[1].$group._id.date.$dateToString.timezone, "Australia/Eucla");
+    return {
+      allowDiskUse: async () => [
+        { _id: { date: "2026-12-27", visitor: "a" }, firstSeen: new Date(when - 1), views: 1, sessions: ["1"] }
+      ]
+    };
+  });
+  const daily = await r.daily(2);
+  assert.deepEqual(
+    daily.data.map(b => [b.date, b.newVisitors]),
+    [
+      ["2026-12-26", 0],
+      ["2026-12-27", 1]
+    ]
+  );
+});
+
+test("analytics preserves site-local midnights, skipped hours, weekly comparisons and repeated-hour drill-down", t => {
+  setZone(t, "America/New_York");
+  const spring = Date.parse("2026-03-09T14:00:00Z");
+  const yesterday = r.windowFor({ period: "yesterday" }, spring);
+  assert.equal(yesterday.end - yesterday.start, 23 * r.hour);
+  assert.equal(yesterday.priorEnd, yesterday.start);
+  const today = r.windowFor({ period: "1" }, spring);
+  assert.equal(today.shift, 23 * r.hour);
+  assert.equal(today.priorEnd, Date.parse("2026-03-08T14:00:00Z"));
+  const week = r.windowFor({ period: "7", compare: "week" }, spring);
+  assert.equal(week.priorEnd, Date.parse("2026-03-02T15:00:00Z"));
+  assert.deepEqual(
+    r.groups(week.start, week.end, "day").map(b => (b.end - b.start) / r.hour),
+    [24, 24, 24, 24, 24, 23, 10]
+  );
+  assert.equal(r.groups(week.start, week.end, "week")[1].start, today.start);
+  assert.throws(() => r.windowFor({ period: "custom", from: "2026-03-08T02:30", to: "2026-03-08T03:30" }, spring));
+  const fall = Date.parse("2026-11-02T12:00:00Z");
+  const long = r.windowFor({ period: "yesterday" }, fall);
+  const bins = r.groups(long.start, long.end, long.unit);
+  assert.equal(bins.length, 25);
+  const query = {
+    period: "custom",
+    from: "2026-11-01T01:00",
+    to: "2026-11-01T01:00",
+    fromAt: String(bins[1].start),
+    toAt: String(bins[1].end)
+  };
+  const repeated = r.windowFor(query, fall);
+  assert.equal(repeated.end - repeated.start, r.hour);
+  assert.throws(() => r.windowFor({ ...query, toAt: String(bins[3].start) }, fall));
+  const data = r.aggregate(long, new Map(), new Map(), [row("a", "1", bins[1].start), row("a", "2", bins[2].start)]);
+  assert.equal(data.heat[6][1], 2);
+  assert.equal(data.series[1].views, 1);
+  assert.equal(data.series[2].views, 1);
+});
+
+test("traffic digests cover local days and use the same date-based delivery key on each retry", async t => {
+  setZone(t, "America/New_York");
+  const monday = Date.parse("2026-03-09T11:00:00Z");
+  t.mock.method(require("../../models/Visit"), "aggregate", pipeline => {
+    const { $gte, $lt } = pipeline[0].$match.createdAt;
+    assert.equal(+$gte, Date.parse("2026-03-08T05:00:00Z"));
+    assert.equal(+$lt, Date.parse("2026-03-09T04:00:00Z"));
+    return { allowDiskUse: async () => [] };
+  });
+  t.mock.method(r, "coverage", async () => ({ since: 0, measured: 0, intervals: [] }));
+  const sample = await jobs.bulletin(monday, { frequency: "daily", lang: "en" });
+  assert.match(sample.message, /^08\/03\/2026/);
+  const keys = [];
+  t.mock.method(require("../../models/User"), "findOne", () => ({ lean: async () => ({ _id: "user" }) }));
+  t.mock.method(require("../../services/adminPermissions"), "can", () => true);
+  t.mock.method(require("../../models/AnalyticsRecord"), "exists", async filter => {
+    keys.push(filter._id);
+    return true;
+  });
+  const settings = { owner: "user", value: { ...jobs.defaults, frequency: "weekly" } };
+  await jobs.processAccount(settings, monday - 1);
+  assert.deepEqual(keys, []);
+  await jobs.processAccount(settings, monday);
+  await jobs.processAccount(settings, monday + r.hour);
+  assert.deepEqual(keys, ["notice:user:weekly-2026-03-09", "notice:user:weekly-2026-03-09"]);
+});

@@ -15,6 +15,8 @@ const signals = require("./urlBlocklistSignals");
 const listing = require("./urlBlocklistListing");
 const transfer = require("./urlBlocklistTransfer");
 const statistics = require("./urlBlocklistStats");
+const statsWindow = require("./urlBlocklistWindow");
+const siteTime = require("./siteTime");
 const edgeStatistics = require("./urlBlocklistEdgeStats");
 const capacity = require("./urlBlocklistCapacity");
 const history = require("./urlBlocklistHistory");
@@ -548,12 +550,18 @@ async function stats(query) {
   if (!["7d", "24h"].includes(period)) invalid();
   const now = Date.now();
   const hosts = query.host ? [query.host] : managedHosts();
+  const window = statsWindow(now, period, query.calendar === "site" ? siteTime.settings().timeZone : "UTC");
   const [report, cloudflare, nginx] = await Promise.all([
-    statistics.overview(query.host || "", now, period),
-    edgeStatistics.cloudflare(hosts, now, period),
-    edgeStatistics.nginx(hosts, now, period)
+    statistics.overview(query.host || "", now, period, window),
+    edgeStatistics.cloudflare(hosts, now, period, window),
+    edgeStatistics.nginx(hosts, now, period, window)
   ]);
-  return { ...report, edge: { nginx: nginx.state, cloudflare: cloudflare.state }, edgeSeries: { nginx, cloudflare } };
+  return {
+    ...report,
+    dailyTimeZone: window.timezone,
+    edge: { nginx: nginx.state, cloudflare: cloudflare.state },
+    edgeSeries: { nginx, cloudflare }
+  };
 }
 
 async function revisionDiff(revision) {

@@ -765,6 +765,7 @@ router.post("/login-approvals/:id/decision", middleware.auth, sensitiveLimiter, 
       {
         approvalId: req.params.id,
         targetIp: result.ip || "",
+        targetDeviceLabel: result.deviceLabel,
         targetUserAgent: result.userAgent || ""
       }
     );
@@ -796,6 +797,7 @@ router.delete("/sessions/:id", middleware.auth, sensitiveLimiter, async (req, re
     await services.userActivity.recordRequest(req.user._id, "session_revoked", req, {
       sessionId: revoked.id,
       targetIp: revoked.ip || "",
+      targetDeviceLabel: revoked.deviceLabel,
       targetUserAgent: revoked.userAgent || "",
       currentSession: current
     });

@@ -8,6 +8,8 @@ const tracking = require("./analyticsToggle");
 const attribution = require("./analyticsAttribution");
 const traffic = require("./trafficClassification");
 const network = require("./analyticsNetwork");
+const calendar = require("./analyticsCalendar");
+const deviceInfo = require("./deviceInfo");
 
 const ONLINE_TTL_MS = 45 * 1000;
 const presence = new Map();
@@ -37,6 +39,7 @@ function normalizeClient(input = {}) {
     language: cleanText(input.language, 80),
     timezoneOffset: cleanNumber(input.timezoneOffset, -1440, 1440),
     platform: cleanText(input.platform, 160),
+    ...deviceInfo.hints(input),
     vendor: cleanText(input.vendor, 160),
     cookieEnabled: input.cookieEnabled === true,
     online: input.online !== false,
@@ -80,11 +83,11 @@ async function updateActivity(
   for (const delay of [0, 60, 200, 600]) {
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
     if (!tracking.enabled() || !valid()) return;
-    visit = await Visit.findOne(identity).select("createdAt path").lean();
+    visit = await Visit.findOne(identity).select("createdAt path client.model client.platformVersion").lean();
     if (visit) break;
   }
   if (!visit || !tracking.enabled() || !valid()) return;
-  const normalized = normalizeClient(client);
+  const normalized = { ...deviceInfo.hints(visit.client), ...normalizeClient(client) };
   const update = {
     $max: { lastActivityAt: now, durationMs: durationSince(visit.createdAt) },
     $set: { pageTitle: cleanText(pageTitle, 300), client: normalized }
@@ -306,6 +309,7 @@ function onlineSnapshot() {
       connections: item.sockets.size,
       ip: item.ip,
       network: network.describe(item.ip),
+      deviceInfo: deviceInfo.describe(item.userAgent, item.client),
       userAgent: item.userAgent,
       client: item.client
     }));
@@ -318,11 +322,9 @@ function onlineSnapshot() {
 
 function startDate(days) {
   const range = Number.isInteger(Number(days)) && +days >= 1 && +days <= 30 ? Number(days) : 7;
-  const now = new Date();
-  const local = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-  local.setUTCHours(0, 0, 0, 0);
-  local.setUTCDate(local.getUTCDate() - (range - 1));
-  return { days: range, start: new Date(local.getTime() - 7 * 60 * 60 * 1000) };
+  const timezone = calendar.zone();
+  const start = new Date(calendar.startOfDay(Date.now(), 1 - range, timezone));
+  return { days: range, start, timezone };
 }
 
 async function dashboard(days = 7) {
@@ -412,7 +414,7 @@ async function dashboard(days = 7) {
       { $match: match },
       {
         $group: {
-          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Ho_Chi_Minh" } },
+          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: range.timezone } },
           pageViews: { $sum: 1 },
           visitors: { $addToSet: "$visitorId" }
         }
@@ -438,18 +440,16 @@ async function dashboard(days = 7) {
   ]);
 
   const dailyMap = new Map(daily.map(item => [item.date, item]));
-  const localStart = new Date(range.start.getTime() + 7 * 60 * 60 * 1000);
+  const localStart = Date.parse(calendar.date(range.start, range.timezone));
   const dailySeries = Array.from({ length: range.days }, (_, index) => {
-    const date = new Date(localStart);
-    date.setUTCDate(localStart.getUTCDate() + index);
-    const key = date.toISOString().slice(0, 10);
+    const key = new Date(localStart + index * calendar.day).toISOString().slice(0, 10);
     return dailyMap.get(key) || { date: key, pageViews: 0, visitors: 0 };
   });
 
   return {
     days: range.days,
     from: range.start,
-    timezone: "Asia/Ho_Chi_Minh",
+    timezone: range.timezone,
     stats: {
       visitors: visitorIds.length,
       sessions,
@@ -465,10 +465,15 @@ async function dashboard(days = 7) {
     recentVisits: recentVisits.map(v => ({
       ...v,
       network: network.describe(v.ip),
+      deviceInfo: deviceInfo.describe(v.userAgent, v.client),
       referer: attribution.sanitizeReferer(v.referer),
       source: attribution.historical(v)
     })),
-    recentVisitors: recentVisitors.map(v => ({ ...v, network: network.describe(v.ip) })),
+    recentVisitors: recentVisitors.map(v => ({
+      ...v,
+      network: network.describe(v.ip),
+      deviceInfo: deviceInfo.describe(v.userAgent, v.client)
+    })),
     daily: dailySeries
   };
 }
@@ -501,6 +506,7 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
       "browser",
       "os",
       "device",
+      "client.model",
       "lastPath",
       "lastSource.kind",
       "lastSource.affiliateName"
@@ -597,6 +603,7 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
     items: (result?.items || []).map(item => ({
       ...item,
       network: network.describe(item.ip),
+      deviceInfo: deviceInfo.describe(item.userAgent, item.client),
       currentUser: item.users?.find(u => String(u._id) === String(item.currentUserId)) || null,
       sources: (item.sources || []).filter(Boolean),
       lastSource: item.lastSource || { kind: "unknown", evidence: "legacy" }
@@ -615,6 +622,7 @@ async function visitHistory(match, limit, page) {
   const items = rows.map(v => ({
     ...v,
     network: network.describe(v.ip),
+    deviceInfo: deviceInfo.describe(v.userAgent, v.client),
     referer: attribution.sanitizeReferer(v.referer),
     source: attribution.historical(v)
   }));
@@ -623,7 +631,9 @@ async function visitHistory(match, limit, page) {
 }
 function visitSearch(pattern) {
   if (!pattern) return {};
-  return { $or: ["path", "pageTitle", "browser", "os", "visitorId"].map(field => ({ [field]: pattern })) };
+  return {
+    $or: ["path", "pageTitle", "browser", "os", "client.model", "visitorId"].map(field => ({ [field]: pattern }))
+  };
 }
 async function visitorVisits(visitorId, limit = 100, page = null, pattern = null) {
   return visitHistory({ visitorId: cleanText(visitorId, 100), ...visitSearch(pattern) }, limit, page);

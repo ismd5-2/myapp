@@ -450,6 +450,36 @@
         option.textContent = availableLanguages.find(item => item.code === option.value)?.name || option.value;
       addBasicControl(App.t("admin.default_language"), language);
 
+      const timeZone = select(
+        [...new Set(["UTC", App.siteTime.defaultZone, data.timeZone, ...(Intl.supportedValuesOf?.("timeZone") || [])])],
+        data.timeZone
+      );
+      const dateTimeFormat = select(App.siteTime.formats, data.dateTimeFormat);
+      for (const [control, caption, id] of [
+        [timeZone, App.t("frontend.website.time_zone"), "site-time-zone"],
+        [dateTimeFormat, App.t("frontend.website.date_time_format"), "site-date-time-format"]
+      ]) {
+        control.id = id;
+        control.className = "form-select";
+        control.dataset.uiSelect = control === timeZone ? "search" : "";
+        addBasicControl(caption, control);
+        control.previousElementSibling.htmlFor = id;
+      }
+      const timePreview = node("div", "", "form-text text-break");
+      timePreview.setAttribute("aria-live", "polite");
+      dateTimeFormat.after(timePreview);
+      const showTime = () => {
+        timePreview.textContent = App.t("frontend.website.time_preview", {
+          time: App.siteTime.formatDateTime(Date.now(), {
+            timeZone: timeZone.value,
+            dateTimeFormat: dateTimeFormat.value
+          })
+        });
+      };
+      timeZone.addEventListener("change", showTime);
+      dateTimeFormat.addEventListener("change", showTime);
+      showTime();
+
       const description = document.createElement("textarea");
       description.className = "form-control";
       description.rows = 4;
@@ -862,6 +892,8 @@
               description: description.value.trim(),
               theme: theme.value,
               pageLoader: pageLoaderMode.value,
+              timeZone: timeZone.value,
+              dateTimeFormat: dateTimeFormat.value,
               language: language.value,
               maintenance: maintenance.checked,
               registrationEnabled: registrationEnabled.checked,
@@ -874,6 +906,8 @@
           renderReview();
           App.markFormClean?.(basicForm, checkpoint);
           document.body.dataset.pageLoaderMode = pageLoaderMode.value;
+          config.site.timeZone = response.timeZone;
+          config.site.dateTimeFormat = response.dateTimeFormat;
           showLocal(basicAlert, App.t("frontend.website.general_settings_saved"));
         } catch (error) {
           showLocal(basicAlert, error.message || words.failed, true);
@@ -1246,6 +1280,8 @@
         language,
         theme,
         pageLoader: pageLoaderMode,
+        timeZone,
+        dateTimeFormat,
         maintenance,
         registrationEnabled,
         requireEmailVerification,
@@ -1750,12 +1786,13 @@
         const group = role.value !== "single";
         if (
           scheduled.value &&
-          (!Number.isFinite(Date.parse(scheduled.value)) || Date.parse(scheduled.value) <= Date.now())
+          (!Number.isFinite(App.siteTime.parseInput(scheduled.value)) ||
+            App.siteTime.parseInput(scheduled.value) <= Date.now())
         )
           return note(wn("invalid"), true);
         const draft = {
           role: group ? role.value : "",
-          runAt: scheduled.value ? new Date(scheduled.value).toISOString() : null,
+          runAt: scheduled.value ? App.siteTime.inputISO(scheduled.value) : null,
           userId: group ? undefined : recipients.value,
           category: category.value,
           type: type.value,

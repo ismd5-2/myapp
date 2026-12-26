@@ -1038,7 +1038,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         }
         if (task.metadata && Object.keys(task.metadata).length) {
           content.append(node("h4", t("safe_metadata"), "fs-6 fw-bold mt-5"));
-          const pre = node("pre", JSON.stringify(task.metadata, null, 2), "bg-light rounded p-3 text-wrap");
+          const pre = node(
+            "pre",
+            JSON.stringify(task.metadata, App.siteTime.jsonReplacer, 2),
+            "bg-light rounded p-3 text-wrap"
+          );
           pre.style.maxHeight = "240px";
           pre.style.overflow = "auto";
           content.append(pre);
@@ -1054,14 +1058,24 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         }
         if (task.result && Object.keys(task.result).length) {
           content.append(node("h4", t("result"), "fs-6 fw-bold mt-5"));
-          const pre = node("pre", JSON.stringify(task.result, null, 2), "bg-light rounded p-3 text-wrap");
+          const pre = node(
+            "pre",
+            JSON.stringify(task.result, App.siteTime.jsonReplacer, 2),
+            "bg-light rounded p-3 text-wrap"
+          );
           pre.style.maxHeight = "240px";
           pre.style.overflow = "auto";
           content.append(pre);
         }
         if (currentDetail?.lock) {
           content.append(node("h4", t("lock"), "fs-6 fw-bold mt-5"));
-          content.append(node("pre", JSON.stringify(currentDetail.lock, null, 2), "bg-light rounded p-3 text-wrap"));
+          content.append(
+            node(
+              "pre",
+              JSON.stringify(currentDetail.lock, App.siteTime.jsonReplacer, 2),
+              "bg-light rounded p-3 text-wrap"
+            )
+          );
         }
         return;
       }

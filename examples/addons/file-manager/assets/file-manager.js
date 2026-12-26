@@ -154,7 +154,7 @@
               passwordMode,
               password,
               expiresAt: shareModalElement.querySelector("[data-share-expiry]").value
-                ? new Date(shareModalElement.querySelector("[data-share-expiry]").value).toISOString()
+                ? App.siteTime.inputISO(shareModalElement.querySelector("[data-share-expiry]").value)
                 : null
             }
           });
@@ -228,10 +228,7 @@
       const suggestedSlug = normalizeSlug(item.name);
       slugInput.value = shareExisting?.slug || (suggestedSlug.length >= 3 ? suggestedSlug : "shared-file");
       protectedInput.checked = shareExisting?.protected === true;
-      const expiration = shareExisting?.expiresAt ? new Date(shareExisting.expiresAt) : null;
-      shareModalElement.querySelector("[data-share-expiry]").value = expiration
-        ? new Date(expiration.getTime() - expiration.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-        : "";
+      shareModalElement.querySelector("[data-share-expiry]").value = App.siteTime.localInput(shareExisting?.expiresAt);
       if (shareExisting) {
         linkNode.textContent = location.origin + shareExisting.url;
         linkWrap.classList.remove("d-none");
@@ -649,12 +646,7 @@
           title,
           node(
             "div",
-            (folder ? t("folder") : size(item.bytes)) +
-              " · " +
-              new Date(item.updatedAt).toLocaleString(document.documentElement.lang || undefined, {
-                dateStyle: "medium",
-                timeStyle: "short"
-              }),
+            (folder ? t("folder") : size(item.bytes)) + " · " + App.formatDateTime(item.updatedAt),
             "text-gray-600 fs-7 mt-1"
           )
         );

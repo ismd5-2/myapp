@@ -251,8 +251,7 @@
           keyValue(text("Registrar", "Registrar"), data.rdap.registrarHandle),
           keyValue(text("Trạng thái", "Status"), (data.rdap.status || []).join(", "))
         );
-        for (const event of data.rdap.events || [])
-          info.append(keyValue(event.action, new Date(event.date).toLocaleString()));
+        for (const event of data.rdap.events || []) info.append(keyValue(event.action, App.formatDateTime(event.date)));
       }
       const infoCol = node("div", "", "col-12 col-lg-6");
       infoCol.append(panel("RDAP / DNSSEC", info));

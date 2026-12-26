@@ -137,9 +137,7 @@ window.createCodeEditorGit = ctx => {
     host.append(node("code", data.sha));
     if (!same()) host.append(node("p", t("blame_stale"), "text-warning mt-2"));
     for (const line of data.lines) {
-      const label = [line.number, line.sha.slice(0, 8), line.author, new Date(line.date).toLocaleDateString()].join(
-        " · "
-      );
+      const label = [line.number, line.sha.slice(0, 8), line.author, App.siteTime.formatDate(line.date)].join(" · ");
       const row = button(
         label,
         () => window.Swal.close({ isConfirmed: true, value: line.number }),

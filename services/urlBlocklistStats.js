@@ -1,5 +1,6 @@
 const cache = require("./cache");
 const featureFlags = require("./featureFlags");
+const windowFor = require("./urlBlocklistWindow");
 
 const namespace = "security-url-blocklist-stats";
 const dayMs = 86400000;
@@ -85,7 +86,7 @@ function flush() {
   return flushing;
 }
 
-async function overview(host, now = Date.now(), period = "7d") {
+async function overview(host, now = Date.now(), period = "7d", window = windowFor(now, period)) {
   const edge = { nginx: "unavailable", cloudflare: "unavailable" };
   const local = { lastFlushedAt, dropped, buffered: pending.size };
   if (!enabled()) return { system: { state: "disabled" }, edge };
@@ -93,7 +94,12 @@ async function overview(host, now = Date.now(), period = "7d") {
     return { system: { state: "unavailable", reason: "redis_unavailable", ...local }, edge };
   const today = Math.floor(now / dayMs);
   const days = Array.from({ length: 7 }, (_, index) => today - 6 + index);
-  const hourKeys = period === "24h" ? ["hours-" + (today - 1), "hours-" + today] : [];
+  const localDays = window.timezone !== "UTC";
+  const first = localDays ? Math.floor(window.days[0].start / dayMs) : today - 1;
+  const hourKeys =
+    localDays || window.hourly
+      ? Array.from({ length: today - first + 1 }, (_, index) => "hours-" + (first + index))
+      : [];
   try {
     const rows = await cache.runSharedScript(
       namespace,
@@ -108,7 +114,7 @@ async function overview(host, now = Date.now(), period = "7d") {
       []
     );
     const totals = new Map();
-    const series = days.map((day, index) => {
+    const utcSeries = days.map((day, index) => {
       let count = 0;
       let sampled = false;
       const entries = rows[index];
@@ -133,17 +139,16 @@ async function overview(host, now = Date.now(), period = "7d") {
         hours.set(hour, (hours.get(hour) || 0) + Number(entries[i + 1]));
       }
     }
-    const lastHour = Math.floor(now / hourMs);
-    const hourly = hourKeys.length
-      ? Array.from({ length: 24 }, (_, index) => {
-          const hour = lastHour - 23 + index;
-          return {
-            hour: new Date(hour * hourMs).toISOString(),
-            count: hours.get(hour) ?? null,
-            sampled: hours.has(hour)
-          };
-        })
-      : [];
+    const interval = ({ start, end, ...label }) => {
+      let count = null;
+      for (let time = start; time < end && time <= now; time += hourMs) {
+        const hour = time / hourMs;
+        if (hours.has(hour)) count = (count ?? 0) + hours.get(hour);
+      }
+      return { ...label, count, sampled: count !== null };
+    };
+    const series = localDays ? window.days.map(interval) : utcSeries;
+    const hourly = window.hourly ? window.bins.map(interval) : [];
     return { system: { state: "observed", series, hourly, top, ...local }, edge };
   } catch {
     return { system: { state: "unavailable", reason: "redis_unavailable", ...local }, edge };

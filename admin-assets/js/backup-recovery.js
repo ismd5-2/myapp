@@ -73,11 +73,7 @@
       }
       return t(code);
     };
-    const clock = new Intl.DateTimeFormat(document.documentElement.lang || "vi", {
-      dateStyle: "short",
-      timeStyle: "medium"
-    });
-    const date = value => (Number.isFinite(Date.parse(value)) ? clock.format(new Date(value)) : "");
+    const date = App.formatDateTime;
     const card = node("section", undefined, "card border border-gray-200 mb-6");
     const body = node("div", undefined, "card-body");
     body.append(node("h3", t("title"), "card-title"), node("p", t("description"), "text-muted"));

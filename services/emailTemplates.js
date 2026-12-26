@@ -4,6 +4,7 @@ const editorPolicy = require("./adminEditorPolicy");
  * Mẫu email hệ thống, cấu hình trong Dashboard và dùng chung khi gửi thực tế.
  */
 const config = require("./config");
+const siteTime = require("./siteTime");
 const email = require("./email");
 const emailLayout = require("./emailLayout");
 const emailIncident = require("./emailIncident");
@@ -219,6 +220,7 @@ function render(kind, variables = {}, override = null) {
     body: base.bodies?.[selectedLanguage] || base.body
   };
   const values = { appName: String(config.get("app_name", process.env.APP_NAME || "ISMD5")), ...variables };
+  if (values.time) values.time = siteTime.jsonReplacer("time", values.time);
   if (variables.expiryMinutes) {
     const minutes = variables.expiryMinutes;
     const hours = minutes % 60 === 0;

@@ -7,7 +7,9 @@ const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
+const rateLimit = require("../middleware/rateLimit");
 const analytics = require("../services/analytics");
+const ipInfo = require("../services/analyticsIpInfo");
 const tracking = require("../services/analyticsToggle");
 const audit = require("../services/audit");
 const validation = require("../services/validation");
@@ -71,6 +73,13 @@ router.get("/visitors", async (req, res, next) => {
     next(error);
   }
 });
+
+// A lookup discloses the selected address to IPinfo. Require an explicit CSRF-protected request.
+router.post(
+  "/ip-info",
+  rateLimit({ scope: "analytics-ip-info", max: 30, keyBy: req => req.user._id, exemptAdmin: false }),
+  async (req, res) => res.apiSuccess(await ipInfo.lookup(req.body?.ip))
+);
 
 router.get("/ips/:ip/visits", async (req, res, next) => {
   try {
@@ -222,17 +231,22 @@ router.get("/compare", async (req, res) => {
   if (!host || host.length > 253 || !/^[a-z0-9.-]+$/.test(host)) throw new AppError(400, "errors.validation");
   const now = Date.now();
   const period = "7d";
-  const stats = await reports.read({ ...reports.windowFor({ period: "7", host }, now) }, true);
+  const range = reports.windowFor({ period: "7", host }, now);
+  const stats = await reports.read(range, true);
   const result = {
     host,
     asOf: now,
     period,
     sessions: stats.stats.sessions,
-    from: reports.floor(now) - 6 * reports.day
+    from: range.start
   };
   if (permissions.can(req.user, "security.read")) {
     try {
-      const { edgeSeries } = await require("../services/urlBlocklist").stats({ host, period });
+      const { edgeSeries, dailyTimeZone } = await require("../services/urlBlocklist").stats({
+        host,
+        period,
+        calendar: "site"
+      });
       for (const key of ["cloudflare", "nginx"]) {
         const source = edgeSeries[key],
           values = (source.series || []).filter(d => Number.isFinite(d.count));
@@ -241,6 +255,7 @@ router.get("/compare", async (req, res) => {
           estimated: source.estimated === true,
           asOf: source.asOf,
           from: source.series?.[0]?.day,
+          timezone: dailyTimeZone,
           count: values.length ? values.reduce((a, b) => a + b.count, 0) : null
         };
       }

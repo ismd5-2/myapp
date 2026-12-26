@@ -738,12 +738,10 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
         muted(t("cron")),
         button(t("next_runs"), () => {
           const dates = edits.schedule(el.value, zone);
-          const vietnam = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", {
-            timeZone: "Asia/Ho_Chi_Minh",
-            dateStyle: "medium",
-            timeStyle: "short"
-          });
-          preview.replaceChildren(muted(zone + " → Asia/Ho_Chi_Minh"), ...dates.map(at => muted(vietnam.format(at))));
+          preview.replaceChildren(
+            muted(zone + " → " + App.siteTime.settings().timeZone),
+            ...dates.map(at => muted(App.formatDateTime(at)))
+          );
           if (!dates.length) preview.append(muted(t("unknown")));
         }),
         preview
@@ -1350,7 +1348,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     badge.dataset.ciLive = watching ? "online" : "manual";
   }
   const syncStamp = (at = new Date()) => {
-    const time = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", { timeStyle: "medium", hour12: false }).format(at);
+    const time = App.siteTime.formatTime(at);
     const line = node("div", "", "ci-bar ci-sub my-2");
     const badge = node("span", "", "ci-live");
     badge.dataset.ciLive = "";

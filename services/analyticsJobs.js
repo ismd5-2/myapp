@@ -8,6 +8,8 @@ const AppError = require("./appError");
 const permissions = require("./adminPermissions");
 const reports = require("./analyticsReport");
 const { day, hour, match } = reports;
+const siteTime = require("./siteTime");
+const { shiftDays, startOfDay, wallTime } = require("./analyticsCalendar");
 const tasks = require("./systemTasks");
 const locks = require("./operationLock");
 const tracking = require("./analyticsToggle");
@@ -108,7 +110,7 @@ async function status(user) {
     backfill: can(user, "system.write")
   };
 }
-function csv(data) {
+function csv(data, settings = siteTime.settings()) {
   const keys = [
     "visitors",
     "newVisitors",
@@ -127,11 +129,12 @@ function csv(data) {
   return (
     "\ufeff" +
     [
-      ["from_utc", "to_utc", "complete", ...keys].join(","),
+      ["from", "to", "timezone", "complete", ...keys].join(","),
       ...data.series.map(b =>
         [
-          new Date(b.start).toISOString(),
-          new Date(b.end).toISOString(),
+          siteTime.formatDateTime(b.start, settings),
+          siteTime.formatDateTime(b.end, settings),
+          settings.timeZone,
           b.complete ? 1 : 0,
           ...keys.map(k => (!b.missing && Number.isFinite(b[k]) ? b[k] : ""))
         ].join(",")
@@ -184,6 +187,7 @@ async function generate(user, kind, q = {}) {
   if (!can(user, "analytics.read") || (kind === "analytics.backfill" && !can(user, "system.write")))
     throw new AppError(403, "errors.forbidden");
   const window = kind === "analytics.export" ? reports.windowFor(q) : null;
+  const settings = siteTime.settings();
   const task = await tasks.start({
     kind,
     title: window ? "Analytics CSV" : "Analytics · Session sources",
@@ -207,7 +211,7 @@ async function generate(user, kind, q = {}) {
         guard.assert();
         const owner = await User.findOne({ _id: user._id, status: "active", archivedAt: null }).lean();
         if (!owner || !can(owner, "analytics.read")) throw new AppError(403, "errors.forbidden");
-        const file = csv(reports.mark(rows, window, info));
+        const file = csv(reports.mark(rows, window, info), settings);
         await Record.create({
           _id: "csv:" + task.id,
           kind: "csv",
@@ -252,10 +256,11 @@ function trend(now, prior, settings, unhealthy) {
   if (!prior.every(n => n >= settings.minimum)) return "unknown";
   return now.every((n, i) => 100 * (prior[i] - n) >= prior[i] * settings.drop) ? "drop" : "normal";
 }
-async function detect(t, s) {
+async function detect(t, s, timezone = reports.zone) {
   const step = 15 * minutes,
     end = Math.floor(t / step) * step;
-  const starts = [end - 2 * step, end - step, end - 2 * step - 7 * day, end - step - 7 * day];
+  const prior = shiftDays(end - 2 * step, -7, timezone);
+  const starts = [end - 2 * step, end - step, prior, prior + step];
   const quality = await health();
   if (!quality.enabled || quality.nodes.some(n => n.lastLoss >= t - 2 * step || n.oldestMs > minutes)) return "gap";
   if (await Record.exists({ kind: "gap", at: { $gte: new Date(end - 2 * step) } })) return "gap";
@@ -275,9 +280,9 @@ async function detect(t, s) {
     false
   );
 }
-async function bulletin(t, s) {
-  const end = reports.floor(t),
-    start = end - (s.frequency === "weekly" ? 7 : 1) * day;
+async function bulletin(t, s, settings = siteTime.settings()) {
+  const end = startOfDay(t, 0, settings.timeZone),
+    start = startOfDay(t, s.frequency === "weekly" ? -7 : -1, settings.timeZone);
   const stats = await counters(start, end);
   const info = await reports.coverage({ start, end, shift: 0 });
   const partial = start < Math.max(info.since, info.measured) || info.intervals.some(t => t >= start && t < end);
@@ -285,7 +290,7 @@ async function bulletin(t, s) {
   return {
     title: tr("digest"),
     message: [
-      reports.date(start) + " – " + reports.date(end - 1),
+      siteTime.formatDate(start, settings) + " – " + siteTime.formatDate(end - 1, settings),
       tr("sessions") + " " + stats.sessions,
       tr("views") + " " + stats.views,
       partial ? tr("partial") : ""
@@ -348,10 +353,11 @@ async function processAccount(row, now) {
   const s = row.value,
     lang = s.lang,
     translate = key => require("./i18n").translate(lang, "analytics_v3." + key);
-  const date = new Date(now + 7 * hour);
-  const today = reports.date(now);
+  const settings = siteTime.settings();
+  const date = new Date(wallTime(now, settings.timeZone));
+  const today = reports.date(now, settings.timeZone);
   if (s.alerts) {
-    let current = await detect(now, s);
+    let current = await detect(now, s, settings.timeZone);
     const key = "alert:" + row.owner;
     const old = (await Record.findById(key).lean())?.value || { state: "normal", last: 0 };
     if (current === "unknown" && old.state === "gap") current = "normal";
@@ -373,7 +379,7 @@ async function processAccount(row, now) {
   if (date.getUTCHours() >= 7 && (s.frequency === "daily" || (s.frequency === "weekly" && date.getUTCDay() === 1))) {
     const key = s.frequency + "-" + today;
     if (!(await Record.exists({ _id: "notice:" + user._id + ":" + key, "value.state": "sent" })))
-      await deliver(user, s, key, await bulletin(now, s));
+      await deliver(user, s, key, await bulletin(now, s, settings));
   }
 }
 async function tick() {

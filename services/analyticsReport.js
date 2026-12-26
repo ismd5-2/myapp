@@ -7,14 +7,21 @@ const traffic = require("./trafficClassification");
 const attribution = require("./analyticsAttribution");
 const AppError = require("./appError");
 const { createHash } = require("node:crypto");
-const hour = 3600000,
-  day = 24 * hour,
-  offset = 7 * hour;
-const zone = "Asia/Ho_Chi_Minh";
+const siteTime = require("./siteTime");
+const {
+  minute,
+  hour,
+  day,
+  zone,
+  date,
+  wallTime,
+  shiftDays,
+  startOfDay,
+  floor,
+  groups
+} = require("./analyticsCalendar");
 const cache = new Map();
 let inflight = 0;
-const floor = (t, unit = day) => Math.floor((t + offset) / unit) * unit - offset;
-const date = t => new Date(t + offset).toISOString().slice(0, 10);
 const invalid = () => {
   throw new AppError(400, "errors.validation");
 };
@@ -26,30 +33,43 @@ function choice(v, allowed, fallback) {
 }
 function windowFor(q = {}, now = Date.now()) {
   const period = choice(q.period, ["1", "7", "15", "30", "90", "yesterday", "custom"], "7");
-  const today = floor(now);
-  let start = today - (+period - 1) * day,
-    end = now;
-  if (period === "yesterday") {
-    start = today - day;
-    end = today;
-  }
+  const timezone = zone();
+  const days = period === "yesterday" ? 1 : Number(period);
+  let start, end;
   if (period === "custom") {
-    const parse = value => {
+    const parse = (value, occurrence) => {
       if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) invalid();
-      const t = Date.parse(value + "+07:00");
-      if (!Number.isFinite(t) || new Date(t + offset).toISOString().slice(0, 16) !== value) invalid();
+      // Chart drill-down identifies which occurrence of a repeated local hour was clicked.
+      if (occurrence !== undefined && (typeof occurrence !== "string" || !/^\d{1,13}$/.test(occurrence))) invalid();
+      const t = occurrence === undefined ? siteTime.parseInput(value, timezone) : Number(occurrence);
+      if (!Number.isFinite(t) || t % minute || siteTime.localInput(t, timezone) !== value) invalid();
       return t;
     };
-    start = parse(q.from);
-    end = parse(q.to);
-    if (end <= start || end > now + 60000 || end - start > 90 * day) invalid();
+    start = parse(q.from, q.fromAt);
+    end = parse(q.to, q.toAt);
+    if (end <= start || end > now + minute || end > shiftDays(start, 90, timezone)) invalid();
     end = Math.min(end, now);
+  } else {
+    start = startOfDay(now, period === "yesterday" ? -1 : 1 - days, timezone);
+    end = period === "yesterday" ? startOfDay(now, 0, timezone) : now;
   }
   if (start >= end) invalid();
   const compare = choice(q.compare, ["previous", "week"], "previous");
-  const shift =
-    compare === "week" ? 7 * day : period === "custom" ? end - start : period === "yesterday" ? day : +period * day;
-  const unit = choice(q.unit, ["hour", "day", "week"], end - start <= day ? "hour" : "day");
+  const back = compare === "week" ? 7 : days;
+  const fixed = period === "custom" && compare === "previous";
+  const priorStart = fixed
+    ? start - (end - start)
+    : period === "custom"
+      ? shiftDays(start, -back, timezone)
+      : startOfDay(start, -back, timezone);
+  const priorEnd = fixed
+    ? start
+    : period === "yesterday"
+      ? startOfDay(end, -back, timezone)
+      : shiftDays(end, -back, timezone);
+  const shift = start - priorStart;
+  const hourly = days === 1 || end - start <= day;
+  const unit = choice(q.unit, ["hour", "day", "week"], hourly ? "hour" : "day");
   const filters = {
     host: text(q.host, 300).toLowerCase(),
     campaign: text(q.campaign, 160),
@@ -59,7 +79,17 @@ function windowFor(q = {}, now = Date.now()) {
     identity: choice(q.identity, ["guest", "member"], ""),
     path: text(q.path, 500)
   };
-  return { start, end, shift, unit, filters, compare, timezone: zone, asOf: now };
+  return {
+    start,
+    end,
+    shift,
+    priorEnd: priorEnd > priorStart ? priorEnd : end - shift,
+    unit,
+    filters,
+    compare,
+    timezone,
+    asOf: now
+  };
 }
 function match(start, end) {
   return {
@@ -67,15 +97,6 @@ function match(start, end) {
     isBot: { $ne: true },
     path: { $not: traffic.PROBE_PATH }
   };
-}
-function groups(start, end, unit) {
-  const step = unit === "hour" ? hour : unit === "week" ? day * 7 : day;
-  let lo = floor(start, unit === "hour" ? hour : day);
-  if (unit === "week") lo -= ((new Date(lo + offset).getUTCDay() + 6) % 7) * day;
-  return Array.from({ length: Math.ceil((end - lo) / step) }, (_, i) => ({
-    start: Math.max(lo + i * step, start),
-    end: Math.min(lo + (i + 1) * step, end)
-  }));
 }
 function unionMs(spans, start, end) {
   let last = start,
@@ -155,15 +176,18 @@ function segment(map, key) {
   return map.get(key);
 }
 function aggregate(range, first, entries, rows, summaryOnly = false) {
-  const { start, end, unit, filters: f } = range;
+  const { start, end, unit, filters: f, timezone = zone() } = range;
   const total = bucket(),
-    bins = groups(start, end, unit).map(t => ({ ...t, ...bucket() }));
+    bins = groups(start, end, unit, timezone).map(t => ({ ...t, ...bucket() }));
   const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
   const pages = new Map(),
     channels = new Map(),
     flows = new Map(),
     byHit = new Map();
-  let index = 0;
+  let index = 0,
+    heatUntil = -Infinity,
+    heatDay,
+    heatHour;
   for (const v of rows) {
     const t = +v.createdAt;
     const entry = entries.get(v.sessionId);
@@ -191,8 +215,17 @@ function aggregate(range, first, entries, rows, summaryOnly = false) {
     if (!summaryOnly) {
       const page = segment(pages, v.path);
       add(page, v, type);
-      const dt = new Date(t + offset);
-      if (type === "views") heat[(dt.getUTCDay() + 6) % 7][dt.getUTCHours()]++;
+      if (type === "views") {
+        // Rows are time-ordered. Resolve the zone once per occupied hour, not per view.
+        if (t >= heatUntil) {
+          const wall = wallTime(t, timezone);
+          const dt = new Date(wall);
+          heatDay = (dt.getUTCDay() + 6) % 7;
+          heatHour = dt.getUTCHours();
+          heatUntil = t + hour - (wall % hour);
+        }
+        heat[heatDay][heatHour]++;
+      }
       byHit.set(observed.kind, (byHit.get(observed.kind) || 0) + 1);
     }
     if (!v.sessionId) continue;
@@ -332,14 +365,15 @@ async function read(range, summaryOnly = false) {
   return aggregate(range, first, entries, rows, summaryOnly);
 }
 async function daily(days) {
+  const timezone = zone();
   const end = Date.now(),
-    start = floor(end) - (days - 1) * day;
+    start = startOfDay(end, 1 - days, timezone);
   const rows = await Visit.aggregate([
     { $match: match(start, end) },
     {
       $group: {
         _id: {
-          date: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: zone } },
+          date: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone } },
           visitor: "$visitorId"
         },
         views: { $sum: 1 },
@@ -358,17 +392,17 @@ async function daily(days) {
     { $project: { views: 1, sessions: 1, firstSeen: { $first: "$visitor.firstSeen" } } }
   ]).allowDiskUse(true);
   const map = new Map(
-    groups(start, end, "day").map(b => [
-      date(b.start),
-      { date: date(b.start), activeVisitors: 0, newVisitors: 0, sessions: new Set(), pageViews: 0 }
-    ])
+    groups(start, end, "day", timezone).map(b => {
+      const key = date(b.start, timezone);
+      return [key, { date: key, activeVisitors: 0, newVisitors: 0, sessions: new Set(), pageViews: 0 }];
+    })
   );
   for (const row of rows) {
     const b = map.get(row._id.date);
     b.pageViews += row.views;
     if (row._id.visitor) {
       b.activeVisitors++;
-      if (row.firstSeen && date(+row.firstSeen) === b.date) b.newVisitors++;
+      if (row.firstSeen && date(+row.firstSeen, timezone) === b.date) b.newVisitors++;
     }
     for (const id of row.sessions) if (id) b.sessions.add(id);
   }
@@ -377,7 +411,7 @@ async function daily(days) {
     from: new Date(start),
     to: new Date(end),
     asOf: new Date(end),
-    timezone: zone,
+    timezone,
     data: Array.from(map.values(), v => ({ ...v, sessions: v.sessions.size }))
   };
 }
@@ -426,7 +460,7 @@ function mark(result, window, info) {
 }
 async function report(window) {
   const info = await coverage(window);
-  const before = { ...window, start: window.start - window.shift, end: window.end - window.shift };
+  const before = { ...window, start: window.start - window.shift, end: window.priorEnd ?? window.end - window.shift };
   const current = mark(await read(window), window, info);
   const prior = mark(await read(before, true), before, info);
   const change = {};
@@ -449,6 +483,8 @@ async function cached(q, user) {
         uid(user._id),
         window.filters,
         window.start,
+        window.timezone,
+        q.toAt,
         window.unit,
         q.period,
         q.compare,
@@ -512,7 +548,9 @@ module.exports = {
   groups,
   hour,
   day,
-  zone,
+  get zone() {
+    return zone();
+  },
   floor,
   date
 };

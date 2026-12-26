@@ -117,15 +117,7 @@
   }
 
   function time(value) {
-    const date = new Date(value);
-    if (!value || Number.isNaN(date.getTime())) return "";
-    const pad = n => String(n).padStart(2, "0");
-    // Source log timestamps are UTC: show their original clock (e.g. 04:29Z -> 04:29).
-    return (
-      [pad(date.getUTCHours()), pad(date.getUTCMinutes()), pad(date.getUTCSeconds())].join(":") +
-      " " +
-      [pad(date.getUTCDate()), pad(date.getUTCMonth() + 1), date.getUTCFullYear()].join("/")
-    );
+    return window.App.formatDateTime(value);
   }
 
   function translate(log, t) {
@@ -167,7 +159,7 @@
       )
         continue;
       if (value === null || typeof value === "object" || (typeof value === "string" && value.length > 90)) continue;
-      values.push(key + ": " + String(value));
+      values.push(key + ": " + String(window.App.siteTime.jsonReplacer(key, value)));
       if (values.length === 3) break;
     }
     return values.join(", ");
@@ -195,7 +187,7 @@
     if (clock) {
       const stamp = element("time", clock, "font-monospace fs-8 text-muted text-nowrap");
       stamp.dateTime = log.time;
-      if (!options.formatTime) stamp.title = t("timestamp_utc");
+      stamp.title = window.App.siteTime.settings().timeZone;
       line.append(stamp);
     }
     const [color, iconName] = colors[log.level] || colors.log;

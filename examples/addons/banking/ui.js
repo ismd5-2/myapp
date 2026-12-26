@@ -240,9 +240,9 @@
     txSection.append(txFilters);
     const accountFilter = field(txFilters, "account", tr("Tài khoản", "Account"), "select", false);
     const from = field(txFilters, "from", tr("Từ ngày", "From"), "date");
-    from.value = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+    from.value = App.siteTime.addDays(App.siteTime.localInput(Date.now()).slice(0, 10), -3);
     const to = field(txFilters, "to", tr("Đến ngày", "To"), "date");
-    to.value = new Date().toISOString().slice(0, 10);
+    to.value = App.siteTime.localInput(Date.now()).slice(0, 10);
     for (const label of txFilters.children) label.className = "col-md-4";
     submit(txFilters, tr("Lọc giao dịch", "Filter transactions"));
     const txList = node("div", "", "table-responsive");
@@ -276,7 +276,7 @@
         const row = node("tr");
         const account = accounts.find(a => a.id === item.account);
         row.append(
-          node("td", new Date(item.occurredAt).toLocaleString(vi ? "vi-VN" : "en-US")),
+          node("td", App.formatDateTime(item.occurredAt)),
           node("td", (account?.name || banks[item.bank]) + " · " + item.transactionId, "text-break"),
           node(
             "td",
@@ -427,11 +427,7 @@
           );
         if (job.prompt) card.append(node("p", job.prompt, "text-muted text-break"));
         card.append(
-          node(
-            "small",
-            tr("Hết hạn: ", "Expires: ") + new Date(job.expiresAt).toLocaleString(),
-            "text-muted d-block mb-3"
-          )
+          node("small", tr("Hết hạn: ", "Expires: ") + App.formatDateTime(job.expiresAt), "text-muted d-block mb-3")
         );
         if (job.state !== "pending" || (job.kind === "transfer" && !transfer)) {
           card.append(node("span", words[job.state] || job.state, "badge badge-light-warning"));
@@ -657,7 +653,7 @@
           text.append(
             node(
               "span",
-              tr("Đồng bộ: ", "Synced: ") + new Date(item.lastSyncAt).toLocaleString(),
+              tr("Đồng bộ: ", "Synced: ") + App.formatDateTime(item.lastSyncAt),
               "text-muted fs-8 d-block mt-2"
             )
           );

@@ -427,14 +427,14 @@
           tr("Bắt đầu", "Starts at"),
           "startsAt",
           "datetime-local",
-          current.startsAt ? String(current.startsAt).slice(0, 16) : "",
+          App.siteTime.localInput(current.startsAt),
           "col-md-6"
         );
         addInput(
           tr("Kết thúc", "Ends at"),
           "endsAt",
           "datetime-local",
-          current.endsAt ? String(current.endsAt).slice(0, 16) : "",
+          App.siteTime.localInput(current.endsAt),
           "col-md-6"
         );
         addInput(tr("Website sự kiện", "Event website"), "url", "url", current.url);
@@ -490,8 +490,8 @@
         return {
           title: field("title")?.value || "",
           location: field("location")?.value || "",
-          startsAt: field("startsAt")?.value || "",
-          endsAt: field("endsAt")?.value || "",
+          startsAt: field("startsAt")?.value ? App.siteTime.inputISO(field("startsAt").value) : "",
+          endsAt: field("endsAt")?.value ? App.siteTime.inputISO(field("endsAt").value) : "",
           url: field("url")?.value || "",
           description: field("description")?.value || ""
         };
@@ -556,8 +556,12 @@
           content: value,
           design: qrDesign,
           active: form.querySelector("[data-active]").checked,
-          startsAt: form.querySelector("[data-starts]").value || null,
-          expiresAt: form.querySelector("[data-expires]").value || null,
+          startsAt: form.querySelector("[data-starts]").value
+            ? App.siteTime.inputISO(form.querySelector("[data-starts]").value)
+            : null,
+          expiresAt: form.querySelector("[data-expires]").value
+            ? App.siteTime.inputISO(form.querySelector("[data-expires]").value)
+            : null,
           maxScans: form.querySelector("[data-max-scans]").value || null
         };
         const result = editing
@@ -593,8 +597,8 @@
       panel.querySelector("[data-folder]").value = item?.folder || "";
       panel.querySelector("[data-custom-slug]").value = item?.customSlug || "";
       panel.querySelector("[data-active]").checked = item ? item.active !== false : true;
-      panel.querySelector("[data-starts]").value = item?.startsAt ? String(item.startsAt).slice(0, 16) : "";
-      panel.querySelector("[data-expires]").value = item?.expiresAt ? String(item.expiresAt).slice(0, 16) : "";
+      panel.querySelector("[data-starts]").value = App.siteTime.localInput(item?.startsAt);
+      panel.querySelector("[data-expires]").value = App.siteTime.localInput(item?.expiresAt);
       panel.querySelector("[data-max-scans]").value = item?.maxScans || "";
       const design = item?.design || {};
       panel.querySelector("[data-foreground]").value = design.foreground || "#000000";
@@ -1119,10 +1123,7 @@
         for (const [label, value] of [
           [tr("Tổng lượt quét", "Total scans"), stats.summary.total || 0],
           [tr("Lượt quét duy nhất", "Unique scans"), stats.summary.unique || 0],
-          [
-            tr("Lần cuối", "Last scan"),
-            stats.summary.lastScanAt ? new Date(stats.summary.lastScanAt).toLocaleString() : "—"
-          ]
+          [tr("Lần cuối", "Last scan"), stats.summary.lastScanAt ? App.formatDateTime(stats.summary.lastScanAt) : "—"]
         ]) {
           const col = node("div", "", "col-12 col-md-4");
           const card = node("div", "", "card border h-100");
@@ -1204,7 +1205,7 @@
         const recentRow = row => {
           const trNode = document.createElement("tr");
           for (const value of [
-            new Date(row.createdAt).toLocaleString(),
+            App.formatDateTime(row.createdAt),
             row.device || "",
             row.browser || "",
             row.os || "",

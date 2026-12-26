@@ -1256,8 +1256,10 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     if (!active() || !center.open || reading || submitted) return;
     const custom = days.value === "0";
     for (const dateInput of dates) dateInput.parentNode.classList.toggle("d-none", !custom);
-    const from = custom ? Date.parse(dates[0].value) : Date.now() - Number(days.value) * 86400000;
-    const to = custom ? Date.parse(dates[1].value) + 86399999 : Date.now();
+    const from = custom
+      ? App.siteTime.parseInput(dates[0].value + "T00:00")
+      : Date.now() - Number(days.value) * 86400000;
+    const to = custom ? App.siteTime.parseInput(App.siteTime.addDays(dates[1].value, 1) + "T00:00") - 1 : Date.now();
     if (!Number.isFinite(from + to) || from > to) {
       centerStatus.textContent = rc("choose");
       return;

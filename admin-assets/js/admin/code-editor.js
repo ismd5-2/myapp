@@ -442,7 +442,7 @@
       for (const item of list)
         historyHost.append(
           button(
-            new Date(item.at).toLocaleString(),
+            App.formatDateTime(item.at),
             () =>
               perform(async () => {
                 const data = await request(base + "/version?path=" + encodeURIComponent(tab.path) + "&id=" + item.id);
@@ -2013,7 +2013,7 @@
         const labels = [
           t("release_" + entry.status),
           entry.runtimeSha || entry.mergeSha || entry.sha,
-          entry.updatedAt
+          App.formatDateTime(entry.updatedAt)
         ].filter(Boolean);
         const detail = node("details", "", "my-2");
         detail.append(node("summary", labels.join(" · ")));

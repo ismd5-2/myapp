@@ -579,8 +579,7 @@
           "d-flex flex-wrap align-items-center justify-content-between border-bottom py-3 gap-3"
         );
         row.dataset.studioVersion = version.id;
-        const label =
-          new Date(version.at).toLocaleString(vi ? "vi-VN" : "en-US") + " · " + revisionLabel(version.revision);
+        const label = App.formatDateTime(version.at) + " · " + revisionLabel(version.revision);
         const caption = el("div", "", "flex-grow-1 text-break min-w-0");
         caption.append(
           el("strong", label),
@@ -705,7 +704,7 @@
         throw error;
       }
       if (disposed || !host.isConnected) return false;
-      savedAt = new Date().toLocaleTimeString(vi ? "vi-VN" : "en-US");
+      savedAt = App.siteTime.formatTime(Date.now());
       previewChanged();
       renderHistory();
       // Keep the returned revision, but never replace newer local input.

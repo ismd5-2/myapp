@@ -149,8 +149,8 @@
 
         const meta = node("div", "", "text-muted fs-8 mb-4");
         meta.textContent =
-          (item.lastRunAt ? t("Kiểm tra: ", "Checked: ") + new Date(item.lastRunAt).toLocaleString() : "") +
-          (item.nextRunAt ? " · " + t("Tiếp theo: ", "Next: ") + new Date(item.nextRunAt).toLocaleString() : "");
+          (item.lastRunAt ? t("Kiểm tra: ", "Checked: ") + App.formatDateTime(item.lastRunAt) : "") +
+          (item.nextRunAt ? " · " + t("Tiếp theo: ", "Next: ") + App.formatDateTime(item.nextRunAt) : "");
         const message = node("div", item.lastMessage || "—", "text-muted fs-8 mb-4 text-break");
 
         let menu;
@@ -210,7 +210,7 @@
           for (const event of [...item.history].reverse().slice(0, 10)) {
             const row = node("div", "", "border-bottom pb-2 fs-8");
             row.append(
-              node("div", new Date(event.at).toLocaleString() + " · " + event.type.toUpperCase(), "fw-semibold"),
+              node("div", App.formatDateTime(event.at) + " · " + event.type.toUpperCase(), "fw-semibold"),
               node("div", event.message, "text-muted text-break")
             );
             rows.append(row);

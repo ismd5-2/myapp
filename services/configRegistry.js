@@ -1,5 +1,6 @@
 "use strict";
 const config = require("./config");
+const siteTime = require("./siteTime");
 const prefixes = {
   email: "^(smtp_|email_)",
   backups: "^backup_",
@@ -13,6 +14,8 @@ const definitions = {
   site_theme: { type: "string", default: "system", options: ["system", "light", "dark"] },
   site_language: { type: "string", default: "vi", options: ["vi", "en"] },
   site_url: { type: "string", default: "", env: "APP_URL" },
+  site_time_zone: { type: "string", default: siteTime.defaultZone, max: 80 },
+  site_date_time_format: { type: "string", default: siteTime.formats[0], options: siteTime.formats },
   site_page_loader: { type: "string", default: "skeleton", options: ["metronic", "skeleton"] },
   addon_performance_scope: {
     type: "string",
@@ -57,7 +60,7 @@ function definition(key) {
   let manager = null;
   if (key === "translation_lara_api_keys") manager = "languages";
   if (/^(?:email_template_|document_template_)/.test(key)) manager = "email-studio";
-  if (/^(site_(?:logo|favicon|announcement)|pwa_)/.test(key) || key === "table_presentation")
+  if (/^(site_(?:logo|favicon|announcement|time_zone|date_time_format)|pwa_)/.test(key) || key === "table_presentation")
     manager = "website-settings";
   const consumer = /^smtp_/.test(key)
     ? key.startsWith("smtp_health_")
@@ -65,7 +68,9 @@ function definition(key) {
       : "services/email.js"
     : key.startsWith("backup_upload_")
       ? "services/backupUploadPolicy.js"
-      : ["app_name", "site_theme", "site_page_loader", "site_url"].includes(key)
+      : ["app_name", "site_theme", "site_page_loader", "site_time_zone", "site_date_time_format", "site_url"].includes(
+            key
+          )
         ? "services/view.js"
         : key === "site_language"
           ? "services/i18n.js"

@@ -497,7 +497,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
                 : App.t(["language_auto", state.status].join(".")))
         );
       if (state.retryAt && state.status === "paused" && !state.manualPause)
-        message.append(" · " + modeText("retry_at", { time: new Date(state.retryAt).toLocaleString() }));
+        message.append(" · " + modeText("retry_at", { time: App.formatDateTime(state.retryAt) }));
       const color = modes.find(([id]) => id === state.mode)?.[1] || "warning";
       const badge = node(
         "span",

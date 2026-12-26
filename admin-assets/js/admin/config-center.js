@@ -774,8 +774,8 @@ window.renderConfigCenter = async (host, ctx) => {
       append: (items, { target }) => {
         for (const item of items) {
           const row = node("tr");
-          [new Date(item.createdAt).toLocaleString(), item.actor || "—", item.keys.join(", "), item.note].forEach(
-            text => row.append(node("td", text, "text-break"))
+          [App.formatDateTime(item.createdAt), item.actor || "—", item.keys.join(", "), item.note].forEach(text =>
+            row.append(node("td", text, "text-break"))
           );
           const actions = node("td");
           const diff = node("div", "", "text-break mt-2");

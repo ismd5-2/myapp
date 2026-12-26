@@ -216,7 +216,7 @@ window.renderTaskCenterOperations = (host, section, vi, { canWrite, params, node
       try {
         await request("/api/admin/core/jobs/test", {
           method: "POST",
-          body: { message: App.t("frontend.core_platform.queue_test") + new Date().toISOString() }
+          body: { message: App.t("frontend.core_platform.queue_test") + App.formatDateTime(Date.now()) }
         });
         App.toast(App.t("frontend.core_platform.test_job_created"));
         await reloadJobs();
@@ -311,7 +311,7 @@ window.renderTaskCenterOperations = (host, section, vi, { canWrite, params, node
         if (!control.value.trim()) continue;
         const value =
           control.type === "datetime-local" || control.dataset.uiDate === "datetime"
-            ? new Date(control.value).toISOString()
+            ? App.siteTime.inputISO(control.value)
             : control.value.trim();
         query.set(key, value);
       }
@@ -379,7 +379,11 @@ window.renderTaskCenterOperations = (host, section, vi, { canWrite, params, node
           App.t("frontend.core_platform.view_payload"),
           "text-primary cursor-pointer fs-7"
         );
-        const pre = node("pre", JSON.stringify(item.payload || {}, null, 2), "bg-light rounded p-3 mt-2 mb-0 fs-8");
+        const pre = node(
+          "pre",
+          JSON.stringify(item.payload || {}, App.siteTime.jsonReplacer, 2),
+          "bg-light rounded p-3 mt-2 mb-0 fs-8"
+        );
         pre.style.whiteSpace = "pre-wrap";
         pre.style.maxWidth = "420px";
         pre.style.maxHeight = "260px";

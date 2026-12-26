@@ -35,18 +35,9 @@
   };
   window.mountSystemMap = (panel, { el, button, api, active, peer, close }) => {
     const t = key => App.t(`vps.map_${key}`);
-    const date = new Intl.DateTimeFormat(document.documentElement.lang || "vi", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23"
-    });
     const stamp = at => {
       if (!at) return el("span", t("noTime"), "fs-8 text-muted");
-      const time = el("time", date.format(at), "fs-8 text-muted");
+      const time = el("time", App.formatDateTime(at), "fs-8 text-muted");
       time.dateTime = new Date(at).toISOString();
       return time;
     };

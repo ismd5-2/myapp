@@ -30,6 +30,7 @@ const userActivitySchema = new mongoose.Schema(
     source: { type: String, enum: ["self", "system", "admin"], default: "self" },
     requestId: { type: String, default: "", maxlength: 100 },
     ip: { type: String, default: "", maxlength: 160 },
+    deviceHints: { model: String, platformVersion: String },
     userAgent: { type: String, default: "", maxlength: 1000 },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} }
   },

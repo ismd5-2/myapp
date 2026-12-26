@@ -571,7 +571,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
       disposed = false;
     const rows = new Map();
     const active = () => !disposed && own() && current === "journey" && box.isConnected;
-    const time = value => new Date(value).toLocaleString(vi ? "vi-VN" : "en-US");
+    const time = value => App.formatDateTime(value);
     const label = key => t("journey_" + key);
     function controls() {
       reload.disabled = busy;

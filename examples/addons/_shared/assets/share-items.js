@@ -445,7 +445,7 @@
 
         const meta = node("div", "", "text-muted fs-8 mb-4");
         const pieces = [];
-        if (item.expiresAt) pieces.push(t("Hết hạn: ", "Expires: ") + new Date(item.expiresAt).toLocaleString());
+        if (item.expiresAt) pieces.push(t("Hết hạn: ", "Expires: ") + App.formatDateTime(item.expiresAt));
         if (item.maxDownloads) pieces.push(item.downloads + "/" + item.maxDownloads + " " + t("lượt tải", "downloads"));
         if (item.protected) pieces.push(t("Có mật khẩu", "Password protected"));
         meta.textContent = pieces.join(" · ") || t("Không hết hạn", "No expiry");

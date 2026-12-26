@@ -294,8 +294,8 @@
         const fields = [
           [tr("Sự kiện", "Event"), value.title],
           [tr("Địa điểm", "Location"), value.location],
-          [tr("Bắt đầu", "Starts"), value.startsAt ? new Date(value.startsAt).toLocaleString() : ""],
-          [tr("Kết thúc", "Ends"), value.endsAt ? new Date(value.endsAt).toLocaleString() : ""]
+          [tr("Bắt đầu", "Starts"), value.startsAt ? App.formatDateTime(value.startsAt) : ""],
+          [tr("Kết thúc", "Ends"), value.endsAt ? App.formatDateTime(value.endsAt) : ""]
         ];
         const grid = node("div", "", "row g-3 mb-5");
         for (const [label, text] of fields) {

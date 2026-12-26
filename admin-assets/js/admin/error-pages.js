@@ -471,11 +471,7 @@
         const row = el("div", "", "d-flex justify-content-between align-items-center border-bottom py-3 gap-2");
         const info = el("div");
         info.append(
-          el(
-            "div",
-            "#" + item.revision + " · " + new Date(item.at).toLocaleString(vi ? "vi-VN" : "en-US"),
-            "fw-semibold fs-7"
-          ),
+          el("div", "#" + item.revision + " · " + App.formatDateTime(item.at), "fw-semibold fs-7"),
           el("div", item.note || App.t("frontend.error_page_manager.previous_publication"), "text-muted fs-8")
         );
         const restore = btn(

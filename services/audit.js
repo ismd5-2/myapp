@@ -20,6 +20,7 @@ function context(req) {
       : null,
     requestId: String(req?.id || req?.requestId || "").slice(0, 160),
     ip: normalizeIp(req?.ip || req?.socket?.remoteAddress),
+    deviceHints: req?.deviceHints,
     userAgent: String(req?.get?.("user-agent") || "").slice(0, 500)
   };
 }

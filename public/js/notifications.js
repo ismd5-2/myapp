@@ -233,10 +233,9 @@
     if (Number.isFinite(next)) approvalExpiry = setTimeout(updateApprovalExpiry, next - now);
   }
   function groupByDate(value) {
-    const midnight = new Date();
-    const today = midnight.setHours(0, 0, 0, 0);
-    const yesterday = midnight.setDate(midnight.getDate() - 1);
-    const date = new Date(value);
+    const today = App.siteTime.localInput(Date.now()).slice(0, 10);
+    const yesterday = App.siteTime.addDays(today, -1);
+    const date = App.siteTime.localInput(value).slice(0, 10);
     const label =
       date >= today
         ? App.t("notifications.today")

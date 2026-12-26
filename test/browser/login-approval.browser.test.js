@@ -119,8 +119,13 @@ test(
         await page.waitForFunction(() =>
           document.querySelector("[data-approval-location]")?.textContent.includes("Hanoi")
         );
-        assert.equal(await page.$eval("[data-approval-device]", e => e.textContent), "Chrome · Android");
-        assert.match(await page.$eval("[data-approval-zone]", e => e.textContent), /GMT\+7/);
+        assert.equal(await page.$eval("[data-approval-device]", e => e.textContent), "Android · Chrome 159");
+        assert.equal(await page.$eval("[data-approval-zone]", e => e.textContent), "Asia/Ho_Chi_Minh");
+        assert.equal(
+          await page.$eval("[data-approval-time]", el => App.formatDateTime(el.dateTime) === el.textContent),
+          true
+        );
+        assert.doesNotMatch(await page.$eval("[data-login-approval]", el => el.textContent), /Mozilla\/5/);
         for (const width of [320, 390, 1280]) {
           await page.setViewport({ width, height: 844 });
           await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, { timeout: 3000 });

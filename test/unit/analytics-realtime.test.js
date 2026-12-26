@@ -200,7 +200,7 @@ test("analytics accepts complete dual stack Cloudflare feeds and rejects invalid
     assert.throws(() => parseFeed({ ...feed, result: { ...feed.result, ipv4_cidrs: invalid } }));
 });
 
-function activityClient({ authenticated = true, consent = true, visitId = "a".repeat(24) } = {}) {
+function activityClient({ authenticated = true, consent = true, visitId = "a".repeat(24), userAgentData } = {}) {
   const { EventEmitter } = require("node:events");
   const browser = new EventEmitter(),
     document = new EventEmitter(),
@@ -256,7 +256,7 @@ function activityClient({ authenticated = true, consent = true, visitId = "a".re
     Event,
     location,
     URL,
-    navigator: { language: "vi" },
+    navigator: { language: "vi", userAgentData },
     screen: {},
     config: { analytics: { enabled: true, visitId } },
     clearTimeout,
@@ -360,4 +360,107 @@ test("user presence expires each socket independently and ignores late replicas"
   );
   users.applyDisconnect({ userId, socketId: "desktop" });
   assert.equal(users.snapshot(userId).online, false);
+});
+
+const reducedAndroid =
+  "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
+
+test("device labels respect reduced Android, real model hints, older browsers and malformed values", () => {
+  const { describe } = require("../../services/deviceInfo");
+  assert.deepEqual(describe(reducedAndroid), {
+    model: "",
+    os: "Android",
+    browser: "Chrome 159",
+    label: "Android · Chrome 159"
+  });
+  assert.equal(
+    describe(reducedAndroid, { model: "SM-A576B", platformVersion: "16.0.0" }).label,
+    "Samsung Galaxy A57 · Android 16 · Chrome 159"
+  );
+  assert.equal(describe(reducedAndroid.replace("10; K", "16; SM-A576B/DS Build/ABC")).model, "Samsung Galaxy A57");
+  assert.equal(describe(reducedAndroid.replace("10; K", "15; en-US; Pixel 8 Build/ABC")).model, "Pixel 8");
+  assert.equal(describe(reducedAndroid + " SamsungBrowser/26.0").browser, "Samsung Internet 26");
+  assert.equal(
+    describe("Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) Version/17.1 Safari/604.1").label,
+    "iPhone · iOS 17.1 · Safari 17.1"
+  );
+  assert.equal(
+    describe("Mozilla/5.0 (Windows NT 10.0; Win64) Chrome/159.0.0.0 Edg/159.0.0.0", { platformVersion: "15.0.0" })
+      .label,
+    "Windows 11 · Edge 159"
+  );
+  for (const model of ["K", "unknown", "A".repeat(100), "<img src=x>", reducedAndroid, {}, null]) {
+    assert.equal(describe(reducedAndroid, { model, platformVersion: "<svg>" }).label, "Android · Chrome 159");
+  }
+  assert.equal(describe("Mozilla/5.0 (unrecognized)").label, "—");
+});
+
+test("client hints are requested for consented documents only and never become login approval criteria", () => {
+  const headers = {
+    "sec-fetch-dest": "document",
+    "sec-ch-ua-model": '"SM-A576B"',
+    "sec-ch-ua-platform-version": '"16.0.0"',
+    "user-agent": reducedAndroid
+  };
+  const request = preference => {
+    const req = {
+      method: "GET",
+      path: "/admin",
+      cookies: { qit_cookie_consent: preference },
+      get: name => headers[name]
+    };
+    const response = {};
+    analyticsMiddleware(req, { set: (key, value) => (response[key] = value) }, () => {});
+    return { req, accept: response["Accept-CH"] };
+  };
+  const denied = request("v1_necessary");
+  assert.equal(denied.accept, "");
+  assert.equal(denied.req.deviceHints, undefined);
+  const { req, accept } = request("v1_analytics");
+  assert.equal(accept, "Sec-CH-UA-Model, Sec-CH-UA-Platform-Version");
+  assert.deepEqual(req.deviceHints, { model: "Samsung Galaxy A57", platformVersion: "16.0.0" });
+  assert.deepEqual(require("../../services/loginSecurity").metadata(req), { userAgent: reducedAndroid, ip: "" });
+  const activity = require("../../services/userActivity");
+  const event = activity.serialize({ ...activity.requestMetadata(req), metadata: { targetUserAgent: reducedAndroid } });
+  assert.equal(event.deviceLabel, "Samsung Galaxy A57 · Android 16 · Chrome 159");
+  assert.equal(event.metadata.targetDeviceLabel, "Android · Chrome 159");
+});
+
+test("the first visit can supply client hints and late results are discarded after consent withdrawal", async t => {
+  let calls = 0;
+  const userAgentData = {
+    platform: "Android",
+    async getHighEntropyValues(fields) {
+      calls++;
+      assert.deepEqual(Array.from(fields), ["model", "platformVersion"]);
+      return { model: "SM-A576B", platformVersion: "16.0.0", architecture: "ignored" };
+    }
+  };
+  activityClient({ consent: false, userAgentData });
+  activityClient({ visitId: "", userAgentData });
+  assert.equal(calls, 0);
+  const revoked = activityClient({ userAgentData });
+  revoked.document.cookie = "qit_cookie_consent=v1_necessary";
+  revoked.browser.emit("app:cookie-preference");
+  const live = activityClient({ authenticated: false, userAgentData });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 2);
+  assert.ok(revoked.sent.every(item => !item.data?.client?.model));
+  assert.equal(live.sent.at(-1).event, "analytics:heartbeat");
+  const client = live.sent.at(-1).data.client;
+  assert.equal(client.model, "SM-A576B");
+  assert.equal(client.architecture, undefined);
+  const normalized = analytics.normalizeClient(client);
+  assert.equal(normalized.model, "Samsung Galaxy A57");
+  assert.equal(normalized.platformVersion, "16.0.0");
+  for (const model of ["Visitor", "Visit", "Session"]) {
+    const Document = require("../../models/" + model);
+    assert.equal(new Document({ client: normalized }).client.model, "Samsung Galaxy A57");
+  }
+  t.after(() => analytics.clearPresence());
+  analytics.touchPresence({ socketId: "mobile", visitorId: "phone", client: normalized, userAgent: reducedAndroid });
+  const exported = analytics.exportPresence();
+  analytics.clearPresence();
+  analytics.importPresence(exported);
+  assert.equal(analytics.onlineSnapshot().items[0].deviceInfo.label, "Samsung Galaxy A57 · Android 16 · Chrome 159");
 });

@@ -105,7 +105,7 @@
     return node("p", text, classes);
   }
   function fmt(value) {
-    return value ? new Date(value).toLocaleString(document.documentElement.lang) : "—";
+    return value ? App.formatDateTime(value) : "—";
   }
   function localized(item) {
     return document.documentElement.lang === "en" ? item.en : item.vi;
@@ -1427,16 +1427,9 @@
       view.replaceChildren();
       staffNav("reports");
       heading(t("reports"), null, [], "chart-simple");
-      const now = new Date();
-      const day = 86400000;
-      const datePart = value => {
-        const date = new Date(value);
-        return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-          .map(part => String(part).padStart(2, "0"))
-          .join("-");
-      };
-      const since = input("date", datePart(now - 30 * day));
-      const until = input("date", datePart(now));
+      const today = App.siteTime.localInput(Date.now()).slice(0, 10);
+      const since = input("date", App.siteTime.addDays(today, -30));
+      const until = input("date", today);
       const categories = select([["", t("all")], ...categoryOptions()]);
       const people = select([["", t("all")], ...teamOptions()]);
       since.required = until.required = true;
@@ -1455,10 +1448,10 @@
       });
       const hours = value => (value === null ? "—" : number.format(value / 3600000) + " h");
       const load = async () => {
-        const start = new Date(since.value + "T00:00:00");
-        const end = new Date(until.value + "T00:00:00");
-        end.setDate(end.getDate() + 1);
-        const query = new URLSearchParams({ from: start.toISOString(), to: end.toISOString() });
+        const query = new URLSearchParams({
+          from: App.siteTime.inputISO(since.value + "T00:00"),
+          to: App.siteTime.inputISO(App.siteTime.addDays(until.value, 1) + "T00:00")
+        });
         if (categories.value) query.set("category", categories.value);
         if (people.value) query.set("assignee", people.value);
         report.setAttribute("aria-busy", "true");

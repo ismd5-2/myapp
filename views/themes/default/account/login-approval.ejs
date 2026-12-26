@@ -2,10 +2,6 @@
   const pending = approval.state === "pending";
   const statusLabel = t("login_security." + (pending ? "pending_state" : approval.state));
   const revision = String(process.env.RELEASE_SHA || "dev").slice(0, 12);
-  const fallbackTime = new Intl.DateTimeFormat(lang || "vi", {
-    timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
-    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-  });
 %>
 <link rel="stylesheet" href="/css/login-approval.css?v=<%=revision%>">
 <section class="card login-approval mx-auto mb-5" data-login-approval data-approval-id="<%=approval._id%>"
@@ -29,13 +25,7 @@
       <div class="approval-row">
         <dt><i class="fa-solid fa-display" aria-hidden="true"></i><%=t("login_security.device")%></dt>
         <dd>
-          <strong data-approval-device><%=approval.device || approval.userAgent || "—"%></strong>
-          <% if (approval.device && approval.userAgent) { %>
-            <details class="approval-agent">
-              <summary><%=t("login_security.device_details")%></summary>
-              <div class="text-gray-700 mt-2"><%=approval.userAgent%></div>
-            </details>
-          <% } %>
+          <strong data-approval-device><%=approval.device || "—"%></strong>
         </dd>
       </div>
       <div class="approval-row">
@@ -57,10 +47,10 @@
       <% for (const [label, date] of [["requested_at", approval.createdAt], ["expires", approval.expiresAt]]) { %>
         <div>
           <span class="d-block text-gray-600 fs-7 mb-1"><%=t("login_security." + label)%></span>
-          <time data-approval-time="<%=label%>" datetime="<%=new Date(date).toISOString()%>"><%=fallbackTime.format(new Date(date))%></time>
+          <time data-approval-time="<%=label%>" datetime="<%=new Date(date).toISOString()%>"><%=formatDateTime(date)%></time>
         </div>
       <% } %>
-      <small class="approval-zone text-gray-600" data-approval-zone>GMT+7</small>
+      <small class="approval-zone text-gray-600" data-approval-zone><%=systemData.dynamicConfig.timeZone%></small>
     </div>
     <% if (pending) { %>
       <div data-approval-pending>

@@ -4,6 +4,7 @@
 const Notification = require("../models/Notification");
 const LoginApproval = require("../models/LoginApproval");
 const i18n = require("./i18n");
+const siteTime = require("./siteTime");
 const realtime = require("./realtime");
 const preferences = require("./notificationPreferences");
 const logger = require("./logger");
@@ -55,6 +56,10 @@ async function approvalStates(items, userId) {
 }
 
 function serialize(item, lang = "vi") {
+  const params =
+    item.journalScope && item.params?.at
+      ? { ...item.params, at: siteTime.formatDateTime(item.params.at) }
+      : item.params;
   return {
     id: item._id,
     type: item.type,
@@ -73,11 +78,11 @@ function serialize(item, lang = "vi") {
           },
     title: item.data?.approvalId
       ? i18n.translate(lang, "login_security.request_title")
-      : item.title || i18n.translate(lang, item.titleKey, item.params),
+      : item.title || i18n.translate(lang, item.titleKey, params),
     message:
       item.data?.approvalId || (item.source !== "user" && item.title === "Yêu cầu phê duyệt đăng nhập")
         ? i18n.translate(lang, "login_security.request_message")
-        : item.message || i18n.translate(lang, item.messageKey, item.params),
+        : item.message || i18n.translate(lang, item.messageKey, params),
     data: item.data || {},
     trashable:
       Boolean(item.readAt) &&

@@ -36,11 +36,18 @@ async function persist(value) {
   const candidate = await attribution.resolve(sourceInput);
   candidate.observedAt = now;
   const source = attribution.acquire(candidate, session.source, sourceInput);
+  // A page response may precede the socket hello. Update only request-level
+  // hints here so the last known screen and network details remain available.
+  const hints = {
+    "client.model": value.client?.model || "",
+    "client.platformVersion": value.client?.platformVersion || ""
+  };
   const visitorUpdate = {
     $set: {
       userId,
       ip,
       userAgent,
+      ...hints,
       browser: value.browser.name,
       browserVersion: value.browser.version,
       os: value.os.name,
@@ -61,7 +68,7 @@ async function persist(value) {
     Session.updateOne(
       { sessionId, ...recent(now) },
       {
-        $set: { visitorId, userId, ip, userAgent, currentPath: path, lastVisitAt: now, source },
+        $set: { visitorId, userId, ip, userAgent, ...hints, currentPath: path, lastVisitAt: now, source },
         $max: { lastActivity: now }
       }
     ),
@@ -85,6 +92,7 @@ async function persist(value) {
       path,
       method: "GET",
       userAgent,
+      client: value.client,
       browser: value.browser.name,
       browserVersion: value.browser.version,
       os: value.os.name,

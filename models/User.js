@@ -101,6 +101,7 @@ const userSchema = new mongoose.Schema(
           _id: false,
           sessionId: mongoose.Schema.Types.ObjectId,
           ip: String,
+          deviceHints: { model: String, platformVersion: String },
           userAgent: String,
           createdAt: Date
         }

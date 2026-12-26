@@ -384,7 +384,7 @@
           "div",
           App.t("addon_performance.window", {
             minutes: report.minutes,
-            time: new Date(report.at).toLocaleTimeString(vi ? "vi-VN" : "en-US")
+            time: App.siteTime.formatTime(report.at)
           })
         ),
         node(

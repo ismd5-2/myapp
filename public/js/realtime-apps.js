@@ -84,9 +84,8 @@
         xaxis: {
           type: "datetime",
           labels: {
-            datetimeUTC: false,
             hideOverlappingLabels: true,
-            datetimeFormatter: { day: "dd/MM", hour: "HH:mm", minute: "HH:mm" }
+            formatter: App.siteTime.chartLabel
           },
           axisTicks: { show: false },
           axisBorder: { show: false }
@@ -96,7 +95,7 @@
           shared: true,
           intersect: false,
           theme: document.documentElement.dataset.bsTheme === "dark" ? "dark" : "light",
-          x: { formatter: n => new Date(n).toLocaleString(locale) },
+          x: { formatter: n => App.formatDateTime(n) },
           y: { formatter: format }
         }
       });
@@ -127,7 +126,7 @@
       for (const v of [...data].reverse()) {
         const row = el("div", null, "border-bottom py-3 fs-7");
         row.append(
-          el("strong", new Date(v._id).toLocaleString(locale)),
+          el("strong", App.formatDateTime(v._id)),
           el(
             "div",
             [
@@ -379,8 +378,7 @@
       if (!(await App.ensureRecentAuth({ sensitive: true, signal: lifetime.signal })) || !live()) return;
       const info = await request("/service", { action });
       if (!live()) return;
-      if (info?.expires)
-        App.toast("TLS · " + new Date(info.expires).toLocaleDateString() + " · " + info.latency + " ms");
+      if (info?.expires) App.toast("TLS · " + App.siteTime.formatDate(info.expires) + " · " + info.latency + " ms");
       else App.toast(t("saved"));
       await pager.refresh();
     }
@@ -534,7 +532,7 @@
       const active = data.online && data.policy.enabled;
       health.className = "badge badge-light-" + (active ? "success" : "warning");
       health.textContent = t(!data.online ? "offline" : active ? "online" : "disabled");
-      health.title = data.last ? new Date(data.last).toLocaleString() : "";
+      health.title = data.last ? App.formatDateTime(data.last) : "";
       get("quota").textContent = (staff ? data.total : data.used + " / " + data.policy.apps) + " " + t("apps");
       if (get("new")) get("new").disabled = !staff && (!active || data.used >= data.policy.apps);
       clearTimeout(lastCheck);

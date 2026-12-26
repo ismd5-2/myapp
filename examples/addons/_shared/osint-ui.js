@@ -154,11 +154,7 @@
           const body = node("tbody");
           const addScan = item => {
             const row = node("tr");
-            for (const value of [
-              item.target,
-              tr(item.status),
-              new Date(item.createdAt).toLocaleString(root.dataset.lang || undefined)
-            ])
+            for (const value of [item.target, tr(item.status), App.formatDateTime(item.createdAt)])
               row.append(node("td", value));
             const cell = node("td");
             const actions = [{ label: tr("view"), action: run(() => show(item)) }];

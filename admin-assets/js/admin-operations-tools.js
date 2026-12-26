@@ -82,7 +82,7 @@
       return body;
     };
     const pre = data => {
-      const el = n("pre", JSON.stringify(data, null, 2), "bg-light p-3 rounded text-break fs-8");
+      const el = n("pre", JSON.stringify(data, App.siteTime.jsonReplacer, 2), "bg-light p-3 rounded text-break fs-8");
       el.style.maxHeight = "360px";
       el.style.overflow = "auto";
       el.style.whiteSpace = "pre-wrap";
@@ -517,7 +517,7 @@
           },
           stroke: { width: 2 },
           markers: { size: 3 },
-          xaxis: { type: "datetime" },
+          xaxis: { type: "datetime", labels: { formatter: App.siteTime.chartLabel, hideOverlappingLabels: true } },
           yaxis: { min: 0, labels: { formatter: value => Number(value.toFixed(2)) + (unit ? " " + unit : "") } },
           tooltip: { x: { formatter: value => App.formatDateTime(value) } },
           series: [{ name: t(label), data }]
@@ -839,7 +839,7 @@
           row(rows, [
             item.branch,
             item.sha,
-            item.committedAt,
+            App.formatDateTime(item.committedAt),
             button(t("select_branch"), async () => {
               branchTarget.value = item.sha;
               branchTarget.dataset.branch = item.branch;

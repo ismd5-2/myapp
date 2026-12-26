@@ -119,7 +119,7 @@ window.renderKeyringCenter = async (host, { has, alive }) => {
             const row = node("tr");
             row.dataset.rotationId = item.id;
             row.append(
-              node("td", item.createdAt),
+              node("td", App.formatDateTime(item.createdAt)),
               node("td", item.activeId + " · " + item.host, "text-break"),
               node("td", t("keyring_state_" + item.status))
             );

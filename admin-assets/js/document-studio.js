@@ -159,7 +159,7 @@
         history.append(el("h4", App.t("frontend.trash.email_draft_trash"), "fs-5 mb-2"));
         for (const item of state.draftArchives) {
           const row = el("div", "", "d-flex flex-wrap gap-2 align-items-center mb-2");
-          row.append(el("span", new Date(item.at).toLocaleString(), "text-muted"));
+          row.append(el("span", App.formatDateTime(item.at), "text-muted"));
           for (const [action, label] of [
             ["restore-draft", "admin.restore"],
             ["purge-draft", "frontend.trash.delete_forever"]
@@ -202,7 +202,7 @@
       for (const item of state.history || []) {
         const b = el(
           "button",
-          t("studio_restore") + " · " + new Date(item.at).toLocaleString() + " · " + (item.note || ""),
+          t("studio_restore") + " · " + App.formatDateTime(item.at) + " · " + (item.note || ""),
           "btn btn-sm btn-light d-block mb-2 text-break"
         );
         b.type = "button";

@@ -148,13 +148,13 @@
         const scheduled = row.schedule?.status === "scheduled" && row.status === "approved";
         const notify = el("p", "", "mt-3 text-muted");
         if (row.schedule) {
-          const time = new Date(row.schedule.at).toLocaleString(undefined, { timeZone: row.schedule.zone });
+          const time = App.formatDateTime(row.schedule.at);
           notify.textContent =
             t(row.status === "cancelled" ? "cancelled" : row.schedule.status) +
             " · " +
             time +
             " · " +
-            row.schedule.zone;
+            App.siteTime.settings().timeZone;
           panel.append(notify);
         }
         if (scheduled && can)
@@ -170,8 +170,7 @@
             )
           );
         if (row.status === "approved" && can && !stale) {
-          const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-          const zone = localZone === "Asia/Saigon" ? "Asia/Ho_Chi_Minh" : localZone;
+          const zone = App.siteTime.settings().timeZone;
           const slot = el("div", "", "d-flex gap-2 flex-wrap mt-3");
           const input = el("input", "", "form-control form-control-sm");
           input.type = "datetime-local";
@@ -183,11 +182,11 @@
             input,
             cmd(scheduled ? "reschedule" : "schedule", async () => {
               requireClean();
-              const date = new Date(input.value);
+              const date = new Date(App.siteTime.parseInput(input.value, zone));
               if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw new Error(t("future"));
               if (
                 !(await App.confirm(
-                  t("schedule_ask") + " " + date.toLocaleString() + " · " + zone + " · " + row.digest.slice(0, 12)
+                  t("schedule_ask") + " " + App.formatDateTime(date) + " · " + zone + " · " + row.digest.slice(0, 12)
                 )) ||
                 !active()
               )
