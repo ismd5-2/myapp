@@ -72,6 +72,7 @@ test(
       });
       const page = await browser.newPage();
       const urls = [];
+      const summaryReads = () => urls.filter(url => new URL(url).pathname === "/api/admin/system/tasks/summary").length;
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       page.on("request", request => {
@@ -94,7 +95,16 @@ test(
         assert.equal(filters.archiveColumn, github ? "auto" : "1 / -1");
       };
       const badge = "[data-task-center-header-toggle] .badge";
-      await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "1", { timeout: 15000 }, badge);
+      const waitForRunning = count =>
+        page.waitForFunction(
+          (selector, value) =>
+            document.querySelector(selector)?.textContent === value &&
+            document.querySelector('[data-task-center-metric="running"]')?.textContent === value,
+          { timeout: 15000 },
+          badge,
+          String(count)
+        );
+      await waitForRunning(1);
       assert.equal(
         await page.$eval("[data-task-center-header-toggle]", button => button.getAttribute("aria-expanded")),
         "false"
@@ -104,7 +114,7 @@ test(
       await checkFilters(false);
       assert.equal(await page.$eval("[data-task-center-rows]", el => el.dataset.taskCenterRows), "1");
       assert.ok(urls.some(url => url.includes("/system/tasks/list?") && url.includes("limit=20")));
-      assert.ok(urls.some(url => url.endsWith("/system/tasks/summary")));
+      assert.equal(summaryReads(), 0, "the initial header and page use the socket");
       assert.equal(await page.$eval(rows, el => el.dataset.taskCenterRow), String(firstTask._id));
       assert.equal(await page.$$eval("[data-task-center-row] img", elements => elements.length), 0);
       await page.$$eval(rows, elements => elements.at(-1)?.scrollIntoView({ block: "end" }));
@@ -112,7 +122,16 @@ test(
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 27, { timeout: 16000 }, rows);
       await page.$$eval(rows, elements => (window.retainedTaskRow = elements[1]));
       assert.ok(urls.some(url => /system\/tasks\/list\?.*cursor=/.test(url)));
-      assert.ok(urls.some(url => url.includes("/system/tasks/list?status=running&limit=10")));
+      assert.ok(
+        urls.some(url => {
+          const { pathname, searchParams } = new URL(url);
+          return (
+            pathname.endsWith("/system/tasks/list") &&
+            searchParams.get("status") === "running" &&
+            searchParams.get("limit") === "10"
+          );
+        })
+      );
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 2);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
 
@@ -179,7 +198,8 @@ test(
       assert.equal(await page.evaluate(() => window.retainedTaskRow.isConnected), true);
       assert.equal(await page.$$eval(rows, elements => elements.length), 28);
 
-      await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "2", { timeout: 15000 }, badge);
+      await waitForRunning(2);
+      assert.equal(summaryReads(), 0, "task changes update both counters without HTTP");
       await page.evaluate(() => {
         document.querySelector("dialog[open]")?.close();
         const insights = document.querySelector("details.card.mt-5");
@@ -228,6 +248,23 @@ test(
       assert.equal(savedSettings.autoPurgeEnabled, false);
       assert.equal(savedSettings.protectActiveTasks, true);
       assert.deepEqual(errors, []);
+
+      // Change the fixture silently so only the disconnected read, then the
+      // reconnect snapshot, can bring both views up to date.
+      await SystemTask.updateOne({ _id: next._id }, { $set: { status: "queued" } });
+      await page.evaluate(() => {
+        App.socket.disconnect();
+        document.querySelector(".tc-refresh:not([data-task-center-header-refresh])").click();
+      });
+      await waitForRunning(1);
+      assert.equal(summaryReads(), 1);
+      await SystemTask.updateOne({ _id: next._id }, { $set: { status: "running" } });
+      await page.evaluate(() => {
+        App.socket.connect();
+      });
+      await waitForRunning(2);
+      assert.equal(summaryReads(), 1, "reconnecting restores both counters through the socket");
+
       await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
       await page.waitForSelector("[data-admin-users-body]", { timeout: 14000 });
       await page.waitForSelector("[data-task-center-header]", { timeout: 14000 });
@@ -239,6 +276,7 @@ test(
       );
       await services.tasks.notify(next._id, "updated");
       await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "0", { timeout: 15000 }, badge);
+      assert.equal(summaryReads(), 1, "the header keeps using the socket after leaving Task Center");
       const [original, retry, differentRepo] = await SystemTask.create([
         {
           kind: "github.workflow.run",

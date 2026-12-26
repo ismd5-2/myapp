@@ -7,13 +7,33 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
-## 1.158.1 · 26/12/2026
+## 1.161.2 · 27/12/2026
 
 - Phiên đăng nhập mới nhất có hiệu lực trên các máy chủ. Khi MongoDB tạm thời không phản hồi, Socket.IO đóng kết nối để thử lại và giữ thông tin đăng nhập. Trạng thái trực tuyến theo từng thiết bị. Redis tải lại cấu hình nếu có thay đổi trong lúc đọc.
 - Trình chỉnh sửa MongoDB giữ nguyên số nguyên 64 bit trong tài liệu lồng nhau. Thay đổi riêng kiểu BSON cũng yêu cầu tải lại bản ghi trước khi ghi đè.
 - Bản sao dùng chung một thời điểm đọc MongoDB. Khôi phục toàn bộ và xác minh cô lập đối soát ví, giao dịch, thanh toán, hoàn tiền, hoa hồng và quyền sử dụng. Chặn khôi phục riêng các bảng tài chính liên quan. Mốc gia tăng bị hỏng kích hoạt lần sao lưu đầy đủ mới.
 - Màn hình mở lại hàng đợi hiển thị cả lô email chưa chuẩn bị và số người nhận dự kiến còn lại. Thử lại thông báo website giữ giờ hẹn. NotifyVN nhận đủ tin khi các lần ghi hoàn tất khác thứ tự.
 - Giỏ hàng nhận mã sản phẩm viết hoa và chặn mã trùng. Trang quản trị giữ bộ lọc đơn hàng khi phân trang.
+
+## 1.161.1 · 27/12/2026
+
+- Thanh trên cùng và [Trung tâm tác vụ](docs/DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611) dùng chung số liệu qua Socket.IO theo quyền từng tài khoản. Chỉ gọi HTTP `/api/admin/system/tasks/summary` khi mất kết nối hoặc không kết nối được.
+
+## 1.161.0 · 27/12/2026
+
+- SSH Terminal thu gọn biểu mẫu sau khi kết nối, hiển thị máy chủ và thời lượng phiên. Thêm tìm kiếm trong đầu ra, sao chép vùng chọn, cuộn về dòng mới nhất và phím điều khiển trên điện thoại. Sáu lệnh mẫu chỉ điền vào ô trống để quản trị viên xem trước.
+- Tách dữ liệu và sự kiện đóng giữa các phiên SSH liên tiếp. Xóa thông tin xác thực khi gửi hoặc đổi đích. Giữ quy trình kiểm tra dấu vân tay và quyền quản trị hiện có.
+
+## 1.160.1 · 27/12/2026
+
+- Trang Máy chủ và tự động hóa chỉ tải lại bảng có thay đổi. Heartbeat vẫn chạy mỗi 5 giây. Khi trạng thái ổn định, thời điểm heartbeat mới không làm phát `management:changed`.
+- Giới hạn sự kiện theo trang quản trị đang xem và quyền truy cập. Khi quay lại trang hoặc kết nối lại, cả hai bảng đồng bộ một lần.
+
+## 1.159.0 · 26/12/2026
+
+- [Trợ lý vận hành MCP](docs/MCP_DESK.md) cho phép tạo quy trình chỉ đọc, lưu ghi chú mã hóa và đặt lịch theo giờ Việt Nam với hạn mức riêng.
+- Thêm bảy công cụ đọc về sự cố, CI, Android, SEO, truy cập, đặt món và đối soát ví nội bộ. Mở rộng danh mục tiện ích, xem thử và đăng ký báo cáo đã xác minh.
+- Hỗ trợ nhập số liệu tổng hợp có thời hạn và tạo báo cáo cục bộ về mã nguồn, chuyển máy và APK. Thêm bản nháp nội dung Việt và Anh.
 
 ## 1.158.0 · 26/12/2026
 

@@ -169,10 +169,25 @@ const adminFeeds = new Map([
   ["admin:user-presence", "users"],
   ["core:database-health", "database"],
   ["security:defense:metrics", "defense"],
+  ["management:changed", "management"],
   ["operations:changed", "operations"]
 ]);
 
 const adminFeedNames = new Set(adminFeeds.values());
+
+function managementWatching() {
+  if (!io) return false;
+  for (const socket of adminSockets) {
+    if (socket.data.scopedAdminFeeds && socket.data.adminFeed !== "management") continue;
+    if (allowed(socket, "modules.read")) return true;
+  }
+  return false;
+}
+
+function managementChanged(change) {
+  // Each web process observes the same MongoDB state. Relaying through the cluster would duplicate updates.
+  localEmitPermission("modules.read", "management:changed", change);
+}
 
 function localEmitPermission(grant, event, data, createData) {
   if (!io) return;
@@ -574,6 +589,7 @@ function init(server) {
           ack({ error: "unavailable" });
         }
       });
+      socket.on("task-center:summary", tasks.summaryHandler(socket));
       socket.on("task-center:watch", async (enabled, ack) => {
         if (!canAdmin("tasks.read") && !canAdmin("system.read"))
           return typeof ack === "function" && ack({ error: "forbidden" });
@@ -735,6 +751,7 @@ function init(server) {
       });
 
       let lastSshConnect = 0;
+      let sshGeneration = 0;
       let lastSshProbe = 0;
       let lastSshTrust = 0;
       socket.on("ssh:probe", async (payload, ack) => {
@@ -766,9 +783,11 @@ function init(server) {
         if (!canAdmin()) return ack({ error: "forbidden" });
         if (Date.now() - lastSshConnect < 2000) return ack({ error: "busy" });
         lastSshConnect = Date.now();
+        const generation = ++sshGeneration;
         try {
           await sshTerminal.verifyKnown(socket, payload || {});
-          if (!canAdmin()) return ack({ error: "forbidden" });
+          // Navigating away can cancel a request before an SSH client even exists.
+          if (generation !== sshGeneration || !canAdmin()) return ack({ error: "forbidden" });
           const data = await sshTerminal.connect(socket, payload || {});
           if (!canAdmin()) {
             sshTerminal.close(socket, { emit: false });
@@ -787,6 +806,7 @@ function init(server) {
         if (canAdmin()) sshTerminal.resize(socket, value);
       });
       socket.on("ssh:disconnect", () => {
+        sshGeneration++;
         if (canAdmin()) sshTerminal.close(socket);
       });
 
@@ -835,6 +855,10 @@ function init(server) {
           socket.data.adminFeed = socket.data.adminAccessVerified && adminFeedNames.has(input.feed) ? input.feed : null;
           if (socket.data.adminFeed === "analytics" && canAdmin("analytics.read"))
             socket.emit("analytics:online", analytics.onlineSnapshot());
+          if (socket.data.adminFeed === "management" && canAdmin("modules.read"))
+            require("./managementNodes")
+              .observeManagement(true)
+              .catch(error => logger.warn("management.snapshot_failed", { error }));
         });
       } else if (canAdmin("analytics.read")) socket.emit("analytics:online", analytics.onlineSnapshot());
       let visibleSince = 0,
@@ -1273,6 +1297,8 @@ module.exports = {
   broadcastOnline,
   analyticsRecorded,
   apiMonitorWatching,
+  managementWatching,
+  managementChanged,
   emitLocalAdmins,
   emitLocalPermission,
   emitLocalUser,

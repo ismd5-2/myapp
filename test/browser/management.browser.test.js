@@ -8,7 +8,7 @@ const uri = process.env.ISMD5_MANAGEMENT_BROWSER_URI;
 test(
   "Management: authenticated API, reader permissions, vi/en light/dark 320/390/1280 and modal lifecycle",
   { skip: !uri, timeout: 240000 },
-  async () => {
+  async t => {
     assert.equal(uri, "mongodb://127.0.0.1:27177/app_ci_qmanagement_browser");
     await mongoose.connect(uri);
     await mongoose.connection.dropDatabase();
@@ -107,6 +107,31 @@ test(
             );
             await page.click(".modal.show .btn-close");
             await page.waitForFunction(() => !document.querySelector(".modal.show"));
+            if (lang === "vi" && theme === "light" && width === 320) {
+              await t.waitFor(() => assert.ok(services.realtime.managementWatching()));
+              const calls = [];
+              page.on("request", req => {
+                const match = new URL(req.url()).pathname.match(/^\/api\/admin\/management\/(nodes|runs)$/);
+                if (match) calls.push(match[1]);
+              });
+              const nodes = require("../../services/managementNodes");
+              await nodes.heartbeat();
+              await nodes.heartbeat();
+              const next = key =>
+                page.waitForResponse(res => new URL(res.url()).pathname === "/api/admin/management/" + key);
+              const runs = next("runs");
+              services.realtime.managementChanged({ nodes: false, runs: true });
+              assert.equal((await runs).status(), 200);
+              assert.deepEqual(calls, ["runs"]);
+              const peers = next("nodes");
+              services.realtime.managementChanged({ nodes: true, runs: false });
+              assert.equal((await peers).status(), 200);
+              assert.deepEqual(calls, ["runs", "nodes"]);
+              const both = Promise.all([next("runs"), next("nodes")]);
+              services.realtime.managementChanged({});
+              await both;
+              assert.deepEqual(calls.sort(), ["nodes", "nodes", "runs", "runs"]);
+            }
             await context.close();
           }
       assert.deepEqual(errors, []);

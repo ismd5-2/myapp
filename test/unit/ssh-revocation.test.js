@@ -91,3 +91,29 @@ test("the interactive SSH shell uses xterm-256color and supports narrow mobile r
   assert.deepEqual(stream.lastDimensions, { rows: 8, cols: 20 });
   ssh.close(current, { emit: false });
 });
+
+test("delayed SSH output, stderr and close belong only to their original stream", async () => {
+  const shared = socket("late-stream");
+  const events = [];
+  shared.emit = (...event) => events.push(event);
+  const open = async () => {
+    const pending = ssh.connect(shared, options);
+    const client = clients.at(-1);
+    client.emit("ready");
+    const stream = new EventEmitter();
+    stream.stderr = new EventEmitter();
+    stream.end = () => {};
+    client.shellCallback(null, stream);
+    await pending;
+    return stream;
+  };
+  const old = await open();
+  const current = await open();
+  old.emit("data", "old");
+  old.stderr.emit("data", "old error");
+  old.emit("close");
+  current.emit("data", Buffer.from("new"));
+  assert.deepEqual(events, [["ssh:output", "new"]]);
+  current.emit("close");
+  assert.deepEqual(events.at(-1), ["ssh:state", { connected: false, reason: "remote_closed" }]);
+});

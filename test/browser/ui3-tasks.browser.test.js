@@ -249,16 +249,22 @@ test(
       });
       const page = await browser.newPage();
       const errors = [];
+      let summaryReads = 0;
+      page.on("request", request => {
+        if (new URL(request.url()).pathname === "/api/admin/system/tasks/summary") summaryReads++;
+      });
       page.on("pageerror", error => errors.push(error.message));
       await page.setViewport({ width: 390, height: 735 });
       await page.setCookie(...(await sessionCookies(base, scopedSession.token)));
       await page.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-task-center-header-toggle]", { timeout: 20000 });
       await page.click("[data-task-center-header-toggle]");
-      await page.waitForFunction(() => document.querySelectorAll("[data-task-center-header-row]").length === 1, {
-        timeout: 12000
-      });
-      assert.equal(await page.$eval("[data-task-center-header-toggle] .badge", element => element.textContent), "1");
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll("[data-task-center-header-row]").length === 1 &&
+          document.querySelector("[data-task-center-header-toggle] .badge")?.textContent === "1",
+        { timeout: 12000 }
+      );
       assert.equal(
         await page.$$eval("[data-task-center-header-row]", elements =>
           elements.some(el => el.textContent.includes("Hidden"))
@@ -341,18 +347,23 @@ test(
         element => element.textContent
       );
       assert.ok(translations.some(dictionary => staleText.includes(dictionary.frontend.task_center_v2.stale_badge)));
-      const refreshResponse = page.waitForResponse(response => response.url().includes("/system/tasks/summary"));
+      assert.equal(summaryReads, 0);
+      // A manual refresh must fetch a fresh, scoped socket summary even if no change event was sent.
+      await SystemTask.updateOne({ _id: coreTasks[0]._id }, { $set: { stale: false } });
       await page.$eval("[data-task-center-restore-warning]", element => {
-        // Require the real summary repaint, not just the warning left over from
-        // the first load or an unrelated response from the header widget.
         element.hidden = true;
         element.previousElementSibling.querySelector("button").click();
       });
-      assert.equal((await refreshResponse).status(), 200);
       await page.waitForFunction(() => {
         const warning = document.querySelector("[data-task-center-restore-warning]");
-        return warning && !warning.hidden;
+        return (
+          warning &&
+          !warning.hidden &&
+          document.querySelector('[data-task-center-metric="stale"]')?.textContent === "0" &&
+          document.querySelector('.task-center-header-panel [data-task-filter="stale"] strong')?.textContent === "0"
+        );
       });
+      assert.equal(summaryReads, 0, "manual refresh must stay on the shared socket");
       await page.$eval("details.card.mt-5", element => (element.open = true));
       assert.equal(await page.$('[data-task-center-insight="settings"]'), null);
       assert.equal(await page.$$eval("[data-task-center-row] img", elements => elements.length), 0);
@@ -394,8 +405,13 @@ test(
       const headerRows = "[data-task-center-header-row]";
       const headerDetail = "[data-task-center-header-detail]";
       await page.click("[data-task-center-header-toggle]");
-      await page.waitForFunction(selector => document.querySelectorAll(selector).length === 10, {}, headerRows);
-      assert.equal(await page.$eval("[data-task-center-header-toggle] .badge", element => element.textContent), "11");
+      await page.waitForFunction(
+        selector =>
+          document.querySelectorAll(selector).length === 10 &&
+          document.querySelector("[data-task-center-header-toggle] .badge")?.textContent === "11",
+        {},
+        headerRows
+      );
       assert.ok(
         await page.$$eval(headerRows, rows => rows.every(row => row.textContent.includes("Running header fixture")))
       );
@@ -441,6 +457,7 @@ test(
       await page.waitForSelector(headerDetail + "[open]", { hidden: true });
       await page.waitForFunction(id => !document.querySelector(`[data-task-center-header-row="${id}"]`), {}, openedId);
       assert.equal(page.url(), usersUrl);
+      assert.equal(summaryReads, 0, "the scoped header stays on the socket after navigation and progress updates");
       assert.deepEqual(errors, []);
       await page.close();
       await SystemTask.deleteMany({ _id: { $in: headerFixtures.map(task => task._id) } });

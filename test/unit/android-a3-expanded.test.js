@@ -11,8 +11,8 @@ test("native A3 menu only includes server gated, fixed read-only API sections", 
   const sections = [
     ...contract.matchAll(/^\s{4}([A-Z_]+)\(AdminGroup\.\w+, (?:null|"[^"]+"), "(\/api\/admin[^"]*)"/gm)
   ];
-  assert.equal(sections.length, 23);
-  assert.equal(new Set(sections.map(item => item[2])).size, 23);
+  assert.equal(sections.length, 24);
+  assert.equal(new Set(sections.map(item => item[2])).size, 24);
   assert.match(contract, /access\.available && \(grant == null \|\| access\.can\(grant\)\)/);
   assert.match(contract, /never render raw administrative JSON/);
   assert.doesNotMatch(contract, /password.*to|apiKey.*to|secret.*to/);
@@ -63,7 +63,7 @@ test("every native section matches the backend grant registry", () => {
     .filter(line => line.includes("AdminGroup."))
     .map(line => line.match(/^\s+([A-Z_]+)\(AdminGroup\.\w+, (null|"[^"]+"), "([^"]+)"/))
     .filter(Boolean);
-  assert.equal(sections.length, 23);
+  assert.equal(sections.length, 24);
   for (const [, section, declared, endpoint] of sections) {
     const expected = declared === "null" ? null : declared.slice(1, -1);
     const actual = policy.forRequest({ originalUrl: endpoint, method: "GET" });

@@ -2,7 +2,7 @@
 
 Áp dụng từ 1.126.0. Giữ hai lối vào **Hệ thống → Phát hành → Cập nhật** và **Hệ thống → Sao lưu & khôi phục → Sao lưu**. Người trực cần ghi lại mã tác vụ, bản ứng dụng, điểm dữ liệu và người duyệt trong hồ sơ sự cố. Dùng giờ UTC để đối chiếu các máy.
 
-## Phiên đăng nhập, NotifyVN và sao lưu · 1.158.1
+## Phiên đăng nhập, NotifyVN và sao lưu · 1.161.2
 
 Triển khai cùng phiên bản cho web và worker. Production cần MongoDB replica set có giao dịch và hỗ trợ đọc snapshot ngoài giao dịch (MongoDB 5.0 trở lên). Trường nội bộ `users.notifyVnClock` được tạo khi ghi thông báo đủ điều kiện. Ứng dụng tiếp tục dùng mốc thời gian và ID hiện có. Không cần chạy migration hay xóa Redis. Tải lại tài liệu MongoDB đã mở nếu gặp xung đột phiên bản.
 

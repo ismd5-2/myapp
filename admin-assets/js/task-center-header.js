@@ -73,6 +73,8 @@
     let disposed = false;
     let liveRelease = null;
     let refreshController = null;
+    let summaryFailed = false;
+    let listFailed = false;
     let refreshTimer = null;
     let isOpen = false;
     let selectedMetric = "running";
@@ -91,9 +93,14 @@
       refreshController = null;
       taskRows.reset();
       if (restoreFocus && active()) toggle.focus({ preventScroll: true });
-      scheduleRefresh();
     };
+    function showStatus() {
+      statusMessage.textContent = summaryFailed || listFailed ? t("load_error") : "";
+    }
     const renderSummary = summary => {
+      if (!active()) return;
+      summaryFailed = false;
+      showStatus();
       update(summary);
       const running = summary.running ?? (Number(summary?.counts?.running) || 0) + (Number(summary?.liveRunning) || 0);
       badge.textContent = running > 99 ? "99+" : String(running);
@@ -178,33 +185,33 @@
     }
     async function refresh({ announce = true } = {}) {
       if (!active() || document.hidden) return;
+      if (announce) void window.TaskCenterLive.refreshSummary();
+      if (!isOpen) return;
       refreshController?.abort();
       const controller = new AbortController();
       refreshController = controller;
       const { signal } = controller;
-      if (isOpen && announce) statusMessage.textContent = t("loading");
-      const [summary, content] = await Promise.allSettled([
-        App.request("/api/admin/system/tasks/summary", { signal }),
-        isOpen
-          ? App.request(
-              selectedMetric === "running"
-                ? "/api/admin/system/tasks/list?status=running&limit=" + LIMIT + "&live=true&metric=running"
-                : "/api/admin/system/tasks/list?limit=" + LIMIT + "&metric=" + selectedMetric,
-              { signal }
-            )
-          : Promise.resolve(null)
-      ]);
-      if (!active() || signal.aborted) return;
-      if (summary.status === "fulfilled") renderSummary(summary.value.data);
-      if (content.status === "fulfilled" && content.value) {
-        const { items = [], liveItems = [] } = content.value.data || {};
+      if (announce) statusMessage.textContent = t("loading");
+      try {
+        const content = await App.request(
+          selectedMetric === "running"
+            ? "/api/admin/system/tasks/list?status=running&limit=" + LIMIT + "&live=true&metric=running"
+            : "/api/admin/system/tasks/list?limit=" + LIMIT + "&metric=" + selectedMetric,
+          { signal }
+        );
+        if (!active() || signal.aborted) return;
+        const { items = [], liveItems = [] } = content.data || {};
         renderRows([...liveItems, ...items]);
+        listFailed = false;
+      } catch {
+        if (!active() || signal.aborted) return;
+        listFailed = true;
       }
-      statusMessage.textContent = summary.status === "rejected" || content.status === "rejected" ? t("load_error") : "";
+      showStatus();
     }
     function scheduleRefresh() {
       if (!active() || document.hidden) return;
-      if (refreshTimer) return;
+      if (refreshTimer || (!isOpen && !detailModal)) return;
       refreshTimer = setTimeout(() => {
         refreshTimer = null;
         void refresh({ announce: false });
@@ -258,11 +265,15 @@
     document.addEventListener("visibilitychange", onVisibilityChange);
     liveRelease = window.TaskCenterLive?.acquire({
       onChanged: scheduleRefresh,
+      onSummary: renderSummary,
+      onSummaryError() {
+        summaryFailed = true;
+        showStatus();
+      },
       onState: setConnection,
       onSnapshot: scheduleRefresh
     });
     if (!liveRelease) setConnection("offline");
-    void refresh();
 
     return () => {
       if (disposed) return;

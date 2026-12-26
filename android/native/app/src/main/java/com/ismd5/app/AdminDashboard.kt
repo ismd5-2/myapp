@@ -27,6 +27,7 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
     AdminSection.USERS -> R.string.admin_users
     AdminSection.ADDONS -> R.string.admin_addons
+    AdminSection.SUPPORT -> R.string.admin_support
     AdminSection.AUDIT -> R.string.admin_audit
     AdminSection.PERMISSIONS -> R.string.admin_permissions
     AdminSection.SITE -> R.string.admin_site
@@ -401,7 +402,8 @@ internal fun metricLabel(key: String) = when (key) {
     searchUsers: (String) -> Unit, selectUser: (String) -> Unit,
     backToUsers: () -> Unit, retryUserActivity: () -> Unit,
     canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit,
-    selectedOperation: NativeOperation? = null, inspectOperation: (String) -> Unit = {}, closeOperation: () -> Unit = {}, openInbox: () -> Unit = {}
+    selectedOperation: NativeOperation? = null, inspectOperation: (String) -> Unit = {}, closeOperation: () -> Unit = {}, openInbox: () -> Unit = {},
+    goHome: () -> Unit = {}, openTicket: (String) -> Unit = {}, openWeb: () -> Unit = {}
 ) {
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
@@ -461,7 +463,7 @@ internal fun metricLabel(key: String) = when (key) {
             LaunchedEffect(section, page, selectedUser?.id, userQuery) { scroll.scrollTo(0) }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DashboardHeader(stringResource(R.string.app_name), busy, openInbox, refreshSession, logout)
+                DashboardHeader(stringResource(R.string.app_name), busy, openInbox, refreshSession, logout, goHome, openWeb)
                 if (!docked) navigate()
                 if (sections.size > 1) {
                     key(group) {
@@ -517,8 +519,8 @@ internal fun metricLabel(key: String) = when (key) {
                             if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             row.id?.let { id ->
-                                OutlinedButton(onClick = { inspectOperation(id) }, enabled = !busy) {
-                                    Text(stringResource(R.string.operation_details))
+                                OutlinedButton(onClick = { if (section == AdminSection.SUPPORT) openTicket(id) else inspectOperation(id) }, enabled = !busy) {
+                                    Text(stringResource(if (section == AdminSection.SUPPORT) R.string.support_open else R.string.operation_details))
                                 }
                             }
                         }

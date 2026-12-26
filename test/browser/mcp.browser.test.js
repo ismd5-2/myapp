@@ -252,7 +252,28 @@ for (const groupName of ["browser", "panels", "bundle"])
             await page.waitForSelector(report + selector("agentSave"), { visible: true });
             await click("enableOps");
             await confirm(page, labels.enableOpsConfirm);
+            await press(page, "#mcp-nav-desk");
+            await press(page, selector("deskOpen"));
+            await press(page, selector("deskExample"));
+            const desk = "#mcp-work-desk ";
+            await page.waitForSelector(desk + selector("deskDown"), { visible: true });
+            assert.deepEqual(await page.$$eval(desk + "[name=deskRole]", nodes => nodes.map(n => n.value)), [
+              "overview",
+              "pipeline"
+            ]);
+            await press(page, desk + selector("deskDown"));
+            await page.select(desk + "[name=deskWhen]", "issue");
+            await press(page, desk + selector("deskPreview"));
+            await page.waitForFunction(
+              label => document.querySelector("[data-desk-result]")?.innerText.includes(label),
+              {},
+              labels.deskUnits
+            );
+            await press(page, desk + selector("agentRun"));
+            await page.waitForSelector(desk + "[data-desk-result] h5", { visible: true });
+            await layout(page, "desk results");
             await press(page, "#mcp-nav-monitor");
+            assert.equal(await page.$("[data-desk-result]"), null);
             await page.waitForSelector("#mcp-work-monitor .border-bottom", { visible: true });
             await layout(page, "live access history");
             await press(page, "#mcp-nav-watchers");
@@ -289,6 +310,7 @@ for (const groupName of ["browser", "panels", "bundle"])
               "operations"
             );
             for (const [tab, target] of [
+              ["desk", selector("deskOpen")],
               ["directory", "#mcp-work-directory input"],
               ["monitor", "#mcp-work-monitor"],
               ["watchers", '[data-mcp-watch="cpu"]'],
@@ -296,6 +318,11 @@ for (const groupName of ["browser", "panels", "bundle"])
             ]) {
               await press(english, "#mcp-nav-" + tab);
               await english.waitForSelector(target, { visible: true });
+              if (tab === "desk") {
+                await press(english, target);
+                await english.waitForSelector("input[name=deskPrompt]", { visible: true });
+                assert.match(await english.$eval("#mcp-work-desk", n => n.innerText), /Suggest workflow/);
+              }
               if (tab === "releaseFlow") {
                 await english.select('#mcp-work-releaseFlow select[name="flowScenario"]', "incomplete");
                 await press(english, target);

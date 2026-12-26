@@ -4,11 +4,20 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-function createClient() {
+function createClient({ connected = true, read = async () => ({ summary: { running: 1 } }), request } = {}) {
   const listeners = new Map();
   const commands = [];
   const socket = {
-    connected: true,
+    connected,
+    active: true,
+    timeout(ms) {
+      assert.equal(ms, 10000);
+      return this;
+    },
+    emitWithAck(event) {
+      commands.push({ event });
+      return read();
+    },
     on(event, listener) {
       const rows = listeners.get(event) || new Set();
       rows.add(listener);
@@ -19,7 +28,7 @@ function createClient() {
     },
     emit(event, enabled, ack) {
       commands.push({ event, enabled });
-      if (event === "task-center:watch" && enabled === true) ack?.({ items: [{ id: "snapshot" }] });
+      if (event === "task-center:watch" && enabled === true) ack?.(null, { items: [{ id: "snapshot" }] });
     },
     dispatch(event, ...args) {
       for (const listener of listeners.get(event) || []) listener(...args);
@@ -46,9 +55,9 @@ function createClient() {
       return documentListeners.get(event)?.size || 0;
     }
   };
-  const window = { App: { socket } };
+  const window = { App: { socket, request } };
   const source = fs.readFileSync("admin-assets/js/task-center-live.js", "utf8");
-  vm.runInNewContext(source, { window, document, setTimeout, clearTimeout });
+  vm.runInNewContext(source, { window, document, setTimeout, clearTimeout, AbortController });
   return { live: window.TaskCenterLive, socket, document, commands };
 }
 
@@ -202,7 +211,7 @@ test("shared task realtime store keeps one socket watch for header and inspector
   assert.equal(commands.filter(item => item.event === "task-center:watch" && item.enabled === true).length, 1);
   assert.equal(socket.listenerCount("task-center:changed"), 1);
   assert.equal(firstSnapshots.length, 1);
-  assert.equal(secondSnapshots.length, 0, "late consumers fetch their own scoped snapshot from the API");
+  assert.equal(secondSnapshots.length, 0, "late consumers do not start another watch");
 
   socket.dispatch("task-center:changed", { id: "changed", version: 2 });
   assert.equal(firstChanges.length, 1);
@@ -296,4 +305,124 @@ test("progress uses measured counts, preserves more precise native values and le
   assert.equal(view({ progressTotal: 0 }).percent, null);
   assert.equal(view({ progressTotal: null }).animated, true);
   assert.equal(view({ progressMode: "indeterminate", progress: 1 }).percent, null);
+});
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("one socket summary feeds both views, coalesces bursts and catches changes during a read", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = Promise.withResolvers();
+  const read = t.mock.fn(async () => ({ summary: { running: 3 } }));
+  read.mock.mockImplementationOnce(async () => ({ summary: { running: 1 } }));
+  read.mock.mockImplementationOnce(() => pending.promise, 1);
+  const request = t.mock.fn();
+  const { live, socket, commands } = createClient({ read, request });
+  const header = [];
+  const page = [];
+  const closeHeader = live.acquire({ onSummary: data => header.push(data.running) });
+  await settle();
+  const closePage = live.acquire({ onSummary: data => page.push(data.running) });
+  assert.deepEqual(page, [1]);
+  assert.equal(read.mock.callCount(), 1);
+  for (let i = 0; i < 10; i++) socket.dispatch("task-center:changed", { id: i });
+  t.mock.timers.tick(250);
+  assert.equal(read.mock.callCount(), 2);
+  socket.dispatch("task-center:changed", { refresh: true });
+  t.mock.timers.tick(250);
+  assert.equal(read.mock.callCount(), 2);
+  pending.resolve({ summary: { running: 2 } });
+  await settle();
+  t.mock.timers.tick(250);
+  await settle();
+  assert.deepEqual(header, [1, 2, 3]);
+  assert.deepEqual(page, header);
+  assert.equal(commands.filter(item => item.event === "task-center:summary").length, 3);
+  assert.equal(request.mock.callCount(), 0);
+  closePage();
+  closeHeader();
+});
+
+test("startup waits for the handshake and a failed summary ACK never enables HTTP", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const request = t.mock.fn();
+  const failure = t.mock.fn();
+  const read = t.mock.fn(async () => ({ error: "forbidden" }));
+  read.mock.mockImplementationOnce(async () => {
+    throw new Error("timeout");
+  });
+  const { socket, live } = createClient({ connected: false, read, request });
+  const release = live.acquire({ onSummaryError: failure });
+  await live.refreshSummary();
+  t.mock.timers.tick(60000);
+  assert.equal(read.mock.callCount(), 0);
+  socket.connected = true;
+  socket.dispatch("connect");
+  await settle();
+  t.mock.timers.tick(5000);
+  await settle();
+  t.mock.timers.tick(60000);
+  assert.equal(failure.mock.callCount(), 2);
+  assert.equal(request.mock.callCount(), 0);
+  release();
+});
+
+test("disconnected summary backs off, pauses while hidden and cancels stale HTTP on reconnect", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = Promise.withResolvers();
+  const request = t.mock.fn(async () => ({ data: { running: 4 } }));
+  request.mock.mockImplementationOnce(() => pending.promise, 2);
+  const { live, socket, document } = createClient({ connected: false, request });
+  const counts = [];
+  const release = live.acquire({ onSummary: data => counts.push(data.running) });
+  socket.dispatch("connect_error");
+  t.mock.timers.tick(500);
+  await settle();
+  socket.dispatch("connect_error");
+  t.mock.timers.tick(4999);
+  assert.equal(request.mock.callCount(), 1);
+  t.mock.timers.tick(1);
+  await settle();
+  t.mock.timers.tick(9999);
+  assert.equal(request.mock.callCount(), 2);
+  document.hidden = true;
+  document.dispatch("visibilitychange");
+  t.mock.timers.tick(60000);
+  assert.equal(request.mock.callCount(), 2);
+  document.hidden = false;
+  document.dispatch("visibilitychange");
+  t.mock.timers.tick(500);
+  const [url, { signal }] = request.mock.calls[2].arguments;
+  assert.equal(url, "/api/admin/system/tasks/summary");
+  socket.connected = true;
+  socket.dispatch("connect");
+  assert.equal(signal.aborted, true);
+  pending.resolve({ data: { running: 99 } });
+  await settle();
+  t.mock.timers.tick(60000);
+  assert.deepEqual(counts, [4, 4, 1]);
+  assert.equal(request.mock.callCount(), 3);
+  socket.connected = false;
+  socket.dispatch("disconnect");
+  release();
+  t.mock.timers.tick(60000);
+  assert.equal(request.mock.callCount(), 3);
+});
+
+test("late socket replies cannot replace the disconnected summary or outlive the view", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = Promise.withResolvers();
+  const request = t.mock.fn(async () => ({ data: { running: 5 } }));
+  const { live, socket } = createClient({ read: () => pending.promise, request });
+  const counts = [];
+  const release = live.acquire({ onSummary: data => counts.push(data.running) });
+  socket.connected = false;
+  socket.dispatch("disconnect");
+  t.mock.timers.tick(500);
+  await settle();
+  pending.resolve({ summary: { running: 99 } });
+  await settle();
+  assert.deepEqual(counts, [5]);
+  release();
+  t.mock.timers.tick(60000);
+  assert.equal(request.mock.callCount(), 1);
 });

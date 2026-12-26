@@ -143,8 +143,10 @@ async function store(values, dedupeKey, ordered) {
       );
       item = result.value;
       if (result.lastErrorObject.updatedExisting) return { item, replayed: true };
-    } else {
+    } else if (session) {
       [item] = await Notification.create([values], { session });
+    } else {
+      item = await Notification.create(values);
     }
     if (session) {
       const clock = await Notification.db.collection("users").findOneAndUpdate(

@@ -15,6 +15,10 @@ const special = {
 const profiles = {
   Viewer: ["system_health", "system_version", "system_overview"],
   Monitor: ["system_health", "task_summary", "backup_health", "system_metrics"],
+  Investigation: ["release_incidents", "api_performance", "ci_efficiency"],
+  Audience: ["seo_snapshot", "visitor_trends"],
+  Commerce: ["menu_trends", "deposit_reconciliation"],
+  Diagnostics: ["notification_diagnostics", "mika_readiness"],
   Triage: ["task_summary", "task_reconciliation", "incident_triage", "release_assessment"],
   Support: ["support_queue", "support_reply_draft"],
   Publishing: ["translation_health", "addon_compatibility"],

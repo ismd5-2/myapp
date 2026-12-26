@@ -104,6 +104,22 @@ class MorpheComposeTest {
                         }
                         AuthScreen(AuthUi(screen = page, session = session, adminVerification = methods), vm, "vi") {}
                     }
+                    "guest", "home", "profile", "security", "passkeys", "approval", "preferences" -> {
+                        val device = LoginDevice("a".repeat(24), "192.0.2.5", "Android · Chrome", "10:08", "10:18")
+                        val account = AccountUi(loaded = true, profile = Profile("fixture", "Minh Anh", "demo", "demo@example.org", true),
+                            home = HomeSummary(1250000, 2, 50000, 6, 9, emptyList()), unread = 3, hasApproval = true,
+                            security = LoginSecurity(true,true,true,listOf(device),listOf(device.copy(current = true)),false),
+                            preferences = NotificationPrefs(listOf("account","messages","system","addons").associateWith {
+                                NotificationChannels(true,false,true) }))
+                        val page = Portal.entries.find { it.name.lowercase() == screen } ?: Portal.HOME
+                        val state = AuthUi(screen = if (screen == "approval") Screen.CHALLENGE else Screen.SESSION,
+                            session = if (screen in listOf("guest","approval")) SessionSnapshot.Guest else
+                                SessionSnapshot.Verified("fixture", AdminAccess(true, setOf("*"))),
+                            registrationEnabled = true, passkeyAvailable = true, portal = page, account = account,
+                            publicHome = PublicHome("Quang", "", listOf("SMS","Email","Facebook","Zalo").map { Contact(it, "") }),
+                            challengeKind = ChallengeKind.APPROVAL)
+                        AuthScreen(state, vm, "vi") {}
+                    }
                     "inbox" -> InboxContent(notices, false, false, {}, {}, {}, {})
                     "download", "installing", "available" -> NativeUpdateScreen("ISMD5", "0.6.1",
                         NativeUpdateState(if (screen == "download") "downloading" else screen, release, 29239528),
@@ -121,7 +137,8 @@ class MorpheComposeTest {
         }
         for (name in listOf("login", "register", "forgot", "reset", "verify", "challenge", "change",
             "session", "captcha", "connect", "connect_error", "dashboard", "users", "inbox", "download",
-            "installing", "available", "settings", "site", "seo", "orders", "jobs", "email_required", "device", "action")) {
+            "installing", "available", "settings", "site", "seo", "orders", "jobs", "email_required", "device", "action",
+            "guest", "home", "profile", "security", "passkeys", "approval", "preferences")) {
             compose.runOnIdle {screen=name}
             compose.waitForIdle()
             if (name == "login") compose.onNodeWithText(activity.getString(R.string.forgot)).assertIsDisplayed()
@@ -134,6 +151,17 @@ class MorpheComposeTest {
             target.parentFile!!.mkdirs()
             target.outputStream().use {bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
         }
+    }
+    @Test fun sixCellsHaveOneEditableFieldAndPreserveRecoveryCodes() {
+        var code by mutableStateOf("")
+        activity.setContent { NativeTheme { VerificationCode(code, true, true) { code = it } } }
+        compose.onNode(hasSetTextAction()).performTextReplacement("012-345")
+        compose.runOnIdle { Assert.assertEquals("012345", code) }
+        compose.onNode(hasSetTextAction()).performTextReplacement("ABCD-EFGH")
+        compose.runOnIdle { Assert.assertEquals("ABCD-EFGH", code) }
+        Assert.assertNull(normalizedCode("ABCD-EFGH", false))
+        Assert.assertFalse(validCode("12345"))
+        Assert.assertFalse(validCode("1234567"))
     }
     @Test fun lightScreens()=capture("light")
     @Test fun darkScreens()=capture("dark")

@@ -62,7 +62,7 @@ data class LoginMethods(
 sealed interface SessionSnapshot {
     data object Guest : SessionSnapshot
     data object EmailVerificationRequired : SessionSnapshot
-    data class AdminVerificationRequired(val methods: AdminVerification) : SessionSnapshot
+    data class AdminVerificationRequired(val methods: AdminVerification, val userId: String = "") : SessionSnapshot
     data object PasswordChangeRequired : SessionSnapshot
     data class Verified(val userId: String, val admin: AdminAccess) : SessionSnapshot
 }
@@ -84,12 +84,20 @@ class CaptchaHandoff internal constructor(
     internal val id: String, internal val proof: String, val browserUrl: String
 ) { override fun toString() = "CaptchaHandoff([redacted])" }
 
-enum class AccountLinkKind { RESET, VERIFY }
+enum class AccountLinkKind { RESET, VERIFY, APPROVAL }
 class AccountLink(val kind: AccountLinkKind, val token: String) {
     override fun toString() = "AccountLink($kind, [redacted])"
     companion object {
         fun parse(raw: String, siteHost: String): AccountLink? = try {
             val uri = URI(raw.trim())
+            val approvalId = uri.rawPath?.removePrefix("/login-approvals/")
+            if (uri.scheme == "https" && uri.host == siteHost && uri.port in listOf(-1, 443) &&
+                uri.rawUserInfo == null && uri.rawFragment == null && uri.rawQuery == null &&
+                uri.rawPath.startsWith("/login-approvals/") && approvalId != null && objectId.matches(approvalId)) {
+                AccountLink(AccountLinkKind.APPROVAL, approvalId)
+            } else parseToken(uri, siteHost)
+        } catch (_: Exception) { null }
+        private fun parseToken(uri: URI, siteHost: String): AccountLink? {
             val kind = when (uri.rawPath) {
                 "/reset-password", "/auth/reset-password" -> AccountLinkKind.RESET
                 "/verify-email", "/auth/verify-email" -> AccountLinkKind.VERIFY
@@ -98,13 +106,13 @@ class AccountLink(val kind: AccountLinkKind, val token: String) {
             val fields = uri.rawQuery?.split("&").orEmpty()
             val tokens = fields.filter { it.substringBefore("=") == "token" }
             val token = tokens.singleOrNull()?.substringAfter("=", "")
-            if (uri.scheme != "https" || uri.host != siteHost || uri.port !in listOf(-1, 443) ||
+            return if (uri.scheme != "https" || uri.host != siteHost || uri.port !in listOf(-1, 443) ||
                 uri.rawUserInfo != null || uri.rawFragment != null || kind == null ||
                 token == null || !Regex("[A-Za-z0-9_-]{1,200}").matches(token) ||
                 fields.any { it.substringBefore("=") !in setOf("token", "admin") } ||
                 fields.count { it.substringBefore("=") == "admin" } > 1 ||
                 fields.any { it.substringBefore("=") == "admin" && it != "admin=1" }) null
             else AccountLink(kind, token)
-        } catch (_: Exception) { null }
+        }
     }
 }
