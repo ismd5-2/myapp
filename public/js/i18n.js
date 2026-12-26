@@ -190,7 +190,11 @@
         return this.number(value, { style: "currency", currency });
       },
       date(value, options) {
-        return new Intl.DateTimeFormat(this.locale, options).format(new Date(value));
+        if (!options && window.App.siteTime) return window.App.formatDateTime(value);
+        return new Intl.DateTimeFormat(this.locale, {
+          ...options,
+          timeZone: window.App.siteTime?.settings().timeZone ?? options?.timeZone
+        }).format(new Date(value));
       },
       preparePage,
       applyPage,

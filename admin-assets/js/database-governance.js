@@ -129,8 +129,7 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
           [
             tr("last_check"),
             info.latestVerification?.checkedAt
-              ? new Date(info.latestVerification.checkedAt).toLocaleString() +
-                (info.latestVerification.success ? " ✓" : " !")
+              ? App.formatDateTime(info.latestVerification.checkedAt) + (info.latestVerification.success ? " ✓" : " !")
               : tr("not_verified")
           ]
         ]) {
@@ -171,7 +170,7 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
               const row = el("tr");
               row.append(
                 el("td", String(item.id), "fs-8 text-break"),
-                el("td", item.createdAt ? new Date(item.createdAt).toLocaleString() : "—", "fs-8"),
+                el("td", item.createdAt ? App.formatDateTime(item.createdAt) : "—", "fs-8"),
                 el("td", (item.sizeBytes / 1024 / 1024).toFixed(1) + " MB", "fs-8 text-end")
               );
               target.append(row);
@@ -245,7 +244,7 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
       const row = el("tr");
       const text = el("td", "", "fs-8 text-break");
       text.append(
-        el("div", item.status + " · " + new Date(item.createdAt).toLocaleString(), "fw-semibold"),
+        el("div", item.status + " · " + App.formatDateTime(item.createdAt), "fw-semibold"),
         el("div", tr("snapshot_id") + ": " + item.backupId),
         el("div", tr("document_id") + ": " + item.documentId),
         el("div", item.reason, "text-muted")
@@ -300,9 +299,9 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
       const row = el("tr");
       const body = el("td", "", "fs-8 text-break");
       body.append(
-        el("div", item.action + " · " + new Date(item.createdAt).toLocaleString(), "fw-semibold"),
+        el("div", item.action + " · " + App.formatDateTime(item.createdAt), "fw-semibold"),
         el("div", (item.actor || "—") + " · " + item.requestId, "text-muted"),
-        el("pre", JSON.stringify(item.metadata || {}, null, 2), "small text-muted text-break")
+        el("pre", JSON.stringify(item.metadata || {}, App.siteTime.jsonReplacer, 2), "small text-muted text-break")
       );
       row.append(body);
       return row;

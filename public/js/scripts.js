@@ -1433,28 +1433,6 @@
     return wrap;
   }
 
-  let dateFormatter;
-  function formatDateTime(value, locale = window.App?.i18n?.locale || document.documentElement.lang || "vi-VN") {
-    if (value == null || value === "") return "";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-    // A dashboard tick formats many timestamps with the same locale and options.
-    if (!dateFormatter || dateFormatter.locale !== locale)
-      dateFormatter = {
-        locale,
-        format: new Intl.DateTimeFormat(locale, {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: false
-        }).format
-      };
-    return dateFormatter.format(date);
-  }
-
   window.App = Object.assign(window.App || {}, {
     adminEditorUnlimited: document.body?.dataset?.appFullAdmin === "true",
     csrfToken: meta,
@@ -1501,7 +1479,6 @@
       return fallback;
     },
     actionMenu,
-    formatDateTime,
     getData: url => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
@@ -1961,6 +1938,24 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   let initialClient = null;
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
 
+  // Request only the two device fields on a consented visit. Older browsers and
+  // privacy settings can omit either one. Never hold up the socket handshake.
+  let deviceHints = null;
+  async function readDeviceHints() {
+    if (!trackingEnabled || !activeVisitId || !navigator.userAgentData?.getHighEntropyValues || deviceHints) return;
+    const current = (deviceHints = {});
+    try {
+      const { model, platformVersion } = await navigator.userAgentData.getHighEntropyValues([
+        "model",
+        "platformVersion"
+      ]);
+      if (current !== deviceHints || !trackingEnabled || !consented() || (!model && !platformVersion)) return;
+      Object.assign(current, { model, platformVersion });
+      if (socket.connected && activeVisitId) sendActivity("analytics:heartbeat");
+    } catch {
+      // Client Hints may be denied by the browser's permissions policy.
+    }
+  }
   const clientInfo = () => {
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
     return {
@@ -1974,6 +1969,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
       language: navigator.language || "",
       timezoneOffset: new Date().getTimezoneOffset(),
       platform: navigator.userAgentData?.platform || navigator.platform || "",
+      ...(trackingEnabled && activeVisitId && deviceHints),
       vendor: navigator.vendor || "",
       cookieEnabled: navigator.cookieEnabled === true,
       online: navigator.onLine !== false,
@@ -2011,6 +2007,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     ...(approvalMode ? { transports: ["websocket"] } : {})
   });
   window.App.socket = socket;
+  void readDeviceHints();
   // Only one admin view owns the panel. Discard stale cleanup and never queue
   // intermediate selections while offline. User presence consists of deltas,
   // so keep those while the Users screen is mounted even in a hidden tab.
@@ -2143,6 +2140,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     const enabled = config?.analytics?.enabled !== false && consented();
     if (enabled === trackingEnabled) return;
     trackingEnabled = enabled;
+    deviceHints = null;
     activeVisitId = "";
     if (!enabled && socket.connected) socket.emit("analytics:revoke");
     // Renew handshake cookies without changing the authentication session.
@@ -2190,6 +2188,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     if (leaving) socket.emit("analytics:leave", analyticsPayload());
     const reconnect = trackingEnabled && !activeVisitId && visitId;
     activeVisitId = String(visitId || "");
+    void readDeviceHints();
     try {
       activePath = new URL(String(path || location.pathname), location.origin).pathname;
     } catch {

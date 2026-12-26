@@ -52,7 +52,7 @@ window.databaseJobControls = ({
       " · " +
       t("status_" + job.status) +
       " · " +
-      new Date(job.createdAt).toLocaleString() +
+      App.formatDateTime(job.createdAt) +
       " · " +
       job.id.slice(-6)
     );
@@ -108,7 +108,7 @@ window.databaseJobControls = ({
       bar,
       el(
         "div",
-        t("identifier") + " " + job.id + " · " + t("valid") + " " + new Date(job.validUntil).toLocaleString(),
+        t("identifier") + " " + job.id + " · " + t("valid") + " " + App.formatDateTime(job.validUntil),
         "fs-8 text-muted text-break"
       )
     );
@@ -474,7 +474,7 @@ window.renderDatabaseBatches = ({ host, before, scope, el, button, live, has, cl
     other.add(new Option(t("current"), ""));
     for (const item of history)
       if (item._id !== snapshot._id && item.operation !== "create")
-        other.add(new Option(new Date(item.createdAt).toLocaleString() + " · " + item._id.slice(-6), item._id));
+        other.add(new Option(App.formatDateTime(item.createdAt) + " · " + item._id.slice(-6), item._id));
     const list = el("div", "", "my-3");
     pane.append(other, list);
     line.append(compare, pane);

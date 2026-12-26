@@ -49,29 +49,6 @@
         row.append(element);
         return element;
       };
-      const device = ua => {
-        const os = /Android/i.test(ua)
-          ? "Android"
-          : /iPhone|iPad/i.test(ua)
-            ? "iOS"
-            : /Windows/i.test(ua)
-              ? "Windows"
-              : /Macintosh/i.test(ua)
-                ? "macOS"
-                : /Linux/i.test(ua)
-                  ? "Linux"
-                  : "";
-        const browser = /Edg/i.test(ua)
-          ? "Edge"
-          : /Firefox/i.test(ua)
-            ? "Firefox"
-            : /Chrome|CriOS/i.test(ua)
-              ? "Chrome"
-              : /Safari/i.test(ua)
-                ? "Safari"
-                : "";
-        return [browser, os].filter(Boolean).join(" · ") || ua || "—";
-      };
       const relative = value => {
         const seconds = Math.round((new Date(value) - Date.now()) / 1000);
         const formatter = new Intl.RelativeTimeFormat(document.documentElement.lang || "vi", { numeric: "auto" });
@@ -96,19 +73,18 @@
         isActive: () => root.isConnected && !controller.signal.aborted,
         searchText: item =>
           [
-            device(item.userAgent),
+            item.deviceLabel || "—",
             item.ip,
-            new Date(item.createdAt).toLocaleString(),
+            App.formatDateTime(item.createdAt),
             item.current ? labels.current : item.active ? labels.active : labels.closed
           ].join(" "),
         append: (items, { target }) => {
           for (const item of items) {
             const row = document.createElement("tr");
-            const name = cell(row, device(item.userAgent), "text-gray-800 fw-semibold");
-            name.title = item.userAgent;
+            cell(row, item.deviceLabel || "—", "text-gray-800 fw-semibold text-break");
             cell(row, item.ip || "—", "text-nowrap");
             const time = cell(row, relative(item.createdAt), "text-nowrap");
-            time.title = new Date(item.createdAt).toLocaleString();
+            time.title = App.formatDateTime(item.createdAt);
             const state = cell(row, item.current ? labels.current : item.active ? labels.active : labels.closed);
             state.className = "text-nowrap " + (item.current ? "text-success" : "text-muted");
             target.append(row);
@@ -153,19 +129,18 @@
             const details = document.createElement("div"),
               name = document.createElement("div"),
               meta = document.createElement("div");
-            name.className = "fw-bold text-gray-800";
-            name.textContent = device(item.userAgent) + (item.current ? " · " + labels.current : "");
-            name.title = item.userAgent;
+            name.className = "fw-bold text-gray-800 text-break";
+            name.textContent = (item.deviceLabel || "—") + (item.current ? " · " + labels.current : "");
             meta.className = "text-muted fs-7";
             meta.textContent = "IP: " + (item.ip || "—") + " · " + relative(item.createdAt);
-            meta.title = new Date(item.createdAt).toLocaleString();
+            meta.title = App.formatDateTime(item.createdAt);
             details.append(name, meta);
             if (item.lastUsedAt && Number.isFinite(Date.parse(item.lastUsedAt))) {
               const lastUsed = document.createElement("time");
               lastUsed.className = "d-block text-muted fs-7";
               lastUsed.dateTime = item.lastUsedAt;
               lastUsed.textContent = labels.lastUsed + " · " + relative(item.lastUsedAt);
-              lastUsed.title = new Date(item.lastUsedAt).toLocaleString();
+              lastUsed.title = App.formatDateTime(item.lastUsedAt);
               details.append(lastUsed);
             }
             const button = document.createElement("button");
@@ -174,7 +149,7 @@
             button.textContent = labels.signOut;
             button.dataset.sessionRevoke = item.id;
             button.addEventListener("click", async () => {
-              if (!(await App.confirm(labels.signOutConfirm + " " + device(item.userAgent) + " — IP: " + item.ip)))
+              if (!(await App.confirm(labels.signOutConfirm + " " + (item.deviceLabel || "—") + " — IP: " + item.ip)))
                 return;
               button.disabled = true;
               try {
@@ -203,9 +178,8 @@
             row.className = "d-flex flex-wrap align-items-center justify-content-between gap-3 border rounded p-4 mb-3";
             const details = document.createElement("div");
             const name = document.createElement("div");
-            name.className = "fw-bold text-gray-800";
-            name.textContent = device(item.userAgent);
-            name.title = item.userAgent;
+            name.className = "fw-bold text-gray-800 text-break";
+            name.textContent = item.deviceLabel || "—";
             const meta = document.createElement("div");
             meta.className = "text-muted fs-7";
             meta.textContent =
@@ -227,7 +201,8 @@
               button.className = "btn btn-sm " + (approve ? "btn-light-success" : "btn-light-danger");
               button.textContent = approve ? labels.approve : labels.reject;
               button.addEventListener("click", async () => {
-                if (!(await App.confirm(labels.confirm + " " + device(item.userAgent) + " — IP: " + item.ip))) return;
+                if (!(await App.confirm(labels.confirm + " " + (item.deviceLabel || "—") + " — IP: " + item.ip)))
+                  return;
                 actions.querySelectorAll("button").forEach(b => (b.disabled = true));
                 try {
                   await App.request("/api/auth/login-approvals/" + item._id + "/decision", {

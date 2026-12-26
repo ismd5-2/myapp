@@ -58,7 +58,8 @@ window.renderManagement = host => {
     detailAbort = new AbortController();
     try {
       const data = await request("/nodes/" + encodeURIComponent(row._id), { signal: detailAbort.signal });
-      if (!stopped) modal(t("details"), make("pre", JSON.stringify(data, null, 2), "text-wrap text-break"));
+      if (!stopped)
+        modal(t("details"), make("pre", JSON.stringify(data, App.siteTime.jsonReplacer, 2), "text-wrap text-break"));
     } catch (e) {
       if (!stopped && e.name !== "AbortError") App.toast(e.message, true);
     }
@@ -239,7 +240,7 @@ window.renderManagement = host => {
       button = make("button", t("details"), "btn btn-sm btn-light");
     button.type = "button";
     button.addEventListener("click", () =>
-      modal(t("details"), make("pre", JSON.stringify(row, null, 2), "text-wrap text-break"))
+      modal(t("details"), make("pre", JSON.stringify(row, App.siteTime.jsonReplacer, 2), "text-wrap text-break"))
     );
     cell.append(button);
     tr.append(cell);

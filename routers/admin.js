@@ -8,7 +8,7 @@
 const express = require("express");
 const versions = require("../services/websiteRevisions");
 const User = require("../models/User");
-const browserInfo = require("../middleware/analytics").browserInfo;
+const deviceInfo = require("../services/deviceInfo");
 const CronJob = require("../models/CronJob");
 const CronRun = require("../models/CronRun");
 const EmailLog = require("../models/EmailLog");
@@ -158,6 +158,8 @@ router.put("/site-settings", async (req, res) => {
       appName: settings.appName,
       theme: settings.theme,
       pageLoader: settings.pageLoader,
+      timeZone: settings.timeZone,
+      dateTimeFormat: settings.dateTimeFormat,
       language: settings.language,
       maintenance: settings.maintenance,
       registrationEnabled: settings.registrationEnabled,
@@ -354,15 +356,19 @@ router.post("/users/:id/permissions/preview", async (req, res) =>
 );
 router.get("/users/:id/activity", async (req, res) => {
   validation.objectId(req.params.id);
-  const user = await User.findById(req.params.id).select("+settings.f2a.secret");
+  const user = await User.findById(req.params.id).select("+settings.f2a.secret +loginHistory");
   if (!user) throw new AppError(404, "errors.user_not_found");
   const safe = user.toJSON();
+  const presence = services.userPresence.snapshot(user._id);
   return res.apiSuccess({
-    presence: services.userPresence.snapshot(user._id),
+    presence,
     lastLoginAt: safe.lastLoginAt,
     lastLoginIp: safe.lastLoginIp,
     lastLoginUserAgent: safe.lastLoginUserAgent,
-    browser: browserInfo(safe.lastLoginUserAgent || ""),
+    browser: deviceInfo.browserInfo(safe.lastLoginUserAgent || ""),
+    deviceLabel: presence.online
+      ? deviceInfo.describe(presence.userAgent, presence.client).label
+      : deviceInfo.describe(safe.lastLoginUserAgent, user.loginHistory?.at(-1)?.deviceHints).label,
     lastSeenAt: safe.lastSeenAt,
     lastPath: safe.lastPath,
     lastClient: safe.lastClient || {},
@@ -2663,6 +2669,7 @@ router.get("/audit/:id", async (req, res) => {
   if (!item) throw new AppError(404, "errors.not_found");
   const { evidenceHolds, ...visible } = item;
   const result = services.audit.sanitizeEntry(visible);
+  if (result.userAgent) result.deviceLabel = deviceInfo.describe(result.userAgent, result.deviceHints).label;
   const operation = await require("../services/journalOperations").resolve(item, req.user);
   if (
     !operation &&

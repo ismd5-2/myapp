@@ -492,7 +492,7 @@
             item.to,
             state(item.status),
             String(item.attempts),
-            item.sentAt ? new Date(item.sentAt).toLocaleString() : "—",
+            item.sentAt ? App.formatDateTime(item.sentAt) : "—",
             item.lastError || "—"
           ])
             row.append(n("td", value, "text-break"));

@@ -3,7 +3,7 @@ window.DatabaseTrends = (() => {
   const t = (key, vars) => App.t(["database_trends", key].join("."), vars);
   const number = value =>
     value == null ? t("unknown") : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
-  const stamp = at => (at ? new Date(at).toLocaleString() : t("unknown"));
+  const stamp = at => (at ? App.formatDateTime(at) : t("unknown"));
   const bytes = value =>
     value == null ? t("unknown") : new Intl.NumberFormat(undefined, { style: "unit", unit: "byte" }).format(value);
   function mount({ host, el, btn, database, collection, active }) {

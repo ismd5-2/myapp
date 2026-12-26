@@ -76,12 +76,14 @@ test(
             document.documentElement.lang = lang;
             document.documentElement.dataset.bsTheme = theme;
             document.querySelector("main").innerHTML = overview;
+            window.config = { site: { timeZone: "Asia/Ho_Chi_Minh", dateTimeFormat: "DD/MM/YYYY HH:mm:ss" } };
             window.App = { t: key => key.split(".").reduce((item, part) => item[part], { help_center, support }) };
           },
           { lang, theme, help_center, support, overview }
         );
         for (const name of ["style.bundle", "web-ui", "support"])
           await page.addStyleTag({ path: path.join(root, "public/css/" + name + ".css") });
+        await page.addScriptTag({ path: path.join(root, "public/js/site-time.js") });
         await page.addScriptTag({ path: path.join(root, "public/js/support.js") });
         assert.equal(await page.$eval(".help-hero h1", h => getComputedStyle(h).color), "rgb(255, 255, 255)");
         assert.equal(await page.$eval(".help-search", form => form.getAttribute("action")), "/support/guides");
@@ -92,6 +94,7 @@ test(
           window.dispose = window.SupportPage.mount(document.querySelector("main"), { mode: "staff" });
         });
         await page.waitForSelector(".ticket-row");
+        assert.equal(await page.$eval(".ticket-row time", el => el.textContent), "23/12/2026 15:00:00");
         assert.equal(await page.$$eval(".ticket-nav button", nodes => nodes.length), 2);
         assert.ok(await page.$eval(".ticket-grid-wrap", el => el.scrollWidth <= el.clientWidth + 1));
         assert.equal(

@@ -6,6 +6,7 @@ const CoreJob = require("../models/CoreJob");
 const ZoneModel = require("../models/CloudflareManagerZone");
 const User = require("../models/User");
 const audit = require("./audit");
+const siteTime = require("./siteTime");
 const jobs = require("./jobQueue");
 const Z = require("./cloudflareManagerZones");
 const D = require("./cloudflareManagerDns");
@@ -57,11 +58,11 @@ async function history(id, query = {}) {
     ["until", "$lt"]
   ]) {
     if (!query[key]) continue;
-    if (typeof query[key] !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(query[key])) throw D.fail();
-    const value = new Date(query[key] + "T00:00:00Z");
-    if (!Number.isFinite(value.valueOf()) || value.toISOString().slice(0, 10) !== query[key]) throw D.fail();
-    if (key === "until") value.setUTCDate(value.getUTCDate() + 1);
-    (filter.createdAt ||= {})[operator] = value;
+    const start = siteTime.dayStart(query[key]);
+    if (!Number.isFinite(start)) throw D.fail();
+    const at = key === "until" ? siteTime.dayStart(siteTime.addDays(query[key], 1)) : start;
+    if (!Number.isFinite(at)) throw D.fail();
+    (filter.createdAt ||= {})[operator] = new Date(at);
   }
   const [rows, total] = await Promise.all([
     Op.find(filter)

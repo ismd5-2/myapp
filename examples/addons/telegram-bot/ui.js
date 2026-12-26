@@ -48,7 +48,7 @@
       )
     ];
     const chatPattern = /^(?:-?(?!0+$)\d{1,20}|@[A-Za-z0-9_]{5,32})$/;
-    const when = value => (value ? new Date(value).toLocaleString() : "—");
+    const when = value => (value ? App.formatDateTime(value) : "—");
     const yesNo = value => (value ? tr("Có", "Yes") : tr("Không", "No"));
     const statusText = value => {
       const labels = {

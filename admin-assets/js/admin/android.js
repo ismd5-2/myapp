@@ -785,7 +785,7 @@
         append: (items, { target }) => {
           for (const item of items) {
             const tr = ctx.node("tr");
-            ctx.cell(tr, new Date(item.createdAt).toLocaleString());
+            ctx.cell(tr, App.formatDateTime(item.createdAt));
             ctx.cell(tr, t(item.action));
             ctx.cell(tr, t(item.state));
             target.append(tr);
@@ -834,7 +834,7 @@
     }
     function renderNetworkRow(target, flow) {
       const tr = ctx.node("tr");
-      ctx.cell(tr, new Date(flow.startedAt).toLocaleString());
+      ctx.cell(tr, App.formatDateTime(flow.startedAt));
       ctx.cell(tr, flow.packageName || t("network_group") + " (" + (flow.packageNames || []).length + ")");
       ctx.cell(tr, flow.transport + " " + flow.ip + ":" + flow.port);
       ctx.cell(
@@ -938,7 +938,7 @@
 
     function renderNotificationRow(target, item) {
       const row = ctx.node("tr");
-      ctx.cell(row, new Date(item.postedAt).toLocaleString());
+      ctx.cell(row, App.formatDateTime(item.postedAt));
       ctx.cell(row, item.appName + "\n" + item.packageName);
       ctx.cell(row, item.title);
       ctx.cell(row, String(item.text).slice(0, 160));

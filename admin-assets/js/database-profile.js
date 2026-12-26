@@ -52,7 +52,7 @@ window.renderDatabaseProfile = ({ host, database, collection, records, live, el,
       const { items } = (await App.request(endpoint + "/history?" + new URLSearchParams(scope), { signal })).data;
       if (signal.aborted || !live()) return;
       for (const item of items) {
-        const label = new Date(item.measuredAt).toLocaleString() + " · " + item.summary.sampled;
+        const label = App.formatDateTime(item.measuredAt) + " · " + item.summary.sampled;
         previous.add(new Option(label, item._id, false, item._id === selected));
       }
     } catch (error) {
@@ -67,7 +67,7 @@ window.renderDatabaseProfile = ({ host, database, collection, records, live, el,
     const summary = el("div", "", "d-flex flex-wrap gap-2 align-items-center mb-3");
     summary.append(
       el("span", t("count", { count: data.sampled, limit: data.limit }), "badge badge-light-primary"),
-      el("span", new Date(data.measuredAt).toLocaleString(), "fs-8 text-muted"),
+      el("span", App.formatDateTime(data.measuredAt), "fs-8 text-muted"),
       el(
         "span",
         t("reason_" + data.reason),
@@ -80,7 +80,7 @@ window.renderDatabaseProfile = ({ host, database, collection, records, live, el,
       output.append(
         el(
           "p",
-          t("prior", { date: new Date(data.previousAt).toLocaleString(), count: data.previousSampled }),
+          t("prior", { date: App.formatDateTime(data.previousAt), count: data.previousSampled }),
           "fs-8 text-muted"
         )
       );

@@ -7,7 +7,7 @@ window.renderBackupLibrary = async ({ ctx, host, read, active, signal, refresh }
     Number.isFinite(n)
       ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(n / 1048576) + " MiB"
       : "—";
-  const date = n => (n ? new Date(n).toLocaleDateString() : "—");
+  const date = n => (n ? App.siteTime.formatDate(n) : "—");
   const space = () => node("div", "", "d-flex flex-wrap gap-3 align-items-center my-3");
   const line = (text, cls = "") => node("div", text, "text-break " + cls);
   const post = (route, body) => read(route, { method: "POST", body });
@@ -73,7 +73,8 @@ window.renderBackupLibrary = async ({ ctx, host, read, active, signal, refresh }
           foreColor: "var(--bs-gray-600)"
         },
         stroke: { width: 2 },
-        xaxis: { type: "datetime" },
+        xaxis: { type: "datetime", labels: { formatter: App.siteTime.chartLabel, hideOverlappingLabels: true } },
+        tooltip: { x: { formatter: App.formatDateTime } },
         yaxis: { title: { text: "MiB" } },
         colors: ["#009ef7", "#50cd89"]
       });

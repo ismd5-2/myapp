@@ -1,3 +1,7 @@
+## [Giờ và CSV · 1.162.0](docs/ANALYTICS_REPORTS.md)
+
+IPinfo dùng HTTPS tới `ipinfo.io:443`.
+
 ## 1.161.2 · Phiên, thông báo và sao lưu
 
 Đồng bộ web và worker trên MongoDB replica set 5.0 trở lên. Đọc [điều kiện sao lưu, xác minh tài chính và quay lui](docs/RECOVERY_CENTER.md) trước khi khôi phục. Không cần migration hoặc xóa Redis.

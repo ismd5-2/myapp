@@ -9,6 +9,7 @@ const crypto = require("crypto");
 const ejs = require("ejs");
 const navigation = require("./pageNavigation");
 const registration = require("./registrationPolicy");
+const siteTime = require("./siteTime");
 
 const preview = process.env.STAGING_SANDBOX === "true" && process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true";
 const cache = process.env.NODE_ENV === "production" && !preview;
@@ -59,6 +60,7 @@ function siteConfig() {
     site_theme: ["light", "dark", "system"].includes(c.site_theme) ? c.site_theme : "system",
     site_page_loader: c.site_page_loader === "metronic" ? "metronic" : "skeleton",
     site_language: require("./i18n").normalize(c.site_language),
+    ...siteTime.settings(),
     custom_code_version: Number(c.custom_code_version || 1) || 1,
     registration_enabled: registration.enabled(),
     site_announcement_enabled: c.site_announcement_enabled === true,
@@ -70,6 +72,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
   const user = req?.user || null;
   return {
     siteLayout: {},
+    formatDateTime: siteTime.formatDateTime,
     ...data,
     user,
     configs: globalThis.configs || {},

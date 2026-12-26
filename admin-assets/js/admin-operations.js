@@ -799,11 +799,8 @@
         [App.t("frontend.admin_operations.recipient"), detail.to],
         [App.t("login_security.state"), statusText(detail.status)],
         [App.t("frontend.admin_operations.attempts"), String(detail.attempts || 0)],
-        [
-          App.t("frontend.admin_operations.created"),
-          detail.createdAt ? new Date(detail.createdAt).toLocaleString() : ""
-        ],
-        [App.t("frontend.admin_operations.sent_2"), detail.sentAt ? new Date(detail.sentAt).toLocaleString() : ""]
+        [App.t("frontend.admin_operations.created"), detail.createdAt ? App.formatDateTime(detail.createdAt) : ""],
+        [App.t("frontend.admin_operations.sent_2"), detail.sentAt ? App.formatDateTime(detail.sentAt) : ""]
       ]) {
         const col = node("div", "", "col-md-6"),
           card = node("div", "", "border rounded p-3 h-100");
@@ -849,7 +846,11 @@
           body.append(node("div", label + ": " + (value || "—"), "text-break mb-2"));
         if (delivery.error)
           body.append(
-            node("pre", JSON.stringify(delivery.error, null, 2), "bg-light-danger rounded p-4 overflow-auto")
+            node(
+              "pre",
+              JSON.stringify(delivery.error, App.siteTime.jsonReplacer, 2),
+              "bg-light-danger rounded p-4 overflow-auto"
+            )
           );
       }
       const instance = bootstrap.Modal.getOrCreateInstance(modal);

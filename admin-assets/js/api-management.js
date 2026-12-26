@@ -287,11 +287,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
           editing = item._id;
           controls.name.value = item.name;
           controls.rateLimit.value = item.rateLimit;
-          controls.expiresAt.value = item.expiresAt
-            ? new Date(new Date(item.expiresAt).getTime() - new Date(item.expiresAt).getTimezoneOffset() * 60000)
-                .toISOString()
-                .slice(0, 16)
-            : "";
+          controls.expiresAt.value = App.siteTime.localInput(item.expiresAt);
           scopeInputs.forEach(input => (input.checked = item.scopes.includes(input.value)));
           cancel.hidden = false;
           save.textContent = App.t("addons.public_note_save");
@@ -380,7 +376,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
         const values = {
           name: controls.name.value,
           scopes: scopeInputs.filter(input => input.checked).map(input => input.value),
-          expiresAt: controls.expiresAt.value ? new Date(controls.expiresAt.value).toISOString() : null,
+          expiresAt: controls.expiresAt.value ? App.siteTime.inputISO(controls.expiresAt.value) : null,
           rateLimit: Number(controls.rateLimit.value)
         };
         if (!editing && !(await App.ensureRecentAuth())) return;

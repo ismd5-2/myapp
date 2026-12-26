@@ -55,10 +55,10 @@ window.createCodeEditorHistory = ctx => {
         node(
           "p",
           t("checkpoint_stats", {
-            time: new Date(item.time).toLocaleString(),
+            time: App.formatDateTime(item.time),
             count: item.count,
             size: item.bytes,
-            expires: new Date(item.expiresAt).toLocaleDateString()
+            expires: App.siteTime.formatDate(item.expiresAt)
           }),
           "fs-8 text-muted"
         ),
@@ -85,7 +85,7 @@ window.createCodeEditorHistory = ctx => {
       const select = node("select", "", "form-select w-auto mw-100");
       select.setAttribute("aria-label", t(key));
       for (const [index, item] of versions.entries()) {
-        const option = node("option", String(index + 1) + " · " + new Date(item.at).toLocaleString());
+        const option = node("option", String(index + 1) + " · " + App.formatDateTime(item.at));
         option.value = item.id;
         select.append(option);
       }

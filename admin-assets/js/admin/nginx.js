@@ -115,7 +115,11 @@ window.AdminModuleRegistry.define("nginx", ctx => {
         maintenanceConfirmed
       });
       if (disposed || host !== originHost || selected !== originInstance || generation !== originGeneration) return;
-      const content = node("pre", JSON.stringify(plan.receipt, null, 2), "bg-light p-4 text-wrap text-break");
+      const content = node(
+        "pre",
+        JSON.stringify(plan.receipt, App.siteTime.jsonReplacer, 2),
+        "bg-light p-4 text-wrap text-break"
+      );
       const preview = node("div", "", "card card-body mb-5");
       preview.append(node("h3", t("preview"), "fs-4"), content);
       panel.querySelector("[data-nginx-preview]")?.remove();
@@ -639,8 +643,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     until.setAttribute("aria-label", t("to_time"));
     const fillTime = value => {
       if (!value) return "";
-      const date = new Date(value * 1000);
-      return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      return App.siteTime.localInput(value * 1000);
     };
     from.value = fillTime(filters.since);
     until.value = fillTime(filters.until);
@@ -671,7 +674,10 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     }
     const applyFilters = () =>
       action(async () => {
-        if (from.value && until.value && from.value > until.value) {
+        if (
+          [from.value, until.value].some(value => value && !Number.isFinite(App.siteTime.parseInput(value))) ||
+          (from.value && until.value && from.value > until.value)
+        ) {
           App.toast(t("invalid_range"), true);
           until.focus();
           return;
@@ -681,8 +687,8 @@ window.AdminModuleRegistry.define("nginx", ctx => {
         filters = {
           ...(statusFilter.value ? { status: statusFilter.value } : {}),
           ...(ipFilter.value.trim() ? { ip: ipFilter.value.trim() } : {}),
-          ...(from.value ? { since: Date.parse(from.value) / 1000 } : {}),
-          ...(until.value ? { until: Date.parse(until.value) / 1000 } : {})
+          ...(from.value ? { since: App.siteTime.parseInput(from.value) / 1000 } : {}),
+          ...(until.value ? { until: App.siteTime.parseInput(until.value) / 1000 } : {})
         };
         cursor = olderCursor = null;
         viewerLines = [];
@@ -916,7 +922,11 @@ window.AdminModuleRegistry.define("nginx", ctx => {
         button(t("resync"), () =>
           action(async () => {
             const result = await request(base + "/operations/" + pendingId);
-            const detail = node("pre", JSON.stringify(result, null, 2), "bg-light p-4 text-wrap text-break");
+            const detail = node(
+              "pre",
+              JSON.stringify(result, App.siteTime.jsonReplacer, 2),
+              "bg-light p-4 text-wrap text-break"
+            );
             box.append(detail);
           })
         )
@@ -960,7 +970,11 @@ window.AdminModuleRegistry.define("nginx", ctx => {
               action(async () => {
                 const result = await request(base + "/operations/" + row.id);
                 sessionStorage.setItem("nginx-manager-operation", row.id);
-                const detail = node("pre", JSON.stringify(result, null, 2), "bg-light p-4 text-wrap text-break");
+                const detail = node(
+                  "pre",
+                  JSON.stringify(result, App.siteTime.jsonReplacer, 2),
+                  "bg-light p-4 text-wrap text-break"
+                );
                 box.append(detail);
                 if (result.action.startsWith("https-") && result.receipt?.operationError) {
                   const reason = result.receipt.operationError;

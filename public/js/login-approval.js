@@ -15,28 +15,6 @@
     let timer,
       busy = false;
 
-    // Use the reviewing device's time zone. The HTML alone has a labelled Vietnam-time fallback.
-    const locale = document.documentElement.lang || "vi";
-    const date = new Intl.DateTimeFormat(locale, { year: "numeric", month: "2-digit", day: "2-digit" });
-    const format = new Intl.DateTimeFormat(locale, {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-      timeZoneName: "shortOffset"
-    });
-    for (const element of root.querySelectorAll("[data-approval-time]")) {
-      const value = new Date(element.dateTime);
-      const parts = format.formatToParts(value);
-      const time = parts
-        .filter(p => p.type !== "timeZoneName")
-        .map(p => p.value)
-        .join("")
-        .trim();
-      element.textContent = time + "\n" + date.format(value);
-      root.querySelector("[data-approval-zone]").textContent = parts.find(p => p.type === "timeZoneName")?.value || "";
-    }
-
     function finish(value, label) {
       clearTimeout(timer);
       root.dataset.state = value;

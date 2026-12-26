@@ -45,10 +45,7 @@ function initApiKeys() {
     if (!scopesReady) return;
     editing = item.id;
     form.elements.name.value = item.name;
-    const date = item.expiresAt ? new Date(item.expiresAt) : null;
-    form.elements.expiry.value = date
-      ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-      : "";
+    form.elements.expiry.value = App.siteTime.localInput(item.expiresAt);
     for (const input of form.querySelectorAll('[name="scope"]')) input.checked = item.scopes.includes(input.value);
     submit.textContent = App.t("common.save");
     cancel.hidden = false;
@@ -148,13 +145,13 @@ function initApiKeys() {
             "div",
             App.t("api_keys.expires") +
               ": " +
-              (item.expiresAt ? new Date(item.expiresAt).toLocaleString() : App.t("frontend.api_keys.no_expiry"))
+              (item.expiresAt ? App.formatDateTime(item.expiresAt) : App.t("frontend.api_keys.no_expiry"))
           ),
           el(
             "div",
             App.t("frontend.api_keys.last_used") +
               ": " +
-              (item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : App.t("api_keys.never"))
+              (item.lastUsedAt ? App.formatDateTime(item.lastUsedAt) : App.t("api_keys.never"))
           ),
           el(
             "div",
@@ -235,7 +232,7 @@ function initApiKeys() {
         body: {
           name: form.elements.name.value,
           scopes,
-          expiresAt: form.elements.expiry.value ? new Date(form.elements.expiry.value).toISOString() : null
+          expiresAt: form.elements.expiry.value ? App.siteTime.inputISO(form.elements.expiry.value) : null
         }
       });
       if (disposed) return;

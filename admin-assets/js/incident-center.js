@@ -45,7 +45,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     return b;
   };
   const json = value => {
-    const p = el("pre", JSON.stringify(value, null, 2), "bg-light rounded p-4 text-break fs-8");
+    const p = el("pre", JSON.stringify(value, App.siteTime.jsonReplacer, 2), "bg-light rounded p-4 text-break fs-8");
     p.style.whiteSpace = "pre-wrap";
     p.style.maxHeight = "360px";
     p.style.overflow = "auto";
@@ -226,8 +226,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
         change.checked = false;
         date.disabled = true;
         reason.required = false;
-        const time = row.holdUntil && new Date(row.holdUntil);
-        date.value = time ? new Date(+time - time.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+        date.value = App.siteTime.localInput(row.holdUntil);
         record.readOnly = true;
         type.disabled = true;
         record.focus();
@@ -256,7 +255,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
         const releasing = canHold && change.checked && !date.value;
         if (releasing && !(await App.confirm(v2("evidence_release_confirm")))) return;
         if (!active()) return;
-        if (canHold && change.checked) payload.holdUntil = date.value ? new Date(date.value).toISOString() : null;
+        if (canHold && change.checked) payload.holdUntil = date.value ? App.siteTime.inputISO(date.value) : null;
         save.disabled = true;
         try {
           const item = await request(endpoint, { method: "PUT", body: payload, signal: lifetime.signal });
@@ -549,8 +548,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       deadline.min = "1970-01-01T00:00";
       deadline.setAttribute("aria-label", t("assignment_due"));
       if (item.dueAt) {
-        const date = new Date(item.dueAt);
-        deadline.value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        deadline.value = App.siteTime.localInput(item.dueAt);
       }
       const initialDeadline = deadline.value;
       const status = el("p", "", "small text-muted mb-0");
@@ -605,7 +603,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
           const dueAt = deadline.value
             ? deadline.value === initialDeadline
               ? item.dueAt
-              : new Date(deadline.value).toISOString()
+              : App.siteTime.inputISO(deadline.value)
             : null;
           await request("/" + id + "/assignment", {
             method: "PUT",

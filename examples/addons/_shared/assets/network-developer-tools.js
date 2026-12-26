@@ -342,7 +342,7 @@
             details.className = "border rounded p-4 mb-3";
             const summary = node(
               "summary",
-              event.method + " · " + new Date(event.createdAt).toLocaleString() + " · " + (event.ip || "—"),
+              event.method + " · " + App.formatDateTime(event.createdAt) + " · " + (event.ip || "—"),
               "fw-semibold cursor-pointer"
             );
             const meta = node("div", "", "mt-4");
@@ -409,8 +409,8 @@
           const meta = node("div", "", "text-muted fs-8 mb-4");
           meta.textContent =
             t("Hết hạn: ", "Expires: ") +
-            new Date(box.expiresAt).toLocaleString() +
-            (box.lastEventAt ? " · " + t("Lần cuối: ", "Last: ") + new Date(box.lastEventAt).toLocaleString() : "");
+            App.formatDateTime(box.expiresAt) +
+            (box.lastEventAt ? " · " + t("Lần cuối: ", "Last: ") + App.formatDateTime(box.lastEventAt) : "");
 
           let actions;
           const run = async (task, success) => {

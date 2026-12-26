@@ -100,11 +100,7 @@
         const top = node("div", "", "d-flex flex-wrap align-items-center gap-2");
         top.append(
           node("span", labels[item.type] || item.type || "—", "fw-bold text-gray-900"),
-          node(
-            "span",
-            new Date(item.createdAt).toLocaleString(document.documentElement.lang || undefined),
-            "text-muted fs-7"
-          )
+          node("span", App.formatDateTime(item.createdAt), "text-muted fs-7")
         );
         content.append(top);
 
@@ -114,12 +110,12 @@
           content.append(node("span", App.t("activity.by_admin"), "badge badge-light-info align-self-start"));
         const origin = detailRow(detailLabels.ip, item.ip);
         if (origin) content.append(origin);
-        const ua = detailRow(detailLabels.device, item.userAgent);
+        const ua = detailRow(detailLabels.device, item.deviceLabel);
         if (ua) content.append(ua);
 
         const targetBits = [];
         if (metadata.targetIp) targetBits.push(metadata.targetIp);
-        if (metadata.targetUserAgent) targetBits.push(metadata.targetUserAgent);
+        if (metadata.targetDeviceLabel) targetBits.push(metadata.targetDeviceLabel);
         const target = detailRow(detailLabels.target, targetBits.join(" · "));
         if (target) content.append(target);
 

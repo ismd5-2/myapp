@@ -18,6 +18,7 @@ const authSessionSchema = new mongoose.Schema(
       required: true,
       unique: true
     },
+    deviceHints: { model: String, platformVersion: String },
     userAgent: {
       type: String,
       default: ""

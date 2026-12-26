@@ -115,30 +115,12 @@
       const isCurrent = () => generation === cronGeneration && ctx.isActive("cron");
       const label = key => App.t(`cron_upgrade.${key}`);
       const zoneOf = schedule => schedule?.timezone || "UTC";
-      const clocks = new Map();
       function localTime(value, schedule) {
         if (!value) return "—";
         const timeZone = zoneOf(schedule);
-        if (!clocks.has(timeZone)) {
-          try {
-            clocks.set(
-              timeZone,
-              new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", {
-                timeZone,
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-                hourCycle: "h23"
-              })
-            );
-          } catch {
-            return new Date(value).toISOString();
-          }
-        }
-        return clocks.get(timeZone).format(new Date(value));
+        return App.siteTime.validZone(timeZone)
+          ? App.siteTime.formatDateTime(value, { ...App.siteTime.settings(), timeZone })
+          : App.formatDateTime(value);
       }
       const icon = (name, text) => {
         const el = node("span", "", "d-inline-flex align-items-center gap-2");
@@ -349,6 +331,7 @@
       timezone.className = "form-select form-select-sm";
       const zones = [
         "UTC",
+        App.siteTime.settings().timeZone,
         "Asia/Ho_Chi_Minh",
         "Asia/Bangkok",
         "Asia/Singapore",
@@ -365,7 +348,7 @@
         opt.value = zone;
         timezone.append(opt);
       }
-      timezone.value = "Asia/Ho_Chi_Minh";
+      timezone.value = App.siteTime.settings().timeZone;
       const timezoneWrap = scheduleCol("col-md-4");
       control(timezoneWrap, App.t("frontend.system.time_zone"), timezone);
       const dailyTime = input("03:00", "time");
@@ -412,7 +395,7 @@
         scheduleCol("col-md-6"),
         App.t("frontend.system.stop_after_optional"),
         expiry,
-        label("device_time") + " · " + Intl.DateTimeFormat().resolvedOptions().timeZone
+        label("device_time") + " · " + App.siteTime.settings().timeZone
       );
       const enabled = input(true, "checkbox");
       enabled.className = "form-check-input";
@@ -476,7 +459,7 @@
           intervalSeconds: Number(interval.value) || (scheduleType.value === "interval" ? 0 : 60),
           weekdays: weekdays.flatMap((el, i) => (el.checked ? [i] : [])),
           monthDays: monthDays.flatMap((el, i) => (el.checked ? [i + 1] : [])),
-          expiresAt: expiry.value ? new Date(expiry.value).toISOString() : null
+          expiresAt: expiry.value ? App.siteTime.inputISO(expiry.value) : null
         };
       }
       async function refreshPreview() {
@@ -526,7 +509,7 @@
         name.value = "";
         task.value = "http";
         scheduleType.value = "daily";
-        timezone.value = "Asia/Ho_Chi_Minh";
+        timezone.value = App.siteTime.settings().timeZone;
         dailyTime.value = "03:00";
         interval.value = "60";
         expiry.value = "";
@@ -563,11 +546,7 @@
         interval.value = String(
           job.schedule?.intervalSeconds ?? Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))
         );
-        const expiryDate = job.schedule?.expiresAt ? new Date(job.schedule.expiresAt) : null;
-        expiry.value =
-          expiryDate && !Number.isNaN(expiryDate.getTime())
-            ? new Date(expiryDate.getTime() - expiryDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-            : "";
+        expiry.value = App.siteTime.localInput(job.schedule?.expiresAt);
         weekdays.forEach((el, i) => {
           el.checked = (job.schedule?.weekdays || []).includes(i);
         });
@@ -2177,8 +2156,7 @@
       for (const key of ["from", "to"]) {
         const value = deepLink.get(key);
         if (value && Number.isFinite(Date.parse(value))) {
-          const date = new Date(value);
-          deepFilters[key] = new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+          deepFilters[key] = App.siteTime.localInput(value);
         }
       }
       for (const key of ["nodeId", "serviceRole", "level", "status"])
@@ -2298,7 +2276,7 @@
           "view"
         ])
           if (logFilters[key]) query[key] = logFilters[key];
-        for (const key of ["from", "to"]) if (logFilters[key]) query[key] = new Date(logFilters[key]).toISOString();
+        for (const key of ["from", "to"]) if (logFilters[key]) query[key] = App.siteTime.inputISO(logFilters[key]);
         return query;
       };
       const format = entry =>
@@ -2371,8 +2349,7 @@
           const form = node("form", "", "row g-3");
           const output = node("div", "", "mt-4");
           const local = stamp => {
-            const date = new Date(stamp);
-            return new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+            return App.siteTime.localInput(stamp);
           };
           const center = Date.parse(deepLink.get("deployedAt")) || Date.now() - 3600000;
           const windows = {};
@@ -2411,8 +2388,8 @@
               Object.entries(windows).map(([key, fields]) => [
                 key,
                 {
-                  from: new Date(fields.from.value).toISOString(),
-                  to: new Date(fields.to.value).toISOString(),
+                  from: App.siteTime.inputISO(fields.from.value),
+                  to: App.siteTime.inputISO(fields.to.value),
                   ...(fields.releaseSha.value ? { releaseSha: fields.releaseSha.value } : {}),
                   ...Object.fromEntries(
                     Object.entries(filterQuery()).filter(([field]) =>
@@ -2440,11 +2417,7 @@
                 )
               );
               output.append(
-                node(
-                  "p",
-                  v2("compare_timezone", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-                  "text-muted"
-                )
+                node("p", v2("compare_timezone", { zone: App.siteTime.settings().timeZone }), "text-muted")
               );
               if (
                 result.truncated ||
@@ -2608,7 +2581,10 @@
       }
       function applyFilters(keepGroup = false) {
         const next = Object.fromEntries(new FormData(logToolbar));
-        if (next.from && next.to && Date.parse(next.from) > Date.parse(next.to)) {
+        if (
+          [next.from, next.to].some(value => value && !Number.isFinite(App.siteTime.parseInput(value))) ||
+          (next.from && next.to && next.from > next.to)
+        ) {
           App.toast(App.t("admin_p0.log_invalid_range"), true);
           return;
         }

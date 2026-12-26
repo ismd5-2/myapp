@@ -39,7 +39,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     closeQuery = null;
   const libraryText = (key, vars) => App.t(["database_library", key].join("."), vars);
   const periods = ["today", "last24h", "last7d", "last30d"];
-  const clock = () => ({ at: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const clock = () => ({ at: Date.now(), zone: App.siteTime.settings().timeZone });
   const suggestions = el("datalist");
   suggestions.id = "db-fields-" + crypto.randomUUID();
   root.append(suggestions);
@@ -354,7 +354,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         table.tbody.replaceChildren();
         records.querySpec = null;
         templateId = template.id;
-        selected.textContent = template.name || new Date(template.updatedAt).toLocaleString();
+        selected.textContent = template.name || App.formatDateTime(template.updatedAt);
         form.replaceChildren();
         read = queryForm(form, template.query, shortcuts);
         selected.scrollIntoView({ block: "center" });
@@ -873,7 +873,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           el("td", index.name, "text-break fs-8"),
           el("td", index.fields.map(x => x.field + ":" + x.direction).join(", "), "text-break fs-8"),
           el("td", index.accesses === null ? tr("unavailable") : String(index.accesses), "fs-8"),
-          el("td", index.since ? new Date(index.since).toLocaleString() : tr("unavailable"), "fs-8")
+          el("td", index.since ? App.formatDateTime(index.since) : tr("unavailable"), "fs-8")
         );
         target.append(row);
       }

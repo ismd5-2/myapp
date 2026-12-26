@@ -81,7 +81,7 @@
       title.textContent = data.title || data.filename || "Shared content";
       kind.textContent = data.kind === "paste" ? "Paste" : data.kind === "file" ? "File" : "Clipboard";
       const parts = [];
-      if (data.expiresAt) parts.push("Expires: " + new Date(data.expiresAt).toLocaleString());
+      if (data.expiresAt) parts.push("Expires: " + App.formatDateTime(data.expiresAt));
       if (data.maxDownloads) parts.push("Downloads: " + data.downloads + "/" + data.maxDownloads);
       meta.textContent = parts.join(" · ");
 

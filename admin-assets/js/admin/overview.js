@@ -510,7 +510,9 @@
         ]);
         const tlsRows = (snapshot.sections.hosts?.data?.items || []).flatMap(row => {
           const tls = row.data?.tls;
-          return tls ? [[row.host.label, tls.state, tls.data?.notAfter || tls.data?.expiresAt || ""]] : [];
+          return tls
+            ? [[row.host.label, tls.state, App.formatDateTime(tls.data?.notAfter || tls.data?.expiresAt)]]
+            : [];
         });
         const smtp = (snapshot.services || []).find(row => row.name === "smtp");
         if (smtp && !providerRows.some(row => row[0] === "smtp"))
@@ -668,10 +670,19 @@
           ])
             add(t(field), data[field]);
         } else if (name === "backup") {
-          add(t("latest"), data.latest?.createdAt || data.latest?.id);
-          add(t("checksum"), data.checksum?.success === true ? data.checksum.checkedAt : t("unavailable"));
-          add(t("offsite"), data.offsite?.success === true ? data.offsite.checkedAt : t("unavailable"));
-          add(t("restore"), data.restoreDrill?.success === true ? data.restoreDrill.checkedAt : t("unavailable"));
+          add(t("latest"), App.formatDateTime(data.latest?.createdAt) || data.latest?.id);
+          add(
+            t("checksum"),
+            data.checksum?.success === true ? App.formatDateTime(data.checksum.checkedAt) : t("unavailable")
+          );
+          add(
+            t("offsite"),
+            data.offsite?.success === true ? App.formatDateTime(data.offsite.checkedAt) : t("unavailable")
+          );
+          add(
+            t("restore"),
+            data.restoreDrill?.success === true ? App.formatDateTime(data.restoreDrill.checkedAt) : t("unavailable")
+          );
           add("PITR", t("blocked"));
         } else if (name === "cache") {
           add(t("status"), data.status);
@@ -720,7 +731,7 @@
           for (const deployment of data.deployments?.items || [])
             add(
               deployment.target?.slice(0, 12) || deployment.id,
-              [deployment.action, deployment.status, deployment.completedAt || deployment.startedAt]
+              [deployment.action, deployment.status, App.formatDateTime(deployment.completedAt || deployment.startedAt)]
                 .filter(Boolean)
                 .join(" · ")
             );
@@ -741,7 +752,7 @@
               value.title || value.type || value.id || value.status,
               value.severity || value.status,
               value.count,
-              value.lastSeenAt || value.startedAt || value.oldest
+              App.formatDateTime(value.lastSeenAt || value.startedAt || value.oldest)
             ]
               .filter(x => x !== undefined)
               .join(" · ");
@@ -839,7 +850,8 @@
           badge.className =
             "badge text-wrap text-start " +
             (service.state === "available" && service.status === "up" ? "badge-light-success" : "badge-light-warning");
-          badge.title = service.source + " · " + service.coverage + " · " + (service.measuredAt || "—");
+          badge.title =
+            service.source + " · " + service.coverage + " · " + (App.formatDateTime(service.measuredAt) || "—");
         });
         for (const [name, section] of Object.entries(value.sections || {}))
           if (name !== "failedJobs") renderSection(name, section);
@@ -911,7 +923,8 @@
             stroke: { width: 2 },
             grid: { borderColor: "var(--bs-border-color)" },
             noData: { text: t("insufficient_data") },
-            xaxis: { type: "datetime" },
+            xaxis: { type: "datetime", labels: { formatter: App.siteTime.chartLabel, hideOverlappingLabels: true } },
+            tooltip: { x: { formatter: App.formatDateTime } },
             yaxis: [{ title: { text: "RPS / CPU %" } }, { opposite: true, title: { text: "p95 ms" } }],
             annotations: { xaxis: markers },
             series

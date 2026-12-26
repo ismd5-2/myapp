@@ -67,8 +67,8 @@ window.mcpWorkspace = context => {
         colors: ["#17C653", "#F8285A"],
         dataLabels: { enabled: false },
         grid: { borderColor: "var(--bs-gray-200)" },
-        xaxis: { type: "datetime", labels: { datetimeUTC: false, hideOverlappingLabels: true } },
-        tooltip: { x: { format: "dd/MM HH:mm" } },
+        xaxis: { type: "datetime", labels: { formatter: App.siteTime.chartLabel, hideOverlappingLabels: true } },
+        tooltip: { x: { formatter: App.formatDateTime } },
         yaxis: { min: 0, forceNiceScale: true, decimalsInFloat: 0 },
         series: ["allowed", "denied"].map(key => ({
           name: t(key),

@@ -807,9 +807,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         )
       );
       const daily = new Map();
-      (state.history || []).forEach(item =>
-        daily.set(new Date(item.measuredAt).toLocaleDateString(vi ? "vi-VN" : "en-US"), item)
-      );
+      (state.history || []).forEach(item => daily.set(App.siteTime.formatDate(item.measuredAt), item));
       trend.append(
         smallTable(
           "admin.database-health-trend",
@@ -2091,7 +2089,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       if (item.error) state.append(node("div", item.error, "text-danger fs-8 mt-1"));
       state.append(node("div", item.compatibility || "unknown", "text-muted fs-8 mt-1"));
       if (item.workerId)
-        state.append(node("div", item.workerId + " · " + (item.leaseUntil || ""), "text-muted fs-8 mt-1"));
+        state.append(node("div", item.workerId + " · " + App.formatDateTime(item.leaseUntil), "text-muted fs-8 mt-1"));
       tr.append(
         state,
         node("td", item.executionMs ? item.executionMs + " ms" : "—"),

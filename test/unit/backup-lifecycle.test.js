@@ -87,6 +87,24 @@ test("size cache is outside the archive, avoids repeated scans, invalidates on d
   await fs.mkdir(dir);
   assert.equal(await catalog.size(dir, id(0)), null);
 });
+test("library searches use the website day of the backup ID across local and R2 storage", t => {
+  const previous = globalThis.configs;
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  globalThis.configs = { site_time_zone: "America/Los_Angeles" };
+  const query = { since: "2026-03-08", until: "2026-03-08" };
+  const matches = library.filters(query);
+  const item = { id: "2026-03-09T06-59-59-999Z-100000", tags: [] };
+  assert.equal(matches(item), true);
+  assert.equal(matches({ ...item, at: "2026-03-11T00:00:00Z" }), true);
+  assert.equal(matches({ ...item, id: "2026-03-08T08-00-00.000Z" }), true);
+  assert.equal(matches({ ...item, id: "2026-03-08T07-59-59-999Z" }), false);
+  assert.equal(matches({ ...item, id: "2026-03-09T07-00-00-000Z" }), false);
+  assert.equal(library.filters({ until: query.until })({ ...item, id: "unknown" }), false);
+  globalThis.configs = { site_time_zone: "UTC" };
+  assert.equal(library.filters(query)(item), false);
+});
 test("calendar keeps latest distinct UTC weeks, months, days and unparseable dates", () => {
   const items = ["2026-02-01T00", "2026-02-01T12", "2026-01-28T00", "2026-01-22T00", "2025-12-10T00", "bad"].map(
     id => ({ id })

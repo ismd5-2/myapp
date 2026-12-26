@@ -617,7 +617,7 @@ window.renderDatabaseTransfer = (host, database, selectedCollection, isAlive, ha
         t("preview_summary", {
           documents: result.documents,
           conflicts: result.conflicts,
-          expires: new Date(result.expiresAt).toLocaleString()
+          expires: App.formatDateTime(result.expiresAt)
         }) +
         "\n" +
         result.collections.map(item => item.name + ": " + item.documents + " / " + item.conflicts).join("\n");

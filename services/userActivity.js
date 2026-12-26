@@ -1,6 +1,7 @@
 /** Personal account-security history. Stores only bounded, non-secret metadata. */
 const UserActivity = require("../models/UserActivity");
 const logger = require("./logger");
+const deviceInfo = require("./deviceInfo");
 
 const ALLOWED_METADATA = new Set([
   "keyId",
@@ -12,6 +13,7 @@ const ALLOWED_METADATA = new Set([
   "sessionId",
   "targetIp",
   "targetUserAgent",
+  "targetDeviceLabel",
   "currentSession"
 ]);
 
@@ -30,6 +32,7 @@ function safeMetadata(input) {
 function requestMetadata(req) {
   return {
     ip: String(req?.ip || "").slice(0, 160),
+    deviceHints: req?.deviceHints,
     userAgent: String(req?.get?.("user-agent") || "").slice(0, 1000)
   };
 }
@@ -37,13 +40,17 @@ function requestMetadata(req) {
 function serialize(item) {
   const value = item?.toObject ? item.toObject() : item;
   if (!value) return null;
+  const metadata = safeMetadata(value.metadata);
+  if (metadata.targetUserAgent && !metadata.targetDeviceLabel)
+    metadata.targetDeviceLabel = deviceInfo.describe(metadata.targetUserAgent).label;
   return {
     id: String(value._id),
     type: value.type,
     source: value.source || "self",
     ip: value.ip || "",
     userAgent: value.userAgent || "",
-    metadata: safeMetadata(value.metadata),
+    deviceLabel: value.userAgent ? deviceInfo.describe(value.userAgent, value.deviceHints).label : "",
+    metadata,
     createdAt: value.createdAt
   };
 }
@@ -56,6 +63,7 @@ async function record(userId, type, options = {}) {
       source: options.source || "self",
       requestId: String(options.requestId || "").slice(0, 100),
       ip: String(options.ip || "").slice(0, 160),
+      deviceHints: deviceInfo.hints(options.deviceHints),
       userAgent: String(options.userAgent || "").slice(0, 1000),
       metadata: safeMetadata(options.metadata)
     });

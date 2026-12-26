@@ -210,7 +210,7 @@ window.createCodeEditorTools = ctx => {
       gitLog.append(
         node(
           "div",
-          commit.sha.slice(0, 12) + " · " + commit.date + " · " + commit.subject,
+          commit.sha.slice(0, 12) + " · " + App.formatDateTime(commit.date) + " · " + commit.subject,
           "text-break font-monospace fs-7"
         )
       );

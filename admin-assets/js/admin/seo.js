@@ -862,7 +862,7 @@
             "div",
             t("revision", { revision: version.revision }) +
               " · " +
-              new Date(version.at).toLocaleString(App.lang || "vi") +
+              App.formatDateTime(version.at) +
               " · " +
               (version.note || "")
           )

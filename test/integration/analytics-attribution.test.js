@@ -84,10 +84,26 @@ test(
       assert.equal(refused.jar.session_id, undefined);
       assert.equal(await Visit.countDocuments(), 0);
       const one = client();
-      await one.get("/", { referer: "https://www.google.com/search?q=secret" });
+      await one.get("/", {
+        referer: "https://www.google.com/search?q=secret",
+        "user-agent": "Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36",
+        "sec-ch-ua-model": '"SM-A576B"',
+        "sec-ch-ua-platform-version": '"16.0.0"'
+      });
       await flush();
       const first = await Visit.findOne({ visitorId: one.jar.visitor_id }).lean();
       assert.equal(first.userId, null);
+      assert.equal(first.client.model, "Samsung Galaxy A57");
+      assert.equal((await analytics.visitors({ query: "Galaxy A57" })).items[0].deviceInfo.os, "Android 16");
+      await analytics.updateActivity({
+        visitorId: first.visitorId,
+        sessionId: first.sessionId,
+        visitId: first._id,
+        client: { viewportWidth: 390 }
+      });
+      const [firstVisit] = await analytics.visitorVisits(first.visitorId);
+      assert.equal(firstVisit.deviceInfo.label, "Samsung Galaxy A57 · Android 16 · Chrome 159");
+      assert.equal(firstVisit.client.viewportWidth, 390);
       assert.equal(first.source.kind, "google");
       assert.equal(first.referer, "https://www.google.com/search");
       await one.get("/", { referer: base + "/profile" });

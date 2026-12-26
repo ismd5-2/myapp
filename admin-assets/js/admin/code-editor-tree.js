@@ -77,11 +77,7 @@ window.createCodeEditorTree = ctx => {
       restore.dataset.editorTrash = file.path;
       row.append(
         node("div", file.path),
-        node(
-          "div",
-          t("trash_until", { time: new Date(file.expiresAt).toLocaleString(), size: file.size }),
-          "fs-8 text-muted"
-        ),
+        node("div", t("trash_until", { time: App.formatDateTime(file.expiresAt), size: file.size }), "fs-8 text-muted"),
         restore
       );
       records.append(row);

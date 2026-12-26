@@ -10,6 +10,7 @@ const schema = new mongoose.Schema(
     credentialVerified: { type: Boolean, default: false },
     browserHash: { type: String, select: false },
     ip: { type: String, maxlength: 160, default: "" },
+    deviceHints: { model: String, platformVersion: String },
     userAgent: { type: String, maxlength: 1000, default: "" },
     state: { type: String, enum: ["pending", "approved", "rejected", "consumed"], default: "pending" },
     attempts: { type: Number, default: 0 },

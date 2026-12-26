@@ -262,7 +262,7 @@ test(
           document.querySelector('[data-docker-log="1"]')?.textContent.includes(App.t("log_format.cache_initialized"))
         );
         const prettyLog = await page.$eval('[data-docker-log="1"]', el => el.textContent);
-        assert(prettyLog.includes("04:29:37 15/10/2026"));
+        assert(prettyLog.includes("15/10/2026 11:29:37"));
         assert(prettyLog.includes(lang === "vi" ? "Hệ thống Cache đã khởi tạo" : "Cache system initialized"));
         assert(
           prettyLog.includes(

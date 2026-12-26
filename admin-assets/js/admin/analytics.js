@@ -57,6 +57,14 @@
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
     const at = (key, vars) => App.t(["analytics_v2", key].join("."), vars);
     const accountName = u => (u ? u.name || u.username || u.email || String(u._id || "") : at("guest"));
+    const deviceField = (item, key) => item.deviceInfo?.[key] || (item[key] === "Other" ? "" : item[key]);
+    const deviceName = item => {
+      if (item.deviceInfo?.model) return item.deviceInfo.model;
+      if (item.device === "Mobile") return App.t("frontend.layout_editor.mobile");
+      if (item.device === "Tablet") return App.t("frontend.layout_editor.tablet");
+      if (item.device === "Desktop") return App.t("frontend.layout_editor.desktop");
+      return App.t("frontend.analytics.other");
+    };
     const networkText = network => {
       const kind = network?.kind || "unknown";
       return [
@@ -89,10 +97,11 @@
     };
     // Keep the existing IP history and its permissions separate from period reports.
     function mountReports({ header, legacy, online, days, refreshLegacy, owner }) {
-      const tr = k => App.t(["analytics_v3", k].join("."));
+      const zone = App.siteTime.settings().timeZone;
+      const tr = k => App.t(["analytics_v3", k].join("."), { zone });
       const locale = document.documentElement.lang === "en" ? "en" : "vi";
 
-      const pref = "qit-report-v3-" + owner;
+      const pref = "qit-report-v3-" + owner + "-" + zone;
       const api = "/api/admin/analytics/";
       const root = node("section", "", "mb-6");
       root.dataset.analyticsReports = "1";
@@ -137,13 +146,8 @@
         timer = 0,
         dirty = false;
       const active = () => !disposed && root.isConnected && ctx.isActive("analytics");
-      const fmt = value =>
-        new Date(value).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB", {
-          timeZone: "Asia/Ho_Chi_Minh",
-          dateStyle: "short",
-          timeStyle: "short"
-        });
-      const iso = value => new Date(value + 7 * 3600000).toISOString().slice(0, 16);
+      const fmt = value => App.formatDateTime(value);
+      const iso = value => App.siteTime.localInput(value, zone);
       const action = fn => async () => {
         try {
           await fn();
@@ -393,8 +397,11 @@
           bar.onfocus = bar.onmouseenter = () => {
             detail.textContent = title;
           };
-          bar.onclick = () =>
-            drill({ period: "custom", from: iso(b.start), to: iso(Math.ceil(b.end / 60000) * 60000) }, "pages");
+          bar.onclick = () => {
+            const fromAt = String(Math.floor(b.start / 60000) * 60000);
+            const toAt = String(Math.ceil(b.end / 60000) * 60000);
+            drill({ period: "custom", from: iso(+fromAt), to: iso(+toAt), fromAt, toAt }, "pages");
+          };
           bars.append(bar);
         }
         const axis = node("div", "", "d-flex flex-wrap justify-content-between text-muted fs-8");
@@ -656,8 +663,9 @@
                 const description = [
                   r.estimated ? tr("estimated") : "",
                   ["stale", "partial"].includes(r.state) ? tr("partial") : "",
-                  r.from,
-                  r.to,
+                  r.from && fmt(r.from),
+                  r.to && fmt(r.to),
+                  r.timezone,
                   r.asOf ? fmt(r.asOf) : ""
                 ]
                   .filter(Boolean)
@@ -1027,7 +1035,7 @@
             { name: App.t("frontend.analytics.page_views_2"), data: data.daily.map(item => item.pageViews) },
             { name: App.t("frontend.analytics.visitors"), data: data.daily.map(item => item.visitors) }
           ],
-          xaxis: { categories: data.daily.map(item => item.date) },
+          xaxis: { categories: data.daily.map(item => App.siteTime.formatDate(item.date)) },
           legend: { position: "top" }
         });
         analyticsChart.render();
@@ -1044,7 +1052,11 @@
         const fallback = node("div", "", "d-flex flex-wrap gap-2");
         for (const item of data.daily || []) {
           fallback.append(
-            node("span", item.date + ": " + item.pageViews + " / " + item.visitors, "badge badge-light-primary")
+            node(
+              "span",
+              App.siteTime.formatDate(item.date) + ": " + item.pageViews + " / " + item.visitors,
+              "badge badge-light-primary"
+            )
           );
         }
         chartHost.append(fallback);
@@ -1107,7 +1119,10 @@
         breakdownBody.append(wrap);
       };
       addBreakdown(App.t("frontend.analytics.browsers"), data.browsers);
-      addBreakdown(App.t("frontend.analytics.devices"), data.devices);
+      addBreakdown(
+        App.t("frontend.analytics.devices"),
+        (data.devices || []).map(item => ({ ...item, _id: deviceName({ device: item._id }) }))
+      );
       addBreakdown(App.t("frontend.analytics.operating_systems"), data.operatingSystems);
       breakdownCard.append(breakdownBody);
       breakdownCol.append(breakdownCard);
@@ -1155,6 +1170,55 @@
       }
       await refreshSources();
       if (!ctx.isActive("analytics") || current !== generation) return;
+
+      let pendingLookup;
+      function ipInfoButton({ ip, network }) {
+        const label = at("ip_info");
+        const action = button(label, lookup, "btn btn-sm btn-light-info px-3 py-2 text-nowrap");
+        action.dataset.analyticsIpInfo = "1";
+        action.disabled = !ip || network?.kind === "local" || network?.kind === "unknown";
+        action.title = action.disabled ? at("ip_public_only") : at("ip_lookup", { ip });
+        action.setAttribute("aria-label", action.title);
+        action.setAttribute("aria-haspopup", "dialog");
+        async function lookup() {
+          if (action.disabled || pendingLookup?.ip === ip || !ctx.isActive("analytics")) return;
+          pendingLookup?.controller.abort();
+          const controller = new AbortController();
+          pendingLookup = { ip, controller };
+          reads.add(controller);
+          action.disabled = true;
+          action.textContent = App.t("common.loading");
+          try {
+            const data = await request("/api/admin/analytics/ip-info", {
+              method: "POST",
+              body: { ip },
+              signal: controller.signal
+            });
+            if (controller.signal.aborted || !ctx.isActive("analytics")) return;
+            const location = [data.city, data.region, data.country, data.postal].filter(Boolean).join(", ");
+            const lines = [
+              ["ip_location", location],
+              ["ip_coordinates", data.loc],
+              ["ip_org", data.org],
+              ["ip_hostname", data.hostname],
+              ["ip_timezone", data.timezone]
+            ];
+            const message = [data.ip + " · ipinfo.io"];
+            for (const [key, value] of lines) if (value) message.push(at(key) + ": " + value);
+            await App.alert(message.join("\n"));
+          } catch (error) {
+            if (!controller.signal.aborted && ctx.isActive("analytics"))
+              note(error.message || at("ip_unavailable"), true);
+          } finally {
+            reads.delete(controller);
+            if (pendingLookup?.controller === controller) pendingLookup = null;
+            action.textContent = label;
+            action.disabled = false;
+          }
+        }
+        return action;
+      }
+
       const onlineCard = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
       const onlineHead = node("div", "", "card-header border-0 pt-5");
       const onlineTitle = node("h3", "", "card-title fw-bold");
@@ -1193,24 +1257,27 @@
             item.ip,
             networkText(item.network),
             item.path,
+            item.deviceInfo?.label,
             sourceText(item.source)
           ].join(" "),
         append: (items, { target }) => {
           for (const item of items) {
             const tr = node("tr");
             const who = node("div");
+            const badges = node("div", "", "d-flex flex-wrap align-items-center gap-2 mt-1");
+            badges.append(networkBadge(item.network), ipInfoButton(item));
             who.append(
               node("div", accountName(item.user), "fw-semibold fs-7 text-gray-900"),
               node("div", item.visitorId || "—", "text-muted fs-8 text-break"),
               node("div", item.ip || "—", "text-muted fs-8 text-break"),
-              networkBadge(item.network)
+              badges
             );
             cell(tr, who);
             cell(tr, item.path || "/");
             cell(tr, sourceText(item.source));
             const device = node("div");
             device.append(
-              node("div", item.client?.platform || "—", "fw-semibold"),
+              node("div", item.deviceInfo?.label || item.client?.platform || "—", "fw-semibold text-break"),
               node(
                 "div",
                 [item.client?.viewportWidth, item.client?.viewportHeight].every(Boolean)
@@ -1303,11 +1370,12 @@
         if (!ctx.isActive("analytics") || current !== detailGeneration) return;
 
         const detail = node("div", "", "card border border-primary border-dashed");
-        const dh = node("div", "", "card-header border-0 pt-5");
-        const dt = node("div", "", "card-title flex-column align-items-start");
+        const dh = node("div", "", "card-header align-items-start gap-2 border-0 pt-5");
+        const dt = node("div", "", "card-title flex-column align-items-start mw-100");
         dt.append(
           node("h3", App.t("frontend.analytics.ip_visitor_details"), "fw-bold mb-1"),
-          node("span", visitor.ip || "—", "text-muted font-monospace fs-7")
+          node("span", visitor.ip || "—", "text-muted font-monospace fs-7 text-break mb-2"),
+          ipInfoButton(visitor)
         );
         dh.append(
           dt,
@@ -1354,12 +1422,9 @@
             App.t("frontend.analytics.known_accounts"),
             accounts.length ? [...new Set(accounts)].join(", ") : at("guest")
           ],
-          [
-            App.t("frontend.analytics.latest_browser"),
-            (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : "")
-          ],
-          ["OS", (visitor.os || "Other") + (visitor.osVersion ? " " + visitor.osVersion : "")],
-          [App.t("frontend.analytics.latest_device"), visitor.device],
+          [App.t("frontend.analytics.latest_browser"), deviceField(visitor, "browser")],
+          [App.t("frontend.analytics.operating_systems"), deviceField(visitor, "os")],
+          [App.t("frontend.analytics.latest_device"), deviceName(visitor)],
           [App.t("language"), visitor.language],
           [App.t("frontend.analytics.last_url"), visitor.lastPath],
           [App.t("frontend.analytics.first_seen"), formatted(visitor.firstSeen)],
@@ -1389,13 +1454,13 @@
         db.append(idsLabel, idsWrap);
 
         db.append(
-          node("div", App.t("frontend.analytics.latest_user_agent"), "text-muted fs-8 text-uppercase mb-1"),
-          node("div", visitor.userAgent || "—", "font-monospace fs-8 text-break mb-5")
-        );
-        db.append(
           node("div", App.t("frontend.analytics.latest_client_information"), "text-muted fs-8 text-uppercase mb-1")
         );
-        const clientPre = node("pre", JSON.stringify(visitor.client || {}, null, 2), "bg-light p-4 rounded fs-8 mb-6");
+        const clientPre = node(
+          "pre",
+          JSON.stringify(visitor.client || {}, App.siteTime.jsonReplacer, 2),
+          "bg-light p-4 rounded fs-8 mb-6"
+        );
         clientPre.style.whiteSpace = "pre-wrap";
         db.append(clientPre);
 
@@ -1427,6 +1492,8 @@
             visitId.title = String(visit.visitorId || "");
             const identity = node("div", "", "d-flex flex-column align-items-start gap-1");
             identity.append(visitId, networkBadge(visit.network));
+            if (visit.deviceInfo?.label)
+              identity.append(node("div", visit.deviceInfo.label, "text-muted fs-8 text-break"));
             cell(tr, identity);
             cell(tr, visit.path || "/");
             cell(tr, durationText(visit.durationMs));
@@ -1461,22 +1528,24 @@
                     referer: visit.referer,
                     source: visit.source,
                     statusCode: visit.statusCode,
-                    browser: visit.browser,
-                    browserVersion: visit.browserVersion,
-                    os: visit.os,
-                    osVersion: visit.osVersion,
-                    device: visit.device,
+                    device: deviceName(visit),
+                    os: deviceField(visit, "os"),
+                    browser: deviceField(visit, "browser"),
                     language: visit.language,
                     isBot: visit.isBot,
-                    userAgent: visit.userAgent,
-                    headers: visit.headers,
+                    dnt: visit.headers?.dnt,
+                    saveData: visit.headers?.saveData,
                     client: visit.client,
                     createdAt: visit.createdAt,
                     lastActivityAt: visit.lastActivityAt,
                     endedAt: visit.endedAt,
                     durationMs: visit.durationMs
                   };
-                  const pre = node("pre", JSON.stringify(payload, null, 2), "bg-light p-4 rounded fs-8 mb-0");
+                  const pre = node(
+                    "pre",
+                    JSON.stringify(payload, App.siteTime.jsonReplacer, 2),
+                    "bg-light p-4 rounded fs-8 mb-0"
+                  );
                   pre.style.whiteSpace = "pre-wrap";
                   detailCell.append(pre);
                   detailRow.append(detailCell);
@@ -1515,7 +1584,7 @@
           const tr = node("tr");
           const identity = node("div", "", "d-flex flex-column gap-1");
           identity.append(node("div", visitor.ip || "—", "fw-bold text-gray-900 font-monospace text-nowrap"));
-          const badges = node("div", "", "d-flex flex-wrap gap-2");
+          const badges = node("div", "", "d-flex flex-wrap align-items-center gap-2");
           badges.append(
             node(
               "span",
@@ -1527,6 +1596,7 @@
           );
           badges.append(networkBadge(visitor.network));
           if (visitor.isBot) badges.append(node("span", App.t("frontend.analytics.bot"), "badge badge-light-warning"));
+          badges.append(ipInfoButton(visitor));
           identity.append(badges);
           cell(tr, identity);
           const accounts = node("div");
@@ -1535,8 +1605,8 @@
             accounts.append(node("div", accountName(user), "text-muted fs-8 text-break"));
           cell(tr, accounts);
           cell(tr, sourceText(visitor.lastSource));
-          cell(tr, (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : ""));
-          cell(tr, (visitor.device || "Other") + " · " + (visitor.os || "Other"));
+          cell(tr, deviceField(visitor, "browser") || "—");
+          cell(tr, [deviceName(visitor), deviceField(visitor, "os")].filter(Boolean).join(" · "));
           cell(tr, formatted(visitor.lastSeen));
           cell(
             tr,
@@ -1615,10 +1685,18 @@
             addBreakdown(App.t("frontend.analytics.devices"), fresh.devices);
             addBreakdown(App.t("frontend.analytics.operating_systems"), fresh.operatingSystems);
             if (analyticsChart)
-              analyticsChart.updateSeries([
-                { name: App.t("frontend.analytics.page_views_2"), data: fresh.daily.map(x => x.pageViews) },
-                { name: App.t("frontend.analytics.visitors"), data: fresh.daily.map(x => x.visitors) }
-              ]);
+              analyticsChart.updateOptions(
+                {
+                  xaxis: { categories: fresh.daily.map(item => App.siteTime.formatDate(item.date)) },
+                  series: [
+                    { name: App.t("frontend.analytics.page_views_2"), data: fresh.daily.map(x => x.pageViews) },
+                    { name: App.t("frontend.analytics.visitors"), data: fresh.daily.map(x => x.visitors) }
+                  ]
+                },
+                false,
+                false,
+                false
+              );
           } while (dirty && !disposed);
         } catch (e) {
           if (!disposed) note(e.message, true);

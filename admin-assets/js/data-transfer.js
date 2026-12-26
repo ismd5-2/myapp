@@ -222,7 +222,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: "application/json" }));
       const anchor = node("a");
       anchor.href = url;
-      anchor.download = "core-data-" + new Date().toISOString().slice(0, 10) + ".json";
+      anchor.download = "core-data-" + App.siteTime.localInput(Date.now()).slice(0, 10) + ".json";
       document.body.append(anchor);
       anchor.click();
       anchor.remove();

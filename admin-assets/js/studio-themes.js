@@ -88,10 +88,7 @@
         for (const row of versions)
           if (!row.archived)
             select.add(
-              new Option(
-                "v" + row.version + " · " + row.name + " · " + new Date(row.createdAt).toLocaleString(),
-                row.version
-              )
+              new Option("v" + row.version + " · " + row.name + " · " + App.formatDateTime(row.createdAt), row.version)
             );
         const chosen = () => versions.find(row => row.version === Number(select.value));
         card.append(

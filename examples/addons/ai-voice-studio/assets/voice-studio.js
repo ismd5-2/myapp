@@ -87,7 +87,7 @@
         }
         const expiry = document.createElement("div");
         expiry.className = "text-muted fs-8 mt-2";
-        expiry.textContent = t("jobs.expires") + " " + new Date(job.expiresAt).toLocaleString();
+        expiry.textContent = t("jobs.expires") + " " + App.formatDateTime(job.expiresAt);
         row.append(expiry);
         list.append(row);
       }

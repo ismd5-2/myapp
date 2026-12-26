@@ -147,7 +147,7 @@
 
     function formatTime(value) {
       const date = new Date(value);
-      return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(vi ? "vi-VN" : "en-US");
+      return Number.isNaN(date.getTime()) ? "" : App.formatDateTime(date);
     }
 
     function slugify(value) {

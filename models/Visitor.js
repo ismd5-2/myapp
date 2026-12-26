@@ -14,6 +14,8 @@ const clientSchema = new mongoose.Schema(
     timezone: String,
     timezoneOffset: Number,
     platform: String,
+    platformVersion: String,
+    model: String,
     vendor: String,
     cookieEnabled: Boolean,
     online: Boolean,

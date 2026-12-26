@@ -120,7 +120,7 @@ window.renderDockerDetail = (panel, id, options = {}) => {
   diagnosticAt.step = "1";
   diagnosticAt.style.minWidth = "0";
   const now = new Date();
-  diagnosticAt.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  diagnosticAt.value = App.siteTime.localInput(now, undefined, true);
   const dateLabel = el("label", t("diagnostic_time"), "mw-100");
   dateLabel.append(diagnosticAt);
   const instance = el("select", "", "form-select form-select-sm w-auto mw-100");
@@ -156,7 +156,7 @@ window.renderDockerDetail = (panel, id, options = {}) => {
   }
   async function diagnose() {
     resetDiagnosis();
-    const at = Math.floor(new Date(diagnosticAt.value).getTime() / 1000);
+    const at = Math.floor(App.siteTime.parseInput(diagnosticAt.value) / 1000);
     if (!Number.isSafeInteger(at) || at > Date.now() / 1000 || at < Date.now() / 1000 - 604500) {
       diagnosticSummary.textContent = t("diagnostic_invalid");
       return;

@@ -4,6 +4,7 @@ const fs = require("node:fs/promises");
 const AppError = require("./appError");
 const control = require("./backupControl");
 const catalog = require("./backupCatalog");
+const inventory = require("./backupInventory");
 const { safeBackupId } = require("./backupFormat");
 const { can } = require("./adminPermissions");
 const lock = require("./operationLock");
@@ -81,7 +82,7 @@ async function annotate(req) {
   });
 }
 function filters(query) {
-  const { since, until } = require("./backupInventory").filters({ since: query.since, until: query.until });
+  const dates = inventory.filters({ since: query.since, until: query.until });
   const { q = "", status = "" } = query;
   const number = (value, fallback) => {
     if (!value) return fallback;
@@ -98,10 +99,14 @@ function filters(query) {
   )
     throw invalid();
   return row => {
-    const day = row.id.slice(0, 10);
+    if (dates.since || dates.until) {
+      // Local and R2 IDs encode the same UTC backup instant. R2's "at" is the upload time.
+      const stamp = /^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)(?:[.-](\d{3}))?Z(?:-\d+)?$/.exec(row.id);
+      if (!stamp) return false;
+      const [, dateHour, minute, second, ms = "000"] = stamp;
+      if (!inventory.matchesDay(`${dateHour}:${minute}:${second}.${ms}Z`, dates)) return false;
+    }
     return (
-      (!since || day >= since) &&
-      (!until || day <= until) &&
       ((!min && max === Number.MAX_SAFE_INTEGER) ||
         (Number.isSafeInteger(row.bytes) && row.bytes >= min && row.bytes <= max)) &&
       (!status ||
@@ -132,8 +137,7 @@ async function page(req) {
     .map(e => e.name)
     .sort()
     .reverse();
-  const groups = new Map(),
-    inventory = require("./backupInventory");
+  const groups = new Map();
   // Use compact summaries already read by dashboard/backfill. Opening a page
   // never parses every backup.json or descends into MongoDB directories.
   for (const id of ids) {

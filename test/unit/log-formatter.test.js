@@ -25,7 +25,8 @@ function formatter() {
       };
     }
   };
-  const window = {};
+  const siteTime = require("../../services/siteTime");
+  const window = { App: { siteTime, formatDateTime: siteTime.formatDateTime } };
   vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/log-formatter.js"), "utf8"), {
     document,
     window
@@ -41,12 +42,13 @@ test("structured cache log becomes human-readable Vietnamese with time, blue inf
     '{"time":"2026-10-15T04:29:37.167Z","level":"info","message":"cache.initialized","driver":"redis","redis":"up","fallback":false}',
     "2026-10-15T04:29:38Z"
   );
-  assert.equal(log.time(item.time), "04:29:37 15/10/2026");
+  assert.equal(log.time(item.time), "15/10/2026 11:29:37");
   assert.equal(log.translate(item, t), "Hệ thống Cache đã khởi tạo");
   assert.equal(log.summary(item), "redis: up");
   const row = log.row(item, t);
   assert.equal(row.dataset.logLevel, "info");
-  assert.equal(row.children[0].textContent, "04:29:37 15/10/2026");
+  assert.equal(row.children[0].title, "Asia/Ho_Chi_Minh");
+  assert.equal(row.children[0].textContent, "15/10/2026 11:29:37");
   assert.match(row.children[1].className, /badge-light-info/);
   assert.match(row.children[1].children[0].className, /ki-information-5.*text-info/);
   assert.equal(row.children[2].textContent, "Hệ thống Cache đã khởi tạo");
@@ -95,7 +97,7 @@ test("single formatter is loaded for both Docker and system logs; raw download a
   assert.doesNotMatch(docker, /innerHTML\s*=/);
   for (const lang of ["vi", "en"]) {
     const keys = require("../../locales/" + lang + ".json").log_format;
-    for (const name of ["cache_initialized", "cache_failed", "view_raw", "view_formatted", "timestamp_utc"])
+    for (const name of ["cache_initialized", "cache_failed", "view_raw", "view_formatted"])
       assert.equal(typeof keys[name], "string");
   }
 });

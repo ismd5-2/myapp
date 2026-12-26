@@ -157,15 +157,20 @@ test(
       const originalLayout = await require("../../services/siteLayout").get();
       const preview = (await admin.request(path + "/preview", "POST", source)).payload.data;
       assert.equal(preview.valid, true);
-      // 2 configs + 8 site fields (including announcementFormat) + role/feature/layout.
-      assert.equal(preview.summary.total, 13);
+      // 1 config + 10 site fields + mirrored title + role/feature/layout.
+      assert.equal(preview.summary.total, 15);
       assert.equal(await Feature.countDocuments({ key: "imported-flag" }), 0);
       assert.equal((await Config.findOne({ key: "site_keywords" }).lean()).value, "original");
       assert.equal(preview.items.find(row => row.resource === "layout").after.header.html.includes("onclick"), false);
       assert.equal((await outsider.request(path + "/" + preview.id + "/apply", "POST", {})).status, 409);
       const applied = await admin.request(path + "/" + preview.id + "/apply", "POST", {});
       assert.equal(applied.status, 200);
-      assert.equal(applied.payload.data.applied, 13);
+      assert.equal(applied.payload.data.applied, 15);
+      assert.equal((await Config.findOne({ key: "site_time_zone" }).lean()).value, source.resources.site[0].timeZone);
+      assert.equal(
+        (await Config.findOne({ key: "site_date_time_format" }).lean()).value,
+        source.resources.site[0].dateTimeFormat
+      );
       assert.equal(
         (await Config.findOne({ key: "site_announcement_format" }).lean()).value,
         source.resources.site[0].announcementFormat

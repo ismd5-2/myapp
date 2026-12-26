@@ -4,44 +4,7 @@ const tracking = require("../services/analyticsToggle");
 const { getVisitorId, getSessionId } = require("./analyticsIds");
 const traffic = require("../services/trafficClassification");
 const cookieConsent = require("../services/cookieConsent");
-
-function browserInfo(userAgent) {
-  const patterns = [
-    ["Googlebot", /Googlebot\/([\d.]+)/i],
-    ["Edge", /Edg\/([\d.]+)/i],
-    ["Opera", /OPR\/([\d.]+)/i],
-    ["Samsung Internet", /SamsungBrowser\/([\d.]+)/i],
-    ["Chrome", /(?:Chrome|CriOS)\/([\d.]+)/i],
-    ["Firefox", /(?:Firefox|FxiOS)\/([\d.]+)/i],
-    ["Safari", /Version\/([\d.]+).*Safari/i],
-    ["Dart", /Dart\/([\d.]+)/i]
-  ];
-  for (const [name, pattern] of patterns) {
-    const match = pattern.exec(userAgent);
-    if (match) return { name, version: match[1] || "" };
-  }
-  return { name: "Other", version: "" };
-}
-
-function osInfo(userAgent) {
-  let match = /Android\s+([\d.]+)/i.exec(userAgent);
-  if (match) return { name: "Android", version: match[1] || "" };
-  match = /(?:iPhone|CPU) OS ([\d_]+)/i.exec(userAgent);
-  if (match) return { name: "iOS", version: (match[1] || "").replaceAll("_", ".") };
-  match = /Windows NT\s+([\d.]+)/i.exec(userAgent);
-  if (match) return { name: "Windows", version: match[1] || "" };
-  match = /Mac OS X\s+([\d_]+)/i.exec(userAgent);
-  if (match) return { name: "macOS", version: (match[1] || "").replaceAll("_", ".") };
-  if (/Linux/i.test(userAgent)) return { name: "Linux", version: "" };
-  return { name: "Other", version: "" };
-}
-
-function getDevice(userAgent) {
-  if (/iPad|Tablet/i.test(userAgent)) return "Tablet";
-  if (/Mobile|Android|iPhone|iPod/i.test(userAgent)) return "Mobile";
-  if (/Windows|Macintosh|Linux/i.test(userAgent)) return "Desktop";
-  return "Other";
-}
+const { browserInfo, osInfo, getDevice, hints } = require("../services/deviceInfo");
 
 function isBot(userAgent) {
   return traffic.isBot(userAgent);
@@ -67,7 +30,17 @@ function shouldTrack(req) {
 }
 
 module.exports = (req, res, next) => {
-  if (!cookieConsent.analyticsAllowed(req)) cookieConsent.clearAnalyticsCookies(req, res);
+  const consented = cookieConsent.analyticsAllowed(req);
+  if (!consented) cookieConsent.clearAnalyticsCookies(req, res);
+  const collect = consented && tracking.enabled();
+  if (req.method === "GET" && req.get("sec-fetch-dest") === "document") {
+    res.set("Accept-CH", collect ? "Sec-CH-UA-Model, Sec-CH-UA-Platform-Version" : "");
+  }
+  if (collect)
+    req.deviceHints = hints({
+      model: req.get("sec-ch-ua-model"),
+      platformVersion: req.get("sec-ch-ua-platform-version")
+    });
   if (!shouldTrack(req)) return next();
 
   try {
@@ -75,6 +48,7 @@ module.exports = (req, res, next) => {
     const userAgent = req.get("user-agent") || "";
     const visitorId = getVisitorId(req, res);
     const sessionId = getSessionId(req, res);
+    const client = req.deviceHints;
     const browser = browserInfo(userAgent);
     const os = osInfo(userAgent);
     const device = getDevice(userAgent);
@@ -118,6 +92,7 @@ module.exports = (req, res, next) => {
           path,
           ip,
           userAgent,
+          client,
           browser,
           os,
           device,

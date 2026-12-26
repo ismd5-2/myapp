@@ -8,16 +8,6 @@
       b.onclick = onClick;
       return b;
     };
-    const format = new Intl.DateTimeFormat(document.documentElement.lang || "vi", {
-      year: "numeric",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      fractionalSecondDigits: 3,
-      hourCycle: "h23"
-    });
     const trigger = button(App.t("nc.ct_title"), () => (panel.hidden ? show() : hide(true)), "light-primary");
     trigger.dataset.openChanges = "1";
     trigger.setAttribute("aria-expanded", "false");
@@ -161,7 +151,7 @@
       marker.append(badge);
       const body = el("div", "", "flex-grow-1 min-w-0 border-bottom border-gray-200 pb-4");
       const title = el("div", "", "d-flex align-items-center flex-wrap gap-2");
-      const date = el("time", format.format(row.at), "fs-8 text-muted");
+      const date = el("time", App.formatDateTime(row.at), "fs-8 text-muted");
       date.dateTime = new Date(row.at).toISOString();
       title.append(el("span", t(row.source), "fw-bold text-gray-900"), date);
       if (row.state)
@@ -241,7 +231,11 @@
       bounds = data;
       older.disabled = false;
       newer.disabled = data.to >= Date.now() - 60000;
-      const stamp = el("p", format.format(data.from) + " – " + format.format(data.to), "fs-7 fw-semibold mb-2");
+      const stamp = el(
+        "p",
+        App.formatDateTime(data.from) + " – " + App.formatDateTime(data.to),
+        "fs-7 fw-semibold mb-2"
+      );
       const sources = el("div", "", "d-flex flex-wrap gap-2 mb-3");
       const gaps = el("div", "", "fs-7 mb-3");
       for (const src of data.sources) {
@@ -420,7 +414,11 @@
           const timeline = el("ol", "", "mt-4");
           for (const event of data.timeline)
             timeline.append(
-              el("li", [event.at, event.stage, event.message].filter(Boolean).join(" · "), "text-break mb-2")
+              el(
+                "li",
+                [App.formatDateTime(event.at), event.stage, event.message].filter(Boolean).join(" · "),
+                "text-break mb-2"
+              )
             );
           detail.append(timeline);
         }

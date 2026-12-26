@@ -302,10 +302,7 @@
         pathNode.dataset.presencePathUserId = user._id;
         detail(App.t("frontend.users.last_login"), formatted(activity.lastLoginAt));
         detail(App.t("frontend.users.login_ip"), activity.lastLoginIp);
-        detail(
-          App.t("frontend.analytics.browser"),
-          (activity.browser?.name || "") + " " + (activity.browser?.version || "")
-        );
+        detail(App.t("login_security.device"), activity.deviceLabel);
         detail(App.t("frontend.users.browser_timezone"), (presence.client || activity.lastClient)?.timezone);
         const openProfile = sections => {
           const bar = node("div", "", "nav nav-tabs nav-line-tabs mb-5");
@@ -704,8 +701,7 @@
         const lockUntil = input("", "datetime-local");
         lockUntil.className = "form-control";
         if (locked) {
-          const localDate = new Date(lockedUntilDate.getTime() - lockedUntilDate.getTimezoneOffset() * 60000);
-          lockUntil.value = localDate.toISOString().slice(0, 16);
+          lockUntil.value = App.siteTime.localInput(lockedUntilDate);
         }
         lockUntil.disabled = isSelf;
         untilCol.append(
@@ -824,7 +820,7 @@
           }
           const payload = { forcePasswordChange: forcePassword.checked };
           if (untilValue) {
-            payload.lockedUntil = new Date(untilValue).toISOString();
+            payload.lockedUntil = App.siteTime.inputISO(untilValue);
             payload.lockReason = reasonValue;
           } else if (locked) {
             payload.lockedUntil = null;

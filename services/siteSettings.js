@@ -3,6 +3,7 @@ const editorPolicy = require("./adminEditorPolicy");
  * Thiết lập website (tên, logo, theme, ngôn ngữ, bảo trì, thông báo chung).
  */
 const config = require("./config");
+const siteTime = require("./siteTime");
 const AppError = require("./appError");
 const storage = require("./storage");
 const announcementTemplate = require("./announcementTemplate");
@@ -36,6 +37,7 @@ function get() {
   const appName = String(value("app_name", process.env.APP_NAME || "ISMD5") || "").trim() || "Application";
   return {
     appName,
+    ...siteTime.settings(),
     description: String(value("siteDescription", value("site_description", appName)) || ""),
     contactEmail: publicContactEmail(value("site_public_contact_email", "")),
     logo: String(value("site_logo", "/media/logos/logo-2.svg") || "/media/logos/logo-2.svg"),
@@ -97,6 +99,9 @@ async function update(input = {}, tx = null) {
   const pageLoader = input.pageLoader ?? current.pageLoader;
   if (typeof pageLoader !== "string" || !PAGE_LOADERS.includes(pageLoader))
     throw new AppError(400, "admin.site_settings_invalid");
+  const { timeZone = current.timeZone, dateTimeFormat = current.dateTimeFormat } = input;
+  if (!siteTime.validZone(timeZone) || !siteTime.formats.includes(dateTimeFormat))
+    throw new AppError(400, "admin.site_settings_invalid");
   const language = normalizeLanguage(input.language ?? current.language);
   const maintenance = input.maintenance === undefined ? current.maintenance : input.maintenance === true;
   if (input.registrationEnabled !== undefined && typeof input.registrationEnabled !== "boolean")
@@ -152,6 +157,13 @@ async function update(input = {}, tx = null) {
     { key: "siteDescription", value: description, type: "string", description: "Site description" },
     { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
     { key: "site_page_loader", value: pageLoader, type: "string", description: "Global page loading effect" },
+    { key: "site_time_zone", value: timeZone, type: "string", description: "Website time zone" },
+    {
+      key: "site_date_time_format",
+      value: dateTimeFormat,
+      type: "string",
+      description: "Website date and time format"
+    },
     { key: "site_language", value: language, type: "string", description: "Default site language" },
     { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" },
     {

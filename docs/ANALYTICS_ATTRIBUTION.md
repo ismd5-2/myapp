@@ -1,4 +1,12 @@
-# Thống kê danh tính và nguồn — 1.60.0
+# Thống kê danh tính và nguồn · 1.162.0
+
+## Thiết bị và tra cứu theo yêu cầu
+
+Tên hiển thị gồm mẫu máy, hệ điều hành và trình duyệt khi có đủ thông tin, ví dụ `Samsung Galaxy A57 · Android 16 · Chrome 159`. Khi người dùng đồng ý thống kê và tính năng đang bật, trình duyệt hỗ trợ Client Hints có thể cung cấp mã máy và phiên bản hệ điều hành. Với chuỗi Chrome rút gọn `Android 10; K` và thiếu dữ liệu bổ sung, chỉ hiện `Android · Chrome 159`. Không thể suy ra mẫu máy từ bản ghi cũ đã bị rút gọn. Thông tin thiết bị do trình duyệt khai báo, chỉ dùng để tham khảo.
+
+Tại **Đang truy cập**, danh sách IP hoặc chi tiết, bấm **Xem thông tin IP** để tra IPv4 hoặc IPv6 công khai. Máy chủ yêu cầu quyền `analytics.read`, kiểm tra CSRF và giới hạn 30 lần mỗi phút cho mỗi tài khoản. Mở trang, xem lịch sử và nhận cập nhật trực tuyến không gọi IPinfo. Khi bấm, máy chủ gửi địa chỉ đã chọn tới `https://ipinfo.io/<ip>/json`, không chuyển cookie hoặc thông tin tài khoản của khách. Máy chủ chờ tối đa 5 giây. Tùy dữ liệu trả về, kết quả có thể gồm nhà mạng, tên máy chủ, vị trí gần đúng và múi giờ của IP. Nếu hết hạn mức, thử lại sau.
+
+## Tài khoản và nguồn phiên
 
 Admin > Thống kê hiển thị tài khoản hiện tại, các tài khoản từng thấy trên IP, nguồn phiên và danh tính tại từng lượt truy cập. IP dùng chung không xác nhận cùng người. Khách chưa đăng nhập vẫn là khách; không cập nhật ngược lượt khách khi đăng nhập sau đó. Cookie visitor/session sai định dạng được thay mới. Admin mở trang công khai cũng được nhận diện; trang quản trị/API và bot không tạo page view.
 
@@ -16,7 +24,7 @@ VPS2 acceptance: Fast CI 631/631 PASS, 0 FAIL/0 SKIP; syntax/format/static/hygie
 
 ## Đọc nhãn mạng trong Thống kê
 
-Trong **Đang truy cập**, danh sách IP và lịch sử, nhãn mạng được tính lại từ IP đã ghi. QuangIT không đổi dữ liệu cũ và không gửi IP khách cho bên tra cứu. Nhãn không dùng để quyết định quyền truy cập, chặn IP hay xác định danh tính.
+Trong **Đang truy cập**, danh sách IP và lịch sử, nhãn mạng được tính lại từ IP đã ghi. Việc gắn nhãn tự động dùng các dải mạng cục bộ và không gửi IP của khách ra ngoài. Nhãn không dùng để quyết định quyền truy cập, chặn IP hay xác định danh tính.
 
 - **IP khách** là địa chỉ công khai website nhận được. Tên nhà mạng và ASN chỉ hiện khi có dải khớp. Dữ liệu ban đầu gồm Viettel, VNPT, FPT Telecom và MobiFone.
 - **Có thể dùng Cloudflare WARP**, **Có thể dùng VPN** và **Có thể qua proxy** là ước tính theo mạng đầu ra. Dải WARP có thể dùng chung với dịch vụ chuyển tiếp riêng tư. Các mạng VPN và proxy được nhận diện ban đầu gồm Mullvad, Proton VPN và Opera. Không có nhãn VPN cũng chưa đủ để loại trừ VPN.

@@ -64,27 +64,4 @@ async function location(ip, lang = "vi") {
   }
 }
 
-function device(ua = "") {
-  const systems = [
-    [/Android/i, "Android"],
-    [/iPhone|iPad/i, "iOS"],
-    [/Windows/i, "Windows"],
-    [/Macintosh/i, "macOS"],
-    [/CrOS/i, "ChromeOS"],
-    [/Linux/i, "Linux"]
-  ];
-  const browsers = [
-    [/NativeAndroid/i, "Android"],
-    [/SamsungBrowser/i, "Samsung Internet"],
-    [/Edg(?:A|iOS)?\//i, "Edge"],
-    [/OPR\//i, "Opera"],
-    [/Firefox|FxiOS/i, "Firefox"],
-    [/Chrome|CriOS/i, "Chrome"],
-    [/Safari/i, "Safari"]
-  ];
-  const browser = browsers.find(([pattern]) => pattern.test(ua))?.[1];
-  const os = systems.find(([pattern]) => pattern.test(ua))?.[1];
-  return [...new Set([browser, os].filter(Boolean))].join(" · ");
-}
-
-module.exports = { location, device };
+module.exports = { location };

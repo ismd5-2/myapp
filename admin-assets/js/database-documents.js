@@ -314,7 +314,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           return [key.value, number];
         }
         if (type.value === "datetime") {
-          const date = new Date(raw);
+          const date = new Date(App.siteTime.parseInput(raw));
           if (Number.isNaN(date.getTime())) throw Error(t("invalid_field_value"));
           return [key.value, { $date: date.toISOString() }];
         }
@@ -436,7 +436,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           "",
           "d-flex align-items-center flex-wrap justify-content-between gap-2 py-2 border-bottom"
         );
-        line.append(el("span", item.operation + " · " + new Date(item.createdAt).toLocaleString(), "fs-8 text-muted"));
+        line.append(el("span", item.operation + " · " + App.formatDateTime(item.createdAt), "fs-8 text-muted"));
         if (has("database.governance.request") && item.operation !== "create") {
           const requestApproval = el("button", App.t("database_governance.request"), "btn btn-sm btn-light-primary");
           requestApproval.addEventListener("click", () => {
@@ -768,7 +768,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           const line = el("div", "", "d-flex gap-2 flex-wrap justify-content-between border-bottom py-2");
           const label = el("div", "", "text-break");
           label.append(el("code", item.documentId));
-          if (item.createdAt) label.append(el("div", new Date(item.createdAt).toLocaleString(), "text-muted fs-8"));
+          if (item.createdAt) label.append(el("div", App.formatDateTime(item.createdAt), "text-muted fs-8"));
           line.append(label);
           if (has("database.governance.request")) {
             line.append(

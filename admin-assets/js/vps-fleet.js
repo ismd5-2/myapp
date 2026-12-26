@@ -88,7 +88,7 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
             : "primary")
     );
   const pretty = data => {
-    const n = el("pre", JSON.stringify(data, null, 2), "bg-light p-4 rounded text-break fs-8");
+    const n = el("pre", JSON.stringify(data, App.siteTime.jsonReplacer, 2), "bg-light p-4 rounded text-break fs-8");
     n.style.whiteSpace = "pre-wrap";
     n.style.maxHeight = "400px";
     n.style.overflow = "auto";

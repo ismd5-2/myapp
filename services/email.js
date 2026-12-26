@@ -1,3 +1,4 @@
+const siteTime = require("./siteTime");
 /**
  * Gửi email qua SMTP cấu hình được trong trang quản trị, kèm ghi lịch sử gửi.
  */
@@ -203,7 +204,7 @@ async function sendTest(to) {
   if (!recipient || recipient.length > 320 || !recipient.includes("@")) throw new AppError(400, "errors.validation");
   // Lazy import keeps the shared template sender free of a circular initialization.
   return require("./emailTemplates").send("smtp_test", recipient, {
-    time: new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
+    time: siteTime.formatDateTime(Date.now())
   });
 }
 

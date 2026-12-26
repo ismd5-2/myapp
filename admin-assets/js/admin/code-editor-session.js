@@ -41,7 +41,7 @@ window.createEditorSession = ctx => {
     paused = false;
   const usable = () => alive() && !disposed;
   let acknowledged = new Map();
-  const time = () => (current?.time ? new Date(current.time).toLocaleTimeString() : t("session_never"));
+  const time = () => (current?.time ? App.siteTime.formatTime(current.time) : t("session_never"));
   function show(state) {
     if (!usable()) return;
     status.dataset.editorSession = state;
