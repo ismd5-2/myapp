@@ -1,3 +1,7 @@
+## Socket.IO · 1.157.1
+
+Sau khi triển khai, đối chiếu băng thông, độ trễ cập nhật, truy vấn MongoDB và số bản tin Redis ở cùng mức kết nối. Kiểm tra riêng khi mở và đóng API Monitor ở máy khác trong cụm. Xem [kịch bản đo](DISTRIBUTED_REALTIME.md#socketio-11571).
+
 ## Tự cài Pusher · 1.157.0
 
 Khi nghiệm thu một VPS mới, đối chiếu bản nguồn và gói Standalone đã ký, thử cả trường hợp DNS trễ, khởi động lại VPS, cập nhật và quay lui. Giữ nguyên cụm AWS đang dùng cấu hình riêng. Xem [Pusher](REALTIME_APPS.md).

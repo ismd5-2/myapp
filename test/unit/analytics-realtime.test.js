@@ -199,3 +199,165 @@ test("analytics accepts complete dual stack Cloudflare feeds and rejects invalid
   for (const invalid of [[], ["127.0.0.1/32"], ["0.0.0.0/0"], ["::/0"], ["10.0.0.0/8"], ["104.16.0.0/33"], ["x"]])
     assert.throws(() => parseFeed({ ...feed, result: { ...feed.result, ipv4_cidrs: invalid } }));
 });
+
+function activityClient({ authenticated = true, consent = true, visitId = "a".repeat(24) } = {}) {
+  const { EventEmitter } = require("node:events");
+  const browser = new EventEmitter(),
+    document = new EventEmitter(),
+    socket = new EventEmitter();
+  const sent = [],
+    intervals = new Set(),
+    requests = [];
+  const App = { request: async path => requests.push(path) };
+  const location = { pathname: "/home", origin: "https://example.test" };
+  Object.assign(document, {
+    cookie: consent ? "qit_cookie_consent=v1_analytics" : "",
+    addEventListener: document.on,
+    body: { dataset: { appAuthenticated: String(authenticated) } },
+    title: "Home",
+    querySelector: () => null,
+    createElement: () => ({ setAttribute() {} })
+  });
+  Object.assign(browser, {
+    App,
+    addEventListener: browser.on,
+    dispatchEvent() {},
+    innerWidth: 390,
+    innerHeight: 800,
+    io: () => socket
+  });
+  socket.timeout = () => socket;
+  socket.connect = () => {
+    socket.id = String(Number(socket.id || 0) + 1);
+    socket.connected = true;
+    socket.emit("connect");
+    return socket;
+  };
+  socket.disconnect = () => {
+    socket.connected = false;
+    socket.emit("disconnect");
+    return socket;
+  };
+  for (const event of [
+    "auth:activity",
+    "analytics:hello",
+    "analytics:heartbeat",
+    "analytics:page",
+    "analytics:revoke",
+    "analytics:leave"
+  ])
+    socket.on(event, (data, ack) => sent.push({ event, data, ack }));
+  const source = fs.readFileSync(path.join(root, "public/js/scripts.js"), "utf8");
+  const code = source.slice(source.indexOf("// Shared live connection"), source.indexOf("// Keep the Metronic theme"));
+  require("node:vm").runInNewContext(code, {
+    App,
+    window: browser,
+    document,
+    Event,
+    location,
+    URL,
+    navigator: { language: "vi" },
+    screen: {},
+    config: { analytics: { enabled: true, visitId } },
+    clearTimeout,
+    clearInterval: fn => intervals.delete(fn),
+    setInterval(fn, ms) {
+      assert.equal(ms, 15000);
+      intervals.add(fn);
+      return fn;
+    }
+  });
+  socket.connect();
+  const tick = () => {
+    for (const fn of [...intervals]) fn();
+  };
+  return { App, browser, document, socket, intervals, requests, tick, sent };
+}
+
+test("the shell negotiates activity per connection, preserves old nodes and sends changed device data", () => {
+  const { App, browser, socket, intervals, requests, tick, sent } = activityClient();
+  const events = () => sent.map(item => item.event);
+  assert.deepEqual(events(), ["auth:activity", "analytics:hello"]);
+  assert.deepEqual(requests, []);
+  const hello = sent[0];
+  sent.length = 0;
+  tick();
+  assert.deepEqual(events(), ["auth:activity", "analytics:heartbeat"]);
+  hello.ack(null, { combined: true, initialClient: true });
+  sent.length = 0;
+  tick();
+  assert.deepEqual(events(), ["auth:activity"]);
+  assert.equal(sent[0].data.trackVisit, true);
+  assert.equal(sent[0].data.useInitialClient, true);
+  assert.equal(sent[0].data.client, undefined);
+  browser.innerWidth = 1280;
+  tick();
+  assert.equal(sent[1].data.client.viewportWidth, 1280);
+  assert.equal(sent[1].data.useInitialClient, undefined);
+  sent.length = 0;
+  App.setAnalyticsVisitId("b".repeat(24), "/profile?ignored=1");
+  assert.deepEqual(events(), ["analytics:leave", "auth:activity"]);
+  assert.equal(sent[1].data.path, "/profile");
+  assert.equal(sent[1].data.trackVisit, true);
+  socket.disconnect().connect();
+  assert.equal(intervals.size, 1);
+  hello.ack(null, { combined: true, initialClient: true });
+  sent.length = 0;
+  tick();
+  assert.deepEqual(events(), ["auth:activity", "analytics:heartbeat"]);
+  assert.equal(sent[0].data.client.viewportWidth, 1280);
+});
+
+test("untracked tabs, consent withdrawal and back/forward cache never queue analytics or duplicate timers", () => {
+  const guest = activityClient({ authenticated: false, visitId: "" });
+  assert.equal(guest.intervals.size, 0);
+  assert.deepEqual(guest.sent, []);
+  const tracked = activityClient({ authenticated: false });
+  tracked.tick();
+  assert.deepEqual(
+    tracked.sent.map(item => item.event),
+    ["analytics:hello", "analytics:heartbeat"]
+  );
+  const { browser, document, intervals, sent, tick } = activityClient();
+  document.cookie = "qit_cookie_consent=v1_necessary";
+  sent.length = 0;
+  browser.emit("app:cookie-preference");
+  assert.deepEqual(
+    sent.map(item => item.event),
+    ["analytics:revoke", "auth:activity"]
+  );
+  browser.emit("pagehide");
+  assert.equal(intervals.size, 0);
+  browser.emit("pageshow", { persisted: true });
+  assert.equal(intervals.size, 1);
+  sent.length = 0;
+  tick();
+  assert.deepEqual(
+    sent.map(item => item.event),
+    ["auth:activity"]
+  );
+  assert.equal(sent[0].data.visitId, undefined);
+});
+
+test("user presence expires each socket independently and ignores late replicas", t => {
+  const users = require("../../services/userPresence");
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const userId = "presence-test";
+  t.after(() => users.invalidate(userId));
+  users.applyTouch({ userId, socketId: "mobile", path: "/mobile" });
+  t.mock.timers.tick(30000);
+  users.applyTouch({ userId, socketId: "desktop", path: "/new" });
+  users.applyTouch({ userId, socketId: "mobile", path: "/stale", seenAt: now });
+  assert.equal(users.snapshot(userId).path, "/new");
+  t.mock.timers.tick(15001);
+  assert.deepEqual(
+    users
+      .exportState()
+      .filter(item => item.userId === userId)
+      .map(item => item.socketId),
+    ["desktop"]
+  );
+  users.applyDisconnect({ userId, socketId: "desktop" });
+  assert.equal(users.snapshot(userId).online, false);
+});

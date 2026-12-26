@@ -1,3 +1,7 @@
+## Socket.IO · 1.157.1
+
+Trình duyệt và máy chủ thương lượng cách gửi gọn trạng thái theo từng kết nối. Đã kiểm tra đường truyền tương thích, thu hồi phiên, đồng bộ Redis và giới hạn cập nhật giao diện. Xem [cơ chế và cách đo](DISTRIBUTED_REALTIME.md#socketio-11571).
+
 ## Tự cài Pusher · 1.157.0
 
 Bộ cài mới dùng image ứng dụng đã đóng gói Soketi. Bộ điều khiển trên VPS theo dõi riêng container, DNS và TLS. Xem [điều kiện kích hoạt, trạng thái chờ và cách kiểm tra](REALTIME_APPS.md).

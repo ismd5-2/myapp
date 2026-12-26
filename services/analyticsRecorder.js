@@ -105,9 +105,7 @@ async function persist(value) {
   const realtime = require("./realtime");
   require("./analyticsReport").invalidate();
   require("./websiteMetrics").observed(value.statusCode);
-  realtime.broadcastOnline();
-  const proxyWarning = network.recorded(ip);
-  realtime.emitLocalPermission("analytics.read", "analytics:changed", { proxyWarning });
+  realtime.analyticsRecorded(network.recorded(ip));
 }
 async function record(value) {
   const key = value.sessionId,
