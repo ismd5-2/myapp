@@ -16,11 +16,12 @@ import com.ismd5.core.AdminRow
 import com.ismd5.core.AdminSection
 
 @Composable internal fun DashboardHeader(
-    siteName: String, busy: Boolean, openInbox: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit
+    siteName: String, busy: Boolean, openInbox: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit,
+    goHome: () -> Unit, openWeb: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        AppMark(36)
+        IconButton(onClick = goHome, enabled = !busy) { Glyph(R.drawable.ic_previous, R.string.home_title) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(siteName.ifBlank { stringResource(R.string.app_name) },
@@ -33,6 +34,8 @@ import com.ismd5.core.AdminSection
         Box {
             IconButton({ expanded = true }) { Glyph(R.drawable.ic_menu, R.string.admin_menu) }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.admin_web)) }, enabled = !busy,
+                    leadingIcon = { Glyph(R.drawable.ic_morphe_web) }, onClick = { expanded = false; openWeb() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.recheck)) }, enabled = !busy,
                     leadingIcon = { Glyph(R.drawable.ic_shield) }, onClick = { expanded = false; refreshSession() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.logout), color = MaterialTheme.colorScheme.error) },

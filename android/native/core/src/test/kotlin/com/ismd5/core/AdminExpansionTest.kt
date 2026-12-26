@@ -7,7 +7,7 @@ import org.junit.Test
 class AdminExpansionTest {
     @Test fun sectionsUseFixedHttpsApiPathsAndGatedAccess() {
         val all = AdminAccess(true, setOf("*"))
-        assertEquals(23, AdminSection.entries.size)
+        assertEquals(24, AdminSection.entries.size)
         assertTrue(AdminSection.entries.all { it.path.startsWith("/api/admin/") || it.path == "/api/admin" })
         assertTrue(AdminSection.entries.all { it.path.matches(Regex("/api/admin(?:/[a-z0-9-]+)*")) })
         assertTrue(AdminSection.entries.all { it.permitted(all) })
@@ -33,7 +33,7 @@ class AdminExpansionTest {
         val root = Json.parseToJsonElement("""{"items":[{"_id":"ord1","status":"paid","total":50000,"password":"private","apiKey":"secret","url":"https://example.org","html":"<script>x</script>"}],"total":1}""")
         val result = AdminContract.parse(AdminSection.ORDERS, root)
         assertEquals("ord1", result.rows.single().title)
-        assertEquals("paid", result.rows.single().detail)
+        assertEquals("paid · 50000", result.rows.single().detail)
         assertFalse(result.toString().contains("private"))
         assertFalse(result.toString().contains("secret"))
         assertFalse(result.toString().contains("example.org"))

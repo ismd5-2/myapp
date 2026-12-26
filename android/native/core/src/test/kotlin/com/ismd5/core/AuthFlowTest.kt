@@ -294,13 +294,76 @@ class AuthFlowTest {
             val challenge = api.adminPasskeyOptions(purpose)
             val start = server.takeRequest()
             assertEquals(base + "passkey/options", start.path)
-            assertEquals("review", start.getHeader("X-Native-Passkey"))
+            assertEquals("native", start.getHeader("X-Native-Passkey"))
             server.enqueue(response(data = if (action) """{"recent":true}""" else """{"verified":true}"""))
             api.verifyAdminPasskey(purpose, challenge, """{"id":"fixture"}""")
             val end = server.takeRequest()
             assertEquals(base + (if (action) "verify" else "passkey/verify"), end.path)
-            assertEquals("review", end.getHeader("X-Native-Passkey"))
+            assertEquals("native", end.getHeader("X-Native-Passkey"))
             assertEquals(action, end.body.readUtf8().contains(""""method":"passkey""""))
         }
+    }
+    @Test fun nativeApprovalUsesOneAgentAndAuthoritativeServerState() {
+        guest(); csrf()
+        server.enqueue(response(data = """{"requiresLoginApproval":true,"challenge":"opaque"}"""))
+        val step = api.login("fixture", "password", true) as LoginStep.Pending
+        server.takeRequest()
+        val login = server.takeRequest()
+        assertEquals(NATIVE_AGENT, login.getHeader("User-Agent"))
+        server.enqueue(response(data = """{"requiresLoginApproval":true}"""))
+        val pending = api.challenge(step.challenge, "") as LoginStep.Pending
+        assertEquals(login.getHeader("User-Agent"), server.takeRequest().getHeader("User-Agent"))
+        server.enqueue(response(data = """{"user":{"_id":"fixture"}}"""))
+        assertEquals(LoginStep.VerifySession, api.challenge(pending.challenge, "012345"))
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"code\":\"012345\""))
+        assertNull(vault.data)
+    }
+    @Test fun approvalsAreAuthenticatedExplicitCsrfProtectedDecisions() {
+        guest()
+        val id = "b".repeat(24)
+        server.enqueue(response(data = """{"loginAlerts":true,"loginApproval":true,"smtpReady":true,"singleLoginSession":false,
+            "sessions":[],"pending":[{"_id":"$id","ip":"127.0.0.1","userAgent":"Device","createdAt":"now","expiresAt":"then"}]}"""))
+        val request = api.security().pending.single()
+        assertEquals("/api/auth/login-security", server.takeRequest().path)
+        assertEquals(id, request.id)
+        server.enqueue(response(data = """{"location":"Hanoi"}"""))
+        assertEquals("Hanoi", api.approvalLocation(request.id))
+        val location = server.takeRequest()
+        assertEquals("GET", location.method)
+        assertEquals("/api/auth/login-approvals/$id/location", location.path)
+        assertThrows(IllegalArgumentException::class.java) { api.approvalLocation("../sessions") }
+        for (choice in listOf(false, true)) {
+            server.enqueue(response(data = """{"state":"${if (choice) "approved" else "rejected"}"}"""))
+            api.decide(request.id, choice)
+            val decision = server.takeRequest()
+            assertEquals("POST", decision.method)
+            assertEquals("/api/auth/login-approvals/$id/decision", decision.path)
+            assertEquals("csrf-one", decision.getHeader("X-CSRF-Token"))
+            assertEquals("""{"approve":$choice}""", decision.body.readUtf8())
+        }
+        assertThrows(IllegalArgumentException::class.java) { api.decide("../x", true) }
+        val url = "https://example.org/login-approvals/$id"
+        assertEquals(AccountLinkKind.APPROVAL, AccountLink.parse(url, "example.org")?.kind)
+        for (bad in listOf("$url?approve=true", "$url#fragment", "$url/..", url.replace("https", "http"), url.replace("example.org", "user@example.org")))
+            assertNull(AccountLink.parse(bad, "example.org"))
+    }
+    @Test fun enrollmentPinsCreationOptionsToTheSiteAndUsesNativeHeader() {
+        guest()
+        val id = "b".repeat(24)
+        fun options(host: String) = response(data = """{"challengeId":"$id","options":{"rp":{"id":"$host"},
+          "authenticatorSelection":{"residentKey":"required","userVerification":"required"},"challenge":"${"c".repeat(40)}"}}""")
+        server.enqueue(options("localhost"))
+        val challenge = api.registerPasskey("Android", "password", "012345")
+        val start = server.takeRequest()
+        assertEquals("/api/auth/passkeys/options", start.path)
+        assertEquals("native", start.getHeader("X-Native-Passkey"))
+        server.enqueue(response(201, """{"passkey":{"id":"$id"}}"""))
+        api.completeRegistration(challenge, """{"type":"public-key"}""")
+        val end = server.takeRequest()
+        assertEquals("native", end.getHeader("X-Native-Passkey"))
+        assertEquals("/api/auth/passkeys/verify", end.path)
+        assertFalse(end.body.readUtf8().contains("password"))
+        server.enqueue(options("wrong.example"))
+        assertThrows(ProtocolFailure::class.java) { api.registerPasskey("Android","password","") }
     }
 }

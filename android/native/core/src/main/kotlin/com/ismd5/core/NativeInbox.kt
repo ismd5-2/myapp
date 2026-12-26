@@ -2,12 +2,14 @@ package com.ismd5.core
 
 import kotlinx.serialization.json.*
 
+internal val NOTICE_CATEGORIES = setOf("security", "system", "account", "messages", "addons")
+
 data class NativeNotice(val id: String, val category: String, val title: String, val message: String,
-    val read: Boolean, val createdAt: String)
+    val read: Boolean, val createdAt: String, val approvalId: String? = null)
 data class NativeInbox(val items: List<NativeNotice>, val unread: Int, val nextCursor: String?) {
     companion object {
         private val id = Regex("[a-f0-9]{24}")
-        fun from(data: JsonObject): NativeInbox {
+        fun from(data: JsonObject, importantOnly: Boolean = true): NativeInbox {
             val rows = data["items"] as? JsonArray ?: throw ProtocolFailure()
             if (rows.size > 20) throw ProtocolFailure()
             val items = rows.map { value ->
@@ -21,9 +23,12 @@ data class NativeInbox(val items: List<NativeNotice>, val unread: Int, val nextC
                 }
                 val key = text("id", 24); if (!id.matches(key)) throw ProtocolFailure()
                 val category = text("category", 20)
-                if (category !in setOf("security", "system")) throw ProtocolFailure()
+                if (category !in NOTICE_CATEGORIES || importantOnly && category !in setOf("security", "system")) throw ProtocolFailure()
+                val detail = row["data"] as? JsonObject
+                val approval = if (category == "security" && detail?.get("approvalState") == JsonPrimitive("pending"))
+                    (detail["approvalId"] as? JsonPrimitive)?.contentOrNull?.takeIf(id::matches) else null
                 NativeNotice(key, category, text("title", 160), text("message", 2000),
-                    (row["read"] as? JsonPrimitive)?.booleanOrNull ?: throw ProtocolFailure(), text("createdAt", 40))
+                    row.flag("read"), text("createdAt", 40), approval)
             }
             if (items.map { it.id }.distinct().size != items.size) throw ProtocolFailure()
             val unread = (data["unread"] as? JsonPrimitive)?.intOrNull ?: throw ProtocolFailure()
