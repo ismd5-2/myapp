@@ -159,7 +159,9 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
 function connected(socket, adminLogin) {
   if (!adminLogin) {
     socket.join("production-viewers");
-    socket.emit("release:update", active());
+    const sendStatus = () => socket.emit("release:update", active());
+    socket.on("release:status", sendStatus);
+    sendStatus();
   } else socket.emit("release:update", false, { adminLogin: true });
 }
 

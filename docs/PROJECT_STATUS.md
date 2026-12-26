@@ -1,3 +1,7 @@
+## Thông báo cập nhật qua Socket.IO · 1.157.1
+
+Website và trang standalone nhận [trạng thái cập nhật](PRODUCTION_UPDATE.md) qua Socket.IO. Khi socket mất kết nối hoặc kết nối thất bại, tab đang hiển thị dùng HTTP dự phòng. Khi kết nối lại, tab hủy yêu cầu đang chờ.
+
 ## Tự cài Pusher · 1.157.0
 
 Bộ cài mới dùng image ứng dụng đã đóng gói Soketi. Bộ điều khiển trên VPS theo dõi riêng container, DNS và TLS. Xem [điều kiện kích hoạt, trạng thái chờ và cách kiểm tra](REALTIME_APPS.md).

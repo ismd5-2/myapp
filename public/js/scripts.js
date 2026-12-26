@@ -2002,6 +2002,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   };
 
   if (typeof window.io !== "function") {
+    App.productionUpdate?.attach(null);
     refreshNotifications();
     return;
   }
