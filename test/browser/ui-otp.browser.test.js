@@ -159,6 +159,23 @@ test("OTP uses one native input across login, profile, dialogs, Admin and Bankin
     }
     assert.equal(await page.$$eval("section .app-otp", nodes => nodes.length), 2);
   });
+  await t.test("a rejected profile request leaves setup and disable available for retry", async () => {
+    await page.evaluate(() => {
+      const section = document.querySelector("section");
+      section.id = "two-factor-card";
+      section.insertAdjacentHTML("beforeend", "<button data-2fa-setup></button><button data-2fa-disable></button>");
+      App.request = async (url, options) => {
+        window.proof = options.body;
+        throw new Error("Invalid code");
+      };
+    });
+    await page.addScriptTag({ path: file("public/js/profile-settings-2.js") });
+    for (const selector of ["[data-2fa-setup]", "[data-2fa-disable]"]) {
+      await page.$eval(selector, button => button.click());
+      assert.equal(await page.$eval(selector, button => button.disabled), false, selector);
+    }
+    assert.equal(await page.evaluate(() => window.proof.code), "012345");
+  });
   await t.test("narrow screens, both themes and Passkey dialog keyboard handling", async () => {
     for (const [lang, theme] of [
       ["vi", "light"],

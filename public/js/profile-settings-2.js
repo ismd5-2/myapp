@@ -26,7 +26,8 @@
         }, 3000);
       };
       card.querySelector("[data-2fa-setup]")?.addEventListener("click", async event => {
-        event.currentTarget.disabled = true;
+        const button = event.currentTarget;
+        button.disabled = true;
         try {
           const response = await App.request("/api/auth/2fa/setup", { method: "POST" });
           const data = response?.data || response;
@@ -38,7 +39,7 @@
         } catch (error) {
           showError(error);
         } finally {
-          event.currentTarget.disabled = false;
+          button.disabled = false;
         }
       });
       card.querySelector("[data-2fa-confirm]")?.addEventListener("click", async event => {
@@ -133,14 +134,15 @@
         location.reload();
       });
       card.querySelector("[data-2fa-disable]")?.addEventListener("click", async event => {
-        event.currentTarget.disabled = true;
+        const button = event.currentTarget;
+        button.disabled = true;
         try {
           const code = card.querySelector("[data-2fa-disable-code]").value.trim();
           await App.request("/api/auth/2fa/disable", { method: "POST", body: { code } });
           location.reload();
         } catch (error) {
           showError(error);
-          event.currentTarget.disabled = false;
+          button.disabled = false;
         }
       });
     })();

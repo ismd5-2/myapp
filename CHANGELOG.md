@@ -7,6 +7,7 @@
 ## 1.157.4 · 26/12/2026
 
 - Dùng sáu ô rời để nhập OTP khi đăng nhập, phê duyệt qua email, bật hoặc tắt 2FA, quản lý Passkey và xác thực lại trên website. Có thể dán cả mã hoặc chạm vào một ô để sửa. Các luồng hỗ trợ mã khôi phục vẫn nhận mã dài.
+- Cho phép thử lại khi yêu cầu thiết lập hoặc tắt 2FA gặp lỗi.
 - Banking 1.5.1 dùng cùng giao diện và che các chữ số. Các bản đã cài cần nâng cấp tiện ích riêng.
 
 ## 1.157.3 · 26/12/2026
