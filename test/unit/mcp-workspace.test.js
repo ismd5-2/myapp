@@ -198,6 +198,19 @@ test("Vietnam calendar boundary and unknown revenue stay explicit", () => {
   assert.equal(row.revenueVnd, null);
   assert.equal(row.cancelled, 2);
 });
+test("MCP app identity follows site configuration while resource identifiers stay stable", () => {
+  const apps = require("../../services/mcp/apps");
+  const previous = globalThis.configs;
+  try {
+    globalThis.configs = { app_name: "Site & </title><img>" };
+    const html = apps.html("task_summary");
+    assert.match(html, /<title>Site &amp; &lt;\/title&gt;&lt;img&gt;<\/title>/);
+    assert.doesNotMatch(html, /<img>/);
+    assert.equal(apps.metadata("task_summary")._meta.ui.resourceUri, "ui://quangit/task_summary.html");
+  } finally {
+    globalThis.configs = previous;
+  }
+});
 test("Only existing views can be registered, markup is network-free and output is language-complete", () => {
   const apps = require("../../services/mcp/apps");
   assert.throws(() => apps.html("../other"));

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-<string name="app_name">Đọc thông báo Việt</string>
+<string name="app_name">NotifyVN</string>
 <string name="service_name">Đọc thông báo tiếng Việt</string>
-<string name="headline">Trợ lý thông báo</string>
+<string name="headline">NotifyVN</string>
 <string name="subtitle">Đọc thông báo tự nhiên bằng tiếng Việt, riêng tư trên điện thoại</string>
 <string name="master_enabled">Tự động đọc thông báo</string>
 <string name="master_hint">Chỉ xử lý những ứng dụng bạn cho phép</string>

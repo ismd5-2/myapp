@@ -747,6 +747,11 @@ router.patch("/login-security", middleware.auth, sensitiveLimiter, async (req, r
     return next(error);
   }
 });
+router.get("/login-approvals/:id/location", middleware.auth, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  if (!req.authSessionId) return res.apiError(403, "errors.forbidden");
+  return res.apiSuccess(await services.loginSecurity.approvalLocation(req.user._id, req.params.id, req.lang));
+});
 router.post("/login-approvals/:id/decision", middleware.auth, sensitiveLimiter, async (req, res, next) => {
   try {
     if (!req.authSessionId) return res.apiError(403, "errors.forbidden");

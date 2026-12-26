@@ -102,7 +102,7 @@ class AuthFlowTest {
     @Test fun nullSuccessRegistrationAndResetNeverMakeASession() {
         guest()
         server.enqueue(response(201, """{"requiresEmailVerification":true,"user":{"_id":"fixture"}}"""))
-        assertTrue(api.register("Name", "fixture@example.invalid", " password ", " password "))
+        assertTrue(api.register("Name", "fixture@example.invalid", " password ", " password ", privacyConsent = true))
         assertNull(vault.data)
         server.enqueue(response())
         api.reset("fixture-token", " new password ", " new password ")
@@ -120,7 +120,7 @@ class AuthFlowTest {
     }
     @Test fun invalidInputNeverSendsOrTrimsPasswords() {
         guest()
-        try { api.register("Name", "email", "short", "short"); fail() } catch (_: IllegalArgumentException) {}
+        try { api.register("Name", "email", "short", "short", privacyConsent = true); fail() } catch (_: IllegalArgumentException) {}
         try { api.reset("token", " password ", "password"); fail() } catch (_: IllegalArgumentException) {}
         assertEquals(3, server.requestCount)
     }
@@ -156,4 +156,151 @@ class AuthFlowTest {
         assertNull(vault.data)
     }
 
+
+    @Test fun productionCookieSurvivesRotationAndIsPreferredOverLegacy() {
+        guest(); csrf()
+        server.enqueue(response(data = """{"user":{"_id":"fixture"}}""")
+            .addHeader("Set-Cookie", "__Host-auth_token=production; Secure; HttpOnly; Path=/; Max-Age=3600")
+            .addHeader("Set-Cookie", "auth_token=legacy; Secure; HttpOnly; Path=/; Max-Age=3600")
+            .addHeader("Set-Cookie", "csrf_token=rotated; Secure; Path=/"))
+        api.login("fixture", "password", true)
+        me(); api.session()
+        repeat(2) { server.takeRequest() }
+        val header = server.takeRequest().getHeader("Cookie")!!
+        assertTrue(header.contains("__Host-auth_token=production"))
+        assertFalse(header.contains("legacy"))
+        server.takeRequest()
+        val next = NativeApi(server.url("/").toString(), client, vault)
+        csrf(); methods(); me()
+        assertTrue(next.bootstrap("vi").session is SessionSnapshot.Verified)
+        assertTrue(server.takeRequest().getHeader("Cookie")!!.contains("__Host-auth_token=production"))
+        repeat(3) { server.takeRequest() }
+        server.enqueue(response())
+        next.logout()
+        assertNull(vault.data)
+    }
+
+    @Test fun emailGateBlocksAdminBeforeForcedPasswordChange() {
+        guest()
+        server.enqueue(response(data = """{"user":{"_id":"fixture","active":true,"permissions":{"login":true},
+            "emailVerification":{"required":true,"verified":false},"accountControl":{"forcePasswordChange":true}}}"""))
+        val state = api.session()
+        assertEquals(SessionSnapshot.EmailVerificationRequired, state)
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test fun consentAndResendAreSeparateFromGuestIdentity() {
+        guest()
+        try {
+            api.register("Demo", "demo@example.org", "Example 123", "Example 123", false)
+            fail("Consent must be interactive")
+        } catch (_: IllegalArgumentException) {}
+        assertEquals(3, server.requestCount)
+        server.enqueue(response(201, """{"requiresEmailVerification":true}"""))
+        assertTrue(api.register("Demo", "demo@example.org", "Example 123", "Example 123", true))
+        assertTrue(server.takeRequest().body.readUtf8().contains(""""privacyConsent":true"""))
+        server.enqueue(response(data = """{"user":{"_id":"fixture","active":true,"permissions":{"login":true},
+            "emailVerification":{"required":true,"verified":false},"accountControl":{"forcePasswordChange":false}}}"""))
+        assertEquals(SessionSnapshot.EmailVerificationRequired, api.session())
+        server.takeRequest()
+        server.enqueue(response())
+        api.resendVerification()
+        val req = server.takeRequest()
+        assertEquals("/api/auth/email/verification/send", req.path)
+        assertEquals("{}", req.body.readUtf8())
+        server.enqueue(response())
+        api.verifyEmail("single-use-token")
+        server.enqueue(response(400, key = "auth.verification_token_invalid"))
+        try { api.verifyEmail("single-use-token"); fail() }
+        catch (e: HttpFailure) { assertEquals("auth.verification_token_invalid", e.key) }
+    }
+
+    private val account = "b".repeat(24)
+    private fun enqueueUser(id: String = account) {
+        server.enqueue(response(data = """{"user":{"_id":"$id","active":true,"permissions":{"login":true},
+            "emailVerification":{"required":true,"verified":true},"accountControl":{"forcePasswordChange":false}}}"""))
+    }
+    private fun verifiedAdmin() {
+        enqueueUser()
+        server.enqueue(response(data = """{"verified":true}"""))
+        server.enqueue(response(data = """{"allowed":["users.read"]}"""))
+    }
+    @Test fun verifiedDeviceProofIsOwnerBoundAndRestoredOnlyAfterMe() {
+        guest(); csrf()
+        server.enqueue(response(data = """{"user":{"_id":"$account"}}""")
+            .addHeader("Set-Cookie", "__Host-auth_token=app; Secure; HttpOnly; Path=/; Max-Age=3600"))
+        api.login("demo", "sample", true)
+        repeat(2) { server.takeRequest() }
+        enqueueUser()
+        server.enqueue(response(data = """{"verified":false,"passkey":true,"twoFactor":true}"""))
+        val pending = api.session() as SessionSnapshot.AdminVerificationRequired
+        assertTrue(pending.methods.passkey && pending.methods.twoFactor)
+        assertEquals("/api/auth/me", server.takeRequest().path)
+        assertEquals("/api/auth/admin-access/status", server.takeRequest().path)
+        val cookie = "admin_device_" + account
+        server.enqueue(response(data = """{"verified":true}""")
+            .addHeader("Set-Cookie", "$cookie=${"a".repeat(64)}; Secure; HttpOnly; Path=/; Max-Age=3600")
+            .addHeader("Set-Cookie", "admin_device_${"c".repeat(24)}=${"d".repeat(64)}; Secure; HttpOnly; Path=/; Max-Age=3600"))
+        api.verifyAdminPassword(AdminPurpose.DEVICE, "temporary", "123456")
+        assertEquals("/api/auth/admin-access/password", server.takeRequest().path)
+        verifiedAdmin()
+        val allowed = api.session() as SessionSnapshot.Verified
+        assertTrue(allowed.admin.can("users.read"))
+        assertFalse(allowed.admin.can("users.write"))
+        repeat(3) { server.takeRequest() }
+        val restored = NativeApi(server.url("/").toString(), client, vault)
+        csrf(); methods(); verifiedAdmin()
+        restored.bootstrap("vi")
+        repeat(3) { assertFalse(server.takeRequest().getHeader("Cookie")!!.contains("admin_device_")) }
+        val status = server.takeRequest()
+        assertEquals("/api/auth/admin-access/status", status.path)
+        assertTrue(status.getHeader("Cookie")!!.contains(cookie))
+        assertFalse(status.getHeader("Cookie")!!.contains("admin_device_" + "c".repeat(24)))
+        assertEquals("/api/admin/permissions", server.takeRequest().path)
+        enqueueUser("f".repeat(24))
+        server.enqueue(response(403, key = "errors.forbidden"))
+        assertFalse((restored.session() as SessionSnapshot.Verified).admin.available)
+        server.takeRequest()
+        assertFalse(server.takeRequest().getHeader("Cookie")!!.contains(cookie))
+        assertFalse(vault.data!!.decodeToString().contains(cookie))
+    }
+
+    @Test fun adminActionIsSeparateAndDoesNotReplayTheDeniedMutation() {
+        guest()
+        server.enqueue(response(403, key = "auth.reauthentication_required"))
+        try { api.changeSiteName("New title"); fail() }
+        catch (e: HttpFailure) { assertEquals("auth.reauthentication_required", e.key) }
+        assertEquals("PUT", server.takeRequest().method)
+        server.enqueue(response(data = """{"recent":false,"passkey":false,"passwordAvailable":true,"twoFactor":true}"""))
+        assertTrue(api.adminActionMethods().twoFactor)
+        assertEquals("/api/auth/admin-access/action/status", server.takeRequest().path)
+        try { api.verifyAdminPassword(AdminPurpose.ACTION, "temporary", "12"); fail() }
+        catch (_: IllegalArgumentException) {}
+        server.enqueue(response(data = """{"recent":true}"""))
+        api.verifyAdminPassword(AdminPurpose.ACTION, "temporary", "123456")
+        val verification = server.takeRequest()
+        assertEquals("/api/auth/admin-access/action/verify", verification.path)
+        assertTrue(verification.body.readUtf8().contains(""""method":"totp""""))
+        assertEquals(6, server.requestCount)
+    }
+
+    @Test fun adminPasskeysUsePurposeBoundRoutes() {
+        guest()
+        for (purpose in AdminPurpose.entries) {
+            val action = purpose == AdminPurpose.ACTION
+            val base = "/api/auth/admin-access/" + if (action) "action/" else ""
+            server.enqueue(response(data = """{"challengeId":"${"a".repeat(24)}","options":{
+                "rpId":"localhost","challenge":"${"a".repeat(32)}","userVerification":"required"}}"""))
+            val challenge = api.adminPasskeyOptions(purpose)
+            val start = server.takeRequest()
+            assertEquals(base + "passkey/options", start.path)
+            assertEquals("review", start.getHeader("X-Native-Passkey"))
+            server.enqueue(response(data = if (action) """{"recent":true}""" else """{"verified":true}"""))
+            api.verifyAdminPasskey(purpose, challenge, """{"id":"fixture"}""")
+            val end = server.takeRequest()
+            assertEquals(base + (if (action) "verify" else "passkey/verify"), end.path)
+            assertEquals("review", end.getHeader("X-Native-Passkey"))
+            assertEquals(action, end.body.readUtf8().contains(""""method":"passkey""""))
+        }
+    }
 }

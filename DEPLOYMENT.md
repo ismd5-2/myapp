@@ -1,5 +1,11 @@
 ## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)
 
+### Vị trí khi duyệt đăng nhập · 1.158.0
+
+Chạy `npm ci` theo lockfile hoặc dựng lại image. Gói `dbip-city-lite` cung cấp [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) tháng 12/2026 theo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Cập nhật dữ liệu bằng cách nâng phiên bản gói, kiểm tra lại IPv4 và IPv6 rồi phát hành theo quy trình thông thường. Không cần khóa API hoặc thay đổi database.
+
+Chỉ chủ tài khoản có phiên đăng nhập mới tra cứu được IP của yêu cầu. Dữ liệu được giải nén theo nhu cầu, khoảng 120 MiB cho bộ đệm mỗi tiến trình có tra cứu. Các yêu cầu đồng thời dùng chung một lần nạp và ứng dụng bỏ tham chiếu sau hai phút. Địa chỉ mạng riêng, proxy Cloudflare và lỗi dữ liệu trả về trạng thái chưa xác định. Nguồn IP vẫn theo cấu hình proxy của hệ thống. Vị trí chỉ hỗ trợ nhận biết yêu cầu, không tham gia quyết định xác thực. Kiểm tra trên thiết bị có múi giờ khác máy chủ, thử hủy và từ chối một yêu cầu thử nghiệm. Khi cần quay lui, dùng image cũ.
+
 ## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
 
 ## [Pusher tự động · 1.157.0 · 25/12/2026](docs/REALTIME_APPS.md)

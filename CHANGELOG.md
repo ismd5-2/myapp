@@ -1,10 +1,16 @@
 ## Chưa phát hành
 
+- [NotifyVN 0.1.24](android/notifyvn/README.md) hạn chế lưu và đọc lặp khi ứng dụng đăng lại thông báo hoặc dịch vụ kết nối lại. Dùng nội dung gốc và thời điểm gửi nếu có để phân biệt những tin có cùng câu đọc.
+- [ISMD5 Native 0.7.0](docs/ANDROID_NATIVE_UI.md) làm mới giao diện tài khoản, quản trị, hộp thư và cập nhật. Sửa lưu phiên HTTPS, đồng ý chính sách khi đăng ký, xác minh email, thiết bị Admin và thao tác nhạy cảm.
+- [NotifyVN 0.1.23](android/notifyvn/README.md) tự khôi phục khi bộ đọc ngừng phản hồi và khi mất kết nối nhận thông báo. Trang chủ mới có trạng thái đọc, số tin chờ, nút khởi động lại và nhật ký sự kiện cục bộ. Giao diện và lời đọc mặc định dùng tên trung lập cho nguồn tin máy chủ.
 - Cho phép tải bản thử nghiệm Standalone đã ký lên GitHub Releases qua Actions khi máy ký không thể tải trực tiếp. Khóa riêng luôn ở ngoài GitHub.
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
 ## 1.158.0 · 26/12/2026
+
+- Nền chưa đọc bao trọn nút chấp nhận, từ chối và chi tiết. Trang duyệt đăng nhập hiển thị thiết bị, vị trí ước tính theo IP, giờ địa phương và thời gian còn lại. Tra cứu trên máy chủ bằng dữ liệu DB-IP, không gửi IP cho bên ngoài.
+- MCP Apps dùng tên website đã cấu hình và giữ nguyên địa chỉ tài nguyên.
 
 - [MCP P21–P28](docs/MCP_WORKSPACE.md) bổ sung rà soát PR và CI theo đúng kho, kiểm tra trình duyệt theo yêu cầu, báo cáo triển khai, tác vụ, sự cố, hỗ trợ, dịch thuật, tiện ích, Mika và đơn hàng.
 - Thêm 6 giao diện MCP Apps, 6 mẫu báo cáo và 2 luồng duyệt chỉ ghi nhận quyết định. Giữ nguyên các quyền và lịch đã cấp.

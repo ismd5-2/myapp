@@ -43,6 +43,7 @@ async function approvalStates(items, userId) {
     const request = requests.find(r => String(r._id) === item.data.approvalId);
     item.data = {
       ...item.data,
+      approvalMissing: !request,
       approvalState: request
         ? request.state === "pending" && request.expiresAt <= new Date()
           ? "expired"
@@ -70,7 +71,9 @@ function serialize(item, lang = "vi") {
             name: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5"),
             avatar: globalThis.configs?.site_logo || ""
           },
-    title: item.title || i18n.translate(lang, item.titleKey, item.params),
+    title: item.data?.approvalId
+      ? i18n.translate(lang, "login_security.request_title")
+      : item.title || i18n.translate(lang, item.titleKey, item.params),
     message:
       item.data?.approvalId || (item.source !== "user" && item.title === "Yêu cầu phê duyệt đăng nhập")
         ? i18n.translate(lang, "login_security.request_message")
@@ -262,6 +265,7 @@ function searchFilter(value, lang) {
     "admin_journal_v2.test_alert_message",
     "admin_journal_v2.alert_message",
     ...require("./journalAlerts").eventNames.map(event => "admin_journal_v2.alert_" + event),
+    "login_security.request_title",
     "login_security.request_message"
   ];
   const translations = i18n.bundle(lang, keys);
@@ -274,7 +278,8 @@ function searchFilter(value, lang) {
   if (matches.length) {
     alternatives.push({ title: { $in: [null, ""] }, titleKey: { $in: matches } });
     messages.push({ message: { $in: [null, ""] }, messageKey: { $in: matches } });
-    if (matches.includes("login_security.request_message")) alternatives.push(approval);
+    if (matches.includes("login_security.request_message") || matches.includes("login_security.request_title"))
+      alternatives.push(approval);
   }
   alternatives.push({ $nor: [approval], $or: messages });
   return { $or: alternatives };

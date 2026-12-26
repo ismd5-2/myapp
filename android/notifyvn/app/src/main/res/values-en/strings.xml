@@ -24,13 +24,13 @@
     <string name="access_missing">Notification access is not granted</string>
     <string name="access_ready">Notification access granted ✓</string>
     <string name="access_section">Notification access permission</string>
-    <string name="app_name">Vietnamese Notification Reader</string>
+    <string name="app_name">NotifyVN</string>
     <string name="apps_section">Apps to read</string>
     <string name="config_saved">Settings saved</string>
     <string name="female_hint">Female voice is preferred only in default mode; a selected voice takes priority</string>
     <string name="female_voice">Prefer a female voice</string>
     <string name="grant_access">Open permission settings</string>
-    <string name="headline">Notification Assistant</string>
+    <string name="headline">NotifyVN</string>
     <string name="headphone_hint">Wired, USB, or Bluetooth audio. Bluetooth may also be a speaker or car.</string>
     <string name="headphone_only">Read only when headphones are connected</string>
     <string name="master_enabled">Read notifications automatically</string>

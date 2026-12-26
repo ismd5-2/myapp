@@ -28,7 +28,7 @@ internal object QuangItFeed {
     private var listener: NotificationReaderService? = null
     private var connection: Connection? = null
     var onStatus: (() -> Unit)? = null
-    var status = "Cần cấp quyền đọc thông báo để kết nối"
+    var status = "Đang chờ dịch vụ nhận thông báo"
         private set
 
     fun parseOrigin(value: String): String? = runCatching {
@@ -96,7 +96,7 @@ internal object QuangItFeed {
         connection?.cancel()
         connection = null
         val app = listener?.applicationContext
-        status = if (app == null) "Cần cấp quyền đọc thông báo để kết nối" else "Đang kết nối…"
+        status = if (app == null) "Đang chờ dịch vụ nhận thông báo" else "Đang kết nối…"
         onStatus?.invoke()
         if (app != null && origin(app).isNotEmpty()) {
             QuangItPush.register(app)
@@ -158,7 +158,7 @@ internal object QuangItFeed {
                     val code = stream.responseCode
                     if (code in 300..499 && code != 429 && code != 408) {
                         update(if (code == 401 || code == 403) "Kiểm tra khóa và quyền notifyvn.read"
-                            else "Kiểm tra địa chỉ HTTPS và phiên bản QuangIT ($code)")
+                            else "Kiểm tra địa chỉ HTTPS và phiên bản máy chủ ($code)")
                         return
                     }
                     if (code == 429) delay = 60000L
@@ -288,7 +288,7 @@ internal object QuangItFeed {
             SpeechTextRules.apply(spoken, AppSettings.speechReplaceRules(app)),
             AppSettings.wordReplacementRules(app))
         if (!SpeechController.tryRemote(app, text)) return false
-        NotificationHistory.append(app, "QuangIT", text)
+        NotificationHistory.append(app, "Máy chủ", text)
         return true
     }
 }
@@ -303,10 +303,10 @@ internal data class QuangItNotice(
     fun speech(sender: Boolean, content: Boolean): String? {
         if (message.length > 350 || title.length > 90) return null
         val source = "com.ismd5.notifyvn.quangit"
-        if (title.isNotBlank() && MessageFormatter.format(source, null, title, "QuangIT") == null) return null
-        val body = MessageFormatter.format(source, null, message, "QuangIT", sender, content) ?: return null
+        if (title.isNotBlank() && MessageFormatter.format(source, null, title, "Máy chủ") == null) return null
+        val body = MessageFormatter.format(source, null, message, "Máy chủ", sender, content) ?: return null
         if (!sender || !content || title.isBlank()) return body
-        return "QuangIT. ${title.trim()}. ${message.trim()}"
+        return "Máy chủ. ${title.trim()}. ${message.trim()}"
     }
 }
 

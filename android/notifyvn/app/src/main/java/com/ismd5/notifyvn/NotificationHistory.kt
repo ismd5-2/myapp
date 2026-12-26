@@ -6,6 +6,19 @@ import org.json.JSONObject
 
 data class ReadHistory(val time: Long, val app: String, val text: String)
 
+/** Translate only old generated prefixes, leaving saved data and message bodies intact. */
+internal fun ReadHistory.forDisplay(): ReadHistory {
+    if (app != "QuangIT") return this
+    val line = when {
+        text.startsWith("QuangIT. ") -> "Máy chủ. " + text.removePrefix("QuangIT. ")
+        text.startsWith("Thông báo từ QuangIT: ") -> "Thông báo từ Máy chủ: " +
+            text.removePrefix("Thông báo từ QuangIT: ")
+        text == "Bạn có thông báo mới qua QuangIT." -> "Bạn có thông báo mới qua Máy chủ."
+        else -> text
+    }
+    return copy(app = "Máy chủ", text = line)
+}
+
 object NotificationHistory {
     private const val STORE = "notifyvn_history"
     private const val LIST = "entries"
