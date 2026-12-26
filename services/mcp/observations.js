@@ -654,4 +654,7 @@ require("./dataHealth").install(advanced, { digest });
 require("./edge").install(advanced, { digest, zones });
 require("./releases").install(advanced, { digest, taskRows, projectTask, taskShape });
 require("./administration").install(advanced, { digest, tools, ownAudit });
+require("./triage").install(advanced, tools, digest);
+require("./workspaceReports").install(advanced, { digest });
+require("./deviceOrders").install(advanced, tools);
 module.exports = { tools, allowed };

@@ -367,4 +367,4 @@ function install(add, { digest, taskRows, projectTask, taskShape }) {
     }
   );
 }
-module.exports = { install, timeline };
+module.exports = { install, timeline, github };

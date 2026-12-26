@@ -1,3 +1,7 @@
+## MCP P21–P28 · 1.158.0
+
+[Hướng dẫn nghiệp vụ và kiểm thử](MCP_WORKSPACE.md) mô tả kết nối GitHub riêng, 109 phạm vi OAuth, 6 giao diện và 2 đề nghị xem xét mới. Có kiểm thử SDK với GitHub mô phỏng, MongoDB riêng, Chromium và hai máy chủ MCP trình duyệt. Chưa xác nhận tài khoản GitHub bên ngoài, thiết bị thật hoặc host MCP Apps cụ thể bằng các kiểm thử này. Giữ nguyên cờ và quyền khi nâng cấp.
+
 ## Nhập OTP · 1.157.4
 
 Đăng nhập Telegram, duyệt qua email, 2FA, Passkey và xác thực quản trị dùng [cùng thành phần OTP](../public/js/ui-otp.js). Sáu ô hiển thị dùng chung một trường nhập để giữ tên trường, hỗ trợ tự điền và bảo toàn số 0 đầu mã. Chỉ những luồng chấp nhận mã khôi phục mới có nút chuyển cách nhập. Banking 1.5.1 che các chữ số và giữ cách nhập mã dài của ngân hàng.

@@ -63,6 +63,8 @@ const client = new Schema(
         "mika_task_propose",
         "task_retry_request",
         "incident_acknowledge_request",
+        "task_reconciliation_request",
+        "support_triage_request",
         "cache_refresh_request",
         "webhook_retry_request",
         "job_action_request",
@@ -165,7 +167,8 @@ const remote = new Schema(
   {
     owner: { type: id, required: true },
     emergencyEpoch: String,
-    provider: { type: String, enum: ["docs", "github"], required: true },
+    provider: { type: String, enum: ["docs", "github", "github_review"], required: true },
+    operationsRevision: String,
     encrypted: { type: String, select: false },
     binding: { type: String, select: false },
     revision: String,

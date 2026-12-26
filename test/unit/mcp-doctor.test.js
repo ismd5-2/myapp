@@ -2,9 +2,9 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const doctor = require("../../services/mcp/doctor");
-test("All eight operational recipes use registered read tools and keep evidence distinct from inference", () => {
+test("All operational recipes use registered read tools and keep evidence distinct from inference", () => {
   const catalog = require("../../services/mcp/catalog");
-  assert.equal(Object.keys(doctor.recipes).length, 8);
+  assert.equal(Object.keys(doctor.recipes).length, 14);
   for (const tools of Object.values(doctor.recipes))
     for (const tool of tools) assert(catalog.bundleTools.includes(tool));
   const metrics = {},
