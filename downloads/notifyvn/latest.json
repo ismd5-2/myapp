@@ -1,24 +1,32 @@
 {
   "schemaVersion": 1,
   "packageName": "com.ismd5.notifyvn",
-  "versionCode": 23,
-  "versionName": "0.1.22",
-  "apkUrl": "https://raw.githubusercontent.com/ismd5-2/myapp/notifyvn-dist/downloads/notifyvn/NotifyVN-0.1.22.apk",
-  "sha256": "a6f4d9bc03a9f4a090548e8fa5b20876d632062f00fd2276d202a00172dc99ec",
-  "sizeBytes": 2216494,
-  "certificateSha256": "43753054a0c91d563d86b45f04e8d6a181a8978cbab1df23c3d576c02ac4a077",
-  "sourceCommit": "c402500e50ddc2ec6585152815cf3e45e4439d37",
-  "notes": "Chứng chỉ mới. Hãy xuất cấu hình, chuẩn bị khóa QuangIT trước khi gỡ bản ký cũ và cài mới. Không thể cài đè bản dùng chữ ký cũ.",
+  "versionCode": 24,
+  "versionName": "0.1.23",
+  "apkUrl": "https://raw.githubusercontent.com/ismd5-2/myapp/notifyvn-dist/downloads/notifyvn/NotifyVN-0.1.23.apk",
+  "sha256": "679d97b0f47ab2f8c62e48669988d2eb396840bd0d279c67c636fec87e0cd979",
+  "sizeBytes": 2228751,
+  "certificateSha256": "00e15a8b90b824273eb44d19a1f28cd817122efdd0f99ef1e1e7a9a86ec8c3fb",
+  "sourceCommit": "ac7e9b593ec9525132fcbb5640d459ab2df71eff",
+  "notes": "Bản 0.1.23 dùng khóa ký mới. Hãy xuất cấu hình và chuẩn bị khóa ghép nối trước khi gỡ 0.1.22 rồi cài lại từ tệp APK.",
   "changes": {
     "features": [
-      "Nhận bù thông báo sau khi mất mạng từ mốc đã lưu."
+      "Bản 0.1.23 dùng khóa ký mới. Hãy xuất cấu hình và chuẩn bị khóa ghép nối trước khi gỡ 0.1.22 rồi cài lại từ tệp APK.",
+      "Trang chủ hiển thị kết nối nhận tin, trạng thái giọng đọc và số tin đang chờ.",
+      "Có thể khởi động lại bộ đọc ngay trên trang chủ và xem nhật ký 24 sự kiện gần nhất."
     ],
     "fixes": [
-      "Dùng chung mốc xử lý giữa SSE và Firebase để hạn chế đọc trùng."
+      "Tự khởi động lại bộ đọc khi bị treo và thử kết nối lại dịch vụ nhận thông báo nếu vẫn còn quyền.",
+      "Dừng đọc khi có cuộc gọi hoặc khi ngắt tai nghe ở chế độ chỉ đọc qua tai nghe."
     ],
     "improvements": [
-      "Chờ chỗ trống khi hàng đợi đọc QuangIT đầy."
+      "Làm mới giao diện sáng và tối. Nhật ký hoạt động chỉ lưu thời điểm và loại sự kiện."
     ]
   },
-  "history": []
+  "history": [
+    {
+      "versionName": "0.1.22",
+      "date": "24/12/2026"
+    }
+  ]
 }
