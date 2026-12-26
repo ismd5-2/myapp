@@ -2,9 +2,7 @@
 
 ### Vị trí khi duyệt đăng nhập · 1.158.0
 
-Chạy `npm ci` theo lockfile hoặc dựng lại image. Gói `dbip-city-lite` cung cấp [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) tháng 12/2026 theo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Cập nhật dữ liệu bằng cách nâng phiên bản gói, kiểm tra lại IPv4 và IPv6 rồi phát hành theo quy trình thông thường. Không cần khóa API hoặc thay đổi database.
-
-Chỉ chủ tài khoản có phiên đăng nhập mới tra cứu được IP của yêu cầu. Dữ liệu được giải nén theo nhu cầu, khoảng 120 MiB cho bộ đệm mỗi tiến trình có tra cứu. Các yêu cầu đồng thời dùng chung một lần nạp và ứng dụng bỏ tham chiếu sau hai phút. Địa chỉ mạng riêng, proxy Cloudflare và lỗi dữ liệu trả về trạng thái chưa xác định. Nguồn IP vẫn theo cấu hình proxy của hệ thống. Vị trí chỉ hỗ trợ nhận biết yêu cầu, không tham gia quyết định xác thực. Kiểm tra trên thiết bị có múi giờ khác máy chủ, thử hủy và từ chối một yêu cầu thử nghiệm. Khi cần quay lui, dùng image cũ.
+Dựng lại image theo lockfile. Nâng `dbip-city-lite` để cập nhật [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Tra cứu cục bộ theo IP của yêu cầu, chỉ cho chủ tài khoản. Mỗi tiến trình tra cứu dùng chung bộ đệm khoảng 120 MiB trong hai phút. IP riêng, proxy Cloudflare hoặc lỗi dữ liệu hiện “Chưa xác định”. Thử IPv4, IPv6, giờ địa phương và từ chối đăng nhập. Quay lui bằng image cũ.
 
 ## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
 
