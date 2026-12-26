@@ -12,6 +12,11 @@
 - SSH Terminal thu gọn biểu mẫu sau khi kết nối, hiển thị máy chủ và thời lượng phiên. Thêm tìm kiếm trong đầu ra, sao chép vùng chọn, cuộn về dòng mới nhất và phím điều khiển trên điện thoại. Sáu lệnh mẫu chỉ điền vào ô trống để quản trị viên xem trước.
 - Tách dữ liệu và sự kiện đóng giữa các phiên SSH liên tiếp. Xóa thông tin xác thực khi gửi hoặc đổi đích. Giữ quy trình kiểm tra dấu vân tay và quyền quản trị hiện có.
 
+## 1.160.1 · 27/12/2026
+
+- Trang Máy chủ và tự động hóa chỉ tải lại bảng có thay đổi. Heartbeat vẫn chạy mỗi 5 giây. Khi trạng thái ổn định, thời điểm heartbeat mới không làm phát `management:changed`.
+- Giới hạn sự kiện theo trang quản trị đang xem và quyền truy cập. Khi quay lại trang hoặc kết nối lại, cả hai bảng đồng bộ một lần.
+
 ## 1.159.0 · 26/12/2026
 
 - [Trợ lý vận hành MCP](docs/MCP_DESK.md) cho phép tạo quy trình chỉ đọc, lưu ghi chú mã hóa và đặt lịch theo giờ Việt Nam với hạn mức riêng.

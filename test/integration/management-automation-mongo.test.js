@@ -243,6 +243,46 @@ test(
           assert.equal(await rules.ownsRedis(), false);
         }
       );
+      await t.test("management isolates liveness transitions from heartbeat timestamps and run updates", async t => {
+        const realtime = require("../../services/realtime");
+        let watching = false;
+        const events = [];
+        t.mock.method(realtime, "managementWatching", () => watching);
+        t.mock.method(realtime, "managementChanged", change => events.push(change));
+        const reads = t.mock.method(Node, "find").mock;
+        const runReads = t.mock.method(Run, "findOne").mock;
+        await nodes.heartbeat();
+        assert.equal(reads.callCount(), 0);
+        assert.equal(runReads.callCount(), 0);
+        const id = crypto.randomUUID();
+        await Node.create({ _id: id, nodeId: "peer", lastSeenAt: new Date() });
+        watching = true;
+        await nodes.observeManagement(true);
+        await Node.updateOne({ _id: id }, { lastSeenAt: new Date(Date.now() - 10000) });
+        await nodes.heartbeat();
+        await nodes.heartbeat();
+        assert.deepEqual(events, [], "fresh heartbeats should keep the management feed silent");
+        const nodeChange = { nodes: true, runs: false };
+        for (const update of [
+          { lastSeenAt: new Date(Date.now() - 21000) },
+          { lastSeenAt: new Date() },
+          { draining: true },
+          { sourceSha: "c".repeat(40) }
+        ]) {
+          await Node.updateOne({ _id: id }, update);
+          await nodes.heartbeat();
+          await nodes.heartbeat();
+          assert.deepEqual(events.splice(0), [nodeChange]);
+        }
+        const run = await Run.create({ _id: crypto.randomUUID(), status: "running" });
+        await nodes.heartbeat();
+        assert.deepEqual(events.splice(0), [{ nodes: false, runs: true }]);
+        await Run.updateOne({ _id: run._id }, { status: "succeeded" });
+        await Node.deleteOne({ _id: id });
+        await nodes.heartbeat();
+        await nodes.heartbeat();
+        assert.deepEqual(events, [{ nodes: true, runs: true }]);
+      });
     } finally {
       queue.stop();
       await queue.drain({ timeoutMs: 1000 });
