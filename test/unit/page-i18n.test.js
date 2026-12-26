@@ -64,6 +64,13 @@ test("login/register/reset/verify/setup/error HTML use only page scripts, never 
           bundle.messages["frontend.scripts.your_login_session_has_ended_please_sign_in_again"],
           i18n.translate(lang, "frontend.scripts.your_login_session_has_ended_please_sign_in_again")
         );
+        for (const key of [
+          "auth.use_recovery_code",
+          "auth.use_authenticator_code",
+          "login_methods.link_required",
+          "login_methods.email_required"
+        ])
+          assert.equal(bundle.messages[key], i18n.translate(lang, key));
         const key = "frontend.cookie_consent.title";
         assert.equal(bundle.messages[key], i18n.translate(lang, key));
         assert.ok(!raw.includes(bundle.messages[key]));
