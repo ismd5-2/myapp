@@ -1,29 +1,30 @@
 {
   "schemaVersion": 1,
   "packageName": "com.ismd5.notifyvn",
-  "versionCode": 24,
-  "versionName": "0.1.23",
-  "apkUrl": "https://raw.githubusercontent.com/ismd5-2/myapp/notifyvn-dist/downloads/notifyvn/NotifyVN-0.1.23.apk",
-  "sha256": "679d97b0f47ab2f8c62e48669988d2eb396840bd0d279c67c636fec87e0cd979",
-  "sizeBytes": 2228751,
+  "versionCode": 25,
+  "versionName": "0.1.24",
+  "apkUrl": "https://raw.githubusercontent.com/ismd5-2/myapp/notifyvn-dist/downloads/notifyvn/NotifyVN-0.1.24.apk",
+  "sha256": "fa50c8823d312d93e417be3aa04eab83384202bd8909b048162c8949750e4451",
+  "sizeBytes": 2232847,
   "certificateSha256": "00e15a8b90b824273eb44d19a1f28cd817122efdd0f99ef1e1e7a9a86ec8c3fb",
-  "sourceCommit": "ac7e9b593ec9525132fcbb5640d459ab2df71eff",
-  "notes": "Bản 0.1.23 dùng khóa ký mới. Hãy xuất cấu hình và chuẩn bị khóa ghép nối trước khi gỡ 0.1.22 rồi cài lại từ tệp APK.",
+  "sourceCommit": "479743e31ba7984950c675e4b57b62d3398ae8b7",
+  "notes": "Có thể cập nhật trực tiếp từ bản 0.1.23 đã ký cùng khóa. Máy còn dùng 0.1.22 cần sao lưu cấu hình trước khi gỡ bản cũ và cài mới.",
   "changes": {
-    "features": [
-      "Bản 0.1.23 dùng khóa ký mới. Hãy xuất cấu hình và chuẩn bị khóa ghép nối trước khi gỡ 0.1.22 rồi cài lại từ tệp APK.",
-      "Trang chủ hiển thị kết nối nhận tin, trạng thái giọng đọc và số tin đang chờ.",
-      "Có thể khởi động lại bộ đọc ngay trên trang chủ và xem nhật ký 24 sự kiện gần nhất."
-    ],
+    "features": [],
     "fixes": [
-      "Tự khởi động lại bộ đọc khi bị treo và thử kết nối lại dịch vụ nhận thông báo nếu vẫn còn quyền.",
-      "Dừng đọc khi có cuộc gọi hoặc khi ngắt tai nghe ở chế độ chỉ đọc qua tai nghe."
+      "Hạn chế đọc và lưu lặp khi ứng dụng đăng lại cùng một thông báo, kể cả khi đổi mã hoặc khi dịch vụ kết nối lại.",
+      "Phân biệt hai tin có nội dung gốc hoặc thời điểm gửi khác nhau, ngay cả khi câu đọc giống nhau."
     ],
     "improvements": [
-      "Làm mới giao diện sáng và tối. Nhật ký hoạt động chỉ lưu thời điểm và loại sự kiện."
+      "Bộ lọc hoạt động cả khi tắt lịch sử. Các bản sao không kéo dài thời gian chặn.",
+      "Có thể cập nhật trực tiếp từ bản 0.1.23 đã ký cùng khóa. Máy còn dùng 0.1.22 cần sao lưu cấu hình trước khi gỡ bản cũ và cài mới."
     ]
   },
   "history": [
+    {
+      "versionName": "0.1.23",
+      "date": "26/12/2026"
+    },
     {
       "versionName": "0.1.22",
       "date": "24/12/2026"
