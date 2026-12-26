@@ -15,14 +15,21 @@ import androidx.compose.ui.window.DialogProperties
 import com.ismd5.core.NativeInbox
 
 @Composable internal fun NotificationInbox(inbox: NativeInbox?, busy: Boolean, failed: Boolean,
-    close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit) {
+    close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit,
+    readAll: () -> Unit, review: (String) -> Unit) {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        InboxContent(inbox, busy, failed, close, refresh, more, read)
+        InboxPage(inbox, busy, failed, close, refresh, more, read, readAll, review)
     }
 }
 
 @Composable internal fun InboxContent(inbox: NativeInbox?, busy: Boolean, failed: Boolean,
     close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit) {
+    InboxPage(inbox, busy, failed, close, refresh, more, read, {}, {})
+}
+
+@Composable private fun InboxPage(inbox: NativeInbox?, busy: Boolean, failed: Boolean,
+    close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit,
+    readAll: () -> Unit, review: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var unreadOnly by remember { mutableStateOf(false) }
     val notices = inbox?.items.orEmpty().filter { !unreadOnly || !it.read }
@@ -53,6 +60,9 @@ import com.ismd5.core.NativeInbox
                         FilterChip(unreadOnly, { unreadOnly = true }, { Text(stringResource(R.string.inbox_filter_unread)) })
                     }
                 }
+                if ((inbox?.unread ?: 0) > 0) item {
+                    TextButton(onClick = readAll, enabled = !busy) { Text(stringResource(R.string.read_all)) }
+                }
                 if (failed) item {
                     MorphePanel {
                         Text(stringResource(R.string.request_failed), color = colors.error)
@@ -65,18 +75,27 @@ import com.ismd5.core.NativeInbox
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             IconTile(if (security) R.drawable.ic_shield else R.drawable.ic_layers)
                             Column(Modifier.weight(1f)) {
-                                Text(stringResource(if (security) R.string.inbox_security else R.string.inbox_system),
+                                Text(stringResource(when (notice.category) {
+                                    "security" -> R.string.inbox_security
+                                    "messages" -> R.string.messages
+                                    "account" -> R.string.profile_title
+                                    "addons" -> R.string.addon_title
+                                    else -> R.string.inbox_system
+                                }),
                                     style = MaterialTheme.typography.labelMedium, color = colors.primary)
                                 Text(notice.title, style = MaterialTheme.typography.titleMedium)
                             }
                             if (!notice.read) Badge(containerColor = colors.primary)
                         }
                         Text(notice.message, style = MaterialTheme.typography.bodyMedium)
-                        Text(notice.createdAt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        if (!notice.read) FilledTonalButton(onClick = { read(notice.id) }, enabled = !busy) {
+                        Text(localTime(notice.createdAt), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        notice.approvalId?.let { id ->
+                            Button({ review(id) }, enabled = !busy) { Text(stringResource(R.string.approval_review)) }
+                        }
+                        FilledTonalButton(onClick = { read(notice.id) }, enabled = !busy) {
                             Glyph(R.drawable.ic_check, size = 18)
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.inbox_read))
+                            Text(stringResource(if (notice.read) R.string.mark_unread else R.string.inbox_read))
                         }
                     }
                 }

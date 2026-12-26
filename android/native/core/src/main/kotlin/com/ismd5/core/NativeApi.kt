@@ -34,12 +34,13 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
             val csrf = cookies.csrf() ?: throw ProtocolFailure()
-            require(method in setOf("POST", "PUT", "PATCH"))
+            if (method == "DELETE") require(Regex("/api/auth/sessions/[a-f0-9]{24}").matches(path))
+            else require(method in setOf("POST", "PUT", "PATCH"))
             builder.header("X-CSRF-Token", csrf)
                 .method(method, data.toString().toRequestBody("application/json".toMediaType()))
         }
-        if (nativePasskey) builder.header("X-Native-Passkey", "review")
-        builder.header("User-Agent", "NativeAndroid/0.7")
+        if (nativePasskey) builder.header("X-Native-Passkey", "native")
+        builder.header("User-Agent", NATIVE_AGENT)
         client.newCall(builder.build()).execute().use { response ->
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
@@ -71,6 +72,99 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     fun observe(challenge: PendingChallenge? = null, callback: (SessionEvent) -> Unit): AutoCloseable =
         sessionObserver(base.toString(), client.newBuilder().callTimeout(0, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS).build(), challenge, callback)
+    @Synchronized fun inbox(cursor: String? = null): NativeInbox {
+        require(cursor == null || objectId.matches(cursor))
+        return NativeInbox.from(request("/api/notifications/inbox", query = cursor?.let { "cursor" to it }), false)
+    }
+    @Synchronized fun preferences() = NotificationPrefs.from(request("/api/notifications/preferences"))
+    @Synchronized fun updatePreferences(old: NotificationPrefs, next: NotificationPrefs) =
+        NotificationPrefs.from(request("/api/notifications/preferences", old.patch(next), method = "PATCH"))
+    @Synchronized fun markAllRead() {
+        request("/api/notifications/read-all", fields(), allowEmpty = true)
+    }
+    @Synchronized fun markUnread(id: String) {
+        require(objectId.matches(id))
+        request("/api/notifications/$id/unread", fields(), method = "PATCH", allowEmpty = true)
+    }
+    @Synchronized fun profile() = Profile.from(request("/api/auth/me").obj("user"))
+    fun publicHome(): PublicHome? {
+        val anonymous = client.newBuilder().cookieJar(CookieJar.NO_COOKIES).callTimeout(5, TimeUnit.SECONDS).build()
+        val call = Request.Builder().url(base).header("Accept", "text/html").header("User-Agent", NATIVE_AGENT).build()
+        return anonymous.newCall(call).execute().use { response ->
+            val body = response.body ?: return null
+            if (response.code != 200 || body.contentType()?.subtype != "html" || body.contentLength() > MAX_BYTES ||
+                body.source().request(MAX_BYTES + 1L)) return null
+            PublicHome.from(body.string())
+        }
+    }
+    @Synchronized fun home() = HomeSummary.from(request("/api/bff/v1/web/dashboard"))
+    @Synchronized fun updateProfile(name: String): Profile {
+        require(name.trim().length in 1..200 && name.none(Char::isISOControl))
+        return Profile.from(request("/api/auth/profile", fields("name" to name.trim()), method = "PATCH").obj("user"))
+    }
+    @Synchronized fun security() = LoginSecurity.from(request("/api/auth/login-security"))
+    @Synchronized fun approvalLocation(id: String): String {
+        require(objectId.matches(id))
+        return request("/api/auth/login-approvals/$id/location").text("location").take(240)
+            .filterNot(Char::isISOControl)
+    }
+    @Synchronized fun decide(id: String, approve: Boolean) {
+        require(objectId.matches(id))
+        val result = request("/api/auth/login-approvals/$id/decision", buildJsonObject { put("approve", approve) })
+        if (result.text("state") != (if (approve) "approved" else "rejected")) throw ProtocolFailure()
+    }
+    @Synchronized fun updateSecurity(alerts: Boolean, approval: Boolean, password: String) {
+        require(password.length in 1..128)
+        val result = request("/api/auth/login-security", buildJsonObject {
+            put("loginAlerts", alerts)
+            put("loginApproval", approval)
+            put("currentPassword", password)
+        }, method = "PATCH")
+        if (result.flag("loginApproval") != approval || result.flag("loginAlerts") != alerts) throw ProtocolFailure()
+    }
+    @Synchronized fun revokeDevice(id: String): Boolean {
+        require(objectId.matches(id))
+        val current = request("/api/auth/sessions/$id", fields(), method = "DELETE").flag("current")
+        if (current) clearLocalSession()
+        return current
+    }
+    @Synchronized fun savedPasskeys() = SavedPasskey.list(request("/api/auth/passkeys"))
+    @Synchronized fun registerPasskey(name: String, password: String, code: String): NativePasskeyChallenge {
+        require(name.trim().length in 1..100 && password.length in 1..128 && code.length <= 128)
+        return NativePasskeyChallenge.from(request("/api/auth/passkeys/options",
+            fields("name" to name.trim(), "currentPassword" to password, "code" to code.trim()), nativePasskey = true),
+            base.host, registration = true)
+    }
+    @Synchronized fun completeRegistration(challenge: NativePasskeyChallenge, response: String) {
+        if (response.length > 262144) throw ProtocolFailure()
+        val credential = Json.parseToJsonElement(response) as? JsonObject ?: throw ProtocolFailure()
+        val passkey = request("/api/auth/passkeys/verify", buildJsonObject {
+            put("challengeId", challenge.id)
+            put("response", credential)
+        }, nativePasskey = true).obj("passkey")
+        if (!objectId.matches(passkey.text("id"))) throw ProtocolFailure()
+    }
+    @Synchronized fun accountPage(type: AccountList, cursor: String?): AccountPage {
+        require(cursor == null || AccountPage.validCursor(type, cursor))
+        val parameter = if (type in setOf(AccountList.ACTIVITY, AccountList.DEPOSITS)) "before" else "cursor"
+        return AccountPage.from(type, request(type.path, query = "limit" to "20",
+            extraQuery = cursor?.let { listOf(parameter to it) }.orEmpty()))
+    }
+    private fun ticketPath(staff: Boolean, id: String): String {
+        require(objectId.matches(id))
+        return (if (staff) AdminSection.SUPPORT.path else AccountList.SUPPORT.path) + "/" + id
+    }
+    @Synchronized fun thread(staff: Boolean, id: String) =
+        SupportThread.from(request(ticketPath(staff, id)), id, staff)
+    @Synchronized fun reply(thread: SupportThread, message: String, internalNote: Boolean) {
+        require(thread.canReply && message.trim().length in 1..10000 && (!internalNote || thread.staff))
+        val saved = request(ticketPath(thread.staff, thread.id) + "/replies", buildJsonObject {
+            put("text", message.trim())
+            put("requestKey", java.util.UUID.randomUUID().toString())
+            if (thread.staff) put("note", internalNote)
+        })
+        if (saved.text("id") != thread.id) throw ProtocolFailure()
+    }
     @Synchronized fun importantNotifications(cursor: String? = null): NativeInbox {
         require(cursor == null || Regex("[a-f0-9]{24}").matches(cursor))
         return NativeInbox.from(request("/api/notifications/inbox", query = "important" to "1",
@@ -183,13 +277,20 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         return NativeOperation.from(request("/api/admin/operation-inspector/" + type + "/" + id), type, id)
     }
     @Synchronized fun adminContent(section: AdminSection, page: Int = 1, search: String = ""): AdminContent {
+        return adminPage(section, page, search, null)
+    }
+    @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?): AdminContent {
         require(page in 1..10000)
+        val byCursor = section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS)
+        require(cursor == null || byCursor && objectId.matches(cursor))
+        require(!byCursor || (page == 1) == (cursor == null))
         require(search.length <= 100 && search.none(Char::isISOControl))
         require(section == AdminSection.USERS || search.isEmpty())
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
         val url = base.newBuilder().encodedPath(section.path).apply {
             if (section.pageable) {
-                addQueryParameter("page", page.toString())
+                if (!byCursor) addQueryParameter("page", page.toString())
+                cursor?.let { addQueryParameter(if (section == AdminSection.DEPOSITS) "before" else "cursor", it) }
                 addQueryParameter("limit", "20")
                 if (section == AdminSection.USERS && search.isNotBlank())
                     addQueryParameter("q", search.trim())
@@ -299,7 +400,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
             cookies.forgetProof()
             persist()
             return SessionSnapshot.AdminVerificationRequired(AdminVerification(
-                status.flag("passkey"), status.flag("twoFactor")))
+                status.flag("passkey"), status.flag("twoFactor")), userId)
         }
         val allowed = try { request("/api/admin/permissions") } catch (error: HttpFailure) {
             if (error.code == 401 || error.code == 423) clearLocalSession()
@@ -362,7 +463,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     private fun ticket(data: JsonObject, handoff: CaptchaHandoff?) = JsonObject(data + if (handoff == null) emptyMap() else
         mapOf("nativeCaptcha" to fields("id" to handoff.id, "proof" to handoff.proof)))
-    @Synchronized fun nativePasskeys(): Boolean = request("/api/auth/native/capabilities").flag("passkeys")
+    @Synchronized fun nativePasskeys(): Boolean = request("/api/auth/native/capabilities", nativePasskey = true).flag("passkeys")
     @Synchronized fun passkeyOptions(): NativePasskeyChallenge {
         clearLocalSession(); remember = true; refreshCsrf()
         return NativePasskeyChallenge.from(request("/api/auth/login/passkey/options", buildJsonObject {}, nativePasskey = true), base.host)
@@ -384,6 +485,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     @Synchronized fun challenge(previous: PendingChallenge, code: String): LoginStep {
         require(code.length <= 128)
+        if (previous.kind == ChallengeKind.APPROVAL) require(code.isBlank() || Regex("[0-9]{6}").matches(code.trim()))
         val path = if (previous.kind == ChallengeKind.TWO_FACTOR) "/api/auth/login/2fa" else "/api/auth/login/approval"
         return AuthContract.loginData(request(path, buildJsonObject {
             put("challenge", previous.value); put("code", code.trim()); put("remember", remember)

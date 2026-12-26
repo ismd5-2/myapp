@@ -198,6 +198,7 @@ async function connect(socket, input) {
           armIdle(socket);
 
           const output = chunk => {
+            if (sessions.get(socket.id) !== session) return;
             if (!socket.connected || socket.data.sessionInvalid) return close(socket, { emit: false });
             armIdle(socket);
             const value = Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
@@ -205,7 +206,9 @@ async function connect(socket, input) {
           };
           stream.on("data", output);
           stream.stderr?.on("data", output);
-          stream.on("close", () => close(socket, { reason: "remote_closed" }));
+          stream.on("close", () => {
+            if (sessions.get(socket.id) === session) close(socket, { reason: "remote_closed" });
+          });
 
           done(null, {
             connected: true,

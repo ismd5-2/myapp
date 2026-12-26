@@ -4,7 +4,7 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 def reviewCertificate = new groovy.json.JsonSlurper().parse(rootProject.file("review-certificate.json"))
-def reviewFingerprint = reviewCertificate.sha256.replace(":", "").toLowerCase(Locale.ROOT)
+def reviewFingerprint = reviewCertificate.nativeSha256.replace(":", "").toLowerCase(Locale.ROOT)
 if (reviewCertificate.packageName != 'com.ismd5.app' || !(reviewFingerprint ==~ /[0-9a-f]{64}/)) {
     throw new GradleException("Invalid native passkey certificate")
 }
@@ -15,9 +15,11 @@ android {
         applicationId 'com.ismd5.app'
         minSdk 24
         targetSdk 36
-        versionCode 17
-        versionName '0.7.0'
+        versionCode 18
+        versionName '0.8.0'
         manifestPlaceholders = [siteHost: rootProject.siteHost]
+        def statements = groovy.json.JsonOutput.toJson([[include: "https://${rootProject.siteHost}/.well-known/assetlinks.json"]])
+        resValue 'string', 'asset_statements', statements.replace('"', '\\"')
         buildConfigField 'String', 'PASSKEY_CERT_SHA256', '"' + reviewFingerprint + '"'
         buildConfigField 'String', 'SITE_HOST', '"' + rootProject.siteHost + '"'
         buildConfigField 'String', 'UPDATE_ORIGIN', '"https://' + rootProject.updateHost + '"'

@@ -66,7 +66,7 @@ Trình duyệt tiếp tục dùng một kết nối `App.socket`. Mỗi lần k�
 
 Khi đo, đăng nhập, bật thống kê và mở một trang được theo dõi. Sau khi kết nối ổn định, xem các sự kiện ứng dụng trong 4 chu kỳ ở thẻ Network. Trình duyệt có hỗ trợ gửi 4 gói hoạt động trong 4 chu kỳ, không tính ping/pong, đổi trang, thay đổi kích thước hoặc ẩn/hiện tab. Thử lại khi đổi kích thước, đóng và mở trang từ bộ nhớ trình duyệt, đổi lựa chọn cookie và kết nối sang máy khác. Kiểm tra riêng bộ đếm API khi không có người theo dõi, khi mở API Monitor và khi đóng tab.
 
-## Trung tâm tác vụ 1.159.1
+## Trung tâm tác vụ 1.161.1
 
 Thanh trên cùng và trang Trung tâm tác vụ dùng chung một đăng ký `task-center:watch` trong mỗi tab. Sau khi máy chủ xác nhận đăng ký, trình duyệt lấy số liệu bằng `task-center:summary` qua Socket.IO. Khi có `task-center:changed`, trình duyệt gom các sự kiện trong 250 ms. Nếu lần đọc trước còn chờ, trình duyệt chỉ lên lịch đọc bù một lần. Nút làm mới cũng dùng socket.
 

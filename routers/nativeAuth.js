@@ -8,7 +8,9 @@ router.use((req, res, next) => {
   next();
 });
 router.get("/capabilities", limit, (req, res) =>
-  res.apiSuccess({ passkeys: require("../services/nativePasskeyOrigin").available() })
+  res.apiSuccess({
+    passkeys: require("../services/nativePasskeyOrigin").available(req.get("x-native-passkey") ?? "review")
+  })
 );
 router.post("/admin-entry", limit, (req, res) => {
   services.maintenancePolicy.openAdminLane(res);
