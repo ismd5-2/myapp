@@ -1,3 +1,7 @@
+## SSH Terminal · 1.159.0
+
+[SSH Terminal](../admin-assets/js/admin-ssh.js) dành cho quản trị viên toàn quyền. Sau khi kết nối, Terminal dùng toàn bộ chiều rộng. Tìm kiếm, chọn và sao chép xử lý ngay trong trình duyệt. Chỉ lưu giao diện màu và cỡ chữ vào bộ nhớ cục bộ. Phím điều khiển gửi trực tiếp vào phiên hiện tại, lệnh mẫu phải bấm Gửi. Xem kiểm thử [trình duyệt](../test/browser/ssh-terminal-visual.test.js) và [cô lập phiên](../test/unit/ssh-revocation.test.js).
+
 ## MCP P21–P28 · 1.158.0
 
 [Hướng dẫn nghiệp vụ và kiểm thử](MCP_WORKSPACE.md) mô tả kết nối GitHub riêng, 109 phạm vi OAuth, 6 giao diện và 2 đề nghị xem xét mới. Có kiểm thử SDK với GitHub mô phỏng, MongoDB riêng, Chromium và hai máy chủ MCP trình duyệt. Chưa xác nhận tài khoản GitHub bên ngoài, thiết bị thật hoặc host MCP Apps cụ thể bằng các kiểm thử này. Giữ nguyên cờ và quyền khi nâng cấp.

@@ -2817,7 +2817,7 @@
         },
         ssh: async () => {
           await loadScript("/api/admin/assets/js/admin-ssh.js");
-          sshCleanup = window.renderSshTerminal(panel, vi);
+          if (ctx.isActive("ssh")) sshCleanup = window.renderSshTerminal(panel);
         }
       },
       cleanup() {

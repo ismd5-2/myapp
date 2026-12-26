@@ -1,3 +1,7 @@
+## SSH Terminal · 1.159.0
+
+Khi nghiệm thu trên điện thoại, mở bàn phím ở chế độ mở rộng, xoay màn hình, tìm trong đầu ra và thử ngắt kết nối. Đối chiếu khóa máy chủ qua kênh tin cậy trước khi mở phiên. [Kiểm thử giao diện](../test/browser/ssh-terminal-visual.test.js) dùng Chromium và mô phỏng phản hồi Socket.IO.
+
 ## MCP P21–P28 · 1.158.0
 
 Sau khi cấp quyền riêng, đối chiếu một PR và một lượt CI với GitHub, kiểm tra thu hồi trên host MCP Apps đang sử dụng và so sánh số liệu Mika cùng đặt món với nguồn. Xem [phạm vi nghiệm thu](MCP_WORKSPACE.md). Không cấp thêm quyền cho đăng ký cũ khi phát hành.

@@ -1,21 +1,22 @@
 /** Admin SSH terminal. */
-window.renderSshTerminal = (panel, vi) => {
+window.renderSshTerminal = panel => {
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
     if (cls) el.className = cls;
     return el;
   };
-  const field = (label, control, hint = "") => {
-    const wrap = node("div", "", "mb-4");
-    wrap.append(node("label", label, "form-label fw-semibold"));
-    wrap.append(control);
-    if (hint) wrap.append(node("div", hint, "form-text"));
+  const field = (label, control) => {
+    const wrap = node("label", "", "ssh-field");
+    wrap.append(node("span", label, "form-label fw-semibold"), control);
     return wrap;
   };
   const input = (type, value = "") => {
     const el = document.createElement("input");
     el.type = type;
+    el.spellcheck = false;
+    el.autocapitalize = "off";
+    el.setAttribute("autocorrect", "off");
     el.value = value;
     el.className = "form-control";
     el.autocomplete = "off";
@@ -31,6 +32,11 @@ window.renderSshTerminal = (panel, vi) => {
   const socket = window.App?.socket;
   let ended = false;
   let connected = false;
+  let connecting = false;
+  let probing = false;
+  let trusting = false;
+  let connectedAt, clock, searchTimer;
+  let search = null;
   let observedFingerprint = "";
   let verified = false;
   let selectedTarget = "";
@@ -124,64 +130,57 @@ window.renderSshTerminal = (panel, vi) => {
     }
   };
   let terminalTheme = loadPref("theme", "midnight");
-  if (!palettes[terminalTheme]) terminalTheme = "midnight";
+  if (!Object.hasOwn(palettes, terminalTheme)) terminalTheme = "midnight";
   let terminalFontSize = Math.min(20, Math.max(12, Number(loadPref("font-size", "15")) || 15));
   const targetId = () => host.value.trim().toLowerCase() + ":" + Number(port.value);
-  const active = () => !ended && panel.isConnected;
+  const active = () => !ended && workspace.isConnected;
 
-  const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
-  const heading = node("div");
-  heading.append(node("h2", App.t("admin.ssh"), "fs-2 fw-bold mb-0"));
-  const status = node("span", App.t("frontend.admin_ssh.disconnected"), "badge badge-light-secondary");
-  header.append(heading, status);
+  const workspace = node("section", "", "ssh-workspace");
+  const icon = name => {
+    const item = node("i", "", "ki-outline ki-" + name);
+    item.setAttribute("aria-hidden", "true");
+    return item;
+  };
+  const button = (label, cls, glyph) => {
+    const el = node("button", label, "btn btn-sm " + cls);
+    el.type = "button";
+    if (glyph) el.prepend(icon(glyph));
+    return el;
+  };
+  const describe = (el, label) => {
+    el.title = label;
+    el.setAttribute("aria-label", label);
+  };
+  const toolButton = (label, glyph) => {
+    const el = button("", "btn-icon btn-light ssh-tool", glyph);
+    describe(el, label);
+    return el;
+  };
+  const header = node("div", "", "ssh-heading");
+  const heading = node("h2", App.t("admin.ssh"), "fs-2 fw-bold mb-0");
+  const brand = node("span", "", "ssh-mark");
+  brand.append(icon("code"));
+  const status = node("span", "", "badge");
+  status.setAttribute("role", "status");
+  header.append(brand, heading, status);
 
-  const notice = node("div", "", "alert d-none mb-5");
-  const card = node("div", "", "card border mb-5");
-  const body = node("div", "", "card-body p-5");
-  const form = document.createElement("form");
-  form.className = "ssh-connection-form";
-  const grid = node("div", "", "row g-4");
-  const left = node("div", "", "col-12 col-lg-6");
-  const right = node("div", "", "col-12 col-lg-6");
-
+  const layout = node("div", "", "ssh-layout");
+  const card = node("section", "", "card ssh-connect-card");
+  const form = node("form", "", "ssh-connection-form");
+  form.autocomplete = "off";
+  const serverTitle = node("h3", App.t("frontend.admin_ssh.connection"), "fs-5 mb-0");
+  serverTitle.prepend(icon("screen"));
   const host = input("text", "host.docker.internal");
   host.placeholder = "server.example.com / 192.0.2.10";
   const port = input("number", "22");
   port.min = "1";
   port.max = "65535";
   const username = input("text", "root");
-  const fingerprint = input("text", "");
-  fingerprint.placeholder = "SHA256:...";
-  fingerprint.readOnly = true;
-  const fingerprintWrap = field(
-    App.t("frontend.admin_ssh.host_key_fingerprint_recommended"),
-    fingerprint,
-    App.t("frontend.admin_ssh.leave_blank_on_first_connection_to_observe_the_fingerprint_then_p")
-  );
-  const probeButton = node("button", App.t("frontend.admin_ssh.probe"), "btn btn-light-primary");
-  probeButton.type = "button";
-  const trustPanel = node("div", "", "border border-warning rounded p-4 mt-3 d-none");
-  const trustHint = node("div", "", "text-gray-700 mb-3");
-  const trustLabel = node("label", "", "form-check form-check-custom form-check-solid mb-3");
-  const trustCheckbox = input("checkbox");
-  trustCheckbox.className = "form-check-input me-2";
-  const trustText = node("span", App.t("frontend.admin_ssh.verify_externally"), "form-check-label");
-  trustLabel.append(trustCheckbox, trustText);
-  const trustButton = node("button", App.t("frontend.admin_ssh.trust_key"), "btn btn-warning");
-  trustButton.type = "button";
-  trustButton.disabled = true;
-  trustPanel.append(trustHint, trustLabel, trustButton);
-  left.append(
-    field(App.t("frontend.admin_ssh.host"), host),
-    field(App.t("frontend.admin_ssh.port"), port),
-    field(App.t("setup.username"), username),
-    fingerprintWrap,
-    probeButton,
-    trustPanel
-  );
+  for (const el of [host, username, port]) el.required = true;
+  const target = node("div", "", "ssh-target");
+  target.append(field(App.t("frontend.admin_ssh.host"), host), field(App.t("frontend.admin_ssh.port"), port));
 
-  const authType = document.createElement("select");
-  authType.className = "form-select";
+  const authType = node("select", "", "form-select");
   for (const [value, label] of [
     ["password", App.t("setup.password")],
     ["key", App.t("frontend.admin_ssh.private_key")]
@@ -190,57 +189,93 @@ window.renderSshTerminal = (panel, vi) => {
     opt.value = value;
     authType.append(opt);
   }
-  const password = input("password", "");
-  const privateKey = textarea(7);
+  const identity = node("div", "", "ssh-identity");
+  identity.append(
+    field(App.t("setup.username"), username),
+    field(App.t("frontend.admin_ssh.authentication"), authType)
+  );
+  const password = input("password");
+  const privateKey = textarea(4);
   privateKey.placeholder = "-----BEGIN OPENSSH PRIVATE KEY-----";
-  const passphrase = input("password", "");
+  privateKey.spellcheck = false;
+  privateKey.autocapitalize = "off";
+  const passphrase = input("password");
   const passwordWrap = field(App.t("frontend.admin_ssh.ssh_password"), password);
   const keyWrap = field(App.t("frontend.admin_ssh.private_key"), privateKey);
   const passphraseWrap = field(App.t("frontend.admin_ssh.private_key_passphrase"), passphrase);
-  keyWrap.classList.add("d-none");
-  passphraseWrap.classList.add("d-none");
-  authType.addEventListener("change", () => {
+  const clearCredentials = () => {
+    password.value = privateKey.value = passphrase.value = "";
+  };
+  const selectAuth = () => {
     const keyMode = authType.value === "key";
-    passwordWrap.classList.toggle("d-none", keyMode);
-    keyWrap.classList.toggle("d-none", !keyMode);
-    passphraseWrap.classList.toggle("d-none", !keyMode);
-  });
-  right.append(field(App.t("frontend.admin_ssh.authentication"), authType), passwordWrap, keyWrap, passphraseWrap);
-  grid.append(left, right);
-  form.append(grid);
+    passwordWrap.hidden = keyMode;
+    keyWrap.hidden = passphraseWrap.hidden = !keyMode;
+    password.required = !keyMode;
+    privateKey.required = keyMode;
+    clearCredentials();
+  };
+  authType.addEventListener("change", selectAuth);
+  selectAuth();
 
-  const actionRow = node("div", "", "d-flex flex-wrap gap-2 mt-5");
-  const connectButton = node("button", App.t("frontend.admin_ssh.connect_ssh"), "btn btn-primary");
+  const proof = node("section", "", "ssh-proof");
+  const proofHead = node("div", "", "ssh-proof-head");
+  const proofStatus = node("strong");
+  proofStatus.setAttribute("role", "status");
+  const probeButton = button(App.t("frontend.admin_ssh.probe"), "btn-light-primary ssh-probe");
+  proofHead.append(proofStatus, probeButton);
+  const proofHint = node("div", "", "ssh-hint");
+  const fingerprintWrap = node("div", "", "ssh-fingerprint");
+  const fingerprint = node("code");
+  fingerprint.setAttribute("aria-label", App.t("frontend.admin_ssh.host_key_fingerprint_recommended"));
+  const copyKey = toolButton(App.t("frontend.admin_ssh.copy_key"), "copy");
+  fingerprintWrap.append(fingerprint, copyKey);
+  const trustPanel = node("div", "", "ssh-trust");
+  const trustHint = node("div", "", "mb-3");
+  const trustLabel = node("label", "", "form-check form-check-custom mb-3");
+  const trustCheckbox = input("checkbox");
+  trustCheckbox.className = "form-check-input me-2";
+  const trustText = node("span", App.t("frontend.admin_ssh.verify_externally"), "form-check-label");
+  trustLabel.append(trustCheckbox, trustText);
+  const trustButton = button(App.t("frontend.admin_ssh.trust_key"), "btn-warning w-100");
+  trustPanel.append(trustHint, trustLabel, trustButton);
+  proof.append(proofHead, proofHint, fingerprintWrap, trustPanel);
+  const showProof = (label, hint = "", tone = "default") => {
+    proof.dataset.tone = tone;
+    proofStatus.replaceChildren(icon(tone === "verified" ? "shield-tick" : "shield"), label);
+    proofHint.textContent = hint;
+    proofHint.hidden = !hint;
+    fingerprint.textContent = observedFingerprint;
+    fingerprintWrap.hidden = !observedFingerprint;
+  };
+  const connectButton = button(App.t("frontend.admin_ssh.connect_ssh"), "btn-primary w-100 ssh-submit", "exit-right");
   connectButton.type = "submit";
-  connectButton.disabled = true;
-  const disconnectButton = node("button", App.t("frontend.admin_ssh.disconnect"), "btn btn-light-danger");
-  disconnectButton.type = "button";
-  disconnectButton.disabled = true;
-  actionRow.append(connectButton, disconnectButton);
-  form.append(actionRow);
-  body.append(form);
-  card.append(body);
+  form.append(serverTitle, target, identity, passwordWrap, keyWrap, passphraseWrap, proof, connectButton);
+  card.append(form);
 
-  const terminalCard = node("div", "", "card border ssh-terminal-card");
+  const terminalCard = node("section", "", "card ssh-terminal-card");
   terminalCard.dataset.sshTheme = terminalTheme;
   terminalCard.style.setProperty("--ssh-font-size", terminalFontSize + "px");
-  const terminalBody = node("div", "", "card-body p-0 ssh-terminal-body");
-  const terminalHead = node(
-    "div",
-    "",
-    "ssh-terminal-head d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-bottom"
+  const terminalBody = node("div", "", "ssh-terminal-body");
+  const terminalHead = node("div", "", "ssh-terminal-head");
+  const transportStatus = node("span", "", "bullet bullet-dot h-10px w-10px");
+  const setTransport = () => {
+    transportStatus.classList.toggle("bg-success", !!socket?.connected);
+    transportStatus.classList.toggle("bg-danger", !socket?.connected);
+    describe(transportStatus, socket?.connected ? App.t("activity.realtime") : App.t("activity.offline"));
+  };
+  setTransport();
+  const titleLine = node("div", "", "ssh-terminal-title");
+  const sessionName = node("strong", App.t("frontend.admin_ssh.terminal"));
+  const duration = node("span", "", "ssh-duration");
+  duration.setAttribute("aria-label", App.t("frontend.admin_ssh.session_time"));
+  const dimensions = node("span", "", "ssh-dimensions");
+  const disconnectButton = button(
+    App.t("frontend.admin_ssh.disconnect"),
+    "btn-light-danger ssh-disconnect",
+    "disconnect"
   );
-  const transportStatus = node(
-    "span",
-    "",
-    "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger")
-  );
-  transportStatus.setAttribute(
-    "aria-label",
-    socket?.connected ? App.t("activity.realtime") : App.t("activity.offline")
-  );
-  const titleLine = node("div", "", "d-flex align-items-center gap-3");
-  titleLine.append(node("div", App.t("frontend.admin_ssh.terminal"), "fw-bold"), transportStatus);
+  describe(disconnectButton, App.t("frontend.admin_ssh.disconnect"));
+  titleLine.append(transportStatus, sessionName, duration, dimensions, disconnectButton);
   const toolbar = node("div", "", "ssh-terminal-toolbar");
   const themeSelect = document.createElement("select");
   themeSelect.className = "form-select form-select-sm";
@@ -255,116 +290,305 @@ window.renderSshTerminal = (panel, vi) => {
     themeSelect.append(option);
   }
   themeSelect.value = terminalTheme;
-  const toolButton = (label, icon) => {
-    const el = node("button", "", "btn btn-sm btn-light");
-    el.type = "button";
-    el.title = label;
-    el.setAttribute("aria-label", el.title);
-    const item = node("i", "", "ki-duotone ki-" + icon + " fs-5");
-    el.append(item);
-    return el;
-  };
   const fontDown = toolButton(App.t("frontend.admin_ssh.font_smaller"), "minus");
   const fontUp = toolButton(App.t("frontend.admin_ssh.font_larger"), "plus");
+  const fontSize = node("span", String(terminalFontSize));
+  const fontControls = node("div", "", "ssh-font");
+  fontControls.append(fontDown, fontSize, fontUp);
+  const findButton = toolButton(App.t("frontend.admin_ssh.find"), "magnifier");
+  findButton.disabled = true;
+  findButton.setAttribute("aria-expanded", "false");
   const copyButton = toolButton(App.t("frontend.admin_ssh.copy_output"), "copy");
   const clearButton = toolButton(App.t("frontend.admin_ssh.clear_output"), "trash");
-  const expandButton = toolButton(App.t("frontend.admin_ssh.expand_terminal"), "arrows-circle");
-  toolbar.append(themeSelect, fontDown, fontUp, copyButton, clearButton, expandButton);
+  const expandButton = toolButton(App.t("frontend.admin_ssh.expand_terminal"), "arrow-two-diagonals");
+  expandButton.setAttribute("aria-pressed", "false");
+  const tools = node("div", "", "ssh-tools");
+  tools.append(findButton, copyButton, clearButton, expandButton);
+  toolbar.append(themeSelect, fontControls, tools);
   terminalHead.append(titleLine, toolbar);
+
+  const findBar = node("div", "", "ssh-find");
+  findBar.hidden = true;
+  const query = input("search");
+  query.placeholder = App.t("frontend.admin_ssh.find");
+  query.setAttribute("aria-label", query.placeholder);
+  query.maxLength = 160;
+  const matches = node("small");
+  matches.setAttribute("role", "status");
+  const previous = toolButton(App.t("frontend.admin_ssh.previous"), "arrow-up");
+  const next = toolButton(App.t("frontend.admin_ssh.next"), "arrow-down");
+  const closeFind = toolButton(App.t("frontend.admin_ssh.close_find"), "cross");
+  findBar.append(query, matches, previous, next, closeFind);
+
+  const screen = node("div", "", "ssh-screen");
   const terminal = node("pre", "", "ssh-terminal-output m-0");
   terminal.setAttribute("aria-label", App.t("frontend.admin_ssh.terminal"));
   terminal.setAttribute("role", "log");
-  terminal.setAttribute("aria-live", "polite");
-  terminal.style.fontSize = terminalFontSize + "px";
-  terminal.style.backgroundColor = palettes[terminalTheme].background;
-  terminal.style.color = palettes[terminalTheme].foreground;
+  const empty = node("div", "", "ssh-empty");
+  empty.append(
+    icon("message-programming"),
+    node("strong", App.t("frontend.admin_ssh.waiting")),
+    node("span", App.t("frontend.admin_ssh.start_hint"))
+  );
+  const bottom = toolButton(App.t("frontend.admin_ssh.scroll_bottom"), "arrow-down");
+  bottom.classList.add("ssh-bottom");
+  bottom.hidden = true;
+  screen.append(terminal, empty, bottom);
 
-  const commandForm = document.createElement("form");
-  commandForm.className = "d-flex gap-2 p-4 border-top";
-  const command = input("text", "");
+  const keyBar = node("div", "", "ssh-keys");
+  keyBar.setAttribute("role", "group");
+  keyBar.setAttribute("aria-label", App.t("frontend.admin_ssh.keys"));
+  const keys = [
+    ["Ctrl+C", "\x03"],
+    ["Esc", "\x1b"],
+    ["Tab", "\t"],
+    ["←", "\x1b[D"],
+    ["↑", "\x1b[A"],
+    ["↓", "\x1b[B"],
+    ["→", "\x1b[C"],
+    ["Enter", "\r"]
+  ];
+  for (const [label, data] of keys) {
+    const key = button(label, "btn-light");
+    key.addEventListener("mousedown", event => event.preventDefault());
+    key.addEventListener("click", () => sendInput(data));
+    keyBar.append(key);
+  }
+  const commandForm = node("form", "", "ssh-command-form");
+  const command = input("text");
   command.placeholder = App.t("frontend.admin_ssh.enter_a_command_and_press_enter");
+  command.setAttribute("aria-label", command.placeholder);
   command.classList.add("ssh-terminal-command");
-  command.disabled = true;
-  const send = node("button", App.t("frontend.admin_ssh.send"), "btn btn-primary");
+  command.enterKeyHint = "send";
+  const send = button(App.t("frontend.admin_ssh.send"), "btn-primary");
   send.type = "submit";
-  send.disabled = true;
-  commandForm.append(command, send);
-  terminalBody.append(terminalHead, terminal, commandForm);
+  const snippets = App.actionMenu(
+    ["hostname", "whoami", "pwd", "uptime", "df -h", "free -h"].map(label => ({
+      label,
+      action: () => {
+        if (!connected || !active() || !socket?.connected || command.value) return;
+        window.bootstrap?.Dropdown?.getInstance(snippetsToggle)?.hide();
+        command.value = label;
+        command.focus();
+        refreshCommand();
+      }
+    })),
+    { label: App.t("frontend.admin_ssh.snippets"), fixed: true }
+  );
+  const snippetsToggle = snippets.querySelector("button");
+  snippetsToggle.classList.add("ssh-snippets");
+  describe(snippetsToggle, App.t("frontend.admin_ssh.snippet_hint"));
+  snippetsToggle.prepend(icon("code"));
+  commandForm.append(snippets, command, send);
+  terminalBody.append(terminalHead, findBar, screen, keyBar, commandForm);
   terminalCard.append(terminalBody);
-
-  panel.replaceChildren(header, notice, card, terminalCard);
+  layout.append(card, terminalCard);
+  workspace.append(header, layout);
+  panel.replaceChildren(workspace);
 
   const showNotice = (message, error = false) => {
-    notice.textContent = message;
-    notice.className = "alert " + (error ? "alert-danger" : "alert-success") + " mb-5";
+    if (active()) App.toast(message, error);
   };
-  const clearNotice = () => {
-    notice.textContent = "";
-    notice.className = "alert d-none mb-5";
+  const refreshCommand = () => {
+    if (!connected) window.bootstrap?.Dropdown?.getInstance(snippetsToggle)?.hide();
+    snippetsToggle.disabled = !connected || !!command.value;
+    send.disabled = !connected || !command.value;
+  };
+  command.addEventListener("input", refreshCommand);
+  const updateDuration = () => {
+    const seconds = Math.floor((performance.now() - connectedAt) / 1000);
+    duration.textContent = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(n => String(n).padStart(2, "0"))
+      .join(":");
+  };
+  const updateControls = () => {
+    const locked = connected || connecting;
+    const waiting = App.t("frontend.admin_ssh.connecting");
+    status.textContent = connected
+      ? App.t("frontend.admin_ssh.online")
+      : connecting
+        ? waiting
+        : App.t("frontend.admin_ssh.disconnected");
+    status.className = "badge badge-light-" + (connected ? "success" : connecting ? "primary" : "secondary");
+    card.hidden = connected;
+    workspace.classList.toggle("ssh-online", connected);
+    for (const el of [host, port, username, authType, password, privateKey, passphrase]) el.disabled = locked;
+    connectButton.disabled = locked || !verified || !socket?.connected;
+    connectButton.lastChild.textContent = connecting ? waiting : App.t("frontend.admin_ssh.connect_ssh");
+    probeButton.disabled = locked || probing || trusting || !socket?.connected;
+    probeButton.textContent = probing ? App.t("frontend.admin_ssh.probing") : App.t("frontend.admin_ssh.probe");
+    trustCheckbox.disabled = locked || trusting;
+    trustButton.disabled = locked || trusting || !trustCheckbox.checked || managedKey;
+    disconnectButton.hidden = duration.hidden = keyBar.hidden = !connected;
+    command.disabled = !connected;
+    if (terminalInstance) terminalInstance.options.disableStdin = !connected;
+    refreshCommand();
   };
   const setConnected = value => {
+    connecting = false;
     connected = value;
-    status.textContent = value ? App.t("activity.realtime") : App.t("frontend.admin_ssh.disconnected");
-    status.className = "badge " + (value ? "badge-light-success" : "badge-light-secondary");
-    connectButton.disabled = value || !verified;
-    probeButton.disabled = value;
-    trustCheckbox.disabled = value;
-    trustButton.disabled = value || !trustCheckbox.checked || managedKey;
-    disconnectButton.disabled = !value;
-    command.disabled = !value;
-    send.disabled = !value;
-    for (const control of [host, port, username, fingerprint, authType, password, privateKey, passphrase])
-      control.disabled = value;
-    if (value) {
+    command.value = "";
+    clearCredentials();
+    clearInterval(clock);
+    updateControls();
+    if (connected) {
+      connectedAt = performance.now();
+      updateDuration();
+      clock = setInterval(updateDuration, 1000);
       lastDimensions = "";
       fitTerminal();
-      command.focus();
+      if (window.matchMedia("(pointer: fine)").matches) terminalInstance?.focus();
+    } else {
+      closeSearch();
+      setExpanded(false);
     }
   };
   const stripAnsi = value =>
-    String(value || "")
-      .replace(/\\u001b\\][^\\u0007]*(?:\\u0007|\\u001b\\\\)/g, "")
-      .replace(/\\u001b\\[[0-?]*[ -/]*[@-~]/g, "")
-      .replace(/\\r/g, "");
+    value
+      .replace(/\u001b\][^\u0007]*(?:\u0007|\u001b\\)/g, "")
+      .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
+      .replace(/\r/g, "");
 
   const fitTerminal = () => {
-    if (!terminalInstance || !terminalFit || !active()) return;
-    try {
-      terminalFit.fit();
-      const cols = terminalInstance.cols;
-      const rows = terminalInstance.rows;
-      const dimensions = cols + ":" + rows;
-      if (connected && cols && rows && lastDimensions !== dimensions) {
-        lastDimensions = dimensions;
-        socket?.emit("ssh:resize", { cols, rows });
-      }
-    } catch {
-      // Collapsed tabs have no measurable size; ResizeObserver retries when shown.
+    if (!terminalInstance || !terminalFit || !active() || !screen.clientWidth) return;
+    terminalFit.fit();
+    const { cols, rows } = terminalInstance;
+    const size = cols + " × " + rows;
+    dimensions.textContent = size;
+    if (connected && socket?.connected && cols && rows && lastDimensions !== size) {
+      lastDimensions = size;
+      socket.emit("ssh:resize", { cols, rows });
     }
   };
   const append = value => {
     if (!active()) return;
     const chunk = String(value ?? "");
     if (!chunk) return;
-    rawOutput = (rawOutput + chunk).slice(-200000);
+    empty.hidden = true;
     if (terminalInstance) {
       terminalInstance.write(chunk);
     } else {
-      terminal.textContent = (terminal.textContent + stripAnsi(chunk)).slice(-200000);
+      rawOutput = (rawOutput + chunk).slice(-200000);
+      terminal.textContent = stripAnsi(rawOutput);
       terminal.scrollTop = terminal.scrollHeight;
     }
   };
-  const clearOutput = () => {
-    rawOutput = "";
-    if (terminalInstance) terminalInstance.clear();
-    else terminal.textContent = "";
+  const sendInput = data => {
+    if (!active() || !connected || !socket?.connected) return;
+    // Each socket frame must fit the server's 8192-byte cap, even for UTF-8 pastes.
+    for (let i = 0; i < data.length;) {
+      let end = Math.min(data.length, i + 2048);
+      if (end < data.length && /[\uD800-\uDBFF]/.test(data[end - 1])) end--;
+      socket.emit("ssh:input", data.slice(i, end));
+      i = end;
+    }
   };
+  const clearOutput = () => {
+    closeSearch();
+    rawOutput = terminal.textContent = "";
+    terminalInstance?.clear();
+    bottom.hidden = true;
+  };
+
+  const closeSearch = () => {
+    if (findBar.hidden) return;
+    clearTimeout(searchTimer);
+    search?.clearDecorations();
+    terminalInstance?.clearSelection();
+    findBar.hidden = true;
+    query.value = matches.textContent = "";
+    findButton.setAttribute("aria-expanded", "false");
+    fitTerminal();
+  };
+  const toggleSearch = () => {
+    if (!search) return;
+    if (!findBar.hidden) {
+      closeSearch();
+      findButton.focus();
+      return;
+    }
+    findBar.hidden = false;
+    findButton.setAttribute("aria-expanded", "true");
+    fitTerminal();
+    query.focus();
+  };
+  const find = (backwards, incremental = false) => {
+    clearTimeout(searchTimer);
+    if (!query.value) {
+      search.clearDecorations();
+      terminalInstance.clearSelection();
+      matches.textContent = "";
+      return;
+    }
+    const options = {
+      incremental,
+      decorations: {
+        matchBorder: "#f59e0b",
+        matchOverviewRuler: "#f59e0b",
+        activeMatchBorder: "#3b82f6",
+        activeMatchColorOverviewRuler: "#3b82f6"
+      }
+    };
+    if (backwards) search.findPrevious(query.value, options);
+    else search.findNext(query.value, options);
+  };
+  query.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => find(false, true), 120);
+  });
+  query.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    find(event.shiftKey);
+  });
+  findButton.addEventListener("click", toggleSearch);
+  closeFind.addEventListener("click", toggleSearch);
+  previous.addEventListener("click", () => find(true));
+  next.addEventListener("click", () => find(false));
+  bottom.addEventListener("click", () => terminalInstance.scrollToBottom());
+
+  const viewport = window.visualViewport;
+  const resizeExpanded = () => {
+    if (!terminalCard.classList.contains("ssh-terminal-expanded")) return;
+    terminalCard.style.setProperty("--ssh-top", (viewport?.offsetTop || 0) + "px");
+    const height = viewport?.height || window.innerHeight;
+    terminalCard.style.setProperty("--ssh-height", height + "px");
+    terminalCard.classList.toggle("ssh-compact", height < 500);
+  };
+  const setExpanded = value => {
+    if (terminalCard.classList.contains("ssh-terminal-expanded") === value) return;
+    terminalCard.classList.toggle("ssh-terminal-expanded", value);
+    expandButton.setAttribute("aria-pressed", String(value));
+    document.body.classList.toggle("ssh-expanded-open", value);
+    if (value) {
+      resizeExpanded();
+      viewport?.addEventListener("resize", resizeExpanded);
+      viewport?.addEventListener("scroll", resizeExpanded);
+    } else {
+      terminalCard.classList.remove("ssh-compact");
+      viewport?.removeEventListener("resize", resizeExpanded);
+      viewport?.removeEventListener("scroll", resizeExpanded);
+    }
+    fitTerminal();
+  };
+  expandButton.addEventListener("click", () => setExpanded(!terminalCard.classList.contains("ssh-terminal-expanded")));
+  terminalCard.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f" && search) {
+      event.preventDefault();
+      if (findBar.hidden) toggleSearch();
+      else query.select();
+    }
+    if (event.key !== "Escape" || event.target.closest(".xterm, .app-action-menu")) return;
+    if (!findBar.hidden) toggleSearch();
+    else setExpanded(false);
+  });
   const loadVendor = () => {
     if (window.ISMD5TerminalVendor) return Promise.resolve(window.ISMD5TerminalVendor);
     if (window.__adminSshVendorPromise) return window.__adminSshVendorPromise;
     window.__adminSshVendorPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/plugins/ssh-terminal/ssh-terminal.min.js";
+      script.src = "/plugins/ssh-terminal/ssh-terminal.min.js?v=2";
       script.async = true;
       script.onload = () =>
         window.ISMD5TerminalVendor ? resolve(window.ISMD5TerminalVendor) : reject(new Error("xterm_missing"));
@@ -379,7 +603,7 @@ window.renderSshTerminal = (panel, vi) => {
   const loadStyles = () => {
     for (const [id, href] of [
       ["admin-ssh-xterm-css", "/plugins/ssh-terminal/xterm.css"],
-      ["admin-ssh-terminal-css", "/api/admin/assets/css/admin-ssh-terminal.css"]
+      ["admin-ssh-terminal-css", "/api/admin/assets/css/admin-ssh-terminal.css?v=2"]
     ]) {
       if (document.getElementById(id)) continue;
       const style = document.createElement("link");
@@ -399,6 +623,8 @@ window.renderSshTerminal = (panel, vi) => {
         container.setAttribute("aria-label", App.t("frontend.admin_ssh.terminal"));
         const instance = new vendor.Terminal({
           allowTransparency: false,
+          allowProposedApi: true, // Required by the pinned xterm search decorations API.
+          disableStdin: !connected,
           cursorBlink: true,
           fontSize: terminalFontSize,
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
@@ -410,89 +636,116 @@ window.renderSshTerminal = (panel, vi) => {
         });
         const fit = new vendor.FitAddon();
         instance.loadAddon(fit);
-        instance.open(container);
-        instance.onData(data => {
-          if (!connected || !socket?.connected) return;
-          for (let offset = 0; offset < data.length; offset += 4096)
-            socket.emit("ssh:input", data.slice(offset, offset + 4096));
-        });
         terminal.replaceWith(container);
         terminalInstance = instance;
+        instance.open(container);
         terminalFit = fit;
-        if (rawOutput) instance.write(rawOutput);
+        instance.onData(sendInput);
+        instance.onScroll(() => {
+          const buffer = instance.buffer.active;
+          bottom.hidden = buffer.viewportY >= buffer.baseY;
+        });
+        instance.onSelectionChange(() => {
+          describe(
+            copyButton,
+            instance.hasSelection()
+              ? App.t("frontend.admin_ssh.copy_selection")
+              : App.t("frontend.admin_ssh.copy_output")
+          );
+        });
+        instance.attachCustomKeyEventHandler(
+          event => !(event.shiftKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f")
+        );
+        if (vendor.SearchAddon) {
+          search = new vendor.SearchAddon({ highlightLimit: 500 });
+          instance.loadAddon(search);
+          search.onDidChangeResults(({ resultIndex, resultCount }) => {
+            if (findBar.hidden || !query.value) return;
+            matches.textContent = resultCount >= 500 ? "500+" : resultIndex + 1 + "/" + resultCount;
+          });
+          findButton.disabled = false;
+        }
         fitTerminal();
-        terminalResizeObserver = new ResizeObserver(() => fitTerminal());
+        if (rawOutput) instance.write(rawOutput);
+        rawOutput = terminal.textContent = "";
+        terminalResizeObserver = new ResizeObserver(fitTerminal);
         terminalResizeObserver.observe(container);
       })
       .catch(() => {
-        // An accessible, high-contrast plain text fallback remains usable offline.
+        // Plain text and the command form stay usable if the vendor fails to load.
+        if (!active()) return;
+        terminalInstance?.element?.parentElement?.replaceWith(terminal);
+        terminalInstance?.dispose();
+        terminalInstance = terminalFit = search = null;
+        findButton.disabled = true;
+        showNotice(App.t("frontend.admin_ssh.plain_text"), true);
       });
   };
   const setTheme = name => {
-    if (!palettes[name]) return;
+    if (!Object.hasOwn(palettes, name)) return;
     terminalTheme = name;
     terminalCard.dataset.sshTheme = name;
-    themeSelect.value = name;
-    if (!terminalInstance) {
-      terminal.style.backgroundColor = palettes[name].background;
-      terminal.style.color = palettes[name].foreground;
-    }
     savePref("theme", name);
     if (terminalInstance) terminalInstance.options.theme = palettes[name];
   };
   const updateFontSize = delta => {
     terminalFontSize = Math.min(20, Math.max(12, terminalFontSize + delta));
+    fontSize.textContent = String(terminalFontSize);
+    fontDown.disabled = terminalFontSize <= 12;
+    fontUp.disabled = terminalFontSize >= 20;
     terminalCard.style.setProperty("--ssh-font-size", terminalFontSize + "px");
     if (terminalInstance) terminalInstance.options.fontSize = terminalFontSize;
-    savePref("font-size", terminalFontSize);
+    if (delta) savePref("font-size", terminalFontSize);
     fitTerminal();
   };
   themeSelect.addEventListener("change", () => setTheme(themeSelect.value));
   fontDown.addEventListener("click", () => updateFontSize(-1));
   fontUp.addEventListener("click", () => updateFontSize(1));
-  copyButton.addEventListener("click", async () => {
+  const copy = async (text, success) => {
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(stripAnsi(rawOutput));
-      showNotice(App.t("frontend.admin_ssh.output_copied"));
+      await navigator.clipboard.writeText(text);
+      showNotice(success);
     } catch {
       showNotice(App.t("frontend.admin_ssh.copy_unavailable"), true);
     }
+  };
+  copyKey.addEventListener("click", () => copy(observedFingerprint, App.t("frontend.admin_ssh.key_copied")));
+  copyButton.addEventListener("click", () => {
+    const selection = terminalInstance?.getSelection();
+    if (selection) return copy(selection, App.t("frontend.admin_ssh.selection_copied"));
+    const buffer = terminalInstance?.buffer.active;
+    if (!buffer) return copy(terminal.textContent, App.t("frontend.admin_ssh.output_copied"));
+    const lines = [];
+    for (let i = 0; i < buffer.length; i++) {
+      const line = buffer.getLine(i);
+      if (i && !line.isWrapped) lines.push("\n");
+      lines.push(line.translateToString(!buffer.getLine(i + 1)?.isWrapped));
+    }
+    copy(lines.join("").trimEnd(), App.t("frontend.admin_ssh.output_copied"));
   });
   clearButton.addEventListener("click", clearOutput);
-  expandButton.addEventListener("click", () => {
-    terminalCard.classList.toggle("ssh-terminal-expanded");
-    expandButton.setAttribute("aria-pressed", String(terminalCard.classList.contains("ssh-terminal-expanded")));
-    fitTerminal();
-  });
+  updateFontSize(0);
   initializeTerminal();
 
-  const onOutput = value => append(value);
-  const onState = state => {
-    if (!active() || state?.connected !== false) return;
-    setConnected(false);
-    const reason =
-      state.reason === "idle_timeout"
-        ? App.t("frontend.admin_ssh.ssh_session_closed_after_30_minutes_of_inactivity")
-        : state.reason === "remote_closed"
-          ? App.t("frontend.admin_ssh.the_ssh_server_closed_the_connection")
-          : App.t("frontend.admin_ssh.ssh_disconnected");
-    showNotice(reason, state.reason !== "disconnected");
+  const request = (name, payload, done) => {
+    socket.timeout(20000).emit(name, payload, (error, result) => {
+      if (active() && socket.connected) done(error ? { error: "timeout" } : result);
+    });
   };
-  const onSocketConnect = () => {
-    if (!active()) return;
-    transportStatus.className = "bullet bullet-dot bg-success h-10px w-10px";
-    transportStatus.setAttribute("aria-label", App.t("activity.realtime"));
-    resetProof();
+  const resetProof = () => {
+    clearTimeout(probeTimer);
+    probeGeneration++;
+    probing = trusting = verified = changedKey = managedKey = false;
+    selectedTarget = observedFingerprint = "";
+    trustCheckbox.checked = false;
+    trustPanel.hidden = true;
+    showProof(
+      App.t("frontend.admin_ssh.key_pending"),
+      App.t("frontend.admin_ssh.leave_blank_on_first_connection_to_observe_the_fingerprint_then_p")
+    );
+    updateControls();
   };
-  const onSocketDisconnect = () => {
-    if (!active()) return;
-    transportStatus.className = "bullet bullet-dot bg-danger h-10px w-10px";
-    transportStatus.setAttribute("aria-label", App.t("activity.offline"));
-    setConnected(false);
-    resetProof();
-    showNotice(App.t("frontend.admin_ssh.connection_lost_the_ssh_session_was_closed"), true);
-  };
-
   const probeMessage = error => {
     const messages = {
       busy: App.t("frontend.admin_ssh.please_wait_before_reconnecting"),
@@ -501,82 +754,69 @@ window.renderSshTerminal = (panel, vi) => {
     };
     return messages[error] || App.t("frontend.admin_ssh.probe_failed");
   };
-  const resetProof = () => {
-    if (connected) return;
-    probeGeneration++;
-    verified = false;
-    changedKey = false;
-    managedKey = false;
-    selectedTarget = "";
-    observedFingerprint = "";
-    fingerprint.value = "";
-    probeButton.disabled = connected;
-    probeButton.textContent = App.t("frontend.admin_ssh.probe");
-    trustCheckbox.checked = false;
-    trustPanel.classList.add("d-none");
-    connectButton.disabled = true;
-  };
-  const probeHost = () => {
-    if (!active() || connected) return;
-    if (!socket?.connected) return showNotice(App.t("frontend.admin_ssh.connection_is_not_ready"), true);
-    const requested = targetId();
-    if (!host.value.trim() || !Number(port.value)) return;
+  const validTarget = () => /^[a-zA-Z0-9._:\-\[\]]{1,253}$/.test(host.value.trim()) && port.validity.valid;
+  const probeHost = (retry = true) => {
+    if (!active() || connected || connecting || probing || trusting || !socket?.connected) return;
+    if (!validTarget()) return showNotice(App.t("frontend.admin_ssh.invalid_host"), true);
     resetProof();
-    // resetProof increments the generation; use a new one for this request.
-    const currentGeneration = ++probeGeneration;
-    probeButton.disabled = true;
-    probeButton.textContent = App.t("frontend.admin_ssh.probing");
-    socket.emit("ssh:probe", { host: host.value.trim(), port: Number(port.value) }, result => {
-      if (!active() || currentGeneration !== probeGeneration || requested !== targetId()) return;
-      probeButton.disabled = false;
-      probeButton.textContent = App.t("frontend.admin_ssh.probe");
+    const requested = targetId();
+    const generation = probeGeneration;
+    probing = true;
+    showProof(App.t("frontend.admin_ssh.probing"));
+    updateControls();
+    request("ssh:probe", { host: host.value.trim(), port: Number(port.value) }, result => {
+      if (generation !== probeGeneration || requested !== targetId()) return;
+      probing = false;
       if (!result?.fingerprint) {
-        if (result?.error === "busy") {
-          probeTimer = setTimeout(probeHost, 1600);
+        if (result?.error === "busy" && retry) {
+          probeTimer = setTimeout(() => probeHost(false), 1600);
           return;
         }
-        return showNotice(probeMessage(result?.error), true);
+        showProof(App.t("frontend.admin_ssh.key_pending"), probeMessage(result?.error), "danger");
+        updateControls();
+        return;
       }
       observedFingerprint = result.fingerprint;
       selectedTarget = requested;
-      fingerprint.value = observedFingerprint;
       changedKey = Boolean(result.changed);
       managedKey = result.source === "managed";
-      verified = Boolean(result.verified);
-      connectButton.disabled = !verified;
-      trustCheckbox.checked = false;
-      trustButton.disabled = true;
-      trustPanel.classList.toggle("d-none", verified || (managedKey && changedKey));
-      if (managedKey && changedKey) {
-        return showNotice(App.t("frontend.admin_ssh.managed_mismatch"), true);
-      }
+      verified = Boolean(result.verified && !changedKey);
+      trustPanel.hidden = verified || managedKey;
       if (verified) {
-        return showNotice(App.t("frontend.admin_ssh.verified_saved") + " " + observedFingerprint);
+        showProof(
+          managedKey ? App.t("frontend.admin_ssh.managed_key") : App.t("frontend.admin_ssh.key_verified"),
+          "",
+          "verified"
+        );
+      } else if (managedKey) {
+        showProof(App.t("frontend.admin_ssh.key_mismatch"), App.t("frontend.admin_ssh.managed_mismatch"), "danger");
+      } else {
+        showProof(
+          changedKey ? App.t("frontend.admin_ssh.key_mismatch") : App.t("frontend.admin_ssh.key_review"),
+          "",
+          changedKey ? "danger" : "warning"
+        );
+        trustHint.textContent = changedKey
+          ? App.t("frontend.admin_ssh.changed_warning") + " " + result.trustedFingerprint
+          : App.t("frontend.admin_ssh.first_use_warning");
       }
-      trustHint.textContent = changedKey
-        ? App.t("frontend.admin_ssh.changed_warning") + " " + result.trustedFingerprint
-        : App.t("frontend.admin_ssh.first_use_warning");
-      showNotice(App.t("frontend.admin_ssh.unverified_key"), true);
+      updateControls();
     });
   };
   const scheduleProbe = () => {
-    clearTimeout(probeTimer);
+    clearCredentials();
     resetProof();
-    probeTimer = setTimeout(probeHost, 800);
+    if (validTarget()) probeTimer = setTimeout(probeHost, 800);
   };
   host.addEventListener("input", scheduleProbe);
   port.addEventListener("input", scheduleProbe);
-  probeButton.addEventListener("click", () => {
-    clearTimeout(probeTimer);
-    probeHost();
-  });
-  trustCheckbox.addEventListener("change", () => {
-    trustButton.disabled = !trustCheckbox.checked || managedKey;
-  });
+  probeButton.addEventListener("click", () => probeHost());
+  trustCheckbox.addEventListener("change", updateControls);
   trustButton.addEventListener("click", () => {
     if (
       !active() ||
       !socket?.connected ||
+      trusting ||
       !trustCheckbox.checked ||
       !observedFingerprint ||
       verified ||
@@ -584,10 +824,10 @@ window.renderSshTerminal = (panel, vi) => {
       managedKey
     )
       return;
-    const requested = selectedTarget;
     const generation = probeGeneration;
-    trustButton.disabled = true;
-    socket.emit(
+    trusting = true;
+    updateControls();
+    request(
       "ssh:trust",
       {
         host: host.value.trim(),
@@ -597,9 +837,10 @@ window.renderSshTerminal = (panel, vi) => {
         replace: changedKey
       },
       result => {
-        if (!active() || generation !== probeGeneration || requested !== targetId()) return;
+        if (generation !== probeGeneration || selectedTarget !== targetId()) return;
+        trusting = false;
         if (!result?.verified || result.fingerprint !== observedFingerprint) {
-          trustButton.disabled = false;
+          resetProof();
           return showNotice(
             result?.error === "managed_host_key_changed"
               ? App.t("frontend.admin_ssh.managed_mismatch")
@@ -611,25 +852,58 @@ window.renderSshTerminal = (panel, vi) => {
         }
         verified = true;
         changedKey = false;
-        trustPanel.classList.add("d-none");
-        connectButton.disabled = false;
+        trustPanel.hidden = true;
+        showProof(App.t("frontend.admin_ssh.key_verified"), "", "verified");
+        updateControls();
         showNotice(App.t("frontend.admin_ssh.trusted_saved"));
       }
     );
   });
 
+  const onOutput = value => {
+    if (connected || connecting) append(value);
+  };
+  const onState = state => {
+    if (!active() || !connected || state?.connected !== false) return;
+    setConnected(false);
+    const reason =
+      state.reason === "idle_timeout"
+        ? App.t("frontend.admin_ssh.ssh_session_closed_after_30_minutes_of_inactivity")
+        : state.reason === "remote_closed"
+          ? App.t("frontend.admin_ssh.the_ssh_server_closed_the_connection")
+          : App.t("frontend.admin_ssh.ssh_disconnected");
+    showNotice(reason, state.reason !== "disconnected");
+  };
+  const onSocketConnect = () => {
+    if (!active()) return;
+    setTransport();
+    resetProof();
+  };
+  const onSocketDisconnect = () => {
+    if (!active()) return;
+    setTransport();
+    const wasOpen = connected || connecting;
+    setConnected(false);
+    resetProof();
+    if (wasOpen) showNotice(App.t("frontend.admin_ssh.connection_lost_the_ssh_session_was_closed"), true);
+  };
   socket?.on("connect", onSocketConnect);
   socket?.on("ssh:output", onOutput);
   socket?.on("ssh:state", onState);
   socket?.on("disconnect", onSocketDisconnect);
+  resetProof();
 
   form.addEventListener("submit", event => {
     event.preventDefault();
+    if (!active() || connecting || connected) return;
     if (!socket?.connected) return showNotice(App.t("frontend.admin_ssh.connection_is_not_ready"), true);
-    if (!verified || selectedTarget !== targetId() || observedFingerprint !== fingerprint.value)
+    if (!verified || selectedTarget !== targetId() || !observedFingerprint)
       return showNotice(App.t("frontend.admin_ssh.unverified_key"), true);
-    clearNotice();
-    connectButton.disabled = true;
+    const generation = probeGeneration;
+    connecting = true;
+    updateControls();
+    clearOutput();
+    terminalInstance?.reset();
     append(App.t("frontend.admin_ssh.connecting_ssh"));
     const payload = {
       host: host.value.trim(),
@@ -640,12 +914,13 @@ window.renderSshTerminal = (panel, vi) => {
       privateKey: authType.value === "key" ? privateKey.value : "",
       passphrase: authType.value === "key" ? passphrase.value : ""
     };
-    socket.emit("ssh:connect", payload, result => {
-      if (!active()) return;
+    clearCredentials();
+    request("ssh:connect", payload, result => {
+      if (!connecting || generation !== probeGeneration) return;
       if (!result?.connected) {
+        if (result?.error === "timeout") socket.emit("ssh:disconnect");
         setConnected(false);
         if (result?.error === "host_key_mismatch") resetProof();
-        connectButton.disabled = !verified;
         const messages = {
           authentication_failed: App.t("frontend.admin_ssh.ssh_authentication_failed"),
           timeout: App.t("frontend.admin_ssh.ssh_connection_timed_out"),
@@ -653,27 +928,23 @@ window.renderSshTerminal = (panel, vi) => {
           busy: App.t("frontend.admin_ssh.please_wait_before_reconnecting"),
           forbidden: App.t("frontend.admin_ssh.you_are_not_allowed_to_use_ssh")
         };
-        return showNotice(messages[result?.error] || App.t("frontend.admin_ssh.unable_to_connect_ssh"), true);
+        const message = messages[result?.error] || App.t("frontend.admin_ssh.unable_to_connect_ssh");
+        append(message + "\r\n");
+        return showNotice(message, true);
       }
-      observedFingerprint = result.fingerprint || "";
+      sessionName.textContent = result.username + "@" + result.host + ":" + result.port;
+      sessionName.title = sessionName.textContent;
       setConnected(true);
-      password.value = "";
-      privateKey.value = "";
-      passphrase.value = "";
-      if (!fingerprint.value && observedFingerprint) fingerprint.value = observedFingerprint;
       append(
         App.t("frontend.admin_ssh.connected_to", { username: result.username, host: result.host, port: result.port })
       );
-      showNotice(
-        observedFingerprint
-          ? App.t("frontend.admin_ssh.connected_host_fingerprint") + observedFingerprint
-          : App.t("frontend.admin_ssh.ssh_connected")
-      );
+      showNotice(App.t("frontend.admin_ssh.ssh_connected"));
     });
   });
 
   disconnectButton.addEventListener("click", () => {
-    socket?.emit("ssh:disconnect");
+    if (!connected) return;
+    if (socket?.connected) socket.emit("ssh:disconnect");
     setConnected(false);
     append(App.t("frontend.admin_ssh.disconnected_2"));
     showNotice(App.t("frontend.admin_ssh.ssh_disconnected"));
@@ -681,20 +952,32 @@ window.renderSshTerminal = (panel, vi) => {
 
   commandForm.addEventListener("submit", event => {
     event.preventDefault();
-    if (!connected || !command.value) return;
+    if (!connected || !socket?.connected || !command.value) return;
     const value = command.value;
     command.value = "";
+    refreshCommand();
     if (value.trim() === "clear") clearOutput();
-    socket?.emit("ssh:input", value + "\n");
+    sendInput(value + "\n");
   });
 
   return () => {
     ended = true;
     clearTimeout(probeTimer);
+    clearTimeout(searchTimer);
+    clearInterval(clock);
+    setExpanded(false);
+    clearCredentials();
+    command.value = query.value = rawOutput = "";
+    const dropdown = window.bootstrap?.Dropdown?.getInstance(snippetsToggle);
+    dropdown?.hide();
+    dropdown?.dispose();
     terminalResizeObserver?.disconnect();
-    terminalInstance?.dispose();
+    // xterm 5.5 schedules a viewport sync on the frame after reset. Drain any
+    // queued output before releasing that renderer, even on an immediate tab change.
+    const renderer = terminalInstance;
     terminalInstance = null;
-    socket?.emit("ssh:disconnect");
+    renderer?.write("", () => requestAnimationFrame(() => renderer.dispose()));
+    if ((connected || connecting) && socket?.connected) socket.emit("ssh:disconnect");
     socket?.off("connect", onSocketConnect);
     socket?.off("ssh:output", onOutput);
     socket?.off("ssh:state", onState);
