@@ -55,6 +55,7 @@
     "android/notifyvn/app/src/test/java/com/ismd5/notifyvn/NotificationFiltersTest.kt",
     "android/notifyvn/app/src/test/java/com/ismd5/notifyvn/NotificationScopeTest.kt",
     "android/notifyvn/app/src/test/java/com/ismd5/notifyvn/NotificationTemplatesTest.kt",
+    "android/notifyvn/app/src/test/java/com/ismd5/notifyvn/ReaderRecoveryTest.kt",
     "android/notifyvn/app/src/test/java/com/ismd5/notifyvn/UpdateExperienceTest.kt",
     "scripts/admin-assistant-host-test.php",
     "scripts/admin-assistant-patch-host-test.php",
