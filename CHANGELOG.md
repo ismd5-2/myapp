@@ -4,6 +4,10 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.157.3 · 26/12/2026
+
+- Sửa lỗi ô nhập mật khẩu và văn bản lệch sang phải, tràn khỏi hộp thoại ở Hồ sơ, trang quản trị và các tiện ích dùng chung `App.prompt`.
+
 ## 1.157.2 · 26/12/2026
 
 - Website và trang standalone nhận [trạng thái cập nhật](docs/PRODUCTION_UPDATE.md) qua Socket.IO. Chỉ gọi `native-status` khi mất kết nối hoặc không kết nối được. Hủy yêu cầu HTTP đang chờ ngay khi socket kết nối lại.

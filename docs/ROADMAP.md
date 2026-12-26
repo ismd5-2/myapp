@@ -1,3 +1,7 @@
+## Hộp thoại nhập liệu · 1.157.3
+
+Khi nâng cấp Metronic hoặc SweetAlert2, chạy lại [kiểm thử căn lề](../test/browser/ui-feedback.browser.test.js) và kiểm tra ô mật khẩu trong Hồ sơ → Bảo mật khi bàn phím điện thoại mở.
+
 ## Thông báo cập nhật qua Socket.IO · 1.157.2
 
 Khi nghiệm thu bản mới, lọc `native-status` trong Network trên trang chính và trang standalone. Kiểm tra cả lúc đổi tab, mất kết nối và kết nối lại theo [hướng dẫn kiểm tra](PRODUCTION_UPDATE.md).

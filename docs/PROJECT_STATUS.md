@@ -1,3 +1,7 @@
+## Hộp thoại nhập liệu · 1.157.3
+
+Ô nhập của `App.prompt` co giãn theo chiều rộng còn lại sau khi trừ lề của SweetAlert2. [Kiểm thử trên Chromium](../test/browser/ui-feedback.browser.test.js) đo hai mép ô mật khẩu và văn bản ở 320, 390 và 1280 px.
+
 ## Thông báo cập nhật qua Socket.IO · 1.157.2
 
 Website và trang standalone nhận [trạng thái cập nhật](PRODUCTION_UPDATE.md) qua Socket.IO. Khi socket mất kết nối hoặc kết nối thất bại, tab đang hiển thị dùng HTTP dự phòng. Khi kết nối lại, tab hủy yêu cầu đang chờ.
