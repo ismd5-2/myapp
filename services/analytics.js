@@ -18,6 +18,7 @@ function cleanText(value, max = 500) {
 }
 
 function cleanNumber(value, min = 0, max = 1000000) {
+  if (value == null) return null;
   const number = Number(value);
   if (!Number.isFinite(number)) return null;
   return Math.min(Math.max(number, min), max);
@@ -131,29 +132,36 @@ function setSource(visitorId, sessionId, source, at = source?.observedAt) {
     value.sourceSeenAt = time;
   }
 }
+let nextSweep = 0;
 function clearPresence() {
   presence.clear();
+  nextSweep = 0;
+}
+
+function pruneVisitor(visitorId, item, cutoff) {
+  for (const [socketId, at] of item.socketActivity) {
+    if (at < cutoff) {
+      item.sockets.delete(socketId);
+      item.socketActivity.delete(socketId);
+    }
+  }
+  if (!item.sockets.size) presence.delete(visitorId);
 }
 
 function prunePresence() {
-  const cutoff = Date.now() - ONLINE_TTL_MS;
-  for (const [visitorId, item] of presence) {
-    if (!item.socketActivity)
-      item.socketActivity = new Map([...item.sockets].map(socketId => [socketId, item.lastActivity]));
-    for (const socketId of [...item.sockets]) {
-      if ((item.socketActivity.get(socketId) || 0) < cutoff) {
-        item.sockets.delete(socketId);
-        item.socketActivity.delete(socketId);
-      }
-    }
-    if (!item.sockets.size) presence.delete(visitorId);
-  }
+  const now = Date.now();
+  nextSweep = now + 1000;
+  for (const [visitorId, item] of presence) pruneVisitor(visitorId, item, now - ONLINE_TTL_MS);
 }
 
 function connectPresence({ socketId, visitorId, sessionId = "", userId = null, user = null, ip = "", userAgent = "" }) {
   if (!tracking.enabled()) return;
   if (!visitorId || !socketId) return;
-  prunePresence();
+  const now = Date.now();
+  // Touching one visitor must not walk the full cluster for every heartbeat.
+  // Snapshot/export still prune synchronously at the exact TTL boundary.
+  if (now >= nextSweep) prunePresence();
+  else if (presence.has(visitorId)) pruneVisitor(visitorId, presence.get(visitorId), now - ONLINE_TTL_MS);
   const current = presence.get(visitorId) || {
     visitorId,
     sockets: new Set(),
@@ -169,11 +177,10 @@ function connectPresence({ socketId, visitorId, sessionId = "", userId = null, u
     userAgent: ""
   };
   current.sockets.add(socketId);
-  if (!current.socketActivity) current.socketActivity = new Map();
-  current.socketActivity.set(socketId, Date.now());
-  current.lastActivity = Date.now();
+  current.socketActivity.set(socketId, now);
+  current.lastActivity = now;
   current.sessionId = sessionId || current.sessionId;
-  current.identityAt = Date.now();
+  current.identityAt = now;
   current.userId = userId;
   current.user = identity(userId ? user : null);
   current.ip = cleanText(ip, 160) || current.ip;
@@ -198,8 +205,6 @@ function touchPresence({
   connectPresence({ socketId, visitorId, sessionId, userId, user, ip, userAgent });
   const current = presence.get(visitorId);
   if (!current) return;
-  current.lastActivity = Date.now();
-  current.socketActivity?.set(socketId, current.lastActivity);
   current.path = cleanText(path, 500);
   current.pageTitle = cleanText(pageTitle, 300);
   current.client = normalizeClient(client);

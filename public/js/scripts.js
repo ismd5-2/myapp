@@ -1956,6 +1956,9 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   let activeVisitId = String(config?.analytics?.visitId || "");
   let activePath = location.pathname;
   let heartbeat = null;
+  let combinedActivity = false;
+  let initialClient = null;
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
 
   const clientInfo = () => {
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
@@ -1966,7 +1969,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
       viewportHeight: window.innerHeight,
       pixelRatio: window.devicePixelRatio,
       colorDepth: screen?.colorDepth,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+      timezone,
       language: navigator.language || "",
       timezoneOffset: new Date().getTimezoneOffset(),
       platform: navigator.userAgentData?.platform || navigator.platform || "",
@@ -1993,18 +1996,8 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     client: clientInfo()
   });
 
-  const refreshNotifications = async () => {
-    if (!isAuthenticated) return;
-    try {
-      const result = await App.request("/api/notifications?limit=20");
-      window.dispatchEvent(new CustomEvent("notifications:refresh", { detail: result?.data || result }));
-    } catch (_) {}
-  };
-
-  if (typeof window.io !== "function") {
-    refreshNotifications();
-    return;
-  }
+  // notifications.js owns the initial inbox request even when the live connection is unavailable.
+  if (typeof window.io !== "function") return;
 
   const approvalMode =
     location.pathname === "/auth/login" && new URLSearchParams(location.search).get("approval") === "1";
@@ -2163,35 +2156,66 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   window.addEventListener("storage", event => {
     if (event.key === "qit-consent-revision") syncConsent();
   });
+  function sendActivity(event) {
+    if (!socket.connected) return;
+    const track = trackingEnabled && Boolean(activeVisitId);
+    if (!isAuthenticated && !track) return;
+    const payload = track ? analyticsPayload() : { path: activePath, client: clientInfo() };
+    if (isAuthenticated) {
+      if (event === "analytics:hello" && typeof socket.timeout === "function") {
+        // An older node can ignore the acknowledgement. Until it answers,
+        // send both legacy events, including on the first frame after a reconnect.
+        const id = socket.id;
+        socket.timeout(5000).emit("auth:activity", payload, (error, capabilities) => {
+          if (error || !socket.connected || socket.id !== id) return;
+          combinedActivity = capabilities?.combined === true;
+          if (capabilities?.initialClient) initialClient = JSON.stringify(payload.client);
+        });
+      } else {
+        const compact = initialClient && initialClient === JSON.stringify(payload.client);
+        const activity = compact ? { ...payload, client: undefined, useInitialClient: true } : payload;
+        if (track && combinedActivity) {
+          socket.emit("auth:activity", { ...activity, trackVisit: true });
+          return;
+        }
+        socket.emit("auth:activity", activity);
+      }
+    }
+    if (track) socket.emit(event, payload);
+  }
+
   window.App.setAnalyticsVisitId = (visitId, path = location.pathname) => {
-    if (trackingEnabled && socket.connected && activeVisitId) socket.emit("analytics:leave", analyticsPayload());
+    const leaving = trackingEnabled && socket.connected && activeVisitId;
+    if (leaving) socket.emit("analytics:leave", analyticsPayload());
     const reconnect = trackingEnabled && !activeVisitId && visitId;
     activeVisitId = String(visitId || "");
-    if (reconnect) socket.disconnect().connect();
     try {
       activePath = new URL(String(path || location.pathname), location.origin).pathname;
     } catch {
       activePath = location.pathname;
     }
-    if (isAuthenticated && socket.connected) socket.emit("auth:activity", analyticsPayload());
-    if (trackingEnabled && socket.connected) socket.emit("analytics:page", analyticsPayload());
+    if (reconnect) return socket.disconnect().connect();
+    if (leaving && !activeVisitId) socket.emit("analytics:page", {});
+    sendActivity("analytics:page");
   };
 
   socket.on("connect", () => {
     if (isAuthenticated) window.dispatchEvent(new Event("notifications:refresh"));
-    if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
-    if (trackingEnabled) socket.emit("analytics:hello", analyticsPayload());
-    if (heartbeat) clearInterval(heartbeat);
-    if (isAuthenticated || trackingEnabled)
+    combinedActivity = false;
+    initialClient = null;
+    sendActivity("analytics:hello");
+    clearInterval(heartbeat);
+    if (isAuthenticated || (trackingEnabled && activeVisitId))
       heartbeat = setInterval(() => {
         syncConsent();
-        if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
-        if (trackingEnabled) socket.emit("analytics:heartbeat", analyticsPayload());
+        sendActivity("analytics:heartbeat");
       }, 15000);
   });
 
   socket.on("disconnect", () => {
-    if (heartbeat) clearInterval(heartbeat);
+    combinedActivity = false;
+    initialClient = null;
+    clearInterval(heartbeat);
     heartbeat = null;
   });
 
@@ -2214,13 +2238,13 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
 
   document.addEventListener("visibilitychange", () => {
     syncConsent();
-    if (trackingEnabled && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
+    if (trackingEnabled && activeVisitId && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
   });
 
   let resumePageSocket = false;
   window.addEventListener("pagehide", () => {
-    if (!trackingEnabled || !activeVisitId) return;
-    if (socket.connected) socket.emit("analytics:leave", analyticsPayload());
+    clearTimeout(resizeTimer);
+    if (trackingEnabled && activeVisitId && socket.connected) socket.emit("analytics:leave", analyticsPayload());
     // A frozen document may keep its socket alive in the back/forward cache.
     // Release this page's transport without changing the sign-in session.
     resumePageSocket = true;
@@ -2235,13 +2259,12 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
 
   let resizeTimer = null;
   window.addEventListener("resize", () => {
+    if (!trackingEnabled || !activeVisitId || !socket.connected) return;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (trackingEnabled && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
+      if (trackingEnabled && activeVisitId && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
     }, 500);
   });
-
-  refreshNotifications();
 })();
 
 // Keep the Metronic theme switcher on-page and make System mode follow OS changes live.

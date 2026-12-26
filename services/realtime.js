@@ -30,27 +30,35 @@ const androidDevices = require("./androidDevices");
 const realtimeCluster = require("./realtimeCluster");
 let io = null;
 const authenticating = new Set();
+// These sets only narrow the search. Check the live session and grant on every delivery.
+const adminSockets = new Set();
+const apiMonitors = new Set();
 const apiMonitorPeers = new Map();
 let apiMonitorTimer = null;
-function localApiMonitorWatching() {
-  return [...(io?.sockets.sockets.values() || [])].some(
-    socket =>
-      socket.connected &&
-      socket.data.apiMonitorWatching &&
-      socket.data.userId &&
-      socket.data.adminAccessVerified &&
-      !socket.data.sessionInvalid &&
-      Date.now() < socket.data.expiresAt &&
-      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "api.read")
+
+function allowed(socket, grant) {
+  return (
+    socket.connected &&
+    socket.data.userId &&
+    !socket.data.sessionInvalid &&
+    socket.data.adminAccessVerified &&
+    Date.now() < socket.data.expiresAt &&
+    require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, grant)
   );
 }
+
+function localApiMonitorWatching() {
+  for (const socket of apiMonitors) if (allowed(socket, "api.read")) return true;
+  return false;
+}
 function apiMonitorWatching() {
-  for (const [id, expires] of apiMonitorPeers) if (expires <= Date.now()) apiMonitorPeers.delete(id);
-  return localApiMonitorWatching() || apiMonitorPeers.size > 0;
+  const now = Date.now();
+  for (const [id, expires] of apiMonitorPeers) if (expires <= now) apiMonitorPeers.delete(id);
+  return apiMonitorPeers.size > 0 || localApiMonitorWatching();
 }
 function syncApiMonitorWatch() {
   const watching = localApiMonitorWatching();
-  clusterPublish("api-monitor-watch-state", { watching });
+  if (watching || apiMonitorTimer) clusterPublish("api-monitor-watch-state", { watching });
   if (watching && !apiMonitorTimer) {
     apiMonitorTimer = setInterval(syncApiMonitorWatch, 10000);
     apiMonitorTimer.unref?.();
@@ -61,6 +69,13 @@ function syncApiMonitorWatch() {
   }
 }
 
+function setApiMonitor(socket, enabled) {
+  if (enabled === apiMonitors.has(socket)) return;
+  if (enabled) apiMonitors.add(socket);
+  else apiMonitors.delete(socket);
+  if (!apiMonitors.size || !apiMonitorTimer) syncApiMonitorWatch();
+}
+
 function cookieValue(header, name) {
   for (const part of String(header || "").split(";")) {
     const [key, ...rest] = part.trim().split("=");
@@ -69,11 +84,12 @@ function cookieValue(header, name) {
   return null;
 }
 
-function clearAdminSubscriptions(socket) {
-  if (socket.data.editorRoom) require("./codeEditor").rooms.revoke(socket);
-  socket.data.apiMonitorWatching = false;
+function clearAdminSubscriptions(socket, { revokeEditor = true } = {}) {
+  if (revokeEditor && socket.data.editorRoom) require("./codeEditor").rooms.revoke(socket);
+  adminSockets.delete(socket);
+  setApiMonitor(socket, false);
   socket.data.adminFeed = null;
-  syncApiMonitorWatch();
+  vpsFleet.unsubscribe(socket);
   nginxLive.unsubscribe(socket);
   require("./adminOperations").unsubscribe(socket);
   systemHealth.unsubscribe(socket);
@@ -110,27 +126,12 @@ function adminChannel() {
 
 function notifyReplaced(socket) {
   if (socket.data.sessionInvalid && socket.data.invalidationSent) return;
-  if (socket.data.editorRoom) require("./codeEditor").rooms.revoke(socket);
   socket.data.sessionInvalid = true;
   socket.data.invalidationSent = true;
   socket.data.role = "guest";
   clearTimeout(socket.data.expiryTimer);
-  nginxLive.unsubscribe(socket);
-  require("./adminOperations").unsubscribe(socket);
-  systemHealth.unsubscribe(socket);
-  if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
-  sloCapacity.unsubscribe(socket);
-  systemTasks.unsubscribe(socket);
-  tasks.unsubscribe(socket);
-  systemUpdates.unsubscribe(socket);
-  dockerInventory.unsubscribe(socket);
-  dockerObserve.unsubscribe(socket);
-  dockerBuild.unwatch(socket);
-  loadBalancer.unsubscribe(socket);
-  sshTerminal.close(socket, { emit: false });
-  androidDevices.unwatch(socket);
+  clearAdminSubscriptions(socket);
   socket.leave(userChannel(socket.data.userId));
-  socket.leave(adminChannel());
   socket.emit("auth:session-replaced");
   // Give the event packet time to reach the browser before closing its transport.
   setTimeout(() => socket.disconnect(true), 500).unref();
@@ -147,6 +148,7 @@ function clusterPublish(type, payload = {}) {
 const adminFeeds = new Map([
   ["analytics:online", "analytics"],
   ["analytics:changed", "analytics"],
+  ["api-monitor:journey", "journey"],
   ["admin:user-presence", "users"],
   ["core:database-health", "database"],
   ["security:defense:metrics", "defense"],
@@ -158,32 +160,63 @@ const adminFeedNames = new Set(adminFeeds.values());
 function localEmitPermission(grant, event, data, createData) {
   if (!io) return;
   const feed = adminFeeds.get(event);
-  for (const socket of io.sockets.sockets.values()) {
+  const candidates = event.startsWith("api-monitor:") && !feed ? apiMonitors : adminSockets;
+  for (const socket of candidates) {
     if (feed && socket.data.scopedAdminFeeds && socket.data.adminFeed !== feed) continue;
-    if (
-      socket.data.userId &&
-      !socket.data.sessionInvalid &&
-      socket.data.adminAccessVerified &&
-      (!event.startsWith("api-monitor:") || socket.data.apiMonitorWatching === true) &&
-      Date.now() < socket.data.expiresAt &&
-      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, grant)
-    ) {
-      if (createData && data === undefined) data = createData();
-      socket.emit(event, data);
-    }
+    if (feed === "journey" && !socket.data.scopedAdminFeeds && !apiMonitors.has(socket)) continue;
+    if (!allowed(socket, grant)) continue;
+    if (createData && data === undefined) data = createData();
+    socket.emit(event, data);
   }
 }
 
-function broadcastOnline() {
-  localEmitPermission("analytics.read", "analytics:online", undefined, analytics.onlineSnapshot);
+// Presence state changes immediately. Bound the cost of sorting and serializing
+// full snapshots during bursts without postponing updates under sustained load.
+let presenceTimer = null;
+let onlineDirty = false;
+let analyticsChange = null;
+const changedUsers = new Set();
+function flushPresence() {
+  presenceTimer = null;
+  if (onlineDirty) {
+    onlineDirty = false;
+    localEmitPermission("analytics.read", "analytics:online", undefined, analytics.onlineSnapshot);
+  }
+  if (analyticsChange) {
+    const notice = analyticsChange;
+    analyticsChange = null;
+    emitLocalPermission("analytics.read", "analytics:changed", notice);
+  }
+  let totals;
+  for (const userId of changedUsers) {
+    localEmitPermission("users.read", "admin:user-presence", undefined, () => {
+      totals ??= { onlineCount: userPresence.onlineCount() };
+      return { userId, ...userPresence.snapshot(userId), ...totals };
+    });
+  }
+  changedUsers.clear();
 }
-
+function schedulePresence() {
+  if (presenceTimer) return;
+  presenceTimer = setTimeout(flushPresence, 250);
+  presenceTimer.unref?.();
+}
+function broadcastOnline() {
+  if (!adminSockets.size) return;
+  onlineDirty = true;
+  schedulePresence();
+}
+function analyticsRecorded(proxyWarning) {
+  // Peers may have an active dashboard even when this process has none.
+  analyticsChange ??= { proxyWarning: false };
+  if (proxyWarning) analyticsChange.proxyWarning = true;
+  broadcastOnline();
+  schedulePresence();
+}
 function broadcastUserPresence(userId) {
-  localEmitPermission("users.read", "admin:user-presence", undefined, () => ({
-    userId,
-    ...userPresence.snapshot(userId),
-    onlineCount: userPresence.onlineCount()
-  }));
+  if (!adminSockets.size) return;
+  changedUsers.add(userId);
+  schedulePresence();
 }
 
 async function resyncCluster() {
@@ -224,6 +257,9 @@ async function resyncCluster() {
         socket.data.adminAccessVerified = await require("./adminDeviceTrust").authorize(
           require("./adminDeviceTrust").socketRequest(user, verified.sessionId, socket)
         );
+        if (socket.data.sessionInvalid || !socket.connected) return;
+        if (socket.data.adminAccessVerified) adminSockets.add(socket);
+        else clearAdminSubscriptions(socket);
         if (user.role !== "admin" || !socket.data.adminAccessVerified) socket.leave(adminChannel());
         if (
           socket.data.editorRoom &&
@@ -234,7 +270,9 @@ async function resyncCluster() {
           grants: require("./permissionEngine").effective(user).grants,
           roles: user.permissions?.roles || []
         });
-        if (!socket.data.adminAccessVerified || !require("./adminPermissions").can(user, "system.read")) {
+        if (!allowed(socket, "api.read")) setApiMonitor(socket, false);
+        if (!allowed(socket, "loadbalancer.read")) vpsFleet.unsubscribe(socket);
+        if (socket.data.adminAccessVerified && !require("./adminPermissions").can(user, "system.read")) {
           nginxLive.unsubscribe(socket);
           require("./adminOperations").unsubscribe(socket);
           systemHealth.unsubscribe(socket);
@@ -267,7 +305,7 @@ async function resyncCluster() {
         socketId: socket.id,
         ...payload,
         ip: socket.data.ip,
-        userAgent: socket.data.userAgent
+        userAgent: String(socket.data.userAgent || "").slice(0, 1000)
       });
       publishUserPresence(socket, payload);
     }
@@ -374,6 +412,7 @@ function init(server) {
         (grant ? require("./adminPermissions").can(socket.data.user, grant) : socket.data.role === "admin") &&
         !socket.data.sessionInvalid &&
         Date.now() < socket.data.expiresAt;
+      if (socket.data.adminAccessVerified) adminSockets.add(socket);
       if (socket.data.userId) {
         socket.data.expiryTimer = setTimeout(
           () => notifyReplaced(socket),
@@ -392,24 +431,12 @@ function init(server) {
             socket.data.adminAccessVerified = await require("./adminDeviceTrust").authorize(
               require("./adminDeviceTrust").socketRequest(verified.user, verified.sessionId, socket)
             );
-            if (!socket.data.adminAccessVerified) {
-              socket.data.apiMonitorWatching = false;
-              socket.data.adminFeed = null;
-              socket.leave(adminChannel());
-              nginxLive.unsubscribe(socket);
-              require("./adminOperations").unsubscribe(socket);
-              systemHealth.unsubscribe(socket);
-              if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
-              sloCapacity.unsubscribe(socket);
-              systemTasks.unsubscribe(socket);
-              tasks.unsubscribe(socket);
-              systemUpdates.unsubscribe(socket);
-              dockerInventory.unsubscribe(socket);
-              dockerObserve.unsubscribe(socket);
-              dockerBuild.unwatch(socket);
-              loadBalancer.unsubscribe(socket);
-              sshTerminal.close(socket, { emit: false });
-              androidDevices.unwatch(socket);
+            if (socket.data.sessionInvalid || !socket.connected) return next(new Error("invalid_session"));
+            if (socket.data.adminAccessVerified) {
+              adminSockets.add(socket);
+              if (apiMonitors.has(socket) && !allowed(socket, "api.read")) setApiMonitor(socket, false);
+            } else if (adminSockets.has(socket)) {
+              clearAdminSubscriptions(socket);
             }
             next();
           } catch {
@@ -420,13 +447,10 @@ function init(server) {
       }
       // Explicit opt-in: sensitive API telemetry is sent only while the
       // authorized Admin has the API Monitor screen open.
-      socket.data.apiMonitorWatching = false;
       socket.on("api-monitor:watch", (enabled, ack) => {
-        const allowed = canAdmin("api.read");
-        socket.data.apiMonitorWatching = allowed && enabled === true;
-        syncApiMonitorWatch();
-        if (typeof ack === "function")
-          ack(allowed ? { watching: socket.data.apiMonitorWatching } : { error: "forbidden" });
+        const authorized = canAdmin("api.read");
+        setApiMonitor(socket, authorized && enabled === true);
+        if (typeof ack === "function") ack(authorized ? { watching: apiMonitors.has(socket) } : { error: "forbidden" });
       });
       socket.on("admin-operations:watch", (input, ack) => {
         try {
@@ -775,7 +799,7 @@ function init(server) {
         userId: socket.data.userId,
         user: analytics.identity(socket.data.userId ? socket.data.user : null),
         ip: socket.data.ip,
-        userAgent: socket.data.userAgent
+        userAgent: String(socket.data.userAgent || "").slice(0, 1000)
       });
 
       socket.data.scopedAdminFeeds = socket.handshake.auth?.scopedAdminFeeds === true;
@@ -791,14 +815,17 @@ function init(server) {
         });
       } else if (canAdmin("analytics.read")) socket.emit("analytics:online", analytics.onlineSnapshot());
       let visibleSince = 0,
-        currentVisit = "";
+        currentVisit = "",
+        sourceVisit = "",
+        sourceCheckedAt = 0;
       function untrack() {
-        if (!socket.data.visitorId) return;
-        const data = base();
+        if (!socket.data.visitorId || !currentVisit) return;
+        const data = { socketId: socket.id, visitorId: socket.data.visitorId };
         analytics.disconnectPresence(data);
         clusterPublish("visitor-presence-disconnect", { data });
         visibleSince = 0;
         currentVisit = "";
+        sourceVisit = "";
         broadcastOnline();
       }
       socket.on("analytics:revoke", () => {
@@ -831,8 +858,8 @@ function init(server) {
           span,
           visitId: payload.visitId,
           path: String(payload.path || "").split(/[?#]/)[0],
-          pageTitle: String(payload.pageTitle || ""),
-          client: payload.client || {}
+          pageTitle: String(payload.pageTitle || "").slice(0, 300),
+          client: analytics.normalizeClient(payload.client || {})
         };
       }
       const handleActivity = async payload => {
@@ -849,20 +876,43 @@ function init(server) {
           data.path = path;
           analytics.touchPresence(data);
           clusterPublish("visitor-presence-touch", { data });
-          const session = await require("../models/Session")
-            .findOne({ sessionId: data.sessionId, visitorId: data.visitorId })
-            .select("source")
-            .lean();
-          if (session?.source) analytics.setSource(data.visitorId, data.sessionId, session.source);
+          // The HTTP recorder also updates local attribution. Reconcile other
+          // nodes on a new visit and periodically, instead of on every heartbeat.
+          if (sourceVisit !== data.visitId || Date.now() - sourceCheckedAt >= 60000) {
+            const session = await require("../models/Session")
+              .findOne({ sessionId: data.sessionId, visitorId: data.visitorId })
+              .select("source lastVisitAt")
+              .lean();
+            if (!valid()) return;
+            if (session?.source) {
+              sourceVisit = data.visitId;
+              sourceCheckedAt = Date.now();
+              analytics.setSource(data.visitorId, data.sessionId, session.source, session.lastVisitAt);
+            }
+          }
         } catch (error) {
           logger.error("analytics.socket_activity_failed", { error });
         }
         broadcastOnline();
       };
 
-      socket.on("auth:activity", async payload => {
+      let initialClient;
+      let activityRevision = 0;
+      socket.on("auth:activity", async (payload, ack) => {
         if (!socket.data.userId) return;
+        // Only a client that received this capability may omit the second packet.
+        // Old clients already include visitId in auth:activity, so require explicit opt-in.
+        // Keep one bounded, immutable baseline per socket. Never share it between
+        // tabs or replace it with a delta whose verification might finish late.
+        if (typeof ack === "function") {
+          initialClient ??= analytics.normalizeClient(payload?.client || {});
+          ack({ combined: true, initialClient: true });
+        }
+        if (initialClient && payload?.useInitialClient === true) payload = { ...payload, client: initialClient };
+        if (payload?.trackVisit === true) void handleActivity(payload);
+        const revision = ++activityRevision;
         await userPresence.touch(socket, payload);
+        if (revision !== activityRevision || !socket.connected || socket.data.sessionInvalid) return;
         publishUserPresence(socket, payload);
         broadcastUserPresence(socket.data.userId);
       });
@@ -881,36 +931,16 @@ function init(server) {
       });
 
       socket.on("disconnect", async () => {
-        vpsFleet.unsubscribe(socket);
-        socket.data.apiMonitorWatching = false;
-        syncApiMonitorWatch();
         clearTimeout(socket.data.expiryTimer);
-        nginxLive.unsubscribe(socket);
-        require("./adminOperations").unsubscribe(socket);
-        systemHealth.unsubscribe(socket);
-        if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
-        sloCapacity.unsubscribe(socket);
-        systemTasks.unsubscribe(socket);
-        tasks.unsubscribe(socket);
-        systemUpdates.unsubscribe(socket);
-        dockerInventory.unsubscribe(socket);
-        dockerObserve.unsubscribe(socket);
-        dockerBuild.unwatch(socket);
-        loadBalancer.unsubscribe(socket);
-        sshTerminal.close(socket, { emit: false });
-        androidDevices.unwatch(socket);
+        // The editor handles transport loss separately so the user can rejoin.
+        clearAdminSubscriptions(socket, { revokeEditor: false });
+        if (tracking.enabled()) untrack();
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
           clusterPublish("user-presence-disconnect", {
             data: { userId: socket.data.userId, socketId: socket.id }
           });
           broadcastUserPresence(socket.data.userId);
-        }
-        if (socket.data.visitorId && tracking.enabled()) {
-          const data = base();
-          analytics.disconnectPresence(data);
-          clusterPublish("visitor-presence-disconnect", { data });
-          broadcastOnline();
         }
       });
     });
@@ -1036,15 +1066,8 @@ function localEmitUser(userId, event, data) {
             ? "assistant.read"
             : null;
   if (grant) {
-    for (const socket of io?.sockets.sockets.values() || [])
-      if (
-        socket.data.userId === String(userId) &&
-        socket.data.adminAccessVerified &&
-        !socket.data.sessionInvalid &&
-        Date.now() < socket.data.expiresAt &&
-        require("./adminPermissions").can(socket.data.user, grant)
-      )
-        socket.emit(event, data);
+    for (const socket of adminSockets)
+      if (socket.data.userId === String(userId) && allowed(socket, grant)) socket.emit(event, data);
     return;
   }
   io?.to(userChannel(userId)).emit(event, data);
@@ -1088,10 +1111,10 @@ function publishUserPresence(socket, payload = {}) {
     data: {
       userId: socket.data.userId,
       socketId: socket.id,
-      path: payload?.path,
-      client: payload?.client || {},
+      path: String(payload?.path || "/").slice(0, 500),
+      client: analytics.normalizeClient(payload?.client || {}),
       ip: socket.data.ip,
-      userAgent: socket.data.userAgent,
+      userAgent: String(socket.data.userAgent || "").slice(0, 1000),
       seenAt: Date.now()
     }
   });
@@ -1106,7 +1129,7 @@ async function onClusterMessage(message) {
       return require("./releaseCenter").receiveBanner(payload);
     case "api-monitor-watch-state":
       if (typeof message.source === "string" && message.source.length <= 120) {
-        if (payload.watching === true && apiMonitorPeers.size < 256)
+        if (payload.watching === true && (apiMonitorPeers.has(message.source) || apiMonitorPeers.size < 256))
           apiMonitorPeers.set(message.source, Date.now() + 25000);
         else apiMonitorPeers.delete(message.source);
       }
@@ -1195,6 +1218,13 @@ function close() {
   clearInterval(apiMonitorTimer);
   apiMonitorTimer = null;
   apiMonitorPeers.clear();
+  apiMonitors.clear();
+  adminSockets.clear();
+  clearTimeout(presenceTimer);
+  presenceTimer = null;
+  onlineDirty = false;
+  analyticsChange = null;
+  changedUsers.clear();
   systemHealth.stop();
   systemUpdates.close();
   dockerInventory.close();
@@ -1218,6 +1248,7 @@ module.exports = {
   userChannel,
   adminChannel,
   broadcastOnline,
+  analyticsRecorded,
   apiMonitorWatching,
   emitLocalAdmins,
   emitLocalPermission,
