@@ -38,7 +38,32 @@ test(
       await fs.mkdir(live, { recursive: true });
       for (const key of ["keep", "remove", "change"]) await fs.writeFile(path.join(live, key), key);
       const capture = () => api.create({ incremental: true, pruneAfter: false });
+      // Simulate another process committing between two collection reads.
+      // The isolated verifier must see the complete state from before that commit.
+      const user = new mongoose.Types.ObjectId();
+      const wallets = db.collection("wallets"),
+        ledger = db.collection("wallettransactions");
+      await wallets.insertOne({ user, balance: 100, revision: 1 });
+      await ledger.insertOne({ user, balanceAfter: 100, sequence: 1 });
+      const proto = Object.getPrototypeOf(wallets);
+      const indexes = proto.indexes;
+      let reads = 0;
+      const hook = t.mock.method(proto, "indexes", async function (...args) {
+        if (
+          this.dbName === db.databaseName &&
+          ["wallets", "wallettransactions"].includes(this.collectionName) &&
+          ++reads === 2
+        ) {
+          await mongoose.connection.transaction(async session => {
+            await wallets.updateOne({ user }, { $set: { balance: 125, revision: 2 } }, { session });
+            await ledger.insertOne({ user, balanceAfter: 125, sequence: 2 }, { session });
+          });
+        }
+        return indexes.apply(this, args);
+      });
       const first = await capture();
+      hook.mock.restore();
+      assert.equal(reads, 2);
       assert.equal(first.full, true);
       await fs.writeFile(path.join(live, "change"), "new-value");
       await fs.unlink(path.join(live, "remove"));
@@ -58,6 +83,7 @@ test(
         const point = await api.inspect(id);
         assert.equal(point.recoveryReady, true);
         assert.equal(point.collections.find(x => x.name === "sample").documents, id === first.id ? 1 : 2);
+        assert.equal(point.collections.find(x => x.name === "wallettransactions").documents, id === first.id ? 1 : 2);
         const check = await require("../../services/backupVerification").verify(id);
         assert.equal(check.success, true);
         assert.equal(await control.canReplaceArchivedBackup(id), true);
@@ -110,6 +136,11 @@ test(
         inc.verify(second.id, () => {}),
         { statusCode: 409 }
       );
+      await fs.writeFile(path.join(inc.point(second.id), "point.json"), "broken");
+      assert.ok((await inc.list())[0].damaged);
+      const replacement = await capture();
+      assert.equal(replacement.full, true);
+      assert.equal((await inc.list()).find(item => item.id === second.id).damaged, true);
     } finally {
       await mongoose.connection.dropDatabase();
     }

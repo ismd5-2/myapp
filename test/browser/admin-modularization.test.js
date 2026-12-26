@@ -216,7 +216,18 @@ test(
         await page.waitForSelector("[data-admin-users-body]");
         assert.equal(await page.$("[data-email-rows]"), null);
       }
-      assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin-email.js").length, 1);
+      const emailAssets = await page.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .filter(entry => new URL(entry.name).pathname === "/api/admin/assets/js/admin-email.js")
+          .map(entry => {
+            const params = new URL(entry.name).searchParams;
+            return { type: entry.initiatorType, dictionary: params.has("scope"), versioned: params.has("v") };
+          })
+      );
+      assert.equal(emailAssets.filter(item => item.type === "script" && item.versioned).length, 1);
+      assert.equal(emailAssets.filter(item => item.type === "fetch" && item.dictionary).length, 1);
+      assert.equal(emailAssets.length, 2);
       assert.equal((await resources()).filter(path => path === "/api/admin/assets/js/admin.js").length, 1);
       const search = "[data-admin-feature-search] input";
       const results = "#admin-feature-results";

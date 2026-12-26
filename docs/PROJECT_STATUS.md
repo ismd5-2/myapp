@@ -1,3 +1,7 @@
+## Độ tin cậy của hệ thống · 1.158.1
+
+Phiên đăng nhập và thứ tự nhận tin NotifyVN dùng giao dịch trên replica set. Kiểm thử hồi quy bao gồm thay đổi kiểu BSON, kết nối Socket.IO bị gián đoạn, hai lần cập nhật Redis chồng nhau, đối soát tài chính, lịch gửi và phân trang. Xem [hướng dẫn vận hành](../DEPLOYMENT.md) trước khi khôi phục dữ liệu.
+
 ## MCP P21–P28 · 1.158.0
 
 [Hướng dẫn nghiệp vụ và kiểm thử](MCP_WORKSPACE.md) mô tả kết nối GitHub riêng, 109 phạm vi OAuth, 6 giao diện và 2 đề nghị xem xét mới. Có kiểm thử SDK với GitHub mô phỏng, MongoDB riêng, Chromium và hai máy chủ MCP trình duyệt. Chưa xác nhận tài khoản GitHub bên ngoài, thiết bị thật hoặc host MCP Apps cụ thể bằng các kiểm thử này. Giữ nguyên cờ và quyền khi nâng cấp.

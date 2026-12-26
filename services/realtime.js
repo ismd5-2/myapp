@@ -124,6 +124,23 @@ function adminChannel() {
   return "private-admins";
 }
 
+function definitiveAuthFailure(error) {
+  return (
+    [401, 403].includes(Number(error?.statusCode)) ||
+    ["TokenExpiredError", "JsonWebTokenError", "NotBeforeError"].includes(error?.name) ||
+    error?.message === "invalid_session"
+  );
+}
+function retryAuthentication(socket, error) {
+  socket.data.adminAccessVerified = false;
+  socket.data.role = "guest";
+  clearTimeout(socket.data.expiryTimer);
+  clearAdminSubscriptions(socket);
+  socket.leave(userChannel(socket.data.userId));
+  logger.warn("realtime.auth_unavailable", { error });
+  // A transport close triggers automatic reconnection without deleting a valid cookie.
+  socket.conn.close();
+}
 function notifyReplaced(socket) {
   if (socket.data.sessionInvalid && socket.data.invalidationSent) return;
   socket.data.sessionInvalid = true;
@@ -232,11 +249,7 @@ async function resyncCluster() {
           verified = await auth.verifySession(socket.data.authToken);
         } catch (error) {
           // DB/network failures must retry reconciliation; only known auth failures revoke.
-          if (
-            ![401, 403].includes(Number(error.statusCode)) &&
-            !["TokenExpiredError", "JsonWebTokenError", "NotBeforeError"].includes(error.name)
-          )
-            throw error;
+          if (!definitiveAuthFailure(error)) throw error;
           notifyReplaced(socket);
           return;
         }
@@ -298,7 +311,7 @@ async function resyncCluster() {
   // Refresh only locally owned live presence; peers never re-export stale replicas.
   for (const socket of io.sockets.sockets.values())
     if (socket.data.userId && !socket.data.sessionInvalid) {
-      const state = userPresence.snapshot(socket.data.userId);
+      const state = userPresence.snapshot(socket.data.userId, socket.id);
       const payload = { path: state.path || "/", client: state.client || {} };
       userPresence.applyTouch({
         userId: socket.data.userId,
@@ -371,13 +384,19 @@ function init(server) {
               socket.data.user = user;
               socket.data.authToken = token;
               socket.data.expiresAt = verified.expiresAt.getTime();
-              socket.join(userChannel(verified.userId));
               socket.data.adminAccessVerified = await require("./adminDeviceTrust").authorize(
                 require("./adminDeviceTrust").socketRequest(user, verified.sessionId, socket)
               );
+              if (socket.data.sessionInvalid) throw new Error("invalid_session");
+              socket.join(userChannel(verified.userId));
               if (user.role === "admin" && socket.data.adminAccessVerified) socket.join(adminChannel());
             }
-          } catch {
+          } catch (error) {
+            if (!definitiveAuthFailure(error)) {
+              authenticating.delete(socket);
+              retryAuthentication(socket, error);
+              return next(new Error("auth_unavailable"));
+            }
             // Never join authenticated rooms with an invalid or replaced cookie.
             socket.data.sessionInvalid = true;
             socket.data.userId = null;
@@ -439,7 +458,11 @@ function init(server) {
               clearAdminSubscriptions(socket);
             }
             next();
-          } catch {
+          } catch (error) {
+            if (!definitiveAuthFailure(error)) {
+              retryAuthentication(socket, error);
+              return next(new Error("auth_unavailable"));
+            }
             notifyReplaced(socket);
             next(new Error("invalid_session"));
           }

@@ -230,6 +230,39 @@ test(
       assert.ok(exact.owner.equals(next));
       assert.equal(exact.at.toISOString(), "2026-01-02T00:00:00.000Z");
       assert.equal(exact.token, "kept");
+      const record = await documents.mutate(
+        ctx({ ...scope, document: { serial: { $numberLong: wide }, value: 42 } }),
+        "create",
+        connection
+      );
+      const original = await documents.one({ ...scope, id: record.id }, connection);
+      assert.equal(original.document.serial.$numberLong, wide);
+      assert.equal(original.revision, record.revision);
+      const nested = await documents.mutate(
+        ctx({
+          ...scope,
+          id: record.id,
+          revision: record.revision,
+          set: { parts: [{ serial: { $numberLong: wide } }] }
+        }),
+        "update",
+        connection
+      );
+      const raw = await collection.findOne({ _id: documents.decodeId(record.id) }, { promoteValues: false });
+      assert.equal(raw.parts[0].serial.toString(), wide);
+      assert.equal(raw.parts[0].serial._bsontype, "Long");
+      await collection.updateOne({ _id: raw._id }, { $set: { value: Long.fromNumber(42) } });
+      await assert.rejects(
+        documents.mutate(
+          ctx({ ...scope, id: record.id, revision: nested.revision, set: { value: 43 } }),
+          "update",
+          connection
+        ),
+        { statusCode: 409 }
+      );
+      assert.throws(() => documents.patchBody({ set: { parts: [{ $numberLong: "9223372036854775808" }] } }), {
+        statusCode: 400
+      });
       const clear = require("../../services/databaseCollectionClear");
       const clearCol = connection.db.collection("review_clear");
       await clearCol.insertOne({ _id: 1, v: 1 });

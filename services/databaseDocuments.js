@@ -15,6 +15,7 @@ const editorPolicy = require("./adminEditorPolicy");
 const MAX_BYTES = 65536;
 const MAX_LIMIT = 20;
 const TIMEOUT_MS = 2500;
+const RAW = { promoteValues: false, bsonRegExp: true };
 const SENSITIVE =
   /(pass(word)?|token|secret|(?:api|access)[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
 // Delegated operators use business services for core-owned collections; full Admin may edit directly.
@@ -153,13 +154,20 @@ function payload(value) {
   if (serialized.length > editorPolicy.cap(MAX_BYTES)) fail(413, "errors.validation");
   let parsed;
   try {
-    parsed = EJSON.parse(serialized);
+    parsed = EJSON.parse(serialized, { relaxed: false });
   } catch {
     fail();
   }
-  const walk = (node, depth = 0) => {
+  const walk = (node, original, depth = 0) => {
     if (depth > editorPolicy.cap(15)) fail();
-    if (!node || typeof node !== "object" || node instanceof Date || node._bsontype) return;
+    // Ordinary JSON numbers remain numeric inputs for the scalar editor. Only
+    // explicitly typed EJSON numbers retain the requested BSON storage type.
+    if (typeof original === "number") return original;
+    if (original && typeof original === "object" && Object.hasOwn(original, "$numberLong")) {
+      if (Object.keys(original).length !== 1) fail();
+      return exactLong(original.$numberLong);
+    }
+    if (!node || typeof node !== "object" || node instanceof Date || node._bsontype) return node;
     for (const [key, child] of Object.entries(node)) {
       if (
         ["__proto__", "constructor", "prototype"].includes(key) ||
@@ -168,11 +176,11 @@ function payload(value) {
         (SENSITIVE.test(key) && !editorPolicy.unlimited())
       )
         fail();
-      walk(child, depth + 1);
+      node[key] = walk(child, original?.[key], depth + 1);
     }
+    return node;
   };
-  walk(parsed);
-  return parsed;
+  return walk(parsed, value);
 }
 function paths(input, allowEmpty = false) {
   if (!input || typeof input !== "object" || Array.isArray(input)) fail();
@@ -219,10 +227,6 @@ function patchBody(body) {
   return { set: Object.fromEntries(Object.entries(set).map(([key, value]) => [key, payloadValue(value)])), unset };
 }
 function payloadValue(value) {
-  if (value && typeof value === "object" && Object.hasOwn(value, "$numberLong")) {
-    if (Object.keys(value).length !== 1) fail();
-    return exactLong(value.$numberLong);
-  }
   return payload({ value }).value;
 }
 // Offer direct edits only for losslessly displayed scalar fields. Complex values still use the patch editor.
@@ -268,11 +272,14 @@ function scalarUpdate(original, value) {
   if (original instanceof Decimal128 && value instanceof Decimal128) return value;
   fail();
 }
-function row(doc, collection) {
+function promoted(doc) {
+  return doc ? deserialize(serialize(doc)) : null;
+}
+function row(raw, collection, doc = promoted(raw)) {
   const publicDoc = view(doc);
   return {
     id: idString(doc._id),
-    revision: version(doc),
+    revision: version(raw),
     document: publicDoc,
     ...(collection ? { cellTypes: cellTypes(doc, publicDoc) } : {}),
     bytes: Buffer.byteLength(EJSON.stringify(doc)),
@@ -310,6 +317,7 @@ async function list(query, connection) {
   const start = tablePresentation.offset(query, limit);
   const filter = idFilter(query.q);
   const read = col.find(filter, {
+    ...RAW,
     maxTimeMS: TIMEOUT_MS,
     sort: { _id: 1 },
     skip: start ?? offset,
@@ -327,7 +335,7 @@ async function list(query, connection) {
 }
 async function one(query, connection) {
   const { col, collection } = await target(query, connection);
-  const doc = await col.findOne({ _id: decodeId(query.id) }, { maxTimeMS: TIMEOUT_MS });
+  const doc = await col.findOne({ _id: decodeId(query.id) }, { ...RAW, maxTimeMS: TIMEOUT_MS });
   if (!doc) fail(404, "errors.not_found");
   return row(doc, collection);
 }
@@ -377,13 +385,13 @@ async function mutateInternal(req, action, connection, completeTransaction) {
   let outcome;
   try {
     await session.withTransaction(async () => {
-      // Keep the snapshot in original BSON types and compare the same promoted view the client received.
+      // Hash the original BSON types. Promote values only for the display and cell editor.
       const snapshot = await col.findOne(
         { _id: id },
         { session, maxTimeMS: TIMEOUT_MS, promoteValues: false, bsonRegExp: true }
       );
-      const before = snapshot ? deserialize(serialize(snapshot)) : null;
-      if (action === "create" ? !!before : version(before) !== expected) {
+      const before = promoted(snapshot);
+      if (action === "create" ? !!before : version(snapshot) !== expected) {
         const error = new AppError(409, "errors.conflict");
         error.revisionConflict = true;
         throw error;
@@ -440,7 +448,8 @@ async function mutateInternal(req, action, connection, completeTransaction) {
         if (Object.keys(change.unset).length) update.$unset = change.unset;
         await col.updateOne({ _id: id }, update, { session });
       }
-      const after = action === "delete" ? null : await col.findOne({ _id: id }, { session, maxTimeMS: TIMEOUT_MS });
+      const after =
+        action === "delete" ? null : await col.findOne({ _id: id }, { ...RAW, session, maxTimeMS: TIMEOUT_MS });
       await Audit.create(
         [
           {
@@ -452,7 +461,7 @@ async function mutateInternal(req, action, connection, completeTransaction) {
             metadata: {
               documentId: idString(id),
               backupId: String(backup[0]._id),
-              beforeRevision: version(before),
+              beforeRevision: version(snapshot),
               afterRevision: version(after)
             }
           }
@@ -541,6 +550,7 @@ module.exports = {
   patchBody,
   version,
   target,
+  promoted,
   row,
   mask: view
 };

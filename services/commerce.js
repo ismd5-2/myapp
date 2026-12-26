@@ -116,7 +116,8 @@ async function atomic(work) {
     const session = await mongoose.startSession();
     try {
       let result;
-      await session.withTransaction(
+      await require("./backgroundWrites").transaction(
+        session,
         async () => {
           result = await work(session);
         },
@@ -332,11 +333,11 @@ function cartInput(x) {
   const seen = new Set();
   return x.items.map(item => {
     if (!item || typeof item !== "object" || Array.isArray(item)) throw new AppError(400, "shop.invalid_cart");
-    id(item.productId);
-    if (seen.has(item.productId) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 99)
+    const product = id(item.productId).toLowerCase();
+    if (seen.has(product) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 99)
       throw new AppError(400, "shop.invalid_cart");
-    seen.add(item.productId);
-    return { product: item.productId, quantity: item.quantity };
+    seen.add(product);
+    return { product, quantity: item.quantity };
   });
 }
 async function quote(user, session = null, strict = false) {
@@ -407,14 +408,14 @@ async function setCart(req, input) {
     const addons = await visibleAddonIds(req.user, products, session);
     if (products.some(p => p.kind === "addon" && !addons.has(p.addon)))
       throw new AppError(409, "shop.addon_unavailable");
+    const byId = new Map(products.map(p => [String(p._id), p]));
+    let total = 0;
     for (const item of items) {
-      const p = products.find(p => String(p._id) === item.product);
+      const p = byId.get(item.product);
+      if (!p) throw new AppError(409, "shop.unavailable");
       if (p.kind !== "digital" && item.quantity !== 1) throw new AppError(400, "shop.invalid_cart");
+      total += p.price * item.quantity;
     }
-    const total = items.reduce(
-      (sum, item) => sum + products.find(p => String(p._id) === item.product).price * item.quantity,
-      0
-    );
     if (!Number.isSafeInteger(total) || total > wallet.MAX_BALANCE) throw new AppError(400, "shop.total_limit");
     if (old)
       await Cart.updateOne(
@@ -618,8 +619,9 @@ async function checkout(req, input) {
 async function orders(req, query = {}, admin = false) {
   const { limit, before, modern } = apiPagination.parse(query);
   const direction = apiPagination.order(query);
-  const filter = admin && query.order ? { _id: id(query.order) } : admin ? {} : { user: req.user._id };
-  if (before) filter._id = { [direction === 1 ? "$gt" : "$lt"]: before };
+  const filter = admin ? {} : { user: req.user._id };
+  if (admin && query.order) filter._id = { $eq: id(query.order) };
+  if (before) filter._id = { ...filter._id, [direction === 1 ? "$gt" : "$lt"]: before };
   if (query.status !== undefined) {
     if (typeof query.status !== "string" || !["fulfilled", "refunded"].includes(query.status))
       throw new AppError(400, "errors.validation");

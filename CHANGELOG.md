@@ -7,6 +7,14 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.158.1 · 26/12/2026
+
+- Phiên đăng nhập mới nhất có hiệu lực trên các máy chủ. Khi MongoDB tạm thời không phản hồi, Socket.IO đóng kết nối để thử lại và giữ thông tin đăng nhập. Trạng thái trực tuyến theo từng thiết bị. Redis tải lại cấu hình nếu có thay đổi trong lúc đọc.
+- Trình chỉnh sửa MongoDB giữ nguyên số nguyên 64 bit trong tài liệu lồng nhau. Thay đổi riêng kiểu BSON cũng yêu cầu tải lại bản ghi trước khi ghi đè.
+- Bản sao dùng chung một thời điểm đọc MongoDB. Khôi phục toàn bộ và xác minh cô lập đối soát ví, giao dịch, thanh toán, hoàn tiền, hoa hồng và quyền sử dụng. Chặn khôi phục riêng các bảng tài chính liên quan. Mốc gia tăng bị hỏng kích hoạt lần sao lưu đầy đủ mới.
+- Màn hình mở lại hàng đợi hiển thị cả lô email chưa chuẩn bị và số người nhận dự kiến còn lại. Thử lại thông báo website giữ giờ hẹn. NotifyVN nhận đủ tin khi các lần ghi hoàn tất khác thứ tự.
+- Giỏ hàng nhận mã sản phẩm viết hoa và chặn mã trùng. Trang quản trị giữ bộ lọc đơn hàng khi phân trang.
+
 ## 1.158.0 · 26/12/2026
 
 - Nền chưa đọc bao trọn nút chấp nhận, từ chối và chi tiết. Trang duyệt đăng nhập hiển thị thiết bị, vị trí ước tính theo IP, giờ địa phương và thời gian còn lại. Tra cứu trên máy chủ bằng dữ liệu DB-IP, không gửi IP cho bên ngoài.

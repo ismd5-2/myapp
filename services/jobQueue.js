@@ -365,21 +365,23 @@ async function detail(id) {
 async function retry(id) {
   const result = await CoreJob.findOneAndUpdate(
     { _id: id, name: { $ne: "database.process" }, status: { $in: ["failed", "cancelled"] }, archivedAt: null },
-    {
-      $set: {
-        status: "queued",
-        attempts: 0,
-        runAt: new Date(),
-        lastError: "",
-        result: null,
-        finishedAt: null,
-        workerId: "",
-        lockedAt: null,
-        runToken: "",
-        leaseUntil: null
+    [
+      {
+        $set: {
+          status: "queued",
+          attempts: 0,
+          runAt: { $cond: [{ $eq: ["$name", "website.notify"] }, { $max: ["$$NOW", "$runAt"] }, "$$NOW"] },
+          lastError: "",
+          result: null,
+          finishedAt: null,
+          workerId: "",
+          lockedAt: null,
+          runToken: "",
+          leaseUntil: null
+        }
       }
-    },
-    { returnDocument: "after" }
+    ],
+    { updatePipeline: true, returnDocument: "after" }
   );
   if (!result) throw new AppError(409, "errors.validation");
   schedule(0);

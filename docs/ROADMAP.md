@@ -1,3 +1,7 @@
+## Giám sát sau phát hành · 1.158.1
+
+Theo dõi tuổi bản sao đã xác minh, thời gian xuất MongoDB và cảnh báo mốc gia tăng hỏng. Khi diễn tập, đối soát ví với sổ giao dịch và kiểm tra lần ghi tiếp theo ở môi trường cô lập. Kiểm tra lại số lô thư trước khi cho phép gửi sau khôi phục.
+
 ## MCP P21–P28 · 1.158.0
 
 Sau khi cấp quyền riêng, đối chiếu một PR và một lượt CI với GitHub, kiểm tra thu hồi trên host MCP Apps đang sử dụng và so sánh số liệu Mika cùng đặt món với nguồn. Xem [phạm vi nghiệm thu](MCP_WORKSPACE.md). Không cấp thêm quyền cho đăng ký cũ khi phát hành.

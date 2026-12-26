@@ -217,7 +217,10 @@ async function requestRestore(req, connection = mongoose.connection) {
   if (revision !== null && (typeof revision !== "string" || !/^[0-9a-f]{64}$/.test(revision))) fail();
   const saved = await Revision.findOne({ _id: backupId }).lean();
   snapshotReady(saved, scope, documentId);
-  const current = await col.findOne({ _id: documents.decodeId(body.id) }, { maxTimeMS: 2500 });
+  const current = await col.findOne(
+    { _id: documents.decodeId(body.id) },
+    { promoteValues: false, bsonRegExp: true, maxTimeMS: 2500 }
+  );
   if (documents.version(current) !== revision) fail(409, "errors.conflict");
   const now = Date.now();
   const record = {

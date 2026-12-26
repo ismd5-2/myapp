@@ -118,7 +118,13 @@ async function publish({ dir, sourceRoot, id, database, assert, budget, started 
   const existing = await list();
   if (existing.length >= 30) throw new AppError(409, "backup_library.limit");
   const last = existing[0];
-  const full = !last || last.damaged || last.depth >= 6 || Date.now() - last.anchorAt >= 7 * 86400000;
+  const full =
+    !last ||
+    last.damaged ||
+    !Number.isFinite(Date.parse(last.createdAt)) ||
+    !Number.isFinite(last.anchorAt) ||
+    last.depth >= 6 ||
+    Date.now() - last.anchorAt >= 7 * 86400000;
   const previous = full ? null : await manifest(last.id);
   const runtime = path.join(dir, "runtime");
   await fs.mkdir(runtime, { mode: 0o700 });

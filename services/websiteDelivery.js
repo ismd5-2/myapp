@@ -139,7 +139,16 @@ async function run({ id, offset }, job) {
     { $set: { status: "processing" } },
     { returnDocument: "after" }
   ).lean();
-  if (!row) return;
+  if (!row) {
+    // Legacy retries may already be queued too early. Leave a durable job at
+    // the delivery deadline before acknowledging the premature attempt.
+    const future = await Delivery.findOne({ ...where, runAt: { $gt: where.runAt.$lte } }).lean();
+    if (future) {
+      job.assertLease();
+      await enqueue(future);
+    }
+    return;
+  }
   const expiresAt = new Date(Date.now() + 90 * 86400000);
   try {
     authorize(await User.findById(row.actor).lean(), row.role);

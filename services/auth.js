@@ -136,57 +136,64 @@ async function createSession(user, req, { passkeyId = null, credentialVerified =
 
   const expiresAt = new Date(Date.now() + TOKEN_TTL_SECONDS * 1000);
 
-  const session = await AuthSession.create({
-    user: user._id,
-    tokenHash: hash(token),
-    userAgent: req.get("user-agent") || "",
-    ip: req.ip || "",
-    expiresAt,
-    credentialVerifiedAt: credentialVerified ? new Date() : null
-  });
-
-  try {
-    // Atomic pointer: the last successful login wins even when logins overlap.
-    await User.updateOne(
-      { _id: user._id },
-      {
-        $set: {
-          lastLoginAt: new Date(),
-          lastLoginIp: String(req.ip || "").slice(0, 160),
-          lastLoginUserAgent: String(req.get("user-agent") || "").slice(0, 1000),
-          lastSeenAt: null,
-          lastPath: "",
-          lastClient: {}
-        },
-        $max: { activeSessionId: session._id },
-        $push: {
-          loginHistory: {
-            $each: [
-              {
-                sessionId: session._id,
-                ...loginSecurity.metadata(req),
-                createdAt: new Date()
-              }
-            ],
-            $slice: -5
-          }
+  const { session, revoked } = await require("./optionalTransaction")(User.db, async tx => {
+    const [session] = await AuthSession.create(
+      [
+        {
+          user: user._id,
+          tokenHash: hash(token),
+          userAgent: req.get("user-agent") || "",
+          ip: req.ip || "",
+          expiresAt,
+          credentialVerifiedAt: credentialVerified ? new Date() : null
         }
-      }
+      ],
+      { session: tx }
     );
-  } catch (error) {
-    await AuthSession.deleteOne({ _id: session._id });
-    throw error;
-  }
-  if (sessionPolicy.singleSession()) {
-    const older = await AuthSession.find({ user: user._id, _id: { $lt: session._id }, revokedAt: null })
-      .select("_id")
-      .lean();
-    await AuthSession.updateMany(
-      { user: user._id, _id: { $lt: session._id }, revokedAt: null },
-      { $set: { revokedAt: new Date() } }
-    );
-    for (const old of older) require("./realtime").invalidateSession(String(user._id), String(old._id));
-  }
+
+    try {
+      // Serialize logins on the user, independent of the ObjectId generator on each host.
+      const previous = await User.findOneAndUpdate(
+        { _id: user._id },
+        {
+          $set: {
+            activeSessionId: session._id,
+            lastLoginAt: new Date(),
+            lastLoginIp: String(req.ip || "").slice(0, 160),
+            lastLoginUserAgent: String(req.get("user-agent") || "").slice(0, 1000),
+            lastSeenAt: null,
+            lastPath: "",
+            lastClient: {}
+          },
+          $push: {
+            loginHistory: {
+              $each: [
+                {
+                  sessionId: session._id,
+                  ...loginSecurity.metadata(req),
+                  createdAt: new Date()
+                }
+              ],
+              $slice: -5
+            }
+          }
+        },
+        { session: tx, returnDocument: "before" }
+      )
+        .select("_id +activeSessionId")
+        .lean();
+      if (!previous) throw new AppError(401, "errors.invalid_token");
+      // On standalone Mongo only revoke the atomically displaced session, never an in-flight login.
+      const revoked = sessionPolicy.singleSession()
+        ? await sessionPolicy.revokeOthers(user._id, session._id, tx, previous.activeSessionId)
+        : [];
+      return { session, revoked };
+    } catch (error) {
+      if (!tx) await AuthSession.deleteOne({ _id: session._id });
+      throw error;
+    }
+  });
+  for (const old of revoked) require("./realtime").invalidateSession(String(user._id), String(old._id));
 
   userService.remove(String(user._id));
   if (passkeyId && !(await Passkey.exists({ _id: passkeyId, user: user._id }))) {

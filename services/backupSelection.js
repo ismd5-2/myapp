@@ -14,6 +14,7 @@ function validate(components) {
     if (
       !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}$/.test(target) ||
       preservesCollection(target) ||
+      require("./backupFinance").coupled(target) ||
       /^(?:system\.|coremigrations$|studiotransfers$|authsessions$)/i.test(target)
     )
       throw invalid();

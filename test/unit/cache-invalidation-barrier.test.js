@@ -245,3 +245,38 @@ test("CC2: Redis unavailable before remember starts never enqueues an unfenced L
   assert.equal(cache.peek("test.cc2", "pre-down"), "fresh");
   assert.equal(remoteWrites, 0);
 });
+
+test("a Redis invalidation during a rebuild refreshes again before acknowledging", async () => {
+  const started = deferred(),
+    release = deferred();
+  let notify,
+    reads = 0,
+    origin = "first",
+    local;
+  const cache = isolatedCache({
+    stats: () => ({}),
+    init: async hooks => {
+      notify = hooks.onInvalidate;
+    },
+    stop: async () => {}
+  });
+  cache.registerRebuilder("config", async () => {
+    const value = origin;
+    if (++reads === 1) {
+      started.resolve();
+      await release.promise;
+    }
+    local = value;
+  });
+  await cache.init();
+  const event = { op: "namespace", namespace: "config" };
+  const first = notify(event);
+  await started.promise;
+  origin = "second";
+  const second = notify(event);
+  release.resolve();
+  await Promise.all([first, second]);
+  assert.equal(local, origin);
+  assert.equal(reads, 2);
+  await cache.stop();
+});

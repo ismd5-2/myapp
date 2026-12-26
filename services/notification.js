@@ -117,6 +117,65 @@ async function deliverEmail(user, payload) {
   }
 }
 
+// Assign the cursor at the end of the insert transaction. The per-recipient
+// clock serializes commits across workers and keeps the existing millis:id protocol.
+async function store(values, dedupeKey, ordered) {
+  const user = values.user;
+  if (dedupeKey !== undefined) {
+    if (typeof dedupeKey !== "string" || !dedupeKey.length || dedupeKey.length > 200)
+      throw new TypeError("Invalid notification deduplication key");
+  }
+  if (ordered || dedupeKey !== undefined) await Notification.init();
+  async function insert(session) {
+    let item;
+    if (dedupeKey !== undefined) {
+      const result = await Notification.findOneAndUpdate(
+        { user, dedupeKey },
+        { $setOnInsert: { ...values, dedupeKey, createdAt: new Date(), updatedAt: new Date() } },
+        {
+          upsert: true,
+          returnDocument: "after",
+          runValidators: true,
+          includeResultMetadata: true,
+          timestamps: false,
+          session
+        }
+      );
+      item = result.value;
+      if (result.lastErrorObject.updatedExisting) return { item, replayed: true };
+    } else {
+      [item] = await Notification.create([values], { session });
+    }
+    if (session) {
+      const clock = await Notification.db.collection("users").findOneAndUpdate(
+        { _id: item.user },
+        [
+          {
+            $set: { notifyVnClock: { $max: ["$$NOW", { $add: [{ $ifNull: ["$notifyVnClock", new Date(0)] }, 1] }] } }
+          }
+        ],
+        { session, projection: { notifyVnClock: 1 }, returnDocument: "after" }
+      );
+      if (!clock) throw new AppError(404, "errors.not_found");
+      const stamp = clock.notifyVnClock;
+      await Notification.collection.updateOne(
+        { _id: item._id },
+        { $set: { createdAt: stamp, updatedAt: stamp } },
+        { session }
+      );
+      item.set({ createdAt: stamp, updatedAt: stamp }, null, { overwriteImmutable: true });
+    }
+    return { item, replayed: false };
+  }
+  try {
+    return await (ordered ? require("./optionalTransaction")(Notification.db, insert) : insert(null));
+  } catch (error) {
+    if (error.code !== 11000 || dedupeKey === undefined) throw error;
+    const item = await Notification.findOne({ user, dedupeKey });
+    if (!item) throw error;
+    return { item, replayed: true };
+  }
+}
 async function create({
   userId,
   senderId = null,
@@ -159,29 +218,13 @@ async function create({
     ...(journalScope ? { journalScope } : {})
   };
 
-  let item;
-  if (dedupeKey !== undefined) {
-    if (typeof dedupeKey !== "string" || !dedupeKey.length || dedupeKey.length > 200)
-      throw new TypeError("Invalid notification deduplication key");
-    await Notification.init();
-    let result;
-    try {
-      result = await Notification.findOneAndUpdate(
-        { user: userId, dedupeKey },
-        { $setOnInsert: { ...values, dedupeKey, createdAt: new Date(), updatedAt: new Date() } },
-        { upsert: true, returnDocument: "after", runValidators: true, includeResultMetadata: true, timestamps: false }
-      );
-    } catch (error) {
-      if (error.code !== 11000) throw error;
-      const existing = await Notification.findOne({ user: userId, dedupeKey });
-      if (!existing) throw error;
-      return serialize(await populateSender(existing), lang);
-    }
-    item = result.value;
-    if (result.lastErrorObject.updatedExisting) return serialize(await populateSender(item), lang);
-  } else {
-    item = await Notification.create(values);
-  }
+  const ordered =
+    values.visible &&
+    !senderId &&
+    !data?.approvalId &&
+    ((type === "notifyvn" && safeCategory === "messages") || ["system", "addons"].includes(safeCategory));
+  const { item, replayed } = await store(values, dedupeKey, ordered);
+  if (replayed) return serialize(await populateSender(item), lang);
 
   const payload = serialize(await populateSender(item), lang);
   if (values.visible)

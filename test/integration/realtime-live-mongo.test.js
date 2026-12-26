@@ -238,6 +238,16 @@ test(
       await send(admin, "api-monitor:watch", true);
       realtime.invalidateAdminAccess(admin.socket.data.userId);
       assert.equal(realtime.apiMonitorWatching(), false);
+      verify.mockImplementationOnce(async () => {
+        throw Object.assign(new Error("temporary database timeout"), { name: "MongoNetworkTimeoutError" });
+      });
+      member.ws.send("42" + JSON.stringify(["auth:activity", tick]));
+      await until(() => !member.socket.connected);
+      assert.equal(
+        member.events.some(([event]) => event === "auth:session-replaced"),
+        false
+      );
+      assert.ok(!member.socket.data.sessionInvalid);
     } finally {
       member?.ws.close();
       admin?.ws.close();
