@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.157.4",
+  "version": "1.158.0",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -50,6 +50,7 @@
     "ckeditor5": "49.0.1",
     "cookie-parser": "^1.4.7",
     "csv-parse": "7.0.3",
+    "dbip-city-lite": "1.0.20",
     "diff": "9.0.0",
     "dom-serializer": "^2.0.0",
     "dompurify": "3.5.0",
@@ -59,7 +60,9 @@
     "express": "^5.1.0",
     "htmlparser2": "^10.1.0",
     "i18next": "27.2.16",
+    "ipaddr.js": "2.3.0",
     "jsonwebtoken": "^9.0.3",
+    "mmdb-lib": "3.0.5",
     "monaco-editor": "0.57.0",
     "mongoose": "9.13.3",
     "node-rsa": "^2.0.0",

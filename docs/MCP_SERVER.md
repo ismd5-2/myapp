@@ -1,4 +1,6 @@
-# MCP Server · 1.150.0
+# MCP Server · 1.158.0
+
+Xem [hướng dẫn P21–P28](MCP_WORKSPACE.md) về rà soát GitHub, kiểm thử trình duyệt, báo cáo, MCP Apps và đề nghị xem xét.
 
 Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Server** tại `/admin?tab=core&coreTab=mcp`. Bản cài và bản nâng cấp chưa có cấu hình đều bắt đầu ở trạng thái tắt. Có thể tạo đăng ký trước khi bật. Không cần thêm tiến trình, cổng, thông tin đăng nhập dùng chung hoặc nhà cung cấp AI.
 
@@ -137,7 +139,7 @@ Mỗi chủ tài khoản có tối đa một lịch cho từng loại sức kh�
 
 ### Cấp quyền có giới hạn
 
-1. Mở **Công cụ và quyền**, tìm theo tên hoặc phạm vi OAuth. Đối chiếu quyền nguồn, vai trò, cấp rủi ro và cách đăng ký. Danh mục được tạo từ [mã đăng ký](../services/mcp/directory.js). Bản 1.150.0 có 98 phạm vi, trong đó 78 công cụ có thể vào gói đọc. Metadata mô tả khả năng của phần mềm. `tools/list` chỉ trả công cụ được phép cho phiên hiện tại.
+1. Mở **Công cụ và quyền**, tìm theo tên hoặc phạm vi OAuth. Đối chiếu quyền nguồn, vai trò, cấp rủi ro và cách đăng ký. Danh mục được tạo từ [mã đăng ký](../services/mcp/directory.js). Bản 1.158.0 có 109 phạm vi, trong đó 87 công cụ có thể vào gói đọc. Metadata mô tả khả năng của phần mềm. `tools/list` chỉ trả công cụ được phép cho phiên hiện tại.
 2. Các nhóm mới tắt mặc định. Muốn dùng, người có `mcp.write` và `system.write` xác thực lại rồi bật quản trị nâng cao. Bật từng loại đề nghị riêng khi cần. Bật một nhóm không đổi quyền ứng dụng cũ, không bật máy chủ kết nối vào và không đặt lịch.
 3. Chọn mẫu Viewer, Monitor, Developer, DevOps, Database, Security hoặc Operator rồi bỏ các quyền không cần. Có thể giới hạn gói theo môi trường `production` hoặc `test`, thời hạn 1–129600 phút và mã tham chiếu 16 ký tự hex từ danh sách đã cấp. Thời hạn này có thể kết thúc trước phiên. Khi tăng quyền, tạo đăng ký và lấy chấp thuận mới.
 4. Gói giới hạn một tài nguyên chỉ dùng các công cụ tương thích trong [cùng nhóm](../services/mcp/limits.js) VPS, Docker, vùng Cloudflare, thiết bị Android hoặc tiện ích. Không trộn với tổng toàn cụm hay công cụ khác nhóm. Nếu đổi chủ, mất quyền, không còn đúng một kết quả hoặc mã vùng khác đích đã chọn thì kiểm tra lại đăng ký. Không tự nới giới hạn khi không tìm thấy đích.
@@ -216,7 +218,7 @@ Các API còn lại dùng tiền tố `/api/admin/core/mcp`. Thay đổi trạng
 | `GET /agents`, `PUT /agents/:kind`, `DELETE /agents/:kind/:revision` | Xem lịch sử, bật hoặc dừng lịch |
 | `POST /agents/:kind/run` | Chạy một lượt với `revision` hiện tại |
 
-## Triển khai 1.150.0
+## Triển khai 1.158.0
 
 Cập nhật đồng bộ ứng dụng, worker, Admin, bản dịch và tệp khóa. Gói chạy chính thức cần SDK Client 2.5.0. Giữ URL chính HTTPS, proxy tin cậy và khóa mã hóa hiện có. Không cần thêm biến môi trường hay cổng.
 
@@ -229,7 +231,7 @@ Lịch báo cáo chạy ở tiến trình web, độc lập với máy chủ MCP
 - Giữ Host, giao thức HTTPS ban đầu, Authorization, Origin khi có, Accept, Content-Type và header `MCP-*`. Chỉ tin proxy đã cấu hình. Không thay Host bằng địa chỉ upstream. Cho phép hai đường dẫn metadata qua quy tắc chặn tệp ẩn. Tắt caching và không ghi header, query hay body OAuth/MCP tại CDN và proxy.
 - Nhật ký `mcp.*` ghi người thao tác, định danh ứng dụng đã băm, quyết định, loại công cụ và mã lý do. Bản ghi `admit` mô tả quyết định trước khi thay đổi, kiểm tra lại trạng thái thực nếu có lỗi. Nội dung trả về của API quản lý được loại khỏi bản xem trước trong API Monitor. Không lưu token, mã cấp quyền hoặc PKCE verifier dạng rõ trong MongoDB. Dữ liệu xin quyền tạm có TTL. Loại các collection MCP khỏi trình tra cứu và chuyển dữ liệu thông thường. Bảo vệ bản sao lưu như dữ liệu xác thực.
 - Nếu 401, kiểm tra Bearer, thời hạn, cấp lại hoặc kết nối lại. Nếu 403, kiểm tra nguồn, Host, Origin, phiên, thiết bị và quyền nguồn. Nếu 409, tải cấu hình mới nhất. Nếu 429, đợi 5 giây với xem thử hoặc ít nhất 60 giây với lượt gọi công cụ rồi giảm tần suất. Nếu 503, kiểm tra URL, MongoDB, nhật ký và thời gian đáp ứng. Nếu không chắc thao tác đã hoàn tất, tải lại trước khi thử lại.
-- Trước phát hành, chạy Fast CI, Lab và các bộ bắt buộc theo phạm vi trên đúng SHA. Hai tệp kiểm thử tích hợp và trình duyệt bên dưới chỉ dùng MongoDB thử nghiệm trên loopback, tự xóa cơ sở dữ liệu riêng `app_ci_mcp`, `app_ci_mcp_platform`, `app_ci_mcp_reports`, `app_ci_mcp_browser`, `app_ci_mcp_panels` và `app_ci_mcp_bundle`. Dùng biến bí mật ngẫu nhiên cho môi trường test. Kiểm tra số bài thực chạy và số bị bỏ qua.
+- Trước phát hành, chạy Fast CI và các bộ bắt buộc theo phạm vi trên đúng SHA qua GitHub Actions. Các tệp kiểm thử tích hợp và trình duyệt bên dưới chỉ dùng MongoDB thử nghiệm trên loopback, tự xóa cơ sở dữ liệu riêng `app_ci_mcp`, `app_ci_mcp_platform`, `app_ci_mcp_reports`, `app_ci_mcp_browser`, `app_ci_mcp_panels` và `app_ci_mcp_bundle`. Dùng biến bí mật ngẫu nhiên cho môi trường test. Kiểm tra số bài thực chạy và số bị bỏ qua.
 
 ```sh
 node scripts/check-admin-guides.js

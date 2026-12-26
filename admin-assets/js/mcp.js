@@ -638,7 +638,15 @@ window.renderMcp = (panel, active) => {
     if (name === "github_pr_details") return { number: 1 };
     if (name === "release_compare") return { from: { runId: 1, attempt: 1 }, to: { runId: 2, attempt: 1 } };
     if (name === "recovery_preview") return { store: "local" };
-    if (["github_ci_diagnostics", "deployment_timeline", "rollback_preview", "deployment_verify"].includes(name))
+    if (
+      [
+        "release_assessment",
+        "github_ci_diagnostics",
+        "deployment_timeline",
+        "rollback_preview",
+        "deployment_verify"
+      ].includes(name)
+    )
       return { runId: 1, attempt: 1 };
     const refs = {
       vps_maintenance_preview: "nodeRef",

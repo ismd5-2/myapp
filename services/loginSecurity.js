@@ -11,6 +11,7 @@ const logger = require("./logger");
 const userService = require("./user");
 const sessionPolicy = require("./sessionPolicy");
 const accountControl = require("./accountControl");
+const approvalInfo = require("./loginApprovalInfo");
 
 const hash = value => crypto.createHash("sha256").update(String(value)).digest("hex");
 const metadata = req => ({
@@ -191,7 +192,11 @@ async function approvalDetails(userId, id) {
     .lean();
   if (!item) throw new AppError(404, "notifications.not_found");
   if (item.expiresAt <= new Date() && item.state === "pending") item.state = "expired";
-  return item;
+  return { ...item, device: approvalInfo.device(item.userAgent) };
+}
+async function approvalLocation(userId, id, lang) {
+  const item = await approvalDetails(userId, id);
+  return { location: await approvalInfo.location(item.ip, lang) };
 }
 async function settings(userId, input) {
   if (
@@ -352,5 +357,6 @@ module.exports = {
   metadata,
   revokeDeviceSession,
   approvalDetails,
+  approvalLocation,
   watchApproval
 };

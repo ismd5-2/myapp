@@ -122,6 +122,7 @@ for (const platform of [false, true, "ops"])
             "updates.read",
             "addons.manage"
           ],
+          helpdesk: ["support.write", "mcp.read", "mcp.write", "system.write"],
           triage: [
             "updates.read",
             "tasks.read",
@@ -497,6 +498,66 @@ for (const platform of [false, true, "ops"])
                 assert.equal((await accept()).payload.data.state, "reviewed");
                 assert.equal((await model.findById(flag._id).lean()).enabled, false);
                 assert.equal((await controls("disableOps")).status, 200);
+              }
+            );
+            await t.test(
+              "Support handoff binds an open ticket, rejects a stale preview and never edits the ticket",
+              async t => {
+                const who = people.helpdesk;
+                await approve(who.token);
+                const Ticket = require("../../models/SupportTicket");
+                const item = await Ticket.create({
+                  subject: "PRIVATE_support",
+                  category: "access",
+                  priority: "urgent"
+                });
+                t.after(() => item.deleteOne());
+                const tool = "support_triage_request";
+                assert.equal((await controls("enableOps")).status, 200);
+                const { operationsRevision } = (await who.call()).payload.data;
+                assert.equal(
+                  (await who.call("/action", "PUT", { operationsRevision, name: tool, enabled: true, previous: null }))
+                    .status,
+                  200
+                );
+                // The snapshot belongs to the registration. A changed ticket needs fresh consent.
+                const submit = async eventId => {
+                  const row = await register(who, {
+                    name,
+                    redirectUri: callback,
+                    tool,
+                    parameters: { ticketId: String(item._id) }
+                  });
+                  assert.equal(row.status, 201);
+                  const grant = await issue(who, row.payload.data);
+                  const sdk = await connect(endpoint, grant.access_token);
+                  try {
+                    const ask = () => sdk.callTool({ name: tool, arguments: { eventId } });
+                    const proposal = (await ask()).structuredContent;
+                    assert.equal(proposal.state, "pending");
+                    assert.deepEqual((await ask()).structuredContent, proposal);
+                    assert.doesNotMatch(JSON.stringify(proposal), /PRIVATE_support/);
+                    // Another event while a proposal is pending must stay a valid, redacted SDK result.
+                    const rejected = await sdk.callTool({ name: tool, arguments: { eventId: "competing" } });
+                    assert.equal(rejected.isError, true);
+                    assert.deepEqual(rejected.content, [{ type: "text", text: "unavailable" }]);
+                    return () => who.call("/approvals/" + proposal.id, "POST", { accept: true });
+                  } finally {
+                    await sdk.close();
+                  }
+                };
+                try {
+                  const stale = await submit("old");
+                  await Ticket.updateOne({ _id: item._id }, { $set: { priority: "normal" } });
+                  assert.equal((await stale()).status, 409);
+                  const before = await Ticket.findById(item._id).lean();
+                  const accept = await submit("current");
+                  assert.equal((await accept()).payload.data.state, "reviewed");
+                  assert.equal((await accept()).status, 409);
+                  assert.deepEqual(await Ticket.findById(item._id).lean(), before);
+                } finally {
+                  assert.equal((await controls("disableOps")).status, 200);
+                }
               }
             );
             await t.test("Competing event consumers keep an uncertain delivery and do not replay it", async t => {
@@ -981,6 +1042,7 @@ for (const platform of [false, true, "ops"])
               incident_timeline: { incidentId: String(incident._id) },
               github_pr_details: { number: 1 },
               github_ci_diagnostics: attempt,
+              release_assessment: attempt,
               deployment_timeline: attempt,
               rollback_preview: attempt,
               release_compare: { from: attempt, to: attempt },
@@ -1028,6 +1090,19 @@ for (const platform of [false, true, "ops"])
             const token = await issue(owner, scoped.payload.data);
             const sdk = await connect(endpoint, token.access_token);
             try {
+              const appUri = "ui://quangit/task_summary.html";
+              const tool = (await sdk.listTools()).tools.find(x => x.name === "task_summary");
+              assert.equal(tool._meta.ui.resourceUri, appUri);
+              assert.deepEqual(
+                (await sdk.listResources()).resources.map(x => x.uri),
+                [appUri]
+              );
+              const view = (await sdk.readResource({ uri: appUri })).contents[0];
+              assert.equal(view.mimeType, "text/html;profile=mcp-app");
+              assert.match(view.text, /ui\/initialize/);
+              assert.doesNotMatch(view.text, /PRIVATE_|auth_token|mcpc_/);
+              await assert.rejects(sdk.readResource({ uri: "ui://quangit/food_order_summary.html" }));
+              await assert.rejects(sdk.readResource({ uri: "ismd5://guides/connect" }));
               const tasks = await sdk.callTool({ name: "task_list", arguments: { limit: 3 } });
               assert.equal(tasks.structuredContent.items[0].taskId, taskId);
               assert.equal((await sdk.callTool({ name: "task_summary", arguments: {} })).structuredContent.active, 1);

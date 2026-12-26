@@ -243,4 +243,51 @@ review(
     };
   }
 );
+review(
+  "task_reconciliation_request",
+  "/admin?tab=tasks",
+  ["updates.read", "tasks.read", "tasks.actions"],
+  { taskId: id, runId: positive, attempt: positive },
+  { taskId: "0".repeat(24), runId: 1, attempt: 1 },
+  async (u, p) => {
+    const result = await read(u, "task_reconciliation");
+    if (
+      !result ||
+      result.taskId !== p.taskId ||
+      result.runId !== p.runId ||
+      result.attempt !== p.attempt ||
+      result.source !== "jobs_finished"
+    )
+      return null;
+    return {
+      source: result.source,
+      updatedAt: result.updatedAt,
+      sha: result.sha,
+      repository: result.repository,
+      operation: "manual_review"
+    };
+  }
+);
+review(
+  "support_triage_request",
+  "/admin?tab=support",
+  ["support.write"],
+  { ticketId: id },
+  { ticketId: "0".repeat(24) },
+  async (u, p) => {
+    const ticket = await require("../../models/SupportTicket")
+      .findOne({ _id: p.ticketId, mergedInto: null, status: { $in: ["new", "working", "waiting"] } })
+      .select("status priority updatedAt __v")
+      .maxTimeMS(900)
+      .lean();
+    if (!ticket?.updatedAt) return null;
+    return {
+      status: ticket.status,
+      priority: ticket.priority,
+      version: ticket.__v || 0,
+      updatedAt: ticket.updatedAt.toISOString(),
+      operation: "manual_review"
+    };
+  }
+);
 module.exports = actions;

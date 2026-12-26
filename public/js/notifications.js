@@ -23,7 +23,8 @@
     approve: App.t("frontend.notifications.accept"),
     reject: App.t("login_security.reject"),
     details: App.t("login_security.details"),
-    confirm: App.t("frontend.notifications.confirm_this_login_approval_decision"),
+    confirmApprove: App.t("login_security.confirm_approve"),
+    confirmReject: App.t("login_security.confirm_reject"),
     decided: App.t("frontend.notifications.login_request_processed"),
     approved: App.t("login_security.approved"),
     rejected: App.t("login_security.rejected"),
@@ -201,11 +202,35 @@
       if (time.textContent !== label) time.textContent = label;
     }
   }
-  function paintRead(box, read) {
-    box.dataset.read = read ? "1" : "0";
-    box.classList.toggle("is-unread", !read);
-    const indicator = box.querySelector("[data-unread-indicator]");
+  function paintRead(row, read) {
+    row.dataset.read = read ? "1" : "0";
+    row.classList.toggle("is-unread", !read);
+    const indicator = row.querySelector("[data-unread-indicator]");
     indicator.hidden = read;
+  }
+  function approvalAction(tag, label, icon, style) {
+    const control = node(tag, label, "btn btn-sm btn-" + style);
+    const glyph = node("i", "", "fa-solid fa-" + icon);
+    glyph.setAttribute("aria-hidden", "true");
+    control.prepend(glyph);
+    return control;
+  }
+  let approvalExpiry;
+  function updateApprovalExpiry() {
+    clearTimeout(approvalExpiry);
+    const now = Date.now();
+    let next = Infinity;
+    for (const row of list.querySelectorAll("[data-approval-expires]")) {
+      const expires = Number(row.dataset.approvalExpires);
+      if (expires > now) {
+        next = Math.min(next, expires);
+        continue;
+      }
+      row.querySelectorAll("[data-notification-decision]").forEach(button => button.remove());
+      row.prepend(node("span", approvalWords.expired, "badge badge-light"));
+      delete row.dataset.approvalExpires;
+    }
+    if (Number.isFinite(next)) approvalExpiry = setTimeout(updateApprovalExpiry, next - now);
   }
   function groupByDate(value) {
     const midnight = new Date();
@@ -248,7 +273,7 @@
     tools.append(mark);
     const category = Object.hasOwn(groups, item.category) ? item.category : "system";
     const [color, icon] = groups[category];
-    const path = safePath(item.data?.url);
+    const path = item.data?.approvalMissing ? null : safePath(item.data?.url);
     const box = node("button", "", "notification-item w-100 d-flex align-items-start gap-3 text-start");
     box.type = "button";
     box.dataset.notificationId = item.id;
@@ -305,8 +330,8 @@
     if (path) title.append(node("i", "", "fa-solid fa-arrow-up-right-from-square fs-9 text-primary ms-2"));
     content.append(top, title, body, meta);
     box.append(avatar, content);
-    paintRead(box, item.read);
     wrapper.append(box, tools);
+    paintRead(wrapper, item.read);
     list.append(wrapper);
     box.addEventListener("click", () => openItem(true));
     mark.addEventListener("click", () => openItem(false));
@@ -317,13 +342,13 @@
       box.setAttribute("aria-busy", "true");
       box.disabled = mark.disabled = true;
       try {
-        const wasRead = box.dataset.read === "1";
+        const wasRead = wrapper.dataset.read === "1";
         if (!navigate || !wasRead) {
           await request("/api/notifications/" + encodeURIComponent(item.id) + (wasRead ? "/unread" : "/read"), {
             method: "PATCH"
           });
           revision++;
-          paintRead(box, !wasRead);
+          paintRead(wrapper, !wasRead);
           updateCount(unread + (wasRead ? 1 : -1));
         }
         if (navigate && path) {
@@ -341,14 +366,20 @@
     }
     if (item.data?.approvalId && /^[a-f0-9]{24}$/i.test(item.data.approvalId)) {
       // Approval controls are siblings of the row button, never nested interactive elements.
-      const actions = node("div", "", "d-flex flex-wrap gap-2 px-5 pb-3");
+      wrapper.classList.add("notification-approval");
+      const actions = node("div", "", "notification-approval-actions");
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", item.title);
       let deciding = false;
-      if (item.data.approvalState === "pending" && new Date(item.data.expiresAt) > new Date()) {
+      const expires = Date.parse(item.data.expiresAt);
+      if (item.data.approvalState === "pending" && expires > Date.now()) {
+        actions.dataset.approvalExpires = String(expires);
         for (const approve of [true, false]) {
-          const button = node(
+          const button = approvalAction(
             "button",
             approve ? approvalWords.approve : approvalWords.reject,
-            "btn btn-sm " + (approve ? "btn-light-success" : "btn-light-danger")
+            approve ? "check" : "xmark",
+            approve ? "light-success" : "light-danger"
           );
           button.type = "button";
           button.dataset.notificationDecision = String(approve);
@@ -356,7 +387,8 @@
             if (deciding) return;
             deciding = true;
             try {
-              if (!(await App.confirm(approvalWords.confirm))) return;
+              if (!(await App.confirm(approve ? approvalWords.confirmApprove : approvalWords.confirmReject))) return;
+              if (!button.isConnected || Date.now() >= expires) return updateApprovalExpiry();
               actions.querySelectorAll("button").forEach(b => (b.disabled = true));
               await request("/api/auth/login-approvals/" + item.data.approvalId + "/decision", {
                 method: "POST",
@@ -376,14 +408,10 @@
         }
       } else
         actions.append(
-          node(
-            "span",
-            approvalWords[item.data.approvalState] || approvalWords.expired,
-            "badge badge-light align-self-center"
-          )
+          node("span", approvalWords[item.data.approvalState] || approvalWords.expired, "badge badge-light")
         );
       if (path) {
-        const detail = node("a", approvalWords.details, "btn btn-sm btn-light-primary");
+        const detail = approvalAction("a", approvalWords.details, "circle-info", "light-primary");
         detail.href = path;
         detail.addEventListener("click", event => {
           event.preventDefault();
@@ -497,6 +525,7 @@
       if (started !== revision) return;
       if (!append) list.replaceChildren();
       result.items.forEach(render);
+      updateApprovalExpiry();
       if (!list.childElementCount) {
         if (query || category) emptyState(App.t("notifications.no_matches"), "magnifying-glass", true);
         else emptyState(unreadOnly ? words.caughtUp : words.empty, unreadOnly ? "circle-check" : "inbox");

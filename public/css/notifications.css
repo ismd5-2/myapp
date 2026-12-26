@@ -50,7 +50,14 @@
 .notification-day { background: var(--bs-gray-100); }
 .notification-row {
     position: relative;
+    --inbox-gutter: 1.25rem;
+    background-color: var(--bs-body-bg, transparent);
+    transition: background-color .15s ease;
     border-bottom: 1px solid var(--bs-border-color);
+}
+.notification-row.is-unread { background-color: rgba(var(--bs-primary-rgb, 62, 151, 255), .08); }
+@media (hover: hover) and (pointer: fine) {
+    .notification-row:hover { background-color: rgba(var(--bs-primary-rgb, 62, 151, 255), .12); }
 }
 .notification-row:last-child { border-bottom: 0; }
 .notification-tools {
@@ -67,17 +74,45 @@
 }
 .notification-item {
     border: 0;
-    background: var(--bs-body-bg, transparent);
+    background: transparent;
     color: var(--bs-body-color, inherit);
-    padding: 1rem 1.25rem;
+    padding: 1rem var(--inbox-gutter);
     font: inherit;
     white-space: normal;
     cursor: pointer;
-    transition: background-color .15s ease;
 }
-
-.notification-item.is-unread { background: rgba(var(--bs-primary-rgb, 62, 151, 255), .08); }
-.notification-item:hover { background: rgba(var(--bs-primary-rgb, 62, 151, 255), .12); }
+.notification-approval .notification-item { padding-bottom: .55rem; }
+.notification-approval-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    /* Align with the text after the 40px avatar and gap-3. */
+    padding: .1rem var(--inbox-gutter) 1rem calc(var(--inbox-gutter) + 40px + .75rem);
+}
+.notification-approval-actions .btn.btn-sm {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .35rem;
+    border-radius: .65rem;
+    padding: .35rem .65rem !important;
+    font-size: .91rem;
+    font-weight: 600;
+    line-height: 1.25;
+    min-height: 30px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.notification-approval-actions .btn i { padding: 0; font-size: .95em; color: inherit; }
+.notification-approval-actions .btn-light-success { color: #087349; background: #d8f7ea; }
+.notification-approval-actions .btn-light-danger { color: #b32647; background: #ffe4ea; }
+.notification-approval-actions .btn-light-primary { color: #155caa; background: rgba(var(--bs-primary-rgb), .10); }
+[data-bs-theme="dark"] .notification-approval-actions .btn-light-success { color: #6ce2bd; background: #133f39; }
+[data-bs-theme="dark"] .notification-approval-actions .btn-light-danger { color: #ffa4b5; background: #492935; }
+[data-bs-theme="dark"] .notification-approval-actions .btn-light-primary { color: #91c9ff; }
+.notification-approval-actions .badge { white-space: normal; line-height: 1.5; }
+.notification-approval-actions .btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .notification-item:focus-visible {
     outline: 2px solid var(--bs-primary, #3e97ff);
     outline-offset: -3px;
@@ -102,11 +137,12 @@
     .notification-menu .notification-toolbar-actions .btn[data-push-toggle] span { display: none !important; }
     .notification-menu .notification-push-button i { padding: 0; }
     .notification-menu .notification-toolbar-actions .btn { font-size: .8rem; }
-    .notification-item { padding: 1rem; }
+    .notification-row { --inbox-gutter: 1rem; }
     .notification-menu input[type=search] { font-size: 16px; }
     .notification-menu input[type=search]::placeholder { font-size: .95rem; }
 }
 @media (max-width: 374.98px) {
+    .notification-approval-actions { padding-inline-start: var(--inbox-gutter); }
     .notification-toolbar-actions [data-notification-read-all] span { display: none; }
     .notification-toolbar-actions [data-notification-read-all] i { padding: 0; }
     .notification-menu [data-notification-filter-toggle] { padding-inline: .65rem !important; }
@@ -116,5 +152,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .notification-item { transition: none; }
+    .notification-row { transition: none; }
 }

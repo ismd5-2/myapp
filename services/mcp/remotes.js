@@ -11,7 +11,13 @@ const parse = (schema, input) => {
   if (!result.success) throw new AppError(400, "mcp.invalid");
   return result.data;
 };
-const providers = z.enum(["docs", "github"]);
+const providers = z.enum(Object.keys(transport.definitions));
+const report = require("./report");
+async function operations(row) {
+  const p = await access.policy();
+  if (!p.operations || (row && p.operationsRevision !== row.operationsRevision)) throw new AppError(409, "mcp.stale");
+  return p.operationsRevision;
+}
 const revision = z.string().regex(/^[\w-]{43}$/);
 const allowed = (user, provider) =>
   access.scoped(user) &&
@@ -26,16 +32,23 @@ function scope(req, remove = false) {
 async function list(req) {
   access.requireGrant(req.user);
   const entries = await Remote.find({ owner: req.user._id }).lean();
+  const policy = await access.policy();
+  const profiles =
+    policy.operations && allowed(req.user, "github_review") ? await report.available(req.user).catch(() => []) : [];
   return {
     items: Object.entries(transport.definitions).flatMap(([provider, profile]) => {
       const row = entries.find(r => r.provider === provider),
-        canUse = allowed(req.user, provider);
+        canUse =
+          allowed(req.user, provider) &&
+          (provider !== "github_review" ||
+            (policy.operations && (!row || row.operationsRevision === policy.operationsRevision)));
       if (!canUse && !row) return [];
       return [
         {
           provider,
           canUse,
           ...profile,
+          ...(provider === "github_review" && canUse ? { profiles } : {}),
           revision: row?.revision,
           ok: row?.ok,
           lastUsedAt: row?.lastUsedAt,
@@ -53,18 +66,19 @@ function fingerprint(repo) {
 }
 async function add(req) {
   const key = scope(req),
-    git = key.provider === "github";
+    git = key.provider !== "docs";
   const data = parse(
     z.strictObject(git ? { token: z.string().regex(/^github_pat_[A-Za-z0-9_]{40,200}$/) } : {}),
     req.body
   );
+  const operationsRevision = key.provider === "github_review" ? await operations() : undefined;
   const binding = git ? fingerprint(await source.current()) : undefined;
   const encrypted = git ? cipher.encrypt(data.token) : undefined;
   const emergencyEpoch = await require("./safety").guard();
   await Remote.init();
   await access.receipt(req, "remote_add", null, "admit", key.provider);
   try {
-    await Remote.create({ ...key, emergencyEpoch, encrypted, binding, revision: access.nonce() });
+    await Remote.create({ ...key, emergencyEpoch, operationsRevision, encrypted, binding, revision: access.nonce() });
   } catch (e) {
     if (e.code === 11000) throw new AppError(409, "mcp.stale");
     throw e;
@@ -82,9 +96,14 @@ async function remove(req) {
 }
 async function run(req) {
   const key = scope(req),
-    git = key.provider === "github";
+    git = key.provider !== "docs";
   const args = parse(
-    z.strictObject({ revision, topic: (git ? z.literal("open") : z.enum(Object.keys(transport.topics))).optional() }),
+    key.provider === "github_review"
+      ? require("./githubReview").input(revision)
+      : z.strictObject({
+          revision,
+          topic: (git ? z.literal("open") : z.enum(Object.keys(transport.topics))).optional()
+        }),
     req.body
   );
   const filter = { ...key, revision: args.revision };
@@ -94,23 +113,42 @@ async function run(req) {
   if (git && fingerprint(repository) !== entry.binding) throw new AppError(409, "mcp.remoteSource");
   const check = async () => {
     await require("./safety").guard(entry);
+    if (key.provider === "github_review") await operations(entry);
     const current = await access.adminActor(req);
     if (!current || !allowed(current, key.provider)) throw new AppError(403, "errors.forbidden");
     if (!(await Remote.exists(filter))) throw new AppError(409, "mcp.stale");
     if (git && fingerprint(await source.current()) !== entry.binding) throw new AppError(409, "mcp.remoteSource");
+    if (args.ai && current.role !== "admin") throw new AppError(403, "errors.forbidden");
+    return current;
   };
-  await check();
+  const current = await check();
+  const rule = { profile: args.ai?.id, profileRevision: args.ai?.revision };
+  const profile = await report.model(rule, current).catch(() => {
+    throw new AppError(409, "mcp.agentProfile");
+  });
   const action = args.topic ? "remote_read" : "remote_test";
-  await access.receipt(req, action, null, "admit", key.provider);
+  await access.receipt(req, action, null, "admit", key.provider, { topic: args.topic, ai: !!args.ai });
   let output;
   try {
     output = await transport.run({
       provider: key.provider,
+      input: args,
       topic: args.topic,
       repository,
       token: git ? cipher.decrypt(entry.encrypted) : null,
       check
     });
+    if (output.analysis) {
+      const guard = {
+        signal: AbortSignal.timeout(22000),
+        check: async () => {
+          const user = await check();
+          await report.model(rule, user);
+        }
+      };
+      Object.assign(output.analysis, await report.prioritize(current, profile, output.analysis, guard));
+      await guard.check();
+    }
   } catch {
     await Remote.updateOne(filter, { $set: { ok: false, lastUsedAt: new Date() }, $inc: { calls: 1 } });
     await access.receipt(req, action, null, "deny", key.provider);
@@ -122,6 +160,7 @@ async function run(req) {
     !(await Remote.updateOne(filter, { $set: { ok: true, lastUsedAt: new Date() }, $inc: { calls: 1 } })).matchedCount
   )
     throw new AppError(409, "mcp.stale");
+  await check();
   return output;
 }
 module.exports = { list, add, remove, run };

@@ -264,7 +264,7 @@ router.get(
 router.get(
   "/login-approvals/:id",
   middleware.pageAuth,
-  page("account/login-approval", req => title(req, "login_security.pending"), {
+  page("account/login-approval", req => title(req, "login_security.request_title"), {
     approval: req => loginSecurity.approvalDetails(req.user._id, req.params.id)
   })
 );

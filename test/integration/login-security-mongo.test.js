@@ -17,6 +17,16 @@ const config = require("../../services/config");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
+test("login location resolves IPv4 and mapped addresses but omits private and proxy IPs", async () => {
+  const { location } = require("../../services/loginApprovalInfo");
+  for (const ip of ["invalid", "127.0.0.1", "::ffff:192.168.0.1", "fc00::1", "104.16.1.1", "2606:4700::1"]) {
+    assert.equal(await location(ip), "");
+  }
+  const [v4, mapped] = await Promise.all([location("8.8.8.8", "en"), location("::ffff:8.8.8.8", "en")]);
+  assert.match(v4, /United States$/);
+  assert.equal(mapped, v4);
+});
+
 test(
   "login approval, email fallback, 2FA, isolation and bounded device history",
   {
@@ -146,7 +156,17 @@ test(
         headers: { cookie: cookie(old.jar) }
       });
       assert.equal(detailPage.status, 200);
-      assert.match(await detailPage.text(), /Chrome Android new device/);
+      const markup = await detailPage.text();
+      assert.match(markup, /Chrome Android new device/);
+      assert.match(markup, /Chrome · Android/);
+      assert.match(markup, /data-approval-location/);
+      const locationPath = "/login-approvals/" + pending._id + "/location";
+      const location = await old.request(locationPath + "?ip=8.8.8.8");
+      assert.equal(location.status, 200);
+      assert.match(location.response.headers.get("cache-control"), /no-store/);
+      assert.deepEqual(location.data, { location: "" }, "only the original loopback address is used");
+      assert.equal((await outsider.request(locationPath)).status, 404);
+      assert.equal((await fetch(base + "/api/auth" + locationPath)).status, 401);
       const foreignPage = await fetch(base + "/login-approvals/" + pending._id, {
         headers: { cookie: cookie(outsider.jar) }
       });

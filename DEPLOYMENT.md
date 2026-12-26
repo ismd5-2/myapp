@@ -1,3 +1,9 @@
+## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)
+
+### Vị trí khi duyệt đăng nhập · 1.158.0
+
+Dựng lại image theo lockfile. Nâng `dbip-city-lite` để cập nhật [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Tra cứu cục bộ theo IP của yêu cầu, chỉ cho chủ tài khoản. Mỗi tiến trình tra cứu dùng chung bộ đệm khoảng 120 MiB trong hai phút. IP riêng, proxy Cloudflare hoặc lỗi dữ liệu hiện “Chưa xác định”. Thử IPv4, IPv6, giờ địa phương và từ chối đăng nhập. Quay lui bằng image cũ.
+
 ## [MCP 1.127.0–1.150.0 · OAuth và quay lui](docs/MCP_SERVER.md)
 
 ## [Pusher tự động · 1.157.0 · 25/12/2026](docs/REALTIME_APPS.md)

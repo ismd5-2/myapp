@@ -16,6 +16,7 @@ const taskIds = z
   .refine(ids => new Set(ids).size === ids.length);
 const observations = require("./observations");
 const extensions = require("./extensions");
+const apps = require("./apps");
 const limits = require("./limits");
 const mika = require("../mika/delegation");
 const requests = require("./requests");
@@ -336,6 +337,7 @@ function register(server, user, client, beforeSend) {
     client.tool,
     {
       ...definitions[client.tool],
+      ...apps.metadata(client.tool),
       annotations: client.tool === "dns_list" ? { ...annotations, openWorldHint: true } : annotations
     },
     async args => {

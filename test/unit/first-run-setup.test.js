@@ -14,6 +14,7 @@ function maskProtocolIdentifiers(file, source) {
     "services/backup.js": /(["'])\/run\/quangit-recovery\/(?:input|checkpoint)\1/g,
     "services/backupControl.js": /(["'])\/run\/quangit-recovery\/request\.json\1/g,
     "services/ciCoordinator.js": /^const LEGACY_SNAPSHOT_SOURCE = "quangit-ci-coordinator";$/m,
+    "services/mcp/apps.js": /^const uiRoot = "ui:\/\/quangit\/";$/m,
     "services/systemUpdates.js": /(?:\(\?:ISMD5\|QUANGIT\)|QUANGIT)_PROD_(?:\(\?:PUBLIC_\)\?)?\[A-F0-9\]\{16\}_/g,
     "routers/admin.js": /(?:\(\?:ISMD5\|QUANGIT\)|QUANGIT)_PROD_(?:\(\?:PUBLIC_\)\?)?\[A-F0-9\]\{16\}_/g
   };
@@ -26,6 +27,7 @@ test("branding scan exempts only fixed protocol identifiers in their owner files
     ["services/backup.js", "'/run/quangit-recovery/checkpoint'"],
     ["services/backupControl.js", '"/run/quangit-recovery/request.json"'],
     ["services/ciCoordinator.js", 'const LEGACY_SNAPSHOT_SOURCE = "quangit-ci-coordinator";'],
+    ["services/mcp/apps.js", 'const uiRoot = "ui://quangit/";'],
     ["services/systemUpdates.js", "/^QUANGIT_PROD_[A-F0-9]{16}_$/"],
     ["services/systemUpdates.js", "/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/"],
     ["routers/admin.js", "/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/"]
@@ -39,6 +41,8 @@ test("branding scan exempts only fixed protocol identifiers in their owner files
     ["services/backup.js", '"Please use /run/quangit-recovery/input"'],
     ["services/backup.js", '"QuangIT"'],
     ["services/ciCoordinator.js", 'node("span", "quangit-ci-coordinator");'],
+    ["services/mcp/apps.js", "<title>QuangIT</title>"],
+    ["services/mcp/appView.js", 'const uiRoot = "ui://quangit/";'],
     ["views/themes/default/content.ejs", 'const LEGACY_SNAPSHOT_SOURCE = "quangit-ci-coordinator";'],
     ["services/systemUpdates.js", '"QuangIT production credentials"'],
     ["services/systemUpdates.js", "/^QUANGIT_PROD_[A-F0-9]{12}_$/"],

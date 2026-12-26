@@ -1,3 +1,7 @@
+## MCP P21–P28 · 1.158.0
+
+Sau khi cấp quyền riêng, đối chiếu một PR và một lượt CI với GitHub, kiểm tra thu hồi trên host MCP Apps đang sử dụng và so sánh số liệu Mika cùng đặt món với nguồn. Xem [phạm vi nghiệm thu](MCP_WORKSPACE.md). Không cấp thêm quyền cho đăng ký cũ khi phát hành.
+
 ## Nhập OTP · 1.157.4
 
 Khi thay đổi màn hình xác thực, chạy lại [kiểm thử OTP](../test/browser/ui-otp.browser.test.js). Trên điện thoại, kiểm tra thêm gợi ý tự điền của hệ điều hành và bàn phím khi đổi sang mã khôi phục. Nâng cấp riêng Banking lên 1.5.1 ở những nơi đang dùng tiện ích này.
