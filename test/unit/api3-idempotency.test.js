@@ -84,9 +84,16 @@ test("API3 job retries clear stale leases and status detail redacts payload and 
   const old = { update: CoreJob.findOneAndUpdate, byId: CoreJob.findById };
   const oid = "000000000000000000000123";
   try {
-    CoreJob.findOneAndUpdate = (_filter, update) => {
-      assert.equal(update.$set.leaseUntil, null);
-      assert.equal(update.$set.runToken, "");
+    CoreJob.findOneAndUpdate = (_filter, update, options) => {
+      assert.equal(options.updatePipeline, true);
+      const [stage] = update;
+      assert.equal(stage.$set.leaseUntil, null);
+      assert.equal(stage.$set.runToken, "");
+      assert.deepEqual(stage.$set.runAt.$cond, [
+        { $eq: ["$name", "website.notify"] },
+        { $max: ["$$NOW", "$runAt"] },
+        "$$NOW"
+      ]);
       return Promise.resolve({
         _id: oid,
         toObject() {

@@ -16,7 +16,12 @@ function cleanPath(value) {
 function active(userId, now = Date.now()) {
   const entry = live.get(String(userId));
   if (!entry) return null;
-  for (const [id, at] of entry.sockets) if (now - at > STALE_MS) entry.sockets.delete(id);
+  let latest;
+  for (const [id, state] of entry.sockets) {
+    if (now - state.seenAt > STALE_MS) entry.sockets.delete(id);
+    else if (!latest || state.seenAt >= latest.seenAt) latest = state;
+  }
+  if (latest) Object.assign(entry, latest);
   if (!entry.sockets.size) {
     live.delete(String(userId));
     return null;
@@ -37,13 +42,17 @@ function applyTouch({ userId, socketId, path = "/", client = {}, ip = "", userAg
   const entry = active(key, now) || { sockets: new Map(), lastWrite: 0 };
   if (now - at > STALE_MS) return null;
   const id = String(socketId);
-  entry.sockets.set(id, Math.max(entry.sockets.get(id) || 0, at));
-  if (entry.seenAt > at) return entry;
-  entry.path = cleanPath(path);
-  entry.client = analytics.normalizeClient(client && typeof client === "object" ? client : {});
-  entry.ip = String(ip || "").slice(0, 160);
-  entry.userAgent = String(userAgent || "").slice(0, 1000);
-  entry.seenAt = at;
+  if (entry.sockets.get(id)?.seenAt > at) return entry;
+  const state = {
+    path: cleanPath(path),
+    client: analytics.normalizeClient(client && typeof client === "object" ? client : {}),
+    ip: String(ip || "").slice(0, 160),
+    userAgent: String(userAgent || "").slice(0, 1000),
+    seenAt: at
+  };
+  entry.sockets.delete(id);
+  entry.sockets.set(id, state);
+  if (!(entry.seenAt > at)) Object.assign(entry, state);
   live.set(key, entry);
   return entry;
 }
@@ -62,22 +71,13 @@ function exportState() {
   for (const key of live.keys()) {
     const entry = active(key);
     if (!entry) continue;
-    for (const [socketId, seenAt] of entry.sockets) {
-      items.push({
-        userId: key,
-        socketId,
-        path: entry.path,
-        client: entry.client,
-        ip: entry.ip,
-        userAgent: entry.userAgent,
-        seenAt
-      });
-    }
+    for (const [socketId, state] of entry.sockets) items.push({ userId: key, socketId, ...state });
   }
   return items;
 }
-function snapshot(userId) {
-  const entry = active(userId);
+function snapshot(userId, socketId) {
+  const user = active(userId);
+  const entry = socketId ? user?.sockets.get(String(socketId)) : user;
   return entry
     ? {
         online: true,

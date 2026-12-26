@@ -350,6 +350,11 @@ test("user presence expires each socket independently and ignores late replicas"
   users.applyTouch({ userId, socketId: "desktop", path: "/new" });
   users.applyTouch({ userId, socketId: "mobile", path: "/stale", seenAt: now });
   assert.equal(users.snapshot(userId).path, "/new");
+  users.applyTouch({ userId, socketId: "tablet", path: "/latest", userAgent: "tablet" });
+  assert.equal(users.snapshot(userId, "desktop").path, "/new");
+  users.applyDisconnect({ userId, socketId: "tablet" });
+  assert.equal(users.snapshot(userId).path, "/new");
+  assert.equal(users.exportState().find(item => item.userId === userId && item.socketId === "desktop").userAgent, "");
   t.mock.timers.tick(15001);
   assert.deepEqual(
     users

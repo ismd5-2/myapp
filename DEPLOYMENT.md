@@ -1,3 +1,7 @@
+## 1.161.2 · Phiên, thông báo và sao lưu
+
+Đồng bộ web và worker trên MongoDB replica set 5.0 trở lên. Đọc [điều kiện sao lưu, xác minh tài chính và quay lui](docs/RECOVERY_CENTER.md) trước khi khôi phục. Không cần migration hoặc xóa Redis.
+
 ## [MCP 1.159.0 · Triển khai và khôi phục P29–P40](docs/MCP_DESK.md#phát-hành-và-khôi-phục)
 
 ## [MCP 1.158.0 · Kiểm tra và quay lui P21–P28](docs/MCP_WORKSPACE.md#phát-hành-và-khôi-phục)

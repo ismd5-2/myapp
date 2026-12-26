@@ -140,7 +140,7 @@ async function saveSettings(req, input) {
   await prepare();
   const session = await mongoose.startSession();
   try {
-    await session.withTransaction(async () => {
+    await require("./backgroundWrites").transaction(session, async () => {
       await Config.findOneAndUpdate(
         { key: settingKey },
         { $set: { value, type: "object", public: false } },
@@ -197,7 +197,8 @@ async function create(req, input) {
   const session = await mongoose.startSession();
   let result, document;
   try {
-    await session.withTransaction(
+    await require("./backgroundWrites").transaction(
+      session,
       async () => {
         const old = await Deposit.findOne(identity).select("+fingerprint").session(session).lean();
         if (old) {
@@ -274,7 +275,8 @@ async function review(req, depositId, input, attempt = 0) {
   const session = await mongoose.startSession();
   let result, document, posted;
   try {
-    await session.withTransaction(
+    await require("./backgroundWrites").transaction(
+      session,
       async () => {
         posted = null;
         document = await Deposit.findById(depositId).session(session).lean();

@@ -178,6 +178,8 @@ async function perform(
       result.documents += count;
     }
     check();
+    await require("./backupFinance").verify(connection.db, check);
+    check();
     result.credentials.status = result.credentials.encrypted ? "verified" : "not_applicable";
     result.success = true;
     result.checkedAt = new Date().toISOString();

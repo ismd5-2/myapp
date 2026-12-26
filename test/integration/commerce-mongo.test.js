@@ -107,7 +107,12 @@ test(
         () => commerce.setCart(buyer, { revision: 0, items: [{ productId: restricted.id, quantity: 1 }] }),
         { statusCode: 409 }
       );
-      await commerce.setCart(buyer, { revision: 0, items: [{ productId: p.id, quantity: 2 }] });
+      const upper = p.id.toUpperCase();
+      assert.throws(
+        () => commerce.cartInput({ revision: 0, items: [p.id, upper].map(productId => ({ productId, quantity: 1 })) }),
+        { statusCode: 400 }
+      );
+      await commerce.setCart(buyer, { revision: 0, items: [{ productId: upper, quantity: 2 }] });
       let q = await commerce.getCart(buyer),
         input = { revision: q.revision, quoteHash: q.quoteHash, idempotencyKey: crypto.randomUUID(), total: 1 };
       assert.equal((await owner.request("/api/shop/checkout", "POST", input)).status, 409);
@@ -157,6 +162,14 @@ test(
       Entitlement.create = original;
       const second = await commerce.checkout(buyer, retry);
       assert.equal(second.order.total, 120);
+      assert.deepEqual(
+        (await commerce.orders(req, { order: second.order.id, cursor: second.order.id }, true)).items,
+        []
+      );
+      assert.equal(
+        (await commerce.orders(req, { order: first.id, cursor: second.order.id }, true)).items[0].id,
+        first.id
+      );
       // Duplicate refund across different admins credits exactly once and revokes delivered content.
       const refunds = await Promise.all([
         commerce.refund(req, first.id, { reason: "Refund" }),
@@ -168,6 +181,11 @@ test(
       assert.equal((await owner.request("/api/shop/orders/" + first.id)).payload.data.items[0].delivery, "");
       assert.equal(await Entitlement.countDocuments({ order: first.id, status: "active" }), 0);
       assert.equal((await services.wallet.get(users[3]._id)).balance, 9880);
+      const finance = require("../../services/backupFinance");
+      await finance.verify(mongoose.connection.db);
+      await Entitlement.updateOne({ order: first.id }, { $set: { status: "active" } });
+      await assert.rejects(finance.verify(mongoose.connection.db), /backup_finance_mismatch/);
+      await Entitlement.updateOne({ order: first.id }, { $set: { status: "revoked" } });
       // Refund audit failure after balance/grant updates rolls everything back.
       Audit.create = async (docs, opts) => {
         if (docs[0].action === "shop.refund") throw new Error("Injected refund audit");

@@ -1,3 +1,7 @@
+## Độ tin cậy của hệ thống · 1.161.2
+
+Phiên đăng nhập và thứ tự nhận tin NotifyVN dùng giao dịch trên replica set. Kiểm thử hồi quy bao gồm thay đổi kiểu BSON, kết nối Socket.IO bị gián đoạn, hai lần cập nhật Redis chồng nhau, đối soát tài chính, lịch gửi và phân trang. Xem [hướng dẫn vận hành](../DEPLOYMENT.md) trước khi khôi phục dữ liệu.
+
 ## Trung tâm tác vụ · 1.161.1
 
 Thanh trên cùng và trang tác vụ dùng chung [số liệu qua Socket.IO](DISTRIBUTED_REALTIME.md#trung-tâm-tác-vụ-11611). HTTP dự phòng dừng ngay khi kết nối lại.

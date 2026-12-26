@@ -33,9 +33,6 @@ const keyOf = value => EJSON.stringify(value, { relaxed: !(value instanceof mong
 function hash(doc) {
   return doc ? createHash("sha256").update(serialize(doc)).digest("hex") : null;
 }
-function priorVersion(doc) {
-  return doc ? documents.version(deserialize(serialize(doc))) : null;
-}
 function validField(name) {
   check(typeof name === "string" && !["_id", "_bsontype"].includes(name) && !name.includes("."));
   workbench.field(name);
@@ -209,7 +206,9 @@ async function preview(user, body) {
       continue;
     }
     row.beforeHash = hash(current);
-    if (change.op === "rollback" ? selection.exact !== row.beforeHash : selection.revision !== priorVersion(current)) {
+    if (
+      change.op === "rollback" ? selection.exact !== row.beforeHash : selection.revision !== documents.version(current)
+    ) {
       row.reason = "conflict";
       continue;
     }

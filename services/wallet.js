@@ -277,7 +277,8 @@ async function adjust(req, userId, input) {
     const session = await mongoose.startSession();
     let result, notice;
     try {
-      await session.withTransaction(
+      await require("./backgroundWrites").transaction(
+        session,
         async () => {
           result = null;
           notice = null;

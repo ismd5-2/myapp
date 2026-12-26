@@ -37,7 +37,8 @@ async function atomic(work) {
     const session = await mongoose.startSession();
     try {
       let result;
-      await session.withTransaction(
+      await require("./backgroundWrites").transaction(
+        session,
         async () => {
           result = await work(session);
         },

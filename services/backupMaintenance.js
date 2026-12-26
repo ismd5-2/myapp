@@ -152,7 +152,11 @@ async function tick() {
       const interval = Number(process.env.BACKUP_INCREMENTAL_INTERVAL_HOURS);
       if (Number.isInteger(interval) && interval >= 1 && interval <= 168) {
         const points = await require("./backupIncremental").list();
-        if (!points.length || Date.now() - Date.parse(points[0].createdAt) >= interval * 3600000) {
+        const newest = points[0];
+        const created = Date.parse(newest?.createdAt);
+        const damaged = newest && (newest.damaged || !Number.isFinite(created));
+        if (damaged) require("./logger").warn("backup.incremental_damaged", { id: newest.id });
+        if (!newest || damaged || Date.now() - created >= interval * 3600000) {
           await require("./systemTasks").run({ kind: "backup", title: "Scheduled incremental backup" }, task =>
             backup.create({ incremental: true, pruneAfter: false }, { assert: task.assertLease })
           );

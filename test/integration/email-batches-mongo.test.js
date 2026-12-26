@@ -262,3 +262,30 @@ test("preview count changes require confirmation and expired parents cannot be r
     e => e.status === 409 || e.statusCode === 409
   );
 });
+
+test("recovery counts only active batches and remaining recipients", { skip }, async () => {
+  const { backlog } = require("../../services/recoveryDispatch");
+  const recipients = await users(3);
+  const parent = await create({
+    mode: "selected",
+    userIds: recipients.map(u => String(u._id)),
+    subject: "Review",
+    html: "<p>Test</p>"
+  });
+  async function counts() {
+    const { mail, mailBatches, mailRecipients } = await backlog();
+    return [mail, mailBatches, mailRecipients];
+  }
+  assert.deepEqual(await counts(), [0, 1, 3]);
+  await Outbox.collection.insertOne({
+    batchParent: parent._id,
+    status: "batch_pending",
+    recipientUser: recipients[0]._id
+  });
+  await Outbox.updateOne({ _id: parent._id }, { $set: { status: "batch_preparing" } });
+  assert.deepEqual(await counts(), [1, 1, 2]);
+  await Outbox.updateOne({ _id: parent._id }, { $set: { "batch.cancelled": true } });
+  assert.deepEqual(await counts(), [1, 0, 0]);
+  await Outbox.updateOne({ _id: parent._id }, { $set: { "batch.cancelled": false, expiresAt: new Date(0) } });
+  assert.deepEqual(await counts(), [1, 0, 0]);
+});

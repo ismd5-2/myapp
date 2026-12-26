@@ -230,6 +230,7 @@ async function readQueryPage(body, connection, actor, signal) {
   const reader = seek ? queryPage.keyReader(masked.options) : null;
   const cursor = queryCursor(col, pageMatch, {
     ...masked.options,
+    raw: true,
     projection: reader?.projection || masked.options.projection,
     limit,
     offset: skip,
@@ -239,7 +240,7 @@ async function readQueryPage(body, connection, actor, signal) {
   let bytes = 2;
   let anchor;
   let nextCursor = null;
-  for await (const doc of cursor) {
+  for await (const raw of cursor) {
     if (items.length === limit) {
       if (start === null) {
         const nextOffset = (after?.offset ?? offset) + limit;
@@ -247,9 +248,10 @@ async function readQueryPage(body, connection, actor, signal) {
       }
       break;
     }
+    const doc = documents.promoted(raw);
     anchor = reader?.anchor(doc);
     masked.clean(doc);
-    const row = documents.row(doc);
+    const row = documents.row(raw, undefined, doc);
     const result = options.projection ? { ...row, editable: false, revision: null, readOnlyReason: "projection" } : row;
     bytes += Buffer.byteLength(JSON.stringify(result)) + Number(items.length > 0);
     if (bytes > MAX_RESULT_BYTES) throw new AppError(413, "database_workbench.query_too_large");
@@ -308,9 +310,10 @@ function maskedProjection(options) {
 function queryCursor(
   col,
   match,
-  { sort = { _id: 1 }, projection, offset = 0, limit = 10, maxTimeMS = QUERY_MS, signal } = {}
+  { sort = { _id: 1 }, projection, offset = 0, limit = 10, maxTimeMS = QUERY_MS, signal, raw = false } = {}
 ) {
   return col.find(match, {
+    ...(raw ? { promoteValues: false, bsonRegExp: true } : {}),
     maxTimeMS,
     allowDiskUse: false,
     sort,
