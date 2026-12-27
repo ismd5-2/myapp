@@ -144,6 +144,7 @@ test(
       tool: "zalo_group_send",
       redirectUri: callback,
       name: "Zalo fixture",
+      durationHours: 0,
       zaloGroups: [{ groupRef, automatic: true }]
     };
     const client = await q("mcp/clients", registration, 201);
@@ -178,7 +179,13 @@ test(
       const handle = redirect.headers.get("location").split("#mcp-request=")[1];
       const info = await q("mcp/consent/inspect", { request: handle });
       assert.equal(info.client.zalo.groups[0].automatic, true);
-      const consent = await q("mcp/consent/decide", { request: handle, accept: true });
+      assert.equal(info.client.durationHours, 0);
+      const consent = await q("mcp/consent/decide", {
+        request: handle,
+        accept: true,
+        background: true,
+        independent: true
+      });
       const exchange = async body => {
         const response = await fetch(endpoint + "/oauth/token", {
           method: "POST",
@@ -193,6 +200,11 @@ test(
         redirect_uri: callback,
         code_verifier: verifier
       });
+      // The approving browser and device no longer exist. Inbox and send policy still apply.
+      await Registration.updateOne(
+        { _id: client.id, "grant.independent": true },
+        { $set: { "grant.session": new mongoose.Types.ObjectId(), "grant.device": new mongoose.Types.ObjectId() } }
+      ).then(result => assert.equal(result.matchedCount, 1));
       const renewed = await exchange({ grant_type: "refresh_token", refresh_token: first.refresh_token });
       assert.notEqual(renewed.access_token, first.access_token);
       sdk = new Client(

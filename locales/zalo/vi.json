@@ -341,7 +341,7 @@
     "zaloBot": "Bot được cấp",
     "zaloDaily": "Giới hạn tin mỗi ngày",
     "zaloRate": "Tin mỗi nhóm mỗi phút",
-    "zaloSession": "Mã truy cập tối đa 5 phút, phiên làm mới tối đa 8 giờ. Mất quyền hoặc dừng khẩn cấp sẽ chặn lượt gửi đang chờ.",
+    "zaloSession": "Mã truy cập tối đa 5 phút. Phiên làm mới theo thời hạn ứng dụng. Mất quyền hoặc dừng khẩn cấp sẽ chặn lượt gửi đang chờ.",
     "zaloTarget": "Nhóm đích",
     "zaloManual": "Duyệt từng tin",
     "zalo_group_messages_list": "Đọc tin nhóm",

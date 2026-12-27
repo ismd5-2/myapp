@@ -39,7 +39,8 @@ const grant = new Schema(
     lastRequestAt: Date,
     absoluteUntil: Date,
     familyKey: String,
-    background: Boolean
+    background: Boolean,
+    independent: Boolean
   },
   { _id: false }
 );
@@ -139,6 +140,7 @@ const flow = new Schema(
     session: id,
     device: id,
     trustVersion: Number,
+    independent: Boolean,
     expiresAt: { type: Date, required: true }
   },
   options

@@ -238,6 +238,27 @@ test("MCP grants require a source permission and expose no generic tools", () =>
   assert.equal(catalog.permitted({ role: "admin" }, "task_cancel"), false);
   assert.equal(catalog.permitted({ role: "admin" }, "constructor"), false);
 });
+test("Every MCP registration supports the same explicit lifetimes without promoting old logins", () => {
+  const sessions = require("../../services/mcp/sessions");
+  const { nonce } = require("../../services/mcp/policy");
+  const now = Date.now(),
+    hour = 3600000;
+  for (const tool of models.Client.schema.path("tool").enumValues) {
+    const legacy = sessions.newSession({ tool }, now, nonce);
+    assert.equal(legacy.background, false);
+    assert.equal(legacy.refreshUntil.getTime(), now + 8 * hour);
+    for (const durationHours of [8, 24, 168, 720, 2160, 0]) {
+      const grant = sessions.newSession({ tool, durationHours }, now, nonce);
+      assert.equal(grant.background, durationHours !== 8);
+      assert.equal(grant.absoluteUntil?.getTime() ?? null, durationHours ? now + durationHours * hour : null);
+      assert.equal(grant.refreshUntil.getTime(), now + Math.min(durationHours || Infinity, 720) * hour);
+      assert.equal(grant.independent, undefined);
+    }
+  }
+  assert.equal(sessions.options.durationHours.safeParse(9).success, false);
+  assert.equal(sessions.options.durationHours.safeParse("0").success, false);
+});
+
 test("Read session families detect old tokens in constant space and respect hard and idle limits", () => {
   const sessions = require("../../services/mcp/sessions");
   const access = require("../../services/mcp/policy");
@@ -660,6 +681,8 @@ test("MCP legacy registrations retain their original limit, with no credential m
   assert.equal(limitFor({ perMinute: 31 }), 30);
   assert.equal(limitFor({ perMinute: -1 }), 1);
   const old = view({ tool: "system_health", generation: "private", requests: [new Date(), new Date(0)] });
+  assert.equal(old.durationHours, 8);
+  assert.equal(old.independent, false);
   assert.equal(old.used, 1);
   assert.equal(old.paused, false);
   assert.equal(old.perMinute, 30);

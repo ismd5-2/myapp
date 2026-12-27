@@ -39,7 +39,7 @@ Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng I
 - `mcp.read` xem trạng thái và các đăng ký thuộc tài khoản hiện tại. `mcp.write` bao gồm quyền đọc, tạo và xóa đăng ký, duyệt hoặc từ chối, thu hồi kết nối của chính mình. Mỗi tài khoản tối đa 12 đăng ký.
 - Bật hoặc ngắt toàn bộ kết nối vào cần cả `mcp.write` và `system.write`. Bật, tạo, xóa, xem thử, cho phép kết nối lại và đồng ý cấp quyền cần bằng chứng xác minh Admin trong 5 phút trên đúng phiên và thiết bị. Có thể ngắt hoặc từ chối ngay khi không còn bằng chứng gần đây, vẫn cần phiên, thiết bị, CSRF và quyền tương ứng.
 - Với sức khỏe và phiên bản cần thêm `system.read`. Với tác vụ cần quyền theo `services/tasks/access.js`. Ví dụ người được ủy quyền đọc CoreJob cần `tasks.read` và `jobs.read`. Chính sách của Trung tâm tác vụ vẫn áp dụng cho tài khoản có `system.read`.
-- Mỗi lần gọi kiểm tra chủ tài khoản, thiết bị, phiên bản tin cậy, phạm vi, nguồn và công tắc. Với quyền gắn đăng nhập, kiểm tra thêm phiên và chính sách phiên đơn. Kiểm tra lại khi chuẩn bị trả kết quả thành công, sau khi ghi nhật ký. Ứng dụng không thể tự tạo bằng chứng phê duyệt.
+- Mỗi lần gọi kiểm tra chủ tài khoản, phạm vi, nguồn và công tắc. Với quyền gắn đăng nhập, kiểm tra thêm thiết bị, phiên bản tin cậy, phiên và chính sách phiên đơn. Kiểm tra lại khi chuẩn bị trả kết quả thành công, sau khi ghi nhật ký. Ứng dụng không thể tự tạo bằng chứng phê duyệt.
 - `Thu hồi kết nối` giữ Client ID, đổi thế hệ và chặn cả mã, token và yêu cầu chờ trước đó. `Xóa ứng dụng` bỏ đăng ký. `Ngắt kết nối vào` vô hiệu hóa mọi quyền MCP kết nối vào website. Sau khi bật lại phải duyệt lại từng kết nối. Xử lý ngắt trước khi ghi nhật ký để lỗi ghi không cản trở thu hồi.
 - **Tạm dừng ứng dụng** cần `mcp.write`. Ngắt quyền hiện có và chặn cả yêu cầu cấp quyền mới cho riêng ứng dụng. **Cho phép kết nối lại** cần xác minh, quyền nguồn và đúng lần tạm dừng. Ứng dụng phải bắt đầu lại OAuth. Không phục hồi mã cũ hoặc đặt lại hạn mức.
 - Chọn từ 1 đến 30 lượt mỗi phút khi đăng ký. Hạn mức mặc định của đăng ký cũ và mới là 30. Mỗi lần đọc cả nhóm tính một lượt. Số đã dùng là số lượt trong 60 giây ở thời điểm máy chủ tạo bản xem. Dùng **Tải lại** để cập nhật. Muốn đổi giới hạn, tạo đăng ký mới rồi thu hồi đăng ký cũ.
@@ -62,10 +62,11 @@ Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng I
 
 ## P0–P2 · Quyền, phiên và danh mục
 
-Đăng ký riêng giữ cơ chế tối đa 8 giờ, 120 lần đổi, giới hạn theo phiên đăng nhập và thiết bị. Gói chỉ đọc cho phép chọn 1–12 công cụ đủ điều kiện, tối đa 5 phiên riêng đang hoạt động. Tên phạm vi cách nhau bằng một dấu cách. Không tự cấp thêm khi nâng cấp. Sai tập phạm vi hoặc đổi tác vụ đã đăng ký đều bị từ chối. Quyền gửi NotifyVN, đề nghị xác minh và báo cáo tiện ích cần đăng ký riêng.
+Mọi ứng dụng kết nối vào máy chủ MCP đều có thời hạn OAuth riêng. Gói chỉ đọc cho phép chọn 1–12 công cụ đủ điều kiện, tối đa 5 phiên riêng đang hoạt động. Tên phạm vi cách nhau bằng một dấu cách. Không tự cấp thêm khi nâng cấp. Sai tập phạm vi hoặc đổi tác vụ đã đăng ký đều bị từ chối. Quyền gửi NotifyVN, đề nghị xác minh và báo cáo tiện ích cần đăng ký riêng.
 
-- Gói 8 giờ gắn phiên đăng nhập. Gói 24 giờ, 7 ngày, 30 ngày, 90 ngày và liên tục cần thêm `system.write` và xác nhận chạy nền rõ ràng. Mỗi lượt làm mới kiểm tra lại quyền hiện tại và thiết bị đã duyệt. Đăng xuất không thay thao tác thu hồi quyền nền.
-- Liên tục không có ngày kết thúc cố định. Hạn thực tế là thời điểm sớm hơn giữa giới hạn thiết bị, thời hạn đã chọn và 30 ngày kể từ lần cấp hoặc đổi gần nhất. Thiết bị tin cậy theo [chính sách hiện hành](../services/adminDeviceTrust.js) có hạn 90 ngày. Không có bearer token vĩnh viễn. Dùng mục phiên để ngắt từng phiên, hoặc tạm dừng cả ứng dụng.
+- Mặc định 8 giờ, kết thúc sớm khi phiên đăng nhập hoặc thiết bị hết hiệu lực. Các lựa chọn 24 giờ, 7 ngày, 30 ngày, 90 ngày và Liên tục cần thêm `system.write` và xác nhận chạy nền. Khi cấp quyền và đổi mã lần đầu vẫn cần phiên quản trị và thiết bị tin cậy. Sau khi cấp, quyền nền mới hoạt động cả khi đăng xuất, thiết bị hết hạn hoặc bị thu hồi tin cậy. Dùng Tạm dừng hoặc thu hồi OAuth để ngắt ngay.
+- Trong Chi tiết và kiểm tra → Kết nối, chọn thời hạn và bấm Đổi thời hạn. Thao tác này ngắt mọi phiên và hủy yêu cầu OAuth của ứng dụng. Với Zalo, hộp thư và lượt gửi đang chờ của thế hệ cũ cũng bị hủy. Kết nối lại bằng cùng client ID. Phiên cũ giữ ràng buộc ban đầu đến khi cấp lại OAuth. Khi quay lui hãy ngắt phiên mới và cấp lại sau khi khôi phục đồng bộ máy chủ và worker.
+- Liên tục không có ngày hết hạn cố định. Mỗi access token tối đa 5 phút. Ứng dụng phải hỗ trợ làm mới, lưu ngay refresh token mới và tránh đổi song song. Phiên mới không giới hạn số lần đổi. Dùng lại mã cũ sẽ thu hồi phiên. Sau 30 ngày không làm mới hoặc khi đến hạn riêng của ứng dụng, cần cấp lại quyền. Máy chủ kiểm tra lại tài khoản, quyền nguồn, quyền quản trị và chính sách hiện hành khi sử dụng và làm mới.
 - Danh sách cho phép gồm tối đa 8 IP chính xác, không nhận CIDR. Chỉ khai báo khi đã kiểm tra cấu hình proxy. Giới hạn giờ và ngày tùy chọn đến 1.800 và 43.200 lượt, theo cửa sổ UTC. Tất cả phiên chia sẻ giới hạn trượt 60 giây. `tools/call`, `resources/read`, `prompts/get` đều chiếm lượt. Với 429 kiểm tra thêm giờ và ngày trước khi thử lại.
 - Lưu lượng xem tối đa 2.000 biên nhận của 24 giờ qua trên các ứng dụng hiện có của chủ tài khoản, chia 24 khoảng. Xem cờ cắt bớt và thời điểm lấy mẫu. Chẩn đoán trong Admin không thử trực tiếp URL chuyển hướng.
 
@@ -200,12 +201,13 @@ SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chu
 
 ### API quản trị theo ứng dụng
 
-Các đường dẫn sau dùng chung tiền tố `/api/admin/core/mcp/clients/:id` với phiên Admin, quyền theo chủ sở hữu, bảo vệ thiết bị và CSRF cho thao tác POST. Đọc mã lần tạm dừng từ `pauseId` của đăng ký đã dừng. Nếu dữ liệu đã thay đổi, tải lại trước khi tiếp tục.
+Các đường dẫn sau dùng chung tiền tố `/api/admin/core/mcp/clients/:id` với phiên Admin, quyền theo chủ sở hữu, bảo vệ thiết bị và CSRF cho thao tác thay đổi dữ liệu. Đọc mã lần tạm dừng từ `pauseId` của đăng ký đã dừng. Nếu dữ liệu đã thay đổi, tải lại trước khi tiếp tục.
 
 | Đường dẫn | Tham số | Điều kiện bổ sung |
 | --- | --- | --- |
 | `POST /preview` | `{}` hoặc `{ "tool": "system_health", "arguments": {} }` | Công cụ đọc, xác minh gần đây, quyền quản lý và quyền nguồn, chưa bị dừng |
 | `GET /activity` | Không có | Quyền đọc MCP và nhật ký |
+| `PUT /duration` | `{"revision":"…","durationHours":0}` | Dùng `durationRevision` hiện tại. Cần `mcp.write`, `system.write` và xác minh gần đây. Chấp nhận 8, 24, 168, 720, 2160 hoặc 0 (Liên tục). Sau khi lưu phải cấp lại OAuth. |
 | `POST /pause` | `{}` | Quyền quản lý, có thể dừng ngay |
 | `POST /resume` | `{"pauseId":"…"}` | Xác minh gần đây, quyền quản lý và quyền nguồn |
 | `DELETE /sessions/:ref` | Mã phiên hiển thị cho chủ sở hữu | Chỉ thu hồi một phiên trong gói. |

@@ -341,7 +341,7 @@
     "zaloBot": "Granted bot",
     "zaloDaily": "Daily message limit",
     "zaloRate": "Messages per group per minute",
-    "zaloSession": "Access lasts up to five minutes and refresh up to eight hours. Revocation or emergency stop blocks queued sends.",
+    "zaloSession": "Access tokens last up to five minutes. Renewal follows the app duration. Revocation or emergency stop blocks queued sends.",
     "zaloTarget": "Target group",
     "zaloManual": "Review every message",
     "zalo_group_messages_list": "Read group messages",

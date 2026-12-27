@@ -278,8 +278,13 @@ for (const platform of [false, true, "ops"])
           const info = await person.call("/consent/inspect", "POST", { request });
           assert.equal(info.payload.data.client.id, client.id);
           const approved =
-            client.durationHours !== 8 && client.tool === "bundle"
-              ? await person.call("/consent/decide", "POST", { request, accept: true, background: true })
+            client.durationHours !== 8
+              ? await person.call("/consent/decide", "POST", {
+                  request,
+                  accept: true,
+                  background: true,
+                  ...(client.tool !== "bundle" ? { independent: true } : {})
+                })
               : await decide(person, request, true);
           assert.equal(approved.status, 200);
           const dest = new URL(approved.payload.data.redirect);
@@ -834,6 +839,54 @@ for (const platform of [false, true, "ops"])
               await sdk.close();
             }
           });
+          await t.test(
+            "Independent OAuth survives device removal and changing duration fences existing credentials",
+            async () => {
+              assert.equal((await register(owner, { ...fields, durationHours: 0 })).status, 403);
+              assert.equal((await register(operator, { ...system, durationHours: -1 })).status, 400);
+              const created = await register(operator, { ...system, durationHours: 0 });
+              assert.equal(created.status, 201);
+              const client = created.payload.data;
+              const path = "/clients/" + client.id;
+              const pending = await authorize(client);
+              const incomplete = { request: pending.request, accept: true, background: true };
+              assert.equal((await operator.call("/consent/decide", "POST", incomplete)).status, 400);
+              const first = await issue(operator, client);
+              const doc = await Registration.findById(client.id).select("+grant").lean();
+              assert.equal(doc.grant.independent, true);
+              assert.equal(doc.grant.absoluteUntil, null);
+              await Registration.updateOne(
+                { _id: client.id },
+                { $set: { "grant.session": otherId(), "grant.device": otherId() } }
+              );
+              const refresh = token =>
+                post(issuer.token_endpoint, {
+                  client_id: client.id,
+                  resource: endpoint,
+                  grant_type: "refresh_token",
+                  refresh_token: token
+                });
+              assert.equal((await call(first.access_token, "tools/list")).status, 200);
+              const result = await refresh(first.refresh_token);
+              assert.equal(result.status, 200);
+              const next = await result.json();
+              assert.equal((await call(first.access_token, "tools/list")).status, 401);
+              assert.equal((await call(next.access_token, "tools/list")).status, 200);
+              const live = (await operator.call()).payload.data.clients.find(c => c.id === client.id);
+              assert.equal(live.independent, true);
+              const change = revision => operator.call(path + "/duration", "PUT", { durationHours: 8, revision });
+              assert.equal((await change(client.durationRevision)).status, 409);
+              const flow = await authorize(client);
+              assert.equal((await change(live.durationRevision)).status, 200);
+              assert.equal((await decide(operator, flow.request, true)).status, 404);
+              assert.equal((await call(next.access_token, "tools/list")).status, 401);
+              assert.equal((await refresh(next.refresh_token)).status, 400);
+              const login = await issue(operator, { ...client, durationHours: 8 });
+              await Registration.updateOne({ _id: client.id }, { $set: { "grant.device": otherId() } });
+              assert.equal((await call(login.access_token, "tools/list")).status, 403);
+              assert.equal((await operator.call(path, "DELETE")).status, 200);
+            }
+          );
           await t.test(
             "Read bundles bind every scope, use explicit background consent and isolate rotating sessions",
             async () => {

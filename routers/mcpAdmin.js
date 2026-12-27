@@ -132,6 +132,9 @@ router.post(
   async (req, res) => res.apiSuccess(await require("../services/mcp/zaloSettings").update(req))
 );
 router.use("/clients/:id/zalo-webhook", require("../services/zaloBot/webhook").router());
+router.put("/clients/:id/duration", requireAction, recent, async (req, res) =>
+  res.apiSuccess(await management.setDuration(req))
+);
 router.post("/clients/:id/pause", async (req, res) => res.apiSuccess(await management.setPaused(req, true)));
 router.post("/clients/:id/resume", requireAction, async (req, res) =>
   res.apiSuccess(await management.setPaused(req, false))
