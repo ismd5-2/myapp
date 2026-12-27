@@ -143,11 +143,17 @@ test("Package inspection checks manifest, byte hash, repeated builds and missing
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-desk-"));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const file = "fixture.apk";
-  fs.writeFileSync(path.join(folder, file), "sample package");
+  const filename = path.join(folder, file);
+  // The filesystem can report a fractional millisecond ahead of Date.now().
+  t.mock.timers.enable({ apis: ["Date"], now });
+  fs.writeFileSync(filename, "sample package");
+  const seconds = now / 1000;
+  fs.utimesSync(filename, seconds, seconds);
   const row = { product: "agent", code: 21, version: "0.6.21", file, expected: "a".repeat(64) };
   const manifest = "package: name='com.ismd5.agent' versionCode='21' versionName='0.6.21'";
   const { builds } = await cli.packages([row], folder, () => manifest);
   assert.equal(builds[0].bytes, 14);
+  assert.equal(builds[0].builtAt, at);
   assert(!JSON.stringify(builds).includes(file));
   assert.throws(() => cli.checkIdentity({ ...row, code: 20 }, manifest));
   assert.throws(() => cli.checkIdentity({ ...row, version: "0.6.20" }, manifest));
@@ -165,6 +171,9 @@ test("Package inspection checks manifest, byte hash, repeated builds and missing
   assert.deepEqual(tested.issues, ["artifact", "coverage"]);
   assert(!data.validate("packages", { ...sample, builds: [builds[0], builds[0]] }, Date.now()));
   assert(!data.validate("packages", { ...sample, builds: [] }, Date.now()));
+
+  fs.utimesSync(filename, seconds, seconds + 1);
+  await assert.rejects(cli.packages([row], folder, () => manifest), { message: "package" });
 });
 test("CI retries cost hosted seconds only. Internal reconciliation never certifies bank payment", () => {
   const row = { hostedSeconds: 20, unknownSeconds: 3, attempt: 1, completedAt: new Date(now) };

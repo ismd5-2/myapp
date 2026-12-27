@@ -4,7 +4,9 @@ Một bản cài có thể nối **một Fanpage và một tài khoản cá nhâ
 
 ## Chuẩn bị máy chủ
 
-Đồng bộ phiên bản web và worker, đồng hồ, cấu hình HTTPS, MongoDB và khóa mã hóa hiện có. Bản Compose chính chuyển tiếp các biến dưới đây. Với hệ thống triển khai khác, cấp các biến cho tiến trình web và worker qua kho bí mật của môi trường. Khởi động lại cả hai sau thay đổi. Không ghi chuỗi truy vấn, nội dung, chữ ký hoặc header cấp quyền ở proxy. Không dán cookie, khóa hay token vào chat, OAuth, URL chuyển hướng hoặc Git.
+Đồng bộ phiên bản web và worker, đồng hồ, cấu hình HTTPS, MongoDB và khóa mã hóa hiện có. Cấp biến cho tiến trình chạy `server.js` qua kho bí mật của môi trường. Nếu tách worker Messenger, dùng cùng cấu hình cho worker đó. Khởi động lại các tiến trình liên quan sau thay đổi. Không ghi chuỗi truy vấn, nội dung, chữ ký hoặc header cấp quyền ở proxy. Không dán cookie, khóa hay token vào chat, OAuth, URL chuyển hướng hoặc Git.
+
+**Production AWS** giữ nguyên cấu hình đã nghiệm thu theo [quy trình phát hành](AWS_SOURCE_RELEASE.md) và [issue #356](https://github.com/ismd5-2/myapp/issues/356). Bản phát hành mã giữ hai kênh tắt. Cần nghiệm thu và phê duyệt riêng trước khi thay đổi môi trường dịch vụ trên AWS. Không áp dụng ví dụ standalone bên dưới cho production AWS.
 
 | Biến | Cách cấp |
 | --- | --- |
@@ -18,6 +20,27 @@ Một bản cài có thể nối **một Fanpage và một tài khoản cá nhâ
 | `FB_MCP_EVENT_URL`, `FB_MCP_EVENT_SECRET` | Tùy chọn. Địa chỉ nhận sự kiện HTTPS của ứng dụng AI và khóa ký riêng. Cùng một đầu nhận cho các kênh được chọn. |
 
 Chỉ điền bộ biến của kênh cần dùng. Tạo từng khóa tự cấp bằng một lần chạy riêng `openssl rand -hex 32` trong môi trường quản lý bí mật. Mỗi giá trị bí mật phải có ít nhất 32 ký tự ASCII hiển thị, không có khoảng trắng. Không dùng chung App Secret với khóa ký cầu nối hoặc đầu nhận.
+
+### Docker Compose cho bản standalone
+
+Compose mặc định không chuyển các biến `FB_*` trong `.env` vào container. Để bật trên bản standalone, lưu ví dụ sau vào tệp riêng ngoài kho mã. Chỉ giữ các tên biến cần dùng và cấp giá trị qua môi trường chạy Compose. Worker Messenger chạy trong dịch vụ `app`. Dịch vụ quản lý VPS không cần khóa Messenger.
+
+```yaml
+services:
+  app:
+    environment:
+      - FB_MESSENGER_OWNER_ID
+      - FB_PAGE_ID
+      - FB_PAGE_ACCESS_TOKEN
+      - FB_PAGE_APP_SECRET
+      - FB_PAGE_VERIFY_TOKEN
+      - FB_PERSONAL_ID
+      - FB_PERSONAL_BRIDGE_SECRET
+      - FB_MCP_EVENT_URL
+      - FB_MCP_EVENT_SECRET
+```
+
+Kiểm tra bằng `docker compose -f docker-compose.yml -f /etc/ismd5/messenger.yml config --quiet` rồi dùng cùng cặp tệp khi tạo lại `app` ở bản standalone. Khi tắt, bỏ tệp bổ sung và tạo lại dịch vụ. Giữ `FB_COOKIES` riêng trong tiến trình Python kể cả khi chạy thử.
 
 ## Fanpage qua Messenger Platform
 

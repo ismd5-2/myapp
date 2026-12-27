@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { randomBytes, createHash } = require("node:crypto");
 const mongoose = require("mongoose");
 const { Client, StreamableHTTPClientTransport } = require("@modelcontextprotocol/client");
-const { httpClient } = require("../helpers/core-client");
+const { httpClient, until } = require("../helpers/core-client");
 const approve = require("../helpers/admin-action");
 const createApp = require("../../app");
 const services = require("../../services");
@@ -217,8 +217,18 @@ test(
         }),
         { timeout: 5000 }
       );
+      return renewed.access_token;
     }
-    await connect(client);
+    const wait = (bearer, params = {}, signal = AbortSignal.timeout(5000)) =>
+      fetch(endpoint + "/zalo/events/wait?" + new URLSearchParams(params), {
+        headers: { Authorization: "Bearer " + bearer },
+        signal
+      });
+    const invalid = await wait(secret());
+    assert.equal(invalid.status, 401);
+    assert.match(invalid.headers.get("www-authenticate"), /oauth-protected-resource/);
+    const legacyToken = await connect(client);
+    assert.deepEqual(await (await wait(legacyToken)).json(), { events: [], nextCursor: null, hasMore: false });
     assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), [
       "zalo_delivery_status",
       "zalo_group_list",
@@ -319,7 +329,7 @@ test(
     const app = await adminClient();
     assert.equal(app.tools.length, 10);
     assert.equal(app.authorizedUntil, null);
-    await connect(app);
+    const bearer = await connect(app);
     assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), app.tools.sort());
     const saved = await Registration.findById(app.id).select("+grant +binding").lean();
     const inbound = (kind, text, opts = {}) => webhook({ ...message(kind, text), date: Date.now(), ...opts });
@@ -333,6 +343,34 @@ test(
       assert.ok(response.structuredContent, name + " " + JSON.stringify(response.content?.[0]?.text?.slice(0, 60)));
       return response.structuredContent;
     };
+    const waiting = () => Registration.exists({ _id: client.id, zaloWait: { $type: "string" } });
+    await t.test("wait rejects foreign parameters and releases disconnected and replaced connections", async () => {
+      for (const params of [{ timeout: "-1" }, { groupRef }, { cursor: "invalid" }, { access_token: "invalid" }])
+        assert.equal((await wait(bearer, params)).status, 400);
+      const previous = wait(bearer);
+      await until(waiting);
+      const controller = new AbortController();
+      const current = wait(bearer, {}, controller.signal);
+      assert.equal((await previous).status, 409);
+      assert.ok(await waiting());
+      controller.abort();
+      await assert.rejects(current, { name: "AbortError" });
+      await until(async () => !(await waiting()));
+    });
+    const empty = await wait(bearer, { timeout: 1 });
+    assert.equal(empty.status, 200);
+    assert.match(empty.headers.get("cache-control"), /no-store/);
+    const idle = await empty.json();
+    assert.deepEqual(idle.events, []);
+    assert.equal(idle.hasMore, false);
+    await t.test("a token expiring during a wait returns the OAuth challenge", async () => {
+      const expires = new Date(Date.now() + 1000);
+      await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": expires } });
+      const expiring = wait(bearer);
+      await until(waiting);
+      assert.equal((await expiring).status, 401);
+      await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": saved.grant.accessUntil } });
+    });
     const events = [];
     const original = transport.fetchJSON;
     const sendFake = original.mock;
@@ -365,12 +403,22 @@ test(
     await register({ action: "save", revision: initialHook.revision, url: dest, enabled: true });
     const msg = { ...message("GROUP", "Còn món gà không?"), date: Date.now() };
     msg.from.display_name = "An";
+    const pendingWait = wait(bearer, { cursor: idle.nextCursor });
+    await until(waiting);
     const incoming = await Promise.all([webhook(msg), webhook(msg)]);
     assert.deepEqual(
       incoming.map(r => r.status),
       [200, 200]
     );
     assert.equal(await Event.countDocuments(), 1);
+    const signal = await (await pendingWait).json();
+    const stored = await Event.findOne().lean();
+    assert.deepEqual(signal.events, [{ messageRef: stored._id, groupRef, receivedAt: stored.createdAt.toISOString() }]);
+    assert.equal(signal.hasMore, false);
+    assert.equal(stored.readAt, undefined);
+    assert.equal(stored.acknowledgedAt, undefined);
+    assert.equal((await Registration.findById(client.id)).calls, saved.calls);
+    assert.deepEqual((await (await wait(bearer)).json()).events, signal.events);
     await hookService.dispatch();
     assert.equal((await Event.findOne()).state, "queued");
     await Event.updateOne({}, { $set: { nextAt: new Date() } });
@@ -379,7 +427,7 @@ test(
     assert.deepEqual(events[1], events[2]);
     assert.doesNotMatch(JSON.stringify(events), /raw-GROUP|món|sender|Còn/);
     await inbound("GROUP", "Bàn số hai");
-    const firstPage = await invoke("group_messages_list", { limit: 1 });
+    const firstPage = await invoke("group_messages_list", { cursor: idle.nextCursor, limit: 1 });
     assert.equal(firstPage.hasMore, true);
     const source = firstPage.messages[0];
     assert.equal(source.text, msg.text);
@@ -389,6 +437,17 @@ test(
     const second = (await invoke("group_messages_list", { cursor: firstPage.nextCursor })).messages;
     assert.equal(second.length, 1);
     assert.equal(second[0].text, "Bàn số hai");
+    await t.test("wait and MCP share cursor scope and recover missed unacknowledged messages", async () => {
+      const replay = async cursor => (await (await wait(bearer, { cursor })).json()).events.map(e => e.messageRef);
+      assert.deepEqual(await replay(idle.nextCursor), [source.messageRef, second[0].messageRef]);
+      assert.deepEqual(await replay(firstPage.nextCursor), [second[0].messageRef]);
+      const fromWait = await invoke("group_messages_list", { cursor: signal.nextCursor });
+      assert.deepEqual(fromWait.messages, second);
+      const filtered = await invoke("group_messages_list", { groupRef });
+      assert.equal((await wait(bearer, { cursor: filtered.nextCursor })).status, 400);
+      const stale = common.wrap({ ...common.unwrap(signal.nextCursor), expires: Date.now() - 1 });
+      assert.equal((await (await wait(bearer, { cursor: stale })).json()).reason, "cursor_expired");
+    });
     assert.ok((await call("zalo_group_messages_list", { cursor: firstPage.nextCursor, groupRef })).isError);
     // Even the same owner cannot transfer an event or a cursor to another registration.
     const other = { ...saved, _id: "mcpc_" + secret() };
@@ -476,6 +535,11 @@ test(
     const dm = (await invoke("private_messages_list")).messages[0];
     assert.equal(dm?.text, "Hỏi riêng");
     assert.equal(dm.rawWebhook, undefined);
+    const afterAck = await (await wait(bearer)).json();
+    assert.deepEqual(
+      afterAck.events.map(e => e.messageRef),
+      [second[0].messageRef]
+    );
     assert.ok((await call("zalo_group_preview", { ...reply, replyToMessageRef: dm.messageRef })).isError);
     const settings = { revision: 0, auto: true, links: false, media: false };
     await send("aiSettings", settings);
@@ -499,7 +563,16 @@ test(
     assert.equal(stopped.reconnect, false);
     assert.equal((await Delivery.findById(queued.requestId)).state, "cancelled");
     assert.equal((await invoke("group_preview", data)).reason, "stopped");
+    const checkpoint = await (await wait(bearer)).json();
+    const lastWait = wait(bearer, { timeout: 2, cursor: checkpoint.nextCursor });
+    await until(waiting);
+    await Registration.updateOne({ _id: client.id }, { $set: { zaloWaitRequests: Array(30).fill(new Date()) } });
+    const throttled = await wait(bearer);
+    assert.equal(throttled.status, 429);
+    assert.ok(await waiting());
     await q(path + "/revoke", {});
+    assert.equal((await lastWait).status, 401);
+    assert.equal((await wait(bearer)).status, 401);
     assert.equal(await Event.countDocuments({ body: { $exists: true } }), 0);
     const additional = common.id();
     await Target.create({
@@ -560,6 +633,8 @@ test(
     const audit = await require("../../models/AuditLog")
       .find({ resource: { $in: ["zalo", "mcp"] } })
       .lean();
+    for (const secretValue of [bearer, msg.text, idle.nextCursor])
+      assert.equal(JSON.stringify(audit).includes(secretValue), false);
     assert.doesNotMatch(JSON.stringify([audit, await q("zalo")]), /raw-GROUP|dummyForTests|testhook|Nghiệm thu nội bộ/);
   }
 );

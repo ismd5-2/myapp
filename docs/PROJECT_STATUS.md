@@ -1,6 +1,10 @@
-## [Tiện ích · 1.172.1](ADDONS.md)
+## [Tiện ích · 1.173.1](ADDONS.md)
 
 Các lượt chạy độc lập có thể dùng cùng tiện ích mà vẫn giữ phiên native trên node. Bảng hiệu năng tách lượt bị từ chối do đạt giới hạn. Thư viện hiển thị gói không tương thích theo từng mục và cho phép thay thế khi đủ điều kiện. Giữ định dạng sao lưu v2, các gói đã cài và cấu hình hiện tại. Không cần chuyển đổi dữ liệu.
+
+## [Chờ tin nhóm Zalo qua MCP · 1.173.0](ZALO_MCP_DIALOGUE.md)
+
+Đã bổ sung long polling theo ứng dụng, dùng chung OAuth và cursor hộp thư, kèm mẫu tiến trình Node.js. Webhook hiện tại vẫn hoạt động. Tích hợp vào từng Agent và việc chạy nền thực tế cần được xác minh riêng.
 
 ## [Facebook Messenger và MCP · 1.172.0](FACEBOOK_MESSENGER.md)
 

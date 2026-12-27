@@ -1172,6 +1172,8 @@ function publishUserPresence(socket, payload = {}) {
 async function onClusterMessage(message) {
   const payload = message?.payload || {};
   switch (message?.type) {
+    case "zalo-inbox-wake":
+      return require("./zaloBot/waiters").receive(payload);
     case "production-gate":
       return productionUpdate.receive(payload);
     case "release-maintenance":

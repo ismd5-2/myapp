@@ -109,6 +109,8 @@ const client = new Schema(
     facebookNotify: Boolean,
     facebookReply: Boolean,
     zaloVersion: Number,
+    zaloWait: { type: String, select: false },
+    zaloWaitRequests: { type: [Date], default: undefined, select: false },
     zaloRoutes: { type: [String], default: undefined, select: false },
     mikaDevice: { type: id },
     taskIds: { type: [id], default: undefined },

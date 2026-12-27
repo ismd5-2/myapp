@@ -1,6 +1,6 @@
-# Zalo Bot và MCP hai chiều · 1.170.0
+# Zalo Bot và MCP hai chiều · 1.173.0
 
-QuangIT có thể đưa tin nhắn văn bản mới vào hộp thư của từng ứng dụng, báo có tin qua HTTPS, nhận câu trả lời qua MCP và chuyển tới đúng cuộc trò chuyện. Ứng dụng phải hỗ trợ khởi chạy tác vụ từ webhook để tự phản hồi. Không lấy URL chuyển hướng OAuth làm URL nhận sự kiện. Nếu chưa có đầu nhận, vẫn đọc được qua MCP khi chủ ứng dụng chủ động chạy tác vụ.
+QuangIT lưu tin đủ điều kiện vào hộp thư riêng của từng ứng dụng. Với tin nhóm, một tiến trình nền có thể chờ thông báo qua long polling ngay cả khi ứng dụng không có địa chỉ HTTPS công khai. Webhook có chữ ký vẫn hỗ trợ cả nhóm và chat riêng. Cả hai cách đều dùng chung hộp thư và các công cụ MCP để đọc, trả lời và xác nhận xử lý.
 
 ## Cấp quyền cho Muse hoặc ứng dụng khác
 
@@ -32,6 +32,47 @@ Dùng Streamable HTTP tại `/mcp`, OAuth Authorization Code, PKCE S256, client 
 - Mỗi lần ACK gửi 1–100 mã. Kết quả `{acknowledged:[...],rejected:[{messageRef,reason}]}`. Sai quyền và không tìm thấy đều trả `unavailable`. ACK lặp giữ kết quả. ACK xóa văn bản, giữ dấu đã xử lý tối đa 30 ngày. Hộp thư cho đọc trong 48 giờ, tin đã ACK chỉ có trạng thái khi chọn xem cả tin đã xử lý. Không bảo đảm đồng bộ tin sửa/xóa từ Zalo.
 - Nhóm dùng `zalo_group_preview` và `zalo_group_send` với `groupRef`, `text` hoặc `assetRef`, thêm `replyToMessageRef` để trả lời trong 24 giờ. Cùng quy tắc cho chat riêng nhưng chỉ văn bản. Gửi kèm `eventId` duy nhất và giữ nguyên toàn bộ tham số khi thử lại. Một mã tin gốc có tối đa một yêu cầu trả lời từ một ứng dụng. Chưa có API xác minh trích dẫn gốc. Mặc định hoặc `native_required` sẽ chặn với `quote_unsupported`. Chỉ dùng `plain_allowed` khi đã đồng ý gửi tin thường vào đúng cuộc trò chuyện.
 - Preview trả `decision` (allow, review, block), `reason`, `deliveryMode`, `policyVersion`, `text`, `characters`, `requiresApproval` cùng đích, đoạn trích `replyTo`, tệp và `nextOpenAt` khi có. Send trả `state`, `updatedAt`, `decision`, `deliveryMode` cùng lý do, thời hạn và mã `requestId` nếu được tiếp nhận. Chặn không tạo việc. Lưu bền vững kết quả và mã yêu cầu trước khi ACK. Tra `zalo_delivery_status` bằng `requestId`. `pending_approval` chờ tối đa 300 giây. `accepted` chỉ xác nhận Zalo tiếp nhận. Trạng thái `unknown` cần đối soát thủ công.
+
+## Chờ tin nhóm bằng long polling
+
+Mỗi AI Agent dùng một đăng ký MCP riêng. Cần quyền đọc ít nhất một nhóm, scope `mcp.zalo.messages.read` và một tiến trình có thể chạy khi màn hình AI đã đóng. Không cần đăng ký webhook nhận sự kiện của ứng dụng, mở cổng hay tạo khóa mới. Vẫn giữ webhook **từ Zalo vào QuangIT**. Nếu đã có webhook **từ QuangIT đến ứng dụng**, có thể tắt hoặc chống trùng bằng `messageRef`.
+
+```http
+GET /mcp/zalo/events/wait?timeout=25 HTTP/1.1
+Host: app.example.com
+Authorization: Bearer <access_token>
+Accept: application/json
+```
+
+Dùng đúng máy chủ và access token của resource `/mcp`. Lần đầu bỏ tham số `cursor`. Các lượt sau mã hóa giá trị bằng `URLSearchParams`. Chỉ nhận cursor từ tuyến này hoặc từ `zalo_group_messages_list` khi bỏ `groupRef` và dùng `onlyUnacknowledged: true`. Thời gian chờ là số giây nguyên dương, mặc định 25, giới hạn 30. Đặt timeout phía client khoảng 35 giây.
+
+```json
+{
+  "events": [
+    { "messageRef": "...", "groupRef": "...", "receivedAt": "2026-12-28T00:50:00.000Z" }
+  ],
+  "nextCursor": "...",
+  "hasMore": false
+}
+```
+
+Tối đa 50 tin mỗi trang, theo thứ tự lưu. Tin chưa ACK sau cursor có sẵn sẽ trả ngay. Khi chưa có tin, máy chủ chờ tín hiệu và kiểm tra lại hộp thư khi hết thời gian. Kết quả trống có `events: []` và `hasMore: false`. Tín hiệu không đánh dấu đã đọc, không ACK, không chứa tên người gửi, nội dung, tệp, JSON gốc hoặc tin riêng. Ứng dụng Zalo hợp lệ chưa được cấp đọc nhóm nhận danh sách rỗng với `nextCursor: null`. Dừng vòng lặp và kiểm tra quyền nếu gặp trường hợp này.
+
+### Cấu hình máy chủ
+
+Chuyển tiếp `GET /mcp/zalo/events/wait` cùng Host, giao thức gốc và Authorization như MCP. Bỏ cache, tránh ghi query, header xác thực và nội dung vào log. Giữ timeout đọc của proxy lớn hơn 30 giây, ví dụ 60 giây. Không thêm cổng hoặc khóa. Cập nhật đồng bộ các tiến trình. Trên cụm nhiều web, dùng chung MongoDB và Redis realtime với cùng prefix để đánh thức ngay giữa các máy. Nếu lỡ tín hiệu, lượt chờ kiểm tra lại MongoDB khi hết hạn. Khi quay lui, dừng vòng lặp phía Agent rồi chuyển về webhook hoặc đọc hộp thư qua MCP.
+
+### Vòng lặp phía Agent
+
+Xem [mẫu Node.js 22](../examples/zalo-events-wait.js). Truyền `origin` HTTPS tin cậy, hàm `getAccessToken({refresh})` dùng chung kho OAuth với MCP, `callTool(name, args)` trả `structuredContent`, hàm `handle(message)` và `signal` để dừng. Chỉ gọi mô hình trong `handle` nếu cần. Một lượt chờ rỗng không cần gọi MCP hay mô hình. Với timeout 25 giây, một ngày không có tin vẫn có khoảng 3.456 lượt HTTP chờ cùng các lần gia hạn OAuth.
+
+1. Khi khởi động, bắt đầu từ đầu hộp thư chưa ACK. Khi hết giờ và không có tin, tiếp tục chờ với cursor trả về. Đối soát từ đầu sau mỗi 30–60 phút hoặc khi nhận `reason: "cursor_expired"`.
+2. Khi nhận tín hiệu, gọi `zalo_group_messages_list` bằng **cursor trước lượt chờ**. Dùng ngay `nextCursor` của tín hiệu sẽ bỏ qua các tin vừa báo. Trang đọc có thể ngắn hơn do giới hạn dung lượng. Chỉ chuyển tới `nextCursor` của trang đã đọc sau khi xử lý thành công. Nếu còn trang, tiếp tục ngay.
+3. Kiểm tra trùng theo `messageRef`, lưu ý định gửi và kết quả trước khi ACK. Mẫu cần thêm scope `mcp.zalo.messages.ack`. Khi lỗi xử lý hoặc ACK, giữ tin chưa xác nhận để đối soát. Đăng ký chỉ đọc cần tự lưu vị trí đã xử lý và chống trùng thay cho ACK.
+4. Khi mạng lỗi hoặc HTTP 5xx, chờ vài giây rồi nối lại bằng cursor an toàn cuối. Khi 401, dùng cùng bộ quản lý OAuth để làm mới một lần, lưu cặp token mới và kết nối lại. Tránh hai tiến trình dùng cùng refresh token. Nếu vẫn lỗi, kiểm tra lại ủy quyền. HTTP 403 yêu cầu kiểm tra quyền và nguồn. HTTP 400 báo tham số sai hoặc cursor không đúng phạm vi.
+5. Mỗi đăng ký chỉ có một lượt chờ. Yêu cầu hợp lệ mới thay lượt cũ. Lượt cũ nhận 409 `wait_replaced` và nên dừng để tránh tranh kết nối. Ngắt HTTP sẽ hủy chờ. Giới hạn riêng 30 lượt chờ trong 60 giây trên mỗi ứng dụng, ngoài giới hạn HTTP chung. Khi gặp 429, tôn trọng `Retry-After`. Lượt chờ không trừ hạn mức gọi công cụ MCP.
+
+Trước khi tắt lịch kiểm tra cũ, đóng màn hình Agent, gửi một tin thử vào nhóm được phép và kiểm tra một lượt xử lý, ACK thành công, không có lượt gọi mô hình trong lúc rảnh. Ngắt mạng rồi gửi thêm tin để kiểm tra phát lại. Nếu nền tảng chỉ có thể chạy công cụ trong một lượt hội thoại, cần chạy tiến trình này ở nơi có thể gọi tác vụ của Agent.
 
 ## Webhook đánh thức ứng dụng
 

@@ -5,6 +5,7 @@ const { Event, Offset, Callback, Conversation } = require("../../models/ZaloInbo
 const { z, id, hash, wrap, unwrap, day, ref, check, sensitive } = require("./common");
 const conversations = require("./conversations");
 const { change } = require("./signals");
+const waiters = require("./waiters");
 const optional = require("../optionalTransaction");
 
 const policyFor = (client, kind, target) =>
@@ -94,15 +95,17 @@ async function store(client, target, m, text, webhook) {
     expires: new Date(now.getTime() + 2 * day),
     ...notification(target.kind, callback, now)
   };
+  // Keep the offset alive while a background grant is still receiving messages.
   const counter = hash(client._id, client.generation, target.kind);
   // Sequence and payload commit together on replica sets. On a standalone
   // the single embedded event also survives a crash before wakeup. A scan
   // of unacknowledged records from cursor=null recovers any late insertion.
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      await optional(Event.db, async session => {
+      const waiting = await optional(Event.db, async session => {
+        let live;
         if (session) {
-          const live = await Client.updateOne(
+          live = await Client.findOneAndUpdate(
             {
               _id: client._id,
               generation: client.generation,
@@ -112,8 +115,10 @@ async function store(client, target, m, text, webhook) {
             },
             { $set: { updatedAt: new Date() } },
             { session }
-          );
-          if (!live.matchedCount) return;
+          )
+            .select("_id zaloWait")
+            .lean();
+          if (!live) return;
           if (target.kind === "PRIVATE") {
             const consent = await Conversation.updateOne(
               { _id: target._id, revision: target.revision, agreedAt: { $type: "date" }, expires: { $gt: new Date() } },
@@ -125,11 +130,15 @@ async function store(client, target, m, text, webhook) {
         }
         const next = await Offset.findOneAndUpdate(
           { _id: counter },
-          { $inc: { position: 1 }, $setOnInsert: { expires: new Date(Date.now() + 30 * day) } },
+          { $inc: { position: 1 }, $set: { expires: new Date(Date.now() + 30 * day) } },
           { upsert: true, session, returnDocument: "after" }
         ).lean();
         await Event.create([{ ...row, position: next.position }], { session });
+        if (row.kind !== "GROUP") return;
+        if (!session) live = await Client.findById(client._id).select("_id zaloWait").lean();
+        return live?.zaloWait;
       });
+      waiters.notify(waiting);
       change(client.owner);
       return;
     } catch (e) {
@@ -326,7 +335,7 @@ for (const kind of ["group", "private"]) {
       " messages. Clears their stored text and webhook. Does not confirm sending a reply."
   ];
 }
-async function allowed(client, kind, ack, requested) {
+function allowed(client, kind, ack, requested) {
   if (kind === "PRIVATE") {
     const policy = client.zalo.privatePolicy;
     check(readable(policy, kind) && (!ack || policy.ackIncoming));
@@ -338,29 +347,51 @@ async function allowed(client, kind, ack, requested) {
   check(targets.length && (!requested || targets.includes(requested)));
   return { target: requested || { $in: targets } };
 }
-async function list(client, kind, args, filter) {
+function messageFilter(client, kind, ack, requested) {
+  return { ...scope(client), kind, revokedAt: null, ...allowed(client, kind, ack, requested) };
+}
+function openPage(client, filter, args) {
   const only = args.onlyUnacknowledged !== false;
   const fingerprint = hash(filter, only, client.zalo.revision);
-  let position = 0;
-  if (args.cursor != null) {
-    const cursor = unwrap(args.cursor);
-    check(cursor.scope === fingerprint && Number.isSafeInteger(cursor.position) && cursor.position >= 0);
-    if (cursor.expires <= Date.now())
-      return { messages: [], nextCursor: args.cursor, hasMore: false, reason: "cursor_expired" };
-    position = cursor.position;
-  }
+  const cursor = args.cursor == null ? { scope: fingerprint, position: 0, expires: Infinity } : unwrap(args.cursor);
+  check(cursor.scope === fingerprint && Number.isSafeInteger(cursor.position) && cursor.position >= 0);
+  return {
+    expired: () => cursor.expires <= Date.now(),
+    next: (position = cursor.position) => wrap({ scope: fingerprint, position, expires: Date.now() + 2 * day }),
+    rows: limit =>
+      Event.find({
+        ...filter,
+        position: { $gt: cursor.position },
+        ...(only ? { acknowledgedAt: null } : {}),
+        expires: { $gt: new Date() },
+        createdAt: { $gt: new Date(Date.now() - 2 * day) }
+      })
+        .sort({ position: 1 })
+        .limit(limit + 1)
+  };
+}
+// Use exactly the unfiltered, unacknowledged group list's cursor and scope.
+// Never fetch the encrypted body, mark messages read or change webhook state.
+function groupEvents(client, cursor) {
+  const page = openPage(client, messageFilter(client, "GROUP", false), { cursor });
+  return async () => {
+    if (page.expired()) return { events: [], nextCursor: cursor, hasMore: false, reason: "cursor_expired" };
+    const rows = await page.rows(50).select("_id target createdAt position").lean();
+    const events = rows.slice(0, 50).map(row => ({
+      messageRef: row._id,
+      groupRef: row.target,
+      receivedAt: row.createdAt.toISOString()
+    }));
+    // An idle connection must not renew a stale offset indefinitely.
+    const nextCursor = events.length ? page.next(rows[events.length - 1].position) : (cursor ?? page.next());
+    return { events, nextCursor, hasMore: rows.length > events.length };
+  };
+}
+async function list(client, args, filter) {
+  const page = openPage(client, filter, args);
+  if (page.expired()) return { messages: [], nextCursor: args.cursor, hasMore: false, reason: "cursor_expired" };
   const limit = args.limit ?? 50;
-  const rows = await Event.find({
-    ...filter,
-    position: { $gt: position },
-    ...(only ? { acknowledgedAt: null } : {}),
-    expires: { $gt: new Date() },
-    createdAt: { $gt: new Date(Date.now() - 2 * day) }
-  })
-    .select("+body")
-    .sort({ position: 1 })
-    .limit(limit + 1)
-    .lean();
+  const rows = await page.rows(limit).select("+body").lean();
   const messages = [];
   let size = 0;
   for (const row of rows) {
@@ -368,7 +399,6 @@ async function list(client, kind, args, filter) {
     size += Buffer.byteLength(JSON.stringify(item));
     if (messages.length === limit || size > 64 * 1024) break;
     messages.push(item);
-    position = row.position;
   }
   if (messages.length) {
     const touched = await Event.updateMany(
@@ -381,7 +411,7 @@ async function list(client, kind, args, filter) {
   }
   return {
     messages,
-    nextCursor: wrap({ scope: fingerprint, position, expires: Date.now() + 2 * day }),
+    nextCursor: page.next(rows[messages.length - 1]?.position),
     hasMore: rows.length > messages.length
   };
 }
@@ -416,18 +446,14 @@ async function call(user, client, name, input, beforeSend) {
   const args = specs[name][0].parse(input);
   const kind = name.startsWith("zalo_group_") ? "GROUP" : "PRIVATE";
   const ack = name.endsWith("_ack");
-  const filter = {
-    ...scope(client),
-    kind,
-    revokedAt: null,
-    ...(await allowed(client, kind, ack, args.groupRef || args.conversationRef))
-  };
-  const result = ack ? await acknowledge(filter, args, beforeSend) : await list(client, kind, args, filter);
+  const filter = messageFilter(client, kind, ack, args.groupRef || args.conversationRef);
+  const result = ack ? await acknowledge(filter, args, beforeSend) : await list(client, args, filter);
   if (ack) change(client.owner);
   return result;
 }
 module.exports = {
   ingest,
+  groupEvents,
   activeClient,
   policyFor,
   readable,
