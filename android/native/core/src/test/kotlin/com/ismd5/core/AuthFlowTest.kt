@@ -470,6 +470,13 @@ class AuthFlowTest {
         assertFalse(page.toString().contains(text))
         server.enqueue(response(data = data))
         assertTrue(api.order(sku).lines.all { it.delivery == text })
+        server.takeRequest()
+        server.enqueue(response(data = """{"items":[$data],"nextCursor":"$sku"}"""))
+        api.adminContent(AdminSection.ORDERS)
+        assertEquals("/api/admin/commerce/orders?limit=2", server.takeRequest().path)
+        server.enqueue(response(data = """{"items":[],"total":0}"""))
+        api.adminContent(AdminSection.USERS)
+        assertEquals("20", server.takeRequest().requestUrl!!.queryParameter("limit"))
         server.enqueue(response(data = """{"items":[$data]}"""))
         assertThrows(ProtocolFailure::class.java) { api.accountPage(AccountList.WALLET, null) }
     }

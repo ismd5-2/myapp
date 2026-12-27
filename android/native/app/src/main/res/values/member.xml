@@ -27,11 +27,17 @@
     <string name="balance_after">Balance after transaction · %1$s</string>
     <string name="view_details">Details</string>
     <string name="order_details">Order details</string>
-    <string name="access_days">%1$d days</string>
+    <plurals name="access_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <string name="already_in_cart">In your cart · %1$d</string>
     <string name="cart_limit">The cart already has 20 different products.</string>
     <string name="add_cart">Add to cart</string>
-    <string name="cart_total">Total · %1$d items</string>
+    <plurals name="cart_total">
+        <item quantity="one">Total · %1$d item</item>
+        <item quantity="other">Total · %1$d items</item>
+    </plurals>
     <string name="wallet_available">Wallet balance · %1$s</string>
     <string name="empty_cart">Your cart is empty.</string>
     <string name="cart_unavailable">Check the items and total before paying.</string>
@@ -42,7 +48,10 @@
     <string name="continue_shopping">Continue shopping</string>
     <string name="quote_changed">Cart or prices changed. Check the new total before confirming.</string>
     <string name="deposit_off">Deposit requests are currently paused.</string>
-    <string name="deposit_range">%1$s to %2$s · Valid for %3$d hours</string>
+    <plurals name="deposit_range">
+        <item quantity="one">%1$s to %2$s · Valid for %3$d hour</item>
+        <item quantity="other">%1$s to %2$s · Valid for %3$d hours</item>
+    </plurals>
     <string name="amount_vnd">Amount (VND)</string>
     <string name="optional_note">Note (optional)</string>
     <string name="new_deposit">Create deposit request</string>
@@ -50,7 +59,7 @@
     <string name="deposit_reference">Payment reference</string>
     <string name="pending_sum">Pending · %1$s</string>
     <string name="debt_sum">Outstanding offset · %1$s</string>
-    <string name="invite_stats">%1$d clicks · %2$d referrals</string>
+    <string name="invite_stats">Clicks · %1$d  /  Referrals · %2$d</string>
     <string name="share_invite">Share referral link</string>
     <string name="paid_net">Wallet credited %1$s after offsetting %2$s.</string>
     <string name="transfer_wallet">Transfer to wallet</string>
@@ -74,7 +83,10 @@
     <string name="submit_ticket">Submit ticket</string>
     <string name="image_label">Image %1$d</string>
     <string name="attach_photo">Attach image (%1$d/5)</string>
-    <string name="will_upload">Include %1$d images.</string>
+    <plurals name="will_upload">
+        <item quantity="one">Include %1$d image.</item>
+        <item quantity="other">Include %1$d images.</item>
+    </plurals>
     <string name="bad_photo">Cannot read image. Use JPEG, PNG or WebP up to 10 MB and 16 megapixels.</string>
     <string name="view_image">View image · %1$s</string>
     <string name="reopen_ticket">Reopen ticket</string>

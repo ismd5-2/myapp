@@ -12,6 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -75,7 +78,7 @@ internal val LocalTicketPicker = staticCompositionLocalOf<() -> Unit> { {} }
     }) {
         if (draft.subject.isNotBlank()) Text(draft.subject, style = MaterialTheme.typography.titleMedium)
         Text(draft.text)
-        if (draft.photos.isNotEmpty()) Text(stringResource(R.string.will_upload, draft.photos.size))
+        if (draft.photos.isNotEmpty()) Text(pluralStringResource(R.plurals.will_upload, draft.photos.size, draft.photos.size))
     }
 }
 
@@ -112,7 +115,9 @@ internal val LocalTicketPicker = staticCompositionLocalOf<() -> Unit> { {} }
                         }
                     }
                 }
-                Column(Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.42f).verticalScroll(rememberScrollState()),
+                val windowHeight = LocalWindowInfo.current.containerSize.height
+                val composerHeight = with(LocalDensity.current) { windowHeight.toDp() * 0.42f }
+                Column(Modifier.heightIn(max = composerHeight).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!ticket.staff && !ticket.merged && ticket.status in setOf("resolved", "closed")) {
                         if (ticket.status == "resolved") TextButton({ rating = 0 }, enabled = !ui.busy) {

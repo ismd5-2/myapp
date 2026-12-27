@@ -27,11 +27,15 @@
     <string name="balance_after">Số dư sau giao dịch · %1$s</string>
     <string name="view_details">Xem chi tiết</string>
     <string name="order_details">Chi tiết đơn hàng</string>
-    <string name="access_days">%1$d ngày</string>
+    <plurals name="access_days">
+        <item quantity="other">%1$d ngày</item>
+    </plurals>
     <string name="already_in_cart">Trong giỏ hàng · %1$d</string>
     <string name="cart_limit">Giỏ hàng đã đủ 20 loại sản phẩm.</string>
     <string name="add_cart">Thêm vào giỏ</string>
-    <string name="cart_total">Tổng tiền · %1$d sản phẩm</string>
+    <plurals name="cart_total">
+        <item quantity="other">Tổng tiền · %1$d sản phẩm</item>
+    </plurals>
     <string name="wallet_available">Số dư ví · %1$s</string>
     <string name="empty_cart">Giỏ hàng đang trống.</string>
     <string name="cart_unavailable">Kiểm tra lại sản phẩm và tổng tiền trước khi thanh toán.</string>
@@ -42,7 +46,9 @@
     <string name="continue_shopping">Tiếp tục mua sắm</string>
     <string name="quote_changed">Giỏ hàng hoặc giá đã thay đổi. Kiểm tra lại trước khi xác nhận.</string>
     <string name="deposit_off">Hệ thống đang tạm dừng nhận yêu cầu nạp tiền.</string>
-    <string name="deposit_range">Từ %1$s đến %2$s · Hiệu lực %3$d giờ</string>
+    <plurals name="deposit_range">
+        <item quantity="other">Từ %1$s đến %2$s · Hiệu lực %3$d giờ</item>
+    </plurals>
     <string name="amount_vnd">Số tiền (đồng)</string>
     <string name="optional_note">Ghi chú (tùy chọn)</string>
     <string name="new_deposit">Tạo yêu cầu nạp tiền</string>
@@ -74,7 +80,9 @@
     <string name="submit_ticket">Gửi phiếu</string>
     <string name="image_label">Ảnh %1$d</string>
     <string name="attach_photo">Đính kèm ảnh (%1$d/5)</string>
-    <string name="will_upload">Gửi kèm %1$d ảnh.</string>
+    <plurals name="will_upload">
+        <item quantity="other">Gửi kèm %1$d ảnh.</item>
+    </plurals>
     <string name="bad_photo">Không thể đọc ảnh. Chọn JPEG, PNG hoặc WebP, tối đa 10 MB và 16 triệu điểm ảnh.</string>
     <string name="view_image">Xem ảnh · %1$s</string>
     <string name="reopen_ticket">Mở lại phiếu</string>

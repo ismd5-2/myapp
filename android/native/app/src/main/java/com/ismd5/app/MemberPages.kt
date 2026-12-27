@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -167,7 +168,7 @@ internal fun LazyListScope.memberItems(ui: AuthUi, vm: AuthViewModel, web: (Stri
     val existing = cart?.lines?.find { it.id == product.id }
     val count = existing?.quantity ?: 0
     val full = (cart?.lines?.size ?: 0) >= 20 && count == 0
-    Caption(stateName(product.kind) + if (product.days > 0) " · " + stringResource(R.string.access_days, product.days) else "")
+    Caption(stateName(product.kind) + if (product.days > 0) " · " + pluralStringResource(R.plurals.access_days, product.days, product.days) else "")
     if (product.description.isNotBlank()) Text(product.description)
     if (count != 0) Caption(stringResource(R.string.already_in_cart, count))
     if (full) Caption(stringResource(R.string.cart_limit))
@@ -180,7 +181,7 @@ internal fun LazyListScope.memberItems(ui: AuthUi, vm: AuthViewModel, web: (Stri
 @Composable private fun CartSummary(cart: Cart, balance: Long?, ui: AuthUi, vm: AuthViewModel) {
     var confirm by remember(cart, balance) { mutableStateOf(false) }
     MorpheBanner {
-        Text(stringResource(R.string.cart_total, cart.quantity))
+        Text(pluralStringResource(R.plurals.cart_total, cart.quantity, cart.quantity))
         Text(money(cart.total), style = MaterialTheme.typography.headlineLarge)
         Text(stringResource(R.string.wallet_available, money(balance)))
         Spacer(Modifier.height(12.dp))
@@ -241,7 +242,7 @@ internal fun LazyListScope.memberItems(ui: AuthUi, vm: AuthViewModel, web: (Stri
     MorphePanel {
         Text(stringResource(R.string.deposit), style = MaterialTheme.typography.titleMedium)
         if (!rules.enabled) Caption(stringResource(R.string.deposit_off)) else {
-            Caption(stringResource(R.string.deposit_range, money(rules.minimum), money(rules.maximum), rules.hours))
+            Caption(pluralStringResource(R.plurals.deposit_range, rules.hours, money(rules.minimum), money(rules.maximum), rules.hours))
             OutlinedTextField(raw, { if (it.length <= 13 && it.all { c -> c in '0'..'9' }) raw = it },
                 Modifier.fillMaxWidth(), enabled = !ui.busy, label = { Text(stringResource(R.string.amount_vnd)) },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

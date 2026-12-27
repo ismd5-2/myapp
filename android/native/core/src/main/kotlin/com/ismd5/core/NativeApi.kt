@@ -324,7 +324,8 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
             if (section.pageable) {
                 if (!byCursor) addQueryParameter("page", page.toString())
                 cursor?.let { addQueryParameter(if (section in setOf(AdminSection.DEPOSITS, AdminSection.AFFILIATE)) "before" else "cursor", it) }
-                addQueryParameter("limit", if (section == AdminSection.ORDERS) ORDER_LIMIT else "20")
+                if (section == AdminSection.ORDERS) addQueryParameter("limit", ORDER_LIMIT)
+                else addQueryParameter("limit", "20")
                 if (section == AdminSection.USERS && search.isNotBlank())
                     addQueryParameter("q", search.trim())
             }
