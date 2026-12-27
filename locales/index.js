@@ -42,6 +42,12 @@ function loadDictionary(lang) {
   Object.assign(dictionary.vps, map.messages);
   for (const [field, value] of Object.entries(map.help)) dictionary.core_help.loadbalancer[field] += `\n${value}`;
   dictionary.language_catalog = read("language-catalog/" + lang + ".json");
+  const zalo = read("zalo/" + lang + ".json");
+  dictionary.zalo = zalo.messages;
+  dictionary.egress.zalo = zalo.messages.title;
+  dictionary.core_help.zalo = zalo.help;
+  Object.assign(dictionary.mcp, zalo.mcp);
+  dictionary.core_help.mcp.controls += "\n" + zalo.mcp.zalo_group_sendHint;
   return dictionary;
 }
 

@@ -92,6 +92,13 @@ function createApp() {
   const editorJson = express.json({ limit: "20mb" });
   const databaseTransferJson = express.json({ limit: "20mb" });
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
+  const zaloJson = express.json({ limit: "32kb", inflate: false });
+  app.use((req, res, next) => {
+    if (req.method !== "POST" || !/^\/api\/integrations\/zalo\/webhook\/[\w-]{24}$/.test(req.path)) return next();
+    res.locals.mcpPrivate = true;
+    if (!req.is("application/json")) return res.status(415).end();
+    return zaloJson(req, res, error => (error ? res.status(error.status === 413 ? 413 : 400).end() : next()));
+  });
   const mcpJson = express.json({ limit: "16kb", inflate: false });
   const mcpForm = express.urlencoded({ extended: false, limit: "4kb", inflate: false, parameterLimit: 12 });
   app.use((req, res, next) => {

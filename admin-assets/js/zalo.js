@@ -1,0 +1,528 @@
+"use strict";
+window.renderZalo = (panel, active) => {
+  const t = key => App.t(["zalo", key].join("."));
+  const controller = new AbortController(),
+    { signal } = controller;
+  const el = (tag, txt = "", cls = "") => {
+    const n = document.createElement(tag);
+    n.className = cls;
+    n.textContent = txt;
+    return n;
+  };
+  const box = cls => el("div", "", cls);
+  const root = box("d-flex flex-column gap-5 min-w-0 text-break");
+  root.dataset.zalo = "console";
+  panel.replaceChildren(root);
+  const alive = () => !signal.aborted && active() && root.isConnected;
+  const row = () => box("d-flex align-items-center gap-3 flex-wrap");
+  const note = (key, tone = "info") => el("div", t(key), "alert alert-light-" + tone + " m-0 text-break");
+  const stamp = d => (d ? App.formatDateTime(d) : "–");
+  const page = box("d-flex flex-column gap-4 min-w-0");
+  const notice = box("text-break");
+  notice.setAttribute("role", "status");
+  const tabs = ["overview", "config", "recipients", "alerts", "commands", "history"];
+  let data,
+    tab = tabs[0],
+    selected = "",
+    busy = false,
+    dirty = false,
+    timer,
+    version = 0,
+    pinTimer;
+  const request = async (action = "", body) =>
+    (
+      await App.request("/api/admin/core/zalo" + (action ? "/" + action : ""), {
+        method: action ? "POST" : "GET",
+        body,
+        signal
+      })
+    ).data;
+  const button = (key, fn, tone = "light-primary") => {
+    const b = el("button", t(key), "btn btn-sm text-wrap btn-" + tone);
+    b.type = "button";
+    b.dataset.zaloAction = key;
+    b.addEventListener("click", async () => {
+      if (!alive() || busy) return;
+      try {
+        await fn();
+      } catch (e) {
+        if (alive()) App.toast(e.message || t("unavailable"), true);
+      }
+    });
+    return b;
+  };
+  function card(title) {
+    const node = box("d-flex flex-column gap-4 rounded border border-gray-300 p-4 p-md-6 min-w-0");
+    node.append(el("h3", title, "fs-5 text-gray-900 mb-0 text-break"));
+    page.append(node);
+    return node;
+  }
+  function field(container, key, type = "text", value = "") {
+    const label = el(
+      "label",
+      "",
+      "min-w-0 flex-grow-1 d-flex gap-2 " + (type === "checkbox" ? "align-items-center" : "flex-column")
+    );
+    const input = el(
+      type === "select" ? "select" : type === "textarea" ? "textarea" : "input",
+      "",
+      "min-w-0 " +
+        (type === "checkbox"
+          ? "form-check-input flex-shrink-0"
+          : type === "select"
+            ? "form-select form-select-sm w-100"
+            : "form-control form-control-sm w-100")
+    );
+    if (input.tagName === "INPUT") input.type = type;
+    input.autocomplete = type === "password" ? "new-password" : "off";
+    if (type === "checkbox") input.checked = !!value;
+    else input.value = value ?? "";
+    const caption = el("span", t(key), "fw-semibold text-gray-700 fs-7");
+    if (type === "checkbox") label.append(input, caption);
+    else label.append(caption, input);
+    container.append(label);
+    return input;
+  }
+  function options(parent, key, values, current) {
+    const n = field(parent, key, "select");
+    for (const [v, label] of values) {
+      const opt = el("option", label);
+      opt.value = v;
+      opt.selected = v === current;
+      n.append(opt);
+    }
+    return n;
+  }
+  const can = s => data.allowed[s];
+  const enter = k => {
+    dirty = false;
+    tab = k;
+    notice.replaceChildren();
+    draw();
+  };
+  const raw = (n, value) => {
+    const body = el("div", value, "text-break bg-light rounded p-3 text-gray-900");
+    body.style.whiteSpace = "pre-wrap";
+    body.dir = "auto";
+    n.append(body);
+  };
+  async function submit(action, body, warning) {
+    if (!alive() || busy) return;
+    busy = true;
+    root.setAttribute("aria-busy", "true");
+    try {
+      if (warning && !(await App.confirm(t(warning)))) return;
+      if (!alive() || !(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !alive()) return;
+      const res = await request(action, body);
+      if (!alive()) return;
+      dirty = false;
+      notice.replaceChildren();
+      clearTimeout(pinTimer);
+      if (res.command) {
+        notice.append(note("pinHelp"));
+        raw(notice, res.command);
+        notice.append(
+          button("copy", () => App.copyText(res.command, { isActive: alive })),
+          el("small", " · " + stamp(res.expires))
+        );
+        pinTimer = setTimeout(() => notice.replaceChildren(), Math.max(0, Date.parse(res.expires) - Date.now()));
+      } else if (res.verified === false) notice.append(note("webhookFailed", "danger"), el("code", res.diagnostic));
+      else App.toast(t(res.state || "saved"));
+      if (action === "save") selected = "";
+      await refresh();
+    } finally {
+      busy = false;
+      root.removeAttribute("aria-busy");
+    }
+  }
+  const operational = bot => can("bots.manage") && bot;
+  function configuration(bot) {
+    if (!can("bots.manage")) {
+      page.append(note("readOnly"));
+      return;
+    }
+    if (can("keys")) {
+      const create = card(t("add"));
+      const name = field(create, "name"),
+        token = field(create, "token", "password");
+      create.append(note("secretHelp"));
+      const actions = row();
+      actions.append(button("add", () => submit("save", { name: name.value, token: token.value }), "primary"));
+      if (bot)
+        actions.append(
+          button(
+            "replace",
+            () => submit("save", { name: name.value || bot.name, token: token.value, replace: bot._id }, "replaceAsk"),
+            "light-danger"
+          )
+        );
+      create.append(actions);
+    }
+    if (!bot) return;
+    const status = card(bot.name);
+    status.append(note("hookHelp"));
+    const buttons = row();
+    buttons.append(
+      button("activate", () => submit("activate", { bot: bot._id }, "enableAsk"), "primary"),
+      button("test", () => submit("test", { bot: bot._id }))
+    );
+    status.append(buttons);
+    const move = row();
+    move.append(
+      button("takeover", () => submit("activate", { bot: bot._id, takeover: true }, "takeoverAsk"), "light-danger"),
+      button("pause", () => submit("pause", { bot: bot._id }, "pauseAsk"), "light-danger")
+    );
+    status.append(move);
+    settings(bot, false);
+  }
+  function settings(bot, commandTab) {
+    const area = card(t(commandTab ? "commands" : "limits"));
+    const nodes = {};
+    const numbers = ["limit", "daily", "groupRate", "quietStart", "quietEnd", "cpu", "ram", "disk"];
+    let checks;
+    if (commandTab) {
+      area.append(note("commandsHelp"));
+      const items = row();
+      area.append(items);
+      checks = ["status", "vps", "ci", "tasks", "deploy", "backup", "security", "stats", "errors", "help"].map(s => {
+        const n = field(items, "cmd_" + s, "checkbox", bot.actions.includes(s));
+        return [s, n];
+      });
+      nodes.ask = field(area, "ask", "checkbox", bot.ask);
+    } else {
+      const num = box("row row-cols-1 row-cols-sm-2 row-cols-lg-3 gy-4");
+      area.append(num);
+      for (const k of numbers) {
+        const col = box("col");
+        num.append(col);
+        nodes[k] = field(col, k, "number", bot[k]);
+      }
+      const labels = row();
+      area.append(labels);
+      nodes.language = options(
+        labels,
+        "language",
+        [
+          ["vi", t("langVi")],
+          ["en", t("langEn")]
+        ],
+        bot.language
+      );
+      nodes.fallback = options(
+        labels,
+        "fallback",
+        ["none", "email", "push", "telegram"].map(k => [k, t(k)]),
+        bot.fallback
+      );
+      area.append(note("quietHelp"));
+      nodes.privateLink = field(area, "privateLink", "checkbox", bot.privateLink);
+      nodes.mcp = field(area, "mcp", "checkbox", bot.mcp);
+      nodes.mcp.disabled = !bot.active || !bot.groups;
+      area.append(note("mcpHelp", "warning"));
+    }
+    area.append(
+      button(
+        "apply",
+        () => {
+          const form = {
+            bot: bot._id,
+            actions: checks ? checks.filter(([, n]) => n.checked).map(([k]) => k) : bot.actions
+          };
+          for (const k of [...numbers, "language", "fallback", "ask", "privateLink", "mcp"]) {
+            const n = nodes[k];
+            form[k] = !n
+              ? (bot[k] ?? false)
+              : n.type === "checkbox"
+                ? n.checked
+                : n.type === "number"
+                  ? n.valueAsNumber
+                  : n.value;
+          }
+          return submit("configure", form, "configAsk");
+        },
+        "primary"
+      )
+    );
+  }
+  function overview(bot, targets) {
+    const a = card(bot.name);
+    const info = row();
+    a.append(info);
+    for (const [key, value] of [
+      ["state", t(bot.active ? "active" : "disabled")],
+      ["groups", t(bot.groups ? "yes" : "no")],
+      ["linked", targets.filter(x => x.state === "active").length],
+      ["budget", bot.used + " / " + bot.limit]
+    ]) {
+      const n = box("flex-grow-1 rounded bg-light p-4");
+      n.append(el("div", t(key), "fs-7 text-gray-600"), el("strong", String(value), "fs-4 text-gray-900"));
+      info.append(n);
+    }
+    const bar = el("progress", "", "w-100");
+    bar.max = bot.limit;
+    bar.value = bot.used;
+    bar.setAttribute("aria-label", t("budget"));
+    a.append(bar);
+    a.append(
+      el("div", t("checked") + " · " + stamp(bot.tested) + " · " + (bot.diagnostic || "–"), "text-gray-600 fs-7")
+    );
+    if (!bot.groups) a.append(note("noGroups", "warning"));
+    const entries = data.history.filter(h => h.bot === bot._id);
+    if (entries.length) {
+      const metrics = card(t("recent"));
+      const finished = entries.filter(r => r.startedAt && r.finishedAt);
+      const wait = finished.reduce((n, r) => n + Math.max(0, Date.parse(r.startedAt) - Date.parse(r.createdAt)), 0);
+      metrics.append(
+        el(
+          "strong",
+          entries.length +
+            " · " +
+            t("failed") +
+            " " +
+            Math.round((100 * entries.filter(x => x.state === "failed").length) / entries.length) +
+            "% · " +
+            t("wait") +
+            " " +
+            (wait / Math.max(1, finished.length) / 1000).toFixed(1) +
+            " s"
+        )
+      );
+      const by = new Map();
+      for (const h of entries) {
+        const name = (targets.find(x => x._id === h.target)?.alias || "–") + " · " + (h.application || t(h.source));
+        by.set(name, (by.get(name) || 0) + 1);
+      }
+      for (const [key, count] of by) metrics.append(el("div", key + " · " + count, "text-break fs-7"));
+    }
+    const mcp = card(t("mcpLink"));
+    mcp.append(
+      note("mcpHelp"),
+      button("mcpLink", () => App.navigate("/admin?tab=core&coreTab=mcp"))
+    );
+  }
+  function recipients(bot, targets) {
+    if (can("groups.manage") && bot.active) {
+      const add = card(t("link"));
+      add.append(note("linkHelp"));
+      const alias = field(add, "alias");
+      const actions = row();
+      add.append(actions);
+      for (const kind of ["PRIVATE", "GROUP"]) {
+        const b = button(kind, () => submit("pin", { alias: alias.value, bot: bot._id, kind }));
+        if (kind === "GROUP")
+          b.disabled = !bot.groups || !targets.some(t => t.kind === "PRIVATE" && t.state === "active");
+        actions.append(b);
+      }
+    }
+    for (const target of targets) {
+      const a = card(target.alias + " · " + t(target.kind) + " · " + t(target.state));
+      const targetId = target._id;
+      if (can("groups.manage") && target.state === "paired") {
+        a.append(button("proof", () => submit("proof", { target: targetId }, "proofAsk")));
+        const code = field(a, "code");
+        code.inputMode = "numeric";
+        code.maxLength = 6;
+        a.append(button("confirm", () => submit("confirm", { target: targetId, code: code.value }), "primary"));
+      }
+      if (can("groups.send") && target.state === "active" && bot.active) {
+        const text = field(a, "text", "textarea");
+        text.maxLength = 2000;
+        const file = field(a, "media", "file");
+        file.accept = ".png,.jpg,.jpeg,.pdf,.xlsx,.aac";
+        const sticker = field(a, "sticker");
+        const eventId = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+        a.append(
+          button(
+            "send",
+            async () => {
+              const input = { target: targetId, eventId };
+              if (text.value) input.text = text.value;
+              if (sticker.value) input.sticker = sticker.value;
+              const attachment = file.files[0];
+              if (attachment) {
+                if (attachment.size > 524288) return App.toast(t("invalid"), true);
+                const format = attachment.name
+                  .split(".")
+                  .pop()
+                  .toLowerCase()
+                  .replace(/^jpeg$/, "jpg");
+                const base64 = await new Promise((resolve, reject) => {
+                  const r = new FileReader();
+                  r.onload = () => resolve(r.result.split(",")[1]);
+                  r.onerror = () => reject(new Error(t("invalid")));
+                  r.readAsDataURL(attachment);
+                });
+                input.media = { format, base64 };
+              }
+              await submit("send", input, "sendAsk");
+            },
+            "primary"
+          )
+        );
+      }
+      if (can("groups.manage"))
+        a.append(button("unlink", () => submit("unlink", { target: targetId }, "unlinkAsk"), "light-danger"));
+    }
+  }
+  function alerts(targets) {
+    page.append(note("alertsHelp"));
+    for (const target of targets.filter(r => r.state === "active" && r.kind === "GROUP")) {
+      const a = card(target.alias);
+      const list = row();
+      a.append(list);
+      const inputs = ["ci", "deploy", "backup", "cron", "security", "capacity", "incident", "desk", "addon"].map(k => [
+        k,
+        field(list, "topic_" + k, "checkbox", target.topics.includes(k))
+      ]);
+      const addon = options(a, "chooseAddon", [["", "–"], ...data.addons.map(s => [s, s])], target.addon);
+      const agent = options(a, "chooseAgent", [["", "–"], ...data.agents.map(s => [s, s])], target.agent);
+      if (can("groups.manage"))
+        a.append(
+          button(
+            "apply",
+            () =>
+              submit(
+                "subscribe",
+                {
+                  target: target._id,
+                  topics: inputs.filter(([, n]) => n.checked).map(([k]) => k),
+                  addon: addon.value,
+                  agent: agent.value || undefined
+                },
+                "configAsk"
+              ),
+            "primary"
+          )
+        );
+    }
+  }
+  function history(bot, targets) {
+    const alias = h => targets.find(x => x._id === h.target)?.alias || "–";
+    page.append(note("statusHelp", "warning"));
+    for (const p of data.pending.filter(x => x.bot === bot._id)) {
+      const a = card(p.application + " → " + alias(p));
+      a.append(el("small", t("until") + " " + stamp(p.until)));
+      raw(a, p.text);
+      const actions = row();
+      a.append(actions);
+      for (const k of ["approve", "reject"])
+        actions.append(
+          button(
+            k,
+            () => submit(k, { requestId: p._id, digest: p.hash }, k + "Ask"),
+            k === "approve" ? "primary" : "light-danger"
+          )
+        );
+    }
+    const log = card(t("recent"));
+    const filter = field(log, "filter", "search");
+    const body = box("d-flex flex-column gap-3");
+    log.append(body);
+    for (const r of data.history.filter(h => h.bot === bot._id)) {
+      const line = box("border-top pt-3 text-break");
+      line.append(
+        el("strong", alias(r) + " · " + (r.application || t(r.source)) + " · " + t(r.state)),
+        el("div", stamp(r.createdAt) + " · " + r.topic + " · " + (r.reason || "–"), "text-gray-600 fs-7"),
+        el("code", r._id, "fs-8 text-break")
+      );
+      body.append(line);
+    }
+    filter.addEventListener("input", () => {
+      for (const n of body.children) n.hidden = !n.textContent.toLowerCase().includes(filter.value.toLowerCase());
+    });
+  }
+  function draw() {
+    const header = row();
+    header.append(
+      el("h2", t("title"), "fs-3 me-auto mb-0"),
+      button("refresh", () => {
+        dirty = false;
+        return refresh();
+      })
+    );
+    const bot = data.bots.find(b => b._id === selected) || data.bots[0];
+    selected = bot?._id || "";
+    const targets = data.targets.filter(t => t.bot === selected);
+    if (bot) {
+      const select = options(
+        header,
+        "bot",
+        data.bots.map(b => [b._id, b.name]),
+        selected
+      );
+      select.addEventListener("change", () => {
+        selected = select.value;
+        enter(tab);
+      });
+    }
+    const nav = row();
+    nav.setAttribute("aria-label", t("title"));
+    for (const k of tabs) {
+      const n = button(k, () => enter(k), tab === k ? "primary" : "light");
+      if (k === "history" && data.pending.length)
+        n.append(el("span", String(data.pending.length), "ms-1 badge badge-warning"));
+      n.setAttribute("aria-pressed", String(k === tab));
+      nav.append(n);
+    }
+    root.replaceChildren(header, nav, notice, page);
+    page.replaceChildren();
+    if (!bot && tab !== "config") {
+      page.append(note("empty"));
+      if (can("bots.manage")) page.append(button("add", () => enter("config"), "primary"));
+      return;
+    }
+    if (tab === "config") configuration(bot);
+    if (tab === "overview") overview(bot, targets);
+    if (tab === "recipients") recipients(bot, targets);
+    if (tab === "alerts") alerts(targets);
+    if (tab === "commands") {
+      if (operational(bot)) settings(bot, true);
+      else page.append(note("readOnly"));
+    }
+    if (tab === "history") history(bot, targets);
+  }
+  async function refresh() {
+    const ticket = ++version;
+    try {
+      const next = await request();
+      if (!alive() || ticket !== version || dirty) return;
+      data = next;
+      draw();
+    } catch (e) {
+      if (alive()) App.toast(e.message || t("unavailable"), true);
+    }
+  }
+  page.addEventListener("input", () => {
+    dirty = true;
+  });
+  const socket = App.socket;
+  function changed() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (alive() && !busy && !dirty) refresh();
+    }, 300);
+  }
+  function permissions() {
+    dirty = false;
+    data = null;
+    root.replaceChildren();
+    notice.replaceChildren();
+    page.replaceChildren();
+    refresh();
+  }
+  socket?.on("zalo:changed", changed);
+  socket?.on("connect", changed);
+  socket?.on("permissions:changed", permissions);
+  root.append(note("loading"));
+  refresh();
+  return () => {
+    controller.abort();
+    clearTimeout(timer);
+    clearTimeout(pinTimer);
+    socket?.off("zalo:changed", changed);
+    socket?.off("connect", changed);
+    socket?.off("permissions:changed", permissions);
+    App.ui.unmount(root);
+    root.remove();
+  };
+};

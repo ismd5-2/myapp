@@ -3,7 +3,7 @@ const { randomUUID, randomBytes } = require("node:crypto");
 const { isIP } = require("node:net");
 const ip = require("ipaddr.js");
 const AppError = require("../appError");
-const scopes = ["default", "cron", "google", "lara", "mymemory", "webhook", "addon", "crawler"];
+const scopes = ["default", "cron", "google", "lara", "mymemory", "webhook", "addon", "crawler", "zalo"];
 const validId = value => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
 const vpn = p => ["wireguard", "openvpn"].includes(p.type);
 const invalid = () => {

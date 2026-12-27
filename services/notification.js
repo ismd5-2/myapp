@@ -232,6 +232,20 @@ async function create({
     ((type === "notifyvn" && safeCategory === "messages") || ["system", "addons"].includes(safeCategory));
   const { item, replayed } = await store(values, dedupeKey, ordered);
   if (replayed) return serialize(await populateSender(item), lang);
+  if (
+    !senderId &&
+    !journalScope &&
+    !taskScope &&
+    !data?.zaloBudget &&
+    type !== "notifyvn" &&
+    (safeCategory !== "messages" || data?.approvalId)
+  )
+    require("./zaloBot/signals").emit("personal", {
+      owner: userId,
+      category: data?.approvalId ? "security" : safeCategory,
+      titleKey,
+      ref: String(item._id)
+    });
 
   const payload = serialize(await populateSender(item), lang);
   if (values.visible)

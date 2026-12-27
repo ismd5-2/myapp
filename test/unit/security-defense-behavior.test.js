@@ -24,6 +24,8 @@ test("throttle holds its deadline through rotation, reports remaining time and e
 });
 test("critical completed sample survives exact window boundary, then ages out", async () => {
   const f = defenseFixture();
+  const transitions = [];
+  f.zaloSignals.on("alert", event => transitions.push([event.topic, event.active]));
   const window = f.defense.testState.window();
   window.count = 4000;
   window.statuses.blocked = 100;
@@ -41,6 +43,10 @@ test("critical completed sample survives exact window boundary, then ages out", 
   f.advance(10000);
   await f.defense.testState.evaluateGlobal();
   assert.equal(f.defense.snapshot().state.level, "normal");
+  assert.deepEqual(transitions, [
+    ["security", true],
+    ["security", false]
+  ]);
 });
 test("late response is attributed to request window and cache refresh cannot overwrite a newer mutation", async () => {
   const f = defenseFixture();

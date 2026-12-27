@@ -7,6 +7,11 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.165.0 · 27/12/2026
+
+- [Zalo Bot](docs/ZALO_BOT.md) bổ sung quản lý hồ sơ, webhook, ghép chat riêng và nhóm, thông báo tùy chọn, hạn mức, dữ liệu mã hóa và sổ gửi. Tính năng mặc định tắt.
+- [MCP Server](docs/MCP_SERVER.md) có đăng ký Zalo riêng cho ứng dụng bên ngoài, xem trước, duyệt tin, mẫu kết quả CI hoặc triển khai, chống trùng và kiểm tra thu hồi trước khi gửi.
+
 ## 1.164.0 · 27/12/2026
 
 - **Website → Ngôn ngữ** thêm công tắc từng ngôn ngữ, giữ bản dịch và nháp khi tắt. Menu từng dòng cho nhập và xuất Excel, JSON, CSV.

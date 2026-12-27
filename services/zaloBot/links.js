@@ -1,0 +1,220 @@
+"use strict";
+const { randomBytes } = require("node:crypto");
+const { Bot, Target, Pin, Inbox } = require("../../models/Zalo");
+const { id, hash, equal, check, wrap, unwrap, day } = require("./common");
+const provider = require("./provider");
+const { origin } = require("../loginMethodsSettings");
+const code = () => randomBytes(15).toString("hex");
+const current = bot => bot && bot.active && bot.verified && bot.origin === origin();
+const own = (bot, owner) => String(bot.owner) === String(owner);
+const url = bot => bot.origin + "/api/integrations/zalo/webhook/" + bot._id;
+async function save(owner, name, token, replace) {
+  const base = origin();
+  check(/^https:\/\//.test(base), "https");
+  const { result } = await provider.call(token, "getMe");
+  check(result && typeof result.id === "string" && result.id.length > 0, "badToken");
+  const fields = {
+    name,
+    token: wrap(token),
+    hook: wrap(code()),
+    origin: base,
+    revision: id(),
+    groups: result.can_join_groups === true,
+    active: false,
+    mcp: false,
+    verified: false,
+    diagnostic: "disabled"
+  };
+  if (replace) {
+    const row = await Bot.findOneAndUpdate(
+      { _id: replace, owner, account: hash(result.id) },
+      { $set: fields },
+      { returnDocument: "after" }
+    ).lean();
+    check(row);
+    await Target.deleteMany({ bot: row._id, botRevision: { $ne: row.revision } });
+    return;
+  }
+  check(!(await Bot.exists({ account: hash(result.id) })), "already");
+  await Bot.create({
+    ...fields,
+    _id: id(),
+    owner,
+    account: hash(result.id),
+    limit: 3000,
+    groupRate: 3,
+    daily: 30,
+    actions: [],
+    privateLink: false,
+    language: "vi",
+    fallback: "none",
+    quietStart: -1,
+    quietEnd: -1,
+    cpu: 90,
+    ram: 90,
+    disk: 90
+  });
+}
+async function activate(bot, takeover = false, test = false) {
+  check(bot.origin === origin(), "origin");
+  const token = unwrap(bot.token),
+    endpoint = url(bot);
+  const info = await provider.call(token, "getWebhookInfo");
+  check(info.result && typeof info.result === "object", "network");
+  const previous = info.result.url;
+  check(!previous || previous === endpoint || (!test && takeover), "conflict");
+  check(!test || previous === endpoint, "conflict");
+  const who = await provider.call(token, "getMe");
+  check(typeof who.result?.id === "string" && hash(who.result.id) === bot.account, "badToken");
+  const reply = test
+    ? await provider.call(token, "testWebhook")
+    : await provider.call(token, "setWebhook", { url: endpoint, secret_token: unwrap(bot.hook) });
+  const proof = test ? reply.result : reply.result?.verification;
+  const verified = proof?.ok === true;
+  const diagnostic = verified
+    ? "ok"
+    : reply.error || (/^webhook\.[\w.]{1,44}$/.test(proof?.outcome) ? proof.outcome : "unknown");
+  const update = await Bot.updateOne(
+    { _id: bot._id, revision: bot.revision },
+    {
+      $set: {
+        verified,
+        active: verified,
+        groups: who.result.can_join_groups === true,
+        diagnostic,
+        tested: new Date(),
+        ...(!verified || who.result.can_join_groups !== true ? { mcp: false } : {}),
+        ...(!verified ? { revision: id() } : {})
+      }
+    }
+  );
+  check(update.matchedCount);
+  return { verified, diagnostic };
+}
+async function pin(bot, owner, kind, alias) {
+  check(current(bot));
+  let senderKey;
+  if (kind === "GROUP") {
+    check(own(bot, owner) && bot.groups, "groupUnavailable");
+    const user = await Target.findOne({ owner, bot: bot._id, kind: "PRIVATE", state: "active" }).lean();
+    check(user, "privateFirst");
+    senderKey = user.senderKey;
+  } else {
+    check(own(bot, owner) || bot.privateLink, "unavailable", 403);
+    check(!(await Target.exists({ owner, bot: bot._id, kind })), "already");
+  }
+  const value = code(),
+    expires = new Date(Date.now() + 300000);
+  await Pin.deleteMany({ owner, bot: bot._id, kind });
+  await Pin.create({ _id: hash(value), owner, bot: bot._id, kind, revision: bot.revision, senderKey, alias, expires });
+  return { command: (kind === "PRIVATE" ? "/link " : "/bind ") + value, expires };
+}
+async function bind(bot, msg) {
+  const { kind, from, chat, text } = msg;
+  const match = /^\/(link|bind) ([0-9a-f]{30})$/.exec(text);
+  if (!match || (match[1] === "bind") !== (kind === "GROUP")) return;
+  const senderKey = hash(bot._id, from);
+  const ticket = await Pin.findOneAndDelete({
+    _id: hash(match[2]),
+    bot: bot._id,
+    kind,
+    revision: bot.revision,
+    expires: { $gt: new Date() },
+    ...(kind === "GROUP" ? { senderKey } : {})
+  }).lean();
+  if (!ticket || !current(bot)) return;
+  if (kind === "GROUP") {
+    if (
+      !bot.groups ||
+      !own(bot, ticket.owner) ||
+      !(await Target.exists({ bot: bot._id, owner: ticket.owner, kind: "PRIVATE", state: "active", senderKey }))
+    )
+      return;
+  } else if (!own(bot, ticket.owner) && !bot.privateLink) return;
+  const target = {
+    _id: id(),
+    bot: bot._id,
+    owner: ticket.owner,
+    kind,
+    alias: ticket.alias,
+    chat: wrap(chat),
+    chatKey: hash(bot._id, chat),
+    sender: wrap(from),
+    senderKey,
+    state: "paired",
+    revision: id(),
+    botRevision: bot.revision,
+    expires: new Date(Date.now() + 600000),
+    topics: []
+  };
+  await Target.create(target);
+  return ticket.owner;
+}
+async function confirm(bot, target, value) {
+  check(current(bot) && target.botRevision === bot.revision && target.expires > new Date());
+  const proof = await require("../../models/Zalo")
+    .Delivery.findOne({ _id: target.proofId, source: "proof", target: target._id, state: "accepted" })
+    .lean();
+  check(proof && equal(target.proof, hash(value)), "proofInvalid");
+  const result = await Target.updateOne(
+    { _id: target._id, state: "paired", revision: target.revision, proof: target.proof, expires: { $gt: new Date() } },
+    { $set: { state: "active", verifiedAt: new Date(), revision: id() }, $unset: { expires: 1, proof: 1, proofId: 1 } }
+  );
+  check(result.matchedCount);
+}
+async function unlink(target) {
+  await Target.deleteOne({ _id: target._id, owner: target.owner, revision: target.revision });
+  if (target.kind === "PRIVATE") {
+    await Pin.deleteMany({ bot: target.bot, owner: target.owner });
+    await Target.deleteMany({ bot: target.bot, owner: target.owner, kind: "GROUP", senderKey: target.senderKey });
+  }
+}
+async function receive(req, res) {
+  res.locals.mcpPrivate = true;
+  const ref = req.params.botRef;
+  if (
+    !/^[\w-]{24}$/.test(ref) ||
+    !req.is("application/json") ||
+    Buffer.byteLength(JSON.stringify(req.body || {})) > 32768
+  )
+    return res.sendStatus(400);
+  const bot = await Bot.findById(ref).select("+hook").lean();
+  if (!bot || bot.origin !== origin() || !equal(req.get("X-Bot-Api-Secret-Token"), unwrap(bot.hook)))
+    return res.sendStatus(403);
+  const { message: m, event_name: event } = req.body || {};
+  // Probes have no usable message. They are authenticated even during setWebhook.
+  if (!current(bot) || !m || event !== "message.text.received" || m.from?.is_bot !== false) return res.sendStatus(200);
+  const kind = m.chat?.chat_type;
+  if (
+    !["GROUP", "PRIVATE"].includes(kind) ||
+    ![m.message_id, m.chat?.id, m.from?.id].every(v => typeof v === "string" && v.length && v.length <= 256)
+  )
+    return res.sendStatus(400);
+  if (typeof m.text !== "string" || m.text.length > 2000) return res.sendStatus(200);
+  const value = m.text.trim().replace(/^@[^/\n]{1,80}\s+\//, "/");
+  // Discard unrelated conversation before persistence.
+  if (
+    !/^\/(?:link|bind|status|tasks|ci|deploy|vps|backup|security|stats|errors|ask|help)(?: |$)/.test(value) ||
+    (value.startsWith("/ask ") && !bot.ask) ||
+    (kind === "GROUP" && !value.startsWith("/bind "))
+  )
+    return res.sendStatus(200);
+  const key = hash(ref, m.chat.id, m.message_id);
+  await Inbox.updateOne(
+    { _id: key },
+    {
+      $setOnInsert: {
+        bot: ref,
+        revision: bot.revision,
+        body: wrap({ kind, chat: m.chat.id, from: m.from.id, text: value }),
+        state: "queued",
+        expires: new Date(Date.now() + day)
+      }
+    },
+    { upsert: true }
+  ).catch(e => {
+    if (e.code !== 11000) throw e;
+  });
+  return res.sendStatus(200);
+}
+module.exports = { pin, bind, confirm, unlink, receive, save, activate, current, url, own };

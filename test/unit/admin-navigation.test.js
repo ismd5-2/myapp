@@ -7,11 +7,11 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 47);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 47);
+  assert.equal(nav.entries.length, 48);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 48);
   for (const [area, count, groups] of [
     ["system", 15, 6],
-    ["core", 30, 6],
+    ["core", 31, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -30,6 +30,11 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   assert.equal(nav.url(egress), "/admin?tab=core&coreTab=egress");
   assert.ok(nav.available(() => true, "admin").includes(egress));
   assert.ok(!nav.available(() => true, "user").includes(egress));
+  const zalo = nav.entries.find(item => item.id === "zalo");
+  assert.equal(zalo.group, "integrations");
+  assert.equal(nav.url(zalo), "/admin?tab=core&coreTab=zalo");
+  assert.ok(nav.available(grant => grant === "zalo.read", "user").includes(zalo));
+  assert.ok(!nav.available(grant => grant === "mcp.read", "user").includes(zalo));
   const fcm = nav.entries.find(item => item.id === "fcm");
   assert.equal(fcm.group, "integrations");
   assert.equal(nav.url(fcm), "/admin?tab=core&coreTab=fcm");
@@ -56,7 +61,7 @@ test("grouped inventory covers every feature once and preserves stable routes", 
     "/admin?tab=core&coreTab=nginx"
   );
   for (const lang of ["vi", "en"]) {
-    const dict = JSON.parse(fs.readFileSync("locales/" + lang + ".json"));
+    const dict = require("../../locales")(lang);
     for (const e of nav.entries) {
       assert.ok(e.label.split(".").reduce((o, k) => o?.[k], dict));
       assert.ok(dict.admin_navigation[e.group]);
