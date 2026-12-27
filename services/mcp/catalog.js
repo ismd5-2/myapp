@@ -20,8 +20,10 @@ const apps = require("./apps");
 const limits = require("./limits");
 const mika = require("../mika/delegation");
 const requests = require("./requests");
+const facebook = require("../facebook/delegation");
 const zalo = require("../zaloBot/delegation");
 const scopes = Object.freeze({
+  ...facebook.scopes,
   ...zalo.scopes,
   ...requests.scopes,
   mika_task_propose: "mcp.mika.propose",
@@ -89,13 +91,15 @@ const definitions = {
 };
 const bundleTools = Object.keys(definitions).filter(name => name !== "addon_report");
 const names = client =>
-  client.tool === zalo.tool
-    ? zalo.granted(client)
-    : client.tool === "mika_task_propose"
-      ? mika.tools
-      : client.tool === "bundle"
-        ? client.tools || []
-        : [client.tool];
+  client.tool === facebook.tool
+    ? facebook.granted(client)
+    : client.tool === zalo.tool
+      ? zalo.granted(client)
+      : client.tool === "mika_task_propose"
+        ? mika.tools
+        : client.tool === "bundle"
+          ? client.tools || []
+          : [client.tool];
 const scope = client =>
   names(client)
     .map(name => scopes[name])
@@ -120,6 +124,7 @@ const annotations = Object.freeze({
 });
 function permitted(user, tool) {
   if (!permissions.can(user, "mcp.write")) return false;
+  if (tool === facebook.tool) return facebook.available(user).length > 0;
   if (tool === zalo.tool) return zalo.permit(user);
   if (requests.has(tool)) return requests.actions[tool].grants.every(g => permissions.can(user, g));
   if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
@@ -207,6 +212,7 @@ async function authorized(user, client) {
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
   }
   if (!permitted(user, client.tool)) return false;
+  if (client.tool === facebook.tool) return facebook.authorized(user, client);
   if (client.tool === zalo.tool) return !!(await zalo.resolve(user, client));
   if (requests.has(client.tool))
     return (
@@ -289,6 +295,7 @@ function register(server, user, client, beforeSend) {
     return;
   }
   if (!permitted(user, client.tool)) throw new Error("unavailable");
+  if (client.tool === facebook.tool) return facebook.register(server, user, client, beforeSend);
   if (client.tool === zalo.tool) return zalo.register(server, user, client, beforeSend);
   if (client.tool === "mika_task_propose") return mika.register(server, user, client, beforeSend);
   if (client.tool === "task_retry_request" || requests.has(client.tool)) {

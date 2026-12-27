@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Facebook Messenger và MCP 1.172.0](docs/FACEBOOK_MESSENGER.md) thêm Fanpage qua Meta và cầu nối cá nhân fbchat-v2. Tách quyền nhận, xác nhận, trả lời và báo tin mới qua HTTPS. Mặc định tắt.
+
 - [MCP 1.171.0](docs/MCP_SERVER.md) cho phép chọn thời hạn riêng cho mọi ứng dụng kết nối vào, kể cả ứng dụng có sẵn. Quyền nền được cấp mới tiếp tục hoạt động khi đăng xuất hoặc thiết bị mất tin cậy. Đổi thời hạn cần kết nối lại OAuth.
 
 - [Zalo Bot và MCP 1.170.0](docs/ZALO_MCP_DIALOGUE.md) thêm quyền gửi AI toàn máy chủ, dừng khẩn cấp, lịch sử thay đổi và tùy chọn chia sẻ JSON gốc của tin Zalo theo ứng dụng và cuộc trò chuyện.

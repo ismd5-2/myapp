@@ -1,3 +1,7 @@
+## [Facebook Messenger và MCP · 1.172.0](FACEBOOK_MESSENGER.md)
+
+Đã tích hợp Fanpage qua Meta và cầu nối cá nhân fbchat-v2. Mặc định tắt. Mỗi kênh có đăng ký riêng, yêu cầu đồng ý và cấp riêng quyền trả lời. Kiểm thử dùng nhà cung cấp mô phỏng. Chưa nghiệm thu với Facebook thật.
+
 ## [Zalo Bot và MCP hai chiều · 1.169.0](ZALO_MCP_DIALOGUE.md)
 
 Đọc và xác nhận tin nhóm hoặc riêng theo ứng dụng, sự kiện HTTPS có chữ ký và kiểm tra lại quyền trước khi gửi. Các quyền đọc, gửi tự động, liên kết và tệp đều cần bật riêng. Chưa xác nhận tác vụ nền của Muse hoặc trích dẫn tin gốc trên Zalo.

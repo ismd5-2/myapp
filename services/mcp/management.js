@@ -35,10 +35,13 @@ const base = {
   perMinute: z.number().int().min(1).max(30).default(30)
 };
 const proposals = require("./requests");
+const facebook = require("../facebook/delegation");
 const zalo = require("../zaloBot/delegation");
 const rules = require("../zaloBot/policy");
 const settings = require("./zaloSettings");
+const facebookInbox = require("../facebook/inbox");
 const registration = z.discriminatedUnion("tool", [
+  z.strictObject({ ...base, tool: z.literal(facebook.tool), ...facebook.options }),
   z.strictObject({
     ...base,
     tool: z.literal(zalo.tool),
@@ -91,6 +94,9 @@ function view(client, revision) {
     name: client.name,
     redirectUri: client.redirectUri,
     tool: client.tool,
+    ...(client.tool === facebook.tool
+      ? { facebookChannel: client.facebookChannel, facebookNotify: client.facebookNotify === true }
+      : {}),
     ...(client.tool === zalo.tool ? { zalo: client.zalo } : {}),
     ...(proposals.has(client.tool) ? { parameters: client.parameters } : {}),
     ...(client.mikaDevice && { mikaDevice: String(client.mikaDevice) }),
@@ -187,6 +193,8 @@ async function overview(req) {
         (server.operations || !require("./observations").tools[name]?.advanced) &&
         catalog.permitted(req.user, name)
     ),
+    facebookNotify: Boolean(server.operations && facebook.available(req.user).length && facebook.receiver()),
+    facebookChannels: server.operations ? facebook.available(req.user) : [],
     zaloGroups: choices.groups,
     zaloBots: choices.bots,
     zaloFlags: await rules.flags(),
@@ -196,6 +204,7 @@ async function overview(req) {
     zaloGroupSend: access.scoped(req.user, "zalo.groups.send"),
     tools: Object.keys(catalog.scopes).filter(
       name =>
+        (name !== facebook.tool || server.operations) &&
         (name !== zalo.tool || server.operations) &&
         (!proposals.has(name) || server.actions[name]) &&
         (server.operations || !require("./observations").tools[name]?.advanced) &&
@@ -230,6 +239,7 @@ async function toggle(req) {
   if (!enabled) {
     await require("../zaloBot/outbox").cancel({ source: { $in: ["mcp", "consent"] } });
     await require("../zaloBot/inbox").cancel({});
+    await facebookInbox.cancel({});
     await access.receipt(req, "disable", null, "allow", "stopped");
   }
   return { enabled };
@@ -269,6 +279,15 @@ async function register(req) {
   } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
+  if (data.tool === facebook.tool) {
+    const p = await access.policy();
+    if (!p.operations || !facebook.available(req.user).includes(data.facebookChannel))
+      throw new AppError(403, "errors.forbidden");
+    data.operationsRevision = p.operationsRevision;
+    data.boundary = require("../releaseIdentity").current().environment;
+    binding = facebook.binding(data);
+    if (!binding) throw new AppError(400, "mcp.invalid");
+  }
   if (data.tool === zalo.tool) {
     const p = await access.policy();
     if (!p.operations) throw new AppError(403, "errors.forbidden");
@@ -340,6 +359,7 @@ async function remove(req, forget) {
   const client = forget ? await Client.findOneAndDelete(filter).lean() : await access.disconnect(filter);
   if (!client) throw new AppError(404, "errors.not_found");
   access.changed(client.owner);
+  if (forget && client.tool === facebook.tool) await facebookInbox.cancel({ client: id });
   if (forget && client.tool === zalo.tool) await settings.cancel({ client: id });
   // Revocation must remain effective even if the log writer is down.
   await access.receipt(req, forget ? "remove" : "revoke", client, "allow", "manual");
@@ -380,6 +400,7 @@ async function setDuration(req) {
   );
   if (!result.matchedCount) throw new AppError(409, "mcp.stale");
   access.changed(client.owner);
+  if (client.tool === facebook.tool) await facebookInbox.cancel(prior);
   await Promise.all([Flow.deleteMany(prior), ...(client.tool === zalo.tool ? [settings.cancel(prior)] : [])]);
   return { id: client._id, durationHours };
 }
@@ -411,6 +432,8 @@ async function setPaused(req, paused) {
   ).lean();
   if (!previous) throw new AppError(409, "mcp.stale");
   access.changed(previous.owner);
+  if (paused && previous.tool === facebook.tool)
+    await facebookInbox.cancel({ client: previous._id, generation: previous.generation });
   if (paused && previous.tool === zalo.tool)
     await settings.cancel({ client: previous._id, generation: previous.generation });
   if (paused) await access.receipt(req, "pause", previous, "allow", "manual");

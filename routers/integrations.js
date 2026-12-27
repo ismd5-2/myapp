@@ -17,6 +17,15 @@ const inbox = require("../services/zaloBot/inbox");
 const outbox = require("../services/zaloBot/outbox");
 const access = require("../services/mcp/policy");
 const router = express.Router();
+const facebook = require("../services/facebook/hooks");
+const facebookLimit = rateLimit({ windowMs: 60000, max: 120, scope: "facebook-webhook" });
+router.get("/facebook/webhook", facebookLimit, facebook.verify);
+router.post("/facebook/webhook", facebookLimit, facebook.receive("page"));
+router.post(
+  "/facebook/bridge",
+  rateLimit({ windowMs: 60000, max: 120, scope: "facebook-bridge" }),
+  facebook.receive("personal")
+);
 router.post("/zalo/webhook/:botRef", rateLimit({ windowMs: 60000, max: 120, scope: "zalo-webhook" }), (req, res) =>
   links.receive(req, res, (bot, message, value) => inbox.ingest(bot, message, value, access, outbox, req.body))
 );

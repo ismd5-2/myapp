@@ -1,0 +1,152 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createHmac, randomBytes } = require("node:crypto");
+const facebook = require("../../services/facebook/delegation");
+const { events, signed } = require("../../services/facebook/hooks");
+const { sendPage } = require("../../services/facebook/delivery");
+const transport = require("../../services/egress/transport");
+const { directory } = require("../../services/mcp/directory");
+const catalog = require("../../services/mcp/catalog");
+const secret = () => randomBytes(32).toString("hex");
+const env = {
+  FB_MESSENGER_OWNER_ID: randomBytes(12).toString("hex"),
+  FB_PAGE_ID: "111",
+  FB_PAGE_ACCESS_TOKEN: secret(),
+  FB_PAGE_APP_SECRET: secret(),
+  FB_PAGE_VERIFY_TOKEN: secret(),
+  FB_PERSONAL_ID: "123",
+  FB_PERSONAL_BRIDGE_SECRET: secret()
+};
+const user = { role: "admin", _id: env.FB_MESSENGER_OWNER_ID };
+function configure(t) {
+  const previous = { ...process.env };
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const k of Object.keys(env)) {
+      if (previous[k] === undefined) delete process.env[k];
+      else process.env[k] = previous[k];
+    }
+  });
+}
+test("Messenger is opt-in, bound to one admin, account, channel and exact permissions", async t => {
+  for (const name of facebook.channels) assert.equal(facebook.config(name, {}), null);
+  assert.equal(facebook.config("personal", { ...env, FB_PERSONAL_BRIDGE_SECRET: env.FB_PAGE_APP_SECRET }), null);
+  configure(t);
+  assert.deepEqual(facebook.available(user), ["page", "personal"]);
+  assert.deepEqual(facebook.available({ ...user, role: "moderator" }), []);
+  assert.deepEqual(facebook.available({ ...user, _id: secret() }), []);
+  const client = { tool: facebook.tool, facebookChannel: "page", owner: user._id, operationsRevision: "initial" };
+  client.binding = facebook.binding(client);
+  assert.equal(await catalog.authorized(user, client), true);
+  assert.deepEqual(catalog.names(client), ["facebook_messages_list", "facebook_reply_preview"]);
+  assert.equal(facebook.authorized(user, { ...client, facebookReply: true }), false);
+  assert.equal(facebook.authorized(user, { ...client, facebookChannel: "personal" }), false);
+  assert.equal(facebook.authorized(user, { ...client, operationsRevision: null }), false);
+  const info = directory(user, false).entries.filter(e => e.name.startsWith("facebook_"));
+  assert.equal(info.length, 5);
+  assert.ok(info.every(e => !e.allowed && !catalog.bundleTools.includes(e.name)));
+  process.env.FB_PAGE_ID = "222";
+  assert.equal(await catalog.authorized(user, client), false);
+});
+test("Meta accepts the configured Page and exact signed bytes, never echoes, receipts or foreign entries", () => {
+  const cfg = facebook.config("page", env);
+  const m = {
+    sender: { id: "222" },
+    recipient: { id: "111" },
+    timestamp: Date.now(),
+    message: { mid: "m1", text: "Hello" }
+  };
+  const data = {
+    object: "page",
+    entry: [
+      { id: "222", messaging: [m] },
+      {
+        id: "111",
+        messaging: [
+          null,
+          { ...m, recipient: { id: "222" } },
+          { ...m, sender: { id: "111" } },
+          { ...m, message: { ...m.message, is_echo: true } },
+          { ...m, message: undefined, read: {} },
+          m
+        ]
+      }
+    ]
+  };
+  assert.deepEqual(events(data, cfg.account), [
+    { peer: "222", mid: "m1", text: "Hello", timestamp: m.timestamp, mode: "page" }
+  ]);
+  const rawBody = Buffer.from(JSON.stringify(data));
+  const signature = "sha256=" + createHmac("sha256", cfg.key).update(rawBody).digest("hex");
+  assert.ok(signed({ rawBody, get: () => signature }, cfg));
+  assert.ok(!signed({ rawBody: Buffer.concat([rawBody, Buffer.from(" ")]), get: () => signature }, cfg));
+  assert.ok(!signed({ rawBody, get: () => signature }, facebook.config("personal", env)));
+});
+test("Only incoming references can receive replies. No credentials, links, arbitrary recipients or unapproved writes", async t => {
+  configure(t);
+  const client = {
+    tool: facebook.tool,
+    facebookChannel: "personal",
+    owner: user._id,
+    operationsRevision: "r",
+    facebookReply: true
+  };
+  client.binding = facebook.binding(client);
+  const registry = {};
+  catalog.register(
+    {
+      registerTool: (name, def) => {
+        registry[name] = def;
+      }
+    },
+    user,
+    client,
+    () => false
+  );
+  assert.equal(registry.facebook_messages_ack, undefined);
+  assert.equal(registry.facebook_reply_send.annotations.readOnlyHint, false);
+  const schema = registry.facebook_reply_send.inputSchema;
+  const args = { replyToMessageRef: "a".repeat(24), eventId: "e", text: "Bạn cần giúp gì?" };
+  assert.ok(schema.safeParse(args).success);
+  for (const bad of [
+    { ...args, recipient: "222" },
+    { ...args, text: "OTP 654321" },
+    { ...args, text: "https://example.com" },
+    { ...args, eventId: "" }
+  ])
+    assert.ok(!schema.safeParse(bad).success);
+});
+test("No contacts on expired replies or retries after ambiguous Graph failures", async t => {
+  const config = facebook.config("page", env);
+  const job = { peer: "222", text: "Hi", deadline: Date.now() + 10000 };
+  const send = t.mock.method(transport, "fetchJSON", async () => {
+    throw Error("timeout");
+  });
+  const go = data => sendPage(config, data, null, new AbortController().signal);
+  assert.equal(await go({ ...job, deadline: Date.now() - 1 }), "expired");
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal(await go(job), "unknown");
+  assert.equal(send.mock.callCount(), 1);
+  send.mock.mockImplementation(async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 100 } }) }));
+  assert.equal(await go(job), "failed");
+  send.mock.mockImplementation(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ message_id: "mid", recipient_id: "333" })
+  }));
+  assert.equal(await go(job), "unknown");
+});
+test("Signed notifications reject OAuth callbacks, private addresses and shared secrets", () => {
+  const src = { ...env, FB_MCP_EVENT_URL: "https://events.example.org/notice", FB_MCP_EVENT_SECRET: secret() };
+  assert.ok(facebook.receiver("https://app.example.org/authorize", src));
+  assert.equal(facebook.receiver(src.FB_MCP_EVENT_URL, src), null);
+  for (const url of [
+    "http://example.org/a",
+    "https://127.0.0.1/a",
+    "https://example.org/oauth/callback",
+    "https://x.example.org/path?token=a"
+  ])
+    assert.equal(facebook.receiver(null, { ...src, FB_MCP_EVENT_URL: url }), null);
+  assert.equal(facebook.receiver(null, { ...src, FB_MCP_EVENT_SECRET: env.FB_PERSONAL_BRIDGE_SECRET }), null);
+});

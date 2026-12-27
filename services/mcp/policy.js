@@ -175,6 +175,8 @@ async function disconnect(filter) {
     { $unset: { grant: 1, sessions: 1 }, $set: { generation: nonce() } },
     { returnDocument: "before" }
   ).lean();
+  if (previous?.tool === "facebook_messages_list")
+    await require("../facebook/inbox").cancel({ client: previous._id, generation: previous.generation });
   if (previous?.tool === "zalo_group_send") {
     const prior = { client: previous._id, generation: previous.generation };
     await require("../zaloBot/outbox").cancel(prior);

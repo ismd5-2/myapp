@@ -49,6 +49,9 @@ function loadDictionary(lang) {
   Object.assign(dictionary.mcp, zalo.mcp);
   dictionary.core_help.mcp.controls += "\n" + zalo.mcp.zalo_group_sendHint;
   for (const [field, value] of Object.entries(zalo.mcpHelp)) dictionary.core_help.mcp[field] += "\n" + value;
+  const facebook = read("facebook/" + lang + ".json");
+  Object.assign(dictionary.mcp, facebook.mcp);
+  for (const [field, value] of Object.entries(facebook.help)) dictionary.core_help.mcp[field] += "\n" + value;
   return dictionary;
 }
 
