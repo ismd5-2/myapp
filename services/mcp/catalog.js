@@ -90,7 +90,7 @@ const definitions = {
 const bundleTools = Object.keys(definitions).filter(name => name !== "addon_report");
 const names = client =>
   client.tool === zalo.tool
-    ? zalo.names
+    ? zalo.granted(client)
     : client.tool === "mika_task_propose"
       ? mika.tools
       : client.tool === "bundle"

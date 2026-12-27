@@ -48,6 +48,7 @@ function loadDictionary(lang) {
   dictionary.core_help.zalo = zalo.help;
   Object.assign(dictionary.mcp, zalo.mcp);
   dictionary.core_help.mcp.controls += "\n" + zalo.mcp.zalo_group_sendHint;
+  for (const [field, value] of Object.entries(zalo.mcpHelp)) dictionary.core_help.mcp[field] += "\n" + value;
   return dictionary;
 }
 

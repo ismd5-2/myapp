@@ -12,11 +12,13 @@ const config = require("../services/config");
 const realtime = require("../services/realtime");
 const githubWebhook = require("../services/githubWebhook");
 const rateLimit = require("../middleware/rateLimit");
+const links = require("../services/zaloBot/links");
+const inbox = require("../services/zaloBot/inbox");
+const outbox = require("../services/zaloBot/outbox");
+const access = require("../services/mcp/policy");
 const router = express.Router();
-router.post(
-  "/zalo/webhook/:botRef",
-  rateLimit({ windowMs: 60000, max: 120, scope: "zalo-webhook" }),
-  require("../services/zaloBot/links").receive
+router.post("/zalo/webhook/:botRef", rateLimit({ windowMs: 60000, max: 120, scope: "zalo-webhook" }), (req, res) =>
+  links.receive(req, res, (bot, message, value) => inbox.ingest(bot, message, value, access, outbox))
 );
 for (const id of ["github", "telegram"])
   router.use("/" + id + "/webhook", (_req, res, next) => {

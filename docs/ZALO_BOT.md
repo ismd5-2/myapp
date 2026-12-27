@@ -18,7 +18,9 @@ HTTP 404 khi gọi API, lỗi mạng hoặc phản hồi sai định dạng sẽ
 
 ## Kết nối ứng dụng AI
 
-Bật MCP cho bot đã hoạt động. Trong [MCP Server](MCP_SERVER.md), bật máy chủ và chế độ vận hành. Đăng ký một ứng dụng riêng cho từng client. Chọn **Gửi tin vào nhóm Zalo**, URI chuyển hướng chính xác và 1 đến 20 nhóm của cùng bot. Giữ mặc định duyệt từng tin khi thử. Quyền mới cần cả `mcp.write`, `zalo.write` và `zalo.groups.send`. Gói đọc, NotifyVN và các kết nối cũ giữ quyền cũ.
+Từ 1.169.0, xem [quyền đọc, ACK, trả lời riêng, webhook, chế độ gửi và quay lui](ZALO_MCP_DIALOGUE.md). Phần dưới mô tả quy trình gửi nhóm mặc định.
+
+Bật MCP cho bot đã hoạt động. Trong [MCP Server](MCP_SERVER.md), bật máy chủ và chế độ vận hành. Đăng ký một ứng dụng riêng cho từng client. Chọn **Zalo Bot và phản hồi AI**, URI chuyển hướng chính xác và 1 đến 20 nhóm của cùng bot. Giữ mặc định duyệt từng tin khi thử. Quyền mới cần cả `mcp.write`, `zalo.write` và `zalo.groups.send`. Gói đọc, NotifyVN và các kết nối cũ giữ quyền cũ.
 
 Dùng client MCP hỗ trợ Streamable HTTP, public client đăng ký trước, OAuth authorization code và PKCE S256. Nhập URL HTTPS của QuangIT kết thúc bằng `/mcp`, Client ID, resource và tập scope do QuangIT cấp. Không nhập khóa Zalo vào client. Kiểm tra tên ứng dụng, nhóm, mẫu, hạn mức rồi xác nhận bằng thiết bị tin cậy. Access token tối đa 5 phút, quyền làm mới tối đa 8 giờ. Đổi cấu hình ảnh hưởng phạm vi yêu cầu đăng ký và đồng ý lại.
 
@@ -42,7 +44,7 @@ Bắt đầu bằng `tools/list`, sau đó gọi `zalo_group_list`. Khi có bí 
 }
 ```
 
-Tin tự soạn cần được chủ đăng ký xác thực và duyệt trong **Zalo Bot → Duyệt và nhật ký** trước khi hết 5 phút. Kiểm tra nội dung gốc, ứng dụng và nhóm. MCP chỉ nhận văn bản 1–2.000 ký tự. Không chấp nhận khóa, địa chỉ đích thô, URL, trường thừa hoặc nhiều đích. Bộ lọc là lớp hỗ trợ, chủ tài khoản vẫn cần rà soát tin. Khi mất phản hồi, giữ nguyên tham số và `eventId` (tối đa 80 ký tự ASCII chữ, số, dấu gạch hoặc dấu chấm). Tra trạng thái bằng mã yêu cầu.
+Theo mặc định, tin tự soạn cần được chủ đăng ký xác thực và duyệt trong **Zalo Bot → Duyệt và nhật ký** trước khi hết 5 phút. Kiểm tra nội dung gốc, ứng dụng và nhóm. Cấu hình mặc định chỉ nhận văn bản 1–2.000 ký tự. Không chấp nhận khóa, địa chỉ đích thô, URL, trường thừa hoặc nhiều đích. Bộ lọc là lớp hỗ trợ, chủ tài khoản vẫn cần rà soát tin. Khi mất phản hồi, giữ nguyên tham số và `eventId` (tối đa 80 ký tự ASCII chữ, số, dấu gạch hoặc dấu chấm). Tra trạng thái bằng mã yêu cầu.
 
 Nếu chủ tài khoản đã bật tự động cho đúng nhóm, thay trường `text` bằng `"templateRef": "deploy_result_v1", "variables": {"runId": "12345"}`. Mẫu `ci_result_v1` dành cho CI. Máy chủ đọc bản ghi tác vụ đã kết thúc của kho đang chọn và xác minh lại quyền cùng kết quả trước khi gửi. Không lấy kết luận hoặc nội dung tự do từ AI. Cảnh báo nội bộ và mẫu dùng chung mã nhận diện nguồn để tránh trùng.
 

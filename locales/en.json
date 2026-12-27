@@ -4,7 +4,7 @@
     "eta": "Estimated finish based on history",
     "runtime": "Running release",
     "title": "Package Manager",
-    "core": "QuangIT Core",
+    "core": "{{appName}} Core",
     "soketi": "Pusher / Soketi",
     "list": "Packages",
     "history": "Release history",

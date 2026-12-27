@@ -1,6 +1,6 @@
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
-## [Zalo Bot · 1.165.0](docs/ZALO_BOT.md#standalone-kiểm-tra-và-quay-lui)
+## [Zalo MCP hai chiều · 1.169.0](docs/ZALO_MCP_DIALOGUE.md)
 
 Mặc định tắt. Dừng bot trước khi quay lui.
 

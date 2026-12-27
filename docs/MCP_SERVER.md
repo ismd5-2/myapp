@@ -1,6 +1,6 @@
-# MCP Server · 1.165.0
+# MCP Server · 1.169.0
 
-Xem [Zalo Bot](ZALO_BOT.md) để đăng ký ứng dụng có quyền gửi đến nhóm đã xác minh. Bốn công cụ được cấp cùng nhau cho đăng ký Zalo riêng. Tin tự soạn cần chủ đăng ký duyệt trong 5 phút.
+Xem [Zalo Bot](ZALO_BOT.md) để xác minh bot và [MCP hai chiều](ZALO_MCP_DIALOGUE.md) để cấp quyền theo nhóm, chat riêng và webhook sự kiện. Đăng ký cũ giữ nguyên bốn công cụ cho đến khi chủ tài khoản thay đổi quyền và kết nối lại.
 
 Xem [trợ lý vận hành P29–P40](MCP_DESK.md) để tạo quy trình, nhập báo cáo, đặt lịch và quản lý dữ liệu riêng.
 

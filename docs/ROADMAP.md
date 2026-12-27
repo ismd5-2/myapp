@@ -1,3 +1,7 @@
+## [Nghiệm thu Zalo Bot và MCP · 1.169.0](ZALO_MCP_DIALOGUE.md)
+
+Dùng bot thử và đầu nhận do ứng dụng cung cấp để đối soát từng mốc giao, đọc, xác nhận và trả lời. Xác minh yêu cầu duyệt của Muse, giới hạn nhóm và thời hạn OAuth trước khi mở tự động. Thử riêng từng định dạng tệp với clamd.
+
 ## [Kiểm tra trang lỗi HTTP · 1.168.1](EP3_ERROR_PAGE_MANAGER.md)
 
 Đối chiếu nội dung các tệp sẵn có sau khi nâng cấp. Thử tạo lại trang đã xuất bản trên thư mục thử, kiểm tra phản hồi Nginx khi ứng dụng dừng trong môi trường cô lập và xác nhận Dashboard hiển thị đúng khi thư mục chỉ đọc.

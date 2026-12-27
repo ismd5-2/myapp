@@ -4,6 +4,7 @@ const { Bot, Target, Inbox, Meter } = require("../../models/Zalo");
 const { id, hash, day, unwrap, personal } = require("./common");
 const { authorize, actor } = require("./authorize");
 const outbox = require("./outbox");
+const webhook = require("./webhook");
 const links = require("./links");
 const commands = require("./commands");
 const templates = require("./templates");
@@ -247,7 +248,7 @@ async function tick() {
   )
     return;
   await writes.run(async () => {
-    if (enabled) await drain();
+    if (enabled) await Promise.all([drain(), webhook.drain()]);
     if (Date.now() - lastRecovery >= (enabled ? 10000 : 60000)) {
       await outbox.recover();
       lastRecovery = Date.now();

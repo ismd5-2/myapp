@@ -5,6 +5,8 @@ const access = require("../mcp/policy");
 const { unwrap, hash } = require("./common");
 const templates = require("./templates");
 const links = require("./links");
+const inbox = require("./inbox");
+const rules = require("./policy");
 async function actor(owner) {
   const user = await require("../../models/User")
     .findById(owner)
@@ -31,20 +33,76 @@ async function authorizedClient(row, bot, target) {
   )
     return false;
   const identity = await access.principal(client, client.grant);
+  if (!identity || identity.until <= Date.now() || !bot.mcp) return false;
+  const personal = target.kind === "PRIVATE";
   const config = client.zalo?.groups.find(g => g.groupRef === target._id);
-  if (!identity || identity.until <= Date.now() || !config || !bot.mcp || !bot.groups || target.kind !== "GROUP")
-    return false;
-  if (row.topic === "text")
+  if (!personal && (!config || !bot.groups || target.kind !== "GROUP")) return false;
+  const template = row.topic !== "text";
+  const payload = unwrap(row.body);
+  if (template) {
+    const proof = unwrap(row.proof);
+    if (
+      personal ||
+      !config.automatic ||
+      !config.templates.includes(proof.templateRef) ||
+      hash(bot._id, target._id, proof) !== row.hash
+    )
+      return false;
+    const item = await templates.render(identity.user, bot, proof.templateRef, proof.variables.runId);
+    if (item.shared !== row.shared || item.text !== payload.text || payload.assetRef) return false;
+  }
+  const approved = row.state === "pending_approval" || Boolean(row.decidedAt);
+  if (!client.zaloVersion)
     return (
-      row.state === "pending_approval" ||
-      Boolean(row.decidedAt && hash(bot._id, target._id, unwrap(row.body)) === row.hash)
+      !personal && !row.policyVersion && (template || (approved && row.hash === hash(bot._id, target._id, payload)))
     );
-  const proof = unwrap(row.proof);
-  if (!config.automatic || !config.templates.includes(proof.templateRef)) return false;
-  const item = await templates.render(identity.user, bot, proof.templateRef, proof.variables.runId);
-  return item.shared === row.shared && item.text === unwrap(row.body).text;
+  const p = personal ? client.zalo.privatePolicy : config.policy;
+  if (
+    row.policyVersion !== 1 ||
+    hash(p) !== row.policyHash ||
+    hash(payload) !== row.bodyHash ||
+    personal !== row.privateReply ||
+    row.assetRef !== payload.assetRef ||
+    row.historyDays !== p.historyDays
+  )
+    return false;
+  if (row.replyToMessageRef) {
+    const ref = await inbox.lookup(client, row.replyToMessageRef, target.kind, personal ? undefined : target._id);
+    if (ref.target._id !== target._id || template) return false;
+  } else if (personal) return false;
+  if (
+    !template &&
+    row.hash !==
+      hash(bot._id, target._id, {
+        text: payload.text,
+        assetRef: payload.assetRef,
+        replyToMessageRef: row.replyToMessageRef,
+        replyMode: row.replyToMessageRef ? "plain_allowed" : undefined
+      })
+  )
+    return false;
+  const verdict = await rules.evaluate({
+    bot,
+    target,
+    client,
+    policy: p,
+    payload,
+    row,
+    template,
+    replyToMessageRef: row.replyToMessageRef
+  });
+  return (
+    verdict.decision !== "block" &&
+    (row.decision === "review" ? approved : row.decision === "allow" && verdict.decision === "allow")
+  );
 }
 async function authorize(row, { bot, target }) {
+  if (row.source === "consent")
+    return !!(await inbox.activeClient(access, {
+      _id: target.client,
+      generation: target.generation,
+      owner: target.owner
+    }));
   if (row.source === "mcp") return authorizedClient(row, bot, target);
   const user = await actor(row.owner);
   if (row.source === "proof") return target.kind === "PRIVATE" || permitted(user, "groups.manage");

@@ -149,50 +149,64 @@ test(
     const client = await q("mcp/clients", registration, 201);
     assert.equal(client.zalo.groups[0].alias, group.alias);
     assert.doesNotMatch(JSON.stringify(client), /raw-GROUP|dummyForTests|testhook/);
-    const verifier = secret(),
-      state = secret();
-    const params = {
-      response_type: "code",
-      client_id: client.id,
-      redirect_uri: callback,
-      scope: client.scope,
-      resource: endpoint,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-      code_challenge_method: "S256",
-      state
-    };
-    const redirect = await fetch(endpoint + "/oauth/authorize?" + new URLSearchParams(params), { redirect: "manual" });
-    assert.equal(redirect.status, 303);
-    const handle = redirect.headers.get("location").split("#mcp-request=")[1];
-    const info = await q("mcp/consent/inspect", { request: handle });
-    assert.equal(info.client.zalo.groups[0].automatic, true);
-    const consent = await q("mcp/consent/decide", { request: handle, accept: true });
-    const exchange = async body => {
-      const response = await fetch(endpoint + "/oauth/token", {
-        method: "POST",
-        body: new URLSearchParams({ ...body, client_id: client.id, resource: endpoint })
-      });
-      assert.equal(response.status, 200);
-      return response.json();
-    };
-    const first = await exchange({
-      grant_type: "authorization_code",
-      code: new URL(consent.redirect).searchParams.get("code"),
-      redirect_uri: callback,
-      code_verifier: verifier
+    assert.equal(client.zalo.policyVersion, 1);
+    // A registration created before the rollout must keep its exact binding and four scopes.
+    const legacy = await require("../../services/zaloBot/profiles").bind(user, registration.zaloGroups, {
+      legacy: true
     });
-    const renewed = await exchange({ grant_type: "refresh_token", refresh_token: first.refresh_token });
-    assert.notEqual(renewed.access_token, first.access_token);
-    sdk = new Client(
-      { name: "quangit-zalo-test", version: "1.0.0" },
-      { versionNegotiation: { mode: { pin: "2026-07-28" } }, logger: {} }
+    await Registration.updateOne(
+      { _id: client.id },
+      { $set: { zalo: legacy.snapshot, binding: legacy.binding }, $unset: { zaloVersion: 1, zaloRoutes: 1 } }
     );
-    await sdk.connect(
-      new StreamableHTTPClientTransport(new URL(endpoint), {
-        requestInit: { headers: { Authorization: "Bearer " + renewed.access_token } }
-      }),
-      { timeout: 5000 }
-    );
+    async function connect(client) {
+      const verifier = secret(),
+        state = secret();
+      const params = {
+        response_type: "code",
+        client_id: client.id,
+        redirect_uri: callback,
+        scope: client.scope,
+        resource: endpoint,
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+        state
+      };
+      const redirect = await fetch(endpoint + "/oauth/authorize?" + new URLSearchParams(params), {
+        redirect: "manual"
+      });
+      assert.equal(redirect.status, 303);
+      const handle = redirect.headers.get("location").split("#mcp-request=")[1];
+      const info = await q("mcp/consent/inspect", { request: handle });
+      assert.equal(info.client.zalo.groups[0].automatic, true);
+      const consent = await q("mcp/consent/decide", { request: handle, accept: true });
+      const exchange = async body => {
+        const response = await fetch(endpoint + "/oauth/token", {
+          method: "POST",
+          body: new URLSearchParams({ ...body, client_id: client.id, resource: endpoint })
+        });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const first = await exchange({
+        grant_type: "authorization_code",
+        code: new URL(consent.redirect).searchParams.get("code"),
+        redirect_uri: callback,
+        code_verifier: verifier
+      });
+      const renewed = await exchange({ grant_type: "refresh_token", refresh_token: first.refresh_token });
+      assert.notEqual(renewed.access_token, first.access_token);
+      sdk = new Client(
+        { name: "quangit-zalo-test", version: "1.0.0" },
+        { versionNegotiation: { mode: { pin: "2026-07-28" } }, logger: {} }
+      );
+      await sdk.connect(
+        new StreamableHTTPClientTransport(new URL(endpoint), {
+          requestInit: { headers: { Authorization: "Bearer " + renewed.access_token } }
+        }),
+        { timeout: 5000 }
+      );
+    }
+    await connect(client);
     assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), [
       "zalo_delivery_status",
       "zalo_group_list",
@@ -201,6 +215,7 @@ test(
     ]);
     const call = (name, args) => sdk.callTool({ name, arguments: args });
     assert.equal((await call("zalo_group_list", {})).structuredContent.groups[0].groupRef, groupRef);
+    await assert.rejects(call("zalo_group_messages_list", {}));
     const data = { groupRef, text: "Nghiệm thu nội bộ" };
     assert.equal((await call("zalo_group_preview", data)).structuredContent.requiresApproval, true);
     const ask = (eventId, extra = {}) => call("zalo_group_send", { ...data, eventId, ...extra });
@@ -261,6 +276,233 @@ test(
     await worker.deliver(unapproved);
     assert.equal((await Delivery.findById(unapproved.requestId)).state, "cancelled");
     assert.equal(sent.length, 4);
+    await sdk.close();
+    // Exercise the new wire schemas, real OAuth and storage against stubbed providers.
+    const { Event, Callback, Conversation, Offset } = require("../../models/ZaloInbox");
+    const hookService = require("../../services/zaloBot/webhook");
+    await Promise.all([Event, Callback, Conversation, Offset].map(m => m.init()));
+    await Registration.updateOne({ _id: client.id }, { $set: { requests: [] } });
+    const path = "mcp/clients/" + client.id;
+    const adminClient = async () => (await q("mcp")).clients.find(row => row.id === client.id);
+    const old = await adminClient();
+    assert.equal(old.zalo.revision, 0);
+    const policy = {
+      ...old.zalo.groups[0].policy,
+      readIncoming: true,
+      ackIncoming: true,
+      allowReply: true,
+      mode: "conditional",
+      historyDays: 1
+    };
+    const groupSettings = { revision: 0, policy, groupRef };
+    assert.equal(
+      (await q(path + "/zalo-policy", { ...groupSettings, action: "preview", text: "Xin chào" })).result.decision,
+      "review"
+    );
+    assert.ok((await q(path + "/zalo-policy", { ...groupSettings, action: "save" })).reconnect);
+    await q(path + "/zalo-policy", { ...groupSettings, action: "save" }, 409);
+    const personal = { ...policy, allowInitiate: false, audience: "linked" };
+    await q(path + "/zalo-policy", { revision: 1, policy: personal, action: "save" });
+    const app = await adminClient();
+    assert.equal(app.tools.length, 10);
+    assert.equal(app.authorizedUntil, null);
+    await connect(app);
+    assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), app.tools.sort());
+    const saved = await Registration.findById(app.id).select("+grant +binding").lean();
+    const inbound = (kind, text, opts = {}) => webhook({ ...message(kind, text), date: Date.now(), ...opts });
+    await inbound("GROUP", "Earlier", { date: saved.grant.issuedAt.getTime() - 1 });
+    await inbound("GROUP", "Own message", { from: { id: "example", is_bot: false } });
+    await inbound("GROUP", "OTP 123456");
+    await inbound("GROUP", "Wrong group", { chat: { id: "other", chat_type: "GROUP" } });
+    assert.equal(await Event.countDocuments(), 0);
+    const invoke = async (name, args = {}) => {
+      const response = await call("zalo_" + name, args);
+      assert.ok(response.structuredContent, name + " " + JSON.stringify(response.content?.[0]?.text?.slice(0, 60)));
+      return response.structuredContent;
+    };
+    const events = [];
+    const original = transport.fetchJSON;
+    const sendFake = original.mock;
+    transport.agent.mock.mockImplementation(async scope => {
+      assert.ok(["webhook", "zalo"].includes(scope));
+      return {};
+    });
+    const dest = "https://events.example.com/chat";
+    const register = async body => q(path + "/zalo-webhook", body);
+    const initialHook = await register({ action: "save", revision: "new", url: dest, enabled: false });
+    sendFake.mockImplementation(async (url, options) => {
+      if (url.href !== dest) {
+        sent.push(JSON.parse(options.body.toString()));
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: secret() } }) };
+      }
+      const sig = require("node:crypto")
+        .createHmac("sha256", initialHook.secret)
+        .update(options.headers["X-QuangIT-Timestamp"] + ".")
+        .update(options.body)
+        .digest("hex");
+      assert.equal(options.headers["X-QuangIT-Signature"], "sha256=" + sig);
+      const event = JSON.parse(options.body);
+      assert.equal(event.eventId, options.headers["X-QuangIT-Event-Id"]);
+      events.push(event);
+      return { status: events.length === 2 ? 503 : 204 };
+    });
+    assert.equal((await register({ action: "test", revision: initialHook.revision })).verified, true);
+    assert.equal(events[0].eventType, "zalo.webhook.test");
+    assert.equal(await Event.countDocuments(), 0);
+    await register({ action: "save", revision: initialHook.revision, url: dest, enabled: true });
+    const msg = { ...message("GROUP", "Còn món gà không?"), date: Date.now() };
+    const incoming = await Promise.all([webhook(msg), webhook(msg)]);
+    assert.deepEqual(
+      incoming.map(r => r.status),
+      [200, 200]
+    );
+    assert.equal(await Event.countDocuments(), 1);
+    await hookService.dispatch();
+    assert.equal((await Event.findOne()).state, "queued");
+    await Event.updateOne({}, { $set: { nextAt: new Date() } });
+    await hookService.dispatch();
+    assert.equal((await Event.findOne()).state, "delivered");
+    assert.deepEqual(events[1], events[2]);
+    assert.doesNotMatch(JSON.stringify(events), /raw-GROUP|món|sender|Còn/);
+    await inbound("GROUP", "Bàn số hai");
+    const firstPage = await invoke("group_messages_list", { limit: 1 });
+    assert.equal(firstPage.hasMore, true);
+    const source = firstPage.messages[0];
+    assert.equal(source.text, msg.text);
+    assert.equal(source.messageRef, events[1].messageRef);
+    const second = (await invoke("group_messages_list", { cursor: firstPage.nextCursor })).messages;
+    assert.equal(second.length, 1);
+    assert.equal(second[0].text, "Bàn số hai");
+    assert.ok((await call("zalo_group_messages_list", { cursor: firstPage.nextCursor, groupRef })).isError);
+    // Even the same owner cannot transfer an event or a cursor to another registration.
+    const other = { ...saved, _id: "mcpc_" + secret() };
+    const inbox = require("../../services/zaloBot/inbox");
+    await assert.rejects(inbox.call(user, other, "zalo_group_messages_list", { cursor: firstPage.nextCursor }));
+    const foreign = await inbox.call(
+      user,
+      other,
+      "zalo_group_messages_ack",
+      { messageRefs: [source.messageRef] },
+      async () => true
+    );
+    assert.equal(foreign.acknowledged.length, 0);
+    assert.equal(foreign.rejected[0].reason, "unavailable");
+    await assert.rejects(inbox.lookup(saved, source.messageRef, "GROUP", common.id()));
+    // Exhaust the final webhook attempt and recover by walking the durable inbox.
+    await Event.updateOne({ _id: second[0].messageRef }, { $set: { attempts: 7 } });
+    sendFake.mockImplementationOnce(async () => ({ status: 503 }));
+    await hookService.dispatch();
+    assert.equal((await Event.findById(second[0].messageRef)).state, "failed");
+    const reply = { groupRef, text: "Còn gà ạ", replyToMessageRef: source.messageRef };
+    assert.equal((await invoke("group_preview", reply)).reason, "quote_unsupported");
+    reply.replyMode = "plain_allowed";
+    assert.ok((await call("zalo_group_preview", { ...reply, groupRef: common.id() })).isError);
+    assert.equal((await invoke("group_preview", reply)).replyTo.excerpt, msg.text);
+    const ticket = await invoke("group_send", { ...reply, eventId: "order" });
+    assert.equal(ticket.state, "pending_approval");
+    assert.equal((await invoke("group_send", { ...reply, eventId: "order" })).requestId, ticket.requestId);
+    assert.ok(
+      (await call("zalo_group_send", { ...reply, replyToMessageRef: second[0].messageRef, eventId: "order" })).isError
+    );
+    const ack = { messageRefs: [source.messageRef, common.id()] };
+    const done = await invoke("group_messages_ack", ack);
+    assert.deepEqual(done.acknowledged, [source.messageRef]);
+    assert.equal(done.rejected.length, 1);
+    assert.deepEqual(await invoke("group_messages_ack", ack), done);
+    assert.equal((await invoke("group_messages_list")).messages.length, 1);
+    assert.equal((await Event.findById(source.messageRef).select("+body")).body, undefined);
+    // Resume in another Node process with a new Mongo connection and no in-memory state.
+    const restart = await require("node:util").promisify(require("node:child_process").execFile)(
+      process.execPath,
+      [
+        "-e",
+        `
+      const db=require("mongoose");
+      const inbox=require("./services/zaloBot/inbox");
+      const {Client}=require("./models/Mcp");
+      (async()=>{
+        await db.connect(process.env.ZALO_TEST_MONGO_URI||process.env.MONGO_URI,{dbName:process.env.TEST_DB});
+        const client=await Client.findOne({zaloVersion:1}).lean();
+        for(const cursor of [null,process.env.TEST_CURSOR]){
+          const page=await inbox.call({_id:client.owner},client,"zalo_group_messages_list",{cursor});
+          require("node:assert/strict").deepEqual(page.messages.map(m=>m.messageRef),[process.env.TEST_REF]);
+        }
+        await db.disconnect();
+        process.stdout.write("recovered");
+      })().catch(()=>process.exit(1))
+    `
+      ],
+      {
+        env: {
+          ...process.env,
+          TEST_DB: mongoose.connection.name,
+          TEST_CURSOR: firstPage.nextCursor,
+          TEST_REF: second[0].messageRef
+        },
+        timeout: 15000
+      }
+    );
+    assert.equal(restart.stdout, "recovered");
+    const pending = await Delivery.findById(ticket.requestId);
+    assert.equal(pending.until - pending.createdAt <= 300000, true);
+    await send("approve", { requestId: ticket.requestId, digest: pending.hash });
+    await worker.deliver(ticket);
+    assert.equal((await Delivery.findById(ticket.requestId)).state, "accepted");
+    assert.equal(sent.at(-1).chat_id, "raw-GROUP");
+    assert.equal((await send("archive", { requestId: ticket.requestId })).text, reply.text);
+    await inbound("PRIVATE", "Lời đầu tiên");
+    const prompt = await Delivery.findOne({ source: "consent" });
+    assert.ok(prompt);
+    assert.equal(await Event.countDocuments({ kind: "PRIVATE" }), 0);
+    await worker.deliver({ requestId: prompt._id });
+    await inbound("PRIVATE", "/ai on");
+    await inbound("PRIVATE", "Hỏi riêng");
+    const dm = (await invoke("private_messages_list")).messages[0];
+    assert.equal(dm?.text, "Hỏi riêng");
+    assert.ok((await call("zalo_group_preview", { ...reply, replyToMessageRef: dm.messageRef })).isError);
+    const previousFlag = process.env.ZALO_MCP_AUTO;
+    process.env.ZALO_MCP_AUTO = "1";
+    t.after(() => {
+      if (previousFlag === undefined) delete process.env.ZALO_MCP_AUTO;
+      else process.env.ZALO_MCP_AUTO = previousFlag;
+    });
+    const privateTicket = await invoke("private_reply_send", {
+      eventId: "dm",
+      replyMode: "plain_allowed",
+      replyToMessageRef: dm.messageRef,
+      text: "Chào anh"
+    });
+    assert.equal(privateTicket.state, "queued");
+    await worker.deliver(privateTicket);
+    assert.equal((await Delivery.findById(privateTicket.requestId)).state, "accepted");
+    assert.equal(sent.at(-1).chat_id, "raw-PRIVATE");
+    await inbound("PRIVATE", "/ai off");
+    assert.equal((await invoke("private_messages_list")).messages.length, 0);
+    const queued = await invoke("group_send", { groupRef, text: "Chào nhóm", eventId: "stopped" });
+    assert.equal(queued.state, "queued");
+    const stopped = await q(path + "/zalo-policy", { groupRef, revision: 2, action: "stop" });
+    assert.equal(stopped.reconnect, false);
+    assert.equal((await Delivery.findById(queued.requestId)).state, "cancelled");
+    assert.equal((await invoke("group_preview", data)).reason, "stopped");
+    await q(path + "/revoke", {});
+    assert.equal(await Event.countDocuments({ body: { $exists: true } }), 0);
+    const additional = common.id();
+    await Target.create({
+      _id: additional,
+      alias: "Another",
+      bot: bot._id,
+      owner: user._id,
+      kind: "GROUP",
+      state: "active",
+      chatKey: common.hash("another"),
+      revision: common.id()
+    });
+    await q(path + "/zalo-policy", { action: "save", membership: "add", groupRef: additional, revision: 3 });
+    const added = (await adminClient()).zalo.groups.find(g => g.groupRef === additional);
+    assert.equal(added.policy.readIncoming, false);
+    assert.equal(added.policy.allowInitiate, false);
+    await q(path + "/zalo-policy", { action: "save", membership: "remove", groupRef: additional, revision: 4 });
+    assert.equal((await adminClient()).zalo.groups.length, 1);
     // Check source filtering, threshold transitions and addon revocation.
     await Target.updateOne(
       { _id: groupRef },

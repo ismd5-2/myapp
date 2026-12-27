@@ -82,6 +82,22 @@ const delivery = doc({
   client: String,
   generation: String,
   application: String,
+  policyVersion: Number,
+  policyHash: String,
+  mode: String,
+  decision: String,
+  decisionReason: String,
+  bodyHash: String,
+  replyToMessageRef: String,
+  privateReply: Boolean,
+  assetRef: String,
+  assetAlias: String,
+  assetHash: String,
+  historyDays: Number,
+  limits: { perDay: Number, perMinute: Number },
+  buckets: { type: [String], default: undefined },
+  monthlyReserved: String,
+  responseKey: String,
   hash: String,
   body: secret,
   proof: secret,
@@ -100,6 +116,24 @@ const delivery = doc({
 delivery.index({ state: 1, nextAt: 1, until: 1 });
 delivery.index({ bot: 1, createdAt: -1 });
 delivery.index({ owner: 1, client: 1, createdAt: -1 });
+delivery.index({ responseKey: 1 }, { unique: true, sparse: true });
+delivery.index({ client: 1, target: 1, state: 1, until: 1 });
+const asset = doc({
+  owner: user,
+  bot: String,
+  botRevision: String,
+  client: String,
+  groupRef: String,
+  targetRevision: String,
+  format: String,
+  alias: String,
+  body: secret,
+  digest: String,
+  expires: ttl,
+  automatic: Boolean
+});
+asset.index({ owner: 1, bot: 1, expires: 1 });
+const archive = doc({ owner: user, text: secret, expires: ttl });
 const meter = doc({ count: Number, expires: ttl, delivery: String });
 const model = (name, schema) => mongoose.model("Zalo" + name, schema);
 module.exports = {
@@ -108,5 +142,7 @@ module.exports = {
   Pin: model("Pin", pin),
   Inbox: model("Inbox", inbox),
   Delivery: model("Delivery", delivery),
-  Meter: model("Meter", meter)
+  Meter: model("Meter", meter),
+  Asset: model("Asset", asset),
+  Archive: model("Archive", archive)
 };

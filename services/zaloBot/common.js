@@ -28,9 +28,12 @@ const text = z
       value === value.normalize("NFC") &&
       !/[\p{Cc}\p{Cs}\p{Cf}]/u.test(value.replace(/\n|\u200d/g, ""))
   );
-const blocked =
-  /(?:\botp\b|mã (?:xác thực|xác minh|đăng nhập)|mật khẩu|password|bearer\s|qit_|private key|(?:token|secret|api[-_ ]?key)\s*[:=]|\d{4,}:[\w-]{8,}|@(?:all|everyone)\b|:\/\/|www\.|(?:^|[\s/(])(?:[\w-]+\.)+[a-z]{2,}\b)/iu;
-const message = text.refine(v => !blocked.test(v.normalize("NFKC").replace(/\u200d/g, "")));
+const sensitive =
+  /(?:\botp\b|mã (?:xác thực|xác minh|đăng nhập)|mật khẩu|password|bearer\s|qit_|private key|(?:token|secret|api[-_ ]?key)\s*[:=]|\d{4,}:[\w-]{8,}|@(?:all|everyone)\b|@tất\s*cả|\/link\s|\/bind\s|(?:ghp_|gho_|github_pat_|sk-[a-z]|eyJ[\w-]{10,}\.)[\w-]+|(?:mã|ma)\s+(?:otp|xac thuc|bao mat|bảo mật)|(?:token|secret|api[-_ ]?key|session|cookie)\s*[:=]|(?:otp|passcode)\s*\d+)/iu;
+const links = /(?::\/\/|www\.|(?:^|[\s/(])(?:[\w-]+\.)+[a-z]{2,}\b)/iu;
+const message = text.refine(
+  v => ![sensitive, links].some(test => test.test(v.normalize("NFKC").replace(/\u200d/g, "")))
+);
 function check(ok, key = "unavailable", status = 409) {
   if (!ok) throw new AppError(status, "zalo." + key);
 }
@@ -60,6 +63,7 @@ module.exports = {
   alias,
   text,
   message,
+  sensitive,
   check,
   parse,
   wrap,

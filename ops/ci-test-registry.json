@@ -936,6 +936,7 @@
     "test/unit/website-crawler.test.js",
     "test/unit/website-operations.test.js",
     "test/unit/workflow-studio.test.js",
+    "test/unit/zalo-dialogue.test.js",
     "test/unit/zalo.test.js"
   ]
 }

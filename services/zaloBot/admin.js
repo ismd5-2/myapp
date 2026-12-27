@@ -1,7 +1,7 @@
 "use strict";
 const { brand } = require("./common");
 const { randomInt } = require("node:crypto");
-const { Bot, Target, Delivery, Meter } = require("../../models/Zalo");
+const { Bot, Target, Delivery, Meter, Asset, Archive } = require("../../models/Zalo");
 const Addon = require("../../models/Addon");
 const { z, ref, id, hash, alias, message, commands, topics, personal, check, parse, unwrap } = require("./common");
 const links = require("./links");
@@ -29,6 +29,21 @@ const options = {
   actions: z.array(z.enum(commands)).max(commands.length)
 };
 const forms = {
+  archive: { requestId: digest },
+  addAsset: {
+    bot: ref,
+    client: z.string().regex(/^mcpc_[\w-]{43}$/),
+    groupRef: ref,
+    alias,
+    automatic: z.boolean(),
+    days: integer(1, 7),
+    media: provider.attachment.optional(),
+    sticker: z
+      .string()
+      .regex(/^[\w-]{1,80}$/)
+      .optional()
+  },
+  removeAsset: { bot: ref, assetRef: ref },
   save: { name: alias, token: z.string().min(8).max(290), replace: ref.optional() },
   activate: { bot: ref, takeover: z.boolean().optional() },
   test: { bot: ref },
@@ -62,6 +77,9 @@ const forms = {
 };
 const personalActions = ["pin", "proof", "confirm", "unlink", "subscribe"];
 const grants = {
+  addAsset: "groups.send",
+  removeAsset: "groups.send",
+  archive: "audit.read",
   send: "groups.send",
   approve: "groups.send",
   reject: "groups.send",
@@ -89,7 +107,7 @@ async function overview(user, admin) {
   }
   if (!admin) return { bots, targets };
   const allowed = Object.fromEntries(
-    ["bots.manage", "groups.manage", "groups.send", "audit.read"].map(key => [
+    ["bots.manage", "groups.manage", "groups.send", "private.reply", "audit.read"].map(key => [
       key,
       can(user, "zalo.write") && can(user, "zalo." + key)
     ])
@@ -100,22 +118,67 @@ async function overview(user, admin) {
   const filter = { owner, bot: { $in: ids } };
   const meters = await Meter.find({ _id: { $in: bots.map(b => outbox.budget(b)) } }).lean();
   for (const b of bots) b.used = meters.find(m => m._id === outbox.budget(b))?.count || 0;
-  const history = allowed["audit.read"]
-    ? await Delivery.find(filter)
-        .select("bot target state topic source application createdAt startedAt finishedAt reason attempts")
+  allowed["private.reply"] &&= can(user, "zalo.messages.read");
+  allowed.media = allowed["groups.send"] && can(user, "mcp.write") && process.env.ZALO_MCP_MEDIA === "1";
+  const applications = allowed.media
+    ? (
+        await require("../../models/Mcp")
+          .Client.find({ owner, tool: "zalo_group_send", zaloVersion: 1, paused: { $ne: true } })
+          .select("name zalo")
+          .lean()
+      ).map(c => ({ _id: c._id, name: c.name, groups: c.zalo.groups.map(g => g.groupRef) }))
+    : [];
+  const assets = allowed.media
+    ? await Asset.find({ ...filter, expires: { $gt: new Date() } })
+        .select("bot groupRef client alias format automatic expires")
         .sort({ createdAt: -1 })
         .limit(100)
         .lean()
     : [];
-  const pending = allowed["groups.send"]
-    ? await Delivery.find({ ...filter, source: "mcp", state: "pending_approval", until: { $gt: new Date() } })
-        .select("bot target application hash until +body")
-        .sort({ createdAt: 1 })
-        .limit(50)
+  const history = allowed["audit.read"]
+    ? await Delivery.find(filter)
+        .select(
+          "bot target state topic source application createdAt startedAt finishedAt reason attempts privateReply mode decisionReason decision assetAlias historyDays"
+        )
+        .sort({ createdAt: -1 })
+        .limit(100)
         .lean()
     : [];
+  const pending =
+    allowed["groups.send"] || allowed["private.reply"]
+      ? await Delivery.find({
+          ...filter,
+          ...(!allowed["groups.send"]
+            ? { privateReply: true }
+            : !allowed["private.reply"]
+              ? { privateReply: { $ne: true } }
+              : {}),
+          source: "mcp",
+          state: "pending_approval",
+          until: { $gt: new Date() }
+        })
+          .select(
+            "bot target application hash until privateReply mode decisionReason assetAlias replyToMessageRef +body"
+          )
+          .sort({ createdAt: 1 })
+          .limit(50)
+          .lean()
+      : [];
   for (const row of pending) {
-    row.text = unwrap(row.body).text;
+    row.text = unwrap(row.body).text || "";
+    if (row.replyToMessageRef && can(user, "zalo.messages.read")) {
+      const source = await require("../../models/ZaloInbox")
+        .Event.findOne({
+          _id: row.replyToMessageRef,
+          owner,
+          target: row.target,
+          revokedAt: null,
+          expires: { $gt: new Date() }
+        })
+        .select("+body")
+        .lean();
+      if (source?.body) row.excerpt = unwrap(source.body).slice(0, 100);
+    }
     delete row.body;
   }
   const addons = allowed["groups.manage"] && can(user, "addons.manage") ? await Addon.distinct("_id", addonFilter) : [];
@@ -123,18 +186,32 @@ async function overview(user, admin) {
     allowed["groups.manage"] && can(user, "mcp.write")
       ? await require("../../models/Mcp").Agent.distinct("kind", { owner, enabled: true })
       : [];
-  return { bots, targets: targets.filter(t => ids.includes(t.bot)), pending, history, allowed, addons, agents };
+  return {
+    connections: await require("./dashboard").summary(user),
+    assets,
+    applications,
+    bots,
+    targets: targets.filter(t => ids.includes(t.bot)),
+    pending,
+    history,
+    allowed,
+    addons,
+    agents
+  };
 }
 async function run(req, admin) {
   const owner = req.user._id,
     action = req.params.action;
   check(req.authSessionId && Object.hasOwn(forms, action), "invalid", 400);
-  if (admin)
-    check(
-      can(req.user, "zalo.write") && can(req.user, "zalo." + (grants[action] || "bots.manage")),
-      "unavailable",
-      403
-    );
+  let grant = grants[action] || "bots.manage";
+  if (admin && ["approve", "reject"].includes(action)) {
+    const { requestId } = parse(z.strictObject(forms[action]), req.body);
+    if (await Delivery.exists({ _id: requestId, owner, privateReply: true })) {
+      grant = "private.reply";
+      check(can(req.user, "zalo.messages.read"), "unavailable", 403);
+    }
+  }
+  if (admin) check(can(req.user, "zalo.write") && can(req.user, "zalo." + grant), "unavailable", 403);
   else check(personalActions.includes(action), "unavailable", 403);
   if (action === "save") check(can(req.user, "secrets.write"), "unavailable", 403);
   const input = parse(z.strictObject(forms[action]), req.body);
@@ -157,6 +234,20 @@ async function run(req, admin) {
     },
     { strict: true }
   );
+  if (action === "archive") {
+    const row = await Archive.findOne({ _id: input.requestId, owner, expires: { $gt: new Date() } })
+      .select("+text")
+      .lean();
+    check(row);
+    return { text: unwrap(row.text) };
+  }
+  if (action === "addAsset" || action === "removeAsset") {
+    check(can(req.user, "mcp.write"), "unavailable", 403);
+    if (action === "addAsset") return require("./assets").save(bot, input);
+    check((await Asset.deleteOne({ _id: input.assetRef, bot: botRef, owner })).deletedCount);
+    await outbox.cancel({ bot: botRef, assetRef: input.assetRef });
+    return {};
+  }
   if (action === "save") {
     await links.save(owner, input.name, input.token, input.replace);
     if (input.replace) await outbox.cancel({ bot: input.replace });
@@ -168,7 +259,7 @@ async function run(req, admin) {
     );
     return links.activate(bot, input.takeover, action === "test");
   } else if (action === "pause" || action === "configure") {
-    if (action === "configure") check(!input.mcp || (bot.groups && links.current(bot)), "groupUnavailable");
+    if (action === "configure") check(!input.mcp || links.current(bot), "groupUnavailable");
     const data =
       action === "pause"
         ? { active: false, verified: false, mcp: false, diagnostic: "disabled" }
@@ -179,6 +270,7 @@ async function run(req, admin) {
         .matchedCount
     );
     await outbox.cancel({ bot: botRef, botRevision: bot.revision });
+    await require("./inbox").cancel({ bot: botRef });
     await Target.deleteMany({ bot: botRef, state: "paired", botRevision: bot.revision });
   } else if (action === "pin") {
     return links.pin(bot, owner, input.kind, input.alias);
