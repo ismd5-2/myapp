@@ -72,7 +72,23 @@ window.renderMcp = (panel, active) => {
     message.replaceChildren();
     if (msg) message.append(msg);
   }
+  const zalo = window.mcpZalo({
+    snapshot: () => data,
+    editor,
+    el,
+    box,
+    row,
+    live,
+    request,
+    act,
+    refresh,
+    closeForm,
+    closeInspector,
+    date,
+    signal
+  });
   function closeForm() {
+    zalo.clear();
     App.ui.unmount(editor);
     editor.replaceChildren();
     editor.hidden = true;
@@ -426,18 +442,18 @@ window.renderMcp = (panel, active) => {
     const groups = box("col-12");
     const optionsZalo = data.zaloGroups || [];
     groups.append(note(optionsZalo.length ? "zaloGroups" : "zaloEmpty", "info"));
-    const zaloChoices = optionsZalo.map((item, index) => {
+    const zaloChoices = optionsZalo.map(item => {
       const line = box("d-flex flex-wrap gap-4 py-3 border-bottom");
       const destination = el("label", "", "d-flex gap-2 align-items-center text-break");
       const enabled = el("input", "", "form-check-input flex-shrink-0");
       enabled.type = "checkbox";
-      enabled.checked = index === 0;
+      enabled.checked = false;
       const mode = el("label", "", "d-flex gap-2 align-items-center text-break");
       const auto = el("input", "", "form-check-input flex-shrink-0");
       auto.type = "checkbox";
-      auto.disabled = !enabled.checked;
+      auto.disabled = !enabled.checked || !data.zaloGroupSend;
       enabled.addEventListener("change", () => {
-        auto.disabled = !enabled.checked;
+        auto.disabled = !enabled.checked || !data.zaloGroupSend;
         if (!enabled.checked) auto.checked = false;
       });
       destination.append(enabled, el("span", item.bot + " · " + item.alias));
@@ -446,6 +462,7 @@ window.renderMcp = (panel, active) => {
       groups.append(line);
       return { item, enabled, auto };
     });
+    const privateBot = zalo.registration(groups);
     fields.append(groups);
     const target = el("textarea", "", "form-control font-monospace");
     target.rows = 5;
@@ -543,9 +560,31 @@ window.renderMcp = (panel, active) => {
       values.perMinute = Number(values.perMinute);
       if (values.tool === "zalo_group_send") {
         const checked = zaloChoices.filter(c => c.enabled.checked);
-        if (checked.length > 20 || new Set(checked.map(c => c.item.botRef)).size !== 1)
+        if (!checked.length && privateBot?.value) {
+          const bot = data.zaloBots.find(b => b.botRef === privateBot.value);
+          if (!bot) return App.toast(t("zaloEmpty"), true);
+          values.zaloBotRef = bot.botRef;
+          values.privatePolicy = {
+            ...bot.defaults,
+            allowInitiate: false,
+            audience: "linked",
+            readIncoming: true,
+            ackIncoming: true,
+            allowReply: true
+          };
+        } else if (privateBot?.value || checked.length > 20 || new Set(checked.map(c => c.item.botRef)).size !== 1)
           return App.toast(t("zaloGroups"), true);
-        values.zaloGroups = checked.map(c => ({ groupRef: c.item.groupRef, automatic: c.auto.checked }));
+        values.zaloGroups = checked.map(c => ({
+          groupRef: c.item.groupRef,
+          automatic: c.auto.checked,
+          ...(!data.zaloGroupSend && {
+            policy: {
+              ...data.zaloBots.find(b => b.botRef === c.item.botRef).defaults,
+              allowInitiate: false,
+              readIncoming: true
+            }
+          })
+        }));
       }
       if (!target.disabled) {
         try {
@@ -609,16 +648,7 @@ window.renderMcp = (panel, active) => {
         line("zaloRate", client.zalo.groupRate),
         note("zaloSession", "info")
       );
-      for (const g of client.zalo.groups)
-        fields.append(
-          line(
-            "zaloTarget",
-            g.alias +
-              " · " +
-              t(g.automatic ? "zaloAuto" : "zaloManual") +
-              (g.templates.length ? " · " + g.templates.join(", ") : "")
-          )
-        );
+      zalo.summary(fields, client);
     }
     if (client.extension) fields.append(line("extensionSelect", reportLabel(client.extension), true));
     if (client.parameters)
@@ -1101,6 +1131,7 @@ window.renderMcp = (panel, active) => {
     );
     body.append(head, meta);
     if (client.originChanged) body.append(note("originChanged"));
+    if (client.zalo && data.canManage) zalo.openButton(body, client);
     body.append(identity(client));
     const footer = box(row + " border-top border-gray-200 pt-4 mt-auto");
     footer.append(
@@ -1126,7 +1157,8 @@ window.renderMcp = (panel, active) => {
       tools.append(button("new", "light-primary", registration, "plus"));
     header.append(el("h3", t("clients") + " (" + clients.length + "/" + limit + ")", "fs-4 fw-bold mb-0"), tools);
     list.replaceChildren(header);
-    if (!canManage || !data.tools.length || !endpoint || clients.length >= limit) closeForm();
+    if (!canManage || !data.tools.length || !endpoint || (clients.length >= limit && !zalo.active())) closeForm();
+    zalo.reconcile(clients);
     if (clients.length) {
       const grid = box("row gy-4 mx-0");
       for (const client of clients) grid.append(clientCard(client));
@@ -1330,6 +1362,7 @@ window.renderMcp = (panel, active) => {
   refresh().then(inspect);
   return () => {
     controller.abort();
+    closeForm();
     pages.clear();
     closeInspector();
     socket?.off("permissions:changed", permissionsChanged);

@@ -164,11 +164,17 @@ async function current(client, revision) {
   );
 }
 async function disconnect(filter) {
-  return Client.findOneAndUpdate(
+  const previous = await Client.findOneAndUpdate(
     filter,
     { $unset: { grant: 1, sessions: 1 }, $set: { generation: nonce() } },
     { returnDocument: "before" }
   ).lean();
+  if (previous?.tool === "zalo_group_send") {
+    const prior = { client: previous._id, generation: previous.generation };
+    await require("../zaloBot/outbox").cancel(prior);
+    await require("../zaloBot/inbox").cancel(prior);
+  }
+  return previous;
 }
 module.exports = {
   nonce,

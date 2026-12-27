@@ -217,7 +217,7 @@ window.renderZalo = (panel, active) => {
       area.append(note("quietHelp"));
       nodes.privateLink = field(area, "privateLink", "checkbox", bot.privateLink);
       nodes.mcp = field(area, "mcp", "checkbox", bot.mcp);
-      nodes.mcp.disabled = !bot.active || !bot.groups;
+      nodes.mcp.disabled = !bot.active;
       area.append(note("mcpHelp", "warning"));
     }
     area.append(
@@ -244,7 +244,31 @@ window.renderZalo = (panel, active) => {
       )
     );
   }
+  let countdown;
+  function remaining(parent, until) {
+    const timer = el("strong", "", "badge badge-light-warning");
+    timer.dataset.expires = String(Date.parse(until));
+    parent.append(timer);
+  }
+  function updateTimers() {
+    for (const el of root.querySelectorAll("[data-expires]")) {
+      const seconds = Math.max(0, Math.ceil((Number(el.dataset.expires) - Date.now()) / 1000));
+      el.textContent = seconds ? Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") : t("expired");
+      if (!seconds) for (const b of el.parentElement.querySelectorAll("button")) b.disabled = true;
+    }
+  }
   function overview(bot, targets) {
+    const pending = data.pending.filter(item => item.bot === bot._id);
+    if (pending.length) {
+      const review = card(t("pending_approval") + " · " + pending.length);
+      const next = row();
+      next.append(el("span", pending[0].application + " · " + t("until") + " " + stamp(pending[0].until)));
+      remaining(next, pending[0].until);
+      review.append(
+        next,
+        button("history", () => enter("history"), "primary")
+      );
+    }
     const a = card(bot.name);
     const info = row();
     a.append(info);
@@ -267,6 +291,24 @@ window.renderZalo = (panel, active) => {
       el("div", t("checked") + " · " + stamp(bot.tested) + " · " + (bot.diagnostic || "–"), "text-gray-600 fs-7")
     );
     if (!bot.groups) a.append(note("noGroups", "warning"));
+    for (const c of data.connections.filter(c => c.bot === bot._id)) {
+      const group = card(c.name + " · MCP");
+      const metrics = box("row g-3 mx-0");
+      for (const [key, value] of [
+        ["OAuth", c.until ? stamp(c.until) : t("disabled")],
+        [t("events"), t(!c.enabled ? "disabled" : c.lastEvent || "noData")],
+        [t("lastRead"), stamp(c.lastRead)],
+        [t("lastAck"), stamp(c.lastAck)],
+        [t("unacked"), c.unread]
+      ]) {
+        const col = box("col-12 col-sm-6 col-xl-4 min-w-0");
+        const tile = box("bg-light rounded p-3 h-100");
+        tile.append(el("div", key, "fs-7 text-gray-600"), el("strong", value, "text-gray-900"));
+        col.append(tile);
+        metrics.append(col);
+      }
+      group.append(metrics);
+    }
     const entries = data.history.filter(h => h.bot === bot._id);
     if (entries.length) {
       const metrics = card(t("recent"));
@@ -300,6 +342,84 @@ window.renderZalo = (panel, active) => {
       button("mcpLink", () => App.navigate("/admin?tab=core&coreTab=mcp"))
     );
   }
+  async function attach(input, file, sticker) {
+    if (sticker.value) input.sticker = sticker.value;
+    const attachment = file.files[0];
+    if (attachment) {
+      if (attachment.size > 524288) throw new Error(t("invalid"));
+      const format = attachment.name
+        .split(".")
+        .pop()
+        .toLowerCase()
+        .replace(/^jpeg$/, "jpg");
+      const base64 = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result.split(",")[1]);
+        r.onerror = () => reject(new Error(t("invalid")));
+        r.readAsDataURL(attachment);
+      });
+      input.media = { format, base64 };
+    }
+  }
+  function library(parent, target) {
+    const list = data.applications.filter(c => c.groups.includes(target._id));
+    if (!list.length) return;
+    const fold = el("details", "", "border-top pt-4");
+    fold.append(el("summary", t("library"), "fw-bold text-primary cursor-pointer"));
+    const area = box("d-flex flex-column gap-3 pt-3 min-w-0");
+    fold.append(area);
+    parent.append(fold);
+    area.append(note("libraryHelp"));
+    const client = options(
+      area,
+      "chooseApp",
+      list.map(c => [c._id, c.name]),
+      list[0]._id
+    );
+    const alias = field(area, "assetAlias");
+    const file = field(area, "media", "file");
+    file.accept = ".png,.jpg,.jpeg,.pdf,.xlsx,.aac";
+    const sticker = field(area, "sticker");
+    const days = options(
+      area,
+      "retention",
+      [
+        ["1", t("historyDays1")],
+        ["7", t("historyDays7")]
+      ],
+      "1"
+    );
+    const automatic = field(area, "allowAsset", "checkbox");
+    area.append(
+      button("addAsset", async () => {
+        const input = {
+          client: client.value,
+          groupRef: target._id,
+          bot: target.bot,
+          days: Number(days.value),
+          automatic: automatic.checked,
+          alias: alias.value.trim()
+        };
+        await attach(input, file, sticker);
+        await submit("addAsset", input, "addAssetAsk");
+      })
+    );
+    for (const item of data.assets.filter(a => a.groupRef === target._id)) {
+      const who = list.find(c => c._id === item.client);
+      const line = box("border-top pt-3 d-flex flex-column gap-2");
+      line.append(
+        el("strong", [who?.name, item.alias, item.format, stamp(item.expires)].join(" · ")),
+        el("code", item._id),
+        button("copy", () => App.copyText(item._id, { isActive: alive })),
+        button(
+          "removeAsset",
+          () => submit("removeAsset", { assetRef: item._id, bot: target.bot }, "removeAssetAsk"),
+          "light-danger"
+        )
+      );
+      area.append(line);
+    }
+  }
   function recipients(bot, targets) {
     if (can("groups.manage") && bot.active) {
       const add = card(t("link"));
@@ -314,7 +434,12 @@ window.renderZalo = (panel, active) => {
         actions.append(b);
       }
     }
-    for (const target of targets) {
+    let kind;
+    for (const target of [...targets].sort((a, b) => a.kind.localeCompare(b.kind))) {
+      if (kind !== target.kind) {
+        kind = target.kind;
+        page.append(el("h3", t(kind === "PRIVATE" ? "privateChat" : "groupChat"), "mt-4 fs-4 mb-0"));
+      }
       const a = card(target.alias + " · " + t(target.kind) + " · " + t(target.state));
       const targetId = target._id;
       if (can("groups.manage") && target.state === "paired") {
@@ -325,41 +450,30 @@ window.renderZalo = (panel, active) => {
         a.append(button("confirm", () => submit("confirm", { target: targetId, code: code.value }), "primary"));
       }
       if (can("groups.send") && target.state === "active" && bot.active) {
-        const text = field(a, "text", "textarea");
+        const fold = el("details", "", "min-w-0");
+        const form = box("d-flex flex-column gap-3 pt-4 min-w-0");
+        fold.append(el("summary", t("send"), "text-primary fw-bold cursor-pointer"), form);
+        a.append(fold);
+        const text = field(form, "text", "textarea");
         text.maxLength = 2000;
-        const file = field(a, "media", "file");
+        const file = field(form, "media", "file");
         file.accept = ".png,.jpg,.jpeg,.pdf,.xlsx,.aac";
-        const sticker = field(a, "sticker");
+        const sticker = field(form, "sticker");
         const eventId = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
-        a.append(
+        form.append(
           button(
             "send",
             async () => {
               const input = { target: targetId, eventId };
               if (text.value) input.text = text.value;
-              if (sticker.value) input.sticker = sticker.value;
-              const attachment = file.files[0];
-              if (attachment) {
-                if (attachment.size > 524288) return App.toast(t("invalid"), true);
-                const format = attachment.name
-                  .split(".")
-                  .pop()
-                  .toLowerCase()
-                  .replace(/^jpeg$/, "jpg");
-                const base64 = await new Promise((resolve, reject) => {
-                  const r = new FileReader();
-                  r.onload = () => resolve(r.result.split(",")[1]);
-                  r.onerror = () => reject(new Error(t("invalid")));
-                  r.readAsDataURL(attachment);
-                });
-                input.media = { format, base64 };
-              }
+              await attach(input, file, sticker);
               await submit("send", input, "sendAsk");
             },
             "primary"
           )
         );
       }
+      if (can("media") && target.kind === "GROUP" && target.state === "active") library(a, target);
       if (can("groups.manage"))
         a.append(button("unlink", () => submit("unlink", { target: targetId }, "unlinkAsk"), "light-danger"));
     }
@@ -397,12 +511,22 @@ window.renderZalo = (panel, active) => {
     }
   }
   function history(bot, targets) {
-    const alias = h => targets.find(x => x._id === h.target)?.alias || "–";
+    const alias = h =>
+      h.privateReply
+        ? t("privateChat") + " · " + h.target.slice(0, 6)
+        : targets.find(x => x._id === h.target)?.alias || "–";
     page.append(note("statusHelp", "warning"));
     for (const p of data.pending.filter(x => x.bot === bot._id)) {
       const a = card(p.application + " → " + alias(p));
       a.append(el("small", t("until") + " " + stamp(p.until)));
-      raw(a, p.text);
+      remaining(a, p.until);
+      if (p.decisionReason) a.append(note("reason_" + p.decisionReason, "warning"));
+      if (p.replyToMessageRef) {
+        a.append(el("small", t("inReplyTo") + " · " + p.replyToMessageRef.slice(0, 8)));
+        if (p.excerpt) raw(a, p.excerpt);
+      }
+      if (p.assetAlias) a.append(el("strong", t("assetAlias") + " · " + p.assetAlias));
+      if (p.text) raw(a, p.text);
       const actions = row();
       a.append(actions);
       for (const k of ["approve", "reject"])
@@ -425,6 +549,17 @@ window.renderZalo = (panel, active) => {
         el("div", stamp(r.createdAt) + " · " + r.topic + " · " + (r.reason || "–"), "text-gray-600 fs-7"),
         el("code", r._id, "fs-8 text-break")
       );
+      if (r.decisionReason)
+        line.append(el("div", t(r.mode) + " · " + t("reason_" + r.decisionReason), "fs-7 text-gray-700"));
+      if (r.assetAlias) line.append(el("div", r.assetAlias));
+      if (r.state === "accepted" && r.historyDays && Date.parse(r.finishedAt) + 86400000 * r.historyDays > Date.now())
+        line.append(
+          button("viewArchive", async () => {
+            if (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !alive()) return;
+            const result = await request("archive", { requestId: r._id });
+            if (alive()) await App.alert(result.text);
+          })
+        );
       body.append(line);
     }
     filter.addEventListener("input", () => {
@@ -432,6 +567,7 @@ window.renderZalo = (panel, active) => {
     });
   }
   function draw() {
+    clearInterval(countdown);
     const header = row();
     header.append(
       el("h2", t("title"), "fs-3 me-auto mb-0"),
@@ -455,15 +591,31 @@ window.renderZalo = (panel, active) => {
         enter(tab);
       });
     }
-    const nav = row();
+    const nav = box("nav nav-tabs nav-line-tabs nav-line-tabs-2x gap-3 flex-wrap align-items-center");
     nav.setAttribute("aria-label", t("title"));
-    for (const k of tabs) {
-      const n = button(k, () => enter(k), tab === k ? "primary" : "light");
-      if (k === "history" && data.pending.length)
-        n.append(el("span", String(data.pending.length), "ms-1 badge badge-warning"));
+    const more = el("details", "", "d-md-none");
+    more.append(el("summary", t("more"), "text-primary fw-semibold cursor-pointer"));
+    const moreLinks = row();
+    more.append(moreLinks);
+    function link(k) {
+      const n = el("button", t(k), "nav-link mx-0 text-wrap " + (tab === k ? "active" : ""));
+      n.type = "button";
+      n.dataset.zaloAction = k;
+      n.onclick = () => enter(k);
+      const count = data.pending.filter(h => h.bot === selected).length;
+      if (k === "history" && count) n.append(el("span", String(count), "ms-1 badge badge-warning"));
       n.setAttribute("aria-pressed", String(k === tab));
+      return n;
+    }
+    for (const k of ["overview", "history", ...tabs.slice(1, -1)]) {
+      const n = link(k);
+      if (k !== "overview" && k !== "history") {
+        n.classList.add("d-none", "d-md-block");
+        moreLinks.append(link(k));
+      }
       nav.append(n);
     }
+    nav.append(more);
     root.replaceChildren(header, nav, notice, page);
     page.replaceChildren();
     if (!bot && tab !== "config") {
@@ -480,6 +632,10 @@ window.renderZalo = (panel, active) => {
       else page.append(note("readOnly"));
     }
     if (tab === "history") history(bot, targets);
+    if (root.querySelector("[data-expires]")) {
+      updateTimers();
+      countdown = setInterval(updateTimers, 1000);
+    }
   }
   async function refresh() {
     const ticket = ++version;
@@ -512,6 +668,7 @@ window.renderZalo = (panel, active) => {
   }
   socket?.on("zalo:changed", changed);
   socket?.on("connect", changed);
+  socket?.on("mcp:changed", changed);
   socket?.on("permissions:changed", permissions);
   root.append(note("loading"));
   refresh();
@@ -520,7 +677,9 @@ window.renderZalo = (panel, active) => {
     clearTimeout(timer);
     clearTimeout(pinTimer);
     socket?.off("zalo:changed", changed);
+    clearInterval(countdown);
     socket?.off("connect", changed);
+    socket?.off("mcp:changed", changed);
     socket?.off("permissions:changed", permissions);
     App.ui.unmount(root);
     root.remove();

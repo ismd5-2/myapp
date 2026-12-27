@@ -102,6 +102,8 @@ const client = new Schema(
     sessions: { type: [grant], default: undefined, select: false },
     taskId: id,
     zalo: { type: Schema.Types.Mixed },
+    zaloVersion: Number,
+    zaloRoutes: { type: [String], default: undefined, select: false },
     mikaDevice: { type: id },
     taskIds: { type: [id], default: undefined },
     paused: { type: Boolean, default: false },
@@ -117,6 +119,7 @@ const client = new Schema(
   options
 );
 client.index({ owner: 1, slot: 1 }, { unique: true });
+client.index({ zaloRoutes: 1 }, { unique: true, partialFilterExpression: { "zaloRoutes.0": { $exists: true } } });
 
 client.index({ "grant.accessHash": 1 }, { unique: true, sparse: true });
 

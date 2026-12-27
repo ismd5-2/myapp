@@ -35,8 +35,16 @@ const base = {
 };
 const proposals = require("./requests");
 const zalo = require("../zaloBot/delegation");
+const rules = require("../zaloBot/policy");
+const settings = require("./zaloSettings");
 const registration = z.discriminatedUnion("tool", [
-  z.strictObject({ ...base, tool: z.literal(zalo.tool), zaloGroups: zalo.selection }),
+  z.strictObject({
+    ...base,
+    tool: z.literal(zalo.tool),
+    zaloGroups: zalo.selection,
+    zaloBotRef: require("../zaloBot/common").ref.optional(),
+    privatePolicy: rules.schema.optional()
+  }),
   ...proposals.names.map(name =>
     z.strictObject({ ...base, tool: z.literal(name), parameters: proposals.actions[name].schema })
   ),
@@ -148,9 +156,11 @@ async function overview(req) {
           !(await access.principal(client, client.grant)))
       )
         item.authorizedUntil = null;
+      if (item.zalo && zalo.permit(req.user)) item.zalo = await settings.describe(req.user, client);
       return item;
     })
   );
+  const choices = server.operations ? await zalo.available(req.user) : { bots: [], groups: [] };
   return {
     enabled: server.enabled,
     revision: server.revision,
@@ -174,7 +184,12 @@ async function overview(req) {
         (server.operations || !require("./observations").tools[name]?.advanced) &&
         catalog.permitted(req.user, name)
     ),
-    zaloGroups: server.operations ? await zalo.available(req.user) : [],
+    zaloGroups: choices.groups,
+    zaloBots: choices.bots,
+    zaloFlags: rules.flags(),
+    zaloRead: access.scoped(req.user, "zalo.messages.read"),
+    zaloPrivateReply: access.scoped(req.user, "zalo.private.reply"),
+    zaloGroupSend: access.scoped(req.user, "zalo.groups.send"),
     tools: Object.keys(catalog.scopes).filter(
       name =>
         (name !== zalo.tool || server.operations) &&
@@ -208,7 +223,11 @@ async function toggle(req) {
     throw err;
   }
   access.changed();
-  if (!enabled) await access.receipt(req, "disable", null, "allow", "stopped");
+  if (!enabled) {
+    await require("../zaloBot/outbox").cancel({ source: { $in: ["mcp", "consent"] } });
+    await require("../zaloBot/inbox").cancel({});
+    await access.receipt(req, "disable", null, "allow", "stopped");
+  }
   return { enabled };
 }
 async function register(req) {
@@ -248,7 +267,14 @@ async function register(req) {
   if (data.tool === zalo.tool) {
     const p = await access.policy();
     if (!p.operations) throw new AppError(403, "errors.forbidden");
-    const selected = await zalo.bind(req.user, data.zaloGroups);
+    const selected = await zalo.bind(req.user, data.zaloGroups, {
+      botRef: data.zaloBotRef,
+      privatePolicy: data.privatePolicy
+    });
+    data.zaloVersion = 1;
+    data.zaloRoutes = selected.routes;
+    delete data.zaloBotRef;
+    delete data.privatePolicy;
     binding = selected.binding;
     data.zalo = selected.snapshot;
     data.operationsRevision = p.operationsRevision;
@@ -309,6 +335,7 @@ async function remove(req, forget) {
   const client = forget ? await Client.findOneAndDelete(filter).lean() : await access.disconnect(filter);
   if (!client) throw new AppError(404, "errors.not_found");
   access.changed(client.owner);
+  if (forget && client.tool === zalo.tool) await settings.cancel({ client: id });
   // Revocation must remain effective even if the log writer is down.
   await access.receipt(req, forget ? "remove" : "revoke", client, "allow", "manual");
   await Flow.deleteMany({ client: id, generation: client.generation });
@@ -350,6 +377,8 @@ async function setPaused(req, paused) {
   ).lean();
   if (!previous) throw new AppError(409, "mcp.stale");
   access.changed(previous.owner);
+  if (paused && previous.tool === zalo.tool)
+    await settings.cancel({ client: previous._id, generation: previous.generation });
   if (paused) await access.receipt(req, "pause", previous, "allow", "manual");
   await Flow.deleteMany({ client: previous._id, generation: previous.generation });
   return { id: previous._id, paused };

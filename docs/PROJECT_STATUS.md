@@ -1,3 +1,7 @@
+## [Zalo Bot và MCP hai chiều · 1.169.0](ZALO_MCP_DIALOGUE.md)
+
+Đọc và xác nhận tin nhóm hoặc riêng theo ứng dụng, sự kiện HTTPS có chữ ký và kiểm tra lại quyền trước khi gửi. Các quyền đọc, gửi tự động, liên kết và tệp đều cần bật riêng. Chưa xác nhận tác vụ nền của Muse hoặc trích dẫn tin gốc trên Zalo.
+
 ## [Trang lỗi HTTP · 1.168.1](EP3_ERROR_PAGE_MANAGER.md)
 
 Ứng dụng web tự phục hồi tệp 502, 503 và 504 còn thiếu từ bản công khai hoặc mẫu mặc định. Trang quản trị và Studio hiển thị lý do cụ thể khi không thể ghi tệp. Giữ nguyên quyền xuất bản và bước xác thực.

@@ -3,6 +3,7 @@ const { randomBytes } = require("node:crypto");
 const { Bot, Target, Pin, Inbox } = require("../../models/Zalo");
 const { id, hash, equal, check, wrap, unwrap, day } = require("./common");
 const provider = require("./provider");
+const inbox = require("./inbox");
 const { origin } = require("../loginMethodsSettings");
 const code = () => randomBytes(15).toString("hex");
 const current = bot => bot && bot.active && bot.verified && bot.origin === origin();
@@ -40,6 +41,7 @@ async function save(owner, name, token, replace) {
       { returnDocument: "after" }
     ).lean();
     check(row);
+    await inbox.cancel({ bot: row._id });
     await Target.deleteMany({ bot: row._id, botRevision: { $ne: row.revision } });
     return;
   }
@@ -91,7 +93,7 @@ async function activate(bot, takeover = false, test = false) {
         groups: who.can_join_groups === true,
         diagnostic,
         tested: new Date(),
-        ...(!verified || who.can_join_groups !== true ? { mcp: false } : {}),
+        ...(!verified ? { mcp: false } : {}),
         ...(!verified ? { revision: id() } : {})
       }
     }
@@ -171,13 +173,15 @@ async function confirm(bot, target, value) {
   check(result.matchedCount);
 }
 async function unlink(target) {
-  await Target.deleteOne({ _id: target._id, owner: target.owner, revision: target.revision });
+  const result = await Target.deleteOne({ _id: target._id, owner: target.owner, revision: target.revision });
+  check(result.deletedCount === 1);
+  await inbox.unlink(target);
   if (target.kind === "PRIVATE") {
     await Pin.deleteMany({ bot: target.bot, owner: target.owner });
     await Target.deleteMany({ bot: target.bot, owner: target.owner, kind: "GROUP", senderKey: target.senderKey });
   }
 }
-async function receive(req, res) {
+async function receive(req, res, accept) {
   res.locals.mcpPrivate = true;
   const ref = req.params.botRef;
   if (
@@ -200,7 +204,11 @@ async function receive(req, res) {
     return res.sendStatus(400);
   if (typeof m.text !== "string" || m.text.length > 2000) return res.sendStatus(200);
   const value = m.text.trim().replace(/^@[^/\n]{1,80}\s+\//, "/");
-  // Discard unrelated conversation before persistence.
+  // Keep local commands, pairing and operational traffic separate from AI.
+  if (bot.mcp && accept && (!value.startsWith("/") || (kind === "PRIVATE" && /^\/ai (?:on|off)$/.test(value)))) {
+    await accept(bot, m, value);
+    return res.sendStatus(200);
+  }
   if (
     !/^\/(?:link|bind|status|tasks|ci|deploy|vps|backup|security|stats|errors|ask|help)(?: |$)/.test(value) ||
     (value.startsWith("/ask ") && !bot.ask) ||

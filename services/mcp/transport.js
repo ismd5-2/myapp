@@ -187,10 +187,18 @@ async function dispatch(req, origin, signal) {
   const admitted = Date.now();
   const tool =
     method === "tools/call" && catalog.names(client).includes(body.params?.name) ? body.params.name : client.tool;
+  const groupRef = body?.params?.arguments?.groupRef;
+  const auditGroup =
+    client.tool === "zalo_group_send" &&
+    typeof groupRef === "string" &&
+    client.zalo.groups.some(g => g.groupRef === groupRef)
+      ? access.hash(groupRef).slice(0, 16)
+      : undefined;
   const record = (decision, reason) =>
     access.receipt(req, "request", client, decision, reason, {
       method: method || "other",
       tool,
+      ...(auditGroup ? { group: auditGroup } : {}),
       durationMs: Math.max(0, Date.now() - admitted),
       version
     });
@@ -241,7 +249,12 @@ async function dispatch(req, origin, signal) {
       await record("admit", tool);
       const fresh = await authenticate(digest, origin, req);
       return Boolean(
-        fresh && fresh._id === client._id && (await access.principal(fresh, fresh.grant)) && !signal.aborted
+        fresh &&
+        fresh._id === client._id &&
+        fresh.generation === client.generation &&
+        fresh.binding === client.binding &&
+        (await access.principal(fresh, fresh.grant)) &&
+        !signal.aborted
       );
     });
   }
@@ -252,7 +265,8 @@ async function dispatch(req, origin, signal) {
     result = error(503, "unavailable");
   }
   if (signal.aborted) result = error(503, "timeout");
-  await record(result.reason === "ok" ? "allow" : "deny", result.reason);
+  const blocked = client.tool === "zalo_group_send" && result.data?.result?.structuredContent?.decision === "block";
+  await record(!blocked && result.reason === "ok" ? "allow" : "deny", blocked ? "blocked" : result.reason);
   if (result.reason === "ok") {
     // An audit receipt is necessary but insufficient. Check revocation, the
     // device, account and task one last time after every asynchronous write.

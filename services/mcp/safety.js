@@ -65,6 +65,10 @@ async function control(req) {
   }
   access.changed();
   // Persist the block first. A failed cleanup or audit cannot release the lock.
+  if (stop || action === "disableOps") {
+    await require("../zaloBot/outbox").cancel({ source: { $in: ["mcp", "consent"] } });
+    await require("../zaloBot/inbox").cancel({});
+  }
   if (stop) await sweep();
   if (action === "disableOps") {
     await Agent.updateMany(

@@ -131,6 +131,8 @@ const CORE_GRANTS = [
   "zalo.bots.manage",
   "zalo.groups.manage",
   "zalo.groups.send",
+  "zalo.messages.read",
+  "zalo.private.reply",
   "zalo.audit.read",
   "mcp.read",
   "mcp.write",

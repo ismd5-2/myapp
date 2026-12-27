@@ -65,6 +65,8 @@ test(
               "zalo.read",
               "zalo.write",
               "zalo.groups.send",
+              "zalo.messages.read",
+              "zalo.private.reply",
               "zalo.groups.manage",
               "zalo.audit.read",
               "zalo.bots.manage",
@@ -165,7 +167,12 @@ test(
             .filter(n => n.offsetWidth > 0 && n.closest("label")?.innerText.includes("Test group"))
             .map(n => n.checked)
         );
-        assert.deepEqual(groups, [true]);
+        assert.deepEqual(groups, [false]);
+        await page.$eval("#mcp-name", el =>
+          [...el.form.querySelectorAll("input[type=checkbox]")]
+            .find(n => n.offsetWidth > 0 && n.closest("label")?.innerText.includes("Test group"))
+            .click()
+        );
         await page.type("#mcp-name", "Example client");
         await page.type("#mcp-redirectUri", base + "/callback");
         await page.$eval("[data-mcp-action=register]", n => n.click());
@@ -174,6 +181,49 @@ test(
         assert.equal(client.tool, "zalo_group_send");
         assert.equal(client.zalo.groups[0].automatic, false);
         assert.equal(client.zalo.groups[0].alias, "Test group");
+        assert.equal(client.zalo.groups[0].policy.readIncoming, false);
+        for (const width of [320, 390, 1280]) {
+          await page.setViewport({ width, height: 880, isMobile: width < 768, hasTouch: width < 768 });
+          await page.waitForSelector("[data-zalo-action=zaloAccess]", { visible: true });
+          if (!(await page.$("[data-zalo-tab]"))) await page.$eval("[data-zalo-action=zaloAccess]", n => n.click());
+          for (const tab of ["groupChat", "privateChat", "events"]) {
+            const selector = "[data-zalo-tab=" + tab + "]";
+            assert.ok(
+              await page.$(selector),
+              JSON.stringify([
+                lang,
+                width,
+                tab,
+                errors,
+                await page.evaluate(() => [...document.querySelectorAll("[data-zalo-tab]")].map(n => n.innerText))
+              ])
+            );
+            await page.$eval(selector, n => n.click());
+            if (tab === "events") await page.waitForSelector("[data-zalo-action=saveUrl]", { visible: true });
+            const layout = await page.$eval("#mcp-zalo-pane-" + tab, n => {
+              for (const d of n.querySelectorAll("details")) d.open = true;
+              return {
+                text: n.innerText,
+                overflow: n.scrollWidth - n.clientWidth,
+                doc: document.documentElement.scrollWidth - document.documentElement.clientWidth
+              };
+            });
+            assert.doesNotMatch(layout.text, /zalo\.[\w_]+|never-visible/);
+            assert.ok(
+              layout.overflow <= 1 && layout.doc <= 1,
+              [lang, tab, width, layout.overflow, layout.doc].join(" ")
+            );
+          }
+        }
+        await page.$eval("[data-zalo-tab=groupChat]", n => n.click());
+        await page.type("#mcp-zalo-pane-groupChat [data-zalo-field=sample]", "Chào bạn");
+        await page.$eval("#mcp-zalo-pane-groupChat [data-zalo-action=tryDraft]", n => n.click());
+        await page.waitForFunction(
+          value => document.querySelector("#mcp-zalo-pane-groupChat [role=status]").textContent.includes(value),
+          {},
+          label.decision_review
+        );
+        assert.equal(await require("../../models/Zalo").Delivery.countDocuments({ owner: user._id }), 0);
         await context.close();
       }
       assert.deepEqual(errors, []);

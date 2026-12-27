@@ -1,5 +1,8 @@
 "use strict";
-const { Delivery, Target, Bot, Meter } = require("../../models/Zalo");
+const meters = require("./meters");
+const assets = require("./assets");
+const conversations = require("./conversations");
+const { Archive, Delivery, Target, Bot, Meter } = require("../../models/Zalo");
 const { day, hash, wrap, unwrap, check, id } = require("./common");
 const { change } = require("./signals");
 const optional = require("../optionalTransaction");
@@ -34,13 +37,26 @@ async function reserve(bot, target, row, notify) {
   const now = Date.now(),
     expire = new Date(now + 2 * day);
   if (
+    !row.policyVersion &&
     row.client &&
     !(await count("app." + row.client + "." + Math.floor((now + 7 * 3600000) / day), bot.daily, expire))
   )
     return false;
-  if (!(await count("target." + target._id + "." + Math.floor(now / 60000), bot.groupRate, expire))) return false;
-  const used = await count(budget(bot, now), bot.limit, new Date(now + 40 * day));
+  if (
+    !row.policyVersion &&
+    !(await count("target." + target._id + "." + Math.floor(now / 60000), bot.groupRate, expire))
+  )
+    return false;
+  const month = budget(bot, now);
+  if (row.monthlyReserved === month) return true;
+  const used = await count(month, bot.limit, new Date(now + 40 * day));
   if (!used) return false;
+  row.monthlyReserved = month;
+  if (row.policyVersion)
+    await Delivery.updateOne(
+      { _id: row._id, state: "sending", attempts: row.attempts },
+      { $set: { monthlyReserved: month } }
+    );
   for (const mark of [80, 90, 100]) if (used === Math.ceil((mark * bot.limit) / 100)) notify(bot, mark);
   return true;
 }
@@ -62,9 +78,13 @@ async function record({
   pending = false,
   shared,
   identity,
-  proof
+  proof,
+  policy,
+  policyVersion,
+  decision,
+  replyToMessageRef
 }) {
-  const requestId = hash(source, client ? client._id : target._id, eventId);
+  const requestId = hash(source, client && source !== "consent" ? client._id : target._id, eventId);
   const digest = hash(bot._id, target._id, identity || payload);
   const previous = await Delivery.findById(requestId).lean();
   if (previous) {
@@ -93,9 +113,55 @@ async function record({
     expires: new Date(now + 30 * day),
     shared
   };
+  if (policyVersion) {
+    check(
+      policyVersion === 1 &&
+        ["review", "allow"].includes(decision?.decision) &&
+        pending === (decision.decision === "review")
+    );
+    Object.assign(data, {
+      policyVersion,
+      policyHash: hash(policy),
+      mode: policy.mode,
+      decision: decision.decision,
+      decisionReason: decision.reason,
+      bodyHash: hash(payload),
+      replyToMessageRef,
+      privateReply: target.kind === "PRIVATE",
+      assetRef: payload.assetRef,
+      assetAlias: decision.assetAlias,
+      assetHash: decision.assetHash,
+      historyDays: policy.historyDays,
+      limits: { perDay: policy.perDay, perMinute: policy.perMinute },
+      responseKey: replyToMessageRef ? hash(client._id, replyToMessageRef) : undefined
+    });
+  }
   let result;
   try {
     result = await optional(Delivery.db, async session => {
+      if (policyVersion) {
+        // Serialize with settings changes and OAuth revocation. A racing stop
+        // either cancels this receipt or prevents it from being admitted.
+        check(session, "unavailable", 503);
+        const fence = await require("../../models/Mcp").Client.updateOne(
+          {
+            _id: client._id,
+            generation: client.generation,
+            binding: client.binding,
+            paused: { $ne: true },
+            "grant.refreshUntil": { $gt: new Date() }
+          },
+          { $set: { updatedAt: new Date() } },
+          { session }
+        );
+        check(fence.matchedCount);
+        const existing = await Delivery.findById(requestId).session(session).lean();
+        if (existing) {
+          check(existing.hash === digest, "duplicate");
+          return existing;
+        }
+        data.buckets = await meters.admit({ bot, target, policy, payload }, data, now, session);
+      }
       const [row] = await Delivery.create([data], { session });
       if (!pending) await enqueue(row, session);
       return row;
@@ -116,7 +182,7 @@ async function cancel(filter, reason = "revoked") {
 }
 async function decide(owner, requestId, approve, digest, authorize) {
   const filter = { _id: requestId, owner, state: "pending_approval", hash: digest, until: { $gt: new Date() } };
-  const view = await Delivery.findOne(filter).lean();
+  const view = await Delivery.findOne(filter).select("+body +proof").lean();
   check(view && (!approve || (await authorize(view))));
   const result = await optional(Delivery.db, async session => {
     const row = await Delivery.findOneAndUpdate(
@@ -136,15 +202,17 @@ async function decide(owner, requestId, approve, digest, authorize) {
 async function destination(row) {
   const [bot, target] = await Promise.all([
     Bot.findOne({ _id: row.bot, revision: row.botRevision }).select("+token").lean(),
-    Target.findOne({
-      _id: row.target,
-      revision: row.targetRevision,
-      bot: row.bot,
-      owner: row.owner,
-      state: row.source === "proof" ? "paired" : "active"
-    })
-      .select("+chat")
-      .lean()
+    row.privateReply || row.source === "consent"
+      ? conversations.privateTarget(row)
+      : Target.findOne({
+          _id: row.target,
+          revision: row.targetRevision,
+          bot: row.bot,
+          owner: row.owner,
+          state: row.source === "proof" ? "paired" : "active"
+        })
+          .select("+chat")
+          .lean()
   ]);
   if (
     !current(bot) ||
@@ -168,10 +236,20 @@ async function processOne(requestId, { authorize, notify = () => {}, failed = as
   if (!row) return;
   const match = { _id: requestId, state: "sending", attempts: row.attempts };
   const finish = async (state, reason, receipt) => {
-    await Delivery.updateOne(match, {
+    const result = await Delivery.updateOne(match, {
       $set: { state, reason, receipt: receipt ? wrap(receipt) : undefined, finishedAt: new Date() },
       $unset: { body: 1, proof: 1 }
     });
+    if (result.modifiedCount && state === "accepted" && [1, 7].includes(row.historyDays)) {
+      const { text } = unwrap(row.body);
+      if (text)
+        await Archive.create({
+          _id: requestId,
+          owner: row.owner,
+          text: wrap(text),
+          expires: new Date(Date.now() + row.historyDays * day)
+        });
+    }
     change(row.owner);
   };
   let started = false;
@@ -189,6 +267,22 @@ async function processOne(requestId, { authorize, notify = () => {}, failed = as
       const winner = await Meter.findById(key).lean();
       if (winner.delivery !== requestId) return await finish("cancelled", "duplicate");
     }
+    const payload = unwrap(row.body);
+    if (row.policyVersion) {
+      await meters.rollover(bot, row, match, Date.now());
+      if (row.assetRef) {
+        const content = await assets.get({
+          bot,
+          target,
+          client: { _id: row.client },
+          assetRef: row.assetRef,
+          digest: row.assetHash,
+          dispatch: true
+        });
+        if (!content) return await finish("cancelled", "revoked");
+        Object.assign(payload, content);
+      }
+    }
     const guard = async () => {
       if (!(await Delivery.exists(match)) || row.until <= new Date()) return false;
       const latest = await destination(row);
@@ -197,7 +291,7 @@ async function processOne(requestId, { authorize, notify = () => {}, failed = as
       return true;
     };
     const result = (await reserve(bot, target, row, notify))
-      ? await provider.send(bot, target, unwrap(row.body), guard)
+      ? await provider.send(bot, target, payload, guard)
       : { error: "limit" };
     if (result.receipt) return await finish("accepted", undefined, result.receipt);
     const error = result.error;

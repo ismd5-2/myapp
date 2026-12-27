@@ -124,6 +124,14 @@ router.put(
   async (req, res) => res.apiSuccess(await management.toggle(req))
 );
 router.post("/clients", requireAction, async (req, res) => res.apiSuccess(await management.register(req), 201));
+router.post(
+  "/clients/:id/zalo-policy",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "mcp-zalo-policy" }),
+  async (req, res) => res.apiSuccess(await require("../services/mcp/zaloSettings").update(req))
+);
+router.use("/clients/:id/zalo-webhook", require("../services/zaloBot/webhook").router());
 router.post("/clients/:id/pause", async (req, res) => res.apiSuccess(await management.setPaused(req, true)));
 router.post("/clients/:id/resume", requireAction, async (req, res) =>
   res.apiSuccess(await management.setPaused(req, false))

@@ -209,6 +209,7 @@ async function exchange(req, origin) {
     }
     binding = {
       session: flow.session,
+      issuedAt: new Date(),
       device: flow.device,
       trustVersion: flow.trustVersion,
       revision: server.revision,
