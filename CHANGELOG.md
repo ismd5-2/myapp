@@ -7,6 +7,11 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.166.0 · 27/12/2026
+
+- [Studio Giao diện](docs/LAYOUT_STUDIO_PRO.md#website-workspace) gom trang và công cụ theo nhóm, tìm nhanh theo tên hoặc đường dẫn trang kể cả khi gõ không dấu. Có thể ẩn từng cột bên để mở rộng vùng sửa.
+- Website, Mẫu email và Trang lỗi HTTP giữ các lệnh Lưu nháp, Xem trước và Xuất bản trên thanh cố định khi cuộn. Có nút quay lại trình sửa từ bản xem trước. Lịch sử phiên bản Website được thu gọn.
+
 ## 1.165.0 · 27/12/2026
 
 - [Zalo Bot](docs/ZALO_BOT.md) bổ sung quản lý hồ sơ, webhook, ghép chat riêng và nhóm, thông báo tùy chọn, hạn mức, dữ liệu mã hóa và sổ gửi. Tính năng mặc định tắt.

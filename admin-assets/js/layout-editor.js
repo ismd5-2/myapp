@@ -234,7 +234,7 @@
     const dirtyStatus = () => {
       const page = navigation.querySelector('[aria-selected="true"]');
       contextLabel.textContent = [
-        page?.textContent,
+        modern ? "" : page?.textContent,
         simulation.lang.toUpperCase(),
         contextText("draft") + " #" + state.revision,
         contextText("public") +
@@ -244,6 +244,15 @@
         .filter(Boolean)
         .join(" · ");
       status.dataset.studioSaveState = conflict ? "conflict" : dirty ? "unsaved" : "saved";
+      if (modern) {
+        const current = page?.textContent || App.t("frontend.layout_editor.website_studio");
+        heading.textContent = heading.title = current;
+        status.textContent = blockLabel(conflict ? "short_conflict" : dirty ? "short_dirty" : "short_saved");
+        status.title = conflict
+          ? App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving")
+          : [contextLabel.textContent, savedAt].filter(Boolean).join(" · ");
+        return;
+      }
       if (conflict) {
         status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
         return;
@@ -557,7 +566,8 @@
     const revisionLabel = rev => App.t("frontend.layout_editor.revision") + (rev ?? "—");
     const renderHistory = () => {
       App.ui.unmount(history);
-      history.replaceChildren(el("h3", App.t("frontend.layout_editor.version_history"), "fs-5 mt-8"));
+      history.replaceChildren();
+      if (!modern) history.append(el("h3", App.t("frontend.layout_editor.version_history"), "fs-5 mt-8"));
       if (!state.history.length)
         history.append(el("p", App.t("frontend.layout_editor.no_previous_versions"), "text-muted"));
       else history.append(el("p", tReview("history_snapshot"), "text-muted fs-7"));
@@ -913,19 +923,41 @@
     const header = el("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-4 mb-5");
     header.dataset.studioSummary = "1";
     header.classList.add("rounded", "p-4");
-    const title = el("div");
-    title.classList.add("flex-grow-1", "min-w-0");
+    const title = el("div", "", "studio-title flex-grow-1 min-w-0");
+    const heading = el("h2", App.t("frontend.layout_editor.website_studio"), "fw-bold fs-2");
     title.append(
-      el("h2", App.t("frontend.layout_editor.website_studio"), "fw-bold fs-2"),
+      heading,
       el(
         "p",
         App.t("frontend.layout_editor.full_html_css_javascript_custom_pages_menus_assets_and_design_sav"),
-        "text-muted mb-2"
+        modern ? "visually-hidden text-muted" : "text-muted mb-2"
       ),
       contextLabel,
       status
     );
     header.append(title);
+    if (modern) {
+      status.setAttribute("role", "status");
+      preview.classList.add("studio-live-preview");
+      const back = el("button", blockLabel("back_editor"), "btn btn-sm btn-light-primary mb-2");
+      back.type = "button";
+      back.dataset.studioBack = "1";
+      back.onclick = () => {
+        const activeMode = host.querySelector("[data-studio-mode][aria-selected=true]");
+        const target = activeMode?.getClientRects().length
+          ? activeMode
+          : header.querySelector("[data-studio-command=preview]");
+        target.focus({ preventScroll: true });
+        host.scrollIntoView({ block: "start" });
+      };
+      preview.prepend(back);
+    }
+    async function openPreview(forceSafe = false, target = previewSlot()) {
+      if (await showPreview(false, forceSafe, target)) {
+        workspace?.close();
+        preview.scrollIntoView({ block: "start" });
+      }
+    }
     let cancelReview = null;
     function reviewPublication() {
       const { reviewScope, sameReview } = window.LayoutStudioProfessional;
@@ -1174,18 +1206,30 @@
     publish.disabled = !!workspaceId || !allowed("layout.publish");
     if (modern) {
       header.dataset.studioBar = "1";
-      const saveCommand = button(App.t("frontend.layout_editor.save_draft"), save, "light-success");
+      const saveCommand = button(App.t("frontend.layout_editor.save_draft"), save, "light-primary");
       saveCommand.disabled = !allowed("layout.write");
-      const previewCommand = button(App.t("frontend.layout_editor.preview"), () => showPreview(false));
+      const previewCommand = button(App.t("frontend.layout_editor.preview"), () => openPreview(), "light");
+      saveCommand.setAttribute("aria-keyshortcuts", "Control+S Meta+S");
+      previewCommand.setAttribute("aria-keyshortcuts", "Control+Enter Meta+Enter");
       saveCommand.dataset.studioCommand = "save";
       previewCommand.dataset.studioCommand = "preview";
       publish.dataset.studioCommand = "publish";
-      header.append(saveCommand, previewCommand);
-    }
-    header.append(publish);
+      const commands = el("div", "", "studio-commands");
+      for (const [command, icon] of [
+        [saveCommand, "floppy-disk"],
+        [previewCommand, "eye"],
+        [publish, "paper-plane"]
+      ]) {
+        const glyph = el("i", "", "fa-solid fa-" + icon);
+        glyph.setAttribute("aria-hidden", "true");
+        command.prepend(glyph);
+        commands.append(command);
+      }
+      header.append(commands);
+    } else header.append(publish);
     if (workspaceId)
       header.append(el("span", blockLabel("work_private") + " · " + state.name, "badge badge-light-warning text-wrap"));
-    const presence = el("span", "", "text-muted fs-7");
+    const presence = el("span", "", "studio-presence text-muted fs-7");
     header.append(presence);
     const client = crypto.randomUUID();
     const pulse = async () => {
@@ -1447,7 +1491,9 @@
       )
     );
     const autoLabel = el("label", "", "form-check");
-    autoLabel.append(autosave, el("span", App.t("frontend.layout_editor.autosave_after_editing"), "form-check-label"));
+    autoLabel.title = App.t("frontend.layout_editor.autosave_after_editing");
+    if (modern) autoLabel.classList.add("form-switch", "form-check-custom");
+    autoLabel.append(autosave, el("span", modern ? blockLabel("short_auto") : autoLabel.title, "form-check-label"));
     autosave.disabled = !allowed("layout.write");
     actions.append(autoLabel, retry);
     host.append(actions);
@@ -1470,7 +1516,10 @@
     customWidth.max = "8192";
     customWidth.oninput = () => {
       clearVisual();
-      if (customWidth.value && customWidth.validity.valid) frame.style.width = customWidth.value + "px";
+      if (customWidth.value && customWidth.validity.valid) {
+        frame.style.width = customWidth.value + "px";
+        previewControls.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+      }
     };
     customWidth.style.width = "120px";
     customWidth.placeholder = "px";
@@ -1527,7 +1576,7 @@
     const simulate = button(App.t("studio_pro.simulation_open"), () => {
       quick.checked = false;
       runScripts.checked = false;
-      return showPreview(false, true, "all");
+      return openPreview(true, "all");
     });
     simulate.dataset.studioSimulate = "1";
     const simulateBox = el("div", "", "col-12 col-sm-6 col-xl-3");
@@ -1693,6 +1742,7 @@
       if (!tabs.some(([id]) => id === slot)) slot = "homepage";
       for (const [id, label] of tabs) {
         const tabLink = el("a", label, "nav-link flex-shrink-0" + (id === slot ? " active" : ""));
+        tabLink.dataset.studioSlot = id;
         tabLink.href = "#studio-main-panel";
         tabLink.id = "studio-tab-" + encodeURIComponent(id);
         tabLink.setAttribute("role", "tab");
@@ -1718,13 +1768,25 @@
         };
         navigation.append(tabLink);
       }
+      workspace?.renderNavigation();
       content.setAttribute("aria-labelledby", "studio-tab-" + encodeURIComponent(slot));
       if (isHtml() || ["css", "js", "head"].includes(slot)) {
         if (isHtml() && allowed("layout.write")) {
           // Save and publish replace the draft while these controls stay mounted.
           const enabled = input(section().enabled, value => (section().enabled = value), "checkbox");
           enabled.dataset.studioEnabled = "1";
-          field(App.t("frontend.layout_editor.enable_custom_content"), enabled);
+          const switches = modern ? el("div", "", "studio-switches") : content;
+          if (modern) content.append(switches);
+          const setting = (key, short, control) => {
+            const caption = App.t(["frontend", "layout_editor", key].join("."));
+            if (!modern) return field(caption, control);
+            const label = el("label", "", "form-check form-switch form-check-custom");
+            control.setAttribute("aria-label", caption);
+            label.title = caption;
+            label.append(control, el("span", blockLabel(short), "form-check-label"));
+            switches.append(label);
+          };
+          setting("enable_custom_content", "short_enable", enabled);
           if (allowed("layout.code")) {
             const full = input(
               section().mode === "full",
@@ -1735,10 +1797,7 @@
             );
             full.disabled = treeActive();
             full.dataset.studioFull = "1";
-            field(
-              App.t("frontend.layout_editor.full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles"),
-              full
-            );
+            setting("full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles", "short_full", full);
           }
           if (slot.startsWith("page:")) {
             field(
@@ -1767,6 +1826,7 @@
           setSource(source.value);
         };
         field((isHtml() ? "HTML" : slot.toUpperCase()) + App.t("frontend.layout_editor.source"), source);
+        source.parentElement.classList.add("studio-source-field");
         sourceMeter ||= App.editors?.sourceMeter(source, () =>
           isHtml() && section()?.mode !== "full" ? state.sourceLimits?.fragment : state.sourceLimits?.code
         );
@@ -1824,7 +1884,7 @@
                     setSource(source.value);
                   })
           },
-          { label: App.t("frontend.layout_editor.preview"), action: () => run(() => showPreview(false)) }
+          { label: App.t("frontend.layout_editor.preview"), action: () => run(() => openPreview()) }
         ];
         if (isHtml() && allowed("layout.write")) {
           editorActions.push({
@@ -1910,7 +1970,7 @@
           )
         );
         if (isHtml() && allowed("layout.write")) {
-          const tools = el("div", "", "d-flex flex-wrap gap-3 mt-4");
+          const tools = el("div", "", "studio-canvas-tools d-flex flex-wrap gap-3 mt-4");
           for (const [label, cmd] of [
             [App.t("frontend.layout_editor.bold"), "bold"],
             [App.t("frontend.layout_editor.italic"), "italic"],
@@ -2687,8 +2747,14 @@
       dirtyStatus();
     }
     const navigationKeydown = event => {
-      const tabs = [...navigation.querySelectorAll('[role="tab"]')],
+      const tabs = [...navigation.querySelectorAll('[role="tab"]:not([hidden])')],
         index = tabs.indexOf(event.target);
+      if (workspace && index >= 0 && ["Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        tabs[index].click();
+        workspace.close();
+        return;
+      }
       if (workspace && ["ArrowUp", "ArrowDown"].includes(event.key)) {
         if (index < 0) return;
         event.preventDefault();
@@ -2720,7 +2786,7 @@
         if (allowed("layout.write")) run(save);
       } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
-        run(() => showPreview(false));
+        run(() => openPreview());
       } else if (
         (event.ctrlKey || event.metaKey) &&
         !inMonaco &&

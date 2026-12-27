@@ -1,3 +1,7 @@
+## [Studio Giao diện · 1.166.0](LAYOUT_STUDIO_PRO.md#website-workspace)
+
+Vùng sửa Website mở sẵn danh sách trang, thu gọn cột thuộc tính và lịch sử. Ô tìm kiếm lọc theo tên, nhóm và phần đường dẫn riêng của trang. Trên điện thoại, bảng công cụ mở theo yêu cầu. Các mẫu email và bố cục lỗi HTTP dùng cùng thứ tự nút thao tác. Giữ nguyên phân quyền, kiểm tra xung đột và bước duyệt xuất bản. Không cần chuyển đổi dữ liệu.
+
 ## [Zalo Bot và MCP · 1.165.0](ZALO_BOT.md)
 
 Thêm kênh tùy chọn trong Hồ sơ và mục Zalo Bot trong API & kết nối. MCP chỉ gửi tới nhóm được chủ đăng ký cấp quyền. Xác minh SDK và thử nhà cung cấp thật là hai bước riêng. Bản nâng cấp không tự thêm bot hoặc cấp quyền cho client cũ.

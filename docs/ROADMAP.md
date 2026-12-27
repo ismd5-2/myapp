@@ -1,3 +1,7 @@
+## [Studio Giao diện · 1.166.0](LAYOUT_STUDIO_PRO.md#website-workspace)
+
+Khi nghiệm thu, tìm trang bằng tiếng Việt không dấu, đổi kích thước màn hình, đóng mở hai cột bằng bàn phím và kiểm tra trạng thái bản nháp. Thử chuyển giữa sửa mã, CKEditor và chế độ trực quan, xem trước rồi quay lại. Kiểm tra riêng bố cục chung, mẫu email và trang lỗi HTTP với dữ liệu thử.
+
 ## [Zalo Bot và MCP · 1.165.0](ZALO_BOT.md)
 
 Nghiệm thu một bot và nhóm thử có phép. Kiểm tra webhook hai chiều, biên nhận, đọc trạng thái, chặn gửi trùng, thu hồi quyền, cảnh báo hạn mức và theo dõi 24 giờ trước khi mở rộng.

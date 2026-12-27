@@ -237,6 +237,10 @@ async function checkWorkspace(page, width) {
   assert.equal(await page.$$eval("[data-studio-devices]", nodes => nodes.length), 1);
   assert.equal(await page.$$eval("[data-studio-devices] [data-studio-action^=device_]", nodes => nodes.length), 5);
   assert.equal(await page.$$eval(toolbar + " [data-studio-command]", nodes => nodes.length), 3);
+  if (width >= 1200) {
+    const fraction = await page.$eval(".studio-center", el => el.offsetWidth / el.parentElement.offsetWidth);
+    assert.ok(fraction > 0.65, "the editor gets most of the initial workspace");
+  }
   const focus = "[data-studio-expand]";
   await page.focus(focus);
   await page.keyboard.press("Enter");
@@ -247,6 +251,15 @@ async function checkWorkspace(page, width) {
     const toggle = "[data-studio-open=" + side + "]";
     const panel = "[data-studio-panel=" + side + "]";
     if (width >= 1200) {
+      const expanded = side === "start";
+      assert.equal(await page.$eval(toggle, el => el.getAttribute("aria-expanded")), String(expanded));
+      assert.equal(await page.$eval(panel, el => el.hidden), !expanded);
+      await page.$eval(toggle, el => el.click());
+      assert.equal(await page.$eval(panel, el => el.hidden), expanded);
+      if (expanded)
+        assert.equal(await page.$eval(".studio-center", el => el.offsetWidth === el.parentElement.offsetWidth), true);
+      await page.$eval(toggle, el => el.click());
+      assert.equal(await page.$eval(toggle, el => el.getAttribute("aria-expanded")), String(expanded));
       assert.equal(await page.$eval(panel, el => el.inert || el.classList.contains("drawer")), false);
       continue;
     }
@@ -277,6 +290,28 @@ async function checkWorkspace(page, width) {
 }
 
 async function checkNavigation(page) {
+  const search = "[data-studio-search]";
+  await page.focus("[data-studio-mode=code]");
+  await page.keyboard.press("End");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.studioMode), "canvas");
+  assert.equal(await page.$eval("[data-studio-mode=code]", tab => tab.getAttribute("aria-selected")), "true");
+  await page.click("[data-studio-open=start]");
+  await page.waitForSelector("[data-studio-panel=start].drawer-on");
+  await page.focus(search);
+  await page.keyboard.type("unknown-section");
+  assert.equal(await page.$$eval("[data-studio-slot]:not([hidden])", nodes => nodes.length), 0);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.$eval(search, el => el.value), "");
+  assert.equal(await page.$eval(search, el => document.activeElement === el), true);
+  await page.keyboard.type("trang chu");
+  assert.equal(await page.$eval("#studio-tab-homepage", el => el.hidden), false);
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("CSS");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "studio-tab-css");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector('#studio-tab-css[aria-selected="true"]');
+  await page.waitForFunction(() => document.querySelector("[data-studio-panel=start]").inert);
   await page.evaluate(() => {
     window.studioNavigationProof = true;
   });
@@ -304,6 +339,12 @@ async function checkNavigation(page) {
   await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
   page.off("request", count);
   assert.equal(requests, 1);
+  await page.waitForSelector("[data-studio-back]", { visible: true });
+  await page.$eval("[data-studio-back]", el => el.click());
+  assert.equal(
+    await page.evaluate(() => document.activeElement.matches("[data-studio-mode], [data-studio-command=preview]")),
+    true
+  );
   await page.evaluate(() => App.navigate("/admin?tab=layout&studioLayout=classic"));
   await page.waitForSelector("[data-studio-professional]");
   assert.equal(await page.$("[data-studio-bar]"), null);
@@ -534,6 +575,18 @@ async function checkRepeatedSaves(browser, cookies, base, admin) {
     await context.setCookie(...cookies);
     await page.goto(base + "/admin?tab=layout&editor=page:demo", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#studio-main-panel [data-studio-source]");
+    await page.$eval("[data-studio-search]", el => {
+      el.value = "/p/demo";
+      el.dispatchEvent(new Event("input"));
+    });
+    assert.deepEqual(
+      await page.$$eval("[data-studio-slot]:not([hidden])", tabs => tabs.map(tab => tab.dataset.studioSlot)),
+      ["page:demo"]
+    );
+    await page.$eval("[data-studio-search]", el => {
+      el.value = "";
+      el.dispatchEvent(new Event("input"));
+    });
     const save = async () => {
       const response = page.waitForResponse(r => r.url().endsWith("/layout/save") && r.request().method() === "POST");
       await page.keyboard.down("Control");
@@ -656,7 +709,7 @@ test(
       });
       const navigation = await browser.createBrowserContext();
       try {
-        await navigation.setCookie(...cookies);
+        await navigation.setCookie(...cookies, { name: "lang", value: "vi", url: base });
         const probe = await navigation.newPage();
         await checkThemeCascade(probe);
         await probe.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
