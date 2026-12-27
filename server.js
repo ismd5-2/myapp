@@ -89,6 +89,7 @@ async function bootstrap() {
   emailOutbox.start();
   systemUpdateEmails.start();
   require("./services/releaseCenter").start();
+  require("./services/packages/manager").start();
   await supportDelivery.start();
   operationalMonitor.start(() => server?.address()?.port);
   journalAlerts.start();

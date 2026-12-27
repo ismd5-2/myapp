@@ -123,6 +123,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     ["vpsCapacity", App.t("admin_ops.capacity_title"), "capacity.read"],
     ["browserStorage", App.t("admin_ops.browser_title"), "storage.read"],
     ["codeEditor", App.t("code_editor.title"), "layout.code"],
+    ["packages", App.t("packages.title"), "updates.read"],
     ["githubCenter", App.t("github_center.title"), "updates.read"],
     ...(root?.dataset.adminRole === "admin" ? [["assistant", App.t("admin_ai.title"), "system.read"]] : []),
     ["permissions", App.t("frontend.core_platform.permissions"), "permissions.read"],
@@ -3180,6 +3181,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       } else if (id === "browserStorage") {
         await loadScript("/api/admin/assets/js/admin-browser-storage.js");
         own(id, await window.renderBrowserStorage(host, { has, alive: () => !destroyed && current === id }));
+      } else if (id === "packages") {
+        await loadScript("/api/admin/assets/js/packages.js");
+        const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
+        if (active()) own(id, window.renderPackages(host, active, tableShell, summary));
       } else if (id === "githubCenter") {
         await Promise.all([
           loadScript("/api/admin/assets/js/admin-github-center.js"),

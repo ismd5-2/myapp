@@ -1,3 +1,7 @@
+## [Nghiệm thu Quản lý Package · 1.168.0](PACKAGE_MANAGER.md)
+
+Thử chu trình PR trên kho thử nghiệm có worker mới, giả lập rớt SSH, hủy quyền chủ lịch, xem log và quay lui. Kiểm tra nguồn dùng proxy bắt buộc, chế độ chỉ đọc trên Standalone và cảnh báo ở điện thoại. Chỉ bật lịch theo lựa chọn quản trị viên.
+
 ## Kiểm tra sau cập nhật Admin · 1.167.0
 
 Đối chiếu [nhóm Cấu hình](ADMIN_GROUPED_NAVIGATION.md) trên máy tính và điện thoại với tài khoản quản trị và tài khoản chỉ có quyền đọc. Kiểm tra đường dẫn cũ, tải lại sau khi đổi múi giờ, khôi phục giá trị cũ vào biểu mẫu và kiểm tra phạm vi riêng của bảng đã tùy chỉnh.

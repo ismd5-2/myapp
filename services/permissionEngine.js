@@ -528,6 +528,7 @@ function forRequest(req) {
     [/\/core\/api-management/, "api"],
     [/\/core\/api-monitor/, "api"],
     [/\/core\/fcm(?:\/|$)/, "secrets"],
+    [/\/core\/packages(?:\/|$)/, "updates"],
     [/\/core\/zalo(?:\/|$)/, "zalo"],
     [/\/core\/mcp(?:\/|$)/, "mcp"],
     [/\/core\/webhooks/, "webhooks"],

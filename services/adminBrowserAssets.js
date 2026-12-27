@@ -67,6 +67,7 @@ const files = {
   },
   "js/workflow-studio.js": { grants: ["updates.read"] },
   "js/workflow-edits.js": { grants: ["layout.code"] },
+  "js/packages.js": { grants: ["updates.read"] },
   "js/admin-github-center.js": { grants: ["updates.read"] },
   "js/admin-github-configuration.js": { grants: ["updates.read"] },
   "js/admin-release-progress.js": { grants: ["layout.code", "updates.read", "backups.read"] },
