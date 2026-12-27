@@ -12,7 +12,7 @@ Admin → Website → Trang lỗi HTTP and the HTTP editor in Studio share the s
 - The 400/401/403/404/429/500 Express error handlers consume the published snapshot with bounded 12-second per-process cache. Other HTTP pages keep the EP2 fallback template. API JSON and Ajax error contracts are unchanged; errors remain non-cacheable.
 - Editing full HTML and CSS requires `layout.code`. Existing validation and the recent authentication check still apply.
 
-## Trang tĩnh Nginx · 1.167.1 · 27/12/2026
+## Trang tĩnh Nginx · 1.168.1 · 27/12/2026
 
 Khi ứng dụng web đã kết nối cơ sở dữ liệu và nạp cấu hình, mỗi lần khởi động sẽ kiểm tra `502.html`, `503.html` và `504.html`. Tiến trình worker và môi trường xem trước bỏ qua bước này. Nếu thiếu tệp, ứng dụng dùng nội dung đã xuất bản cùng bố cục HTTP hoặc mẫu đóng gói trong `deploy/error-pages` nếu chưa xuất bản. Tệp đã có, bản nháp, lịch sử và trạng thái chờ đồng bộ được giữ nguyên. Nhiều tiến trình có thể khởi động cùng lúc. Hệ thống hoàn tất tệp tạm rồi tạo liên kết cứng với tên đích nếu tên đó còn trống.
 

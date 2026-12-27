@@ -779,6 +779,7 @@
     "test/unit/osint-addons.test.js",
     "test/unit/osint-admin-settings.test.js",
     "test/unit/osint-pagination.test.js",
+    "test/unit/package-manager.test.js",
     "test/unit/page-i18n.test.js",
     "test/unit/page-loader-modes.test.js",
     "test/unit/page-loader.test.js",

@@ -155,6 +155,7 @@
       grant: "email.read",
       core: false
     },
+    { id: "packages", area: "core", group: "development", label: "packages.title", grant: "updates.read", core: true },
     {
       id: "githubCenter",
       area: "core",

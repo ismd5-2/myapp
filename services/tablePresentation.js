@@ -26,6 +26,7 @@ const definitions = {
   "admin.cron-runs": ["operations", "cron.read"],
   "admin.email-logs": ["operations", "email.read"],
   "admin.wallets": ["users", "wallets.read"],
+  "admin.packages": ["operations", "updates.read"],
   "admin.egress-profiles": ["operations", "secrets.read"],
   "admin.egress-events": ["operations", "secrets.read"],
   "admin.egress-groups": ["operations", "secrets.read"],
