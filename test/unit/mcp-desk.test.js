@@ -173,7 +173,10 @@ test("Package inspection checks manifest, byte hash, repeated builds and missing
   assert(!data.validate("packages", { ...sample, builds: [] }, Date.now()));
 
   fs.utimesSync(filename, seconds, seconds + 1);
-  await assert.rejects(cli.packages([row], folder, () => manifest), { message: "package" });
+  await assert.rejects(
+    cli.packages([row], folder, () => manifest),
+    { message: "package" }
+  );
 });
 test("CI retries cost hosted seconds only. Internal reconciliation never certifies bank payment", () => {
   const row = { hostedSeconds: 20, unknownSeconds: 3, attempt: 1, completedAt: new Date(now) };
