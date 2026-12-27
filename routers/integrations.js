@@ -13,6 +13,11 @@ const realtime = require("../services/realtime");
 const githubWebhook = require("../services/githubWebhook");
 const rateLimit = require("../middleware/rateLimit");
 const router = express.Router();
+router.post(
+  "/zalo/webhook/:botRef",
+  rateLimit({ windowMs: 60000, max: 120, scope: "zalo-webhook" }),
+  require("../services/zaloBot/links").receive
+);
 for (const id of ["github", "telegram"])
   router.use("/" + id + "/webhook", (_req, res, next) => {
     const left = Number(config.get("defense_pause_" + id, 0)) - Date.now();

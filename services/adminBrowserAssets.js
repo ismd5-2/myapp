@@ -232,6 +232,7 @@ const files = {
     grants: ["settings.read"]
   },
   "js/fcm.js": { grants: ["secrets.read"] },
+  "js/zalo.js": { grants: ["zalo.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
   "js/mcp-desk.js": { grants: ["mcp.read"] },
   "js/mcp-workspace.js": { grants: ["mcp.read"] },

@@ -11,6 +11,7 @@ const PERMISSIONS = [
   "storage:large",
   "storage:shared",
   "notifications:own",
+  "zalo:notify",
   "public:share",
   "network:outbound",
   "jobs:enqueue",
@@ -239,7 +240,8 @@ function manifest(input) {
     input.permissions.length > 5 ||
     input.permissions.some(value => !PERMISSIONS.includes(value)) ||
     (input.permissions.includes("storage:large") && !input.permissions.includes("storage:own")) ||
-    (input.permissions.some(value => ["jobs:enqueue", "cron:manage"].includes(value)) && input.native === undefined) ||
+    (input.permissions.some(value => ["jobs:enqueue", "cron:manage", "zalo:notify"].includes(value)) &&
+      input.native === undefined) ||
     new Set(input.permissions).size !== input.permissions.length
   )
     throw fail();

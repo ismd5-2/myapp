@@ -1,0 +1,112 @@
+"use strict";
+const mongoose = require("mongoose");
+const { Schema } = mongoose;
+const user = { type: Schema.Types.ObjectId, required: true, ref: "User" };
+const secret = { type: String, select: false };
+const ttl = { type: Date, expires: 0 };
+const doc = fields => new Schema({ _id: String, ...fields }, { versionKey: false, timestamps: true });
+const bot = doc({
+  owner: user,
+  name: String,
+  account: { type: String, unique: true },
+  token: secret,
+  hook: secret,
+  origin: String,
+  active: Boolean,
+  groups: Boolean,
+  verified: Boolean,
+  revision: String,
+  mcp: Boolean,
+  limit: Number,
+  groupRate: Number,
+  daily: Number,
+  diagnostic: String,
+  tested: Date,
+  actions: [String],
+  privateLink: Boolean,
+  language: String,
+  quietStart: Number,
+  quietEnd: Number,
+  fallback: String,
+  cpu: Number,
+  ram: Number,
+  disk: Number,
+  ask: Boolean
+});
+bot.index({ owner: 1, active: 1 });
+const target = doc({
+  owner: user,
+  bot: String,
+  kind: String,
+  alias: String,
+  chat: secret,
+  sender: secret,
+  chatKey: String,
+  senderKey: String,
+  state: String,
+  revision: String,
+  botRevision: String,
+  expires: ttl,
+  proof: secret,
+  proofId: String,
+  topics: [String],
+  agent: String,
+  addon: String,
+  addonVersion: String,
+  verifiedAt: Date
+});
+target.index({ bot: 1, chatKey: 1 }, { unique: true });
+target.index({ owner: 1, bot: 1, kind: 1, state: 1 });
+target.index({ bot: 1, owner: 1 }, { unique: true, partialFilterExpression: { kind: "PRIVATE" } });
+target.index({ kind: 1, state: 1, topics: 1 });
+const pin = doc({
+  owner: user,
+  bot: String,
+  kind: String,
+  alias: String,
+  revision: String,
+  senderKey: String,
+  expires: ttl
+});
+pin.index({ owner: 1, bot: 1, kind: 1 }, { unique: true });
+const inbox = doc({ bot: String, revision: String, body: secret, state: String, expires: ttl });
+inbox.index({ state: 1, createdAt: 1 });
+const delivery = doc({
+  owner: user,
+  bot: String,
+  botRevision: String,
+  target: String,
+  targetRevision: String,
+  source: String,
+  topic: String,
+  client: String,
+  generation: String,
+  application: String,
+  hash: String,
+  body: secret,
+  proof: secret,
+  state: String,
+  reason: String,
+  until: Date,
+  receipt: secret,
+  decidedAt: Date,
+  startedAt: Date,
+  finishedAt: Date,
+  attempts: { type: Number, default: 0 },
+  nextAt: Date,
+  expires: ttl,
+  shared: String
+});
+delivery.index({ state: 1, nextAt: 1, until: 1 });
+delivery.index({ bot: 1, createdAt: -1 });
+delivery.index({ owner: 1, client: 1, createdAt: -1 });
+const meter = doc({ count: Number, expires: ttl, delivery: String });
+const model = (name, schema) => mongoose.model("Zalo" + name, schema);
+module.exports = {
+  Bot: model("Bot", bot),
+  Target: model("Target", target),
+  Pin: model("Pin", pin),
+  Inbox: model("Inbox", inbox),
+  Delivery: model("Delivery", delivery),
+  Meter: model("Meter", meter)
+};

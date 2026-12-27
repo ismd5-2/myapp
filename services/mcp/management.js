@@ -34,7 +34,9 @@ const base = {
   perMinute: z.number().int().min(1).max(30).default(30)
 };
 const proposals = require("./requests");
+const zalo = require("../zaloBot/delegation");
 const registration = z.discriminatedUnion("tool", [
+  z.strictObject({ ...base, tool: z.literal(zalo.tool), zaloGroups: zalo.selection }),
   ...proposals.names.map(name =>
     z.strictObject({ ...base, tool: z.literal(name), parameters: proposals.actions[name].schema })
   ),
@@ -80,6 +82,7 @@ function view(client, revision) {
     name: client.name,
     redirectUri: client.redirectUri,
     tool: client.tool,
+    ...(client.tool === zalo.tool ? { zalo: client.zalo } : {}),
     ...(proposals.has(client.tool) ? { parameters: client.parameters } : {}),
     ...(client.mikaDevice && { mikaDevice: String(client.mikaDevice) }),
     ...(client.tool === "addon_report" ? { extension: client.extension } : {}),
@@ -171,8 +174,10 @@ async function overview(req) {
         (server.operations || !require("./observations").tools[name]?.advanced) &&
         catalog.permitted(req.user, name)
     ),
+    zaloGroups: server.operations ? await zalo.available(req.user) : [],
     tools: Object.keys(catalog.scopes).filter(
       name =>
+        (name !== zalo.tool || server.operations) &&
         (!proposals.has(name) || server.actions[name]) &&
         (server.operations || !require("./observations").tools[name]?.advanced) &&
         catalog.permitted(req.user, name)
@@ -240,6 +245,16 @@ async function register(req) {
   } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
+  if (data.tool === zalo.tool) {
+    const p = await access.policy();
+    if (!p.operations) throw new AppError(403, "errors.forbidden");
+    const selected = await zalo.bind(req.user, data.zaloGroups);
+    binding = selected.binding;
+    data.zalo = selected.snapshot;
+    data.operationsRevision = p.operationsRevision;
+    data.boundary = require("../releaseIdentity").current().environment;
+    delete data.zaloGroups;
+  }
   if (proposals.has(data.tool)) {
     const p = await access.policy();
     if (!p.operations || !p.actions[data.tool]) throw new AppError(403, "errors.forbidden");

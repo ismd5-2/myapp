@@ -311,6 +311,7 @@ async function check({ trigger = "manual" } = {}) {
       }
     }
     latest = { ...report, id, stored: id !== null };
+    if (policy.enabled && id) require("./zaloBot/signals").emit("monitor", { source: report.source, issues, checks });
     require("./realtime").emitLocalPermission?.("system.read", "operations:changed", latest);
     return latest;
   })().finally(() => (pending = null));

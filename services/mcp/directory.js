@@ -3,7 +3,9 @@ const catalog = require("./catalog");
 const { tools } = require("./observations");
 const permissions = require("../adminPermissions");
 const mika = require("../mika/delegation");
+const zalo = require("../zaloBot/delegation");
 const special = {
+  ...Object.fromEntries(zalo.names.map(name => [name, ["zalo.write", "zalo.groups.send"]])),
   task_status: ["tasks.read"],
   task_watchlist: ["tasks.read"],
   system_health: ["system.read"],
@@ -46,14 +48,15 @@ function directory(user, enabled = false, actions = {}) {
       : tools[name]?.grants || proposals.actions[name]?.grants || special[name];
     if (!required) throw Error("Unclassified MCP permission");
     const allowed =
+      (!zalo.names.includes(name) || enabled) &&
       (!proposals.has(name) || !!actions[name]) &&
       (enabled || !tools[name]?.advanced) &&
-      catalog.permitted(user, linked ? "mika_task_propose" : name);
+      catalog.permitted(user, zalo.names.includes(name) ? zalo.tool : linked ? "mika_task_propose" : name);
     const risk = proposals.has(name)
       ? proposals.actions[name].apply
         ? "R2"
         : "R3"
-      : ["mika_task_propose", "mika_task_cancel", "task_retry_request", "notifyvn_send"].includes(name)
+      : ["mika_task_propose", "mika_task_cancel", "task_retry_request", "notifyvn_send", zalo.tool].includes(name)
         ? "R2"
         : name.endsWith("_preview")
           ? "R1"

@@ -735,9 +735,13 @@ async function evaluateGlobal() {
   const metrics = threatMetrics(policy);
   const next = scoreLevel(metrics.score, policy);
   previousLevel = level;
-
   const cloudflare = require("./cloudflareDefense");
   const cf = cloudflare.settings();
+  if (["attack", "critical"].includes(next) && !["attack", "critical"].includes(level))
+    require("./zaloBot/signals").emit("alert", { topic: "security", active: true, scope: NODE_HOST });
+  if (next === "normal" && level !== "normal" && !cf.managedUnderAttack)
+    require("./zaloBot/signals").emit("alert", { topic: "security", active: false, scope: NODE_HOST });
+
   if (next !== "normal" && cf.enabled && (cf.autoUnderAttack || cf.managedUnderAttack)) await cloudflare.noteThreat();
 
   if (next === "critical") {
@@ -806,6 +810,7 @@ async function evaluateGlobal() {
       try {
         await cloudflare.setUnderAttack(false, { automatic: true, recoveryMinutes: policy.recoveryMinutes });
         level = "normal";
+        require("./zaloBot/signals").emit("alert", { topic: "security", active: false, scope: NODE_HOST });
         stableSince = 0;
         await record("cloudflare.under_attack_disabled", {
           level: "recovery",

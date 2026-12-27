@@ -66,6 +66,7 @@ async function bootstrap() {
   await services.retention.init();
   await services.sloCapacity.init();
   await services.permissionEngine.init();
+  require("./services/zaloBot/worker").start();
   require("./services/cloudflareManagerOperations").register();
   require("./services/codeEditorPreviewSetup").register();
   services.languageTranslation.init();
@@ -179,6 +180,9 @@ function beginDrain() {
   require("./services/mika/worker")
     .stop()
     .catch(() => logger.warn("mika.stop_failed"));
+  require("./services/zaloBot/worker")
+    .stop()
+    .catch(() => logger.warn("zalo.stop_failed"));
   mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
   keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
   let outboxPending = true;
@@ -251,6 +255,9 @@ async function shutdown(signal) {
       smtpHealth.stop();
       await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
       await require("./services/mika/worker").stop();
+      await require("./services/zaloBot/worker")
+        .stop()
+        .catch(() => logger.warn("zalo.stop_failed"));
       await mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
       await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
       await services.securityDefense.stop();

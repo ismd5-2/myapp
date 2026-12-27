@@ -271,6 +271,15 @@ async function execute(rule, manual, lease) {
       }
     );
     if (!saved.matchedCount) throw invalid();
+    if (!manual && (rule.kind === "daily" || Number.isInteger(rule.hour) || changed))
+      require("../zaloBot/signals").emit("alert", {
+        topic: "desk",
+        agent: rule.kind,
+        owner: rule.owner,
+        count: item.issues.length,
+        eventId: ref,
+        proof: { rule: rule._id, revision: rule.revision, at: item.at.getTime() }
+      });
     return true;
   } catch (error) {
     const state = revoked ? "revoked" : error.i18nKey === "mcp.deskExhausted" ? "exhausted" : "unknown";
@@ -343,4 +352,4 @@ async function stop() {
   timer = null;
   await pending;
 }
-module.exports = { list, save, disable, run, tick, start, stop, next };
+module.exports = { actor, list, save, disable, run, tick, start, stop, next };

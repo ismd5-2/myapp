@@ -423,6 +423,30 @@ window.renderMcp = (panel, active) => {
     phone.pattern = "[a-f0-9]{24}";
     phone.setAttribute("aria-label", phone.placeholder);
     fields.append(phone);
+    const groups = box("col-12");
+    const optionsZalo = data.zaloGroups || [];
+    groups.append(note(optionsZalo.length ? "zaloGroups" : "zaloEmpty", "info"));
+    const zaloChoices = optionsZalo.map((item, index) => {
+      const line = box("d-flex flex-wrap gap-4 py-3 border-bottom");
+      const destination = el("label", "", "d-flex gap-2 align-items-center text-break");
+      const enabled = el("input", "", "form-check-input flex-shrink-0");
+      enabled.type = "checkbox";
+      enabled.checked = index === 0;
+      const mode = el("label", "", "d-flex gap-2 align-items-center text-break");
+      const auto = el("input", "", "form-check-input flex-shrink-0");
+      auto.type = "checkbox";
+      auto.disabled = !enabled.checked;
+      enabled.addEventListener("change", () => {
+        auto.disabled = !enabled.checked;
+        if (!enabled.checked) auto.checked = false;
+      });
+      destination.append(enabled, el("span", item.bot + " · " + item.alias));
+      mode.append(auto, el("span", t("zaloAuto")));
+      line.append(destination, mode);
+      groups.append(line);
+      return { item, enabled, auto };
+    });
+    fields.append(groups);
     const target = el("textarea", "", "form-control font-monospace");
     target.rows = 5;
     target.maxLength = 1000;
@@ -437,6 +461,7 @@ window.renderMcp = (panel, active) => {
       target.required = !!action;
       target.value = action ? JSON.stringify(action.sample, null, 2) : "";
       target.setCustomValidity("");
+      groups.hidden = tool !== "zalo_group_send";
       phone.hidden = phone.disabled = tool !== "mika_task_propose";
       phone.required = !phone.disabled;
       reportRow.hidden = report.disabled = tool !== "addon_report";
@@ -516,6 +541,12 @@ window.renderMcp = (panel, active) => {
       values.name = values.name.trim();
       values.redirectUri = values.redirectUri.trim();
       values.perMinute = Number(values.perMinute);
+      if (values.tool === "zalo_group_send") {
+        const checked = zaloChoices.filter(c => c.enabled.checked);
+        if (checked.length > 20 || new Set(checked.map(c => c.item.botRef)).size !== 1)
+          return App.toast(t("zaloGroups"), true);
+        values.zaloGroups = checked.map(c => ({ groupRef: c.item.groupRef, automatic: c.auto.checked }));
+      }
       if (!target.disabled) {
         try {
           values.parameters = JSON.parse(target.value);
@@ -570,6 +601,25 @@ window.renderMcp = (panel, active) => {
       line("redirectUri", client.redirectUri, true),
       line("scope", client.scope, true)
     );
+    if (client.zalo) {
+      fields.append(
+        note("zalo_group_sendHint"),
+        line("zaloBot", client.zalo.bot),
+        line("zaloDaily", client.zalo.daily),
+        line("zaloRate", client.zalo.groupRate),
+        note("zaloSession", "info")
+      );
+      for (const g of client.zalo.groups)
+        fields.append(
+          line(
+            "zaloTarget",
+            g.alias +
+              " · " +
+              t(g.automatic ? "zaloAuto" : "zaloManual") +
+              (g.templates.length ? " · " + g.templates.join(", ") : "")
+          )
+        );
+    }
     if (client.extension) fields.append(line("extensionSelect", reportLabel(client.extension), true));
     if (client.parameters)
       fields.append(line("requestParams", JSON.stringify(client.parameters), true), line("boundEnv", client.boundary));

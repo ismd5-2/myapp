@@ -142,6 +142,25 @@ function context(doc, directory) {
       AppError,
       audit: require("../audit"),
       logger: require("../logger"),
+      zalo: permissions.has("zalo:notify")
+        ? Object.freeze({
+            report(input) {
+              const { z, parse, event, hash } = require("../zaloBot/common");
+              const { eventId, count } = parse(
+                z.strictObject({ eventId: event, count: z.number().int().min(0).max(1000000) }),
+                input
+              );
+              const proof = { addon: doc._id, digest: doc.digest };
+              require("../zaloBot/signals").emit("alert", {
+                topic: "addon",
+                ...proof,
+                proof,
+                count,
+                eventId: hash(proof, eventId)
+              });
+            }
+          })
+        : undefined,
       notification: {
         create: options => require("../notification").create({ ...options, category: "addons" })
       },

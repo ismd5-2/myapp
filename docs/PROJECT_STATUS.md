@@ -1,3 +1,7 @@
+## [Zalo Bot và MCP · 1.165.0](ZALO_BOT.md)
+
+Thêm kênh tùy chọn trong Hồ sơ và mục Zalo Bot trong API & kết nối. MCP chỉ gửi tới nhóm được chủ đăng ký cấp quyền. Xác minh SDK và thử nhà cung cấp thật là hai bước riêng. Bản nâng cấp không tự thêm bot hoặc cấp quyền cho client cũ.
+
 ## Ngôn ngữ website · 1.164.0
 
 [Quản lý ngôn ngữ](FRONTEND_I18N.md) tách danh sách đang bật khỏi danh mục Admin. Trạng thái được giữ trong kho ngôn ngữ hiện có. Ngôn ngữ tắt vẫn cho phép chỉnh sửa, nhập và xuất. Dịch tự động gom lựa chọn chế độ và dịch hàng loạt. Lara hỗ trợ danh sách thu gọn và tệp JSON mã hóa bằng mật khẩu, bỏ giới hạn 50 cặp khóa.

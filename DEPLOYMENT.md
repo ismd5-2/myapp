@@ -1,3 +1,7 @@
+## [Zalo Bot · 1.165.0](docs/ZALO_BOT.md#standalone-kiểm-tra-và-quay-lui)
+
+Mặc định tắt. Dừng bot trước khi quay lui.
+
 ## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
 
 Trước khi quay lui, xuất tệp Lara và giảm danh sách xuống tối đa 50 cặp nếu cần.
