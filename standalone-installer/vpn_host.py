@@ -1,4 +1,4 @@
-"""Opt-in reconciliation of private, per-profile gateways with the verified running app image."""
+"""Host reconciliation of private, per-profile gateways with the verified running app image."""
 import json
 import os
 from pathlib import Path
@@ -133,14 +133,33 @@ WantedBy=timers.target
     return "managed"
 
 
+def enabled():
+    return os.environ.get("QUANGIT_VPN_ENABLED", "1") == "1"
+
+
+def preview():
+    if enabled():
+        print("VPN · Cài bộ điều phối quangit-vpn.timer sau khi xác minh HTTPS. Chỉ tạo container cho hồ sơ đã bật.")
+    else:
+        print("VPN · Bỏ qua cài bộ điều phối theo QUANGIT_VPN_ENABLED.")
+
+
 def provision(project):
-    if os.environ.get("QUANGIT_VPN_ENABLED") != "1":
+    if not enabled():
         return "disabled"
     try:
-        return install(project)
+        # A recovered release may predate VPN support. Check its app before writing host units.
+        current(project)
+        status = install(project)
+        run("systemctl", "is-enabled", "--quiet", "quangit-vpn.timer")
+        run("systemctl", "is-active", "--quiet", "quangit-vpn.timer")
     except Exception as error:
-        print("Proxy & VPN · pending · " + type(error).__name__, file=sys.stderr)
+        print("VPN · pending · " + type(error).__name__ +
+              " · Kiểm tra image ứng dụng và systemctl status quangit-vpn.timer rồi chạy lại bộ cài.",
+              file=sys.stderr)
         return "pending"
+    print("VPN · Đã bật quangit-vpn.timer.")
+    return status
 
 
 if __name__ == "__main__":

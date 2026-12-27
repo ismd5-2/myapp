@@ -1,12 +1,16 @@
 # Cài và cập nhật Standalone từ GitHub
 
-Từ 1.163.0, đặt QUANGIT_VPN_ENABLED=1 cho tiến trình cài đặt nếu muốn tự quản lý WireGuard/Proton và OpenVPN. Giữ biến này khi tiếp tục cài đặt bị gián đoạn. Trạng thái pending cần kiểm tra systemd. Mặc định không tạo gateway. Xem [cách xác minh và gỡ](../DEPLOYMENT.md).
-
 Sau khi nhà phát hành kích hoạt bản đã ký, máy đích tải ba tệp nhỏ từ nhánh
 `gh-pages` của repository public qua GitHub Raw. Không cần bật Pages, gắn tên
 miền tải, đăng nhập GitHub hay chạy dịch vụ phân phối trên VPS. Nếu bật GitHub
 Pages từ thư mục gốc của nhánh này, có thể dùng địa chỉ Pages để tải `install.sh`.
 Các lệnh dưới đây dùng GitHub Raw. Trước lần kích hoạt đầu tiên, URL có thể trả 404.
+
+## Bộ điều phối VPN trên VPS cài mới
+
+Từ gói Standalone 1.166.1, sau khi xác minh HTTPS, bộ cài online và offline tự cài `quangit-vpn.timer`, bật khởi động cùng VPS và kiểm tra trạng thái. Khi tiếp tục cài đặt, bộ cài thực hiện lại bước này cho đúng dự án. Đặt `QUANGIT_VPN_ENABLED=0` trong môi trường của mỗi lần chạy nếu muốn bỏ qua. Tùy chọn này giữ nguyên dịch vụ đã có. Lệnh `--check` và `--dry-run` không cài dịch vụ.
+
+Timer đồng bộ khoảng 45 giây một lần. Chỉ hồ sơ VPN đã bật mới có container riêng. Cài bộ điều phối không đổi đường ra mặc định của ứng dụng. Kết quả JSON có trường `vpn` với giá trị `managed`, `disabled` hoặc `pending`. Nếu thấy `pending`, web vẫn dùng được. Kiểm tra image hỗ trợ VPN, `systemctl is-enabled quangit-vpn.timer`, `systemctl is-active quangit-vpn.timer` và `journalctl -u quangit-vpn.service`, sau đó chạy lại bộ cài cho cùng dự án. Xem [hướng dẫn Proxy & VPN](../docs/OUTBOUND_PROXY_VPN.md).
 
 ## Pusher trên VPS cài mới
 

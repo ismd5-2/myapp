@@ -24,6 +24,7 @@ import install_session as session
 import https_ingress as ingress
 import nginx_update as njs
 import cloudflare_real_ip as real_ip
+import vpn_host
 
 SHA = "a" * 40
 
@@ -63,12 +64,13 @@ class SessionTest(unittest.TestCase):
             session, "ensure_docker"
         ) as docker, patch.object(
             session.apply_engine, "apply"
-        ) as apply:
+        ) as apply, patch.object(vpn_host, "provision") as vpn:
             with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(session.SessionError):
                 session.install(self.statement, self.archive, "lab.example.com", confirm=lambda _: "cancel")
         authorize.assert_not_called()
         docker.assert_not_called()
         apply.assert_not_called()
+        vpn.assert_not_called()
 
     def test_public_flow_rejects_fixture_environment_and_nonroot(self):
         with patch.object(session.os, "geteuid", return_value=1000), self.assertRaises(session.SessionError):
@@ -88,7 +90,11 @@ class SessionTest(unittest.TestCase):
             session, "ensure_docker", side_effect=lambda _: events.append("docker")
         ), patch.object(
             session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}
-        ), patch("pusher_host.provision", return_value="ready") as pusher, patch(
+        ), patch.object(vpn_host, "current") as current, patch.object(
+            vpn_host, "install", side_effect=lambda _: events.append("vpn") or "managed"
+        ) as install_vpn, patch.object(vpn_host, "run"), patch(
+            "pusher_host.provision", return_value="ready"
+        ) as pusher, patch(
             "pusher_host.hostname", return_value="rt.lab.example.com"
         ), patch.object(
             ingress, "install", side_effect=lambda *a: events.append("https") or {}
@@ -104,12 +110,87 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(prompts, ["Bạn xác nhận cài đặt? [y/n]: "])
         pusher.assert_called_once_with(session.apply_engine.PROJECT, "rt.lab.example.com", False)
         self.assertEqual(result["pusher"], "ready")
+        current.assert_called_once_with(session.apply_engine.PROJECT)
+        install_vpn.assert_called_once_with(session.apply_engine.PROJECT)
+        self.assertEqual(result["vpn"], "managed")
+        self.assertLess(events.index("https"), events.index("vpn"))
+        self.assertIn("quangit-vpn.timer", output.getvalue())
         self.assertEqual(result["setupUrl"], "https://lab.example.com/setup")
         self.assertFalse(result["firstAdministratorCreated"])
         self.assertNotIn("INSTALL-STANDALONE:", output.getvalue())
         self.assertNotIn("{", output.getvalue())
         self.assertLess(events.index("consent"), events.index("docker"))
         self.assertIn("https", events)
+
+    def test_offline_installs_vpn_after_local_tls_and_respects_opt_out(self):
+        for env, expected in (({}, "managed"), ({"QUANGIT_VPN_ENABLED": "0"}, "disabled")):
+            offline = MagicMock()
+            with self.subTest(env=env), patch.object(session.os, "geteuid", return_value=0), patch.dict(
+                os.environ, env, clear=True
+            ), patch.object(session.workflow, "build_workflow"), patch.object(
+                session, "authorize_local_lab"
+            ), patch.object(session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}), patch.object(
+                ingress, "install", return_value={}
+            ) as https, patch("pusher_host.provision"), patch.object(vpn_host, "current") as current, patch.object(
+                vpn_host, "install", return_value="managed"
+            ) as install_vpn, patch.object(vpn_host, "run") as run, contextlib.redirect_stdout(io.StringIO()):
+                result = session.install(
+                    self.statement, self.archive, "lab.example.com", confirm=lambda _: "y", offline=offline
+                )
+            https.assert_called_once_with("lab.example.com", 39080, SHA, local_tls=offline.tls)
+            self.assertEqual(result["vpn"], expected)
+            if expected == "disabled":
+                current.assert_not_called()
+                install_vpn.assert_not_called()
+                run.assert_not_called()
+            else:
+                install_vpn.assert_called_once_with(session.apply_engine.PROJECT)
+
+    def test_vpn_incompatible_image_and_inactive_timer_are_pending_without_secret_output(self):
+        for incompatible in (False, True):
+            with self.subTest(incompatible=incompatible), patch.dict(
+                os.environ, {"QUANGIT_VPN_ENABLED": "1"}, clear=True
+            ), patch.object(vpn_host, "current", side_effect=ValueError("private") if incompatible else None), patch.object(
+                vpn_host, "install", return_value="managed"
+            ) as install_vpn, patch.object(
+                vpn_host, "run", side_effect=["", RuntimeError("private")]
+            ), contextlib.redirect_stderr(io.StringIO()) as output:
+                self.assertEqual(vpn_host.provision(session.apply_engine.PROJECT), "pending")
+            if incompatible:
+                install_vpn.assert_not_called()
+            else:
+                install_vpn.assert_called_once()
+            self.assertNotIn("private", output.getvalue())
+            self.assertIn("quangit-vpn.timer", output.getvalue())
+
+    def test_vpn_timer_reinstall_is_owned_and_reboot_safe(self):
+        home = self.root / "vpn"
+        units = self.root / "units"
+        units.mkdir()
+        stat = Path.stat
+
+        def fixture_stat(path, *args, **kwargs):
+            info = stat(path, *args, **kwargs)
+            if path == home:
+                return os.stat_result((*info[:4], 0, *info[5:]))
+            return info
+
+        with patch.object(vpn_host, "ROOT", home), patch.object(vpn_host, "UNITS", units), patch.object(
+            Path, "stat", fixture_stat
+        ), patch.object(vpn_host, "run") as run:
+            for _ in range(2):
+                self.assertEqual(vpn_host.install("ismd5-standalone"), "managed")
+                run.assert_any_call("systemctl", "enable", "--now", "quangit-vpn.timer")
+                run.assert_any_call("systemctl", "--no-block", "start", "quangit-vpn.service")
+                run.reset_mock()
+            with self.assertRaises(ValueError):
+                vpn_host.install("other-project")
+            run.assert_not_called()
+        self.assertEqual((home / "owner").read_text(), "ismd5-standalone")
+        self.assertEqual((home / "host.py").read_bytes(), Path(vpn_host.__file__).read_bytes())
+        timer = (units / "quangit-vpn.timer").read_text()
+        self.assertIn("OnUnitInactiveSec=45s", timer)
+        self.assertIn("WantedBy=timers.target", timer)
 
     def test_no_empty_and_unknown_answer_never_authorize_or_install(self):
         for answer in ("n", "", "yes", "INSTALL-STANDALONE:lab.example.com:" + SHA):

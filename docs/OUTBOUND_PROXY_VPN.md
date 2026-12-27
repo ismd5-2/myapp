@@ -8,7 +8,7 @@ Bắt đầu ngày 27/12/2026 từ c2919488. Quản trị viên toàn quyền th
 | --- | --- | --- |
 | P0 | Lưu hồ sơ có mã hóa, phân quyền, proxy HTTP/HTTPS, SOCKS5 và TMProxy. Quy tắc mặc định, theo dịch vụ, theo công việc. | Thử IP thực, xác thực sai, DNS riêng, chứng chỉ sai, hủy giữa chừng. Xác minh log và phản hồi đã che bí mật. |
 | P1 | Tích hợp cron, Google, MyMemory, Lara, webhook, API mạng addon và trình tải HTTP của Website Crawler. | Giữ cache, giới hạn và kiểm tra địa chỉ sau chuyển hướng. Không tự gửi lại POST khi dữ liệu có thể đã đi. Lỗi tuyến bắt buộc phải dừng. |
-| P2 | Container riêng cho Proton/WireGuard và OpenVPN. Tự tạo, thay thế, kết nối lại, dừng khi tắt hồ sơ. Cài đặt tùy chọn cùng Standalone. | Không mở cổng công khai hoặc gắn Docker socket vào ứng dụng. Chặn chỉ thị thực thi. Ngắt VPN và thử lại để xác nhận không thoát trực tiếp. |
+| P2 | Container riêng cho Proton/WireGuard và OpenVPN. Tự tạo, thay thế, kết nối lại, dừng khi tắt hồ sơ. Standalone tự cài bộ điều phối. | Không mở cổng công khai hoặc gắn Docker socket vào ứng dụng. Chặn chỉ thị thực thi. Ngắt VPN và thử lại để xác nhận không thoát trực tiếp. |
 | P3 | Năm tab quản trị, nhóm dự phòng, luân phiên, ưu tiên độ trễ, bộ đếm, biểu đồ, cảnh báo và hướng dẫn vi/en. | Kiểm tra 320/390/1280 px, quyền, xử lý cấu hình cũ, thông báo và điều hướng. |
 
 ## Tự động hóa
@@ -37,7 +37,9 @@ Vào **Admin Dashboard → Hệ thống nâng cao → Proxy & VPN** bằng tài 
 
 Ứng dụng giữ đường ra hiện tại đến khi Admin tạo quy tắc. Cập nhật image và dependency từ lockfile. Không cần cài đặt thêm cho proxy HTTP, HTTPS, SOCKS5 và TMProxy. Giữ nguyên TOTP_ENCRYPTION_KEY và bộ khóa hiện tại khi chuyển máy. Cần cho phép HTTPS tới tmproxy.com khi dùng TMProxy và api.ipify.org khi bật kiểm tra IP.
 
-Để dùng VPN trên máy Docker Linux có systemd và Docker cục bộ, đặt biến QUANGIT_VPN_ENABLED=1 trong môi trường tiến trình cài từ nguồn hoặc Standalone. Với máy đã cài, từ checkout của đúng bản phát hành, chạy bằng root lệnh `python3 -I standalone-installer/vpn_host.py install <compose-project>` với tên dự án Compose thực tế. Yêu cầu một app khỏe mạnh thuộc mạng mặc định hoặc frontend của dự án, Docker tại /usr/bin/docker, WireGuard trong kernel hoặc /dev/net/tun cho OpenVPN. Kiểm tra trạng thái bằng systemctl status quangit-vpn.timer và journalctl -u quangit-vpn.service. Mỗi gateway giới hạn 96 MiB và 0,35 CPU. Bộ điều phối chỉ tạo container khi bật hồ sơ. Chờ tối đa một chu kỳ đồng bộ khoảng 45 giây sau thay đổi và thời gian bắt tay VPN. Khi cập nhật bộ điều phối, chạy lại lệnh cài cùng tên dự án. Không mở cổng 8181 ra ngoài.
+Trên Docker Linux có systemd, [Standalone](../standalone-installer/ONLINE_INSTALL.md) từ gói 1.166.1 tự cài và kiểm tra bộ điều phối sau khi HTTPS sẵn sàng, kể cả khi cài offline hoặc tiếp tục cài đặt. Đặt `QUANGIT_VPN_ENABLED=0` mỗi lần chạy để bỏ qua. Với `install.sh` từ mã nguồn, đặt `QUANGIT_VPN_ENABLED=1` để cài cùng ứng dụng.
+
+Dịch vụ `quangit-vpn.service` chỉ chạy theo từng lượt. Giữa các lượt, timer vẫn hoạt động và dịch vụ có thể ở trạng thái `inactive` với kết quả `success`. Với máy đã cài, từ checkout của đúng bản phát hành, chạy bằng root lệnh `python3 -I standalone-installer/vpn_host.py install <compose-project>` với tên dự án Compose thực tế. Yêu cầu một app khỏe mạnh thuộc mạng mặc định hoặc frontend của dự án, Docker tại /usr/bin/docker, WireGuard trong kernel hoặc /dev/net/tun cho OpenVPN. Kiểm tra trạng thái bằng systemctl status quangit-vpn.timer và journalctl -u quangit-vpn.service. Mỗi gateway giới hạn 96 MiB và 0,35 CPU. Bộ điều phối chỉ tạo container khi bật hồ sơ. Chờ tối đa một chu kỳ đồng bộ khoảng 45 giây sau thay đổi và thời gian bắt tay VPN. Khi cập nhật bộ điều phối, chạy lại lệnh cài cùng tên dự án. Không mở cổng 8181 ra ngoài.
 
 Trước khi gỡ, hoàn nguyên quy tắc, dừng tác vụ cần bảo mật IP, tắt hồ sơ và xác minh gateway đã được thu hồi rồi dừng quangit-vpn.timer.
 
