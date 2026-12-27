@@ -5,10 +5,16 @@
 1. Chuẩn bị một bot thử tại [Zalo Bot Manager](https://bot.zaloplatforms.com/docs/create-bot/), một tài khoản đã đăng nhập QuangIT và nhóm đã đồng ý nhận tin. Chọn một máy chủ HTTPS chính duy nhất. Dùng bot khác nhau giữa các môi trường.
 2. Mở **Admin Dashboard → Hệ thống nâng cao → API & kết nối → Zalo Bot**. Thêm hồ sơ và nhập khóa trong mục Cấu hình. Quản lý khóa cần cả `zalo.write`, `zalo.bots.manage` và `secrets.write`. Cất khóa mã hóa trong kho bí mật và sao lưu riêng với dữ liệu. Tránh dán khóa vào yêu cầu hỗ trợ hoặc câu lệnh AI.
 3. Kiểm tra nguồn truy cập mạng trong **Proxy & VPN → Zalo Bot**. API gửi yêu cầu POST đến `bot-api.zaloplatforms.com` qua HTTPS. Không ghi đường dẫn API vào log proxy. Không chuyển hướng. Nginx và Cloudflare cần chuyển nguyên JSON và header `X-Bot-Api-Secret-Token` đến `POST /api/integrations/zalo/webhook/:botRef`. Không mở cổng phụ, không bỏ xác thực toàn bộ tuyến tích hợp.
-4. Chọn đăng ký webhook. Dịch vụ kiểm tra địa chỉ đã có và danh tính bot. Nếu phải chuyển địa chỉ, dừng hệ thống cũ, lưu cấu hình cũ ở nơi riêng rồi xác nhận chuyển. Kiểm tra xác minh sau khi Zalo lưu địa chỉ. Dừng nếu trả lỗi TLS, timeout hoặc 403/404. Kiểm tra lại đúng máy chủ và khóa sau mỗi lần thay đổi.
+4. Lần đầu, chọn **Đăng ký webhook**. Dịch vụ đọc địa chỉ hiện tại và xác minh danh tính bot. Nếu bot dùng hệ thống khác, dừng hệ thống cũ, lưu cấu hình cũ ở nơi riêng rồi xác nhận chuyển. Chỉ bật bot khi Zalo xác minh thành công. Chọn **Kiểm tra webhook** để kiểm tra lại địa chỉ đã đăng ký. Nếu Zalo chưa trả về địa chỉ, nút này chỉ hướng dẫn đăng ký.
 5. Tại **Người nhận**, tạo bí danh và lệnh riêng, gửi `/link` trực tiếp cho bot. Lệnh chỉ dùng một lần trong 5 phút. Làm mới, yêu cầu gửi một mã thử rồi nhập mã tại QuangIT. Bước xác nhận hết hạn trong 10 phút. Tối đa 5 lần thử.
 6. Kiểm tra `can_join_groups` do Zalo trả về. Nếu được phép, thêm bot vào nhóm, tạo lệnh ghép nhóm rồi gửi `/bind` bằng chính tài khoản Zalo đã liên kết. Xác nhận mã thử từ nhóm. Không đưa mã chat riêng vào nhóm. Không suy đoán vai trò quản trị nhóm từ sự kiện Zalo.
 7. Gửi thử có chủ đích từ Admin. Đối chiếu nội dung và nhóm trước khi cấp MCP. Hủy liên kết riêng của chủ bot sẽ hủy nhóm ghép qua liên kết đó. Thay khóa yêu cầu ghép lại. Các quyền độc lập gồm `zalo.read`, `zalo.write`, `zalo.bots.manage`, `zalo.groups.manage`, `zalo.groups.send` và `zalo.audit.read`.
+
+### Khi Zalo báo không tìm thấy webhook
+
+Trong lần cài đầu, `getWebhookInfo` có thể trả HTTP 200 kèm `ok: false`, `error_code: 404` và `description: "Not Found"` mà không có dữ liệu webhook. Nếu chắc chắn bot chưa được dùng ở nơi khác, chọn **Đăng ký webhook**. Không cần đổi Proxy & VPN chỉ vì phản hồi này.
+
+HTTP 404 khi gọi API, lỗi mạng hoặc phản hồi sai định dạng sẽ dừng đăng ký. Nếu đã lưu địa chỉ nhưng Zalo báo `webhook.http.404`, kiểm tra đường dẫn HTTPS nhận POST. Với `webhook.http.403`, kiểm tra quy tắc truy cập và việc chuyển tiếp khóa xác minh. Không đưa khóa vào nhật ký hoặc yêu cầu hỗ trợ.
 
 ## Kết nối ứng dụng AI
 

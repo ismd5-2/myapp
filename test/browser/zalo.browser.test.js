@@ -106,6 +106,7 @@ test(
         await context.setCookie(...(await sessionCookies(base, token)), { name: "lang", value: lang, url: base });
         await approve(token);
         const page = await context.newPage();
+        await page.setViewport({ width: 384, height: 832, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
         page.setDefaultTimeout(16000);
         await page.setBypassServiceWorker(true);
         await page.setRequestInterception(true);
@@ -124,22 +125,33 @@ test(
           throw new Error(JSON.stringify({ detail, errors }), { cause: e });
         });
         const label = require("../../locales")(lang).zalo;
-        for (const width of [320, 390, 1280]) {
-          await page.setViewport({ width, height: 820 });
+        for (const width of [384, 320, 390, 1280]) {
+          const mobile = width < 768;
+          await page.setViewport({
+            width,
+            height: 832,
+            isMobile: mobile,
+            hasTouch: mobile,
+            deviceScaleFactor: mobile ? 2 : 1
+          });
+          await page.waitForSelector("[data-zalo=console] select.select2-hidden-accessible");
           for (const key of ["overview", "config", "recipients", "alerts", "commands", "history"]) {
             const selector = "[data-zalo-action=" + key + "]";
             assert.equal(await page.$eval(selector, n => n.textContent), label[key]);
             await page.$eval(selector, n => n.click());
             await page.waitForSelector(selector + '[aria-pressed="true"]');
+            await page.waitForSelector("[data-zalo=console] select.select2-hidden-accessible");
             const layout = await page.$eval("[data-zalo=console]", root => ({
               text: root.innerText,
               right: Math.ceil(root.getBoundingClientRect().right),
-              overflow: root.scrollWidth - root.clientWidth
+              overflow: root.scrollWidth - root.clientWidth,
+              documentWidth: document.documentElement.scrollWidth,
+              viewport: document.documentElement.clientWidth
             }));
             assert.doesNotMatch(layout.text, /zalo\.[\w_]+|never-visible/);
             assert.ok(
-              layout.right <= width + 1 && layout.overflow <= 1,
-              [lang, key, width, layout.right, layout.overflow].join(" ")
+              layout.right <= width + 1 && layout.overflow <= 1 && layout.documentWidth <= layout.viewport + 1,
+              [lang, key, width, layout.right, layout.overflow, layout.documentWidth, layout.viewport].join(" ")
             );
           }
         }

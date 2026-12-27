@@ -71,6 +71,96 @@ test("Provider distinguishes a blocked egress, lost response and a revoked grant
   });
   assert.deepEqual(await send(async () => true), { error: "network" });
 });
+test("Zalo API 404 on an unregistered webhook allows registration only after checking the bot identity", async t => {
+  const old = globalThis.configs;
+  t.after(() => {
+    globalThis.configs = old;
+  });
+  const origin = "https://example.invalid";
+  globalThis.configs = { site_url: origin };
+  const profile = { ...bot, origin };
+  const calls = [],
+    writes = [];
+  const missing = { ok: false, error_code: 404, description: "Not Found" };
+  let info = missing,
+    status = 200,
+    account = "12345";
+  t.mock.method(transport, "agent", async () => undefined);
+  t.mock.method(transport, "fetchJSON", async (url, options) => {
+    const method = url.pathname.split("/").pop();
+    calls.push(method);
+    const payload = JSON.parse(options.body.toString());
+    if (method === "setWebhook") {
+      assert.equal(payload.url, origin + "/api/integrations/zalo/webhook/" + bot._id);
+      assert.equal(payload.secret_token, "testhook");
+    }
+    const body = {
+      getWebhookInfo: info,
+      getMe: { ok: true, result: { id: account, can_join_groups: true } },
+      setWebhook: { ok: true, result: { verification: { ok: true } } }
+    }[method];
+    return { ok: status === 200, status, json: async () => body };
+  });
+  t.mock.method(Bot, "updateOne", async (filter, data) => {
+    writes.push(data.$set);
+    return { matchedCount: 1 };
+  });
+  await assert.rejects(
+    () => links.activate(profile, false, true),
+    e => e.i18nKey === "zalo.webhookMissing"
+  );
+  assert.deepEqual(calls.splice(0), ["getWebhookInfo"]);
+  account = "98765";
+  await assert.rejects(
+    () => links.activate(profile),
+    e => e.i18nKey === "zalo.badToken"
+  );
+  assert.deepEqual(calls.splice(0), ["getWebhookInfo", "getMe"]);
+  account = "12345";
+  for (const [code, reply, key] of [
+    [404, missing, "apiResponse"],
+    [200, { ...missing, description: "Unknown method" }, "apiResponse"],
+    [200, { ...missing, result: { url: "https://other.invalid" } }, "apiResponse"],
+    [200, { ok: true, result: {} }, "apiResponse"],
+    [200, { ok: false, error_code: 401 }, "badToken"],
+    [200, { ok: false, error_code: 429 }, "rateLimited"]
+  ]) {
+    status = code;
+    info = reply;
+    await assert.rejects(
+      () => links.activate(profile, true),
+      e => e.i18nKey === "zalo." + key
+    );
+    assert.deepEqual(calls.splice(0), ["getWebhookInfo"]);
+  }
+  assert.equal(writes.length, 0);
+  status = 200;
+  info = missing;
+  assert.deepEqual(await links.activate(profile), { verified: true, diagnostic: "ok" });
+  assert.deepEqual(calls, ["getWebhookInfo", "getMe", "setWebhook"]);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].active, true);
+  assert.equal(writes[0].verified, true);
+});
+test("A transport error before reading the Zalo webhook blocks all writes", async t => {
+  const old = globalThis.configs;
+  t.after(() => {
+    globalThis.configs = old;
+  });
+  const origin = "https://example.invalid";
+  globalThis.configs = { site_url: origin };
+  t.mock.method(transport, "agent", async () => undefined);
+  const fetch = t.mock.method(transport, "fetchJSON", async () => {
+    throw new Error("timeout");
+  });
+  const update = t.mock.method(Bot, "updateOne", async () => ({ matchedCount: 1 }));
+  await assert.rejects(
+    () => links.activate({ ...bot, origin }),
+    e => e.i18nKey === "zalo.network"
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(update.mock.callCount(), 0);
+});
 test("Webhook takeover is explicit and saving an unverified webhook never enables delivery", async t => {
   const old = globalThis.configs;
   t.after(() => {

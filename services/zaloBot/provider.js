@@ -67,7 +67,9 @@ function packet(chat_id, data) {
 // Only return bounded diagnostic codes. The provider path contains a credential.
 async function call(token, method, fields = {}, file, guard) {
   check(api.has(method) && /^\d{1,32}:[\w.-]{6,256}$/.test(token), "invalid", 400);
-  let started = false;
+  const read = method === "getMe" || method === "getWebhookInfo";
+  let started = false,
+    received = false;
   try {
     const signal = AbortSignal.timeout(12000);
     const agent = await transport.agent("zalo", true, signal);
@@ -85,11 +87,23 @@ async function call(token, method, fields = {}, file, guard) {
       },
       agent
     );
+    received = true;
     const result = await response.json();
+    // An unconfigured bot can return an API-level 404 on a successful HTTP request.
+    // A proxy 404 or an error on any other method is never evidence of an empty webhook.
+    if (
+      method === "getWebhookInfo" &&
+      response.status === 200 &&
+      result?.ok === false &&
+      result.error_code === 404 &&
+      result.description === "Not Found" &&
+      result.result == null
+    )
+      return { missingWebhook: true };
     if (response.ok && result?.ok === true && result.result) return { result: result.result };
     if (result?.ok === false && Number.isInteger(result.error_code)) return { error: String(result.error_code) };
   } catch {
-    if (!started) return { error: "network" };
+    if (!started || (read && !received)) return { error: "network" };
   }
   return { error: "unknown" };
 }
