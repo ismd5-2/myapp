@@ -37,7 +37,7 @@ async function releaseNotes(repo, version) {
   for (const tag of ["v" + version, version]) {
     const response = await transport.fetchJSON(
       base + "/releases/tags/" + tag,
-      { signal, headers: { "User-Agent": "QuangIT-Package-Manager", Accept: "application/vnd.github+json" } },
+      { signal, headers: { "User-Agent": "npm-package-manager", Accept: "application/vnd.github+json" } },
       agent
     );
     if (response.status === 404) continue;

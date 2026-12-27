@@ -50,7 +50,7 @@ async function source(scope) {
       (a, b) => Number(a.section === "indirect") - Number(b.section === "indirect") || a.name.localeCompare(b.name)
     );
   for (const item of packages.filter(p => p.section !== "indirect" && valid(p.name))) {
-    const dir = prefix ? "/opt/quangit-soketi" : root;
+    const dir = prefix ? path.join("/opt", path.basename(manifest.name)) : root;
     try {
       item.installed = JSON.parse(await fs.readFile(path.join(dir, item.path, "package.json"), "utf8")).version;
     } catch {

@@ -28,7 +28,7 @@ async function temp(src, work) {
   const rule = (await require("../egress/store").load()).rules.default;
   if (rule && rule.target !== "direct") fail("route", 409);
   checkLock(src.lock);
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quangit-npm-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "package-preview-"));
   try {
     await Promise.all(
       src.names.map((name, i) => fs.writeFile(path.join(dir, name), src.originals[i], { mode: 0o600 }))
