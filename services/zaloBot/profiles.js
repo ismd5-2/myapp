@@ -47,6 +47,7 @@ function granted(client) {
 function validate(user, bot, p, personal) {
   check(p.perMinute <= bot.groupRate && p.perDay <= bot.daily, "invalid", 400);
   check(!p.ackIncoming || p.readIncoming);
+  check(!p.rawWebhook || (p.readIncoming && user.role === "admin"), "unavailable", 403);
   check(!p.allowReply || p.readIncoming);
   check(!p.readIncoming || can(user, "zalo.messages.read"), "unavailable", 403);
   if (personal) {

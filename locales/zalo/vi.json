@@ -44,6 +44,23 @@
     "mcp": "Cho phép ứng dụng MCP đã cấp quyền",
     "mcpHelp": "Chọn ứng dụng trong MCP Server để cấp quyền riêng cho từng nhóm hoặc chat riêng. Tin AI mặc định cần duyệt trong 5 phút.",
     "apply": "Lưu thay đổi",
+    "aiTitle": "Quyền gửi AI trên toàn máy chủ",
+    "aiScope": "Áp dụng cho tất cả bot Zalo và ứng dụng MCP, kể cả những bot khác với bot đang chọn.",
+    "ai_auto": "Cho phép AI tự gửi tin",
+    "ai_links": "Cho phép liên kết HTTPS theo danh sách miền",
+    "ai_media": "Cho phép tệp và sticker từ thư viện",
+    "ai_stopped": "Dừng gửi qua MCP",
+    "aiSettings": "Lưu quyền gửi AI",
+    "aiSaveAsk": "Thay đổi áp dụng ngay cho mọi bot. Ứng dụng đã đặt chế độ tự động có thể gửi ngay. Lưu quyền gửi AI?",
+    "aiStop": "Dừng khẩn cấp",
+    "aiStopAsk": "Chặn gửi qua MCP và hủy mọi tin MCP đang chờ duyệt hoặc chờ gửi trên toàn máy chủ? Tin đã truyền không thể thu hồi. Thay đổi chưa lưu sẽ bị bỏ.",
+    "aiResume": "Cho phép gửi trở lại",
+    "aiResumeAsk": "Mở lại quyền gửi MCP cho mọi bot theo cấu hình đã lưu? Tin đã hủy không được gửi lại. Thay đổi chưa lưu sẽ bị bỏ.",
+    "aiHalted": "Đang dừng khẩn cấp trên toàn máy chủ. MCP vẫn đọc và xác nhận tin, mọi lượt gửi MCP đều bị chặn.",
+    "aiHelp": "Chọn chế độ gửi cho từng nhóm hoặc chat riêng trong MCP Server. Tắt tự gửi để duyệt tin AI. Tệp cần dịch vụ quét clamd.",
+    "aiLog": "50 thay đổi gần nhất · Thời gian và mã quản trị viên",
+    "setting_rawWebhook": "Đọc JSON gốc từ Zalo",
+    "rawWarning": "JSON gốc có thể chứa tên, ID, nội dung trích dẫn và liên kết tệp. Chỉ bật khi người tham gia đồng ý chia sẻ với ứng dụng. Tin mới sẽ được mã hóa và xóa khi xác nhận xử lý hoặc sau tối đa 48 giờ.",
     "configAsk": "Lưu thay đổi sẽ vô hiệu hóa quyền MCP liên quan và hủy các tin đang chờ của cấu hình cũ. Tiếp tục?",
     "mcpLink": "Mở MCP Server",
     "commandsHelp": "Chỉ phản hồi lệnh đã bật trong chat riêng đã liên kết. Kiểm tra quyền mỗi lần và chỉ trả số liệu tóm tắt. /deploy chỉ xem trạng thái.",
@@ -300,7 +317,7 @@
   "help": {
     "summary": "Kết nối bot chính thức để gửi thông báo đã lọc và kiểm soát ứng dụng MCP tại từng nhóm.",
     "prepare": "Chuẩn bị bot thử, địa chỉ HTTPS công khai, tài khoản Zalo và một nhóm được phép nhận tin thử.",
-    "controls": "Tổng quan hiển thị hạn mức ước tính.\nCấu hình quản lý khóa, webhook và giờ nghỉ.\nNgười nhận dùng để xác minh hoặc gỡ liên kết.\nCảnh báo và Lệnh Bot quản lý dữ liệu đầu ra.\nDuyệt và nhật ký hiển thị yêu cầu cùng kết quả.\nỞ Người nhận, Thư viện tệp cấp mã tệp theo nhóm và ứng dụng khi máy chủ cho phép. Thu hồi tệp để hủy việc đang chờ. Ở Duyệt và nhật ký, kiểm tra lý do, mã tin gốc, nội dung và tệp. Mỗi lần xem lại nội dung đã gửi cần quyền kiểm toán và được ghi nhận.",
+    "controls": "Tổng quan hiển thị hạn mức ước tính.\nCấu hình quản lý khóa, webhook và giờ nghỉ.\nNgười nhận dùng để xác minh hoặc gỡ liên kết.\nCảnh báo và Lệnh Bot quản lý dữ liệu đầu ra.\nDuyệt và nhật ký hiển thị yêu cầu cùng kết quả.\nỞ Người nhận, Thư viện tệp cấp mã tệp theo nhóm và ứng dụng khi máy chủ cho phép. Thu hồi tệp để hủy việc đang chờ. Ở Duyệt và nhật ký, kiểm tra lý do, mã tin gốc, nội dung và tệp. Mỗi lần xem lại nội dung đã gửi cần quyền kiểm toán và được ghi nhận.\nQuản trị viên có thể bật tự gửi, liên kết và thư viện cho toàn máy chủ, xem lịch sử và dừng khẩn cấp trong Cấu hình. Dừng hủy tin MCP chờ gửi và chờ duyệt, không thu hồi tin đã truyền.",
     "states": "Đã tắt chặn gửi.\nChờ xác nhận cần mã thử.\nChờ duyệt hết hạn trong 5 phút.\nĐã tiếp nhận chỉ xác nhận ở cấp API.\nChưa rõ kết quả cần kiểm tra tại Zalo.",
     "steps": "1. Thêm hồ sơ bằng khóa bot thử.\n2. Kiểm tra đúng máy chủ HTTPS.\n3. Đăng ký và xác minh webhook.\n4. Gửi /link trong chat riêng.\n5. Làm mới rồi gửi mã thử và xác nhận.\n6. Thêm bot vào nhóm, gửi /bind bằng cùng tài khoản.\n7. Xác nhận tin thử trong nhóm.\n8. Chọn nguồn cảnh báo hoặc bật MCP và đăng ký ứng dụng.\n9. Kiểm tra bí danh và duyệt nội dung trước khi gửi.",
     "scenario": "Khi cần báo kết quả CI, chủ bot ghép một nhóm thử, chọn mẫu CI cho ứng dụng mới và đối chiếu mã lượt chạy trong Trung tâm tác vụ trước khi cấp quyền.",
@@ -341,7 +358,7 @@
     "zalo_private_reply_sendHint": "Trả lời tin riêng trong phạm vi được cấp cho ứng dụng này."
   },
   "mcpHelp": {
-    "controls": "Ở Ứng dụng, mở Quyền Zalo. Nhóm và Chat riêng tách quyền đọc, xác nhận, trả lời và gửi chủ động. Chọn thủ công, có điều kiện hoặc tự động. Đặt lịch, hạn mức, giữ lịch sử, từ khóa, miền và loại tệp. Thử không gửi để xem lý do. Xem lại và lưu sẽ hủy phiên và tin chờ. Dừng gửi giữ quyền đọc. Thêm nhóm. Chỉ thêm bí danh nhóm. Cấp quyền đọc và gửi riêng sau đó. Gỡ nhóm và thu hồi quyền của ứng dụng trong nhóm này.",
+    "controls": "Ở Ứng dụng, mở Quyền Zalo. Nhóm và Chat riêng tách quyền đọc, xác nhận, trả lời và gửi chủ động. Chọn thủ công, có điều kiện hoặc tự động. Đặt lịch, hạn mức, giữ lịch sử, từ khóa, miền và loại tệp. Thử không gửi để xem lý do. Xem lại và lưu sẽ hủy phiên và tin chờ. Dừng gửi giữ quyền đọc. Thêm nhóm. Chỉ thêm bí danh nhóm. Cấp quyền đọc và gửi riêng sau đó. Gỡ nhóm và thu hồi quyền của ứng dụng trong nhóm này.\nJSON gốc có thể chứa tên, ID, nội dung trích dẫn và liên kết tệp. Chỉ bật khi người tham gia đồng ý chia sẻ với ứng dụng. Tin mới sẽ được mã hóa và xóa khi xác nhận xử lý hoặc sau tối đa 48 giờ.",
     "steps": "Cấp quyền đọc Zalo và quyền trả lời riêng nếu cần. Kết nối lại OAuth. Chat riêng cần /ai on sau thông báo, /ai off để rút lại. Ở Sự kiện Zalo, người có quyền quản lý khóa lưu URL HTTPS do bên nhận cung cấp, chuyển khóa một lần qua kênh an toàn, gửi thử và bật. Xoay khóa cần thử lại. Tắt webhook vẫn giữ hộp thư.",
     "fix": "Kiểm tra phiên, lần đọc, ACK, tin cũ nhất và nhật ký giao. Nếu 2xx nhưng chưa đọc, xác minh tác vụ phía nhận và đọc lại tin chưa ACK từ đầu trong 48 giờ. Tạm dừng ứng dụng khi cần ngắt cả hai chiều."
   }

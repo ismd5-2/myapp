@@ -89,6 +89,7 @@ async function legacyCall(user, client, name, input, beforeSend) {
       return outbox.outcome(prior);
     }
   }
+  check(!(await policy.flags()).stopped);
   const rendered = free
     ? { text: args.text }
     : await templates.render(user, bot, args.templateRef, args.variables.runId);
@@ -176,7 +177,7 @@ const expanded = {
   zalo_private_reply_send: [z.strictObject({ ...personal, eventId: event }), sendOutput, sendHelp]
 };
 async function list(bot, targets, client, snapshot) {
-  const flags = policy.flags();
+  const flags = await policy.flags();
   const groups = await Promise.all(
     snapshot.groups.map(async g => {
       const p = g.policy;
@@ -192,7 +193,7 @@ async function list(bot, targets, client, snapshot) {
         allowReply: p.allowReply,
         allowInitiate: p.allowInitiate,
         mode: flags.auto ? p.mode : "manual",
-        stopped: p.stopped,
+        stopped: p.stopped || flags.stopped,
         allowedTypes: p.types.filter(k => k === "text" || flags.media),
         approvalSeconds: 300,
         remaining,

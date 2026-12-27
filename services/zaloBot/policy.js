@@ -1,4 +1,5 @@
 "use strict";
+const controls = require("./controls");
 const { z, text, ref, sensitive } = require("./common");
 const meters = require("./meters");
 const assets = require("./assets");
@@ -23,6 +24,7 @@ const schema = z
   .strictObject({
     mode: z.enum(["manual", "conditional", "auto"]),
     readIncoming: bool,
+    rawWebhook: bool.optional(),
     ackIncoming: bool,
     allowReply: bool,
     allowInitiate: bool,
@@ -61,7 +63,7 @@ const schema = z
   })
   .refine(
     p =>
-      (p.readIncoming || (!p.ackIncoming && !p.allowReply)) &&
+      (p.readIncoming || (!p.ackIncoming && !p.allowReply && !p.rawWebhook)) &&
       p.autoDomains.every(d => p.domains.includes(d)) &&
       [p.days, p.types, p.domains, p.autoDomains].every(items => new Set(items).size === items.length)
   );
@@ -90,11 +92,7 @@ const defaults = bot => ({
   autoDomains: [],
   types: ["text"]
 });
-const flags = () => ({
-  auto: process.env.ZALO_MCP_AUTO === "1",
-  links: process.env.ZALO_MCP_LINKS === "1",
-  media: process.env.ZALO_MCP_MEDIA === "1"
-});
+const flags = controls.read;
 const minute = s => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function nextOpen(p, now) {
@@ -155,7 +153,7 @@ function linkCheck(value, p, features) {
   }
   return reviewLink ? review("link") : null;
 }
-function classify(policy, payload, asset = null, features = flags()) {
+function classify(policy, payload, asset = null, features = controls.defaults()) {
   const value = payload.text ?? "";
   if ((!asset || value !== "") && !text.safeParse(value).success) return block("content");
   const normalized = value.normalize("NFKC").replace(/\u200d/g, "");
@@ -223,7 +221,8 @@ async function evaluate(ctx) {
     (target.kind === "GROUP" && !bot.groups)
   )
     return block("permission");
-  if (p.stopped) return block("stopped");
+  const features = await flags();
+  if (p.stopped || features.stopped) return block("stopped");
   if (
     !template &&
     (replyToMessageRef || row?.replyToMessageRef ? !p.allowReply : !p.allowInitiate || target.kind === "PRIVATE")
@@ -232,11 +231,11 @@ async function evaluate(ctx) {
   if (!body.safeParse(payload).success) return block("content");
   let asset;
   if (payload.assetRef) {
-    if (!flags().media) return block("disabled");
+    if (!features.media) return block("disabled");
     asset = await assets.get({ bot, target, client, assetRef: payload.assetRef, digest: row?.assetHash });
     if (!asset) return block("asset");
   }
-  const verdict = template ? { decision: "allow", reason: "template" } : classify(p, payload, asset);
+  const verdict = template ? { decision: "allow", reason: "template" } : classify(p, payload, asset, features);
   if (verdict.decision === "block") return verdict;
   const nextOpenAt = nextOpen(p, now);
   if (nextOpenAt) return { ...block("closed"), nextOpenAt };

@@ -1,4 +1,5 @@
 "use strict";
+const controls = require("./controls");
 const meters = require("./meters");
 const assets = require("./assets");
 const conversations = require("./conversations");
@@ -113,6 +114,11 @@ async function record({
     expires: new Date(now + 30 * day),
     shared
   };
+  if (source === "mcp") {
+    const server = await controls.read();
+    check(!server.stopped);
+    data.controlEpoch = server.epoch;
+  }
   if (policyVersion) {
     check(
       policyVersion === 1 &&

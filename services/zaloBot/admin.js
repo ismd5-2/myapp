@@ -1,4 +1,5 @@
 "use strict";
+const controls = require("./controls");
 const { brand } = require("./common");
 const { randomInt } = require("node:crypto");
 const { Bot, Target, Delivery, Meter, Asset, Archive } = require("../../models/Zalo");
@@ -29,6 +30,7 @@ const options = {
   actions: z.array(z.enum(commands)).max(commands.length)
 };
 const forms = {
+  ...controls.actions,
   archive: { requestId: digest },
   addAsset: {
     bot: ref,
@@ -119,7 +121,9 @@ async function overview(user, admin) {
   const meters = await Meter.find({ _id: { $in: bots.map(b => outbox.budget(b)) } }).lean();
   for (const b of bots) b.used = meters.find(m => m._id === outbox.budget(b))?.count || 0;
   allowed["private.reply"] &&= can(user, "zalo.messages.read");
-  allowed.media = allowed["groups.send"] && can(user, "mcp.write") && process.env.ZALO_MCP_MEDIA === "1";
+  allowed.aiControls = controls.permitted(user);
+  const server = await controls.read(allowed.aiControls && allowed["audit.read"]);
+  allowed.media = allowed["groups.send"] && can(user, "mcp.write") && server.media;
   const applications = allowed.media
     ? (
         await require("../../models/Mcp")
@@ -177,7 +181,7 @@ async function overview(user, admin) {
         })
         .select("+body")
         .lean();
-      if (source?.body) row.excerpt = unwrap(source.body).slice(0, 100);
+      if (source?.body) row.excerpt = require("./inbox").incomingBody(source).text?.slice(0, 100);
     }
     delete row.body;
   }
@@ -187,6 +191,7 @@ async function overview(user, admin) {
       ? await require("../../models/Mcp").Agent.distinct("kind", { owner, enabled: true })
       : [];
   return {
+    aiControls: allowed.aiControls ? server : undefined,
     connections: await require("./dashboard").summary(user),
     assets,
     applications,
@@ -213,6 +218,7 @@ async function run(req, admin) {
   }
   if (admin) check(can(req.user, "zalo.write") && can(req.user, "zalo." + grant), "unavailable", 403);
   else check(personalActions.includes(action), "unavailable", 403);
+  if (Object.hasOwn(controls.actions, action)) check(admin && controls.permitted(req.user), "unavailable", 403);
   if (action === "save") check(can(req.user, "secrets.write"), "unavailable", 403);
   const input = parse(z.strictObject(forms[action]), req.body);
   const target = input.target
@@ -234,6 +240,7 @@ async function run(req, admin) {
     },
     { strict: true }
   );
+  if (Object.hasOwn(controls.actions, action)) return controls.update(req.user, action, input);
   if (action === "archive") {
     const row = await Archive.findOne({ _id: input.requestId, owner, expires: { $gt: new Date() } })
       .select("+text")

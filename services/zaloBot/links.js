@@ -195,13 +195,24 @@ async function receive(req, res, accept) {
     return res.sendStatus(403);
   const { message: m, event_name: event } = req.body || {};
   // Probes have no usable message. They are authenticated even during setWebhook.
-  if (!current(bot) || !m || event !== "message.text.received" || m.from?.is_bot !== false) return res.sendStatus(200);
+  if (
+    !current(bot) ||
+    !m ||
+    typeof event !== "string" ||
+    !/^message\.[a-z_]+\.received$/.test(event) ||
+    m.from?.is_bot !== false
+  )
+    return res.sendStatus(200);
   const kind = m.chat?.chat_type;
   if (
     !["GROUP", "PRIVATE"].includes(kind) ||
     ![m.message_id, m.chat?.id, m.from?.id].every(v => typeof v === "string" && v.length && v.length <= 256)
   )
     return res.sendStatus(400);
+  if (event !== "message.text.received") {
+    if (bot.mcp && accept) await accept(bot, m, null);
+    return res.sendStatus(200);
+  }
   if (typeof m.text !== "string" || m.text.length > 2000) return res.sendStatus(200);
   const value = m.text.trim().replace(/^@[^/\n]{1,80}\s+\//, "/");
   // Keep local commands, pairing and operational traffic separate from AI.
