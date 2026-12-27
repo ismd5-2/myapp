@@ -68,24 +68,28 @@ function changed(owner) {
   else realtime.emitLocalPermission("mcp.read", "mcp:changed", {});
 }
 async function principal(client, grant, { issuing = false } = {}) {
-  // A background grant is a separate, explicitly consented delegation.
-  // It still requires the original trusted device, account and source permissions.
-  const detached = !issuing && sessions.background(client) && grant?.background === true && !!grant?.ref;
   if (client.paused || !grant?.session || !grant.device) return null;
-  const identity = await actor(client.owner, grant, detached);
-  if (!identity || !(await catalog.authorized(identity.user, client))) return null;
+  const background = sessions.background(client) && grant.background === true && !!grant.ref;
+  const independent = background && grant.independent === true && !!grant.familyKey;
+  if (grant.independent && !independent) return null;
+  // Verify both the current session and the trusted device at initial exchange.
+  // Only a newly consented grant may subsequently outlive the approving device.
+  const identity = await actor(client.owner, grant, !issuing && background, !issuing && independent);
+  if (
+    !identity ||
+    (background && !scoped(identity.user, "system.write")) ||
+    !(await catalog.authorized(identity.user, client))
+  )
+    return null;
   const { user, device, session } = identity;
-  return {
-    user,
-    until: Math.min(
-      client.validUntil?.getTime() ?? Infinity,
-      sessions.background(client) && grant.background
-        ? device.expiresAt.getTime()
-        : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime())
-    )
-  };
+  const bound = independent
+    ? Infinity
+    : background
+      ? device.expiresAt.getTime()
+      : Math.min(session.expiresAt.getTime(), device.expiresAt.getTime());
+  return { user, until: Math.min(client.validUntil?.getTime() ?? Infinity, bound) };
 }
-async function actor(owner, grant, detached) {
+async function actor(owner, grant, detached, independent = false) {
   if (!owner || !grant?.device || (!detached && !grant.session)) return null;
   const active = { user: owner, revokedAt: null, expiresAt: { $gt: new Date() } };
   const [session, device, user] = await Promise.all([
@@ -99,14 +103,16 @@ async function actor(owner, grant, detached) {
         })
           .select("expiresAt")
           .lean(),
-    Device.findOne({ ...active, _id: grant.device, verificationVersion: 1 })
-      .select("expiresAt")
-      .lean(),
+    independent
+      ? null
+      : Device.findOne({ ...active, _id: grant.device, verificationVersion: 1 })
+          .select("expiresAt")
+          .lean(),
     User.findById(owner)
       .select("role permissions active status archivedAt accountControl emailVerification +activeSessionId")
       .lean()
   ]);
-  if (!user || (!detached && !session) || !device) return null;
+  if (!user || (!detached && !session) || (!independent && !device)) return null;
   if (
     !detached &&
     require("../sessionPolicy").singleSession() &&

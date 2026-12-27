@@ -24,6 +24,7 @@ function validRedirect(value) {
   }
 }
 const base = {
+  durationHours: sessions.options.durationHours,
   name: z
     .string()
     .trim()
@@ -100,7 +101,9 @@ function view(client, revision) {
     validUntil: client.validUntil,
     targetRef: client.targetRef,
     tools: catalog.names(client),
-    durationHours: bundle ? client.durationHours : 8,
+    durationHours: client.durationHours ?? 8,
+    durationRevision: access.hash(client.generation),
+    independent: grants.some(g => g.independent === true),
     allowedIps: client.allowedIps || [],
     perHour: client.perHour,
     perDay: client.perDay,
@@ -234,6 +237,7 @@ async function toggle(req) {
 async function register(req) {
   access.requireGrant(req.user);
   const data = parse(registration, req.body);
+  if (sessions.background(data)) access.requireGrant(req.user, "system.write");
   if (sessions.managed(data)) {
     const tools = new Set(data.tools);
     if (
@@ -351,6 +355,35 @@ async function owned(req) {
   return client;
 }
 
+async function setDuration(req) {
+  access.requireGrant(req.user);
+  access.requireGrant(req.user, "system.write");
+  const client = await owned(req);
+  const { durationHours, revision } = parse(
+    z.strictObject({
+      durationHours: sessions.options.durationHours.removeDefault(),
+      revision: z.string().regex(/^[a-f0-9]{64}$/)
+    }),
+    req.body
+  );
+  if (client.paused || revision !== access.hash(client.generation) || (client.durationHours ?? 8) === durationHours)
+    throw new AppError(409, "mcp.stale");
+  const prior = { client: client._id, generation: client.generation };
+  await access.receipt(req, "duration", client, "admit", "reconnect", {
+    durationHours,
+    previousHours: client.durationHours ?? 8
+  });
+  // Clear every outstanding credential atomically. Never extend a live grant.
+  const result = await Client.updateOne(
+    { _id: client._id, owner: req.user._id, generation: client.generation, paused: { $ne: true } },
+    { $set: { durationHours, generation: access.nonce() }, $unset: { grant: 1, sessions: 1 } }
+  );
+  if (!result.matchedCount) throw new AppError(409, "mcp.stale");
+  access.changed(client.owner);
+  await Promise.all([Flow.deleteMany(prior), ...(client.tool === zalo.tool ? [settings.cancel(prior)] : [])]);
+  return { id: client._id, durationHours };
+}
+
 async function setPaused(req, paused) {
   access.requireGrant(req.user);
   const client = await owned(req);
@@ -385,4 +418,4 @@ async function setPaused(req, paused) {
   return { id: previous._id, paused };
 }
 
-module.exports = { overview, register, remove, toggle, view, validRedirect, owned, setPaused };
+module.exports = { overview, register, remove, toggle, view, validRedirect, owned, setPaused, setDuration };

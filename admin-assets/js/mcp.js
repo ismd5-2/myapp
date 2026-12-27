@@ -333,6 +333,8 @@ window.renderMcp = (panel, active) => {
       restrict.append(group);
     }
     nested.append(restrict, el("p", t("targetRefHelp"), "text-gray-600 mt-2 fs-7"), line("boundEnv", data.environment));
+    bundle.append(nested);
+    fields.append(bundle);
     const duration = box("d-flex flex-wrap gap-2 mt-2");
     const warning = note("longWarning");
     warning.classList.add("mt-3");
@@ -355,9 +357,9 @@ window.renderMcp = (panel, active) => {
       label.htmlFor = opt.id;
       duration.append(opt, label);
     }
-    nested.append(el("h4", t("duration"), "fs-5 mt-6"), duration, warning);
-    bundle.append(nested);
-    fields.append(bundle);
+    const lifetime = box("col-12");
+    lifetime.append(el("h4", t("duration"), "fs-5 mt-3"), duration, warning);
+    fields.append(lifetime);
     const task = input("taskId", 24);
     task.pattern = "[a-f0-9]{24}";
     hint(task, "taskHint");
@@ -557,6 +559,7 @@ window.renderMcp = (panel, active) => {
       const values = Object.fromEntries(new FormData(form));
       values.name = values.name.trim();
       values.redirectUri = values.redirectUri.trim();
+      values.durationHours = Number(values.durationHours);
       values.perMinute = Number(values.perMinute);
       if (values.tool === "zalo_group_send") {
         const checked = zaloChoices.filter(c => c.enabled.checked);
@@ -611,7 +614,6 @@ window.renderMcp = (panel, active) => {
         if (values.validMinutes) values.validMinutes = Number(values.validMinutes);
         else delete values.validMinutes;
         if (!values.tools.length || values.tools.length > 12) return App.toast(t("readCount"), true);
-        values.durationHours = Number(values.durationHours);
         values.allowedIps = ips.value
           .trim()
           .split(/[\s,]+/)
@@ -661,11 +663,9 @@ window.renderMcp = (panel, active) => {
       for (const id of client.taskIds) selected.append(el("code", id, "text-gray-900 fs-7 " + wrap));
       fields.append(selected);
     }
+    fields.append(line("duration", t("duration" + (client.durationHours ?? 8))));
     if (client.tool === "bundle") {
-      fields.append(
-        line("readTools", client.tools.map(t).join(" · ")),
-        line("duration", t("duration" + client.durationHours))
-      );
+      fields.append(line("readTools", client.tools.map(t).join(" · ")));
       if (client.validUntil) fields.append(line("untilGrant", date(client.validUntil)));
       if (client.boundary) fields.append(line("boundEnv", client.boundary));
       if (client.targetRef) fields.append(line("targetRef", client.targetRef, true));
@@ -705,6 +705,9 @@ window.renderMcp = (panel, active) => {
       client.originChanged,
       client.authorizedUntil,
       client.sessions?.map(g => g.id),
+      client.durationHours,
+      client.durationRevision,
+      data.canSwitch,
       data.revision,
       data.canAudit,
       canPreview(client),
@@ -796,6 +799,36 @@ window.renderMcp = (panel, active) => {
     }
     const sending = client.tool === "notifyvn_send";
     const config = tab("connection");
+    if (connected(client) && client.tool !== "bundle" && client.durationHours !== 8)
+      config.append(note(client.independent ? "independentGrant" : "legacyGrant", "info"));
+    if (data.canSwitch && !client.paused && client.durationRevision) {
+      const label = el("label", t("duration"), "form-label");
+      const select = el("select", "", "form-select form-select-sm w-auto mw-100");
+      select.id = label.htmlFor = "mcp-edit-duration";
+      for (const hours of [8, 24, 168, 720, 2160, 0])
+        select.append(new Option(t("duration" + hours), String(hours), false, hours === client.durationHours));
+      const save = button("saveDuration", "primary", () => {
+        const durationHours = Number(select.value);
+        act({
+          confirm: client.zalo ? "confirmZaloDuration" : "confirmDuration",
+          perform: async () => {
+            await request(path + "/duration", "PUT", { revision: client.durationRevision, durationHours });
+            if (attached()) closeInspector();
+          },
+          success: "durationSaved"
+        });
+      });
+      const warning = note("longWarning");
+      const sync = () => {
+        save.disabled = Number(select.value) === client.durationHours;
+        warning.hidden = select.value === "8";
+      };
+      select.addEventListener("change", sync);
+      sync();
+      const controls = box("d-flex flex-wrap gap-2 align-items-center mb-3");
+      controls.append(select, save);
+      config.append(label, controls, warning);
+    }
     if (!data.endpoint || client.originChanged) config.append(note("originChanged"));
     else {
       const settings = {
@@ -868,6 +901,7 @@ window.renderMcp = (panel, active) => {
       for (const session of client.sessions) {
         const container = box("d-flex flex-wrap gap-5 py-4 border-top align-items-end");
         container.append(
+          ...(session.background ? [note(session.independent ? "independentGrant" : "legacyGrant", "info")] : []),
           line("sessionStart", date(session.issuedAt)),
           line("sessionRenewed", date(session.renewedAt)),
           line("lastCall", date(session.lastRequestAt)),
@@ -1291,18 +1325,18 @@ window.renderMcp = (panel, active) => {
       if (client.parameters) card.append(note(client.tool + "Hint", "warning"));
       if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
-      const background = client.tool === "bundle" && client.durationHours !== 8;
+      const background = (client.durationHours ?? 8) !== 8;
       card.append(note(background ? "longWarning" : "loginWarning", background ? "warning" : "info"));
       const decide = accept =>
         act({
           secure: accept,
           confirm: accept
-            ? client.parameters
-              ? "confirmApp"
-              : proposing
-                ? "confirmRequests"
-                : background
-                  ? "confirmBackground"
+            ? background
+              ? "confirmBackground"
+              : client.parameters
+                ? "confirmApp"
+                : proposing
+                  ? "confirmRequests"
                   : sending
                     ? "confirmSend"
                     : "confirmApprove"
@@ -1311,7 +1345,7 @@ window.renderMcp = (panel, active) => {
             const { redirect } = await request("/consent/decide", "POST", {
               request: handle,
               accept,
-              ...(accept && background ? { background: true } : {})
+              ...(accept && background ? { background: true, independent: true } : {})
             });
             if (!live()) return;
             const url = new URL(redirect);
