@@ -44,6 +44,23 @@
     "mcp": "Allow authorized MCP applications",
     "mcpHelp": "Open MCP Server to grant access by application and conversation. AI drafts require approval within five minutes by default.",
     "apply": "Save changes",
+    "aiTitle": "Server-wide AI sending",
+    "aiScope": "Applies to every Zalo bot and MCP app, including bots other than the selected one.",
+    "ai_auto": "Allow automatic AI messages",
+    "ai_links": "Allow HTTPS links to approved domains",
+    "ai_media": "Allow library files and stickers",
+    "ai_stopped": "MCP sending stopped",
+    "aiSettings": "Save AI settings",
+    "aiSaveAsk": "Changes affect all bots immediately. Apps already set to automatic may send immediately. Save AI settings?",
+    "aiStop": "Emergency stop",
+    "aiStopAsk": "Block MCP sending and cancel all pending and queued MCP messages on this server? Messages already transmitted cannot be recalled. Unsaved edits will be discarded.",
+    "aiResume": "Resume sending",
+    "aiResumeAsk": "Resume MCP sending for all bots under saved policies? Cancelled messages will stay cancelled. Unsaved edits will be discarded.",
+    "aiHalted": "Emergency stop is active across the server. MCP can still read and acknowledge messages. All MCP sends are blocked.",
+    "aiHelp": "Choose a sending mode per group or private chat in MCP Server. Turn off automatic sending to review AI messages. Files require clamd.",
+    "aiLog": "Last 50 changes · Time and administrator ID",
+    "setting_rawWebhook": "Read original Zalo JSON",
+    "rawWarning": "Original JSON may include names, IDs, quoted messages and file links. Enable only with participants’ consent to share with this app. New payloads are encrypted and removed on acknowledgement or within 48 hours.",
     "configAsk": "Saving invalidates affected MCP grants and cancels pending messages under the old settings. Continue?",
     "mcpLink": "Open MCP Server",
     "commandsHelp": "Enabled commands return summaries in linked private chats only. Permissions are checked on every call. /deploy shows status only.",
@@ -300,7 +317,7 @@
   "help": {
     "summary": "Connect an official bot, send filtered alerts and control MCP access for each group.",
     "prepare": "Prepare a test bot, a public HTTPS address, a Zalo account and permission to send a test to a group.",
-    "controls": "Overview shows estimated usage.\nConfiguration manages credentials, the webhook and quiet hours.\nRecipients verifies or removes links.\nAlerts and Bot commands restrict outgoing information.\nReview and history shows requests and outcomes.\nUnder Recipients, File library grants a reference to one group and app when enabled. Revoke to cancel pending uses. Under Approvals and history, check reason, message reference, content and file. Opening retained content requires audit permission and is logged.",
+    "controls": "Overview shows estimated usage.\nConfiguration manages credentials, the webhook and quiet hours.\nRecipients verifies or removes links.\nAlerts and Bot commands restrict outgoing information.\nReview and history shows requests and outcomes.\nUnder Recipients, File library grants a reference to one group and app when enabled. Revoke to cancel pending uses. Under Approvals and history, check reason, message reference, content and file. Opening retained content requires audit permission and is logged.\nAdministrators can switch automatic sends, links and media server-wide, inspect history or stop sending under Configuration. Emergency stop cancels pending and queued MCP messages. It cannot recall sent messages.",
     "states": "Disabled blocks sending.\nPaired requires a test code.\nPending approval expires after five minutes.\nAccepted only confirms API acceptance.\nUnknown requires checking Zalo.",
     "steps": "1. Add a profile with a test token.\n2. Verify the HTTPS server.\n3. Register and verify the webhook.\n4. Send /link in a private chat.\n5. Refresh, send and confirm a test code.\n6. Add the bot to the group and send /bind from the same account.\n7. Confirm the group test.\n8. Choose alert sources or enable MCP and register an app.\n9. Check the alias and approve text before sending.",
     "scenario": "To publish a CI result, the owner links a test group, enables the CI template for a new application and checks the workflow run in Task Center before authorizing.",
@@ -341,7 +358,7 @@
     "zalo_private_reply_sendHint": "Send private reply within the permissions of this application."
   },
   "mcpHelp": {
-    "controls": "Under Applications open Zalo access. Set read, acknowledgement and reply rights by group and private audience. Only groups support proactive messages. Choose manual, conditional or automatic, schedule, limits, history, keywords, domains and file types. Test without sending shows the decision. Review and save cancels sessions and pending requests. Stop sending keeps read access. Add group. Add the group alias only. Grant read and send permissions separately. Remove this group and revoke the app’s access to it.",
+    "controls": "Under Applications open Zalo access. Set read, acknowledgement and reply rights by group and private audience. Only groups support proactive messages. Choose manual, conditional or automatic, schedule, limits, history, keywords, domains and file types. Test without sending shows the decision. Review and save cancels sessions and pending requests. Stop sending keeps read access. Add group. Add the group alias only. Grant read and send permissions separately. Remove this group and revoke the app’s access to it.\nOriginal JSON may include names, IDs, quoted messages and file links. Enable only with participants’ consent to share with this app. New payloads are encrypted and removed on acknowledgement or within 48 hours.",
     "steps": "Grant Zalo read and private reply permissions as needed and reconnect OAuth. For private chats send /ai on after the notice or /ai off to withdraw. Under Zalo events a secrets manager saves the HTTPS receiver, transfers the one-time key securely, tests and enables. Retest after rotating. Disabling notifications keeps the inbox.",
     "fix": "Check authorization expiry, last read, ACK, oldest pending and delivery log. On 2xx without reads, verify the receiving task and rescan unacknowledged messages from the beginning within 48 hours. Pause the app to stop both directions."
   }

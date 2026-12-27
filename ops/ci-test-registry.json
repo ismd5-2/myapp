@@ -429,6 +429,7 @@
     "test/integration/webhooks-mongo.test.js",
     "test/integration/website-crawler-mongo.test.js",
     "test/integration/website-operations-mongo.test.js",
+    "test/integration/zalo-controls.test.js",
     "test/integration/zalo-mongo.test.js",
     "test/unit/account-control.test.js",
     "test/unit/action-ui.test.js",

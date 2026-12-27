@@ -1,4 +1,5 @@
 "use strict";
+const controls = require("./controls");
 const { Client, Agent } = require("../../models/Mcp");
 const { can } = require("../adminPermissions");
 const access = require("../mcp/policy");
@@ -17,6 +18,9 @@ async function actor(owner) {
 }
 const permitted = (user, grant) => can(user, "zalo.write") && can(user, "zalo." + grant);
 async function authorizedClient(row, bot, target) {
+  // Keep pre-stop deliveries revoked even if a worker retries after resume.
+  const server = await controls.read();
+  if (server.stopped || (row.controlEpoch ?? 0) !== server.epoch) return false;
   const client = await Client.findOne({
     _id: row.client,
     owner: row.owner,

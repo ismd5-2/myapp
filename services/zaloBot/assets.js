@@ -1,4 +1,5 @@
 "use strict";
+const controls = require("./controls");
 // Uploaded bytes are never exposed by MCP. Only the admin can create immutable,
 // expiring grants to an already configured app and a single verified group.
 const net = require("node:net");
@@ -129,7 +130,7 @@ const digest = (item, content) =>
     content
   );
 async function save(bot, input) {
-  check(process.env.ZALO_MCP_MEDIA === "1" && bot.active && bot.verified && bot.groups && bot.mcp);
+  check((await controls.read()).media && bot.active && bot.verified && bot.groups && bot.mcp);
   check(Boolean(input.media) !== Boolean(input.sticker) && !sensitive.test(input.alias), "invalid", 400);
   const { client, groupRef, alias, automatic } = input;
   const app = await Client.findOne({
@@ -168,7 +169,7 @@ async function save(bot, input) {
   return { assetRef: row._id };
 }
 async function get({ bot, target, client, assetRef, digest: expected, dispatch = false }) {
-  if (process.env.ZALO_MCP_MEDIA !== "1" || target.kind !== "GROUP") return null;
+  if (!(await controls.read()).media || target.kind !== "GROUP") return null;
   const row = await Asset.findOne({
     _id: assetRef,
     owner: bot.owner,

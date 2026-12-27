@@ -5,6 +5,13 @@ const user = { type: Schema.Types.ObjectId, required: true, ref: "User" };
 const secret = { type: String, select: false };
 const ttl = { type: Date, expires: 0 };
 const doc = fields => new Schema({ _id: String, ...fields }, { versionKey: false, timestamps: true });
+const state = { auto: Boolean, links: Boolean, media: Boolean, stopped: Boolean };
+const control = doc({
+  ...state,
+  revision: Number,
+  epoch: Number,
+  history: [{ _id: false, actor: user, at: Date, before: state, after: state }]
+});
 const bot = doc({
   owner: user,
   name: String,
@@ -72,6 +79,7 @@ pin.index({ owner: 1, bot: 1, kind: 1 }, { unique: true });
 const inbox = doc({ bot: String, revision: String, body: secret, state: String, expires: ttl });
 inbox.index({ state: 1, createdAt: 1 });
 const delivery = doc({
+  controlEpoch: Number,
   owner: user,
   bot: String,
   botRevision: String,
@@ -137,6 +145,7 @@ const archive = doc({ owner: user, text: secret, expires: ttl });
 const meter = doc({ count: Number, expires: ttl, delivery: String });
 const model = (name, schema) => mongoose.model("Zalo" + name, schema);
 module.exports = {
+  Control: model("Control", control),
   Bot: model("Bot", bot),
   Target: model("Target", target),
   Pin: model("Pin", pin),

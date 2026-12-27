@@ -18,7 +18,7 @@ const outbox = require("../services/zaloBot/outbox");
 const access = require("../services/mcp/policy");
 const router = express.Router();
 router.post("/zalo/webhook/:botRef", rateLimit({ windowMs: 60000, max: 120, scope: "zalo-webhook" }), (req, res) =>
-  links.receive(req, res, (bot, message, value) => inbox.ingest(bot, message, value, access, outbox))
+  links.receive(req, res, (bot, message, value) => inbox.ingest(bot, message, value, access, outbox, req.body))
 );
 for (const id of ["github", "telegram"])
   router.use("/" + id + "/webhook", (_req, res, next) => {

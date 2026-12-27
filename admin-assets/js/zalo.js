@@ -136,7 +136,46 @@ window.renderZalo = (panel, active) => {
     }
   }
   const operational = bot => can("bots.manage") && bot;
+  function aiPanel() {
+    const current = data.aiControls;
+    const { revision, stopped } = current;
+    const panel = card(t("aiTitle"));
+    panel.append(note(stopped ? "aiHalted" : "aiScope", stopped ? "danger" : "info"));
+    const keys = ["auto", "links", "media"];
+    const inputs = keys.map(k => field(panel, "ai_" + k, "checkbox", current[k]));
+    const actions = row();
+    const save = button(
+      "aiSettings",
+      () => {
+        const next = Object.fromEntries(keys.map((k, i) => [k, inputs[i].checked]));
+        if (keys.every(k => next[k] === current[k])) return App.toast(t("noChanges"));
+        return submit("aiSettings", { revision, ...next }, "aiSaveAsk");
+      },
+      "primary"
+    );
+    const action = stopped ? "aiResume" : "aiStop";
+    actions.append(
+      save,
+      button(action, () => submit(action, { revision }, action + "Ask"), stopped ? "light-primary" : "danger")
+    );
+    panel.append(actions, note("aiHelp"));
+    if (current.history?.length) {
+      const log = el("details");
+      log.append(el("summary", t("aiLog"), "fw-semibold cursor-pointer"));
+      for (const entry of current.history) {
+        const line = el("div", stamp(entry.at) + " · " + entry.actor, "border-top mt-3 pt-3 fs-7");
+        for (const key of [...keys, "stopped"]) {
+          const flag = state => t(state[key] ? "yes" : "no");
+          if (entry.before[key] !== entry.after[key])
+            line.append(el("div", t("ai_" + key) + " · " + flag(entry.before) + " → " + flag(entry.after)));
+        }
+        log.append(line);
+      }
+      panel.append(log);
+    }
+  }
   function configuration(bot) {
+    if (can("aiControls") && data.aiControls) aiPanel();
     if (!can("bots.manage")) {
       page.append(note("readOnly"));
       return;

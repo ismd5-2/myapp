@@ -289,6 +289,7 @@ test(
     const policy = {
       ...old.zalo.groups[0].policy,
       readIncoming: true,
+      rawWebhook: true,
       ackIncoming: true,
       allowReply: true,
       mode: "conditional",
@@ -301,7 +302,7 @@ test(
     );
     assert.ok((await q(path + "/zalo-policy", { ...groupSettings, action: "save" })).reconnect);
     await q(path + "/zalo-policy", { ...groupSettings, action: "save" }, 409);
-    const personal = { ...policy, allowInitiate: false, audience: "linked" };
+    const personal = { ...policy, rawWebhook: false, allowInitiate: false, audience: "linked" };
     await q(path + "/zalo-policy", { revision: 1, policy: personal, action: "save" });
     const app = await adminClient();
     assert.equal(app.tools.length, 10);
@@ -351,6 +352,7 @@ test(
     assert.equal(await Event.countDocuments(), 0);
     await register({ action: "save", revision: initialHook.revision, url: dest, enabled: true });
     const msg = { ...message("GROUP", "Còn món gà không?"), date: Date.now() };
+    msg.from.display_name = "An";
     const incoming = await Promise.all([webhook(msg), webhook(msg)]);
     assert.deepEqual(
       incoming.map(r => r.status),
@@ -369,6 +371,8 @@ test(
     assert.equal(firstPage.hasMore, true);
     const source = firstPage.messages[0];
     assert.equal(source.text, msg.text);
+    assert.equal(source.senderName, "An");
+    assert.deepEqual(source.rawWebhook, { event_name: "message.text.received", message: msg });
     assert.equal(source.messageRef, events[1].messageRef);
     const second = (await invoke("group_messages_list", { cursor: firstPage.nextCursor })).messages;
     assert.equal(second.length, 1);
@@ -459,13 +463,12 @@ test(
     await inbound("PRIVATE", "Hỏi riêng");
     const dm = (await invoke("private_messages_list")).messages[0];
     assert.equal(dm?.text, "Hỏi riêng");
+    assert.equal(dm.rawWebhook, undefined);
     assert.ok((await call("zalo_group_preview", { ...reply, replyToMessageRef: dm.messageRef })).isError);
-    const previousFlag = process.env.ZALO_MCP_AUTO;
-    process.env.ZALO_MCP_AUTO = "1";
-    t.after(() => {
-      if (previousFlag === undefined) delete process.env.ZALO_MCP_AUTO;
-      else process.env.ZALO_MCP_AUTO = previousFlag;
-    });
+    const settings = { revision: 0, auto: true, links: false, media: false };
+    await send("aiSettings", settings);
+    assert.equal((await q("mcp")).zaloFlags.auto, true);
+    assert.equal((await q("zalo")).aiControls.history.length, 1);
     const privateTicket = await invoke("private_reply_send", {
       eventId: "dm",
       replyMode: "plain_allowed",

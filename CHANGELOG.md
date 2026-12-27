@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Zalo Bot và MCP 1.170.0](docs/ZALO_MCP_DIALOGUE.md) thêm quyền gửi AI toàn máy chủ, dừng khẩn cấp, lịch sử thay đổi và tùy chọn chia sẻ JSON gốc của tin Zalo theo ứng dụng và cuộc trò chuyện.
+
 - [NotifyVN 0.1.24](android/notifyvn/README.md) hạn chế lưu và đọc lặp khi ứng dụng đăng lại thông báo hoặc dịch vụ kết nối lại. Dùng nội dung gốc và thời điểm gửi nếu có để phân biệt những tin có cùng câu đọc.
 - [ISMD5 Native 0.7.0](docs/ANDROID_NATIVE_UI.md) làm mới giao diện tài khoản, quản trị, hộp thư và cập nhật. Sửa lưu phiên HTTPS, đồng ý chính sách khi đăng ký, xác minh email, thiết bị Admin và thao tác nhạy cảm.
 - [NotifyVN 0.1.23](android/notifyvn/README.md) tự khôi phục khi bộ đọc ngừng phản hồi và khi mất kết nối nhận thông báo. Trang chủ mới có trạng thái đọc, số tin chờ, nút khởi động lại và nhật ký sự kiện cục bộ. Giao diện và lời đọc mặc định dùng tên trung lập cho nguồn tin máy chủ.

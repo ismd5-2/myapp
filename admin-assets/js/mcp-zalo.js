@@ -27,7 +27,7 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
     parent.append(hint("privateOnlyHelp"));
     return dropdown(parent, t("privateOnly"), [["", t("none")], ...data.zaloBots.map(b => [b.botRef, b.bot])], "");
   }
-  const grants = ["readIncoming", "ackIncoming", "allowReply", "allowInitiate"];
+  const grants = ["readIncoming", "rawWebhook", "ackIncoming", "allowReply", "allowInitiate"];
   function summary(parent, client) {
     const { groups, privatePolicy } = client.zalo;
     for (const g of [
@@ -218,6 +218,7 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
       const controls = box("d-flex flex-wrap gap-4 align-items-center");
       for (const k of grants) {
         if (!group && k === "allowInitiate") continue;
+        if (k === "rawWebhook" && !data.zaloRaw) continue;
         const field = input(controls, k, p[k], "checkbox");
         if (
           (group && !data.zaloGroupSend && ["allowInitiate", "allowReply"].includes(k)) ||
@@ -227,8 +228,17 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
           field.disabled = true;
       }
       fields.readIncoming.addEventListener("change", () => {
-        if (!fields.readIncoming.checked) fields.ackIncoming.checked = fields.allowReply.checked = false;
+        if (!fields.readIncoming.checked) {
+          fields.ackIncoming.checked = fields.allowReply.checked = false;
+          if (fields.rawWebhook) fields.rawWebhook.checked = false;
+        }
       });
+      if (fields.rawWebhook) {
+        controls.append(hint("rawWarning", "warning"));
+        fields.rawWebhook.addEventListener("change", () => {
+          if (fields.rawWebhook.checked) fields.readIncoming.checked = true;
+        });
+      }
       for (const k of ["ackIncoming", "allowReply"])
         fields[k].addEventListener("change", () => {
           if (fields[k].checked) fields.readIncoming.checked = true;
@@ -258,7 +268,8 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
       sync();
       readers.mode = () => form.elements.namedItem("mode").value;
       form.append(modes);
-      if (!flags.auto) form.append(hint("autoOff", "warning"));
+      if (flags.stopped) form.append(hint("aiHalted", "danger"));
+      else if (!flags.auto) form.append(hint("autoOff", "warning"));
       let automatic;
       if (group) {
         automatic = input(form, "automatic", g.automatic, "checkbox", t("templates"));
@@ -354,6 +365,7 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
                 }
               const policy = { ...p };
               for (const [k, get] of Object.entries(readers)) policy[k] = get();
+              if (!policy.rawWebhook && !Object.hasOwn(p, "rawWebhook")) delete policy.rawWebhook;
               const spec = { policy, ...(group ? { automatic: automatic.checked } : {}) };
               const preview = await submit({ ...spec, action: "preview", ...(trial ? { text: test.value } : {}) });
               if (!current()) return;

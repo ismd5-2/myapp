@@ -141,7 +141,15 @@ async function consent(bot, client, m, value, outbox) {
     topic: "consent",
     eventId,
     client,
-    payload: { text }
+    payload: {
+      text:
+        text +
+        (client.zalo.privatePolicy.rawWebhook
+          ? bot.language === "en"
+            ? " This includes the full Zalo message JSON with your name, IDs, media links and metadata."
+            : " Chia sẻ cả JSON gốc của tin Zalo, gồm tên, mã định danh, liên kết tệp và dữ liệu kèm theo."
+          : "")
+    }
   });
 }
 
