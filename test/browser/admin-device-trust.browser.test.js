@@ -138,7 +138,8 @@ test(
               assert.equal((await fetch(base + adminMain)).status, 401);
             }
             assert.equal(await page.$eval('[data-admin-tab="system"]', el => el.classList.contains("active")), true);
-            assert.equal(await page.$$eval(".admin-group-menu details", el => el.length), 6);
+            assert.equal(await page.$$eval(".admin-group-menu details", el => el.length), 7);
+            assert.ok(await page.$('.admin-group-menu [data-admin-subtab="siteTime"]'));
             if (width < 992) {
               await page.click(".admin-group-sidebar > button");
               await page.waitForSelector(".admin-group-menu.show");
@@ -309,6 +310,7 @@ test(
         await record.goto(base + "/admin?tab=users", { waitUntil: "domcontentloaded" });
         await record.waitForSelector("[data-admin-users-body] tr");
         assert.equal(await record.$('[data-admin-mobile-view="commerce"]'), null);
+        assert.equal(await record.$('[data-admin-mobile-view="siteTime"]'), null);
         await record.select('[data-user-filter="role"]', "user");
         await record.locator("[data-admin-search]").fill("P0 delegated reader");
         await record.waitForFunction(
