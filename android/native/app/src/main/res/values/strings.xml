@@ -324,7 +324,6 @@
     <string name="about_site">About</string>
     <string name="terms_site">Terms</string>
     <string name="privacy_site">Privacy</string>
-    <string name="web_more">Continue on the website</string>
     <string name="web_profile">More options on the website</string>
     <string name="no_items">Nothing here yet</string>
     <string name="more_items">Load more</string>
@@ -356,8 +355,6 @@
     <string name="internal_note">Internal note</string>
     <string name="support_team">Support team</string>
     <string name="requester">Requester</string>
-    <string name="attachments_web">Open the website to view attachments.</string>
-    <string name="reply_text">Reply</string>
     <string name="save_note">Save internal note</string>
     <string name="send_reply">Send reply</string>
     <string name="approval_review">Review sign-in request</string>

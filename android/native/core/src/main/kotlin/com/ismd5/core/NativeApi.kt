@@ -25,7 +25,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
-    private fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null,
+    @Synchronized internal fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null,
         method: String = "POST", nativePasskey: Boolean = false, extraQuery: List<Pair<String, String>> = emptyList(), allowEmpty: Boolean = false): JsonObject {
         val url = base.newBuilder().encodedPath(path).apply {
             query?.let { addQueryParameter(it.first, it.second) }
@@ -34,25 +34,27 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
             val csrf = cookies.csrf() ?: throw ProtocolFailure()
-            if (method == "DELETE") require(Regex("/api/auth/sessions/[a-f0-9]{24}").matches(path))
+            if (method == "DELETE") require(Regex("/api/auth/(sessions|passkeys)/[a-f0-9]{24}").matches(path))
             else require(method in setOf("POST", "PUT", "PATCH"))
             builder.header("X-CSRF-Token", csrf)
                 .method(method, data.toString().toRequestBody("application/json".toMediaType()))
         }
         if (nativePasskey) builder.header("X-Native-Passkey", "native")
         builder.header("User-Agent", NATIVE_AGENT)
+        val byteLimit = if (path == "/api/shop/checkout" || path == AccountList.ORDERS.path ||
+            path.startsWith("/api/shop/orders/")) MAX_ORDER_BYTES else MAX_BYTES
         client.newCall(builder.build()).execute().use { response ->
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
             val type = body.contentType()
-            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > MAX_BYTES) throw ProtocolFailure()
+            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > byteLimit) throw ProtocolFailure()
             val bytes = body.byteStream().use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (out.size() + count > MAX_BYTES) throw ProtocolFailure()
+                    if (out.size() + count > byteLimit) throw ProtocolFailure()
                     out.write(buffer, 0, count)
                 }
                 out.toByteArray()
@@ -61,6 +63,10 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
+            if (data == null && path in setOf("/api/addons", "/api/support/categories")) {
+                val entries = envelopeAny(response.code, text) as? JsonArray ?: throw ProtocolFailure()
+                return buildJsonObject { put("items", entries) }
+            }
             if (allowEmpty) return when (val data = envelopeAny(response.code, text)) {
                 is JsonNull -> JsonObject(emptyMap())
                 is JsonObject -> data
@@ -129,6 +135,16 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         return current
     }
     @Synchronized fun savedPasskeys() = SavedPasskey.list(request("/api/auth/passkeys"))
+    @Synchronized fun renamePasskey(id: String, name: String) {
+        require(objectId.matches(id) && name.trim().length in 1..100 && name.none(Char::isISOControl))
+        val saved = request("/api/auth/passkeys/$id", fields("name" to name.trim()), method = "PATCH").obj("passkey")
+        if (saved.id() != id || saved.text("name") != name.trim()) throw ProtocolFailure()
+    }
+    @Synchronized fun removePasskey(id: String, password: String, code: String) {
+        require(objectId.matches(id) && password.length in 1..128 && code.length <= 128)
+        request("/api/auth/passkeys/$id", fields("currentPassword" to password, "code" to code.trim()),
+            method = "DELETE", allowEmpty = true)
+    }
     @Synchronized fun registerPasskey(name: String, password: String, code: String): NativePasskeyChallenge {
         require(name.trim().length in 1..100 && password.length in 1..128 && code.length <= 128)
         return NativePasskeyChallenge.from(request("/api/auth/passkeys/options",
@@ -144,23 +160,39 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         }, nativePasskey = true).obj("passkey")
         if (!objectId.matches(passkey.text("id"))) throw ProtocolFailure()
     }
-    @Synchronized fun accountPage(type: AccountList, cursor: String?): AccountPage {
+    @Synchronized fun accountPage(type: AccountList, cursor: String?, search: String = "", kind: String = ""): AccountPage {
+        require(search.length <= 100 && search.none(Char::isISOControl))
+        require(kind.isEmpty() || type == AccountList.PRODUCTS && kind in productKinds)
+        val filters = buildList {
+            if (search.isNotBlank()) {
+                require(type in setOf(AccountList.PRODUCTS, AccountList.WALLET, AccountList.SUPPORT))
+                add((if (type == AccountList.SUPPORT) "search" else "q") to search.trim())
+            }
+            if (kind.isNotEmpty()) add("kind" to kind)
+        }
         require(cursor == null || AccountPage.validCursor(type, cursor))
-        val parameter = if (type in setOf(AccountList.ACTIVITY, AccountList.DEPOSITS)) "before" else "cursor"
-        return AccountPage.from(type, request(type.path, query = "limit" to "20",
-            extraQuery = cursor?.let { listOf(parameter to it) }.orEmpty()))
+        val parameter = if (type in setOf(AccountList.ACTIVITY, AccountList.DEPOSITS, AccountList.COMMISSIONS)) "before" else "cursor"
+        val limit = if (type == AccountList.ORDERS) ORDER_LIMIT else "20"
+        return AccountPage.from(type, request(type.path, query = "limit" to limit,
+            extraQuery = filters + cursor?.let { listOf(parameter to it) }.orEmpty()))
     }
+    private val ticketImages = TicketTransport(base, client, cookies)
+    @Synchronized fun ticketImage(thread: SupportThread, image: TicketImage) = ticketImages.read(thread, image)
+    @Synchronized fun uploadTicketImage(staff: Boolean, bytes: ByteArray) = ticketImages.upload(this, staff, bytes)
     private fun ticketPath(staff: Boolean, id: String): String {
         require(objectId.matches(id))
         return (if (staff) AdminSection.SUPPORT.path else AccountList.SUPPORT.path) + "/" + id
     }
     @Synchronized fun thread(staff: Boolean, id: String) =
         SupportThread.from(request(ticketPath(staff, id)), id, staff)
-    @Synchronized fun reply(thread: SupportThread, message: String, internalNote: Boolean) {
+    @Synchronized fun reply(thread: SupportThread, message: String, internalNote: Boolean,
+                            images: List<String> = emptyList(), key: String = java.util.UUID.randomUUID().toString()) {
         require(thread.canReply && message.trim().length in 1..10000 && (!internalNote || thread.staff))
         val saved = request(ticketPath(thread.staff, thread.id) + "/replies", buildJsonObject {
             put("text", message.trim())
-            put("requestKey", java.util.UUID.randomUUID().toString())
+            require(Regex("[a-f0-9-]{36}").matches(key))
+            put("requestKey", key)
+            if (images.isNotEmpty()) put("attachments", attachmentIds(images))
             if (thread.staff) put("note", internalNote)
         })
         if (saved.text("id") != thread.id) throw ProtocolFailure()
@@ -281,17 +313,19 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?): AdminContent {
         require(page in 1..10000)
-        val byCursor = section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS)
+        val byCursor = section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
         require(cursor == null || byCursor && objectId.matches(cursor))
         require(!byCursor || (page == 1) == (cursor == null))
         require(search.length <= 100 && search.none(Char::isISOControl))
         require(section == AdminSection.USERS || search.isEmpty())
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
+        val byteLimit = if (section == AdminSection.ORDERS) MAX_ORDER_BYTES else MAX_BYTES
         val url = base.newBuilder().encodedPath(section.path).apply {
             if (section.pageable) {
                 if (!byCursor) addQueryParameter("page", page.toString())
-                cursor?.let { addQueryParameter(if (section == AdminSection.DEPOSITS) "before" else "cursor", it) }
-                addQueryParameter("limit", "20")
+                cursor?.let { addQueryParameter(if (section in setOf(AdminSection.DEPOSITS, AdminSection.AFFILIATE)) "before" else "cursor", it) }
+                if (section == AdminSection.ORDERS) addQueryParameter("limit", ORDER_LIMIT)
+                else addQueryParameter("limit", "20")
                 if (section == AdminSection.USERS && search.isNotBlank())
                     addQueryParameter("q", search.trim())
             }
@@ -301,14 +335,14 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
             val type = body.contentType()
-            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > MAX_BYTES) throw ProtocolFailure()
+            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > byteLimit) throw ProtocolFailure()
             val bytes = body.byteStream().use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (out.size() + count > MAX_BYTES) throw ProtocolFailure()
+                    if (out.size() + count > byteLimit) throw ProtocolFailure()
                     out.write(buffer, 0, count)
                 }
                 out.toByteArray()
@@ -464,6 +498,8 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     private fun ticket(data: JsonObject, handoff: CaptchaHandoff?) = JsonObject(data + if (handoff == null) emptyMap() else
         mapOf("nativeCaptcha" to fields("id" to handoff.id, "proof" to handoff.proof)))
     @Synchronized fun nativePasskeys(): Boolean = request("/api/auth/native/capabilities", nativePasskey = true).flag("passkeys")
+    @Synchronized fun purchasePasskeyOptions() = NativePasskeyChallenge.from(
+        request("/api/auth/reauthenticate/passkey/options", fields(), nativePasskey = true), base.host)
     @Synchronized fun passkeyOptions(): NativePasskeyChallenge {
         clearLocalSession(); remember = true; refreshCsrf()
         return NativePasskeyChallenge.from(request("/api/auth/login/passkey/options", buildJsonObject {}, nativePasskey = true), base.host)
@@ -522,8 +558,9 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         request("/api/auth/password/change", fields("currentPassword" to current, "newPassword" to password, "confirmPassword" to confirm))
     }
     @Synchronized fun reauthenticate(password: String, code: String) {
-        require(password.length <= 128 && code.length <= 128)
-        request("/api/auth/reauthenticate", fields("currentPassword" to password, "code" to code))
+        require(password.length in 1..128 && code.length <= 128)
+        if (!request("/api/auth/reauthenticate", fields("currentPassword" to password, "code" to code)).flag("recent"))
+            throw ProtocolFailure()
     }
     @Synchronized fun logout() {
         request("/api/auth/logout", fields())
@@ -547,6 +584,10 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     companion object {
         private const val ADMIN = "/api/auth/admin-access"
         private const val MAX_BYTES = 262144
+        // The server includes delivery in list and receipt responses. Bound the page even
+        // with two orders × 20 lines × 10,000 UTF-16 units × six JSON escape bytes.
+        private const val ORDER_LIMIT = "2"
+        private const val MAX_ORDER_BYTES = 3 * 1024 * 1024
         private val GRANT = Regex("[a-z][a-z0-9_.-]{1,80}")
     }
 }

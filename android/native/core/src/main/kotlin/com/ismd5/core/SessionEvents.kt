@@ -6,7 +6,7 @@ import io.socket.client.Socket
 import org.json.JSONObject
 import java.net.URI
 
-internal const val NATIVE_AGENT = "NativeAndroid/0.8"
+internal const val NATIVE_AGENT = "NativeAndroid/0.9"
 
 enum class SessionEvent { CONNECTED, DISCONNECTED, REVOKED, PERMISSIONS_CHANGED, APPROVED, REJECTED, EXPIRED, INBOX_REFRESH, IMPORTANT_NOTIFICATION }
 
