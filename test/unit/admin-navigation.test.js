@@ -7,10 +7,10 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 48);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 48);
+  assert.equal(nav.entries.length, 53);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 53);
   for (const [area, count, groups] of [
-    ["system", 15, 6],
+    ["system", 20, 7],
     ["core", 31, 6],
     ["users", 1, 1],
     ["site", 1, 1]
@@ -93,6 +93,59 @@ test("every registered System/Core feature has a navigation destination", () => 
     [...new Set([...registeredCore, ...registeredSystem])].sort(),
     [...nav.entries.map(item => item.id)].sort()
   );
+});
+
+test("System configuration links respect individual grants and keep old bookmarks usable", () => {
+  const forGrant = grant =>
+    nav
+      .available(key => key === grant, "user")
+      .filter(item => item.area === "system" && item.group === "configuration");
+  assert.deepEqual(Array.from(forGrant("settings.read"), nav.url), [
+    "/admin?tab=siteTime",
+    "/admin?tab=tables",
+    "/admin?tab=configs"
+  ]);
+  assert.deepEqual(Array.from(forGrant("languages.read"), nav.url), ["/admin?tab=languages"]);
+  assert.deepEqual(Array.from(forGrant("email.read"), nav.url), ["/admin?tab=smtp"]);
+  assert.equal(forGrant("system.read").length, 0);
+  const previous = sandbox.location.search;
+  try {
+    for (const [tab, grant] of [
+      ["smtp", "email.read"],
+      ["tables", "settings.read"]
+    ]) {
+      sandbox.location.search = "?tab=site&siteTab=" + tab;
+      assert.equal(
+        nav.initialRedirect("site", key => key === grant, "user"),
+        "/admin?tab=" + tab
+      );
+      assert.equal(
+        nav.initialRedirect("site", key => key === "system.read", "user"),
+        null
+      );
+    }
+    sandbox.location.search = "?tab=site&siteTab=login";
+    assert.equal(
+      nav.initialRedirect("site", () => true, "admin"),
+      null
+    );
+  } finally {
+    sandbox.location.search = previous;
+  }
+});
+
+test("managed configuration keys point to their dedicated screens", () => {
+  const { definition } = require("../../services/configRegistry");
+  for (const [key, manager] of [
+    ["site_time_zone", "siteTime"],
+    ["site_date_time_format", "siteTime"],
+    ["table_presentation", "tables"],
+    ["translation_lara_api_keys", "languages"]
+  ]) {
+    assert.equal(definition(key).manager, manager);
+    assert.equal(nav.area(manager), "system");
+  }
+  assert.equal(definition("site_logo").manager, "website-settings");
 });
 
 test("legacy landing links resolve for delegated-only grants", () => {

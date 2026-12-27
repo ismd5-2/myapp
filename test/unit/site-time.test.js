@@ -53,7 +53,7 @@ test("only valid site settings are stored in the general revision and inherited 
   assert.equal(site.get().timeZone, "Asia/Ho_Chi_Minh");
   assert.equal(site.get().dateTimeFormat, "DD/MM/YYYY HH:mm:ss");
   const saved = t.mock.method(config, "setMany", async records => {
-    globalThis.configs = Object.fromEntries(records.map(record => [record.key, record.value]));
+    for (const record of records) globalThis.configs[record.key] = record.value;
   });
   for (const input of [
     { timeZone: null },
@@ -67,8 +67,18 @@ test("only valid site settings are stored in the general revision and inherited 
   }
   assert.equal(saved.mock.callCount(), 0);
   await site.update({ timeZone: "Asia/Tokyo", dateTimeFormat: "YYYY-MM-DD HH:mm" }, { scope: "general" });
-  for (const key of ["site_time_zone", "site_date_time_format"]) assert.equal(versions.scopeOf(key), "general");
-  const after = await site.update({ theme: "dark" });
+  const timeKeys = ["site_time_zone", "site_date_time_format"];
+  assert.deepEqual(
+    saved.mock.calls[0].arguments[0].map(record => record.key),
+    timeKeys
+  );
+  for (const key of timeKeys) assert.equal(versions.scopeOf(key), "general");
+  await site.update({ theme: "dark" }, { scope: "general" });
+  assert.equal(
+    saved.mock.calls[1].arguments[0].some(record => timeKeys.includes(record.key)),
+    false
+  );
+  const after = await site.update({ theme: "light" });
   assert.equal(after.timeZone, "Asia/Tokyo");
   assert.equal(after.dateTimeFormat, "YYYY-MM-DD HH:mm");
   assert.equal(siteTime.formatDateTime(sample), "2026-12-26 21:57");

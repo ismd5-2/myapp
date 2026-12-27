@@ -47,7 +47,7 @@ try {
 ## Bảng dữ liệu và tải thêm — chuẩn bắt buộc
 
 - Bảng dữ liệu Web/Admin mới dùng **Metronic DataTables**. Mặc định là phân trang từ máy chủ với 50 dòng/trang. Hiển thị số dòng hiện tại, tổng sau khi lọc và số trang bên dưới bảng. Chọn trang sâu bằng truy vấn trực tiếp tới vị trí tương ứng.
-- Đăng ký `tableId` ổn định, quyền, cột được tìm/sắp xếp và khả năng của nguồn. Dùng `App.ui.dataTable` cho bảng được quản lý và `App.ui.staticDataTable` cho danh mục nhỏ có giới hạn. Admin cấu hình mặc định toàn hệ thống, theo khu vực và theo bảng.
+- Đăng ký `tableId` ổn định, quyền, cột được tìm/sắp xếp và khả năng của nguồn. Dùng `App.ui.dataTable` cho bảng được quản lý và `App.ui.staticDataTable` cho danh mục nhỏ có giới hạn. Tại **Hệ thống → Cấu hình → Cài đặt bảng dữ liệu**, Admin đặt mặc định toàn hệ thống, theo khu vực và theo bảng.
 - Chế độ cuộn tải thêm dùng vùng cuộn riêng và một bộ điều khiển vị trí. App.infiniteTable tải tiếp ở ngưỡng 80% của vùng cuộn bảng. Bảng legacy dùng `App.ui.remoteTable` có thể tiếp tục hoạt động trong đợt chuyển đổi. Nguồn cursor tuần tự chỉ bật nhảy trang khi hỗ trợ truy vấn trực tiếp và cung cấp tổng đáng tin cậy.
 - Bảng trong khu vực tài khoản lấy cấu hình trình bày qua endpoint xác thực theo module. Endpoint chỉ trả thiết lập đã giải quyết cho bảng đã đăng ký. API dữ liệu vẫn kiểm tra quyền ở từng truy vấn.
 - Chỉ khai báo mẫu Subtable khi bảng có chi tiết theo dòng. Chỉ cho phép xuất CSV với các cột đã chọn rõ trong mã và ghi phạm vi trang hoặc lô đang hiển thị trên nút xuất.
@@ -65,11 +65,11 @@ Thanh định dạng văn bản, breadcrumb, tab điều hướng, bộ lọc v�
 
 ## Ngôn ngữ
 
-- Admin → Ngôn ngữ: nhập mã hai chữ cái, tên hiển thị và bản dịch bằng các ô nhập. Tìm kiếm nội dung/khóa, lọc ô chưa nhập, chọn văn bản tham khảo và phân trang 25 bản dịch. Nút Sao chép lấy các giá trị từ ngôn ngữ khác. Khóa chỉ đọc; ô trống dùng bản dịch gốc dự phòng. Client và server kiểm tra biến mẫu trước khi lưu; các trang lọc/phân trang vẫn giữ bản nháp trong bộ nhớ.
+- Admin → Hệ thống → Cấu hình → Ngôn ngữ · nhập mã hai chữ cái, tên hiển thị và bản dịch bằng các ô nhập. Tìm kiếm nội dung/khóa, lọc ô chưa nhập, chọn văn bản tham khảo và phân trang 25 bản dịch. Nút Sao chép lấy các giá trị từ ngôn ngữ khác. Khóa chỉ đọc; ô trống dùng bản dịch gốc dự phòng. Client và server kiểm tra biến mẫu trước khi lưu; các trang lọc/phân trang vẫn giữ bản nháp trong bộ nhớ.
 - Không xóa ngôn ngữ mặc định hoặc ngôn ngữ cuối cùng; đổi mặc định tại Website trước khi xóa.
 - Bộ chọn nằm ở footer, kể cả footer tùy chỉnh và màn hình xác thực; lựa chọn dùng cookie `lang` chung.
 
-Admin → Ngôn ngữ: **Thêm key bản dịch** mở form key và textarea cho từng ngôn ngữ. Key đã tạo giữ tên cố định, bản dịch sửa qua trình sửa ngôn ngữ. Key mới có thể là `system` dù có nhóm `system.*`; lưu riêng để không ghi đè nhóm. Key trùng hoặc biến mẫu không thống nhất bị từ chối trước khi ghi.
+Admin → Hệ thống → Cấu hình → Ngôn ngữ · **Thêm key bản dịch** mở form key và textarea cho từng ngôn ngữ. Key đã tạo giữ tên cố định, bản dịch sửa qua trình sửa ngôn ngữ. Key mới có thể là `system` dù có nhóm `system.*`; lưu riêng để không ghi đè nhóm. Key trùng hoặc biến mẫu không thống nhất bị từ chối trước khi ghi.
 
 ## Trung tâm thông báo
 

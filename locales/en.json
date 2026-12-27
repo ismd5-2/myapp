@@ -238,7 +238,7 @@
   "website_next": {
     "conflict": "Settings changed in another session. Copy your edits and reload before saving.",
     "history": "Change history",
-    "recent": "Last 20 changes within 90 days. Only general settings and visitor announcements are retained.",
+    "recent": "Only fields on this page are shown from the last 20 changes to website settings and visitor announcements within 90 days.",
     "reload": "Load list",
     "empty": "No data yet",
     "restore": "Load previous values into form",
@@ -2367,7 +2367,7 @@
     "backups": "Backups",
     "cron_jobs": "Cron jobs",
     "backup_now": "Backup now",
-    "configs": "Configs",
+    "configs": "Settings by key",
     "cron": "Cron",
     "role": "Role",
     "status": "Status",
@@ -9152,6 +9152,56 @@
     }
   },
   "system_guide": {
+    "siteTime": {
+      "purpose": "Choose the website time zone and how dates and times appear. Reports use the selected zone to group events by day. Stored UTC timestamps stay unchanged.",
+      "prerequisites": "You need settings.read to view the form and settings.write to save or load previous values. Confirm which time zone the reporting team uses.",
+      "controls": "Website time zone lets you find a region such as Asia/Ho_Chi_Minh or select UTC.\nDate and time format controls the order of the date fields and whether seconds appear. The preview updates when you change either selection.\nSave applies both choices across the site.\nIn Change history, select Load list and then Review to see previous values. Confirm Load previous values into form, check the choices and select Save to apply them.",
+      "steps": "Open System → Configuration → Time zone and format.\nRecord the current zone and format.\nSelect the time zone for the reporting location.\nChoose a format and check the order of the day and month.\nCompare the preview with the current time at that location.\nSelect Save, then reload the page to check both values.",
+      "scenario": "A store in Vietnam groups sales by UTC day. Select Asia/Ho_Chi_Minh and check transactions just before and after local midnight to verify the reporting boundary.",
+      "verification": "Reopen the form and check the saved selections.\nReload a page with a known timestamp and check the time and whether seconds appear.\nCheck which day a report assigns to an event near local midnight.",
+      "errors": "If a zone is missing, try a browser with current time zone data.\nIf someone changed website settings in another session, reload and review the current values before trying again.\nIf the time is off by one hour on certain dates, check daylight saving rules for the selected region.\nHistory shows only relevant changes from recent website updates.",
+      "safety": "Changing the time zone can move events to another reporting day. Notify anyone who reconciles reports first. To revert, use history or select the two previous values, save and check the report again."
+    },
+    "tables": {
+      "purpose": "Set how registered tables load and display rows. A table’s own settings take priority, followed by its section, site-wide settings and built-in defaults.",
+      "prerequisites": "You need settings.read to view these options, settings.write and recent authentication to save. Checking the target table also requires permission to view its data.",
+      "controls": "Scope selects the entire site, one section or one table. The note below each field shows its effective value and source.\nLoading mode selects Numbered pages or Load on scroll. Rows per page applies to numbered pages and Rows per load to scrolling.\nThe Metronic preset changes presentation. You can let viewers choose the row count and enable CSV export on supported tables.\nInherit default clears one override. Restore defaults for this scope clears all overrides at the current scope.\nSave table settings writes all edited scopes together. Review the preview and the list of modified scopes first.",
+      "steps": "Open System → Configuration → Data table settings.\nChoose the narrowest scope that meets your needs.\nCheck the source of each effective value.\nChoose the loading mode, row count and preset.\nCheck viewer controls, CSV export if available and the list of modified scopes.\nSelect Save table settings and authenticate again if prompted.\nReopen the target table and try loading more rows.",
+      "scenario": "To load 25 more users at a time while other tables keep numbered pages, select the users table, choose Load on scroll and set Rows per load to 25.",
+      "verification": "Reopen the scope and check the source of each setting.\nOn a table with enough data, change pages or scroll and verify the row count.\nCheck that a table outside the edited scope still loads as before.",
+      "errors": "If a mode or size is missing, check which options the table supports.\nIf a table still looks unchanged after a reload, check table and section overrides.\nIf the revision has changed, reload and compare the scopes before editing and saving again.\nIf authentication was canceled, review the draft before retrying.",
+      "safety": "Larger batches can slow loading. Try one table before changing the entire site. To revert, restore the previous values or clear overrides at the intended scope, then save."
+    },
+    "smtp": {
+      "purpose": "Configure outgoing mail for verification, password recovery and other website messages. Send a test message to check the account and sender address.",
+      "prerequisites": "You need email.read to view settings and email.write to save or send a test. Have the provider’s connection details, an authorized sender address and a test mailbox you control ready.",
+      "controls": "Host is the SMTP server name. Port must be between 1 and 65535. Enable direct SSL/TLS when the provider requires it, usually on port 465.\nEnter the sending account’s username and password. Leave the password blank to keep the stored password.\nEnter the sender name and address. The preview shows how the sender may appear to recipients.\nSave updates the settings. Save & send test requires a recipient, saves the settings first and then sends a real message.",
+      "steps": "Open System → Configuration → SMTP.\nCheck the server, port and TLS mode against the provider’s instructions.\nEnter the account details and a new password if needed.\nEnter the verified sender address and check the display name.\nEnter a test recipient if you want to check delivery.\nSelect Save or Save & send test and wait for the result.\nIf you sent a test, open the mailbox and check the sender.",
+      "scenario": "After rotating an application password, enter the new password, keep the verified sender address and send a test to an internal mailbox before sending customer notices.",
+      "verification": "Reload the form and check the host, port, TLS mode and sender address.\nFor a test, check the result of both the save and the send.\nOpen the received message and verify the sender name, address and time.",
+      "errors": "For connection failures, check the host, port, TLS mode and outbound network access.\nIf authentication fails, check the username and application password.\nIf the provider rejects the sender, confirm the account can use that address.\nIf saving succeeded and the test failed, the new settings are still active. Check them before retrying.\nFor a revision conflict, reload and compare the latest settings.",
+      "safety": "A test can change mail delivery for the whole site. Keep recovery details secure and avoid sharing passwords. To revert, reenter the previous working settings and a valid password, then test again. SMTP acceptance does not guarantee inbox delivery."
+    },
+    "languages": {
+      "purpose": "Choose which languages visitors can select, edit translations and manage automatic translation. Administrators can still edit, import and export translations for disabled languages.",
+      "prerequisites": "You need languages.read to view entries and languages.write to edit them. Exporting stored Lara keys also requires secrets.write and recent sensitive-action authentication. Changing the default under Website → Website settings → General requires settings.write.",
+      "controls": "Each switch shows or hides that language for visitors. Disabling it stops automatic translation and preserves drafts. Delete in the Actions menu requires confirmation.\nAdd a language with its tag, name and translation mode. You may copy text from another language. To add a key, enter a unique name and at least one source text. Choose whether to request suggestions for languages awaiting review.\nIn the editor, search by key or text, filter by module and status, choose a Vietnamese or English reference and switch pages. Leave a translation blank to use the fallback. Accept one suggestion or the unedited suggestions on the page.\nSave draft and preview keeps changes private. Publish requires confirmation. Cancel changes can discard your saved draft too. In Publication history, Restore to draft loads the previous text.\nImport or export XLSX, JSON or CSV for one language. Confirm the change count on import, then review and publish. Save glossary pairs one per line in the form Vietnamese = Translation.\nUnder Automatic translation, select the target and apply manual, review or automatic publication mode. Batch translation uses the current module and search for up to 500 missing entries. Use each language’s menu to translate missing text, pause or resume.\nUnder Shared provider settings, choose a provider, enter a Google key, MyMemory email or Lara key pair and select Save. Add or remove unsaved rows or import JSON. To remove a saved key, mark it, save and confirm.\nOpen Keys and usage to refresh Lara status, adjust the limit, estimated balance and cycle start day. Set and confirm a separate 12–128 character password when exporting keys. To restore them, select the file, save and enter that password.",
+      "steps": "Open System → Configuration → Languages.\nOpen Actions for the target language and choose Edit.\nFind an entry by key or text and compare it with the reference.\nEdit the text and preserve the required variables.\nCheck changed entries, variable errors and conflicts.\nSelect Save draft and preview, then review each change.\nSelect Publish, confirm and reload the page that uses the text.",
+      "scenario": "To fix an English sign-in message, search for its text, keep the application name variable and preview the change. After publication, select English on the sign-in page and check that the actual application name appears.",
+      "verification": "Reopen the editor and check the text and publication history.\nReload the public language selector and verify the available languages.\nOpen the target page in an enabled language and check the text and substituted values.\nFor automatic translation, check missing and review counts after the job finishes.",
+      "errors": "If the default switch is locked, choose another enabled default in Website settings first.\nFor variable errors, filter invalid entries and restore the required variable names.\nFor conflicts, choose your edit or the latest text, then save the draft again.\nIf batch translation is hidden, check the language is enabled and review its mode. If quota is exhausted, check the retry time or update the provider settings.\nIf a file revision is stale, export a fresh file and reconcile edits.",
+      "safety": "Export a copy before deleting a language. To correct a published entry, restore the previous text to a draft, preview and publish it again. Automatic translation sends content to providers and can incur charges. Keep secrets out of translations and store the Lara file password separately."
+    },
+    "configs": {
+      "purpose": "Look up settings by key, check where the effective value comes from and apply a group of changes after preview. Some keys have dedicated managers.",
+      "prerequisites": "You need settings.read to view settings, settings.write and recent authentication to preview and apply changes. Some keys require additional permissions such as email.write or seo.write. Each key’s audit link requires audit.read.",
+      "controls": "Search keys or descriptions and filter by group, type, visibility, sensitivity and source. Refresh reloads the list. Select an abbreviated value to read it in full when it is unmasked.\nAdd setting or Edit lets you set the type, value, description and public visibility. Use JSON for arrays and objects. Keep, replace or clear a secret. Use Open its manager for settings with dedicated editors.\nStage change adds the edit for review. Close editor exits the form. You can reload a draft for a non-sensitive value. Reset to fallback and Delete database override stage removal of the stored override.\nDiscard one change, a group or the entire draft to cancel pending edits. Export settings downloads JSON with masked secrets. Staging an app-config-v1 file of up to 2 MiB and 100 items skips masked entries and replaces pending edits after confirmation when required.\nPreview changes shows old, proposed or fallback values, warnings, JSON and the expiry time. Enter a note, select Apply previewed changes and confirm.\nView configuration history lets you search changes, inspect details or select two versions to compare. Preview restore prepares the values from before the chosen change for every key in that change.",
+      "steps": "Open System → Configuration → Settings by key.\nFind the key and record its current value, source and revision.\nChoose Edit and check the data type, units, bounds and visibility.\nEnter the new value and select Stage change.\nReview all pending groups and remove any unintended edits.\nSelect Preview changes, authenticate and review the impact of each row.\nRecord the reason, select Apply previewed changes within five minutes and confirm.\nRefresh the list and check the feature that uses the value.",
+      "scenario": "To allow longer pauses during a backup upload, look up backup_upload_idle_seconds, compare it with the total session lifetime and preview the proposed value before applying it.",
+      "verification": "Refresh and check the value, effective source and revision.\nCheck the time, actor, keys and note in history.\nVerify the task or screen that uses the changed setting.",
+      "errors": "If the preview expires, generate a fresh preview and review the latest values.\nFor conflicts, refresh, reopen the key, compare the draft and stage the edit again.\nIf validation fails, check the type, JSON syntax, limits and related keys.\nIf a key has a dedicated manager, remove it from the staged changes and open that manager.",
+      "safety": "Keep secrets private and out of change notes. Exports mask secrets, so keep separate recovery details. To undo an update, preview a restore from history and check for later changes to the same keys before confirming."
+    },
     "title": "System User Guide",
     "open": "User guide",
     "intro": "In-depth A–Z documentation for each screen: features, controls, steps, verification, troubleshooting, and safety.",
@@ -10895,6 +10945,11 @@
     "retry": "Try again"
   },
   "admin_navigation": {
+    "configuration": "Configuration",
+    "site_time": "Time zone and format",
+    "smtp": "SMTP",
+    "smtp_host": "Host",
+    "smtp_port": "Port",
     "search": "Find an Admin feature",
     "search_empty": "No matching features",
     "breadcrumb": "Admin breadcrumb",
@@ -12993,7 +13048,7 @@
     "upload_touch_single": "Or tap to choose a file from your device",
     "upload_touch_multiple": "Or tap to choose files from your device",
     "inspect_package": "Inspect package",
-    "config_title": "Website configuration",
+    "config_title": "Settings by key",
     "config_refresh": "Refresh",
     "config_export": "Export settings",
     "config_new": "Add setting",

@@ -63,8 +63,23 @@ test(
         await page.setCookie({ name: "lang", value: lang, url: base });
         await page.setViewport({ width, height: 900 });
         await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), theme);
-        await page.goto(base + "/admin?tab=site", { waitUntil: "domcontentloaded" });
+        await page.goto(base + "/admin?tab=siteTime", { waitUntil: "domcontentloaded" });
+        await page.waitForSelector('[data-admin-view="siteTime"]');
         await page.waitForSelector("#site-time-zone");
+        assert.ok(await page.$('[data-admin-tab="system"][aria-current="page"]'));
+        assert.ok(await page.$('[data-admin-breadcrumb] a[href="/admin?tab=systemGuide&guide=siteTime"]'));
+        const section = "#admin-group-menu details[open]";
+        assert.deepEqual(
+          await page.$$eval(section + " [data-admin-subtab]", links =>
+            links.map(link => link.dataset.adminSubtab).sort()
+          ),
+          ["configs", "languages", "siteTime", "smtp", "tables"]
+        );
+        assert.equal(
+          await page.$eval(section + " summary", node => node.textContent.trim()),
+          lang === "vi" ? "Cấu hình" : "Configuration"
+        );
+        assert.ok(await page.$('[data-admin-mobile-view="siteTime"][aria-current="page"]'));
         assert.equal(
           await page.$eval("#site-time-zone", el => el.labels[0].textContent),
           lang === "vi" ? "Múi giờ website" : "Website time zone"
@@ -77,15 +92,30 @@ test(
           const response = page.waitForResponse(
             res => res.url().endsWith("/api/admin/site-settings") && res.request().method() === "PUT"
           );
-          await page.locator('[data-site-settings-save="basic"]').click();
+          await page.locator('[data-site-settings-save="siteTime"]').click();
           const result = await response;
           assert.equal(result.status(), 200);
+          assert.deepEqual(Object.keys(JSON.parse(result.request().postData())).sort(), [
+            "dateTimeFormat",
+            "timeZone",
+            "websiteRevision"
+          ]);
           await page.waitForFunction(() => App.siteTime.settings().timeZone === "America/New_York");
         }
         assert.equal(await stamp(), "2026-12-26 07:57");
         assert.equal(await page.$eval("#site-time-zone", el => el.value), "America/New_York");
         assert.equal(await page.evaluate(() => App.siteTime.inputISO("2026-12-26T07:57")), "2026-12-26T12:57:00.000Z");
       }
+      // Restoring a historical value changes only the draft until the operator saves it.
+      const timeline = "[data-admin-panel] details.website-review";
+      await page.locator(timeline + " summary").click();
+      await page.locator(timeline + " > button").click();
+      await page.locator(timeline + " .border-top > button").click();
+      await page.locator(timeline + " .border-top div button").click();
+      await page.locator(".swal2-confirm").click();
+      await page.waitForFunction(() => document.querySelector("#site-time-zone").value === "Asia/Ho_Chi_Minh");
+      assert.equal(await page.$eval("#site-date-time-format", el => el.value), "DD/MM/YYYY HH:mm:ss");
+      assert.equal(await stamp(), "2026-12-26 07:57");
       assert.deepEqual(errors, []);
       const history = await require("../../services/websiteRevisions").list();
       assert.ok(history[0].changed.includes("timeZone") && history[0].changed.includes("dateTimeFormat"));

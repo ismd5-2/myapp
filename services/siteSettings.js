@@ -73,6 +73,29 @@ function get() {
 
 async function update(input = {}, tx = null) {
   const current = get();
+  const { timeZone = current.timeZone, dateTimeFormat = current.dateTimeFormat } = input;
+  if (!siteTime.validZone(timeZone) || !siteTime.formats.includes(dateTimeFormat))
+    throw new AppError(400, "admin.site_settings_invalid");
+  const timeRecords = [];
+  if (!tx || input.timeZone !== undefined)
+    timeRecords.push({ key: "site_time_zone", value: timeZone, type: "string", description: "Website time zone" });
+  if (!tx || input.dateTimeFormat !== undefined)
+    timeRecords.push({
+      key: "site_date_time_format",
+      value: dateTimeFormat,
+      type: "string",
+      description: "Website date and time format"
+    });
+  // Both forms share the general revision. A time-only save must not rewrite unrelated website keys.
+  if (
+    tx?.scope === "general" &&
+    timeRecords.length &&
+    Object.keys(input).every(key => ["websiteRevision", "timeZone", "dateTimeFormat"].includes(key))
+  ) {
+    await config.setMany(timeRecords, tx);
+    return get();
+  }
+
   const appName = String(input.appName ?? current.appName).trim();
   if (!appName || appName.length > editorPolicy.cap(120)) throw new AppError(400, "admin.site_settings_invalid");
 
@@ -98,9 +121,6 @@ async function update(input = {}, tx = null) {
   const theme = normalizeTheme(input.theme ?? current.theme);
   const pageLoader = input.pageLoader ?? current.pageLoader;
   if (typeof pageLoader !== "string" || !PAGE_LOADERS.includes(pageLoader))
-    throw new AppError(400, "admin.site_settings_invalid");
-  const { timeZone = current.timeZone, dateTimeFormat = current.dateTimeFormat } = input;
-  if (!siteTime.validZone(timeZone) || !siteTime.formats.includes(dateTimeFormat))
     throw new AppError(400, "admin.site_settings_invalid");
   const language = normalizeLanguage(input.language ?? current.language);
   const maintenance = input.maintenance === undefined ? current.maintenance : input.maintenance === true;
@@ -157,13 +177,7 @@ async function update(input = {}, tx = null) {
     { key: "siteDescription", value: description, type: "string", description: "Site description" },
     { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
     { key: "site_page_loader", value: pageLoader, type: "string", description: "Global page loading effect" },
-    { key: "site_time_zone", value: timeZone, type: "string", description: "Website time zone" },
-    {
-      key: "site_date_time_format",
-      value: dateTimeFormat,
-      type: "string",
-      description: "Website date and time format"
-    },
+    ...timeRecords,
     { key: "site_language", value: language, type: "string", description: "Default site language" },
     { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" },
     {

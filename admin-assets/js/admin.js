@@ -25,17 +25,10 @@
       analytics: App.t("admin.analytics"),
       users: App.t("admin.users"),
       admins: App.t("admin.admins"),
-      site: App.t("admin.site"),
-      configs: App.t("admin.configs"),
       cron: App.t("frontend.admin.jobs"),
       backups: App.t("admin.backups"),
       logs: App.t("admin.logs"),
       emails: App.t("admin.emails"),
-      key: App.t("frontend.admin.key"),
-      value: App.t("admin.value"),
-      type: App.t("admin.type"),
-      description: App.t("admin.description_label"),
-      public: App.t("admin.public"),
       name: App.t("admin.name"),
       role: App.t("profile.role"),
       status: App.t("login_security.state"),
@@ -316,6 +309,9 @@
       support: "support",
       site: "website",
       seo: "seo",
+      siteTime: "website",
+      tables: "website",
+      smtp: "website",
       languages: "website",
       configs: "website",
       notifications: "website",
@@ -363,11 +359,10 @@
         tabs: [
           ["site", App.t("frontend.admin.website_settings")],
           ["seo", App.t("seo_manager.title")],
-          ["languages", App.t("admin.languages")],
-          ["configs", App.t("admin.configs")],
-          ["notifications", App.t("frontend.website.user_notifications_tab")],
           ["layout", App.t("admin.layout")],
-          ["errorPages", App.t("frontend.admin.http_error_pages")]
+          ["errorPages", App.t("frontend.admin.http_error_pages")],
+          ["notifications", App.t("frontend.website.user_notifications_tab")],
+          ["mobileApp", App.t("admin_navigation.pwa")]
         ]
       },
       addons: {
@@ -378,6 +373,11 @@
       },
       system: {
         tabs: [
+          ["siteTime", App.t("admin_navigation.site_time")],
+          ["languages", App.t("admin.languages")],
+          ["tables", App.t("table_presentation.title")],
+          ["smtp", App.t("admin_navigation.smtp")],
+          ["configs", App.t("admin.configs")],
           ["defense", App.t("frontend.admin.security_defense_center")],
           ["tasks", App.t("admin.tasks")],
           ["retention", App.t("cleanup_manager.title")],
@@ -415,6 +415,9 @@
       commerce: "commerce.read",
       site: "settings.read",
       seo: "seo.read",
+      siteTime: "settings.read",
+      tables: "settings.read",
+      smtp: "email.read",
       languages: "languages.read",
       configs: "settings.read",
       layout: "layout.read",
@@ -469,7 +472,7 @@
       groups[value] && (value === "system" || !canView(value))
         ? value === "system" && canView("health")
           ? "health"
-          : groups[value].tabs.find(([id]) => canView(id))?.[0]
+          : groups[value].tabs.find(([id]) => canView(id) && parentTab(id) === value)?.[0]
         : value;
 
     function decorateGroup(current) {
@@ -659,6 +662,7 @@
         const url = new URL(location.href);
         url.searchParams.set("tab", viewId);
         url.searchParams.delete("coreTab");
+        if (viewId !== "site") url.searchParams.delete("siteTab");
         if (viewId !== "systemGuide" && viewId !== "core") url.searchParams.delete("guide");
         return App.navigate(url.href);
       }
@@ -730,7 +734,7 @@
       return App.navigate("/admin?tab=retention");
     const requestedTab = new URLSearchParams(location.search).get("tab");
     const redirect = window.AdminNavigation.initialRedirect(requestedTab, hasGrant, root.dataset.adminRole);
-    if (redirect) return App.navigate(redirect);
+    if (redirect) return App.navigate(redirect, { replace: true });
     const initial =
       requestedTab && (groups[requestedTab] || (Object.hasOwn(viewModules, requestedTab) && canView(requestedTab)))
         ? requestedTab

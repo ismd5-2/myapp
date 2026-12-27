@@ -13,7 +13,7 @@
 
 ## Chỉnh chữ trong Dashboard
 
-1. Vào **Quản trị → Website → Quản lý ngôn ngữ**, chọn ngôn ngữ rồi tìm theo nhóm chức năng, khóa hoặc nội dung. Cần quyền `languages.read` để xem và `languages.write` để sửa.
+1. Vào **Quản trị → Hệ thống → Cấu hình → Ngôn ngữ**, chọn ngôn ngữ rồi tìm theo nhóm chức năng, khóa hoặc nội dung. Cần quyền `languages.read` để xem và `languages.write` để sửa.
 2. Sửa ở nhiều trang, giữ các biến như `{{name}}`, `{{count}}` và `{{appName}}`. Xóa nội dung để dùng lại bản mặc định hoặc bản dự phòng. Bộ lọc **Đã sửa** gom các câu đang sửa.
 3. Chọn **Lưu nháp và xem trước**. Bản nháp được giữ riêng theo tài khoản và ngôn ngữ sau khi tải lại. Đối chiếu các câu trước và sau, rồi bấm **Xuất bản** và xác nhận. Khi hai người thay cùng một câu, chọn bản muốn giữ và lưu nháp lại. Các thay đổi trên khóa độc lập được giữ nguyên.
 4. Mở lịch sử để xem người sửa, thời điểm và nội dung của 250 thay đổi gần nhất. Khôi phục đưa câu cũ vào bản nháp. Xem lại và xuất bản để áp dụng. Tải lại màn hình đang mở để dựng lại các nhãn đã hiển thị.
@@ -36,7 +36,7 @@
 
 ### Nhiều khóa Lara Translate từ 1.155.0
 
-1. Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động**. Chọn **Lara Translate** nếu chỉ muốn gửi nội dung cho Lara. Chế độ **Tự động** thử Google trước, rồi Lara và cuối cùng là MyMemory.
+1. Mở **Quản trị → Hệ thống → Cấu hình → Ngôn ngữ → Dịch tự động**. Chọn **Lara Translate** nếu chỉ muốn gửi nội dung cho Lara. Chế độ **Tự động** thử Google trước, rồi Lara và cuối cùng là MyMemory.
 2. Điền Access Key ID và Access Key Secret. Bấm **Thêm cặp khóa** để nhập thêm hoặc chọn [tệp JSON mẫu](lara-keys.example.json) sau khi thay các giá trị mẫu. Có thể nhập tay và chọn tệp cùng lúc. Dùng mảng các cặp như bên dưới hoặc đối tượng có trường `laraKeys` chứa mảng.
 3. Bấm **Lưu** rồi kiểm tra số khóa. Cặp cũ vẫn đứng đầu. Các ID mới được thêm theo thứ tự nhập tay rồi đến thứ tự trong tệp. Nhập lại ID đã lưu để đổi Secret tại vị trí cũ. Không giới hạn số cặp theo danh sách. Giới hạn dung lượng yêu cầu và tài liệu MongoDB vẫn áp dụng. ID trùng trong cùng lượt nhập hoặc thiếu một trong hai giá trị sẽ hủy toàn bộ lượt lưu.
 4. Mở **Danh sách và hạn mức** rồi mở từng khóa để xem thông tin. **Bỏ dòng** xóa dòng chưa lưu. Để gỡ khóa đã lưu, chọn **Gỡ khóa** theo thứ tự và mã nhận diện, bấm **Lưu** rồi xác nhận. Muốn gỡ hết khi đang chọn riêng Lara, chuyển dịch vụ trước. Mã nhận diện là phần đầu của SHA-256 của ID. API quản trị không trả lại ID hay Secret.
@@ -59,7 +59,7 @@ API `PUT /api/admin/languages/translation/settings` nhận `provider`, `email`, 
 
 ### Hạn mức từng khóa Lara từ 1.156.0
 
-Mở **Quản trị → Website → Quản lý ngôn ngữ → Dịch tự động** sau khi lưu khóa. Danh sách thu gọn mặc định và chỉ tải hạn mức khi mở. Số thứ tự và mã rút gọn giúp nhận diện từng khóa. Bảng tự cập nhật qua Socket.IO. **Cập nhật trạng thái** đọc lại dữ liệu của hệ thống mà không gửi yêu cầu dịch.
+Mở **Quản trị → Hệ thống → Cấu hình → Ngôn ngữ → Dịch tự động** sau khi lưu khóa. Danh sách thu gọn mặc định và chỉ tải hạn mức khi mở. Số thứ tự và mã rút gọn giúp nhận diện từng khóa. Bảng tự cập nhật qua Socket.IO. **Cập nhật trạng thái** đọc lại dữ liệu của hệ thống mà không gửi yêu cầu dịch.
 
 - **Đang dịch** xuất hiện khi có yêu cầu đang xử lý. **Ưu tiên khi dùng Lara** là khóa đầu tiên có thể thử. Các khóa còn lại ở trạng thái **Dự phòng**. Khi chọn tự động, Google vẫn được thử trước Lara.
 - **Hết hạn mức** và **Tạm giới hạn tần suất** đi kèm giờ có thể thử lại theo đồng hồ của trình duyệt. Hệ thống chờ lần lượt 24 giờ và 60 giây theo quy tắc trên. Lara có thể cấp lại hạn mức vào thời điểm khác. Khi hết thời gian chờ do cạn hạn mức, hệ thống chờ lượt dịch thành công hoặc số dư mới do quản trị viên nhập để cập nhật ước tính.

@@ -4,9 +4,11 @@
 
 ### Thiết lập và cấu hình
 
-- Hai quản trị viên có thể sửa hai nhóm khác nhau trong Chung, Thông báo khách, Đăng nhập và SMTP. Nếu có xung đột trong cùng nhóm, chép lại nội dung đang sửa và tải lại trước khi lưu. Các tích hợp cũ không gửi `websiteRevision` giữ hành vi trước đây.
-- Trong Chung và Thông báo khách, mở Lịch sử thay đổi và tải danh sách. Hệ thống lấy tối đa 20 lần thay đổi gần nhất trong 90 ngày. Chọn một lần, xem giá trị trước đó và đưa các trường đã thay đổi vào biểu mẫu. Xem lại rồi lưu. Thông tin đăng nhập, mật khẩu SMTP, tệp và mã tùy chỉnh nằm ngoài lịch sử này.
-- Trong Cấu hình, xem nhóm và cảnh báo tác động trước khi áp dụng. Có thể bỏ cả nhóm khỏi bản đang sửa. Chọn hai lần thay đổi trong lịch sử để so sánh giá trị sau mỗi lần. Một khóa vắng mặt có nghĩa là lần đó không ghi nhận thay đổi khóa này. Bí mật vẫn được che.
+Từ 1.167.0, xem [Hệ thống → Cấu hình](ADMIN_GROUPED_NAVIGATION.md) để quản lý múi giờ và định dạng, ngôn ngữ, bảng dữ liệu, SMTP và cấu hình theo khóa.
+
+- Hai quản trị viên có thể sửa đồng thời các nhóm khác nhau như Cơ bản, Thông báo khách, Đăng nhập hoặc SMTP. Múi giờ và định dạng dùng chung phiên bản với Cơ bản. Nếu có xung đột trong cùng nhóm, chép lại nội dung đang sửa và tải lại trước khi lưu. Các tích hợp cũ không gửi `websiteRevision` giữ hành vi trước đây.
+- Mở **Lịch sử thay đổi** trong **Cơ bản**, **Múi giờ và định dạng** hoặc **Thông báo khách** rồi tải danh sách. Hệ thống lấy tối đa 20 lần thay đổi gần nhất trong 90 ngày. Chọn một lần, xem giá trị trước đó và đưa các trường đã thay đổi vào biểu mẫu. Xem lại rồi lưu. Thông tin đăng nhập, mật khẩu SMTP, tệp và mã tùy chỉnh nằm ngoài lịch sử này.
+- Trong Cấu hình theo khóa, xem nhóm và cảnh báo tác động trước khi áp dụng. Có thể bỏ cả nhóm khỏi bản đang sửa. Chọn hai lần thay đổi trong lịch sử để so sánh giá trị sau mỗi lần. Một khóa vắng mặt có nghĩa là lần đó không ghi nhận thay đổi khóa này. Bí mật vẫn được che.
 
 ### Thông báo
 
@@ -37,7 +39,7 @@ Triển khai ứng dụng và tiến trình xử lý hàng đợi cùng phiên b
 
 ## Cách kiểm tra sau nâng cấp
 
-- Vào `/admin?tab=site&siteTab=smtp` để kiểm tra riêng SMTP. Quay lại Chung và thay đổi quyền truy cập để đọc lại tác động. Dùng Hoàn tác để bỏ các thay đổi quyền truy cập chưa lưu.
+- Vào `/admin?tab=smtp` để kiểm tra riêng SMTP. Quay lại Website → Thiết lập website → Cơ bản và thay đổi quyền truy cập để đọc lại tác động. Dùng Hoàn tác để bỏ các thay đổi quyền truy cập chưa lưu.
 - Kiểm tra thông báo qua tài khoản được phép tìm người dùng. Xác nhận trước khi gửi. Thử gửi, sửa và xuất bản trên dữ liệu thử.
 - Với Cấu hình và SEO, xem lại sau khi hết hạn hoặc khi có nội dung mới. Với Ngôn ngữ, rà từng khóa xung đột trước khi lưu.
 - Kiểm tra nháp và bản đã xuất bản trong Studio. Kiểm tra riêng tình trạng đồng bộ tĩnh từng mã HTTP. Ở PWA / TWA, chạy kiểm tra với dữ liệu đã lưu rồi xác nhận mở liên kết trên thiết bị thật.

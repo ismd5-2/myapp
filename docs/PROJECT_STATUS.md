@@ -1,3 +1,7 @@
+## Cấu hình hệ thống · 1.167.0
+
+[Hệ thống → Cấu hình](ADMIN_GROUPED_NAVIGATION.md) tập trung múi giờ và định dạng, ngôn ngữ, bảng dữ liệu, SMTP và cấu hình theo khóa. Màn hình giờ và thiết lập cơ bản lưu riêng các trường, cùng kiểm tra phiên bản và lọc lịch sử theo biểu mẫu. Các liên kết SMTP và bảng dữ liệu cũ vẫn dùng được.
+
 ## [Zalo Bot · 1.166.2](ZALO_BOT.md)
 
 Đăng ký lần đầu xử lý riêng mã 404 trong phản hồi HTTP 200 của Zalo. Giữ kiểm tra danh tính và xác nhận chuyển địa chỉ. Sửa tràn ngang do ô chọn ẩn trong trang quản trị. Bản cập nhật giữ nguyên cấu hình bot và đường ra.
