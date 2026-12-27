@@ -690,6 +690,7 @@
           })
         );
     };
+    let saveNotice;
     async function save(automatic = false) {
       queue.cancel();
       if (conflict || disposed || !(await validDesign(automatic))) return false;
@@ -729,7 +730,10 @@
       sourceMeter?.refresh();
       pro?.flushHistory();
       dirtyStatus();
-      if (!automatic) App.toast(App.t("frontend.layout_editor.draft_saved_2"));
+      if (!automatic) {
+        if (saveNotice?.isConnected) saveNotice.dismiss?.();
+        saveNotice = App.toast(App.t("frontend.layout_editor.draft_saved_2"));
+      }
       return true;
     }
     let dragged = null;
@@ -1705,6 +1709,17 @@
     function render() {
       updatePages();
       previewChanged();
+      // A new editing context must not keep the previous document running offscreen.
+      if (modern && !preview.hidden) {
+        const idle = frame.cloneNode(false);
+        idle.removeAttribute("src");
+        idle.removeAttribute("aria-busy");
+        frame.contentDocument?.removeEventListener("keydown", keydown);
+        frame.replaceWith(idle);
+        frame = idle;
+        pro.bindFrame(idle);
+        preview.hidden = true;
+      }
       lastPreview = null;
       canvas = false;
       errorManagerCleanup?.();

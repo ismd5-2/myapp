@@ -345,6 +345,10 @@ async function checkNavigation(page) {
     await page.evaluate(() => document.activeElement.matches("[data-studio-mode], [data-studio-command=preview]")),
     true
   );
+  await page.$eval("#studio-tab-homepage", tab => tab.click());
+  await page.waitForSelector('#studio-tab-homepage[aria-selected="true"]');
+  assert.equal(await page.$eval(".studio-live-preview", panel => panel.hidden), true);
+  assert.equal(await page.$eval(previewSelector, frame => frame.hasAttribute("src")), false);
   await page.evaluate(() => App.navigate("/admin?tab=layout&studioLayout=classic"));
   await page.waitForSelector("[data-studio-professional]");
   assert.equal(await page.$("[data-studio-bar]"), null);
@@ -623,6 +627,14 @@ async function checkRepeatedSaves(browser, cookies, base, admin) {
       };
       assert.deepEqual(sent.pages[0], expected);
       assert.deepEqual(stored.pages[0], expected);
+      assert.equal(
+        await page.$$eval(
+          ".app-toast .toast-body",
+          messages => messages.filter(el => el.textContent === App.t("frontend.layout_editor.draft_saved_2")).length
+        ),
+        1,
+        "repeated saves keep one confirmation"
+      );
     }
     await page.$eval("#studio-tab-navigation", tab => tab.click());
     for (const value of ["A", "B", "C"]) {
