@@ -197,6 +197,7 @@
       frame.style.maxWidth = "none";
     };
     controls.append(widths);
+    controls.classList.add("studio-doc-tools");
     ctx.content.before(controls);
     pro = window.createStudioProfessional({
       host,
@@ -270,7 +271,8 @@
         additional.forEach(m => m.cleanup?.());
         return null;
       }
-      importer = el("div", "", "my-5");
+      importer = el("details", "", "my-4 studio-doc-import");
+      importer.append(el("summary", t("studio_import"), "fw-semibold cursor-pointer"));
       const input = el("input");
       input.type = "file";
       input.accept = ".json";
