@@ -7,6 +7,10 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.166.1 · 27/12/2026
+
+- [Standalone](standalone-installer/ONLINE_INSTALL.md) tự cài và kiểm tra bộ điều phối VPN sau khi xác minh HTTPS, kể cả khi cài offline hoặc tiếp tục cài đặt. Chỉ tạo container cho hồ sơ VPN đã bật. Đặt `QUANGIT_VPN_ENABLED=0` để bỏ qua.
+
 ## 1.166.0 · 27/12/2026
 
 - [Studio Giao diện](docs/LAYOUT_STUDIO_PRO.md#website-workspace) gom trang và công cụ theo nhóm, tìm nhanh theo tên hoặc đường dẫn trang kể cả khi gõ không dấu. Có thể ẩn từng cột bên để mở rộng vùng sửa.

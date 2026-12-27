@@ -342,6 +342,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
     if options.pusher_host:
         print("Pusher · " + options.pusher_host + " (Soketi, Nginx, TLS, systemd)")
     import https_ingress
+    import vpn_host
 
     if https_ingress.STATE.exists() or https_ingress.STATE.is_symlink():
         raise SessionError(
@@ -349,6 +350,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         )
     if offline is not None:
         offline.validate_tls(domain)
+    vpn_host.preview()
     phrase = "INSTALL-STANDALONE:" + domain + ":" + statement["commit"]
     if confirm("Bạn xác nhận cài đặt? [y/n]: ").strip().lower() != "y":
         raise SessionError("Installation cancelled before any host changes")
@@ -392,7 +394,6 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         ingress = https_ingress.install(domain, port, statement["commit"])
     else:
         ingress = https_ingress.install(domain, port, statement["commit"], local_tls=offline.tls)
-    import vpn_host
     vpn_status = vpn_host.provision(apply_engine.PROJECT)
     pusher = pusher_host.provision(apply_engine.PROJECT, options.pusher_host, offline is not None)
     return {

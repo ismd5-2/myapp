@@ -202,7 +202,8 @@ class RecoveryTest(unittest.TestCase):
                 patch.object(https_ingress, "install", return_value={"status": "ready-https"})
             )
             stack.enter_context(redirect_stdout(io.StringIO()))
-            yield SimpleNamespace(preflight=preflight, compose=compose, ingress=ingress, marker=marker)
+            vpn = stack.enter_context(patch("vpn_host.provision", return_value="managed"))
+            yield SimpleNamespace(preflight=preflight, compose=compose, ingress=ingress, marker=marker, vpn=vpn)
 
     def test_https_resume_does_not_restart_healthy_databases_or_regenerate_secrets(self):
         before = (self.root / "secrets/app.env").read_bytes()
@@ -217,6 +218,8 @@ class RecoveryTest(unittest.TestCase):
                 calls.preflight.call_args.kwargs["env"]["DOCKER_HOST"], "unix:///var/run/docker.sock"
             )
         self.assertEqual(result["commit"], self.sha)
+        calls.vpn.assert_called_once_with(self.plan["project"])
+        self.assertEqual(result["vpn"], "managed")
         self.assertTrue(result["volumesRetained"])
         self.assertEqual(before, (self.root / "secrets/app.env").read_bytes())
 
@@ -226,6 +229,7 @@ class RecoveryTest(unittest.TestCase):
         calls.preflight.assert_not_called()
         calls.compose.assert_not_called()
         calls.ingress.assert_not_called()
+        calls.vpn.assert_not_called()
 
     def test_recovered_health_is_durable_before_https_failure_and_missing_volume_retry(self):
         apply_engine.journal(
@@ -244,6 +248,7 @@ class RecoveryTest(unittest.TestCase):
             calls.ingress.side_effect = fail_https
             with self.assertRaisesRegex(SessionError, "HTTPS interrupted"):
                 recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            calls.vpn.assert_not_called()
             calls.compose.assert_not_called()
         self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
         with self.assertRaisesRegex(SessionError, "data volume is missing"):
@@ -280,6 +285,8 @@ class RecoveryTest(unittest.TestCase):
             calls.preflight.assert_not_called()
             calls.compose.assert_not_called()
             calls.ingress.assert_not_called()
+        calls.vpn.assert_called_once_with(self.plan["project"])
+        self.assertEqual(result["vpn"], "managed")
         self.assertTrue(result["alreadyInstalled"])
         self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
 

@@ -168,6 +168,7 @@ def record_recovered_health(
 
 def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offline=None) -> dict:
     import https_ingress
+    import vpn_host
 
     root, lock, marker, fixture = apply_engine.lab_paths()
     if (
@@ -188,6 +189,8 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
             if not local:
                 raise SessionError("Use the online installer to recover an online installation")
             offline.validate_tls(domain)
+        if "project" in plan:
+            vpn_host.preview()
         if confirm("Bạn xác nhận tiếp tục cài đặt? [y/n]: ").strip().lower() != "y":
             raise SessionError("Recovery cancelled; existing data retained")
         port = int(plan["appBinding"].rsplit(":", 1)[1])
@@ -208,7 +211,7 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
                     "tls": "verified",
                     "alreadyInstalled": True,
                     "pusher": restore_pusher(plan, local),
-            "vpn": restore_vpn(plan),
+                    "vpn": restore_vpn(plan),
                     "volumesRetained": True,
                     "ingress": installed,
                 }
@@ -278,6 +281,7 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
             "tls": "verified",
             "resumed": True,
             "pusher": restore_pusher(plan, local),
+            "vpn": restore_vpn(plan),
             "volumesRetained": True,
             "ingress": ingress,
         }

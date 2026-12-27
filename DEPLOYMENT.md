@@ -6,7 +6,7 @@ Mặc định tắt. Dừng bot trước khi quay lui.
 
 Trước khi quay lui, xuất tệp Lara và giảm danh sách xuống tối đa 50 cặp nếu cần.
 
-## [Proxy & VPN · 1.163.0](docs/OUTBOUND_PROXY_VPN.md)
+## [Proxy & VPN · Standalone tự cài · 1.166.1](docs/OUTBOUND_PROXY_VPN.md)
 
 ## [Giờ và CSV · 1.162.0](docs/ANALYTICS_REPORTS.md)
 
