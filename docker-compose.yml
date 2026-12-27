@@ -61,10 +61,6 @@ services:
       ADDON_SHARED_STORAGE: ${ADDON_SHARED_STORAGE:-false}
       MONGO_URI: ${MONGO_URI:?MONGO_URI must be set in .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
-      ZALO_MCP_AUTO: ${ZALO_MCP_AUTO:-0}
-      ZALO_MCP_LINKS: ${ZALO_MCP_LINKS:-0}
-      ZALO_MCP_MEDIA: ${ZALO_MCP_MEDIA:-0}
-      ZALO_MCP_CLAMD_SOCKET: ${ZALO_MCP_CLAMD_SOCKET:-}
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?TOTP_ENCRYPTION_KEY must be set in .env}
       APP_NAME: ${APP_NAME:?APP_NAME must be set in .env}
       APP_URL: ${APP_URL:?APP_URL must be set in .env}
