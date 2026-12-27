@@ -45,7 +45,7 @@ import com.ismd5.core.*
     }
 }
 
-@Composable private fun Preference(label: Int, enabled: Boolean, value: Boolean, update: (Boolean) -> Unit) {
+@Composable internal fun Preference(label: Int, enabled: Boolean, value: Boolean, update: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -187,52 +187,9 @@ private enum class Choice(val label: Int) {
                 Text(credential.name, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.created_date, localTime(credential.created)))
                 if (credential.lastUsed.isNotBlank()) Text(stringResource(R.string.last_used, localTime(credential.lastUsed)))
+                key(credential.id) { ManagePasskey(credential, profile.twoFactor, ui.busy, vm) }
             }
         }
-    }
-}
-
-@Composable internal fun SupportDialog(ticket: SupportThread, busy: Boolean, close: () -> Unit,
-                                       reply: (String, Boolean) -> Unit) {
-    var body by remember(ticket.id) { mutableStateOf("") }
-    var note by remember(ticket.id) { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = close, enabled = !busy) { Glyph(R.drawable.ic_previous, R.string.update_close) }
-                    Text(ticket.subject, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                }
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp), reverseLayout = true) {
-                    items(ticket.messages.size) { index ->
-                        val item = ticket.messages[ticket.messages.lastIndex - index]
-                        MorphePanel {
-                            Text(stringResource(when (item.kind) {
-                                "note" -> R.string.internal_note
-                                "staff" -> R.string.support_team
-                                else -> R.string.requester
-                            }) + " · " + localTime(item.at), style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary)
-                            Text(item.text)
-                            if (item.attachments > 0) Text(stringResource(R.string.attachments_web))
-                        }
-                    }
-                }
-                if (ticket.canReply) {
-                    if (ticket.staff) Preference(R.string.internal_note, !busy, note) { note = it }
-                    OutlinedTextField(body, { if (it.length <= 10000) body = it }, Modifier.fillMaxWidth(), enabled = !busy,
-                        label = { Text(stringResource(if (note) R.string.internal_note else R.string.reply_text)) }, maxLines = 4)
-                    AuthAction(if (note) R.string.save_note else R.string.send_reply, body.isNotBlank(), busy) { confirm = true }
-                }
-            }
-        }
-        if (confirm) AlertDialog(onDismissRequest = { confirm = false },
-            title = { Text(stringResource(if (note) R.string.save_note else R.string.send_reply)) },
-            text = { Text(body, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { Button({ confirm = false; reply(body, note) }, enabled = !busy) { Text(stringResource(R.string.admin_confirm)) } },
-            dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.admin_cancel)) } })
     }
 }
 
@@ -278,5 +235,39 @@ private enum class Choice(val label: Int) {
             password = ""
             confirm = ""
         }
+    }
+}
+
+@Composable private fun ManagePasskey(key: SavedPasskey, otp: Boolean, busy: Boolean, vm: AuthViewModel) {
+    var mode by remember { mutableStateOf<Int?>(null) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton({ mode = R.string.rename_credential }, enabled = !busy) { Text(stringResource(R.string.rename_credential)) }
+        TextButton({ mode = R.string.remove_credential }, enabled = !busy) {
+            Text(stringResource(R.string.remove_credential), color = MaterialTheme.colorScheme.error)
+        }
+    }
+    mode?.let { action ->
+        val remove = action == R.string.remove_credential
+        var name by remember { mutableStateOf(key.name) }
+        var password by remember { mutableStateOf("") }
+        var code by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { mode = null },
+            properties = DialogProperties(securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
+            title = { Text(stringResource(action)) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (remove) {
+                    Text(key.name, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.remove_credential_help))
+                    AuthField(R.string.current_password, password, !busy, secret = true) { if (it.length <= 128) password = it }
+                    if (otp) VerificationCode(code, !busy, true) { code = it }
+                } else AuthField(R.string.passkey_name, name, !busy) { if (it.length <= 100) name = it }
+            } },
+            confirmButton = { Button({
+                mode = null
+                if (remove) vm.removePasskey(key, password, code) else vm.renamePasskey(key, name)
+                password = ""; code = ""
+            }, enabled = !busy && if (remove) password.isNotBlank() && (!otp || validCode(code, true))
+                else name.isNotBlank() && name.trim() != key.name) { Text(stringResource(action)) } },
+            dismissButton = { TextButton({ mode = null }) { Text(stringResource(R.string.admin_cancel)) } })
     }
 }
