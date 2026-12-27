@@ -10,7 +10,7 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 // profile validation in the files that implement those protocols.
 function maskProtocolIdentifiers(file, source) {
   const paths = {
-    "services/zaloBot/webhook.js": /"X-QuangIT-(?:Event-Id|Timestamp|Signature)"(?=: )/g,
+    "services/mcp/chatWebhook.js": /"X-QuangIT-(?:Event-Id|Timestamp|Signature)"(?=: )/g,
     "services/brand.js": /\^quangit\$\/i\.test\(value\.trim\(\)\)/g,
     "services/backup.js": /(["'])\/run\/quangit-recovery\/(?:input|checkpoint)\1/g,
     "services/backupControl.js": /(["'])\/run\/quangit-recovery\/request\.json\1/g,
@@ -24,7 +24,7 @@ function maskProtocolIdentifiers(file, source) {
 
 test("branding scan exempts only fixed protocol identifiers in their owner files", () => {
   for (const [file, value] of [
-    ["services/zaloBot/webhook.js", '"X-QuangIT-Signature": signature'],
+    ["services/mcp/chatWebhook.js", '"X-QuangIT-Signature": signature'],
     ["services/backup.js", '"/run/quangit-recovery/input"'],
     ["services/backup.js", "'/run/quangit-recovery/checkpoint'"],
     ["services/backupControl.js", '"/run/quangit-recovery/request.json"'],
@@ -41,8 +41,9 @@ test("branding scan exempts only fixed protocol identifiers in their owner files
     ["services/backup.js", '"/run/quangit-recovery/request.json"'],
     ["services/backup.js", '"/run/quangit-recovery/input/extra"'],
     ["services/backup.js", '"Please use /run/quangit-recovery/input"'],
-    ["services/zaloBot/webhook.js", '"X-QuangIT-Other": value'],
-    ["services/zaloBot/webhook.js", '"QuangIT"'],
+    ["services/zaloBot/webhook.js", '"X-QuangIT-Signature": signature'],
+    ["services/mcp/chatWebhook.js", '"X-QuangIT-Other": value'],
+    ["services/mcp/chatWebhook.js", '"QuangIT"'],
     ["services/backup.js", '"QuangIT"'],
     ["services/ciCoordinator.js", 'node("span", "quangit-ci-coordinator");'],
     ["services/mcp/apps.js", "<title>QuangIT</title>"],

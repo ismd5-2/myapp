@@ -1,6 +1,6 @@
 # Bộ quản lý addon — API v1
 
-## Vận hành tiện ích · 1.171.1
+## Vận hành tiện ích · 1.172.1
 
 **File Manager 1.5.1** sửa trường hợp ngắt kết nối khi máy chủ còn đang tạo bản ghi tải lên và dọn bộ lắng nghe sau khi tải xuống. Với gói đã cài, mở **Quản trị → Tiện ích → Thư viện Tiện ích → Có cập nhật** để cập nhật riêng. Phiên bản này giữ cấu trúc dữ liệu và các quyền hiện tại. Sao lưu cả MongoDB và volume trước khi đổi gói vì bản sao JSON không bao gồm các tệp GridFS.
 

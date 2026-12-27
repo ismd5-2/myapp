@@ -441,6 +441,32 @@ window.renderMcp = (panel, active) => {
     phone.pattern = "[a-f0-9]{24}";
     phone.setAttribute("aria-label", phone.placeholder);
     fields.append(phone);
+    const facebook = el("fieldset", "", "col-12 vstack gap-3");
+    const channel = el("select", "", "form-select form-select-solid");
+    channel.id = "mcp-facebook-channel";
+    channel.name = "facebookChannel";
+    const fbLabel = el("label", t("facebookChannel"), "form-label required");
+    fbLabel.htmlFor = channel.id;
+    channel.append(new Option(t("facebookChoose"), ""));
+    for (const key of data.facebookChannels || []) channel.append(new Option(t("facebook_" + key), key));
+    const option = key => {
+      const label = el("label", "", "form-check form-check-custom gap-2 align-items-start");
+      const input = el("input", "", "form-check-input flex-shrink-0");
+      input.type = "checkbox";
+      input.id = "mcp-" + key;
+      label.append(input, el("span", t(key), "form-check-label text-break"));
+      facebook.append(label);
+      return input;
+    };
+    facebook.append(fbLabel, channel, note("facebookNotice", "info"));
+    const facebookAck = option("facebookAck");
+    const facebookReply = option("facebookReply");
+    const facebookNotify = data.facebookNotify && option("facebookNotify");
+    channel.addEventListener("change", () => {
+      facebookAck.checked = facebookReply.checked = false;
+      if (facebookNotify) facebookNotify.checked = false;
+    });
+    fields.append(facebook);
     const groups = box("col-12");
     const optionsZalo = data.zaloGroups || [];
     groups.append(note(optionsZalo.length ? "zaloGroups" : "zaloEmpty", "info"));
@@ -480,6 +506,9 @@ window.renderMcp = (panel, active) => {
       target.required = !!action;
       target.value = action ? JSON.stringify(action.sample, null, 2) : "";
       target.setCustomValidity("");
+      facebook.hidden = facebook.disabled = tool !== "facebook_messages_list";
+      facebook.classList.toggle("d-none", facebook.hidden);
+      channel.required = !facebook.disabled;
       groups.hidden = tool !== "zalo_group_send";
       phone.hidden = phone.disabled = tool !== "mika_task_propose";
       phone.required = !phone.disabled;
@@ -561,6 +590,11 @@ window.renderMcp = (panel, active) => {
       values.redirectUri = values.redirectUri.trim();
       values.durationHours = Number(values.durationHours);
       values.perMinute = Number(values.perMinute);
+      if (values.tool === "facebook_messages_list") {
+        values.facebookAck = facebookAck.checked;
+        values.facebookReply = facebookReply.checked;
+        values.facebookNotify = !!facebookNotify?.checked;
+      }
       if (values.tool === "zalo_group_send") {
         const checked = zaloChoices.filter(c => c.enabled.checked);
         if (!checked.length && privateBot?.value) {
@@ -642,6 +676,15 @@ window.renderMcp = (panel, active) => {
       line("redirectUri", client.redirectUri, true),
       line("scope", client.scope, true)
     );
+    if (client.facebookChannel) {
+      fields.append(
+        line("facebookChannel", t("facebook_" + client.facebookChannel)),
+        line("permission", client.tools.map(t).join(" · ")),
+        note("facebookNotice", "info")
+      );
+      if (client.facebookNotify) fields.append(note("facebookNotify", "info"));
+      if (client.tools.includes("facebook_reply_send")) fields.append(note("facebookReply"));
+    }
     if (client.zalo) {
       fields.append(
         note("zalo_group_sendHint"),

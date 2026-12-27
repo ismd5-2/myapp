@@ -2,7 +2,7 @@
 const { Client } = require("../../models/Mcp");
 const { Target } = require("../../models/Zalo");
 const { Event, Offset, Callback, Conversation } = require("../../models/ZaloInbox");
-const { z, id, hash, wrap, unwrap, day, message, ref, check, sensitive } = require("./common");
+const { z, id, hash, wrap, unwrap, day, ref, check, sensitive } = require("./common");
 const conversations = require("./conversations");
 const { change } = require("./signals");
 const optional = require("../optionalTransaction");
@@ -33,24 +33,7 @@ async function activeClient(access, filter) {
   if (!actor || actor.until <= Date.now()) return null;
   return client;
 }
-function safeIncoming(value) {
-  if (typeof value !== "string") return null;
-  const normalized = value
-    .normalize("NFKC")
-    .replace(/\u200d/g, "")
-    .trim();
-  if (
-    !message.safeParse(normalized).success ||
-    /(?:^|\s)\/[a-z]|(?:^|\D)\d{4,8}(?!\d)|[a-f0-9]{24,}|[A-Za-z0-9_-]{32,}|\b(?:cccd|cmnd|passport|pin|cvv|passcode|authorization|cookie|session)\b/iu.test(
-      normalized
-    )
-  )
-    return null;
-  return normalized
-    .replace(/(?:\+?\d[\s.()\-]*){7,}/gu, "[redacted] ")
-    .replace(/[^\s@]+@[^\s@]+/gu, "[redacted]")
-    .trim();
-}
+const { safeIncoming } = require("../mcp/chatText");
 function safeEnvelope(value, depth = 0) {
   if (depth > 20) return false;
   if (typeof value === "string") {

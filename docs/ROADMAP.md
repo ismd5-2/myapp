@@ -1,6 +1,10 @@
-## [Tiện ích · 1.171.1](ADDONS.md)
+## [Tiện ích · 1.172.1](ADDONS.md)
 
 Khi nghiệm thu trên nhiều node, cho hai tài khoản chạy đồng thời rồi yêu cầu tắt tiện ích khi còn một lượt chưa xong. Kiểm tra trạng thái sẵn sàng trước thao tác tắt, thời điểm giải phóng khóa, số lượt từ chối vì hết chỗ và lịch sử cách ly. Đối chiếu danh mục, menu nhanh và trang đang mở sau khi đổi quyền và kết nối lại.
+
+## [Nghiệm thu Facebook Messenger · 1.172.0](FACEBOOK_MESSENGER.md)
+
+Thử riêng Fanpage và tài khoản cá nhân đã được phép. Xác nhận sự kiện HTTPS, quyền OAuth, mã tin, trạng thái gửi và rút đồng ý trên thiết bị. Chỉ cấp quyền gửi sau khi nghiệm thu đọc và xem trước.
 
 ## [Nghiệm thu Zalo Bot và MCP · 1.169.0](ZALO_MCP_DIALOGUE.md)
 

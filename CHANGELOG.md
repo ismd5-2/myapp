@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Facebook Messenger và MCP 1.172.0](docs/FACEBOOK_MESSENGER.md) thêm Fanpage qua Meta và cầu nối cá nhân fbchat-v2. Tách quyền nhận, xác nhận, trả lời và báo tin mới qua HTTPS. Mặc định tắt.
+
 - [MCP 1.171.0](docs/MCP_SERVER.md) cho phép chọn thời hạn riêng cho mọi ứng dụng kết nối vào, kể cả ứng dụng có sẵn. Quyền nền được cấp mới tiếp tục hoạt động khi đăng xuất hoặc thiết bị mất tin cậy. Đổi thời hạn cần kết nối lại OAuth.
 
 - [Zalo Bot và MCP 1.170.0](docs/ZALO_MCP_DIALOGUE.md) thêm quyền gửi AI toàn máy chủ, dừng khẩn cấp, lịch sử thay đổi và tùy chọn chia sẻ JSON gốc của tin Zalo theo ứng dụng và cuộc trò chuyện.
@@ -11,7 +13,7 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
-## 1.171.1 · 28/12/2026
+## 1.172.1 · 28/12/2026
 
 - File Manager 1.5.1 dọn lượt tải bị hủy trong lúc ghi bản ghi tạm và giải phóng bộ lắng nghe khi tải xuống. Cập nhật gói trong Thư viện Tiện ích để áp dụng.
 - [Tiện ích](docs/ADDONS.md) cho phép các tài khoản dùng kho riêng chạy song song. Khi hết chỗ, hệ thống ghi riêng lượt bị từ chối. Các lỗi thực thi đồng thời được tính đúng theo phiên bản gói.

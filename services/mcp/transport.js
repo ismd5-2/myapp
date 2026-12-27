@@ -243,7 +243,13 @@ async function dispatch(req, origin, signal) {
         signal.aborted ||
         method !== "tools/call" ||
         (!require("./requests").has(client.tool) &&
-          !["zalo_group_send", "notifyvn_send", "task_retry_request", "mika_task_propose"].includes(client.tool))
+          ![
+            "facebook_messages_list",
+            "zalo_group_send",
+            "notifyvn_send",
+            "task_retry_request",
+            "mika_task_propose"
+          ].includes(client.tool))
       )
         return false;
       await record("admit", tool);
