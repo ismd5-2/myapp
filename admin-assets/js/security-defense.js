@@ -174,6 +174,11 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   header.append(title, refresh);
+  if (grants.some(grant => ["*", "updates.read", "updates.write"].includes(grant))) {
+    const packages = node("a", App.t("packages.security"), "btn btn-sm btn-light-primary");
+    packages.href = "/admin?tab=core&coreTab=packages&packageFilter=risks";
+    header.append(packages);
+  }
   header.dataset.defenseToolbar = "1";
   panel.replaceChildren(header);
 

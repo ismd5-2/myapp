@@ -7,11 +7,11 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 53);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 53);
+  assert.equal(nav.entries.length, 54);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 54);
   for (const [area, count, groups] of [
     ["system", 20, 7],
-    ["core", 31, 6],
+    ["core", 32, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -30,6 +30,9 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   assert.equal(nav.url(egress), "/admin?tab=core&coreTab=egress");
   assert.ok(nav.available(() => true, "admin").includes(egress));
   assert.ok(!nav.available(() => true, "user").includes(egress));
+  const packages = nav.entries.find(item => item.id === "packages");
+  assert.equal(nav.url(packages), "/admin?tab=core&coreTab=packages");
+  assert.ok(nav.available(grant => grant === "updates.read", "user").includes(packages));
   const zalo = nav.entries.find(item => item.id === "zalo");
   assert.equal(zalo.group, "integrations");
   assert.equal(nav.url(zalo), "/admin?tab=core&coreTab=zalo");

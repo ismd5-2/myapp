@@ -15,6 +15,10 @@ const statuses = {
   checked: "success",
   applied: "success",
   deployed: "success",
+  published: "success",
+  review_required: "running",
+  review_merged: "success",
+  review_closed: "failed",
   failed: "failed",
   unknown: "unknown"
 };

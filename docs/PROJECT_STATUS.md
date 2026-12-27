@@ -1,3 +1,7 @@
+## [Quản lý Package · 1.168.0](PACKAGE_MANAGER.md)
+
+Danh mục npm, quét cảnh báo, xem trước lockfile, PR và lịch opt-in của Core. Soketi dùng quy trình duyệt. Nguồn addon, workspace và Fleet chỉ đọc. Cần đối chiếu worker, CI và SHA khi nghiệm thu.
+
 ## Cấu hình hệ thống · 1.167.0
 
 [Hệ thống → Cấu hình](ADMIN_GROUPED_NAVIGATION.md) tập trung múi giờ và định dạng, ngôn ngữ, bảng dữ liệu, SMTP và cấu hình theo khóa. Màn hình giờ và thiết lập cơ bản lưu riêng các trường, cùng kiểm tra phiên bản và lọc lịch sử theo biểu mẫu. Các liên kết SMTP và bảng dữ liệu cũ vẫn dùng được.

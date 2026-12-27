@@ -14,6 +14,8 @@ const FeatureFlag = require("../models/FeatureFlag");
 
 const router = express.Router();
 router.use(auth, admin);
+router.use("/packages", require("./packages"));
+require("../services/apiMonitor").addMount("/api/admin/core/packages", [require("./packages")]);
 router.use("/fcm", require("./fcmAdmin"));
 require("../services/apiMonitor").addMount("/api/admin/core/fcm", [require("./fcmAdmin")]);
 const zaloAdmin = require("../services/zaloBot/admin").router(true);
