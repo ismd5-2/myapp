@@ -1,4 +1,4 @@
-# MCP Server · 1.169.0
+# MCP Server · 1.172.0
 
 Xem [Zalo Bot](ZALO_BOT.md) để xác minh bot và [MCP hai chiều](ZALO_MCP_DIALOGUE.md) để cấp quyền theo nhóm, chat riêng và webhook sự kiện. Đăng ký cũ giữ nguyên bốn công cụ cho đến khi chủ tài khoản thay đổi quyền và kết nối lại.
 
@@ -14,7 +14,7 @@ Admin gọi `/api/admin/core/mcp` bằng phiên quản trị hiện có. Ứng d
 
 Ứng dụng bên ngoài dùng MCP Client để xin quyền vào QuangIT. QuangIT cũng có thể chạy một MCP Client riêng để tra tài liệu OpenAI và PR GitHub. Bộ lập lịch chạy báo cáo, theo dõi sự kiện và quy trình đã được chủ tài khoản cho phép. Tác nhân AI tùy chọn xếp ưu tiên trong báo cáo. Tắt máy chủ nhận kết nối vào không dừng lịch và không xóa thông tin xác thực kết nối ra ngoài.
 
-Nâng cấp giữ nguyên quyền cũ. Chủ tài khoản phải chủ động cấp quyền mới, thêm kết nối hoặc đặt lịch. Phiên bản này không cung cấp trình chạy lệnh, truy cập giao diện điện thoại, tự khôi phục dữ liệu hoặc đăng bài lên mạng xã hội. Hồ sơ Facebook cá nhân vẫn dùng bản nháp và người dùng tự gửi. Fanpage cần tích hợp Meta chính thức được ủy quyền riêng.
+Nâng cấp giữ nguyên quyền cũ. Chủ tài khoản phải chủ động cấp quyền mới, thêm kết nối hoặc đặt lịch. Phiên bản này không cung cấp trình chạy lệnh, truy cập giao diện điện thoại, tự khôi phục dữ liệu hoặc đăng bài lên mạng xã hội. Để trả lời tin nhắn riêng qua Fanpage hoặc tài khoản cá nhân, xem [Facebook Messenger](FACEBOOK_MESSENGER.md). Mỗi kênh cần cấu hình riêng và sự đồng ý của người gửi.
 
 | Công cụ đăng ký riêng | Phạm vi OAuth | Đối số | Dữ liệu trả về |
 | --- | --- | --- | --- |

@@ -1,3 +1,7 @@
+## [Messenger MCP · 1.172.0 · 28/12/2026](docs/FACEBOOK_MESSENGER.md)
+
+Mặc định tắt. Xem cách cấp biến FB_ và quay lui ở liên kết trên.
+
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
 ## [Zalo MCP hai chiều · 1.169.0](docs/ZALO_MCP_DIALOGUE.md)
@@ -118,7 +122,7 @@ Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài n
 
 ## MCP Server · 1.110.0 · 14/12/2026
 
-Chạy cùng ứng dụng và MongoDB hiện có, không thêm cổng hay khóa dùng chung. Cập nhật theo lockfile. Giữ HTTPS và URL chính xác trong cấu hình website. Proxy cần chuyển tiếp Host, giao thức gốc, Authorization, các header MCP, đường dẫn `/mcp`, `/mcp/oauth/*` và hai địa chỉ metadata trong [hướng dẫn vận hành MCP](docs/MCP_SERVER.md). Tắt bộ nhớ đệm cho MCP. Không ghi nội dung yêu cầu hoặc chuỗi truy vấn OAuth tại proxy. MCP mặc định tắt. Trước phục hồi hoặc hạ phiên bản, ngắt toàn bộ và kiểm tra lại trạng thái sau khi phục hồi, trước khi cho phép truy cập từ ngoài.
+MCP mặc định tắt. Dùng app, MongoDB và lockfile hiện có, không thêm cổng hay khóa chung. Đặt đúng URL HTTPS. Proxy chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/oauth/*` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body hay query OAuth. Trước khi phục hồi hoặc hạ phiên bản, ngắt mọi phiên. Kiểm tra lại trước khi mở truy cập ngoài.
 
 ## ISMD5 1.109.0 · Nguồn GitHub và nâng cấp máy chủ
 

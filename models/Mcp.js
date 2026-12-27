@@ -62,6 +62,7 @@ const client = new Schema(
         "system_version",
         "notifyvn_send",
         "zalo_group_send",
+        "facebook_messages_list",
         "mika_task_propose",
         "task_retry_request",
         "incident_acknowledge_request",
@@ -103,6 +104,10 @@ const client = new Schema(
     sessions: { type: [grant], default: undefined, select: false },
     taskId: id,
     zalo: { type: Schema.Types.Mixed },
+    facebookChannel: { type: String, enum: ["page", "personal"] },
+    facebookAck: Boolean,
+    facebookNotify: Boolean,
+    facebookReply: Boolean,
     zaloVersion: Number,
     zaloRoutes: { type: [String], default: undefined, select: false },
     mikaDevice: { type: id },
@@ -120,6 +125,10 @@ const client = new Schema(
   options
 );
 client.index({ owner: 1, slot: 1 }, { unique: true });
+client.index(
+  { facebookChannel: 1 },
+  { unique: true, partialFilterExpression: { facebookChannel: { $type: "string" } } }
+);
 client.index({ zaloRoutes: 1 }, { unique: true, partialFilterExpression: { "zaloRoutes.0": { $exists: true } } });
 
 client.index({ "grant.accessHash": 1 }, { unique: true, sparse: true });
