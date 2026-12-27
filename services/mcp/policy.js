@@ -180,6 +180,11 @@ async function disconnect(filter) {
     await require("../zaloBot/outbox").cancel(prior);
     await require("../zaloBot/inbox").cancel(prior);
   }
+  if (previous?.tool === "telegram_group_send") {
+    const prior = { client: previous._id, generation: previous.generation };
+    await require("../zaloBot/outbox").telegram.cancel(prior);
+    await require("../zaloBot/inbox").telegram.cancel(prior);
+  }
   return previous;
 }
 module.exports = {

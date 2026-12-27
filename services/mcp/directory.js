@@ -4,21 +4,27 @@ const { tools } = require("./observations");
 const permissions = require("../adminPermissions");
 const mika = require("../mika/delegation");
 const zalo = require("../zaloBot/delegation");
+const bots = [
+  ["zalo", zalo],
+  ["telegram", zalo.telegram]
+];
 const special = {
   ...Object.fromEntries(
-    zalo.names.map(name => [
-      name,
-      [
-        "zalo.write",
-        ...(name.includes("_messages_")
-          ? ["zalo.messages.read"]
-          : name.startsWith("zalo_private_reply")
-            ? ["zalo.messages.read", "zalo.private.reply"]
-            : ["zalo_group_list", "zalo_delivery_status"].includes(name)
-              ? []
-              : ["zalo.groups.send"])
-      ]
-    ])
+    bots.flatMap(([channel, adapter]) =>
+      adapter.names.map(name => [
+        name,
+        [
+          channel + ".write",
+          ...(name.includes("_messages_")
+            ? [channel + ".messages.read"]
+            : name.startsWith(channel + "_private_reply")
+              ? [channel + ".messages.read", channel + ".private.reply"]
+              : [channel + "_group_list", channel + "_delivery_status"].includes(name)
+                ? []
+                : [channel + ".groups.send"])
+        ]
+      ])
+    )
   ),
   task_status: ["tasks.read"],
   task_watchlist: ["tasks.read"],
@@ -56,16 +62,17 @@ const profiles = {
 const proposals = require("./requests");
 function directory(user, enabled = false, actions = {}) {
   const entries = Object.entries(catalog.scopes).map(([name, scope]) => {
+    const bot = bots.find(([, adapter]) => adapter.names.includes(name))?.[1];
     const linked = mika.tools.includes(name);
     const required = linked
       ? ["mika.read", "android.write", "mika.run", "mika.approve", "mika.cancel"]
       : tools[name]?.grants || proposals.actions[name]?.grants || special[name];
     if (!required) throw Error("Unclassified MCP permission");
     const allowed =
-      (!zalo.names.includes(name) || (enabled && required.every(k => permissions.can(user, k)))) &&
+      (!bot || (enabled && required.every(k => permissions.can(user, k)))) &&
       (!proposals.has(name) || !!actions[name]) &&
       (enabled || !tools[name]?.advanced) &&
-      catalog.permitted(user, zalo.names.includes(name) ? zalo.tool : linked ? "mika_task_propose" : name);
+      catalog.permitted(user, bot ? bot.tool : linked ? "mika_task_propose" : name);
     const risk = proposals.has(name)
       ? proposals.actions[name].apply
         ? "R2"
@@ -78,6 +85,10 @@ function directory(user, enabled = false, actions = {}) {
             "zalo_private_reply_send",
             "zalo_group_messages_ack",
             "zalo_private_messages_ack",
+            "telegram_private_reply_send",
+            "telegram_group_messages_ack",
+            "telegram_private_messages_ack",
+            zalo.telegram.tool,
             zalo.tool
           ].includes(name)
         ? "R2"

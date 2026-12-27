@@ -27,7 +27,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * vì vậy bắt buộc CSRF ở đây chỉ làm tính năng chết chứ không tăng an toàn.
  */
 const CSRF_EXEMPT_PATHS = [
-  /^\/api\/integrations\/zalo\/webhook\/[\w-]{24}$/,
+  /^\/api\/integrations\/(?:zalo|telegram-bot)\/webhook\/[\w-]{24}$/,
   // Exact machine endpoints authenticate exclusively by OAuth credentials.
   // Registration, consent and switch operations remain on the protected Admin API.
   /^\/mcp(?:\/oauth\/(?:token|revoke))?$/,

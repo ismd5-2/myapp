@@ -21,6 +21,9 @@ require("../services/apiMonitor").addMount("/api/admin/core/fcm", [require("./fc
 const zaloAdmin = require("../services/zaloBot/admin").router(true);
 router.use("/zalo", zaloAdmin);
 require("../services/apiMonitor").addMount("/api/admin/core/zalo", [zaloAdmin]);
+const telegramAdmin = require("../services/zaloBot/admin").telegram.router(true);
+router.use("/telegram", telegramAdmin);
+require("../services/apiMonitor").addMount("/api/admin/core/telegram", [telegramAdmin]);
 router.use("/mcp", require("./mcpAdmin"));
 require("../services/apiMonitor").addMount("/api/admin/core/mcp", [require("./mcpAdmin")]);
 router.use("/operations", require("./adminOperations"));

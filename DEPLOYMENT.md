@@ -1,3 +1,9 @@
+## [Telegram Bot trong Core · 1.172.0 · 27/12/2026](docs/TELEGRAM_BOT.md)
+
+Nâng web và worker cùng phiên bản. Giữ HTTPS, chuyển nguyên tiêu đề bí mật Telegram và giới hạn 32 KiB tại tuyến mới. Cho phép kết nối ra api.telegram.org theo chính sách Telegram. Sao lưu các collection Telegram và khóa mã hóa, đối chiếu chỉ mục TTL và chỉ mục duy nhất telegramRoutes của mcpclients. Mặc định không kích hoạt bot hoặc đổi webhook. Bản addon mẫu 1.7.0 cần được cập nhật riêng để áp dụng kiểm tra xung đột.
+
+Các biến TELEGRAM_MCP_AUTO, TELEGRAM_MCP_LINKS và TELEGRAM_MCP_MEDIA đặt giá trị khởi tạo khi chưa lưu chính sách trên máy chủ, mặc định tắt. Đặt TELEGRAM_MCP_CLAMD_SOCKET tới Unix socket clamd có thể truy cập trên web và worker nếu cấp tệp cho AI. Trước khi quay lui, tạm dừng bot và ứng dụng, đối chiếu tin chưa rõ trạng thái. Kiểm tra health, readiness và phiên bản thực tế sau triển khai.
+
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
 ## [Zalo MCP hai chiều · 1.169.0](docs/ZALO_MCP_DIALOGUE.md)

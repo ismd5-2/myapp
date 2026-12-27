@@ -185,6 +185,7 @@ function validateValue(id, value) {
 }
 async function persist(req, current, value, action) {
   if (current.managedTarget) throw new AppError(409, "storage.credentials_managed");
+  if (current.item.id === "telegram_bot_token") await require("./telegramBot/ownership").reserve("login", value);
   const encrypted = providers.encode(value);
   const filter = current.doc
     ? { _id: current.doc._id, value: current.doc.value, updatedAt: current.doc.updatedAt }

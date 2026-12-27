@@ -6,12 +6,14 @@ const path = require("node:path");
 const ejs = require("ejs");
 const puppeteer = require("puppeteer-core");
 
+const siteTime = path.resolve(__dirname, "../../public/js/site-time.js");
 const view = path.resolve(__dirname, "../../examples/addons/telegram-bot/views/admin.ejs");
 const ui = path.resolve(__dirname, "../../examples/addons/telegram-bot/ui.js");
 
-for (const [lang, width] of [
+for (const [lang, width, numbered] of [
   ["vi", 390],
-  ["en", 320]
+  ["en", 320],
+  ["vi", 360, true]
 ]) {
   test(
     `Telegram broadcast selection stays stable across remote paging and search (${lang}, ${width}px)`,
@@ -30,10 +32,26 @@ for (const [lang, width] of [
       const errors = [];
       page.on("pageerror", e => errors.push(e.message));
       const html = ejs.render(fs.readFileSync(view, "utf8"), { lang, t: key => key });
+      if (numbered) {
+        await page.setRequestInterception(true);
+        page.on("request", request => {
+          const url = new URL(request.url());
+          if (url.pathname === "/")
+            return void request.respond({ contentType: "text/html", body: "<!doctype html><html></html>" });
+          if (!/^\/plugins\/custom\/datatables\/datatables\.bundle\.(js|css)$/.test(url.pathname))
+            return void request.abort();
+          void request.respond({
+            contentType: url.pathname.endsWith("js") ? "application/javascript" : "text/css",
+            body: fs.readFileSync(path.join(__dirname, "../../public", url.pathname))
+          });
+        });
+        await page.goto("http://local.invalid/");
+      }
       await page.setContent(
         `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"></head><body>${html}</body></html>`
       );
       await page.evaluate(() => {
+        globalThis.config = { site: {} };
         const chats = Array.from({ length: 25 }, (_, index) => ({
           chatId: String(-1000000 - index),
           title: "Store " + String(index + 1).padStart(2, "0"),
@@ -47,9 +65,12 @@ for (const [lang, width] of [
           const matches = chats.filter(
             item => !term || [item.title, item.chatId, item.username].some(text => text.toLowerCase().startsWith(term))
           );
-          const offset = Number(query.get("cursor") || "0");
           const limit = Number(query.get("limit") || "10");
+          const offset = query.has("page")
+            ? (Number(query.get("page")) - 1) * limit
+            : Number(query.get("cursor") || "0");
           return {
+            total: matches.length,
             items: matches.slice(offset, offset + limit),
             nextCursor: offset + limit < matches.length ? String(offset + limit) : null
           };
@@ -60,6 +81,7 @@ for (const [lang, width] of [
         const exceptions = [];
         globalThis.__test = { requests, infinite, handlers, exceptions, chats };
         globalThis.App = {
+          t: key => key,
           socket: {
             on(type, fn) {
               handlers.set(type, fn);
@@ -71,9 +93,10 @@ for (const [lang, width] of [
           async request(url, options = {}) {
             requests.push({ url, method: options.method || "GET" });
             const route = new URL(url, "http://localhost");
+            if (route.pathname.endsWith("/table-presentation")) return { data: { mode: "page", pageSize: 10 } };
             if (route.pathname.endsWith("/chats")) return { data: getRows(route.searchParams) };
             if (route.pathname.endsWith("/updates") || route.pathname.endsWith("/deliveries"))
-              return { data: { items: [], nextCursor: null } };
+              return { data: { items: [], total: 0, nextCursor: null } };
             if (route.pathname.endsWith("/settings"))
               return {
                 data: {
@@ -124,6 +147,11 @@ for (const [lang, width] of [
           }
         };
       });
+      await page.addScriptTag({ content: fs.readFileSync(siteTime, "utf8") });
+      if (numbered) {
+        await page.addScriptTag({ path: path.join(__dirname, "../../public/plugins/global/plugins.bundle.js") });
+        await page.addScriptTag({ path: path.join(__dirname, "../../public/js/ui-components.js") });
+      }
       await page.addScriptTag({ content: fs.readFileSync(ui, "utf8") });
       await page.waitForFunction(
         () =>
@@ -149,6 +177,24 @@ for (const [lang, width] of [
       });
       await page.click("[data-bot-targets] input[type=checkbox]");
       assert.match((await counts()).selected, /1/);
+      if (numbered) {
+        const pager = '[data-table-id="account.telegram-broadcast-chats"] ';
+        await page.click(pager + "[data-table-page=next]");
+        await page.waitForFunction(() => document.querySelector("[data-bot-targets]").textContent.includes("Store 11"));
+        await page.click("[data-bot-targets] input[type=checkbox]");
+        await page.click(pager + "[data-table-page=first]");
+        await page.waitForFunction(() => document.querySelector("[data-bot-targets] input[type=checkbox]")?.checked);
+        assert.match((await counts()).selected, /2/);
+        assert.ok(
+          await page.evaluate(() => __test.requests.some(r => r.url.includes("/chats?") && r.url.includes("page=2")))
+        );
+        assert.deepEqual(await page.evaluate(() => __test.requests.filter(r => r.method !== "GET")), []);
+        assert.deepEqual(errors, []);
+        assert.deepEqual(await page.evaluate(() => __test.exceptions), []);
+        await page.evaluate(() => window.dispatchEvent(new Event("app:navigate")));
+        assert.equal(await page.$(pager.trim()), null);
+        return;
+      }
       // Two simultaneous scroll observers must only request one server page.
       await page.evaluate(async () => {
         await Promise.all([

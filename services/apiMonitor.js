@@ -113,7 +113,7 @@ function protectedRoute(route) {
     /^\/api\/system\/(?:health|ready|csrf-token)(?:\/|$)/i.test(route) ||
     /^\/api\/auth(?:\/|$)/i.test(route) ||
     /^\/api\/setup(?:\/|$)/i.test(route) ||
-    /^\/api\/admin\/core\/(?:load-balancer|api-management|zalo|mcp|fcm|permissions)(?:\/|$)/i.test(route)
+    /^\/api\/admin\/core\/(?:load-balancer|api-management|zalo|telegram|mcp|fcm|permissions)(?:\/|$)/i.test(route)
   );
 }
 function routeFor(method, path) {
@@ -148,7 +148,7 @@ const CATEGORIES = [
   ["bff", /^\/api\/bff(?:\/|$)/i],
   [
     "integrations",
-    /^\/api\/(?:integrations|admin\/core\/(?:webhooks|api-management|zalo|mcp|fcm|credentials))(?:\/|$)/i
+    /^\/api\/(?:integrations|admin\/core\/(?:webhooks|api-management|zalo|telegram|mcp|fcm|credentials))(?:\/|$)/i
   ],
   ["admin", /^\/api\/admin(?:\/|$)/i],
   ["system", /^\/api\/(?:system|setup)(?:\/|$)/i],

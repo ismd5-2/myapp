@@ -167,6 +167,11 @@ async function update(input = {}, tx = null) {
 
   const loginRecords =
     input.loginMethods === undefined ? [] : require("./loginMethodsSettings").records(input.loginMethods);
+  const telegramKey = loginRecords.find(record => record.key === "telegram_bot_token");
+  if (telegramKey && (!tx || require("./websiteRevisions").scopeOf(telegramKey.key) === tx.scope)) {
+    const ownership = require("./telegramBot/ownership");
+    if (ownership.account(telegramKey.value)) await ownership.reserve("login", telegramKey.value);
+  }
   const policy = !tx || tx.scope === "general";
   if (policy && current.singleLoginSession && !singleLoginSession) await require("./sessionPolicy").enforce(true);
   const records = [

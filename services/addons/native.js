@@ -161,6 +161,32 @@ function context(doc, directory) {
             }
           })
         : undefined,
+      telegram: permissions.has("telegram:notify")
+        ? Object.freeze({
+            report(input) {
+              const { z, validation, event, hash } = require("../zaloBot/common");
+              const { eventId, count } = validation("telegram").parse(
+                z.strictObject({ eventId: event, count: z.number().int().min(0).max(1000000) }),
+                input
+              );
+              const proof = { addon: doc._id, digest: doc.digest };
+              require("../zaloBot/signals").telegram.emit("alert", {
+                topic: "addon",
+                ...proof,
+                proof,
+                count,
+                eventId: hash(proof, eventId)
+              });
+            }
+          })
+        : undefined,
+      telegramWebhook:
+        doc._id === "telegram-bot"
+          ? Object.freeze({
+              reserve: token => require("../telegramBot/ownership").reserve("addon", token),
+              release: token => require("../telegramBot/ownership").release("addon", token)
+            })
+          : undefined,
       notification: {
         create: options => require("../notification").create({ ...options, category: "addons" })
       },

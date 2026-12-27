@@ -1,4 +1,6 @@
-# MCP Server · 1.169.0
+# MCP Server · 1.172.0
+
+Xem [Telegram Bot và MCP](TELEGRAM_BOT.md#cấp-quyền-mcp-hai-chiều) để cấu hình ứng dụng Telegram, ghép chủ đề, cấp từng quyền đọc, ACK và trả lời gốc. Bộ 10 công cụ dùng phạm vi mcp.telegram riêng. Các công cụ này không thuộc gói chỉ đọc.
 
 Xem [Zalo Bot](ZALO_BOT.md) để xác minh bot và [MCP hai chiều](ZALO_MCP_DIALOGUE.md) để cấp quyền theo nhóm, chat riêng và webhook sự kiện. Đăng ký cũ giữ nguyên bốn công cụ cho đến khi chủ tài khoản thay đổi quyền và kết nối lại.
 

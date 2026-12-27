@@ -1,3 +1,7 @@
+## [Telegram Bot và MCP · 1.172.0](TELEGRAM_BOT.md)
+
+Core quản lý bot riêng, liên kết chủ đề, duyệt gửi, thông báo, cảnh báo và 10 công cụ MCP. Kiểm thử cục bộ dùng MongoDB, SDK MCP, Chromium và Bot API giả lập. Kích hoạt và nghiệm thu với bot riêng trên HTTPS là bước vận hành độc lập.
+
 ## [Zalo Bot và MCP hai chiều · 1.169.0](ZALO_MCP_DIALOGUE.md)
 
 Đọc và xác nhận tin nhóm hoặc riêng theo ứng dụng, sự kiện HTTPS có chữ ký và kiểm tra lại quyền trước khi gửi. Các quyền đọc, gửi tự động, liên kết và tệp đều cần bật riêng. Chưa xác nhận tác vụ nền của Muse hoặc trích dẫn tin gốc trên Zalo.

@@ -94,7 +94,8 @@ function createApp() {
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
   const zaloJson = express.json({ limit: "32kb", inflate: false });
   app.use((req, res, next) => {
-    if (req.method !== "POST" || !/^\/api\/integrations\/zalo\/webhook\/[\w-]{24}$/.test(req.path)) return next();
+    if (req.method !== "POST" || !/^\/api\/integrations\/(?:zalo|telegram-bot)\/webhook\/[\w-]{24}$/.test(req.path))
+      return next();
     res.locals.mcpPrivate = true;
     if (!req.is("application/json")) return res.status(415).end();
     return zaloJson(req, res, error => (error ? res.status(error.status === 413 ? 413 : 400).end() : next()));

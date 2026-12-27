@@ -62,6 +62,7 @@ const client = new Schema(
         "system_version",
         "notifyvn_send",
         "zalo_group_send",
+        "telegram_group_send",
         "mika_task_propose",
         "task_retry_request",
         "incident_acknowledge_request",
@@ -105,6 +106,9 @@ const client = new Schema(
     zalo: { type: Schema.Types.Mixed },
     zaloVersion: Number,
     zaloRoutes: { type: [String], default: undefined, select: false },
+    telegram: { type: Schema.Types.Mixed },
+    telegramVersion: Number,
+    telegramRoutes: { type: [String], default: undefined, select: false },
     mikaDevice: { type: id },
     taskIds: { type: [id], default: undefined },
     paused: { type: Boolean, default: false },
@@ -121,6 +125,10 @@ const client = new Schema(
 );
 client.index({ owner: 1, slot: 1 }, { unique: true });
 client.index({ zaloRoutes: 1 }, { unique: true, partialFilterExpression: { "zaloRoutes.0": { $exists: true } } });
+client.index(
+  { telegramRoutes: 1 },
+  { unique: true, partialFilterExpression: { "telegramRoutes.0": { $exists: true } } }
+);
 
 client.index({ "grant.accessHash": 1 }, { unique: true, sparse: true });
 

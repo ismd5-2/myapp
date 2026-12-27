@@ -78,6 +78,14 @@
     { id: "fcm", area: "core", group: "integrations", label: "fcm.title", grant: "secrets.read", core: true },
     { id: "pusher", area: "core", group: "integrations", label: "rt.title", grant: "api.read", core: true },
     { id: "zalo", area: "core", group: "integrations", label: "zalo.title", grant: "zalo.read", core: true },
+    {
+      id: "telegram",
+      area: "core",
+      group: "integrations",
+      label: "telegram.title",
+      grant: "telegram.read",
+      core: true
+    },
     { id: "mcp", area: "core", group: "integrations", label: "mcp.title", grant: "mcp.read", core: true },
     {
       id: "apiMonitor",

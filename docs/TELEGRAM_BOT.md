@@ -1,13 +1,66 @@
-# Bot Telegram 1.1.0
+# Telegram Bot trong Core và MCP · 1.172.0
 
-Addon `telegram-bot` quản trị bot từ `/addons/telegram-bot`, chỉ dành cho Admin. Gói yêu cầu core **1.19.0 trở lên**, dùng Metronic, toast và Socket.IO chung. Các model, router và dữ liệu thuộc addon; chỉ nạp khi addon được bật.
+ISMD5 có ba cách dùng Telegram. Mỗi bot cần một danh tính riêng, kể cả khi vừa đổi token. Nâng cấp Core không đăng ký webhook, kích hoạt bot, di chuyển dữ liệu hay gửi tin.
+
+| Nhu cầu | Nơi cấu hình | Tuyến nhận |
+| --- | --- | --- |
+| Liên kết tài khoản và OTP | Cài đặt đăng nhập | `/api/integrations/telegram/webhook/:secret` |
+| Quản trị chat, media và phát tin | Addon Bot Telegram | `/share/telegram-bot/webhook` |
+| Thông báo, cảnh báo, lệnh và MCP | [Telegram Bot](/admin?tab=core&coreTab=telegram) trong Hệ thống nâng cao → API & kết nối | `/api/integrations/telegram-bot/webhook/:botRef` |
+
+## Thiết lập với một bot mới
+
+1. Tạo bot thử bằng @BotFather. Xác nhận bot chưa dùng cho OTP, addon hoặc dịch vụ gọi `getUpdates`. Địa chỉ webhook rỗng chưa đủ để loại trừ một dịch vụ đang lấy cập nhật.
+2. Đặt URL website HTTPS đúng môi trường, kiểm tra TLS, reverse proxy và chính sách kết nối ra ngoài cho Telegram. Cho phép POST JSON tối đa 32 KiB tới tuyến nhận, chuyển nguyên tiêu đề `X-Telegram-Bot-Api-Secret-Token`. Che đường dẫn và tiêu đề bí mật trong log proxy.
+3. Trong **Cấu hình**, thêm tên và token. ISMD5 kiểm tra `getMe`, `getWebhookInfo` và vai trò đã đăng ký theo định danh bot. Nếu có xung đột, dừng và đối chiếu hệ thống cũ. Core không có nút chiếm webhook. Không gửi token qua chat, ảnh chụp hay yêu cầu MCP.
+4. Chọn **Đăng ký webhook**. Máy chủ giữ cập nhật chờ, đăng ký `message` và `my_chat_member`, đọc lại cấu hình. Trong 5 phút, gửi riêng lệnh `/verify` kèm mã một lần đến đúng tên bot hiển thị. Kiểm tra bot đã hoạt động. Nút kiểm tra đối chiếu trạng thái từ Telegram. Đăng ký lại sẽ tạm dừng bot và tắt MCP trong lúc chờ xác minh.
+5. Trong **Người nhận**, tạo liên kết riêng, nhắn `/link` kèm mã, gửi tin thử và nhập mã xác nhận sáu chữ số trên ISMD5. Mã ghép có hạn 5 phút, đích chờ xác nhận hết hạn sau 10 phút.
+6. Thêm bot vào nhóm thử. Dùng tài khoản Telegram đã liên kết có quyền chủ nhóm hoặc quản trị, gửi lệnh `/bind@tên_bot` đã tạo tại đúng chủ đề rồi xác nhận tin thử. Bot cần quyền gửi và tra thành viên. Telegram chỉ đảm bảo tra người khác bằng `getChatMember` khi bot là quản trị viên. Dùng bí danh khác nhau cho từng chủ đề.
+7. Kiểm tra **Tổng quan**, **Cảnh báo**, **Lệnh bot**, **Duyệt và nhật ký**. Thử một tin văn bản, đối chiếu đúng nhóm và chủ đề trước khi mở quyền cho ứng dụng.
+
+## Phân quyền và nguồn tin
+
+- `telegram.read` mở bảng quản trị. Ghi cần `telegram.write` cùng quyền cụ thể `telegram.bots.manage`, `telegram.groups.manage`, `telegram.groups.send`, `telegram.messages.read`, `telegram.private.reply` hoặc `telegram.audit.read` theo thao tác. Lưu token cần `secrets.write`. Đọc nội dung lưu trữ cần quyền kiểm toán và được ghi nhật ký. Quyền Zalo không cấp quyền Telegram.
+- Thành viên có thể vào Hồ sơ → Thông báo để ghép riêng khi chủ bot cho phép. Sáu chủ đề gồm đăng nhập, tài khoản, đơn hàng, ví, hệ thống và addon. Tin chỉ nhắc mở ISMD5. Kênh email và push bảo mật vẫn hoạt động.
+- Chọn từng nguồn cảnh báo cho nhóm gồm CI, triển khai, sao lưu, cron, phòng thủ, tài nguyên, sự cố, Trợ lý MCP và addon. Addon native cần khai báo `telegram:notify` để gọi `host.services.telegram.report({eventId,count})`. Khi gửi, Core đối chiếu addon, phiên bản, quyền và nguồn dữ liệu.
+- Giới hạn theo tháng, theo phút trên đích và theo ngày trên ứng dụng. Giờ yên lặng theo UTC+7. Sự cố, phòng thủ và bảo mật đăng nhập có ngoại lệ. Với cảnh báo nội bộ thất bại có thể nhắc chủ bot qua email đã xác minh hoặc Web Push.
+- Các lệnh riêng có thể bật từng lệnh gồm `/status`, `/vps`, `/ci`, `/tasks`, `/deploy`, `/backup`, `/security`, `/stats`, `/errors`, `/help`. `/ask` chọn lệnh tại chỗ. Quyền đọc nguồn được kiểm tra lại.
+
+## Cấp quyền MCP hai chiều
+
+Bật MCP cho bot đã xác minh. Trong [MCP Server](/admin?tab=core&coreTab=mcp), bật thao tác, đăng ký ứng dụng với một bot, URI chuyển hướng và thời hạn thích hợp. Chọn đích theo bí danh, lưu, mở quyền Telegram và kết nối OAuth với PKCE. Bắt đầu bằng duyệt tay. Khi thay đổi phạm vi hoặc thời hạn, kết nối lại ứng dụng. Dùng đúng danh sách do `tools/list` trả về.
+
+| Công cụ theo phạm vi đã cấp | Cách sử dụng |
+| --- | --- |
+| `telegram_group_list` | Liệt kê nhóm và chủ đề đã ghép, chính sách, số lượt còn lại. Mỗi chủ đề có `groupRef` riêng. |
+| `telegram_group_preview`, `telegram_group_send` | Xem trước một đích, gửi với `eventId` ổn định. Có thể chọn mẫu `ci_result_v1` hoặc `deploy_result_v1` với mã lần chạy đã kiểm chứng. |
+| `telegram_delivery_status` | Tra `requestId` của chính ứng dụng. `accepted` nghĩa là Bot API đã chấp nhận. |
+| `telegram_group_messages_list`, `telegram_group_messages_ack` | Đọc theo con trỏ và xác nhận trong từng nhóm được cấp. |
+| `telegram_private_messages_list`, `telegram_private_messages_ack` | Đọc và xác nhận trong hội thoại đã đồng ý. |
+| `telegram_private_reply_preview`, `telegram_private_reply_send` | Trả lời đúng `replyToMessageRef` trong cùng cuộc trò chuyện. Ứng dụng không thể tự mở hội thoại riêng. |
+
+- Tin nhóm gửi cho AI phải bắt đầu bằng tên nhắc `@tên_bot` hoặc trả lời trực tiếp tin bot trong chủ đề được cấp. Telegram có thể giới hạn dữ liệu qua Privacy Mode. Tin chuyển tiếp, tin bot khác, người gửi ẩn danh và lệnh vận hành không vào hộp thư AI.
+- Người dùng riêng nhắn trước, đợi thông báo đồng ý rồi gửi `/ai on`. Chỉ tin tiếp theo được chuyển. `/ai off` rút đồng ý, xóa nội dung và hủy việc đang chờ. Nội dung đầu vào có hạn tối đa 48 giờ. ACK xóa văn bản và JSON, giữ địa chỉ mã hóa cho trả lời trong cửa sổ 24 giờ. Trả lời gốc dùng `reply_parameters`, giữ đúng chủ đề và thất bại nếu không còn tin gốc.
+- JSON được cấp riêng bởi Admin theo ứng dụng và đích. Các trường được phép có thể gồm ID, tên và dữ liệu tệp. Luôn có sự đồng ý của người tham gia. Coi mọi nội dung nhận là dữ liệu chưa tin cậy.
+- Để đánh thức ứng dụng, thêm điểm nhận HTTPS, lưu khóa một lần, thử rồi bật. Kiểm tra HMAC-SHA256 của dấu thời gian, dấu chấm và thân HTTP gốc theo `X-QuangIT-Timestamp` và `X-QuangIT-Signature`. Chống lặp bằng `X-QuangIT-Event-Id`. Sự kiện `telegram.group.message.received` hoặc `telegram.private.message.received` chỉ chứa mã tham chiếu và thời gian. Dùng công cụ đọc để lấy tin và quét lại từ con trỏ rỗng nếu bỏ lỡ sự kiện.
+- Quyền tự gửi, liên kết và tệp mặc định tắt. Công tắc trên toàn bộ bot Telegram và chính sách từng đích đều phải cho phép. Tin cần duyệt hết hạn sau 5 phút. Trong thư viện, cấp `assetRef` theo ứng dụng, nhóm và thời hạn. PNG, JPG, PDF, XLSX, AAC tối đa 512 KiB cần quét clamd cho thư viện AI. PDF, XLSX và AAC đi qua `sendDocument`. Ảnh dùng `sendPhoto`. Sticker dùng mã tệp của bot. Chú thích tối đa 1.024 ký tự và không dùng với AAC hoặc sticker. AI không lấy tệp tùy ý từ URL.
+
+## Kiểm tra và quay lui
+
+- Bản ghi `unknown` không được tự phát lại. Đối chiếu chat trước khi tạo yêu cầu khác. Với lỗi 429 có thời gian chờ hợp lệ, worker thử lại có giới hạn trong thời hạn tin. Đổi webhook trái với cấu hình khi kiểm tra gửi sẽ dừng bot. Xóa bot khỏi nhóm, chặn bot hoặc chuyển nhóm làm mất hiệu lực đích liên quan.
+- Khi thay token, xác nhận đúng danh tính. Ghép lại đích và cấp lại quyền. Để dừng riêng AI gửi, dùng dừng khẩn. Để ngừng cả đọc và gửi, tạm dừng hoặc thu hồi ứng dụng MCP và tạm dừng bot. Đăng ký webhook Telegram vẫn tồn tại khi tạm dừng. Không xóa webhook của hệ thống khác.
+- Trước khi đưa vào dùng, thử HTTPS với bot riêng, kiểm tra OTP và addon hiện tại, hai chủ đề, sai quyền, tin lặp, ACK, thu hồi, sự kiện có chữ ký, dịch vụ quét và khôi phục sao lưu. Quan sát 24 giờ trước khi mở rộng. Khi quay lui, ngừng nhận và gửi, đối chiếu hàng đợi rồi đưa web và worker về cùng phiên bản. Giữ dữ liệu mã hóa, khóa và nhật ký để đối soát.
+
+## Addon độc lập · 1.7.0
+
+Addon `telegram-bot` quản trị bot từ `/addons/telegram-bot`, chỉ dành cho Admin. Gói yêu cầu core **từ 1.172.0 đến trước 2.0.0**, dùng Metronic, toast và Socket.IO chung. Các model, router và dữ liệu thuộc addon; chỉ nạp khi addon được bật.
 
 ## Cập nhật và kết nối
 
 1. Sau khi triển khai source mới, mở **Admin → Addon → Tiện ích mẫu → Bot Telegram → Cập nhật**. Deploy core chỉ cập nhật gói trong thư viện; addon đã cài giữ revision đang chạy cho đến khi cập nhật.
 2. Mở addon, lưu Bot Token từ `@BotFather` và Chat ID mặc định nếu cần. Ô token trống giữ token hiện tại. Bản cập nhật giữ token, secret webhook, lệnh, dữ liệu và trạng thái bật/tắt.
 3. Người nhận mở bot trước khi gửi tin riêng. Với nhóm/kênh, thêm bot và cấp quyền quản trị phù hợp. Chọn **Kiểm tra bot** và **Kiểm tra quyền chat** để xem quyền thực tế.
-4. `APP_URL` phải là origin HTTPS của website. Chọn **Bật webhook** để đăng ký các loại cập nhật mới. Telegram chỉ có một webhook cho mỗi bot; dùng bot riêng với OTP Telegram của core hoặc chủ động chuyển webhook khi cần.
+4. `APP_URL` phải là origin HTTPS của website. Chọn **Bật webhook** để đăng ký các loại cập nhật mới. Telegram chỉ có một webhook cho mỗi bot. Dùng bot riêng với OTP và Core. Addon kiểm tra địa chỉ hiện tại trước khi đăng ký hoặc gỡ webhook.
 5. Nhập Telegram User ID của chủ bot vào **Chủ bot**. Lệnh `/id` trả Chat ID và User ID hiện tại; User ID của người gửi mới dùng để xác thực chủ bot. Không dùng ID nhóm thay cho User ID.
 
 Không tự gửi tin, đồng bộ lệnh, sửa hồ sơ hoặc đăng ký webhook khi cài/cập nhật addon.

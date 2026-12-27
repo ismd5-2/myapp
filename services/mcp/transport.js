@@ -189,9 +189,9 @@ async function dispatch(req, origin, signal) {
     method === "tools/call" && catalog.names(client).includes(body.params?.name) ? body.params.name : client.tool;
   const groupRef = body?.params?.arguments?.groupRef;
   const auditGroup =
-    client.tool === "zalo_group_send" &&
+    ["zalo_group_send", "telegram_group_send"].includes(client.tool) &&
     typeof groupRef === "string" &&
-    client.zalo.groups.some(g => g.groupRef === groupRef)
+    client[client.tool === "telegram_group_send" ? "telegram" : "zalo"].groups.some(g => g.groupRef === groupRef)
       ? access.hash(groupRef).slice(0, 16)
       : undefined;
   const record = (decision, reason) =>
@@ -243,7 +243,13 @@ async function dispatch(req, origin, signal) {
         signal.aborted ||
         method !== "tools/call" ||
         (!require("./requests").has(client.tool) &&
-          !["zalo_group_send", "notifyvn_send", "task_retry_request", "mika_task_propose"].includes(client.tool))
+          ![
+            "telegram_group_send",
+            "zalo_group_send",
+            "notifyvn_send",
+            "task_retry_request",
+            "mika_task_propose"
+          ].includes(client.tool))
       )
         return false;
       await record("admit", tool);
@@ -265,7 +271,9 @@ async function dispatch(req, origin, signal) {
     result = error(503, "unavailable");
   }
   if (signal.aborted) result = error(503, "timeout");
-  const blocked = client.tool === "zalo_group_send" && result.data?.result?.structuredContent?.decision === "block";
+  const blocked =
+    ["zalo_group_send", "telegram_group_send"].includes(client.tool) &&
+    result.data?.result?.structuredContent?.decision === "block";
   await record(!blocked && result.reason === "ok" ? "allow" : "deny", blocked ? "blocked" : result.reason);
   if (result.reason === "ok") {
     // An audit receipt is necessary but insufficient. Check revocation, the

@@ -10,7 +10,7 @@ const SYSTEM_DATABASES = new Set(["admin", "config", "local"]);
 // Authorization, FCM and database operations stay behind their scoped
 // management services, including for users who can export other collections.
 const privateCollection = name =>
-  /^(?:zalocontrols|zaloconversations|zaloevents|zalocallbacks|zalooffsets|zaloassets|zaloarchives|zalobots|zalotargets|zalopins|zaloinboxes|zalodeliveries|zalometers|mcpflows|mcpclients|mcppolicies|mcpapprovals|mcpremotes|mcpagents|mcpdeskrecords|mcpdeskmeters|notifyvnfcmconfigs|notifyvnfcmlogs|databasequerytemplates|databaseprofilesamples|databaseindexsamples|databasejobs|databasetransferparts)$/i.test(
+  /^(?:telegram.*|zalocontrols|zaloconversations|zaloevents|zalocallbacks|zalooffsets|zaloassets|zaloarchives|zalobots|zalotargets|zalopins|zaloinboxes|zalodeliveries|zalometers|mcpflows|mcpclients|mcppolicies|mcpapprovals|mcpremotes|mcpagents|mcpdeskrecords|mcpdeskmeters|notifyvnfcmconfigs|notifyvnfcmlogs|databasequerytemplates|databaseprofilesamples|databaseindexsamples|databasejobs|databasetransferparts)$/i.test(
     name
   );
 function page(query = {}) {

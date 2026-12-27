@@ -1,6 +1,6 @@
 "use strict";
-window.renderZalo = (panel, active) => {
-  const t = key => App.t(["zalo", key].join("."));
+window.renderZalo = (panel, active, channel = "zalo") => {
+  const t = key => (channel === "telegram" ? App.t(["telegram", key].join(".")) : App.t(["zalo", key].join(".")));
   const controller = new AbortController(),
     { signal } = controller;
   const el = (tag, txt = "", cls = "") => {
@@ -11,7 +11,7 @@ window.renderZalo = (panel, active) => {
   };
   const box = cls => el("div", "", cls);
   const root = box("d-flex flex-column gap-5 min-w-0 text-break");
-  root.dataset.zalo = "console";
+  root.dataset[channel] = "console";
   panel.replaceChildren(root);
   const alive = () => !signal.aborted && active() && root.isConnected;
   const row = () => box("d-flex align-items-center gap-3 flex-wrap");
@@ -31,7 +31,7 @@ window.renderZalo = (panel, active) => {
     pinTimer;
   const request = async (action = "", body) =>
     (
-      await App.request("/api/admin/core/zalo" + (action ? "/" + action : ""), {
+      await App.request("/api/admin/core/" + channel + (action ? "/" + action : ""), {
         method: action ? "POST" : "GET",
         body,
         signal
@@ -40,7 +40,7 @@ window.renderZalo = (panel, active) => {
   const button = (key, fn, tone = "light-primary") => {
     const b = el("button", t(key), "btn btn-sm text-wrap btn-" + tone);
     b.type = "button";
-    b.dataset.zaloAction = key;
+    b.dataset[channel + "Action"] = key;
     b.addEventListener("click", async () => {
       if (!alive() || busy) return;
       try {
@@ -119,7 +119,8 @@ window.renderZalo = (panel, active) => {
       notice.replaceChildren();
       clearTimeout(pinTimer);
       if (res.command) {
-        notice.append(note("pinHelp"));
+        if (res.username) notice.append(note("verifyHelp"), el("strong", "@" + res.username));
+        else notice.append(note("pinHelp"));
         raw(notice, res.command);
         notice.append(
           button("copy", () => App.copyText(res.command, { isActive: alive })),
@@ -208,7 +209,15 @@ window.renderZalo = (panel, active) => {
     status.append(buttons);
     const move = row();
     move.append(
-      button("takeover", () => submit("activate", { bot: bot._id, takeover: true }, "takeoverAsk"), "light-danger"),
+      ...(channel === "zalo"
+        ? [
+            button(
+              "takeover",
+              () => submit("activate", { bot: bot._id, takeover: true }, "takeoverAsk"),
+              "light-danger"
+            )
+          ]
+        : []),
       button("pause", () => submit("pause", { bot: bot._id }, "pauseAsk"), "light-danger")
     );
     status.append(move);
@@ -250,7 +259,10 @@ window.renderZalo = (panel, active) => {
       nodes.fallback = options(
         labels,
         "fallback",
-        ["none", "email", "push", "telegram"].map(k => [k, t(k)]),
+        (channel === "telegram" ? ["none", "email", "push"] : ["none", "email", "push", "telegram"]).map(k => [
+          k,
+          t(k)
+        ]),
         bot.fallback
       );
       area.append(note("quietHelp"));
@@ -639,7 +651,7 @@ window.renderZalo = (panel, active) => {
     function link(k) {
       const n = el("button", t(k), "nav-link mx-0 text-wrap " + (tab === k ? "active" : ""));
       n.type = "button";
-      n.dataset.zaloAction = k;
+      n.dataset[channel + "Action"] = k;
       n.onclick = () => enter(k);
       const count = data.pending.filter(h => h.bot === selected).length;
       if (k === "history" && count) n.append(el("span", String(count), "ms-1 badge badge-warning"));
@@ -705,7 +717,7 @@ window.renderZalo = (panel, active) => {
     page.replaceChildren();
     refresh();
   }
-  socket?.on("zalo:changed", changed);
+  socket?.on(channel + ":changed", changed);
   socket?.on("connect", changed);
   socket?.on("mcp:changed", changed);
   socket?.on("permissions:changed", permissions);
@@ -715,7 +727,7 @@ window.renderZalo = (panel, active) => {
     controller.abort();
     clearTimeout(timer);
     clearTimeout(pinTimer);
-    socket?.off("zalo:changed", changed);
+    socket?.off(channel + ":changed", changed);
     clearInterval(countdown);
     socket?.off("connect", changed);
     socket?.off("mcp:changed", changed);

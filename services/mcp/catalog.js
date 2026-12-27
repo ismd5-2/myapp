@@ -23,6 +23,7 @@ const requests = require("./requests");
 const zalo = require("../zaloBot/delegation");
 const scopes = Object.freeze({
   ...zalo.scopes,
+  ...zalo.telegram.scopes,
   ...requests.scopes,
   mika_task_propose: "mcp.mika.propose",
   mika_task_status: "mcp.mika.status",
@@ -89,13 +90,15 @@ const definitions = {
 };
 const bundleTools = Object.keys(definitions).filter(name => name !== "addon_report");
 const names = client =>
-  client.tool === zalo.tool
-    ? zalo.granted(client)
-    : client.tool === "mika_task_propose"
-      ? mika.tools
-      : client.tool === "bundle"
-        ? client.tools || []
-        : [client.tool];
+  client.tool === zalo.telegram.tool
+    ? zalo.telegram.granted(client)
+    : client.tool === zalo.tool
+      ? zalo.granted(client)
+      : client.tool === "mika_task_propose"
+        ? mika.tools
+        : client.tool === "bundle"
+          ? client.tools || []
+          : [client.tool];
 const scope = client =>
   names(client)
     .map(name => scopes[name])
@@ -121,6 +124,7 @@ const annotations = Object.freeze({
 function permitted(user, tool) {
   if (!permissions.can(user, "mcp.write")) return false;
   if (tool === zalo.tool) return zalo.permit(user);
+  if (tool === zalo.telegram.tool) return zalo.telegram.permit(user);
   if (requests.has(tool)) return requests.actions[tool].grants.every(g => permissions.can(user, g));
   if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
   if (tool === "mika_task_propose") return mika.permitted(user);
@@ -208,6 +212,7 @@ async function authorized(user, client) {
   }
   if (!permitted(user, client.tool)) return false;
   if (client.tool === zalo.tool) return !!(await zalo.resolve(user, client));
+  if (client.tool === zalo.telegram.tool) return !!(await zalo.telegram.resolve(user, client));
   if (requests.has(client.tool))
     return (
       String(client.owner) === String(user._id) &&
@@ -290,6 +295,7 @@ function register(server, user, client, beforeSend) {
   }
   if (!permitted(user, client.tool)) throw new Error("unavailable");
   if (client.tool === zalo.tool) return zalo.register(server, user, client, beforeSend);
+  if (client.tool === zalo.telegram.tool) return zalo.telegram.register(server, user, client, beforeSend);
   if (client.tool === "mika_task_propose") return mika.register(server, user, client, beforeSend);
   if (client.tool === "task_retry_request" || requests.has(client.tool)) {
     server.registerTool(

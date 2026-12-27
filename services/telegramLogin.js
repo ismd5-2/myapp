@@ -202,8 +202,23 @@ async function verifyOtp(input, req) {
 async function installWebhook() {
   enabled();
   const secret = settings.read("telegram").telegramWebhookSecret;
+  const ownership = require("./telegramBot/ownership");
+  const token = ownership.loginToken();
+  const who = await telegram.call("getMe");
+  if (
+    !Number.isSafeInteger(who.result?.id) ||
+    who.result.is_bot !== true ||
+    require("./zaloBot/common").hash(who.result.id) !== ownership.account(token)
+  )
+    throw new AppError(503, "login_methods.provider_unavailable");
+  const url = settings.origin() + "/api/integrations/telegram/webhook/" + encodeURIComponent(secret);
+  const previous = await telegram.call("getWebhookInfo");
+  if (typeof previous.result?.url !== "string" || (previous.result.url && previous.result.url !== url))
+    throw new AppError(409, "telegram.conflict");
+  await ownership.reserve("login", token);
+  if (token !== ownership.loginToken()) throw new AppError(409, "telegram.conflict");
   const result = await telegram.call("setWebhook", {
-    url: settings.origin() + "/api/integrations/telegram/webhook/" + encodeURIComponent(secret),
+    url,
     secret_token: secret,
     allowed_updates: ["message"]
   });

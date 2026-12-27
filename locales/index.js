@@ -49,6 +49,14 @@ function loadDictionary(lang) {
   Object.assign(dictionary.mcp, zalo.mcp);
   dictionary.core_help.mcp.controls += "\n" + zalo.mcp.zalo_group_sendHint;
   for (const [field, value] of Object.entries(zalo.mcpHelp)) dictionary.core_help.mcp[field] += "\n" + value;
+  const telegram = read("telegram/" + lang + ".json");
+  // Common console labels and separate Telegram instructions. Preserve OTP commands.
+  dictionary.telegram = { ...zalo.messages, ...telegram.messages, ...dictionary.telegram };
+  dictionary.egress.telegram = telegram.messages.title;
+  dictionary.core_help.telegram = telegram.help;
+  Object.assign(dictionary.mcp, telegram.mcp);
+  dictionary.core_help.mcp.controls += "\n" + telegram.mcp.telegram_group_sendHint;
+  for (const [field, value] of Object.entries(telegram.mcpHelp)) dictionary.core_help.mcp[field] += "\n" + value;
   return dictionary;
 }
 

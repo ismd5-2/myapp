@@ -319,6 +319,7 @@ module.exports = host => {
     route(async (req, res) => {
       const current = await read();
       const clean = v.settings(req.body || {}, current);
+      if (clean.token) await host.services.telegramWebhook?.reserve(clean.token);
       const secret =
         current.token === clean.token && current.secret ? current.secret : crypto.randomBytes(32).toString("hex");
       await Settings.findOneAndUpdate(
@@ -327,6 +328,8 @@ module.exports = host => {
         { upsert: true, runValidators: true }
       );
       if (current.token && current.token !== clean.token) {
+        if (current.token.split(":")[0] !== clean.token?.split(":")[0])
+          await host.services.telegramWebhook?.release(current.token);
         cachedBot = null;
         await Promise.all([
           Update.deleteMany(recordsFor(current)),
@@ -724,7 +727,8 @@ module.exports = host => {
         try {
           const parsed = new URL(result.url);
           parsed.username = parsed.password = parsed.search = parsed.hash = "";
-          url = cleanText(parsed.href, settings, 2048);
+          if (!/^\/api\/integrations\/telegram(?:-bot)?\/webhook\//i.test(parsed.pathname))
+            url = cleanText(parsed.href, settings, 2048);
         } catch {
           url = "";
         }
@@ -745,6 +749,9 @@ module.exports = host => {
       const base = String(process.env.APP_URL || "").replace(/\/$/, "");
       if (!/^https:\/\//.test(base)) throw fail("httpsRequired");
       const url = new URL("/share/telegram-bot/webhook", base).href;
+      await host.services.telegramWebhook?.reserve(settings.token);
+      const previous = await call(settings, "getWebhookInfo");
+      if (typeof previous?.url !== "string" || (previous.url && previous.url !== url)) throw fail("webhookConflict");
       await call(settings, "setWebhook", { url, secret_token: settings.secret, allowed_updates: UPDATE_TYPES });
       await audit(req, "webhook_enable");
       changed();
@@ -754,7 +761,13 @@ module.exports = host => {
   api.delete(
     "/webhook",
     route(async (req, res) => {
-      await call(await read(), "deleteWebhook");
+      const settings = await read();
+      await host.services.telegramWebhook?.reserve(settings.token);
+      const previous = await call(settings, "getWebhookInfo");
+      const base = String(process.env.APP_URL || "").replace(/\/$/, "");
+      if (!/^https:\/\//.test(base) || previous?.url !== new URL("/share/telegram-bot/webhook", base).href)
+        throw fail("webhookConflict");
+      await call(settings, "deleteWebhook");
       await audit(req, "webhook_disable");
       changed();
       res.apiSuccess();
@@ -989,13 +1002,19 @@ module.exports = host => {
     webhook,
     init: async () => {
       await Promise.all(models.map(model => model.init()));
+      if (host.services.telegramWebhook) {
+        const { token } = await read();
+        if (token) await host.services.telegramWebhook.reserve(token);
+      }
     },
     stop: async () => {
       for (const controller of broadcasts) controller.abort();
       cachedBot = null;
     },
     removeData: async () => {
+      const { token } = await read();
       await Promise.all(models.map(model => model.deleteMany({})));
+      if (token) await host.services.telegramWebhook?.release(token);
       cachedBot = null;
     }
   };

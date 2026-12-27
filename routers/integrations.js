@@ -20,13 +20,21 @@ const router = express.Router();
 router.post("/zalo/webhook/:botRef", rateLimit({ windowMs: 60000, max: 120, scope: "zalo-webhook" }), (req, res) =>
   links.receive(req, res, (bot, message, value) => inbox.ingest(bot, message, value, access, outbox, req.body))
 );
-for (const id of ["github", "telegram"])
+for (const id of ["github", "telegram", "telegram-bot"])
   router.use("/" + id + "/webhook", (_req, res, next) => {
-    const left = Number(config.get("defense_pause_" + id, 0)) - Date.now();
+    const left = Number(config.get("defense_pause_" + (id === "telegram-bot" ? "telegram" : id), 0)) - Date.now();
     if (left <= 0 || !Number.isFinite(left)) return next();
     res.set("Retry-After", String(Math.ceil(left / 1000)));
     return res.apiError(503, "security_defense.temporarily_paused");
   });
+router.post(
+  "/telegram-bot/webhook/:botRef",
+  rateLimit({ windowMs: 60000, max: 120, scope: "telegram-bot-webhook" }),
+  (req, res) =>
+    links.telegram.receive(req, res, (bot, message, value, raw) =>
+      inbox.telegram.ingest(bot, message, value, access, outbox.telegram, raw)
+    )
+);
 router.post("/github/webhook", rateLimit({ windowMs: 60000, max: 120, scope: "github-webhook" }), async (req, res) => {
   const { status, ...data } = await githubWebhook.receive(req);
   if (status === 404) return res.apiError(404, "errors.not_found");

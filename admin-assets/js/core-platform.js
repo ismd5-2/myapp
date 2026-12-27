@@ -136,6 +136,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     ...(root?.querySelector("[data-pusher-admin]") ? [["pusher", App.t("rt.title"), "api.read"]] : []),
     ["fcm", App.t("fcm.title"), "secrets.read"],
     ["zalo", App.t("zalo.title"), "zalo.read"],
+    ["telegram", App.t("telegram.title"), "telegram.read"],
     ["mcp", App.t("mcp.title"), "mcp.read"],
     ["apiMonitor", App.t("frontend.core_platform.api_monitor"), "api.read"],
     ["webhooks", App.t("frontend.core_platform.webhooks"), "webhooks.read"],
@@ -3213,10 +3214,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         await loadScript("/api/admin/assets/js/fcm.js");
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderFcm(host, active, tableShell));
-      } else if (id === "zalo") {
+      } else if (id === "zalo" || id === "telegram") {
         await loadScript("/api/admin/assets/js/zalo.js");
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
-        if (active()) own(id, window.renderZalo(host, active));
+        if (active()) own(id, window.renderZalo(host, active, id));
       } else if (id === "mcp") {
         await Promise.all([
           loadScript("/api/admin/assets/js/mcp.js"),

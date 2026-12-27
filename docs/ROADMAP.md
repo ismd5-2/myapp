@@ -1,3 +1,7 @@
+## [Nghiệm thu Telegram và MCP · 1.172.0](TELEGRAM_BOT.md)
+
+Ưu tiên một bot thử tách OTP và addon, xác minh tin trả lời theo chủ đề, tệp với clamd, thu hồi khi đang chờ và ứng dụng nhận sự kiện. Theo dõi 24 giờ. Sau nghiệm thu mới cân nhắc thêm nút thao tác, bản tin theo lịch, sửa trạng thái CI và các quyền MCP sửa tin hoặc phản ứng.
+
 ## [Nghiệm thu Zalo Bot và MCP · 1.169.0](ZALO_MCP_DIALOGUE.md)
 
 Dùng bot thử và đầu nhận do ứng dụng cung cấp để đối soát từng mốc giao, đọc, xác nhận và trả lời. Xác minh yêu cầu duyệt của Muse, giới hạn nhóm và thời hạn OAuth trước khi mở tự động. Thử riêng từng định dạng tệp với clamd.
