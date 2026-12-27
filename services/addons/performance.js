@@ -23,12 +23,16 @@ class Series {
     for (const key of this.buckets.keys()) if (key <= now - MINUTES || key > now) this.buckets.delete(key);
   }
 
-  add(now, elapsed, failed, usage) {
+  add(now, elapsed, failed, usage, rejected) {
     let bin = this.buckets.get(now);
     if (!bin) {
       this.prune(now);
-      bin = { calls: 0, errors: 0, measured: 0, cpu: 0, rss: 0 };
+      bin = { calls: 0, errors: 0, capacityRejected: 0, measured: 0, cpu: 0, rss: 0 };
       this.buckets.set(now, bin);
+    }
+    if (rejected) {
+      bin.capacityRejected++;
+      return;
     }
     bin.calls++;
     if (failed) bin.errors++;
@@ -45,12 +49,14 @@ class Series {
     this.prune(now);
     let calls = 0,
       errors = 0,
+      capacityRejected = 0,
       measured = 0,
       cpu = 0,
       rss = 0;
     for (const bin of this.buckets.values()) {
       calls += bin.calls;
       errors += bin.errors;
+      capacityRejected += bin.capacityRejected;
       measured += bin.measured;
       cpu += bin.cpu;
       rss = Math.max(rss, bin.rss);
@@ -62,6 +68,7 @@ class Series {
     return {
       calls,
       errors,
+      capacityRejected,
       errorPercent: calls ? round((100 * errors) / calls) : null,
       samples: durations.length,
       p95Ms: durations.length ? round(durations[Math.ceil(durations.length * 0.95) - 1]) : null,
@@ -104,6 +111,7 @@ function start(doc, user) {
   }
   const since = performance.now();
   let closed = false,
+    rejected = false,
     usage = null;
   return {
     resource(value) {
@@ -118,11 +126,14 @@ function start(doc, user) {
       )
         usage = { cpuMicros, maxRSS };
     },
+    rejectCapacity() {
+      rejected = true;
+    },
     finish(failed) {
       if (closed) return;
       closed = true;
       if (currentScope() === policy && series === active && series.get(id) === group)
-        group.add(minute(), performance.now() - since, failed, usage);
+        group.add(minute(), performance.now() - since, failed, usage, rejected);
     }
   };
 }

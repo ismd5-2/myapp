@@ -1,5 +1,13 @@
 # Bộ quản lý addon — API v1
 
+## Vận hành tiện ích · 1.171.1
+
+- Khi thay đổi trạng thái hoặc quyền, menu nhanh, danh mục và trang đang mở dùng chung một lần đọc danh sách được phép truy cập của tài khoản. Khi kết nối lại, hệ thống kiểm tra lại danh sách. Ô tìm kiếm và bộ lọc được giữ khi danh mục cập nhật.
+- Trong **Thư viện Tiện ích**, kiểm tra phạm vi core của gói đã cài và gói mới. Một bản cũ ngoài phạm vi hỗ trợ vẫn có thể được thay bằng phiên bản cao hơn, tương thích. Hệ thống xác minh bản cũ để sao lưu, giữ kiểm tra nguồn tin cậy, dữ liệu và quyền của bản mới. Không chạy hay quay lại mã không tương thích. Nếu gói bị chặn, kiểm tra nguồn, phiên bản và tính toàn vẹn trước khi thử lại.
+- Trước khi duyệt, đối chiếu chế độ chạy cũ và mới, tên công cụ MCP và phạm vi quyền được thêm hoặc bỏ. Mã native chạy trong tiến trình máy chủ cần được xem xét như mã của chính ứng dụng.
+- **Tương thích & trạng thái node** dùng lại thông tin gói mẫu khi nội dung và các tệp dùng chung chưa đổi. Mỗi lần mở báo cáo vẫn đọc lại bản cài và thông tin các node. Xem [quy trình xác minh và khôi phục](ADDON_COMPATIBILITY_CONTAINMENT.md).
+- Thay đổi hạn mức áp dụng cho yêu cầu tiếp theo sau khi node nhận chính sách mới. Một yêu cầu đang xử lý giữ chính sách lúc bắt đầu, kể cả khi gọi lại dịch vụ trên máy chủ.
+
 ## Giao diện 14 tiện ích · 24/12/2026
 
 Mở **Quản trị → Tiện ích → Thư viện Tiện ích → Có cập nhật** để kiểm tra phiên bản đang cài. Khi cập nhật, hệ thống lưu bản trước cùng cấu hình và trạng thái bật của tiện ích. Cập nhật ứng dụng chỉ đưa gói mới vào thư viện. Nếu cần quay lại giao diện cũ, chọn bản ngay trước lần cập nhật trong lịch sử của từng tiện ích.
@@ -52,6 +60,7 @@ Mở **Quản trị → Tiện ích → Hiệu năng addon** bằng tài khoản
 
 - Mặc định đo các lượt gọi của **quản trị viên**. Trong Trung tâm cấu hình, tìm hoặc tạo khóa chuỗi riêng tư `addon_performance_scope`. Chọn `admin` để thử, `all` để tính cả người dùng và khách, `off` để ngừng đo. Xem trước rồi áp dụng qua quy trình cấu hình hiện hành. Xác minh bằng cách mở lại báo cáo trên từng máy. Khi phạm vi đổi, bộ đo bỏ số liệu trước đó trong lần đọc kế tiếp. Việc tắt không ảnh hưởng giới hạn, quy tắc cách ly hay phản hồi của addon.
 - Số liệu thuộc **tiến trình ứng dụng đang trả lời**, tính theo phút hiện tại và 14 phút liền trước. Khởi động lại sẽ xóa thống kê. Lượt gọi từ các phiên bản gói khác nhau được tách theo mã gói. Tối đa 256 addon, cờ giới hạn xuất hiện nếu danh sách hoặc dữ liệu bị cắt. Chưa có lượt gọi thì không có tỷ lệ lỗi hay p95.
+- **Từ chối do đạt giới hạn** đếm riêng các lượt hết chỗ chạy trong phạm vi đang đo. Những lượt này không tham gia tổng lượt chạy, lỗi hay p95.
 - Đo từ lúc vào bộ chạy đến khi có kết quả hoặc phản hồi native kết thúc, gồm đường gọi thông thường, API key và các tuyến native. Đếm một lần khi hoàn tất. Với lượt gọi thông thường, chỉ ghi thành công sau khi cập nhật trạng thái và giải phóng khóa thành công. HTTP từ 400, ngoại lệ, quá hạn hoặc ngắt trước khi gửi xong đều tính là lỗi. Không tính các bước phân quyền trước bộ chạy, cài đặt, kiểm tra gói, tác vụ nền hoặc thời gian trên mạng phía khách.
 - Xếp p95 cao trước. Sắp tăng tối đa 2.048 thời gian gần nhất còn trong cửa sổ và lấy phần tử có thứ tự làm tròn lên của 95% số mẫu. Nếu số mẫu ít hơn số lượt, báo cáo ghi rõ. Tổng lượt và lỗi vẫn dùng toàn bộ cửa sổ.
 - Với tiến trình con riêng cho mỗi yêu cầu, CPU là thời gian người dùng và hệ thống trung bình mỗi lượt có mẫu, RAM là RSS đỉnh lớn nhất. Tính cả chi phí khởi tạo tiến trình. Tiến trình bị dừng trước khi trả số đo có thể thiếu mẫu. Worker và mã chạy trong ứng dụng dùng chung tài nguyên. Không phân bổ RAM máy chủ cho từng addon.
@@ -189,7 +198,12 @@ Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `
 | `public:share` | `api.publicShare.set(slug, key, data, options)` / `remove(slug, key)` | Tạo snapshot công khai; host quản lý mật khẩu bcrypt, slug 3–64 ký tự và owner + resource key. `options` hỗ trợ `passwordMode/password/allowEdit`; route public chỉ ghi khi core + addon chủ động cho phép |
 | Không cần quyền | `api.log(message)` | Log có addon ID, độ dài giới hạn |
 
-Mỗi lần chạy có worker riêng, tối đa 5 giây, heap giới hạn, 30 host calls; giới hạn số worker đồng thời. Lỗi ghi vào Nhật ký hệ thống với `addon` và `version`. Các thay đổi vòng đời ghi Audit Log. Storage dùng revision CAS tránh ghi đè đồng thời. Lease trong Mongo chặn hai thao tác cùng addon đồng thời; client có thể thử lại khi nhận 409/429.
+Worker và tiến trình con chịu các [hạn mức](ADDON_LIMITS_AND_MODALS.md) của tiện ích. Lỗi thực thi ghi vào Nhật ký hệ thống kèm mã tiện ích và phiên bản. Các thay đổi vòng đời ghi vào nhật ký kiểm toán.
+
+Lượt chạy qua `/run` đăng ký khóa hoạt động trong MongoDB. Gói ghi kho riêng hoặc chia sẻ công khai giữ khóa theo chủ dữ liệu. Gói có quyền ghi kho chung giữ khóa chung. Khi thay đổi vòng đời, máy chủ chặn lượt mới và đợi tối đa 30 giây để các khóa hoạt động được giải phóng. Khóa hoạt động thông thường không làm node mất trạng thái sẵn sàng.
+
+- `409 addons.busy` báo có thao tác xung đột hoặc đang thay đổi gói. Đợi thao tác đó kết thúc rồi kiểm tra lại trạng thái trước khi thử lại.
+- `429 addons.busy` báo đã hết chỗ chạy. Kiểm tra số lượt bị từ chối, `maxConcurrent` và `nodeConcurrency`. Giảm số yêu cầu cùng lúc trước khi cân nhắc tăng hạn mức. Lượt bị từ chối do hết chỗ không tăng bộ đếm lỗi cách ly.
 
 ## Personal Notes v2
 
@@ -240,7 +254,7 @@ SDK worker vẫn cung cấp storage, thông báo và public share qua host. Addo
 
 Docker volume `addons_data` được mount tại `/app/addon-data`. Package nằm trong `packages/ID/SHA256/` bất biến; snapshot nằm trong `backups/`. Mongo lưu các collection Addon, AddonData, AddonLock, UserAddon và AddonPublicShare. Không đưa thư mục này vào image hoặc Git. Có thể đặt `ADDON_ROOT` khi test/chạy ngoài Docker.
 
-Snapshot JSON format 2 có metadata/settings/giao diện và dữ liệu `AddonData` của riêng addon; trường `archive` trỏ tới ZIP code đi kèm cùng thư mục `backups`. Không gồm `AddonPublicShare`, dữ liệu native hoặc file QR: cần sao lưu cả Mongo và volume. Mỗi JSON giới hạn 1.000 owner và 16 MiB; nếu vượt giới hạn thì thao tác cập nhật/gỡ bị chặn. Các revision phục vụ rollback được giữ trong `packages` khi addon còn cài; gỡ xóa toàn bộ `packages/ID/`, chỉ giữ bản sao lưu JSON/ZIP không được import. Admin có thể tải **gói code đã sao lưu** bên cạnh snapshot. Backup format 1 trước đây vẫn tải được, nhưng không có ZIP đi kèm. Không tự dọn backups.
+Snapshot JSON format 2 có metadata/settings/giao diện và dữ liệu `AddonData` của riêng addon; trường `archive` trỏ tới ZIP code đi kèm cùng thư mục `backups`. Không gồm `AddonPublicShare`, dữ liệu native hoặc file QR: cần sao lưu cả Mongo và volume. Mỗi JSON giới hạn 1.000 bản ghi và 16 MiB tính theo UTF-8. Máy chủ đọc từng lô nhỏ và chỉ công bố JSON khi ZIP đã ghi xong. Nếu vượt ngưỡng, hệ thống dọn tệp tạm, trả `409 addons.backup_too_large` và dừng cập nhật, quay lui hoặc gỡ. Sao lưu riêng MongoDB và volume, kiểm tra khả năng phục hồi rồi xử lý dung lượng trước khi thử lại. Các revision phục vụ rollback được giữ trong `packages` khi addon còn cài; gỡ xóa toàn bộ `packages/ID/`, chỉ giữ bản sao lưu JSON/ZIP không được import. Admin có thể tải **gói code đã sao lưu** bên cạnh snapshot. Backup format 1 trước đây vẫn tải được, nhưng không có ZIP đi kèm. Không tự dọn backups.
 
 Rollback trên UI chỉ khôi phục code/settings. Khôi phục dữ liệu từ snapshot cần quy trình vận hành riêng, tránh ghi đè dữ liệu mới một cách ngầm định.
 

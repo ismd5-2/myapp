@@ -29,6 +29,8 @@
         if (item.action === "newer") return App.t("frontend.addon_examples.newer_component_version_installed");
         return App.t("frontend.addon_examples.all_tools_installed", { total: item.total });
       }
+      if (item.action === "blocked")
+        return App.t("frontend.addon_examples.package_blocked", { version: item.coreVersion });
       if (item.action === "install") return App.t("frontend.addon_examples.not_installed");
       if (item.action === "update")
         return App.t("frontend.addon_examples.installed_available", {
@@ -43,6 +45,7 @@
     }
 
     function primaryLabel(item) {
+      if (item.action === "blocked") return App.t("frontend.r6.incompatible");
       if (item.action === "install") return App.t("frontend.addon_examples.install");
       if (item.action === "update") return App.t("frontend.addon_examples.update");
       if (item.action === "newer") return App.t("frontend.addon_examples.newer_version_installed");
@@ -66,28 +69,10 @@
         const diff = item.capabilityDiff || {};
         let capabilityApproval;
         if (item.action === "update" && diff.requiresApproval) {
-          const changes = [
-            ...(diff.addedPermissions || []).map(
-              value => "• " + App.t("frontend.addon_examples.new_permission") + value
-            ),
-            ...(diff.addedRoutes || []).map(value => "• " + App.t("frontend.addon_examples.new_route") + value),
-            ...(diff.publicAssetsAdded || []).map(
-              value => "• " + App.t("frontend.addon_manager.new_public_asset") + value
-            ),
-            ...(diff.accessExpanded ? ["• " + App.t("frontend.addon_examples.access_audience_expanded")] : []),
-            ...(diff.nativeAdded ? ["• " + App.t("frontend.addon_examples.adds_native_node_code")] : []),
-            ...(diff.homepageAdded ? ["• " + App.t("frontend.addon_examples.can_replace_homepage")] : []),
-            ...(diff.dataVersionChanged
-              ? [
-                  "• " +
-                    App.t("frontend.addon_examples.data_schema_change") +
-                    ` v${diff.fromDataVersion} → v${diff.toDataVersion}`
-                ]
-              : [])
-          ];
+          const changes = window.addonCapabilityChanges(diff);
           const approved = await App.confirm(
             App.t("frontend.addon_examples.this_update_requests_new_capabilities_approve_update", {
-              value: changes.join("\n")
+              value: changes.map(line => "• " + line).join("\n")
             })
           );
           if (!approved) {
@@ -144,7 +129,7 @@
         label.textContent = toggle.checked ? App.t("frontend.addon_examples.enabled") : App.t("common.disabled");
         App.toast(error.message, true);
       } finally {
-        toggle.disabled = false;
+        toggle.disabled = item.installedCompatible === false && !item.enabled;
       }
     }
 
@@ -170,11 +155,26 @@
       }
       const version = node("div", "", "d-flex flex-wrap gap-2 align-items-center fs-7 text-muted");
       version.append(
-        node("span", status(item), item.action === "update" ? "badge badge-light-warning" : "fw-semibold")
+        node(
+          "span",
+          status(item),
+          ["update", "blocked"].includes(item.action) ? "text-warning fw-semibold text-break" : "fw-semibold"
+        )
       );
       if (item.action === "install" && item.version)
         version.append(node("span", "v" + item.version, "badge badge-light"));
       info.append(version);
+      if (item.installedCompatible === false && item.action !== "blocked")
+        info.append(
+          node(
+            "div",
+            App.t("frontend.addon_examples.installed_incompatible", {
+              installedVersion: item.installedVersion,
+              version: item.coreVersion
+            }),
+            "text-warning fw-semibold fs-7 mt-2"
+          )
+        );
       if (item.action === "update" && item.capabilityDiff?.requiresApproval)
         info.append(
           node(
@@ -194,7 +194,7 @@
       toggle.type = "checkbox";
       toggle.className = "form-check-input";
       toggle.checked = item.enabled === true;
-      toggle.disabled = !fullyInstalled(item);
+      toggle.disabled = !fullyInstalled(item) || (item.installedCompatible === false && !item.enabled);
       toggle.setAttribute("aria-label", App.t("frontend.addon_examples.toggle_utility", { name: item.name }));
       const switchLabel = node(
         "span",

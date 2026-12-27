@@ -218,7 +218,12 @@ function limitDefinitions(input) {
     };
   });
 }
-function manifest(input) {
+// A historical version can be compared or backed up even after a core upgrade.
+// Loading, installing or rolling back a package always requires a compatible core.
+function compatible(definition) {
+  return semver.satisfies(coreVersion, definition.core);
+}
+function manifest(input, { metadataOnly = false } = {}) {
   if (
     !input ||
     typeof input !== "object" ||
@@ -227,7 +232,7 @@ function manifest(input) {
     !slug(input.id) ||
     !semver.valid(input.version) ||
     !semver.validRange(input.core) ||
-    !semver.satisfies(coreVersion, input.core) ||
+    (!metadataOnly && !compatible(input)) ||
     typeof input.name !== "string" ||
     !input.name.trim() ||
     input.name.length > 100 ||
@@ -328,7 +333,7 @@ function decode(base64) {
   if (!data.length || data.length > MAX_ZIP || data.toString("base64") !== base64) throw fail();
   return data;
 }
-async function inspect(buffer) {
+async function inspect(buffer, { metadataOnly = false } = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length > MAX_ZIP || !buffer.length) throw fail();
   const files = new Map(),
     names = new Set();
@@ -395,7 +400,7 @@ async function inspect(buffer) {
   });
   let definition;
   try {
-    definition = manifest(JSON.parse(files.get("addon.json")?.toString("utf8") || ""));
+    definition = manifest(JSON.parse(files.get("addon.json")?.toString("utf8") || ""), { metadataOnly });
   } catch (error) {
     throw error.i18nKey ? error : fail();
   }
@@ -409,19 +414,22 @@ async function inspect(buffer) {
   if (referenced.some(name => !files.has(name))) throw fail();
   validateLocales(files, definition.i18n);
   workerCapabilityScan(files, definition);
+  return {
+    manifest: definition,
+    files,
+    digest: crypto.createHash("sha256").update(buffer).digest("hex"),
+    contentDigest: contentDigest(files),
+    bytes: buffer.length,
+    archive: buffer
+  };
+}
+function contentDigest(files) {
   const contentHash = crypto.createHash("sha256");
   for (const [name, content] of [...files.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     contentHash.update(String(Buffer.byteLength(name)) + ":" + name + ":" + String(content.length) + ":");
     contentHash.update(content);
   }
-  return {
-    manifest: definition,
-    files,
-    digest: crypto.createHash("sha256").update(buffer).digest("hex"),
-    contentDigest: contentHash.digest("hex"),
-    bytes: buffer.length,
-    archive: buffer
-  };
+  return contentHash.digest("hex");
 }
 // The archive has already passed inspect(). Require an exact match with its
 // validated file set without compressing and inspecting the same bytes again.
@@ -504,6 +512,8 @@ module.exports = {
   slug,
   key,
   filePath,
+  compatible,
+  contentDigest,
   manifest,
   settings,
   decode,

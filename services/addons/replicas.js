@@ -2,7 +2,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const semver = require("semver");
+const example = require("./example");
 const AddonPackage = require("../../models/AddonPackage");
 const AddonNode = require("../../models/AddonNode");
 const Addon = require("../../models/Addon");
@@ -11,6 +11,7 @@ const pkg = require("./package");
 const coreVersion = require("../../package.json").version;
 const verified = new Map();
 const pending = new Map();
+const reportSamples = new Map();
 const CHECK_MS = 10000;
 const FRESH_MS = 20000;
 // Keep the validated ZIP and expanded bytes within a per-process budget.
@@ -64,7 +65,7 @@ async function retain(parsed) {
     { upsert: true }
   );
 }
-function matches(parsed, doc) {
+function matches(parsed, doc, options) {
   if (
     parsed.digest !== doc.digest ||
     parsed.manifest.id !== doc._id ||
@@ -74,12 +75,12 @@ function matches(parsed, doc) {
     throw new AppError(503, "addons.package_mismatch");
   // Normalized manifest must match DB metadata as well as package identity.
   if (
-    require("./governance").fingerprint(pkg.manifest(doc.manifest)) !==
+    require("./governance").fingerprint(pkg.manifest(doc.manifest, options)) !==
     require("./governance").fingerprint(parsed.manifest)
   )
     throw new AppError(503, "addons.package_mismatch");
 }
-async function hydrate(doc) {
+async function hydrate(doc, options) {
   const manager = require("./manager");
   const directory = manager.directory(doc._id, doc.digest);
   let archive;
@@ -92,8 +93,8 @@ async function hydrate(doc) {
     archive = Buffer.isBuffer(saved.archive) ? saved.archive : Buffer.from(saved.archive.buffer);
   }
   const previous = inspected.get(doc.digest)?.parsed;
-  const parsed = previous?.archive.equals(archive) ? previous : await pkg.inspect(archive);
-  matches(parsed, doc);
+  const parsed = previous?.archive.equals(archive) ? previous : await pkg.inspect(archive, options);
+  matches(parsed, doc, options);
   // Persist trusted legacy packages on first use; never import untrusted code into replicas.
   if (!doc.trust?.contentDigest) throw new AppError(503, "addons.trust_required");
   if (doc.trust.source !== "official") await require("./governance").requireTrusted(parsed);
@@ -125,11 +126,11 @@ async function hydrate(doc) {
     }
   }
   await pkg.verifyDirectory(directory, parsed.files);
-  remember(parsed);
+  if (!options?.metadataOnly) remember(parsed);
   return directory;
 }
-async function ensure(doc, { force = false } = {}) {
-  pkg.manifest(doc.manifest);
+async function checkPolicy(doc, options) {
+  pkg.manifest(doc.manifest, options);
   if (storagePolicy(doc.manifest) === "blocked") throw new AppError(503, "addons.shared_storage_required");
   if (doc.manifest.native && !doc.trust?.allowNative) throw new AppError(503, "addons.native_trust_required");
   if (doc.trust?.source === "checksum") {
@@ -137,6 +138,15 @@ async function ensure(doc, { force = false } = {}) {
     if (!trust || trust.revokedAt) throw new AppError(503, "addons.trust_required");
     if (doc.manifest.native && !trust.allowNative) throw new AppError(503, "addons.native_trust_required");
   }
+}
+async function verifyForBackup(doc) {
+  // Recheck the exact bytes even on a warm node. This never marks a revision ready to run.
+  const options = { metadataOnly: true };
+  await checkPolicy(doc, options);
+  await hydrate(doc, options);
+}
+async function ensure(doc, { force = false } = {}) {
+  await checkPolicy(doc);
   const key = doc._id + ":" + doc.digest;
   const token = require("./governance").fingerprint({ manifest: doc.manifest, trust: doc.trust });
   const cached = verified.get(key);
@@ -156,12 +166,50 @@ async function ensure(doc, { force = false } = {}) {
 function clear() {
   verified.clear();
   inspected.clear();
+  reportSamples.clear();
   inspectedBytes = 0;
+}
+
+// Cache only inspected metadata per public example. Fingerprint the actual package
+// inputs each time, including promoted files, nested components and shared assets.
+async function sampleInfo(id) {
+  const files = await example.packageFiles(id);
+  const digest = pkg.contentDigest(files);
+  let cached = reportSamples.get(id);
+  if (cached?.digest !== digest) {
+    const task = example
+      .archive(files)
+      .then(buffer => pkg.inspect(buffer, { metadataOnly: true }))
+      .then(parsed => parsed.manifest);
+    cached = { digest, task };
+    reportSamples.set(id, cached);
+  }
+  if (!cached.manifest) {
+    try {
+      cached.manifest = await cached.task;
+      // Keep no request context from the promise after inspection completes.
+      delete cached.task;
+    } catch (error) {
+      if (reportSamples.get(id) === cached) reportSamples.delete(id);
+      throw error;
+    }
+  }
+  const { manifest } = cached;
+  return {
+    id,
+    version: manifest.version,
+    core: manifest.core,
+    dataVersion: manifest.dataVersion,
+    mode: mode(manifest),
+    compatible: pkg.compatible(manifest),
+    contentDigest: digest,
+    permissions: [...manifest.permissions]
+  };
 }
 async function report() {
   const [installed, samples, nodes] = await Promise.all([
     Addon.find().sort({ _id: 1 }).lean(),
-    require("./example").list(),
+    Promise.all(example.ids().map(sampleInfo)),
     AddonNode.find().lean()
   ]);
   const fresh = nodes.filter(n => Date.now() - new Date(n.checkedAt).getTime() < FRESH_MS);
@@ -170,7 +218,7 @@ async function report() {
     id: doc._id,
     version: doc.manifest.version,
     core: doc.manifest.core,
-    compatible: semver.satisfies(coreVersion, doc.manifest.core),
+    compatible: pkg.compatible(doc.manifest),
     dataVersion: Number(doc.manifest.dataVersion || 1),
     mode: mode(doc.manifest),
     storage: storagePolicy(doc.manifest),
@@ -204,22 +252,7 @@ async function report() {
     activeNodes: fresh.length,
     missingNodes: Math.max(0, expected - fresh.length),
     installed: installed.map(matrix),
-    examples: await Promise.all(
-      samples.map(async sample => {
-        const manifest = await require("./example").manifest(sample.id);
-        const parsed = await pkg.inspect(await require("./example")(sample.id));
-        return {
-          id: sample.id,
-          version: manifest.version,
-          core: manifest.core,
-          dataVersion: Number(manifest.dataVersion || 1),
-          mode: mode(manifest),
-          compatible: semver.satisfies(coreVersion, manifest.core),
-          contentDigest: parsed.contentDigest,
-          permissions: manifest.permissions
-        };
-      })
-    )
+    examples: samples
   };
 }
-module.exports = { ensure, retain, matches, report, mode, storagePolicy, clear, FRESH_MS };
+module.exports = { ensure, verifyForBackup, retain, matches, report, mode, storagePolicy, clear, FRESH_MS };

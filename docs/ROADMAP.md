@@ -1,3 +1,7 @@
+## [Tiện ích · 1.171.1](ADDONS.md)
+
+Khi nghiệm thu trên nhiều node, cho hai tài khoản chạy đồng thời rồi yêu cầu tắt tiện ích khi còn một lượt chưa xong. Kiểm tra trạng thái sẵn sàng trước thao tác tắt, thời điểm giải phóng khóa, số lượt từ chối vì hết chỗ và lịch sử cách ly. Đối chiếu danh mục, menu nhanh và trang đang mở sau khi đổi quyền và kết nối lại.
+
 ## [Nghiệm thu Zalo Bot và MCP · 1.169.0](ZALO_MCP_DIALOGUE.md)
 
 Dùng bot thử và đầu nhận do ứng dụng cung cấp để đối soát từng mốc giao, đọc, xác nhận và trả lời. Xác minh yêu cầu duyệt của Muse, giới hạn nhóm và thời hạn OAuth trước khi mở tự động. Thử riêng từng định dạng tệp với clamd.

@@ -339,6 +339,11 @@
       };
       add(App.t("addon_performance.calls"), formatter.format(item.calls));
       add(
+        App.t("addon_performance.capacity_rejected"),
+        formatter.format(item.capacityRejected ?? 0),
+        item.capacityRejected ? "text-warning" : ""
+      );
+      add(
         App.t("addon_performance.errors"),
         item.calls ? formatter.format(item.errors) + " (" + formatter.format(item.errorPercent) + "%)" : "—",
         item.errors ? "text-danger" : ""
@@ -374,6 +379,7 @@
         return;
       }
       const active = items.filter(item => item.calls > 0).length;
+      const rejected = items.reduce((n, item) => n + (item.capacityRejected ?? 0), 0);
       metricsNote.append(
         node(
           "strong",
@@ -395,7 +401,9 @@
                 calls: items.reduce((n, x) => n + x.calls, 0),
                 errors: items.reduce((n, x) => n + x.errors, 0)
               })
-            : App.t("addon_performance.idle"),
+            : rejected
+              ? App.t("addon_performance.rejected_only", { rejected })
+              : App.t("addon_performance.idle"),
           "fw-bold my-2"
         ),
         node("div", App.t("addon_performance.details"), "text-muted"),
@@ -557,24 +565,9 @@
         );
 
         const diff = info.capabilityDiff || {};
-        const additions = [
-          ...(diff.addedPermissions || []).map(value => App.t("frontend.addon_examples.new_permission") + value),
-          ...(diff.addedRoutes || []).map(value => App.t("frontend.addon_examples.new_route") + value),
-          ...(diff.publicAssetsAdded || []).map(value => App.t("frontend.addon_manager.new_public_asset") + value),
-          ...(diff.accessExpanded ? [App.t("frontend.addon_manager.access_audience_expanded")] : []),
-          ...(diff.nativeAdded ? [App.t("frontend.addon_examples.adds_native_node_code")] : []),
-          ...(diff.homepageAdded ? [App.t("frontend.addon_examples.can_replace_homepage")] : []),
-          ...(diff.dataVersionChanged
-            ? [
-                App.t("frontend.addon_manager.data_schema_v_v", {
-                  fromDataVersion: diff.fromDataVersion,
-                  toDataVersion: diff.toDataVersion
-                })
-              ]
-            : [])
-        ];
+        const additions = window.addonCapabilityChanges(diff);
         if (additions.length) {
-          const warning = node("div", "", "alert alert-warning py-3 px-4 mb-4");
+          const warning = node("div", "", "alert alert-warning py-3 px-4 mb-4 text-break");
           warning.append(
             node("div", App.t("frontend.addon_manager.capability_changes_require_approval"), "fw-bold mb-2")
           );
@@ -637,7 +630,9 @@
             let capabilityApproval;
             if (diff.requiresApproval) {
               const approved = await App.confirm(
-                App.t("frontend.addon_manager.this_update_requests_new_capabilities_approve_the_exact_changes_s")
+                App.t("frontend.addon_examples.this_update_requests_new_capabilities_approve_update", {
+                  value: additions.map(line => "• " + line).join("\n")
+                })
               );
               if (!approved) return;
               capabilityApproval = diff.fingerprint;

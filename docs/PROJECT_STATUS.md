@@ -1,3 +1,7 @@
+## [Tiện ích · 1.171.1](ADDONS.md)
+
+Các lượt chạy độc lập có thể dùng cùng tiện ích mà vẫn giữ phiên native trên node. Bảng hiệu năng tách lượt bị từ chối do đạt giới hạn. Thư viện hiển thị gói không tương thích theo từng mục và cho phép thay thế khi đủ điều kiện. Giữ định dạng sao lưu v2, các gói đã cài và cấu hình hiện tại. Không cần chuyển đổi dữ liệu.
+
 ## [Zalo Bot và MCP hai chiều · 1.169.0](ZALO_MCP_DIALOGUE.md)
 
 Đọc và xác nhận tin nhóm hoặc riêng theo ứng dụng, sự kiện HTTPS có chữ ký và kiểm tra lại quyền trước khi gửi. Các quyền đọc, gửi tự động, liên kết và tệp đều cần bật riêng. Chưa xác nhận tác vụ nền của Muse hoặc trích dẫn tin gốc trên Zalo.
