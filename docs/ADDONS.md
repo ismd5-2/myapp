@@ -2,6 +2,8 @@
 
 ## Vận hành tiện ích · 1.171.1
 
+**File Manager 1.5.1** sửa trường hợp ngắt kết nối khi máy chủ còn đang tạo bản ghi tải lên và dọn bộ lắng nghe sau khi tải xuống. Với gói đã cài, mở **Quản trị → Tiện ích → Thư viện Tiện ích → Có cập nhật** để cập nhật riêng. Phiên bản này giữ cấu trúc dữ liệu và các quyền hiện tại. Sao lưu cả MongoDB và volume trước khi đổi gói vì bản sao JSON không bao gồm các tệp GridFS.
+
 - Khi thay đổi trạng thái hoặc quyền, menu nhanh, danh mục và trang đang mở dùng chung một lần đọc danh sách được phép truy cập của tài khoản. Khi kết nối lại, hệ thống kiểm tra lại danh sách. Ô tìm kiếm và bộ lọc được giữ khi danh mục cập nhật.
 - Trong **Thư viện Tiện ích**, kiểm tra phạm vi core của gói đã cài và gói mới. Một bản cũ ngoài phạm vi hỗ trợ vẫn có thể được thay bằng phiên bản cao hơn, tương thích. Hệ thống xác minh bản cũ để sao lưu, giữ kiểm tra nguồn tin cậy, dữ liệu và quyền của bản mới. Không chạy hay quay lại mã không tương thích. Nếu gói bị chặn, kiểm tra nguồn, phiên bản và tính toàn vẹn trước khi thử lại.
 - Trước khi duyệt, đối chiếu chế độ chạy cũ và mới, tên công cụ MCP và phạm vi quyền được thêm hoặc bỏ. Mã native chạy trong tiến trình máy chủ cần được xem xét như mã của chính ứng dụng.
