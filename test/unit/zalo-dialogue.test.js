@@ -168,3 +168,89 @@ test("File grants validate actual image data, bounded workbooks, AAC frames and 
     assert.equal(rules.classify(rule, { text: "caption" }, asset, all).decision, "block");
   }
 });
+
+test("Zalo wait keeps a commit racing the first read and checks Mongo again at timeout", async t => {
+  const { Client } = require("../../models/Mcp");
+  const waiters = require("../../services/zaloBot/waiters");
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+  const client = { _id: id(), grant: { accessHash: id() } };
+  const controller = new AbortController();
+  let address;
+  t.mock.method(Client, "findOneAndUpdate", (_, update) => {
+    address = update[0].$set.zaloWait;
+    return { select: () => ({ lean: async () => ({}) }) };
+  });
+  t.mock.method(Client, "updateOne", async filter => {
+    assert.equal(filter.zaloWait, address);
+    return { matchedCount: 1 };
+  });
+  const empty = { events: [] };
+  const ready = { events: [{ messageRef: id() }] };
+  let scans = 0;
+  const raced = await waiters.wait(client, now + 25000, controller.signal, async () => {
+    if (++scans === 1) {
+      waiters.notify(address);
+      return empty;
+    }
+    return ready;
+  });
+  assert.equal(raced.page, ready);
+  assert.equal(waiters.receive({ id: address }), false);
+
+  for (const fallback of [empty, ready]) {
+    const firstRead = Promise.withResolvers();
+    scans = 0;
+    const waiting = waiters.wait(client, Date.now() + 25000, controller.signal, async () => {
+      firstRead.resolve();
+      return ++scans === 1 ? empty : fallback;
+    });
+    await firstRead.promise;
+    t.mock.timers.tick(24999);
+    assert.equal(scans, 1);
+    t.mock.timers.tick(1);
+    assert.equal((await waiting).page, fallback);
+    assert.equal(scans, 2);
+    assert.equal(waiters.receive({ id: address }), false);
+  }
+});
+
+test("Agent waits outside the model, refreshes once and advances only over processed list pages", async t => {
+  const { watchZaloGroups } = require("../../examples/zalo-events-wait");
+  const requests = [],
+    refreshes = [],
+    calls = [];
+  const pages = [
+    new Response(null, { status: 401 }),
+    Response.json({ events: [], nextCursor: "empty" }),
+    Response.json({ events: [{ messageRef: "a" }, { messageRef: "b" }], nextCursor: "after-b" }),
+    new Response(null, { status: 409 })
+  ];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push(url.searchParams.get("cursor"));
+    assert.equal(options.redirect, "error");
+    assert.equal(url.pathname, "/mcp/zalo/events/wait");
+    return pages.shift();
+  });
+  await watchZaloGroups({
+    origin: "https://example.invalid",
+    getAccessToken: async ({ refresh }) => {
+      refreshes.push(refresh);
+      return "fixture";
+    },
+    callTool: async (name, args) => {
+      calls.push([name, args]);
+      if (name === "zalo_group_messages_list")
+        return { messages: [{ messageRef: "a" }], nextCursor: "after-a", hasMore: true };
+      return { acknowledged: ["a"], rejected: [] };
+    },
+    handle: async message => calls.push(["handle", message.messageRef])
+  });
+  assert.deepEqual(requests, [null, null, "empty", "after-a"]);
+  assert.deepEqual(refreshes, [false, true, false, false]);
+  assert.deepEqual(calls, [
+    ["zalo_group_messages_list", { cursor: "empty", onlyUnacknowledged: true }],
+    ["handle", "a"],
+    ["zalo_group_messages_ack", { messageRefs: ["a"] }]
+  ]);
+});
