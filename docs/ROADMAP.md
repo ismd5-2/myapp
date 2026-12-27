@@ -1,3 +1,7 @@
+## [Nghiệm thu chờ tin nhóm Zalo · 1.173.0](ZALO_MCP_DIALOGUE.md)
+
+Xác minh trên bot và Agent thử đã được cấp quyền. Kiểm tra không gọi mô hình khi rảnh, chỉ xử lý một lần sau khi nối lại, gia hạn OAuth, dừng kết nối cũ và quyền nhóm trên các máy chủ khác nhau. Đối chiếu ACK trước khi bỏ lịch kiểm tra cũ.
+
 ## [Nghiệm thu Facebook Messenger · 1.172.0](FACEBOOK_MESSENGER.md)
 
 Thử riêng Fanpage và tài khoản cá nhân đã được phép. Xác nhận sự kiện HTTPS, quyền OAuth, mã tin, trạng thái gửi và rút đồng ý trên thiết bị. Chỉ cấp quyền gửi sau khi nghiệm thu đọc và xem trước.

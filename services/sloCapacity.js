@@ -125,6 +125,7 @@ function classify(req) {
   const path = String(req.path || req.originalUrl || "")
     .split("?")[0]
     .toLowerCase();
+  if (path === "/mcp/zalo/events/wait") return null;
   if (path.startsWith("/api/bff/v1/web/")) return "bffWeb";
   if (path.startsWith("/api/bff/v1/mobile/")) return "bffMobile";
   if (path.startsWith("/api/bff/v1/admin/")) return "bffAdmin";

@@ -3,6 +3,7 @@ const express = require("express");
 const access = require("../services/mcp/policy");
 const oauth = require("../services/mcp/oauth");
 const transport = require("../services/mcp/transport");
+const zaloEvents = require("../services/mcp/zaloEvents");
 const router = express.Router({ strict: true, caseSensitive: true });
 
 function endpoint(handle) {
@@ -20,7 +21,7 @@ function endpoint(handle) {
         return res.status(403).end();
       await handle(req, res, origin);
     } catch (error) {
-      if (res.headersSent) return;
+      if (res.headersSent || res.destroyed) return;
       if (error instanceof oauth.OAuthError) return res.status(error.status).json({ error: error.message });
       res.status(503).json({ error: "temporarily_unavailable" });
     }
@@ -53,6 +54,13 @@ for (const route of ["token", "revoke"]) {
     })
   );
 }
+router.all(
+  "/mcp/zalo/events/wait",
+  endpoint((req, res, origin) => {
+    if (req.method !== "GET") return res.set("Allow", "GET").status(405).end();
+    return zaloEvents.wait(req, res, origin);
+  })
+);
 router.post("/mcp", endpoint(transport.serve));
 router.all("/mcp", (_req, res) => res.set("Allow", "POST").status(405).end());
 module.exports = router;

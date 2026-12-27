@@ -191,5 +191,48 @@ test(
     await direct("/ai off");
     assert.equal((await privateList()).messages.length, 0);
     assert.equal(await Event.countDocuments({ kind: "PRIVATE", body: { $exists: true } }), 0);
+    await t.test("group signals are scoped, paged and independent of webhook configuration", async () => {
+      const cursor = (await list(limited)).nextCursor;
+      assert.throws(() => inbox.groupEvents(full, cursor));
+      const row = {
+        owner,
+        client: limited._id,
+        generation: limited.generation,
+        bot: bot._id,
+        target: target._id,
+        kind: "GROUP",
+        expires: new Date(Date.now() + 60000)
+      };
+      const excluded = [
+        { target: id() },
+        { generation: id() },
+        { owner: new mongoose.Types.ObjectId() },
+        { client: full._id },
+        { bot: id() },
+        { kind: "PRIVATE" },
+        { acknowledgedAt: new Date() },
+        { revokedAt: new Date() },
+        { expires: new Date(0) }
+      ];
+      const rows = [...excluded, ...Array.from({ length: 51 }, () => ({}))].map((extra, i) => ({
+        ...row,
+        ...extra,
+        _id: id(),
+        sourceKey: id(),
+        position: i + 100,
+        body: "must not decrypt"
+      }));
+      await Event.insertMany(rows);
+      const first = await inbox.groupEvents(limited, cursor)();
+      assert.equal(first.events.length, 50);
+      assert.equal(first.hasMore, true);
+      const last = await inbox.groupEvents(limited, first.nextCursor)();
+      assert.equal(last.hasMore, false);
+      assert.deepEqual(
+        [...first.events, ...last.events].map(e => e.messageRef),
+        rows.slice(excluded.length).map(r => r._id)
+      );
+      assert.equal(await Event.countDocuments({ position: { $gte: 100 }, readAt: { $exists: true } }), 0);
+    });
   }
 );

@@ -1,6 +1,6 @@
-# MCP Server · 1.172.0
+# MCP Server · 1.173.0
 
-Xem [Zalo Bot](ZALO_BOT.md) để xác minh bot và [MCP hai chiều](ZALO_MCP_DIALOGUE.md) để cấp quyền theo nhóm, chat riêng và webhook sự kiện. Đăng ký cũ giữ nguyên bốn công cụ cho đến khi chủ tài khoản thay đổi quyền và kết nối lại.
+Xem [Zalo Bot](ZALO_BOT.md) để xác minh bot và [MCP hai chiều](ZALO_MCP_DIALOGUE.md) để cấp quyền theo nhóm, chat riêng, long polling và webhook sự kiện. Đăng ký cũ giữ nguyên bốn công cụ cho đến khi chủ tài khoản thay đổi quyền và kết nối lại.
 
 Xem [trợ lý vận hành P29–P40](MCP_DESK.md) để tạo quy trình, nhập báo cáo, đặt lịch và quản lý dữ liệu riêng.
 
@@ -10,7 +10,7 @@ Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Ser
 
 ## Thành phần và giới hạn
 
-Admin gọi `/api/admin/core/mcp` bằng phiên quản trị hiện có. Ứng dụng MCP bên ngoài thực hiện OAuth rồi gọi `POST /mcp` bằng access token. Hai đường này tách biệt. Cookie đăng nhập và API key cũ không cấp quyền cho MCP. Máy chủ không gửi dữ liệu tới ứng dụng khi chưa có yêu cầu.
+Admin gọi `/api/admin/core/mcp` bằng phiên quản trị hiện có. Ứng dụng MCP bên ngoài thực hiện OAuth rồi gọi `POST /mcp` bằng access token. Hai đường này tách biệt. Cookie đăng nhập và API key cũ không cấp quyền cho MCP. Ứng dụng chat có thể nhận thông báo qua webhook được cấu hình riêng. Ứng dụng đọc nhóm Zalo cũng có thể chủ động chờ tin bằng HTTP.
 
 Ứng dụng bên ngoài dùng MCP Client để xin quyền vào QuangIT. QuangIT cũng có thể chạy một MCP Client riêng để tra tài liệu OpenAI và PR GitHub. Bộ lập lịch chạy báo cáo, theo dõi sự kiện và quy trình đã được chủ tài khoản cho phép. Tác nhân AI tùy chọn xếp ưu tiên trong báo cáo. Tắt máy chủ nhận kết nối vào không dừng lịch và không xóa thông tin xác thực kết nối ra ngoài.
 
@@ -195,9 +195,10 @@ Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và
 | `GET /mcp/oauth/authorize` | `response_type=code`, `client_id`, `redirect_uri`, `scope` khớp toàn bộ tập đã đăng ký, `resource`, `state` ngẫu nhiên, `code_challenge` và `code_challenge_method=S256`. Trình duyệt tới Admin với mã yêu cầu tạm ở fragment |
 | `POST /mcp/oauth/token` | Form URL encoded gồm `client_id`, `resource`, `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri`. Gia hạn dùng `grant_type=refresh_token`, `client_id`, `resource`, `refresh_token` và có thể kèm lại cùng phạm vi |
 | `POST /mcp/oauth/revoke` | Form URL encoded gồm `client_id`, `token` và tùy chọn `token_type_hint` |
+| `GET /mcp/zalo/events/wait` | [Chờ tin nhóm Zalo](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) bằng Bearer và scope `mcp.zalo.messages.read`. Tham số `cursor` và `timeout` tùy chọn. Mặc định 25 giây, tối đa 30 giây |
 | `POST /mcp` | Streamable HTTP, một JSON-RPC cho mỗi POST, phản hồi JSON. Không mở kênh SSE thường trực. Gửi Bearer trong header và Accept gồm application/json, text/event-stream |
 
-SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời MCP là 3 giây.
+SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời `POST /mcp` là 3 giây.
 
 ### API quản trị theo ứng dụng
 

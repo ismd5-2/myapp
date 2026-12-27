@@ -4,9 +4,9 @@ Mặc định tắt. Xem cách cấp biến FB_ và quay lui ở liên kết tr�
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
-## [Zalo MCP hai chiều · 1.169.0](docs/ZALO_MCP_DIALOGUE.md)
+## [Zalo MCP và long polling · 1.173.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
 
-Mặc định tắt. Dừng bot trước khi quay lui.
+Mặc định tắt. Đặt timeout đọc của proxy 60 giây. Dừng bot và tiến trình chờ trước khi quay lui.
 
 ## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
 
@@ -122,7 +122,7 @@ Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài n
 
 ## MCP Server · 1.110.0 · 14/12/2026
 
-MCP mặc định tắt. Dùng app, MongoDB và lockfile hiện có, không thêm cổng hay khóa chung. Đặt đúng URL HTTPS. Proxy chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/oauth/*` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body hay query OAuth. Trước khi phục hồi hoặc hạ phiên bản, ngắt mọi phiên. Kiểm tra lại trước khi mở truy cập ngoài.
+MCP mặc định tắt. Dùng app, MongoDB và lockfile hiện có. Đặt đúng URL HTTPS. Proxy chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/oauth/*`, `/mcp/zalo/events/wait` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token hay query. Trước khi phục hồi hoặc hạ phiên bản, ngắt mọi phiên. Kiểm tra lại trước khi mở truy cập ngoài.
 
 ## ISMD5 1.109.0 · Nguồn GitHub và nâng cấp máy chủ
 
