@@ -8,11 +8,19 @@ const code = () => randomBytes(15).toString("hex");
 const current = bot => bot && bot.active && bot.verified && bot.origin === origin();
 const own = (bot, owner) => String(bot.owner) === String(owner);
 const url = bot => bot.origin + "/api/integrations/zalo/webhook/" + bot._id;
+function readResult(reply) {
+  const { result, error } = reply;
+  check(error !== "network", "network", 503);
+  check(error !== "401", "badToken");
+  check(error !== "429", "rateLimited", 429);
+  check(!error && result && typeof result === "object" && !Array.isArray(result), "apiResponse", 502);
+  return result;
+}
 async function save(owner, name, token, replace) {
   const base = origin();
   check(/^https:\/\//.test(base), "https");
-  const { result } = await provider.call(token, "getMe");
-  check(result && typeof result.id === "string" && result.id.length > 0, "badToken");
+  const result = readResult(await provider.call(token, "getMe"));
+  check(typeof result.id === "string" && result.id.length > 0, "badToken");
   const fields = {
     name,
     token: wrap(token),
@@ -60,12 +68,12 @@ async function activate(bot, takeover = false, test = false) {
   const token = unwrap(bot.token),
     endpoint = url(bot);
   const info = await provider.call(token, "getWebhookInfo");
-  check(info.result && typeof info.result === "object", "network");
-  const previous = info.result.url;
+  const previous = info.missingWebhook ? "" : readResult(info).url;
+  check(typeof previous === "string", "apiResponse", 502);
+  check(!test || previous, "webhookMissing");
   check(!previous || previous === endpoint || (!test && takeover), "conflict");
-  check(!test || previous === endpoint, "conflict");
-  const who = await provider.call(token, "getMe");
-  check(typeof who.result?.id === "string" && hash(who.result.id) === bot.account, "badToken");
+  const who = readResult(await provider.call(token, "getMe"));
+  check(typeof who.id === "string" && hash(who.id) === bot.account, "badToken");
   const reply = test
     ? await provider.call(token, "testWebhook")
     : await provider.call(token, "setWebhook", { url: endpoint, secret_token: unwrap(bot.hook) });
@@ -80,10 +88,10 @@ async function activate(bot, takeover = false, test = false) {
       $set: {
         verified,
         active: verified,
-        groups: who.result.can_join_groups === true,
+        groups: who.can_join_groups === true,
         diagnostic,
         tested: new Date(),
-        ...(!verified || who.result.can_join_groups !== true ? { mcp: false } : {}),
+        ...(!verified || who.can_join_groups !== true ? { mcp: false } : {}),
         ...(!verified ? { revision: id() } : {})
       }
     }

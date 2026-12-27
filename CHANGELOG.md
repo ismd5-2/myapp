@@ -7,6 +7,11 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.166.2 · 27/12/2026
+
+- [Zalo Bot](docs/ZALO_BOT.md) phân biệt phản hồi chưa tìm thấy webhook khi đăng ký lần đầu với lỗi kết nối. Kiểm tra webhook chưa đăng ký sẽ hướng dẫn bước tiếp theo.
+- Sửa khoảng trống bên phải trang Zalo Bot trên điện thoại khi các ô chọn đã được khởi tạo.
+
 ## 1.166.1 · 27/12/2026
 
 - [Standalone](standalone-installer/ONLINE_INSTALL.md) tự cài và kiểm tra bộ điều phối VPN sau khi xác minh HTTPS, kể cả khi cài offline hoặc tiếp tục cài đặt. Chỉ tạo container cho hồ sơ VPN đã bật. Đặt `QUANGIT_VPN_ENABLED=0` để bỏ qua.

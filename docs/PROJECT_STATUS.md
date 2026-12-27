@@ -1,3 +1,7 @@
+## [Zalo Bot · 1.166.2](ZALO_BOT.md)
+
+Đăng ký lần đầu xử lý riêng mã 404 trong phản hồi HTTP 200 của Zalo. Giữ kiểm tra danh tính và xác nhận chuyển địa chỉ. Sửa tràn ngang do ô chọn ẩn trong trang quản trị. Bản cập nhật giữ nguyên cấu hình bot và đường ra.
+
 ## [Studio Giao diện · 1.166.0](LAYOUT_STUDIO_PRO.md#website-workspace)
 
 Vùng sửa Website mở sẵn danh sách trang, thu gọn cột thuộc tính và lịch sử. Ô tìm kiếm lọc theo tên, nhóm và phần đường dẫn riêng của trang. Trên điện thoại, bảng công cụ mở theo yêu cầu. Các mẫu email và bố cục lỗi HTTP dùng cùng thứ tự nút thao tác. Giữ nguyên phân quyền, kiểm tra xung đột và bước duyệt xuất bản. Không cần chuyển đổi dữ liệu.
