@@ -60,8 +60,9 @@ function definition(key) {
   let manager = null;
   if (key === "translation_lara_api_keys") manager = "languages";
   if (/^(?:email_template_|document_template_)/.test(key)) manager = "email-studio";
-  if (/^(site_(?:logo|favicon|announcement|time_zone|date_time_format)|pwa_)/.test(key) || key === "table_presentation")
-    manager = "website-settings";
+  if (/^(site_(?:logo|favicon|announcement)|pwa_)/.test(key)) manager = "website-settings";
+  if (key === "site_time_zone" || key === "site_date_time_format") manager = "siteTime";
+  if (key === "table_presentation") manager = "tables";
   const consumer = /^smtp_/.test(key)
     ? key.startsWith("smtp_health_")
       ? "services/smtpHealth.js"

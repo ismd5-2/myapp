@@ -82,7 +82,7 @@ test(
         email: "ui6-reader@example.invalid",
         passwordHash: "unused",
         role: "user",
-        permissions: { admin: ["settings.read", "email.read", "cron.read", "layout.read", "users.read"] },
+        permissions: { admin: ["settings.read", "cron.read", "layout.read", "users.read"] },
         settings: { loginAlerts: false }
       });
       const session = await services.auth.createSession(owner, { get: () => "UI6 browser fixture", ip: "127.0.0.1" });
@@ -379,8 +379,8 @@ test(
       assert.equal(addonWrites.length, 1, "selection/inspection never installs a package");
       await addonView.context.close();
 
-      // Use actual controllers and CSRF, intercept only mutations; no settings/media/provider write.
-      stage = "site form and images";
+      // Exercise the SMTP retry and block all settings/media writes.
+      stage = "legacy SMTP link and retry";
       limiter.reset();
       const { page, context } = await createPage("vi", "dark", 390),
         writes = [],
@@ -414,6 +414,16 @@ test(
         }
         return request.continue();
       });
+      await page.goto(base + "/admin?tab=site&siteTab=smtp", { waitUntil: "domcontentloaded" });
+      const retry = "[data-admin-panel] .text-danger + button";
+      await page.waitForSelector(retry);
+      assert.equal(new URL(page.url()).searchParams.get("tab"), "smtp");
+      assert.equal(new URL(page.url()).searchParams.has("siteTab"), false);
+      await page.$eval(retry, el => el.click());
+      await page.waitForSelector('[data-site-settings-save="smtp"]');
+      assert.deepEqual(auxiliaryReads, ["/api/admin/smtp", "/api/admin/smtp"]);
+      auxiliaryReads.length = 0;
+      stage = "site form and images";
       await page.goto(base + "/admin?tab=site", { waitUntil: "networkidle0" });
       await page.waitForSelector('[data-site-settings-save="basic"]');
       assert.deepEqual(auxiliaryReads, []);
@@ -444,12 +454,6 @@ test(
       await page.click("[data-site-announcement] .announcement-dismiss");
       await page.waitForSelector("[data-site-announcement]", { hidden: true });
       assert.equal(writes.length, 0);
-      await page.$eval("#site-tab-smtp", el => el.click());
-      await page.waitForSelector("#site-pane-smtp .text-danger + button");
-      assert.equal(new URL(page.url()).searchParams.get("siteTab"), "smtp");
-      await page.$eval("#site-pane-smtp .text-danger + button", el => el.click());
-      await page.waitForSelector('[data-site-settings-save="smtp"]');
-      assert.deepEqual(auxiliaryReads, ["/api/admin/smtp", "/api/admin/smtp"]);
       await page.$eval("#site-tab-basic", el => el.click());
       assert.equal(
         await page.$eval('[data-site-settings-save="basic"]', el => el.form.querySelector("input[required]").value),
@@ -475,6 +479,8 @@ test(
       await page.waitForSelector(".app-toast-error");
       assert.equal(writes.length, 1);
       assert.equal(writes[0].body.appName, "UI6 Fixture");
+      assert.equal(Object.hasOwn(writes[0].body, "timeZone"), false);
+      assert.equal(Object.hasOwn(writes[0].body, "dateTimeFormat"), false);
       assert.match(writes[0].body.websiteRevision, /^[a-f0-9]{64}$/);
       assert.ok(writes[0].csrf);
       const pick = async (policy, content, name, type) =>
@@ -524,9 +530,47 @@ test(
       await readView.page.waitForSelector('[data-site-settings-save="basic"]');
       assert.equal(await readView.page.$eval('[data-site-settings-save="basic"]', e => e.disabled), true);
       assert.equal(await readView.page.$eval('[data-site-image="logo"] input', e => e.disabled), true);
-      await readView.page.$eval("#site-tab-smtp", el => el.click());
-      await readView.page.waitForSelector('[data-site-settings-save="smtp"]:disabled');
+      await readView.page.evaluate(() => App.navigate("/admin?tab=siteTime"));
+      await readView.page.waitForSelector("#site-time-zone:disabled");
+      await readView.page.waitForSelector('[data-site-settings-save="siteTime"]:disabled');
+      assert.equal(await readView.page.$('[data-admin-subtab="smtp"], [data-admin-subtab="languages"]'), null);
+      await readView.page.goto(base + "/admin?tab=site&siteTab=tables", { waitUntil: "domcontentloaded" });
+      await readView.page.waitForSelector('[data-table-presentation-form] [name="mode"]:disabled');
+      assert.equal(new URL(readView.page.url()).searchParams.get("tab"), "tables");
+      assert.equal(new URL(readView.page.url()).searchParams.has("siteTab"), false);
       await readView.context.close();
+
+      stage = "SMTP reader without website permissions";
+      const mailReader = await User.create({
+        name: "Mail Reader",
+        username: "mail_reader_ui6",
+        email: "mail-reader-ui6@example.invalid",
+        passwordHash: "unused",
+        role: "user",
+        permissions: { admin: ["email.read"] },
+        settings: { loginAlerts: false }
+      });
+      const mailSession = await services.auth.createSession(mailReader, { get: () => "UI6 mail", ip: "127.0.0.1" });
+      const mailView = await createPage("vi", "dark", 390, mailSession.token);
+      const settingsReads = [];
+      mailView.page.on("request", req => {
+        if (new URL(req.url()).pathname === "/api/admin/site-settings") settingsReads.push(req.url());
+      });
+      await mailView.page.goto(base + "/admin?tab=smtp", { waitUntil: "domcontentloaded" });
+      await mailView.page.waitForSelector('[data-site-settings-save="smtp"]:disabled');
+      assert.deepEqual(settingsReads, []);
+      assert.equal(await mailView.page.$eval('[data-admin-tab="site"]', item => item.hidden), true);
+      assert.ok(await mailView.page.$('[data-admin-tab="system"][aria-current="page"]'));
+      assert.equal(
+        await mailView.page.$(
+          '[data-admin-subtab="siteTime"], [data-admin-subtab="tables"], [data-admin-subtab="configs"]'
+        ),
+        null
+      );
+      await mailView.page.type("[data-admin-feature-search] input", "smtp");
+      assert.ok(await mailView.page.$('#admin-feature-results a[href="/admin?tab=smtp"]'));
+      assert.equal(await mailView.page.$('#admin-feature-results a[href*="siteTab=smtp"]'), null);
+      await mailView.context.close();
 
       stage = "notification recipient pagination";
       limiter.reset();

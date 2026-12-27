@@ -1440,7 +1440,7 @@ Các giá trị phải đúng:
 | `UPDATE_SSH_KEY_PATH` | Khi chưa bật cập nhật trong Admin, dùng `/www/server/app-update/disabled_key` theo bước dưới. |
 | `UPDATE_SSH_FINGERPRINT` | Để trống khi chưa bật updater nội bộ. |
 
-Các biến Telegram, TMProxy, Pusher để trống nếu chưa dùng. SMTP nên cấu hình trong **Admin → Website → SMTP**: Compose hiện không chuyển các biến `SMTP_*` từ `.env` vào app.
+Để trống Telegram, TMProxy, Pusher nếu chưa dùng. Cấu hình tại **Admin → Hệ thống → Cấu hình → SMTP** vì Compose không chuyển `SMTP_*` từ `.env` vào app.
 
 ### File mount cho updater khi chưa bật
 
@@ -1556,7 +1556,7 @@ Nhập email nhận thông báo chứng chỉ khi Certbot hỏi. Kiểm tra cơ 
 1. Mở `https://quangit.pro/setup` từ IP được phép.
 2. Nhập họ tên, username từ 3 ký tự, email và mật khẩu từ **12 ký tự**; điền mô tả/từ khóa nếu cần.
 3. Hoàn tất cài đặt và đăng nhập admin. Không có tài khoản/mật khẩu admin mặc định.
-4. Trong **Admin → Website**, kiểm tra tên website, cấu hình SMTP, gửi email thử. Chỉ bật bắt buộc xác minh email sau khi SMTP hoạt động.
+4. Kiểm tra tên trong **Website**. Vào **Hệ thống → Cấu hình → SMTP** để gửi thử. Chỉ bật bắt buộc xác minh email sau khi SMTP hoạt động.
 5. Bật 2FA trong Hồ sơ → Bảo mật, lưu mã khôi phục. Thêm passkey theo [hướng dẫn passkey](docs/PASSKEYS.md).
 6. Tạo thử backup trong Admin và kiểm tra bản backup có thể khôi phục.
 7. Xóa hai dòng `allow`/`deny all` tạm khỏi location proxy, kiểm tra và reload Nginx để mở truy cập.
@@ -1842,7 +1842,7 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 - [ ] HTTPS hợp lệ, HTTP chuyển HTTPS, cơ chế gia hạn chứng chỉ hoạt động.
 - [ ] Đăng nhập admin bằng mật khẩu; 2FA/mã khôi phục và passkey hoạt động nếu đã bật.
 - [ ] `/setup` không còn cho tạo admin sau khi cài/khôi phục.
-- [ ] Admin → Website → SMTP gửi được thư thử; luồng quên mật khẩu/phê duyệt email dùng được.
+- [ ] Admin → Hệ thống → Cấu hình → SMTP gửi được thư thử. Kiểm tra quên mật khẩu và phê duyệt email.
 - [ ] Avatar, logo, file, CSS/JS tùy chỉnh và dữ liệu MongoDB còn đủ sau chuyển.
 - [ ] Socket.IO hoạt động: thay đổi/nhận thông báo cập nhật trực tiếp, không lỗi proxy/WebSocket.
 - [ ] Cron/tác vụ nền chạy trên một VPS phục vụ; kiểm tra lịch sử chạy trong Admin.
@@ -1893,7 +1893,7 @@ docker compose exec app npm run preflight -- --json --output=/app/backups/prefli
 
 `preflight` kiểm tra Node, biến bắt buộc, HTTPS/passkey, quyền ghi thư mục, MongoDB, setup, updater và SMTP. Mã thoát 1 khi có FAIL; `--strict` coi WARN là lỗi. WARN updater là bình thường nếu chưa dùng updater. Bản JSON không chứa khóa, mật khẩu hoặc URI kết nối; không dùng nó thay bản sao `.env`.
 
-Preflight độc lập cũng nhận biết cấu hình SMTP đã lưu trong MongoDB, không yêu cầu nhập lại vào biến môi trường. Kiểm tra này xác nhận đã có cấu hình host; vào **Admin → Website → SMTP** để kiểm tra kết nối hoặc gửi thư thử thực tế.
+Preflight chỉ xác nhận có máy chủ SMTP trong MongoDB hoặc biến môi trường. Vào **Admin → Hệ thống → Cấu hình → SMTP** để gửi thư thử.
 
 Trong **Admin → Hệ thống → Vận hành** có preflight, tải chẩn đoán và cấu hình cảnh báo. Theo dõi mặc định tắt; bật để kiểm tra mỗi 5 phút các ngưỡng dung lượng/RAM, backup quá hạn, offsite quá hạn, SSL sắp hết hạn và thư gửi thất bại. Cảnh báo dùng email quản trị hiện có với thời gian chờ chống gửi lặp; cần SMTP và email nhận cảnh báo đã cấu hình.
 

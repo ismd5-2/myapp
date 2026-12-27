@@ -36,6 +36,7 @@
     let errorPagesCleanup = null;
     let disposed = false;
     const formDrafts = [];
+    let unregisterTableGuard;
     const imageTasks = new Set();
     // Both composers use text nodes, so the preview cannot execute pasted HTML.
     function messagePreview() {
@@ -109,11 +110,365 @@
       return configsCleanup;
     }
 
+    async function settingsView(render) {
+      const host = node("div");
+      panel.replaceChildren(host);
+      async function load() {
+        host.replaceChildren(node("p", App.t("frontend.admin.loading_admin_module"), "text-muted"));
+        try {
+          await render(host);
+          if (!disposed && host.isConnected) App.adminUI?.refresh(host);
+        } catch (error) {
+          if (!disposed && host.isConnected)
+            host.replaceChildren(node("p", error.message || words.failed, "text-danger"), button(w("retry"), load));
+        }
+      }
+      await load();
+    }
+
+    function historyPanel(scope, host, fields) {
+      const fieldName = key => fields[key].labels?.[0]?.textContent || key;
+      const details = node("details", "", "website-review");
+      const list = node("div", "", "d-grid gap-3");
+      const load = button(wn("reload"), async () => {
+        load.disabled = true;
+        try {
+          const entries = await request("/api/admin/site-settings/history");
+          if (disposed) return;
+          list.replaceChildren();
+          for (const entry of entries.filter(e => e.scope === scope)) {
+            const changed = entry.changed.filter(key => Object.hasOwn(fields, key));
+            if (!changed.length) continue;
+            const row = node("div", "", "border-top pt-3");
+            const preview = node("div", "", "text-break");
+            const inspect = button(wn("review"), async () => {
+              inspect.disabled = true;
+              try {
+                const snapshot = await request("/api/admin/site-settings/history/" + entry._id);
+                const keys = snapshot.changed.filter(key => Object.hasOwn(fields, key));
+                preview.replaceChildren(node("strong", wn("previous")));
+                for (const key of keys) {
+                  const val = snapshot.previous[key];
+                  preview.append(
+                    node(
+                      "p",
+                      fieldName(key) +
+                        " · " +
+                        (typeof val === "boolean"
+                          ? App.t(val ? "notice_editor.enabled" : "notice_editor.disabled")
+                          : String(val)),
+                      "mb-1 text-break"
+                    )
+                  );
+                }
+                if (hasGrant("settings.write"))
+                  preview.append(
+                    button(wn("restore"), async () => {
+                      if (!(await App.confirm(wn("restoreHint"))) || disposed) return;
+                      for (const key of keys) {
+                        let input = fields[key];
+                        const value = snapshot.previous[key];
+                        if (key === "pageLoader")
+                          input = Array.from(host.querySelectorAll('[name="sitePageLoaderMode"]')).find(
+                            el => el.value === value
+                          );
+                        if (!input) continue;
+                        if (key === "timeZone" && !Array.from(input.options).some(option => option.value === value))
+                          input.add(new Option(value, value));
+                        if (input.type === "checkbox") input.checked = value;
+                        else if (input.type === "radio") input.checked = true;
+                        else input.value = value;
+                        for (const event of ["input", "change"])
+                          input.dispatchEvent(new Event(event, { bubbles: true }));
+                        if (input.tagName === "SELECT") window.jQuery?.(input).trigger("change.select2");
+                      }
+                      details.open = false;
+                      host.scrollIntoView({ block: "start" });
+                    })
+                  );
+              } catch (e) {
+                App.toast(e.message, true);
+              } finally {
+                inspect.disabled = false;
+              }
+            });
+            row.append(
+              node("span", App.formatDateTime(entry.at) + " · " + changed.map(fieldName).join(", "), "me-3 text-break"),
+              inspect,
+              preview
+            );
+            list.append(row);
+          }
+          if (!list.childElementCount) list.append(node("p", wn("empty")));
+        } catch (e) {
+          App.toast(e.message, true);
+        } finally {
+          load.disabled = false;
+        }
+      });
+      details.append(
+        node("summary", wn("history"), "fw-bold cursor-pointer"),
+        node("p", wn("recent"), "text-muted mt-3"),
+        load,
+        list
+      );
+      host.append(details);
+    }
+
+    async function siteTime(host) {
+      const data = await request("/api/admin/site-settings");
+      if (disposed || !host.isConnected) return;
+      let websiteRevision = data.websiteRevisions.general;
+      const form = node("form", "", "card border border-gray-200 shadow-sm");
+      const body = node("div", "", "card-body p-5 p-lg-8");
+      const grid = node("div", "", "row g-5");
+      const timeZone = select(
+        [...new Set(["UTC", App.siteTime.defaultZone, data.timeZone, ...(Intl.supportedValuesOf?.("timeZone") || [])])],
+        data.timeZone
+      );
+      const dateTimeFormat = select(App.siteTime.formats, data.dateTimeFormat);
+      for (const [control, caption, id] of [
+        [timeZone, App.t("frontend.website.time_zone"), "site-time-zone"],
+        [dateTimeFormat, App.t("frontend.website.date_time_format"), "site-date-time-format"]
+      ]) {
+        control.id = id;
+        control.className = "form-select";
+        control.dataset.uiSelect = control === timeZone ? "search" : "";
+        const column = node("div", "", "col-12 col-md-6");
+        const label = node("label", caption, "form-label fw-semibold");
+        label.htmlFor = id;
+        column.append(label, control);
+        grid.append(column);
+      }
+      const timePreview = node("div", "", "bg-light-primary text-primary fw-semibold rounded p-4 mt-5 text-break");
+      timePreview.setAttribute("aria-live", "polite");
+
+      const showTime = () => {
+        timePreview.textContent = App.t("frontend.website.time_preview", {
+          time: App.siteTime.formatDateTime(Date.now(), {
+            timeZone: timeZone.value,
+            dateTimeFormat: dateTimeFormat.value
+          })
+        });
+      };
+      timeZone.addEventListener("change", showTime);
+      dateTimeFormat.addEventListener("change", showTime);
+      showTime();
+
+      const actions = node("div", "", "d-flex justify-content-end mt-6");
+      const save = node("button", words.save, "btn btn-primary");
+      save.type = "submit";
+      save.dataset.siteSettingsSave = "siteTime";
+      save.disabled = timeZone.disabled = dateTimeFormat.disabled = !hasGrant("settings.write");
+      actions.append(save);
+      body.append(node("h2", App.t("admin_navigation.site_time"), "fs-3 mb-6"), grid, timePreview, actions);
+      form.append(body);
+      host.replaceChildren(form);
+      historyPanel("general", host, { timeZone, dateTimeFormat });
+      const draft = App.watchFormDraft?.(form);
+      if (draft) formDrafts.push(draft);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (save.disabled || !hasGrant("settings.write")) return;
+        const checkpoint = draft?.checkpoint();
+        save.disabled = true;
+        try {
+          const response = await request("/api/admin/site-settings", {
+            method: "PUT",
+            body: { websiteRevision, timeZone: timeZone.value, dateTimeFormat: dateTimeFormat.value }
+          });
+          websiteRevision = response.websiteRevisions.general;
+          config.site.timeZone = response.timeZone;
+          config.site.dateTimeFormat = response.dateTimeFormat;
+          draft?.markClean(checkpoint);
+          App.toast(words.saved);
+        } catch (error) {
+          App.toast(error.message || words.failed, true);
+        } finally {
+          save.disabled = false;
+        }
+      });
+    }
+
+    async function smtpSettings(smtpPane) {
+      const smtpData = await request("/api/admin/smtp");
+      if (disposed || !smtpPane.isConnected) return;
+      const smtpForm = document.createElement("form");
+      smtpForm.dataset.editModal = "admin.edit";
+      const smtpCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const smtpHead = node("div", "", "card-header border-0 pt-6");
+      const smtpTitle = node("div", "", "card-title flex-column align-items-start");
+      smtpTitle.append(
+        node("h2", App.t("admin_navigation.smtp"), "fw-bold mb-1"),
+        node(
+          "span",
+          App.t("frontend.website.configure_the_mail_server_used_for_verification_password_recovery"),
+          "text-muted fs-7"
+        )
+      );
+      smtpHead.append(smtpTitle);
+      const smtpBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
+      const smtpGrid = node("div", "", "row g-5");
+
+      const smtpField = (caption, control, cls = "col-md-6", hint = "") => {
+        const col = node("div", "", cls);
+        const label = node("label", caption, "form-label fw-semibold");
+        control.id = "smtp-field-" + smtpGrid.childElementCount;
+        label.htmlFor = control.id;
+        col.append(label, control);
+        if (hint) col.append(node("div", hint, "form-text"));
+        smtpGrid.append(col);
+        return control;
+      };
+
+      const smtpHost = input(smtpData.host || "");
+      smtpHost.className = "form-control";
+      smtpHost.required = true;
+      smtpHost.maxLength = 255;
+      smtpField(App.t("admin_navigation.smtp_host"), smtpHost);
+
+      const smtpPort = input(smtpData.port || 587, "number");
+      smtpPort.className = "form-control";
+      smtpPort.min = "1";
+      smtpPort.max = "65535";
+      smtpPort.required = true;
+      smtpField(App.t("admin_navigation.smtp_port"), smtpPort);
+
+      const smtpUsername = input(smtpData.username || "");
+      smtpUsername.className = "form-control";
+      smtpUsername.autocomplete = "username";
+      smtpField(App.t("setup.username"), smtpUsername);
+
+      const smtpPassword = input("", "password");
+      smtpPassword.placeholder = smtpData.hasPassword
+        ? App.t("frontend.website.leave_blank_to_keep_current_password")
+        : "";
+      smtpPassword.className = "form-control";
+      smtpPassword.autocomplete = "new-password";
+      smtpField(App.t("setup.password"), smtpPassword);
+
+      const smtpFromName = input(smtpData.fromName || "", "text");
+      smtpFromName.className = "form-control";
+      smtpFromName.maxLength = 120;
+      smtpFromName.placeholder = config.site.name || App.t("admin.site");
+      smtpField(
+        App.t("frontend.website.sender_name"),
+        smtpFromName,
+        "col-md-6",
+        App.t("frontend.website.display_name_shown_in_the_recipient_inbox_for_example_your_websit")
+      );
+
+      const smtpFromEmail = input(smtpData.fromEmail || "", "email");
+      smtpFromEmail.className = "form-control";
+      smtpFromEmail.required = true;
+      smtpFromEmail.maxLength = 320;
+      smtpFromEmail.placeholder = "noreply@example.com";
+      smtpField(
+        App.t("frontend.website.sender_email"),
+        smtpFromEmail,
+        "col-md-6",
+        App.t("frontend.website.this_address_must_be_authorized_by_your_smtp_provider")
+      );
+
+      const senderPreviewCol = node("div", "", "col-12");
+      const senderPreview = node("div", "", "alert alert-light-primary d-flex align-items-center gap-3 mb-0");
+      senderPreview.append(node("i", "", "ki-duotone ki-sms fs-2 text-primary"));
+      const senderPreviewText = node("div", "", "fw-semibold text-gray-800 text-break");
+      senderPreview.append(senderPreviewText);
+      senderPreviewCol.append(senderPreview);
+      smtpGrid.append(senderPreviewCol);
+      const updateSenderPreview = () => {
+        const name = smtpFromName.value.trim() || smtpFromName.placeholder;
+        const email = smtpFromEmail.value.trim() || "noreply@example.com";
+        senderPreviewText.textContent = App.t("frontend.website.gmail_preview") + name + " • " + email;
+      };
+      smtpFromName.addEventListener("input", updateSenderPreview);
+      smtpFromEmail.addEventListener("input", updateSenderPreview);
+      updateSenderPreview();
+
+      const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
+      const smtpSecureWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
+      const smtpSecure = input(smtpData.secure === true, "checkbox");
+      smtpSecure.className = "form-check-input";
+      smtpSecureWrap.append(
+        smtpSecure,
+        node("span", App.t("frontend.website.direct_ssl_tls_usually_port_465"), "form-check-label fw-semibold")
+      );
+      secureCol.append(smtpSecureWrap);
+      smtpGrid.append(secureCol);
+
+      const smtpTestTo = input("", "email");
+      smtpTestTo.className = "form-control";
+      smtpTestTo.placeholder = "you@example.com";
+      smtpField(
+        App.t("frontend.website.test_recipient"),
+        smtpTestTo,
+        "col-md-6",
+        App.t("frontend.website.test_will_save_the_current_settings_before_sending")
+      );
+
+      const smtpActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
+      const testSmtp = button(App.t("frontend.website.save_send_test"), () => saveMail(true), "btn btn-light-primary");
+      const saveSmtp = node("button", words.save, "btn btn-primary");
+      saveSmtp.type = "submit";
+      saveSmtp.dataset.siteSettingsSave = "smtp";
+      smtpActions.append(testSmtp, saveSmtp);
+      smtpForm.addEventListener("submit", event => {
+        event.preventDefault();
+        void saveMail(false);
+      });
+      async function saveMail(test) {
+        if (!hasGrant("email.write") || saveSmtp.disabled || !smtpForm.reportValidity()) return;
+        const to = smtpTestTo.value.trim();
+        if (test && !to) return App.toast(App.t("frontend.website.enter_a_test_recipient"), true);
+        let saved = false;
+        smtpForm.inert = saveSmtp.disabled = testSmtp.disabled = true;
+        try {
+          const response = await request("/api/admin/smtp", {
+            method: "PUT",
+            body: {
+              websiteRevision: smtpData.websiteRevision,
+              host: smtpHost.value.trim(),
+              port: Number(smtpPort.value),
+              username: smtpUsername.value.trim(),
+              password: smtpPassword.value || undefined,
+              secure: smtpSecure.checked,
+              fromName: smtpFromName.value.trim(),
+              fromEmail: smtpFromEmail.value.trim()
+            }
+          });
+          smtpData.websiteRevision = response.websiteRevision;
+          saved = true;
+          if (smtpPassword.value)
+            smtpPassword.placeholder = App.t("frontend.website.leave_blank_to_keep_current_password");
+          smtpPassword.value = "";
+          App.markFormClean?.(smtpForm);
+          if (test) await request("/api/admin/smtp/test", { method: "POST", body: { to } });
+          App.toast(
+            App.t(test ? "frontend.website.smtp_saved_and_test_email_sent" : "frontend.website.smtp_settings_saved")
+          );
+        } catch (error) {
+          App.toast((saved ? w("test_failed") + " " : "") + (error.message || words.failed), true);
+        } finally {
+          smtpForm.inert = saveSmtp.disabled = testSmtp.disabled = false;
+        }
+      }
+
+      smtpBody.append(smtpGrid, smtpActions);
+      smtpCard.append(smtpHead, smtpBody);
+      smtpForm.append(smtpCard);
+      smtpPane.replaceChildren(smtpForm);
+      if (!hasGrant("email.write"))
+        smtpForm.querySelectorAll("input,button,select").forEach(el => (el.disabled = true));
+      const mailDraft = App.watchFormDraft?.(smtpForm);
+      if (mailDraft) formDrafts.push(mailDraft);
+    }
+
     async function tableSettings(host) {
       const url = "/api/admin/table-presentation";
       const t = (key, params) => App.t(["table_presentation", key].join("."), params);
       const state = await request(url);
-      if (disposed || !ctx.isActive("site") || !host.isConnected) return;
+      if (disposed || !host.isConnected) return;
       const writable = hasGrant("settings.write");
       let saved = structuredClone(state.value);
       const pendingScopes = () =>
@@ -149,10 +504,10 @@
       reset.type = "button";
       const buttons = node("div", "", "d-flex gap-2 flex-wrap");
       if (writable) buttons.append(save, reset);
-      App.addNavigationGuard?.(
+      unregisterTableGuard = App.addNavigationGuard?.(
         () => !host.isConnected || !pendingScopes().length || App.confirm(App.t("profile.discard_changes"))
       );
-      form.append(node("h3", t("title"), "fs-4 mb-0"), labelled(t("scope"), scope), fields, preview, status, buttons);
+      form.append(node("h2", t("title"), "fs-4 mb-0"), labelled(t("scope"), scope), fields, preview, status, buttons);
 
       const selected = () => {
         const [group, name] = scope.value.split(":");
@@ -244,7 +599,7 @@
         save.disabled = true;
         form.inert = true;
         try {
-          if (!(await App.ensureRecentAuth()) || !host.isConnected || !ctx.isActive("site")) return;
+          if (!(await App.ensureRecentAuth()) || !host.isConnected || disposed) return;
           const result = await request(url, {
             method: "PUT",
             body: { value: state.value, revision: state.revision }
@@ -328,17 +683,14 @@
       };
 
       const basicPane = addTab("basic", App.t("frontend.website.general"));
-      const tablesPane = addTab("tables", App.t("table_presentation.title"));
-      const loading = new Set();
       const loginPane = addTab("login", App.t("frontend.login_methods_admin.sign_in_and_captcha"));
       window.renderLoginMethodsSettings(loginPane, data.loginMethods, vi, hasGrant("settings.write"), revisions.login);
       const announcementPane = addTab("announcement", App.t("frontend.website.visitor_announcement"));
-      const smtpPane = addTab("smtp", "SMTP");
       const emailPane = addTab("email", App.t("frontend.website.email_templates"));
       const cssPane = addTab("css", "CSS");
       const jsPane = addTab("js", "JS");
 
-      for (const key of ["smtp", "email", "css", "js"]) {
+      for (const key of ["email", "css", "js"]) {
         const grant = ["css", "js"].includes(key) ? "layout.read" : "email.read";
         tabs[key].button.hidden = !hasGrant(grant);
       }
@@ -368,23 +720,6 @@
             App.ui.unmount(item.pane);
           }
         }
-        if (!["tables", "smtp"].includes(key) || loading.has(key)) return;
-        const pane = tabs[key].pane;
-        loading.add(key);
-        pane.replaceChildren(node("p", App.t("frontend.admin.loading_admin_module"), "text-muted"));
-        const load = key === "tables" ? tableSettings(pane) : smtpSettings();
-        load
-          .then(() => {
-            if (pane.isConnected && !pane.classList.contains("d-none")) App.adminUI?.refresh(pane);
-          })
-          .catch(error => {
-            loading.delete(key);
-            if (!disposed && pane.isConnected)
-              pane.replaceChildren(
-                node("p", error.message, "text-danger"),
-                button(w("retry"), () => activateTab(key))
-              );
-          });
       }
 
       navTabs.addEventListener("keydown", event => {
@@ -449,36 +784,6 @@
       for (const option of language.options)
         option.textContent = availableLanguages.find(item => item.code === option.value)?.name || option.value;
       addBasicControl(App.t("admin.default_language"), language);
-
-      const timeZone = select(
-        [...new Set(["UTC", App.siteTime.defaultZone, data.timeZone, ...(Intl.supportedValuesOf?.("timeZone") || [])])],
-        data.timeZone
-      );
-      const dateTimeFormat = select(App.siteTime.formats, data.dateTimeFormat);
-      for (const [control, caption, id] of [
-        [timeZone, App.t("frontend.website.time_zone"), "site-time-zone"],
-        [dateTimeFormat, App.t("frontend.website.date_time_format"), "site-date-time-format"]
-      ]) {
-        control.id = id;
-        control.className = "form-select";
-        control.dataset.uiSelect = control === timeZone ? "search" : "";
-        addBasicControl(caption, control);
-        control.previousElementSibling.htmlFor = id;
-      }
-      const timePreview = node("div", "", "form-text text-break");
-      timePreview.setAttribute("aria-live", "polite");
-      dateTimeFormat.after(timePreview);
-      const showTime = () => {
-        timePreview.textContent = App.t("frontend.website.time_preview", {
-          time: App.siteTime.formatDateTime(Date.now(), {
-            timeZone: timeZone.value,
-            dateTimeFormat: dateTimeFormat.value
-          })
-        });
-      };
-      timeZone.addEventListener("change", showTime);
-      dateTimeFormat.addEventListener("change", showTime);
-      showTime();
 
       const description = document.createElement("textarea");
       description.className = "form-control";
@@ -892,8 +1197,6 @@
               description: description.value.trim(),
               theme: theme.value,
               pageLoader: pageLoaderMode.value,
-              timeZone: timeZone.value,
-              dateTimeFormat: dateTimeFormat.value,
               language: language.value,
               maintenance: maintenance.checked,
               registrationEnabled: registrationEnabled.checked,
@@ -906,8 +1209,6 @@
           renderReview();
           App.markFormClean?.(basicForm, checkpoint);
           document.body.dataset.pageLoaderMode = pageLoaderMode.value;
-          config.site.timeZone = response.timeZone;
-          config.site.dateTimeFormat = response.dateTimeFormat;
           showLocal(basicAlert, App.t("frontend.website.general_settings_saved"));
         } catch (error) {
           showLocal(basicAlert, error.message || words.failed, true);
@@ -1190,89 +1491,6 @@
       announcementForm.append(announcementCard);
       announcementPane.append(announcementForm);
 
-      function historyPanel(scope, host, fields) {
-        const details = node("details", "", "website-review");
-        const list = node("div", "", "d-grid gap-3");
-        const load = button(wn("reload"), async () => {
-          load.disabled = true;
-          try {
-            const entries = await request("/api/admin/site-settings/history");
-            if (disposed) return;
-            list.replaceChildren();
-            for (const entry of entries.filter(e => e.scope === scope)) {
-              const row = node("div", "", "border-top pt-3");
-              const preview = node("div", "", "text-break");
-              const inspect = button(wn("review"), async () => {
-                inspect.disabled = true;
-                try {
-                  const snapshot = await request("/api/admin/site-settings/history/" + entry._id);
-                  const keys = snapshot.changed.filter(key => Object.hasOwn(fields, key));
-                  preview.replaceChildren(node("strong", wn("previous")));
-                  for (const key of keys) {
-                    const val = snapshot.previous[key];
-                    preview.append(
-                      node(
-                        "p",
-                        key +
-                          " · " +
-                          (typeof val === "boolean"
-                            ? App.t(val ? "notice_editor.enabled" : "notice_editor.disabled")
-                            : String(val)),
-                        "mb-1 text-break"
-                      )
-                    );
-                  }
-                  if (hasGrant("settings.write"))
-                    preview.append(
-                      button(wn("restore"), async () => {
-                        if (!(await App.confirm(wn("restoreHint"))) || disposed) return;
-                        for (const key of keys) {
-                          let input = fields[key];
-                          const value = snapshot.previous[key];
-                          if (key === "pageLoader")
-                            input = Array.from(host.querySelectorAll('[name="sitePageLoaderMode"]')).find(
-                              el => el.value === value
-                            );
-                          if (!input) continue;
-                          if (input.type === "checkbox") input.checked = value;
-                          else if (input.type === "radio") input.checked = true;
-                          else input.value = value;
-                          for (const event of ["input", "change"])
-                            input.dispatchEvent(new Event(event, { bubbles: true }));
-                          if (input.tagName === "SELECT") window.jQuery?.(input).trigger("change.select2");
-                        }
-                        details.open = false;
-                        host.scrollIntoView({ block: "start" });
-                      })
-                    );
-                } catch (e) {
-                  App.toast(e.message, true);
-                } finally {
-                  inspect.disabled = false;
-                }
-              });
-              row.append(
-                node("span", App.formatDateTime(entry.at) + " · " + entry.changed.join(", "), "me-3 text-break"),
-                inspect,
-                preview
-              );
-              list.append(row);
-            }
-            if (!list.childElementCount) list.append(node("p", wn("empty")));
-          } catch (e) {
-            App.toast(e.message, true);
-          } finally {
-            load.disabled = false;
-          }
-        });
-        details.append(
-          node("summary", wn("history"), "fw-bold cursor-pointer"),
-          node("p", wn("recent"), "text-muted mt-3"),
-          load,
-          list
-        );
-        host.append(details);
-      }
       historyPanel("general", basicPane, {
         appName,
         contactEmail,
@@ -1280,8 +1498,6 @@
         language,
         theme,
         pageLoader: pageLoaderMode,
-        timeZone,
-        dateTimeFormat,
         maintenance,
         registrationEnabled,
         requireEmailVerification,
@@ -1293,184 +1509,6 @@
         announcementContent,
         announcementFormat
       });
-
-      async function smtpSettings() {
-        const smtpData = await request("/api/admin/smtp");
-        if (disposed || !smtpPane.isConnected) return;
-        const smtpForm = document.createElement("form");
-        smtpForm.dataset.editModal = "admin.edit";
-        const smtpCard = node("div", "", "card border border-gray-200 shadow-sm");
-        const smtpHead = node("div", "", "card-header border-0 pt-6");
-        const smtpTitle = node("div", "", "card-title flex-column align-items-start");
-        smtpTitle.append(
-          node("h3", "SMTP", "fw-bold mb-1"),
-          node(
-            "span",
-            App.t("frontend.website.configure_the_mail_server_used_for_verification_password_recovery"),
-            "text-muted fs-7"
-          )
-        );
-        smtpHead.append(smtpTitle);
-        const smtpBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
-        const smtpGrid = node("div", "", "row g-5");
-
-        const smtpField = (caption, control, cls = "col-md-6", hint = "") => {
-          const col = node("div", "", cls);
-          col.append(node("label", caption, "form-label fw-semibold"), control);
-          if (hint) col.append(node("div", hint, "form-text"));
-          smtpGrid.append(col);
-          return control;
-        };
-
-        const smtpHost = input(smtpData.host || "");
-        smtpHost.className = "form-control";
-        smtpHost.required = true;
-        smtpHost.maxLength = 255;
-        smtpField("Host", smtpHost);
-
-        const smtpPort = input(smtpData.port || 587, "number");
-        smtpPort.className = "form-control";
-        smtpPort.min = "1";
-        smtpPort.max = "65535";
-        smtpPort.required = true;
-        smtpField("Port", smtpPort);
-
-        const smtpUsername = input(smtpData.username || "");
-        smtpUsername.className = "form-control";
-        smtpUsername.autocomplete = "username";
-        smtpField(App.t("setup.username"), smtpUsername);
-
-        const smtpPassword = input("", "password");
-        smtpPassword.placeholder = smtpData.hasPassword
-          ? App.t("frontend.website.leave_blank_to_keep_current_password")
-          : "";
-        smtpPassword.className = "form-control";
-        smtpPassword.autocomplete = "new-password";
-        smtpField(App.t("setup.password"), smtpPassword);
-
-        const smtpFromName = input(smtpData.fromName || "", "text");
-        smtpFromName.className = "form-control";
-        smtpFromName.maxLength = 120;
-        smtpFromName.placeholder = data.appName || "Website";
-        smtpField(
-          App.t("frontend.website.sender_name"),
-          smtpFromName,
-          "col-md-6",
-          App.t("frontend.website.display_name_shown_in_the_recipient_inbox_for_example_your_websit")
-        );
-
-        const smtpFromEmail = input(smtpData.fromEmail || "", "email");
-        smtpFromEmail.className = "form-control";
-        smtpFromEmail.required = true;
-        smtpFromEmail.maxLength = 320;
-        smtpFromEmail.placeholder = "noreply@example.com";
-        smtpField(
-          App.t("frontend.website.sender_email"),
-          smtpFromEmail,
-          "col-md-6",
-          App.t("frontend.website.this_address_must_be_authorized_by_your_smtp_provider")
-        );
-
-        const senderPreviewCol = node("div", "", "col-12");
-        const senderPreview = node("div", "", "alert alert-light-primary d-flex align-items-center gap-3 mb-0");
-        senderPreview.append(node("i", "", "ki-duotone ki-sms fs-2 text-primary"));
-        const senderPreviewText = node("div", "", "fw-semibold text-gray-800");
-        senderPreview.append(senderPreviewText);
-        senderPreviewCol.append(senderPreview);
-        smtpGrid.append(senderPreviewCol);
-        const updateSenderPreview = () => {
-          const name = smtpFromName.value.trim() || data.appName || App.t("admin.site");
-          const email = smtpFromEmail.value.trim() || "noreply@example.com";
-          senderPreviewText.textContent = App.t("frontend.website.gmail_preview") + name + " • " + email;
-        };
-        smtpFromName.addEventListener("input", updateSenderPreview);
-        smtpFromEmail.addEventListener("input", updateSenderPreview);
-        updateSenderPreview();
-
-        const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
-        const smtpSecureWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
-        const smtpSecure = input(smtpData.secure === true, "checkbox");
-        smtpSecure.className = "form-check-input";
-        smtpSecureWrap.append(
-          smtpSecure,
-          node("span", App.t("frontend.website.direct_ssl_tls_usually_port_465"), "form-check-label fw-semibold")
-        );
-        secureCol.append(smtpSecureWrap);
-        smtpGrid.append(secureCol);
-
-        const smtpTestTo = input("", "email");
-        smtpTestTo.className = "form-control";
-        smtpTestTo.placeholder = "you@example.com";
-        smtpField(
-          App.t("frontend.website.test_recipient"),
-          smtpTestTo,
-          "col-md-6",
-          App.t("frontend.website.test_will_save_the_current_settings_before_sending")
-        );
-
-        const smtpAlert = localAlert();
-        smtpAlert.dataset.siteSettingsAlert = "smtp";
-        const smtpActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
-        const testSmtp = button(
-          App.t("frontend.website.save_send_test"),
-          () => saveMail(true),
-          "btn btn-light-primary"
-        );
-        const saveSmtp = node("button", words.save, "btn btn-primary");
-        saveSmtp.type = "submit";
-        saveSmtp.dataset.siteSettingsSave = "smtp";
-        smtpActions.append(testSmtp, saveSmtp);
-        smtpForm.addEventListener("submit", event => {
-          event.preventDefault();
-          void saveMail(false);
-        });
-        async function saveMail(test) {
-          if (!hasGrant("email.write") || saveSmtp.disabled || !smtpForm.reportValidity()) return;
-          const to = smtpTestTo.value.trim();
-          if (test && !to) return showLocal(smtpAlert, App.t("frontend.website.enter_a_test_recipient"), true);
-          let saved = false;
-          smtpForm.inert = saveSmtp.disabled = testSmtp.disabled = true;
-          try {
-            const response = await request("/api/admin/smtp", {
-              method: "PUT",
-              body: {
-                websiteRevision: smtpData.websiteRevision,
-                host: smtpHost.value.trim(),
-                port: Number(smtpPort.value),
-                username: smtpUsername.value.trim(),
-                password: smtpPassword.value || undefined,
-                secure: smtpSecure.checked,
-                fromName: smtpFromName.value.trim(),
-                fromEmail: smtpFromEmail.value.trim()
-              }
-            });
-            smtpData.websiteRevision = response.websiteRevision;
-            saved = true;
-            if (smtpPassword.value)
-              smtpPassword.placeholder = App.t("frontend.website.leave_blank_to_keep_current_password");
-            smtpPassword.value = "";
-            App.markFormClean?.(smtpForm);
-            if (test) await request("/api/admin/smtp/test", { method: "POST", body: { to } });
-            showLocal(
-              smtpAlert,
-              App.t(test ? "frontend.website.smtp_saved_and_test_email_sent" : "frontend.website.smtp_settings_saved")
-            );
-          } catch (error) {
-            showLocal(smtpAlert, (saved ? w("test_failed") + " " : "") + (error.message || words.failed), true);
-          } finally {
-            smtpForm.inert = saveSmtp.disabled = testSmtp.disabled = false;
-          }
-        }
-
-        smtpBody.append(smtpGrid, smtpAlert, smtpActions);
-        smtpCard.append(smtpHead, smtpBody);
-        smtpForm.append(smtpCard);
-        smtpPane.replaceChildren(smtpForm);
-        if (!hasGrant("email.write"))
-          smtpForm.querySelectorAll("input,button,select").forEach(el => (el.disabled = true));
-        const mailDraft = App.watchFormDraft?.(smtpForm);
-        if (mailDraft) formDrafts.push(mailDraft);
-      }
 
       // Plain-text templates render inside a controlled email layout.
       emailPane.append(
@@ -1509,7 +1547,6 @@
         basic: "settings.write",
         login: "settings.write",
         announcement: "settings.write",
-        smtp: "email.write",
         email: "email.write"
       })) {
         if (!hasGrant(grant))
@@ -1901,7 +1938,17 @@
       return site();
     };
     return {
-      views: { site: siteView, configs, notifications, languages, layout, errorPages },
+      views: {
+        site: siteView,
+        siteTime: () => settingsView(siteTime),
+        tables: () => settingsView(tableSettings),
+        smtp: () => settingsView(smtpSettings),
+        configs,
+        notifications,
+        languages,
+        layout,
+        errorPages
+      },
       cleanup() {
         configsGeneration += 1;
         configsCleanup?.();
@@ -1909,6 +1956,7 @@
         disposed = true;
         for (const cancel of imageTasks) cancel();
         imageTasks.clear();
+        unregisterTableGuard?.();
         formDrafts.forEach(draft => draft.destroy());
         window.__layoutEditorCleanup?.();
         layoutGeneration++;

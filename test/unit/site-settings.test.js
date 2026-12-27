@@ -148,7 +148,7 @@ test("website settings tabs keep save actions and result alerts local to each ta
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
 
-  for (const tab of ["basic", "announcement", "smtp", "css", "js"]) {
+  for (const tab of ["basic", "login", "announcement", "email", "css", "js"]) {
     assert.match(admin, new RegExp('addTab\\("' + tab + '"'));
   }
 
@@ -156,7 +156,8 @@ test("website settings tabs keep save actions and result alerts local to each ta
   assert.match(admin, /saveBasic\.dataset\.siteSettingsSave = "basic"/);
   assert.match(admin, /announcementAlert\.dataset\.siteSettingsAlert = "announcement"/);
   assert.match(admin, /saveAnnouncement\.dataset\.siteSettingsSave = "announcement"/);
-  assert.match(admin, /smtpAlert\.dataset\.siteSettingsAlert = "smtp"/);
+  assert.doesNotMatch(admin, /addTab\("(?:smtp|tables)"/);
+  assert.match(admin, /save\.dataset\.siteSettingsSave = "siteTime"/);
   assert.match(admin, /saveSmtp\.dataset\.siteSettingsSave = "smtp"/);
   assert.doesNotMatch(read("admin-assets/js/admin/website.js"), /addTab\("automation"/);
   assert.match(read("admin-assets/js/admin/website.js"), /\/admin\?tab=retention/);
@@ -168,7 +169,7 @@ test("website settings tabs keep save actions and result alerts local to each ta
   assert.doesNotMatch(admin, /form\.addEventListener\("submit"[\s\S]{0,1200}announcementEnabled/);
 });
 
-test("site settings use compact pills and expose SMTP plus cleanup automation", () => {
+test("website keeps compact pills and the separate SMTP screen retains its APIs", () => {
   const admin =
     read("admin-assets/js/admin.js") +
     read("admin-assets/js/admin/analytics.js") +

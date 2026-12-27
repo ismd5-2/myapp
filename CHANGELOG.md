@@ -7,6 +7,11 @@
 - Đổi khóa ký Ed25519 của Standalone, hỗ trợ ký bằng khóa riêng đã mã hóa và gỡ bản lưu 1.72.3. Máy đang chạy 1.72.3 cần sao lưu và chuyển thủ công. Có thể kiểm tra phát hành thủ công khi tắt kiểm tra tự động.
 - Bộ cài Standalone chuyển sang GitHub Raw, Releases và GHCR. Kênh mới giữ kiểm tra chữ ký và digest, không thử lại qua VPS cũ. Máy dùng cùng khóa cần [đăng ký lại cập nhật](standalone-installer/ONLINE_INSTALL.md#chuyển-máy-đang-dùng-kênh-cũ) sau khi kênh được kích hoạt.
 
+## 1.166.0 · 27/12/2026
+
+- **Admin → Hệ thống → Cấu hình** tập trung [múi giờ và định dạng, ngôn ngữ, cài đặt bảng dữ liệu, SMTP và cấu hình theo khóa](docs/ADMIN_GROUPED_NAVIGATION.md). Cập nhật menu điện thoại, tìm kiếm và hướng dẫn Việt–Anh. Các liên kết cũ vẫn mở đúng mục theo quyền.
+- Múi giờ và định dạng có biểu mẫu riêng để xem trước, lưu và khôi phục. Tài khoản chỉ có quyền email có thể mở SMTP trực tiếp.
+
 ## 1.165.0 · 27/12/2026
 
 - [Zalo Bot](docs/ZALO_BOT.md) bổ sung quản lý hồ sơ, webhook, ghép chat riêng và nhóm, thông báo tùy chọn, hạn mức, dữ liệu mã hóa và sổ gửi. Tính năng mặc định tắt.

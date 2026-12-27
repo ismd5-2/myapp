@@ -1,3 +1,21 @@
+## Hệ thống → Cấu hình · 1.166.0
+
+Trong Admin Dashboard, mở **Hệ thống → Cấu hình** ở thanh bên hoặc trong menu trên điện thoại. Mỗi mục có hướng dẫn riêng. Tìm kiếm theo tên mục hoặc gõ “Cấu hình” trong ô tìm mục quản trị.
+
+| Mục | Đường dẫn | Quyền xem | Quyền sửa |
+| --- | --- | --- | --- |
+| Múi giờ và định dạng | `/admin?tab=siteTime` | `settings.read` | `settings.write` |
+| [Ngôn ngữ](FRONTEND_I18N.md) | `/admin?tab=languages` | `languages.read` | `languages.write` |
+| Cài đặt bảng dữ liệu | `/admin?tab=tables` | `settings.read` | `settings.write` |
+| SMTP | `/admin?tab=smtp` | `email.read` | `email.write` |
+| Cấu hình theo khóa | `/admin?tab=configs` | `settings.read` | `settings.write` |
+
+- Chọn múi giờ và mẫu ngày giờ, kiểm tra bản xem trước rồi bấm **Lưu**. Lịch sử thay đổi chỉ hiện các trường của màn hình đang mở. Đưa giá trị cũ vào biểu mẫu, kiểm tra rồi lưu để áp dụng. Múi giờ và thiết lập cơ bản dùng chung phiên bản. Khi gặp xung đột, tải lại rồi đối chiếu trước khi sửa tiếp.
+- Đường dẫn cũ `/admin?tab=site&siteTab=tables` và `/admin?tab=site&siteTab=smtp` tự chuyển đến mục tương ứng nếu tài khoản có quyền. Trong SMTP, **Lưu & gửi thử** lưu thông số trước khi gửi thư. Lịch sử thư và hàng đợi vẫn ở **Hệ thống → Email**.
+- **Website** gồm Thiết lập website, SEO, Giao diện, Trang lỗi HTTP, Thông báo và PWA / TWA. Chọn ngôn ngữ mặc định ở **Thiết lập website → Cơ bản**. Bật, tắt và dịch ngôn ngữ ở **Hệ thống → Cấu hình → Ngôn ngữ**.
+
+Vị trí menu do [danh mục điều hướng](../admin-assets/js/admin-navigation.js) quy định. Tên bảng và phạm vi kế thừa cài đặt bảng giữ nguyên để bảo toàn tùy chỉnh đã lưu.
+
 ## Trung tâm tác vụ
 
 Hệ thống → Tác vụ & lịch chạy dùng một mục Trung tâm tác vụ cho danh sách chung, hàng đợi CoreJob, lượt GitHub và sự kiện hệ thống. Đường dẫn cũ `/admin?tab=core&coreTab=jobs` mở Hàng đợi hệ thống và giữ bộ lọc. Tài khoản có `jobs.read` vẫn vào được hàng đợi và sự kiện.

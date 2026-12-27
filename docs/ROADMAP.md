@@ -1,3 +1,7 @@
+## Kiểm tra sau cập nhật Admin · 1.166.0
+
+Đối chiếu [nhóm Cấu hình](ADMIN_GROUPED_NAVIGATION.md) trên máy tính và điện thoại với tài khoản quản trị và tài khoản chỉ có quyền đọc. Kiểm tra đường dẫn cũ, tải lại sau khi đổi múi giờ, khôi phục giá trị cũ vào biểu mẫu và kiểm tra phạm vi riêng của bảng đã tùy chỉnh.
+
 ## [Zalo Bot và MCP · 1.165.0](ZALO_BOT.md)
 
 Nghiệm thu một bot và nhóm thử có phép. Kiểm tra webhook hai chiều, biên nhận, đọc trạng thái, chặn gửi trùng, thu hồi quyền, cảnh báo hạn mức và theo dõi 24 giờ trước khi mở rộng.

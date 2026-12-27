@@ -1,3 +1,7 @@
+## Cấu hình hệ thống · 1.166.0
+
+[Hệ thống → Cấu hình](ADMIN_GROUPED_NAVIGATION.md) tập trung múi giờ và định dạng, ngôn ngữ, bảng dữ liệu, SMTP và cấu hình theo khóa. Màn hình giờ và thiết lập cơ bản lưu riêng các trường, cùng kiểm tra phiên bản và lọc lịch sử theo biểu mẫu. Các liên kết SMTP và bảng dữ liệu cũ vẫn dùng được.
+
 ## [Zalo Bot và MCP · 1.165.0](ZALO_BOT.md)
 
 Thêm kênh tùy chọn trong Hồ sơ và mục Zalo Bot trong API & kết nối. MCP chỉ gửi tới nhóm được chủ đăng ký cấp quyền. Xác minh SDK và thử nhà cung cấp thật là hai bước riêng. Bản nâng cấp không tự thêm bot hoặc cấp quyền cho client cũ.

@@ -256,11 +256,26 @@ test(
                   await check(page, stage);
                 }
               }
-              if (view === "site")
-                for (const key of ["login", "announcement", "smtp", "email", "basic"]) {
+              if (view === "site") {
+                assert.equal(
+                  await page.$("#site-tab-tables, #site-tab-smtp, #site-time-zone, #site-date-time-format"),
+                  null
+                );
+                assert.equal(await page.$('[data-admin-subtab="languages"], [data-admin-subtab="configs"]'), null);
+                for (const key of ["login", "announcement", "email", "basic"]) {
                   await page.$eval(`[data-site-settings-tab="${key}"]`, element => element.click());
                   await check(page, stage + "/" + key);
                 }
+              }
+              if (["siteTime", "tables", "smtp", "languages", "configs"].includes(view)) {
+                assert.ok(await page.$('[data-admin-tab="system"][aria-current="page"]'), stage);
+                assert.ok(await page.$(`#admin-group-menu [data-admin-subtab="${view}"][aria-current="page"]`), stage);
+                assert.ok(await page.$(`[data-admin-mobile-view="${view}"][aria-current="page"]`), stage);
+                assert.ok(
+                  await page.$(`[data-admin-breadcrumb] a[href="/admin?tab=systemGuide&guide=${view}"]`),
+                  stage
+                );
+              }
             }
             for (const view of coreViews) {
               limiter.reset();
