@@ -43,7 +43,7 @@ enum class AdminSection(
         access.available && (grant == null || access.can(grant))
 }
 
-data class AdminRow(val title: String, val detail: String, val id: String? = null)
+data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -261,6 +261,8 @@ object AdminContract {
                     record.first("status", "appliedAt"))
                 else -> null
             }
+            val review = PendingReview.from(section, record)
+            if (review != null) return@mapNotNull row?.copy(review = review)
             val id = record.first("_id", "id")
             val type = when (section) { AdminSection.INCIDENTS -> "incident"; AdminSection.JOBS -> "job"; AdminSection.BACKUPS -> "backup"; else -> "" }
             if (id != null && (NativeOperation.validId(type, id) || section == AdminSection.SUPPORT && objectId.matches(id))) row?.copy(id = id) else row
@@ -268,7 +270,7 @@ object AdminContract {
         val total = (obj?.get("total") as? JsonPrimitive)?.intOrNull
         val cursor = obj?.first("nextCursor", "next")?.takeIf(objectId::matches)
         val more = section.pageable && when {
-            section == AdminSection.DEPOSITS || section == AdminSection.ORDERS -> cursor != null
+            section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.AFFILIATE, AdminSection.SUPPORT) -> cursor != null
             total != null -> page * 20 < total
             else -> source.size >= 20
         }

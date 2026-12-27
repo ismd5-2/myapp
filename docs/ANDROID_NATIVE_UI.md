@@ -1,18 +1,27 @@
-# ISMD5 Native · Giao diện và xác thực 0.8.0
+# ISMD5 Native · Giao diện và xác thực 0.9.0
 
-Gói `com.ismd5.app` trong `android/native` dùng Kotlin và Jetpack Compose. Mã phiên bản là 18. Đối chiếu lại với kho phát hành trước khi cấp bản ký. Các ứng dụng Agent, NotifyVN và TWA giữ nguyên.
+Gói `com.ismd5.app` trong `android/native` dùng Kotlin và Jetpack Compose. Mã phiên bản là 19. Đối chiếu lại với kho phát hành trước khi cấp bản ký. Các ứng dụng Agent, NotifyVN và TWA giữ nguyên.
 
 ## Trang chủ và tài khoản
 
 Ứng dụng mở trang chủ. Tên và các liên kết liên hệ lấy từ hồ sơ công khai trên website qua HTTPS không kèm cookie. Chỉ mở SMS, email, Facebook hoặc Zalo khi người dùng bấm vào nút tương ứng. Nếu trang tùy chỉnh không có các mục này thì vẫn có nút mở website. App không chạy mã HTML hoặc JavaScript của trang.
 
-Sau khi đăng nhập, app gọi cùng API tổng quan với trang /app. Có thể xem ví, giao dịch, nạp tiền, sản phẩm, đơn hàng và phiếu hỗ trợ. Các bước thanh toán và tạo giao dịch, quản lý tiện ích, liên kết giới thiệu, tệp đính kèm và tính năng quản trị nâng cao mở trên website. Trình duyệt dùng phiên riêng. Thông báo trong app được làm mới khi đang mở, còn tùy chọn Web Push điều khiển thông báo trên trình duyệt.
+Sau khi đăng nhập, app gọi cùng API tổng quan với trang /app. Thông báo trong app được làm mới khi đang mở, còn tùy chọn Web Push điều khiển thông báo trên trình duyệt. Trình duyệt dùng phiên riêng khi mở nội dung của từng tiện ích hoặc các trang quản trị nâng cao.
 
-Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, xem hoạt động, tạo Passkey, thay đổi yêu cầu phê duyệt và thu hồi phiên khác. Trên thiết bị mới nhập mã email hoặc chờ thiết bị đang đăng nhập xác nhận rồi bấm Kiểm tra phê duyệt. Mở liên kết không tự duyệt. Kiểm tra IP, thiết bị và thời gian trước khi xác nhận. Vị trí ước tính chỉ được tra cứu khi bấm xem và có thể trống. Thiết bị chưa được xác minh quản trị chỉ nhận giao diện người dùng. Nút Quản trị mới mở bước xác minh thiết bị.
+Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, xem hoạt động, tạo, đổi tên và gỡ Passkey, thay đổi yêu cầu phê duyệt và thu hồi phiên khác. Trên thiết bị mới nhập mã email hoặc chờ thiết bị đang đăng nhập xác nhận rồi bấm Kiểm tra phê duyệt. Mở liên kết không tự duyệt. Kiểm tra IP, thiết bị và thời gian trước khi xác nhận. Vị trí ước tính chỉ được tra cứu khi bấm xem và có thể trống. Thiết bị chưa được xác minh quản trị chỉ nhận giao diện người dùng. Nút Quản trị mới mở bước xác minh thiết bị.
+
+## Mua hàng, ví và hỗ trợ
+
+- Tìm sản phẩm theo tên và loại. Giỏ đồng bộ với website. Máy chủ tính tiền theo báo giá gắn với tài khoản và phiên bản giỏ. Nếu giá hoặc giỏ thay đổi, tải lại và kiểm tra trước khi xác nhận. Khi cần xác minh lại bằng Passkey hoặc mật khẩu và mã xác thực theo chính sách tài khoản, app không tự gửi lại lệnh thanh toán. Kiểm tra lịch sử đơn trước khi thử lại sau khi mất kết nối.
+- Trong Đơn hàng, xem chi tiết, quyền sử dụng và nội dung bàn giao cho đơn đã hoàn tất. Không chia sẻ ảnh chụp nội dung bàn giao. Các đơn đã hoàn tiền không hiển thị nội dung này.
+- Ví hiển thị chiều giao dịch và số dư sau mỗi giao dịch. Nhập số tiền trong giới hạn hiện hành để tạo yêu cầu nạp. Chuyển tiền trong ứng dụng ngân hàng theo thông tin trên phiếu. Tạo phiếu chưa làm tăng số dư.
+- Trong Giới thiệu, chia sẻ liên kết hoặc kiểm tra tiền bù trừ và số tiền dự kiến nhận trước khi chuyển hoa hồng về ví. Trong Tiện ích, tìm theo tên hoặc mã để bật, tắt, ghim và bỏ ghim.
+- Tạo và trả lời phiếu hỗ trợ, mở lại phiếu đã giải quyết hoặc chấm điểm. Dùng bộ chọn của hệ thống để đính kèm lần lượt tối đa năm ảnh. Bản nháp chỉ giữ trong bộ nhớ. Quản trị có thể ghi chú nội bộ khi có quyền.
+- Quản trị xem yêu cầu nạp tiền và hoa hồng theo quyền đọc. Chỉ người có quyền duyệt tương ứng được xác nhận quyết định. Đối soát khoản tiền thực nhận trước khi duyệt nạp.
 
 ## Passkey
 
-Bản 0.8.0 dùng cùng chứng thư với bản thử 0.7.0. Cả ứng dụng và máy chủ lấy vân tay công khai từ trường `nativeSha256` trong `android/native/review-certificate.json`. Không thay chứng thư của các bản trước. Quan hệ mở URL và quyền chia sẻ thông tin đăng nhập được khai báo riêng. Cấu hình tin cậy của bản review cũ vẫn độc lập.
+Bản 0.9.0 dùng cùng chứng thư với bản thử 0.7.0 và 0.8.0. Cả ứng dụng và máy chủ lấy vân tay công khai từ trường `nativeSha256` trong `android/native/review-certificate.json`. Không thay chứng thư của các bản trước. Quan hệ mở URL và quyền chia sẻ thông tin đăng nhập được khai báo riêng. Cấu hình tin cậy của bản review cũ vẫn độc lập.
 
 Máy chủ chọn cấu hình bằng APP_URL chính thức, không dùng Host do máy khách gửi. Tên miền production của bản Native bật mặc định với HTTPS. Các cài đặt khác mặc định tắt. Nếu cần ngừng ngay việc cấp và xác minh thử thách cho bản này, đặt `PASSKEY_NATIVE_ENABLED=false` trong môi trường tiến trình ứng dụng và triển khai lại theo quy trình được duyệt. Khi dùng tên miền riêng, chỉ bật sau khi kiểm tra APK, chứng thư và tên miền tương ứng. Không thay đổi danh sách tin cậy bằng dữ liệu trong yêu cầu của máy khách.
 
@@ -49,6 +58,8 @@ node --test test/unit/android-a3-*.test.js test/unit/android-native-*.test.js te
 Trên điện thoại, thử cả tiếng Việt và tiếng Anh, cỡ chữ lớn, giao diện ngang, bàn phím, đổi chủ đề, nút Quay lại, xoay màn hình và mất mạng. Thử User, Admin chỉ đọc và Admin có quyền ghi trên tài khoản thử, kiểm tra trường hợp mất quyền khi màn hình đang mở. Kiểm tra riêng chi tiết tác vụ, hủy lưu, đánh dấu đã đọc và xác nhận cập nhật qua Android.
 
 ## Phạm vi nghiệm thu
+
+Dùng tài khoản thử trên môi trường kiểm thử để đối chiếu giỏ giữa web và app, giá thay đổi, thiếu số dư, hủy xác minh, mất phản hồi sau khi thanh toán, đơn hoàn tiền, giới hạn nạp và bù trừ hoa hồng. Kiểm tra chuyển tài khoản trong lúc chọn ảnh, ảnh quá giới hạn, phiếu đã đóng và quyền ghi bị thu hồi. Không dùng giao dịch thật để chạy thử.
 
 Trước khi đóng [A4](ANDROID_A4_ACCEPTANCE.md), kiểm tra đăng ký mở và đóng, thiết bị mới, khôi phục phiên sau khi khởi động lại, thu hồi quyền, CAPTCHA, email, mã 2FA và Passkey với đúng chứng chỉ và tài khoản kiểm thử. Kết quả mô phỏng không thay thế kiểm thử trực tiếp trên điện thoại.
 

@@ -22,6 +22,7 @@ import com.ismd5.core.SitePreferences
 import com.ismd5.core.SiteAnnouncement
 import com.ismd5.core.SeoDraftSummary
 import com.ismd5.core.NativeOperation
+import com.ismd5.core.PendingReview
 
 internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
@@ -403,7 +404,8 @@ internal fun metricLabel(key: String) = when (key) {
     backToUsers: () -> Unit, retryUserActivity: () -> Unit,
     canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit,
     selectedOperation: NativeOperation? = null, inspectOperation: (String) -> Unit = {}, closeOperation: () -> Unit = {}, openInbox: () -> Unit = {},
-    goHome: () -> Unit = {}, openTicket: (String) -> Unit = {}, openWeb: () -> Unit = {}
+    goHome: () -> Unit = {}, openTicket: (String) -> Unit = {}, openWeb: () -> Unit = {},
+    review: (PendingReview, Boolean, String, Boolean) -> Unit = { _, _, _, _ -> }
 ) {
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
@@ -518,6 +520,9 @@ internal fun metricLabel(key: String) = when (key) {
                             Text(row.title, style = MaterialTheme.typography.titleMedium)
                             if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            row.review?.takeIf { it.canReview(access) }?.let { reviewItem ->
+                                key(reviewItem.id, section, currentUserId) { ReviewControls(reviewItem, busy, review) }
+                            }
                             row.id?.let { id ->
                                 OutlinedButton(onClick = { if (section == AdminSection.SUPPORT) openTicket(id) else inspectOperation(id) }, enabled = !busy) {
                                     Text(stringResource(if (section == AdminSection.SUPPORT) R.string.support_open else R.string.operation_details))

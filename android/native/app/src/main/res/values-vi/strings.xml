@@ -324,7 +324,6 @@
     <string name="about_site">Giới thiệu</string>
     <string name="terms_site">Điều khoản</string>
     <string name="privacy_site">Riêng tư</string>
-    <string name="web_more">Tiếp tục trên website</string>
     <string name="web_profile">Tùy chọn khác trên website</string>
     <string name="no_items">Chưa có dữ liệu</string>
     <string name="more_items">Xem thêm</string>
@@ -356,8 +355,6 @@
     <string name="internal_note">Ghi chú nội bộ</string>
     <string name="support_team">Nhân viên hỗ trợ</string>
     <string name="requester">Người gửi yêu cầu</string>
-    <string name="attachments_web">Mở website để xem tệp đính kèm.</string>
-    <string name="reply_text">Nội dung phản hồi</string>
     <string name="save_note">Lưu ghi chú nội bộ</string>
     <string name="send_reply">Gửi phản hồi</string>
     <string name="approval_review">Xem yêu cầu đăng nhập</string>

@@ -3,7 +3,6 @@ package com.ismd5.app
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,22 +14,28 @@ import com.ismd5.core.*
 import java.text.NumberFormat
 import java.util.Locale
 
-enum class Portal(val title: Int, val list: AccountList? = null, val web: String? = null) {
+enum class Portal(val title: Int, val list: AccountList? = null) {
     HOME(R.string.home_title), PROFILE(R.string.profile_title), SECURITY(R.string.security_title),
     PREFERENCES(R.string.notification_settings), PASSWORD(R.string.change_password),
     PASSKEYS(R.string.passkeys), ACTIVITY(R.string.my_activity, AccountList.ACTIVITY),
-    WALLET(R.string.my_wallet, AccountList.WALLET, "/wallet"),
-    DEPOSITS(R.string.my_deposits, AccountList.DEPOSITS, "/wallet/deposits"),
-    PRODUCTS(R.string.my_shop, AccountList.PRODUCTS, "/shop"),
-    ORDERS(R.string.my_orders, AccountList.ORDERS, "/shop?tab=orders"),
-    SUPPORT(R.string.my_tickets, AccountList.SUPPORT, "/support")
+    WALLET(R.string.my_wallet, AccountList.WALLET),
+    DEPOSITS(R.string.my_deposits, AccountList.DEPOSITS),
+    PRODUCTS(R.string.my_shop, AccountList.PRODUCTS),
+    CART(R.string.cart_title), ORDERS(R.string.my_orders, AccountList.ORDERS),
+    ACCESS(R.string.purchased_access, AccountList.ACCESS),
+    AFFILIATE(R.string.referrals, AccountList.COMMISSIONS), ADDONS(R.string.addon_title),
+    SUPPORT(R.string.my_tickets, AccountList.SUPPORT), NEW_TICKET(R.string.new_ticket)
 }
 data class AccountUi(val loaded: Boolean = false, val failed: Boolean = false, val profile: Profile? = null,
     val home: HomeSummary? = null, val unread: Int? = null, val hasApproval: Boolean = false,
     val focusApproval: String? = null, val security: LoginSecurity? = null, val locations: Map<String, String> = emptyMap(),
-    val preferences: NotificationPrefs? = null, val passkeys: List<SavedPasskey> = emptyList(), val page: AccountPage? = null)
+    val preferences: NotificationPrefs? = null, val passkeys: List<SavedPasskey> = emptyList(), val page: AccountPage? = null,
+    val search: String = "", val kind: String = "", val cart: Cart? = null, val balance: Long? = null,
+    val rules: DepositRules? = null, val receipt: Deposit? = null, val referral: ReferralSummary? = null,
+    val addons: List<MyAddon>? = null, val categories: List<TicketCategory>? = null, val order: ShopOrder? = null,
+    val verification: ReauthMethods? = null, val transferred: Commission? = null)
 
-private fun money(amount: Long?) = amount?.let {
+internal fun money(amount: Long?) = amount?.let {
     NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(it) + " ₫"
 } ?: "—"
 
@@ -114,13 +119,20 @@ internal fun localTime(value: String): String {
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (ui.portal == Portal.HOME) AppMark(38) else IconButton(onClick = vm::goHome, enabled = !busy) {
+                if (ui.portal == Portal.HOME) AppMark(38) else IconButton(onClick = vm::backPortal, enabled = !busy) {
                     Glyph(R.drawable.ic_previous, R.string.home_title)
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(if (ui.portal == Portal.HOME) app else stringResource(ui.portal.title),
                     Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (signed != null && ui.portal == Portal.PRODUCTS) {
+                    IconButton({ vm.portal(Portal.CART) }, enabled = !busy) {
+                        BadgedBox(badge = {
+                            account.cart?.quantity?.takeIf { it > 0 }?.let { Badge { Text(it.toString()) } }
+                        }) { Glyph(R.drawable.ic_morphe_store, R.string.cart_title) }
+                    }
+                }
                 if (signed != null) IconButton(onClick = { vm.loadPortal() }, enabled = !busy) {
                     Glyph(R.drawable.ic_refresh, R.string.inbox_refresh)
                 }
@@ -181,16 +193,16 @@ internal fun localTime(value: String): String {
                                     MorphePanel {
                                         PortalRow(R.drawable.ic_morphe_store, stringResource(R.string.cart_title),
                                             data?.quantity?.let { stringResource(R.string.cart_summary, it, money(data.cartTotal)) } ?: "—",
-                                            !busy) { web("/shop?tab=cart") }
+                                            !busy) { vm.portal(Portal.CART) }
                                         HorizontalDivider()
                                         PortalRow(R.drawable.ic_chart, stringResource(R.string.referrals),
-                                            data?.referrals?.let { stringResource(R.string.referral_count, it) } ?: "—", !busy) { web("/affiliate") }
+                                            data?.referrals?.let { stringResource(R.string.referral_count, it) } ?: "—", !busy) { vm.portal(Portal.AFFILIATE) }
                                     }
                                 }
                                 item {
                                     MorphePanel {
                                         PortalRow(R.drawable.ic_layers, stringResource(R.string.addon_title),
-                                            enabled = !busy) { web("/addons/manage") }
+                                            enabled = !busy) { vm.portal(Portal.ADDONS) }
                                         data?.addons?.forEach { addon ->
                                             PortalRow(R.drawable.ic_morphe_web, addon.name, enabled = !busy) { web(addon.path) }
                                         }
@@ -208,7 +220,7 @@ internal fun localTime(value: String): String {
                             item {
                                 MorphePanel {
                                     PortalRow(R.drawable.ic_morphe_web, stringResource(R.string.help_center)) { web("/support") }
-                                    PortalRow(R.drawable.ic_mail, stringResource(R.string.contact)) { web("/support/contact") }
+                                    PortalRow(R.drawable.ic_mail, stringResource(R.string.contact), enabled = !busy) { if (signed != null) vm.portal(Portal.NEW_TICKET) else web("/support/contact") }
                                     if (signed != null && ui.publicHome == null) PortalRow(R.drawable.ic_arrow, stringResource(R.string.website_title)) { web("/") }
                                 }
                             }
@@ -225,32 +237,7 @@ internal fun localTime(value: String): String {
                         Portal.PASSWORD -> item { PasswordPanel(ui, vm) }
                         Portal.PREFERENCES -> item { NotificationOptions(ui, vm) }
                         Portal.PASSKEYS -> item { PasskeyPanel(ui, vm) }
-                        else -> {
-                            ui.portal.web?.let { route ->
-                                item {
-                                    FilledTonalButton({ web(route) }, Modifier.fillMaxWidth(), enabled = !busy) {
-                                        Glyph(R.drawable.ic_morphe_web, size = 18)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.web_more))
-                                    }
-                                }
-                            }
-                            val data = account.page
-                            if (data?.rows?.isEmpty() == true) item { MorphePanel { Text(stringResource(R.string.no_items)) } }
-                            items(data?.rows.orEmpty()) { row ->
-                                MorphePanel {
-                                    Text(row.label, style = MaterialTheme.typography.titleMedium)
-                                    row.amount?.let { Text(money(it), color = colors.primary, style = MaterialTheme.typography.titleLarge) }
-                                    Text(row.detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                    row.ticketId?.let { id ->
-                                        FilledTonalButton({ vm.openTicket(id) }, enabled = !busy) { Text(stringResource(R.string.support_open)) }
-                                    }
-                                }
-                            }
-                            if (data?.cursor != null) item {
-                                OutlinedButton({ vm.loadPortal(true) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.more_items)) }
-                            }
-                        }
+                        else -> memberItems(ui, vm, web)
                     }
                 }
             }
