@@ -1,39 +1,49 @@
 # EP3 — ISMD5 HTTP error page manager
 
-Scope: Admin → Website → Trang lỗi HTTP (Metronic 8.2.1). Built on EP1/EP2/CC4 main commit 95c2be5. No production or aaPanel changes in this PR.
+Admin → Website → Trang lỗi HTTP and the HTTP editor in Studio share the same publication service.
 
 ## Administration
 
 - New API route: /api/admin/error-pages, GET /:code, POST /:code/save, /:code/publish, /:code/restore, /:code/preview, GET /:code/preview.
-- Status allowlist: 400, 401, 403, 404, 429, 500, 502, 503, 504. Invalid status rejected with real 404.
+- Status allowlist: 400, 401, 403, 403-defense, 404, 429, 500, 502, 503, 504. Invalid status rejected with real 404.
 - Settings read and write permissions enforced through the existing Permission Engine and explicit checks. Gateway publication also requires system.write.
 - Per-code MongoDB ErrorPage document: draft / published / monotonically incrementing revision / last 20 immutable history snapshots, optimistic CAS; audit events error-pages.save/publish/restore. No migrations.
 - Supports VI/EN titles and descriptions, six-digit accent color, enable/disable customized content, responsive preview (390/1280), publication history and restore-to-draft. All values are checked server-side and escaped into EJS and standalone HTML.
 - The 400/401/403/404/429/500 Express error handlers consume the published snapshot with bounded 12-second per-process cache. Other HTTP pages keep the EP2 fallback template. API JSON and Ajax error contracts are unchanged; errors remain non-cacheable.
-- The editor saves only safe structured fields (text, accent, enable state). Arbitrary HTML/CSS/JS code injection is not supported by this release; custom JavaScript would be especially dangerous on recovery pages and requires a separately reviewed privileged workflow.
+- Editing full HTML and CSS requires `layout.code`. Existing validation and the recent authentication check still apply.
 
-## Nginx 502/503/504 — offline availability constraint
+## Trang tĩnh Nginx · 1.167.1 · 27/12/2026
 
-The existing production Docker app container has **no shared mount** to Nginx's /www/wwwroot/quangit.pro/error-pages. EP3 must not report successful publishing of gateway HTML without changing the Nginx-served files.
+Khi ứng dụng web đã kết nối cơ sở dữ liệu và nạp cấu hình, mỗi lần khởi động sẽ kiểm tra `502.html`, `503.html` và `504.html`. Tiến trình worker và môi trường xem trước bỏ qua bước này. Nếu thiếu tệp, ứng dụng dùng nội dung đã xuất bản cùng bố cục HTTP hoặc mẫu đóng gói trong `deploy/error-pages` nếu chưa xuất bản. Tệp đã có, bản nháp, lịch sử và trạng thái chờ đồng bộ được giữ nguyên. Nhiều tiến trình có thể khởi động cùng lúc. Hệ thống hoàn tất tệp tạm rồi tạo liên kết cứng với tên đích nếu tên đó còn trống.
 
-- Editing, saving drafts and previewing all three gateway pages works through the Admin.
-- Publishing gateway changes is disabled until a shared writable volume is provisioned AND the operator has system.write permission.
-- To activate this optional publishing path, mount the host directory /www/wwwroot/quangit.pro/error-pages into the app container at exactly /app/nginx-error-pages (or another absolute path with basename nginx-error-pages), and set ERROR_PAGES_STATIC_DIR to that path. On the host, create the nonsecret marker file .error-pages-shared containing ep3-shared-error-pages-v1. The server checks the marker before writing, preventing accidental publication inside a container-private directory. Grant the Node uid 1000 narrowly scoped write permissions to that directory; keep Nginx's internal exact-match aliases and avoid symlink/outside-directory access.
-- Files are written to randomized temp names in the destination directory and atomically renamed. Nginx continues to serve the last published static HTML without Node, database, or external assets.
-- A mount/preflight error prevents publication before the database is changed. A rare post-CAS filesystem failure is logged and marked staticSyncPending in Mongo, surfaced in Admin; retry publish after resolving filesystem issues.
-- This PR does **not** alter docker-compose.yml, aaPanel Nginx config, host ownership or production files. The optional shared-mount activation requires separate approval and on-host verification.
-- Never enable arbitrary template execution or user-supplied JS in offline error pages.
+| Trạng thái | Cách xử lý |
+| --- | --- |
+| Chưa gắn thư mục hoặc sai đường dẫn | Kiểm tra thư mục máy chủ trùng với nơi Nginx đọc. Tạo lại container qua quy trình triển khai để nhận cấu hình mới. |
+| Chỉ đọc | Kiểm tra quyền ghi của riêng thư mục trang lỗi trong cấu hình Docker. |
+| Thiếu quyền | Kiểm tra quyền đi vào và ghi thư mục của nhóm 1000. Giữ quyền đọc tệp cho Nginx. |
+| Không xác minh được thư mục | Kiểm tra tệp nhận diện và liên kết tượng trưng. Hệ thống giữ nguyên tệp nhận diện sai để tránh ghi nhầm. |
+| Chờ đồng bộ | Xem lại nội dung đã xuất bản và chọn đồng bộ sau khi khắc phục lỗi ghi. |
+
+Khi chưa đủ điều kiện xuất bản, người có quyền vẫn lưu nháp và xem trước được. Chỉ thao tác xuất bản hoặc đồng bộ mới có thể thay thế tệp hiện có. Nginx vẫn đọc bản gần nhất khi ứng dụng dừng.
+
+## Installation and recovery
+
+- The managed Production release validates the old and new Compose layouts, then provisions only the app's error page directory. The existing source installer adds the bind through `ops/source-install/compose.yml`. Keep the existing Nginx internal aliases pointed at the site's `error-pages` directory. A separately managed proxy must use the same host path.
+- New Standalone plans create a shared directory under `/var/lib` outside the private installation. Only the HTTPS site owned by the installer receives internal error routes. Existing Standalone plans, credentials, signed image updates and already installed virtual hosts retain their original layout.
+- The default container target is `/app/nginx-error-pages`. The web app discovers this mount even without `ERROR_PAGES_STATIC_DIR`. A missing `.error-pages-shared` marker is created only on a verified writable mount. Existing explicitly configured directories with the approved name and marker remain supported. The app rejects symbolic links and never creates a substitute directory in its image.
+- Manual deployment requires a shared filesystem that supports hard links and atomic rename. For custom paths use an absolute directory named `nginx-error-pages` and verify its identity before placing `ep3-shared-error-pages-v1` in the marker. Avoid recursive permission changes. Adding a bind or changing its mode requires container recreation.
+- Only authorized publication and resync replace live files. A failed sync keeps the last working HTML and sets the pending flag. Restarting never clears that flag. Ensure an independent copy of customized pages before migration. Rollback restores the old Compose mode and leaves the HTML intact.
 
 ## Verification
 
-Run on VPS2 isolated worktree:
+Run in an isolated worktree with disposable storage and a test database.
 
     node --test test/unit/error-pages-ep3.test.js test/unit/http-error-pages-ep2.test.js test/unit/http-error-pages.test.js test/unit/nginx-error-pages.test.js
     CHROME_PATH=/usr/bin/chromium-browser node --test test/browser/error-pages-ep3.browser.test.js
     CHROME_PATH=/usr/bin/chromium-browser node --test test/browser/http-error-pages.browser.test.js
     npm run ci:fast
 
-Verify Admin 9 statuses, vi/en, responsive 320/390/1280, draft/preview without mutating published, optimistic revision conflict, XSS escaping, history restore, static mount gate, SPA navigation cleanup, layout/permissions, JSON API.
+Verify all 10 entries, vi/en, responsive 320/390/1280, draft/preview without mutating published, optimistic revision conflict, XSS escaping, history restore, static mount gate, SPA navigation cleanup, layout/permissions, JSON API.
 
 ## Release and rollback
 
@@ -41,4 +51,4 @@ Verify Admin 9 statuses, vi/en, responsive 320/390/1280, draft/preview without m
 2. Deploy through normal validated pipeline; do not use manual git reset/overwrite on VPS1.
 3. Check /admin?tab=errorPages only with an authorized Admin; API must be 401/403 for unauthenticated/unauthorized users. Test HTTP errors by browsing unknown page (404), not by stopping Node. Preserve EP1 Nginx fallback.
 4. If regression, revert EP3 and redeploy previous combined EP2+CC4 commit. Mongo ErrorPage collection is additive and can be retained without affecting EP2.
-5. Before enabling static write integration, back up Nginx static files and test an isolated Nginx canary plus rollback. VPS1 had only ~1.9 GB free (94% usage) at inspection; avoid unnecessary rebuilds until disk housekeeping.
+5. Check each outage status and API response with an isolated Nginx instance. Compare existing page hashes before and after the release.

@@ -14,6 +14,7 @@ tmp/
 addon-data/
 
 locales/runtime/
+/error-pages/
 
 # Local Archify generated diagrams and receipts
 .archify/

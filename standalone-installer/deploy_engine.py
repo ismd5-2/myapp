@@ -166,6 +166,7 @@ def make_plan(manifest: dict, report: dict, image_selection=None, *, pusher_host
         "domain": report["domain"],
         **({"pusherHost": fqdn(pusher_host)} if pusher_host else {}),
         "appBinding": f"127.0.0.1:{host['appPort']}",
+        "staticErrorPages": True,
         "isolated": {"internalDatabasePorts": True, "dedicatedComposeProject": True, "fleetWorkerEnabled": False},
         "ingress": {"kind": "aaPanel-nginx-preview" if host["aaPanel"] else "system-nginx-preview" if host["nginx"] != "none" else "new-nginx-preview",
                     "tls": "pending-certificate", "writesExistingSites": False},
@@ -307,6 +308,10 @@ def build_compose(plan: dict) -> dict:
             f"/var/lib/quangit-pusher/{project}/operator:/run/realtime-ops:ro,z"
         ]
         compose["volumes"]["realtime_control"] = {}
+    if plan.get("staticErrorPages") is True:
+        app = compose["services"]["app"]
+        app.setdefault("environment", {})["ERROR_PAGES_STATIC_DIR"] = "/app/nginx-error-pages"
+        app["volumes"].append(f"/var/lib/{project}-error-pages:/app/nginx-error-pages:rw,z")
     return compose
 
 

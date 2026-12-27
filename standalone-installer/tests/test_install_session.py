@@ -334,6 +334,16 @@ class IngressTest(unittest.TestCase):
         self.assertIn(b"proxy_pass http://127.0.0.1:39080;", route)
         self.assertIn(b"proxy_pass http://127.0.0.1:39080", final)
 
+    def test_gateway_html_is_internal_and_keeps_api_and_notifyvn_routes(self):
+        final = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=True, static_pages=True)
+        self.assertNotIn(b"proxy_intercept_errors on", final)
+        for code in (502, 503, 504):
+            self.assertEqual(final.count(f"error_page {code} /_error/{code}.html;".encode()), 1)
+            self.assertIn(f"try_files /{code}.html ={code};".encode(), final)
+        self.assertEqual(final.count(b"internal; root /var/lib/"), 3)
+        self.assertNotIn(b"error_page ", final.split(b"location ^~ /api/ {")[1])
+        self.assertEqual(final.count(b"proxy_buffering off;"), 1)
+
     def test_existing_wildcard_sites_keep_their_domains(self):
         for names in ["lab.example.com", "*.example.com", ".example.com", "lab.*"]:
             self.assertTrue(ingress.domain_is_owned("lab.example.com", "server_name " + names + ";"))

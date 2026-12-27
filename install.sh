@@ -228,6 +228,8 @@ mapfile -t config <<< "$settings"
 [[ -z $port || $port == "${config[0]}" ]] || fail 'Cổng khác với cấu hình đã lưu. Sửa APP_HOST_PORT và APP_URL trong .env.'
 [[ -z $app_url || $app_url == "${config[1]}" ]] || fail 'URL khác với cấu hình đã lưu. Sửa APP_URL trong .env.'
 
+[[ ! -L error-pages && ( ! -e error-pages || -d error-pages ) ]] || fail 'Đường dẫn error-pages không phải thư mục an toàn.'
+mkdir -p error-pages
 build=()
 if [[ -z $(compose images -q app) ]]; then build=(--build); fi
 printf 'Đang chuẩn bị và khởi động ISMD5, MongoDB và Redis…\n'

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CI-gated AWS source releases using the audited, active Compose contract.
 
-Only app/manager images may change. MongoDB/Redis are inspected, never started,
+Only application images and explicitly reviewed app overlays may change. MongoDB/Redis are inspected, never started,
 recreated or restarted. Secrets stay in root-private host files. The same
 transaction is exercised by the isolated Ubuntu rollout/rollback lab.
 """
@@ -47,7 +47,7 @@ DEPLOY_CAPACITY_TTL = 4 * 60 * 60
 DRAIN_COUNT_KEYS = ("http", "jobs", "cron", "addons", "background", "outbox")
 ADMIN_OPERATIONS = HOST_UPDATE / "admin-operations-agent.php"
 MODE = Path("/www/server/app-update/ghcr-production-mode.json")
-CONTRACT_HASH = "0da9aa6c7fe5b592186d555d0f645a74ca71e3831e478c6d20ab1b1cadc75ef8"
+CONTRACT_HASH = "b5798bc106dad22a234053b8066d0627d27be710ca420d80272c0ba007f7fb6e"
 SHA = re.compile(r"^[a-f0-9]{40}$")
 IMAGE = re.compile(r"^sha256:[a-f0-9]{64}$")
 APPLICATION = ("app", "vps-manager")
@@ -220,11 +220,61 @@ def atomic(path, content, mode=0o600):
             os.unlink(temporary)
 
 
-def candidate(base, image, retire_observation=False):
+PAGE_TARGET = "/app/nginx-error-pages"
+PAGE_BIND = BIND_SOURCES[PAGE_TARGET] + ":" + PAGE_TARGET
+
+
+def configure_error_pages(app, mode):
+    """Only migrate the one known app bind, never an operator-supplied path."""
+    env, mounts = app["environment"], app["volumes"]
+    require(mode in ("ro", "rw") and env.get("ERROR_PAGES_STATIC_DIR", PAGE_TARGET) == PAGE_TARGET,
+            "error_pages_directory_invalid")
+    env["ERROR_PAGES_STATIC_DIR"] = PAGE_TARGET
+    entries = [i for i, value in enumerate(mounts) if isinstance(value, str) and
+               value.split(":")[1:2] == [PAGE_TARGET]]
+    require(len(entries) <= 1, "duplicate_error_pages_bind")
+    bind = PAGE_BIND + (":ro" if mode == "ro" else "")
+    if entries:
+        require(mounts[entries[0]] in (PAGE_BIND, PAGE_BIND + ":ro"), "unapproved_error_pages_bind")
+        mounts[entries[0]] = bind
+    else:
+        anchor = BIND_SOURCES["/app/locales/runtime"] + ":/app/locales/runtime"
+        require(mounts.count(anchor) == 1, "error_pages_bind_anchor_missing")
+        mounts.insert(mounts.index(anchor), bind)
+
+
+def prepare_error_pages():
+    """The host grants only the dedicated directory to the unprivileged app group."""
+    folder = APP / "error-pages"
+    require(str(folder) == BIND_SOURCES[PAGE_TARGET] and APP.resolve(strict=True) == APP,
+            "error_pages_parent_invalid")
+    folder.mkdir(mode=0o755, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        require(info.st_uid == 0 and info.st_gid in (0, 1000) and not info.st_mode & 0o002,
+                "error_pages_ownership_invalid")
+        for name in (".error-pages-shared", "502.html", "503.html", "504.html"):
+            try:
+                entry = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            require(stat.S_ISREG(entry.st_mode), "error_pages_file_invalid")
+        if info.st_gid != 1000:
+            os.fchown(fd, -1, 1000)
+        if stat.S_IMODE(info.st_mode) != 0o775:
+            os.fchmod(fd, 0o775)
+    finally:
+        os.close(fd)
+
+
+def candidate(base, image, retire_observation=False, page_mode=None):
     require(bool(IMAGE.fullmatch(image)), "candidate_image_id_invalid")
     result = copy.deepcopy(base)
     for name in APPLICATION:
         result["services"][name]["image"] = image
+    if page_mode:
+        configure_error_pages(result["services"]["app"], page_mode)
     if retire_observation:
         template = module("production-compose-template")
         # Validate the complete approved overlay before removing exactly its
@@ -239,17 +289,20 @@ def candidate(base, image, retire_observation=False):
     return result
 
 
-def scope(base, proposed, image, retire_observation=False):
-    # Equality of the ENTIRE document except the two image fields and, on
-    # a forward hosted release only, the explicitly retired telemetry overlay.
-    require(proposed == candidate(base, image, retire_observation), "non_application_image_change")
+def scope(base, proposed, image, retire_observation=False, page_mode=None):
+    # Compare the entire document, including every unrelated bind and permission.
+    require(proposed == candidate(base, image, retire_observation, page_mode), "non_application_image_change")
 
 
 def contract(raw, blueprint):
     require(hashlib.sha256(canonical(blueprint)).hexdigest() == CONTRACT_HASH,
             "unreviewed_compose_blueprint")
     template = module("production-compose-template")
-    require(template.transform(raw) == blueprint, "active_compose_contract_drift")
+    # Admit the previous read-only layout or an absent binding without
+    # modifying live state. The runtime guard still checks the original document.
+    normalized = copy.deepcopy(raw)
+    configure_error_pages(normalized["services"]["app"], "rw")
+    require(template.transform(normalized) == blueprint, "active_compose_contract_drift")
     for name, service in template.canonical_overlays(raw["services"]).items():
         for mount in service.get("volumes", []):
             if name == "app" and mount in (template.OBSERVATION_MOUNT, template.CRAWLER_CONTROL_MOUNT):
@@ -596,6 +649,7 @@ class Production:
         self.previous_editor = None
         self.running_sha = None
         self.public_recovery_source = None
+        self.page_mode = None
         self.rollback_from = None
         self.rollback_source = None
 
@@ -1060,8 +1114,10 @@ class Production:
 
     def activate_compose(self, image):
         retire_observation = not self.rollback_from and not self.editor
-        proposed = candidate(self.base, image, retire_observation)
-        scope(self.base, proposed, image, retire_observation)
+        proposed = candidate(self.base, image, retire_observation, self.page_mode)
+        scope(self.base, proposed, image, retire_observation, self.page_mode)
+        if self.page_mode == "rw":
+            prepare_error_pages()
         atomic(COMPOSE, json.dumps(proposed, indent=2).encode())
 
     def start(self, service):
@@ -1102,7 +1158,12 @@ class Production:
         resolved = json.loads(self.compose("config", "--format", "json"))
         guard.verify_actual(resolved, states)
         runtime_semantics(resolved, states)
-        scope(self.base, json.loads(COMPOSE.read_text()), image, not self.rollback_from and not self.editor)
+        scope(self.base, json.loads(COMPOSE.read_text()), image, not self.rollback_from and not self.editor, self.page_mode)
+        if self.page_mode == "rw":
+            self.command("docker", "exec", PROJECT + "-app-1", "node", "-e",
+                         "const s=require('./services/errorPageStorage');(async()=>{const d=await s.inspect();"
+                         "for(const code of s.codes)if(!(await s.page(code,d)).exists)process.exit(1)"
+                         "})().catch(()=>process.exit(1))", timeout=15)
         require(self.git("rev-parse", "HEAD") == (self.sha if self.editor else sha), "checkout_runtime_mismatch")
         if self.editor:
             for service in APPLICATION:
@@ -1350,6 +1411,10 @@ def main():
             runtime.preflight()
             runtime.verify_rollback_source(runtime.rollback_from)
             runtime.verify_rollback_source(args.target)
+            # Historical controllers require the old read-only bind on their next preflight.
+            target = json.loads(runtime.git("show", args.target + ":ops/production/aws-source-compose.json"))
+            mounts = target["services"]["app"]["volumes"]
+            runtime.page_mode = "ro" if any(m.endswith(":" + PAGE_TARGET + ":ro") for m in mounts) else "rw"
             runtime.fleet_gate()
             try:
                 runtime.reserve()
@@ -1444,6 +1509,7 @@ def main():
                 runtime.smoke(args.target)
             runtime.scope_result(decision.lower(), analysis, evidence)
             return
+        runtime.page_mode = "rw"
         runtime.traffic = runtime.traffic_plan(analysis)
         runtime.fleet_gate()
         STATE.mkdir(mode=0o700, parents=True, exist_ok=True)

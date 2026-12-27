@@ -1,3 +1,7 @@
+## [Kiểm tra trang lỗi HTTP · 1.167.1](EP3_ERROR_PAGE_MANAGER.md)
+
+Đối chiếu nội dung các tệp sẵn có sau khi nâng cấp. Thử tạo lại trang đã xuất bản trên thư mục thử, kiểm tra phản hồi Nginx khi ứng dụng dừng trong môi trường cô lập và xác nhận Dashboard hiển thị đúng khi thư mục chỉ đọc.
+
 ## Kiểm tra sau cập nhật Admin · 1.167.0
 
 Đối chiếu [nhóm Cấu hình](ADMIN_GROUPED_NAVIGATION.md) trên máy tính và điện thoại với tài khoản quản trị và tài khoản chỉ có quyền đọc. Kiểm tra đường dẫn cũ, tải lại sau khi đổi múi giờ, khôi phục giá trị cũ vào biểu mẫu và kiểm tra phạm vi riêng của bảng đã tùy chỉnh.

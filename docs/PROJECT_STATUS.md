@@ -1,3 +1,7 @@
+## [Trang lỗi HTTP · 1.167.1](EP3_ERROR_PAGE_MANAGER.md)
+
+Ứng dụng web tự phục hồi tệp 502, 503 và 504 còn thiếu từ bản công khai hoặc mẫu mặc định. Trang quản trị và Studio hiển thị lý do cụ thể khi không thể ghi tệp. Giữ nguyên quyền xuất bản và bước xác thực.
+
 ## Cấu hình hệ thống · 1.167.0
 
 [Hệ thống → Cấu hình](ADMIN_GROUPED_NAVIGATION.md) tập trung múi giờ và định dạng, ngôn ngữ, bảng dữ liệu, SMTP và cấu hình theo khóa. Màn hình giờ và thiết lập cơ bản lưu riêng các trường, cùng kiểm tra phiên bản và lọc lịch sử theo biểu mẫu. Các liên kết SMTP và bảng dữ liệu cũ vẫn dùng được.

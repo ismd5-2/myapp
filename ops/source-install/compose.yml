@@ -1,5 +1,14 @@
 # Applied only by the source installer, alongside the stock Compose file.
 services:
+  addon-permissions:
+    # Keep the stock permission command and grant only the directory, never its children.
+    entrypoint: ["sh", "-ec", 'chown 0:1000 /app/nginx-error-pages && chmod 0775 /app/nginx-error-pages && exec "$$@"', "permissions"]
+    volumes:
+      - ./error-pages:/app/nginx-error-pages
   app:
+    environment:
+      ERROR_PAGES_STATIC_DIR: /app/nginx-error-pages
+    volumes:
+      - ./error-pages:/app/nginx-error-pages
     ports: !override
       - "127.0.0.1:${APP_HOST_PORT:-3000}:3000"

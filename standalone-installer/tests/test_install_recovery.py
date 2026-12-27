@@ -85,6 +85,30 @@ class RecoveryTest(unittest.TestCase):
             {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob("*") if p.is_file()},
         )
 
+    def test_fresh_install_shares_only_the_gateway_directory_and_keeps_legacy_plans_stable(self):
+        app = deploy_engine.build_compose(self.plan)["services"]["app"]
+        bind = "/var/lib/" + self.plan["project"] + "-error-pages"
+        self.assertIn(bind + ":/app/nginx-error-pages:rw,z", app["volumes"])
+        self.assertEqual(app["environment"]["ERROR_PAGES_STATIC_DIR"], "/app/nginx-error-pages")
+        previous = copy.deepcopy(self.plan)
+        del previous["staticErrorPages"]
+        self.assertNotIn("nginx-error-pages", json.dumps(deploy_engine.build_compose(previous)))
+        with patch.dict(os.environ, ISMD5_INSTALLER_TESTING="1"):
+            install = self.parent / "srv" / self.plan["project"]
+            folder = self.parent / bind.lstrip("/")
+            apply_engine.prepare_error_pages(install, self.plan)
+            self.assertEqual(folder.stat().st_mode & 0o777, 0o775)
+            page = folder / "502.html"
+            page.write_text("existing")
+            with self.assertRaises(apply_engine.ApplyError):
+                apply_engine.prepare_error_pages(install, self.plan)
+            apply_engine.prepare_error_pages(install, self.plan, resume=True)
+            self.assertEqual(page.read_text(), "existing")
+            folder.rename(folder.with_name("saved"))
+            folder.symlink_to(self.root, target_is_directory=True)
+            with self.assertRaises(apply_engine.ApplyError):
+                apply_engine.prepare_error_pages(install, self.plan, resume=True)
+
     def test_wrong_domain_commit_and_install_identity_are_rejected(self):
         with self.assertRaises(SessionError):
             self.validate(domain="other.example.com")
@@ -197,13 +221,14 @@ class RecoveryTest(unittest.TestCase):
             stack.enter_context(patch.object(https_ingress, "STATE", self.parent / "absent-ingress"))
             stack.enter_context(patch.object(https_ingress, "completed", return_value=None))
             stack.enter_context(patch.object(apply_engine, "ready", return_value=ready))
+            pages = stack.enter_context(patch.object(apply_engine, "prepare_error_pages"))
             compose = stack.enter_context(patch.object(apply_engine, "compose"))
             ingress = stack.enter_context(
                 patch.object(https_ingress, "install", return_value={"status": "ready-https"})
             )
             stack.enter_context(redirect_stdout(io.StringIO()))
             vpn = stack.enter_context(patch("vpn_host.provision", return_value="managed"))
-            yield SimpleNamespace(preflight=preflight, compose=compose, ingress=ingress, marker=marker, vpn=vpn)
+            yield SimpleNamespace(preflight=preflight, compose=compose, ingress=ingress, marker=marker, vpn=vpn, pages=pages)
 
     def test_https_resume_does_not_restart_healthy_databases_or_regenerate_secrets(self):
         before = (self.root / "secrets/app.env").read_bytes()
@@ -212,7 +237,7 @@ class RecoveryTest(unittest.TestCase):
             calls.compose.assert_not_called()
             calls.marker.assert_called_once_with(self.parent / "marker", False)
             calls.ingress.assert_called_once_with(
-                self.domain, 39080, self.sha, state=self.parent / "absent-ingress", recover=True
+                self.domain, 39080, self.sha, state=self.parent / "absent-ingress", recover=True, static_pages=True
             )
             self.assertEqual(
                 calls.preflight.call_args.kwargs["env"]["DOCKER_HOST"], "unix:///var/run/docker.sock"
@@ -295,6 +320,7 @@ class RecoveryTest(unittest.TestCase):
             apply_engine, "ready", side_effect=[False, False, True]
         ):
             result = recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            calls.pages.assert_called_once_with(self.root, self.plan, resume=True)
             calls.compose.assert_called_once()
             calls.ingress.assert_called_once()
         self.assertTrue(result["resumed"])

@@ -264,12 +264,15 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
                 with offline.registry():
                     pull_images(manifest, OFFLINE_REGISTRY)
                 pull = ["--pull", "never"]
+            apply_engine.prepare_error_pages(root, plan, resume=True)
             apply_engine.compose(root, ["up", "-d", *pull, "--wait", "--wait-timeout", "240"], timeout=330)
             if not apply_engine.ready(port, owner["commit"]):
                 raise SessionError("Application readiness failed; rerun to resume with data retained")
         record_recovered_health(root, domain, owner, plan, statement, manifest)
         print("Tiếp tục cấu hình HTTPS; giữ nguyên dữ liệu và tài khoản...")
         tls_options = {"local_tls": offline.tls} if offline is not None else {}
+        if plan.get("staticErrorPages") is True:
+            tls_options["static_pages"] = True
         ingress = https_ingress.install(
             domain, port, owner["commit"], state=https_ingress.STATE, recover=True, **tls_options
         )

@@ -30,6 +30,8 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    // Only exclude generated gateway files at the root. Packaged defaults in deploy/ are retained.
+    ['e3f578344e863c0730a7b56bbc41e6ef5dfb215a', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
     // VPN adds runtime packages and a capability label without changing docs or test exclusions.
     ['e3f578344e863c0730a7b56bbc41e6ef5dfb215a', 'efeb333b71b8ef4524a9488595d56825268c1545'],
     // Embedded Soketi adds only ops/soketi runtime inputs. The docs and test exclusions stay identical.
