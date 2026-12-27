@@ -7,6 +7,7 @@
     return n;
   };
   window.renderDocumentStudio = async (host, { section = "email", hasGrant, request }) => {
+    host.dataset.studioDocument = section;
     let stopped = false,
       state,
       id,
@@ -24,8 +25,8 @@
     const t = key => App.t(`nc.` + key),
       selector = el("select", "", "form-select mb-5"),
       status = el("div", "", "text-muted mb-4"),
-      form = el("form", "", "card card-body"),
-      fields = el("div"),
+      form = el("form", "", "studio-document-form"),
+      fields = el("div", "", "studio-document-fields"),
       actions = el("div", "", "d-flex flex-wrap gap-3 mt-5"),
       history = el("div", "", "mt-5");
     const read = new AbortController(),
@@ -108,10 +109,15 @@
         state.published ? App.t("website_admin.public") : App.t("website_admin.default")
       ].join(" · ");
     }
+    const refreshStatus = () => {
+      status.textContent = [state?.staticSyncPending && t("studio_static_pending"), dirty && t("studio_unsaved")]
+        .filter(Boolean)
+        .join(" · ");
+    };
     const mark = () => {
       refreshSourceMeters();
       dirty = true;
-      status.textContent = t("studio_unsaved");
+      refreshStatus();
       tools?.pro.record();
     };
     const capture = () => {
@@ -142,16 +148,14 @@
       refreshSourceMeters();
       mode.value = ["default", "text"].includes(d.mode) ? "text" : "full";
       layout.value = d.layout || "common";
-      subject.hidden = text.hidden = id.endsWith(":layout");
-      layout.hidden = id.endsWith(":layout");
+      const common = id.endsWith(":layout");
+      for (const control of [subject, text, layout]) {
+        control.hidden = common;
+        control.closest("[data-studio-doc-field]").hidden = common;
+      }
       for (const n of [source, css, mode, layout]) n.disabled = !writable() || !hasGrant("layout.code");
       for (const n of [subject, text]) n.disabled = !writable();
-      status.textContent =
-        t("studio_revision") +
-        " " +
-        state.revision +
-        (state.staticSyncPending ? " · " + t("studio_static_pending") : "") +
-        (dirty ? " · " + t("studio_unsaved") : "");
+      refreshStatus();
       archiveDraft.hidden =
         section !== "email" || id.endsWith(":layout") || !hasGrant("trash.write") || !writable() || !state.revision;
       history.replaceChildren();
@@ -258,14 +262,15 @@
         l = el("label", t(label), "form-label");
       control.id = "document-studio-" + label;
       l.htmlFor = control.id;
+      wrap.dataset.studioDocField = label;
       wrap.append(l, control);
       fields.append(wrap);
     };
+    fields.append(langs);
     field("studio_mode", mode);
     field("studio_subject", subject);
     field("studio_text", text);
     field("studio_layout", layout);
-    fields.append(langs);
     field("studio_html", source);
     field("studio_css", css);
     const sourceMeter = App.editors?.sourceMeter(source, () => state?.sourceLimits?.html),
@@ -288,8 +293,12 @@
       });
       return result;
     };
-    button("studio_preview", async () => {
-      if (tools) return tools.showPreview();
+    const previewButton = button("studio_preview", async () => {
+      if (tools) {
+        await tools.showPreview();
+        if (live()) previewBox.scrollIntoView({ block: "start" });
+        return;
+      }
       const result = await renderPreview();
       if (!live()) return;
       frame.srcdoc = result.html;
@@ -363,7 +372,25 @@
       event.stopPropagation();
       saveButton.click();
     });
-    form.append(summary, status, fields, publicationNote, actions, previewBox, history);
+    const bar = el("div", "", "studio-doc-bar");
+    const about = el("div", "", "min-w-0 flex-grow-1");
+    const commands = el("div", "", "studio-commands");
+    status.setAttribute("role", "status");
+    about.append(summary, status);
+    saveButton.classList.add("btn-sm");
+    previewButton.className = "btn btn-sm btn-light";
+    publish.className = "btn btn-sm btn-primary";
+    commands.append(saveButton, previewButton, publish);
+    bar.append(about, commands);
+    previewBox.classList.add("studio-live-preview");
+    const back = el("button", App.t("studio_pro.back_editor"), "btn btn-sm btn-light-primary mb-2");
+    back.type = "button";
+    back.onclick = () => {
+      previewButton.focus({ preventScroll: true });
+      form.scrollIntoView({ block: "start" });
+    };
+    previewBox.prepend(back);
+    form.append(bar, fields, publicationNote, actions, previewBox, history);
     host.replaceChildren(selector, form);
     for (const n of [source, css, subject, text, mode, layout]) n.addEventListener("input", mark);
     async function choose(value) {
@@ -502,8 +529,8 @@
       stopped = false,
       generation = 0,
       current = "";
-    const nav = el("nav", "", "nav nav-tabs gap-3 mb-5"),
-      pane = el("div"),
+    const nav = el("nav", "", "studio-sections"),
+      pane = el("div", "", "studio-section-body"),
       t = key => App.t(`nc.` + key);
     const initial = new URLSearchParams(location.search).get("studio") || "website";
     const sections = [
@@ -516,6 +543,7 @@
       if (cleanup?.isDirty?.() && !(await App.confirm(t("studio_discard_confirm")))) return;
       if (stopped || !pane.isConnected) return;
       current = value;
+      pane.setAttribute("aria-labelledby", "studio-section-" + value);
       const url = new URL(location.href);
       url.searchParams.set("studio", value);
       window.history.replaceState(window.history.state, "", url);
@@ -526,6 +554,7 @@
       pane.replaceChildren(sectionHost);
       nav.querySelectorAll("button").forEach(b => {
         b.classList.toggle("active", b.dataset.section === value);
+        b.tabIndex = b.dataset.section === value ? 0 : -1;
         b.setAttribute("aria-selected", String(b.dataset.section === value));
       });
       let next;
@@ -556,8 +585,36 @@
       else cleanup = next;
     };
     nav.setAttribute("role", "tablist");
+    nav.setAttribute("aria-label", App.t("frontend.layout_editor.website_studio"));
+    pane.id = "studio-section-body";
+    pane.setAttribute("role", "tabpanel");
+    nav.onkeydown = event => {
+      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const position = sections.indexOf(event.target.dataset.section);
+      const index =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? sections.length - 1
+            : (position + (event.key === "ArrowRight" ? 1 : -1) + sections.length) % sections.length;
+      select(sections[index])
+        .then(() => {
+          if (!stopped) nav.querySelector("[aria-selected=true]")?.focus();
+        })
+        .catch(e => App.toast(e.message, true));
+    };
     for (const value of sections) {
-      const b = el("button", t("studio_section_" + value), "nav-link");
+      const b = el("button", t("studio_section_" + value), "btn btn-sm");
+      const icon = el(
+        "i",
+        "",
+        "fa-solid fa-" + { website: "globe", email: "envelope", http: "triangle-exclamation" }[value]
+      );
+      icon.setAttribute("aria-hidden", "true");
+      b.prepend(icon);
+      b.id = "studio-section-" + value;
+      b.setAttribute("aria-controls", pane.id);
       b.type = "button";
       b.dataset.section = value;
       b.setAttribute("role", "tab");

@@ -1,6 +1,14 @@
-## Kiểm tra sau cập nhật Admin · 1.166.0
+## Kiểm tra sau cập nhật Admin · 1.167.0
 
 Đối chiếu [nhóm Cấu hình](ADMIN_GROUPED_NAVIGATION.md) trên máy tính và điện thoại với tài khoản quản trị và tài khoản chỉ có quyền đọc. Kiểm tra đường dẫn cũ, tải lại sau khi đổi múi giờ, khôi phục giá trị cũ vào biểu mẫu và kiểm tra phạm vi riêng của bảng đã tùy chỉnh.
+
+## [Zalo Bot · 1.166.2](ZALO_BOT.md)
+
+Kiểm tra cả sáu thẻ trên điện thoại ở 320, 384 và 390 px. So sánh chiều rộng toàn trang với màn hình sau khi ô chọn tải xong. Thử đăng ký mới, kiểm tra khi thiếu webhook, địa chỉ khác, khóa sai, lỗi mạng và HTTP 404 bằng dữ liệu thử.
+
+## [Studio Giao diện · 1.166.0](LAYOUT_STUDIO_PRO.md#website-workspace)
+
+Khi nghiệm thu, tìm trang bằng tiếng Việt không dấu, đổi kích thước màn hình, đóng mở hai cột bằng bàn phím và kiểm tra trạng thái bản nháp. Thử chuyển giữa sửa mã, CKEditor và chế độ trực quan, xem trước rồi quay lại. Kiểm tra riêng bố cục chung, mẫu email và trang lỗi HTTP với dữ liệu thử.
 
 ## [Zalo Bot và MCP · 1.165.0](ZALO_BOT.md)
 

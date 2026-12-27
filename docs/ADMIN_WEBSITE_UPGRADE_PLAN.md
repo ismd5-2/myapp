@@ -4,7 +4,7 @@
 
 ### Thiết lập và cấu hình
 
-Từ 1.166.0, xem [Hệ thống → Cấu hình](ADMIN_GROUPED_NAVIGATION.md) để quản lý múi giờ và định dạng, ngôn ngữ, bảng dữ liệu, SMTP và cấu hình theo khóa.
+Từ 1.167.0, xem [Hệ thống → Cấu hình](ADMIN_GROUPED_NAVIGATION.md) để quản lý múi giờ và định dạng, ngôn ngữ, bảng dữ liệu, SMTP và cấu hình theo khóa.
 
 - Hai quản trị viên có thể sửa đồng thời các nhóm khác nhau như Cơ bản, Thông báo khách, Đăng nhập hoặc SMTP. Múi giờ và định dạng dùng chung phiên bản với Cơ bản. Nếu có xung đột trong cùng nhóm, chép lại nội dung đang sửa và tải lại trước khi lưu. Các tích hợp cũ không gửi `websiteRevision` giữ hành vi trước đây.
 - Mở **Lịch sử thay đổi** trong **Cơ bản**, **Múi giờ và định dạng** hoặc **Thông báo khách** rồi tải danh sách. Hệ thống lấy tối đa 20 lần thay đổi gần nhất trong 90 ngày. Chọn một lần, xem giá trị trước đó và đưa các trường đã thay đổi vào biểu mẫu. Xem lại rồi lưu. Thông tin đăng nhập, mật khẩu SMTP, tệp và mã tùy chỉnh nằm ngoài lịch sử này.

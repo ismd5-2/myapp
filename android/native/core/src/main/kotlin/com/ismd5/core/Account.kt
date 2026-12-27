@@ -3,12 +3,12 @@ package com.ismd5.core
 import kotlinx.serialization.json.*
 
 internal val objectId = Regex("[a-f0-9]{24}")
-private fun JsonObject.id(key: String = "id") = text(key).takeIf(objectId::matches) ?: throw ProtocolFailure()
-private fun JsonObject.display(key: String, limit: Int = 200): String =
+internal fun JsonObject.id(key: String = "id") = text(key).takeIf(objectId::matches) ?: throw ProtocolFailure()
+internal fun JsonObject.display(key: String, limit: Int = 200): String =
     (get(key) as? JsonPrimitive)?.contentOrNull?.filterNot(Char::isISOControl)?.take(limit).orEmpty()
-private fun JsonObject.items(key: String = "items"): List<JsonObject> =
+internal fun JsonObject.items(key: String = "items"): List<JsonObject> =
     (get(key) as? JsonArray)?.map { it as? JsonObject ?: throw ProtocolFailure() } ?: throw ProtocolFailure()
-private fun JsonObject.amount(key: String) = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }
+internal fun JsonObject.amount(key: String) = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }
     ?.longOrNull?.takeIf { it in 0..9007199254740991L }
 
 data class Profile(val id: String, val name: String, val username: String, val email: String, val twoFactor: Boolean) {
@@ -46,7 +46,8 @@ data class LoginSecurity(val alerts: Boolean, val approval: Boolean, val smtp: B
     companion object {
         fun from(data: JsonObject): LoginSecurity {
             fun devices(pending: Boolean) = data.items(if (pending) "pending" else "sessions").map {
-                LoginDevice(it.id(if (pending) "_id" else "id"), it.display("ip", 160), it.display("userAgent", 512),
+                LoginDevice(it.id(if (pending) "_id" else "id"), it.display("ip", 160),
+                    it.display("deviceLabel", 160).ifBlank { it.display("userAgent", 512) },
                     it.text("createdAt"), it.text("expiresAt"), !pending && it.flag("current"))
             }.also { if (it.distinctBy(LoginDevice::id).size != it.size) throw ProtocolFailure() }
             return LoginSecurity(data.flag("loginAlerts"), data.flag("loginApproval"), data.flag("smtpReady"),
@@ -63,24 +64,38 @@ data class SavedPasskey(val id: String, val name: String, val created: String, v
 }
 enum class AccountList(val path: String) {
     ACTIVITY("/api/auth/activity"), WALLET("/api/wallet/transactions"), DEPOSITS("/api/wallet/deposits"),
-    PRODUCTS("/api/shop/products"), ORDERS("/api/shop/orders"), SUPPORT("/api/support/tickets")
+    PRODUCTS("/api/shop/products"), ORDERS("/api/shop/orders"), SUPPORT("/api/support/tickets"),
+    ACCESS("/api/shop/entitlements"), COMMISSIONS("/api/affiliate/commissions")
 }
-data class AccountRow(val label: String, val detail: String, val amount: Long? = null, val ticketId: String? = null)
+data class AccountRow(val label: String, val detail: String, val amount: Long? = null, val ticketId: String? = null,
+    val product: ShopProduct? = null, val orderId: String? = null, val deposit: Deposit? = null,
+    val commission: Commission? = null, val status: String = "", val balanceAfter: Long? = null)
 data class AccountPage(val rows: List<AccountRow>, val cursor: String?) {
     companion object {
         fun from(type: AccountList, data: JsonObject): AccountPage {
             val rows = data.items().take(20).map {
                 fun desc(vararg keys: String) = keys.map { key -> it.display(key) }.filter(String::isNotBlank).joinToString(" · ")
                 when (type) {
-                    AccountList.ACTIVITY -> AccountRow(it.text("type"), desc("createdAt", "ip", "userAgent"))
-                    AccountList.WALLET -> AccountRow(desc("type", "reason"), desc("createdAt"), it.amount("amount"))
-                    AccountList.DEPOSITS -> AccountRow(desc("reference", "code", "status"), desc("createdAt"), it.amount("amount"))
-                    AccountList.PRODUCTS -> AccountRow(it.text("name"), desc("sku", "description"), it.amount("price"))
-                    AccountList.ORDERS -> AccountRow(it.text("reference"), desc("status", "createdAt"), it.amount("total"))
-                    AccountList.SUPPORT -> AccountRow(it.text("subject"), desc("status", "updatedAt"), ticketId = it.id())
+                    AccountList.ACTIVITY -> AccountRow(it.text("type"),
+                        listOf(desc("createdAt", "ip"), it.display("deviceLabel").ifBlank { it.display("userAgent") })
+                            .filter(String::isNotBlank).joinToString(" · "))
+                    AccountList.WALLET -> AccountRow(desc("reason", "source"), it.display("createdAt"),
+                        it.amount("amount"), status = it.text("type"), balanceAfter = it.amount("balanceAfter"))
+                    AccountList.DEPOSITS -> Deposit.from(it).let { d ->
+                        AccountRow(d.reference, it.display("createdAt"), d.amount, deposit = d, status = d.status) }
+                    AccountList.PRODUCTS -> ShopProduct.from(it).let { product ->
+                        AccountRow(product.name, product.sku, product.price, product = product) }
+                    AccountList.ORDERS -> AccountRow(it.text("reference"), it.display("createdAt"), it.amount("total"),
+                        orderId = it.id(), status = it.text("status"))
+                    AccountList.ACCESS -> AccountRow(it.text("sku"), it.display("expiresAt"),
+                        orderId = it.id("order"), status = it.text("kind"))
+                    AccountList.COMMISSIONS -> Commission.from(it).let { fee ->
+                        AccountRow(fee.reference, it.display("createdAt"), fee.amount, commission = fee, status = fee.status) }
+                    AccountList.SUPPORT -> AccountRow(it.text("subject"), it.display("updatedAt"), ticketId = it.id(), status = it.text("status"))
                 }
             }
-            val next = ((data["nextCursor"] ?: data["next"]) as? JsonPrimitive)?.contentOrNull
+            val value = data["nextCursor"] ?: data["next"]
+            val next = if (value == null || value == JsonNull) null else (value as? JsonPrimitive)?.contentOrNull ?: throw ProtocolFailure()
             if (next != null && !validCursor(type, next)) throw ProtocolFailure()
             return AccountPage(rows, next)
         }
@@ -88,9 +103,11 @@ data class AccountPage(val rows: List<AccountRow>, val cursor: String?) {
             if (type == AccountList.WALLET) Regex("[1-9][0-9]{0,15}").matches(cursor) else objectId.matches(cursor)
     }
 }
-data class TicketMessage(val kind: String, val text: String, val at: String, val attachments: Int = 0)
+data class TicketImage(val id: String, val name: String)
+data class TicketMessage(val kind: String, val text: String, val at: String, val attachments: Int = 0,
+                         val images: List<TicketImage> = emptyList())
 data class SupportThread(val id: String, val staff: Boolean, val subject: String, val status: String,
-                         val messages: List<TicketMessage>, val canReply: Boolean) {
+                         val messages: List<TicketMessage>, val canReply: Boolean, val merged: Boolean = false, val rating: Int? = null) {
     companion object {
         internal fun from(data: JsonObject, id: String, staff: Boolean): SupportThread {
             if (data.id() != id) throw ProtocolFailure()
@@ -98,10 +115,15 @@ data class SupportThread(val id: String, val staff: Boolean, val subject: String
             val rows = data.items("messages").map {
                 val kind = it.text("kind")
                 if (kind !in setOf("staff", "requester") && !(staff && kind == "note")) throw ProtocolFailure()
-                TicketMessage(kind, it.text("text").take(10000), it.text("at"), (it["attachments"] as? JsonArray)?.size ?: 0)
+                val images = if (it.containsKey("attachments")) it.items("attachments").map { img ->
+                    TicketImage(img.id(), img.display("name", 120))
+                } else emptyList()
+                if (images.size > 5) throw ProtocolFailure()
+                TicketMessage(kind, it.text("text").take(10000), it.text("at"), images.size, images)
             }
             return SupportThread(id, staff, data.text("subject"), status, rows,
-                status in setOf("new", "working", "waiting", "resolved") && data.display("mergedInto").isEmpty())
+                status in setOf("new", "working", "waiting", "resolved") && data.display("mergedInto").isEmpty(),
+                data.display("mergedInto").isNotEmpty(), data.amount("rating")?.toInt()?.takeIf { it in 1..5 })
         }
     }
 }

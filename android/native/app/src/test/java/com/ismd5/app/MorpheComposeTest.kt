@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.ismd5.core.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.*
 import org.junit.runner.RunWith
 import org.robolectric.*
@@ -76,6 +78,47 @@ class MorpheComposeTest {
             "Dịch vụ đã hoạt động trở lại.", true, "09:15 · 26/12/2026")
     ), 1, null)
 
+    private fun shopFixture(screen: String): AuthUi {
+        val owner = "1".repeat(24)
+        val id = "2".repeat(24)
+        val hash = "b".repeat(64)
+        val cart = Cart.from(Json.parseToJsonElement("""{"userId":"$owner","currency":"VND","revision":2,
+            "quoteHash":"$hash","limitsExceeded":false,"available":true,"total":225000,"items":[
+            {"productId":"$id","name":"Gói báo cáo nâng cao","kind":"service","price":125000,"quantity":1,"subtotal":125000,"available":true},
+            {"productId":"$owner","name":"Bộ mẫu hóa đơn","kind":"digital","price":50000,"quantity":2,"subtotal":100000,"available":true}]}""").jsonObject, owner)
+        val at = "2026-12-26T08:15:00.000Z"
+        val first = ShopProduct(id,"reports-30","Gói báo cáo nâng cao","Xem và xuất báo cáo theo từng tháng.","service",125000,30)
+        val second = ShopProduct(owner,"invoice","Bộ mẫu hóa đơn","Các mẫu hóa đơn có thể chỉnh sửa.","digital",50000,0)
+        val category = TicketCategory("account", "Tài khoản", "Account")
+        val page = when (screen) {
+            "purchases" -> Portal.ORDERS
+            else -> Portal.valueOf(screen.uppercase())
+        }
+        val rows = when (page) {
+            Portal.PRODUCTS -> listOf(first, second).map { AccountRow(it.name, it.sku, it.price, product = it) }
+            Portal.ORDERS -> listOf(AccountRow("ORD-00124", at, 225000, orderId = id, status = "fulfilled"),
+                AccountRow("ORD-00123", at, 50000, orderId = owner, status = "refunded"))
+            Portal.DEPOSITS -> listOf(AccountRow("NAP-0024", at, 500000, status = "pending",
+                deposit = Deposit(id,"NAP-0024","pending",500000,at,"Mã tham chiếu trong nội dung chuyển khoản.","","")))
+            Portal.WALLET -> listOf(AccountRow("ORD-00124", at, 225000, status = "debit", balanceAfter = 1250000),
+                AccountRow("NAP-0023", at, 500000, status = "credit", balanceAfter = 1475000))
+            Portal.AFFILIATE -> listOf(AccountRow("ORD-00118", at, 25000, status = "available",
+                commission = Commission(id,"ORD-00118",25000,"available",null,null,"")))
+            Portal.SUPPORT -> listOf(AccountRow("Kiểm tra đơn hàng",at,ticketId = id,status = "working"),
+                AccountRow("Cài đặt thông báo",at,ticketId = owner,status = "resolved"))
+            else -> emptyList()
+        }
+        val account = AccountUi(loaded = true, cart = cart, balance = 1250000, unread = 2,
+            rules = DepositRules(true, 10000, 50000000, 24, "Nội dung chuyển khoản theo mã được cấp."),
+            categories = listOf(category, TicketCategory("orders","Đơn hàng","Orders"), TicketCategory("other","Khác","Other")),
+            referral = ReferralSummary(owner, 39, 8, 0, 18000, 25000),
+            addons = listOf(MyAddon("sample-one","Theo dõi chi tiêu","Tổng hợp giao dịch và lọc theo ngày.","1.2.0",true,true),
+                MyAddon("sample-two","Ghi chú","Lưu nhanh những việc cần làm.","1.0.0",false,false)),
+            page = if (page.list != null) AccountPage(rows, null) else null)
+        return AuthUi(screen = Screen.SESSION, session = SessionSnapshot.Verified(owner, AdminAccess(true, setOf("*"))),
+            portal = page, account = account, draft = TicketDraft(category, "Kiểm tra đơn hàng", "Tôi cần hỗ trợ xem lại đơn hàng gần nhất."))
+    }
+
     private fun capture(mode: String) {
         val vm = AuthViewModel(activity.application)
         NativeAppearance(activity).save(mode, DEFAULT_ACCENT)
@@ -88,6 +131,8 @@ class MorpheComposeTest {
                 Assert.assertEquals(MaterialTheme.colorScheme.onBackground, LocalContentColor.current)
                 when (screen) {
                     "dashboard" -> DashboardFixture()
+                    "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
+                        AuthScreen(shopFixture(screen), vm, "vi") {}
                     "users", "site", "seo", "orders", "jobs" ->
                         DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "settings" -> CompositionLocalProvider(LocalNativeUpdates provides controller) {
@@ -138,7 +183,8 @@ class MorpheComposeTest {
         for (name in listOf("login", "register", "forgot", "reset", "verify", "challenge", "change",
             "session", "captcha", "connect", "connect_error", "dashboard", "users", "inbox", "download",
             "installing", "available", "settings", "site", "seo", "orders", "jobs", "email_required", "device", "action",
-            "guest", "home", "profile", "security", "passkeys", "approval", "preferences")) {
+            "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
+            "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons")) {
             compose.runOnIdle {screen=name}
             compose.waitForIdle()
             if (name == "login") compose.onNodeWithText(activity.getString(R.string.forgot)).assertIsDisplayed()
@@ -163,6 +209,40 @@ class MorpheComposeTest {
         Assert.assertFalse(validCode("12345"))
         Assert.assertFalse(validCode("1234567"))
     }
+    @Test fun cartRequiresConfirmationAndCanCancelWithoutPaying() {
+        val vm = AuthViewModel(activity.application)
+        val ui = shopFixture("cart")
+        activity.setContent { NativeTheme { AuthScreen(ui, vm, "vi") {} } }
+        compose.onNodeWithText(activity.getString(R.string.pay_wallet)).performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).assertIsDisplayed()
+        compose.onNodeWithText(activity.getString(R.string.admin_cancel)).performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).assertDoesNotExist()
+        compose.onNodeWithText(activity.getString(R.string.pay_wallet)).assertIsDisplayed()
+    }
+
+    @Test fun paymentReviewCannotApproveWithoutReasonAndReceipt() {
+        val pending = PendingReview(AdminSection.DEPOSITS, "1".repeat(24), "D-1", 5000, "Demo", "")
+        var approved = 0
+        activity.setContent { NativeTheme {
+            MorphePanel {
+                ReviewControls(pending, false) { _, accept, reason, checked ->
+                    if (accept && checked && reason == "matched") approved++
+                }
+            }
+        } }
+        compose.onNodeWithText(activity.getString(R.string.review_accept)).performClick()
+        val button = hasText(activity.getString(R.string.review_accept)) and hasClickAction()
+        compose.onNode(button).assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("matched")
+        compose.onNode(button).assertIsNotEnabled()
+        compose.onNode(isToggleable()).performClick()
+        compose.onNode(button).performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).assertIsDisplayed()
+        Assert.assertEquals(0, approved)
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(1, approved) }
+    }
+
     @Test fun lightScreens()=capture("light")
     @Test fun darkScreens()=capture("dark")
     @Test fun allAdminSectionsRenderTheirOwnHeading() {

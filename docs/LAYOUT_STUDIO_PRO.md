@@ -70,7 +70,11 @@ The System option follows the OS color scheme while Studio is mounted. The selec
 
 Open `/admin?tab=layout&studio=website&editor=homepage`. The URL keeps the chosen section and editor across reloads. The website toolbar keeps Save draft, Preview and Publish in reach. Each command uses its existing permissions, validation and confirmation flow. Additional actions stay in the draft menu.
 
-At 1200 CSS pixels and above, use the left column for pages and Canvas layers, the center for editing and the right column for properties and preview settings. At narrower widths, press Enter on either panel button to open its Metronic drawer. Escape closes the panel and returns focus to its trigger. Escape also exits the full-screen workspace when no panel or dialog is open. Resizing the preview does not modify the draft.
+At 1200 CSS pixels and above, the page list starts open and the inspector starts closed. Toggle either independently from the toolbar. Canvas opens the inspector for properties and preview settings. On narrower screens the same buttons open Metronic drawers. Escape closes the drawer and returns focus to its trigger. Escape also exits the expanded workspace when no drawer or dialog is open.
+
+Search by page name, slug or group. Vietnamese accents are optional. Enter opens the first match, Down moves focus to it and Escape clears the query before closing the drawer. Only tabs available to the current user appear. Open the version history below the editor to review earlier drafts.
+
+Preview opens the result in the workspace. Use the return button above it to move back to the editor. Changing preview width leaves the draft untouched. Email and HTTP layout editors also keep Save draft, Preview and Publish together while scrolling. Common layouts hide template-specific fields and labels.
 
 For a layout rollback, save or export pending work, then reload with `&studioLayout=classic`. This restores the inline panels and original toolbars without migrating data. Email and HTTP retain their document editors. Navigating away disposes the panels, media listener and keyboard handlers.
 

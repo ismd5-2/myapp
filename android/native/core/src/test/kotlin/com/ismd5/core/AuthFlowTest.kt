@@ -366,4 +366,261 @@ class AuthFlowTest {
         server.enqueue(options("wrong.example"))
         assertThrows(ProtocolFailure::class.java) { api.registerPasskey("Android","password","") }
     }
+
+    private val customer = "c".repeat(24)
+    private val sku = "b".repeat(24)
+    private val quote = "e".repeat(64)
+    private fun cartData(count: Int = 2, rev: Int = 7, total: Int = count * 5000, owner: String = customer): String =
+        """{"userId":"$owner","currency":"VND","revision":$rev,"quoteHash":"$quote","limitsExceeded":false,
+           "total":$total,"available":true,"items":[{"productId":"$sku","kind":"digital","quantity":$count,
+           "price":5000,"subtotal":$total,"available":true,"name":"Sample"}]}"""
+    private fun shopOrder(status: String = "fulfilled") =
+        """{"id":"$sku","currency":"VND","reference":"ORD01","status":"$status","createdAt":"2026-12-26T12:00:00.000Z",
+           "total":10000,"items":[{"productId":"$sku","kind":"digital","quantity":2,
+           "price":5000,"subtotal":10000,"name":"Sample","delivery":"fixture-only"}]}"""
+
+    @Test fun validCartUsesOwnerRevisionAndNoPricesInMutation() {
+        guest()
+        server.enqueue(response(data = cartData()))
+        val cart = api.cart(customer)
+        assertEquals("/api/shop/cart", server.takeRequest().path)
+        assertEquals(10000L, cart.total)
+        assertThrows(IllegalArgumentException::class.java) { api.editCart(cart, sku, 100) }
+        assertThrows(IllegalArgumentException::class.java) { api.editCart(cart, "../x", 1) }
+        val tool = ShopProduct(customer, "s", "Tool", "", "service", 5000, 10)
+        assertThrows(IllegalArgumentException::class.java) { api.editCart(cart, customer, 2, tool) }
+        server.enqueue(response(data = cartData(count = 1, rev = 8)))
+        val next = api.editCart(cart, sku, 1)
+        assertEquals(8L, next.revision)
+        val edit = server.takeRequest()
+        assertEquals("PUT", edit.method)
+        assertEquals("csrf-one", edit.getHeader("X-CSRF-Token"))
+        assertEquals("""{"revision":7,"items":[{"productId":"$sku","quantity":1}]}""", edit.body.readUtf8())
+        server.enqueue(response(data = cartData(owner = sku)))
+        assertThrows(HttpFailure::class.java) { api.cart(customer) }
+        server.enqueue(response(data = cartData(total = 2)))
+        assertThrows(ProtocolFailure::class.java) { api.cart(customer) }
+        server.enqueue(response(data = cartData().replace("\"VND\"", "\"USD\"")))
+        assertThrows(ProtocolFailure::class.java) { api.cart(customer) }
+    }
+
+    @Test fun removingUnavailableCartUsesRevisionAndNeverReplaysOverAnotherDevice() {
+        guest()
+        server.enqueue(response(data = cartData().replace("\"available\":true", "\"available\":false")))
+        val cart = api.cart(customer)
+        server.takeRequest()
+        assertFalse(cart.available)
+        val before = server.requestCount
+        server.enqueue(response(409, key = "shop.stale"))
+        assertThrows(HttpFailure::class.java) { api.clearCart(cart) }
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertEquals("""{"revision":7,"items":[]}""", request.body.readUtf8())
+        server.enqueue(response(data = """{"userId":"$customer","currency":"VND","revision":8,"quoteHash":"$quote",
+            "total":0,"available":false,"limitsExceeded":false,"items":[]}"""))
+        val empty = api.clearCart(cart)
+        assertTrue(empty.lines.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { api.checkout(empty) }
+        assertEquals(before + 2, server.requestCount)
+    }
+
+    @Test fun checkoutDoesNotReplayOnChallengeOrConflictAndReceiptsHideRefundedContent() {
+        guest()
+        server.enqueue(response(data = cartData()))
+        val cart = api.cart(customer)
+        server.takeRequest()
+        server.enqueue(response(403, key = "auth.reauthentication_required"))
+        val before = server.requestCount
+        assertEquals("auth.reauthentication_required", assertThrows(HttpFailure::class.java) { api.checkout(cart) }.key)
+        assertEquals(before + 1, server.requestCount)
+        val original = server.takeRequest()
+        assertEquals("/api/shop/checkout", original.path)
+        assertEquals("POST", original.method)
+        val body = original.body.readUtf8()
+        assertEquals("""{"revision":7,"quoteHash":"$quote","idempotencyKey":"$quote"}""", body)
+        server.enqueue(response(data = """{"recent":true}"""))
+        api.reauthenticate("fixture", "012345")
+        assertEquals("/api/auth/reauthenticate", server.takeRequest().path)
+        assertEquals(before + 2, server.requestCount)
+        server.enqueue(response(data = """{"order":${shopOrder()},"replayed":false}"""))
+        val order = api.checkout(cart)
+        assertEquals(body, server.takeRequest().body.readUtf8())
+        assertEquals("fixture-only", order.lines.single().delivery)
+        assertFalse(order.toString().contains("fixture-only"))
+        server.enqueue(response(data = shopOrder("refunded")))
+        assertEquals("", api.order(sku).lines.single().delivery)
+        assertEquals("/api/shop/orders/$sku", server.takeRequest().path)
+        server.enqueue(response(409, key = "shop.stale"))
+        assertEquals("shop.stale", assertThrows(HttpFailure::class.java) { api.checkout(cart) }.key)
+        assertEquals(before + 5, server.requestCount)
+    }
+
+    @Test fun orderPagesStayBoundedAndOnlyDetailsExposeLongDelivery() {
+        guest()
+        val text = "ệ".repeat(10000)
+        val lines = (1..10).joinToString(",") {
+            val id = it.toString().padStart(24, '0')
+            """{"productId":"$id","name":"Item","kind":"digital","price":1000,"quantity":1,"subtotal":1000,"delivery":"$text"}"""
+        }
+        val data = shopOrder().substringBefore("\"items\":") + """"items":[$lines]}"""
+        server.enqueue(response(data = """{"items":[$data],"nextCursor":"$sku"}"""))
+        val page = api.accountPage(AccountList.ORDERS, null)
+        assertEquals("/api/shop/orders?limit=2", server.takeRequest().path)
+        assertEquals(sku, page.cursor)
+        assertFalse(page.toString().contains(text))
+        server.enqueue(response(data = data))
+        assertTrue(api.order(sku).lines.all { it.delivery == text })
+        server.takeRequest()
+        server.enqueue(response(data = """{"items":[$data],"nextCursor":"$sku"}"""))
+        api.adminContent(AdminSection.ORDERS)
+        assertEquals("/api/admin/commerce/orders?limit=2", server.takeRequest().path)
+        server.enqueue(response(data = """{"items":[],"total":0}"""))
+        api.adminContent(AdminSection.USERS)
+        assertEquals("20", server.takeRequest().requestUrl!!.queryParameter("limit"))
+        server.enqueue(response(data = """{"items":[$data]}"""))
+        assertThrows(ProtocolFailure::class.java) { api.accountPage(AccountList.WALLET, null) }
+    }
+
+    @Test fun depositUsesServerLimitsAndOneRequestKey() {
+        guest()
+        server.enqueue(response(data = """{"enabled":true,"minimum":100,"maximum":5000,"hours":24,"instructions":"Use reference"}"""))
+        val rules = api.depositRules()
+        assertEquals("/api/wallet/deposits/settings", server.takeRequest().path)
+        val key = java.util.UUID.randomUUID().toString()
+        assertThrows(IllegalArgumentException::class.java) { api.requestDeposit(rules, 99, "", key) }
+        assertThrows(IllegalArgumentException::class.java) { api.requestDeposit(rules, 5001, "", key) }
+        assertThrows(IllegalArgumentException::class.java) { api.requestDeposit(rules.copy(enabled = false), 101, "", key) }
+        val deposit = """{"id":"$sku","reference":"D1","amount":101,"instructions":"Use reference","status":"pending","expiresAt":"tomorrow"}"""
+        for (replayed in listOf(false, true)) {
+            server.enqueue(response(data = """{"deposit":$deposit,"replayed":$replayed}"""))
+            assertEquals("D1", api.requestDeposit(rules, 101, " test ", key).reference)
+            val call = server.takeRequest()
+            assertEquals("/api/wallet/deposits", call.path)
+            assertEquals("""{"amount":101,"note":"test","idempotencyKey":"$key"}""", call.body.readUtf8())
+        }
+    }
+
+    @Test fun affiliateUsesBeforeAndReconcilesNetCredit() {
+        guest()
+        val fee = """{"id":"$sku","reference":"ORD1","amount":100,"status":"available"}"""
+        server.enqueue(response(data = """{"items":[$fee],"next":null}"""))
+        val item = api.accountPage(AccountList.COMMISSIONS, customer).rows.single().commission!!
+        assertEquals("/api/affiliate/commissions?limit=20&before=$customer", server.takeRequest().path)
+        assertThrows(IllegalArgumentException::class.java) { api.transfer(item.copy(status = "paid")) }
+        server.enqueue(response(data = """{"commission":{"id":"$sku","reference":"ORD1","amount":100,"status":"paid","paidAmount":70,"offset":30}}"""))
+        assertEquals(70L, api.transfer(item).paid)
+        assertEquals("/api/affiliate/commissions/$sku/transfer", server.takeRequest().path)
+        server.enqueue(response(data = """{"code":"$customer","path":"//other.site","users":0,"clicks":1,"debt":0,"totals":[]}"""))
+        assertThrows(ProtocolFailure::class.java) { api.referralSummary() }
+    }
+
+    @Test fun catalogFiltersAndAddonWritesAreBoundToNativeRoutes() {
+        guest()
+        server.enqueue(response(data = """{"items":[],"nextCursor":null}"""))
+        api.accountPage(AccountList.PRODUCTS, customer, "abc & x", "digital")
+        assertEquals("/api/shop/products?limit=20&q=abc%20%26%20x&kind=digital&cursor=$customer", server.takeRequest().path)
+        server.enqueue(response(data = """[{"id":"my-tool","name":"Inbox","href":"/addons/my-tool","userEnabled":false,"pinned":false}]"""))
+        val addon = api.myAddons().single()
+        assertEquals("/api/addons", server.takeRequest().path)
+        assertThrows(IllegalArgumentException::class.java) { api.setAddon(addon, AddonOption.PINNED, true) }
+        assertThrows(IllegalArgumentException::class.java) { api.setAddon(addon.copy(id = "../admin"), AddonOption.ENABLED, true) }
+        server.enqueue(response(data = """{"id":"my-tool","enabled":true}"""))
+        api.setAddon(addon, AddonOption.ENABLED, true)
+        val call = server.takeRequest()
+        assertEquals("/api/addons/my-tool/enabled", call.path)
+        assertEquals("""{"enabled":true}""", call.body.readUtf8())
+    }
+
+    @Test fun supportUploadsValidateSizeOffsetTypeAndMembership() {
+        guest()
+        val bytes = ByteArray(768 * 1024 + 2)
+        bytes[0] = -1; bytes[1] = -40
+        server.enqueue(response(201, """{"id":"$sku"}"""))
+        server.enqueue(response(data = """{"offset":786432,"complete":false}"""))
+        server.enqueue(response(data = """{"id":"$sku","complete":true}"""))
+        assertEquals(sku, api.uploadTicketImage(false, bytes))
+        assertEquals("/api/support/attachments/chunks", server.takeRequest().path)
+        val part = server.takeRequest()
+        assertEquals("PATCH", part.method)
+        assertEquals("0", part.getHeader("X-Support-Upload-Offset"))
+        assertEquals("csrf-one", part.getHeader("X-CSRF-Token"))
+        assertEquals("786432", server.takeRequest().getHeader("X-Support-Upload-Offset"))
+        server.enqueue(response(201, """{"id":"$sku"}"""))
+        server.enqueue(response(data = """{"offset":1,"complete":false}"""))
+        assertThrows(ProtocolFailure::class.java) { api.uploadTicketImage(true, bytes) }
+        assertEquals("/api/admin/support/attachments/chunks", server.takeRequest().path)
+        server.takeRequest()
+        val thread = SupportThread(sku, false, "Ticket", "resolved", emptyList(), true)
+        assertThrows(IllegalArgumentException::class.java) { api.ticketImage(thread, TicketImage(customer,"img")) }
+        assertThrows(IllegalArgumentException::class.java) { api.respond(thread, 6) }
+        server.enqueue(response(data = """{"id":"$sku","status":"working"}"""))
+        api.respond(thread, null)
+        assertEquals("/api/support/tickets/$sku/reopen", server.takeRequest().path)
+    }
+
+    @Test fun pendingReviewRequiresReadAndWritePermissionAndVerifiedPayment() {
+        guest()
+        val review = PendingReview(AdminSection.DEPOSITS, sku, "D1", 100, customer, "")
+        val read = AdminAccess(true, setOf("deposits.read"))
+        val write = AdminAccess(true, setOf("deposits.read","deposits.write"))
+        assertThrows(IllegalArgumentException::class.java) { api.review(read, review, true, "ok", true) }
+        assertThrows(IllegalArgumentException::class.java) { api.review(write, review, true, "ok", false) }
+        assertThrows(IllegalArgumentException::class.java) { api.review(write, review, false, " ", false) }
+        server.enqueue(response(data = """{"deposit":{"id":"$sku","status":"approved","reference":"D1","amount":100}}"""))
+        api.review(write, review, true, "matched", true)
+        val cmd = server.takeRequest()
+        assertEquals("/api/admin/deposits/$sku/review", cmd.path)
+        assertEquals("""{"reason":"matched","status":"approved","paymentVerified":true}""", cmd.body.readUtf8())
+    }
+
+
+    @Test fun managePasskeysUsesOnlyScopedIdsAndRequiresCredentialsForRemoval() {
+        guest()
+        assertThrows(IllegalArgumentException::class.java) { api.removePasskey("../bad", "sample", "") }
+        assertThrows(IllegalArgumentException::class.java) { api.removePasskey(sku, "", "") }
+        assertThrows(IllegalArgumentException::class.java) { api.renamePasskey(sku, " ") }
+        server.enqueue(response(data = """{"passkey":{"id":"$sku","name":"Android"}}"""))
+        api.renamePasskey(sku, " Android ")
+        val rename = server.takeRequest()
+        assertEquals("PATCH", rename.method)
+        assertEquals("/api/auth/passkeys/$sku", rename.path)
+        server.enqueue(response())
+        api.removePasskey(sku, "example", "012345")
+        val deletion = server.takeRequest()
+        assertEquals("DELETE", deletion.method)
+        assertEquals("/api/auth/passkeys/$sku", deletion.path)
+        assertEquals("csrf-one", deletion.getHeader("X-CSRF-Token"))
+        assertEquals("""{"currentPassword":"example","code":"012345"}""", deletion.body.readUtf8())
+    }
+
+    @Test fun supportCreatesTicketWithCurrentCategoryAndRejectsForeignImage() {
+        guest()
+        server.enqueue(response(data = """[{"id":"orders","vi":"Đơn hàng","en":"Orders"}]"""))
+        val category = api.categories().single()
+        assertEquals("/api/support/categories", server.takeRequest().path)
+        val key = java.util.UUID.randomUUID().toString()
+        assertThrows(IllegalArgumentException::class.java) { api.createTicket(category,"Order","Text",key,listOf("invalid")) }
+        server.enqueue(response(201, """{"id":"$sku"}"""))
+        assertEquals(sku, api.createTicket(category, "Order", "Sample", key, listOf(customer)))
+        val create = server.takeRequest()
+        assertEquals("/api/support/tickets", create.path)
+        assertEquals("POST", create.method)
+        assertTrue(create.body.readUtf8().contains(""""attachments":["$customer"]"""))
+        val image = TicketImage(sku,"photo")
+        val thread = SupportThread(customer, false, "Sample", "working", listOf(TicketMessage("staff","ok","now",1,listOf(image))),true)
+        server.enqueue(MockResponse().setHeader("Content-Type","text/html").setBody("not an image"))
+        assertThrows(ProtocolFailure::class.java) { api.ticketImage(thread, image) }
+        assertEquals("/api/support/tickets/$customer/attachments/$sku", server.takeRequest().path)
+    }
+
+    @Test fun deviceLabelsArePreferredWithoutLosingLegacyAgents() {
+        val obj = kotlinx.serialization.json.Json.parseToJsonElement("""{"loginAlerts":true,"loginApproval":false,
+            "singleLoginSession":false,"smtpReady":true,"pending":[{"_id":"$sku","createdAt":"now","expiresAt":"soon",
+            "deviceLabel":"Android 17","userAgent":"Sample"}],"sessions":[{"id":"$customer","current":true,
+            "createdAt":"now","expiresAt":"soon","userAgent":"Legacy"}]}""") as kotlinx.serialization.json.JsonObject
+        val result = LoginSecurity.from(obj)
+        assertEquals("Android 17", result.pending.single().agent)
+        assertEquals("Legacy", result.sessions.single().agent)
+    }
+
 }

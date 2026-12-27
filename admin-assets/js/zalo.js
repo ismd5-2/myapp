@@ -70,7 +70,7 @@ window.renderZalo = (panel, active) => {
         (type === "checkbox"
           ? "form-check-input flex-shrink-0"
           : type === "select"
-            ? "form-select form-select-sm w-100"
+            ? "form-select form-select-sm"
             : "form-control form-control-sm w-100")
     );
     if (input.tagName === "INPUT") input.type = type;

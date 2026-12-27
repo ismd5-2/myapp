@@ -1,4 +1,4 @@
-## Hệ thống → Cấu hình · 1.166.0
+## Hệ thống → Cấu hình · 1.167.0
 
 Trong Admin Dashboard, mở **Hệ thống → Cấu hình** ở thanh bên hoặc trong menu trên điện thoại. Mỗi mục có hướng dẫn riêng. Tìm kiếm theo tên mục hoặc gõ “Cấu hình” trong ô tìm mục quản trị.
 

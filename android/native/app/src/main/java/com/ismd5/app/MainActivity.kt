@@ -39,6 +39,7 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val userQuery: String = "", val userSelection: AdminUser? = null,
     val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false,
     val publicHome: PublicHome? = null,
+    val draft: TicketDraft = TicketDraft(), val preview: android.graphics.Bitmap? = null,
     val portal: Portal = Portal.HOME, val account: AccountUi = AccountUi(), val thread: SupportThread? = null,
     val cursors: List<String> = emptyList(),
     val inboxOpen: Boolean = false, val inbox: NativeInbox? = null, val inboxError: Boolean = false)
@@ -47,6 +48,8 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private val api = NativeApi("https://${BuildConfig.SITE_HOST}/", AndroidSessionVault(app))
     private val mutable = MutableStateFlow(AuthUi())
     val state = mutable.asStateFlow()
+    internal val tickets = TicketActions(api, { mutable.value }, { mutable.value = it }, ::active, { foreground }, ::operation)
+    internal val member = MemberActions(api, { mutable.value }, { mutable.value = it }, ::active, { foreground }, ::operation)
     private var job: Job? = null
     private var challenge: PendingChallenge? = null
     private var handoff: CaptchaHandoff? = null
@@ -90,6 +93,15 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         if (state.session !is SessionSnapshot.Verified) return
         returnPage = state.portal
         returnSection = state.adminSection.takeIf { state.screen in setOf(Screen.DASHBOARD, Screen.ADMIN_ACTION) }
+    }
+    fun backPortal() {
+        when (mutable.value.portal) {
+            Portal.PASSKEYS, Portal.ACTIVITY, Portal.PREFERENCES, Portal.PASSWORD -> portal(Portal.PROFILE)
+            Portal.NEW_TICKET -> portal(Portal.SUPPORT)
+            Portal.ACCESS -> portal(Portal.ORDERS)
+            Portal.CART -> portal(Portal.PRODUCTS)
+            else -> goHome()
+        }
     }
     fun goHome() {
         val state = mutable.value
@@ -136,6 +148,19 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             val page = state.portal
             var next = state.account.copy(loaded = true, failed = false)
             when (page) {
+                Portal.ADDONS -> {
+                    val entries = optionalRead { api.myAddons() }
+                    next = next.copy(addons = entries, failed = entries == null)
+                }
+                Portal.NEW_TICKET -> {
+                    val categories = optionalRead { api.categories() }
+                    next = next.copy(categories = categories, failed = categories == null)
+                }
+                Portal.CART -> {
+                    val cart = optionalRead { api.cart(owner) }
+                    val balance = optionalRead { api.walletBalance(owner) }
+                    next = next.copy(cart = cart, balance = balance, failed = cart == null || balance == null)
+                }
                 Portal.HOME -> {
                     val summary = optionalRead { api.home() }
                     val inbox = optionalRead { api.inbox() }
@@ -160,11 +185,27 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 else -> {
                     val type = page.list ?: return@operation
-                    val data = optionalRead { api.accountPage(type, cursor) }
+                    if (!append) {
+                        next = when (page) {
+                            Portal.PRODUCTS -> next.copy(cart = optionalRead { api.cart(owner) })
+                            Portal.WALLET -> next.copy(balance = optionalRead { api.walletBalance(owner) })
+                            Portal.DEPOSITS -> next.copy(rules = optionalRead { api.depositRules() })
+                            Portal.AFFILIATE -> next.copy(referral = optionalRead { api.referralSummary() })
+                            else -> next
+                        }
+                    }
+                    val data = optionalRead { api.accountPage(type, cursor, state.account.search, state.account.kind) }
+                    val partial = when (page) {
+                        Portal.PRODUCTS -> next.cart == null
+                        Portal.WALLET -> next.balance == null
+                        Portal.DEPOSITS -> next.rules == null
+                        Portal.AFFILIATE -> next.referral == null
+                        else -> false
+                    }
                     val rows = if (append) (state.account.page?.rows.orEmpty() + data?.rows.orEmpty()).takeLast(120)
                         else data?.rows.orEmpty()
                     next = next.copy(page = if (append && data == null) state.account.page else data?.copy(rows = rows),
-                        failed = data == null)
+                        failed = data == null || partial)
                 }
             }
             if (active(owner) && mutable.value.portal == page) mutable.value = mutable.value.copy(account = next)
@@ -184,6 +225,17 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     fun savePreferences(next: NotificationPrefs) = accountWrite(Portal.PREFERENCES) {
         val current = mutable.value.account.preferences ?: throw IllegalArgumentException()
         withContext(Dispatchers.IO) { api.updatePreferences(current, next) }
+    }
+    fun renamePasskey(key: SavedPasskey, name: String) = accountWrite(Portal.PASSKEYS) { owner ->
+        val account = mutable.value.account
+        require(account.profile?.id == owner && key in account.passkeys)
+        withContext(Dispatchers.IO) { api.renamePasskey(key.id, name) }
+    }
+    fun removePasskey(key: SavedPasskey, password: String, code: String) = accountWrite(Portal.PASSKEYS) { owner ->
+        val account = mutable.value.account
+        val profile = requireNotNull(account.profile)
+        require(profile.id == owner && key in account.passkeys && (!profile.twoFactor || validCode(code, true)))
+        withContext(Dispatchers.IO) { api.removePasskey(key.id, password, code) }
     }
     fun saveName(name: String) = accountWrite(Portal.PROFILE) { owner ->
         val result = withContext(Dispatchers.IO) { api.updateProfile(name) }
@@ -255,17 +307,8 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             if (active(session.userId)) mutable.value = mutable.value.copy(thread = thread)
         }
     }
-    fun closeTicket() { if (!mutable.value.busy) mutable.value = mutable.value.copy(thread = null) }
-    fun reply(message: String, note: Boolean) {
-        val state = mutable.value
-        val owner = state.session as? SessionSnapshot.Verified ?: return
-        val ticket = state.thread ?: return
-        if (!foreground || ticket.staff && !AdminSection.SUPPORT.permitted(owner.admin)) return
-        operation {
-            withContext(Dispatchers.IO) { api.reply(ticket, message, note) }
-            if (active(owner.userId)) mutable.value = mutable.value.copy(thread = null, adminContent = null,
-                account = AccountUi(), noticeId = R.string.account_saved)
-        }
+    fun closeTicket() {
+        if (!mutable.value.busy) mutable.value = mutable.value.copy(thread = null, draft = TicketDraft(), preview = null)
     }
     fun readAll() {
         val state = mutable.value
@@ -359,6 +402,16 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                 registrationEnabled = false
                 showSession(SessionSnapshot.Guest)
                 mutable.value = mutable.value.copy(noticeId = R.string.registration_closed)
+            }
+            privateSession && current.screen == Screen.SESSION && current.portal in setOf(Portal.CART, Portal.AFFILIATE) &&
+                error.code == 403 && error.key == "auth.reauthentication_required" -> {
+                val methods = try { withContext(Dispatchers.IO) { api.reauthMethods() } }
+                catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { null }
+                if (foreground && operationEpoch == sessionEpoch && mutable.value.screen == Screen.SESSION) {
+                    if (methods == null) mutable.value = AuthUi(screen = Screen.CONNECT_ERROR)
+                    else mutable.value = current.copy(account = current.account.copy(verification = methods))
+                }
             }
             privateSession && error.code == 403 && current.screen != Screen.CONNECT -> {
                 rememberPage()
@@ -514,6 +567,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         val session = if (result is SessionSnapshot.AdminVerificationRequired)
             SessionSnapshot.Verified(result.userId, AdminAccess(false, emptySet())) else result
         privateSession = session != SessionSnapshot.Guest
+        if (session !is SessionSnapshot.Verified) tickets.reset()
         if (!privateSession) { permissionsDirty = false; returnSection = null; returnPage = Portal.HOME }
         val focus = if (session is SessionSnapshot.Verified) approvalLink else null
         val section = returnSection?.takeIf {
@@ -889,7 +943,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             delta !in setOf(-1, 1) || delta == 1 && state.adminContent?.hasNext != true) return
         val next = state.adminPage + delta
         if (next !in 1..10000) return
-        val cursors = if (state.adminSection !in setOf(AdminSection.ORDERS, AdminSection.DEPOSITS)) emptyList()
+        val cursors = if (state.adminSection !in setOf(AdminSection.ORDERS, AdminSection.DEPOSITS, AdminSection.AFFILIATE, AdminSection.SUPPORT)) emptyList()
             else if (delta == 1) state.cursors + (state.adminContent?.nextCursor ?: return) else state.cursors.dropLast(1)
         mutable.value = state.copy(adminPage = next, cursors = cursors, adminContent = null, adminError = false,
             userSelection = null, userActivity = null, userActivityError = false)
@@ -986,6 +1040,17 @@ class MainActivity : ComponentActivity() {
                     if (ui.screen == Screen.SESSION && ui.session is SessionSnapshot.Verified &&
                         !ui.account.loaded && !ui.busy && !ui.inboxOpen) vm.loadPortal()
                 }
+                val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.GetContent(), vm.tickets::result)
+                LaunchedEffect(vm.tickets.returned, ui.busy, ui.connected, ui.session) {
+                    vm.tickets.resume(applicationContext)
+                }
+                CompositionLocalProvider(LocalTicketPicker provides {
+                    if (vm.tickets.prepare()) {
+                        try { picker.launch("image/*") }
+                        catch (_: android.content.ActivityNotFoundException) { vm.tickets.result(null); vm.browserFailed() }
+                    }
+                }) {
                 NativeUpdatesHost(stringResource(R.string.app_name),openUpdates,{openUpdates=false}) {
                     AuthScreen(ui, vm, language) { url ->
                         try {
@@ -996,6 +1061,7 @@ class MainActivity : ComponentActivity() {
                         catch (_: android.content.ActivityNotFoundException) { vm.browserFailed() }
                     }
                 }
+                }
             }
         }
     }
@@ -1005,7 +1071,8 @@ class MainActivity : ComponentActivity() {
     if (ui.inboxOpen && ui.session is SessionSnapshot.Verified && ui.screen in setOf(Screen.SESSION, Screen.DASHBOARD))
         NotificationInbox(ui.inbox, ui.busy, ui.inboxError, vm::closeInbox, { vm.loadInbox() }, { vm.loadInbox(true) }, vm::readNotice,
             vm::readAll, { id -> vm.closeInbox(); vm.portal(Portal.SECURITY, id) })
-    ui.thread?.let { SupportDialog(it, ui.busy, vm::closeTicket, vm::reply) }
+    ui.thread?.let { SupportDialog(it, ui, vm) }
+    if (ui.screen == Screen.SESSION && ui.session is SessionSnapshot.Verified) MemberDialogs(ui, vm)
     val snackbar = remember { SnackbarHostState() }
     val message = ui.notice ?: ui.noticeId?.let { stringResource(it) }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); vm.noticeShown() } }
@@ -1013,8 +1080,8 @@ class MainActivity : ComponentActivity() {
         (ui.screen != Screen.SESSION || ui.portal != Portal.HOME)) {
         if (!ui.busy) {
             when {
-                ui.screen == Screen.SESSION && ui.portal in setOf(Portal.PASSKEYS, Portal.ACTIVITY, Portal.PREFERENCES, Portal.PASSWORD) -> vm.portal(Portal.PROFILE)
-                ui.screen == Screen.SESSION || ui.screen == Screen.DASHBOARD ||
+                ui.screen == Screen.SESSION -> vm.backPortal()
+                ui.screen == Screen.DASHBOARD ||
                     ui.screen == Screen.LOGIN || ui.screen == Screen.ADMIN_DEVICE && ui.session is SessionSnapshot.Verified -> vm.goHome()
                 ui.screen == Screen.ADMIN_ACTION -> vm.refresh()
                 ui.session != SessionSnapshot.Guest -> vm.logout()
@@ -1069,7 +1136,7 @@ class MainActivity : ComponentActivity() {
                     vm::searchAdminUsers, vm::selectAdminUser, vm::clearAdminUser, vm::loadAdminUserActivity,
                     access.can("users.write"), (ui.session as SessionSnapshot.Verified).userId,
                     vm::updateAdminUser, ui.selectedOperation, vm::inspectOperation, vm::closeOperation, vm::openInbox,
-                    vm::goHome, vm::openTicket, { browser("https://${BuildConfig.SITE_HOST}/admin") })
+                    vm::goHome, vm::openTicket, { browser("https://${BuildConfig.SITE_HOST}/admin") }, vm.member::review)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, stringResource(R.string.app_name)) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.
