@@ -15,6 +15,12 @@ const input = z.union([
   z.strictObject({
     ...selector,
     action: z.enum(["preview", "save"]),
+    groupRef: ref,
+    membership: z.enum(["add", "remove"])
+  }),
+  z.strictObject({
+    ...selector,
+    action: z.enum(["preview", "save"]),
     policy: rules.schema,
     automatic: z.boolean().optional(),
     text: text.optional()
@@ -67,18 +73,26 @@ async function update(req) {
   const prev = project(resolved);
   if (prev.revision !== args.revision) throw new AppError(409, "mcp.stale");
   const group = prev.groups.find(g => g.groupRef === args.groupRef);
-  check(args.groupRef ? !!group : args.automatic === undefined);
+  const adding = args.membership === "add";
+  check(args.groupRef ? (adding ? !group : !!group) : args.automatic === undefined);
   const stop = args.action === "stop";
   const prior = group ? group.policy : prev.privatePolicy;
   const policy = stop ? { ...prior, stopped: true } : args.policy;
-  const choices = prev.groups.map(g => ({
+  const retained = prev.groups.filter(g => g !== group || args.membership !== "remove");
+  const choices = retained.map(g => ({
     groupRef: g.groupRef,
     automatic: g === group ? (args.automatic ?? g.automatic) : g.automatic,
     policy: g === group ? policy : g.policy
   }));
+  if (adding)
+    choices.push({
+      groupRef: args.groupRef,
+      automatic: false,
+      policy: { ...rules.defaults(resolved.bot), allowInitiate: false }
+    });
   const selected = await profiles.bind(user, choices, {
     botRef: prev.botRef,
-    privatePolicy: group ? prev.privatePolicy : policy,
+    privatePolicy: args.groupRef ? prev.privatePolicy : policy,
     revision: prev.revision + 1
   });
   const reconnect = !stop || prev.revision === 0;

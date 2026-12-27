@@ -119,6 +119,31 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
         }
       };
     };
+    function membership(groupRef, operation) {
+      return act({
+        perform: async () => {
+          const item = data.zaloGroups.find(g => g.groupRef === groupRef);
+          if (!item || !current()) return;
+          const body = { revision: client.zalo.revision, groupRef, membership: operation };
+          const send = action => request(path + "/zalo-policy", "POST", { ...body, action });
+          const preview = await send("preview");
+          const ask = [
+            client.name + " · " + item.bot + " · " + item.alias,
+            t(operation + "GroupHelp"),
+            t("cancelCount") + " " + preview.cancelCount,
+            t("sendingCount") + " " + preview.sendingCount,
+            t("reconnect")
+          ].join("\n");
+          if (!current() || !(await App.confirm(ask)) || !current()) return;
+          await send("save");
+          if (current()) {
+            closeForm();
+            App.toast(t("saved"));
+            refresh();
+          }
+        }
+      });
+    }
     function target(parent, g) {
       const group = !!g.groupRef,
         p = g.policy;
@@ -377,12 +402,29 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
       sample.append(btn("tryDraft", () => apply("preview", true), "light-primary"));
       const actions = box(row);
       if (!p.stopped) actions.append(btn("stopAI", () => apply("stop"), "light-danger"));
+      if (group && (client.zalo.groups.length > 1 || client.zalo.privatePolicy?.readIncoming)) {
+        actions.append(btn("removeGroup", () => membership(g.groupRef, "remove"), "light-danger"));
+      }
       actions.append(btn("reviewChanges", () => apply("save"), "primary"));
       form.append(sample, output, actions);
       parent.append(form);
     }
-    if (client.zalo.groups.length)
+    const available = data.zaloGroups.filter(
+      g => g.botRef === client.zalo.botRef && !client.zalo.groups.some(c => c.groupRef === g.groupRef)
+    );
+    if (client.zalo.groups.length || available.length)
       tab("groupChat", pane => {
+        if (available.length && client.zalo.groups.length < 20) {
+          const add = box(row + " mb-4");
+          const group = dropdown(
+            add,
+            t("groupChat"),
+            available.map(g => [g.groupRef, g.alias + " · " + g.groupRef.slice(0, 6)]),
+            available[0].groupRef
+          );
+          add.append(btn("addGroup", () => membership(group.value, "add")));
+          pane.append(add);
+        }
         for (const g of client.zalo.groups) target(pane, g);
       });
     if (client.zalo.privatePolicy && data.zaloRead)

@@ -121,3 +121,50 @@ test("No credentials, linking commands or identifying fields are forwarded to th
   assert.equal(inbox.safeIncoming("a@example.org"), "[redacted]");
   assert.doesNotMatch(inbox.safeIncoming("Gọi 091 234 567 giúp tôi"), /091/);
 });
+
+test("Application logs hide opaque client and bot route parameters", () => {
+  const logger = require("../../services/logger");
+  const client = "mcpc_" + "a".repeat(43);
+  const botRef = id();
+  assert.equal(
+    logger.clean("/api/admin/core/mcp/clients/" + client + "/zalo-webhook"),
+    "/api/admin/core/mcp/clients/[client]/zalo-webhook"
+  );
+  assert.equal(logger.clean("/api/integrations/zalo/webhook/" + botRef), "/api/integrations/zalo/webhook/[bot]");
+});
+test("File grants validate actual image data, bounded workbooks, AAC frames and PDF structure before scanning", async () => {
+  const { validate } = require("../../services/zaloBot/assets");
+  const file = (format, data) => ({ format, base64: Buffer.from(data).toString("base64") });
+  const image = require("sharp")({ create: { width: 5, height: 4, channels: 3, background: "white" } });
+  const png = await image.png().toBuffer();
+  assert.deepEqual(await validate(file("png", png)), png);
+  const jpg = await image.jpeg().toBuffer();
+  assert.deepEqual(await validate(file("jpg", jpg)), jpg);
+  await assert.rejects(validate(file("png", png.subarray(0, 9))));
+  await assert.rejects(validate(file("jpg", png)));
+  await assert.rejects(validate(file("png", Buffer.concat([png, Buffer.alloc(524288)]))));
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\nstartxref\n1\n%%EOF");
+  assert.deepEqual(await validate(file("pdf", pdf)), pdf);
+  await assert.rejects(validate(file("pdf", pdf.toString().replace("Catalog", "JavaScript"))));
+  const aac = Buffer.from("fff15080011ffc00", "hex");
+  assert.deepEqual(await validate(file("aac", aac)), aac);
+  await assert.rejects(validate(file("aac", aac.subarray(0, 7))));
+  const zip = new (require("yazl").ZipFile)();
+  zip.addBuffer(
+    Buffer.from('<Types ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'),
+    "[Content_Types].xml"
+  );
+  zip.addBuffer(Buffer.from("<workbook></workbook>"), "xl/workbook.xml");
+  zip.addBuffer(Buffer.from("<worksheet/>"), "xl/worksheets/sheet1.xml");
+  zip.end();
+  const chunks = [];
+  for await (const chunk of zip.outputStream) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  assert.deepEqual(await validate(file("xlsx", bytes)), bytes);
+  for (const format of ["aac", "sticker"]) {
+    const asset = { format, automatic: true };
+    const rule = { ...p, types: [format] };
+    assert.equal(rules.classify(rule, {}, asset, all).decision, "allow");
+    assert.equal(rules.classify(rule, { text: "caption" }, asset, all).decision, "block");
+  }
+});

@@ -291,7 +291,11 @@
     "day3": "T4",
     "day4": "T5",
     "day5": "T6",
-    "day6": "T7"
+    "day6": "T7",
+    "addGroup": "Thêm nhóm",
+    "removeGroup": "Gỡ nhóm",
+    "addGroupHelp": "Chỉ thêm bí danh nhóm. Cấp quyền đọc và gửi riêng sau đó.",
+    "removeGroupHelp": "Gỡ nhóm và thu hồi quyền của ứng dụng trong nhóm này."
   },
   "help": {
     "summary": "Kết nối bot chính thức để gửi thông báo đã lọc và kiểm soát ứng dụng MCP tại từng nhóm.",
@@ -337,7 +341,7 @@
     "zalo_private_reply_sendHint": "Trả lời tin riêng trong phạm vi được cấp cho ứng dụng này."
   },
   "mcpHelp": {
-    "controls": "Ở Ứng dụng, mở Quyền Zalo. Nhóm và Chat riêng tách quyền đọc, xác nhận, trả lời và gửi chủ động. Chọn thủ công, có điều kiện hoặc tự động. Đặt lịch, hạn mức, giữ lịch sử, từ khóa, miền và loại tệp. Thử không gửi để xem lý do. Xem lại và lưu sẽ hủy phiên và tin chờ. Dừng gửi giữ quyền đọc.",
+    "controls": "Ở Ứng dụng, mở Quyền Zalo. Nhóm và Chat riêng tách quyền đọc, xác nhận, trả lời và gửi chủ động. Chọn thủ công, có điều kiện hoặc tự động. Đặt lịch, hạn mức, giữ lịch sử, từ khóa, miền và loại tệp. Thử không gửi để xem lý do. Xem lại và lưu sẽ hủy phiên và tin chờ. Dừng gửi giữ quyền đọc. Thêm nhóm. Chỉ thêm bí danh nhóm. Cấp quyền đọc và gửi riêng sau đó. Gỡ nhóm và thu hồi quyền của ứng dụng trong nhóm này.",
     "steps": "Cấp quyền đọc Zalo và quyền trả lời riêng nếu cần. Kết nối lại OAuth. Chat riêng cần /ai on sau thông báo, /ai off để rút lại. Ở Sự kiện Zalo, người có quyền quản lý khóa lưu URL HTTPS do bên nhận cung cấp, chuyển khóa một lần qua kênh an toàn, gửi thử và bật. Xoay khóa cần thử lại. Tắt webhook vẫn giữ hộp thư.",
     "fix": "Kiểm tra phiên, lần đọc, ACK, tin cũ nhất và nhật ký giao. Nếu 2xx nhưng chưa đọc, xác minh tác vụ phía nhận và đọc lại tin chưa ACK từ đầu trong 48 giờ. Tạm dừng ứng dụng khi cần ngắt cả hai chiều."
   }

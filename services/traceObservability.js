@@ -57,7 +57,10 @@ function safePath(req) {
   const route = req.route?.path;
   const base = String(req.baseUrl || "");
   let result = typeof route === "string" ? base + route : "/api/:unmatched";
-  result = result.replace(/\b[0-9a-f]{24,}\b/gi, ":id").replace(/\/\d+(?=\/|$)/g, "/:id");
+  result = result
+    .replace(/mcpc_[\w-]{43}/g, ":client")
+    .replace(/\b[0-9a-f]{24,}\b/gi, ":id")
+    .replace(/\/\d+(?=\/|$)/g, "/:id");
   return result.slice(0, 160).replace(/[?#]/g, "");
 }
 

@@ -486,6 +486,23 @@ test(
     assert.equal((await invoke("group_preview", data)).reason, "stopped");
     await q(path + "/revoke", {});
     assert.equal(await Event.countDocuments({ body: { $exists: true } }), 0);
+    const additional = common.id();
+    await Target.create({
+      _id: additional,
+      alias: "Another",
+      bot: bot._id,
+      owner: user._id,
+      kind: "GROUP",
+      state: "active",
+      chatKey: common.hash("another"),
+      revision: common.id()
+    });
+    await q(path + "/zalo-policy", { action: "save", membership: "add", groupRef: additional, revision: 3 });
+    const added = (await adminClient()).zalo.groups.find(g => g.groupRef === additional);
+    assert.equal(added.policy.readIncoming, false);
+    assert.equal(added.policy.allowInitiate, false);
+    await q(path + "/zalo-policy", { action: "save", membership: "remove", groupRef: additional, revision: 4 });
+    assert.equal((await adminClient()).zalo.groups.length, 1);
     // Check source filtering, threshold transitions and addon revocation.
     await Target.updateOne(
       { _id: groupRef },

@@ -291,7 +291,11 @@
     "day3": "Wed",
     "day4": "Thu",
     "day5": "Fri",
-    "day6": "Sat"
+    "day6": "Sat",
+    "addGroup": "Add group",
+    "removeGroup": "Remove group",
+    "addGroupHelp": "Add the group alias only. Grant read and send permissions separately.",
+    "removeGroupHelp": "Remove this group and revoke the app’s access to it."
   },
   "help": {
     "summary": "Connect an official bot, send filtered alerts and control MCP access for each group.",
@@ -337,7 +341,7 @@
     "zalo_private_reply_sendHint": "Send private reply within the permissions of this application."
   },
   "mcpHelp": {
-    "controls": "Under Applications open Zalo access. Set read, acknowledgement and reply rights by group and private audience. Only groups support proactive messages. Choose manual, conditional or automatic, schedule, limits, history, keywords, domains and file types. Test without sending shows the decision. Review and save cancels sessions and pending requests. Stop sending keeps read access.",
+    "controls": "Under Applications open Zalo access. Set read, acknowledgement and reply rights by group and private audience. Only groups support proactive messages. Choose manual, conditional or automatic, schedule, limits, history, keywords, domains and file types. Test without sending shows the decision. Review and save cancels sessions and pending requests. Stop sending keeps read access. Add group. Add the group alias only. Grant read and send permissions separately. Remove this group and revoke the app’s access to it.",
     "steps": "Grant Zalo read and private reply permissions as needed and reconnect OAuth. For private chats send /ai on after the notice or /ai off to withdraw. Under Zalo events a secrets manager saves the HTTPS receiver, transfers the one-time key securely, tests and enables. Retest after rotating. Disabling notifications keeps the inbox.",
     "fix": "Check authorization expiry, last read, ACK, oldest pending and delivery log. On 2xx without reads, verify the receiving task and rescan unacknowledged messages from the beginning within 48 hours. Pause the app to stop both directions."
   }

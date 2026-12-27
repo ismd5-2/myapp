@@ -127,7 +127,7 @@ test(
           throw new Error(JSON.stringify({ detail, errors }), { cause: e });
         });
         const label = require("../../locales")(lang).zalo;
-        for (const width of [384, 320, 390, 1280]) {
+        for (const width of [384, 320, 360, 390, 1280]) {
           const mobile = width < 768;
           await page.setViewport({
             width,
@@ -182,7 +182,7 @@ test(
         assert.equal(client.zalo.groups[0].automatic, false);
         assert.equal(client.zalo.groups[0].alias, "Test group");
         assert.equal(client.zalo.groups[0].policy.readIncoming, false);
-        for (const width of [320, 390, 1280]) {
+        for (const width of [320, 360, 390, 1280]) {
           await page.setViewport({ width, height: 880, isMobile: width < 768, hasTouch: width < 768 });
           await page.waitForSelector("[data-zalo-action=zaloAccess]", { visible: true });
           if (!(await page.$("[data-zalo-tab]"))) await page.$eval("[data-zalo-action=zaloAccess]", n => n.click());

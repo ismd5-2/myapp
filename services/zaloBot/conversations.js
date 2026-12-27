@@ -130,10 +130,10 @@ async function consent(bot, client, m, value, outbox) {
     bot.language === "en"
       ? "Send /ai on to share your next messages with " +
         name +
-        " and the bot owner for replies. QuangIT stores incoming text up to 48 hours. Avoid sharing secrets. Send /ai off to stop."
+        " and the bot owner for replies. The service keeps incoming text for up to 48 hours. Avoid sharing secrets. Send /ai off to stop."
       : "Gửi /ai on để chia sẻ tin nhắn tiếp theo với " +
         name +
-        " và chủ bot để trả lời. QuangIT giữ nội dung tin đến tối đa 48 giờ. Không gửi thông tin bí mật. Gửi /ai off để dừng.";
+        " và chủ bot để trả lời. Hệ thống giữ nội dung tin đến tối đa 48 giờ. Không gửi thông tin bí mật. Gửi /ai off để dừng.";
   await outbox.record({
     bot,
     target: asTarget(row),
