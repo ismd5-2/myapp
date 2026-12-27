@@ -24,7 +24,7 @@ ALLOWED_SERVICE_KEYS = frozenset((
     "security_opt", "ulimits", "volumes",
 ))
 BIND_TARGETS = {
-    "/app/nginx-error-pages": ("${ISMD5_APP_ROOT:?required}/error-pages", True),
+    "/app/nginx-error-pages": ("${ISMD5_APP_ROOT:?required}/error-pages", False),
     "/app/locales/runtime": ("${ISMD5_APP_ROOT:?required}/locales/runtime", False),
     "/run/secrets/system_update_key": ("${ISMD5_UPDATE_KEY_FILE:?required}", True),
     "/opt/app/mongo-init.js": ("${ISMD5_MONGO_INIT_FILE:?required}", True),

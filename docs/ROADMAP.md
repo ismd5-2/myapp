@@ -1,3 +1,7 @@
+## [Kiểm tra trang lỗi HTTP · 1.168.1](EP3_ERROR_PAGE_MANAGER.md)
+
+Đối chiếu nội dung các tệp sẵn có sau khi nâng cấp. Thử tạo lại trang đã xuất bản trên thư mục thử, kiểm tra phản hồi Nginx khi ứng dụng dừng trong môi trường cô lập và xác nhận Dashboard hiển thị đúng khi thư mục chỉ đọc.
+
 ## [Nghiệm thu Quản lý Package · 1.168.0](PACKAGE_MANAGER.md)
 
 Thử chu trình PR trên kho thử nghiệm có worker mới, giả lập rớt SSH, hủy quyền chủ lịch, xem log và quay lui. Kiểm tra nguồn dùng proxy bắt buộc, chế độ chỉ đọc trên Standalone và cảnh báo ở điện thoại. Chỉ bật lịch theo lựa chọn quản trị viên.

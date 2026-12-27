@@ -47,7 +47,8 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
     revision: 0,
     history: [],
     static: pages.STATIC.has(code),
-    staticPublishConfigured: false
+    staticPublishConfigured: pages.STATIC.has(code) ? false : null,
+    staticStorageIssue: code === 502 ? "read_only" : "permission"
   }));
   for (const [width, vi] of [
     [320, true],
@@ -112,7 +113,10 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
       {
         list: initial,
         vi,
-        labels: require("../../locales/" + (vi ? "vi" : "en") + ".json").frontend.error_page_manager,
+        labels: {
+          ...require("../../locales/" + (vi ? "vi" : "en") + ".json").website_admin,
+          ...require("../../locales/" + (vi ? "vi" : "en") + ".json").frontend.error_page_manager
+        },
         layoutLabels: require("../../locales/" + (vi ? "vi" : "en") + ".json").layout
       }
     );
@@ -171,6 +175,17 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
       await page.$$eval("button", buttons => buttons.find(b => /Publish|Xuất bản/.test(b.textContent)).disabled),
       true
     );
+    const messages = require("../../locales/" + (vi ? "vi" : "en") + ".json").website_admin;
+    assert.deepEqual(await page.$$eval("tbody tr .text-warning", rows => rows.map(row => row.textContent)), [
+      messages.static_read_only,
+      messages.static_permission,
+      messages.static_permission
+    ]);
+    assert.equal(
+      await page.$eval("form .alert", el => el.textContent),
+      messages.static_read_only + ". " + messages.static_draft_only
+    );
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
     await page.close();
   }
 });

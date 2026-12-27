@@ -84,13 +84,13 @@ class SessionTest(unittest.TestCase):
         events = []
         with patch.object(session.os, "geteuid", return_value=0), patch.dict(
             os.environ, {}, clear=True
-        ), patch.object(session.workflow, "build_workflow", return_value={}), patch.object(
+        ), patch.object(session.workflow, "build_workflow", return_value={}) as workflow_mock, patch.object(
             session, "authorize_local_lab", side_effect=lambda: events.append("consent")
         ), patch.object(
             session, "ensure_docker", side_effect=lambda _: events.append("docker")
         ), patch.object(
             session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}
-        ), patch.object(vpn_host, "current") as current, patch.object(
+        ) as apply_mock, patch.object(vpn_host, "current") as current, patch.object(
             vpn_host, "install", side_effect=lambda _: events.append("vpn") or "managed"
         ) as install_vpn, patch.object(vpn_host, "run"), patch(
             "pusher_host.provision", return_value="ready"
@@ -109,6 +109,8 @@ class SessionTest(unittest.TestCase):
         self.assertFalse(hasattr(session, "create_admin"))
         self.assertEqual(prompts, ["Bạn xác nhận cài đặt? [y/n]: "])
         pusher.assert_called_once_with(session.apply_engine.PROJECT, "rt.lab.example.com", False)
+        self.assertTrue(workflow_mock.call_args.args[0].static_pages)
+        self.assertTrue(apply_mock.call_args.args[0].static_pages)
         self.assertEqual(result["pusher"], "ready")
         current.assert_called_once_with(session.apply_engine.PROJECT)
         install_vpn.assert_called_once_with(session.apply_engine.PROJECT)
@@ -333,6 +335,16 @@ class IngressTest(unittest.TestCase):
         self.assertIn(b"proxy_pass_header X-Accel-Buffering;", route)
         self.assertIn(b"proxy_pass http://127.0.0.1:39080;", route)
         self.assertIn(b"proxy_pass http://127.0.0.1:39080", final)
+
+    def test_gateway_html_is_internal_and_keeps_api_and_notifyvn_routes(self):
+        final = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=True, static_pages=True)
+        self.assertNotIn(b"proxy_intercept_errors on", final)
+        for code in (502, 503, 504):
+            self.assertEqual(final.count(f"error_page {code} /_error/{code}.html;".encode()), 1)
+            self.assertIn(f"try_files /{code}.html ={code};".encode(), final)
+        self.assertEqual(final.count(b"internal; root /var/lib/"), 3)
+        self.assertNotIn(b"error_page ", final.split(b"location ^~ /api/ {")[1])
+        self.assertEqual(final.count(b"proxy_buffering off;"), 1)
 
     def test_existing_wildcard_sites_keep_their_domains(self):
         for names in ["lab.example.com", "*.example.com", ".example.com", "lab.*"]:

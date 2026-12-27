@@ -1,3 +1,7 @@
+## [Trang lỗi HTTP · 1.168.1](EP3_ERROR_PAGE_MANAGER.md)
+
+Ứng dụng web tự phục hồi tệp 502, 503 và 504 còn thiếu từ bản công khai hoặc mẫu mặc định. Trang quản trị và Studio hiển thị lý do cụ thể khi không thể ghi tệp. Giữ nguyên quyền xuất bản và bước xác thực.
+
 ## [Quản lý Package · 1.168.0](PACKAGE_MANAGER.md)
 
 Danh mục npm, quét cảnh báo, xem trước lockfile, PR và lịch opt-in của Core. Soketi dùng quy trình duyệt. Nguồn addon, workspace và Fleet chỉ đọc. Cần đối chiếu worker, CI và SHA khi nghiệm thu.

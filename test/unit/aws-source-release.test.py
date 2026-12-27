@@ -32,7 +32,7 @@ def fixture():
     for name, service in raw["services"].items():
         service["image"] = OLD_IMAGE if name in release.APPLICATION else "reviewed-" + name
         for key in service.get("environment", {}):
-            service["environment"][key] = "synthetic-value"
+            service["environment"][key] = release.PAGE_TARGET if key == "ERROR_PAGES_STATIC_DIR" else "synthetic-value"
         volumes = []
         for mount in service.get("volumes", []):
             for variable, value in (("ISMD5_APP_ROOT", "/www/wwwroot/quangit.pro"),
@@ -520,6 +520,58 @@ class SourceReleaseTests(unittest.TestCase):
         raw, blueprint = fixture()
         release.contract(raw, blueprint)
         self.assertNotIn("synthetic-value", json.dumps(blueprint))
+
+    def test_error_pages_only_migrate_the_known_app_bind_and_rollback_reverts_it(self):
+        current, blueprint = fixture()
+        old = release.candidate(current, OLD_IMAGE, page_mode="ro")
+        missing = copy.deepcopy(current)
+        del missing["services"]["app"]["environment"]["ERROR_PAGES_STATIC_DIR"]
+        missing["services"]["app"]["volumes"].remove(release.PAGE_BIND)
+        for base in (old, missing, current):
+            before = copy.deepcopy(base)
+            release.contract(base, blueprint)
+            proposed = release.candidate(base, IMAGE, page_mode="rw")
+            release.scope(base, proposed, IMAGE, page_mode="rw")
+            release.contract(proposed, blueprint)
+            self.assertEqual(base, before)
+            self.assertEqual(proposed, release.candidate(current, IMAGE))
+            self.assertEqual(release.candidate(proposed, OLD_IMAGE, page_mode="ro"), old)
+            if base != current:
+                with self.assertRaisesRegex(release.Blocked, "non_application"):
+                    release.scope(base, proposed, IMAGE)
+        for change in (
+            lambda app: app["volumes"].append(release.PAGE_BIND),
+            lambda app: app["volumes"].__setitem__(app["volumes"].index(release.PAGE_BIND),
+                                                  "/other:" + release.PAGE_TARGET + ":ro"),
+            lambda app: app["environment"].update(ERROR_PAGES_STATIC_DIR="/other"),
+        ):
+            invalid = copy.deepcopy(current)
+            change(invalid["services"]["app"])
+            with self.assertRaisesRegex(release.Blocked, "error_pages"):
+                release.contract(invalid, blueprint)
+
+    def test_gateway_preparation_never_follows_a_link_or_touches_existing_children(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            folder = root / "error-pages"
+            folder.mkdir()
+            page = folder / "503.html"
+            page.write_text("published")
+            previous = page.stat()
+            with patch.object(release, "APP", root), patch.dict(release.BIND_SOURCES, {release.PAGE_TARGET: str(folder)}), \
+                 patch.object(release.os, "fstat", return_value=os.stat_result((0o40755,0,0,0,0,0,0,0,0,0))), \
+                 patch.object(release.os, "fchown") as chown:
+                release.prepare_error_pages()
+                self.assertEqual(chown.call_args.args[1:], (-1, 1000))
+                self.assertEqual(folder.stat().st_mode & 0o777, 0o775)
+                self.assertEqual(page.stat(), previous)
+                (folder / "502.html").symlink_to(page)
+                with self.assertRaisesRegex(release.Blocked, "file_invalid"):
+                    release.prepare_error_pages()
+                folder.rename(root / "old")
+                folder.symlink_to(root / "old", target_is_directory=True)
+                with self.assertRaises(OSError):
+                    release.prepare_error_pages()
 
     def test_ci_observation_overlay_is_app_only_read_only_and_preserved(self):
         raw, blueprint = fixture()

@@ -80,6 +80,7 @@ async function bootstrap() {
     logger.info("worker.started", { role });
     return;
   }
+  await require("./services/errorPages").initializeStatic();
   await services.featureFlags.init();
   // These touch separate collections. All must succeed before admitting any work.
   await Promise.all([services.trash.init(), services.dataTransfer.init()]);

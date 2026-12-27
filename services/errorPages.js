@@ -1,5 +1,5 @@
 "use strict";
-const fs = require("node:fs/promises");
+const storage = require("./errorPageStorage");
 const fsSync = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -11,7 +11,7 @@ const keepDocumentHistory = require("./studioDocumentHistory");
 const snapshots = require("./studioSnapshots");
 
 const CODES = Object.freeze([400, 401, 403, "403-defense", 404, 429, 500, 502, 503, 504]);
-const STATIC = new Set([502, 503, 504]);
+const STATIC = storage.codes;
 const STATIC_DEFAULTS = {
   502: {
     vi: [
@@ -158,18 +158,29 @@ function fullDocument(code, cfg, language = "vi", commonOverride, requestId = ""
   const body = html.substitute(cfg.html[lang], values) + "<style>" + cfg.css + "</style>";
   return require("./documentTemplates").wrap("http", body, values, cfg.layout === "standalone", commonOverride);
 }
-function staticReady() {
-  const folder = process.env.ERROR_PAGES_STATIC_DIR;
-  if (!folder || !path.isAbsolute(folder)) return false;
-  try {
-    const real = fsSync.realpathSync(folder);
-    if (path.basename(real) !== "nginx-error-pages") return false;
-    fsSync.accessSync(real, fsSync.constants.W_OK);
-    return fsSync.readFileSync(path.join(real, ".error-pages-shared"), "utf8").trim() === "ep3-shared-error-pages-v1";
-  } catch {
-    return false;
-  }
+async function publicationStatus(code, directory) {
+  if (!STATIC.has(code)) return { staticPublishConfigured: null };
+  const { reason } = await storage.page(code, directory || (await storage.inspect()));
+  return reason ? { staticPublishConfigured: false, staticStorageIssue: reason } : { staticPublishConfigured: true };
 }
+
+async function initializeStatic() {
+  const result = await storage.initialize(async code => {
+    // Only recover the published revision. Drafts and pending sync flags stay untouched.
+    const doc = await ErrorPage.findById(code).select("published").lean();
+    const config = await snapshots.open(doc?.published);
+    let layout;
+    if (config?.mode === "full" && config.layout !== "standalone") {
+      const common = await require("../models/Config").findOne({ key: "document_template_http_layout" }).lean();
+      layout = (await snapshots.open(common?.value)) || null;
+    }
+    return staticDocument(code, config, layout);
+  });
+  if (result.created.length) logger.info("error_pages.static_created", { codes: result.created });
+  if (result.errors.length) logger.warn("error_pages.static_unavailable", { issues: result.errors });
+  return result;
+}
+
 function safeSnapshot(doc, code) {
   return {
     code,
@@ -192,19 +203,18 @@ function safeSnapshot(doc, code) {
         }
       : {}),
     static: STATIC.has(code),
-    staticSyncPending: Boolean(doc?.staticSyncPending),
-    staticPublishConfigured: STATIC.has(code) ? staticReady() : null
+    staticSyncPending: Boolean(doc?.staticSyncPending)
   };
 }
 // ErrorPage uses numeric document IDs. Reserve a separate ID for the defense variant.
 function documentId(code) {
   return code === "403-defense" ? -403 : code;
 }
-async function expandedSnapshot(doc, code) {
+async function expandedSnapshot(doc, code, directory) {
   const state = safeSnapshot(doc, code);
   state.draft = await snapshots.open(state.draft);
   state.published = await snapshots.open(state.published);
-  return state;
+  return { ...state, ...(await publicationStatus(code, directory)) };
 }
 async function list({ summaries = false } = {}) {
   const filter = { _id: { $in: CODES.map(documentId) } };
@@ -215,21 +225,23 @@ async function list({ summaries = false } = {}) {
       ])
     : await ErrorPage.find(filter).lean();
   const byCode = new Map(docs.map(doc => [doc._id, doc]));
+  const directory = await storage.inspect();
   if (summaries) {
-    const configured = staticReady();
-    return CODES.map(code => {
-      const row = byCode.get(documentId(code));
-      const offline = STATIC.has(code);
-      return {
-        code,
-        published: Boolean(row?.published),
-        static: offline,
-        staticSyncPending: offline && Boolean(row?.staticSyncPending),
-        staticPublishConfigured: offline ? configured : null
-      };
-    });
+    return Promise.all(
+      CODES.map(async code => {
+        const row = byCode.get(documentId(code));
+        const offline = STATIC.has(code);
+        return {
+          code,
+          published: Boolean(row?.published),
+          static: offline,
+          staticSyncPending: offline && Boolean(row?.staticSyncPending),
+          ...(await publicationStatus(code, directory))
+        };
+      })
+    );
   }
-  return Promise.all(CODES.map(code => expandedSnapshot(byCode.get(documentId(code)), code)));
+  return Promise.all(CODES.map(code => expandedSnapshot(byCode.get(documentId(code)), code, directory)));
 }
 async function get(code) {
   code = codeOf(code);
@@ -247,10 +259,7 @@ function escapeJs(value) {
 function staticDocument(code, config, commonOverride) {
   code = codeOf(code);
   if (!STATIC.has(code)) throw new AppError(400, "errors.validation");
-  const source = require("node:fs").readFileSync(
-    path.join(__dirname, "..", "deploy", "error-pages", code + ".html"),
-    "utf8"
-  );
+  const source = fsSync.readFileSync(path.join(__dirname, "..", "deploy", "error-pages", code + ".html"), "utf8");
   if (!config?.enabled) return source;
   if (config.mode === "full") {
     // Both languages are embedded; no app, database, script or network is needed by the gateway.
@@ -309,27 +318,9 @@ function staticDocument(code, config, commonOverride) {
   return html;
 }
 async function staticTarget(code) {
-  const folder = process.env.ERROR_PAGES_STATIC_DIR;
-  if (!folder || !path.isAbsolute(folder)) throw new AppError(503, "errors.internal");
-  const real = await fs.realpath(folder).catch(() => null);
-  // Explicit mountpoint + marker prevent writes to a container-private lookalike directory.
-  if (!real || path.basename(real) !== "nginx-error-pages") throw new AppError(503, "errors.internal");
-  const marker = await fs.readFile(path.join(real, ".error-pages-shared"), "utf8").catch(() => null);
-  if (marker?.trim() !== "ep3-shared-error-pages-v1") throw new AppError(503, "errors.internal");
-  await fs.access(real, fsSync.constants.W_OK).catch(() => {
-    throw new AppError(503, "errors.internal");
-  });
-  return path.join(real, code + ".html");
-}
-async function atomicStatic(code, text) {
-  const target = await staticTarget(code);
-  const name = target + "." + process.pid + "." + crypto.randomUUID() + ".tmp";
-  try {
-    await fs.writeFile(name, text, { flag: "wx", mode: 0o644 });
-    await fs.rename(name, target);
-  } finally {
-    await fs.rm(name, { force: true }).catch(() => {});
-  }
+  const state = await storage.page(code, await storage.inspect());
+  if (state.reason) throw new AppError(503, "website_admin.static_" + state.reason);
+  return state.target;
 }
 async function mutate(code, input, actor, action, { canCode = false } = {}) {
   code = codeOf(code);
@@ -418,8 +409,8 @@ async function syncStaticPage(code, expectedRevision = null) {
         if (!doc?.published) return;
         if (expectedRevision !== null && doc.revision !== expectedRevision) throw new AppError(409, "layout.conflict");
         const common = await require("../models/Config").findOne({ key: "document_template_http_layout" }).lean();
-        await atomicStatic(
-          code,
+        await storage.publish(
+          await staticTarget(code),
           staticDocument(code, await snapshots.open(doc.published), (await snapshots.open(common?.value)) || null)
         );
         const current = await require("../models/Config")
@@ -478,6 +469,7 @@ module.exports = {
   staticDocument,
   escapeHtml,
   fullDocument,
+  initializeStatic,
   syncStatic,
   syncStaticPage
 };
