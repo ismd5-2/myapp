@@ -352,11 +352,15 @@ def ready(port: int, expected_sha: str, *, timeout: int = 10) -> bool:
         return False
 
 
+def error_page_directory(install: Path, plan: dict) -> Path:
+    # Keep this directory outside the private installation and secret tree.
+    return install.parent.parent / "var/lib" / (project_name(plan) + "-error-pages")
+
+
 def prepare_error_pages(install: Path, plan: dict, *, resume=False):
     if plan.get("staticErrorPages") is not True:
         return
-    # Keep this directory outside the private installation and secret tree.
-    folder = install.parent.parent / "var/lib" / (project_name(plan) + "-error-pages")
+    folder = error_page_directory(install, plan)
     fixture = os.environ.get("ISMD5_INSTALLER_TESTING") == "1"
     if fixture:
         folder.parent.mkdir(parents=True, exist_ok=True)
@@ -396,13 +400,17 @@ def apply(args) -> dict:
             raise ApplyError("Offline docker-save image loading not yet certified; online pinned images only")
         report = inspect_host(domain)
         selection = getattr(args, "image_selection", None)
-        plan = make_plan(release, report, selection, pusher_host=getattr(args, "pusher_host", None))
+        plan = make_plan(release, report, selection, pusher_host=getattr(args, "pusher_host", None),
+                         static_pages=getattr(args, "static_pages", False))
         check_prepared(args.prepared, plan)
         ensure_no_project_resources()
         # Validate rendered Compose before creating any installation directories.
         # Use prepared directory so Docker sees correct relative secret references.
         compose(args.prepared, ["config", "--quiet"], timeout=35)
         ensure_install_path(install, fixture)
+        # A failed fresh install must never leave resumable state for an unrelated directory.
+        if plan.get("staticErrorPages") is True and os.path.lexists(error_page_directory(install, plan)):
+            raise ApplyError("Unexpected error page directory")
         install_id = uuid.uuid4().hex
         installation_copy(args.prepared, install, plan, install_id)
         up_attempted = False

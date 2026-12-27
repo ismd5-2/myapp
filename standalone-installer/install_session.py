@@ -338,6 +338,8 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
     )
     import pusher_host
     options.pusher_host = pusher_host.hostname(domain)
+    # Only managed HTTPS installations own a shared directory on the host.
+    options.static_pages = True
     preview = workflow.build_workflow(options)
     if options.pusher_host:
         print("Pusher · " + options.pusher_host + " (Soketi, Nginx, TLS, systemd)")
@@ -385,6 +387,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
                 confirm=phrase,
                 image_selection=getattr(options, "image_selection", None),
                 pusher_host=options.pusher_host,
+                static_pages=options.static_pages,
             )
         )
     port = int(result["appBinding"].rsplit(":", 1)[1])

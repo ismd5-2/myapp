@@ -50,7 +50,8 @@ class RecoveryTest(unittest.TestCase):
                 "appPort": "39080",
             },
         }
-        self.plan = deploy_engine.make_plan(self.manifest, report)
+        self.preview = deploy_engine.make_plan(self.manifest, report)
+        self.plan = deploy_engine.make_plan(self.manifest, report, static_pages=True)
         deploy_engine.prepare(self.plan, self.root)
         self.owner = {
             "schemaVersion": 1,
@@ -92,6 +93,7 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(app["environment"]["ERROR_PAGES_STATIC_DIR"], "/app/nginx-error-pages")
         previous = copy.deepcopy(self.plan)
         del previous["staticErrorPages"]
+        self.assertEqual(self.preview, previous)
         self.assertNotIn("nginx-error-pages", json.dumps(deploy_engine.build_compose(previous)))
         with patch.dict(os.environ, ISMD5_INSTALLER_TESTING="1"):
             install = self.parent / "srv" / self.plan["project"]
