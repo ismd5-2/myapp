@@ -7,9 +7,26 @@ const models = {};
 for (const [name, source] of Object.entries(schemas)) {
   const schema = source.schema.clone();
   if (name === "Bot")
-    schema.add({ username: String, challenge: { type: String, select: false }, challengeUntil: Date, checkedAt: Date });
+    schema.add({
+      purpose: { type: String, enum: ["operations", "storefront"], default: "operations" },
+      store: { type: mongoose.Schema.Types.Mixed, select: false },
+      username: String,
+      challenge: { type: String, select: false },
+      challengeUntil: Date,
+      checkedAt: Date
+    });
   if (name === "Event") schema.add({ replyAddress: { type: String, select: false } });
-  if (name === "Target") schema.add({ roomKey: String });
+  if (name === "Target")
+    schema.add({
+      roomKey: String,
+      storeAlerts: Boolean,
+      storeLanguage: String,
+      storeConsentAt: Date,
+      storeStoppedAt: Date,
+      storeReferral: String,
+      storeCode: String,
+      storeCheckout: String
+    });
   models[name] = mongoose.model("Telegram" + name, schema);
 }
 module.exports = models;

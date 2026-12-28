@@ -7,7 +7,10 @@ const { origin } = require("../loginMethodsSettings");
 const ownership = require("./ownership");
 const { check } = validation("telegram");
 const positive = n => Number.isSafeInteger(n) && n > 0;
-const allowed = ["message", "my_chat_member"];
+const allowed = bot =>
+  bot.purpose === "storefront"
+    ? ["message", "my_chat_member", "callback_query", "pre_checkout_query"]
+    : ["message", "my_chat_member"];
 async function validateBot(who, token) {
   check(
     who?.is_bot === true &&
@@ -24,12 +27,12 @@ async function info(token) {
   check(!error && typeof result?.url === "string", "apiResponse", 502);
   return result;
 }
-function matches(status, endpoint) {
+function matches(status, endpoint, bot) {
   return (
     status.url === endpoint &&
     Array.isArray(status.allowed_updates) &&
-    status.allowed_updates.length === allowed.length &&
-    allowed.every(x => status.allowed_updates.includes(x))
+    status.allowed_updates.length === allowed(bot).length &&
+    allowed(bot).every(x => status.allowed_updates.includes(x))
   );
 }
 async function disable(bot, diagnostic) {
@@ -57,7 +60,7 @@ async function activate(bot, endpoint, test) {
   await validateBot(who.result, token);
   await ownership.reserve("core", token);
   const previous = await info(token);
-  if ((previous.url && previous.url !== endpoint) || (test && !matches(previous, endpoint))) {
+  if ((previous.url && previous.url !== endpoint) || (test && !matches(previous, endpoint, bot))) {
     await disable(bot, previous.url ? "conflict" : "webhookMissing");
     check(false, previous.url ? "conflict" : "webhookMissing");
   }
@@ -100,10 +103,10 @@ async function activate(bot, endpoint, test) {
     const response = await provider.call(token, "setWebhook", {
       url: endpoint,
       secret_token: unwrap(bot.hook),
-      allowed_updates: allowed,
+      allowed_updates: allowed(bot),
       drop_pending_updates: false
     });
-    check(response.result === true && matches(await info(token), endpoint), "apiResponse", 502);
+    check(response.result === true && matches(await info(token), endpoint, bot), "apiResponse", 502);
   }
   return {
     verified: false,
@@ -235,6 +238,11 @@ async function route(bot, body, accept, inbox) {
     return;
   }
   if (body.message?.migrate_to_chat_id) return block(bot, body.message.chat?.id, inbox);
+  if (bot.purpose === "storefront") {
+    if (body.pre_checkout_query || body.message?.successful_payment || body.message?.refunded_payment)
+      return require("./stars").receive(bot, body);
+    if (body.callback_query) return require("./runtime").callback(bot, body);
+  }
   const parsed = normalize(bot, body.message);
   if (!parsed) return;
   const { m, value } = parsed;
@@ -259,6 +267,12 @@ async function route(bot, body, accept, inbox) {
   }
   if (!bot.active || !bot.verified) return;
   if (kind === "PRIVATE" && value === "/ai off") return inbox.off(bot, m);
+  if (bot.purpose === "storefront" && !/^\/link /.test(value)) {
+    if (kind !== "PRIVATE" || !value) return;
+    if (value === "/stop" || value === "/support" || value === "/paysupport") await inbox.off(bot, m);
+    const handled = await require("./runtime").message(bot, body, m, value);
+    if (handled) return;
+  }
   if (bot.mcp && accept && (!value?.startsWith("/") || (kind === "PRIVATE" && value === "/ai on"))) {
     await accept(bot, m, value, envelope(body));
     return;
@@ -294,7 +308,7 @@ async function receive(req, res, accept, inbox) {
     Buffer.byteLength(JSON.stringify(req.body)) > 32768
   )
     return res.sendStatus(400);
-  const bot = await Bot.findById(ref).select("+hook +challenge").lean();
+  const bot = await Bot.findById(ref).select("+hook +challenge +token +store").lean();
   if (!bot || bot.origin !== origin() || !equal(req.get("X-Telegram-Bot-Api-Secret-Token"), unwrap(bot.hook)))
     return res.sendStatus(403);
   const key = hash("update", bot.account, req.body.update_id);
@@ -331,7 +345,7 @@ async function beforeDelivery(bot, endpoint) {
   }
   if (bot.checkedAt && Date.now() - bot.checkedAt.getTime() < 60000) return;
   const status = await provider.call(unwrap(bot.token), "getWebhookInfo");
-  if (status.error === "401" || (status.result && !matches(status.result, endpoint))) {
+  if (status.error === "401" || (status.result && !matches(status.result, endpoint, bot))) {
     await disable(bot, status.error || "conflict");
     return "revoked";
   }

@@ -69,7 +69,10 @@
       if (busy || disposed) return;
       busy = true;
       try {
-        const summary = App.t("shop.confirm_refund", { amount: money(order.total), reference: order.reference });
+        const summary = App.t("shop.confirm_refund", {
+          amount: order.currency === "XTR" ? order.total + " XTR" : money(order.total),
+          reference: order.reference
+        });
         const reason = await App.prompt(summary + "\n" + t("refund_reason"), "");
         if (reason === null || reason === false || reason === undefined) return;
         if (!String(reason).trim()) throw new Error(t("reason_required"));
@@ -432,7 +435,7 @@
       card.append(
         node("h2", order.reference, "fs-5 text-break"),
         node("p", App.formatDateTime(order.createdAt), "text-muted fs-7"),
-        node("strong", money(order.total), "fs-3 text-primary"),
+        node("strong", order.currency === "XTR" ? order.total + " XTR" : money(order.total), "fs-3 text-primary"),
         node("span", t(order.status), "badge badge-light-primary align-self-start my-3")
       );
       card.append(node("p", t("buyer") + ": " + order.userId, "text-break fs-7"));
@@ -462,11 +465,13 @@
       }
       if (order.refundReason) card.append(node("p", order.refundReason, "text-break"));
       if (write && order.status === "fulfilled") {
-        const b = button(t("refund"), () => refund(order));
-        b.className = "btn btn-sm btn-light-danger align-self-start";
-        b.dataset.shopRefund = "1";
-        b.disabled = busy;
-        card.append(b);
+        if (order.currency !== "XTR") {
+          const b = button(t("refund"), () => refund(order));
+          b.className = "btn btn-sm btn-light-danger align-self-start";
+          b.dataset.shopRefund = "1";
+          b.disabled = busy;
+          card.append(b);
+        }
       }
       list.append(card);
     }

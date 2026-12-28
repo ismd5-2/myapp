@@ -1,6 +1,6 @@
 ## MCP · [Telegram 1.175.0](docs/TELEGRAM_BOT.md) · [Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md)
 
-Mặc định tắt. Xem cấu hình theo kênh.
+Mặc định tắt. [Cửa hàng 1.178.0](docs/TELEGRAM_STOREFRONT.md).
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 

@@ -55,7 +55,12 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         .optional()
     },
     removeAsset: { bot: ref, assetRef: ref },
-    save: { name: alias, token: z.string().min(8).max(290), replace: ref.optional() },
+    save: {
+      name: alias,
+      token: z.string().min(8).max(290),
+      replace: ref.optional(),
+      ...(channel === "telegram" && { storefront: z.boolean().optional() })
+    },
     activate: { bot: ref, takeover: z.boolean().optional() },
     test: { bot: ref },
     pause: { bot: ref },
@@ -109,7 +114,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         ? { owner }
         : { $or: [{ owner }, { active: true, privateLink: true }, { _id: { $in: targets.map(t => t.bot) } }] }
     )
-      .select(admin ? fields : "name active verified origin")
+      .select(admin ? fields + (channel === "telegram" ? " purpose" : "") : "name active verified origin")
       .lean();
     for (const b of bots) {
       b.active = Boolean(links.current(b));
@@ -265,7 +270,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       return {};
     }
     if (action === "save") {
-      await links.save(owner, input.name, input.token, input.replace);
+      await links.save(owner, input.name, input.token, input.replace, input.storefront);
       if (input.replace) await outbox.cancel({ bot: input.replace });
     } else if (action === "activate" || action === "test") {
       check(
@@ -385,6 +390,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       check(req.authSessionId && (!admin || can(req.user, channel + ".read")), "unavailable", 403);
       next();
     });
+    if (admin && channel === "telegram") r.use("/shop", require("../telegramBot/console").router());
     r.get("/", async (req, res) => res.apiSuccess(await overview(req.user, admin)));
     r.post(
       "/:action",

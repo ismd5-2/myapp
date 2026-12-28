@@ -131,6 +131,7 @@ async function reconcile(req, input = {}) {
   const directive = input.order ? new mongoose.Types.ObjectId(objectId(input.order)) : null;
   const filter = directive ? { _id: directive } : cursor ? { _id: { $lt: cursor } } : {};
   // All three inputs are observed from one committed snapshot, including concurrent refunds.
+  filter.paymentSource = { $ne: "telegram_stars" };
   const docs = await Order.aggregate([
     { $match: filter },
     { $sort: { _id: -1 } },
