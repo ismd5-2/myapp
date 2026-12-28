@@ -17,11 +17,12 @@ const special = {
         name,
         [
           channel + ".write",
-          ...(name.includes("_messages_")
+          ...(name.includes("_messages_") ||
+          ["zalo_attachment_read", "zalo_link_preview", "zalo_voice_transcribe"].includes(name)
             ? [channel + ".messages.read"]
             : name.startsWith(channel + "_private_reply")
               ? [channel + ".messages.read", channel + ".private.reply"]
-              : [channel + "_group_list", channel + "_delivery_status"].includes(name)
+              : [channel + "_group_list", channel + "_delivery_status", "zalo_bot_info"].includes(name)
                 ? []
                 : [channel + ".groups.send"])
         ]
@@ -92,6 +93,12 @@ function directory(user, enabled = false, actions = {}, facebookChannels) {
             "facebook_reply_send",
             "facebook_messages_ack",
             "zalo_private_reply_send",
+            "zalo_asset_upload",
+            "zalo_voice_transcribe",
+            "zalo_chat_action",
+            "zalo_send_voice",
+            "zalo_send_sticker",
+            "zalo_send_file",
             "zalo_group_messages_ack",
             "zalo_private_messages_ack",
             "telegram_private_reply_send",

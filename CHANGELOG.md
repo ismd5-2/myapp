@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Zalo Bot và MCP 1.177.0](docs/ZALO_MCP_DIALOGUE.md) thêm quyền đọc ảnh, tệp, thoại, nhãn dán, thông tin liên kết và gửi kèm ảnh cho nhóm hoặc chat riêng. Admin có ảnh xem trước, định dạng chữ, trạng thái quét tệp, thống kê 7 ngày, gỡ webhook và thử nhận riêng. Quyền mới mặc định tắt.
+
 - [Webhook 1.176.0](docs/WEBHOOKS.md) thêm Dashboard theo dõi 24 giờ và 7/30 ngày, mẫu tích hợp, lọc dữ liệu, tùy chỉnh nội dung và header, cảnh báo, tự phục hồi, nhận sự kiện có chữ ký và gửi lại hàng loạt.
 
 - [Select2 1.175.1](docs/UI4_METRONIC_FORMS.md) sửa lỗi một lần bấm mở cả danh sách của giao diện và danh sách của trình duyệt ở các ô chọn nằm trong nhãn, gồm chọn bot, loại sản phẩm và khoảng thời gian thống kê.

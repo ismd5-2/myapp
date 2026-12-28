@@ -25,6 +25,58 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     check(!error && result && typeof result === "object" && !Array.isArray(result), "apiResponse", 502);
     return result;
   }
+  const profile = info => ({
+    accountName:
+      typeof info.account_name === "string" && /^[\p{L}\p{N} ._-]{1,80}$/u.test(info.account_name)
+        ? info.account_name
+        : null,
+    accountType:
+      typeof info.account_type === "string" && /^[a-zA-Z_]{1,30}$/.test(info.account_type) ? info.account_type : null
+  });
+  const updated = info =>
+    Number.isSafeInteger(info?.updated_at) && info.updated_at > 0 && info.updated_at < 9e12
+      ? new Date(info.updated_at)
+      : null;
+  async function detached(bot, poll) {
+    check(channel === "zalo" && bot.origin === origin() && (!poll || !bot.active));
+    const token = unwrap(bot.token);
+    const who = readResult(await provider.call(token, "getMe"));
+    check(typeof who.id === "string" && hash(who.id) === bot.account, "badToken");
+    const info = await provider.call(token, "getWebhookInfo");
+    const previous = info.missingWebhook ? "" : readResult(info).url;
+    const filter = { _id: bot._id, owner: bot.owner, revision: bot.revision };
+    if (poll) {
+      check(previous === "" && (await Bot.exists({ ...filter, active: false })), "conflict");
+      const response = await provider.call(token, "getUpdates", { timeout: "3" });
+      if (response.error === "408") return { sample: "empty" };
+      const event = readResult(response).event_name;
+      return {
+        sample: /^message\.(text|image|voice|file|link|sticker|unsupported)\.received$/.test(event) ? event : "empty"
+      };
+    }
+    check(previous === url(bot), "conflict");
+    const response = await provider.call(token, "deleteWebhook", {}, undefined, () => Bot.exists(filter));
+    check(response.result && response.result.url === "", "apiResponse", 502);
+    check(
+      (
+        await Bot.updateOne(filter, {
+          $set: {
+            ...profile(who),
+            hookUpdated: updated(response.result),
+            hookHint: null,
+            active: false,
+            verified: false,
+            mcp: false,
+            diagnostic: "disabled",
+            hook: wrap(code()),
+            revision: id()
+          }
+        })
+      ).matchedCount
+    );
+    await inbox.cancel({ bot: bot._id });
+    return {};
+  }
   async function save(owner, name, token, replace) {
     const base = origin();
     check(/^https:\/\//.test(base), "https");
@@ -35,6 +87,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     } else check(typeof result.id === "string" && result.id.length > 0, "badToken");
     const fields = {
       name,
+      ...(channel === "zalo" && { ...profile(result), hookUpdated: null, hookHint: null }),
       ...(channel === "telegram" && {
         username: result.username,
         checkedAt: null,
@@ -108,6 +161,9 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         $set: {
           verified,
           active: verified,
+          ...profile(who),
+          hookUpdated: updated(test ? info.result : reply.result),
+          hookHint: require("../mcp/chatText").safeIncoming(proof?.hint)?.slice(0, 240) || null,
           groups: who.can_join_groups === true,
           diagnostic,
           tested: new Date(),
@@ -293,5 +349,5 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     return res.sendStatus(200);
   }
   const beforeDelivery = bot => telegramHooks.beforeDelivery(bot, url(bot));
-  return { pin, bind, confirm, unlink, receive, save, activate, current, url, own, beforeDelivery };
+  return { detached, pin, bind, confirm, unlink, receive, save, activate, current, url, own, beforeDelivery };
 });

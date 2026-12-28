@@ -300,10 +300,17 @@ async function serve(req, res, origin) {
   const controller = new AbortController();
   let timer;
   const timeout = new Promise(resolve => {
-    timer = setTimeout(() => {
-      controller.abort();
-      resolve(error(503, "timeout"));
-    }, 3000);
+    timer = setTimeout(
+      () => {
+        controller.abort();
+        resolve(error(503, "timeout"));
+      },
+      ["zalo_attachment_read", "zalo_asset_upload", "zalo_voice_transcribe", "zalo_chat_action"].includes(
+        req.body?.params?.name
+      )
+        ? 50000
+        : 3000
+    );
   });
   res.once("close", () => controller.abort());
   try {
@@ -315,4 +322,4 @@ async function serve(req, res, origin) {
     clearTimeout(timer);
   }
 }
-module.exports = { serve, bearer, authenticate };
+module.exports = { serve, bearer, authenticate, reserve };

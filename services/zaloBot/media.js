@@ -1,0 +1,246 @@
+"use strict";
+const https = require("node:https");
+const transport = require("../egress/transport");
+const { check, z, sensitive } = require("./common");
+const { safeIncoming } = require("../mcp/chatText");
+const { fromBufferPromise } = require("yauzl");
+const MiB = 1024 * 1024;
+const pictures = ["jpg", "png", "webp"];
+const inboundTypes = ["image", "sticker", "file", "voice", "link"];
+const mime = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+  aac: "audio/aac",
+  pdf: "application/pdf",
+  doc: "application/msword",
+  xls: "application/vnd.ms-excel",
+  ppt: "application/vnd.ms-powerpoint",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  odt: "application/vnd.oasis.opendocument.text",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  odp: "application/vnd.oasis.opendocument.presentation",
+  rtf: "application/rtf",
+  txt: "text/plain",
+  csv: "text/csv",
+  zip: "application/zip",
+  rar: "application/vnd.rar",
+  "7z": "application/x-7z-compressed",
+  gz: "application/gzip",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  wav: "audio/wav",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  gif: "image/gif"
+};
+const formats = Object.keys(mime);
+const limit = f => MiB * (pictures.includes(f) ? 10 : f === "aac" ? 16 : 50);
+const family = f => (pictures.includes(f) ? "photo" : f === "aac" ? "voice" : f === "sticker" ? "sticker" : "file");
+const fileName = z
+  .string()
+  .max(128)
+  .regex(/^[\p{L}\p{N} _()-]+\.[a-zA-Z0-9]{2,5}$/u)
+  .refine(v => !sensitive.test(v));
+function signature(f, b) {
+  const magic = {
+    jpg: "ffd8ff",
+    png: "89504e470d0a1a0a",
+    pdf: "255044462d",
+    aac: "fff",
+    rar: "526172211a07",
+    "7z": "377abcaf271c",
+    gz: "1f8b",
+    gif: "47494638",
+    rtf: "7b5c727466",
+    doc: "d0cf11e0a1b11ae1",
+    xls: "d0cf11e0a1b11ae1",
+    ppt: "d0cf11e0a1b11ae1"
+  };
+  const prefix = b.subarray(0, 16).toString("hex");
+  if (f === "webp" && (b.length < 12 || b.readUInt32LE(4) + 8 !== b.length)) return false;
+  if (f === "png" && b.subarray(-8).toString("hex") !== "49454e44ae426082") return false;
+  if (f === "jpg" && b.subarray(-2).toString("hex") !== "ffd9") return false;
+  if (magic[f]) return prefix.startsWith(magic[f]);
+  if (["webp", "wav"].includes(f))
+    return prefix.startsWith("52494646") && b.toString("ascii", 8, 12) === (f === "wav" ? "WAVE" : "WEBP");
+  if (["mp4", "mov", "m4a"].includes(f)) return b.toString("ascii", 4, 8) === "ftyp";
+  if (f === "mp3") return prefix.startsWith("494433") || (b[0] === 255 && (b[1] & 224) === 224);
+  if (f === "txt" || f === "csv") return require("node:buffer").isUtf8(b) && !b.includes(0);
+  return ["docx", "xlsx", "pptx", "zip", "odt", "ods", "odp"].includes(f) && prefix.startsWith("504b0304");
+}
+async function office(format, bytes) {
+  if (!["docx", "pptx", "zip", "odt", "ods", "odp"].includes(format)) return;
+  const zip = await fromBufferPromise(bytes, { strictFileNames: true, validateEntrySizes: true });
+  try {
+    check(zip.entryCount > 0 && zip.entryCount <= 500);
+    let left = 100 * MiB;
+    const entries = new Set();
+    for await (const e of zip.eachEntry()) {
+      left -= e.uncompressedSize;
+      check(
+        left >= 0 &&
+          !e.isEncrypted() &&
+          !entries.has(e.fileName) &&
+          !/(?:\.bin|\.exe|\.cmd|\.js|\.bat|\.vbs|\.scr|\.msi|\.ps1)$|\/(?:embeddings|activeX|macrosheets)\//i.test(
+            e.fileName
+          )
+      );
+      entries.add(e.fileName);
+    }
+    if (format !== "zip")
+      check(entries.has({ docx: "word/document.xml", pptx: "ppt/presentation.xml" }[format] || "content.xml"));
+  } finally {
+    zip.close();
+  }
+}
+async function normalize(bytes, format) {
+  check(
+    pictures.some(f => signature(f, bytes)),
+    "invalid",
+    400
+  );
+  const image = require("sharp")(bytes, { limitInputPixels: 24000000, failOn: "warning" });
+  const meta = await image.metadata(),
+    detected = meta.format === "jpeg" ? "jpg" : meta.format;
+  check(pictures.includes(detected) && (!format || format === detected) && !(meta.pages > 1), "invalid", 400);
+  const clean = await image
+    .rotate()
+    .resize({ width: 2560, height: 2560, fit: "inside", withoutEnlargement: true })
+    .toFormat(meta.format, { quality: 86 })
+    .toBuffer();
+  check(clean.length <= limit(detected), "invalid", 400);
+  return { format: detected, base64: clean.toString("base64") };
+}
+function checkedUrl(input, domains) {
+  check(
+    typeof input === "string" &&
+      input.length <= 4096 &&
+      /^https:\/\/[a-z\d.-]+(?:[/?]|$)/i.test(input) &&
+      !/[\\\s#]/.test(input)
+  );
+  const url = new URL(input);
+  check(
+    !url.port &&
+      !url.username &&
+      !url.password &&
+      domains.some(d => (d.startsWith("*.") ? url.hostname.endsWith(d.slice(1)) : d === url.hostname))
+  );
+  return url;
+}
+function cdn() {
+  const extra = (process.env.ZALO_MEDIA_HOSTS || "")
+    .split(",")
+    .map(h => h.trim().toLowerCase())
+    .filter(Boolean);
+  return ["*.zdn.vn", "*.zalo.me", "*.zaloapp.com", ...extra];
+}
+async function download(input, domains, max) {
+  const url = checkedUrl(input, domains);
+  const signal = AbortSignal.timeout(14000);
+  const agent = (await transport.agent("zalo", true, signal)) || transport.agentFor(true, [null], "zalo", signal);
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { agent, signal, maxHeaderSize: 16384 }, response => {
+      let length = 0;
+      const chunks = [];
+      const fail = () => {
+        response.destroy();
+        reject(new Error("invalid_media"));
+      };
+      if (
+        response.statusCode !== 200 ||
+        Number(response.headers["content-length"]) > max ||
+        response.headers["content-encoding"]
+      )
+        return fail();
+      response.on("error", reject);
+      response.on("data", part => {
+        length += part.length;
+        if (length > max) return fail();
+        chunks.push(part);
+      });
+      response.on("end", () => (length && response.complete ? resolve(Buffer.concat(chunks)) : fail()));
+    });
+    req.on("error", reject);
+  });
+}
+function extract(hook) {
+  const m = hook?.message;
+  if (!m) return;
+  const type = hook.event_name.split(".")[1].replace(/^photo$/, "image");
+  if (!inboundTypes.includes(type)) return;
+  const caption = safeIncoming(m.caption);
+  if (type === "link") {
+    try {
+      const url = new URL(m.link_url);
+      if (url.protocol !== "https:" || url.username || url.password || url.port || sensitive.test(url.href)) return;
+      return {
+        type,
+        caption,
+        site: url.hostname,
+        title: safeIncoming(m.title),
+        description: safeIncoming(m.description)
+      };
+    } catch {
+      return;
+    }
+  }
+  const url = m[{ image: "photo_url", voice: "voice_url", file: "file_url", sticker: "sticker_url" }[type]];
+  if (typeof url !== "string" || url.length > 4096 || !url.startsWith("https://")) return;
+  const name = fileName.safeParse(m.file_name);
+  const size = Number.isSafeInteger(m.file_size) && m.file_size >= 0 ? m.file_size : undefined;
+  return { type, caption, url, ...(type === "file" && { name: name.success ? name.data : undefined, size }) };
+}
+const styles = z
+  .array(
+    z.strictObject({
+      start: z.number().int().min(0),
+      len: z.number().int().positive(),
+      st: z
+        .array(
+          z
+            .string()
+            .regex(/^(?:b|i|u|s|f_(?:13|15|18|20)|c_(?:050a19|15a85f|f7b503|f27806|db342e)|lst_[12]|ind_[1-5])$/)
+        )
+        .min(1)
+        .max(8)
+    })
+  )
+  .min(1)
+  .max(32);
+const rich = { parse_mode: z.enum(["markdown", "html"]).optional(), text_styles: styles.optional() };
+function validStyle(data) {
+  const { parse_mode: mode, text_styles: runs, text } = data;
+  if (!mode && !runs) return true;
+  if (!text || data.media || data.sticker || data.assetRef || data.templateRef || (mode && runs)) return false;
+  if (runs) return runs.every(r => r.start + r.len <= text.length);
+  // Do not allow markup to hide a URL or a sensitive term from review.
+  if (
+    mode === "html" &&
+    /[<>&]/.test(text.replace(/<\/?(?:b|strong|i|em|u|s|del|strike|h[1-6]|ul|ol|li|p|div)>/gi, ""))
+  )
+    return false;
+  const plain = text.replace(/<[^>]*>|\{\/?[a-z]+\}|[*_~\u200d]/giu, "");
+  return !sensitive.test(plain) && !/(?:https?:|www\.|[\p{L}\d-]+\.[\p{L}]{2,}|\/\/|@all\b)/iu.test(plain);
+}
+module.exports = {
+  formats,
+  mime,
+  limit,
+  pictures,
+  family,
+  inboundTypes,
+  signature,
+  normalize,
+  checkedUrl,
+  download,
+  cdn,
+  extract,
+  rich,
+  validStyle,
+  fileName,
+  office,
+  MiB
+};
