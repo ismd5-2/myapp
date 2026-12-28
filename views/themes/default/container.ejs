@@ -143,7 +143,7 @@
     <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
     <script src="/js/global-search.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/notifications.js?v=<%=assetRevision%>" defer></script>
-    <script src="/js/addon-menu.js" defer></script>
+    <script src="/js/addon-menu.js?v=<%=assetRevision%>" defer></script>
     <% } %>
     <% if (systemData.render_content === "addons/page" && typeof addon !== "undefined") { %>
     <script src="/api/addons/<%=addon.id%>/ui.js" defer></script>

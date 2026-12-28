@@ -16,7 +16,7 @@
     return request;
   };
 
-  async function refreshAddonMenu(force = false) {
+  async function refreshAddonMenu(force = false, catalog) {
     const host = document.querySelector("[data-user-addons-submenu]");
     if (force) loadedHost = null;
     if (!host || (!force && (host === loadedHost || (host === pendingHost && !reading?.signal?.aborted)))) return;
@@ -25,7 +25,7 @@
     pendingHost = host;
     let response;
     try {
-      response = await App.addonCatalog(force);
+      response = await (catalog ?? App.addonCatalog(force));
     } catch {
       return;
     } finally {
@@ -58,7 +58,7 @@
     }
   }
 
-  window.addEventListener("addons:changed", () => refreshAddonMenu(true));
+  window.addEventListener("addons:changed", event => refreshAddonMenu(true, event?.detail?.catalog));
   window.addEventListener("app:page-loaded", () => refreshAddonMenu());
 
   if (document.readyState === "loading") {

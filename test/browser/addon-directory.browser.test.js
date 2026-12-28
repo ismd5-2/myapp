@@ -46,7 +46,12 @@ test(
       );
       for (const id of ["personal-notes", "photo-album", "file-manager"]) {
         const manifest = await example.manifest(id);
-        if (id === "file-manager") manifest.version = "1.0.0";
+        if (id === "file-manager") {
+          manifest.version = "1.0.0";
+          manifest.core = "<1.0.0";
+          manifest.native.execution = "process";
+          manifest.mcp = { version: 1, tools: [{ name: "old_status", projection: "health" }] };
+        }
         await Addon.create({
           _id: id,
           manifest,
@@ -74,12 +79,14 @@ test(
         return page;
       }
       const page = await open(member, "vi", "light", 320);
+      let catalogReads = 0;
       let failRead = true;
       let failPin = true;
       let failToggle = true;
       await page.setRequestInterception(true);
       page.on("request", request => {
         const path = new URL(request.url()).pathname;
+        if (path === "/api/addons") catalogReads++;
         if ((failRead && path === "/api/addons") || (failPin && path.endsWith("/pinned"))) return request.abort();
         if (failToggle && path === "/api/addons/personal-notes/enabled") {
           failToggle = false;
@@ -89,10 +96,12 @@ test(
       });
       await page.goto(base + "/addons");
       const retry = "[data-mobile-addon-status] button";
+      await page.waitForFunction(() => App.socket?.connected);
       await page.waitForSelector(retry);
       failRead = false;
       await page.click(retry);
       await page.waitForSelector(".addon-tile");
+      await page.waitForSelector('[data-addon-shortcut="personal-notes"]');
       assert.equal((await page.$$(".addon-tile")).length, 2);
       assert.equal(await page.$(".addon-tile img"), null);
       assert.equal(await page.$('a[href="/addons/file-manager"]'), null);
@@ -101,6 +110,33 @@ test(
       await page.type("#addon-search", "ghi chu");
       const result = ".addon-tile:not(.d-none)";
       assert.equal((await page.$$(result)).length, 1);
+      // A registry event and a reconnect each refresh the authorized list and menu together.
+      await page.click('[data-mobile-addon-scope="enabled"]');
+      await page.select("#addon-category", "productivity");
+      catalogReads = 0;
+      await Addon.updateOne({ _id: "personal-notes" }, { $set: { enabled: false } });
+      require("../../services/addons/navigation").changed();
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll(".addon-tile").length === 1 &&
+          !document.querySelector('[data-addon-shortcut="personal-notes"]')
+      );
+      assert.equal(catalogReads, 1);
+      assert.equal(await page.$(result), null);
+      await page.evaluate(() => {
+        App.socket.disconnect();
+      });
+      await Addon.updateOne({ _id: "personal-notes" }, { $set: { enabled: true } });
+      catalogReads = 0;
+      await page.evaluate(() => {
+        App.socket.connect();
+      });
+      await page.waitForSelector('[data-addon-shortcut="personal-notes"]');
+      await page.waitForSelector(result);
+      assert.equal(catalogReads, 1);
+      assert.equal(await page.$eval("#addon-search", el => el.value), "ghi chu");
+      assert.equal(await page.$eval("#addon-category", el => el.value), "productivity");
+      assert.ok(await page.$('[data-mobile-addon-scope="enabled"][aria-pressed="true"]'));
       const pin = result + " .addon-pin";
       await page.click(pin);
       await page.waitForSelector(pin + ':enabled[aria-pressed="false"]');
@@ -131,13 +167,29 @@ test(
       assert.equal(await page.$eval("#addon-search", el => el.value), "ghi chu");
       assert.equal((await page.$$(result)).length, 1);
 
+      await Addon.updateOne({ _id: "file-manager" }, { $set: { enabled: false } });
+      await Addon.updateOne({ _id: "photo-album" }, { $set: { "manifest.version": "invalid" } });
       const library = await open(admin, "en", "dark", 1280);
       await library.goto(base + "/addons/examples");
       await library.waitForSelector(".addon-library-entry");
+      const blocked = '.addon-library-entry[data-search*="photo-album"]';
+      assert.match(await library.$eval(blocked, el => el.innerText), /package is invalid/);
+      assert.ok(await library.$(blocked + " button:disabled"));
       await library.click('[data-example-scope="update"]');
       const updates = ".addon-library-entry:not(.d-none)";
       assert.equal((await library.$$(updates)).length, 1);
       assert.match(await library.$eval(updates, el => el.dataset.search), /file-manager/);
+      assert.match(await library.$eval(updates, el => el.innerText), /1\.0\.0 is incompatible/);
+      assert.ok(await library.$(updates + " input:disabled"));
+      await library.click(updates + " .addon-install-controls button.btn-primary");
+      await library.waitForSelector(".swal2-popup .swal2-cancel", { visible: true });
+      const approval = await library.$eval(".swal2-html-container", el => el.textContent);
+      assert.match(approval, /Separate process.*Trusted native/);
+      assert.match(approval, /old_status \(health\).*no tools/);
+      assert.doesNotMatch(approval, /frontend\.|undefined/);
+      await library.click(".swal2-cancel");
+      await library.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal((await Addon.findById("file-manager")).manifest.version, "1.0.0");
       await library.type("#example-search", "missing");
       await library.click("[data-example-notice] button");
       assert.ok((await library.$$(updates)).length > 3);

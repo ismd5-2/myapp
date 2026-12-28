@@ -206,43 +206,70 @@ function migrationCompatibility(currentManifest, incomingManifest) {
   return { compatible, migrationRequired: from !== to && !compatible, from, to };
 }
 
-async function markHealthy(addonId) {
-  const now = new Date();
+// Only rejections before execution count as capacity pressure. An addon can
+// itself fail with HTTP 429, e.g. after exceeding its host-call budget.
+class CapacityError extends AppError {
+  constructor() {
+    super(429, "addons.busy");
+  }
+}
+
+async function markHealthy(addonId, digest, failureCount = 0) {
+  // A concurrent failure since dispatch must not be erased by a late success.
   await Addon.updateOne(
-    { _id: addonId, "health.status": { $ne: "quarantined" } },
+    {
+      _id: addonId,
+      digest,
+      "health.status": { $ne: "quarantined" },
+      "health.failureCount": failureCount || { $in: [0, null] }
+    },
     {
       $set: {
         "health.status": "healthy",
         "health.consecutiveFailures": 0,
         "health.windowStartedAt": null,
-        "health.lastSuccessAt": now,
+        "health.lastSuccessAt": new Date(),
         "health.lastReason": ""
       }
     }
   );
 }
 
-async function markFailure(addonId, error, phase = "runtime") {
-  const doc = await Addon.findById(addonId).select("health enabled homepage manifest.version");
+async function markFailure(addonId, error, phase, digest) {
+  if (error instanceof CapacityError) return { quarantined: false, failures: 0 };
+  const inWindow = { $gte: ["$health.windowStartedAt", { $subtract: ["$$NOW", FAILURE_WINDOW_MS] }] };
+  const threshold = { $gte: ["$health.consecutiveFailures", QUARANTINE_AFTER] };
+  const reason = `${phase}:${String(error?.i18nKey || error?.message || error || "failure").slice(0, 240)}`;
+  // Count against the committed row. Only the writer crossing the threshold
+  // can match the filter and return the new quarantined state.
+  const doc = await Addon.findOneAndUpdate(
+    { _id: addonId, digest, "health.status": { $ne: "quarantined" } },
+    [
+      {
+        $set: {
+          "health.consecutiveFailures": {
+            $cond: [inWindow, { $add: [{ $ifNull: ["$health.consecutiveFailures", 0] }, 1] }, 1]
+          },
+          "health.failureCount": { $add: [{ $ifNull: ["$health.failureCount", 0] }, 1] },
+          "health.windowStartedAt": { $cond: [inWindow, "$health.windowStartedAt", "$$NOW"] },
+          "health.lastFailureAt": "$$NOW",
+          "health.lastReason": { $literal: reason },
+          ...(phase === "worker" ? { lastError: "addons.execution_failed" } : {})
+        }
+      },
+      {
+        $set: {
+          "health.status": { $cond: [threshold, "quarantined", "degraded"] },
+          "health.quarantinedAt": { $cond: [threshold, "$$NOW", null] },
+          homepage: { $cond: [threshold, false, "$homepage"] }
+        }
+      }
+    ],
+    { updatePipeline: true, returnDocument: "after", projection: { health: 1, "manifest.version": 1 } }
+  ).lean();
   if (!doc) return { quarantined: false, failures: 0 };
-  if (doc.health?.status === "quarantined") return { quarantined: true, failures: doc.health.consecutiveFailures || 0 };
-  const now = Date.now();
-  const started = doc.health?.windowStartedAt ? new Date(doc.health.windowStartedAt).getTime() : 0;
-  const inWindow = started && now - started <= FAILURE_WINDOW_MS;
-  const failures = inWindow ? Number(doc.health?.consecutiveFailures || 0) + 1 : 1;
-  const quarantined = failures >= QUARANTINE_AFTER;
-  doc.health = {
-    ...(doc.health?.toObject?.() || doc.health || {}),
-    status: quarantined ? "quarantined" : "degraded",
-    consecutiveFailures: failures,
-    failureCount: Number(doc.health?.failureCount || 0) + 1,
-    windowStartedAt: new Date(inWindow ? started : now),
-    lastFailureAt: new Date(now),
-    quarantinedAt: quarantined ? new Date(now) : doc.health?.quarantinedAt || null,
-    lastReason: `${phase}:${String(error?.i18nKey || error?.message || error || "failure").slice(0, 240)}`
-  };
-  if (quarantined) doc.homepage = false;
-  await doc.save();
+  const failures = doc.health.consecutiveFailures;
+  const quarantined = doc.health.status === "quarantined";
   if (quarantined) {
     require("./navigation").changed();
     logger.error("addon.quarantined", { addon: addonId, version: doc.manifest?.version, phase, failures });
@@ -297,6 +324,8 @@ module.exports = {
   revoke,
   requireTrusted,
   migrationCompatibility,
+  capacityError: () => new CapacityError(),
+  isCapacityError: error => error instanceof CapacityError,
   markHealthy,
   markFailure,
   recover

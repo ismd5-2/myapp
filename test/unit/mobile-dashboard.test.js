@@ -201,3 +201,54 @@ test("N4 cancels page-owned dashboard reads and an old completion cannot unlock 
   assert.equal(pending.length, 3, "current completion releases the busy flag");
   finish(pending.slice(2), 3);
 });
+
+test("live registry snapshots refresh only the addon card and supersede earlier dashboard reads", async () => {
+  const pending = [];
+  const dashboard = await renderDashboard(
+    (url, options) => new Promise(resolve => pending.push({ url, options, resolve }))
+  );
+  const changed = (catalog, onConnect = false) =>
+    dashboard.events["addons:changed"]({ detail: { catalog, onConnect } });
+  const item = id => ({ id, userEnabled: true, name: id, href: "/addons/" + id });
+  const fresh = {
+    data: [
+      ...["one", "two", "three", "four"].map(item),
+      { ...item("pin"), pinned: true },
+      { ...item("hidden"), userEnabled: false },
+      { ...item("invalid"), href: "/outside" }
+    ]
+  };
+  const stale = Promise.withResolvers();
+  const first = changed(stale.promise);
+  await changed(Promise.resolve(fresh));
+  stale.resolve({ data: [item("stale")] });
+  await first;
+  assert.equal(pending.length, 1, "registry events do not reload the BFF");
+  pending[0].resolve({
+    data: {
+      wallet: { status: "ok", data: { balance: 135000 } },
+      cart: { status: "ok", data: { quantity: 3, total: 81000 } },
+      affiliate: { status: "unavailable" },
+      addons: { status: "ok", data: { items: [item("older")], total: 1 } }
+    }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(
+    dashboard.list.children.map(el => el.href),
+    ["/addons/pin", "/addons/one", "/addons/two", "/addons/three"]
+  );
+  assert.equal(dashboard.elements.get("[data-mobile-addons-status]").textContent, "mobile.addons_count:5");
+  assert.equal(dashboard.elements.get("[data-mobile-cart-count]").textContent, "3");
+  await changed(Promise.resolve({ data: [] }));
+  assert.equal(dashboard.list.children[0].textContent, "mobile.addons_empty");
+  assert.equal(dashboard.retry.hidden, false, "a failed referral card still needs retry");
+  assert.equal(pending.length, 1);
+  const reconnect = changed(Promise.resolve(fresh), true);
+  assert.equal(pending.length, 2, "reconnect still refreshes the financial cards");
+  pending[1].resolve({ data: {} });
+  await reconnect;
+  const late = changed(Promise.resolve(fresh));
+  dashboard.events["app:page-unloading"]();
+  await late;
+  assert.equal(dashboard.list.children[0].textContent, "mobile.unavailable");
+});

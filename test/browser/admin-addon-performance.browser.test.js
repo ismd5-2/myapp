@@ -107,6 +107,12 @@ test(
         assert.equal(response.status, 200);
         assert.equal((await response.json()).data.process, true);
       };
+      const rejected = require("../../services/addons/performance").start(
+        await Addon.findById("internet-toolbox").lean(),
+        admin
+      );
+      rejected.rejectCapacity();
+      rejected.finish(true);
       await invoke();
       const result = await report();
       const [isolated, idle] = result.items;
@@ -115,6 +121,7 @@ test(
       assert.ok(isolated.peakRssBytes > 0 && isolated.meanCpuMs > 0);
       assert.equal(isolated.packageBytes, parsed.archive.length);
       assert.equal(idle.packageBytes, null);
+      assert.deepEqual([idle.calls, idle.errors, idle.capacityRejected], [0, 0, 1]);
       const bytes = mongoose.mongo.BSON.calculateObjectSize;
       assert.equal(idle.dataBytes, bytes(sample) + bytes(share));
       assert.doesNotMatch(JSON.stringify(result), /private fixture|test-owner|digest/);
@@ -166,12 +173,16 @@ test(
               shared: p
                 .querySelector("[data-addon-metric=internet-toolbox]")
                 .innerText.includes(App.t("addon_performance.shared")),
+              rejected: [...p.querySelectorAll("[data-addon-metric=internet-toolbox] dt")].find(
+                el => el.textContent === App.t("addon_performance.capacity_rejected")
+              )?.nextElementSibling.textContent,
               first: p.querySelector("article").dataset.addonMetric,
               overflow: p.scrollWidth - p.clientWidth
             }));
             assert.equal(view.label, lang === "vi" ? "Hiệu năng addon" : "Addon performance");
             assert.equal(view.first, "process-probe");
             assert.equal(view.shared, true);
+            assert.equal(view.rejected, "1");
             assert.ok(view.overflow <= 1, JSON.stringify({ lang, width, theme, overflow: view.overflow }));
             assert.doesNotMatch(view.content, /addon_performance\.|undefined|NaN|private fixture/);
             await page.type(panel + " input", "probe");

@@ -45,9 +45,101 @@ async function install(buffer) {
   );
 }
 test(
+  "A newer compatible package can replace a trusted out-of-range revision without executing the old code",
+  { skip: !isolated && "requires disposable app_ci MongoDB", timeout: 30000 },
+  async t => {
+    const previousRoot = process.env.ADDON_ROOT;
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "addon-compatibility-"));
+    process.env.ADDON_ROOT = root;
+    const id = "personal-notes";
+    await mongoose.connect(uri, { dbName: "app_ci_addon_upgrade_" + require("node:crypto").randomUUID() });
+    t.after(async () => {
+      await native.unload(id);
+      replicas.clear();
+      await mongoose.connection.dropDatabase().finally(() => mongoose.disconnect());
+      if (previousRoot === undefined) delete process.env.ADDON_ROOT;
+      else process.env.ADDON_ROOT = previousRoot;
+      await fs.rm(root, { recursive: true, force: true });
+    });
+    const incoming = await pkg.inspect(await example(id));
+    const oldDefinition = {
+      apiVersion: 1,
+      id,
+      version: "0.1.0",
+      name: "Old notes",
+      core: "<1.0.0",
+      entry: "server.js",
+      ui: "ui.js",
+      access: "user",
+      permissions: ["storage:own"],
+      settings: incoming.manifest.settings,
+      native: { entry: "host.js", routes: [] }
+    };
+    const old = await pkg.inspect(
+      await zip([
+        ["addon.json", JSON.stringify(oldDefinition)],
+        ["server.js", "throw new Error('old worker must not run')"],
+        ["host.js", "throw new Error('old factory must not run')"],
+        ["ui.js", ""]
+      ]),
+      { metadataOnly: true }
+    );
+    await replicas.retain(old);
+    await governance.approve(old, null, { allowNative: true });
+    const doc = await Addon.create({
+      _id: id,
+      digest: old.digest,
+      manifest: old.manifest,
+      enabled: true,
+      trust: { source: "checksum", contentDigest: old.contentDigest, allowNative: true },
+      settings: { heading: "Preserved heading" }
+    });
+    await AddonData.create({ _id: id + ":fixture", addon: id, owner: "fixture", values: { title: "Saved note" } });
+    const fails = key => error => error.i18nKey === key;
+    await assert.rejects(manager.inspect(old.archive.toString("base64")), fails("addons.invalid_package"));
+    await assert.rejects(replicas.ensure(doc), fails("addons.invalid_package"));
+    const request = { archive: incoming.archive.toString("base64"), digest: incoming.digest };
+    const upgrade = () => manager.install(request, null, { source: "library" });
+    await assert.rejects(upgrade(), fails("addons.capability_approval_required"));
+    request.capabilityApproval = manager.policy(incoming.manifest, doc.manifest).capabilityDiff.fingerprint;
+    await governance.revoke(old.contentDigest);
+    await assert.rejects(upgrade(), fails("addons.trust_required"));
+    await governance.approve(old, null, { allowNative: true });
+    await replicas.verifyForBackup(doc);
+    await assert.rejects(replicas.ensure(doc), fails("addons.invalid_package"));
+    const file = path.join(manager.directory(id, old.digest), "server.js");
+    await fs.writeFile(file, "changed");
+    await assert.rejects(upgrade(), fails("addons.package_mismatch"));
+    await fs.writeFile(file, old.files.get("server.js"));
+
+    // A migration failure must leave the old revision blocked, without attempting to restart it.
+    const worker = { ...oldDefinition, version: "0.2.0", core: "*", native: undefined, dataVersion: 3 };
+    const incompatibleData = await zip([
+      ["addon.json", JSON.stringify(worker)],
+      ["server.js", "exports.handle=async()=>({})"],
+      ["ui.js", ""]
+    ]);
+    await assert.rejects(install(incompatibleData), fails("addons.migration_required"));
+    assert.equal((await manager.get(id)).digest, old.digest);
+    assert.ok(!native.sessionIds().includes(id));
+
+    const upgraded = await upgrade();
+    assert.equal(upgraded.digest, incoming.digest);
+    assert.equal(upgraded.enabled, true);
+    assert.ok(native.sessionIds().includes(id));
+    assert.equal(upgraded.settings.heading, "Preserved heading");
+    const snapshot = JSON.parse(await manager.downloadBackup(upgraded.lastBackup));
+    assert.equal(snapshot.addon.digest, old.digest);
+    assert.equal(snapshot.data[0].values.title, "Saved note");
+    assert.deepEqual(await manager.downloadBackup(snapshot.archive), old.archive);
+    await assert.rejects(manager.rollback(id), fails("addons.invalid_package"));
+    assert.equal((await manager.get(id)).digest, incoming.digest);
+  }
+);
+test(
   "R6 separate node roots converge on digest, update/migration failure/rollback/disable/quarantine and block bad replicas",
   { skip: !isolated && "requires disposable app_ci MongoDB", timeout: 90000 },
-  async () => {
+  async t => {
     const previous = {
       root: process.env.ADDON_ROOT,
       nodes: process.env.CLUSTER_EXPECTED_NODES,
@@ -94,12 +186,44 @@ test(
       const parsed = await pkg.inspect(buffer);
       await install(buffer);
       await manager.enabled("process-probe", true);
+      assert.equal((await nodeB()).find(x => x.id === "process-probe").state, "ready");
       const request = { user: { id: "r6-user-a", role: "admin" }, body: { message: "private" }, method: "POST" };
-      assert.deepEqual(await manager.execute("process-probe", request), { message: "private", process: true });
-      assert.deepEqual(
-        await manager.execute("process-probe", { ...request, method: "GET", user: { id: "r6-user-b", role: "admin" } }),
-        { message: null, process: true }
-      );
+      // Hold the real storage RPC reply while the peer checks its own readiness.
+      const runtime = require("../../services/addons/runtime");
+      const hostCall = runtime.hostCall;
+      const written = Promise.withResolvers();
+      const resume = Promise.withResolvers();
+      const storage = t.mock.method(runtime, "hostCall", async (definition, user, method, ...args) => {
+        const result = await hostCall(definition, user, method, ...args);
+        if (method === "set") {
+          written.resolve(true);
+          await resume.promise;
+        }
+        return result;
+      });
+      const writing = manager.execute("process-probe", request);
+      let result;
+      try {
+        assert.equal(await Promise.race([written.promise, writing.then(() => false)]), true);
+        assert.equal((await nodeB()).find(x => x.id === "process-probe").state, "ready");
+        assert.ok(peerSessions.includes("process-probe"));
+        await assert.rejects(manager.execute("process-probe", { ...request, method: "GET" }), {
+          i18nKey: "addons.busy"
+        });
+        assert.deepEqual(
+          await manager.execute("process-probe", {
+            ...request,
+            method: "GET",
+            user: { id: "r6-user-b", role: "admin" }
+          }),
+          { message: null, process: true }
+        );
+      } finally {
+        resume.resolve();
+        storage.mock.restore();
+        result = await writing;
+      }
+      assert.deepEqual(result, { message: "private", process: true });
       assert.equal((await nodeB()).find(x => x.id === "process-probe").state, "ready");
       assert.ok(await fs.stat(path.join(rootB, "packages", parsed.manifest.id, parsed.digest, "native.js")));
       const files = new Map(parsed.files);

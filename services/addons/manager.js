@@ -16,6 +16,8 @@ const logger = require("../logger");
 const native = require("./native");
 const addonI18n = require("./i18n");
 const governance = require("./governance");
+const writeSnapshot = require("./snapshot");
+const limits = require("./limits");
 function registryChanged() {
   // Identifier-free: every client must re-read its own authorized catalog.
   require("./navigation").changed();
@@ -44,11 +46,14 @@ function directory(addonId, digest) {
 function assertLease() {
   leaseContext.getStore()?.assert();
 }
+function hasActivity(addonId) {
+  return AddonLock.exists({ _id: { $regex: "^data:" + id(addonId) + ":" }, expiresAt: { $gt: new Date() } });
+}
 async function withLock(addonId, callback) {
   id(addonId);
   return withLease(addonId, async guard => {
     const deadline = Date.now() + 30000;
-    while (await AddonLock.exists({ _id: { $regex: "^data:" + addonId + ":" }, expiresAt: { $gt: new Date() } })) {
+    while (await hasActivity(addonId)) {
       guard.assert();
       if (Date.now() >= deadline) throw new AppError(409, "addons.busy");
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -60,7 +65,12 @@ async function withLock(addonId, callback) {
 async function withDataLock(addonId, owner, callback) {
   id(addonId);
   if (!/^[a-f0-9]{24}$/i.test(String(owner))) throw new AppError(400, "errors.validation");
-  return withLease("data:" + addonId + ":" + owner, async guard => {
+  return withActivity(addonId, String(owner), callback);
+}
+// Register first, then recheck the exclusive lock. A concurrent lifecycle
+// operation either sees this lease while draining or fences the new request.
+async function withActivity(addonId, key, callback) {
+  return withLease("data:" + id(addonId) + ":" + key, async guard => {
     if (await AddonLock.exists({ _id: addonId, expiresAt: { $gt: new Date() } }))
       throw new AppError(409, "addons.busy");
     guard.assert();
@@ -151,32 +161,43 @@ async function stage(parsed) {
   return target;
 }
 async function backup(doc) {
-  // Snapshot is addon-scoped. A very large addon must be backed up operationally before changing it.
-  const data = await AddonData.find({ addon: doc._id }).limit(1001).lean();
   const stamp = `${doc._id}-${Date.now()}-${crypto.randomUUID()}`;
   const archiveName = stamp + ".zip";
-  const snapshot = JSON.stringify({
-    format: 2,
-    createdAt: new Date(),
-    addon: doc.toObject(),
-    data,
-    archive: archiveName
-  });
-  if (data.length > 1000 || Buffer.byteLength(snapshot) > 16 * 1024 * 1024)
-    throw new AppError(409, "addons.backup_too_large");
   const name = stamp + ".json";
-  await storage(() => fs.mkdir(path.join(root(), "backups"), { recursive: true }));
-  let archive;
-  try {
-    archive = await fs.readFile(path.join(directory(doc._id, doc.digest), ".archive.zip"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    // Legacy packages predate the retained original ZIP. Rebuild a recovery archive from their files.
-    archive = await pkg.archiveDirectory(directory(doc._id, doc.digest));
-  }
-  await storage(() => fs.writeFile(path.join(root(), "backups", archiveName), archive, { flag: "wx", mode: 0o600 }));
-  await storage(() => fs.writeFile(path.join(root(), "backups", name), snapshot, { flag: "wx", mode: 0o600 }));
-  return name;
+  const backups = path.join(root(), "backups");
+  const temp = path.join(backups, "." + name + ".tmp");
+  const zip = path.join(backups, archiveName);
+  return storage(async () => {
+    await fs.mkdir(backups, { recursive: true });
+    let archiveCreated = false;
+    try {
+      await writeSnapshot(temp, doc, archiveName, assertLease);
+      const location = directory(doc._id, doc.digest);
+      let archive;
+      try {
+        archive = await fs.readFile(path.join(location, ".archive.zip"));
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        // Legacy revisions may predate the retained ZIP.
+        archive = await pkg.archiveDirectory(location);
+      }
+      assertLease();
+      const output = await fs.open(zip, "wx", 0o600);
+      archiveCreated = true;
+      try {
+        await output.writeFile(archive);
+      } finally {
+        await output.close();
+      }
+      assertLease();
+      await fs.rename(temp, path.join(backups, name));
+      return name;
+    } catch (error) {
+      await fs.rm(temp, { force: true });
+      if (archiveCreated) await fs.rm(zip, { force: true });
+      throw error;
+    }
+  });
 }
 async function inspect(archive) {
   const parsed = await pkg.inspect(pkg.decode(archive));
@@ -213,7 +234,7 @@ async function install(
 
       const compatibility = governance.migrationCompatibility(doc?.manifest || null, parsed.manifest);
       await native.available(parsed.manifest, replacing);
-      if (doc) await require("./replicas").ensure(doc);
+      if (doc) await require("./replicas").verifyForBackup(doc);
       const lastBackup = doc ? await backup(doc) : "";
       const stagedDirectory = await stage(parsed);
       await native.unload(parsed.manifest.id);
@@ -230,7 +251,8 @@ async function install(
         if (compatibility.migrationRequired) await native.migrate(candidate, compatibility.from, compatibility.to);
       } catch (error) {
         await storage(() => fs.rm(stagedDirectory, { recursive: true, force: true })).catch(() => {});
-        if (doc?.enabled && doc.health?.status !== "quarantined") await native.load(doc);
+        if (doc?.enabled && doc.health?.status !== "quarantined" && pkg.compatible(doc.manifest))
+          await native.load(doc);
         throw error;
       }
 
@@ -302,13 +324,13 @@ async function install(
 async function activate(doc) {
   try {
     await native.load(doc);
-    await governance.markHealthy(doc._id);
+    await governance.markHealthy(doc._id, doc.digest, doc.health?.failureCount || 0);
   } catch (error) {
     doc.enabled = false;
     doc.lastError = "addons.execution_failed";
     assertLease();
     await doc.save();
-    const health = await governance.markFailure(doc._id, error, "activation");
+    const health = await governance.markFailure(doc._id, error, "activation", doc.digest);
     logger.error("addon.activation_failed", { addon: doc._id, error, quarantined: health.quarantined });
     throw new AppError(500, "addons.execution_failed");
   }
@@ -446,46 +468,60 @@ function allowed(doc, user) {
   const minimum = Math.max(ranks[doc.manifest.access] || 3, ranks[doc.access] || 0);
   return Boolean(doc.enabled && doc.health?.status !== "quarantined" && user && (ranks[user.role] || 0) >= minimum);
 }
+function executionKey(manifest, user) {
+  // A handler can read and write several keys in one call. Preserve ordering
+  // for each writable store while allowing independent callers to run together.
+  if (manifest.permissions.includes("storage:shared")) return "shared";
+  if (manifest.permissions.includes("storage:own") || manifest.permissions.includes("public:share"))
+    return String(user?.id || "anonymous");
+  return "run:" + crypto.randomUUID();
+}
 async function execute(addonId, request, existingDoc = null) {
-  let measurement;
-  let failed = true;
-  try {
-    const result = await withLock(addonId, async () => {
-      const doc = await get(addonId); // Recheck access after acquiring the lifecycle lock.
-      if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
-      await require("../commerceAccess").enforce(doc._id, request.user);
-      pkg.manifest(doc.manifest);
-      const location = await require("./replicas").ensure(doc); // A local replica outage is not a global addon failure.
-      measurement = require("./performance").start(doc, request.user);
-      try {
+  return limits.withSnapshot(request.user, async () => {
+    const selected = existingDoc || (await get(addonId));
+    const key = executionKey(selected.manifest, request.user);
+    let measurement;
+    let failed = true;
+    try {
+      const result = await withActivity(addonId, key, async guard => {
+        const doc = await get(addonId);
+        if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
+        if (doc.digest !== selected.digest) throw new AppError(409, "addons.busy");
+        await require("../commerceAccess").enforce(doc._id, request.user);
+        const location = await require("./replicas").ensure(doc);
         const isolated = doc.manifest.native?.execution === "process";
         const executor = isolated ? require("./processRunner") : runtime;
-        const value = await executor.run(
-          location,
-          doc.manifest,
-          {
-            ...request,
-            settings: doc.settings,
-            i18n: await addonI18n.bundle(doc, request.lang)
-          },
-          isolated ? { measurement } : false
-        );
-        await governance.markHealthy(addonId);
+        const input = { ...request, settings: doc.settings, i18n: await addonI18n.bundle(doc, request.lang) };
+        guard.assert();
+        measurement = require("./performance").start(doc, request.user);
+        let value;
+        try {
+          value = await executor.run(location, doc.manifest, input, isolated ? { measurement } : false);
+        } catch (error) {
+          if (governance.isCapacityError(error)) {
+            measurement?.rejectCapacity();
+            throw error;
+          }
+          logger.error("addon.execution_failed", { addon: addonId, version: doc.manifest.version, error });
+          const health = await governance.markFailure(addonId, error, "worker", doc.digest);
+          if (health.quarantined) await native.unload(addonId, doc.digest).catch(() => {});
+          throw new AppError(error.statusCode || 500, error.i18nKey || "addons.execution_failed");
+        }
+        guard.assert();
+        try {
+          await governance.markHealthy(addonId, doc.digest, doc.health?.failureCount || 0);
+        } catch (error) {
+          throw new AppError(500, "addons.execution_failed", {}, { cause: error });
+        }
         return value;
-      } catch (error) {
-        logger.error("addon.execution_failed", { addon: addonId, version: doc.manifest.version, error });
-        await Addon.updateOne({ _id: addonId }, { $set: { lastError: "addons.execution_failed" } });
-        const health = await governance.markFailure(addonId, error, "worker");
-        if (health.quarantined) await native.unload(addonId).catch(() => {});
-        throw new AppError(error.statusCode || 500, error.i18nKey || "addons.execution_failed");
-      }
-    });
-    failed = false;
-    return result;
-  } finally {
-    // A successful runner can still be followed by a failed health write or lease release.
-    measurement?.finish(failed);
-  }
+      });
+      failed = false;
+      return result;
+    } finally {
+      // A successful runner can still be followed by a failed health write or lease release.
+      measurement?.finish(failed);
+    }
+  });
 }
 async function asset(addonId, user) {
   const doc = await get(addonId);
@@ -567,9 +603,11 @@ async function recover(addonId) {
 }
 function policy(manifest, currentManifest = null) {
   const incoming = pkg.manifest(manifest);
-  const current = currentManifest ? pkg.manifest(currentManifest) : null;
+  const current = currentManifest ? pkg.manifest(currentManifest, { metadataOnly: true }) : null;
+  if (current && current.id !== incoming.id) throw new AppError(400, "addons.invalid_package");
   return {
     manifest: incoming,
+    installedCompatible: current ? pkg.compatible(current) : null,
     budget: governance.budget(incoming),
     capabilityDiff: governance.capabilityDiff(current, incoming),
     migration: governance.migrationCompatibility(current, incoming)
@@ -847,6 +885,7 @@ module.exports = {
   directory,
   withLock,
   withDataLock,
+  hasActivity,
   assertLease,
   get,
   inspect,
