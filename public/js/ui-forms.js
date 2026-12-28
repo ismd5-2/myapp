@@ -152,6 +152,10 @@
           if (Object.getOwnPropertyDescriptor(element, name)?.set === setter) delete element[name];
       });
       const selection = $(element).data("select2").$selection[0];
+      // Select2 handles the gesture itself. A wrapping label would also click the hidden native select.
+      ctx.listen(selection, "click", event => {
+        if (selection.closest("label")?.control === element) event.preventDefault();
+      });
       const label = element.labels?.[0];
       if (label) selection.setAttribute("aria-label", label.textContent.trim());
       const changed = () => element.dispatchEvent(new Event("change", { bubbles: true }));
