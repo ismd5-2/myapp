@@ -2,6 +2,8 @@
 
 - [Zalo Bot và MCP 1.179.0](docs/ZALO_MCP_DIALOGUE.md) thêm quyền đọc ảnh, tệp, thoại, nhãn dán, thông tin liên kết và gửi kèm ảnh cho nhóm hoặc chat riêng. Admin có ảnh xem trước, định dạng chữ, trạng thái quét tệp, thống kê 7 ngày, gỡ webhook và thử nhận riêng. Quyền mới mặc định tắt.
 
+- Bot Telegram 1.8.1 cô lập bot cũ trùng ID với bot đăng nhập hoặc Core, giữ trang quản trị và cửa hàng Core khả dụng. Xem [cách xử lý](docs/TELEGRAM_STOREFRONT.md).
+
 - [Telegram Storefront 1.178.0](docs/TELEGRAM_STOREFRONT.md) dùng chung trình thiết kế menu và vận hành trong Core và Bot Telegram 1.8.0. Bổ sung bot cửa hàng riêng, ghép tài khoản, ticket, giao dịch Stars, chiến dịch và kho. Không tự mở bán hoặc chuyển webhook.
 
 - [Webhook 1.176.0](docs/WEBHOOKS.md) thêm Dashboard theo dõi 24 giờ và 7/30 ngày, mẫu tích hợp, lọc dữ liệu, tùy chỉnh nội dung và header, cảnh báo, tự phục hồi, nhận sự kiện có chữ ký và gửi lại hàng loạt.

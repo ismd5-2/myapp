@@ -44,11 +44,11 @@
     "mcp": "Cho phép ứng dụng MCP đã cấp quyền",
     "mcpHelp": "Chọn ứng dụng trong MCP Server để cấp quyền riêng cho từng nhóm hoặc chat riêng. Tin AI mặc định cần duyệt trong 5 phút.",
     "apply": "Lưu thay đổi",
-    "aiTitle": "Quyền gửi AI trên toàn máy chủ",
+    "aiTitle": "Quyền xử lý tin và tệp qua MCP",
     "aiScope": "Áp dụng cho tất cả bot Zalo và ứng dụng MCP, kể cả những bot khác với bot đang chọn.",
     "ai_auto": "Cho phép AI tự gửi tin",
     "ai_links": "Cho phép liên kết HTTPS theo danh sách miền",
-    "ai_media": "Cho phép tệp và sticker từ thư viện",
+    "ai_media": "Cho phép xử lý ảnh, thoại và tệp",
     "ai_stopped": "Dừng gửi qua MCP",
     "aiSettings": "Lưu quyền gửi AI",
     "aiSaveAsk": "Thay đổi áp dụng ngay cho mọi bot. Ứng dụng đã đặt chế độ tự động có thể gửi ngay. Lưu quyền gửi AI?",
@@ -351,8 +351,7 @@
     "setting_botInfo": "Xem hồ sơ bot",
     "setting_transcribe": "Chuyển thoại thành chữ",
     "assetHelp": "Chọn quyền gửi hoặc trả lời và loại tệp bên dưới. Tệp tạm chỉ dùng trong 30 phút cho đúng ứng dụng và cuộc trò chuyện.",
-    "speechHelp": "Chỉ bật khi người tham gia đồng ý chuyển âm thanh tới dịch vụ phiên âm do quản trị viên cấu hình.",
-    "aiMedia": "Cho phép xử lý ảnh, thoại và tệp"
+    "speechHelp": "Chỉ bật khi người tham gia đồng ý chuyển âm thanh tới dịch vụ phiên âm do quản trị viên cấu hình."
   },
   "help": {
     "summary": "Kết nối bot chính thức để gửi thông báo đã lọc và kiểm soát ứng dụng MCP tại từng nhóm.",

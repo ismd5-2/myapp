@@ -1,4 +1,8 @@
-# Telegram Storefront · Core 1.178.0 / Bot Telegram 1.8.0
+# Telegram Storefront · Core 1.178.0 / Bot Telegram 1.8.1
+
+## Bot độc lập trùng cấu hình
+
+Từ addon 1.8.1, nếu bot cũ trùng ID với bot đăng nhập hoặc bot Core, chỉ luồng gửi và nhận của bot độc lập đó bị chặn. Trang cài đặt vẫn mở được. Token, webhook và lịch sử được giữ nguyên khi phát hiện xung đột. Kiểm tra cảnh báo tại trường token và dùng một bot có ID khác. Đổi token cùng ID không giải quyết xung đột. Sao lưu trước khi chủ động thay bot vì lịch sử cục bộ gắn với bot trước.
 
 ## Bật cửa hàng
 
@@ -53,6 +57,8 @@ Có thể quản lý thủ công bằng **Ghi tồn**. Số lượng giới hạ
 - Sao lưu dữ liệu MongoDB, khóa mã hóa và volume addon như hệ thống hiện tại. Không thêm port hoặc biến bắt buộc. Chạy cùng phiên bản web và worker. Tạm dừng trước khi khôi phục menu. Không hạ về Core chỉ hiểu ví nếu có XTR hoặc tồn hữu hạn. Giữ bot và webhook hoạt động để xử lý biên nhận đến muộn và khiếu nại.
 
 ## English quick start
+
+Addon 1.8.1 isolates legacy Login or Core identity conflicts. Standalone traffic is blocked while settings and Core stores remain available. Initialization does not change tokens, webhook registration or history. Back up before replacing the bot because local history is bot-specific. Use a different bot ID. Rotating the same bot token does not resolve the conflict.
 
 In Advanced System → API & integrations → Telegram Bot, create a dedicated storefront bot, register and verify its webhook and select Store & menus. Core works alone. The optional Telegram Bot addon opens the same console under Core-managed bots. Independent, operations and OTP bots keep their connections. Use a new bot, never transfer an existing webhook during installation.
 

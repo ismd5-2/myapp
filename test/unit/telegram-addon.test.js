@@ -108,13 +108,13 @@ function memoryModel() {
 }
 
 // Exercise the real HTTP routers and Bot API payloads without a database or live bot.
-async function fixture(t) {
+async function fixture(t, telegramWebhook) {
   const models = Object.fromEntries(["Settings", "Update", "Chat", "Delivery"].map(name => [name, memoryModel()]));
   const schemas = {};
   const instance = factory({
     mongoose,
     express,
-    services: { AppError, audit: { record: async () => {} } },
+    services: { AppError, telegramWebhook, audit: { record: async () => {} } },
     events: { emit: () => {} },
     model: (name, schema) => {
       assert.ok(models[name], "Unexpected model: " + name);
@@ -195,6 +195,52 @@ async function fixture(t) {
   return f;
 }
 
+test("a conflicting legacy identity cannot stop readiness or handle traffic, and requires a distinct bot", async t => {
+  const released = [];
+  let conflict = false;
+  const f = await fixture(t, {
+    reserve: async token => {
+      if (conflict && token.split(":")[0] === TOKEN.split(":")[0]) throw new AppError(409, "telegram.conflict");
+    },
+    release: async token => released.push(token)
+  });
+  await f.configure();
+  conflict = true;
+  const before = structuredClone(f.settings);
+  await f.instance.init();
+  const value = (await (await f.http("/api/settings")).json()).data;
+  assert.equal(value.ownershipConflict, true);
+  assert.equal(JSON.stringify(value).includes(TOKEN), false);
+  assert.equal(
+    (await f.webhook({ update_id: 901, message: { chat: { id: 123, type: "private" }, text: "/start" } })).status,
+    404
+  );
+  assert.equal((await f.http("/api/check", "POST", {})).status, 409);
+  assert.equal(
+    (await f.http("/api/settings", "PUT", { token: TOKEN.slice(0, -1) + "b", commands: [COMMAND] })).status,
+    409
+  );
+  assert.equal(f.calls.length, 0);
+  assert.deepEqual(f.settings, before);
+  assert.equal(f.models.Update.records.size, 0);
+  await f.configure({ token: TOKEN.replace("123456789", "223456789") });
+  assert.deepEqual(released, []);
+  assert.equal((await f.http("/api/check", "POST", {})).status, 200);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].method, "getMe");
+  assert.ok(!(await (await f.http("/api/settings")).json()).data.ownershipConflict);
+});
+test("Telegram initialization does not suppress unexpected ownership storage failures", async t => {
+  let unavailable = false;
+  const f = await fixture(t, {
+    reserve: async () => {
+      if (unavailable) throw Error("storage");
+    }
+  });
+  await f.configure();
+  unavailable = true;
+  await assert.rejects(f.instance.init(), /storage/);
+});
 test("Telegram addon protects settings, masks token and authenticates/deduplicates webhook", async t => {
   const f = await fixture(t);
   assert.equal((await f.http("/api/settings", "GET", undefined, { "x-role": "user" })).status, 403);
@@ -1169,7 +1215,7 @@ test("Telegram update UI uses 80% server pagination and cleans observers", () =>
   assert.match(ui, /updatesGeneration \+= 1/);
   assert.ok((ui.match(/threshold: 0\.8/g) || []).length >= 2);
   assert.match(ui, /await helper\.check\(true\)/);
-  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.8.0");
+  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.8.1");
 });
 
 test("Telegram chat cursor traverses 127 mixed-ID records without duplicates at tied times", async t => {
@@ -1313,5 +1359,5 @@ test("Telegram broadcast selection shares both 80% chat pagers and survives re-r
   assert.match(ui, /if \(!force && signature === chatSignature && chatHelpers\.size\) return;/);
   assert.match(ui, /for \(const helper of chatHelpers\.values\(\)\) helper\.destroy\(\)/);
   assert.equal((view.match(/data-bot-chat-filter/g) || []).length, 2);
-  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.8.0");
+  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.8.1");
 });

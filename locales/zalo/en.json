@@ -44,11 +44,11 @@
     "mcp": "Allow authorized MCP applications",
     "mcpHelp": "Open MCP Server to grant access by application and conversation. AI drafts require approval within five minutes by default.",
     "apply": "Save changes",
-    "aiTitle": "Server-wide AI sending",
+    "aiTitle": "MCP messaging and media controls",
     "aiScope": "Applies to every Zalo bot and MCP app, including bots other than the selected one.",
     "ai_auto": "Allow automatic AI messages",
     "ai_links": "Allow HTTPS links to approved domains",
-    "ai_media": "Allow library files and stickers",
+    "ai_media": "Enable image, voice and file processing",
     "ai_stopped": "MCP sending stopped",
     "aiSettings": "Save AI settings",
     "aiSaveAsk": "Changes affect all bots immediately. Apps already set to automatic may send immediately. Save AI settings?",
@@ -351,8 +351,7 @@
     "setting_botInfo": "Read bot profile",
     "setting_transcribe": "Transcribe audio",
     "assetHelp": "Select send or reply permission and file types below. Temporary uploads last 30 minutes for one app and conversation.",
-    "speechHelp": "Only enable with consent to send audio to the administrator’s configured transcription service.",
-    "aiMedia": "Enable image, voice and file processing"
+    "speechHelp": "Only enable with consent to send audio to the administrator’s configured transcription service."
   },
   "help": {
     "summary": "Connect an official bot, send filtered alerts and control MCP access for each group.",

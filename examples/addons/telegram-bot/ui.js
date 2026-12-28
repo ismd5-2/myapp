@@ -405,9 +405,16 @@
       commandsHost.replaceChildren();
       for (const item of value.commands || []) addCommand(item);
       add.disabled = commandsHost.children.length >= 100;
-      $("[data-bot-token-status]").textContent = value.hasToken
-        ? tr("Token đã được lưu. Để trống để giữ token hiện có.", "A token is saved. Leave empty to keep it.")
-        : tr("Chưa lưu token.", "No token saved.");
+      const tokenStatus = $("[data-bot-token-status]");
+      tokenStatus.classList.toggle("text-danger", !!value.ownershipConflict);
+      tokenStatus.textContent = value.ownershipConflict
+        ? tr(
+            "Bot này trùng với bot đăng nhập hoặc bot Core. Addon đã tạm dừng gửi và nhận tin cho bot này. Hãy lưu token của một bot riêng. Cửa hàng Core vẫn hoạt động.",
+            "This bot is already assigned to Login or Core. Sending and receiving are paused for this bot. Save a separate bot token. Core stores remain available."
+          )
+        : value.hasToken
+          ? tr("Token đã được lưu. Để trống để giữ token hiện có.", "A token is saved. Leave empty to keep it.")
+          : tr("Chưa lưu token.", "No token saved.");
       settingsLoaded = true;
       settingsDirty = false;
     };

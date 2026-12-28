@@ -111,6 +111,11 @@ module.exports = host => {
   const webhook = host.express.Router();
   const broadcasts = new Set();
   let cachedBot = null;
+  // A legacy token can belong to Login or Core. Keep settings accessible but
+  // isolate the conflicting identity from both inbound and outbound traffic.
+  let blockedIdentity = null;
+  const identity = token => String(token || "").split(":")[0];
+  const restricted = token => blockedIdentity !== null && identity(token) === blockedIdentity;
   const read = async () => (await Settings.findById("bot").select("+token +secret").lean()) || {};
   const generation = settings =>
     crypto
@@ -122,6 +127,7 @@ module.exports = host => {
     chatId: value.chatId || "",
     commands: value.commands || [],
     hasToken: Boolean(value.token),
+    ...(restricted(value.token) && { ownershipConflict: true }),
     ownerIds: value.ownerIds || [],
     autoReply: value.autoReply !== false,
     welcomeText: value.welcomeText || "",
@@ -166,6 +172,7 @@ module.exports = host => {
     }`;
   };
   async function call(settings, method, payload = {}, options = {}) {
+    if (restricted(settings.token)) throw new AppError(409, "telegram.conflict");
     if (!settings.token) throw fail("tokenRequired");
     let result;
     let response;
@@ -327,8 +334,9 @@ module.exports = host => {
         { $set: { ...clean, secret } },
         { upsert: true, runValidators: true }
       );
+      if (restricted(clean.token)) blockedIdentity = null;
       if (current.token && current.token !== clean.token) {
-        if (current.token.split(":")[0] !== clean.token?.split(":")[0])
+        if (!restricted(current.token) && current.token.split(":")[0] !== clean.token?.split(":")[0])
           await host.services.telegramWebhook?.release(current.token);
         cachedBot = null;
         await Promise.all([
@@ -911,6 +919,7 @@ module.exports = host => {
       const supplied = String(req.get("x-telegram-bot-api-secret-token") || "");
       const expected = settings.secret || "";
       if (
+        restricted(settings.token) ||
         !expected ||
         Buffer.byteLength(supplied) !== Buffer.byteLength(expected) ||
         !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))
@@ -1004,7 +1013,17 @@ module.exports = host => {
       await Promise.all(models.map(model => model.init()));
       if (host.services.telegramWebhook) {
         const { token } = await read();
-        if (token) await host.services.telegramWebhook.reserve(token);
+        if (token) {
+          try {
+            await host.services.telegramWebhook.reserve(token);
+            blockedIdentity = null;
+          } catch (error) {
+            if (error?.i18nKey !== "telegram.conflict") throw error;
+            blockedIdentity = identity(token);
+            cachedBot = null;
+            host.services.logger?.warn("telegram_bot.ownership_conflict", { addon: "telegram-bot" });
+          }
+        }
       }
     },
     stop: async () => {
@@ -1014,7 +1033,7 @@ module.exports = host => {
     removeData: async () => {
       const { token } = await read();
       await Promise.all(models.map(model => model.deleteMany({})));
-      if (token) await host.services.telegramWebhook?.release(token);
+      if (token && !restricted(token)) await host.services.telegramWebhook?.release(token);
       cachedBot = null;
     }
   };
