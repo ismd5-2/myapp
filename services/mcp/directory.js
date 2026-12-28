@@ -56,7 +56,7 @@ const profiles = {
   Operator: ["task_list", "task_failures", "task_summary", "incident_list", "backup_health"]
 };
 const proposals = require("./requests");
-function directory(user, enabled = false, actions = {}) {
+function directory(user, enabled = false, actions = {}, facebookChannels) {
   const entries = Object.entries(catalog.scopes).map(([name, scope]) => {
     const linked = mika.tools.includes(name);
     const required = linked
@@ -76,7 +76,8 @@ function directory(user, enabled = false, actions = {}) {
             ? zalo.tool
             : linked
               ? "mika_task_propose"
-              : name
+              : name,
+        facebookChannels
       );
     const risk = proposals.has(name)
       ? proposals.actions[name].apply

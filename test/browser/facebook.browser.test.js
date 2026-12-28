@@ -65,7 +65,7 @@ test(
         });
         const { token } = await auth.createSession(user, { ip: "127.0.0.1", get: () => "Messenger browser fixture" });
 
-        Object.assign(process.env, {
+        const settings = {
           FB_MESSENGER_OWNER_ID: String(user._id),
           FB_PAGE_ID: "2222",
           FB_PAGE_ACCESS_TOKEN: id() + id(),
@@ -73,7 +73,7 @@ test(
           FB_PAGE_VERIFY_TOKEN: id() + id(),
           FB_PERSONAL_ID: "3333",
           FB_PERSONAL_BRIDGE_SECRET: id() + id()
-        });
+        };
         await context.setCookie(...(await sessionCookies(base, token)), { name: "lang", value: lang, url: base });
         await approve(token);
         const page = await context.newPage();
@@ -94,10 +94,59 @@ test(
         page.on("pageerror", err => errors.push(err.message));
         await page.goto(base + "/admin?tab=core&coreTab=mcp", { waitUntil: "domcontentloaded" });
         await page.waitForSelector("[data-mcp-action=new]", { visible: true });
-        await page.$eval("[data-mcp-action=new]", n => n.click());
+        const click = async selector => {
+          await page.waitForSelector(selector, { visible: true });
+          await page.$eval(selector, n => n.click());
+        };
+        await click("[data-mcp-action=fbAccounts]");
+        const slot = (name, channel) => '[data-mcp-action="' + name + '"][data-fb-channel="' + channel + '"]';
+        const enter = async (name, value) =>
+          page.$eval(
+            "#fb-" + name,
+            (n, text) => {
+              n.value = text;
+            },
+            value
+          );
+        for (const channel of ["page", "personal"]) {
+          await click(slot("fbConfigure", channel));
+          await page.waitForSelector("#fb-account");
+          await enter("account", channel === "page" ? settings.FB_PAGE_ID : settings.FB_PERSONAL_ID);
+          if (channel === "page") {
+            await enter("token", settings.FB_PAGE_ACCESS_TOKEN);
+            await enter("appSecret", settings.FB_PAGE_APP_SECRET);
+            await enter("verify", settings.FB_PAGE_VERIFY_TOKEN);
+            await click("#fb-notifications");
+            await enter("url", "https://events.example.org/test");
+            await enter("key", id() + id());
+          } else await enter("bridgeSecret", settings.FB_PERSONAL_BRIDGE_SECRET);
+          for (const width of [320, 390, 1280]) {
+            await page.setViewport({
+              width,
+              height: 880,
+              isMobile: lang === "vi",
+              hasTouch: lang === "vi",
+              deviceScaleFactor: 2
+            });
+            const check = () => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1;
+            await page.waitForFunction(check, { timeout: 2200 });
+          }
+          await click("[data-mcp-action=fbSave]");
+          await page.waitForSelector(slot("fbRegister", channel), { visible: true });
+          assert.equal(await page.$("#fb-account"), null);
+          const html = await page.content();
+          for (const secret of [
+            settings.FB_PAGE_ACCESS_TOKEN,
+            settings.FB_PAGE_APP_SECRET,
+            settings.FB_PAGE_VERIFY_TOKEN,
+            settings.FB_PERSONAL_BRIDGE_SECRET
+          ])
+            assert.equal(html.includes(secret), false);
+        }
+        await click(slot("fbRegister", "page"));
 
         await page.waitForSelector("#mcp-facebook_messages_list");
-        await page.$eval("#mcp-facebook_messages_list", n => n.click());
+
         const channel = "#mcp-facebook-channel";
         await page.waitForSelector(channel, { visible: true });
         const labels = require("../../locales")(lang).mcp;
@@ -106,18 +155,26 @@ test(
           labels.facebook_page,
           labels.facebook_personal
         ]);
+        assert.equal(await page.$eval(channel, n => n.value), "page");
+        assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), false);
+        await click("#mcp-facebookNotify");
         await page.select(channel, "personal");
+        assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), true);
         await page.$eval("#mcp-facebookReply", n => n.click());
         await page.select(channel, "page");
         for (const width of [320, 390, 1280]) {
           await page.setViewport({ width, height: 880, isMobile: lang === "vi", hasTouch: lang === "vi" });
           await page.waitForSelector(channel, { visible: true });
+          await page.waitForFunction(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1,
+            { timeout: 2500 }
+          );
           const result = await page.$eval(channel, n => ({
             flags: [...n.closest("fieldset").querySelectorAll("input")].map(c => c.checked),
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             text: n.closest("fieldset").innerText
           }));
-          assert.deepEqual(result.flags, [false, false]);
+          assert.deepEqual(result.flags, [false, false, false]);
           assert.ok(result.overflow <= 1, JSON.stringify({ lang, width, result }));
           assert.ok(result.text.includes(labels.facebookReply));
         }
@@ -131,8 +188,16 @@ test(
         assert.equal(client.facebookChannel, "page");
         assert.equal(client.facebookReply, false);
         assert.equal(client.facebookAck, false);
-        assert.ok(!(await page.content()).includes(process.env.FB_PAGE_ACCESS_TOKEN));
-        await require("../../models/Mcp").Client.deleteOne({ _id: client._id });
+        assert.ok(!(await page.content()).includes(settings.FB_PAGE_ACCESS_TOKEN));
+        await click("[data-mcp-action=fbAccounts]");
+        for (const name of ["page", "personal"]) {
+          await click(slot("fbRemove", name));
+          await click(".swal2-confirm");
+          await page.waitForSelector(".swal2-container", { hidden: true });
+          await page.waitForSelector(slot("fbConfigure", name), { visible: true });
+        }
+        assert.equal(await require("../../models/Mcp").Client.exists({ _id: client._id }), null);
+        assert.equal(await require("../../models/Facebook").Setup.exists({ owner: String(user._id) }), null);
         await context.close();
       }
       assert.deepEqual(errors, []);

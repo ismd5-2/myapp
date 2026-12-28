@@ -17,279 +17,372 @@ const transport = require("../../services/egress/transport");
 const uri = process.env.MONGO_URI || "";
 const secret = () => randomBytes(32).toString("base64url");
 const callback = "https://client.example.invalid/facebook";
-test(
-  "Messenger Page + personal bridge with signed hooks, OAuth, consent, scoped replies and revocation",
-  {
-    timeout: 60000,
-    skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
-  },
-  async t => {
-    await mongoose.connect(uri, { dbName: "app_ci_facebook_" + randomBytes(8).toString("hex") });
-    globalThis.configs = Object.freeze({
-      setup_completed: true,
-      analytics_enabled: false,
-      single_login_session: false
-    });
-    const server = createApp().listen(0, "127.0.0.1");
-    services.realtime.init(server);
-    let sdk;
-    t.after(async () => {
-      await sdk?.close();
-      services.realtime.close();
-      await new Promise(resolve => server.close(resolve));
-      await require("../../services/eventDeliveries").stop();
-      await mongoose.connection.dropDatabase();
-      await mongoose.disconnect();
-    });
-    await new Promise(resolve => server.once("listening", resolve));
-    await Promise.all([Message, Consent, Nonce, Registration, Policy].map(m => m.init()));
-    const base = "http://127.0.0.1:" + server.address().port;
-    const endpoint = base + "/mcp";
-    globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
-    const user = await require("../../models/User").create({
-      username: "facebook_fixture",
-      name: "QIT",
-      email: "facebook@example.invalid",
-      passwordHash: "unused",
-      role: "admin",
-      settings: { loginAlerts: false }
-    });
-    const { token } = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "Facebook test" });
-    const { request } = await httpClient(base, token);
-    await approve(token);
-    const q = async (path, body, expected = 200) => {
-      const result = await request("/api/admin/core/" + path, body ? "POST" : "GET", body);
-      assert.equal(result.status, expected, path + " " + result.status + " " + (result.payload?.message || ""));
-      return result.payload?.data;
-    };
-    await Policy.create({
-      _id: "mcp",
-      revision: secret(),
-      enabled: true,
-      operations: true,
-      operationsRevision: secret()
-    });
-    async function connect(client) {
-      const verifier = secret(),
-        state = secret();
-      const params = {
-        response_type: "code",
-        client_id: client.id,
-        redirect_uri: callback,
-        scope: client.scope,
-        resource: endpoint,
-        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-        code_challenge_method: "S256",
-        state
+for (const managed of [false, true])
+  test(
+    "Messenger Page + personal bridge with signed hooks, OAuth, consent, scoped replies and revocation · " +
+      (managed ? "Admin" : "host"),
+    {
+      timeout: 60000,
+      skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
+    },
+    async t => {
+      await mongoose.connect(uri, { dbName: "app_ci_facebook_" + randomBytes(8).toString("hex") });
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false
+      });
+      const server = createApp().listen(0, "127.0.0.1");
+      services.realtime.init(server);
+      let sdk;
+      t.after(async () => {
+        await sdk?.close();
+        services.realtime.close();
+        await new Promise(resolve => server.close(resolve));
+        await require("../../services/eventDeliveries").stop();
+        await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
+      });
+      await new Promise(resolve => server.once("listening", resolve));
+      await Promise.all([Message, Consent, Nonce, Registration, Policy].map(m => m.init()));
+      const base = "http://127.0.0.1:" + server.address().port;
+      const endpoint = base + "/mcp";
+      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
+      const user = await require("../../models/User").create({
+        username: "facebook_fixture",
+        name: "QIT",
+        email: "facebook@example.invalid",
+        passwordHash: "unused",
+        role: "admin",
+        settings: { loginAlerts: false }
+      });
+      const { token } = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "Facebook test" });
+      const { request } = await httpClient(base, token);
+      await approve(token);
+      const q = async (path, body, expected = 200) => {
+        const result = await request("/api/admin/core/" + path, body ? "POST" : "GET", body);
+        assert.equal(result.status, expected, path + " " + result.status + " " + (result.payload?.message || ""));
+        return result.payload?.data;
       };
-      const redirect = await fetch(endpoint + "/oauth/authorize?" + new URLSearchParams(params), {
-        redirect: "manual"
+      await Policy.create({
+        _id: "mcp",
+        revision: secret(),
+        enabled: true,
+        operations: true,
+        operationsRevision: secret()
       });
-      assert.equal(redirect.status, 303);
-      const handle = redirect.headers.get("location").split("#mcp-request=")[1];
-      const info = await q("mcp/consent/inspect", { request: handle });
-      assert.equal(info.client.facebookChannel, client.facebookChannel);
-      assert.equal(info.client.durationHours, 0);
-      const consent = await q("mcp/consent/decide", {
-        request: handle,
-        accept: true,
-        background: true,
-        independent: true
-      });
-      const exchange = async body => {
-        const response = await fetch(endpoint + "/oauth/token", {
-          method: "POST",
-          body: new URLSearchParams({ ...body, client_id: client.id, resource: endpoint })
+      async function connect(client) {
+        const verifier = secret(),
+          state = secret();
+        const params = {
+          response_type: "code",
+          client_id: client.id,
+          redirect_uri: callback,
+          scope: client.scope,
+          resource: endpoint,
+          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+          code_challenge_method: "S256",
+          state
+        };
+        const redirect = await fetch(endpoint + "/oauth/authorize?" + new URLSearchParams(params), {
+          redirect: "manual"
         });
-        assert.equal(response.status, 200);
-        return response.json();
-      };
-      const first = await exchange({
-        grant_type: "authorization_code",
-        code: new URL(consent.redirect).searchParams.get("code"),
-        redirect_uri: callback,
-        code_verifier: verifier
-      });
-      // The approving browser and device no longer exist. Inbox and send policy still apply.
-      await Registration.updateOne(
-        { _id: client.id, "grant.independent": true },
-        { $set: { "grant.session": new mongoose.Types.ObjectId(), "grant.device": new mongoose.Types.ObjectId() } }
-      ).then(result => assert.equal(result.matchedCount, 1));
-      const renewed = await exchange({ grant_type: "refresh_token", refresh_token: first.refresh_token });
-      assert.notEqual(renewed.access_token, first.access_token);
-      sdk = new Client(
-        { name: "quangit-facebook-test", version: "1.0.0" },
-        { versionNegotiation: { mode: { pin: "2026-07-28" } }, logger: {} }
-      );
-      await sdk.connect(
-        new StreamableHTTPClientTransport(new URL(endpoint), {
-          requestInit: { headers: { Authorization: "Bearer " + renewed.access_token } }
-        }),
-        { timeout: 5000 }
-      );
-    }
-    const settings = {
-      FB_MESSENGER_OWNER_ID: String(user._id),
-      FB_PAGE_ID: "44445555",
-      FB_PAGE_ACCESS_TOKEN: secret(),
-      FB_PAGE_APP_SECRET: secret(),
-      FB_PAGE_VERIFY_TOKEN: secret(),
-      FB_MCP_EVENT_URL: "https://events.example.com/incoming",
-      FB_MCP_EVENT_SECRET: secret(),
-      FB_PERSONAL_ID: "9999988888",
-      FB_PERSONAL_BRIDGE_SECRET: secret()
-    };
-    Object.assign(process.env, settings);
-    t.after(() => {
-      for (const k of Object.keys(settings)) delete process.env[k];
-    });
-    const root = base + "/api/integrations/facebook/";
-    const verify = root + "webhook?hub.mode=subscribe&hub.challenge=0012&hub.verify_token=";
-    assert.equal((await fetch(verify + "wrong")).status, 403);
-    assert.equal(await (await fetch(verify + settings.FB_PAGE_VERIFY_TOKEN)).text(), "0012");
-    const sent = [],
-      notices = [];
-    t.mock.method(transport, "agent", async () => null);
-    t.mock.method(transport, "fetchJSON", async (url, opts) => {
-      if (String(url) === settings.FB_MCP_EVENT_URL) {
-        const headers = opts.headers;
-        const digest = createHmac("sha256", settings.FB_MCP_EVENT_SECRET)
-          .update(headers["X-QuangIT-Timestamp"] + ".")
-          .update(opts.body)
-          .digest("hex");
-        assert.equal(headers["X-QuangIT-Signature"], "sha256=" + digest);
-        notices.push(JSON.parse(opts.body));
-        return { status: 204 };
+        assert.equal(redirect.status, 303);
+        const handle = redirect.headers.get("location").split("#mcp-request=")[1];
+        const info = await q("mcp/consent/inspect", { request: handle });
+        assert.equal(info.client.facebookChannel, client.facebookChannel);
+        assert.equal(info.client.durationHours, 0);
+        const consent = await q("mcp/consent/decide", {
+          request: handle,
+          accept: true,
+          background: true,
+          independent: true
+        });
+        const exchange = async body => {
+          const response = await fetch(endpoint + "/oauth/token", {
+            method: "POST",
+            body: new URLSearchParams({ ...body, client_id: client.id, resource: endpoint })
+          });
+          assert.equal(response.status, 200);
+          return response.json();
+        };
+        const first = await exchange({
+          grant_type: "authorization_code",
+          code: new URL(consent.redirect).searchParams.get("code"),
+          redirect_uri: callback,
+          code_verifier: verifier
+        });
+        // The approving browser and device no longer exist. Inbox and send policy still apply.
+        await Registration.updateOne(
+          { _id: client.id, "grant.independent": true },
+          { $set: { "grant.session": new mongoose.Types.ObjectId(), "grant.device": new mongoose.Types.ObjectId() } }
+        ).then(result => assert.equal(result.matchedCount, 1));
+        const renewed = await exchange({ grant_type: "refresh_token", refresh_token: first.refresh_token });
+        assert.notEqual(renewed.access_token, first.access_token);
+        sdk = new Client(
+          { name: "quangit-facebook-test", version: "1.0.0" },
+          { versionNegotiation: { mode: { pin: "2026-07-28" } }, logger: {} }
+        );
+        await sdk.connect(
+          new StreamableHTTPClientTransport(new URL(endpoint), {
+            requestInit: { headers: { Authorization: "Bearer " + renewed.access_token } }
+          }),
+          { timeout: 5000 }
+        );
       }
-      assert.equal(String(url), "https://graph.facebook.com/v27.0/44445555/messages");
-      assert.equal(opts.headers.Authorization, "Bearer " + settings.FB_PAGE_ACCESS_TOKEN);
-      const payload = JSON.parse(opts.body);
-      sent.push(payload);
-      return { ok: true, json: async () => ({ recipient_id: payload.recipient.id, message_id: secret() }) };
-    });
-    const create = (channel, extra = {}, status = 201) =>
-      q(
-        "mcp/clients",
-        {
-          name: "Messenger",
-          redirectUri: callback,
-          durationHours: 0,
-          tool: "facebook_messages_list",
-          facebookChannel: channel,
-          ...extra
-        },
-        status
-      );
-    const app = await create("page", { facebookAck: true, facebookReply: true, facebookNotify: true });
-    await create("page", {}, 409);
-    const personal = await create("personal", { facebookReply: true });
-    assert.deepEqual((await q("mcp")).facebookChannels, ["page", "personal"]);
-    assert.doesNotMatch(JSON.stringify(app), new RegExp(settings.FB_PAGE_ACCESS_TOKEN + "|44445555"));
-    await connect(app);
-    const call = async (name, args = {}) =>
-      (await sdk.callTool({ name: "facebook_" + name, arguments: args })).structuredContent;
-    assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), [
-      "facebook_delivery_status",
-      "facebook_messages_ack",
-      "facebook_messages_list",
-      "facebook_reply_preview",
-      "facebook_reply_send"
-    ]);
-    const signed = (path, key, packet, bad = false) => {
-      const body = JSON.stringify(packet, null, 1);
-      const mac = createHmac("sha256", key).update(body).digest("hex");
-      return fetch(root + path, {
-        method: "POST",
-        body: bad ? body + " " : body,
-        headers: {
-          "content-type": "application/json",
-          [path === "webhook" ? "X-Hub-Signature-256" : "X-Bridge-Signature-256"]: "sha256=" + mac
-        }
+      const settings = {
+        FB_MESSENGER_OWNER_ID: String(user._id),
+        FB_PAGE_ID: "44445555",
+        FB_PAGE_ACCESS_TOKEN: secret(),
+        FB_PAGE_APP_SECRET: secret(),
+        FB_PAGE_VERIFY_TOKEN: secret(),
+        FB_MCP_EVENT_URL: "https://events.example.com/incoming",
+        FB_MCP_EVENT_SECRET: secret(),
+        FB_PERSONAL_ID: "9999988888",
+        FB_PERSONAL_BRIDGE_SECRET: secret()
+      };
+      const setup = () => q("mcp").then(r => r.facebookSetup);
+      const manage = (data, status = 200) => q("mcp/facebook/accounts", data, status);
+      const values = {
+        account: settings.FB_PAGE_ID,
+        token: settings.FB_PAGE_ACCESS_TOKEN,
+        verify: settings.FB_PAGE_VERIFY_TOKEN,
+        appSecret: settings.FB_PAGE_APP_SECRET,
+        notify: { url: settings.FB_MCP_EVENT_URL, key: settings.FB_MCP_EVENT_SECRET }
+      };
+      const pageSetup = { action: "save", channel: "page", revision: "new", values };
+      if (!managed) {
+        Object.assign(process.env, settings);
+        assert.equal((await setup()).external, true);
+        await manage(pageSetup, 403);
+      } else {
+        assert.equal((await setup()).revision, "new");
+        await manage({ ...pageSetup, values: { ...values, cookies: "never" } }, 400);
+        await manage({ ...pageSetup, values: { ...values, appSecret: values.verify } }, 400);
+        await manage({ ...pageSetup, values: { ...values, notify: { url: "http://localhost/", key: secret() } } }, 400);
+        await manage(pageSetup);
+        await manage(pageSetup, 409);
+        const revision = (await setup()).revision;
+        const personal = {
+          action: "save",
+          channel: "personal",
+          revision,
+          values: { account: settings.FB_PERSONAL_ID, bridgeSecret: settings.FB_PERSONAL_BRIDGE_SECRET }
+        };
+        await manage({ ...personal, values: { ...personal.values, bridgeSecret: values.token } }, 400);
+        await manage(personal);
+        const other = await require("../../models/User").create({
+          username: "other_facebook",
+          email: "other_fb@example.invalid",
+          name: "Other",
+          passwordHash: "unused",
+          role: "admin"
+        });
+        const session = await services.auth.createSession(other, { ip: "127.0.0.1", get: () => "Other admin" });
+        const { request: foreign } = await httpClient(base, session.token);
+        await approve(session.token);
+        assert.equal((await foreign("/api/admin/core/mcp", "GET")).payload.data.facebookSetup, null);
+        assert.equal(
+          (
+            await foreign("/api/admin/core/mcp/facebook/accounts", "POST", {
+              action: "remove",
+              channel: "page",
+              revision: (await setup()).revision
+            })
+          ).status,
+          403
+        );
+        const raw = await require("../../models/Facebook").Setup.collection.findOne({});
+        assert.ok(raw.page.sealed && raw.personal.sealed);
+        const hidden = await require("../../models/Facebook").Setup.findOne({}).lean();
+        assert.equal(hidden.page.sealed, undefined);
+        const audit = await require("../../models/AuditLog").find({ action: "mcp.facebook_save" }).lean();
+        assert.ok(audit.length >= 2);
+        const sample = JSON.stringify([raw, await q("mcp"), audit]);
+        for (const value of Object.values(settings).slice(1)) assert.equal(sample.includes(value), false);
+      }
+      t.after(() => {
+        for (const k of Object.keys(settings)) delete process.env[k];
       });
-    };
-    const peer = "22223333",
-      page = settings.FB_PAGE_ID;
-    let time = Date.now();
-    const message = (text, mid = secret()) => ({
-      sender: { id: peer },
-      recipient: { id: page },
-      timestamp: ++time,
-      message: { mid, text }
-    });
-    const pagePost = (messaging, bad) =>
-      signed("webhook", settings.FB_PAGE_APP_SECRET, { object: "page", entry: [{ id: page, messaging }] }, bad);
-    assert.equal((await pagePost([message("/ai on")], true)).status, 403);
-    const first = message("Tin trước đồng ý"),
-      opt = message("/ai on"),
-      ready = message("Chào bạn"),
-      second = message("Bạn có thể hỗ trợ?");
-    assert.equal((await pagePost([first, opt, ready, second, message("OTP 123456")])).status, 200);
-    await pagePost([ready, second]);
-    const next = await call("messages_list", { limit: 1 });
-    assert.equal(next.messages[0].text, "Chào bạn");
-    assert.doesNotMatch(JSON.stringify(next), new RegExp(peer + "|" + page));
-    const ref = next.messages[0].messageRef;
-    const more = await call("messages_list", { cursor: next.nextCursor });
-    assert.equal(more.messages.length, 1);
-    assert.equal(more.nextCursor, null);
-    await worker.drain();
-    assert.equal(notices.length, 1);
-    assert.equal(notices[0].eventType, "facebook.page.message.received");
-    assert.deepEqual(Object.keys(notices[0]).sort(), ["eventId", "eventType", "messageRef", "occurredAt"]);
-    assert.doesNotMatch(JSON.stringify(notices), /Chào bạn|22223333|44445555/);
-    const args = { replyToMessageRef: ref, text: "Xin chào" };
-    assert.equal((await call("reply_preview", args)).canSend, true);
-    assert.equal(sent.length, 0);
-    const send = { ...args, eventId: "first" };
-    const [a, b] = await Promise.all([call("reply_send", send), call("reply_send", send)]);
-    assert.equal(a.state, "queued");
-    assert.deepEqual(a, b);
-    assert.equal(await call("reply_send", { ...send, eventId: "another" }), undefined);
-    const db = await Message.find().lean();
-    assert.doesNotMatch(JSON.stringify(db), /Chào bạn|Xin chào|22223333/);
-    await Promise.all([worker.drain(), worker.drain()]);
-    assert.deepEqual(sent, [{ recipient: { id: peer }, messaging_type: "RESPONSE", message: { text: send.text } }]);
-    assert.equal((await call("delivery_status", { requestId: a.requestId })).state, "sent");
-    assert.deepEqual((await call("messages_ack", { messageRefs: [ref] })).acknowledged, [ref]);
-    assert.equal((await Message.findOne({ messageRef: ref })).body, undefined);
-    const pending = { ...send, eventId: "second", replyToMessageRef: more.messages[0].messageRef };
-    assert.equal((await call("reply_send", pending)).state, "queued");
-    await pagePost([message("/ai off"), opt, ready]);
-    await worker.drain();
-    assert.equal(sent.length, 1);
-    assert.equal((await call("messages_list")).messages.length, 0);
-    await sdk.close();
-    await connect(personal);
-    const relay = data => signed("bridge", settings.FB_PERSONAL_BRIDGE_SECRET, data);
-    const packet = (action, extra = {}) => ({
-      account: settings.FB_PERSONAL_ID,
-      nonce: randomBytes(16).toString("hex"),
-      at: Date.now(),
-      action,
-      ...extra
-    });
-    const receive = text => packet("receive", { mode: "e2ee", peer, mid: secret(), timestamp: Date.now(), text });
-    const on = receive("/ai on");
-    assert.equal((await relay(on)).status, 204);
-    assert.equal((await relay(on)).status, 409);
-    const hello = receive("Tin cá nhân");
-    hello.timestamp = Math.max(hello.timestamp, on.timestamp + 1);
-    assert.equal((await relay(hello)).status, 204);
-    const list = await call("messages_list");
-    assert.equal(list.messages[0].text, "Tin cá nhân");
-    assert.equal(await call("reply_preview", args), undefined);
-    const queued = await call("reply_send", { ...send, replyToMessageRef: list.messages[0].messageRef });
-    assert.equal(queued.state, "queued");
-    const take = async mode => (await (await relay(packet("claim", { mode }))).json()).job;
-    assert.equal(await take("standard"), null);
-    const job = await take("e2ee");
-    assert.equal(job.peer, peer);
-    assert.equal(job.mid, hello.mid);
-    assert.equal(await take("e2ee"), null);
-    assert.equal((await relay(packet("receipt", { requestId: job.requestId, state: "unknown" }))).status, 204);
-    assert.equal((await call("delivery_status", { requestId: job.requestId })).state, "unknown");
-    await q("mcp/clients/" + personal.id + "/revoke", {});
-    assert.equal(await Message.countDocuments({ channel: "personal" }), 0);
-    assert.equal(await take("e2ee"), null);
-  }
-);
+      const root = base + "/api/integrations/facebook/";
+      const verify = root + "webhook?hub.mode=subscribe&hub.challenge=0012&hub.verify_token=";
+      assert.equal((await fetch(verify + "wrong")).status, 403);
+      assert.equal(await (await fetch(verify + settings.FB_PAGE_VERIFY_TOKEN)).text(), "0012");
+      const sent = [],
+        notices = [];
+      t.mock.method(transport, "agent", async () => null);
+      t.mock.method(transport, "fetchJSON", async (url, opts) => {
+        if (String(url) === settings.FB_MCP_EVENT_URL) {
+          const headers = opts.headers;
+          const digest = createHmac("sha256", settings.FB_MCP_EVENT_SECRET)
+            .update(headers["X-QuangIT-Timestamp"] + ".")
+            .update(opts.body)
+            .digest("hex");
+          assert.equal(headers["X-QuangIT-Signature"], "sha256=" + digest);
+          notices.push(JSON.parse(opts.body));
+          return { status: 204 };
+        }
+        assert.equal(String(url), "https://graph.facebook.com/v27.0/44445555/messages");
+        assert.equal(opts.headers.Authorization, "Bearer " + settings.FB_PAGE_ACCESS_TOKEN);
+        const payload = JSON.parse(opts.body);
+        sent.push(payload);
+        return { ok: true, json: async () => ({ recipient_id: payload.recipient.id, message_id: secret() }) };
+      });
+      const create = (channel, extra = {}, status = 201) =>
+        q(
+          "mcp/clients",
+          {
+            name: "Messenger",
+            redirectUri: callback,
+            durationHours: 0,
+            tool: "facebook_messages_list",
+            facebookChannel: channel,
+            ...extra
+          },
+          status
+        );
+      const app = await create("page", { facebookAck: true, facebookReply: true, facebookNotify: true });
+      await create("page", {}, 409);
+      if (managed) {
+        await manage({ ...pageSetup, revision: (await setup()).revision }, 409);
+        const info = (await setup()).channels[0];
+        assert.ok(info.verifiedAt);
+        assert.equal(info.lastSeenAt, null);
+      }
+      const personal = await create("personal", { facebookReply: true });
+      assert.deepEqual((await q("mcp")).facebookChannels, ["page", "personal"]);
+      assert.doesNotMatch(JSON.stringify(app), new RegExp(settings.FB_PAGE_ACCESS_TOKEN + "|44445555"));
+      await connect(app);
+      const call = async (name, args = {}) =>
+        (await sdk.callTool({ name: "facebook_" + name, arguments: args })).structuredContent;
+      assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), [
+        "facebook_delivery_status",
+        "facebook_messages_ack",
+        "facebook_messages_list",
+        "facebook_reply_preview",
+        "facebook_reply_send"
+      ]);
+      const signed = (path, key, packet, bad = false) => {
+        const body = JSON.stringify(packet, null, 1);
+        const mac = createHmac("sha256", key).update(body).digest("hex");
+        return fetch(root + path, {
+          method: "POST",
+          body: bad ? body + " " : body,
+          headers: {
+            "content-type": "application/json",
+            [path === "webhook" ? "X-Hub-Signature-256" : "X-Bridge-Signature-256"]: "sha256=" + mac
+          }
+        });
+      };
+      const peer = "22223333",
+        page = settings.FB_PAGE_ID;
+      let time = Date.now();
+      const message = (text, mid = secret()) => ({
+        sender: { id: peer },
+        recipient: { id: page },
+        timestamp: ++time,
+        message: { mid, text }
+      });
+      const pagePost = (messaging, bad) =>
+        signed("webhook", settings.FB_PAGE_APP_SECRET, { object: "page", entry: [{ id: page, messaging }] }, bad);
+      assert.equal((await pagePost([message("/ai on")], true)).status, 403);
+      const first = message("Tin trước đồng ý"),
+        opt = message("/ai on"),
+        ready = message("Chào bạn"),
+        second = message("Bạn có thể hỗ trợ?");
+      assert.equal((await pagePost([first, opt, ready, second, message("OTP 123456")])).status, 200);
+      await pagePost([ready, second]);
+      const next = await call("messages_list", { limit: 1 });
+      assert.equal(next.messages[0].text, "Chào bạn");
+      assert.doesNotMatch(JSON.stringify(next), new RegExp(peer + "|" + page));
+      const ref = next.messages[0].messageRef;
+      const more = await call("messages_list", { cursor: next.nextCursor });
+      assert.equal(more.messages.length, 1);
+      assert.equal(more.nextCursor, null);
+      await worker.drain();
+      assert.equal(notices.length, 1);
+      assert.equal(notices[0].eventType, "facebook.page.message.received");
+      assert.deepEqual(Object.keys(notices[0]).sort(), ["eventId", "eventType", "messageRef", "occurredAt"]);
+      assert.doesNotMatch(JSON.stringify(notices), /Chào bạn|22223333|44445555/);
+      const args = { replyToMessageRef: ref, text: "Xin chào" };
+      assert.equal((await call("reply_preview", args)).canSend, true);
+      assert.equal(sent.length, 0);
+      const send = { ...args, eventId: "first" };
+      const [a, b] = await Promise.all([call("reply_send", send), call("reply_send", send)]);
+      assert.equal(a.state, "queued");
+      assert.deepEqual(a, b);
+      assert.equal(await call("reply_send", { ...send, eventId: "another" }), undefined);
+      const db = await Message.find().lean();
+      assert.doesNotMatch(JSON.stringify(db), /Chào bạn|Xin chào|22223333/);
+      await Promise.all([worker.drain(), worker.drain()]);
+      assert.deepEqual(sent, [{ recipient: { id: peer }, messaging_type: "RESPONSE", message: { text: send.text } }]);
+      assert.equal((await call("delivery_status", { requestId: a.requestId })).state, "sent");
+      assert.deepEqual((await call("messages_ack", { messageRefs: [ref] })).acknowledged, [ref]);
+      assert.equal((await Message.findOne({ messageRef: ref })).body, undefined);
+      const pending = { ...send, eventId: "second", replyToMessageRef: more.messages[0].messageRef };
+      assert.equal((await call("reply_send", pending)).state, "queued");
+      await pagePost([message("/ai off"), opt, ready]);
+      await worker.drain();
+      assert.equal(sent.length, 1);
+      assert.equal((await call("messages_list")).messages.length, 0);
+      await sdk.close();
+      await connect(personal);
+      const relay = data => signed("bridge", settings.FB_PERSONAL_BRIDGE_SECRET, data);
+      const packet = (action, extra = {}) => ({
+        account: settings.FB_PERSONAL_ID,
+        nonce: randomBytes(16).toString("hex"),
+        at: Date.now(),
+        action,
+        ...extra
+      });
+      const receive = text => packet("receive", { mode: "e2ee", peer, mid: secret(), timestamp: Date.now(), text });
+      const on = receive("/ai on");
+      assert.equal((await relay(on)).status, 204);
+      assert.equal((await relay(on)).status, 409);
+      const hello = receive("Tin cá nhân");
+      hello.timestamp = Math.max(hello.timestamp, on.timestamp + 1);
+      assert.equal((await relay(hello)).status, 204);
+      const list = await call("messages_list");
+      assert.equal(list.messages[0].text, "Tin cá nhân");
+      assert.equal(await call("reply_preview", args), undefined);
+      const queued = await call("reply_send", { ...send, replyToMessageRef: list.messages[0].messageRef });
+      assert.equal(queued.state, "queued");
+      const take = async mode => (await (await relay(packet("claim", { mode }))).json()).job;
+      assert.equal(await take("standard"), null);
+      const job = await take("e2ee");
+      assert.equal(job.peer, peer);
+      assert.equal(job.mid, hello.mid);
+      assert.equal(await take("e2ee"), null);
+      assert.equal((await relay(packet("receipt", { requestId: job.requestId, state: "unknown" }))).status, 204);
+      assert.equal((await call("delivery_status", { requestId: job.requestId })).state, "unknown");
+      if (!managed) {
+        await q("mcp/clients/" + personal.id + "/revoke", {});
+        assert.equal(await Message.countDocuments({ channel: "personal" }), 0);
+        assert.equal(await take("e2ee"), null);
+      }
+      if (managed) {
+        const status = await setup();
+        assert.ok(status.channels.every(s => s.lastSeenAt));
+        // Even swapping two valid encrypted values must fail closed for the damaged slot.
+        const { Setup } = require("../../models/Facebook");
+        const stored = await Setup.collection.findOne({});
+        await Setup.updateOne({ _id: stored._id }, { $set: { "page.sealed": stored.personal.sealed } });
+        const degraded = await q("mcp");
+        assert.deepEqual(degraded.facebookChannels, ["personal"]);
+        assert.equal(degraded.facebookSetup.channels[0].invalid, true);
+        assert.equal(degraded.clients.find(c => c.facebookChannel === "page").authorizedUntil, null);
+        await manage({ action: "remove", channel: "page", revision: status.revision });
+        assert.equal((await fetch(verify + settings.FB_PAGE_VERIFY_TOKEN)).status, 404);
+        assert.equal(await Registration.exists({ _id: app.id }), null);
+        assert.deepEqual((await q("mcp")).facebookChannels, ["personal"]);
+        assert.equal((await call("messages_list")).messages.length, 1);
+        await manage({ action: "remove", channel: "personal", revision: (await setup()).revision });
+        assert.equal(await Message.countDocuments({ channel: "personal" }), 0);
+        assert.equal(await Consent.countDocuments({ channel: "personal" }), 0);
+        await assert.rejects(call("messages_list"));
+        assert.equal((await relay(packet("claim", { mode: "standard" }))).status, 404);
+        assert.equal(await Registration.countDocuments({ owner: user._id }), 0);
+        assert.deepEqual((await q("mcp")).facebookChannels, []);
+      }
+    }
+  );

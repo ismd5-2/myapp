@@ -3221,6 +3221,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         await Promise.all([
           loadScript("/api/admin/assets/js/mcp.js"),
           loadScript("/api/admin/assets/js/mcp-zalo.js"),
+          loadScript("/api/admin/assets/js/mcp-facebook.js"),
           loadScript("/api/admin/assets/js/mcp-desk.js"),
           loadScript("/api/admin/assets/js/mcp-workspace.js")
         ]);
