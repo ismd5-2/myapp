@@ -108,7 +108,12 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
     phone.replaceChildren();
     const p = menu.pages[current];
     if (!p) return;
-    el("div", phone, p.text[locale], "bg-body p-4 rounded text-break mb-3").style.whiteSpace = "pre-wrap";
+    el(
+      "div",
+      phone,
+      p.text[locale].replaceAll("{language}", locale).replaceAll("{count}", String(menu.offers.length)),
+      "bg-body p-4 rounded text-break mb-3"
+    ).style.whiteSpace = "pre-wrap";
     for (const cells of p.rows) {
       const line = row(phone);
       for (const item of cells) {
@@ -145,14 +150,14 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
   const has = op => data.permissions.includes(op);
   async function submit(op, extra = {}) {
     if (!has(op) || busy) return;
-    if (dirty && !["draft", App.t("telegram.store_test")].includes(op))
+    if (dirty && !["draft", "publish", "test"].includes(op))
       return App.toast(App.t("telegram.store_save_your_draft_first"), true);
     busy = true;
     try {
       if (op !== "draft" && !(await App.confirm(App.t("telegram.store_confirm_for_the_selected_bot")))) return;
       if (!live() || !(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !live()) return;
       const body = { op, bot, version: data.version, ...extra };
-      if (["draft", App.t("telegram.store_test")].includes(op)) body.menu = menu;
+      if (["draft", "publish", "test"].includes(op)) body.menu = menu;
       const { data: result } = await App.request(base + "change", { method: "POST", signal, body });
       if (!live()) return;
       if (result?.invalid) return App.toast(App.t("telegram.store_check_field") + result.invalid, true);
@@ -262,6 +267,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
     );
     phone = box(sticky, "bg-light-success border rounded-4 p-5 mt-3");
     pairs(left, App.t("telegram.store_message"), p.text);
+    el("small", left, App.t("telegram.store_fields") + " · {language} · {count}", "text-muted");
     heading(left, App.t("telegram.store_drag_rows_or_use_arrows"));
     p.rows.forEach((cells, i) => {
       const pane = box(left, "border rounded p-3 my-3");
@@ -505,6 +511,8 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
       }
     }
     if (has("reconcile")) {
+      if (data.outstanding)
+        el("div", area, App.t("telegram.store_pending_review") + " · " + data.outstanding, "alert alert-warning");
       heading(area, App.t("telegram.store_stars_reconciliation"));
       button(area, App.t("telegram.store_check_last_100_transactions"), () => submit("reconcile"));
       for (const r of data.totals) el("div", area, r._id + " · " + r.count + " · " + r.stars + " XTR");
@@ -527,6 +535,15 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
       }
     }
     heading(area, App.t("telegram.store_7_day_activity"));
+    if (data.funnel?.length) {
+      heading(area, App.t("telegram.store_funnel"));
+      for (const f of data.funnel)
+        el("p", area, "v" + f._id + " · " + [f.home, f.catalog, f.detail, f.invoice, f.fulfilled].join(" → "));
+    }
+    if (data.referrals?.length) {
+      heading(area, App.t("telegram.store_referrals"));
+      for (const source of data.referrals) el("p", area, "r_" + source.code + " · " + source.count);
+    }
     const stats = row(area);
     for (const x of data.counts) el("span", stats, x._id + " · " + x.count, "badge badge-light-primary");
     for (const r of data.events)

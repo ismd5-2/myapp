@@ -10,6 +10,7 @@ const commands = new Map(
   Object.entries({
     "/start": "home",
     "/menu": "home",
+    "/faq": "faq",
     "/shop": "catalog",
     "/orders": "orders",
     "/profile": "profile",
@@ -71,7 +72,10 @@ async function run(bot, body, chat, value, query) {
   const botId = bot._id;
   const key = hash(botId, String(chat));
   const shop = bot.store;
-  const command = commands.get(value) || (/^\/start [a-zA-Z0-9_-]{1,64}$/.test(value) ? "home" : null);
+  const search = /^\/(?:shop|search)\s+(.{1,60})$/u.exec(value);
+  const command = search
+    ? "catalog"
+    : commands.get(value) || (/^\/start [a-zA-Z0-9_-]{1,64}$/.test(value) ? "home" : null);
   const { target, user } = await customer(bot, chat);
   const old = await Session.findById(key).lean();
   const now = Date.now();
@@ -86,7 +90,10 @@ async function run(bot, body, chat, value, query) {
   }
   if (command === "stop") {
     if (target) {
-      await Target.updateOne({ _id: target._id }, { $set: { storeAlerts: false, storeConsentAt: new Date() } });
+      await Target.updateOne(
+        { _id: target._id },
+        { $set: { storeAlerts: false, storeConsentAt: new Date(), storeStoppedAt: new Date() } }
+      );
       await Watch.deleteMany({ target: target._id });
       await Thread.deleteOne({ _id: target._id });
     }
@@ -141,7 +148,7 @@ async function run(bot, body, chat, value, query) {
   try {
     let cmd = query
       ? resolve(state, query, bot.revision, shop.release, now)
-      : { action: command || "previewTicket", dest: command ? "" : value };
+      : { action: command || "previewTicket", dest: command ? "" : value, ...(search && { search: search[1] }) };
     if (
       !cmd ||
       (!valid && !command) ||

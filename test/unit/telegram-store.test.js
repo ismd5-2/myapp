@@ -27,6 +27,15 @@ test("only reachable bilingual screens and approved actions can be published", (
   s.pages.push({ ...s.pages[0], key: "other" });
   assert.match(validate(s, origin).error, /unreachable/);
 });
+test("store page variables are restricted to non-personal labels and counts", () => {
+  const { renderText } = require("../../services/telegramBot/menu");
+  const store = defaults();
+  store.pages[0].text.en = "{language} · {count}";
+  assert.ok(validate(store, origin).data);
+  assert.equal(renderText(store.pages[0].text.en, "en", 4), "en · 4");
+  store.pages[0].text.en = "{token}";
+  assert.equal(validate(store, origin).error, "home.text.en");
+});
 test("bad offer, missing support and missing translation fail before release", () => {
   const s = defaults();
   s.sales = true;

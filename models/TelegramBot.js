@@ -22,6 +22,7 @@ for (const [name, source] of Object.entries(schemas)) {
       storeAlerts: Boolean,
       storeLanguage: String,
       storeConsentAt: Date,
+      storeStoppedAt: Date,
       storeReferral: String,
       storeCode: String,
       storeCheckout: String

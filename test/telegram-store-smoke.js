@@ -11,7 +11,7 @@ const Grant = require("../models/CommerceEntitlement");
 const { Payment, Intent, Session } = require("../models/TelegramStore");
 const { defaults } = require("../services/telegramBot/menu");
 const api = require("../services/zaloBot/provider").telegram;
-const hooks = require("../services/telegramBot/hooks");
+const hooks = require("../services/zaloBot/links").telegram;
 const stars = require("../services/telegramBot/stars");
 const consoleApi = require("../services/telegramBot/console");
 const origin = "https://store.example";
@@ -39,6 +39,8 @@ async function main() {
   store.support = "test_bot";
   store.terms = { vi: "Điều khoản", en: "Terms" };
   store.stock = true;
+  store.tracking = true;
+  store.tickets = true;
   const p = await Product.create({
     name: "Course",
     sku: "TEST",
@@ -128,6 +130,12 @@ async function main() {
   await deliver({ callback_query: { ...callback.callback_query, from: { id: 234, is_bot: false } } });
   assert.equal(calls.length, size + 1);
   assert.equal(calls.at(-1).method, "answerCallbackQuery");
+  await deliver({ message: { ...message, text: "/shop missing" } });
+  assert.match(calls.at(-1).fields.text, /Catalog · 0/);
+  await deliver({ message: { ...message, text: "/shop couRse" } });
+  assert.match(calls.at(-1).fields.text, /Catalog · 1/);
+  await deliver({ message: { ...message, text: "/faq" } });
+  assert.equal(calls.at(-1).fields.text, store.faq.en);
   const intent = id();
   await stars.invoice(bot, chat, tg, p, 5, intent);
   const payment = { invoice_payload: intent, total_amount: 5, currency: "XTR" };
@@ -157,6 +165,23 @@ async function main() {
     user: { _id: owner, email: "staff@example.invalid", role: "admin" }
   });
   assert.equal(view.release, 1);
+  assert.equal(view.outstanding, 0);
+  assert.equal(view.funnel[0].fulfilled, 1);
+  assert.equal(view.funnel[0].invoice, 1);
+  assert.equal(view.funnel[0].catalog, 3);
+  const dispatch = require("../services/telegramBot/dispatch");
+  await dispatch.queue(bot, tg._id, "stock", "first", "First");
+  await dispatch.send(bot);
+  assert.equal(calls.at(-1).fields.text, "First");
+  const beforeStop = Date.now();
+  await dispatch.queue(bot, tg._id, "support", "second", "Second");
+  await deliver({ message: { ...message, text: "/stop" } });
+  const stopped = calls.length;
+  await dispatch.send(bot);
+  await dispatch.queue(bot, tg._id, "stock", "late", "Late", null, beforeStop);
+  await dispatch.send(bot);
+  assert.equal(calls.length, stopped);
+  assert.equal(await require("../models/TelegramStore").Message.countDocuments({ state: "revoked" }), 2);
   assert.ok(!JSON.stringify(view).includes(secret));
   const admin = { user: { _id: owner, role: "admin" }, id: id() };
   const draft = { ...admin, body: { op: "draft", bot: b, version: 1, menu: store } };

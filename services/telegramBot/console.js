@@ -4,7 +4,7 @@ const { Payment, Event, Campaign, Message } = require("../../models/TelegramStor
 const Product = require("../../models/CommerceProduct");
 const { can } = require("../adminPermissions");
 const { validation, ref, id, day, unwrap, wrap } = require("../zaloBot/common");
-const { validate, change, defaults } = require("./menu");
+const { validate, change, defaults, renderText } = require("./menu");
 const { call, record } = require("./access");
 const stars = require("./stars");
 const { check, parse } = validation("telegram");
@@ -39,8 +39,15 @@ async function read(req) {
   );
   const finance = can(req.user, "commerce.read") && permissions.includes("reconcile");
   const reports = can(req.user, "telegram.audit.read");
+  const pending = ["paid_pending_fulfillment", "review", "refund_pending"];
+  const outstanding = finance ? await Payment.countDocuments({ ...scope, state: { $in: pending } }) : 0;
   const payments = finance
-    ? await Payment.find(scope).select("amount state createdAt").sort({ createdAt: -1 }).limit(50).lean()
+    ? await Payment.aggregate([
+        { $match: scope },
+        { $project: { amount: 1, state: 1, createdAt: 1, pending: { $in: ["$state", pending] } } },
+        { $sort: { pending: -1, createdAt: -1 } },
+        { $limit: 50 }
+      ])
     : [];
   const totals = finance
     ? await Payment.aggregate([
@@ -55,6 +62,39 @@ async function read(req) {
         { $group: { _id: "$kind", count: { $sum: 1 } } }
       ])
     : [];
+  const activity = (kind, status = "accepted") => ({
+    $sum: { $cond: [{ $and: [{ $eq: ["$kind", kind] }, { $eq: ["$status", status] }] }, 1, 0] }
+  });
+  const funnel = reports
+    ? await Event.aggregate([
+        { $match: { ...scope, release: { $gt: 0 }, createdAt: { $gte: new Date(Date.now() - 7 * day) } } },
+        {
+          $group: {
+            _id: "$release",
+            home: activity("home"),
+            catalog: activity("catalog"),
+            detail: activity("detail"),
+            invoice: activity("invoice"),
+            fulfilled: activity("payment", "fulfilled")
+          }
+        },
+        { $sort: { _id: -1 } },
+        { $limit: 10 }
+      ])
+    : [];
+  const referrals =
+    reports && s.live?.tracking
+      ? await Target.aggregate([
+          { $match: { ...scope, state: "active", kind: "PRIVATE", storeReferral: { $type: "string" } } },
+          { $group: { _id: "$storeReferral", count: { $sum: 1 } } },
+          { $sort: { count: -1 } },
+          { $limit: 20 },
+          { $lookup: { from: Target.collection.name, localField: "_id", foreignField: "_id", as: "source" } },
+          { $unwind: "$source" },
+          { $match: { "source.bot": bot._id, "source.state": "active", "source.storeCode": { $type: "string" } } },
+          { $project: { _id: 0, code: "$source.storeCode", count: 1 } }
+        ])
+      : [];
   const campaigns = permissions.includes("campaign")
     ? await Campaign.find(scope).select("state due").sort({ createdAt: -1 }).limit(15).lean()
     : [];
@@ -83,6 +123,9 @@ async function read(req) {
     paused: s.paused !== false,
     permissions,
     payments,
+    outstanding,
+    funnel,
+    referrals,
     totals,
     events,
     counts,
@@ -209,7 +252,7 @@ async function write(req) {
         chat_id: unwrap(target.chat),
         text:
           "[TEST]\n" +
-          p.text[bot.language] +
+          renderText(p.text[bot.language], bot.language, menu.offers.length) +
           "\n" +
           p.rows.map(row => row.map(x => x.title[bot.language]).join(" | ")).join("\n")
       });
@@ -259,6 +302,13 @@ async function write(req) {
       { $set: { store: next } }
     );
     check(r.modifiedCount, "stale");
+    if (s.live?.ai && (next.paused || !next.live?.ai)) {
+      await require("../zaloBot/inbox").telegram.cancel({ bot: b });
+      await require("../../models/TelegramBot").Delivery.updateMany(
+        { bot: b, source: { $in: ["mcp", "consent"] }, state: { $in: ["pending_approval", "queued"] } },
+        { $set: { state: "cancelled", reason: "revoked", finishedAt: new Date() }, $unset: { body: 1, proof: 1 } }
+      );
+    }
   }
   await record(bot, op, "ok");
   return {};

@@ -9,6 +9,7 @@ const Ticket = require("../../models/SupportTicket");
 const support = require("../support/tickets");
 const settings = require("../support/settings");
 const stars = require("./stars");
+const { renderText } = require("./menu");
 const { can } = require("../adminPermissions");
 const { user: actor } = require("./access");
 const needs = new Set([
@@ -86,6 +87,9 @@ async function render(ctx, cmd) {
     _trash: { $exists: false },
     sku: { $in: c.offers.map(o => o.sku) }
   };
+  if (action === "wallet" && !can(owner, "wallets.read")) return { text, rows: [back] };
+  if (["compose", "previewTicket", "confirmTicket"].includes(action) && !can(owner, "support.write"))
+    return { text, rows: [back] };
   if ((needs.has(action) || cmd.linked) && !target) return { text: link, rows: [back] };
   if (action === "language") {
     state.lang = lang === "vi" ? "en" : "vi";
@@ -95,7 +99,7 @@ async function render(ctx, cmd) {
   if (action === "home" || action === "page") {
     const page = c.pages.find(p => p.key === (action === "home" ? "home" : dest));
     if (page) {
-      text = page.text[lang];
+      text = renderText(page.text[lang], lang, c.offers.length);
       rows = page.rows
         .map(row =>
           row.filter(
@@ -108,12 +112,17 @@ async function render(ctx, cmd) {
   } else if (action === "catalog" && commerce) {
     const index = Number(dest) || 0;
     const products = await Product.find(filter).select("sku name availableUnits holds stockUntil").limit(80).lean();
-    const list = c.offers.map(o => products.find(p => p.sku === o.sku)).filter(Boolean);
-    text = t("🛍 Danh mục", "🛍 Catalog") + " · " + list.length;
+    const term = (cmd.search || "").trim().toLowerCase();
+    const list = c.offers
+      .map(o => products.find(p => p.sku === o.sku))
+      .filter(p => p && (!term || (p.sku + " " + p.name).toLowerCase().includes(term)));
+    text =
+      t("🛍 Danh mục", "🛍 Catalog") + " · " + list.length + t("\nTìm bằng /shop từ khóa", "\nSearch with /shop keyword");
     rows = list
       .slice(index, index + 6)
       .map(p => [btn(p.name.slice(0, 52) + (stars.available(p) < 1 ? " · ⏳" : ""), "detail", String(p._id))]);
-    if (index + 6 < list.length) rows.push([btn(labels.more[lang] + " ›", "catalog", String(index + 6))]);
+    if (index + 6 < list.length)
+      rows.push([{ ...btn(labels.more[lang] + " ›", "catalog", String(index + 6)), search: term }]);
   } else if (["detail", "checkout", "buy", "watch"].includes(action) && commerce) {
     const [pid, revision] = dest.split(".");
     const p = await Product.findOne({ ...filter, _id: pid }).lean();
@@ -173,7 +182,8 @@ async function render(ctx, cmd) {
   else if (action === "wallet" && c.wallet && target.topics.includes("wallet")) {
     const wallet = await Wallet.findOne({ user: user._id }).select("balance").lean();
     text = t("Ví cá nhân", "Personal wallet") + " · " + (wallet?.balance || 0) + " VND";
-  } else if (action === "terms" || action === "privacy") text = c[action][lang];
+  } else if (action === "faq") text = c.faq[lang];
+  else if (action === "terms" || action === "privacy") text = c[action][lang];
   else if (action === "support" || action === "paysupport") {
     text = c.faq[lang] + (c.support ? "\n@" + c.support : "");
     if (!target) text += "\n" + link;

@@ -63,6 +63,9 @@ const config = z.strictObject({
   stock: z.boolean(),
   tracking: z.boolean()
 });
+function renderText(text, language, count) {
+  return text.replaceAll("{language}", language).replaceAll("{count}", String(count));
+}
 function validate(input, origin) {
   const parsed = config.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].path.join(".") || "menu" };
@@ -82,6 +85,10 @@ function validate(input, origin) {
   const seen = new Set(["home"]);
   for (const k of seen) {
     const p = pages.get(k);
+    for (const language of ["en", "vi"]) {
+      if (/[{}]/.test(renderText(p.text[language], language, data.offers.length)))
+        return { error: k + ".text." + language };
+    }
     for (const [i, row] of p.rows.entries())
       for (const [j, b] of row.entries()) {
         const path = k + "." + i + "." + j;
@@ -162,7 +169,12 @@ function makeKeyboard(rows, state, lang) {
         };
         if (b.action === "url") return { ...basic, url: b.dest };
         const code = "m1_" + id();
-        state.actions[code] = { action: b.action, dest: b.dest || "", linked: !!b.linked };
+        state.actions[code] = {
+          action: b.action,
+          dest: b.dest || "",
+          linked: !!b.linked,
+          ...(b.search && { search: b.search })
+        };
         return { ...basic, callback_data: code };
       })
     )
@@ -204,4 +216,4 @@ const change = z.strictObject({
   when: z.number().int().optional(),
   quantity: z.number().int().min(0).max(1000000).optional()
 });
-module.exports = { defaults, validate, makeKeyboard, resolve, change, actions };
+module.exports = { renderText, defaults, validate, makeKeyboard, resolve, change, actions };

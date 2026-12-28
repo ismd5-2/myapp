@@ -67,16 +67,21 @@ async function main() {
           const input = document.querySelector("textarea");
           input.value = "Chào Quang";
           input.dispatchEvent(new Event("input"));
+          await click(messages.store_send_test);
           await click(vi ? "Lưu nháp" : "Save draft");
+          await click(messages.store_publish);
           for (const label of vi
             ? ["Cài đặt", "Sản phẩm", "Vận hành", "Phiên bản", "Thiết kế"]
             : ["Settings", "Products", "Operations", "Releases", "Design"])
             await click(label);
-          return calls[0].menu.pages[1].text.vi;
+          return calls.map(c => [c.op, c.menu.pages[1].text.vi]);
         },
         require("../locales/telegram/" + lang + ".json").messages
       );
-      assert.equal(outcome, "Chào Quang");
+      assert.deepEqual(
+        outcome,
+        ["test", "draft", "publish"].map(op => [op, "Chào Quang"])
+      );
       assert.deepEqual(errors, []);
       console.log("PASS", lang, width);
       await page.close();

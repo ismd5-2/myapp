@@ -11,7 +11,7 @@ function quiet(bot, now = Date.now()) {
     b = bot.quietEnd;
   return a >= 0 && b >= 0 && (a > b ? h >= a || h < b : h >= a && h < b);
 }
-async function queue(bot, target, kind, ref, text, campaign) {
+async function queue(bot, target, kind, ref, text, campaign, optedInAt) {
   const key = hash(bot._id, target, kind, ref);
   await Message.updateOne(
     { _id: key },
@@ -20,7 +20,7 @@ async function queue(bot, target, kind, ref, text, campaign) {
         bot: bot._id,
         kind,
         revision: bot.revision,
-        body: wrap({ target, text }),
+        body: wrap({ target, text, optedInAt }),
         campaign,
         due: new Date(),
         state: "queued",
@@ -78,7 +78,15 @@ async function expand(bot) {
         const safe = sensitive.test(m.text)
           ? "Xem phản hồi trên website / Open your ticket on the website"
           : m.text.slice(0, 1800);
-        await queue(bot, t.target, "support", String(m._id), "#" + String(t.ticket).slice(-8) + " · " + safe);
+        await queue(
+          bot,
+          t.target,
+          "support",
+          String(m._id),
+          "#" + String(t.ticket).slice(-8) + " · " + safe,
+          null,
+          t.createdAt.getTime()
+        );
         cursor = m.at;
       }
       if (["closed", "resolved"].includes(ticket.status)) await Thread.deleteOne({ _id: t._id });
@@ -102,7 +110,15 @@ async function expand(bot) {
         await Watch.updateOne({ _id: watch._id }, { $set: { updatedAt: new Date() } });
         continue;
       }
-      await queue(bot, watch.target, "stock", watch._id + watch.createdAt.getTime(), p.name + " · /shop");
+      await queue(
+        bot,
+        watch.target,
+        "stock",
+        watch._id + watch.createdAt.getTime(),
+        p.name + " · /shop",
+        null,
+        watch.createdAt.getTime()
+      );
       await Watch.deleteOne({ _id: watch._id });
     }
   }
@@ -127,7 +143,8 @@ async function send(bot) {
     )
       return false;
     const fresh = (await customer(bot, chat)).target;
-    if (fresh?._id !== data.target) return false;
+    if (fresh?._id !== data.target || fresh.storeStoppedAt >= row.createdAt) return false;
+    if (data.optedInAt && fresh.storeStoppedAt >= data.optedInAt) return false;
     const { can } = require("../adminPermissions");
     const owner = await user(bot.owner);
     if (!owner) return false;
