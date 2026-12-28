@@ -1,6 +1,8 @@
 ## Chưa phát hành
 
-- [Telegram Bot và MCP 1.174.0](docs/TELEGRAM_BOT.md) thêm bot nghiệp vụ riêng, ghép nhóm theo chủ đề, thông báo, cảnh báo, duyệt tin và 10 công cụ MCP với trả lời gốc. Bảo vệ webhook OTP và addon mẫu 1.7.0 khi trùng danh tính. Mặc định chưa kết nối bot.
+- [Telegram Bot và MCP 1.175.0](docs/TELEGRAM_BOT.md) thêm bot nghiệp vụ riêng, ghép nhóm theo chủ đề, thông báo, cảnh báo, duyệt tin và 10 công cụ MCP với trả lời gốc. Bảo vệ webhook OTP và addon mẫu 1.7.0 khi trùng danh tính. Mặc định chưa kết nối bot.
+
+- [Quản lý Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md) thêm thiết lập, xem trạng thái và gỡ kết nối Fanpage hoặc cầu nối cá nhân ngay trong MCP Server. Khóa lưu mã hóa, quyền gửi cần cấp riêng. Các bản đã dùng biến môi trường giữ nguyên cách quản lý.
 
 - [MCP Zalo 1.173.0](docs/ZALO_MCP_DIALOGUE.md) cho phép AI Agent chờ tin nhóm bằng OAuth khi không có địa chỉ webhook công khai. Tín hiệu chỉ gồm mã tin, mã nhóm và thời điểm nhận. Tiến trình nền chỉ cần đánh thức Agent khi có tin chưa xác nhận.
 

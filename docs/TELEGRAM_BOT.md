@@ -1,4 +1,4 @@
-# Telegram Bot trong Core và MCP · 1.174.0
+# Telegram Bot trong Core và MCP · 1.175.0
 
 ISMD5 có ba cách dùng Telegram. Mỗi bot cần một danh tính riêng, kể cả khi vừa đổi token. Nâng cấp Core không đăng ký webhook, kích hoạt bot, di chuyển dữ liệu hay gửi tin.
 
@@ -61,7 +61,7 @@ Bật MCP cho bot đã xác minh. Trong [MCP Server](/admin?tab=core&coreTab=mcp
 
 ## Addon độc lập · 1.7.0
 
-Addon `telegram-bot` quản trị bot từ `/addons/telegram-bot`, chỉ dành cho Admin. Gói yêu cầu core **từ 1.174.0 đến trước 2.0.0**, dùng Metronic, toast và Socket.IO chung. Các model, router và dữ liệu thuộc addon; chỉ nạp khi addon được bật.
+Addon `telegram-bot` quản trị bot từ `/addons/telegram-bot`, chỉ dành cho Admin. Gói yêu cầu core **từ 1.175.0 đến trước 2.0.0**, dùng Metronic, toast và Socket.IO chung. Các model, router và dữ liệu thuộc addon; chỉ nạp khi addon được bật.
 
 ## Cập nhật và kết nối
 

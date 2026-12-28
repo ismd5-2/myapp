@@ -50,14 +50,18 @@ function config(channel, env = process.env) {
   }
   return null;
 }
+function eligible(user) {
+  return (
+    user?.role === "admin" && !!user._id && permissions.can(user, "mcp.write") && permissions.can(user, "system.write")
+  );
+}
 function available(user) {
-  if (user?.role !== "admin" || !permissions.can(user, "mcp.write") || !permissions.can(user, "system.write"))
-    return [];
+  if (!eligible(user)) return [];
   return channels.filter(channel => config(channel)?.owner === String(user._id));
 }
-function binding(client) {
-  const cfg = config(client.facebookChannel);
-  const destination = client.facebookNotify ? receiver(client.redirectUri)?.url.href : null;
+function binding(client, cfg = fromEnv(client.facebookChannel)) {
+  const destination = client.facebookNotify ? cfg?.notify?.url.href : null;
+  if (destination && destination === client.redirectUri) return null;
   if (client.facebookNotify && !destination) return null;
   return (
     cfg &&
@@ -68,17 +72,37 @@ function binding(client) {
       cfg.account,
       destination,
       client.facebookAck === true,
-      client.facebookReply === true
+      client.facebookReply === true,
+      ...(cfg.version ? [cfg.version] : [])
     )
   );
 }
-function authorized(user, client) {
+function fromEnv(channel, env = process.env) {
+  const cfg = config(channel, env);
+  return cfg && { ...cfg, notify: receiver(undefined, env) };
+}
+function authorized(user, client, cfg = fromEnv(client.facebookChannel)) {
   return (
+    eligible(user) &&
     !!client.binding &&
     !!client.operationsRevision &&
     String(client.owner) === String(user._id) &&
-    available(user).includes(client.facebookChannel) &&
-    binding(client) === client.binding
+    cfg?.owner === String(user._id) &&
+    cfg.channel === client.facebookChannel &&
+    binding(client, cfg) === client.binding
   );
 }
-module.exports = { tool, channels, numeric, hash, config, receiver, available, binding, authorized };
+module.exports = {
+  eligible,
+  fromEnv,
+  secret,
+  tool,
+  channels,
+  numeric,
+  hash,
+  config,
+  receiver,
+  available,
+  binding,
+  authorized
+};

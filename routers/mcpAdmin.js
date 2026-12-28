@@ -15,6 +15,14 @@ router.use((_req, res, next) => {
 });
 const remotes = require("../services/mcp/remotes");
 const recent = require("../middleware/recentAuth");
+const facebookAdmin = require("../services/facebook/admin");
+router.post(
+  "/facebook/accounts",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 15, scope: "mcp-facebook-admin" }),
+  async (req, res) => res.apiSuccess(await facebookAdmin.manage(req))
+);
 const agents = require("../services/mcp/agents");
 const desk = require("../services/mcp/desk/controller");
 router.post(

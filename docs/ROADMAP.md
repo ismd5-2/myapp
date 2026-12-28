@@ -1,4 +1,4 @@
-## [Nghiệm thu Telegram và MCP · 1.174.0](TELEGRAM_BOT.md)
+## [Nghiệm thu Telegram và MCP · 1.175.0](TELEGRAM_BOT.md)
 
 Ưu tiên một bot thử tách OTP và addon, xác minh tin trả lời theo chủ đề, tệp với clamd, thu hồi khi đang chờ và ứng dụng nhận sự kiện. Theo dõi 24 giờ. Sau nghiệm thu mới cân nhắc thêm nút thao tác, bản tin theo lịch, sửa trạng thái CI và các quyền MCP sửa tin hoặc phản ứng.
 

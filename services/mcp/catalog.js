@@ -125,9 +125,10 @@ const annotations = Object.freeze({
   idempotentHint: true,
   openWorldHint: false
 });
-function permitted(user, tool) {
+function permitted(user, tool, facebookChannels) {
   if (!permissions.can(user, "mcp.write")) return false;
-  if (tool === facebook.tool) return facebook.available(user).length > 0;
+  if (tool === facebook.tool)
+    return facebook.eligible(user) && (facebookChannels || facebook.available(user)).length > 0;
   if (tool === zalo.tool) return zalo.permit(user);
   if (tool === zalo.telegram.tool) return zalo.telegram.permit(user);
   if (requests.has(tool)) return requests.actions[tool].grants.every(g => permissions.can(user, g));
@@ -215,8 +216,8 @@ async function authorized(user, client) {
     if (!bundleAllowed(user, client)) return false;
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
   }
+  if (client.tool === facebook.tool) return facebook.permittedNow(user, client);
   if (!permitted(user, client.tool)) return false;
-  if (client.tool === facebook.tool) return facebook.authorized(user, client);
   if (client.tool === zalo.tool) return !!(await zalo.resolve(user, client));
   if (client.tool === zalo.telegram.tool) return !!(await zalo.telegram.resolve(user, client));
   if (requests.has(client.tool))
@@ -299,8 +300,8 @@ function register(server, user, client, beforeSend) {
     for (const name of names(client)) register(server, user, single(client, name), beforeSend);
     return;
   }
-  if (!permitted(user, client.tool)) throw new Error("unavailable");
   if (client.tool === facebook.tool) return facebook.register(server, user, client, beforeSend);
+  if (!permitted(user, client.tool)) throw new Error("unavailable");
   if (client.tool === zalo.tool) return zalo.register(server, user, client, beforeSend);
   if (client.tool === zalo.telegram.tool) return zalo.telegram.register(server, user, client, beforeSend);
   if (client.tool === "mika_task_propose") return mika.register(server, user, client, beforeSend);

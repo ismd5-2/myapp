@@ -1,4 +1,4 @@
-# MCP Server · 1.174.0
+# MCP Server · 1.175.0
 
 Xem [Telegram Bot và MCP](TELEGRAM_BOT.md#cấp-quyền-mcp-hai-chiều) để cấu hình ứng dụng Telegram, ghép chủ đề, cấp từng quyền đọc, ACK và trả lời gốc. Bộ 10 công cụ dùng phạm vi mcp.telegram riêng. Các công cụ này không thuộc gói chỉ đọc.
 
@@ -16,7 +16,7 @@ Admin gọi `/api/admin/core/mcp` bằng phiên quản trị hiện có. Ứng d
 
 Ứng dụng bên ngoài dùng MCP Client để xin quyền vào QuangIT. QuangIT cũng có thể chạy một MCP Client riêng để tra tài liệu OpenAI và PR GitHub. Bộ lập lịch chạy báo cáo, theo dõi sự kiện và quy trình đã được chủ tài khoản cho phép. Tác nhân AI tùy chọn xếp ưu tiên trong báo cáo. Tắt máy chủ nhận kết nối vào không dừng lịch và không xóa thông tin xác thực kết nối ra ngoài.
 
-Nâng cấp giữ nguyên quyền cũ. Chủ tài khoản phải chủ động cấp quyền mới, thêm kết nối hoặc đặt lịch. Phiên bản này không cung cấp trình chạy lệnh, truy cập giao diện điện thoại, tự khôi phục dữ liệu hoặc đăng bài lên mạng xã hội. Để trả lời tin nhắn riêng qua Fanpage hoặc tài khoản cá nhân, xem [Facebook Messenger](FACEBOOK_MESSENGER.md). Mỗi kênh cần cấu hình riêng và sự đồng ý của người gửi.
+Nâng cấp giữ nguyên quyền cũ. Chủ tài khoản phải chủ động cấp quyền mới, thêm kết nối hoặc đặt lịch. Phiên bản này không cung cấp trình chạy lệnh, truy cập giao diện điện thoại, tự khôi phục dữ liệu hoặc đăng bài lên mạng xã hội. Để trả lời tin nhắn riêng qua Fanpage hoặc tài khoản cá nhân, xem [Facebook Messenger](FACEBOOK_MESSENGER.md). Trong **Ứng dụng → Kênh Facebook**, chủ kết nối có thể thiết lập từng kênh, xem hoạt động và gỡ kết nối. Mỗi kênh cần cấu hình riêng và sự đồng ý của người gửi.
 
 | Công cụ đăng ký riêng | Phạm vi OAuth | Đối số | Dữ liệu trả về |
 | --- | --- | --- | --- |

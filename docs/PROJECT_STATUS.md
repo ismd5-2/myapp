@@ -1,4 +1,4 @@
-## [Telegram Bot và MCP · 1.174.0](TELEGRAM_BOT.md)
+## [Telegram Bot và MCP · 1.175.0](TELEGRAM_BOT.md)
 
 Core quản lý bot riêng, liên kết chủ đề, duyệt gửi, thông báo, cảnh báo và 10 công cụ MCP. Kiểm thử cục bộ dùng MongoDB, SDK MCP, Chromium và Bot API giả lập. Kích hoạt và nghiệm thu với bot riêng trên HTTPS là bước vận hành độc lập.
 

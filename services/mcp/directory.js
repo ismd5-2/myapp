@@ -62,7 +62,7 @@ const profiles = {
   Operator: ["task_list", "task_failures", "task_summary", "incident_list", "backup_health"]
 };
 const proposals = require("./requests");
-function directory(user, enabled = false, actions = {}) {
+function directory(user, enabled = false, actions = {}, facebookChannels) {
   const entries = Object.entries(catalog.scopes).map(([name, scope]) => {
     const bot = bots.find(([, adapter]) => adapter.names.includes(name))?.[1];
     const linked = mika.tools.includes(name);
@@ -77,7 +77,8 @@ function directory(user, enabled = false, actions = {}) {
       (enabled || !tools[name]?.advanced) &&
       catalog.permitted(
         user,
-        Object.hasOwn(facebook.scopes, name) ? facebook.tool : bot ? bot.tool : linked ? "mika_task_propose" : name
+        Object.hasOwn(facebook.scopes, name) ? facebook.tool : bot ? bot.tool : linked ? "mika_task_propose" : name,
+        facebookChannels
       );
     const risk = proposals.has(name)
       ? proposals.actions[name].apply

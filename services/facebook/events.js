@@ -1,6 +1,6 @@
 "use strict";
 const { Message } = require("../../models/Facebook");
-const { config, receiver } = require("./config");
+const accounts = require("./accounts");
 const { active, consented } = require("./inbox");
 const { at, packet, outcome } = require("../mcp/chatWebhook");
 const transport = require("../egress/transport");
@@ -15,7 +15,7 @@ async function dispatch(access, lease) {
   ).lean();
   if (!row) return;
   const match = { _id: row._id, attempts: row.attempts, acknowledged: false };
-  const cfg = config(row.channel);
+  const cfg = await accounts.get(row.channel);
   let result = { cancelled: true };
   if (cfg && row.attempts <= at.length) {
     try {
@@ -23,7 +23,7 @@ async function dispatch(access, lease) {
       const agent =
         (await transport.agent("webhook", true, signal)) || transport.agentFor(true, [null], "webhook", signal);
       const client = await active(access, cfg);
-      const hook = client?.facebookNotify && receiver(client.redirectUri);
+      const hook = client?.facebookNotify && cfg.notify;
       if (
         hook &&
         client._id === row.client &&

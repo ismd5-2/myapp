@@ -2,6 +2,7 @@
 const { z } = require("zod");
 const { event, message, ref } = require("../zaloBot/common");
 const config = require("./config");
+const accounts = require("./accounts");
 const inbox = require("./inbox");
 const delivery = require("./delivery");
 
@@ -82,8 +83,15 @@ const specs = {
     (client, args) => delivery.status(client, args.requestId)
   ]
 };
+async function permittedNow(user, client) {
+  if (!config.eligible(user) || String(client.owner) !== String(user._id)) return false;
+  // An unreadable credential must disable that channel without blocking the owner from removing it.
+  const cfg = await accounts.get(client.facebookChannel).catch(() => null);
+  return config.authorized(user, client, cfg);
+}
 function register(server, user, client, beforeSend) {
-  if (!config.authorized(user, client)) throw Error("unavailable");
+  if (!config.eligible(user) || String(client.owner) !== String(user._id) || !client.binding)
+    throw Error("unavailable");
   for (const name of granted(client)) {
     const [inputSchema, outputSchema, description, call] = specs[name];
     const send = name === "facebook_reply_send",
@@ -103,7 +111,7 @@ function register(server, user, client, beforeSend) {
       },
       async input => {
         try {
-          if (!config.authorized(user, client)) throw Error("unavailable");
+          if (!(await permittedNow(user, client))) throw Error("unavailable");
           const result = outputSchema.parse(await call(client, inputSchema.parse(input), beforeSend));
           return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
         } catch {
@@ -113,4 +121,4 @@ function register(server, user, client, beforeSend) {
     );
   }
 }
-module.exports = { ...config, scopes, granted, options, register };
+module.exports = { ...config, permittedNow, scopes, granted, options, register };

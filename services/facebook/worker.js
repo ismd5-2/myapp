@@ -1,7 +1,7 @@
 "use strict";
 const { Message } = require("../../models/Facebook");
 const { dispatch } = require("./events");
-const { config, receiver } = require("./config");
+const accounts = require("./accounts");
 const { claim, finish, sendPage } = require("./delivery");
 const access = require("../mcp/policy");
 const writes = require("../backgroundWrites");
@@ -9,8 +9,9 @@ const transport = require("../egress/transport");
 const logger = require("../logger");
 
 async function page() {
-  const cfg = config("page");
-  if (!cfg || !(await Message.exists({ channel: "page", state: "queued", deadline: { $gt: new Date() } }))) return;
+  if (!(await Message.exists({ channel: "page", state: "queued", deadline: { $gt: new Date() } }))) return;
+  const cfg = await accounts.get("page");
+  if (!cfg) return;
   await writes.run(async lease => {
     const signal = AbortSignal.any([lease.signal, AbortSignal.timeout(10000)]);
     const agent = await transport.agent("default", true, signal);
@@ -24,15 +25,17 @@ async function page() {
 }
 async function drain() {
   await page();
-  if (receiver() && (await Message.exists({ wakeAt: { $lte: new Date() }, expires: { $gt: new Date() } })))
+  if (await Message.exists({ wakeAt: { $lte: new Date() }, expires: { $gt: new Date() } }))
     await writes.run(lease => dispatch(access, lease));
 }
 let timer, pending;
 function start() {
-  if (timer || (!config("page") && !(config("personal") && receiver()))) return;
+  if (timer) return;
   timer = setInterval(() => {
     if (!pending)
-      pending = drain()
+      pending = accounts
+        .shouldPoll()
+        .then(enabled => enabled && drain())
         .catch(() => logger.warn("facebook.delivery_failed"))
         .finally(() => {
           pending = null;

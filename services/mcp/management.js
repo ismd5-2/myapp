@@ -39,6 +39,7 @@ const facebook = require("../facebook/delegation");
 const zalo = require("../zaloBot/delegation");
 const rules = require("../zaloBot/policy");
 const settings = require("./zaloSettings");
+const facebookAccounts = require("../facebook/accounts");
 const facebookInbox = require("../facebook/inbox");
 const channels = [
   { key: "zalo", adapter: zalo, policy: rules, settings },
@@ -189,6 +190,9 @@ async function overview(req) {
     options[key + "PrivateReply"] = access.scoped(req.user, key + ".private.reply");
     options[key + "GroupSend"] = access.scoped(req.user, key + ".groups.send");
   }
+  const facebookSetup = await facebookAccounts.overview(req.user);
+  const configured = server.operations ? facebookSetup?.channels.filter(c => c.configured) || [] : [];
+  const facebookChannels = configured.map(c => c.channel);
   return {
     enabled: server.enabled,
     revision: server.revision,
@@ -205,15 +209,16 @@ async function overview(req) {
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
     extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
     environment: require("../releaseIdentity").current().environment,
-    directory: require("./directory").directory(req.user, server.operations, server.actions),
+    directory: require("./directory").directory(req.user, server.operations, server.actions, facebookChannels),
     readTools: catalog.bundleTools.filter(
       name =>
         (!proposals.has(name) || server.actions[name]) &&
         (server.operations || !require("./observations").tools[name]?.advanced) &&
         catalog.permitted(req.user, name)
     ),
-    facebookNotify: Boolean(server.operations && facebook.available(req.user).length && facebook.receiver()),
-    facebookChannels: server.operations ? facebook.available(req.user) : [],
+    facebookSetup,
+    facebookNotify: configured.some(c => c.notify),
+    facebookChannels,
     ...options,
     tools: Object.keys(catalog.scopes).filter(
       name =>
@@ -221,7 +226,7 @@ async function overview(req) {
         (name !== facebook.tool || server.operations) &&
         (!proposals.has(name) || server.actions[name]) &&
         (server.operations || !require("./observations").tools[name]?.advanced) &&
-        catalog.permitted(req.user, name)
+        catalog.permitted(req.user, name, facebookChannels)
     ),
     clients: items,
     limit: 12
@@ -291,16 +296,18 @@ async function register(req) {
         if (!selected) throw new AppError(404, "mcp.task_unavailable");
         data.bindings[name] = selected.binding;
       }
-  } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
+  } else if (data.tool !== facebook.tool && !catalog.permitted(req.user, data.tool))
+    throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
   if (data.tool === facebook.tool) {
     const p = await access.policy();
-    if (!p.operations || !facebook.available(req.user).includes(data.facebookChannel))
+    const cfg = await facebookAccounts.get(data.facebookChannel);
+    if (!p.operations || !facebook.eligible(req.user) || cfg?.owner !== String(req.user._id))
       throw new AppError(403, "errors.forbidden");
     data.operationsRevision = p.operationsRevision;
     data.boundary = require("../releaseIdentity").current().environment;
-    binding = facebook.binding(data);
+    binding = facebook.binding(data, cfg);
     if (!binding) throw new AppError(400, "mcp.invalid");
   }
   const bot = botFor(data.tool);
@@ -364,6 +371,10 @@ async function register(req) {
   } catch (err) {
     if (err.code === 11000) throw new AppError(409, "mcp.stale");
     throw err;
+  }
+  if (data.tool === facebook.tool && !(await facebook.permittedNow(req.user, client))) {
+    await Client.deleteOne({ _id: client._id, owner });
+    throw new AppError(409, "mcp.stale");
   }
   access.changed(owner);
   return view(client);
