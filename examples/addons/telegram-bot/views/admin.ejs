@@ -1,5 +1,11 @@
 <% const tbTr = (vn, en) => lang === 'vi' ? vn : en; %>
 <div class="tool-space bot-space" data-telegram-bot>
+<details class="card card-body mb-5" data-store-open>
+<summary class="cursor-pointer fw-bold fs-4"><%=tbTr('Cửa hàng và menu · Bot do Core quản lý','Store and menus · Core-managed bots')%></summary>
+<p class="text-muted mt-3"><%=tbTr('Dùng bot cửa hàng đã tạo trong Core. Bot độc lập bên dưới giữ kết nối riêng.','Use a storefront bot created in Core. The independent bot below keeps its own connection.')%></p>
+<a href="/admin?tab=core&amp;coreTab=telegram"><%=tbTr('Mở Telegram Bot trong Core','Open Telegram Bot in Core')%></a>
+<div data-store-root class="mt-3"></div>
+</details>
   <div class="tool-bar">
     <details class="bot-guide">
       <summary><i class="ki-outline ki-question-2" aria-hidden="true"></i><%=tbTr('Hướng dẫn kết nối bot', 'Bot setup guide')%></summary>

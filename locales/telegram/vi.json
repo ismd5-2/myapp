@@ -25,14 +25,16 @@
     "verifyHelp": "Trong 5 phút, nhắn riêng lệnh bên dưới cho bot sau. Giữ kín mã.",
     "conflict": "Bot đã được dành riêng hoặc có webhook khác. Kiểm tra OTP, addon và dịch vụ đang dùng bot.",
     "rawWarning": "Dữ liệu có thể chứa tên, ID và thông tin tệp. Cần sự đồng ý của người tham gia. Loại tin chuyển tiếp, nội dung trích dẫn và danh bạ.",
-    "pending": "Chờ xác minh"
+    "pending": "Chờ xác minh",
+    "shopMode": "Tạo bot cửa hàng riêng (không dùng cho lệnh vận hành)",
+    "storefront": "Cửa hàng & menu"
   },
   "help": {
     "summary": "Kết nối bot chính thức để gửi thông báo đã lọc và kiểm soát ứng dụng MCP tại từng nhóm.",
     "prepare": "Tạo bot riêng qua BotFather, chuẩn bị địa chỉ HTTPS công khai và nhóm thử do bạn quản trị. Kiểm tra OTP, addon và dịch vụ getUpdates trước.",
     "controls": "Tổng quan hiển thị hạn mức ước tính.\nCấu hình quản lý khóa, webhook và giờ nghỉ.\nNgười nhận dùng để xác minh hoặc gỡ liên kết.\nCảnh báo và Lệnh Bot quản lý dữ liệu đầu ra.\nDuyệt và nhật ký hiển thị yêu cầu cùng kết quả.\nỞ Người nhận, Thư viện tệp cấp mã tệp theo nhóm và ứng dụng khi máy chủ cho phép. Thu hồi tệp để hủy việc đang chờ. Ở Duyệt và nhật ký, kiểm tra lý do, mã tin gốc, nội dung và tệp. Mỗi lần xem lại nội dung đã gửi cần quyền kiểm toán và được ghi nhận.\nQuản trị viên có thể bật tự gửi, liên kết và thư viện cho toàn máy chủ, xem lịch sử và dừng khẩn cấp trong Cấu hình. Dừng hủy tin MCP chờ gửi và chờ duyệt, không thu hồi tin đã truyền.",
     "states": "Đã tắt chặn gửi.\nChờ xác nhận cần mã thử.\nChờ duyệt hết hạn trong 5 phút.\nĐã tiếp nhận chỉ xác nhận ở cấp API.\nChưa rõ kết quả cần kiểm tra tại Telegram.",
-    "steps": "1. Lưu token và đăng ký webhook.\n2. Nhắn riêng /verify kèm mã dùng một lần trong 5 phút.\n3. Dùng /link để ghép riêng và xác nhận mã thử.\n4. Dùng tài khoản quản trị gửi /bind@bot kèm mã trong đúng chủ đề, xác nhận mã nhóm.\n5. Chọn cảnh báo hoặc cấp quyền ứng dụng MCP và kết nối OAuth.\n6. Nhắc tên bot hoặc trả lời tin của bot. Kiểm tra và duyệt bản nháp.\n7. Xác nhận tin chỉ xuất hiện một lần trong đúng chủ đề.\n8. Thu hồi quyền rồi thử gửi lại.",
+    "steps": "1. Lưu token và đăng ký webhook.\n2. Nhắn riêng /verify kèm mã dùng một lần trong 5 phút.\n3. Dùng /link để ghép riêng và xác nhận mã thử.\n4. Dùng tài khoản quản trị gửi /bind@bot kèm mã trong đúng chủ đề, xác nhận mã nhóm.\n5. Chọn cảnh báo hoặc cấp quyền ứng dụng MCP và kết nối OAuth.\n6. Nhắc tên bot hoặc trả lời tin của bot. Kiểm tra và duyệt bản nháp.\n7. Xác nhận tin chỉ xuất hiện một lần trong đúng chủ đề.\n8. Thu hồi quyền rồi thử gửi lại.\nĐể tạo cửa hàng, chọn bot cửa hàng khi thêm mới, đăng ký và xác minh, vào Cửa hàng & menu, lưu nháp, gửi thử đến đích riêng của bạn, xuất bản rồi mở. Khách ghép tài khoản trong Hồ sơ → Thông báo. Dùng Tạm dừng để chặn bán mới, kiểm tra giao dịch trước khi khôi phục.",
     "scenario": "Khi cần báo kết quả CI, chủ bot ghép một nhóm thử, chọn mẫu CI cho ứng dụng mới và đối chiếu mã lượt chạy trong Trung tâm tác vụ trước khi cấp quyền.",
     "check": "Tra mã yêu cầu trong nhật ký rồi xác minh nhóm nhận đúng một tin. Thử thu hồi quyền trước khi gửi lượt kế tiếp.",
     "fix": "Kiểm tra TLS, địa chỉ webhook và tiêu đề bí mật.\nKiểm tra thành viên, quyền quản trị và chủ đề khi ghép nhóm.\nNếu tin gốc biến mất, trả lời sẽ thất bại.\nĐối chiếu lịch sử chat trước khi gửi lại tin chưa rõ kết quả.",

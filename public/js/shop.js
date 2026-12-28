@@ -383,12 +383,14 @@
       card.append(
         node("h2", order.reference, "fs-5 text-break"),
         node("p", App.formatDateTime(order.createdAt), "text-muted fs-7"),
-        node("strong", money(order.total), "fs-3 text-primary"),
+        node("strong", order.currency === "XTR" ? order.total + " XTR" : money(order.total), "fs-3 text-primary"),
         node("span", App.t(orderStates[order.status]), "badge badge-light-primary align-self-start my-3")
       );
       for (const item of order.items) {
         card.append(node("h3", item.name + " × " + item.quantity, "fs-5 text-break"));
-        card.append(node("p", money(item.subtotal), "text-gray-800"));
+        card.append(
+          node("p", order.currency === "XTR" ? item.subtotal + " XTR" : money(item.subtotal), "text-gray-800")
+        );
         if (item.expiresAt)
           card.append(node("p", App.t("shop.expires") + " " + App.formatDateTime(item.expiresAt), "text-muted fs-7"));
         if (item.delivery) {

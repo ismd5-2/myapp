@@ -153,6 +153,15 @@ async function receive(req, makeDelivery) {
   // The signed ID, not a sender-controlled routing field, determines idempotency.
   const dedupeKey = "incoming:" + id + ":" + body.id;
   if (item.inboundAction === "notify") {
+    if (body.data.type === "telegram.stock.v1") {
+      if (
+        !(await allowed(item.inboundOwner, "commerce.write")) ||
+        !(await allowed(item.inboundOwner, "telegram.store.manage")) ||
+        !(await allowed(item.inboundOwner, "telegram.write"))
+      )
+        denied();
+      return require("./telegramBot/inventory").receive(item, body);
+    }
     await notify(item.inboundOwner, item, "incoming_note", dedupeKey);
   } else {
     if (item.pausedUntil) throw new AppError(409, "errors.validation");

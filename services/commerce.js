@@ -520,8 +520,43 @@ async function checkout(req, input) {
       )
         throw new AppError(409, "shop.already_owned");
       const touched = await Product.updateOne(
-        { _id: p._id, active: true, revision: p.revision, _trash: { $exists: false } },
-        { $inc: { sales: item.quantity } },
+        {
+          _id: p._id,
+          active: true,
+          revision: p.revision,
+          _trash: { $exists: false },
+          ...(p.availableUnits != null
+            ? {
+                availableUnits: { $gte: item.quantity },
+                $or: [{ stockUntil: null }, { stockUntil: { $gt: new Date() } }],
+                $expr: {
+                  $gte: [
+                    {
+                      $subtract: [
+                        "$availableUnits",
+                        {
+                          $size: {
+                            $filter: {
+                              input: { $ifNull: ["$holds", []] },
+                              as: "h",
+                              cond: { $gt: ["$$h.until", new Date()] }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    item.quantity
+                  ]
+                }
+              }
+            : { availableUnits: { $exists: false } })
+        },
+        {
+          $inc: {
+            sales: item.quantity,
+            ...(p.availableUnits != null && { availableUnits: -item.quantity, stockRevision: 1 })
+          }
+        },
         { session }
       );
       if (touched.modifiedCount !== 1) throw new AppError(409, "shop.stale");
@@ -661,6 +696,8 @@ async function refund(req, orderId, input) {
   const result = await atomic(async session => {
     const order = await Order.findById(orderId).session(session).lean();
     if (!order) throw new AppError(404, "errors.not_found");
+    if (order.currency !== "VND" || order.paymentSource === "telegram_stars")
+      throw new AppError(409, "shop.unavailable");
     if (order.status === "refunded") return { order: orderView(order, true), replayed: true };
     const posted = await wallet.postInSession(
       req,

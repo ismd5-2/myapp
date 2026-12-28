@@ -13,6 +13,14 @@ const schema = new mongoose.Schema(
     days: { type: Number, default: 0, min: 0, max: 3650, validate: Number.isSafeInteger },
     requirePurchase: { type: Boolean, default: false },
     revision: { type: Number, default: 1 },
+    holds: { type: [{ _id: String, until: Date }], default: undefined },
+    stockAt: Date,
+    stockUntil: Date,
+    stockReceipt: String,
+    stockSource: String,
+    stockBot: String,
+    availableUnits: { type: Number, min: 0 },
+    stockRevision: Number,
     sales: { type: Number, default: 0 }
   },
   { timestamps: true, versionKey: false }

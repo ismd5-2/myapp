@@ -23,14 +23,16 @@
     "verifyHelp": "Within five minutes send this command in a private chat with the following bot. Keep it private.",
     "conflict": "This bot is reserved or has another webhook. Check OTP, the addon and existing consumers.",
     "rawWarning": "May share names, IDs and file metadata. Obtain consent. Nested replies, contacts and forwarded messages are excluded.",
-    "pending": "Awaiting verification"
+    "pending": "Awaiting verification",
+    "shopMode": "Create a dedicated storefront bot (no operations commands)",
+    "storefront": "Store & menus"
   },
   "help": {
     "summary": "Connect an official bot, send filtered alerts and control MCP access for each group.",
     "prepare": "Create a separate BotFather bot, prepare a public HTTPS address and a test group you administer. Check for OTP, addon and getUpdates usage first.",
     "controls": "Overview shows estimated usage.\nConfiguration manages credentials, the webhook and quiet hours.\nRecipients verifies or removes links.\nAlerts and Bot commands restrict outgoing information.\nReview and history shows requests and outcomes.\nUnder Recipients, File library grants a reference to one group and app when enabled. Revoke to cancel pending uses. Under Approvals and history, check reason, message reference, content and file. Opening retained content requires audit permission and is logged.\nAdministrators can switch automatic sends, links and media server-wide, inspect history or stop sending under Configuration. Emergency stop cancels pending and queued MCP messages. It cannot recall sent messages.",
     "states": "Disabled blocks sending.\nPaired requires a test code.\nPending approval expires after five minutes.\nAccepted only confirms API acceptance.\nUnknown requires checking Telegram.",
-    "steps": "1. Save the token and register the webhook.\n2. Send /verify with the one-time code in private within five minutes.\n3. Link the private chat with /link and confirm the test code.\n4. Send /bind@bot with the generated code in the selected topic as an administrator. Confirm the group test.\n5. Choose alerts or grant an MCP application access and authorize it with OAuth.\n6. Mention the bot or reply to it. Review and approve the draft.\n7. Verify that the message arrived once in the correct topic.\n8. Revoke access and retry.",
+    "steps": "1. Save the token and register the webhook.\n2. Send /verify with the one-time code in private within five minutes.\n3. Link the private chat with /link and confirm the test code.\n4. Send /bind@bot with the generated code in the selected topic as an administrator. Confirm the group test.\n5. Choose alerts or grant an MCP application access and authorize it with OAuth.\n6. Mention the bot or reply to it. Review and approve the draft.\n7. Verify that the message arrived once in the correct topic.\n8. Revoke access and retry.\nFor a shop, create a dedicated storefront bot, register and verify, open Store & menus, save a draft, test with your private target, publish and open. Customers link in Profile → Notifications. Pause new sales and check receipts before restoring.",
     "scenario": "To publish a CI result, the owner links a test group, enables the CI template for a new application and checks the workflow run in Task Center before authorizing.",
     "check": "Look up the request in history and verify exactly one message in the intended group. Revoke access before the next test.",
     "fix": "Check TLS, the registered URL and the secret header.\nFor groups check membership, administrator rights and the topic.\nIf the original message disappeared, a reply fails.\nCheck chat history before retrying an unknown send.",

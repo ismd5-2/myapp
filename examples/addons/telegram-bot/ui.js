@@ -22,6 +22,44 @@
     settings.addEventListener("input", () => (settingsDirty = true));
     settings.addEventListener("change", () => (settingsDirty = true));
     let disposed = false;
+    const controller = new AbortController();
+    const area = $("[data-store-open]");
+    area?.addEventListener(
+      "toggle",
+      async () => {
+        if (disposed || !area.open || area.dataset.loaded) return;
+        area.dataset.loaded = "1";
+        const slot = $("[data-store-root]");
+        try {
+          const { data } = await App.request("/api/admin/core/telegram", { signal: controller.signal });
+          const bots = data.bots.filter(b => b.purpose === "storefront");
+          if (!bots.length) {
+            slot.textContent = tr("Chưa có bot cửa hàng.", "No storefront bots yet.");
+            return;
+          }
+          await import("/api/admin/assets/js/telegram-store.js");
+          if (disposed) return;
+          const picker = document.createElement("select"),
+            panel = document.createElement("div");
+          picker.className = "form-select mb-4";
+          picker.setAttribute("aria-label", tr("Bot cửa hàng", "Storefront bot"));
+          for (const b of bots) picker.add(new Option(b.name, b._id));
+          slot.replaceChildren(picker, panel);
+          picker.onchange = () => {
+            const host = document.createElement("div");
+            panel.replaceChildren(host);
+            window.renderTelegramStore(host, picker.value, controller.signal);
+          };
+          picker.onchange();
+        } catch (e) {
+          if (!disposed) {
+            delete area.dataset.loaded;
+            slot.textContent = e.message;
+          }
+        }
+      },
+      { signal: controller.signal }
+    );
     let refreshing = false;
     let refreshAgain = false;
     let botBusy = false;
@@ -1321,6 +1359,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      controller.abort();
       chatGeneration += 1;
       chatRefreshVersion += 1;
       for (const helper of chatHelpers.values()) helper.destroy();
