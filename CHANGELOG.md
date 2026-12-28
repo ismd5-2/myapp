@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Select2 1.175.1](docs/UI4_METRONIC_FORMS.md) sửa lỗi một lần bấm mở cả danh sách của giao diện và danh sách của trình duyệt ở các ô chọn nằm trong nhãn, gồm chọn bot, loại sản phẩm và khoảng thời gian thống kê.
+
 - [Telegram Bot và MCP 1.175.0](docs/TELEGRAM_BOT.md) thêm bot nghiệp vụ riêng, ghép nhóm theo chủ đề, thông báo, cảnh báo, duyệt tin và 10 công cụ MCP với trả lời gốc. Bảo vệ webhook OTP và addon mẫu 1.7.0 khi trùng danh tính. Mặc định chưa kết nối bot.
 
 - [Quản lý Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md) thêm thiết lập, xem trạng thái và gỡ kết nối Fanpage hoặc cầu nối cá nhân ngay trong MCP Server. Khóa lưu mã hóa, quyền gửi cần cấp riêng. Các bản đã dùng biến môi trường giữ nguyên cách quản lý.

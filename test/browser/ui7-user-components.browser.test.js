@@ -67,8 +67,9 @@ test(
               document.querySelector("[data-wallet-page]").innerHTML =
                 '<select id="choice"><option value="a">Alpha</option><option value="b">Beta</option></select><textarea id="note" maxlength="120"></textarea><textarea id="code" class="font-monospace">{"a":1}</textarea><div data-ui-native><select id="native"><option>Native</option></select></div>';
               document.querySelector("[data-addon-mount]").innerHTML =
-                '<select id="addon-choice"><option>One</option><option>Two</option></select>';
-              window.changes = 0;
+                '<label class="d-flex flex-column">Choice<select id="addon-choice"><option>One</option><option>Two</option></select></label>';
+              window.changes = window.addonNativeClicks = 0;
+              document.querySelector("#addon-choice").addEventListener("click", () => window.addonNativeClicks++);
               document.querySelector("#choice").addEventListener("change", () => changes++);
             });
             await page.waitForFunction(
@@ -80,6 +81,12 @@ test(
             assert.equal(await page.$eval("#code", el => el.hasAttribute("data-ui-autosize")), false);
             assert.equal(await page.$eval("#native", el => el.hasAttribute("data-ui-select")), false);
             assert.equal(await page.$eval("#note", el => el.maxLength), 120);
+            await page.click("#addon-choice + .select2 .select2-selection__rendered");
+            assert.equal(await page.evaluate(() => window.addonNativeClicks), 0);
+            await page.waitForSelector(".select2-results__option");
+            await page.keyboard.press("ArrowDown");
+            await page.keyboard.press("Enter");
+            assert.equal(await page.$eval("#addon-choice", el => el.value), "Two");
             const result = await page.evaluate(async () => {
               const select = document.querySelector("#choice");
               select.value = "b";
