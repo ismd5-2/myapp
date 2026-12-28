@@ -86,3 +86,99 @@ test("Telegram message permissions and the emergency stop are independent from Z
     assert.ok(model.collection.name.startsWith("telegram"));
   }
 });
+
+test("Telegram role changes reject ambiguous tokens, active login and occupied slots", () => {
+  const { nextState, roles, masked, seal, open } = require("../../services/telegramBot/roleState");
+  const { account } = require("../../services/telegramBot/ownership");
+  const token = "123456789:fixture_only";
+  const key = account(token);
+  const s = {
+    login: { token, secret: "login_key", enabled: false },
+    addon: { token, secret: "addon_key", exists: true },
+    usable: true
+  };
+  assert.deepEqual(roles(s, key), ["login", "addon"]);
+  assert.equal(masked(token), "•••6789");
+  assert.equal(account("123456789:replacement"), key);
+  const keep = nextState(s, key, null, "login");
+  assert.deepEqual(roles(keep, key), ["login"]);
+  assert.equal(keep.login.secret, "login_key");
+  assert.equal(s.addon.token, token);
+  assert.throws(() => nextState({ ...s, login: { ...s.login, enabled: true } }, key, null, "addon"), {
+    i18nKey: "telegram.roleBusy"
+  });
+  assert.throws(() => nextState({ ...s, addon: { token: "123456789:replacement" } }, key, null, "addon"), {
+    i18nKey: "telegram.roleRotation"
+  });
+  assert.throws(() => nextState({ ...s, login: { token: "23456:fixture" } }, key, null, "login"), {
+    i18nKey: "telegram.roleOccupied"
+  });
+  const packet = seal(s);
+  assert(!packet.includes(token));
+  assert.deepEqual(open(packet), s);
+});
+
+test("Telegram checks the current webhook, never drops pending updates and refuses external recovery targets", async t => {
+  const { move, undo, locate } = require("../../services/telegramBot/roleWebhook");
+  const login = { role: "login", url: "https://site.example/login", secret: "key", updates: ["message"] };
+  const addon = {
+    role: "addon",
+    url: "https://site.example/addon",
+    secret: "key2",
+    updates: ["message", "callback_query"]
+  };
+  let info = { url: login.url, allowed_updates: login.updates, pending_update_count: 2 };
+  let writes = 0;
+  t.mock.method(provider, "call", async (_, method, fields) => {
+    if (method === "getWebhookInfo") return { result: info };
+    assert.equal(method, "setWebhook");
+    assert.equal(fields.drop_pending_updates, false);
+    info = { ...info, url: fields.url, allowed_updates: [...fields.allowed_updates].reverse() };
+    writes++;
+    return { result: true };
+  });
+  await assert.rejects(move("test", login, addon), { i18nKey: "telegram.roleBusy" });
+  info.pending_update_count = 0;
+  info.has_custom_certificate = true;
+  await assert.rejects(move("test", login, addon), { i18nKey: "telegram.roleBusy" });
+  info.has_custom_certificate = false;
+  assert.equal(writes, 0);
+  await move("test", login, addon);
+  await undo("test", login, addon);
+  assert.equal(info.url, login.url);
+  info.url = "https://outside.example/keep";
+  assert.deepEqual(locate({ login: {}, addon: {} }, hash(87), info), { role: "foreign" });
+  await assert.rejects(undo("test", login, addon), { i18nKey: "telegram.roleForeign" });
+  assert.equal(writes, 2);
+});
+
+test("Telegram role changes require full admin, an active session and recent device proof", async () => {
+  const app = require("express")();
+  app.use((req, res, next) => {
+    req.user = { role: req.get("x-fixture-role") };
+    req.authSessionId = req.get("x-fixture-session");
+    next();
+  });
+  app.use(require("../../services/telegramBot/roleRouter").router());
+  app.use((err, req, res, _next) => res.status(403).send(err.i18nKey));
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await require("node:events").once(server, "listening");
+    const url = "http://127.0.0.1:" + server.address().port;
+    const attempt = (role, session, action) =>
+      fetch(url + action, {
+        headers: { "x-fixture-role": role, "x-fixture-session": session },
+        method: action ? "POST" : "GET"
+      });
+    for (const response of [await attempt("staff", "session", ""), await attempt("admin", "", "")]) {
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      assert.equal(await response.text(), "telegram.unavailable");
+    }
+    for (const path of ["/apply", "/preview", "/recover"])
+      assert.equal(await (await attempt("admin", "session", path)).text(), "auth.reauthentication_required");
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

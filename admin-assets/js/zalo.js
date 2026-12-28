@@ -205,6 +205,10 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       const create = card(t("add"));
       const name = field(create, "name"),
         token = field(create, "token", "password");
+      if (channel === "telegram" && can("roles"))
+        import("/api/admin/assets/js/telegram-roles.js")
+          .then(() => window.watchTelegramRole(token, "core"))
+          .catch(() => {});
       create.append(note("secretHelp"));
       const storeMode = channel === "telegram" && field(create, "shopMode", "checkbox", false);
       const actions = row();
@@ -803,9 +807,22 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       nav.append(n);
     }
     if (channel === "telegram" && bot?.purpose === "storefront") nav.append(link("storefront"));
+    if (channel === "telegram" && can("roles")) nav.append(link("roleTitle"));
     nav.append(more);
     root.replaceChildren(header, nav, notice, page);
     page.replaceChildren();
+    if (tab === "roleTitle" && channel === "telegram" && can("roles")) {
+      const slot = box("d-flex flex-column gap-4 min-w-0");
+      page.append(slot);
+      import("/api/admin/assets/js/telegram-roles.js")
+        .then(() => {
+          if (alive() && slot.isConnected) return window.renderTelegramRoles(slot, signal, refresh);
+        })
+        .catch(() => {
+          if (slot.isConnected) slot.append(note("unavailable", "danger"));
+        });
+      return;
+    }
     if (!bot && tab !== "config") {
       page.append(note("empty"));
       if (can("bots.manage")) page.append(button("add", () => enter("config"), "primary"));
@@ -858,7 +875,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (alive() && !busy && !dirty && tab !== "storefront") refresh();
+      if (alive() && !busy && !dirty && tab !== "storefront" && tab !== "roleTitle") refresh();
     }, 300);
   }
   function permissions() {

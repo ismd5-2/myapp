@@ -331,6 +331,11 @@ async function apply(req, planId, input) {
           },
           current
         );
+        if (change.key === "telegram_bot_token" && change.after?.value) {
+          const ownership = require("./telegramBot/ownership");
+          const token = providers.decode(change.after.value);
+          if (ownership.account(token)) await ownership.reserve("login", token, options.session);
+        }
         if (!change.after) {
           if (current) await Config.deleteOne({ _id: current._id }, { session: options.session });
         } else {

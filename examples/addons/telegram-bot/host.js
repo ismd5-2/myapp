@@ -116,7 +116,19 @@ module.exports = host => {
   let blockedIdentity = null;
   const identity = token => String(token || "").split(":")[0];
   const restricted = token => blockedIdentity !== null && identity(token) === blockedIdentity;
-  const read = async () => (await Settings.findById("bot").select("+token +secret").lean()) || {};
+  const readRaw = async () => (await Settings.findById("bot").select("+token +secret").lean()) || {};
+  const denied = async token =>
+    host.services.telegramWebhook?.authorized
+      ? !(await host.services.telegramWebhook.authorized(token))
+      : restricted(token);
+  const read = async () => {
+    const settings = await readRaw();
+    if (settings.token && host.services.telegramWebhook?.authorized) {
+      settings.blocked = await denied(settings.token);
+      blockedIdentity = settings.blocked ? identity(settings.token) : null;
+    }
+    return settings;
+  };
   const generation = settings =>
     crypto
       .createHash("sha256")
@@ -127,7 +139,7 @@ module.exports = host => {
     chatId: value.chatId || "",
     commands: value.commands || [],
     hasToken: Boolean(value.token),
-    ...(restricted(value.token) && { ownershipConflict: true }),
+    ...((value.blocked ?? restricted(value.token)) && { ownershipConflict: true }),
     ownerIds: value.ownerIds || [],
     autoReply: value.autoReply !== false,
     welcomeText: value.welcomeText || "",
@@ -172,7 +184,7 @@ module.exports = host => {
     }`;
   };
   async function call(settings, method, payload = {}, options = {}) {
-    if (restricted(settings.token)) throw new AppError(409, "telegram.conflict");
+    if (settings.token && (await denied(settings.token))) throw new AppError(409, "telegram.conflict");
     if (!settings.token) throw fail("tokenRequired");
     let result;
     let response;
@@ -330,7 +342,13 @@ module.exports = host => {
       const secret =
         current.token === clean.token && current.secret ? current.secret : crypto.randomBytes(32).toString("hex");
       await Settings.findOneAndUpdate(
-        { _id: "bot" },
+        {
+          _id: "bot",
+          ...(host.services.telegramWebhook?.authorized && {
+            token: current.token ?? null,
+            secret: current.secret ?? null
+          })
+        },
         { $set: { ...clean, secret } },
         { upsert: true, runValidators: true }
       );
@@ -919,7 +937,8 @@ module.exports = host => {
       const supplied = String(req.get("x-telegram-bot-api-secret-token") || "");
       const expected = settings.secret || "";
       if (
-        restricted(settings.token) ||
+        !settings.token ||
+        (settings.blocked ?? restricted(settings.token)) ||
         !expected ||
         Buffer.byteLength(supplied) !== Buffer.byteLength(expected) ||
         !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))
@@ -1012,7 +1031,7 @@ module.exports = host => {
     init: async () => {
       await Promise.all(models.map(model => model.init()));
       if (host.services.telegramWebhook) {
-        const { token } = await read();
+        const { token } = await readRaw();
         if (token) {
           try {
             await host.services.telegramWebhook.reserve(token);

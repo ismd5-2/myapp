@@ -1,4 +1,22 @@
-# Telegram Storefront · Core 1.178.0 / Bot Telegram 1.8.1
+# Telegram Storefront · Core 1.181.0 / Bot Telegram 1.9.0
+
+## Vai trò bot
+
+Mỗi bot chỉ nên dùng cho một vai trò. Nâng cấp Core trước rồi cập nhật Bot Telegram chính thức từ thư viện addon. Nâng cấp không tự thay token hoặc webhook. Cảnh báo khi nhập chỉ so khớp mã băm ID bot trên trình duyệt. Hệ thống vẫn kiểm tra quyền khi lưu.
+
+1. Vào **Telegram Bot → Vai trò bot** bằng tài khoản quản trị viên. Xem tên, ID đã che, nơi cấu hình và quyền sử dụng. Chọn **Kiểm tra webhook** để đọc trạng thái tại Telegram. Tắt đăng nhập không tự gỡ webhook hệ thống.
+2. Nếu hai nơi lưu cùng token, chọn nơi muốn giữ. Chẳng hạn, chọn **Dùng cho hệ thống** để gỡ token trùng ở addon và giữ nguyên webhook hệ thống đang đúng. Dùng bot có ID khác cho Core và addon độc lập. Cửa hàng dùng chung Core không cần thêm bot độc lập.
+3. Xem kỹ vai trò, webhook và cảnh báo. Xác thực lại trước khi xác nhận trong 90 giây. Không đổi khi có tin chờ, chứng chỉ riêng, webhook lạ, token cùng ID khác nhau hoặc vai trò đích đã có bot khác. Tắt đăng nhập trước khi chuyển bot hệ thống và kiểm tra nguồn cấu hình môi trường. Chỉ chuyển khỏi Core khi bot trống, đã dừng, hết phiên xác minh và không còn liên kết, giao dịch hoặc cấu hình cửa hàng.
+4. Telegram được kiểm tra lại sau khi ghi. Bot Core mới là cửa hàng đang tắt. Gửi riêng lệnh xác minh trong 5 phút, hoặc kích hoạt lại để cấp mã mới. Kiểm tra quyền chủ bot và tin nhắn tự động khi dùng addon.
+5. Chọn **Xem trước khôi phục** trong 30 ngày bằng tài khoản đã chuyển nếu cấu hình và webhook còn khớp. Bản sao mã hóa lưu cấu hình vai trò, không chứa lịch sử tin nhắn. Khôi phục có thể đưa xung đột cũ trở lại. Nếu kết quả ghi không rõ, hệ thống thử trả webhook cũ. Khi chưa xác minh được, dùng **Khôi phục thao tác gián đoạn** sau khi kiểm tra kết nối. Với tiến trình bị ngắt, chờ ít nhất 3 phút. Không ghi đè địa chỉ lạ.
+
+## Bot roles
+
+Upgrade Core before installing the official addon from the library. Upgrading keeps existing tokens and webhooks. In **Telegram Bot → Bot roles**, administrators can check the current webhook and preview which role to retain. Duplicate ID checks run locally while typing. Use a distinct bot for system login, Core and the standalone addon. An integrated Core storefront needs no extra standalone bot.
+
+Reauthenticate and confirm within 90 seconds. Pending updates, unknown endpoints, custom certificates, inconsistent tokens, occupied destinations and active use block transfers. Disable login and check environment overrides before moving the system token. Only unused, paused Core bots without store data, links or transactions can move out. A new Core storefront stays inactive until verified privately within five minutes. Review owners and automatic replies before using the addon.
+
+The service checks Telegram after writing and attempts compensation on failure. The initiating admin can preview restoring encrypted settings within 30 days if the configuration and webhook still match. Restoration can reintroduce an old conflict. Message history is outside the backup. Check connectivity and use **Recover interrupted transfer** for an uncertain result. Allow three minutes after an interrupted process. Unknown webhooks are never overwritten.
 
 ## Bot độc lập trùng cấu hình
 
