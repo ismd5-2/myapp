@@ -1,57 +1,19 @@
 "use strict";
 const { forChannels } = require("./channels");
-const { createHmac, randomBytes } = require("node:crypto");
-const { isIP } = require("node:net");
+const { randomBytes } = require("node:crypto");
 const { Client } = require("../../models/Mcp");
 const access = require("../mcp/policy");
 const { validation, z, id, wrap, unwrap, day, ref } = require("./common");
 const inboxByChannel = require("./inbox");
 const transport = require("../egress/transport");
-const { hostName } = require("../egress/policy");
 const signalsByChannel = require("./signals");
+const { at, endpoint, packet, outcome } = require("../mcp/chatWebhook");
 
 module.exports = forChannels(({ channel, label, models, select }) => {
   const { Callback, Event } = models;
   const { check, parse } = validation(channel);
   const inbox = select(inboxByChannel);
   const { change } = select(signalsByChannel);
-  const at = [0, 30, 120, 600, 3600, 10800, 28800, 72000];
-  function endpoint(value, redirect) {
-    const url = new URL(value);
-    check(
-      url.protocol === "https:" &&
-        url.href === value &&
-        !url.username &&
-        !url.password &&
-        !url.port &&
-        !/[?#\\]/.test(value) &&
-        !isIP(url.hostname) &&
-        hostName(url.hostname) &&
-        url.href !== redirect &&
-        !/\/oauth(?:\/|$)/i.test(decodeURIComponent(url.pathname)),
-      "invalid",
-      400
-    );
-    return url;
-  }
-  function packet(event, key, now = Date.now()) {
-    const body = Buffer.from(JSON.stringify(event));
-    const stamp = String(Math.floor(now / 1000));
-    const signature = createHmac("sha256", key)
-      .update(stamp + ".")
-      .update(body)
-      .digest("hex");
-    return {
-      body,
-      headers: {
-        "Content-Type": "application/json",
-        "Content-Length": body.length,
-        "X-QuangIT-Event-Id": event.eventId,
-        "X-QuangIT-Timestamp": stamp,
-        "X-QuangIT-Signature": "sha256=" + signature
-      }
-    };
-  }
   async function post(hook, client, event, guard) {
     try {
       const url = endpoint(unwrap(hook.url), client.redirectUri);
@@ -70,23 +32,6 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     } catch {
       return { status: 0 };
     }
-  }
-  function outcome(row, result, now = Date.now()) {
-    const { status, retryAfter } = result;
-    if (result.cancelled) return { state: "cancelled" };
-    const statusCode = status || null;
-    if (status >= 200 && status < 300) return { state: "delivered", statusCode };
-    if ((!status || [408, 429].includes(status) || status >= 500) && row.attempts < at.length) {
-      const wait = /^\d+$/.test(retryAfter)
-        ? Number(retryAfter) * 1000
-        : Math.max(0, Date.parse(retryAfter) - now) || 0;
-      const offset = at[row.attempts] * 1000;
-      const next =
-        Math.max(now + wait, now + 15000, row.createdAt.getTime() + offset) +
-        Math.floor(Math.random() * Math.min(offset / 10, 60000));
-      if (next < row.createdAt.getTime() + day) return { state: "queued", statusCode, nextAt: new Date(next) };
-    }
-    return { state: "failed", statusCode };
   }
   async function dispatch() {
     const now = new Date();

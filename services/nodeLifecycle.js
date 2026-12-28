@@ -6,6 +6,8 @@ function beginDrain() {
   // An SSE subscription can outlive the Fleet drain window. Finish it normally
   // so the same response accounting still protects all in-flight requests.
   require("./notifyVn").close();
+  require("./zaloBot/waiters").close();
+  require("./zaloBot/waiters").telegram.close();
 }
 function isDraining() {
   return draining;

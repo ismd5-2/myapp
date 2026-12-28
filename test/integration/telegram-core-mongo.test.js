@@ -254,7 +254,19 @@ test(
     assert.equal(client.telegram.policyVersion, 1);
     assert.equal(client.tools.length, 10);
     assert.doesNotMatch(client.scope, /zalo/);
-    sdk = await require("../helpers/bot-mcp-client")({ client, channel: "telegram", endpoint, callback, q });
+    const connection = await require("../helpers/bot-mcp-client")({
+      client,
+      channel: "telegram",
+      endpoint,
+      callback,
+      q
+    });
+    sdk = connection.sdk;
+    const headers = { Authorization: "Bearer " + connection.bearer };
+    const waitForEvents = (channel, query = "") =>
+      fetch(endpoint + "/" + channel + "/events/wait" + query, { headers, signal: AbortSignal.timeout(6000) });
+    assert.equal((await waitForEvents("zalo")).status, 403);
+    assert.equal((await waitForEvents("telegram", "?cursor=invalid")).status, 400);
     assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), client.tools.sort());
     const invoke = async (name, args = {}) => {
       const result = await sdk.callTool({ name: "telegram_" + name, arguments: args });
@@ -279,6 +291,10 @@ test(
     ])
       await post(msg);
     assert.equal(await Event.countDocuments(), 0);
+    const waiting = waitForEvents("telegram", "?timeout=5");
+    await require("../helpers/core-client").until(() =>
+      Registration.exists({ _id: client.id, telegramWait: { $type: "string" } })
+    );
     const msg = update("@fixture_bot Yêu cầu thử", true);
     await Promise.all([post(msg), post(msg)]);
     assert.equal(await Event.countDocuments(), 1);
@@ -287,6 +303,11 @@ test(
     assert.equal(events[1]?.eventType, "telegram.group.message.received");
     assert.equal(events[1].messageRef, item.messageRef);
     assert.doesNotMatch(JSON.stringify(events), /-100123|Yêu cầu|fixture_bot/);
+    const wake = await (await waiting).json();
+    assert.equal(wake.events.length, 1);
+    assert.equal(wake.events[0].messageRef, item.messageRef);
+    assert.equal(wake.events[0].groupRef, groupRef);
+    assert.doesNotMatch(JSON.stringify(wake), /-100123|Yêu cầu|fixture_bot/);
     assert.equal(item.text, "Yêu cầu thử");
     assert.equal(item.rawWebhook.message.message_thread_id, 88);
     const draft = { groupRef, text: "Đã nhận", replyToMessageRef: item.messageRef };

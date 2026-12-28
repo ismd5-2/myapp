@@ -1,14 +1,12 @@
-## [Telegram Bot trong Core · 1.172.0 · 27/12/2026](docs/TELEGRAM_BOT.md)
+## [Telegram MCP 1.174.0](docs/TELEGRAM_BOT.md) · [Messenger 1.172.0](docs/FACEBOOK_MESSENGER.md) · 28/12/2026
 
-Nâng web và worker cùng phiên bản. Giữ HTTPS, chuyển nguyên tiêu đề bí mật Telegram và giới hạn 32 KiB tại tuyến mới. Cho phép kết nối ra api.telegram.org theo chính sách Telegram. Sao lưu các collection Telegram và khóa mã hóa, đối chiếu chỉ mục TTL và chỉ mục duy nhất telegramRoutes của mcpclients. Mặc định không kích hoạt bot hoặc đổi webhook. Bản addon mẫu 1.7.0 cần được cập nhật riêng để áp dụng kiểm tra xung đột.
-
-Các biến TELEGRAM_MCP_AUTO, TELEGRAM_MCP_LINKS và TELEGRAM_MCP_MEDIA đặt giá trị khởi tạo khi chưa lưu chính sách trên máy chủ, mặc định tắt. Đặt TELEGRAM_MCP_CLAMD_SOCKET tới Unix socket clamd có thể truy cập trên web và worker nếu cấp tệp cho AI. Trước khi quay lui, tạm dừng bot và ứng dụng, đối chiếu tin chưa rõ trạng thái. Kiểm tra health, readiness và phiên bản thực tế sau triển khai.
+Xem cấu hình và quay lui theo từng bot.
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
-## [Zalo MCP hai chiều · 1.169.0](docs/ZALO_MCP_DIALOGUE.md)
+## [Zalo MCP · 1.173.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
 
-Mặc định tắt. Dừng bot trước khi quay lui.
+Mặc định tắt. Đặt timeout đọc của proxy 60 giây. Dừng bot và tiến trình chờ trước khi quay lui.
 
 ## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
 
@@ -124,7 +122,7 @@ Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài n
 
 ## MCP Server · 1.110.0 · 14/12/2026
 
-Chạy cùng ứng dụng và MongoDB hiện có, không thêm cổng hay khóa dùng chung. Cập nhật theo lockfile. Giữ HTTPS và URL chính xác trong cấu hình website. Proxy cần chuyển tiếp Host, giao thức gốc, Authorization, các header MCP, đường dẫn `/mcp`, `/mcp/oauth/*` và hai địa chỉ metadata trong [hướng dẫn vận hành MCP](docs/MCP_SERVER.md). Tắt bộ nhớ đệm cho MCP. Không ghi nội dung yêu cầu hoặc chuỗi truy vấn OAuth tại proxy. MCP mặc định tắt. Trước phục hồi hoặc hạ phiên bản, ngắt toàn bộ và kiểm tra lại trạng thái sau khi phục hồi, trước khi cho phép truy cập từ ngoài.
+MCP mặc định tắt. Dùng app, MongoDB và lockfile hiện có. Đặt đúng URL HTTPS. Proxy chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/oauth/*`, `/mcp/zalo/events/wait` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token hay query. Trước khi phục hồi hoặc hạ phiên bản, ngắt mọi phiên. Kiểm tra lại trước khi mở truy cập ngoài.
 
 ## ISMD5 1.109.0 · Nguồn GitHub và nâng cấp máy chủ
 

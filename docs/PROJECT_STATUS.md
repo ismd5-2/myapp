@@ -1,6 +1,14 @@
-## [Telegram Bot và MCP · 1.172.0](TELEGRAM_BOT.md)
+## [Telegram Bot và MCP · 1.174.0](TELEGRAM_BOT.md)
 
 Core quản lý bot riêng, liên kết chủ đề, duyệt gửi, thông báo, cảnh báo và 10 công cụ MCP. Kiểm thử cục bộ dùng MongoDB, SDK MCP, Chromium và Bot API giả lập. Kích hoạt và nghiệm thu với bot riêng trên HTTPS là bước vận hành độc lập.
+
+## [Chờ tin nhóm Zalo qua MCP · 1.173.0](ZALO_MCP_DIALOGUE.md)
+
+Đã bổ sung long polling theo ứng dụng, dùng chung OAuth và cursor hộp thư, kèm mẫu tiến trình Node.js. Webhook hiện tại vẫn hoạt động. Tích hợp vào từng Agent và việc chạy nền thực tế cần được xác minh riêng.
+
+## [Facebook Messenger và MCP · 1.172.0](FACEBOOK_MESSENGER.md)
+
+Đã tích hợp Fanpage qua Meta và cầu nối cá nhân fbchat-v2. Mặc định tắt. Mỗi kênh có đăng ký riêng, yêu cầu đồng ý và cấp riêng quyền trả lời. Kiểm thử dùng nhà cung cấp mô phỏng. Chưa nghiệm thu với Facebook thật.
 
 ## [Zalo Bot và MCP hai chiều · 1.169.0](ZALO_MCP_DIALOGUE.md)
 

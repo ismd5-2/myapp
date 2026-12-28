@@ -1,4 +1,4 @@
-# Telegram Bot trong Core và MCP · 1.172.0
+# Telegram Bot trong Core và MCP · 1.174.0
 
 ISMD5 có ba cách dùng Telegram. Mỗi bot cần một danh tính riêng, kể cả khi vừa đổi token. Nâng cấp Core không đăng ký webhook, kích hoạt bot, di chuyển dữ liệu hay gửi tin.
 
@@ -26,6 +26,10 @@ ISMD5 có ba cách dùng Telegram. Mỗi bot cần một danh tính riêng, kể
 - Giới hạn theo tháng, theo phút trên đích và theo ngày trên ứng dụng. Giờ yên lặng theo UTC+7. Sự cố, phòng thủ và bảo mật đăng nhập có ngoại lệ. Với cảnh báo nội bộ thất bại có thể nhắc chủ bot qua email đã xác minh hoặc Web Push.
 - Các lệnh riêng có thể bật từng lệnh gồm `/status`, `/vps`, `/ci`, `/tasks`, `/deploy`, `/backup`, `/security`, `/stats`, `/errors`, `/help`. `/ask` chọn lệnh tại chỗ. Quyền đọc nguồn được kiểm tra lại.
 
+## Cấu hình máy chủ
+
+Triển khai web và worker cùng phiên bản. Sao lưu các collection Telegram và khóa mã hóa, kiểm tra TTL và chỉ mục duy nhất trên `telegramRoutes` của `mcpclients`. Biến `TELEGRAM_MCP_AUTO`, `TELEGRAM_MCP_LINKS` và `TELEGRAM_MCP_MEDIA` khởi tạo chính sách toàn máy chủ nếu chưa lưu. Đặt `TELEGRAM_MCP_CLAMD_SOCKET` tới Unix socket clamd có thể truy cập trên web và worker nếu cấp tệp cho AI. Compose chuẩn không chuyển các biến tùy chọn này. Cần cấu hình môi trường và gắn socket riêng nếu sử dụng. Kiểm tra phiên bản, health và readiness sau triển khai.
+
 ## Cấp quyền MCP hai chiều
 
 Bật MCP cho bot đã xác minh. Trong [MCP Server](/admin?tab=core&coreTab=mcp), bật thao tác, đăng ký ứng dụng với một bot, URI chuyển hướng và thời hạn thích hợp. Chọn đích theo bí danh, lưu, mở quyền Telegram và kết nối OAuth với PKCE. Bắt đầu bằng duyệt tay. Khi thay đổi phạm vi hoặc thời hạn, kết nối lại ứng dụng. Dùng đúng danh sách do `tools/list` trả về.
@@ -45,6 +49,10 @@ Bật MCP cho bot đã xác minh. Trong [MCP Server](/admin?tab=core&coreTab=mcp
 - Để đánh thức ứng dụng, thêm điểm nhận HTTPS, lưu khóa một lần, thử rồi bật. Kiểm tra HMAC-SHA256 của dấu thời gian, dấu chấm và thân HTTP gốc theo `X-QuangIT-Timestamp` và `X-QuangIT-Signature`. Chống lặp bằng `X-QuangIT-Event-Id`. Sự kiện `telegram.group.message.received` hoặc `telegram.private.message.received` chỉ chứa mã tham chiếu và thời gian. Dùng công cụ đọc để lấy tin và quét lại từ con trỏ rỗng nếu bỏ lỡ sự kiện.
 - Quyền tự gửi, liên kết và tệp mặc định tắt. Công tắc trên toàn bộ bot Telegram và chính sách từng đích đều phải cho phép. Tin cần duyệt hết hạn sau 5 phút. Trong thư viện, cấp `assetRef` theo ứng dụng, nhóm và thời hạn. PNG, JPG, PDF, XLSX, AAC tối đa 512 KiB cần quét clamd cho thư viện AI. PDF, XLSX và AAC đi qua `sendDocument`. Ảnh dùng `sendPhoto`. Sticker dùng mã tệp của bot. Chú thích tối đa 1.024 ký tự và không dùng với AAC hoặc sticker. AI không lấy tệp tùy ý từ URL.
 
+### Chờ tin nhóm qua OAuth
+
+Ứng dụng không có webhook có thể gọi `GET /mcp/telegram/events/wait?timeout=25` với Bearer token của ứng dụng Telegram có quyền đọc tin nhóm. Đặt timeout đọc của proxy ít nhất 60 giây. Giữ một yêu cầu chờ trên mỗi ứng dụng, tối đa 30 giây mỗi lượt và 30 lượt mỗi phút. Phản hồi chỉ chứa tham chiếu tin, nhóm và thời gian. Đọc nội dung bằng `telegram_group_messages_list` từ con trỏ trước đó, xử lý và ACK trước khi lưu con trỏ mới. Nếu `cursor_expired`, quét lại từ đầu. Khi bị thay thế hoặc thu hồi, dừng tiến trình cũ. Tắt ứng dụng và yêu cầu chờ trước khi quay lui.
+
 ## Kiểm tra và quay lui
 
 - Bản ghi `unknown` không được tự phát lại. Đối chiếu chat trước khi tạo yêu cầu khác. Với lỗi 429 có thời gian chờ hợp lệ, worker thử lại có giới hạn trong thời hạn tin. Đổi webhook trái với cấu hình khi kiểm tra gửi sẽ dừng bot. Xóa bot khỏi nhóm, chặn bot hoặc chuyển nhóm làm mất hiệu lực đích liên quan.
@@ -53,7 +61,7 @@ Bật MCP cho bot đã xác minh. Trong [MCP Server](/admin?tab=core&coreTab=mcp
 
 ## Addon độc lập · 1.7.0
 
-Addon `telegram-bot` quản trị bot từ `/addons/telegram-bot`, chỉ dành cho Admin. Gói yêu cầu core **từ 1.172.0 đến trước 2.0.0**, dùng Metronic, toast và Socket.IO chung. Các model, router và dữ liệu thuộc addon; chỉ nạp khi addon được bật.
+Addon `telegram-bot` quản trị bot từ `/addons/telegram-bot`, chỉ dành cho Admin. Gói yêu cầu core **từ 1.174.0 đến trước 2.0.0**, dùng Metronic, toast và Socket.IO chung. Các model, router và dữ liệu thuộc addon; chỉ nạp khi addon được bật.
 
 ## Cập nhật và kết nối
 

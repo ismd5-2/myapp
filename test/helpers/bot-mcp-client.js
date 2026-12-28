@@ -63,5 +63,5 @@ module.exports = async function connect({ client, channel, endpoint, callback, q
     }),
     { timeout: 5000 }
   );
-  return sdk;
+  return { sdk, bearer: renewed.access_token };
 };

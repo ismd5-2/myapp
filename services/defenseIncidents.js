@@ -49,6 +49,8 @@ function fromResponse(req, path, status) {
   if (status !== 401 && status !== 403) return;
   if (/^\/api\/auth\/login(?:\/|$)|^\/api\/auth\/2fa(?:\/|$)/.test(path))
     return signal(path.includes("2fa") ? "twofactor.failed" : "login.failed", "ip", req.ip, req, true);
+  if (path.startsWith("/api/integrations/telegram-bot/webhook/"))
+    return signal("integration.rejected", "integration", "telegram", req, true);
   const integration = integrations.find(
     id => path === "/api/integrations/" + id + "/webhook" || path.startsWith("/api/integrations/" + id + "/webhook/")
   );

@@ -173,14 +173,17 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
     await close?.();
   }
 }
-async function dispatch(req, origin, signal) {
+async function bearer(req, origin) {
   const challenge = error(401, "unauthorized", {
     "WWW-Authenticate": 'Bearer resource_metadata="' + origin + metadataPath + '"'
   });
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.get("authorization") || "")?.[1];
-  if (!token || req.headersDistinct.authorization?.length !== 1) return challenge;
+  if (!token || req.headersDistinct.authorization?.length !== 1) return { challenge };
   const digest = access.hash(token);
-  const client = await authenticate(digest, origin, req);
+  return { challenge, digest, client: await authenticate(digest, origin, req) };
+}
+async function dispatch(req, origin, signal) {
+  const { challenge, digest, client } = await bearer(req, origin);
   if (!client) return challenge;
   const body = req.body;
   const method = typeof body?.method === "string" && methods.has(body.method) ? body.method : null;
@@ -245,6 +248,7 @@ async function dispatch(req, origin, signal) {
         (!require("./requests").has(client.tool) &&
           ![
             "telegram_group_send",
+            "facebook_messages_list",
             "zalo_group_send",
             "notifyvn_send",
             "task_retry_request",
@@ -311,4 +315,4 @@ async function serve(req, res, origin) {
     clearTimeout(timer);
   }
 }
-module.exports = { serve };
+module.exports = { serve, bearer, authenticate };

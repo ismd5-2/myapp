@@ -1,0 +1,27 @@
+{
+  "mcp": {
+    "facebook_messages_list": "Facebook Messenger",
+    "facebook_messages_listHint": "Đọc tin nhắn mới đã được đồng ý chia sẻ và xem trước câu trả lời cho một kênh.",
+    "facebook_messages_ack": "Xác nhận xử lý tin Messenger",
+    "facebook_messages_ackHint": "Xóa nội dung tin đến khỏi hộp thư AI sau khi xử lý.",
+    "facebook_reply_preview": "Xem trước trả lời Messenger",
+    "facebook_reply_previewHint": "Kiểm tra văn bản và thời hạn, chưa gửi tin.",
+    "facebook_reply_send": "Gửi trả lời Messenger",
+    "facebook_reply_sendHint": "Trả lời một lần theo mã tin đến trong 24 giờ.",
+    "facebook_delivery_status": "Trạng thái gửi Messenger",
+    "facebook_delivery_statusHint": "Đối chiếu kết quả gửi bằng mã yêu cầu.",
+    "facebookChannel": "Kênh Messenger",
+    "facebookChoose": "Chọn một kênh đã cấu hình",
+    "facebook_page": "Fanpage · API chính thức của Meta",
+    "facebook_personal": "Cá nhân · fbchat-v2 không chính thức",
+    "facebookAck": "Cho phép ứng dụng xác nhận đã xử lý và xóa nội dung tin đến khỏi hộp thư AI.",
+    "facebookReply": "Cho phép AI gửi câu trả lời thật mà không cần duyệt từng tin. Mỗi tin đến chỉ được trả lời một lần trong 24 giờ.",
+    "facebookNotify": "Báo tin mới đến địa chỉ HTTPS đã cấu hình. Chỉ gửi mã tham chiếu có chữ ký. Ứng dụng cần có tác vụ nhận sự kiện để tự phản hồi.",
+    "facebookNotice": "Chỉ chia sẻ tin mới sau khi người nhắn gửi /ai on. Gửi /ai off để dừng và xóa hộp thư của cuộc trò chuyện. Kết nối cá nhân dùng thư viện bên thứ ba và có thể bị gián đoạn hoặc bị Facebook hạn chế."
+  },
+  "help": {
+    "controls": "Báo tin mới đến địa chỉ HTTPS đã cấu hình. Chỉ gửi mã tham chiếu có chữ ký. Ứng dụng cần có tác vụ nhận sự kiện để tự phản hồi. Facebook Messenger chỉ hiện khi đúng quản trị viên đã cấu hình kênh trên máy chủ và bật chế độ vận hành. Chọn một kênh cho mỗi ứng dụng. Ban đầu AI được đọc và xem trước. Chọn riêng xác nhận xử lý để xóa nội dung và gửi trả lời để cho phép gửi thật.",
+    "steps": "Cấu hình theo docs/FACEBOOK_MESSENGER.md. Đăng ký ứng dụng, kiểm tra đúng kênh và quyền rồi kết nối OAuth. Sau khi thông báo về việc chia sẻ dữ liệu với AI, đề nghị người thử gửi /ai on và một tin văn bản mới. Kiểm tra danh sách tin và xem trước câu trả lời.",
+    "fix": "Kiểm tra khóa máy chủ, webhook Fanpage hoặc tiến trình cá nhân, thời hạn OAuth và sự đồng ý. Nếu trạng thái gửi là unknown, kiểm tra Messenger trước khi xử lý. Tạm dừng ứng dụng để ngắt cả hai chiều. Lệnh /ai off dừng một hội thoại, không thu hồi tin đã gửi."
+  }
+}

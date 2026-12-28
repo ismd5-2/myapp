@@ -1,0 +1,27 @@
+{
+  "mcp": {
+    "facebook_messages_list": "Facebook Messenger",
+    "facebook_messages_listHint": "Read new messages shared with consent and preview replies for one channel.",
+    "facebook_messages_ack": "Acknowledge Messenger messages",
+    "facebook_messages_ackHint": "Erase processed incoming text from the AI inbox.",
+    "facebook_reply_preview": "Preview a Messenger reply",
+    "facebook_reply_previewHint": "Check the text and deadline without sending.",
+    "facebook_reply_send": "Send a Messenger reply",
+    "facebook_reply_sendHint": "Reply once to an incoming message reference within 24 hours.",
+    "facebook_delivery_status": "Messenger delivery status",
+    "facebook_delivery_statusHint": "Check a delivery result by request ID.",
+    "facebookChannel": "Messenger channel",
+    "facebookChoose": "Choose a configured channel",
+    "facebook_page": "Facebook Page · official Meta API",
+    "facebook_personal": "Personal · unofficial fbchat-v2",
+    "facebookAck": "Allow the application to acknowledge processing and erase incoming text from the AI inbox.",
+    "facebookReply": "Allow AI to send real replies without reviewing each message. Only one reply per incoming message within 24 hours.",
+    "facebookNotify": "Notify the configured HTTPS receiver of new messages. Only a signed reference is shared. The application needs an event handler to respond automatically.",
+    "facebookNotice": "Share only new messages after the sender texts /ai on. Send /ai off to stop and clear this conversation’s inbox. Personal access uses a third-party library and may be interrupted or restricted by Facebook."
+  },
+  "help": {
+    "controls": "Notify the configured HTTPS receiver of new messages. Only a signed reference is shared. The application needs an event handler to respond automatically. Facebook Messenger appears for the administrator configured on the server when operations are enabled. Select one channel per app. Start with reading and previewing. Grant acknowledgement to erase processed content and reply access to allow real sends independently.",
+    "steps": "Set up the channel using docs/FACEBOOK_MESSENGER.md. Register the app, review the channel and permissions, then connect OAuth. Explain data sharing with AI before asking the tester to send /ai on followed by a new text. Check the inbox and preview a reply.",
+    "fix": "Check server credentials, the Page webhook or personal bridge, OAuth expiry and consent. Check Messenger directly for unknown deliveries. Pause the app to stop both directions. Sending /ai off stops one conversation. It cannot recall messages already sent."
+  }
+}

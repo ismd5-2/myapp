@@ -59,6 +59,8 @@ const methods = new Set([
   "notifications/initialized",
   "ping",
   "tools/list",
+  "zalo.events.wait",
+  "telegram.events.wait",
   "tools/call"
 ]);
 const reasons = new Set(["quota", "unknown_tool", "forbidden", "protocol", "unavailable", "timeout", "revoked"]);

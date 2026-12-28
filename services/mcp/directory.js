@@ -3,12 +3,14 @@ const catalog = require("./catalog");
 const { tools } = require("./observations");
 const permissions = require("../adminPermissions");
 const mika = require("../mika/delegation");
+const facebook = require("../facebook/delegation");
 const zalo = require("../zaloBot/delegation");
 const bots = [
   ["zalo", zalo],
   ["telegram", zalo.telegram]
 ];
 const special = {
+  ...Object.fromEntries(Object.keys(facebook.scopes).map(name => [name, ["role=admin", "system.write"]])),
   ...Object.fromEntries(
     bots.flatMap(([channel, adapter]) =>
       adapter.names.map(name => [
@@ -69,10 +71,14 @@ function directory(user, enabled = false, actions = {}) {
       : tools[name]?.grants || proposals.actions[name]?.grants || special[name];
     if (!required) throw Error("Unclassified MCP permission");
     const allowed =
+      (!Object.hasOwn(facebook.scopes, name) || enabled) &&
       (!bot || (enabled && required.every(k => permissions.can(user, k)))) &&
       (!proposals.has(name) || !!actions[name]) &&
       (enabled || !tools[name]?.advanced) &&
-      catalog.permitted(user, bot ? bot.tool : linked ? "mika_task_propose" : name);
+      catalog.permitted(
+        user,
+        Object.hasOwn(facebook.scopes, name) ? facebook.tool : bot ? bot.tool : linked ? "mika_task_propose" : name
+      );
     const risk = proposals.has(name)
       ? proposals.actions[name].apply
         ? "R2"
@@ -82,6 +88,8 @@ function directory(user, enabled = false, actions = {}) {
             "mika_task_cancel",
             "task_retry_request",
             "notifyvn_send",
+            "facebook_reply_send",
+            "facebook_messages_ack",
             "zalo_private_reply_send",
             "zalo_group_messages_ack",
             "zalo_private_messages_ack",

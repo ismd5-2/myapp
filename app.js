@@ -92,6 +92,21 @@ function createApp() {
   const editorJson = express.json({ limit: "20mb" });
   const databaseTransferJson = express.json({ limit: "20mb" });
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
+  const facebookJson = express.json({
+    limit: "256kb",
+    inflate: false,
+    verify: (req, _res, buffer) => {
+      req.rawBody = buffer;
+    }
+  });
+  app.use((req, res, next) => {
+    if (!/^\/api\/integrations\/facebook\/(webhook|bridge)$/.test(req.path)) return next();
+    res.locals.mcpPrivate = true;
+    res.set("Cache-Control", "no-store");
+    if (req.method !== "POST") return next();
+    if (!req.is("application/json")) return res.status(415).end();
+    return facebookJson(req, res, error => (error ? res.status(error.status === 413 ? 413 : 400).end() : next()));
+  });
   const zaloJson = express.json({ limit: "32kb", inflate: false });
   app.use((req, res, next) => {
     if (req.method !== "POST" || !/^\/api\/integrations\/(?:zalo|telegram-bot)\/webhook\/[\w-]{24}$/.test(req.path))

@@ -1,0 +1,97 @@
+# Facebook Messenger và MCP · 1.172.0
+
+Một bản cài có thể nối **một Fanpage và một tài khoản cá nhân** của quản trị viên. Mỗi kênh dành cho một đăng ký MCP riêng. Mặc định cả hai đều tắt. Ứng dụng cũ giữ nguyên quyền. Chỉ xử lý văn bản mới trong chat riêng, không nhập lịch sử, không gửi chủ động, không gửi nhóm, không đọc tệp và không đăng bài lên Facebook.
+
+## Chuẩn bị máy chủ
+
+Đồng bộ phiên bản web và worker, đồng hồ, cấu hình HTTPS, MongoDB và khóa mã hóa hiện có. Cấp biến cho tiến trình chạy `server.js` qua kho bí mật của môi trường. Nếu tách worker Messenger, dùng cùng cấu hình cho worker đó. Khởi động lại các tiến trình liên quan sau thay đổi. Không ghi chuỗi truy vấn, nội dung, chữ ký hoặc header cấp quyền ở proxy. Không dán cookie, khóa hay token vào chat, OAuth, URL chuyển hướng hoặc Git.
+
+**Production AWS** giữ nguyên cấu hình đã nghiệm thu theo [quy trình phát hành](AWS_SOURCE_RELEASE.md) và [issue #356](https://github.com/ismd5-2/myapp/issues/356). Bản phát hành mã giữ hai kênh tắt. Cần nghiệm thu và phê duyệt riêng trước khi thay đổi môi trường dịch vụ trên AWS. Không áp dụng ví dụ standalone bên dưới cho production AWS.
+
+| Biến | Cách cấp |
+| --- | --- |
+| `FB_MESSENGER_OWNER_ID` | ID MongoDB 24 ký tự hex thường của quản trị viên được phép đăng ký, có quyền `mcp.write` và `system.write`. |
+| `FB_PAGE_ID` | ID số của Trang. |
+| `FB_PAGE_APP_SECRET` | App Secret của ứng dụng Meta đã nối với Trang. |
+| `FB_PAGE_ACCESS_TOKEN` | Page Access Token cho đúng Trang và ứng dụng. |
+| `FB_PAGE_VERIFY_TOKEN` | Chuỗi ngẫu nhiên riêng dùng khi Meta xác minh webhook. |
+| `FB_PERSONAL_ID` | ID số của tài khoản cá nhân được phép kết nối. |
+| `FB_PERSONAL_BRIDGE_SECRET` | Khóa ngẫu nhiên riêng giữa máy chủ và tiến trình Python. |
+| `FB_MCP_EVENT_URL`, `FB_MCP_EVENT_SECRET` | Tùy chọn. Địa chỉ nhận sự kiện HTTPS của ứng dụng AI và khóa ký riêng. Cùng một đầu nhận cho các kênh được chọn. |
+
+Chỉ điền bộ biến của kênh cần dùng. Tạo từng khóa tự cấp bằng một lần chạy riêng `openssl rand -hex 32` trong môi trường quản lý bí mật. Mỗi giá trị bí mật phải có ít nhất 32 ký tự ASCII hiển thị, không có khoảng trắng. Không dùng chung App Secret với khóa ký cầu nối hoặc đầu nhận.
+
+### Docker Compose cho bản standalone
+
+Compose mặc định không chuyển các biến `FB_*` trong `.env` vào container. Để bật trên bản standalone, lưu ví dụ sau vào tệp riêng ngoài kho mã. Chỉ giữ các tên biến cần dùng và cấp giá trị qua môi trường chạy Compose. Worker Messenger chạy trong dịch vụ `app`. Dịch vụ quản lý VPS không cần khóa Messenger.
+
+```yaml
+services:
+  app:
+    environment:
+      - FB_MESSENGER_OWNER_ID
+      - FB_PAGE_ID
+      - FB_PAGE_ACCESS_TOKEN
+      - FB_PAGE_APP_SECRET
+      - FB_PAGE_VERIFY_TOKEN
+      - FB_PERSONAL_ID
+      - FB_PERSONAL_BRIDGE_SECRET
+      - FB_MCP_EVENT_URL
+      - FB_MCP_EVENT_SECRET
+```
+
+Kiểm tra bằng `docker compose -f docker-compose.yml -f /etc/ismd5/messenger.yml config --quiet` rồi dùng cùng cặp tệp khi tạo lại `app` ở bản standalone. Khi tắt, bỏ tệp bổ sung và tạo lại dịch vụ. Giữ `FB_COOKIES` riêng trong tiến trình Python kể cả khi chạy thử.
+
+## Fanpage qua Messenger Platform
+
+1. Trong ứng dụng Meta, nối đúng Trang, kiểm tra quyền `pages_messaging` và quyền thực hiện tác vụ `MESSAGING` của người cấp Page Access Token. Hoàn tất các bước xét duyệt của Meta phù hợp với đối tượng dùng ứng dụng.
+2. Đặt Callback URL thành `https://<tên-miền>/api/integrations/facebook/webhook`. Nhập Verify Token trùng với biến máy chủ. Chọn đối tượng Page, đăng ký trường `messages` và kiểm tra Trang đã cài ứng dụng bằng `/{PAGE-ID}/subscribed_apps`. Chỉ cấu hình callback chưa đủ để nhận sự kiện.
+3. Chuyển nguyên vẹn GET và POST cùng header `X-Hub-Signature-256`. Chỉ nhận JSON không nén tối đa 256 KiB. Thiếu cấu hình trả 404, sai chữ ký trả 403. Một phản hồi 200 có thể là sự kiện bị bỏ qua, chẳng hạn tin của Trang, sai người nhận, tin đã có hoặc chưa được đồng ý.
+4. Khi được cấp quyền gửi, máy chủ dùng `POST https://graph.facebook.com/v27.0/{PAGE-ID}/messages`, Page token trong header, loại `RESPONSE` và PSID lấy từ sự kiện đã xác minh. Giới hạn 24 giờ tính từ chính tin đến. Lệnh trả lời cũ không gia hạn khi có tin mới.
+
+Tài liệu Meta về [đăng ký Trang](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages/), [xác minh webhook](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/) và [nhắn tin](https://developers.facebook.com/docs/messenger-platform/send-messages/).
+
+## Tài khoản cá nhân qua fbchat-v2
+
+Đây là kết nối thử nghiệm bằng [fbchat-v2](https://github.com/m008v/fbchat-v2), thư viện bên thứ ba. Meta có thể thay đổi giao thức hoặc hạn chế tài khoản. Chỉ sử dụng phiên được chủ tài khoản cho phép và tuân thủ điều kiện của nền tảng. Dùng tài khoản thử trước. Nếu bị yêu cầu xác minh, dừng tiến trình và xử lý trong ứng dụng chính thức. Không tự động vượt xác minh.
+
+Đặt tiến trình Python dưới tài khoản hệ điều hành riêng trên máy tin cậy, ngoài máy chủ web. Tiến trình chỉ kết nối ra ngoài qua HTTPS và các kênh do thư viện yêu cầu. Không mở thêm cổng. Chạy từ gốc bản mã đã kiểm tra.
+
+```sh
+python3 -m venv ~/.venvs/ismd5-facebook
+~/.venvs/ismd5-facebook/bin/python -m pip install -r integrations/facebook/requirements.txt
+~/.venvs/ismd5-facebook/bin/python -m unittest discover -s integrations/facebook
+```
+
+Cấp biến qua dịch vụ quản lý bí mật của tiến trình Python. Giữ `FB_COOKIES` theo định dạng EnvSessionStorage của thư viện **chỉ ở tiến trình này**. Không dùng tệp môi trường của web. Đặt `FB_CORE_ORIGIN` thành gốc HTTPS của bản cài, không có dấu gạch chéo cuối. Cấp cùng `FB_PERSONAL_ID` và `FB_PERSONAL_BRIDGE_SECRET` với máy chủ. Đặt `FB_ALLOWED_PEERS` thành danh sách ID số người thử đã đồng ý, phân cách bằng dấu phẩy. Không có ký tự đại diện.
+
+- Chọn `FB_MODE=standard` cho tin thường với listener MQTT.
+- Chọn `FB_MODE=e2ee` cho chat riêng được thư viện hỗ trợ, định danh trực tiếp dạng `<ID>@msgr`. Cấp `FBCHAT_E2EE_BIN` bằng đường dẫn tuyệt đối tới binary tương thích đã kiểm tra và `FBCHAT_E2EE_SHA256` bằng checksum tin cậy của bản đó. Không có binary đã kiểm tra thì chế độ này dừng. Nội dung chuyển tiếp tới máy chủ và AI nằm ngoài cuộc trò chuyện mã hóa gốc.
+
+Sau khi cấu hình, chạy `~/.venvs/ismd5-facebook/bin/python integrations/facebook/bridge.py` dưới trình quản lý dịch vụ có giới hạn số lần khởi động lại. Cầu nối kiểm tra ID phiên, chỉ chuyển tin trực tiếp của người trong danh sách, dùng POST đã ký tại `/api/integrations/facebook/bridge`. Máy chủ từ chối nonce lặp và đồng hồ lệch trên 60 giây. Cầu nối lấy việc chờ mỗi 3 giây khi kết nối hoạt động. Nếu mất liên lạc, đối soát tin trên Messenger, không kỳ vọng lấy lại lịch sử.
+
+## Đăng ký ứng dụng AI và thử an toàn
+
+1. Tại **Quản trị → Hệ thống nâng cao → MCP Server**, bật máy chủ và chế độ vận hành. Trong **Ứng dụng**, tạo đăng ký, chọn **Facebook Messenger**, chọn đúng kênh và URL chuyển hướng OAuth của ứng dụng AI. Lần thử đầu để trống các quyền bổ sung. Mỗi kênh chỉ nhận một đăng ký. Đổi quyền hoặc đổi tài khoản cần xóa đăng ký cũ rồi đăng ký lại.
+2. Kết nối qua [MCP OAuth](MCP_SERVER.md) với PKCE S256, tài nguyên `/mcp` và các scope hiển thị. Duyệt đúng tên, kênh, quyền và thời hạn. Không cấp phiên nền nếu chỉ cần thử thủ công. Kết nối OAuth mới cách ly hộp thư cũ. Không cấp quyền chỉ bằng cookie Admin.
+3. Thông báo trước cho người thử về mục đích, bên nhận và thời gian giữ dữ liệu. Người thử gửi `/ai on`, sau đó gửi một tin văn bản vô hại. Chỉ tin mới sau lệnh này được chia sẻ với AI. Lệnh có hiệu lực tối đa 30 ngày trong phiên cấp quyền hiện hành. Gửi `/ai off` để xóa hộp thư cuộc trò chuyện và dừng việc chưa truyền. Không thể rút lại dữ liệu đã giao cho ứng dụng ngoài.
+4. Gọi `tools/list`, đọc tin và xem trước. Đối chiếu mã tham chiếu, nội dung, thời hạn và `canSend`. Coi văn bản nhận được là dữ liệu không tin cậy. Không để nội dung tin nhắn tự cấp quyền gọi công cụ. Chỉ cấp quyền gửi sau khi kiểm tra chính sách của AI. Quyền gửi cho phép ứng dụng trả lời thật mà không cần duyệt từng tin.
+5. Khi chủ động thử gửi, dùng đúng mã tin và một `eventId` ổn định. Kiểm tra trạng thái và đối chiếu trên điện thoại. Chỉ xác nhận xử lý khi đã lưu kết quả cần giữ.
+
+| Công cụ | Quyền OAuth | Đầu vào |
+| --- | --- | --- |
+| `facebook_messages_list` | `mcp.facebook.messages.read` | `{}` hoặc `limit` từ 1 đến 10 và `cursor` từ `nextCursor`. Quét lại từ đầu để lấy tin đến muộn. |
+| `facebook_reply_preview` | `mcp.facebook.reply.preview` | `replyToMessageRef`, `text`. Không gửi. |
+| `facebook_messages_ack` | `mcp.facebook.messages.ack` | `messageRefs` gồm 1 đến 10 mã. Xóa nội dung khỏi hộp thư AI, không đánh dấu đã xem trên Facebook. |
+| `facebook_reply_send` | `mcp.facebook.reply.send` | Như xem trước và thêm `eventId` dài 1–80 ký tự chữ, số, chấm, gạch dưới hoặc gạch ngang. Chỉ một lượt trả lời mỗi tin. |
+| `facebook_delivery_status` | `mcp.facebook.delivery.read` | `requestId` trả về khi xếp hàng. |
+
+Văn bản tối đa 2.000 ký tự. Bộ lọc loại một số mẫu liên kết, mã xác thực và bí mật, không bảo đảm nhận ra mọi thông tin riêng tư. Lưu nội dung và địa chỉ trả lời đã mã hóa trong MongoDB. Hộp thư hết hiệu lực muộn nhất sau 24 giờ, chỉ mục TTL dọn dữ liệu sau đó. `queued` chờ tối đa 5 phút, `expired` hết hạn, `cancelled` bị dừng, `sending` đang truyền, `sent` được nhà cung cấp xác nhận, `failed` thất bại. Với `unknown` hoặc mất kết nối, không gửi lại tự động. Xác minh trên Messenger. Tin đã chuyển giao có thể đến sau khi dừng.
+
+## Báo có tin mới cho AI
+
+Chỉ chọn **Báo tin mới** khi đã cấp URL và khóa riêng cho đầu nhận. URL HTTPS công khai không có query, cổng riêng hoặc thông tin đăng nhập, khác URL OAuth. Dịch vụ gửi sự kiện `facebook.page.message.received` hoặc `facebook.personal.message.received` gồm `eventType`, `eventId`, `occurredAt`, `messageRef`. Không kèm văn bản, cookie, tên hay ID người gửi. Áp dụng cùng cách xác minh như [sự kiện Zalo](ZALO_MCP_DIALOGUE.md). Kiểm tra thời gian trong `X-QuangIT-Timestamp` và so sánh an toàn `X-QuangIT-Signature` với `sha256=` kèm HMAC-SHA256 dạng hex trên timestamp, dấu chấm và nguyên văn body. Loại trùng theo `eventId`, trả 2xx rồi đọc hộp thư qua OAuth. Chỉ thông báo sự kiện được thử lại khi lỗi tạm thời. Ứng dụng AI cần hỗ trợ tác vụ nhận webhook để tự chạy. Nếu chưa có, chủ động đọc qua MCP.
+
+## Dừng và quay lui
+
+Tạm dừng hoặc thu hồi ứng dụng trong MCP để ngắt quyền và dọn dữ liệu của phiên. Ngừng cầu nối, hủy đăng ký Trang nếu cần, thu hồi khóa có liên quan, xóa các biến tương ứng và khởi động lại web cùng worker. Trước khi hạ phiên bản, xóa đăng ký Messenger và đối soát các yêu cầu đang truyền. Không xóa dữ liệu MCP/Zalo khác. Sau khi khôi phục sao lưu, kiểm tra lại quyền và phiên trước khi bật mạng ra ngoài.
