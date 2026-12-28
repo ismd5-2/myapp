@@ -79,6 +79,7 @@ module.exports = app => {
   app.use("/api/admin/security-defense", require("./securityDefense"));
   app.use("/api/admin/android-devices", require("./androidDevices"));
   app.use("/api/admin/android-automation", require("./androidAutomation"));
+  app.use("/api/integrations/webhooks", require("./webhookReceiver"));
   app.use("/api/android-automation/hooks", require("./androidAutomationHooks"));
   app.use("/api/admin/support", support.staff);
   app.use("/api/admin", adminRoutes);

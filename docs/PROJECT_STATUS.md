@@ -1,3 +1,7 @@
+## [Webhook hai chiều · 1.176.0](WEBHOOKS.md)
+
+Dashboard có bộ lọc, lịch sử và biểu đồ theo ngày. Quản trị viên có thể đặt cảnh báo, thăm dò, mẫu, điều kiện, gửi lại theo đợt và khóa riêng cho chiều nhận. Các chức năng tự động cần được bật cho từng endpoint.
+
 ## [Telegram Bot và MCP · 1.175.0](TELEGRAM_BOT.md)
 
 Core quản lý bot riêng, liên kết chủ đề, duyệt gửi, thông báo, cảnh báo và 10 công cụ MCP. Kiểm thử cục bộ dùng MongoDB, SDK MCP, Chromium và Bot API giả lập. Kích hoạt và nghiệm thu với bot riêng trên HTTPS là bước vận hành độc lập.
