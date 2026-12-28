@@ -3219,6 +3219,8 @@
       "execution_changed": "Execution mode changes from {{from}} to {{to}}.",
       "mcp_changed": "MCP tools change from {{from}} to {{to}}.",
       "no_tools": "no tools",
+      "removed_permission": "Removed permission: ",
+      "removed_route": "Removed route: ",
       "new_permission": "New permission: ",
       "new_route": "New route: ",
       "access_audience_expanded": "Access audience expanded",

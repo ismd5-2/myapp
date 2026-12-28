@@ -4,6 +4,8 @@ window.addonCapabilityChanges = diff => {
   const lines = [
     ...(diff.addedPermissions || []).map(value => App.t("frontend.addon_examples.new_permission") + value),
     ...(diff.addedRoutes || []).map(value => App.t("frontend.addon_examples.new_route") + value),
+    ...(diff.removedPermissions || []).map(value => App.t("frontend.addon_examples.removed_permission") + value),
+    ...(diff.removedRoutes || []).map(value => App.t("frontend.addon_examples.removed_route") + value),
     ...(diff.publicAssetsAdded || []).map(value => App.t("frontend.addon_manager.new_public_asset") + value)
   ];
   if (diff.accessExpanded) lines.push(App.t("frontend.addon_examples.access_audience_expanded"));

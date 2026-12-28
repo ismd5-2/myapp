@@ -68,8 +68,8 @@
       try {
         const diff = item.capabilityDiff || {};
         let capabilityApproval;
-        if (item.action === "update" && diff.requiresApproval) {
-          const changes = window.addonCapabilityChanges(diff);
+        const changes = item.action === "update" ? window.addonCapabilityChanges(diff) : [];
+        if (diff.requiresApproval || changes.length) {
           const approved = await App.confirm(
             App.t("frontend.addon_examples.this_update_requests_new_capabilities_approve_update", {
               value: changes.map(line => "• " + line).join("\n")
@@ -80,7 +80,7 @@
             button.textContent = old;
             return;
           }
-          capabilityApproval = diff.fingerprint;
+          if (diff.requiresApproval) capabilityApproval = diff.fingerprint;
         }
         if (!(await App.ensureRecentAuth()) || !button.isConnected) {
           button.disabled = false;
@@ -175,7 +175,7 @@
             "text-warning fw-semibold fs-7 mt-2"
           )
         );
-      if (item.action === "update" && item.capabilityDiff?.requiresApproval)
+      if (item.action === "update" && window.addonCapabilityChanges(item.capabilityDiff || {}).length)
         info.append(
           node(
             "div",

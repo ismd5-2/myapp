@@ -565,14 +565,14 @@
         );
 
         const diff = info.capabilityDiff || {};
-        const additions = window.addonCapabilityChanges(diff);
-        if (additions.length) {
+        const changes = window.addonCapabilityChanges(diff);
+        if (changes.length) {
           const warning = node("div", "", "alert alert-warning py-3 px-4 mb-4 text-break");
           warning.append(
             node("div", App.t("frontend.addon_manager.capability_changes_require_approval"), "fw-bold mb-2")
           );
           const list = node("ul", "", "mb-0 ps-5");
-          for (const value of additions) list.append(node("li", value));
+          for (const value of changes) list.append(node("li", value));
           warning.append(list);
           preview.append(warning);
         }
@@ -628,14 +628,14 @@
             }
 
             let capabilityApproval;
-            if (diff.requiresApproval) {
+            if (diff.requiresApproval || (diff.before && changes.length)) {
               const approved = await App.confirm(
                 App.t("frontend.addon_examples.this_update_requests_new_capabilities_approve_update", {
-                  value: additions.map(line => "• " + line).join("\n")
+                  value: changes.map(line => "• " + line).join("\n")
                 })
               );
               if (!approved) return;
-              capabilityApproval = diff.fingerprint;
+              if (diff.requiresApproval) capabilityApproval = diff.fingerprint;
             }
 
             if (destroyed || current !== generation || !host.isConnected) return;

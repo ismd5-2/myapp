@@ -3219,6 +3219,8 @@
       "execution_changed": "Chế độ chạy đổi từ {{from}} sang {{to}}.",
       "mcp_changed": "Công cụ MCP đổi từ {{from}} sang {{to}}.",
       "no_tools": "không có công cụ",
+      "removed_permission": "Quyền bị gỡ: ",
+      "removed_route": "Đường dẫn bị gỡ: ",
       "new_permission": "Quyền mới: ",
       "new_route": "Route mới: ",
       "access_audience_expanded": "Mở rộng đối tượng sử dụng",

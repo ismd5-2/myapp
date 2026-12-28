@@ -96,7 +96,7 @@ test("workspace styles ship privately in all 14 refreshed packages without affec
   assert.equal(scopes.size, 0);
 });
 
-test("both approval screens explain execution and MCP-only changes in each language", async () => {
+test("both approval screens explain execution, MCP and removed capabilities in each language", async () => {
   const governance = require("../../services/addons/governance");
   const i18n = require("../../services/i18n");
   const frontend = require("../../services/frontendI18n");
@@ -125,6 +125,20 @@ test("both approval screens explain execution and MCP-only changes in each langu
         assert.doesNotMatch(changes[0], /\{\{|undefined|frontend\./);
         return changes[0];
       };
+      const previous = {
+        ...current,
+        permissions: [...current.permissions, "storage:shared"],
+        native: { ...current.native, routes: [...current.native.routes, { prefix: "/old", public: true }] }
+      };
+      const removed = governance.capabilityDiff(previous, current);
+      assert.equal(removed.requiresApproval, false);
+      assert.deepEqual(
+        [...window.addonCapabilityChanges(removed)],
+        [
+          t("frontend.addon_examples.removed_permission") + "storage:shared",
+          t("frontend.addon_examples.removed_route") + "public:/old"
+        ]
+      );
       const execution = line(current, moved);
       assert.ok(execution.includes(t("frontend.r6.mode_process")));
       assert.ok(execution.includes(t("frontend.r6.mode_in_process")));

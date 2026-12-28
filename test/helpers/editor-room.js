@@ -2,6 +2,21 @@
 const assert = require("node:assert/strict"),
   fs = require("node:fs/promises"),
   path = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
+
+// Room sync and private session autosave are independent. Yield to the SQLite
+// writer only when it actually holds the barrier. Never retry a mutation.
+async function readDraft(service, account, file) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return (await service.read(account, file)).content;
+    } catch (error) {
+      if (error.statusCode !== 409 || error.i18nKey !== "code_editor.busy" || attempt >= 40) throw error;
+      await delay(25);
+    }
+  }
+}
+
 module.exports = async function editorRoom({ directory, owner, pageFor, api, other }) {
   const service = require("../../services/codeEditor");
   const file = "together.txt";
@@ -117,17 +132,17 @@ module.exports = async function editorRoom({ directory, owner, pageFor, api, oth
     const value = await shared(a);
     assert.equal(value, await shared(b));
     for (const word of ["A_", "B_", "host_", "khách_"]) assert.equal(value.split(word).length, 2);
-    assert.equal((await service.read(owner, file)).content, "original");
-    assert.equal((await service.read(other, file)).content, "only in my personal draft");
+    assert.equal(await readDraft(service, owner, file), "original");
+    assert.equal(await readDraft(service, other, file), "only in my personal draft");
     await action(a, "lock");
     await confirm(a);
     await state(b, "locked");
     await action(b, "copy");
     await b.waitForSelector(".swal2-html-container details");
     await confirm(b);
-    assert.equal((await service.read(other, file)).content, value);
-    assert.equal((await service.read(owner, file)).content, "original");
-    assert.equal((await service.read(other, "personal.txt")).content, "unrelated");
+    assert.equal(await readDraft(service, other, file), value);
+    assert.equal(await readDraft(service, owner, file), "original");
+    assert.equal(await readDraft(service, other, "personal.txt"), "unrelated");
     await action(a, "revoke");
     await confirm(a);
     await b.waitForFunction(() => monaco.editor.getEditors().length === 1);
@@ -157,7 +172,7 @@ module.exports = async function editorRoom({ directory, owner, pageFor, api, oth
       await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(await fs.readFile(path.join(downloadPath, filename), "utf8"), "chưa gửi_original");
     await cdp.detach();
-    assert.equal((await service.read(other, file)).content, value);
+    assert.equal(await readDraft(service, other, file), value);
     await action(b, "leave");
     await confirm(b);
     await b.waitForFunction(() => monaco.editor.getEditors().length === 1);
