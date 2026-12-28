@@ -10,6 +10,8 @@ const realtime = require("./realtime");
 const AppError = require("./appError");
 const validation = require("./validation");
 const tablePresentation = require("./tablePresentation");
+const rules = require("./webhookRules");
+const automation = require("./webhookAutomation");
 const active = { _trash: { $exists: false } };
 let timer = null;
 let recovering = false;
@@ -38,7 +40,27 @@ function normalize(source = {}) {
     (source.enabled !== undefined && typeof source.enabled !== "boolean")
   )
     throw new AppError(400, "errors.validation");
-  return { name, url, events, timeoutSeconds, maxAttempts, enabled: source.enabled !== false };
+  return {
+    name,
+    url,
+    events,
+    timeoutSeconds,
+    maxAttempts,
+    enabled: source.enabled !== false,
+    ...(source.automation === undefined ? {} : { automation: rules.normalize(source.automation) })
+  };
+}
+function protectUrl(data) {
+  const target = new URL(data.url);
+  if (data.automation?.preset || /(^|\.)(discord(app)?\.com|make\.com|n8n\.cloud)$/i.test(target.hostname)) {
+    if (target.protocol !== "https:") throw new AppError(400, "errors.validation");
+    data.urlEncrypted = secrets.encrypt(data.url);
+    data.url = target.origin + "/...";
+    data.privateUrl = true;
+  } else {
+    data.urlEncrypted = "";
+    data.privateUrl = false;
+  }
 }
 function publish(endpoints = false) {
   realtime.emitLocalPermission?.("webhooks.read", "core:webhooks", { endpoints });
@@ -66,6 +88,11 @@ function safeResponse(value) {
 function publicEndpoint(item) {
   const output = item.toObject ? item.toObject() : { ...item };
   delete output.secretEncrypted;
+  delete output.urlEncrypted;
+  delete output.inboundEncrypted;
+  delete output.inboundOwner;
+  delete output.probeKey;
+  delete output.policyId;
   delete output.deliveryGeneration;
   return output;
 }
@@ -102,6 +129,8 @@ async function options(query = {}) {
 }
 async function create(source, actor) {
   const data = normalize(source);
+  protectUrl(data);
+  data.policyId = crypto.randomUUID();
   const secret = crypto.randomBytes(32).toString("hex");
   const item = await Endpoint.create({ ...data, createdBy: actor, secretEncrypted: secrets.encrypt(secret) });
   publish(true);
@@ -111,6 +140,17 @@ async function update(id, source) {
   const item = await Endpoint.findOne({ _id: id, ...active });
   if (!item) throw new AppError(404, "errors.not_found");
   const data = normalize({ ...publicEndpoint(item), ...source });
+  const sameUrl = data.url === item.url;
+  if (!sameUrl || !item.privateUrl) protectUrl(data);
+  const changedUrl = !sameUrl || (Boolean(data.privateUrl) && !item.privateUrl);
+  if (changedUrl) Object.assign(data, automation.off, { deliveryGeneration: (item.deliveryGeneration || 0) + 1 });
+  if (
+    changedUrl ||
+    item.enabled !== data.enabled ||
+    JSON.stringify(item.automation) !== JSON.stringify(data.automation)
+  ) {
+    Object.assign(data, automation.reset, { policyId: crypto.randomUUID() });
+  }
   const changed = await Endpoint.findOneAndUpdate(
     { _id: id, ...active, updatedAt: item.updatedAt },
     { $set: data },
@@ -141,13 +181,14 @@ async function enqueue(delivery) {
     { deliveryId: String(delivery._id) },
     {
       maxAttempts: delivery.maxAttempts,
+      delayMs: delivery.sendAfter ? Math.max(0, new Date(delivery.sendAfter).getTime() - Date.now()) : 0,
       dedupeKey: "webhook:" + delivery._id
     }
   );
   await Delivery.updateOne({ _id: delivery._id, jobId: null }, { $set: { jobId: job._id } });
   return delivery;
 }
-async function makeDelivery(endpoint, entry, dedupeKey) {
+async function makeDelivery(endpoint, entry, dedupeKey, options = {}) {
   const envelope = {
     id: String(entry._id),
     event: entry.name,
@@ -155,7 +196,14 @@ async function makeDelivery(endpoint, entry, dedupeKey) {
     source: entry.source || "core",
     data: entry.payload || {}
   };
-  const body = JSON.stringify(envelope);
+  if (options.filter && !rules.matches(endpoint.automation, envelope)) return null;
+  const template = endpoint.automation?.template;
+  const original = options.replayBody ?? JSON.stringify(envelope);
+  // Bound template expansion and keep the original envelope size limit.
+  const body =
+    !options.replayBody && template && Buffer.byteLength(original) <= MAX_BODY_BYTES
+      ? JSON.stringify(rules.render(template, envelope))
+      : original;
   const oversized = Buffer.byteLength(body) > MAX_BODY_BYTES;
   const data = {
     endpoint: endpoint._id,
@@ -167,7 +215,9 @@ async function makeDelivery(endpoint, entry, dedupeKey) {
     url: endpoint.url,
     body: oversized ? JSON.stringify({ ...envelope, data: null }) : body,
     timeoutSeconds: endpoint.timeoutSeconds,
-    maxAttempts: endpoint.maxAttempts,
+    maxAttempts: options.probeKey ? 1 : endpoint.maxAttempts,
+    probeKey: options.probeKey,
+    sendAfter: options.sendAfter,
     status: oversized ? "failed" : "queued",
     lastError: oversized ? "Webhook payload exceeds 8 KiB" : "",
     finishedAt: oversized ? new Date() : null
@@ -188,14 +238,15 @@ async function makeDelivery(endpoint, entry, dedupeKey) {
   return delivery;
 }
 async function dispatch(entry) {
-  const endpoints = await Endpoint.find({ ...active, enabled: true, events: entry.name }).lean();
-  for (const endpoint of endpoints) await makeDelivery(endpoint, entry, endpoint._id + ":" + entry._id);
+  const endpoints = await Endpoint.find({ ...active, enabled: true, pausedUntil: null, events: entry.name }).lean();
+  for (const endpoint of endpoints)
+    await makeDelivery(endpoint, entry, endpoint._id + ":" + entry._id, { filter: true });
   await CoreEvent.updateOne({ _id: entry._id }, { $set: { webhookPending: false } });
 }
 async function testEndpoint(id, actor) {
   const endpoint = await Endpoint.findOne({ _id: id, ...active }).lean();
   if (!endpoint) throw new AppError(404, "errors.not_found");
-  if (!endpoint.enabled) throw new AppError(409, "errors.validation");
+  if (!endpoint.enabled || endpoint.pausedUntil) throw new AppError(409, "errors.validation");
   // Persist the example through the existing Event Bus, without broadcasting the test to other endpoints.
   const event = await require("./eventBus").emit(
     "webhook.test",
@@ -208,12 +259,24 @@ async function testEndpoint(id, actor) {
 async function deliver(payload, context) {
   await require("./recoveryDispatch").assertReleased();
   const delivery = await Delivery.findById(payload.deliveryId).lean();
-  if (!delivery || ["delivered", "cancelled"].includes(delivery.status)) return { skipped: true };
-  const endpoint = await Endpoint.findById(delivery.endpoint).select("+secretEncrypted").lean();
-  if (!endpoint || !endpoint.enabled || (endpoint.deliveryGeneration || 0) !== (delivery.deliveryGeneration || 0)) {
+  if (!delivery || ["delivered", "failed", "cancelled"].includes(delivery.status)) return { skipped: true };
+  const endpoint = await Endpoint.findById(delivery.endpoint).select("+secretEncrypted +urlEncrypted").lean();
+  const blocked = delivery.probeKey ? delivery.probeKey !== endpoint?.probeKey : Boolean(endpoint?.pausedUntil);
+  if (
+    !endpoint ||
+    !endpoint.enabled ||
+    blocked ||
+    (endpoint.deliveryGeneration || 0) !== (delivery.deliveryGeneration || 0)
+  ) {
     await Delivery.updateOne(
-      { _id: delivery._id },
-      { $set: { status: "cancelled", lastError: "Endpoint disabled or deleted", finishedAt: new Date() } }
+      { _id: delivery._id, status: delivery.status, attempts: delivery.attempts },
+      {
+        $set: {
+          status: "cancelled",
+          lastError: blocked ? "Endpoint paused or probe expired" : "Endpoint disabled or deleted",
+          finishedAt: new Date()
+        }
+      }
     );
     publish();
     return { cancelled: true };
@@ -237,15 +300,18 @@ async function deliver(payload, context) {
   try {
     result = await http.runHttp(
       {
-        url: delivery.url,
+        url: endpoint.privateUrl ? secrets.decrypt(endpoint.urlEncrypted) : delivery.url,
         method: "POST",
         body: delivery.body,
-        headers: headers(
-          secrets.decrypt(endpoint.secretEncrypted),
-          String(delivery._id),
-          Math.floor(Date.now() / 1000),
-          delivery.body
-        ),
+        headers: {
+          ...endpoint.automation?.headers,
+          ...headers(
+            secrets.decrypt(endpoint.secretEncrypted),
+            String(delivery._id),
+            Math.floor(Date.now() / 1000),
+            delivery.body
+          )
+        },
         timeoutSeconds: delivery.timeoutSeconds,
         saveResponse: true,
         redirectSuccess: false
@@ -263,8 +329,12 @@ async function deliver(payload, context) {
     at: new Date(),
     statusCode: result?.statusCode || failure?.statusCode || 0,
     durationMs: Date.now() - started,
-    error: failure ? logger.clean(String(failure.message)).slice(0, 500) : "",
-    response: safeResponse(result?.response || failure?.responseBody || "")
+    error: failure
+      ? endpoint.privateUrl
+        ? "Delivery failed"
+        : logger.clean(String(failure.message)).slice(0, 500)
+      : "",
+    response: endpoint.privateUrl ? "" : safeResponse(result?.response || failure?.responseBody || "")
   };
   require("./sloCapacity").recordWebhook(history.durationMs, !failure, history.statusCode);
   const updated = await Delivery.updateOne(
@@ -282,12 +352,41 @@ async function deliver(payload, context) {
     }
   );
   if (updated.matchedCount !== 1) return { skipped: true };
-  publish();
+  let changed = false;
+  if (terminal) {
+    try {
+      changed = await automation.record(endpoint, delivery, Boolean(failure));
+    } catch {
+      changed = true;
+      logger.warn("webhook.health_failed", { deliveryId: String(delivery._id) });
+    }
+  }
+  publish(changed);
   if (failure) throw new Error(history.error);
   return { deliveryId: String(delivery._id), statusCode: history.statusCode };
 }
+function lastDay() {
+  const now = new Date();
+  return { $gte: new Date(now.getTime() - 86400000), $lte: now };
+}
+async function summary() {
+  const createdAt = lastDay();
+  const groups = await Delivery.aggregate([
+    { $match: { createdAt } },
+    { $group: { _id: "$status", count: { $sum: 1 } } }
+  ]).option({ maxTimeMS: 5000 });
+  const counts = { delivered: 0, failed: 0, retry: 0, running: 0, queued: 0, cancelled: 0 };
+  for (const group of groups) {
+    if (Object.hasOwn(counts, group._id)) counts[group._id] = group.count;
+  }
+  return { asOf: createdAt.$lte, counts };
+}
 async function logs(query = {}) {
   const filter = {};
+  if (query.period) {
+    if (query.period !== "24h") throw new AppError(400, "errors.validation");
+    filter.createdAt = lastDay();
+  }
   if (query.endpoint) filter.endpoint = validation.objectId(query.endpoint);
   if (query.status) {
     if (!["queued", "running", "retry", "delivered", "failed", "cancelled"].includes(query.status))
@@ -297,7 +396,12 @@ async function logs(query = {}) {
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
   const pattern = tablePresentation.pattern(query.q);
-  if (pattern) filter.$and = [{ $or: ["event", "endpointName"].map(field => ({ [field]: pattern })) }];
+  if (pattern) {
+    const fields = [{ event: pattern }, { endpointName: pattern }];
+    const identifier = query.q.trim();
+    if (/^[a-f0-9]{24}$/i.test(identifier)) fields.push({ _id: identifier }, { eventId: identifier.toLowerCase() });
+    filter.$and = [{ $or: fields }];
+  }
   if (query.page !== undefined && query.cursor !== undefined) throw new AppError(400, "errors.validation");
   const paged = query.page === undefined && (query.paged === "1" || query.cursor !== undefined);
   if (paged) {
@@ -354,26 +458,61 @@ async function detail(id) {
   if (!delivery) throw new AppError(404, "errors.not_found");
   return delivery;
 }
-async function retry(id) {
+async function retry(id, options = {}) {
   const previous = await detail(id);
-  if (!["failed", "cancelled"].includes(previous.status) || previous.lastError === "Webhook payload exceeds 8 KiB")
+  if (
+    !["failed", "cancelled"].includes(previous.status) ||
+    previous.probeKey ||
+    previous.lastError === "Webhook payload exceeds 8 KiB"
+  )
     throw new AppError(409, "errors.validation");
   const endpoint = await Endpoint.findOne({ _id: previous.endpoint, ...active }).lean();
   if (!endpoint) throw new AppError(404, "errors.not_found");
-  if (!endpoint.enabled || (endpoint.deliveryGeneration || 0) !== (previous.deliveryGeneration || 0))
+  if (
+    !endpoint.enabled ||
+    endpoint.pausedUntil ||
+    (endpoint.deliveryGeneration || 0) !== (previous.deliveryGeneration || 0)
+  )
     throw new AppError(409, "errors.validation");
-  const envelope = JSON.parse(previous.body);
   return makeDelivery(
     endpoint,
-    {
-      _id: envelope.id,
-      name: envelope.event,
-      createdAt: envelope.createdAt,
-      source: envelope.source,
-      payload: envelope.data
-    },
-    "replay:" + crypto.randomUUID()
+    { _id: previous.eventId, name: previous.event, createdAt: previous.createdAt },
+    options.key || "replay:" + crypto.randomUUID(),
+    { replayBody: previous.body, sendAfter: options.sendAfter }
   );
+}
+async function batch(input, actor) {
+  if (
+    input?.confirm !== true ||
+    !Array.isArray(input.ids) ||
+    !input.ids.length ||
+    input.ids.length > 10 ||
+    typeof input.batchId !== "string" ||
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(input.batchId)
+  )
+    throw new AppError(400, "errors.validation");
+  const ids = input.ids.map(id => String(validation.objectId(id)).toLowerCase());
+  if (new Set(ids).size !== ids.length) throw new AppError(400, "errors.validation");
+  const queued = [],
+    skipped = [];
+  for (const id of ids) {
+    try {
+      const delivery = await retry(id, {
+        key: "batch:" + actor + ":" + input.batchId + ":" + id,
+        sendAfter: new Date(Date.now() + queued.length * 2000)
+      });
+      queued.push({ id, deliveryId: String(delivery._id) });
+    } catch (error) {
+      if (![404, 409].includes(error.statusCode)) throw error;
+      skipped.push(id);
+    }
+  }
+  return { queued, skipped };
+}
+async function configureInbound(id, action, actor) {
+  const value = await automation.configure(id, action, actor);
+  publish(true);
+  return value;
 }
 async function recover() {
   if (recovering || (await require("./recoveryDispatch").held())) return;
@@ -381,6 +520,7 @@ async function recover() {
   try {
     const entries = await CoreEvent.find({ webhookPending: true }).sort({ createdAt: 1 }).limit(50).lean();
     for (const entry of entries) await dispatch(entry);
+    await automation.probe(makeDelivery);
     const pending = await Delivery.find({ status: "queued", jobId: null }).limit(50);
     for (const delivery of pending) await enqueue(delivery);
   } finally {
@@ -412,6 +552,11 @@ module.exports = {
   dispatch,
   testEndpoint,
   deliver,
+  summary,
+  batch,
+  trends: automation.trends,
+  configureInbound,
+  receive: req => automation.receive(req, makeDelivery),
   logs,
   detail,
   retry,

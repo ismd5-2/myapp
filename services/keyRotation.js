@@ -48,6 +48,8 @@ const scopes = [
   ["telegramevents", "replyAddress"],
   ["outboundpolicies", "secretEncrypted"],
   ["webhookendpoints", "secretEncrypted"],
+  ["webhookendpoints", "urlEncrypted"],
+  ["webhookendpoints", "inboundEncrypted"],
   ["realtimeapps", "secretEncrypted"],
   ["emailoutboxes", "payload"],
   ["emailbatchcontents", "payload"],

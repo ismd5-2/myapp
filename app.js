@@ -80,6 +80,13 @@ function createApp() {
       req.rawBody = Buffer.from(buffer);
     }
   });
+  const incomingWebhookJson = express.json({
+    limit: "8kb",
+    inflate: false,
+    verify: (req, _res, buffer) => {
+      req.rawBody = buffer;
+    }
+  });
   const githubHookJson = express.json({
     limit: "1mb",
     verify: (req, _res, buffer) => {
@@ -133,6 +140,12 @@ function createApp() {
           .status(error.status === 413 ? 413 : 400)
           .json({ error: "invalid_request" });
       });
+    }
+    if (req.method === "POST" && /^\/api\/integrations\/webhooks\/[a-f0-9]{24}$/.test(req.path)) {
+      if (!req.is("application/json")) return res.status(415).end();
+      return incomingWebhookJson(req, res, error =>
+        error ? res.status(error.status === 413 ? 413 : 400).end() : next()
+      );
     }
     const parser =
       req.method === "POST" && /^\/api\/integrations\/github\/webhook\/?$/i.test(req.path)

@@ -306,7 +306,17 @@ async function discard(resource, filter, req, own = false, options = {}) {
         ...(resource === "core.cron-jobs"
           ? { enabled: false, nextRunAt: null, archivedAt: tombstone.deletedAt, updatedAt: tombstone.deletedAt }
           : {}),
-        ...(resource === "core.webhooks" ? { enabled: false, updatedAt: tombstone.deletedAt } : {}),
+        ...(resource === "core.webhooks"
+          ? {
+              enabled: false,
+              inboundAction: "off",
+              inboundEncrypted: "",
+              inboundOwner: null,
+              pausedUntil: null,
+              failureCount: 0,
+              updatedAt: tombstone.deletedAt
+            }
+          : {}),
         ...(resource === "core.products" ? { active: false, updatedAt: tombstone.deletedAt } : {})
       },
       ...(resource === "core.webhooks" ? { $inc: { deliveryGeneration: 1 } } : {}),
