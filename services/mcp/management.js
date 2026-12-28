@@ -192,7 +192,7 @@ async function overview(req) {
   }
   const facebookSetup = await facebookAccounts.overview(req.user);
   const configured = server.operations ? facebookSetup?.channels.filter(c => c.configured) || [] : [];
-  const facebookChannels = configured.map(c => c.channel);
+  const facebookChannels = configured.map(c => c.slot);
   return {
     enabled: server.enabled,
     revision: server.revision,

@@ -2,9 +2,8 @@
 const { Setup } = require("../../models/Facebook");
 const { current } = require("../releaseIdentity");
 const { unwrap } = require("../zaloBot/common");
-const { eligible, channels, fromEnv } = require("./config");
+const { eligible, channels, fromEnv, kind } = require("./config");
 
-// Existing native/standalone installs stay under host control, including partial settings.
 const keys = [
   "FB_MESSENGER_OWNER_ID",
   "FB_PAGE_ID",
@@ -18,31 +17,51 @@ const keys = [
 ];
 const external = () => keys.some(k => !!process.env[k]);
 const scope = () => "messenger-" + current().environment;
+const slots = row => [...channels, ...Object.keys(row.extra || {}).filter(k => kind(k) && !channels.includes(k))];
+const path = name => (channels.includes(name) ? name : "extra." + name);
+const stored = (row, name) => (channels.includes(name) ? row[name] : row.extra?.[name]);
 async function read() {
   if (external()) return { host: true, owner: process.env.FB_MESSENGER_OWNER_ID };
   return (
-    (await Setup.findById(scope()).select("+page.sealed +personal.sealed").lean()) || { _id: scope(), revision: "new" }
+    (await Setup.findById(scope()).select("+page.sealed +personal.sealed +extra").lean()) || {
+      _id: scope(),
+      revision: "new"
+    }
   );
 }
-function resolve(row, channel) {
-  if (!channels.includes(channel)) return null;
-  if (row.host) return fromEnv(channel);
-  const saved = row[channel];
+function resolve(row, slot) {
+  const channel = kind(slot);
+  if (!channel) return null;
+  if (row.host) return slot === channel ? fromEnv(channel) : null;
+  const saved = stored(row, slot);
   if (!saved) return null;
   const payload = unwrap(saved.sealed);
   if (
     payload.scope !== row._id ||
     payload.owner !== row.owner ||
-    payload.channel !== channel ||
+    payload.channel !== slot ||
     payload.version !== saved.version
   )
     throw Error("facebook_settings_invalid");
   const cfg = fromEnv(channel, { ...payload.fields, FB_MESSENGER_OWNER_ID: row.owner });
   if (!cfg) throw Error("facebook_settings_invalid");
-  return { ...cfg, version: saved.version };
+  return { ...cfg, slot, version: saved.version, session: payload.session, label: payload.label };
 }
-async function get(channel) {
-  return resolve(await read(), channel);
+function valid(row, channel) {
+  const result = [];
+  for (const slot of slots(row)) {
+    if (kind(slot) !== channel) continue;
+    try {
+      const cfg = resolve(row, slot);
+      if (cfg) result.push(cfg);
+    } catch {
+      /* A broken slot can still be removed by its owner. */
+    }
+  }
+  return result;
+}
+async function get(slot) {
+  return resolve(await read(), slot);
 }
 async function overview(user) {
   if (!eligible(user)) return null;
@@ -51,38 +70,46 @@ async function overview(user) {
   return {
     external: !!row.host,
     revision: row.revision || "host",
-    channels: channels.map(channel => {
-      const slot = row[channel];
+    channels: slots(row).map(slot => {
+      const channel = kind(slot);
+      const saved = stored(row, slot);
       let cfg;
       try {
-        cfg = resolve(row, channel);
+        cfg = resolve(row, slot);
       } catch {
-        return { channel, invalid: true, configured: false };
+        return { channel, slot, invalid: true, configured: false };
       }
       return {
         channel,
+        slot,
         configured: !!cfg,
+        label: cfg?.label,
         account: cfg ? "••••" + (cfg.account.length > 4 ? cfg.account.slice(-4) : "") : null,
         notify: !!cfg?.notify,
-        savedAt: slot?.savedAt || null,
-        verifiedAt: slot?.verifiedAt || null,
-        lastSeenAt: slot?.lastSeenAt || null
+        managed: !!cfg?.session,
+        running: !!saved?.run,
+        state:
+          saved?.run && saved.state === "online" && +saved.until <= Date.now() ? "starting" : saved?.state || "stopped",
+        checkedAt: saved?.checkedAt || null,
+        savedAt: saved?.savedAt || null,
+        verifiedAt: saved?.verifiedAt || null,
+        lastSeenAt: saved?.lastSeenAt || null
       };
     })
   };
 }
 async function observe(cfg, verified = false) {
   if (!cfg.version) return;
-  const field = cfg.channel + (verified ? ".verifiedAt" : ".lastSeenAt");
+  const prefix = path(cfg.slot);
+  const field = prefix + (verified ? ".verifiedAt" : ".lastSeenAt");
   const match = {
     _id: scope(),
     owner: cfg.owner,
-    [cfg.channel + ".version"]: cfg.version,
+    [prefix + ".version"]: cfg.version,
     $or: [{ [field]: { $exists: false } }, { [field]: { $lt: new Date(Date.now() - 60000) } }]
   };
   await Setup.updateOne(match, { $set: { [field]: new Date() } });
 }
-// Only the absence of managed channels is cached. Never cache credentials or grants.
 let idleUntil = 0;
 function wake() {
   idleUntil = 0;
@@ -94,4 +121,18 @@ async function shouldPoll() {
   if (!active) idleUntil = Date.now() + 15000;
   return !!active;
 }
-module.exports = { external, read, resolve, get, overview, observe, shouldPoll, wake };
+module.exports = {
+  external,
+  scope,
+  read,
+  resolve,
+  slots,
+  stored,
+  path,
+  valid,
+  get,
+  overview,
+  observe,
+  shouldPoll,
+  wake
+};

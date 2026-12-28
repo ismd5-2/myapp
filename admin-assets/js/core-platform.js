@@ -137,6 +137,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     ["fcm", App.t("fcm.title"), "secrets.read"],
     ["zalo", App.t("zalo.title"), "zalo.read"],
     ["telegram", App.t("telegram.title"), "telegram.read"],
+    ...(root?.dataset.adminRole === "admin" ? [["facebook", App.t("mcp.fbTitle"), "mcp.write"]] : []),
     ["mcp", App.t("mcp.title"), "mcp.read"],
     ["apiMonitor", App.t("frontend.core_platform.api_monitor"), "api.read"],
     ["webhooks", App.t("frontend.core_platform.webhooks"), "webhooks.read"],
@@ -3218,11 +3219,14 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         await loadScript("/api/admin/assets/js/zalo.js");
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderZalo(host, active, id));
+      } else if (id === "facebook") {
+        await loadScript("/api/admin/assets/js/facebook.js");
+        const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
+        if (active()) own(id, window.renderFacebook(host, active));
       } else if (id === "mcp") {
         await Promise.all([
           loadScript("/api/admin/assets/js/mcp.js"),
           loadScript("/api/admin/assets/js/mcp-zalo.js"),
-          loadScript("/api/admin/assets/js/mcp-facebook.js"),
           loadScript("/api/admin/assets/js/mcp-desk.js"),
           loadScript("/api/admin/assets/js/mcp-workspace.js")
         ]);

@@ -17,10 +17,10 @@ const transport = require("../../services/egress/transport");
 const uri = process.env.MONGO_URI || "";
 const secret = () => randomBytes(32).toString("base64url");
 const callback = "https://client.example.invalid/facebook";
-for (const managed of [false, true])
+for (const managed of [false, true, "multiple"])
   test(
     "Messenger Page + personal bridge with signed hooks, OAuth, consent, scoped replies and revocation · " +
-      (managed ? "Admin" : "host"),
+      (managed === "multiple" ? "isolated accounts and managed processes" : managed ? "Admin" : "host"),
     {
       timeout: 60000,
       skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
@@ -151,6 +151,22 @@ for (const managed of [false, true])
         notify: { url: settings.FB_MCP_EVENT_URL, key: settings.FB_MCP_EVENT_SECRET }
       };
       const pageSetup = { action: "save", channel: "page", revision: "new", values };
+      if (managed === "multiple") {
+        const supervisor = require("../../services/facebook/supervisor");
+        try {
+          await multiple({
+            q,
+            t,
+            base,
+            values,
+            connect,
+            call: async name => (await sdk.callTool({ name, arguments: {} })).structuredContent
+          });
+        } finally {
+          await supervisor.stop();
+        }
+        return;
+      }
       if (!managed) {
         Object.assign(process.env, settings);
         assert.equal((await setup()).external, true);
@@ -386,3 +402,154 @@ for (const managed of [false, true])
       }
     }
   );
+
+async function multiple({ q, t, base, values, connect, call }) {
+  const accounts = require("../../services/facebook/accounts");
+  const supervisor = require("../../services/facebook/supervisor");
+  const runner = require("../../services/facebook/runner");
+  const { Setup } = require("../../models/Facebook");
+  const admin = "mcp/facebook/accounts";
+  const setup = () => q(admin).then(r => r.setup);
+  const change = async (args, status) => q(admin, { revision: (await setup()).revision, ...args }, status);
+  const add = async (channel, values, status) => (await change({ channel, action: "add", values }, status))?.slot;
+  const shared = { ...values, notify: undefined, label: "Office" };
+  const a = await add("page", shared);
+  const b = await add("page", { ...shared, account: "55556666", token: secret(), label: "Store" });
+  assert.match(b, /^page-[\w-]{24}$/);
+  await add("page", shared, 409);
+  const personal = account => ({
+    session: "c_user=" + account + "; xs=" + secret(),
+    account,
+    peers: ["12345"],
+    label: "Test"
+  });
+  const first = personal("765431"),
+    second = personal("765432");
+  await add("personal", { ...first, account: "777" }, 400);
+  const x = await add("personal", first),
+    y = await add("personal", second);
+  assert.match(y, /^personal-[\w-]{24}$/);
+  const keys = await Promise.all([x, y].map(key => accounts.get(key)));
+  assert.notEqual(keys[0].key, keys[1].key);
+  const hidden = await Setup.findOne().lean();
+  assert.equal(hidden.extra, undefined);
+  const raw = JSON.stringify([
+    await Setup.collection.findOne({}),
+    await q(admin),
+    await q("mcp"),
+    await require("../../models/AuditLog").find({}).lean()
+  ]);
+  for (const privateText of [first.session, second.session, ...keys.map(k => k.key)])
+    assert.ok(!raw.includes(privateText));
+  assert.deepEqual(new Set((await q("mcp")).facebookChannels), new Set([a, b, x, y]));
+  const register = slot =>
+    q(
+      "mcp/clients",
+      {
+        name: "Messenger",
+        redirectUri: callback,
+        durationHours: 0,
+        tool: "facebook_messages_list",
+        facebookChannel: slot
+      },
+      201
+    );
+  const primary = await register(a),
+    other = await register(b);
+  await register(x);
+  await register(y);
+  await connect(other);
+  const url = base + "/api/integrations/facebook/webhook";
+  assert.equal(
+    (await fetch(url + "?hub.mode=subscribe&hub.challenge=123&hub.verify_token=" + values.verify)).status,
+    200
+  );
+  assert.equal((await setup()).channels.filter(c => c.verifiedAt).length, 2);
+  const now = Date.now();
+  const body = JSON.stringify({
+    object: "page",
+    entry: [values.account, "55556666"].map(id => ({
+      id,
+      messaging: ["/ai on", "Second"].map((text, i) => ({
+        recipient: { id },
+        sender: { id: "12345" },
+        timestamp: now + i,
+        message: { mid: "m" + i, text }
+      }))
+    }))
+  });
+  assert.equal(
+    (
+      await fetch(url, {
+        method: "POST",
+        body,
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": "sha256=" + createHmac("sha256", values.appSecret).update(body).digest("hex")
+        }
+      })
+    ).status,
+    200
+  );
+  const received = await call("facebook_messages_list");
+  assert.equal(received.channel, "page");
+  assert.deepEqual(
+    received.messages.map(m => m.text),
+    ["Second"]
+  );
+  assert.equal(await Message.countDocuments({ channel: b }), 1);
+  assert.equal(await Message.countDocuments({ channel: a }), 0);
+  const children = [];
+  t.mock.method(runner, "launch", (cfg, run, probe, packet) => {
+    const { promise, resolve } = Promise.withResolvers();
+    const child = {
+      slot: cfg.slot,
+      run,
+      probe,
+      packet,
+      done: promise,
+      stop() {
+        this.stopped = true;
+        resolve();
+      }
+    };
+    children.push(child);
+    return child;
+  });
+  const action = (slot, action) => change({ channel: "personal", slot, action });
+  const pulse = c => c.packet({ action: "claim", mode: "standard" });
+  const info = async slot => (await setup()).channels.find(c => c.slot === slot);
+  await action(y, "check");
+  await Promise.all([supervisor.reconcile(), supervisor.reconcile()]);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].probe, true);
+  assert.equal(await pulse(children[0]), null);
+  children[0].stop();
+  assert.equal((await info(y)).state, "checked");
+  assert.equal((await info(y)).running, false);
+  await action(x, "start");
+  await action(y, "start");
+  await supervisor.reconcile();
+  assert.equal(children.length, 3);
+  const [one, two] = children.slice(1);
+  await pulse(one);
+  await pulse(two);
+  assert.equal((await info(x)).state, "online");
+  assert.equal((await info(y)).state, "online");
+  await action(y, "check");
+  assert.equal((await info(y)).state, "checking");
+  await pulse(two);
+  assert.equal((await info(y)).state, "online");
+  await action(x, "stop");
+  await assert.rejects(pulse(one), /lost_lease/);
+  await supervisor.reconcile();
+  assert.ok(one.stopped && !two.stopped);
+  await change({ channel: "page", slot: a, action: "remove" });
+  assert.equal(await Registration.exists({ _id: primary.id }), null);
+  assert.equal((await call("facebook_messages_list")).messages.length, 1);
+  await action(y, "remove");
+  await supervisor.reconcile();
+  assert.equal(two.stopped, true);
+  assert.equal(await Registration.countDocuments({ facebookChannel: y }), 0);
+  assert.equal(await Registration.countDocuments({ facebookChannel: x }), 1);
+}

@@ -1,6 +1,6 @@
 "use strict";
 const { Message } = require("../../models/Facebook");
-const { hash } = require("./config");
+const { hash, kind } = require("./config");
 const { live, active, consented } = require("./inbox");
 const { wrap, unwrap } = require("../zaloBot/common");
 const transport = require("../egress/transport");
@@ -23,7 +23,7 @@ async function preview(client, { replyToMessageRef, text }) {
   return {
     replyToMessageRef,
     text,
-    channel: client.facebookChannel,
+    channel: kind(client.facebookChannel),
     expiresAt: row.expires.toISOString(),
     canSend: client.facebookReply === true
   };
@@ -54,7 +54,7 @@ async function finish(channel, requestId, state) {
 async function claim(access, cfg, mode) {
   const now = new Date();
   const row = await Message.findOneAndUpdate(
-    { channel: cfg.channel, state: "queued", deadline: { $gt: now }, ...(mode && { mode }) },
+    { channel: cfg.slot || cfg.channel, state: "queued", deadline: { $gt: now }, ...(mode && { mode }) },
     { $set: { state: "sending", claimedAt: now } },
     { sort: { deadline: 1 }, returnDocument: "after" }
   ).lean();
@@ -68,7 +68,7 @@ async function claim(access, cfg, mode) {
     row.deadline <= new Date() ||
     !(await Message.exists({ _id: row._id, state: "sending" }))
   ) {
-    await finish(cfg.channel, row.requestId, "cancelled");
+    await finish(cfg.slot || cfg.channel, row.requestId, "cancelled");
     return null;
   }
   return { requestId: row.requestId, ...unwrap(row.target), text: unwrap(row.reply), deadline: +row.deadline };

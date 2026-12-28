@@ -452,7 +452,7 @@ window.renderMcp = (panel, active) => {
     const fbLabel = el("label", t("facebookChannel"), "form-label required");
     fbLabel.htmlFor = channel.id;
     channel.append(new Option(t("facebookChoose"), ""));
-    for (const key of data.facebookChannels || []) channel.append(new Option(t("facebook_" + key), key));
+    for (const key of data.facebookChannels || []) channel.append(new Option(facebookLabel(key), key));
     const option = key => {
       const label = el("label", "", "form-check form-check-custom gap-2 align-items-start");
       const input = el("input", "", "form-check-input flex-shrink-0");
@@ -470,7 +470,7 @@ window.renderMcp = (panel, active) => {
       facebookAck.checked = facebookReply.checked = false;
       if (facebookNotify) {
         facebookNotify.checked = false;
-        const available = data.facebookSetup?.channels.some(c => c.channel === channel.value && c.notify);
+        const available = data.facebookSetup?.channels.some(c => c.slot === channel.value && c.notify);
         facebookNotify.disabled = !available;
         facebookNotify.parentElement.classList.toggle("d-none", !available);
       }
@@ -694,7 +694,7 @@ window.renderMcp = (panel, active) => {
     );
     if (client.facebookChannel) {
       fields.append(
-        line("facebookChannel", t("facebook_" + client.facebookChannel)),
+        line("facebookChannel", facebookLabel(client.facebookChannel)),
         line("permission", client.tools.map(t).join(" · ")),
         note("facebookNotice", "info")
       );
@@ -1246,35 +1246,34 @@ window.renderMcp = (panel, active) => {
     column.append(card);
     return column;
   }
-  const facebookManager = window.mcpFacebook({
-    t,
-    el,
-    box,
-    row,
-    button,
-    copy,
-    line,
-    note,
-    date,
-    act,
-    request,
-    snapshot: () => data,
-    connected,
-    register: channel => {
-      if (!editor.hidden) {
-        editor.scrollIntoView({ block: "center" });
-        return;
-      }
-      registration();
-      editor.querySelector("#mcp-facebook_messages_list")?.click();
-      const selector = editor.querySelector("#mcp-facebook-channel");
-      if (selector) {
-        selector.value = channel;
-        selector.dispatchEvent(new Event("change", { bubbles: true }));
-        facebookManager.close();
-      }
+  function facebookLabel(key) {
+    const slot = data.facebookSetup?.channels.find(item => item.slot === key);
+    return [t("facebook_" + (slot?.channel || key.split("-")[0])), slot?.label, slot?.account]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  let selectedFacebook = /^#facebook-register=((?:page|personal)(?:-[\w-]{24})?)$/.exec(location.hash)?.[1];
+  if (selectedFacebook) history.replaceState(history.state, "", location.pathname + location.search);
+  function openFacebook() {
+    const key = selectedFacebook;
+    selectedFacebook = null;
+    if (
+      !data.canManage ||
+      !data.enabled ||
+      !data.endpoint ||
+      !data.facebookChannels?.includes(key) ||
+      data.clients.some(c => c.facebookChannel === key) ||
+      data.clients.length >= data.limit
+    )
+      return;
+    registration();
+    editor.querySelector("#mcp-facebook_messages_list")?.click();
+    const select = editor.querySelector("#mcp-facebook-channel");
+    if (select) {
+      select.value = key;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
     }
-  });
+  }
   function showClients() {
     const header = box(row + " mb-4");
     const tools = box("d-flex flex-wrap gap-2");
@@ -1284,7 +1283,6 @@ window.renderMcp = (panel, active) => {
       tools.append(button("new", "light-primary", registration, "plus"));
     header.append(el("h3", t("clients") + " (" + clients.length + "/" + limit + ")", "fs-4 fw-bold mb-0"), tools);
     list.replaceChildren(header);
-    facebookManager.mount(list, tools);
     if (!canManage || !data.tools.length || !endpoint || (clients.length >= limit && !bots.some(b => b.api.active())))
       closeForm();
     for (const { api } of bots) api.reconcile(clients);
@@ -1335,7 +1333,6 @@ window.renderMcp = (panel, active) => {
       }
     },
     dismiss: () => {
-      facebookManager.close();
       closeForm();
       closeInspector();
     }
@@ -1371,12 +1368,12 @@ window.renderMcp = (panel, active) => {
       showSummary();
       showClients();
       pages.update();
+      if (selectedFacebook) openFacebook();
       if (!data.enabled || !data.canManage) expireReview();
     } catch {
       if (!live()) return;
       closeForm();
       closeInspector();
-      facebookManager.close();
       pages.clear();
       list.hidden = summary.hidden = true;
       list.replaceChildren();
@@ -1480,7 +1477,6 @@ window.renderMcp = (panel, active) => {
     if (queued) changed();
   });
   const permissionsChanged = () => {
-    facebookManager.close();
     pages.clear();
     closeInspector();
     closeForm();
@@ -1495,7 +1491,6 @@ window.renderMcp = (panel, active) => {
   return () => {
     controller.abort();
     closeForm();
-    facebookManager.close();
     pages.clear();
     closeInspector();
     socket?.off("permissions:changed", permissionsChanged);

@@ -1,0 +1,146 @@
+"use strict";
+const { Setup } = require("../../models/Facebook");
+const User = require("../../models/User");
+const { assertAccess } = require("../accountControl");
+const { id } = require("../zaloBot/common");
+const { eligible, kind } = require("./config");
+const accounts = require("./accounts");
+const access = require("../mcp/policy");
+const writes = require("../backgroundWrites");
+const runner = require("./runner");
+const { handle } = require("./hooks");
+const logger = require("../logger");
+const children = new Map();
+const warn = () => logger.warn("facebook.bridge_unavailable");
+const expiry = () => new Date(Date.now() + 18000);
+const fields = (prefix, values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [prefix + "." + k, v]));
+
+async function claim(row, slot, saved, role) {
+  const prefix = accounts.path(slot),
+    lease = id(),
+    { run, probe } = saved;
+  const base = { _id: row._id, owner: row.owner, ...fields(prefix, { version: saved.version, run }) };
+  const match = { ...base, ...fields(prefix, { lease }) };
+  const update = async (filter, set, unset = {}) =>
+    (await Setup.updateOne(filter, { $set: fields(prefix, set), $unset: fields(prefix, unset) })).matchedCount;
+  const free = { $or: [{ [prefix + ".until"]: { $exists: false } }, { [prefix + ".until"]: { $lte: new Date() } }] };
+  if (!(await update({ ...base, ...free }, { lease, until: expiry(), state: probe ? "checking" : "starting" }))) return;
+  const release = async state => {
+    const done = await update(match, { state, checkedAt: new Date() }, { lease: 1, until: 1, run: 1, probe: 1 });
+    if (done) access.changed(row.owner);
+  };
+  let child,
+    finished = false;
+  try {
+    const cfg = accounts.resolve(row, slot);
+    if (!role || !cfg?.session) throw Error("disabled");
+    const packet = message =>
+      writes.run(async guard => {
+        const live = { ...match, [prefix + ".until"]: { $gt: new Date() } };
+        const status = await Setup.findOne(live)
+          .select(prefix + ".state")
+          .lean();
+        if (!status || finished || accounts.external()) throw Error("lost_lease");
+        if (message.action === "claim" && accounts.stored(status, slot)?.state !== "online") {
+          if (probe) {
+            finished = true;
+            await release("checked");
+            return null;
+          }
+          if (!(await update(live, { state: "online", checkedAt: new Date(), lastSeenAt: new Date() })))
+            throw Error("lost_lease");
+          access.changed(row.owner);
+          return null;
+        }
+        guard.assertLease();
+        return handle(cfg, message);
+      });
+    child = runner.launch(cfg, run, !!probe, packet);
+    const record = {
+      run,
+      lease,
+      stop: () => {
+        finished = true;
+        child.stop();
+      },
+      renew: () => update({ ...match, [prefix + ".until"]: { $gt: new Date() } }, { until: expiry() }),
+      relinquish: () => update(match, { state: probe ? "checking" : "starting" }, { lease: 1, until: 1 })
+    };
+    children.set(slot, record);
+    record.done = child.done
+      .catch(warn)
+      .finally(async () => {
+        if (children.get(slot) === record) children.delete(slot);
+        if (!finished) await writes.run(() => release("failed"));
+      })
+      .catch(warn);
+  } catch {
+    child?.stop();
+    await release("failed");
+  }
+}
+async function reconcile() {
+  const row = await accounts.read();
+  const wanted = accounts.slots(row).filter(slot => kind(slot) === "personal" && accounts.stored(row, slot)?.run);
+  let role = false;
+  if (wanted.length) {
+    const owner = await User.findById(row.owner)
+      .select("role permissions active status archivedAt accountControl emailVerification")
+      .lean();
+    if (eligible(owner)) {
+      try {
+        assertAccess(owner);
+        role = true;
+      } catch {
+        /* Revoked owner cannot keep a session open. */
+      }
+    }
+  }
+  for (const [slot, child] of children) {
+    const current = accounts.stored(row, slot);
+    if (!role || child.run !== current?.run || child.lease !== current.lease || !(await child.renew())) {
+      child.stop();
+      children.delete(slot);
+      if (!role && current?.lease === child.lease) await child.relinquish();
+    }
+  }
+  for (const slot of wanted) {
+    if (!children.has(slot)) await claim(row, slot, accounts.stored(row, slot), role);
+  }
+}
+let timer, pending;
+function start() {
+  if (timer) return;
+  timer = setInterval(() => {
+    if (!pending)
+      pending = (async () => {
+        if (!children.size && (!(await accounts.shouldPoll()) || accounts.external())) return;
+        const row = await accounts.read();
+        if (!children.size && !accounts.slots(row).some(k => accounts.stored(row, k)?.run)) return;
+        await writes.run(reconcile);
+      })()
+        .catch(() => {
+          for (const c of children.values()) c.stop();
+          children.clear();
+          warn();
+        })
+        .finally(() => {
+          pending = null;
+        });
+  }, 2000);
+  timer.unref();
+}
+async function stop() {
+  clearInterval(timer);
+  timer = null;
+  await pending;
+  const active = [...children.values()];
+  for (const c of active) c.stop();
+  await Promise.all(
+    active.map(async c => {
+      await c.done;
+      await writes.run(c.relinquish);
+    })
+  );
+}
+module.exports = { start, stop, reconcile };

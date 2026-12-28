@@ -3,6 +3,8 @@ const { createHash } = require("node:crypto");
 const permissions = require("../adminPermissions");
 const tool = "facebook_messages_list";
 const channels = ["page", "personal"];
+const slotPattern = /^(page|personal)(?:-[\w-]{24})?$/;
+const kind = key => typeof key === "string" && slotPattern.exec(key)?.[1];
 const numeric = value => typeof value === "string" && /^[1-9]\d{0,24}$/.test(value);
 const secret = value => typeof value === "string" && /^[!-~]{32,4096}$/.test(value);
 const hash = (...args) => createHash("sha256").update(JSON.stringify(args)).digest("hex");
@@ -88,7 +90,7 @@ function authorized(user, client, cfg = fromEnv(client.facebookChannel)) {
     !!client.operationsRevision &&
     String(client.owner) === String(user._id) &&
     cfg?.owner === String(user._id) &&
-    cfg.channel === client.facebookChannel &&
+    (cfg.slot || cfg.channel) === client.facebookChannel &&
     binding(client, cfg) === client.binding
   );
 }
@@ -99,6 +101,8 @@ module.exports = {
   tool,
   channels,
   numeric,
+  kind,
+  slotPattern,
   hash,
   config,
   receiver,
