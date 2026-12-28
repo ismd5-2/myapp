@@ -33,7 +33,8 @@ function clean(value, key = "", depth = 0) {
     return value
       .slice(0, key === "stack" ? 12000 : key === "body" ? 20000 : 4000)
       .replace(/mcpc_[\w-]{43}/g, "[client]")
-      .replace(/(\/zalo\/webhook\/)[\w-]{24}/g, "$1[bot]")
+      .replace(/(\/(?:zalo|telegram-bot|telegram)\/webhook\/)[\w%-]+/g, "$1[bot]")
+      .replace(/(\/verify\s+)[\w-]{24}/g, "$1[redacted]")
       .replace(/(Bearer\s+)\S+/gi, "$1[redacted]")
       .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[redacted]@")
       .replace(/\/bot\d+(?::|%3A)[^/\s]+/gi, "/bot[redacted]")

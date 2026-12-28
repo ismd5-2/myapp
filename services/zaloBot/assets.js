@@ -1,196 +1,206 @@
 "use strict";
-const controls = require("./controls");
+const { forChannels } = require("./channels");
+const controlsByChannel = require("./controls");
 // Uploaded bytes are never exposed by MCP. Only the admin can create immutable,
 // expiring grants to an already configured app and a single verified group.
 const net = require("node:net");
 const { fromBufferPromise } = require("yauzl");
 const { Client } = require("../../models/Mcp");
-const { Asset, Target } = require("../../models/Zalo");
-const { id, day, wrap, unwrap, hash, check, sensitive } = require("./common");
-const provider = require("./provider");
+const { validation, id, day, wrap, unwrap, hash, sensitive } = require("./common");
+const providerByChannel = require("./provider");
 
-function scan(bytes) {
-  const path = process.env.ZALO_MCP_CLAMD_SOCKET;
-  check(path?.startsWith("/"), "unavailable", 503);
-  return new Promise((resolve, reject) => {
-    const socket = net.createConnection({ path });
-    const fail = () => {
-      socket.destroy();
-      reject(new Error("scan_unavailable"));
-    };
-    const deadline = setTimeout(fail, 5000);
-    socket.once("close", () => clearTimeout(deadline));
-    socket.once("error", fail);
-    socket.once("connect", () => {
-      const size = Buffer.alloc(4);
-      size.writeUInt32BE(bytes.length);
-      socket.write(Buffer.concat([Buffer.from("zINSTREAM\0"), size, bytes, Buffer.alloc(4)]));
-    });
-    let answer = "";
-    socket.on("data", chunk => {
-      answer += chunk.toString("ascii");
-      if (answer.length > 128) return fail();
-      if (answer.includes("\0")) {
-        if (answer !== "stream: OK\0") return fail();
-        resolve();
+module.exports = forChannels(({ channel, label, models, select }) => {
+  const controls = select(controlsByChannel);
+  const { Asset, Target } = models;
+  const { check, parse } = validation(channel);
+  const provider = select(providerByChannel);
+  function scan(bytes) {
+    const path = process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"];
+    check(path?.startsWith("/"), "unavailable", 503);
+    return new Promise((resolve, reject) => {
+      const socket = net.createConnection({ path });
+      const fail = () => {
         socket.destroy();
-      }
+        reject(new Error("scan_unavailable"));
+      };
+      const deadline = setTimeout(fail, 5000);
+      socket.once("close", () => clearTimeout(deadline));
+      socket.once("error", fail);
+      socket.once("connect", () => {
+        const size = Buffer.alloc(4);
+        size.writeUInt32BE(bytes.length);
+        socket.write(Buffer.concat([Buffer.from("zINSTREAM\0"), size, bytes, Buffer.alloc(4)]));
+      });
+      let answer = "";
+      socket.on("data", chunk => {
+        answer += chunk.toString("ascii");
+        if (answer.length > 128) return fail();
+        if (answer.includes("\0")) {
+          if (answer !== "stream: OK\0") return fail();
+          resolve();
+          socket.destroy();
+        }
+      });
+      socket.once("close", () => reject(new Error("scan_unavailable")));
     });
-    socket.once("close", () => reject(new Error("scan_unavailable")));
-  });
-}
-async function workbook(bytes) {
-  const zip = await fromBufferPromise(bytes, { strictFileNames: true, validateEntrySizes: true });
-  try {
-    check(zip.entryCount > 2 && zip.entryCount <= 300);
-    const seen = new Set();
-    let remaining = 8 * 1024 * 1024;
-    for await (const entry of zip.eachEntry()) {
-      const name = entry.fileName;
+  }
+  async function workbook(bytes) {
+    const zip = await fromBufferPromise(bytes, { strictFileNames: true, validateEntrySizes: true });
+    try {
+      check(zip.entryCount > 2 && zip.entryCount <= 300);
+      const seen = new Set();
+      let remaining = 8 * 1024 * 1024;
+      for await (const entry of zip.eachEntry()) {
+        const name = entry.fileName;
+        check(
+          !entry.isEncrypted() &&
+            !seen.has(name) &&
+            !/(?:\.bin$|\/(?:embeddings|externalLinks|activeX|macrosheets)\/)/i.test(name)
+        );
+        seen.add(name);
+        remaining -= entry.uncompressedSize;
+        check(remaining >= 0);
+        if (!["[Content_Types].xml", "xl/workbook.xml"].includes(name)) continue;
+        const stream = await zip.openReadStreamPromise(entry);
+        const chunks = [];
+        for await (const chunk of stream) chunks.push(chunk);
+        const xml = Buffer.concat(chunks).toString("utf8");
+        check(!/<!DOCTYPE|<!ENTITY|macroEnabled/i.test(xml));
+        check(
+          name === "xl/workbook.xml"
+            ? /<(?:\w+:)?workbook\b/.test(xml)
+            : xml.includes("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
+        );
+      }
       check(
-        !entry.isEncrypted() &&
-          !seen.has(name) &&
-          !/(?:\.bin$|\/(?:embeddings|externalLinks|activeX|macrosheets)\/)/i.test(name)
+        seen.has("xl/workbook.xml") &&
+          seen.has("[Content_Types].xml") &&
+          [...seen].some(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
       );
-      seen.add(name);
-      remaining -= entry.uncompressedSize;
-      check(remaining >= 0);
-      if (!["[Content_Types].xml", "xl/workbook.xml"].includes(name)) continue;
-      const stream = await zip.openReadStreamPromise(entry);
-      const chunks = [];
-      for await (const chunk of stream) chunks.push(chunk);
-      const xml = Buffer.concat(chunks).toString("utf8");
-      check(!/<!DOCTYPE|<!ENTITY|macroEnabled/i.test(xml));
-      check(
-        name === "xl/workbook.xml"
-          ? /<(?:\w+:)?workbook\b/.test(xml)
-          : xml.includes("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
-      );
+    } finally {
+      zip.close();
     }
-    check(
-      seen.has("xl/workbook.xml") &&
-        seen.has("[Content_Types].xml") &&
-        [...seen].some(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
-    );
-  } finally {
-    zip.close();
   }
-}
-async function validate(media) {
-  const { format, base64 } = provider.media(media);
-  const bytes = Buffer.from(base64, "base64");
-  if (format === "png" || format === "jpg") {
-    const sharp = require("sharp");
-    const img = sharp(bytes, { limitInputPixels: 16000000, failOn: "warning" });
-    const meta = await img.metadata();
-    check(meta.format === (format === "jpg" ? "jpeg" : format) && !(meta.pages > 1));
-    await img.stats();
-  } else if (format === "pdf") {
-    const data = bytes.toString("latin1");
-    check(
-      /^%PDF-[12]\.\d\b/.test(data) && /\b\d+\s+\d+\s+obj\b/.test(data) && /startxref\s+\d+\s+%%EOF\s*$/.test(data)
-    );
-    check(!/\/(?:JavaScript|JS|Launch|OpenAction|EmbeddedFile|Encrypt|RichMedia|XFA)\b/i.test(data));
-  } else if (format === "xlsx") await workbook(bytes);
-  else if (format === "aac") {
-    let pos = 0;
-    while (pos < bytes.length) {
+  async function validate(media) {
+    const { format, base64 } = provider.media(media);
+    const bytes = Buffer.from(base64, "base64");
+    if (format === "png" || format === "jpg") {
+      const sharp = require("sharp");
+      const img = sharp(bytes, { limitInputPixels: 16000000, failOn: "warning" });
+      const meta = await img.metadata();
+      check(meta.format === (format === "jpg" ? "jpeg" : format) && !(meta.pages > 1));
+      await img.stats();
+    } else if (format === "pdf") {
+      const data = bytes.toString("latin1");
       check(
-        pos + 7 <= bytes.length &&
-          bytes[pos] === 255 &&
-          (bytes[pos + 1] & 0xf6) === 0xf0 &&
-          ((bytes[pos + 2] >> 2) & 15) < 13
+        /^%PDF-[12]\.\d\b/.test(data) && /\b\d+\s+\d+\s+obj\b/.test(data) && /startxref\s+\d+\s+%%EOF\s*$/.test(data)
       );
-      const size = ((bytes[pos + 3] & 3) << 11) + (bytes[pos + 4] << 3) + (bytes[pos + 5] >> 5);
-      check(size > 7 && pos + size <= bytes.length);
-      pos += size;
+      check(!/\/(?:JavaScript|JS|Launch|OpenAction|EmbeddedFile|Encrypt|RichMedia|XFA)\b/i.test(data));
+    } else if (format === "xlsx") await workbook(bytes);
+    else if (format === "aac") {
+      let pos = 0;
+      while (pos < bytes.length) {
+        check(
+          pos + 7 <= bytes.length &&
+            bytes[pos] === 255 &&
+            (bytes[pos + 1] & 0xf6) === 0xf0 &&
+            ((bytes[pos + 2] >> 2) & 15) < 13
+        );
+        const size = ((bytes[pos + 3] & 3) << 11) + (bytes[pos + 4] << 3) + (bytes[pos + 5] >> 5);
+        check(size > 7 && pos + size <= bytes.length);
+        pos += size;
+      }
+    } else check(false);
+    return bytes;
+  }
+  async function verify(media) {
+    try {
+      await scan(await validate(media));
+    } catch {
+      check(false, "invalid", 400);
     }
-  } else check(false);
-  return bytes;
-}
-async function verify(media) {
-  try {
-    await scan(await validate(media));
-  } catch {
-    check(false, "invalid", 400);
   }
-}
-const digest = (item, content) =>
-  hash(
-    item._id,
-    item.bot,
-    item.client,
-    item.groupRef,
-    item.targetRevision,
-    item.botRevision,
-    item.format,
-    item.alias,
-    item.automatic,
-    item.expires.toISOString(),
-    content
-  );
-async function save(bot, input) {
-  check((await controls.read()).media && bot.active && bot.verified && bot.groups && bot.mcp);
-  check(Boolean(input.media) !== Boolean(input.sticker) && !sensitive.test(input.alias), "invalid", 400);
-  const { client, groupRef, alias, automatic } = input;
-  const app = await Client.findOne({
-    _id: client,
-    owner: bot.owner,
-    tool: "zalo_group_send",
-    zaloVersion: 1,
-    "zalo.botRef": bot._id,
-    "zalo.groups.groupRef": groupRef
-  }).lean();
-  const target = await Target.findOne({
-    _id: groupRef,
-    kind: "GROUP",
-    bot: bot._id,
-    state: "active",
-    owner: bot.owner
-  }).lean();
-  check(app && target);
-  const format = input.media?.format || "sticker";
-  const content = input.media ? { media: input.media } : { sticker: input.sticker };
-  if (input.media) await verify(input.media);
-  const row = {
-    _id: id(),
-    bot: bot._id,
-    owner: bot.owner,
-    client,
-    groupRef,
-    targetRevision: target.revision,
-    botRevision: bot.revision,
-    format,
-    alias,
-    automatic,
-    expires: new Date(Date.now() + input.days * day)
-  };
-  await Asset.create({ ...row, digest: digest(row, content), body: wrap(content) });
-  return { assetRef: row._id };
-}
-async function get({ bot, target, client, assetRef, digest: expected, dispatch = false }) {
-  if (!(await controls.read()).media || target.kind !== "GROUP") return null;
-  const row = await Asset.findOne({
-    _id: assetRef,
-    owner: bot.owner,
-    bot: bot._id,
-    client: client._id,
-    groupRef: target._id,
-    targetRevision: target.revision,
-    botRevision: bot.revision,
-    expires: { $gt: new Date() }
-  })
-    .select("+body")
-    .lean();
-  if (!row || (expected && expected !== row.digest) || (row.format !== "sticker" && !process.env.ZALO_MCP_CLAMD_SOCKET))
-    return null;
-  const content = unwrap(row.body);
-  if (digest(row, content) !== row.digest) return null;
-  if (dispatch) {
-    if (!expected) return null;
-    if (content.media) await verify(content.media);
-    return content;
+  const digest = (item, content) =>
+    hash(
+      item._id,
+      item.bot,
+      item.client,
+      item.groupRef,
+      item.targetRevision,
+      item.botRevision,
+      item.format,
+      item.alias,
+      item.automatic,
+      item.expires.toISOString(),
+      content
+    );
+  async function save(bot, input) {
+    check((await controls.read()).media && bot.active && bot.verified && bot.groups && bot.mcp);
+    check(Boolean(input.media) !== Boolean(input.sticker) && !sensitive.test(input.alias), "invalid", 400);
+    const { client, groupRef, alias, automatic } = input;
+    const app = await Client.findOne({
+      _id: client,
+      owner: bot.owner,
+      tool: channel + "_group_send",
+      [channel + "Version"]: 1,
+      [channel + ".botRef"]: bot._id,
+      [channel + ".groups.groupRef"]: groupRef
+    }).lean();
+    const target = await Target.findOne({
+      _id: groupRef,
+      kind: "GROUP",
+      bot: bot._id,
+      state: "active",
+      owner: bot.owner
+    }).lean();
+    check(app && target);
+    const format = input.media?.format || "sticker";
+    const content = input.media ? { media: input.media } : { sticker: input.sticker };
+    if (input.media) await verify(input.media);
+    const row = {
+      _id: id(),
+      bot: bot._id,
+      owner: bot.owner,
+      client,
+      groupRef,
+      targetRevision: target.revision,
+      botRevision: bot.revision,
+      format,
+      alias,
+      automatic,
+      expires: new Date(Date.now() + input.days * day)
+    };
+    await Asset.create({ ...row, digest: digest(row, content), body: wrap(content) });
+    return { assetRef: row._id };
   }
-  return { digest: row.digest, alias: row.alias, format: row.format, automatic: row.automatic };
-}
-module.exports = { save, get, validate };
+  async function get({ bot, target, client, assetRef, digest: expected, dispatch = false }) {
+    if (!(await controls.read()).media || target.kind !== "GROUP") return null;
+    const row = await Asset.findOne({
+      _id: assetRef,
+      owner: bot.owner,
+      bot: bot._id,
+      client: client._id,
+      groupRef: target._id,
+      targetRevision: target.revision,
+      botRevision: bot.revision,
+      expires: { $gt: new Date() }
+    })
+      .select("+body")
+      .lean();
+    if (
+      !row ||
+      (expected && expected !== row.digest) ||
+      (row.format !== "sticker" && !process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"])
+    )
+      return null;
+    const content = unwrap(row.body);
+    if (digest(row, content) !== row.digest) return null;
+    if (dispatch) {
+      if (!expected) return null;
+      if (content.media) await verify(content.media);
+      return content;
+    }
+    return { digest: row.digest, alias: row.alias, format: row.format, automatic: row.automatic };
+  }
+  return { save, get, validate };
+});

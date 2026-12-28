@@ -68,6 +68,8 @@ async function control(req) {
   if (stop || action === "disableOps") {
     await require("../zaloBot/outbox").cancel({ source: { $in: ["mcp", "consent"] } });
     await require("../zaloBot/inbox").cancel({});
+    await require("../zaloBot/outbox").telegram.cancel({ source: { $in: ["mcp", "consent"] } });
+    await require("../zaloBot/inbox").telegram.cancel({});
     await require("../facebook/inbox").cancel({});
   }
   if (stop) await sweep();

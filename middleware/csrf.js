@@ -28,8 +28,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  */
 const CSRF_EXEMPT_PATHS = [
   /^\/api\/integrations\/facebook\/(?:webhook|bridge)$/,
-
-  /^\/api\/integrations\/zalo\/webhook\/[\w-]{24}$/,
+  /^\/api\/integrations\/(?:zalo|telegram-bot)\/webhook\/[\w-]{24}$/,
   // Exact machine endpoints authenticate exclusively by OAuth credentials.
   // Registration, consent and switch operations remain on the protected Admin API.
   /^\/mcp(?:\/oauth\/(?:token|revoke))?$/,

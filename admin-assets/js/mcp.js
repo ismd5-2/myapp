@@ -72,23 +72,27 @@ window.renderMcp = (panel, active) => {
     message.replaceChildren();
     if (msg) message.append(msg);
   }
-  const zalo = window.mcpZalo({
-    snapshot: () => data,
-    editor,
-    el,
-    box,
-    row,
-    live,
-    request,
-    act,
-    refresh,
-    closeForm,
-    closeInspector,
-    date,
-    signal
-  });
+  const bots = ["zalo", "telegram"].map(channel => ({
+    channel,
+    api: window.mcpZalo({
+      channel,
+      snapshot: () => data,
+      editor,
+      el,
+      box,
+      row,
+      live,
+      request,
+      act,
+      refresh,
+      closeForm,
+      closeInspector,
+      date,
+      signal
+    })
+  }));
   function closeForm() {
-    zalo.clear();
+    for (const { api } of bots) api.clear();
     App.ui.unmount(editor);
     editor.replaceChildren();
     editor.hidden = true;
@@ -474,31 +478,34 @@ window.renderMcp = (panel, active) => {
     channel.addEventListener("change", resetChannel);
     resetChannel();
     fields.append(facebook);
-    const groups = box("col-12");
-    const optionsZalo = data.zaloGroups || [];
-    groups.append(note(optionsZalo.length ? "zaloGroups" : "zaloEmpty", "info"));
-    const zaloChoices = optionsZalo.map(item => {
-      const line = box("d-flex flex-wrap gap-4 py-3 border-bottom");
-      const destination = el("label", "", "d-flex gap-2 align-items-center text-break");
-      const enabled = el("input", "", "form-check-input flex-shrink-0");
-      enabled.type = "checkbox";
-      enabled.checked = false;
-      const mode = el("label", "", "d-flex gap-2 align-items-center text-break");
-      const auto = el("input", "", "form-check-input flex-shrink-0");
-      auto.type = "checkbox";
-      auto.disabled = !enabled.checked || !data.zaloGroupSend;
-      enabled.addEventListener("change", () => {
-        auto.disabled = !enabled.checked || !data.zaloGroupSend;
-        if (!enabled.checked) auto.checked = false;
+    const destinations = bots.map(({ channel, api }) => {
+      const groups = box("col-12");
+      const options = data[channel + "Groups"] || [];
+      groups.append(note(options.length ? channel + "Groups" : channel + "Empty", "info"));
+      const choices = options.map(item => {
+        const line = box("d-flex flex-wrap gap-4 py-3 border-bottom");
+        const destination = el("label", "", "d-flex gap-2 align-items-center text-break");
+        const enabled = el("input", "", "form-check-input flex-shrink-0");
+        enabled.type = "checkbox";
+        enabled.checked = false;
+        const mode = el("label", "", "d-flex gap-2 align-items-center text-break");
+        const auto = el("input", "", "form-check-input flex-shrink-0");
+        auto.type = "checkbox";
+        auto.disabled = !enabled.checked || !data[channel + "GroupSend"];
+        enabled.addEventListener("change", () => {
+          auto.disabled = !enabled.checked || !data[channel + "GroupSend"];
+          if (!enabled.checked) auto.checked = false;
+        });
+        destination.append(enabled, el("span", item.bot + " · " + item.alias));
+        mode.append(auto, el("span", t(channel + "Auto")));
+        line.append(destination, mode);
+        groups.append(line);
+        return { item, enabled, auto };
       });
-      destination.append(enabled, el("span", item.bot + " · " + item.alias));
-      mode.append(auto, el("span", t("zaloAuto")));
-      line.append(destination, mode);
-      groups.append(line);
-      return { item, enabled, auto };
+      const privateBot = api.registration(groups);
+      fields.append(groups);
+      return { channel, groups, choices, privateBot };
     });
-    const privateBot = zalo.registration(groups);
-    fields.append(groups);
     const target = el("textarea", "", "form-control font-monospace");
     target.rows = 5;
     target.maxLength = 1000;
@@ -516,7 +523,7 @@ window.renderMcp = (panel, active) => {
       facebook.hidden = facebook.disabled = tool !== "facebook_messages_list";
       facebook.classList.toggle("d-none", facebook.hidden);
       channel.required = !facebook.disabled;
-      groups.hidden = tool !== "zalo_group_send";
+      for (const { groups, channel } of destinations) groups.hidden = tool !== channel + "_group_send";
       phone.hidden = phone.disabled = tool !== "mika_task_propose";
       phone.required = !phone.disabled;
       reportRow.hidden = report.disabled = tool !== "addon_report";
@@ -602,12 +609,14 @@ window.renderMcp = (panel, active) => {
         values.facebookReply = facebookReply.checked;
         values.facebookNotify = !!facebookNotify?.checked;
       }
-      if (values.tool === "zalo_group_send") {
-        const checked = zaloChoices.filter(c => c.enabled.checked);
+      const destination = destinations.find(d => values.tool === d.channel + "_group_send");
+      if (destination) {
+        const { channel, choices, privateBot } = destination;
+        const checked = choices.filter(c => c.enabled.checked);
         if (!checked.length && privateBot?.value) {
-          const bot = data.zaloBots.find(b => b.botRef === privateBot.value);
-          if (!bot) return App.toast(t("zaloEmpty"), true);
-          values.zaloBotRef = bot.botRef;
+          const bot = data[channel + "Bots"].find(b => b.botRef === privateBot.value);
+          if (!bot) return App.toast(t(channel + "Empty"), true);
+          values[channel + "BotRef"] = bot.botRef;
           values.privatePolicy = {
             ...bot.defaults,
             allowInitiate: false,
@@ -617,13 +626,13 @@ window.renderMcp = (panel, active) => {
             allowReply: true
           };
         } else if (privateBot?.value || checked.length > 20 || new Set(checked.map(c => c.item.botRef)).size !== 1)
-          return App.toast(t("zaloGroups"), true);
-        values.zaloGroups = checked.map(c => ({
+          return App.toast(t(channel + "Groups"), true);
+        values[channel + "Groups"] = checked.map(c => ({
           groupRef: c.item.groupRef,
           automatic: c.auto.checked,
-          ...(!data.zaloGroupSend && {
+          ...(!data[channel + "GroupSend"] && {
             policy: {
-              ...data.zaloBots.find(b => b.botRef === c.item.botRef).defaults,
+              ...data[channel + "Bots"].find(b => b.botRef === c.item.botRef).defaults,
               allowInitiate: false,
               readIncoming: true
             }
@@ -692,16 +701,17 @@ window.renderMcp = (panel, active) => {
       if (client.facebookNotify) fields.append(note("facebookNotify", "info"));
       if (client.tools.includes("facebook_reply_send")) fields.append(note("facebookReply"));
     }
-    if (client.zalo) {
-      fields.append(
-        note("zalo_group_sendHint"),
-        line("zaloBot", client.zalo.bot),
-        line("zaloDaily", client.zalo.daily),
-        line("zaloRate", client.zalo.groupRate),
-        note("zaloSession", "info")
-      );
-      zalo.summary(fields, client);
-    }
+    for (const { channel, api } of bots)
+      if (client[channel]) {
+        fields.append(
+          note(channel + "_group_sendHint"),
+          line(channel + "Bot", client[channel].bot),
+          line(channel + "Daily", client[channel].daily),
+          line(channel + "Rate", client[channel].groupRate),
+          note(channel + "Session", "info")
+        );
+        api.summary(fields, client);
+      }
     if (client.extension) fields.append(line("extensionSelect", reportLabel(client.extension), true));
     if (client.parameters)
       fields.append(line("requestParams", JSON.stringify(client.parameters), true), line("boundEnv", client.boundary));
@@ -860,7 +870,11 @@ window.renderMcp = (panel, active) => {
       const save = button("saveDuration", "primary", () => {
         const durationHours = Number(select.value);
         act({
-          confirm: client.zalo ? "confirmZaloDuration" : "confirmDuration",
+          confirm: client.telegram
+            ? "confirmTelegramDuration"
+            : client.zalo
+              ? "confirmZaloDuration"
+              : "confirmDuration",
           perform: async () => {
             await request(path + "/duration", "PUT", { revision: client.durationRevision, durationHours });
             if (attached()) closeInspector();
@@ -1215,7 +1229,7 @@ window.renderMcp = (panel, active) => {
     );
     body.append(head, meta);
     if (client.originChanged) body.append(note("originChanged"));
-    if (client.zalo && data.canManage) zalo.openButton(body, client);
+    for (const { channel, api } of bots) if (client[channel] && data.canManage) api.openButton(body, client);
     body.append(identity(client));
     const footer = box(row + " border-top border-gray-200 pt-4 mt-auto");
     footer.append(
@@ -1271,8 +1285,9 @@ window.renderMcp = (panel, active) => {
     header.append(el("h3", t("clients") + " (" + clients.length + "/" + limit + ")", "fs-4 fw-bold mb-0"), tools);
     list.replaceChildren(header);
     facebookManager.mount(list, tools);
-    if (!canManage || !data.tools.length || !endpoint || (clients.length >= limit && !zalo.active())) closeForm();
-    zalo.reconcile(clients);
+    if (!canManage || !data.tools.length || !endpoint || (clients.length >= limit && !bots.some(b => b.api.active())))
+      closeForm();
+    for (const { api } of bots) api.reconcile(clients);
     if (clients.length) {
       const grid = box("row gy-4 mx-0");
       for (const client of clients) grid.append(clientCard(client));

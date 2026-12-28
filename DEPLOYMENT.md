@@ -1,10 +1,10 @@
-## [Messenger MCP · 1.174.0 · 28/12/2026](docs/FACEBOOK_MESSENGER.md)
+## MCP · [Telegram 1.175.0](docs/TELEGRAM_BOT.md) · [Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md)
 
-Mặc định tắt. Cấu hình ở MCP Server → Ứng dụng → Kênh Facebook.
+Mặc định tắt. Xem cấu hình theo kênh.
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
-## [Zalo MCP và long polling · 1.173.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
+## [Zalo MCP · 1.173.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
 
 Mặc định tắt. Đặt timeout đọc của proxy 60 giây. Dừng bot và tiến trình chờ trước khi quay lui.
 

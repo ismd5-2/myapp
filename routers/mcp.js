@@ -55,10 +55,10 @@ for (const route of ["token", "revoke"]) {
   );
 }
 router.all(
-  "/mcp/zalo/events/wait",
+  ["/mcp/zalo/events/wait", "/mcp/telegram/events/wait"],
   endpoint((req, res, origin) => {
     if (req.method !== "GET") return res.set("Allow", "GET").status(405).end();
-    return zaloEvents.wait(req, res, origin);
+    return (req.path.startsWith("/mcp/telegram/") ? zaloEvents.telegram : zaloEvents).wait(req, res, origin);
   })
 );
 router.post("/mcp", endpoint(transport.serve));

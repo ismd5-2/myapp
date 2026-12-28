@@ -68,6 +68,7 @@ async function bootstrap() {
   await services.permissionEngine.init();
   require("./services/facebook/worker").start();
   require("./services/zaloBot/worker").start();
+  require("./services/zaloBot/worker").telegram.start();
   require("./services/cloudflareManagerOperations").register();
   require("./services/codeEditorPreviewSetup").register();
   services.languageTranslation.init();
@@ -189,6 +190,9 @@ function beginDrain() {
   require("./services/zaloBot/worker")
     .stop()
     .catch(() => logger.warn("zalo.stop_failed"));
+  require("./services/zaloBot/worker")
+    .telegram.stop()
+    .catch(() => logger.warn("telegram.stop_failed"));
   mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
   keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
   let outboxPending = true;
@@ -267,6 +271,9 @@ async function shutdown(signal) {
       await require("./services/zaloBot/worker")
         .stop()
         .catch(() => logger.warn("zalo.stop_failed"));
+      await require("./services/zaloBot/worker")
+        .telegram.stop()
+        .catch(() => logger.warn("telegram.stop_failed"));
       await mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
       await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
       await services.securityDefense.stop();

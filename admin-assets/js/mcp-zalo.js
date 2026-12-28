@@ -1,7 +1,21 @@
 "use strict";
 // The client editor owns its draft until explicit save or dismissal.
-window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh, closeForm, closeInspector, date }) => {
-  const t = key => App.t(["zalo", key].join("."));
+window.mcpZalo = ({
+  channel = "zalo",
+  snapshot,
+  editor,
+  el,
+  box,
+  row,
+  live,
+  request,
+  act,
+  refresh,
+  closeForm,
+  closeInspector,
+  date
+}) => {
+  const t = key => (channel === "telegram" ? App.t(["telegram", key].join(".")) : App.t(["zalo", key].join(".")));
   const hint = (key, tone = "gray-600") => el("div", t(key), "fs-7 text-break text-" + tone);
   const cap = text => el("strong", text, "text-gray-900 text-break");
   const stack = () => box("d-flex flex-column gap-4 min-w-0");
@@ -9,7 +23,7 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
   const btn = (key, run, tone = "light-primary") => {
     const n = el("button", t(key), "btn btn-sm text-wrap btn-" + tone);
     n.type = "button";
-    n.dataset.zaloAction = key;
+    n.dataset[channel + "Action"] = key;
     n.addEventListener("click", run);
     return n;
   };
@@ -23,13 +37,18 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
   };
   function registration(parent) {
     const data = snapshot();
-    if (!data.zaloRead || !data.zaloPrivateReply || !data.zaloBots?.length) return;
+    if (!data[channel + "Read"] || !data[channel + "PrivateReply"] || !data[channel + "Bots"]?.length) return;
     parent.append(hint("privateOnlyHelp"));
-    return dropdown(parent, t("privateOnly"), [["", t("none")], ...data.zaloBots.map(b => [b.botRef, b.bot])], "");
+    return dropdown(
+      parent,
+      t("privateOnly"),
+      [["", t("none")], ...data[channel + "Bots"].map(b => [b.botRef, b.bot])],
+      ""
+    );
   }
   const grants = ["readIncoming", "rawWebhook", "ackIncoming", "allowReply", "allowInitiate"];
   function summary(parent, client) {
-    const { groups, privatePolicy } = client.zalo;
+    const { groups, privatePolicy } = client[channel];
     for (const g of [
       ...groups,
       ...(privatePolicy?.audience && privatePolicy.audience !== "off"
@@ -59,18 +78,18 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
   function reconcile(clients) {
     if (!editing) return;
     const client = clients.find(c => c.id === editing.client.id);
-    if (!client?.zalo || client.paused || !snapshot().operations) return closeForm();
-    if (client.zalo.revision !== editing.client.zalo.revision) editing.stale.hidden = false;
+    if (!client?.[channel] || client.paused || !snapshot().operations) return closeForm();
+    if (client[channel].revision !== editing.client[channel].revision) editing.stale.hidden = false;
   }
   function openButton(parent, client) {
-    if (client.zalo.stale) return parent.append(hint("stale", "warning"));
-    if (!client.paused && snapshot().operations) parent.append(btn("zaloAccess", () => open(client), "primary"));
+    if (client[channel].stale) return parent.append(hint("stale", "warning"));
+    if (!client.paused && snapshot().operations) parent.append(btn(channel + "Access", () => open(client), "primary"));
   }
   function open(client) {
     closeForm();
     closeInspector();
     const data = snapshot(),
-      flags = data.zaloFlags || {};
+      flags = data[channel + "Flags"] || {};
     const card = box("card card-flush border p-4 p-md-6 gap-4 text-break min-w-0");
     const stale = hint("stale", "warning");
     stale.hidden = true;
@@ -80,10 +99,10 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
     const path = "/clients/" + encodeURIComponent(client.id);
     const top = box(row);
     top.append(
-      el("h3", t("zaloAccess") + " · " + client.name, "fs-4 mb-0 text-break"),
+      el("h3", t(channel + "Access") + " · " + client.name, "fs-4 mb-0 text-break"),
       btn("closeEditor", closeForm, "light")
     );
-    card.append(top, cap(client.zalo.bot), stale);
+    card.append(top, cap(client[channel].bot), stale);
     const nav = box("nav nav-tabs nav-line-tabs nav-line-tabs-2x gap-4 flex-wrap");
     nav.setAttribute("role", "tablist");
     card.append(nav);
@@ -93,12 +112,12 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
     const tab = (key, init) => {
       const control = el("button", t(key), "nav-link mx-0 text-wrap");
       control.type = "button";
-      control.dataset.zaloTab = key;
-      control.id = "mcp-zalo-tab-" + key;
+      control.dataset[channel + "Tab"] = key;
+      control.id = "mcp-" + channel + "-tab-" + key;
       control.setAttribute("role", "tab");
-      control.setAttribute("aria-controls", "mcp-zalo-pane-" + key);
+      control.setAttribute("aria-controls", "mcp-" + channel + "-pane-" + key);
       const pane = box("min-w-0");
-      pane.id = "mcp-zalo-pane-" + key;
+      pane.id = "mcp-" + channel + "-pane-" + key;
       pane.setAttribute("role", "tabpanel");
       pane.setAttribute("aria-labelledby", control.id);
       nav.append(control);
@@ -111,7 +130,7 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
           item.pane.hidden = !selected;
           item.control.classList.toggle("active", selected);
           item.control.setAttribute("aria-selected", String(selected));
-          if (!selected) item.pane.querySelector("[data-zalo-secret]")?.remove();
+          if (!selected) item.pane.querySelector("[data-" + channel + "-secret]")?.remove();
         }
         if (!pane.childElementCount) {
           init(pane);
@@ -122,10 +141,10 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
     function membership(groupRef, operation) {
       return act({
         perform: async () => {
-          const item = data.zaloGroups.find(g => g.groupRef === groupRef);
+          const item = data[channel + "Groups"].find(g => g.groupRef === groupRef);
           if (!item || !current()) return;
-          const body = { revision: client.zalo.revision, groupRef, membership: operation };
-          const send = action => request(path + "/zalo-policy", "POST", { ...body, action });
+          const body = { revision: client[channel].revision, groupRef, membership: operation };
+          const send = action => request(path + "/" + channel + "-policy", "POST", { ...body, action });
           const preview = await send("preview");
           const ask = [
             client.name + " · " + item.bot + " · " + item.alias,
@@ -151,7 +170,7 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
       form.autocomplete = "off";
       form.onsubmit = e => e.preventDefault();
       const targetName = group ? g.alias : t("privateChat");
-      const scope = [client.name, client.zalo.bot, targetName].join(" · ");
+      const scope = [client.name, client[channel].bot, targetName].join(" · ");
       const title = box(row);
       title.append(cap(targetName));
       if (g.remaining)
@@ -187,7 +206,7 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
           "min-w-0 " + (check ? "form-check-input flex-shrink-0 m-0" : "form-control form-control-sm")
         );
         n.type = type;
-        n.dataset.zaloField = key;
+        n.dataset[channel + "Field"] = key;
         if (check) n.checked = value;
         else n.value = value;
         if (check) wrap.append(n, el("span", caption, "text-break"));
@@ -218,12 +237,12 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
       const controls = box("d-flex flex-wrap gap-4 align-items-center");
       for (const k of grants) {
         if (!group && k === "allowInitiate") continue;
-        if (k === "rawWebhook" && !data.zaloRaw) continue;
+        if (k === "rawWebhook" && !data[channel + "Raw"]) continue;
         const field = input(controls, k, p[k], "checkbox");
         if (
-          (group && !data.zaloGroupSend && ["allowInitiate", "allowReply"].includes(k)) ||
-          (k !== "allowInitiate" && !data.zaloRead) ||
-          (!group && k === "allowReply" && !data.zaloPrivateReply)
+          (group && !data[channel + "GroupSend"] && ["allowInitiate", "allowReply"].includes(k)) ||
+          (k !== "allowInitiate" && !data[channel + "Read"]) ||
+          (!group && k === "allowReply" && !data[channel + "PrivateReply"])
         )
           field.disabled = true;
       }
@@ -273,7 +292,7 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
       let automatic;
       if (group) {
         automatic = input(form, "automatic", g.automatic, "checkbox", t("templates"));
-        automatic.disabled = !data.zaloGroupSend;
+        automatic.disabled = !data[channel + "GroupSend"];
         delete readers.automatic;
       }
       const fold = key => {
@@ -350,8 +369,8 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
         act({
           perform: async () => {
             if (!current()) return;
-            const base = { revision: client.zalo.revision, ...(group ? { groupRef: g.groupRef } : {}) };
-            const submit = body => request(path + "/zalo-policy", "POST", { ...base, ...body });
+            const base = { revision: client[channel].revision, ...(group ? { groupRef: g.groupRef } : {}) };
+            const submit = body => request(path + "/" + channel + "-policy", "POST", { ...base, ...body });
             if (action === "stop") {
               if (!(await App.confirm(scope + "\n" + t("stopAIConfirm"))) || !current()) return;
               await submit({ action });
@@ -414,19 +433,19 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
       sample.append(btn("tryDraft", () => apply("preview", true), "light-primary"));
       const actions = box(row);
       if (!p.stopped) actions.append(btn("stopAI", () => apply("stop"), "light-danger"));
-      if (group && (client.zalo.groups.length > 1 || client.zalo.privatePolicy?.readIncoming)) {
+      if (group && (client[channel].groups.length > 1 || client[channel].privatePolicy?.readIncoming)) {
         actions.append(btn("removeGroup", () => membership(g.groupRef, "remove"), "light-danger"));
       }
       actions.append(btn("reviewChanges", () => apply("save"), "primary"));
       form.append(sample, output, actions);
       parent.append(form);
     }
-    const available = data.zaloGroups.filter(
-      g => g.botRef === client.zalo.botRef && !client.zalo.groups.some(c => c.groupRef === g.groupRef)
+    const available = data[channel + "Groups"].filter(
+      g => g.botRef === client[channel].botRef && !client[channel].groups.some(c => c.groupRef === g.groupRef)
     );
-    if (client.zalo.groups.length || available.length)
+    if (client[channel].groups.length || available.length)
       tab("groupChat", pane => {
-        if (available.length && client.zalo.groups.length < 20) {
+        if (available.length && client[channel].groups.length < 20) {
           const add = box(row + " mb-4");
           const group = dropdown(
             add,
@@ -437,21 +456,21 @@ window.mcpZalo = ({ snapshot, editor, el, box, row, live, request, act, refresh,
           add.append(btn("addGroup", () => membership(group.value, "add")));
           pane.append(add);
         }
-        for (const g of client.zalo.groups) target(pane, g);
+        for (const g of client[channel].groups) target(pane, g);
       });
-    if (client.zalo.privatePolicy && data.zaloRead)
-      tab("privateChat", pane => target(pane, { policy: client.zalo.privatePolicy }));
-    if (data.zaloRead) tab("events", pane => webhook(pane, path, current));
+    if (client[channel].privatePolicy && data[channel + "Read"])
+      tab("privateChat", pane => target(pane, { policy: client[channel].privatePolicy }));
+    if (data[channel + "Read"]) tab("events", pane => webhook(pane, path, current));
     tabs[0]?.control.click();
     card.scrollIntoView({ block: "start" });
     card.style.scrollMarginTop = "8rem";
   }
   async function webhook(pane, path, current) {
-    const endpoint = path + "/zalo-webhook";
+    const endpoint = path + "/" + channel + "-webhook";
     const active = () => current() && pane.isConnected && !pane.hidden;
     const showSecret = value => {
       const block = box("rounded border border-warning p-4 d-flex flex-column gap-3 min-w-0");
-      block.dataset.zaloSecret = "";
+      block.dataset[channel + "Secret"] = "";
       block.append(
         hint("keyOnce", "warning"),
         el("code", value, "text-break"),

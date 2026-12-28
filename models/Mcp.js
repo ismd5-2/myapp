@@ -62,6 +62,7 @@ const client = new Schema(
         "system_version",
         "notifyvn_send",
         "zalo_group_send",
+        "telegram_group_send",
         "facebook_messages_list",
         "mika_task_propose",
         "task_retry_request",
@@ -109,9 +110,14 @@ const client = new Schema(
     facebookNotify: Boolean,
     facebookReply: Boolean,
     zaloVersion: Number,
+    telegramWait: { type: String, select: false },
+    telegramWaitRequests: { type: [Date], default: undefined, select: false },
     zaloWait: { type: String, select: false },
     zaloWaitRequests: { type: [Date], default: undefined, select: false },
     zaloRoutes: { type: [String], default: undefined, select: false },
+    telegram: { type: Schema.Types.Mixed },
+    telegramVersion: Number,
+    telegramRoutes: { type: [String], default: undefined, select: false },
     mikaDevice: { type: id },
     taskIds: { type: [id], default: undefined },
     paused: { type: Boolean, default: false },
@@ -132,6 +138,10 @@ client.index(
   { unique: true, partialFilterExpression: { facebookChannel: { $type: "string" } } }
 );
 client.index({ zaloRoutes: 1 }, { unique: true, partialFilterExpression: { "zaloRoutes.0": { $exists: true } } });
+client.index(
+  { telegramRoutes: 1 },
+  { unique: true, partialFilterExpression: { "telegramRoutes.0": { $exists: true } } }
+);
 
 client.index({ "grant.accessHash": 1 }, { unique: true, sparse: true });
 

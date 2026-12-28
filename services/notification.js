@@ -237,6 +237,7 @@ async function create({
     !journalScope &&
     !taskScope &&
     !data?.zaloBudget &&
+    !data?.telegramBudget &&
     type !== "notifyvn" &&
     (safeCategory !== "messages" || data?.approvalId)
   )

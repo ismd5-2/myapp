@@ -1,3 +1,7 @@
+## [Telegram Bot và MCP · 1.175.0](TELEGRAM_BOT.md)
+
+Core quản lý bot riêng, liên kết chủ đề, duyệt gửi, thông báo, cảnh báo và 10 công cụ MCP. Kiểm thử cục bộ dùng MongoDB, SDK MCP, Chromium và Bot API giả lập. Kích hoạt và nghiệm thu với bot riêng trên HTTPS là bước vận hành độc lập.
+
 ## [Tiện ích · 1.173.1](ADDONS.md)
 
 Các lượt chạy độc lập có thể dùng cùng tiện ích mà vẫn giữ phiên native trên node. Bảng hiệu năng tách lượt bị từ chối do đạt giới hạn. Thư viện hiển thị gói không tương thích theo từng mục và cho phép thay thế khi đủ điều kiện. Giữ định dạng sao lưu v2, các gói đã cài và cấu hình hiện tại. Không cần chuyển đổi dữ liệu.

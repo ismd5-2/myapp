@@ -1,3 +1,7 @@
+## [Nghiệm thu Telegram và MCP · 1.175.0](TELEGRAM_BOT.md)
+
+Ưu tiên một bot thử tách OTP và addon, xác minh tin trả lời theo chủ đề, tệp với clamd, thu hồi khi đang chờ và ứng dụng nhận sự kiện. Theo dõi 24 giờ. Sau nghiệm thu mới cân nhắc thêm nút thao tác, bản tin theo lịch, sửa trạng thái CI và các quyền MCP sửa tin hoặc phản ứng.
+
 ## [Tiện ích · 1.173.1](ADDONS.md)
 
 Khi nghiệm thu trên nhiều node, cho hai tài khoản chạy đồng thời rồi yêu cầu tắt tiện ích khi còn một lượt chưa xong. Kiểm tra trạng thái sẵn sàng trước thao tác tắt, thời điểm giải phóng khóa, số lượt từ chối vì hết chỗ và lịch sử cách ly. Đối chiếu danh mục, menu nhanh và trang đang mở sau khi đổi quyền và kết nối lại.

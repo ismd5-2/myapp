@@ -34,14 +34,18 @@ const links = /(?::\/\/|www\.|(?:^|[\s/(])(?:[\w-]+\.)+[a-z]{2,}\b)/iu;
 const message = text.refine(
   v => ![sensitive, links].some(test => test.test(v.normalize("NFKC").replace(/\u200d/g, "")))
 );
-function check(ok, key = "unavailable", status = 409) {
-  if (!ok) throw new AppError(status, "zalo." + key);
+function validation(channel) {
+  function check(ok, key = "unavailable", status = 409) {
+    if (!ok) throw new AppError(status, channel + "." + key);
+  }
+  function parse(schema, input) {
+    const r = schema.safeParse(input);
+    check(r.success, "invalid", 400);
+    return r.data;
+  }
+  return { check, parse };
 }
-function parse(schema, input) {
-  const r = schema.safeParse(input);
-  check(r.success, "invalid", 400);
-  return r.data;
-}
+const { check, parse } = validation("zalo");
 const wrap = value => encrypt(JSON.stringify(value));
 const unwrap = value => JSON.parse(decrypt(value));
 const day = 86400000;
@@ -54,6 +58,7 @@ const brand = () => {
 };
 module.exports = {
   brand,
+  validation,
   z,
   id,
   hash,

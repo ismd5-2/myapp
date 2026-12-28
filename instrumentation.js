@@ -9,7 +9,12 @@ function scrubUrls(span) {
     const value = span.attributes?.[key];
     if (typeof value !== "string") continue;
     span.attributes[key] =
-      key === "url.query" ? "[redacted]" : value.split("?")[0].replace(/\/bot\d+(?::|%3A)[^/]+/gi, "/bot[redacted]");
+      key === "url.query"
+        ? "[redacted]"
+        : value
+            .split("?")[0]
+            .replace(/\/bot\d+(?::|%3A)[^/]+/gi, "/bot[redacted]")
+            .replace(/(\/(?:telegram-bot|telegram|zalo)\/webhook\/)[^/?]+/gi, "$1[redacted]");
   }
 }
 
@@ -47,7 +52,10 @@ if (/^(true|1|on)$/i.test(process.env.TRACING_ENABLED || "")) {
         "@opentelemetry/instrumentation-fs": { enabled: false },
         "@opentelemetry/instrumentation-http": {
           ignoreOutgoingRequestHook: options =>
-            options.hostname === "bot-api.zaloplatforms.com" || options.host === "bot-api.zaloplatforms.com",
+            options.hostname === "api.telegram.org" ||
+            options.host === "api.telegram.org" ||
+            options.hostname === "bot-api.zaloplatforms.com" ||
+            options.host === "bot-api.zaloplatforms.com",
           ignoreIncomingRequestHook: req => matches(req.headers.host, req.method, req.url),
           requestHook: scrubUrls,
           responseHook: scrubUrls

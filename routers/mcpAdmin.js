@@ -140,6 +140,14 @@ router.post(
   async (req, res) => res.apiSuccess(await require("../services/mcp/zaloSettings").update(req))
 );
 router.use("/clients/:id/zalo-webhook", require("../services/zaloBot/webhook").router());
+router.post(
+  "/clients/:id/telegram-policy",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "mcp-telegram-policy" }),
+  async (req, res) => res.apiSuccess(await require("../services/mcp/zaloSettings").telegram.update(req))
+);
+router.use("/clients/:id/telegram-webhook", require("../services/zaloBot/webhook").telegram.router());
 router.put("/clients/:id/duration", requireAction, recent, async (req, res) =>
   res.apiSuccess(await management.setDuration(req))
 );

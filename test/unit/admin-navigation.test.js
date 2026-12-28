@@ -7,11 +7,11 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 54);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 54);
+  assert.equal(nav.entries.length, 55);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 55);
   for (const [area, count, groups] of [
     ["system", 20, 7],
-    ["core", 32, 6],
+    ["core", 33, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -38,6 +38,11 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   assert.equal(nav.url(zalo), "/admin?tab=core&coreTab=zalo");
   assert.ok(nav.available(grant => grant === "zalo.read", "user").includes(zalo));
   assert.ok(!nav.available(grant => grant === "mcp.read", "user").includes(zalo));
+  const telegram = nav.entries.find(item => item.id === "telegram");
+  assert.equal(telegram.group, "integrations");
+  assert.equal(nav.url(telegram), "/admin?tab=core&coreTab=telegram");
+  assert.ok(nav.available(grant => grant === "telegram.read", "user").includes(telegram));
+  assert.ok(!nav.available(grant => grant === "zalo.read" || grant === "mcp.read", "user").includes(telegram));
   const fcm = nav.entries.find(item => item.id === "fcm");
   assert.equal(fcm.group, "integrations");
   assert.equal(nav.url(fcm), "/admin?tab=core&coreTab=fcm");

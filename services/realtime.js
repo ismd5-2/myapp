@@ -1103,17 +1103,19 @@ function emitLocalAdmins(event, data) {
 
 function localEmitUser(userId, event, data) {
   const grant =
-    event === "zalo:changed"
-      ? "zalo.read"
-      : event === "mcp:changed"
-        ? "mcp.read"
-        : event.startsWith("repair:dispatch")
-          ? "repair.read"
-          : event.startsWith("code-editor:")
-            ? "layout.code"
-            : event.startsWith("admin:assistant:")
-              ? "assistant.read"
-              : null;
+    event === "telegram:changed"
+      ? "telegram.read"
+      : event === "zalo:changed"
+        ? "zalo.read"
+        : event === "mcp:changed"
+          ? "mcp.read"
+          : event.startsWith("repair:dispatch")
+            ? "repair.read"
+            : event.startsWith("code-editor:")
+              ? "layout.code"
+              : event.startsWith("admin:assistant:")
+                ? "assistant.read"
+                : null;
   if (grant) {
     for (const socket of adminSockets)
       if (socket.data.userId === String(userId) && allowed(socket, grant)) socket.emit(event, data);
@@ -1172,6 +1174,8 @@ function publishUserPresence(socket, payload = {}) {
 async function onClusterMessage(message) {
   const payload = message?.payload || {};
   switch (message?.type) {
+    case "telegram-inbox-wake":
+      return require("./zaloBot/waiters").telegram.receive(payload);
     case "zalo-inbox-wake":
       return require("./zaloBot/waiters").receive(payload);
     case "production-gate":
