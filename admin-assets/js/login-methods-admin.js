@@ -105,7 +105,10 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite, websiteRevision) 
     "checkbox",
     App.t("frontend.login_methods_admin.only_accounts_linked_in_profile_security_can_receive_otp")
   );
-  field("telegramBotToken", App.t("frontend.login_methods_admin.telegram_bot_token"), "password");
+  const telegramInput = field("telegramBotToken", App.t("frontend.login_methods_admin.telegram_bot_token"), "password");
+  import("/api/admin/assets/js/telegram-roles.js")
+    .then(() => window.watchTelegramRole(telegramInput, "login"))
+    .catch(() => {});
   field(
     "telegramWebhookSecret",
     App.t("frontend.login_methods_admin.telegram_webhook_secret"),

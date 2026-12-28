@@ -7,6 +7,9 @@
     const tr = (vn, en) => (vi ? vn : en);
     const $ = selector => root.querySelector(selector);
     const settings = $("[data-bot-settings]");
+    import("/api/admin/assets/js/telegram-roles.js")
+      .then(() => window.watchTelegramRole(settings.elements.token, "addon"))
+      .catch(() => {});
     const composer = $("[data-bot-send]");
     const moderator = $("[data-bot-moderate]");
     const profile = $("[data-bot-profile]");

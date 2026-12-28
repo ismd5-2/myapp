@@ -12,7 +12,7 @@ module.exports = forChannels(({ channel }) => {
     "getWebhookInfo",
     "setWebhook",
     ...(telegram
-      ? ["getChatMember", "sendDocument"]
+      ? ["getChatMember", "sendDocument", "deleteWebhook"]
       : ["testWebhook", "sendFile", "sendVoice", "deleteWebhook", "sendChatAction", "getUpdates"]),
     "sendMessage",
     "sendPhoto",

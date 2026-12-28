@@ -141,6 +141,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       ])
     );
     allowed["audit.read"] = can(user, channel + ".audit.read");
+    if (admin && channel === "telegram") allowed.roles = user.role === "admin";
     allowed.keys = allowed["bots.manage"] && can(user, "secrets.write");
     if (channel === "zalo") allowed.poll = allowed.keys && can(user, "zalo.messages.read");
     const ids = bots.map(b => b._id);
@@ -491,6 +492,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       check(req.authSessionId && (!admin || can(req.user, channel + ".read")), "unavailable", 403);
       next();
     });
+    if (admin && channel === "telegram") r.use("/roles", require("../telegramBot/roleRouter").router());
     if (admin && channel === "telegram") r.use("/shop", require("../telegramBot/console").router());
     r.get("/", async (req, res) => res.apiSuccess(await overview(req.user, admin)));
     if (admin && channel === "zalo")
