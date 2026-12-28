@@ -6,7 +6,7 @@
     return {
       views: {
         addons: async () => {
-          await ctx.loadScript("/api/admin/assets/js/addon-manager.js");
+          await ctx.loadScripts(["/js/addon-capabilities.js", "/api/admin/assets/js/addon-manager.js"]);
           addonCleanup?.();
           const cleanup = await window.renderAddonManager(ctx.panel, ctx.vi);
           if (disposed || !ctx.isActive("addons")) cleanup?.();

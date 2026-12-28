@@ -127,9 +127,8 @@ async function manifest(id) {
   return JSON.parse(await fs.readFile(path.join(directory(id), "addon.json"), "utf8"));
 }
 
-async function example(id = "personal-notes") {
+async function packageFiles(id) {
   if (!BUILDABLE.has(id)) throw new Error("Unknown addon example");
-  const zip = new ZipFile();
   const files = await contents(directory(id));
   await addBundle(files, id);
 
@@ -140,6 +139,11 @@ async function example(id = "personal-notes") {
     for (const member of composition.members) await addComponent(files, member.id);
   }
 
+  return files;
+}
+
+function archive(files) {
+  const zip = new ZipFile();
   for (const [name, content] of files) zip.addBuffer(content, name);
   const result = new Promise((resolve, reject) => {
     const chunks = [];
@@ -151,15 +155,23 @@ async function example(id = "personal-notes") {
   return result;
 }
 
+async function example(id = "personal-notes") {
+  return archive(await packageFiles(id));
+}
+
 example.has = id => BUILDABLE.has(id);
 example.publicHas = id => PUBLIC_EXAMPLES.has(id);
+example.ids = () => [...PUBLIC_EXAMPLES];
+example.packageFiles = packageFiles;
+example.archive = archive;
 example.manifest = manifest;
-example.list = async () =>
+example.list = async ({ includeManifest = false } = {}) =>
   Promise.all(
-    [...PUBLIC_EXAMPLES].map(async id => {
+    example.ids().map(async id => {
       const definition = await manifest(id);
       return {
         id,
+        ...(includeManifest ? { manifest: definition } : {}),
         name: definition.name,
         version: definition.version,
         description: definition.description,

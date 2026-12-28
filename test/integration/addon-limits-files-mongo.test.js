@@ -12,7 +12,7 @@ const uri = process.env.ADDON_LIMITS_MONGO_URI || process.env.MONGO_URI || "";
 test(
   "addon limit policies and 160 MiB streamed owner uploads preserve access, quotas, retry and legacy downloads",
   { skip: !uri && "requires disposable Mongo", timeout: 180000 },
-  async () => {
+  async t => {
     assert.match(
       uri,
       /^mongodb:\/\/127\.0\.0\.1:(?:37439|27017)\/app_ci(?:_limits_files|_ui5_media)?(?:\?directConnection=true)?$/
@@ -530,26 +530,53 @@ test(
       });
       assert.equal(legacyDownload.status, 200);
       assert.equal(await legacyDownload.text(), "legacy");
-      const cancelledName = "cancelled.bin";
-      await new Promise(resolve => {
+      // Cover both a normal mid-stream abort and a disconnect while the
+      // server is waiting for the upload record, before it can attach listeners.
+      const Upload = mongoose.model("file-manager:ManagedUpload");
+      for (const early of [false, true]) {
+        const cancelledName = early ? "early.bin" : "cancelled.bin";
+        const key = crypto.randomUUID();
+        const created = Promise.withResolvers(),
+          releaseUpload = Promise.withResolvers(),
+          disconnected = Promise.withResolvers();
+        const create = Upload.create;
+        const spy = t.mock.method(Upload, "create", async function (...args) {
+          const row = await create.apply(this, args);
+          created.resolve();
+          if (early) await releaseUpload.promise;
+          return row;
+        });
+        server.once("request", (_req, response) => response.once("close", disconnected.resolve));
         const request = http.request(base + "/api/addons/file-manager/files/upload", {
           method: "POST",
           headers: {
             authorization: "Bearer " + tokens.admin,
             "content-type": "application/octet-stream",
             "x-file-name": cancelledName,
-            "x-upload-id": crypto.randomUUID(),
+            "x-upload-id": key,
             "content-length": "2000"
           }
         });
-        request.on("error", () => resolve());
-        request.write(Buffer.alloc(1000));
-        setTimeout(() => request.destroy(), 150);
-      });
-      for (let n = 0; n < 40 && (await mongoose.model("file-manager:ManagedUpload").countDocuments()); n++)
-        await new Promise(resolve => setTimeout(resolve, 50));
-      assert.equal(await fileModel.countDocuments({ name: cancelledName }), 0);
-      assert.equal(await mongoose.model("file-manager:ManagedUpload").countDocuments(), 0);
+        request.on("error", () => {});
+        try {
+          request.write(Buffer.alloc(1000));
+          await created.promise;
+          request.destroy();
+          await disconnected.promise;
+        } finally {
+          releaseUpload.resolve();
+          request.destroy();
+          spy.mock.restore();
+        }
+        await t.waitFor(
+          async () => {
+            assert.equal(await Upload.countDocuments(), 0);
+            assert.ok(!(await manager.hasActivity("file-manager")));
+          },
+          { interval: 25, timeout: 5000 }
+        );
+        assert.equal(await fileModel.countDocuments({ name: cancelledName }), 0);
+      }
       const chunks = mongoose.connection.db.collection("managedfileblobs.chunks"),
         blobs = mongoose.connection.db.collection("managedfileblobs.files");
       assert.equal(await blobs.countDocuments(), 2);

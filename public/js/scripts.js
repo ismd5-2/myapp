@@ -2062,15 +2062,26 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     if (maintenance.isConnected) maintenanceClock = setInterval(tick, 1000);
   });
   let addonCatalogGeneration = 0;
-  async function refreshAddonRegistry() {
+  async function refreshAddonRegistry(onConnect = false) {
     if (!isAuthenticated) return;
     const generation = ++addonCatalogGeneration;
     const root = document.querySelector("[data-addon-page]");
-    window.dispatchEvent(new Event("addons:changed"));
-    if (!root) return;
+    if (
+      !root &&
+      !document.querySelector(
+        "[data-user-addons-submenu], [data-addon-catalog], [data-addon-manage], [data-mobile-dashboard]"
+      )
+    )
+      return;
     try {
-      const response = await App.request("/api/addons");
+      // Share one authorized read for shortcuts, directory and the active revision.
+      const catalog =
+        App.addonCatalog?.(!onConnect || addonsConnected) ??
+        App.request("/api/addons", { signal: App.pageLifecycle().signal });
+      window.dispatchEvent(new CustomEvent("addons:changed", { detail: { catalog, onConnect } }));
+      const response = await catalog;
       if (
+        !root ||
         generation !== addonCatalogGeneration ||
         !root.isConnected ||
         root !== document.querySelector("[data-addon-page]")
@@ -2088,7 +2099,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   }
   let limitsPending = false,
     limitsAgain = false,
-    limitsConnected = false;
+    addonsConnected = false;
   async function refreshAddonLimits(message = {}) {
     if (!isAuthenticated) return;
     const root = document.querySelector("[data-addon-page]");
@@ -2131,11 +2142,11 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   }
   socket.on("addons:limits-changed", refreshAddonLimits);
   socket.on("connect", () => {
-    if (limitsConnected) refreshAddonLimits();
-    limitsConnected = true;
+    if (addonsConnected) refreshAddonLimits();
+    refreshAddonRegistry(true);
+    addonsConnected = true;
   });
-  socket.on("addons:registry-changed", refreshAddonRegistry);
-  socket.on("connect", refreshAddonRegistry);
+  socket.on("addons:registry-changed", () => refreshAddonRegistry());
   const syncConsent = () => {
     const enabled = config?.analytics?.enabled !== false && consented();
     if (enabled === trackingEnabled) return;

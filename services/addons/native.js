@@ -9,6 +9,7 @@ const pkg = require("./package");
 const addonI18n = require("./i18n");
 const navigation = require("../pageNavigation");
 const governance = require("./governance");
+const limitService = require("./limits");
 const sessions = new Map();
 
 // Mongo omits empty Mixed objects; hydrated documents restore defaults while lean rows do not.
@@ -33,7 +34,6 @@ async function bounded(action, timeoutMs, key = "addons.timeout") {
 function context(doc, directory) {
   const names = new Set();
   const permissions = new Set(doc.manifest?.permissions || []);
-  const limitService = require("./limits");
   const limits = new Proxy({}, { get: (_target, key) => governance.budget(doc.manifest || {})[key] });
   const cronTimers = new Map();
   let cronSequence = 0;
@@ -203,13 +203,12 @@ function context(doc, directory) {
               if (limits.cronEntries && cronTimers.size >= limits.cronEntries)
                 throw new AppError(429, "addons.budget_exceeded");
               const id = "cron-" + ++cronSequence;
-              const timer = setInterval(
-                () =>
-                  require("../addonTimer")
-                    .run(String(doc._id) + ":" + id, interval, handler)
-                    .catch(error => require("../logger").error("addon.cron_failed", { addon: doc._id, error })),
-                interval * 1000
-              );
+              const tick = () =>
+                require("../addonTimer")
+                  .run(String(doc._id) + ":" + id, interval, handler)
+                  .catch(error => require("../logger").error("addon.cron_failed", { addon: doc._id, error }));
+              // The timer may be registered by an admin request. It outlives that request.
+              const timer = limitService.context.run(undefined, () => setInterval(tick, interval * 1000));
               timer.unref?.();
               cronTimers.set(id, timer);
               return id;
@@ -312,7 +311,7 @@ async function create(doc, directory) {
               settings: doc.settings || {},
               user: req.user ? { id: String(req.user._id || req.user.id), role: req.user.role } : null
             },
-            { route: route.export, measurement: require("./limits").context.getStore()?.measurement }
+            { route: route.export, measurement: limitService.context.getStore()?.measurement }
           )
           .then(value => {
             if (res.writableEnded || res.destroyed) return;
@@ -406,10 +405,11 @@ async function load(doc, { activate = true } = {}) {
   return session;
 }
 
-async function unload(id) {
+async function unload(id, digest) {
   const pending = sessions.get(id);
   if (!pending) return;
   const session = await pending;
+  if (digest && session.digest !== digest) return;
   if (session.closing) return session.closing;
   session.closing = (async () => {
     require("./processRunner").cancel(id);
@@ -494,6 +494,15 @@ async function available(definition, ignoreIds = []) {
       }
 }
 
+function checkCapacity(session, doc, user, limits) {
+  if (limits.maxConcurrent && session.requests.size >= limits.maxConcurrent) {
+    const measurement = require("./performance").start(doc, user);
+    measurement?.rejectCapacity?.();
+    measurement?.finish(true);
+    throw governance.capacityError();
+  }
+}
+
 async function middleware(req, res, next) {
   try {
     const url = req.path;
@@ -555,9 +564,10 @@ async function middleware(req, res, next) {
       if (limits.uploadBytes && Number.isFinite(length) && length > limits.uploadBytes)
         throw new AppError(413, "errors.payload_too_large");
 
-      const session = await load(current);
+      // Session startup and recurring jobs can outlive the initiating request.
+      const session = await limitService.context.run(undefined, () => load(current));
       if (session.closing) throw new AppError(409, "addons.busy");
-      if (limits.maxConcurrent && session.requests.size >= limits.maxConcurrent) throw new AppError(429, "addons.busy");
+      checkCapacity(session, current, req.user, limits);
       let done;
       let measurement;
       let completed = false;
@@ -570,21 +580,26 @@ async function middleware(req, res, next) {
       const finish = (error, aborted = false) => {
         if (completed) return;
         completed = true;
+        const rejected = governance.isCapacityError(error);
+        if (rejected) measurement?.rejectCapacity?.();
         measurement?.finish(Boolean(error) || aborted || res.statusCode >= 400);
         restoreJson();
         require("./limitTimer").cancel(timer);
         session.requests.delete(completion);
         res.off("finish", onFinish);
         res.off("close", onClose);
-        const errorStatus = Number(error?.statusCode || error?.status);
-        const failed =
-          (error && (!Number.isFinite(errorStatus) || errorStatus >= 500)) || (!error && res.statusCode >= 500);
-        if (failed)
+        const status = error ? Number(error.statusCode || error.status) : res.statusCode;
+        // A process can exceed its own execution budget after admission.
+        // Ordinary HTTP throttling must leave the failure streak intact.
+        const overBudget =
+          current.manifest.native.execution === "process" && error?.i18nKey === "addons.budget_exceeded";
+        if (overBudget || status >= 500 || (error && !Number.isFinite(status)))
           governance
-            .markFailure(current._id, error || new Error("HTTP " + res.statusCode), "native")
-            .then(result => result.quarantined && unload(current._id).catch(() => {}))
+            .markFailure(current._id, error || new Error("HTTP " + res.statusCode), "native", current.digest)
+            .then(result => result.quarantined && unload(current._id, current.digest).catch(() => {}))
             .catch(() => {});
-        else governance.markHealthy(current._id).catch(() => {});
+        else if (status !== 429 && !aborted)
+          governance.markHealthy(current._id, current.digest, current.health?.failureCount || 0).catch(() => {});
         done();
       };
       const onFinish = () => finish();
@@ -592,7 +607,7 @@ async function middleware(req, res, next) {
       res.once("finish", onFinish);
       res.once("close", onClose);
       if (res.destroyed || res.writableEnded) {
-        finish();
+        finish(null, true);
         return;
       }
       if (limits.runtimeMs)
@@ -611,13 +626,16 @@ async function middleware(req, res, next) {
       req.baseUrl = (originalBaseUrl || "") + route.prefix;
       try {
         measurement = require("./performance").start(current, req.user);
-        require("./limits").context.run({ user: req.user, measurement }, () =>
-          session.instance[route.export](req, res, error => {
-            req.url = originalUrl;
-            req.baseUrl = originalBaseUrl;
-            if (error) finish(error);
-            next(error);
-          })
+        limitService.withSnapshot(
+          req.user,
+          () =>
+            session.instance[route.export](req, res, error => {
+              req.url = originalUrl;
+              req.baseUrl = originalBaseUrl;
+              if (error) finish(error);
+              next(error);
+            }),
+          measurement
         );
       } catch (error) {
         req.url = originalUrl;
@@ -626,11 +644,12 @@ async function middleware(req, res, next) {
         throw error;
       }
     };
-    if (route.public) await dispatch();
+    const invoke = () => limitService.withSnapshot(req.user, dispatch);
+    if (route.public) await invoke();
     else
       require("../../middleware/auth")(req, res, error => {
         if (error) next(error);
-        else dispatch().catch(next);
+        else invoke().catch(next);
       });
   } catch (error) {
     next(error);
@@ -662,12 +681,15 @@ async function init() {
 async function stop() {
   await require("./reconcile").stop();
   require("./processRunner").stop();
-  await Promise.all([...sessions.keys()].map(unload));
+  await Promise.all([...sessions.keys()].map(id => unload(id)));
 }
 /** Executed by the authenticated API-key gateway only, never by a public URL. */
-async function external(doc, req, res, next) {
+function external(doc, req, res, next) {
+  return limitService.withSnapshot(req.user, () => dispatchExternal(doc, req, res, next));
+}
+async function dispatchExternal(doc, req, res, next) {
   await require("../commerceAccess").enforce(doc._id, req.user);
-  const session = await load(doc);
+  const session = await limitService.context.run(undefined, () => load(doc));
   if (session.closing) throw new AppError(409, "addons.busy");
   const handler = session.instance.externalApi;
   if (typeof handler !== "function") throw new AppError(404, "addons.not_found");
@@ -675,7 +697,7 @@ async function external(doc, req, res, next) {
     throw new AppError(409, "addons.busy");
 
   const limits = governance.budget(doc.manifest, req.user);
-  if (limits.maxConcurrent && session.requests.size >= limits.maxConcurrent) throw new AppError(429, "addons.busy");
+  checkCapacity(session, doc, req.user, limits);
   let done;
   const pending = new Promise(resolve => {
     done = resolve;
@@ -711,12 +733,10 @@ async function external(doc, req, res, next) {
   timer?.unref?.();
   try {
     measurement = require("./performance").start(doc, req.user);
-    require("./limits").context.run({ user: req.user }, () =>
-      handler(req, res, error => {
-        finish(true);
-        next(error || new AppError(404, "addons.not_found"));
-      })
-    );
+    handler(req, res, error => {
+      finish(true);
+      next(error || new AppError(404, "addons.not_found"));
+    });
   } catch (error) {
     finish(true);
     throw error;

@@ -1,6 +1,6 @@
 module.exports = host => {
   const { Transform } = require("node:stream");
-  const { pipeline } = require("node:stream/promises");
+  const { finished, pipeline } = require("node:stream/promises");
   const { ManagedFile: File, ManagedUpload: Upload } = host.models;
   const { AppError, manager } = host.services;
   const bucket = () =>
@@ -48,9 +48,6 @@ module.exports = host => {
     const attempt = await Upload.create({ owner, key, blob, expiresAt: new Date(Date.now() + 86400000) });
     let bytes = 0,
       committed = false;
-    const output = bucket().openUploadStreamWithId(blob, name, {
-      metadata: { owner: String(owner), upload: String(attempt._id) }
-    });
     const check = new Transform({
       transform(chunk, _encoding, done) {
         try {
@@ -71,6 +68,12 @@ module.exports = host => {
       }
     });
     try {
+      // A client can leave while authorization, quotas or Upload.create are
+      // pending. The aborted event will not be replayed for a late listener.
+      if (request.aborted || request.destroyed) throw new AppError(400, "files.upload_cancelled");
+      const output = bucket().openUploadStreamWithId(blob, name, {
+        metadata: { owner: String(owner), upload: String(attempt._id) }
+      });
       // Keep the request socket available for a structured quota error. pipeline(request, ...)
       // would destroy it before the HTTP error handler can send its response.
       const aborted = () => check.destroy(new AppError(400, "files.upload_cancelled"));
@@ -241,14 +244,18 @@ module.exports = host => {
     if (!item.blob) return response.send(Buffer.from(item.data));
     const stream = bucket().openDownloadStream(item.blob);
     response.set("Content-Length", String(item.bytes));
-    const closed = () => stream.destroy();
-    response.once("close", closed);
+    // pipe provides backpressure. Observe both sides and release all stream
+    // listeners on this shared HTTP response, including after a disconnect.
     try {
-      await pipeline(stream, response);
+      const sent = finished(response, { cleanup: true });
+      const read = finished(stream, { cleanup: true });
+      stream.pipe(response);
+      await Promise.all([read, sent]);
     } catch (error) {
-      if (!["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET"].includes(error.code)) throw error;
+      if (!response.destroyed || !["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET"].includes(error.code)) throw error;
     } finally {
-      response.off("close", closed);
+      stream.unpipe(response);
+      stream.destroy();
     }
   }
   async function cleanup(task) {

@@ -54,7 +54,12 @@ test("nearest rank over recent samples, exact totals, expiry, revision and scope
   t.mock.method(performance, "now", () => time);
   const read = async () => (await metrics.snapshot()).items[0];
   assert.equal(metrics.start(doc, user), null);
-  assert.equal((await read()).p95Ms, null);
+  const refused = metrics.start(doc, admin);
+  refused.rejectCapacity();
+  refused.finish(true);
+  refused.finish(false);
+  const empty = await read();
+  assert.deepEqual([empty.capacityRejected, empty.calls, empty.errors, empty.samples, empty.p95Ms], [1, 0, 0, 0, null]);
   for (let i = 1; i <= 20; i++) {
     const m = metrics.start(doc, admin);
     m.resource({ cpuMicros: 10, maxRSS: 10000 });
@@ -78,6 +83,7 @@ test("nearest rank over recent samples, exact totals, expiry, revision and scope
   now += 60000;
   const later = await read();
   assert.deepEqual([later.calls, later.samples, later.errorPercent], [1, 1, 100]);
+  assert.equal(later.capacityRejected, 0);
   const pending = metrics.start(doc, admin);
   doc.digest = "d2";
   assert.equal((await read()).calls, 0);

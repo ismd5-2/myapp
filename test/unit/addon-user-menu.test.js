@@ -98,3 +98,64 @@ test("utility submenu fetches once across AJAX navigation and refreshes after ch
   resolve({ data: [] });
   await new Promise(r => setImmediate(r));
 });
+
+test("socket registry refresh shares one GET with the menu and ignores obsolete revocation results", async () => {
+  const vm = require("node:vm");
+  const window = new EventTarget();
+  const socket = new (require("node:events").EventEmitter)();
+  const host = { isConnected: true, querySelectorAll: () => [], append: () => {} };
+  const page = { dataset: { addonPage: "notes", addonRevision: "v2" }, isConnected: true, querySelector: () => null };
+  const document = {
+    readyState: "complete",
+    querySelector: selector => (selector === "[data-addon-page]" ? page : host)
+  };
+  let unmounted = 0;
+  const redirects = [];
+  const requests = [];
+  const App = {
+    request(url) {
+      if (url.endsWith("/limits")) return Promise.reject(new Error("limits unavailable"));
+      const { promise, resolve, reject } = Promise.withResolvers();
+      requests.push({ url, resolve, reject });
+      return promise;
+    },
+    unmountAddon(node) {
+      assert.equal(node, page);
+      unmounted++;
+    },
+    navigate: url => redirects.push(url)
+  };
+  const context = vm.createContext({ App, socket, window, document, isAuthenticated: true, CustomEvent });
+  vm.runInContext(read("public/js/addon-menu.js"), context);
+  const scripts = read("public/js/scripts.js");
+  vm.runInContext(
+    scripts.slice(scripts.indexOf("  let addonCatalogGeneration"), scripts.indexOf("  const syncConsent")),
+    context
+  );
+  socket.emit("connect");
+  assert.equal(requests.length, 1, "initial connection joins the pending menu read");
+  const current = { data: [{ id: "notes", navigation: { revision: "v2" } }] };
+  requests[0].resolve(current);
+  await new Promise(resolve => setImmediate(resolve));
+  socket.emit("addons:registry-changed");
+  socket.emit("addons:registry-changed");
+  assert.deepEqual(
+    requests.map(r => r.url),
+    Array(3).fill("/api/addons")
+  );
+  requests[2].resolve(current);
+  requests[1].resolve({ data: [] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(unmounted, 0);
+  socket.emit("addons:registry-changed");
+  requests[3].reject(new Error("offline"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(unmounted, 0);
+  socket.emit("connect");
+  const reads = requests.filter(r => r.url === "/api/addons");
+  assert.equal(reads.length, 5, "reconnect refreshes catalog only once");
+  reads.at(-1).resolve({ data: [{ id: "notes", navigation: { revision: "v3" } }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(unmounted, 1);
+  assert.deepEqual(redirects, ["/addons/manage"]);
+});

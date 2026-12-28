@@ -25,6 +25,7 @@
     let scope = window.AddonDirectory.restoreFilters(search, buttons, select);
     let items = [];
     let loaded = false;
+    let pendingRead;
 
     async function change(item, field, desired, wrap) {
       if (item.saving) return;
@@ -38,6 +39,8 @@
         else item.userEnabled = response.data.enabled === true;
         window.dispatchEvent(new CustomEvent("addons:changed"));
         if (!active()) return;
+        // A registry read started before this write may contain older preferences.
+        if (pendingRead) void load();
         const message =
           field === "pinned"
             ? t("pinned_saved")
@@ -158,25 +161,47 @@
       }
     }
 
-    async function load() {
-      status.replaceChildren();
-      App.skeleton.show(list, { compact: true, label: t("load") });
+    const readCatalog = () => App.addonCatalog?.() ?? App.request("/api/addons", { signal });
+    function retry() {
+      if (!active()) return;
+      window.dispatchEvent(new CustomEvent("addons:changed", { detail: { catalog: readCatalog() } }));
+    }
+
+    async function load(request = readCatalog()) {
+      if (request === pendingRead) return;
+      pendingRead = request;
+      if (!loaded) {
+        status.replaceChildren();
+        App.skeleton.show(list, { compact: true, label: t("load") });
+      }
       try {
-        const response = await (App.addonCatalog?.() ?? App.request("/api/addons", { signal }));
-        if (!active()) return;
-        items = (response.data || []).map(prepare);
+        const response = await request;
+        if (!active() || request !== pendingRead) return;
+        const saving = new Map(items.filter(item => item.saving).map(item => [item.id, item]));
+        items = (response.data || []).map(data => saving.get(data.id) || prepare(data));
+        if (!loaded) App.skeleton.hide(list);
         list.replaceChildren(...items.map(item => item.element));
         loaded = true;
         render();
       } catch (error) {
-        if (!active()) return;
-        empty(status, t("not_available"), t("try_again"), load);
+        if (!active() || request !== pendingRead) return;
+        empty(status, t("not_available"), t("try_again"), retry);
         App.toast(error.message, true);
       } finally {
-        App.skeleton.hide(list);
+        if (request === pendingRead) {
+          pendingRead = null;
+          if (!loaded) App.skeleton.hide(list);
+        }
       }
     }
 
+    window.addEventListener(
+      "addons:changed",
+      event => {
+        if (event.detail?.catalog) void load(event.detail.catalog);
+      },
+      { signal }
+    );
     search.addEventListener("input", applyFilters);
     select.addEventListener("change", applyFilters);
     for (const button of buttons)

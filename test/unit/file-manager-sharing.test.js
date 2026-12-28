@@ -43,7 +43,7 @@ test("File Manager public routes keep private and public downloads separated", (
 
 test("File Manager sample declares sharing and orphan cleanup without broad storage access", () => {
   const manifest = JSON.parse(read("examples/addons/file-manager/addon.json"));
-  assert.equal(manifest.version, "1.5.0");
+  assert.equal(manifest.version, "1.5.1");
   assert.deepEqual(manifest.permissions, ["public:share", "cron:manage"]);
 });
 
@@ -120,4 +120,55 @@ test("orphan cleanup checks both leases and rechecks expiry before deleting a bl
   );
   assert.equal(files.length, 100);
   assert.equal(new Set(files).size, 100);
+});
+
+test("GridFS downloads release the response listeners and stop reading when the client disconnects", async () => {
+  const { PassThrough, Writable } = require("node:stream");
+  const { once } = require("node:events");
+  for (const mode of ["complete", "disconnect", "source error"]) {
+    const source = new PassThrough();
+    const received = [];
+    const response = new Writable({
+      write(chunk, _, done) {
+        received.push(chunk);
+        done();
+      }
+    });
+    response.set = response.attachment = response.type = () => response;
+    const api = require("../../examples/addons/file-manager/services/uploads")({
+      services: {},
+      models: {},
+      mongoose: {
+        connection: {},
+        mongo: {
+          GridFSBucket: class {
+            openDownloadStream() {
+              return source;
+            }
+          }
+        }
+      }
+    });
+    const download = api.send({ blob: "blob", name: "sample", bytes: 4 }, response);
+    if (mode === "complete") {
+      source.end("data");
+      await download;
+      assert.equal(Buffer.concat(received).toString(), "data");
+    } else if (mode === "disconnect") {
+      const closed = once(source, "close");
+      source.write("da");
+      response.destroy();
+      await download;
+      await closed;
+    } else {
+      source.destroy(new Error("read failed"));
+      await assert.rejects(download, /read failed/);
+      const closed = once(response, "close");
+      response.destroy();
+      await closed;
+    }
+    assert.ok(source.destroyed);
+    for (const name of ["close", "finish", "error", "drain"])
+      assert.equal(response.listenerCount(name), 0, mode + " " + name);
+  }
 });

@@ -12,7 +12,7 @@ async function run(directory, definition, request = {}, { phase = "request", rou
     (limits.nodeConcurrency && active >= limits.nodeConcurrency) ||
     (limits.maxConcurrent && owned.size >= limits.maxConcurrent)
   )
-    throw new AppError(429, "addons.busy");
+    throw governance.capacityError();
   const input = JSON.stringify(request);
   if (limits.bodyBytes && Buffer.byteLength(JSON.stringify(request.body || {})) > limits.bodyBytes)
     throw new AppError(413, "errors.payload_too_large");
@@ -37,7 +37,7 @@ async function run(directory, definition, request = {}, { phase = "request", rou
         settled = false,
         calls = 0,
         bytes = 0;
-      const state = {};
+      const state = { limits };
       const finish = (error, value) => {
         if (settled) return;
         settled = true;
