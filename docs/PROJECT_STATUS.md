@@ -1,3 +1,7 @@
+## [Chờ tin nhóm MCP · 1.179.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
+
+Quản trị viên có thể đặt 2–30 giây cho từng ứng dụng Zalo hoặc Telegram tại thẻ Sự kiện. Máy chủ giới hạn toàn bộ yêu cầu và kiểm tra hộp thư sau mỗi 5 giây nếu chưa nhận được tín hiệu. Mẫu Node.js đọc bù khi hết hạn phía máy khách. Cần kiểm tra riêng tiến trình Muse đang chạy.
+
 ## [Webhook hai chiều · 1.176.0](WEBHOOKS.md)
 
 Dashboard có bộ lọc, lịch sử và biểu đồ theo ngày. Quản trị viên có thể đặt cảnh báo, thăm dò, mẫu, điều kiện, gửi lại theo đợt và khóa riêng cho chiều nhận. Các chức năng tự động cần được bật cho từng endpoint.

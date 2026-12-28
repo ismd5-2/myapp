@@ -254,3 +254,132 @@ test("Agent waits outside the model, refreshes once and advances only over proce
     ["zalo_group_messages_ack", { messageRefs: ["a"] }]
   ]);
 });
+
+test("A dropped wake is recovered before a long poll ends", async t => {
+  const { Client } = require("../../models/Mcp");
+  const waiters = require("../../services/zaloBot/waiters");
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+  t.mock.method(Client, "findOneAndUpdate", () => ({ select: () => ({ lean: async () => ({}) }) }));
+  t.mock.method(Client, "updateOne", async () => ({ matchedCount: 1 }));
+  const first = Promise.withResolvers();
+  const ready = { events: [{ messageRef: id() }] };
+  let scans = 0;
+  const waiting = waiters.wait({ _id: id(), grant: {} }, now + 25000, new AbortController().signal, async () => {
+    first.resolve();
+    return ++scans === 1 ? { events: [] } : ready;
+  });
+  await first.promise;
+  await Promise.resolve();
+  t.mock.timers.tick(5000);
+  assert.equal((await waiting).page, ready);
+  assert.equal(scans, 2);
+});
+
+test("The HTTP deadline includes authentication, inbox I/O and final checks without sending late data", async t => {
+  const { EventEmitter } = require("node:events");
+  const transport = require("../../services/mcp/transport");
+  const access = require("../../services/mcp/policy");
+  const waiters = require("../../services/zaloBot/waiters");
+  const events = require("../../services/mcp/zaloEvents");
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+  const client = { _id: id(), tool: "zalo_group_send", grant: { accessUntil: new Date(now + 300000) } };
+  const auth = { client, challenge: {} };
+  let stage, blocked, resume, signal;
+  const step = async (key, result) => {
+    if (stage === key) {
+      blocked.resolve();
+      await resume.promise;
+    }
+    return result;
+  };
+  t.mock.method(transport, "bearer", () => step("bearer", auth));
+  t.mock.method(access, "principal", () => step("principal", { until: Infinity }));
+  t.mock.method(require("../../services/mcp/catalog"), "names", () => ["zalo_group_messages_list"]);
+  t.mock.method(inbox, "groupEvents", () => async () => ({ events: [] }));
+  t.mock.method(waiters, "wait", (_, deadline, current) => {
+    signal = current;
+    return step("wait", { page: { events: [{ messageRef: id() }] } });
+  });
+  t.mock.method(access, "receipt", () => step("audit"));
+  t.mock.method(transport, "authenticate", () => step("recheck", client));
+  for (const [key, requested, cap, seconds] of [
+    ["bearer", "12", undefined, 12],
+    ["principal", undefined, undefined, 25],
+    ["wait", "25", 10, 10],
+    ["wait", "6", 12, 6],
+    ["wait", "99", undefined, 30],
+    ["audit", undefined, 15, 15],
+    ["recheck", undefined, 30, 30]
+  ]) {
+    stage = key;
+    client.waitTimeoutSeconds = cap;
+    blocked = Promise.withResolvers();
+    resume = Promise.withResolvers();
+    const responses = [];
+    const res = Object.assign(new EventEmitter(), {
+      set: headers => assert.equal(headers["Retry-After"], "2"),
+      status: status => responses.push(status),
+      end: () => {},
+      json: body => responses.push(body)
+    });
+    const result = events.wait({ query: { timeout: requested } }, res, "https://example.invalid");
+    await blocked.promise;
+    t.mock.timers.tick(seconds * 1000 + 999);
+    await Promise.resolve();
+    assert.deepEqual(responses, []);
+    t.mock.timers.tick(1);
+    await result;
+    assert.equal(res.listenerCount("close"), 0);
+    if (key === "wait") assert.equal(signal.aborted, true);
+    resume.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(responses, [503]);
+  }
+});
+
+test("Agent aborts a stalled body and handles one inbox read from the safe cursor before ACK", async t => {
+  const { watchZaloGroups } = require("../../examples/zalo-events-wait");
+  const calls = [];
+  let deadline;
+  t.mock.method(AbortSignal, "timeout", ms => {
+    assert.equal(ms, 14000);
+    deadline = new AbortController();
+    return deadline.signal;
+  });
+  const cursors = [];
+  t.mock.method(globalThis, "fetch", async (url, { signal }) => {
+    assert.equal(url.searchParams.get("timeout"), "12");
+    cursors.push(url.searchParams.get("cursor"));
+    if (cursors.length === 1) return Response.json({ events: [], nextCursor: "before" });
+    if (cursors.length === 2)
+      return {
+        ok: true,
+        json: async () => {
+          deadline.abort();
+          signal.throwIfAborted();
+        }
+      };
+    return new Response(null, { status: 409 });
+  });
+  const message = { messageRef: "a", text: "hello" };
+  await watchZaloGroups({
+    origin: "https://example.invalid",
+    timeoutSeconds: 12,
+    getAccessToken: async () => "fixture",
+    callTool: async (name, args) => {
+      calls.push([name, args]);
+      return name === "zalo_group_messages_list"
+        ? { messages: [message], nextCursor: "after" }
+        : { acknowledged: ["a"], rejected: [] };
+    },
+    handle: async data => calls.push(["handle", data])
+  });
+  assert.deepEqual(cursors, [null, "before", "after"]);
+  assert.deepEqual(calls, [
+    ["zalo_group_messages_list", { cursor: "before", onlyUnacknowledged: true }],
+    ["handle", message],
+    ["zalo_group_messages_ack", { messageRefs: ["a"] }]
+  ]);
+});

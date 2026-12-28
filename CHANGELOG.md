@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [MCP 1.179.0](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) cho phép đặt thời gian chờ tin nhóm riêng từng ứng dụng Zalo và Telegram. Máy chủ kiểm tra lại khi mất tín hiệu và kết thúc yêu cầu nếu truy vấn bị kẹt. Đổi thời gian chờ giữ nguyên kết nối OAuth, hộp thư và webhook.
+
 - Bot Telegram 1.8.1 cô lập bot cũ trùng ID với bot đăng nhập hoặc Core, giữ trang quản trị và cửa hàng Core khả dụng. Xem [cách xử lý](docs/TELEGRAM_STOREFRONT.md).
 
 - [Telegram Storefront 1.178.0](docs/TELEGRAM_STOREFRONT.md) dùng chung trình thiết kế menu và vận hành trong Core và Bot Telegram 1.8.0. Bổ sung bot cửa hàng riêng, ghép tài khoản, ticket, giao dịch Stars, chiến dịch và kho. Không tự mở bán hoặc chuyển webhook.

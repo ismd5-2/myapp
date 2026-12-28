@@ -187,6 +187,9 @@
     "templates": "Automatically send verified CI and deployment templates",
     "stale": "Settings changed. Reload and check the bot connection before continuing.",
     "closeEditor": "Close",
+    "waitTimeout": "Group message timeout (seconds)",
+    "saveWait": "Save timeout",
+    "waitHelp": "Set a limit of 2 to 30 seconds for this app. Shorter waits requested by the app take precedence. Leave blank for a 25-second default with requests up to 30 seconds. Changes apply to the next wait.",
     "events": "Zalo events",
     "remaining": "Remaining",
     "perMinuteUnit": "per minute",
@@ -213,6 +216,7 @@
     "reviewChanges": "Review and save",
     "keyOnce": "Shown once for 60 seconds. Supply the key to the receiver over a secure channel.",
     "hideKey": "Hide key",
+    "eventWebhook": "Webhook",
     "eventHelp": "Apps without an HTTPS receiver can wait for group messages via GET /mcp/zalo/events/wait using OAuth. Webhooks send references only to the app’s own endpoint. Do not use an OAuth redirect URL.",
     "lastRead": "Last read",
     "lastAck": "Last acknowledgement",
@@ -358,7 +362,7 @@
     "zalo_private_reply_sendHint": "Send private reply within the permissions of this application."
   },
   "mcpHelp": {
-    "controls": "Under Applications open Zalo access. Set read, acknowledgement and reply rights by group and private audience. Only groups support proactive messages. Choose manual, conditional or automatic, schedule, limits, history, keywords, domains and file types. Test without sending shows the decision. Review and save cancels sessions and pending requests. Stop sending keeps read access. Add group. Add the group alias only. Grant read and send permissions separately. Remove this group and revoke the app’s access to it.\nOriginal JSON may include names, IDs, quoted messages and file links. Enable only with participants’ consent to share with this app. New payloads are encrypted and removed on acknowledgement or within 48 hours.",
+    "controls": "Under Applications open Zalo access. Set read, acknowledgement and reply rights by group and private audience. Only groups support proactive messages. Choose manual, conditional or automatic, schedule, limits, history, keywords, domains and file types. Test without sending shows the decision. Review and save cancels sessions and pending requests. Stop sending keeps read access. Add group. Add the group alias only. Grant read and send permissions separately. Remove this group and revoke the app’s access to it.\nOriginal JSON may include names, IDs, quoted messages and file links. Enable only with participants’ consent to share with this app. New payloads are encrypted and removed on acknowledgement or within 48 hours.\nIn Zalo events, admins with MCP and channel write access and message read access can set a limit for an app with groups. Enter a whole number from 2 to 30 seconds, select Save timeout and authenticate if asked. Refresh to verify or reload after a conflicting edit. Clear and save to restore the 25-second default. The next wait uses the shorter of the saved limit and the app request. Shorter waits increase traffic. Saving preserves OAuth, permissions, webhooks and unacknowledged messages.",
     "steps": "Grant Zalo read and private reply permissions as needed and reconnect OAuth. For private chats send /ai on after the notice or /ai off to withdraw. Under Zalo events a secrets manager saves the HTTPS receiver, transfers the one-time key securely, tests and enables. Retest after rotating. Disabling notifications keeps the inbox. To wait for group messages, grant group read access and run one background process calling GET /mcp/zalo/events/wait with the existing bearer. No webhook is required. Read from the previous cursor, process and acknowledge.",
     "fix": "Check authorization expiry, last read, ACK, oldest pending and delivery log. On 2xx without reads, verify the receiving task and rescan unacknowledged messages from the beginning within 48 hours. Pause the app to stop both directions. Refresh OAuth on a 401 wait response. Stop the old process on 409."
   }

@@ -460,12 +460,13 @@ window.mcpZalo = ({
       });
     if (client[channel].privatePolicy && data[channel + "Read"])
       tab("privateChat", pane => target(pane, { policy: client[channel].privatePolicy }));
-    if (data[channel + "Read"]) tab("events", pane => webhook(pane, path, current));
+    if (data[channel + "Read"])
+      tab("events", pane => eventSettings(pane, path, current, client[channel].groups.length));
     tabs[0]?.control.click();
     card.scrollIntoView({ block: "start" });
     card.style.scrollMarginTop = "8rem";
   }
-  async function webhook(pane, path, current) {
+  async function eventSettings(pane, path, current, groupCount) {
     const endpoint = path + "/" + channel + "-webhook";
     const active = () => current() && pane.isConnected && !pane.hidden;
     const showSecret = value => {
@@ -480,6 +481,44 @@ window.mcpZalo = ({
       clearTimeout(secretTimer);
       secretTimer = setTimeout(() => block.remove(), 60000);
     };
+    function waitSettings(data, id) {
+      const settings = box("border rounded p-4 d-flex flex-column gap-3");
+      const fields = box("d-flex flex-wrap align-items-end gap-3");
+      const label = el("label", t("waitTimeout"), "fw-semibold flex-grow-1 min-w-0");
+      const input = el("input", "", "form-control form-control-sm mt-2");
+      input.type = "number";
+      input.min = "2";
+      input.max = "30";
+      input.placeholder = "25";
+      input.value = data.waitTimeoutSeconds ?? "";
+      input.dataset[channel + "Field"] = "waitTimeout";
+      const help = hint("waitHelp");
+      help.id = "mcp-" + channel + "-wait-help";
+      input.setAttribute("aria-describedby", help.id);
+      const value = () => (input.value ? input.valueAsNumber : null);
+      const save = btn("saveWait", () => act({ perform }), "primary");
+      const sync = () => {
+        save.disabled = value() === data.waitTimeoutSeconds || !input.validity.valid;
+      };
+      async function perform() {
+        if (!active() || id !== generation || !input.reportValidity()) return;
+        const result = await request(path + "/" + channel + "-policy", "POST", {
+          action: "wait",
+          previous: data.waitTimeoutSeconds,
+          timeout: value()
+        });
+        if (!current() || id !== generation) return;
+        data.waitTimeoutSeconds = result.waitTimeoutSeconds;
+        sync();
+        App.toast(t("saved"));
+      }
+      input.oninput = sync;
+      sync();
+      label.append(input);
+      fields.append(label, save);
+      settings.append(fields, help);
+      return settings;
+    }
     let generation = 0;
     async function load() {
       const id = ++generation;
@@ -487,8 +526,9 @@ window.mcpZalo = ({
       if (!current() || id !== generation) return;
       const content = stack();
       const head = box(row);
-      head.append(cap(t("events") + " · " + t(data.enabled ? "active" : "disabled")), btn("refresh", retry));
+      head.append(cap(t("events")), btn("refresh", retry));
       content.append(head, hint("eventHelp"));
+      if (groupCount) content.append(waitSettings(data, id));
       for (const [k, v] of [
         ["lastRead", date(data.lastReadAt)],
         ["lastAck", date(data.lastAckAt)],
@@ -499,6 +539,7 @@ window.mcpZalo = ({
         entry.append(hint(k), cap(String(v)));
         content.append(entry);
       }
+      content.append(cap(t("eventWebhook") + " · " + t(data.enabled ? "active" : "disabled")));
       const url = el("input", "", "form-control form-control-sm min-w-0");
       url.type = "url";
       url.autocomplete = "off";

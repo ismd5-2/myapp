@@ -206,8 +206,32 @@ for (const channel of ["zalo", "telegram"]) {
                 ])
               );
               await page.$eval(selector, n => n.click());
-              if (tab === "events")
+              if (tab === "events") {
                 await page.waitForSelector("[data-" + channel + "-action=saveUrl]", { visible: true });
+                const field = "[data-" + channel + "-field=waitTimeout]";
+                const save = "[data-" + channel + "-action=saveWait]";
+                assert.equal(await page.$eval(save, n => n.textContent), label.saveWait);
+                if (width === 320) {
+                  assert.equal(await page.$eval(field, n => n.value), "");
+                  await page.type(field, "31");
+                  assert.ok(await page.$eval(save, n => n.disabled));
+                  await page.$eval(field, n => (n.value = ""));
+                  await page.type(field, "12");
+                  const saved = page.waitForResponse(
+                    r => r.url().endsWith("/" + channel + "-policy") && r.request().method() === "POST"
+                  );
+                  await page.$eval(save, n => n.click());
+                  assert.equal((await saved).status(), 200);
+                  await page.waitForFunction(s => document.querySelector(s)?.disabled, {}, save);
+                  await page.$eval("#mcp-" + channel + "-pane-events [data-" + channel + "-action=refresh]", n =>
+                    n.click()
+                  );
+                  await page.waitForFunction(s => document.querySelector(s)?.value === "12", {}, field);
+                  const updated = await require("../../models/Mcp").Client.findById(client._id).lean();
+                  assert.equal(updated.generation, client.generation);
+                  assert.equal(updated.waitTimeoutSeconds, 12);
+                }
+              }
               const layout = await page.$eval("#mcp-" + channel + "-pane-" + tab, n => {
                 for (const d of n.querySelectorAll("details")) d.open = true;
                 return {

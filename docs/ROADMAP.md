@@ -1,3 +1,7 @@
+## [Nghiệm thu chờ tin nhóm MCP · 1.179.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
+
+Kiểm tra qua proxy với ứng dụng thử. Đặt 12 giây và yêu cầu 25 giây, đo lượt trống, sau đó kiểm tra tin đến trên node khác, khi mất tín hiệu và sau khi nối lại. Đối chiếu một lần xử lý và ACK theo mã tin, xác nhận quyền cũ vẫn dùng được rồi khôi phục cấu hình ban đầu.
+
 ## [Webhook hai chiều · 1.176.0](WEBHOOKS.md)
 
 Nghiệm thu bằng endpoint thử riêng. Xác minh chữ ký, lọc dữ liệu, từ chối mã trùng ở bên nhận, thăm dò sau lỗi và thông báo trên kênh cá nhân đã liên kết. Xác nhận mẫu JSON phù hợp với workflow trước khi dùng cho nghiệp vụ thật.

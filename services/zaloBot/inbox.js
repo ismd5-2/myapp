@@ -403,11 +403,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   // Use exactly the unfiltered, unacknowledged group list's cursor and scope.
   // Never fetch the encrypted body, mark messages read or change webhook state.
-  function groupEvents(client, cursor) {
+  function groupEvents(client, cursor, signal) {
     const page = openPage(client, messageFilter(client, "GROUP", false), { cursor });
     return async () => {
       if (page.expired()) return { events: [], nextCursor: cursor, hasMore: false, reason: "cursor_expired" };
-      const rows = await page.rows(50).select("_id target createdAt position").lean();
+      const rows = await page.rows(50).setOptions({ signal }).select("_id target createdAt position").lean();
       const events = rows.slice(0, 50).map(row => ({
         messageRef: row._id,
         groupRef: row.target,
