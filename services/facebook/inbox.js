@@ -4,7 +4,7 @@ const { Client } = require("../../models/Mcp");
 const { Consent, Message } = require("../../models/Facebook");
 const { id, wrap, unwrap, day } = require("../zaloBot/common");
 const { safeIncoming } = require("../mcp/chatText");
-const { tool, hash, numeric } = require("./config");
+const { tool, hash, numeric, binding } = require("./config");
 const scope = client => ({ client: client._id, generation: client.generation, channel: client.facebookChannel });
 
 async function active(access, cfg) {
@@ -17,7 +17,12 @@ async function active(access, cfg) {
   })
     .select("+grant +binding")
     .lean();
-  if (!client?.grant?.issuedAt || !(await access.current(client, client.grant.revision))) return null;
+  if (
+    !client?.grant?.issuedAt ||
+    binding(client, cfg) !== client.binding ||
+    !(await access.current(client, client.grant.revision))
+  )
+    return null;
   const actor = await access.principal(client, client.grant);
   return actor?.until > Date.now() ? client : null;
 }

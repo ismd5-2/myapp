@@ -3,14 +3,15 @@ const { createHmac } = require("node:crypto");
 const { z } = require("zod");
 const { Nonce } = require("../../models/Facebook");
 const { equal } = require("../zaloBot/common");
-const { config, numeric } = require("./config");
+const accounts = require("./accounts");
+const { numeric } = require("./config");
 const inbox = require("./inbox");
 const delivery = require("./delivery");
 const access = require("../mcp/policy");
 
-function verify(req, res) {
+async function verify(req, res) {
   res.set("Cache-Control", "no-store");
-  const cfg = config("page");
+  const cfg = await accounts.get("page").catch(() => null);
   if (!cfg) return res.status(404).end();
   const q = req.query;
   const value = q["hub.challenge"];
@@ -21,6 +22,11 @@ function verify(req, res) {
     !/^[\w.-]{1,256}$/.test(value)
   )
     return res.status(403).end();
+  try {
+    await accounts.observe(cfg, true);
+  } catch {
+    return res.status(503).end();
+  }
   return res.type("text/plain").send(value);
 }
 function signed(req, cfg) {
@@ -82,6 +88,7 @@ async function relay(req, res, cfg) {
     if (err.code === 11000) return res.status(409).end();
     throw err;
   }
+  await accounts.observe(cfg);
   if (m.action === "claim") return res.json({ job: await delivery.claim(access, cfg, m.mode) });
   if (m.action === "receipt") await delivery.finish(cfg.channel, m.requestId, m.state);
   else {
@@ -93,13 +100,15 @@ async function relay(req, res, cfg) {
 function receive(channel) {
   return async (req, res) => {
     res.set("Cache-Control", "no-store");
-    const cfg = config(channel);
+    const cfg = await accounts.get(channel).catch(() => undefined);
+    if (cfg === undefined) return res.status(503).end();
     if (!cfg) return res.status(404).end();
     if (!signed(req, cfg)) return res.status(403).end();
     try {
       if (channel === "personal") return await relay(req, res, cfg);
       const rows = events(req.body, cfg.account);
       if (rows.length) {
+        await accounts.observe(cfg);
         const client = await inbox.active(access, cfg);
         if (client) for (const row of rows) await inbox.ingest(cfg, client, row);
       }

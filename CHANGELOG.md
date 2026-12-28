@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Quản lý Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md) thêm thiết lập, xem trạng thái và gỡ kết nối Fanpage hoặc cầu nối cá nhân ngay trong MCP Server. Khóa lưu mã hóa, quyền gửi cần cấp riêng. Các bản đã dùng biến môi trường giữ nguyên cách quản lý.
+
 - [MCP Zalo 1.173.0](docs/ZALO_MCP_DIALOGUE.md) cho phép AI Agent chờ tin nhóm bằng OAuth khi không có địa chỉ webhook công khai. Tín hiệu chỉ gồm mã tin, mã nhóm và thời điểm nhận. Tiến trình nền chỉ cần đánh thức Agent khi có tin chưa xác nhận.
 
 - [Facebook Messenger và MCP 1.172.0](docs/FACEBOOK_MESSENGER.md) thêm Fanpage qua Meta và cầu nối cá nhân fbchat-v2. Tách quyền nhận, xác nhận, trả lời và báo tin mới qua HTTPS. Mặc định tắt.

@@ -462,10 +462,17 @@ window.renderMcp = (panel, active) => {
     const facebookAck = option("facebookAck");
     const facebookReply = option("facebookReply");
     const facebookNotify = data.facebookNotify && option("facebookNotify");
-    channel.addEventListener("change", () => {
+    const resetChannel = () => {
       facebookAck.checked = facebookReply.checked = false;
-      if (facebookNotify) facebookNotify.checked = false;
-    });
+      if (facebookNotify) {
+        facebookNotify.checked = false;
+        const available = data.facebookSetup?.channels.some(c => c.channel === channel.value && c.notify);
+        facebookNotify.disabled = !available;
+        facebookNotify.parentElement.classList.toggle("d-none", !available);
+      }
+    };
+    channel.addEventListener("change", resetChannel);
+    resetChannel();
     fields.append(facebook);
     const groups = box("col-12");
     const optionsZalo = data.zaloGroups || [];
@@ -1225,6 +1232,35 @@ window.renderMcp = (panel, active) => {
     column.append(card);
     return column;
   }
+  const facebookManager = window.mcpFacebook({
+    t,
+    el,
+    box,
+    row,
+    button,
+    copy,
+    line,
+    note,
+    date,
+    act,
+    request,
+    snapshot: () => data,
+    connected,
+    register: channel => {
+      if (!editor.hidden) {
+        editor.scrollIntoView({ block: "center" });
+        return;
+      }
+      registration();
+      editor.querySelector("#mcp-facebook_messages_list")?.click();
+      const selector = editor.querySelector("#mcp-facebook-channel");
+      if (selector) {
+        selector.value = channel;
+        selector.dispatchEvent(new Event("change", { bubbles: true }));
+        facebookManager.close();
+      }
+    }
+  });
   function showClients() {
     const header = box(row + " mb-4");
     const tools = box("d-flex flex-wrap gap-2");
@@ -1234,6 +1270,7 @@ window.renderMcp = (panel, active) => {
       tools.append(button("new", "light-primary", registration, "plus"));
     header.append(el("h3", t("clients") + " (" + clients.length + "/" + limit + ")", "fs-4 fw-bold mb-0"), tools);
     list.replaceChildren(header);
+    facebookManager.mount(list, tools);
     if (!canManage || !data.tools.length || !endpoint || (clients.length >= limit && !zalo.active())) closeForm();
     zalo.reconcile(clients);
     if (clients.length) {
@@ -1283,6 +1320,7 @@ window.renderMcp = (panel, active) => {
       }
     },
     dismiss: () => {
+      facebookManager.close();
       closeForm();
       closeInspector();
     }
@@ -1323,6 +1361,7 @@ window.renderMcp = (panel, active) => {
       if (!live()) return;
       closeForm();
       closeInspector();
+      facebookManager.close();
       pages.clear();
       list.hidden = summary.hidden = true;
       list.replaceChildren();
@@ -1426,6 +1465,7 @@ window.renderMcp = (panel, active) => {
     if (queued) changed();
   });
   const permissionsChanged = () => {
+    facebookManager.close();
     pages.clear();
     closeInspector();
     closeForm();
@@ -1440,6 +1480,7 @@ window.renderMcp = (panel, active) => {
   return () => {
     controller.abort();
     closeForm();
+    facebookManager.close();
     pages.clear();
     closeInspector();
     socket?.off("permissions:changed", permissionsChanged);

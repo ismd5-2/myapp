@@ -56,3 +56,26 @@ module.exports = {
   Message: model("FacebookMessage", message),
   Nonce: model("FacebookNonce", nonce)
 };
+
+// Installation-wide channel slots match the unique MCP registration per channel.
+const slot = new Schema(
+  {
+    version: String,
+    sealed: { type: String, select: false },
+    savedAt: Date,
+    verifiedAt: Date,
+    lastSeenAt: Date
+  },
+  { _id: false }
+);
+const setup = new Schema(
+  {
+    _id: String,
+    owner: String,
+    revision: String,
+    page: slot,
+    personal: slot
+  },
+  options
+);
+module.exports.Setup = model("FacebookSetup", setup);

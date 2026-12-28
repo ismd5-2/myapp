@@ -1,6 +1,6 @@
-## [Messenger MCP · 1.172.0 · 28/12/2026](docs/FACEBOOK_MESSENGER.md)
+## [Messenger MCP · 1.174.0 · 28/12/2026](docs/FACEBOOK_MESSENGER.md)
 
-Mặc định tắt. Xem cách cấp biến FB_ và quay lui ở liên kết trên.
+Mặc định tắt. Cấu hình ở MCP Server → Ứng dụng → Kênh Facebook.
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 

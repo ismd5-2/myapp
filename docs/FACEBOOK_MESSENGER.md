@@ -1,8 +1,21 @@
-# Facebook Messenger và MCP · 1.172.0
+# Facebook Messenger và MCP · 1.174.0
 
 Một bản cài có thể nối **một Fanpage và một tài khoản cá nhân** của quản trị viên. Mỗi kênh dành cho một đăng ký MCP riêng. Mặc định cả hai đều tắt. Ứng dụng cũ giữ nguyên quyền. Chỉ xử lý văn bản mới trong chat riêng, không nhập lịch sử, không gửi chủ động, không gửi nhóm, không đọc tệp và không đăng bài lên Facebook.
 
-## Chuẩn bị máy chủ
+## Thiết lập trực tiếp trong Admin
+
+Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Server → Ứng dụng → Kênh Facebook**. Chọn cách này cho bản cài chưa đặt biến Messenger trên máy chủ. Không cần thay đổi Compose hoặc khởi động lại dịch vụ web. Giữ đồng hồ máy chủ chính xác, HTTPS và kho khóa mã hóa hiện có. Không ghi tham số xác minh, cookie, chữ ký, nội dung hay mã truy cập vào log.
+
+1. Quản trị viên cần quyền quản lý MCP và hệ thống, thiết bị đáng tin cậy và xác thực gần đây khi thay đổi kết nối. Người lưu kênh đầu tiên là chủ của cả hai vị trí cho tới khi gỡ hết. Quản trị viên khác không xem hoặc thay cấu hình của chủ hiện tại.
+2. Chọn **Thiết lập** cho đúng kênh. Với Fanpage, nhập ID Trang, Page Access Token, App Secret và Verify Token. Sao chép URL callback để cấu hình Meta như hướng dẫn bên dưới. Với tài khoản cá nhân, nhập ID và khóa ký trùng với cấu hình tiến trình Python. Cầu nối vẫn phải chạy trên máy tin cậy. Tuyệt đối không nhập cookie cá nhân vào Admin.
+3. Nếu ứng dụng AI hỗ trợ nhận sự kiện, có thể khai báo URL HTTPS công khai và một khóa ký riêng cho từng kênh. Tạo khóa tự cấp bằng `openssl rand -hex 32`. Không dùng lại khóa giữa các trường hoặc giữa hai kênh.
+4. Chọn **Lưu cấu hình**. Hệ thống kiểm tra định dạng, mã hóa thông tin trong MongoDB và chỉ trả về ID đã che cùng trạng thái. Lưu thành công chưa xác nhận khóa hoạt động với Facebook. Chọn **Tải lại** để xem thời điểm xác minh và tin đã ký gần nhất của Trang hoặc lần liên lạc gần nhất của cầu nối. Thời điểm mỗi loại cập nhật tối đa một lần mỗi phút. Một máy chủ khác có thể cần tối đa khoảng 15 giây để bắt đầu xử lý công việc mới.
+5. Bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** rồi thực hiện OAuth và thử với người đã đồng ý. Trạng thái đã cấp quyền chỉ phản ánh phiên MCP. Mặc định chưa cấp quyền xác nhận, gửi hoặc báo tin mới.
+6. Muốn đổi khóa, xóa đăng ký MCP cũ trước rồi chọn **Thay cấu hình**, nhập lại toàn bộ thông tin kênh. Muốn gỡ hẳn, chọn **Gỡ kết nối** và xác nhận. Thao tác này xóa cấu hình kênh, đăng ký MCP, sự đồng ý và hàng đợi của ứng dụng tương ứng. Kênh còn lại giữ nguyên. Dừng cầu nối hoặc hủy đăng ký Trang và thu hồi khóa tại nơi cấp. Tin đã truyền không thể thu hồi.
+
+Nếu biểu mẫu đã cũ, tải lại trước khi thử lại. Nếu một trường `FB_*` ở bảng dưới đã được cấp giá trị trên máy chủ, cả hai kênh được quản lý bằng biến môi trường và Admin chỉ hiển thị trạng thái cho chủ được chỉ định. Các biến chưa đủ không tự lấy bù từ MongoDB. Dọn cấu hình cũ và thu hồi đăng ký trước khi đổi phương thức để tránh kích hoạt lại cài đặt đã lưu.
+
+## Cấu hình thay thế bằng biến môi trường
 
 Đồng bộ phiên bản web và worker, đồng hồ, cấu hình HTTPS, MongoDB và khóa mã hóa hiện có. Cấp biến cho tiến trình chạy `server.js` qua kho bí mật của môi trường. Nếu tách worker Messenger, dùng cùng cấu hình cho worker đó. Khởi động lại các tiến trình liên quan sau thay đổi. Không ghi chuỗi truy vấn, nội dung, chữ ký hoặc header cấp quyền ở proxy. Không dán cookie, khóa hay token vào chat, OAuth, URL chuyển hướng hoặc Git.
 
@@ -90,8 +103,16 @@ Văn bản tối đa 2.000 ký tự. Bộ lọc loại một số mẫu liên k�
 
 ## Báo có tin mới cho AI
 
-Chỉ chọn **Báo tin mới** khi đã cấp URL và khóa riêng cho đầu nhận. URL HTTPS công khai không có query, cổng riêng hoặc thông tin đăng nhập, khác URL OAuth. Dịch vụ gửi sự kiện `facebook.page.message.received` hoặc `facebook.personal.message.received` gồm `eventType`, `eventId`, `occurredAt`, `messageRef`. Không kèm văn bản, cookie, tên hay ID người gửi. Áp dụng cùng cách xác minh như [sự kiện Zalo](ZALO_MCP_DIALOGUE.md). Kiểm tra thời gian trong `X-QuangIT-Timestamp` và so sánh an toàn `X-QuangIT-Signature` với `sha256=` kèm HMAC-SHA256 dạng hex trên timestamp, dấu chấm và nguyên văn body. Loại trùng theo `eventId`, trả 2xx rồi đọc hộp thư qua OAuth. Chỉ thông báo sự kiện được thử lại khi lỗi tạm thời. Ứng dụng AI cần hỗ trợ tác vụ nhận webhook để tự chạy. Nếu chưa có, chủ động đọc qua MCP.
+Chỉ chọn **Báo tin mới** khi đã cấp URL và khóa riêng cho đầu nhận trong Admin hoặc qua biến môi trường. URL HTTPS công khai không có query, cổng riêng hoặc thông tin đăng nhập, khác URL OAuth. Dịch vụ gửi sự kiện `facebook.page.message.received` hoặc `facebook.personal.message.received` gồm `eventType`, `eventId`, `occurredAt`, `messageRef`. Không kèm văn bản, cookie, tên hay ID người gửi. Áp dụng cùng cách xác minh như [sự kiện Zalo](ZALO_MCP_DIALOGUE.md). Kiểm tra thời gian trong `X-QuangIT-Timestamp` và so sánh an toàn `X-QuangIT-Signature` với `sha256=` kèm HMAC-SHA256 dạng hex trên timestamp, dấu chấm và nguyên văn body. Loại trùng theo `eventId`, trả 2xx rồi đọc hộp thư qua OAuth. Chỉ thông báo sự kiện được thử lại khi lỗi tạm thời. Ứng dụng AI cần hỗ trợ tác vụ nhận webhook để tự chạy. Nếu chưa có, chủ động đọc qua MCP.
+
+## Trạng thái và nghiệm thu trên tài khoản thử
+
+Phiên bản 1.174.0 đã có màn hình quản lý kênh, lưu khóa mã hóa và dọn dữ liệu khi gỡ. Các bài kiểm tra tự động dùng dịch vụ Facebook mô phỏng. Chưa nghiệm thu với tài khoản thật.
+
+Sau khi chủ tài khoản quyết định kích hoạt, xác minh webhook và phiên cầu nối riêng. Kiểm tra từng bước đồng ý, OAuth, phản hồi và gỡ kết nối bằng tài khoản thử. Đối chiếu lần cuối trên thiết bị để xác nhận kênh còn lại vẫn hoạt động. Giữ quyền gửi tắt cho tới khi hoàn tất kiểm tra đọc và xem trước.
 
 ## Dừng và quay lui
 
-Tạm dừng hoặc thu hồi ứng dụng trong MCP để ngắt quyền và dọn dữ liệu của phiên. Ngừng cầu nối, hủy đăng ký Trang nếu cần, thu hồi khóa có liên quan, xóa các biến tương ứng và khởi động lại web cùng worker. Trước khi hạ phiên bản, xóa đăng ký Messenger và đối soát các yêu cầu đang truyền. Không xóa dữ liệu MCP/Zalo khác. Sau khi khôi phục sao lưu, kiểm tra lại quyền và phiên trước khi bật mạng ra ngoài.
+Tạm dừng hoặc thu hồi ứng dụng trong MCP để ngắt quyền và dọn dữ liệu của phiên. Với kênh lưu trong Admin, gỡ kết nối trước khi hạ phiên bản. Với cấu hình máy chủ, thực hiện các bước dưới đây.
+
+Ngừng cầu nối, hủy đăng ký Trang nếu cần, thu hồi khóa có liên quan, xóa các biến tương ứng và khởi động lại web cùng worker. Trước khi hạ phiên bản, xóa đăng ký Messenger và đối soát các yêu cầu đang truyền. Không xóa dữ liệu MCP/Zalo khác. Sau khi khôi phục sao lưu, kiểm tra lại quyền và phiên trước khi bật mạng ra ngoài.
