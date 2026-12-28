@@ -33,7 +33,7 @@ async function dispatch(access, lease) {
       ) {
         const event = {
           eventId: row.messageRef,
-          eventType: "facebook." + row.channel + ".message.received",
+          eventType: "facebook." + cfg.channel + ".message.received",
           occurredAt: row.sentAt.toISOString(),
           messageRef: row.messageRef
         };

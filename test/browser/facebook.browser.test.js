@@ -92,14 +92,16 @@ test(
           void req.continue();
         });
         page.on("pageerror", err => errors.push(err.message));
-        await page.goto(base + "/admin?tab=core&coreTab=mcp", { waitUntil: "domcontentloaded" });
-        await page.waitForSelector("[data-mcp-action=new]", { visible: true });
+        await page.goto(base + "/admin?tab=core&coreTab=facebook", { waitUntil: "domcontentloaded" });
+
         const click = async selector => {
           await page.waitForSelector(selector, { visible: true });
           await page.$eval(selector, n => n.click());
         };
-        await click("[data-mcp-action=fbAccounts]");
-        const slot = (name, channel) => '[data-mcp-action="' + name + '"][data-fb-channel="' + channel + '"]';
+        const slot = (name, channel) => '[data-fb-slot="' + channel + '"] [data-fb-action="' + name + '"]';
+        const profile = channel => '[data-fb-slot="' + channel + '"]';
+        const actions = key => '[data-fb-action="' + key + '"]';
+        const labels = require("../../locales")(lang).mcp;
         const enter = async (name, value) =>
           page.$eval(
             "#fb-" + name,
@@ -109,8 +111,9 @@ test(
             value
           );
         for (const channel of ["page", "personal"]) {
-          await click(slot("fbConfigure", channel));
+          await click(actions(channel === "page" ? "fbAddPage" : "fbAddPersonal"));
           await page.waitForSelector("#fb-account");
+          await enter("label", channel === "page" ? "Office" : "Personal");
           await enter("account", channel === "page" ? settings.FB_PAGE_ID : settings.FB_PERSONAL_ID);
           if (channel === "page") {
             await enter("token", settings.FB_PAGE_ACCESS_TOKEN);
@@ -119,7 +122,11 @@ test(
             await click("#fb-notifications");
             await enter("url", "https://events.example.org/test");
             await enter("key", id() + id());
-          } else await enter("bridgeSecret", settings.FB_PERSONAL_BRIDGE_SECRET);
+          } else {
+            assert.ok(await page.$eval("#fb-bridgeSecret", n => n.disabled));
+            await enter("session", "c_user=3333; xs=" + settings.FB_PERSONAL_BRIDGE_SECRET);
+            await enter("peers", "12345, 56789");
+          }
           for (const width of [320, 390, 1280]) {
             await page.setViewport({
               width,
@@ -131,7 +138,7 @@ test(
             const check = () => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1;
             await page.waitForFunction(check, { timeout: 2200 });
           }
-          await click("[data-mcp-action=fbSave]");
+          await click("[data-fb-action=fbSave]");
           await page.waitForSelector(slot("fbRegister", channel), { visible: true });
           assert.equal(await page.$("#fb-account"), null);
           const html = await page.content();
@@ -143,17 +150,27 @@ test(
           ])
             assert.equal(html.includes(secret), false);
         }
+        await click(slot("fbCheck", "personal"));
+        await page.waitForSelector('[data-fb-state="fbState_checking"]');
+        await click(slot("fbStop", "personal"));
+        await click(".swal2-confirm");
+        await page.waitForSelector('[data-fb-state="fbState_stopped"]');
+        await click(slot("fbStart", "personal"));
+        await page.waitForSelector('[data-fb-state="fbState_starting"]');
+        await click(slot("fbStop", "personal"));
+        await click(".swal2-confirm");
+        await page.waitForSelector('[data-fb-state="fbState_stopped"]');
         await click(slot("fbRegister", "page"));
 
         await page.waitForSelector("#mcp-facebook_messages_list");
 
         const channel = "#mcp-facebook-channel";
         await page.waitForSelector(channel, { visible: true });
-        const labels = require("../../locales")(lang).mcp;
+        assert.equal(await page.$("[data-fb-channel]"), null);
         assert.deepEqual(await page.$$eval(channel + " option", items => items.map(o => o.textContent)), [
           labels.facebookChoose,
-          labels.facebook_page,
-          labels.facebook_personal
+          labels.facebook_page + " · Office · ••••",
+          labels.facebook_personal + " · Personal · ••••"
         ]);
         assert.equal(await page.$eval(channel, n => n.value), "page");
         assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), false);
@@ -189,12 +206,13 @@ test(
         assert.equal(client.facebookReply, false);
         assert.equal(client.facebookAck, false);
         assert.ok(!(await page.content()).includes(settings.FB_PAGE_ACCESS_TOKEN));
-        await click("[data-mcp-action=fbAccounts]");
+        await page.goto(base + "/admin?tab=core&coreTab=facebook", { waitUntil: "domcontentloaded" });
         for (const name of ["page", "personal"]) {
-          await click(slot("fbRemove", name));
+          await click(profile(name) + " .dropdown-toggle");
+          await click(profile(name) + " .dropdown-item.text-danger");
           await click(".swal2-confirm");
           await page.waitForSelector(".swal2-container", { hidden: true });
-          await page.waitForSelector(slot("fbConfigure", name), { visible: true });
+          await page.waitForSelector(profile(name), { hidden: true });
         }
         assert.equal(await require("../../models/Mcp").Client.exists({ _id: client._id }), null);
         assert.equal(await require("../../models/Facebook").Setup.exists({ owner: String(user._id) }), null);

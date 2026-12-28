@@ -12,6 +12,12 @@ WORKDIR /input
 COPY package.json package-lock.json scripts/production-install-inputs.js ./
 RUN node production-install-inputs.js
 
+FROM base AS facebook-deps
+COPY integrations/facebook/requirements.lock /tmp/facebook.lock
+RUN apk add --no-cache python3 py3-pip \
+    && python3 -m pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: \
+       --target=/opt/quangit-facebook -r /tmp/facebook.lock
+
 FROM base AS runtime
 
 ENV NODE_ENV=production
@@ -37,7 +43,9 @@ RUN cd /opt/quangit-soketi && sh prepare.sh && npm cache clean --force
 LABEL pro.quangit.pusher="1"
 LABEL pro.quangit.vpn="1"
 
+COPY --from=facebook-deps /opt/quangit-facebook /opt/quangit-facebook
 COPY --chown=node:node . .
+RUN python3 -I -B -c "import sys; sys.path.insert(0,'/app/integrations/facebook'); import managed"
 
 # Thư mục ghi runtime (ảnh đại diện, custom code, backup) phải thuộc về user chạy app.
 RUN mkdir -p public/uploads/avatars public/uploads/site public/custom backups \

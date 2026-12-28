@@ -150,3 +150,50 @@ test("Signed notifications reject OAuth callbacks, private addresses and shared 
     assert.equal(facebook.receiver(null, { ...src, FB_MCP_EVENT_URL: url }), null);
   assert.equal(facebook.receiver(null, { ...src, FB_MCP_EVENT_SECRET: env.FB_PERSONAL_BRIDGE_SECRET }), null);
 });
+
+test(
+  "managed bridge checks a real private Python pipe with a simulated provider and no network",
+  { timeout: 15000 },
+  async t => {
+    const cp = require("node:child_process");
+    const original = cp.spawn;
+    const runner = require("../../services/facebook/runner");
+    const cfg = { account: "555", key: secret(), session: { peers: ["1234"], cookie: secret() } };
+    const script = `
+import asyncio,sys,types,os,time
+from pathlib import Path
+sys.path.insert(0,str(Path(sys.argv[1]).parent))
+async def home(setCookies):
+    assert setCookies and not any(setCookies in v for v in list(os.environ.values())+sys.argv)
+    return {"FacebookID":"555"}
+class Fake:
+    connection_state="connected"
+    def __init__(self,session):pass
+    async def connect_mqtt(self):await asyncio.Future()
+    async def get_message(self,timeout):return {"text":"Test"}
+def incoming(event,mode,peers):
+    return dict(peer="1234",mid="hi",mode=mode,timestamp=millis(),text="Test")
+def millis():return int(time.time()*1000)
+sys.modules["bridge"]=types.SimpleNamespace(millis=millis,dataGetHome=home,listeningEvent=Fake,incoming=incoming)
+import managed
+asyncio.run(managed.main())
+`;
+    t.mock.method(cp, "spawn", (binary, args, options) => {
+      assert.equal(binary, "python3");
+      assert.ok(args.includes("-I"));
+      assert.deepEqual(Object.keys(options.env).sort(), ["LANG", "PATH"]);
+      assert.deepEqual(options.stdio, ["ignore", "ignore", "ignore", "pipe"]);
+      assert.ok(!JSON.stringify(args).includes(cfg.session.cookie));
+      return original(binary, [...args.slice(0, -1), "-c", script, args.at(-1)], options);
+    });
+    for (const probe of [true, false]) {
+      const actions = [];
+      const child = runner.launch(cfg, secret(), probe, packet => {
+        actions.push(packet.action);
+        if (packet.action === "receive") child.stop();
+      });
+      await child.done;
+      assert.deepEqual(actions, probe ? ["claim"] : ["claim", "receive"]);
+    }
+  }
+);

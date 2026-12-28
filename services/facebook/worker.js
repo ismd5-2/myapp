@@ -8,10 +8,19 @@ const writes = require("../backgroundWrites");
 const transport = require("../egress/transport");
 const logger = require("../logger");
 
+const supervisor = require("./supervisor");
 async function page() {
-  if (!(await Message.exists({ channel: "page", state: "queued", deadline: { $gt: new Date() } }))) return;
-  const cfg = await accounts.get("page");
-  if (!cfg) return;
+  const pending = await Message.distinct("channel", {
+    channel: /^page(?:-|$)/,
+    state: "queued",
+    deadline: { $gt: new Date() }
+  });
+  for (const slot of pending) {
+    const cfg = await accounts.get(slot).catch(() => null);
+    if (cfg) await deliver(cfg);
+  }
+}
+async function deliver(cfg) {
   await writes.run(async lease => {
     const signal = AbortSignal.any([lease.signal, AbortSignal.timeout(10000)]);
     const agent = await transport.agent("default", true, signal);
@@ -20,7 +29,7 @@ async function page() {
     if (!job) return;
     lease.assertLease();
     const state = await sendPage(cfg, job, agent, signal);
-    await finish(cfg.channel, job.requestId, state);
+    await finish(cfg.slot || cfg.channel, job.requestId, state);
   });
 }
 async function drain() {
@@ -31,6 +40,7 @@ async function drain() {
 let timer, pending;
 function start() {
   if (timer) return;
+  supervisor.start();
   timer = setInterval(() => {
     if (!pending)
       pending = accounts
@@ -46,6 +56,6 @@ function start() {
 async function stop() {
   clearInterval(timer);
   timer = null;
-  await pending;
+  await Promise.all([pending, supervisor.stop()]);
 }
 module.exports = { start, stop, drain };

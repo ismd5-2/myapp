@@ -86,6 +86,7 @@
       grant: "telegram.read",
       core: true
     },
+    { id: "facebook", area: "core", group: "integrations", label: "mcp.fbTitle", grant: "mcp.write", core: true },
     { id: "mcp", area: "core", group: "integrations", label: "mcp.title", grant: "mcp.read", core: true },
     {
       id: "apiMonitor",
@@ -378,7 +379,7 @@
         !item.aliasOf &&
         (item.id !== "pusher" || !!globalThis.document?.querySelector("[data-pusher-admin]")) &&
         (item.id !== "ssh" || has("*")) &&
-        (!["assistant", "egress"].includes(item.id) || role === "admin") &&
+        (!["assistant", "egress", "facebook"].includes(item.id) || role === "admin") &&
         (has(item.grant) || (item.id === "tasks" && (has("tasks.read") || has("jobs.read"))))
     );
   if (typeof module === "object" && module.exports) {
