@@ -1,4 +1,5 @@
 "use strict";
+const { mapClients } = require("./clientList");
 const { z } = require("zod");
 const { Policy, Client, Flow } = require("../../models/Mcp");
 const AppError = require("../appError");
@@ -138,47 +139,41 @@ function view(client, revision) {
 }
 async function overview(req) {
   access.requireGrant(req.user, "mcp.read");
-  const [server, clients] = await Promise.all([
-    access.policy(),
-    Client.find({ owner: req.user._id })
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(12)
-      .select("+grant +sessions +binding +bindings +requests +quota")
-      .lean()
-  ]);
+  const server = await access.policy();
+  const clients = Client.find({ owner: req.user._id })
+    .sort({ createdAt: -1, _id: -1 })
+    .select("+grant +sessions +binding +bindings +requests +quota");
   let origin = null;
   try {
     origin = access.origin();
   } catch {
     /* Keep stop and removal available after a site URL error. */
   }
-  const items = await Promise.all(
-    clients.map(async client => {
-      if (sessions.managed(client)) {
-        const live =
-          access.usable(client, server) && server.enabled && origin === client.origin
-            ? sessions.active(client, server.revision)
-            : [];
-        client.sessions = (
-          await Promise.all(live.map(async g => ((await access.principal(client, g)) ? g : null)))
-        ).filter(Boolean);
-      }
-      const item = view(client, server.revision);
-      item.originChanged = origin !== client.origin;
-      if (
-        !sessions.managed(client) &&
-        item.authorizedUntil &&
-        (!access.usable(client, server) ||
-          !server.enabled ||
-          item.originChanged ||
-          !(await access.principal(client, client.grant)))
-      )
-        item.authorizedUntil = null;
-      const bot = botFor(client.tool);
-      if (bot && bot.adapter.permit(req.user)) item[bot.key] = await bot.settings.describe(req.user, client);
-      return item;
-    })
-  );
+  const items = await mapClients(clients, async client => {
+    if (sessions.managed(client)) {
+      const live =
+        access.usable(client, server) && server.enabled && origin === client.origin
+          ? sessions.active(client, server.revision)
+          : [];
+      client.sessions = (
+        await Promise.all(live.map(async g => ((await access.principal(client, g)) ? g : null)))
+      ).filter(Boolean);
+    }
+    const item = view(client, server.revision);
+    item.originChanged = origin !== client.origin;
+    if (
+      !sessions.managed(client) &&
+      item.authorizedUntil &&
+      (!access.usable(client, server) ||
+        !server.enabled ||
+        item.originChanged ||
+        !(await access.principal(client, client.grant)))
+    )
+      item.authorizedUntil = null;
+    const bot = botFor(client.tool);
+    if (bot && bot.adapter.permit(req.user)) item[bot.key] = await bot.settings.describe(req.user, client);
+    return item;
+  });
   const options = {};
   for (const { key, adapter, policy } of channels) {
     const choices = server.operations ? await adapter.available(req.user) : { bots: [], groups: [] };
@@ -228,8 +223,7 @@ async function overview(req) {
         (server.operations || !require("./observations").tools[name]?.advanced) &&
         catalog.permitted(req.user, name, facebookChannels)
     ),
-    clients: items,
-    limit: 12
+    clients: items
   };
 }
 async function toggle(req) {
@@ -361,10 +355,7 @@ async function register(req) {
   }
   const owner = req.user._id;
   await Client.init();
-  const taken = new Set(await Client.distinct("slot", { owner }));
-  const slot = Array.from({ length: 12 }, (_, i) => i).find(n => !taken.has(n));
-  if (slot === undefined) throw new AppError(409, "mcp.limit");
-  const client = { ...data, _id: "mcpc_" + access.nonce(), owner, slot, origin, binding, generation: access.nonce() };
+  const client = { ...data, _id: "mcpc_" + access.nonce(), owner, origin, binding, generation: access.nonce() };
   await access.receipt(req, "register", client, "admit", "verified");
   try {
     await Client.create(client);

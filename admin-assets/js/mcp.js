@@ -1262,8 +1262,7 @@ window.renderMcp = (panel, active) => {
       !data.enabled ||
       !data.endpoint ||
       !data.facebookChannels?.includes(key) ||
-      data.clients.some(c => c.facebookChannel === key) ||
-      data.clients.length >= data.limit
+      data.clients.some(c => c.facebookChannel === key)
     )
       return;
     registration();
@@ -1274,22 +1273,31 @@ window.renderMcp = (panel, active) => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     }
   }
+  const batchSize = 24;
+  let visibleClients = batchSize;
   function showClients() {
     const header = box(row + " mb-4");
     const tools = box("d-flex flex-wrap gap-2");
     tools.append(button("reload", "light", () => refresh(), "arrows-circle"));
-    const { clients, limit, canManage, endpoint } = data;
-    if (canManage && endpoint && data.tools.length && clients.length < limit)
-      tools.append(button("new", "light-primary", registration, "plus"));
-    header.append(el("h3", t("clients") + " (" + clients.length + "/" + limit + ")", "fs-4 fw-bold mb-0"), tools);
+    const { clients, canManage, endpoint } = data;
+    if (canManage && endpoint && data.tools.length) tools.append(button("new", "light-primary", registration, "plus"));
+    header.append(el("h3", t("clients") + " (" + clients.length + ")", "fs-4 fw-bold mb-0"), tools);
     list.replaceChildren(header);
-    if (!canManage || !data.tools.length || !endpoint || (clients.length >= limit && !bots.some(b => b.api.active())))
-      closeForm();
+    if (!canManage || !data.tools.length || !endpoint) closeForm();
     for (const { api } of bots) api.reconcile(clients);
     if (clients.length) {
       const grid = box("row gy-4 mx-0");
-      for (const client of clients) grid.append(clientCard(client));
       list.append(grid);
+      const more = button("moreClients", "light-primary", () => {
+        visibleClients += batchSize;
+        appendCards();
+      });
+      function appendCards() {
+        for (const client of clients.slice(grid.childElementCount, visibleClients)) grid.append(clientCard(client));
+        more.hidden = grid.childElementCount >= clients.length;
+      }
+      appendCards();
+      list.append(more);
     } else {
       const empty = box("rounded border border-dashed text-center py-8 px-4");
       empty.append(
@@ -1300,7 +1308,6 @@ window.renderMcp = (panel, active) => {
       list.append(empty);
     }
     if (canManage && !data.tools.length) list.append(note("noTools"));
-    if (clients.length >= limit) list.append(note("limit"));
     list.hidden = false;
   }
   const pages = window.mcpWorkspace({

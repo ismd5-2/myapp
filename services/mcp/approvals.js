@@ -1,4 +1,5 @@
 "use strict";
+const { mapClients } = require("./clientList");
 // Proposals bind the exact registered target. The caller cannot supply a different target or approve its own request.
 const requests = require("./requests");
 const { z } = require("zod");
@@ -87,27 +88,23 @@ async function list(req) {
   if (!["task_retry_request", ...requests.names].some(n => catalog.permitted(req.user, n)))
     throw new AppError(403, "errors.forbidden");
   const owner = req.user._id;
-  const [policy, clients] = await Promise.all([
-    access.policy(),
-    Client.find({ owner, tool: { $in: ["task_retry_request", ...requests.names] }, paused: { $ne: true } })
-      .select("+binding +grant")
-      .limit(12)
-      .lean()
-  ]);
+  const policy = await access.policy();
+  if (!policy.enabled) return { items: [] };
+  const clients = Client.find({
+    owner,
+    tool: { $in: ["task_retry_request", ...requests.names] },
+    paused: { $ne: true },
+    "grant.revision": policy.revision,
+    "grant.refreshUntil": { $gt: new Date() }
+  }).select("+binding +grant");
   const permitted = (
-    await Promise.all(
-      clients.map(async c =>
-        access.usable(c, policy) &&
-        c.grant?.revision === policy.revision &&
-        c.grant.refreshUntil > new Date() &&
-        c.origin === access.origin() &&
-        (await access.principal(c, c.grant))
-          ? c
-          : null
-      )
+    await mapClients(clients, async c =>
+      access.usable(c, policy) && c.origin === access.origin() && (await access.principal(c, c.grant))
+        ? { _id: c._id, generation: c.generation, name: c.name, parameters: c.parameters }
+        : null
     )
   ).filter(Boolean);
-  if (!policy.enabled || !permitted.length) return { items: [] };
+  if (!permitted.length) return { items: [] };
   const records = await Approval.find({
     owner,
     $or: permitted.map(c => ({ client: c._id, generation: c.generation, revision: policy.revision }))

@@ -490,6 +490,30 @@ for (const groupName of ["browser", "panels", "bundle"])
           await action(labels.remove, labels.confirmRemove);
           await page.waitForSelector("[data-mcp-client]", { hidden: true });
           assert.equal(await Client.countDocuments(), 0);
+          const account = await User.findOne({ username: "mcp_vi" });
+          await Client.insertMany(
+            Array.from({ length: 24 }, (_, slot) => ({
+              name: "App " + slot,
+              _id: "mcpc_" + randomBytes(32).toString("base64url"),
+              slot,
+              generation: randomBytes(32).toString("hex"),
+              owner: account._id,
+              origin: base,
+              redirectUri: redirect,
+              tool: "system_health"
+            }))
+          );
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await page.waitForFunction(() => document.querySelectorAll("[data-mcp-client]").length === 24);
+          await click("new");
+          await page.type("#mcp-name", "App 25");
+          await page.type("#mcp-redirectUri", redirect);
+          await page.click('label[for="mcp-system_health"]');
+          await register(page);
+          await click("moreClients");
+          await page.waitForFunction(() => document.querySelectorAll("[data-mcp-client]").length === 25);
+          assert.equal(await page.$eval(selector("moreClients"), b => b.hidden), true);
+          assert.ok(await page.$(selector("new")));
           await click("disable");
           await confirm();
           await page.waitForSelector('[data-mcp-state="off"]');

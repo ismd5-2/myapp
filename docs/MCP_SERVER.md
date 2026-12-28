@@ -38,7 +38,7 @@ Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng I
 
 ## Quyền và thao tác
 
-- `mcp.read` xem trạng thái và các đăng ký thuộc tài khoản hiện tại. `mcp.write` bao gồm quyền đọc, tạo và xóa đăng ký, duyệt hoặc từ chối, thu hồi kết nối của chính mình. Mỗi tài khoản tối đa 12 đăng ký.
+- `mcp.read` xem trạng thái và các đăng ký thuộc tài khoản hiện tại. `mcp.write` bao gồm quyền đọc, tạo và xóa đăng ký, duyệt hoặc từ chối, thu hồi kết nối của chính mình. Không giới hạn tổng số đăng ký MCP. Danh sách hiển thị các ứng dụng mới nhất trước. Chọn **Xem thêm ứng dụng** để xem các đăng ký cũ hơn. Các giới hạn công cụ, tần suất, phiên và quyền riêng của từng kênh vẫn áp dụng.
 - Bật hoặc ngắt toàn bộ kết nối vào cần cả `mcp.write` và `system.write`. Bật, tạo, xóa, xem thử, cho phép kết nối lại và đồng ý cấp quyền cần bằng chứng xác minh Admin trong 5 phút trên đúng phiên và thiết bị. Có thể ngắt hoặc từ chối ngay khi không còn bằng chứng gần đây, vẫn cần phiên, thiết bị, CSRF và quyền tương ứng.
 - Với sức khỏe và phiên bản cần thêm `system.read`. Với tác vụ cần quyền theo `services/tasks/access.js`. Ví dụ người được ủy quyền đọc CoreJob cần `tasks.read` và `jobs.read`. Chính sách của Trung tâm tác vụ vẫn áp dụng cho tài khoản có `system.read`.
 - Mỗi lần gọi kiểm tra chủ tài khoản, phạm vi, nguồn và công tắc. Với quyền gắn đăng nhập, kiểm tra thêm thiết bị, phiên bản tin cậy, phiên và chính sách phiên đơn. Kiểm tra lại khi chuẩn bị trả kết quả thành công, sau khi ghi nhật ký. Ứng dụng không thể tự tạo bằng chứng phê duyệt.

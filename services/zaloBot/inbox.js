@@ -219,7 +219,10 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       if (!group) return;
       filter[channel + ".groups"] = { $elemMatch: { groupRef: group._id, "policy.readIncoming": true } };
     } else filter[channel + ".privatePolicy.readIncoming"] = true;
-    const candidates = await Client.find(filter).select("generation").limit(12).lean();
+    const query = Client.find(filter).select("generation");
+    // A private message is routable only when there is exactly one recipient.
+    if (kind === "PRIVATE") query.limit(2);
+    const candidates = await query.lean();
     if (!candidates.length || (kind === "PRIVATE" && candidates.length !== 1)) return;
     if (
       (await Event.exists({

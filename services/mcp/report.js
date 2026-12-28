@@ -89,17 +89,22 @@ async function observe(rule, user) {
   }
   if (["daily", "connections"].includes(rule.kind)) {
     const { enabled, revision } = await access.policy();
-    const clients = await Client.find({ owner: user._id }).select("+grant +sessions +requests").limit(12).lean();
-    const now = Date.now(),
-      grants = enabled
-        ? clients.filter(row => row.origin === rule.origin).flatMap(row => sessions.active(row, revision, now))
-        : [];
-    metrics.expiring = grants.filter(g => g.refreshUntil.getTime() <= now + 86400000).length;
-    metrics.nearLimit = clients.filter(
-      row =>
-        row.requests?.length &&
-        row.requests.filter(x => x.getTime() > now - 60000).length >= Math.ceil(access.limitFor(row) * 0.8)
-    ).length;
+    const now = Date.now();
+    metrics.expiring = 0;
+    metrics.nearLimit = 0;
+    const clients = Client.find({ owner: user._id })
+      .select("+grant +sessions +requests")
+      .lean()
+      .cursor({ batchSize: 32 });
+    for await (const row of clients) {
+      if (enabled && row.origin === rule.origin) {
+        metrics.expiring += sessions
+          .active(row, revision, now)
+          .filter(g => g.refreshUntil.getTime() <= now + 86400000).length;
+      }
+      if (row.requests?.filter(x => x.getTime() > now - 60000).length >= Math.ceil(access.limitFor(row) * 0.8))
+        metrics.nearLimit++;
+    }
     if (metrics.expiring) issues.push("expiry");
     if (metrics.nearLimit) issues.push("quota");
   }

@@ -1,5 +1,6 @@
 "use strict";
 const mongoose = require("mongoose");
+const { randomInt } = require("node:crypto");
 const { Schema } = mongoose;
 const id = Schema.Types.ObjectId;
 const options = { timestamps: true, versionKey: false };
@@ -49,7 +50,8 @@ const client = new Schema(
   {
     _id: String,
     owner: { type: id, required: true, ref: "User" },
-    slot: { type: Number, required: true, min: 0, max: 11 },
+    // Reserve legacy slots 0–11 and keep the unique owner/slot index without scanning registrations.
+    slot: { type: Number, required: true, min: 0, default: () => randomInt(12, 2 ** 48) },
     name: { type: String, required: true, maxlength: 64 },
     origin: { type: String, required: true },
     redirectUri: { type: String, required: true, maxlength: 512 },

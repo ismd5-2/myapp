@@ -116,7 +116,7 @@ async function dashboard(req) {
   access.requireGrant(req.user, "mcp.read");
   access.requireGrant(req.user, "audit.read");
   const owner = req.user._id;
-  const clients = await Client.find({ owner }).select("name").limit(12).lean();
+  const clients = await Client.find({ owner }).select("name").lean();
   const since = Date.now() - 86400000;
   const byRef = new Map(clients.map(c => [access.clientRef(c._id), { name: c.name, allowed: 0, denied: 0 }]));
   const rows = await Audit.find({
