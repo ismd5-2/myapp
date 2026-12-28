@@ -1,17 +1,27 @@
-# Facebook Messenger và MCP · 1.174.0
+# Facebook & Messenger · 1.177.0
 
-Một bản cài có thể nối **một Fanpage và một tài khoản cá nhân** của quản trị viên. Mỗi kênh dành cho một đăng ký MCP riêng. Mặc định cả hai đều tắt. Ứng dụng cũ giữ nguyên quyền. Chỉ xử lý văn bản mới trong chat riêng, không nhập lịch sử, không gửi chủ động, không gửi nhóm, không đọc tệp và không đăng bài lên Facebook.
+Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. Giới hạn chung 12 ứng dụng MCP cho mỗi chủ sở hữu vẫn áp dụng. Chỉ xử lý văn bản mới trong chat riêng, không nhập lịch sử, tin nhóm, tệp hay bài viết. Mặc định không có kết nối.
 
-## Thiết lập trực tiếp trong Admin
+## Thiết lập trong Admin
 
-Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Server → Ứng dụng → Kênh Facebook**. Chọn cách này cho bản cài chưa đặt biến Messenger trên máy chủ. Không cần thay đổi Compose hoặc khởi động lại dịch vụ web. Giữ đồng hồ máy chủ chính xác, HTTPS và kho khóa mã hóa hiện có. Không ghi tham số xác minh, cookie, chữ ký, nội dung hay mã truy cập vào log.
+1. Quản trị viên cần quyền quản lý MCP và hệ thống, thiết bị tin cậy và xác thực gần đây. Người lưu tài khoản đầu tiên sở hữu danh sách cho đến khi gỡ hết. Chỉ dùng HTTPS và phiên của chính mình. Không ghi truy vấn xác minh, cookie, mã, nội dung hay chữ ký vào log.
+2. Chọn **Thêm Fanpage**, đặt tên gợi nhớ, nhập ID Trang, Page Access Token, App Secret và Verify Token. Sao chép URL webhook để cấu hình Meta. Nhiều Trang trong cùng ứng dụng có thể dùng chung App Secret và Verify Token. Mỗi Trang có token truy cập riêng. Máy chủ kiểm tra chữ ký và ID Trang trước khi chuyển tin đến ứng dụng đã đăng ký.
+3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Đặt tên gợi nhớ, nhập ID cá nhân, phiên Facebook của mình và tối đa 100 ID số của người liên hệ đã đồng ý, phân cách bằng dấu phẩy. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Dùng cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
+4. Tùy chọn báo tin mới cần URL HTTPS công khai và khóa riêng của đầu nhận. Lưu cấu hình mã hóa trong MongoDB. Tên gợi nhớ hiển thị trong Admin, không đặt thông tin nhạy cảm trong tên. Lưu chưa xác thực phiên Facebook và chưa cấp quyền cho AI.
+5. **Kiểm tra kết nối** với cầu nối đã dừng xác thực phiên, ID và kết nối Messenger rồi tự thoát. Không nhận hoặc gửi tin trong lượt thử. Với cầu nối đang chạy, chờ xác nhận tiếp theo từ chính tiến trình đó. **Khởi động** duy trì kết nối tin thường. **Dừng** thu hồi quyền của tiến trình, không thu hồi tin đã truyền. Dùng **Tải lại** khi cần đồng bộ trạng thái. Nếu phiên bị yêu cầu xác minh, dừng và xử lý trong ứng dụng Facebook chính thức.
+6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Người trò chuyện phải đồng ý bằng lệnh `/ai on`.
+7. Để đổi phiên hoặc khóa, dừng cầu nối, xóa đăng ký MCP cũ rồi chọn **Thay cấu hình**. **Gỡ kết nối** xóa thông tin, đăng ký MCP, sự đồng ý và hàng đợi của riêng tài khoản. Hủy đăng ký Trang, dừng cầu nối ngoài hoặc thu hồi phiên và khóa tại nơi cấp khi cần.
 
-1. Quản trị viên cần quyền quản lý MCP và hệ thống, thiết bị đáng tin cậy và xác thực gần đây khi thay đổi kết nối. Người lưu kênh đầu tiên là chủ của cả hai vị trí cho tới khi gỡ hết. Quản trị viên khác không xem hoặc thay cấu hình của chủ hiện tại.
-2. Chọn **Thiết lập** cho đúng kênh. Với Fanpage, nhập ID Trang, Page Access Token, App Secret và Verify Token. Sao chép URL callback để cấu hình Meta như hướng dẫn bên dưới. Với tài khoản cá nhân, nhập ID và khóa ký trùng với cấu hình tiến trình Python. Cầu nối vẫn phải chạy trên máy tin cậy. Tuyệt đối không nhập cookie cá nhân vào Admin.
-3. Nếu ứng dụng AI hỗ trợ nhận sự kiện, có thể khai báo URL HTTPS công khai và một khóa ký riêng cho từng kênh. Tạo khóa tự cấp bằng `openssl rand -hex 32`. Không dùng lại khóa giữa các trường hoặc giữa hai kênh.
-4. Chọn **Lưu cấu hình**. Hệ thống kiểm tra định dạng, mã hóa thông tin trong MongoDB và chỉ trả về ID đã che cùng trạng thái. Lưu thành công chưa xác nhận khóa hoạt động với Facebook. Chọn **Tải lại** để xem thời điểm xác minh và tin đã ký gần nhất của Trang hoặc lần liên lạc gần nhất của cầu nối. Thời điểm mỗi loại cập nhật tối đa một lần mỗi phút. Một máy chủ khác có thể cần tối đa khoảng 15 giây để bắt đầu xử lý công việc mới.
-5. Bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** rồi thực hiện OAuth và thử với người đã đồng ý. Trạng thái đã cấp quyền chỉ phản ánh phiên MCP. Mặc định chưa cấp quyền xác nhận, gửi hoặc báo tin mới.
-6. Muốn đổi khóa, xóa đăng ký MCP cũ trước rồi chọn **Thay cấu hình**, nhập lại toàn bộ thông tin kênh. Muốn gỡ hẳn, chọn **Gỡ kết nối** và xác nhận. Thao tác này xóa cấu hình kênh, đăng ký MCP, sự đồng ý và hàng đợi của ứng dụng tương ứng. Kênh còn lại giữ nguyên. Dừng cầu nối hoặc hủy đăng ký Trang và thu hồi khóa tại nơi cấp. Tin đã truyền không thể thu hồi.
+## Vận hành cầu nối tích hợp
+
+Ảnh Docker cài sẵn Python và các wheel đã khóa phiên bản, kiểm SHA-256 theo `integrations/facebook/requirements.lock`. Không mở cổng hoặc thay Compose. Với cài đặt native trên Linux, cài vào môi trường Python từ 3.10 và bảo đảm lệnh `python3` của web và worker dùng đúng môi trường này.
+
+```sh
+python3 -m pip install --require-hashes --only-binary=:all: -r integrations/facebook/requirements.lock
+python3 -m unittest discover -s integrations/facebook
+```
+
+Mỗi tài khoản có một tiến trình con riêng. Thông tin phiên chỉ chuyển vào tiến trình qua đường truyền cục bộ riêng, không qua tham số dòng lệnh, biến môi trường hay HTTP công khai. Gói từ Python được ký theo lượt chạy và số thứ tự. MongoDB chỉ cấp một quyền chạy tại một thời điểm cho mỗi tài khoản. Sau khi dịch vụ khởi động lại, các cầu nối đã được bật có thể kết nối lại. Nếu đăng nhập lỗi, kiểm tra ID, phiên và kết nối mạng trước khi thử lại. Cầu nối tích hợp dùng chế độ standard. Chế độ E2EE cần cầu nối ngoài và binary được kiểm chứng.
 
 Nếu biểu mẫu đã cũ, tải lại trước khi thử lại. Nếu một trường `FB_*` ở bảng dưới đã được cấp giá trị trên máy chủ, cả hai kênh được quản lý bằng biến môi trường và Admin chỉ hiển thị trạng thái cho chủ được chỉ định. Các biến chưa đủ không tự lấy bù từ MongoDB. Dọn cấu hình cũ và thu hồi đăng ký trước khi đổi phương thức để tránh kích hoạt lại cài đặt đã lưu.
 
@@ -64,7 +74,7 @@ Kiểm tra bằng `docker compose -f docker-compose.yml -f /etc/ismd5/messenger.
 
 Tài liệu Meta về [đăng ký Trang](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages/), [xác minh webhook](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/) và [nhắn tin](https://developers.facebook.com/docs/messenger-platform/send-messages/).
 
-## Tài khoản cá nhân qua fbchat-v2
+## Cầu nối ngoài tùy chọn qua fbchat-v2
 
 Đây là kết nối thử nghiệm bằng [fbchat-v2](https://github.com/m008v/fbchat-v2), thư viện bên thứ ba. Meta có thể thay đổi giao thức hoặc hạn chế tài khoản. Chỉ sử dụng phiên được chủ tài khoản cho phép và tuân thủ điều kiện của nền tảng. Dùng tài khoản thử trước. Nếu bị yêu cầu xác minh, dừng tiến trình và xử lý trong ứng dụng chính thức. Không tự động vượt xác minh.
 
@@ -107,12 +117,12 @@ Chỉ chọn **Báo tin mới** khi đã cấp URL và khóa riêng cho đầu n
 
 ## Trạng thái và nghiệm thu trên tài khoản thử
 
-Phiên bản 1.174.0 đã có màn hình quản lý kênh, lưu khóa mã hóa và dọn dữ liệu khi gỡ. Các bài kiểm tra tự động dùng dịch vụ Facebook mô phỏng. Chưa nghiệm thu với tài khoản thật.
+Phiên bản 1.177.0 hỗ trợ nhiều tài khoản, kiểm tra, khởi động và dừng độc lập. Các bài kiểm tra tự động dùng dịch vụ Facebook mô phỏng. Chưa nghiệm thu với tài khoản thật.
 
 Sau khi chủ tài khoản quyết định kích hoạt, xác minh webhook và phiên cầu nối riêng. Kiểm tra từng bước đồng ý, OAuth, phản hồi và gỡ kết nối bằng tài khoản thử. Đối chiếu lần cuối trên thiết bị để xác nhận kênh còn lại vẫn hoạt động. Giữ quyền gửi tắt cho tới khi hoàn tất kiểm tra đọc và xem trước.
 
 ## Dừng và quay lui
 
-Tạm dừng hoặc thu hồi ứng dụng trong MCP để ngắt quyền và dọn dữ liệu của phiên. Với kênh lưu trong Admin, gỡ kết nối trước khi hạ phiên bản. Với cấu hình máy chủ, thực hiện các bước dưới đây.
+Tạm dừng hoặc thu hồi ứng dụng trong MCP để ngắt quyền và dọn dữ liệu của phiên. Dừng các tiến trình, đối soát tin chờ và sao lưu MongoDB cùng kho khóa. Gỡ từng tài khoản mới trước khi hạ phiên bản vì mã cũ chỉ đọc hai vị trí ban đầu. Hai cấu hình cũ vẫn giữ nguyên khi nâng cấp. Với cấu hình máy chủ, thực hiện các bước dưới đây.
 
 Ngừng cầu nối, hủy đăng ký Trang nếu cần, thu hồi khóa có liên quan, xóa các biến tương ứng và khởi động lại web cùng worker. Trước khi hạ phiên bản, xóa đăng ký Messenger và đối soát các yêu cầu đang truyền. Không xóa dữ liệu MCP/Zalo khác. Sau khi khôi phục sao lưu, kiểm tra lại quyền và phiên trước khi bật mạng ra ngoài.

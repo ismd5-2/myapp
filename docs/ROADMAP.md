@@ -1,4 +1,4 @@
-## [Nghiệm thu Zalo Bot và MCP · 1.177.0](ZALO_MCP_DIALOGUE.md)
+## [Nghiệm thu Zalo Bot và MCP · 1.179.0](ZALO_MCP_DIALOGUE.md)
 
 Dùng bot thử, người tham gia đồng ý và quyền tối thiểu. Thử ảnh có chữ ngẫu nhiên ở nhóm và chat riêng, đọc trước ACK, đối chiếu ảnh và chú thích ở màn hình duyệt rồi kiểm tra tại Zalo. Kiểm tra thu hồi, mất clamd, giới hạn tệp, trạng thái chưa rõ và quyền riêng của ứng dụng thứ hai trước khi mở rộng.
 

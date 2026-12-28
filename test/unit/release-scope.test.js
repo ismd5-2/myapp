@@ -370,6 +370,22 @@ test(
   }
 );
 
+test("the managed Messenger bridge and its Python lock always require a release", { skip: !php }, t => {
+  const { analyze, base, commit, write } = fixture(t);
+  write("integrations/facebook/managed.py");
+  write("integrations/facebook/requirements.lock");
+  write("docs/FACEBOOK_MESSENGER.md");
+  const target = commit("bridge and docs");
+  const result = analyze(target, base);
+  assert.equal(result.state, "UPDATE_AVAILABLE");
+  assert.deepEqual(result.counts, { APP_RUNTIME: 2, DOCS_ONLY: 1 });
+  write("Dockerfile", fs.readFileSync(path.join(repo, "Dockerfile"), "utf8") + "\nCOPY docs/ /app/docs/\n");
+  const changed = commit("change image inputs");
+  assert.equal(analyze(changed, target).counts.INFRA_DEPLOY, 1);
+  write("docs/FACEBOOK_MESSENGER.md", "changed");
+  assert.equal(analyze(commit("changed shipped docs"), changed).state, "UPDATE_AVAILABLE");
+});
+
 test("the audited Docker contract keeps shipped docs and changed exclusions in release scope", { skip: !php }, t => {
   const { analyze, commit, write } = fixture(t);
   write("DEPLOYMENT.md", "shipped assistant runbook");

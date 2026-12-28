@@ -254,6 +254,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       return;
     await writes.run(async () => {
       if (enabled) await Promise.all([drain(), webhook.drain()]);
+      if (channel === "telegram" && enabled) await require("../telegramBot/dispatch").tick();
       if (Date.now() - lastRecovery >= (enabled ? 10000 : 60000)) {
         await outbox.recover();
         lastRecovery = Date.now();

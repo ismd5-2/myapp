@@ -1,26 +1,39 @@
 "use strict";
+const { randomBytes } = require("node:crypto");
 const { z } = require("zod");
 const { Setup } = require("../../models/Facebook");
 const { Client } = require("../../models/Mcp");
 const access = require("../mcp/policy");
-const { eligible, channels, tool, numeric, secret, fromEnv } = require("./config");
+const { eligible, channels, tool, numeric, secret, fromEnv, slotPattern, kind } = require("./config");
 const accounts = require("./accounts");
 const inbox = require("./inbox");
-const { wrap, id } = require("../zaloBot/common");
+const { wrap, id, alias } = require("../zaloBot/common");
 const AppError = require("../appError");
 const key = z.string().refine(secret);
 const common = {
   account: z.string().refine(numeric),
+  label: alias.optional(),
   notify: z.strictObject({ url: z.string().max(1024), key }).optional()
 };
 const schema = {
   page: z.strictObject({ ...common, token: key, appSecret: key, verify: key }),
-  personal: z.strictObject({ ...common, bridgeSecret: key })
+  personal: z.union([
+    z.strictObject({ ...common, bridgeSecret: key }),
+    z.strictObject({
+      ...common,
+      session: z
+        .string()
+        .max(8192)
+        .regex(/^[ -~]+$/),
+      peers: z.array(z.string().refine(numeric)).min(1).max(100)
+    })
+  ])
 };
 const command = z.strictObject({
   channel: z.enum(channels),
+  slot: z.string().regex(slotPattern).optional(),
   revision: z.string().max(64),
-  action: z.enum(["save", "remove"]),
+  action: z.enum(["save", "remove", "add", "start", "stop", "check"]),
   values: z.unknown().optional()
 });
 const stale = () => {
@@ -29,10 +42,27 @@ const stale = () => {
 const invalid = () => {
   throw new AppError(400, "mcp.facebookInvalid");
 };
-function fieldsFor(channel, values, row, owner) {
+function credentials(channel, slot, values, row, owner) {
   const parsed = schema[channel].safeParse(values);
   if (!parsed.success) invalid();
   const data = parsed.data;
+  let session;
+  if (data.session) {
+    const parts = data.session
+      .split(";")
+      .map(v => v.trim())
+      .filter(Boolean);
+    const ids = parts.filter(p => p.startsWith("c_user="));
+    if (
+      ids.length !== 1 ||
+      ids[0] !== "c_user=" + data.account ||
+      !parts.some(p => /^xs=\S+$/.test(p)) ||
+      data.peers.includes(data.account) ||
+      new Set(data.peers).size !== data.peers.length
+    )
+      invalid();
+    session = { cookie: data.session, peers: data.peers };
+  }
   const fields =
     channel === "page"
       ? {
@@ -41,42 +71,84 @@ function fieldsFor(channel, values, row, owner) {
           FB_PAGE_ACCESS_TOKEN: data.token,
           FB_PAGE_VERIFY_TOKEN: data.verify
         }
-      : { FB_PERSONAL_ID: data.account, FB_PERSONAL_BRIDGE_SECRET: data.bridgeSecret };
+      : {
+          FB_PERSONAL_ID: data.account,
+          FB_PERSONAL_BRIDGE_SECRET: data.bridgeSecret || randomBytes(32).toString("hex")
+        };
   if (data.notify) Object.assign(fields, { FB_MCP_EVENT_URL: data.notify.url, FB_MCP_EVENT_SECRET: data.notify.key });
   const cfg = fromEnv(channel, { ...fields, FB_MESSENGER_OWNER_ID: owner });
   if (!cfg || (data.notify && !cfg.notify)) invalid();
-  const other = accounts.resolve(row, channel === "page" ? "personal" : "page");
-  const secrets = c => [c?.token, c?.key, c?.verify, c?.notify?.key].filter(Boolean);
-  if (secrets(cfg).some(k => secrets(other).includes(k))) invalid();
-  return fields;
+  const secrets = c => [c.token, c.key, c.verify, c.notify?.key].filter(Boolean);
+  for (const name of accounts.slots(row)) {
+    if (name === slot) continue;
+    const other = accounts.resolve(row, name);
+    if (!other) continue;
+    if (other.channel === channel && other.account === data.account) throw new AppError(409, "mcp.fbDuplicate");
+    // Multiple Pages of one Meta app share its App Secret and may share its verification token.
+    const sharedApp = channel === "page" && other.channel === "page" && cfg.key === other.key;
+    for (const k of secrets(cfg)) {
+      if (sharedApp && (k === cfg.key || (k === cfg.verify && k === other.verify))) continue;
+      if (secrets(other).includes(k)) invalid();
+    }
+  }
+  const version = id();
+  return {
+    version,
+    savedAt: new Date(),
+    sealed: wrap({ scope: row._id, owner, channel: slot, version, fields, session, label: data.label })
+  };
 }
 async function manage(req) {
   const user = await access.adminActor(req);
   if (!eligible(user) || accounts.external()) throw new AppError(403, "errors.forbidden");
   const parsed = command.safeParse(req.body);
   if (!parsed.success) invalid();
-  const { channel, action, revision, values } = parsed.data;
+  const { channel, action, revision, values, slot: chosen } = parsed.data;
   const row = await accounts.read(),
     owner = String(user._id);
   if (row.host || (row.owner && row.owner !== owner)) throw new AppError(403, "errors.forbidden");
   if (row.revision !== revision) stale();
-  const remove = action === "remove";
-  const client = await Client.findOne({ tool, facebookChannel: channel }).select("owner").lean();
+  const adding = action === "add",
+    remove = action === "remove",
+    save = action === "save" || adding;
+  if (chosen && (adding || kind(chosen) !== channel)) invalid();
+  const slot = adding && row[channel] ? channel + "-" + id() : chosen || channel;
+  const saved = accounts.stored(row, slot),
+    prefix = accounts.path(slot);
+  if (!saved && (!save || chosen)) invalid();
+  if (!save && values !== undefined) invalid();
+  if (!saved && accounts.slots(row).filter(k => kind(k) === channel && accounts.stored(row, k)).length >= 12)
+    throw new AppError(409, "mcp.fbLimit");
+  const client = await Client.findOne({ tool, facebookChannel: slot }).select("owner").lean();
   if (client && String(client.owner) !== owner) stale();
-  if (client && !remove) throw new AppError(409, "mcp.facebookLinked");
+  if (client && save) throw new AppError(409, "mcp.facebookLinked");
   const $set = { revision: id(), owner },
     $unset = {};
   if (remove) {
-    if (!row[channel] || values !== undefined) invalid();
-    $unset[channel] = 1;
-    if (!channels.some(c => c !== channel && row[c])) {
+    $unset[prefix] = 1;
+    if (!accounts.slots(row).some(c => c !== slot && accounts.stored(row, c))) {
       delete $set.owner;
       $unset.owner = 1;
     }
+  } else if (save) {
+    if (saved?.run) stale();
+    $set[prefix] = credentials(channel, slot, values, row, owner);
   } else {
-    const fields = fieldsFor(channel, values, row, owner),
-      version = id();
-    $set[channel] = { version, savedAt: new Date(), sealed: wrap({ scope: row._id, owner, channel, version, fields }) };
+    if (channel !== "personal" || !accounts.resolve(row, slot)?.session) invalid();
+    const change = (name, value) => {
+      $set[prefix + "." + name] = value;
+    };
+    if (action === "stop") {
+      change("state", "stopped");
+      for (const name of ["lease", "until", "run", "probe"]) $unset[prefix + "." + name] = 1;
+    } else if (saved.run) {
+      if (action !== "check" || saved.probe) stale();
+      change("state", "checking");
+    } else {
+      change("state", action === "check" ? "checking" : "starting");
+      change("run", id());
+      change("probe", action === "check");
+    }
   }
   await access.receipt(req, "facebook_" + action, null, "admit", channel);
   try {
@@ -88,13 +160,26 @@ async function manage(req) {
     throw new AppError(503, "mcp.failed");
   }
   accounts.wake();
-  // The version change already invalidates tokens, including in other Node processes.
   if (remove && client) {
-    await Client.deleteOne({ _id: client._id, owner, tool, facebookChannel: channel });
+    await Client.deleteOne({ _id: client._id, owner, tool, facebookChannel: slot });
     await inbox.cancel({ client: client._id });
   }
   access.changed(owner);
   await access.receipt(req, "facebook_" + action, null, "allow", channel);
-  return { channel, configured: !remove };
+  return { channel, slot, configured: !remove };
 }
-module.exports = { manage };
+async function overview(req) {
+  access.requireGrant(req.user, "mcp.read");
+  const setup = await accounts.overview(req.user);
+  if (!setup) throw new AppError(403, "errors.forbidden");
+  const policy = await access.policy();
+  const clients = await Client.find({ owner: req.user._id, tool }).select("name facebookChannel -_id").lean();
+  let origin = null;
+  try {
+    origin = access.origin();
+  } catch {
+    /* A broken public URL must not disable stop or removal. */
+  }
+  return { setup, clients, origin, enabled: policy.enabled && policy.operations };
+}
+module.exports = { manage, overview };

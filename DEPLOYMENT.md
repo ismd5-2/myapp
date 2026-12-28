@@ -1,14 +1,6 @@
-## [Zalo Bot và MCP · 1.177.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md)
+## MCP
 
-Cập nhật web và worker đồng thời. Tài khoản hiện tại giữ nguyên quyền. Kiểm tra MongoDB cho phép tạo chỉ mục TTL và chỉ mục duy nhất của `zalosegments`. Không cần chuyển đổi dữ liệu cũ. Giữ giới hạn JSON MCP 16 KiB. Đường dẫn tùy chọn `POST /mcp/zalo/assets` nhận nhị phân qua OAuth, giới hạn tối đa 50 MiB, tắt cache và ghi nội dung, giữ Authorization, Content-Length và X-Zalo-Meta. Admin gửi từng phần 2 MiB base64. Kiểm tra giới hạn proxy, thời gian chờ trên 60 giây và bộ nhớ trước khi cho phép tệp lớn.
-
-Gắn socket Unix của clamd vào cả web và worker tại `ZALO_MCP_CLAMD_SOCKET` để quét tài liệu và tệp thư viện. Đặt StreamMaxLength phù hợp. Kiểm tra PING từ Tổng quan và kiểm thử gửi qua worker. Chỉ thêm miền CDN Zalo đã xác minh vào `ZALO_MEDIA_HOSTS` (phân cách bằng dấu phẩy). Phiên âm là tùy chọn. Cấu hình `ZALO_TRANSCRIBE_URL` HTTPS và nếu cần `ZALO_TRANSCRIBE_KEY` từ kho bí mật ở web. Dịch vụ nhận multipart trường file AAC và trả JSON có trường text. Chỉ cấp sau khi có đồng ý chia sẻ âm thanh.
-
-Khi quay lui, dừng gửi, thu hồi các quyền mới, đợi lượt đang truyền kết thúc, hủy tin chưa gửi và ngừng tiến trình chờ chat riêng. Quay lui đồng bộ web và worker. Không xóa dữ liệu mã hóa hoặc khóa. Kiểm tra lại webhook, quyền và kết nối OAuth.
-
-## MCP · [Telegram 1.175.0](docs/TELEGRAM_BOT.md) · [Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md)
-
-Mặc định tắt. Xem cấu hình theo kênh.
+Mặc định tắt. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 

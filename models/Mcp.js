@@ -105,7 +105,7 @@ const client = new Schema(
     sessions: { type: [grant], default: undefined, select: false },
     taskId: id,
     zalo: { type: Schema.Types.Mixed },
-    facebookChannel: { type: String, enum: ["page", "personal"] },
+    facebookChannel: { type: String, match: /^(page|personal)(?:-[\w-]{24})?$/ },
     facebookAck: Boolean,
     facebookNotify: Boolean,
     facebookReply: Boolean,

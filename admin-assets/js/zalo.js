@@ -206,8 +206,20 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       const name = field(create, "name"),
         token = field(create, "token", "password");
       create.append(note("secretHelp"));
+      const storeMode = channel === "telegram" && field(create, "shopMode", "checkbox", false);
       const actions = row();
-      actions.append(button("add", () => submit("save", { name: name.value, token: token.value }), "primary"));
+      actions.append(
+        button(
+          "add",
+          () =>
+            submit("save", {
+              name: name.value,
+              token: token.value,
+              ...(storeMode && { storefront: storeMode.checked })
+            }),
+          "primary"
+        )
+      );
       if (bot)
         actions.append(
           button(
@@ -790,6 +802,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       }
       nav.append(n);
     }
+    if (channel === "telegram" && bot?.purpose === "storefront") nav.append(link("storefront"));
     nav.append(more);
     root.replaceChildren(header, nav, notice, page);
     page.replaceChildren();
@@ -797,6 +810,21 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       page.append(note("empty"));
       if (can("bots.manage")) page.append(button("add", () => enter("config"), "primary"));
       return;
+    }
+    if (tab === "storefront" && bot?.purpose !== "storefront") return enter("overview");
+    if (tab === "storefront") {
+      const slot = box("min-w-0");
+      page.append(slot);
+      import("/api/admin/assets/js/telegram-store.js")
+        .then(() => {
+          if (alive() && slot.isConnected)
+            window.renderTelegramStore(slot, bot._id, signal, () => {
+              dirty = true;
+            });
+        })
+        .catch(() => {
+          if (slot.isConnected) slot.append(note("unavailable", "danger"));
+        });
     }
     if (tab === "config") configuration(bot);
     if (tab === "overview") overview(bot, targets);
@@ -830,7 +858,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (alive() && !busy && !dirty) refresh();
+      if (alive() && !busy && !dirty && tab !== "storefront") refresh();
     }, 300);
   }
   function permissions() {

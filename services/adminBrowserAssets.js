@@ -233,10 +233,11 @@ const files = {
     grants: ["settings.read"]
   },
   "js/fcm.js": { grants: ["secrets.read"] },
+  "js/telegram-store.js": { grants: ["telegram.read"] },
   "js/zalo.js": { grants: ["zalo.read", "telegram.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
   "js/mcp-zalo.js": { grants: ["mcp.read"] },
-  "js/mcp-facebook.js": { grants: ["mcp.read"] },
+  "js/facebook.js": { grants: ["mcp.write"] },
   "js/mcp-desk.js": { grants: ["mcp.read"] },
   "js/mcp-workspace.js": { grants: ["mcp.read"] },
   "js/management.js": {

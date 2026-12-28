@@ -110,6 +110,20 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     );
   }
   async function authorize(row, { bot, target }) {
+    if (channel === "telegram" && bot.purpose === "storefront" && ["consent", "mcp"].includes(row.source)) {
+      if (
+        !(await models.Bot.exists({
+          _id: bot._id,
+          revision: bot.revision,
+          active: true,
+          verified: true,
+          mcp: true,
+          "store.paused": false,
+          "store.live.ai": true
+        }))
+      )
+        return false;
+    }
     if (row.source === "consent")
       return !!(await inbox.activeClient(access, {
         _id: target.client,

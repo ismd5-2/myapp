@@ -77,7 +77,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     await inbox.cancel({ bot: bot._id });
     return {};
   }
-  async function save(owner, name, token, replace) {
+  async function save(owner, name, token, replace, storefront) {
     const base = origin();
     check(/^https:\/\//.test(base), "https");
     const result = readResult(await provider.call(token, "getMe"));
@@ -118,6 +118,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     check(!(await Bot.exists({ account: hash(result.id) })), "already");
     await Bot.create({
       ...fields,
+      ...(channel === "telegram" && storefront && { purpose: "storefront" }),
       _id: id(),
       owner,
       account: hash(result.id),
@@ -125,7 +126,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       groupRate: 3,
       daily: 30,
       actions: [],
-      privateLink: false,
+      privateLink: channel === "telegram" && !!storefront,
       language: "vi",
       fallback: "none",
       quietStart: -1,

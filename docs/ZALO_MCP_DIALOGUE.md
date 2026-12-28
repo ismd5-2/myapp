@@ -1,4 +1,4 @@
-# Zalo Bot và MCP hai chiều · 1.177.0
+# Zalo Bot và MCP hai chiều · 1.179.0
 
 QuangIT lưu tin đủ điều kiện vào hộp thư riêng của từng ứng dụng. Với tin nhóm hoặc tin riêng, một tiến trình nền có thể chờ thông báo qua long polling ngay cả khi ứng dụng không có địa chỉ HTTPS công khai. Webhook có chữ ký vẫn hỗ trợ cả nhóm và chat riêng. Cả hai cách đều dùng chung hộp thư và các công cụ MCP để đọc, trả lời và xác nhận xử lý.
 
@@ -116,3 +116,11 @@ Timeout 5 giây. Lỗi mạng, 408, 429, 5xx được thử lại tối đa 8 l�
 - Khai báo miền HTTPS chính xác, miền con dùng `*.example.org`. Thư viện trong **Zalo Bot → Người nhận** cấp một `assetRef` theo nhóm và ứng dụng cho sticker hoặc các loại tệp cho phép theo giới hạn bên dưới. Máy chủ cần dịch vụ quét clamd và gắn socket Unix vào cả web và worker tại `ZALO_MCP_CLAMD_SOCKET` cho tệp. Lỗi quét sẽ từ chối. Thu hồi tệp hủy các yêu cầu chưa truyền.
 - Nghiệm thu nhà cung cấp trên bot thử đã được phép. Gửi một tin thử, đóng màn hình AI, quan sát giao webhook, đọc và ACK, duyệt nội dung, xác minh đúng một phản hồi và thử thu hồi. Thử lại với tin riêng sau đồng ý. Không mở tự động nếu chưa xác minh khả năng chạy nền và yêu cầu duyệt của phía nhận.
 - Quay lui bằng cách dừng ứng dụng, tắt giao sự kiện và các cờ, đối soát trạng thái đang truyền hoặc chưa rõ. Triển khai lại bản đã xác minh qua quy trình production cho cả web và worker. Giữ dữ liệu mã hóa và chỉ mục đến khi hết hạn. Không sửa thủ công quyền phiên bản mới thành đăng ký cũ. Nếu cần dùng lại bốn công cụ cũ, tạo đăng ký giới hạn mới và cấp lại OAuth.
+
+## Triển khai và quay lui
+
+Cập nhật web và worker đồng thời. Tài khoản hiện tại giữ nguyên quyền. Kiểm tra MongoDB cho phép tạo chỉ mục TTL và chỉ mục duy nhất của `zalosegments`. Không cần chuyển đổi dữ liệu cũ. Giữ giới hạn JSON MCP 16 KiB. Đường dẫn tùy chọn `POST /mcp/zalo/assets` nhận nhị phân qua OAuth, giới hạn tối đa 50 MiB, tắt cache và ghi nội dung, giữ Authorization, Content-Length và X-Zalo-Meta. Admin gửi từng phần 2 MiB base64. Kiểm tra giới hạn proxy, thời gian chờ trên 60 giây và bộ nhớ trước khi cho phép tệp lớn.
+
+Gắn socket Unix của clamd vào cả web và worker tại `ZALO_MCP_CLAMD_SOCKET` để quét tài liệu và tệp thư viện. Đặt StreamMaxLength phù hợp. Kiểm tra PING từ Tổng quan và kiểm thử gửi qua worker. Chỉ thêm miền CDN Zalo đã xác minh vào `ZALO_MEDIA_HOSTS` (phân cách bằng dấu phẩy). Phiên âm là tùy chọn. Cấu hình `ZALO_TRANSCRIBE_URL` HTTPS và nếu cần `ZALO_TRANSCRIBE_KEY` từ kho bí mật ở web. Dịch vụ nhận multipart trường file AAC và trả JSON có trường text. Chỉ cấp sau khi có đồng ý chia sẻ âm thanh.
+
+Khi quay lui, dừng gửi, thu hồi các quyền mới, đợi lượt đang truyền kết thúc, hủy tin chưa gửi và ngừng tiến trình chờ chat riêng. Quay lui đồng bộ web và worker. Không xóa dữ liệu mã hóa hoặc khóa. Kiểm tra lại webhook, quyền và kết nối OAuth.

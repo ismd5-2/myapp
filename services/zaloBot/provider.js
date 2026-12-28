@@ -18,6 +18,15 @@ module.exports = forChannels(({ channel }) => {
     "sendPhoto",
     "sendSticker"
   ]);
+  const storefront = new Set([
+    "answerCallbackQuery",
+    "editMessageText",
+    "deleteMessage",
+    "sendInvoice",
+    "answerPreCheckoutQuery",
+    "getStarTransactions",
+    "refundStarPayment"
+  ]);
   const types = {
     png: ["photo", "image/png", "89504e470d0a1a0a"],
     jpg: ["photo", "image/jpeg", "ffd8ff"],
@@ -107,9 +116,9 @@ module.exports = forChannels(({ channel }) => {
     };
   }
   // Only return bounded diagnostic codes. The provider path contains a credential.
-  async function call(token, method, fields = {}, file, guard) {
+  async function call(token, method, fields = {}, file, guard, store = false) {
     check(
-      api.has(method) &&
+      (api.has(method) || (telegram && store && storefront.has(method))) &&
         (!telegram || /^[1-9][0-9]{0,15}:[\w-]{6,256}$/.test(token)) &&
         /^\d{1,32}:[\w.-]{6,256}$/.test(token),
       "invalid",
@@ -119,7 +128,15 @@ module.exports = forChannels(({ channel }) => {
     let started = false,
       received = false;
     try {
-      const signal = AbortSignal.timeout(!telegram && file?.body ? 60000 : 12000);
+      const signal = AbortSignal.timeout(
+        method === "answerPreCheckoutQuery"
+          ? 3500
+          : method === "answerCallbackQuery"
+            ? 1800
+            : !telegram && file?.body
+              ? 60000
+              : 12000
+      );
       const agent = await transport.agent(channel, true, signal);
       const body = file?.body || Buffer.from(JSON.stringify(fields));
       if (guard && !(await guard())) return { error: "revoked" };
@@ -161,6 +178,10 @@ module.exports = forChannels(({ channel }) => {
         Number.isSafeInteger(result.parameters?.retry_after)
       )
         return { error: "429", retryAfter: result.parameters.retry_after };
+      if (telegram && method === "editMessageText" && result?.error_code === 400) {
+        if (/message is not modified/i.test(result.description)) return { result: true };
+        if (/message to edit not found|message can.t be edited/i.test(result.description)) return { error: "missing" };
+      }
       if (result?.ok === false && Number.isInteger(result.error_code)) return { error: String(result.error_code) };
     } catch {
       if (!started || (read && !received)) return { error: "network" };
@@ -175,5 +196,12 @@ module.exports = forChannels(({ channel }) => {
     if (telegram) return Number.isSafeInteger(mid) && mid > 0 ? { receipt: String(mid) } : { error: "unknown" };
     return typeof mid === "string" && mid.length > 0 && mid.length <= 256 ? { receipt: mid } : { error: "unknown" };
   }
-  return { call, send, packet, media, attachment };
+  return {
+    call,
+    ...(telegram && { storeCall: (token, method, fields, guard) => call(token, method, fields, null, guard, true) }),
+    send,
+    packet,
+    media,
+    attachment
+  };
 });

@@ -57,24 +57,29 @@ module.exports = {
   Nonce: model("FacebookNonce", nonce)
 };
 
-// Installation-wide channel slots match the unique MCP registration per channel.
-const slot = new Schema(
-  {
-    version: String,
-    sealed: { type: String, select: false },
-    savedAt: Date,
-    verifiedAt: Date,
-    lastSeenAt: Date
-  },
-  { _id: false }
-);
+// Legacy keys remain valid. Each additional slot owns a distinct registration and worker lease.
+const properties = {
+  version: String,
+  savedAt: Date,
+  verifiedAt: Date,
+  lastSeenAt: Date,
+  run: String,
+  state: String,
+  lease: String,
+  until: Date,
+  checkedAt: Date,
+  probe: Boolean
+};
+const slot = new Schema({ ...properties, sealed: { type: String, select: false } }, { _id: false });
+const extraSlot = new Schema({ ...properties, sealed: String }, { _id: false });
 const setup = new Schema(
   {
     _id: String,
     owner: String,
     revision: String,
     page: slot,
-    personal: slot
+    personal: slot,
+    extra: { type: Map, of: extraSlot, select: false }
   },
   options
 );
