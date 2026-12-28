@@ -131,23 +131,19 @@ function install(add, { digest, tools, ownAudit }) {
   read(
     "permission_review",
     ["permissions.read"],
-    "Own MCP registration limits and pending expiry over the next seven days. No token material.",
+    "Own MCP registrations and pending expiry over the next seven days. No token material.",
     { registered: num, paused: num, expired: num, expiring: num, noDeadline: num },
     async (user, a, now) => {
-      const rows = await records(
-        require("../../models/Mcp").Client,
-        { owner: user._id },
-        "validUntil paused",
-        { slot: 1 },
-        12
-      );
-      return {
-        registered: rows.length,
-        paused: rows.filter(r => r.paused).length,
-        expired: rows.filter(r => r.validUntil && +r.validUntil <= now).length,
-        expiring: rows.filter(r => +r.validUntil > now && +r.validUntil <= now + 7 * 86400000).length,
-        noDeadline: rows.filter(r => !r.validUntil).length
-      };
+      const { Client } = require("../../models/Mcp");
+      const count = filter => Client.countDocuments({ owner: user._id, ...filter }).maxTimeMS(2000);
+      const [registered, paused, expired, expiring, noDeadline] = await Promise.all([
+        count({}),
+        count({ paused: true }),
+        count({ validUntil: { $lte: new Date(now) } }),
+        count({ validUntil: { $gt: new Date(now), $lte: new Date(now + 7 * 86400000) } }),
+        count({ validUntil: null })
+      ]);
+      return { registered, paused, expired, expiring, noDeadline };
     }
   );
   read(

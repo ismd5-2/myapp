@@ -52,13 +52,15 @@ function rpc(endpoint, token, method, params = {}, headers = {}) {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
   });
 }
-for (const platform of [false, true, "ops"])
+for (const platform of ["many", false, true, "ops"])
   test(
-    platform === "ops"
-      ? "Advanced MCP controls and proposals on an independent server"
-      : platform
-        ? "MCP platform from registered client to source services"
-        : "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
+    platform === "many"
+      ? "MCP keeps legacy clients and admits concurrent registrations beyond twelve for one owner"
+      : platform === "ops"
+        ? "Advanced MCP controls and proposals on an independent server"
+        : platform
+          ? "MCP platform from registered client to source services"
+          : "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
     {
       timeout: 90000,
       skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci MongoDB"
@@ -231,6 +233,60 @@ for (const platform of [false, true, "ops"])
           (await register(owner, { ...fields, redirectUri: "http://example.invalid/callback" })).status,
           400
         );
+        if (platform === "many") {
+          const existing = Array.from({ length: 12 }, (_, slot) => ({
+            ...system,
+            slot,
+            name: "Legacy " + slot,
+            owner: operator.user._id,
+            _id: "mcpc_" + secret(),
+            generation: secret(),
+            origin: base
+          }));
+          await Registration.insertMany(existing);
+          const added = await Promise.all(
+            Array.from({ length: 5 }, (_, i) => register(operator, { ...system, name: "New " + i }))
+          );
+          assert.deepEqual(
+            added.map(r => r.status),
+            Array(5).fill(201)
+          );
+          const entries = added.map(r => r.payload.data);
+          const info = (await operator.call()).payload.data;
+          assert.equal(Object.hasOwn(info, "limit"), false);
+          assert.equal(info.clients.length, 17);
+          assert.equal(new Set(info.clients.map(c => c.id)).size, 17);
+          for (const c of existing) assert.ok(info.clients.some(x => x.id === c._id));
+          for (const c of entries) assert.ok(info.clients.some(x => x.id === c.id));
+          assert.equal((await owner.call()).payload.data.clients.length, 0);
+          assert.equal((await owner.call("/clients/" + entries[0].id, "DELETE")).status, 404);
+          const dashboard = (await operator.call("/dashboard")).payload.data;
+          assert.equal(dashboard.apps.length, 17);
+          const last = entries.at(-1).id;
+          await Registration.updateOne(
+            { _id: last },
+            { $set: { perMinute: 1, requests: [new Date()], validUntil: new Date(Date.now() + 3600000) } }
+          );
+          const report = await require("../../services/mcp/report").observe(
+            { kind: "connections", origin: base },
+            operator.user
+          );
+          assert.equal(report.metrics.nearLimit, 1);
+          const review = await require("../../services/mcp/observations").tools.permission_review.read(
+            operator.user,
+            {},
+            Date.now()
+          );
+          assert.equal(review.registered, 17);
+          assert.equal(review.expiring, 1);
+          assert.equal(review.noDeadline, 16);
+          assert.equal((await operator.call("/clients/" + last + "/pause", "POST", {})).status, 200);
+          assert.equal((await operator.call("/clients/" + last, "DELETE")).status, 200);
+          assert.equal((await operator.call()).payload.data.clients.length, 16);
+          assert.equal((await Registration.findById(existing[0]._id).lean()).slot, 0);
+          assert.equal((await register(operator, system)).status, 201);
+          return;
+        }
         const created = await register(owner, fields);
         assert.equal(created.status, 201);
         const app = created.payload.data;

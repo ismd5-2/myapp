@@ -1,6 +1,6 @@
 # Facebook & Messenger · 1.177.0
 
-Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. Giới hạn chung 12 ứng dụng MCP cho mỗi chủ sở hữu vẫn áp dụng. Chỉ xử lý văn bản mới trong chat riêng, không nhập lịch sử, tin nhóm, tệp hay bài viết. Mặc định không có kết nối.
+Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Chỉ xử lý văn bản mới trong chat riêng, không nhập lịch sử, tin nhóm, tệp hay bài viết. Mặc định không có kết nối.
 
 ## Thiết lập trong Admin
 
