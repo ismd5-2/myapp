@@ -18,7 +18,7 @@ const requested = z.strictObject({
   response_type: z.literal("code"),
   client_id: clientId,
   redirect_uri: target,
-  scope: target,
+  scope: z.string().min(1).max(1024),
   resource: target,
   code_challenge: secret,
   code_challenge_method: z.literal("S256"),
@@ -42,7 +42,7 @@ const tokenRequest = z.discriminatedUnion("grant_type", [
     client_id: clientId,
     refresh_token: secret,
     resource: target,
-    scope: target.optional()
+    scope: z.string().min(1).max(1024).optional()
   })
 ]);
 class OAuthError extends Error {

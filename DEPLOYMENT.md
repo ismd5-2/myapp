@@ -1,12 +1,12 @@
-## MCP · [Telegram 1.175.0](docs/TELEGRAM_BOT.md) · [Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md)
+## MCP
 
-Mặc định tắt. [Cửa hàng 1.178.0](docs/TELEGRAM_STOREFRONT.md).
+Mặc định tắt. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
-## [Zalo MCP · 1.173.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
+## [Zalo MCP · 1.179.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md#triển-khai-và-quay-lui)
 
-Mặc định tắt. Đặt timeout đọc của proxy 60 giây. Dừng bot và tiến trình chờ trước khi quay lui.
+Cập nhật web và worker cùng lúc. Kiểm tra proxy, clamd và OAuth trước khi cấp quyền mới.
 
 ## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
 

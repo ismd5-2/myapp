@@ -1,3 +1,7 @@
+## [Nghiệm thu Zalo Bot và MCP · 1.179.0](ZALO_MCP_DIALOGUE.md)
+
+Dùng bot thử, người tham gia đồng ý và quyền tối thiểu. Thử ảnh có chữ ngẫu nhiên ở nhóm và chat riêng, đọc trước ACK, đối chiếu ảnh và chú thích ở màn hình duyệt rồi kiểm tra tại Zalo. Kiểm tra thu hồi, mất clamd, giới hạn tệp, trạng thái chưa rõ và quyền riêng của ứng dụng thứ hai trước khi mở rộng.
+
 ## [Webhook hai chiều · 1.176.0](WEBHOOKS.md)
 
 Nghiệm thu bằng endpoint thử riêng. Xác minh chữ ký, lọc dữ liệu, từ chối mã trùng ở bên nhận, thăm dò sau lỗi và thông báo trên kênh cá nhân đã liên kết. Xác nhận mẫu JSON phù hợp với workflow trước khi dùng cho nghiệp vụ thật.

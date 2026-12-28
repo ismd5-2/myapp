@@ -3,6 +3,7 @@ const express = require("express");
 const access = require("../services/mcp/policy");
 const oauth = require("../services/mcp/oauth");
 const transport = require("../services/mcp/transport");
+const zaloUpload = require("../services/mcp/zaloUpload");
 const zaloEvents = require("../services/mcp/zaloEvents");
 const router = express.Router({ strict: true, caseSensitive: true });
 
@@ -61,6 +62,7 @@ router.all(
     return (req.path.startsWith("/mcp/telegram/") ? zaloEvents.telegram : zaloEvents).wait(req, res, origin);
   })
 );
+router.post("/mcp/zalo/assets", endpoint(zaloUpload.upload));
 router.post("/mcp", endpoint(transport.serve));
 router.all("/mcp", (_req, res) => res.set("Allow", "POST").status(405).end());
 module.exports = router;

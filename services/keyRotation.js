@@ -30,6 +30,7 @@ const scopes = [
   ["zalocallbacks", "secret"],
   ["zalocallbacks", "url"],
   ["zaloassets", "body"],
+  ["zalosegments", "body"],
   ["zaloarchives", "text"],
   ["telegrambots", "token"],
   ["telegrambots", "hook"],
