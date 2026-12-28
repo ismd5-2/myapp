@@ -1,8 +1,8 @@
 "use strict";
 const { forChannels } = require("./channels");
 const controlsByChannel = require("./controls");
-// Uploaded bytes are never exposed by MCP. Only the admin can create immutable,
-// expiring grants to an already configured app and a single verified group.
+const files = require("./media");
+const segments = require("./segments");
 const net = require("node:net");
 const { fromBufferPromise } = require("yauzl");
 const { Client } = require("../../models/Mcp");
@@ -23,10 +23,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         socket.destroy();
         reject(new Error("scan_unavailable"));
       };
-      const deadline = setTimeout(fail, 5000);
+      const deadline = setTimeout(fail, bytes ? 10000 : 1000);
       socket.once("close", () => clearTimeout(deadline));
       socket.once("error", fail);
       socket.once("connect", () => {
+        if (!bytes) return socket.write("zPING\0");
         const size = Buffer.alloc(4);
         size.writeUInt32BE(bytes.length);
         socket.write(Buffer.concat([Buffer.from("zINSTREAM\0"), size, bytes, Buffer.alloc(4)]));
@@ -36,7 +37,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         answer += chunk.toString("ascii");
         if (answer.length > 128) return fail();
         if (answer.includes("\0")) {
-          if (answer !== "stream: OK\0") return fail();
+          if (answer !== (bytes ? "stream: OK\0" : "PONG\0")) return fail();
           resolve();
           socket.destroy();
         }
@@ -84,7 +85,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   async function validate(media) {
     const { format, base64 } = provider.media(media);
     const bytes = Buffer.from(base64, "base64");
-    if (format === "png" || format === "jpg") {
+    if (files.pictures.includes(format)) {
       const sharp = require("sharp");
       const img = sharp(bytes, { limitInputPixels: 16000000, failOn: "warning" });
       const meta = await img.metadata();
@@ -110,15 +111,31 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         check(size > 7 && pos + size <= bytes.length);
         pos += size;
       }
-    } else check(false);
+    } else if (channel === "zalo") await files.office(format, bytes);
+    else check(false);
     return bytes;
   }
-  async function verify(media) {
+  async function verify(media, normalized = false) {
     try {
-      await scan(await validate(media));
+      const bytes = await validate(media);
+      if (
+        normalized &&
+        channel === "zalo" &&
+        files.pictures.includes(media.format) &&
+        !process.env.ZALO_MCP_CLAMD_SOCKET
+      )
+        return;
+      await scan(bytes);
     } catch {
       check(false, "invalid", 400);
     }
+  }
+  async function prepare(media, clean = false) {
+    provider.media(media);
+    if (channel === "zalo" && files.pictures.includes(media.format))
+      media = await files.normalize(Buffer.from(media.base64, "base64"), media.format);
+    await verify(media, clean);
+    return media;
   }
   const digest = (item, content) =>
     hash(
@@ -132,7 +149,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       item.alias,
       item.automatic,
       item.expires.toISOString(),
-      content
+      content,
+      ...(item.generated ? [item.generation, item.kind, item.normalized] : [])
     );
   async function save(bot, input) {
     check((await controls.read()).media && bot.active && bot.verified && bot.groups && bot.mcp);
@@ -156,7 +174,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     check(app && target);
     const format = input.media?.format || "sticker";
     const content = input.media ? { media: input.media } : { sticker: input.sticker };
-    if (input.media) await verify(input.media);
+    if (input.media) content.media = await prepare(input.media);
     const row = {
       _id: id(),
       bot: bot._id,
@@ -170,37 +188,110 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       automatic,
       expires: new Date(Date.now() + input.days * day)
     };
+    if (input.media && channel === "zalo") {
+      row.bytes = Buffer.byteLength(content.media.base64, "base64");
+      content.media = await segments.persist(bot.owner, row.expires, content.media);
+    }
     await Asset.create({ ...row, digest: digest(row, content), body: wrap(content) });
     return { assetRef: row._id };
   }
-  async function get({ bot, target, client, assetRef, digest: expected, dispatch = false }) {
-    if (!(await controls.read()).media || target.kind !== "GROUP") return null;
-    const row = await Asset.findOne({
-      _id: assetRef,
+  async function upload(bot, client, target, { alias, media, sticker }, guard) {
+    const settings = await controls.read();
+    check(channel === "zalo" && settings.media && !settings.stopped && !sensitive.test(alias));
+    check((await Asset.countDocuments({ client: client._id, generated: true, expires: { $gt: new Date() } })) < 20);
+    const normalized = Boolean(media && files.pictures.includes(media.format));
+    const content = media ? { media: await prepare(media, normalized) } : { sticker };
+    const row = {
+      _id: id(),
+      client: client._id,
+      owner: bot.owner,
+      bot: bot._id,
+      botRevision: bot.revision,
+      groupRef: target._id,
+      targetRevision: target.revision,
+      kind: target.kind,
+      generation: client.generation,
+      generated: true,
+      normalized,
+      alias,
+      format: media?.format || "sticker",
+      automatic: false,
+      expires: new Date(Date.now() + 1800000)
+    };
+    if (content.media) {
+      row.bytes = Buffer.byteLength(content.media.base64, "base64");
+      content.media = await segments.persist(bot.owner, row.expires, content.media);
+    }
+    check(await guard());
+    await Asset.create({ ...row, digest: digest(row, content), body: wrap(content) });
+    return { assetRef: row._id, alias, format: row.format, expiresAt: row.expires.toISOString() };
+  }
+  function scope(bot, target, client) {
+    return {
       owner: bot.owner,
       bot: bot._id,
       client: client._id,
       groupRef: target._id,
       targetRevision: target.revision,
       botRevision: bot.revision,
-      expires: { $gt: new Date() }
+      expires: { $gt: new Date() },
+      ...(channel === "zalo" && {
+        $or: [
+          ...(target.kind === "GROUP" ? [{ generated: { $ne: true } }] : []),
+          { generated: true, kind: target.kind, generation: client.generation }
+        ]
+      })
+    };
+  }
+  async function list(bot, target, client, policy, search) {
+    check(policy.library && (await controls.read()).media);
+    const match = scope(bot, target, client);
+    if (search) match.alias = { $regex: search.replace(/[.*+?^$()|[\]\\]/g, "\\$&"), $options: "i" };
+    const rows = await Asset.find({ ...match, format: { $in: policy.types } })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+    return {
+      assets: rows.map(r => ({
+        assetRef: r._id,
+        alias: r.alias,
+        format: r.format,
+        bytes: r.bytes,
+        expiresAt: r.expires.toISOString()
+      }))
+    };
+  }
+  async function get({ bot, target, client, assetRef, digest: expected, dispatch = false }) {
+    if (!(await controls.read()).media || (channel !== "zalo" && target.kind !== "GROUP")) return null;
+    const row = await Asset.findOne({
+      _id: assetRef,
+      ...scope(bot, target, client)
     })
       .select("+body")
       .lean();
     if (
       !row ||
       (expected && expected !== row.digest) ||
-      (row.format !== "sticker" && !process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"])
+      (row.format !== "sticker" && !row.normalized && !process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"])
     )
       return null;
     const content = unwrap(row.body);
     if (digest(row, content) !== row.digest) return null;
     if (dispatch) {
       if (!expected) return null;
-      if (content.media) await verify(content.media);
+      if (content.media) {
+        if (channel === "zalo") content.media = await segments.read(bot.owner, content.media);
+        await verify(content.media, row.normalized);
+      }
       return content;
     }
-    return { digest: row.digest, alias: row.alias, format: row.format, automatic: row.automatic };
+    return {
+      generated: row.generated,
+      digest: row.digest,
+      alias: row.alias,
+      format: row.format,
+      automatic: row.automatic
+    };
   }
-  return { save, get, validate };
+  return { save, get, validate, list, upload, verify, prepare, scan };
 });

@@ -1,3 +1,7 @@
+## [Zalo Bot và MCP · 1.179.0](ZALO_MCP_DIALOGUE.md)
+
+Quyền theo ứng dụng, nhóm và hội thoại riêng. Có 10 công cụ tùy chọn mới và chờ tin riêng bằng OAuth. Kiểm thử dùng MongoDB replica set, SDK MCP và Chromium, với dịch vụ Zalo mô phỏng. Cần kiểm tra khả năng đọc khối ảnh của từng ứng dụng thực tế.
+
 ## [Webhook hai chiều · 1.176.0](WEBHOOKS.md)
 
 Dashboard có bộ lọc, lịch sử và biểu đồ theo ngày. Quản trị viên có thể đặt cảnh báo, thăm dò, mẫu, điều kiện, gửi lại theo đợt và khóa riêng cho chiều nhận. Các chức năng tự động cần được bật cho từng endpoint.

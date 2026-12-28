@@ -3,6 +3,7 @@ const { randomBytes } = require("node:crypto");
 const transport = require("../egress/transport");
 const { validation, unwrap, z, text } = require("./common");
 const { forChannels } = require("./channels");
+const files = require("./media");
 module.exports = forChannels(({ channel }) => {
   const telegram = channel === "telegram";
   const { check, parse } = validation(channel);
@@ -10,7 +11,9 @@ module.exports = forChannels(({ channel }) => {
     "getMe",
     "getWebhookInfo",
     "setWebhook",
-    ...(telegram ? ["getChatMember", "sendDocument"] : ["testWebhook", "sendFile", "sendVoice"]),
+    ...(telegram
+      ? ["getChatMember", "sendDocument"]
+      : ["testWebhook", "sendFile", "sendVoice", "deleteWebhook", "sendChatAction", "getUpdates"]),
     "sendMessage",
     "sendPhoto",
     "sendSticker"
@@ -32,20 +35,24 @@ module.exports = forChannels(({ channel }) => {
     aac: ["voice", "audio/aac", "fff"]
   };
   const attachment = z.strictObject({
-    format: z.enum(Object.keys(types)),
+    format: z.enum(telegram ? Object.keys(types) : files.formats),
+    ...(!telegram && { fileName: files.fileName.optional() }),
     base64: z
       .string()
-      .max(700000)
+      .max(telegram ? 700000 : 70000000)
       .regex(/^[a-zA-Z0-9+/]+={0,2}$/)
   });
   function media(input) {
     const item = parse(attachment, input);
     const bytes = Buffer.from(item.base64, "base64");
     check(
-      bytes.length <= 512 * 1024 &&
-        bytes.length >= 8 &&
+      bytes.length <= (telegram ? 512 * 1024 : files.limit(item.format)) &&
+        bytes.length >= (["txt", "csv"].includes(item.format) ? 1 : 8) &&
+        (!item.fileName || item.fileName.toLowerCase().endsWith("." + item.format)) &&
         bytes.toString("base64") === item.base64 &&
-        bytes.subarray(0, 8).toString("hex").startsWith(types[item.format][2]),
+        (telegram
+          ? bytes.subarray(0, 8).toString("hex").startsWith(types[item.format][2])
+          : files.signature(item.format, bytes)),
       "invalid",
       400
     );
@@ -62,6 +69,7 @@ module.exports = forChannels(({ channel }) => {
         destination.reply_parameters = { message_id: data.replyId, allow_sending_without_reply: false };
       }
     }
+    if (!telegram) check(files.validStyle(data), "invalid", 400);
     if (data.sticker) return { method: "sendSticker", fields: { ...destination, sticker: data.sticker } };
     if (!data.media)
       return {
@@ -69,13 +77,16 @@ module.exports = forChannels(({ channel }) => {
         fields: {
           ...destination,
           ...(telegram && { link_preview_options: { is_disabled: true } }),
+          ...(!telegram && data.parse_mode && { parse_mode: data.parse_mode }),
+          ...(!telegram && data.text_styles && { text_styles: data.text_styles }),
           text: parse(text, data.text)
         }
       };
     const file = media(data.media);
-    const [type, mime] = types[file.format];
+    const [type, mime] = telegram ? types[file.format] : [files.family(file.format), files.mime[file.format]];
     const field = telegram && type !== "photo" ? "document" : type;
     const fields = { ...destination };
+    if (field === "file" && file.fileName) fields.file_name = file.fileName;
     if (fields.reply_parameters) fields.reply_parameters = JSON.stringify(fields.reply_parameters);
     if (telegram && data.text) check(data.text.length <= 1024, "invalid", 400);
     if (data.text && field !== "voice") fields.caption = parse(text, data.text);
@@ -118,7 +129,13 @@ module.exports = forChannels(({ channel }) => {
       received = false;
     try {
       const signal = AbortSignal.timeout(
-        method === "answerPreCheckoutQuery" ? 3500 : method === "answerCallbackQuery" ? 1800 : 12000
+        method === "answerPreCheckoutQuery"
+          ? 3500
+          : method === "answerCallbackQuery"
+            ? 1800
+            : !telegram && file?.body
+              ? 60000
+              : 12000
       );
       const agent = await transport.agent(channel, true, signal);
       const body = file?.body || Buffer.from(JSON.stringify(fields));
@@ -151,6 +168,8 @@ module.exports = forChannels(({ channel }) => {
         result.result == null
       )
         return { missingWebhook: true };
+      if (!telegram && response.ok && result?.ok === true && ["deleteWebhook", "sendChatAction"].includes(method))
+        return { result: result.result || true };
       if (response.ok && result?.ok === true && result.result) return { result: result.result };
       if (
         telegram &&

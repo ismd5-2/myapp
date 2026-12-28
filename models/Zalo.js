@@ -15,6 +15,10 @@ const control = doc({
 const bot = doc({
   owner: user,
   name: String,
+  accountName: String,
+  accountType: String,
+  hookUpdated: Date,
+  hookHint: String,
   account: { type: String, unique: true },
   token: secret,
   hook: secret,
@@ -132,6 +136,11 @@ const asset = doc({
   botRevision: String,
   client: String,
   groupRef: String,
+  kind: String,
+  generation: String,
+  bytes: Number,
+  generated: Boolean,
+  normalized: Boolean,
   targetRevision: String,
   format: String,
   alias: String,
@@ -144,7 +153,17 @@ asset.index({ owner: 1, bot: 1, expires: 1 });
 const archive = doc({ owner: user, text: secret, expires: ttl });
 const meter = doc({ count: Number, expires: ttl, delivery: String });
 const model = (name, schema) => mongoose.model("Zalo" + name, schema);
+const segment = doc({
+  temporary: Boolean,
+  collectionRef: String,
+  owner: user,
+  position: Number,
+  body: secret,
+  expires: ttl
+});
+segment.index({ collectionRef: 1, position: 1 }, { unique: true });
 module.exports = {
+  Segment: model("Segment", segment),
   Control: model("Control", control),
   Bot: model("Bot", bot),
   Target: model("Target", target),

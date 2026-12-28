@@ -114,6 +114,7 @@ const client = new Schema(
     zaloVersion: Number,
     telegramWait: { type: String, select: false },
     telegramWaitRequests: { type: [Date], default: undefined, select: false },
+    zaloPrivateWait: { type: String, select: false },
     zaloWait: { type: String, select: false },
     zaloWaitRequests: { type: [Date], default: undefined, select: false },
     zaloRoutes: { type: [String], default: undefined, select: false },

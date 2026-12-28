@@ -1,4 +1,4 @@
-# MCP Server · 1.179.0
+# MCP Server · 1.180.0
 
 ## Quản lý ứng dụng
 

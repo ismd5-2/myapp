@@ -4,6 +4,7 @@ const { Client } = require("../../models/Mcp");
 const { validation, z, id, hash, wrap, unwrap, day, ref, sensitive } = require("./common");
 const conversationsByChannel = require("./conversations");
 const signalsByChannel = require("./signals");
+const files = require("./media");
 const waitersByChannel = require("./waiters");
 const optional = require("../optionalTransaction");
 
@@ -86,7 +87,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       endpointRevision: callback.revision
     };
   }
-  async function store(client, target, m, text, webhook) {
+  async function store(client, target, m, text, webhook, attachment) {
     const sourceKey = hash(target.bot, m.chat.id, m.message_id);
     const key = { client: client._id, sourceKey };
     if (await Event.exists(key)) return;
@@ -107,11 +108,12 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       senderRef: hash(client._id, client.generation, target._id, m.from.id).slice(0, 24),
       sentAt: new Date(m.date),
       ...(channel === "telegram" && { replyAddress: wrap({ chat: m.chat.id, messageId: Number(m.message_id) }) }),
-      body: wrap(webhook ? { text, webhook } : text),
+      body: wrap(webhook || attachment ? { text, webhook, attachment } : text),
       expires: new Date(now.getTime() + 2 * day),
       ...notification(target.kind, callback, now)
     };
     // Keep the offset alive while a background grant is still receiving messages.
+    const waitField = channel === "zalo" && target.kind === "PRIVATE" ? "zaloPrivateWait" : channel + "Wait";
     const counter = hash(client._id, client.generation, target.kind);
     // Sequence and payload commit together on replica sets. On a standalone
     // the single embedded event also survives a crash before wakeup. A scan
@@ -132,7 +134,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
               { $set: { updatedAt: new Date() } },
               { session }
             )
-              .select("_id " + channel + "Wait")
+              .select("_id " + waitField)
               .lean();
             if (!live) return;
             if (target.kind === "PRIVATE") {
@@ -155,12 +157,12 @@ module.exports = forChannels(({ channel, label, models, select }) => {
             { upsert: true, session, returnDocument: "after" }
           ).lean();
           await Event.create([{ ...row, position: next.position }], { session });
-          if (row.kind !== "GROUP") return;
+          if (row.kind !== "GROUP" && channel !== "zalo") return;
           if (!session)
             live = await Client.findById(client._id)
-              .select("_id " + channel + "Wait")
+              .select("_id " + waitField)
               .lean();
-          return live?.[channel + "Wait"];
+          return live?.[waitField];
         });
         waiters.notify(waiting);
         change(client.owner);
@@ -196,7 +198,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       safeEnvelope(webhook)
         ? webhook
         : null;
-    if (!text && !raw && !consent) return;
+    if (!text && !raw && !consent && !(channel === "zalo" && media && webhook.message === m && files.extract(webhook)))
+      return;
     const filter = {
       owner: bot.owner,
       tool: channel + "_group_send",
@@ -245,9 +248,12 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       const client = await activeClient(access, { ...filter, _id: candidate._id, generation: candidate.generation });
       if (!client || !readable(policyFor(client, kind, group?._id), kind)) continue;
       const full = policyFor(client, kind, group?._id).rawWebhook === true && raw;
-      if (!text && !full && !consent) continue;
+      const item = channel === "zalo" && media && webhook.message === m ? files.extract(webhook) : undefined;
+      const attachment =
+        item && policyFor(client, kind, group?._id).incomingTypes?.includes(item.type) ? item : undefined;
+      if (!text && !full && !consent && !attachment) continue;
       const target = group || (await conversations.consent(bot, client, m, value, outbox));
-      if (target && (text || full)) await store(client, target, m, text, full);
+      if (target && (text || full || attachment)) await store(client, target, m, text, full || undefined, attachment);
     }
   }
   async function cancel(filter) {
@@ -258,6 +264,10 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     const privateChat = row.kind === "PRIVATE";
     const body = incomingBody(row);
     const webhook = policyFor(client, row.kind, row.target)?.rawWebhook ? body.webhook : undefined;
+    const item =
+      body.attachment && policyFor(client, row.kind, row.target)?.incomingTypes?.includes(body.attachment.type)
+        ? body.attachment
+        : null;
     const name = channel === "telegram" ? webhook?.message?.from?.first_name : webhook?.message?.from?.display_name;
     const alias = privateChat ? null : client[channel].groups.find(g => g.groupRef === row.target)?.alias;
     return {
@@ -269,14 +279,53 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       senderName: typeof name === "string" && name.length <= 256 && name.trim() ? name : null,
       ...(webhook && { rawWebhook: webhook }),
       direction: "incoming",
-      type: messageType(webhook),
+      type: item?.type || messageType(webhook),
+      ...(item?.caption && { caption: item.caption }),
       text: safeIncoming(body.text),
       sentAt: row.sentAt?.toISOString() || null,
       receivedAt: row.createdAt.toISOString(),
       replyToMessageRef: null,
-      attachments: [],
+      attachments: item ? [{ type: item.type, attachmentRef: row._id, size: item.size, name: item.name }] : [],
       acknowledged: !!row.acknowledgedAt
     };
+  }
+  async function attachment(client, reference) {
+    const row = await Event.findOne({
+      ...scope(client),
+      _id: reference,
+      revokedAt: null,
+      acknowledgedAt: null,
+      expires: { $gt: new Date() },
+      createdAt: { $gt: new Date(Date.now() - 2 * day) }
+    })
+      .select("+body")
+      .lean();
+    check(row);
+    const p = policyFor(client, row.kind, row.target),
+      item = incomingBody(row).attachment;
+    check(item && readable(p, row.kind) && p.incomingTypes?.includes(item.type));
+    if (row.kind === "PRIVATE")
+      check(
+        await Conversation.exists({
+          ...scope(client),
+          _id: row.target,
+          revision: row.revision,
+          agreedAt: { $type: "date" },
+          expires: { $gt: new Date() }
+        })
+      );
+    else
+      check(
+        await Target.exists({
+          _id: row.target,
+          revision: row.revision,
+          kind: "GROUP",
+          bot: row.bot,
+          owner: row.owner,
+          state: "active"
+        })
+      );
+    return { item, policy: p };
   }
   async function lookup(client, reference, kind, groupRef) {
     check(ref.safeParse(reference).success);
@@ -335,7 +384,15 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     sentAt: z.string().nullable(),
     receivedAt: z.string(),
     replyToMessageRef: ref.nullable(),
-    attachments: z.array(z.strictObject({ type: z.string(), size: z.number().optional() })),
+    caption: z.string().optional(),
+    attachments: z.array(
+      z.strictObject({
+        type: z.string(),
+        attachmentRef: ref.optional(),
+        name: z.string().optional(),
+        size: z.number().optional()
+      })
+    ),
     acknowledged: z.boolean()
   };
   const ackInput = z.strictObject({ messageRefs: z.array(ref).min(1).max(100) });
@@ -406,14 +463,14 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   // Use exactly the unfiltered, unacknowledged group list's cursor and scope.
   // Never fetch the encrypted body, mark messages read or change webhook state.
-  function groupEvents(client, cursor) {
-    const page = openPage(client, messageFilter(client, "GROUP", false), { cursor });
+  function groupEvents(client, cursor, personal = false) {
+    const page = openPage(client, messageFilter(client, personal ? "PRIVATE" : "GROUP", false), { cursor });
     return async () => {
       if (page.expired()) return { events: [], nextCursor: cursor, hasMore: false, reason: "cursor_expired" };
       const rows = await page.rows(50).select("_id target createdAt position").lean();
       const events = rows.slice(0, 50).map(row => ({
         messageRef: row._id,
-        groupRef: row.target,
+        [personal ? "conversationRef" : "groupRef"]: row.target,
         receivedAt: row.createdAt.toISOString()
       }));
       // An idle connection must not renew a stale offset indefinitely.
@@ -489,6 +546,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   return {
     ingest,
+    attachment,
     groupEvents,
     activeClient,
     policyFor,

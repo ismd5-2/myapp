@@ -4,9 +4,18 @@
 // handle must persist its result and deduplicate by messageRef before returning.
 const { setTimeout: delay } = require("node:timers/promises");
 
-async function watchZaloGroups({ origin, getAccessToken, callTool, handle, signal = new AbortController().signal }) {
+async function watchZaloGroups({
+  kind = "group",
+  origin,
+  getAccessToken,
+  callTool,
+  handle,
+  signal = new AbortController().signal
+}) {
   const url = new URL("/mcp/zalo/events/wait", origin);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Expected a trusted HTTPS origin");
+  if (!["group", "private"].includes(kind)) throw new Error("Invalid conversation kind");
+  if (kind === "private") url.searchParams.set("kind", kind);
   let cursor = null;
   let refresh = false;
   let reconcileAt = Date.now() + 30 * 60000;
@@ -49,14 +58,14 @@ async function watchZaloGroups({ origin, getAccessToken, callTool, handle, signa
       cursor = null;
       continue;
     }
-    if (!page.nextCursor) throw new Error("Check group read access");
+    if (!page.nextCursor) throw new Error("Check conversation read access");
     if (!page.events.length) {
       cursor = page.nextCursor;
       continue;
     }
     // Wait and list pages can differ in size. Read from the OLD cursor.
     // On a restart the unacknowledged inbox itself is the recovery log.
-    const result = await callTool("zalo_group_messages_list", { cursor, onlyUnacknowledged: true });
+    const result = await callTool("zalo_" + kind + "_messages_list", { cursor, onlyUnacknowledged: true });
     if (result.reason === "cursor_expired") {
       cursor = null;
       continue;
@@ -64,7 +73,7 @@ async function watchZaloGroups({ origin, getAccessToken, callTool, handle, signa
     for (const message of result.messages) await handle(message);
     if (result.messages.length) {
       const messageRefs = result.messages.map(message => message.messageRef);
-      const ack = await callTool("zalo_group_messages_ack", { messageRefs });
+      const ack = await callTool("zalo_" + kind + "_messages_ack", { messageRefs });
       if (ack.rejected.length || ack.acknowledged.length !== messageRefs.length) throw new Error("Incomplete ACK");
     }
     cursor = result.nextCursor;

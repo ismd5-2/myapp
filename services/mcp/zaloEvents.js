@@ -7,6 +7,7 @@ const inboxByChannel = require("../zaloBot/inbox");
 const waitersByChannel = require("../zaloBot/waiters");
 
 const query = z.strictObject({
+  kind: z.enum(["group", "private"]).optional(),
   cursor: z.string().min(1).max(1024).optional(),
   timeout: z
     .string()
@@ -30,11 +31,13 @@ module.exports = forChannels(({ channel, select }) => {
     const actor = await access.principal(client, client.grant);
     if (!actor) return res.status(403).end();
     // Grants without group read permission have no visible group stream.
-    if (!catalog.names(client).includes(channel + "_group_messages_list"))
+    const personal = input.data.kind === "private";
+    if (channel !== "zalo" && input.data.kind) return res.status(400).json({ error: "invalid_request" });
+    if (!catalog.names(client).includes(channel + (personal ? "_private_messages_list" : "_group_messages_list")))
       return res.json({ events: [], nextCursor: null, hasMore: false });
     let scan;
     try {
-      scan = inbox.groupEvents(client, input.data.cursor);
+      scan = inbox.groupEvents(client, input.data.cursor, personal);
     } catch {
       return res.status(400).json({ error: "invalid_cursor" });
     }
@@ -44,7 +47,7 @@ module.exports = forChannels(({ channel, select }) => {
     const abort = () => controller.abort();
     res.once("close", abort);
     try {
-      const { page, reason } = await waiters.wait(client, deadline, controller.signal, scan);
+      const { page, reason } = await waiters.wait(client, deadline, controller.signal, scan, personal);
       if (res.destroyed) return;
       if (reason === "drain") return res.set("Retry-After", "2").status(503).end();
       // Keep idle timeouts out of tool activity. Audit disclosure before the

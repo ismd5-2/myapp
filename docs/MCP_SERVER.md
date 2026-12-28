@@ -197,10 +197,11 @@ Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và
 | `GET /mcp/oauth/authorize` | `response_type=code`, `client_id`, `redirect_uri`, `scope` khớp toàn bộ tập đã đăng ký, `resource`, `state` ngẫu nhiên, `code_challenge` và `code_challenge_method=S256`. Trình duyệt tới Admin với mã yêu cầu tạm ở fragment |
 | `POST /mcp/oauth/token` | Form URL encoded gồm `client_id`, `resource`, `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri`. Gia hạn dùng `grant_type=refresh_token`, `client_id`, `resource`, `refresh_token` và có thể kèm lại cùng phạm vi |
 | `POST /mcp/oauth/revoke` | Form URL encoded gồm `client_id`, `token` và tùy chọn `token_type_hint` |
-| `GET /mcp/zalo/events/wait` | [Chờ tin nhóm Zalo](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) bằng Bearer và scope `mcp.zalo.messages.read`. Tham số `cursor` và `timeout` tùy chọn. Mặc định 25 giây, tối đa 30 giây |
+| `GET /mcp/zalo/events/wait` | [Chờ sự kiện theo từng kênh](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) bằng Bearer. Mặc định chờ tin nhóm. Dùng `kind=private` và scope đọc tin riêng để chờ chat riêng. Truyền cursor và timeout tối đa 30 giây. |
+| `POST /mcp/zalo/assets` | [Tải nhị phân](ZALO_MCP_DIALOGUE.md#ảnh-và-tệp-cho-mọi-ứng-dụng-mcp) với Bearer và scope `mcp.zalo.assets.upload`. Nhận mã tệp tạm trong đúng cuộc trò chuyện. |
 | `POST /mcp` | Streamable HTTP, một JSON-RPC cho mỗi POST, phản hồi JSON. Không mở kênh SSE thường trực. Gửi Bearer trong header và Accept gồm application/json, text/event-stream |
 
-SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời `POST /mcp` là 3 giây.
+SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời `POST /mcp` mặc định là 3 giây. Các công cụ Zalo đọc tệp, tải tạm, phiên âm và báo đang nhập có tối đa 50 giây.
 
 ### API quản trị theo ứng dụng
 

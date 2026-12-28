@@ -5,6 +5,7 @@ const { z, text, ref, sensitive } = require("./common");
 const metersByChannel = require("./meters");
 const assetsByChannel = require("./assets");
 
+const media = require("./media");
 module.exports = forChannels(({ channel, label, models, select }) => {
   const controls = select(controlsByChannel);
   const meters = select(metersByChannel);
@@ -62,14 +63,32 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       keywords: z.array(z.string().trim().min(1).max(60)).max(30),
       domains,
       autoDomains: domains,
+      ...(channel === "zalo" && {
+        incomingTypes: z.array(z.enum(media.inboundTypes)).max(5).optional(),
+        upload: bool.optional(),
+        library: bool.optional(),
+        richText: bool.optional(),
+        typing: bool.optional(),
+        botInfo: bool.optional(),
+        transcribe: bool.optional()
+      }),
       types: z
-        .array(z.enum(["text", "png", "jpg", "pdf", "xlsx", "aac", "sticker"]))
+        .array(
+          z.enum(
+            channel === "zalo"
+              ? ["text", "sticker", ...media.formats]
+              : ["text", "png", "jpg", "pdf", "xlsx", "aac", "sticker"]
+          )
+        )
         .min(1)
-        .max(7)
+        .max(32)
     })
     .refine(
       p =>
-        (p.readIncoming || (!p.ackIncoming && !p.allowReply && !p.rawWebhook)) &&
+        (p.readIncoming || (!p.ackIncoming && !p.allowReply && !p.rawWebhook && !p.incomingTypes?.length)) &&
+        (!p.transcribe || p.incomingTypes?.includes("voice")) &&
+        (!p.incomingTypes || new Set(p.incomingTypes).size === p.incomingTypes.length) &&
+        (!(p.upload || p.library || p.typing || p.richText) || p.allowInitiate || p.allowReply) &&
         p.autoDomains.every(d => p.domains.includes(d)) &&
         [p.days, p.types, p.domains, p.autoDomains].every(items => new Set(items).size === items.length)
     );
@@ -161,6 +180,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   function classify(policy, payload, asset = null, features = controls.defaults()) {
     const value = payload.text ?? "";
+    if ((payload.parse_mode || payload.text_styles) && (!policy.richText || !media.validStyle(payload)))
+      return block("type");
     if ((!asset || value !== "") && !text.safeParse(value).success) return block("content");
     const normalized = value.normalize("NFKC").replace(/\u200d/g, "");
     if (
@@ -177,6 +198,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (asset && !features.media) return block("disabled");
     const links = linkCheck(normalized, policy, features);
     if (links?.decision === "block") return links;
+    if (policy.mode === "conditional" && (payload.parse_mode || payload.text_styles)) return review("manual");
+    if (asset?.generated && policy.mode !== "auto") return review("asset");
     if (policy.mode === "manual") return review("manual");
     if (!features.auto) return review("disabled");
     if (policy.mode === "conditional") {
@@ -215,7 +238,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     }
     return { decision: "allow", reason: "automatic" };
   }
-  const body = z.strictObject({ text: text.optional(), assetRef: ref.optional() });
+  const body = z.strictObject({
+    ...(channel === "zalo" && media.rich),
+    text: text.optional(),
+    assetRef: ref.optional()
+  });
   async function evaluate(ctx) {
     const { bot, target, client, policy: p, payload, row, template, replyToMessageRef } = ctx;
     const now = ctx.now ?? Date.now();
@@ -245,7 +272,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (payload.assetRef) {
       if (!features.media) return block("disabled");
       asset = await assets.get({ bot, target, client, assetRef: payload.assetRef, digest: row?.assetHash });
-      if (!asset) return block("asset");
+      if (!asset || (asset.generated && !p.upload)) return block("asset");
+      if (ctx.family && media.family(asset.format) !== ctx.family) return block("type");
     }
     const verdict = template ? { decision: "allow", reason: "template" } : classify(p, payload, asset, features);
     if (verdict.decision === "block") return verdict;

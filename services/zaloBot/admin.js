@@ -1,6 +1,8 @@
 "use strict";
 const { forChannels } = require("./channels");
 const controlsByChannel = require("./controls");
+const files = require("./media");
+const segments = require("./segments");
 const { brand } = require("./common");
 const { randomInt } = require("node:crypto");
 const Addon = require("../../models/Addon");
@@ -40,6 +42,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   };
   const forms = {
     ...controls.actions,
+    ...(channel === "zalo" && {
+      deleteWebhook: { bot: ref, confirm: z.literal(true) },
+      getUpdates: { bot: ref, confirm: z.literal(true) },
+      stagePart: segments.part.shape
+    }),
     archive: { requestId: digest },
     addAsset: {
       bot: ref,
@@ -49,6 +56,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       automatic: z.boolean(),
       days: integer(1, 7),
       media: provider.attachment.optional(),
+      ...(channel === "zalo" && { staged: segments.staged.optional() }),
       sticker: z
         .string()
         .regex(channel === "telegram" ? /^[\w-]{1,512}$/ : /^[\w-]{1,80}$/)
@@ -81,8 +89,10 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     send: {
       target: ref,
       eventId: ref,
+      ...(channel === "zalo" && files.rich),
       text: message.optional(),
       media: provider.attachment.optional(),
+      ...(channel === "zalo" && { staged: segments.staged.optional() }),
       sticker: z
         .string()
         .regex(channel === "telegram" ? /^[\w-]{1,512}$/ : /^[\w-]{1,80}$/)
@@ -93,6 +103,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   };
   const personalActions = ["pin", "proof", "confirm", "unlink", "subscribe"];
   const grants = {
+    stagePart: "groups.send",
     addAsset: "groups.send",
     removeAsset: "groups.send",
     archive: "audit.read",
@@ -103,7 +114,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   };
   const addonFilter = { enabled: true, "manifest.permissions": channel + ":notify", "health.quarantinedAt": null };
   const fields =
-    "name active groups verified mcp limit groupRate daily diagnostic tested actions privateLink language quietStart quietEnd fallback cpu ram disk ask origin";
+    "name active groups verified mcp limit groupRate daily diagnostic tested actions privateLink language quietStart quietEnd fallback cpu ram disk ask origin" +
+    (channel === "zalo" ? " accountName accountType hookUpdated hookHint" : "");
   async function overview(user, admin) {
     const owner = user._id;
     const targets = await Target.find({ owner, ...(admin ? {} : { kind: "PRIVATE" }) })
@@ -130,6 +142,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     );
     allowed["audit.read"] = can(user, channel + ".audit.read");
     allowed.keys = allowed["bots.manage"] && can(user, "secrets.write");
+    if (channel === "zalo") allowed.poll = allowed.keys && can(user, "zalo.messages.read");
     const ids = bots.map(b => b._id);
     const filter = { owner, bot: { $in: ids } };
     const meters = await Meter.find({ _id: { $in: bots.map(b => outbox.budget(b)) } }).lean();
@@ -138,6 +151,30 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     allowed.aiControls = controls.permitted(user);
     const server = await controls.read(allowed.aiControls && allowed["audit.read"]);
     allowed.media = allowed["groups.send"] && can(user, "mcp.write") && server.media;
+    const diagnostics =
+      channel === "zalo"
+        ? {
+            formats: files.formats,
+            scannerConfigured: !!process.env.ZALO_MCP_CLAMD_SOCKET,
+            scannerOnline: process.env.ZALO_MCP_CLAMD_SOCKET
+              ? await select(require("./assets"))
+                  .scan(null)
+                  .then(
+                    () => true,
+                    () => false
+                  )
+              : false,
+            transcriptionConfigured: !!process.env.ZALO_TRANSCRIBE_URL
+          }
+        : undefined;
+    if (diagnostics && allowed["audit.read"] && ids.length) {
+      const stats = await Delivery.aggregate([
+        { $match: { ...filter, createdAt: { $gte: new Date(Date.now() - 7 * 86400000) } } },
+        { $group: { _id: { bot: "$bot", state: "$state" }, total: { $sum: 1 } } }
+      ]);
+      for (const b of bots)
+        b.week = Object.fromEntries(stats.filter(r => r._id.bot === b._id).map(r => [r._id.state, r.total]));
+    }
     const applications = allowed.media
       ? (
           await require("../../models/Mcp")
@@ -147,7 +184,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         ).map(c => ({ _id: c._id, name: c.name, groups: c[channel].groups.map(g => g.groupRef) }))
       : [];
     const assets = allowed.media
-      ? await Asset.find({ ...filter, expires: { $gt: new Date() } })
+      ? await Asset.find({
+          ...filter,
+          ...(channel === "zalo" && { kind: { $ne: "PRIVATE" } }),
+          expires: { $gt: new Date() }
+        })
           .select("bot groupRef client alias format automatic expires")
           .sort({ createdAt: -1 })
           .limit(100)
@@ -176,14 +217,47 @@ module.exports = forChannels(({ channel, label, models, select }) => {
             until: { $gt: new Date() }
           })
             .select(
-              "bot target application hash until privateReply mode decisionReason assetAlias replyToMessageRef +body"
+              "bot target application hash until assetRef assetHash privateReply mode decisionReason assetAlias replyToMessageRef +body"
             )
             .sort({ createdAt: 1 })
             .limit(50)
             .lean()
         : [];
     for (const row of pending) {
-      row.text = unwrap(row.body).text || "";
+      const body = unwrap(row.body);
+      row.text = body.text || "";
+      if (channel === "zalo") {
+        row.formatting = body.parse_mode || body.text_styles;
+        if (row.assetRef) {
+          const a = await Asset.findOne({
+            _id: row.assetRef,
+            owner,
+            groupRef: row.target,
+            digest: row.assetHash,
+            expires: { $gt: new Date() }
+          })
+            .select("format bytes +body")
+            .lean();
+          if (a) {
+            row.fileSize = a.bytes;
+            row.assetFormat = a.format;
+            if (files.pictures.includes(a.format)) {
+              try {
+                const image = await segments.read(owner, unwrap(a.body).media);
+                row.thumbnail = (
+                  await require("sharp")(Buffer.from(image.base64, "base64"), { limitInputPixels: 16000000 })
+                    .resize(320, 240, { fit: "inside" })
+                    .jpeg()
+                    .toBuffer()
+                ).toString("base64");
+              } catch {
+                row.thumbnail = null;
+              }
+            }
+          }
+          delete row.assetHash;
+        }
+      }
       if (row.replyToMessageRef && can(user, channel + ".messages.read")) {
         const source = await models.Event.findOne({
           _id: row.replyToMessageRef,
@@ -205,6 +279,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         ? await require("../../models/Mcp").Agent.distinct("kind", { owner, enabled: true })
         : [];
     return {
+      diagnostics,
       aiControls: allowed.aiControls ? server : undefined,
       connections: await select(require("./dashboard")).summary(user),
       assets,
@@ -233,7 +308,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (admin) check(can(req.user, channel + ".write") && can(req.user, channel + "." + grant), "unavailable", 403);
     else check(personalActions.includes(action), "unavailable", 403);
     if (Object.hasOwn(controls.actions, action)) check(admin && controls.permitted(req.user), "unavailable", 403);
-    if (action === "save") check(can(req.user, "secrets.write"), "unavailable", 403);
+    if (["save", "deleteWebhook", "getUpdates"].includes(action))
+      check(can(req.user, "secrets.write"), "unavailable", 403);
     const input = parse(z.strictObject(forms[action]), req.body);
     const target = input.target
       ? await Target.findOne({ _id: input.target, owner, ...(admin ? {} : { kind: "PRIVATE" }) })
@@ -254,6 +330,17 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       },
       { strict: true }
     );
+    if (action === "stagePart") return segments.stage(req, input);
+    if (input.staged) {
+      check(!input.media && !input.sticker, "invalid", 400);
+      input.media = await segments.take(req, input.staged);
+    }
+    if (action === "deleteWebhook" || action === "getUpdates") {
+      if (action === "getUpdates") check(can(req.user, "zalo.messages.read"), "unavailable", 403);
+      const result = await links.detached(bot, action === "getUpdates");
+      if (action === "deleteWebhook") await outbox.cancel({ bot: botRef });
+      return result;
+    }
     if (Object.hasOwn(controls.actions, action)) return controls.update(req.user, action, input);
     if (action === "archive") {
       const row = await Archive.findOne({ _id: input.requestId, owner, expires: { $gt: new Date() } })
@@ -365,14 +452,28 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         provider.media(input.media);
         check(!input.text || (input.media.format !== "aac" && (channel !== "telegram" || input.text.length <= 1024)));
       }
-      const { text, media, sticker } = input;
+      const { text, sticker, parse_mode, text_styles } = input;
+      let media = input.media,
+        identity;
+      if (channel === "zalo") {
+        check(files.validStyle(input), "invalid", 400);
+        if (media) {
+          identity = { text, media };
+          if (files.pictures.includes(media.format))
+            media = await files.normalize(Buffer.from(media.base64, "base64"), media.format);
+          else if (input.staged || !["aac", "xlsx", "pdf"].includes(media.format))
+            await select(require("./assets")).verify(media);
+          media = await segments.persist(owner, new Date(Date.now() + 600000), media);
+        }
+      }
       return outbox.record({
         bot,
         target,
         source: "admin",
         topic: media?.format || (sticker ? "sticker" : "text"),
         eventId: input.eventId,
-        payload: { text, media, sticker }
+        identity,
+        payload: { text, media, sticker, parse_mode, text_styles }
       });
     } else {
       return outbox.decide(owner, input.requestId, action === "approve", input.digest, async row => {
@@ -392,6 +493,17 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     });
     if (admin && channel === "telegram") r.use("/shop", require("../telegramBot/console").router());
     r.get("/", async (req, res) => res.apiSuccess(await overview(req.user, admin)));
+    if (admin && channel === "zalo")
+      r.post(
+        "/stagePart",
+        require("../../middleware/adminAction").requireAction,
+        require("../../middleware/recentAuth"),
+        require("../../middleware/rateLimit")({ windowMs: 60000, max: 70, scope: "zalo-upload" }),
+        async (req, res) => {
+          req.params.action = "stagePart";
+          res.apiSuccess(await run(req, true));
+        }
+      );
     r.post(
       "/:action",
       ...(admin ? [require("../../middleware/adminAction").requireAction] : []),
