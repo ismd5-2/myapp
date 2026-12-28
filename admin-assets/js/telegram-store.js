@@ -1,6 +1,5 @@
 "use strict";
 window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
-  const tr = (vi, en) => (document.documentElement.lang === "vi" ? vi : en);
   const base = "/api/admin/core/telegram/shop/";
   const live = () => host.isConnected && !signal.aborted;
   const el = (tag, parent, label = "", cls = "") => {
@@ -19,7 +18,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
     dirty = false,
     section = 0,
     current = 0,
-    locale = tr("vi", "en"),
+    locale = document.documentElement.lang === "vi" ? "vi" : "en",
     history = [],
     redo = [],
     drag;
@@ -125,7 +124,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
                 return;
               }
             }
-            App.toast(item.action + " · " + tr("Xem thử, chưa gửi", "Preview only"));
+            App.toast(item.action + " · " + App.t("telegram.store_preview_only"));
           },
           item.style || "light-primary"
         );
@@ -146,23 +145,21 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
   const has = op => data.permissions.includes(op);
   async function submit(op, extra = {}) {
     if (!has(op) || busy) return;
-    if (dirty && !["draft", "publish", "test"].includes(op))
-      return App.toast(tr("Lưu nháp trước khi chuyển thao tác.", "Save your draft first."), true);
+    if (dirty && !["draft", App.t("telegram.store_test")].includes(op))
+      return App.toast(App.t("telegram.store_save_your_draft_first"), true);
     busy = true;
     try {
-      if (
-        op !== "draft" &&
-        !(await App.confirm(tr("Xác nhận thao tác cho bot đang chọn?", "Confirm for the selected bot?")))
-      )
-        return;
+      if (op !== "draft" && !(await App.confirm(App.t("telegram.store_confirm_for_the_selected_bot")))) return;
       if (!live() || !(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !live()) return;
       const body = { op, bot, version: data.version, ...extra };
-      if (["draft", "publish", "test"].includes(op)) body.menu = menu;
+      if (["draft", App.t("telegram.store_test")].includes(op)) body.menu = menu;
       const { data: result } = await App.request(base + "change", { method: "POST", signal, body });
       if (!live()) return;
-      if (result?.invalid) return App.toast(tr("Cần sửa mục ", "Check field ") + result.invalid, true);
+      if (result?.invalid) return App.toast(App.t("telegram.store_check_field") + result.invalid, true);
       App.toast(
-        result?.unmatched != null ? tr("Chưa khớp · ", "Unmatched · ") + result.unmatched : tr("Đã xử lý", "Processed")
+        result?.unmatched != null
+          ? App.t("telegram.store_unmatched") + result.unmatched
+          : App.t("telegram.store_processed")
       );
       if (op !== "test") await reload();
     } finally {
@@ -175,26 +172,26 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
     mutate(() => a.splice(to, 0, a.splice(from, 1)[0]));
   }
   const actionNames = [
-    ["page", "Màn hình", "Page"],
-    ["catalog", "Danh mục", "Catalog"],
-    ["orders", "Đơn mua", "Orders"],
-    ["profile", "Hồ sơ", "Profile"],
-    ["wallet", "Xem ví", "Wallet"],
-    ["support", "Hỗ trợ", "Support"],
-    ["language", "Ngôn ngữ", "Language"],
-    ["home", "Trang chủ", "Home"],
-    ["back", "Quay lại", "Back"],
-    ["clear", "Dọn menu", "Clear menu"],
-    ["terms", "Điều khoản", "Terms"],
-    ["privacy", "Riêng tư", "Privacy"],
-    ["alerts", "Thông báo", "Alerts"],
-    ["referral", "Giới thiệu", "Referrals"],
-    ["watchlist", "Theo dõi", "Watchlist"],
-    ["ai", "Trợ lý AI", "AI assistant"],
-    ["url", "Trang website", "Site page"]
-  ].map(([k, v, e]) => [k, tr(v, e)]);
+    ["page", App.t("telegram.store_page")],
+    ["catalog", App.t("telegram.store_catalog")],
+    ["orders", App.t("telegram.store_orders")],
+    ["profile", App.t("telegram.store_profile")],
+    ["wallet", App.t("telegram.store_wallet")],
+    ["support", App.t("telegram.store_support")],
+    ["language", App.t("telegram.store_language")],
+    ["home", App.t("telegram.store_home")],
+    ["back", App.t("telegram.store_back")],
+    ["clear", App.t("telegram.store_clear_menu")],
+    ["terms", App.t("telegram.store_terms")],
+    ["privacy", App.t("telegram.store_privacy_alt")],
+    ["alerts", App.t("telegram.store_alerts")],
+    ["referral", App.t("telegram.store_referrals")],
+    ["watchlist", App.t("telegram.store_watchlist")],
+    ["ai", App.t("telegram.store_ai_assistant")],
+    ["url", App.t("telegram.store_site_page")]
+  ];
   const cell = () => ({
-    title: { vi: "Nút mới", en: "New button" },
+    title: { vi: "Menu", en: "New button" },
     action: "home",
     dest: "",
     style: "",
@@ -203,15 +200,15 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
   });
   function designer(area) {
     const toolbar = row(area);
-    const undo = button(toolbar, tr("Hoàn tác", "Undo"), () => restore(history, redo));
+    const undo = button(toolbar, App.t("telegram.store_undo"), () => restore(history, redo));
     undo.dataset.menuUndo = "1";
     undo.disabled = !history.length;
-    button(toolbar, tr("Làm lại", "Redo"), () => restore(redo, history)).disabled = !redo.length;
+    button(toolbar, App.t("telegram.store_redo"), () => restore(redo, history)).disabled = !redo.length;
     const pages = menu.pages,
       p = pages[current];
     field(
       toolbar,
-      tr("Màn hình", "Screen"),
+      App.t("telegram.store_screen"),
       p.key,
       v => {
         current = pages.findIndex(x => x.key === v);
@@ -224,19 +221,19 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
       mutate(() => {
         const key = "page_" + Date.now();
         pages.push({
-          ...(copy ? structuredClone(p) : { text: { vi: "Nội dung", en: "Content" }, rows: [[cell()]] }),
+          ...(copy ? structuredClone(p) : { text: { vi: "Menu", en: "Content" }, rows: [[cell()]] }),
           key
         });
         current = pages.length - 1;
         pages.find(q => q.key === "home").rows.push([{ ...cell(), action: "page", dest: key }]);
       });
     };
-    button(toolbar, tr("+ Màn hình", "+ Screen"), () => add(false));
-    button(toolbar, tr("Nhân bản", "Duplicate"), () => add(true));
+    button(toolbar, App.t("telegram.store__screen"), () => add(false));
+    button(toolbar, App.t("telegram.store_duplicate"), () => add(true));
     if (p.key !== "home")
       button(
         toolbar,
-        tr("Xóa trang", "Remove screen"),
+        App.t("telegram.store_remove_screen"),
         () =>
           mutate(() => {
             pages.splice(current, 1);
@@ -252,20 +249,20 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
     const sticky = box(right, "position-sticky top-0 pt-3");
     field(
       sticky,
-      tr("Xem thử", "Preview"),
+      App.t("telegram.store_preview"),
       locale,
       v => {
         locale = v;
         preview();
       },
       [
-        ["vi", "Tiếng Việt"],
+        ["vi", "VI"],
         ["en", "English"]
       ]
     );
     phone = box(sticky, "bg-light-success border rounded-4 p-5 mt-3");
-    pairs(left, tr("Lời nhắn", "Message"), p.text);
-    heading(left, tr("Kéo các hàng hoặc dùng mũi tên", "Drag rows or use arrows"));
+    pairs(left, App.t("telegram.store_message"), p.text);
+    heading(left, App.t("telegram.store_drag_rows_or_use_arrows"));
     p.rows.forEach((cells, i) => {
       const pane = box(left, "border rounded p-3 my-3");
       pane.ondragover = e => e.preventDefault();
@@ -286,7 +283,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
       };
       button(bar, "↑", () => move(i, i - 1)).disabled = !i;
       button(bar, "↓", () => move(i, i + 1)).disabled = i === p.rows.length - 1;
-      if (cells.length < 3) button(bar, tr("+ Nút", "+ Button"), () => mutate(() => cells.push(cell())));
+      if (cells.length < 3) button(bar, App.t("telegram.store__button"), () => mutate(() => cells.push(cell())));
       cells.forEach((b, j) => {
         const details = el("details", pane, "", "mt-3");
         const name = el(
@@ -306,7 +303,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         const opts = row(details);
         field(
           opts,
-          tr("Hành động", "Action"),
+          App.t("telegram.store_action"),
           b.action,
           v =>
             mutate(() => {
@@ -318,7 +315,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         if (b.action === "page")
           field(
             opts,
-            tr("Đích", "Target"),
+            App.t("telegram.store_target"),
             b.dest,
             v => {
               mark();
@@ -333,7 +330,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
           });
         field(
           opts,
-          tr("Màu", "Style"),
+          App.t("telegram.store_style"),
           b.style,
           v => {
             mark();
@@ -341,7 +338,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
             preview();
           },
           [
-            ["", tr("Mặc định", "Default")],
+            ["", App.t("telegram.store_default")],
             ["primary", "🔵"],
             ["success", "🟢"],
             ["danger", "🔴"]
@@ -353,7 +350,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         });
         field(
           opts,
-          tr("Cần liên kết", "Linked only"),
+          App.t("telegram.store_linked_only"),
           b.linked,
           v => {
             mark();
@@ -365,7 +362,7 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         if (j) button(actions, "←", () => mutate(() => cells.splice(j - 1, 0, cells.splice(j, 1)[0])));
         button(
           actions,
-          tr("Xóa nút", "Remove button"),
+          App.t("telegram.store_remove_button"),
           () =>
             mutate(() => {
               cells.splice(j, 1);
@@ -375,23 +372,23 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         );
       });
     });
-    if (p.rows.length < 10) button(left, tr("+ Hàng", "+ Row"), () => mutate(() => p.rows.push([cell()])));
+    if (p.rows.length < 10) button(left, App.t("telegram.store__row"), () => mutate(() => p.rows.push([cell()])));
     preview();
   }
   function settings(area) {
     const flags = row(area);
-    for (const [key, v, e] of [
-      ["wallet", "Ví chỉ đọc", "Wallet view"],
-      ["tickets", "Ticket hỗ trợ", "Support tickets"],
-      ["campaigns", "Chiến dịch", "Campaigns"],
-      ["ai", "Đồng ý AI qua MCP", "AI consent via MCP"],
-      ["tracking", "Giới thiệu", "Referrals"],
-      ["stock", "Theo dõi kho", "Stock alerts"],
-      ["sales", "Bán bằng Stars", "Stars checkout"]
+    for (const [key, caption] of [
+      ["wallet", App.t("telegram.store_wallet_view")],
+      ["tickets", App.t("telegram.store_support_tickets")],
+      ["campaigns", App.t("telegram.store_campaigns")],
+      ["ai", App.t("telegram.store_ai_consent_via_mcp")],
+      ["tracking", App.t("telegram.store_referrals")],
+      ["stock", App.t("telegram.store_stock_alerts")],
+      ["sales", App.t("telegram.store_stars_checkout")]
     ])
       field(
         flags,
-        tr(v, e),
+        caption,
         menu[key],
         value => {
           mark();
@@ -399,39 +396,23 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         },
         "checkbox"
       );
-    field(area, tr("Tên Telegram hỗ trợ, bỏ @", "Support username without @"), menu.support, v => {
+    field(area, App.t("telegram.store_support_username_without"), menu.support, v => {
       mark();
       menu.support = v;
     });
-    field(
-      area,
-      tr(
-        "ID webhook kho nhận thông báo · bỏ trống để quản lý thủ công",
-        "Inventory webhook ID in notify mode · blank for manual stock"
-      ),
-      menu.source,
-      v => {
-        mark();
-        menu.source = v;
-      }
-    );
-    pairs(area, tr("Hướng dẫn hỗ trợ", "Help message"), menu.faq);
-    pairs(area, tr("Điều khoản mua hàng", "Terms of sale"), menu.terms);
-    pairs(area, tr("Quyền riêng tư", "Privacy"), menu.privacy);
+    field(area, App.t("telegram.store_inventory_webhook_id_in_notify_mode_blank_"), menu.source, v => {
+      mark();
+      menu.source = v;
+    });
+    pairs(area, App.t("telegram.store_help_message"), menu.faq);
+    pairs(area, App.t("telegram.store_terms_of_sale"), menu.terms);
+    pairs(area, App.t("telegram.store_privacy"), menu.privacy);
   }
   function products(area) {
-    el(
-      "p",
-      area,
-      tr(
-        "Chọn sản phẩm theo thứ tự hiển thị. Giá 0 chỉ tra cứu. Tồn kho áp dụng cho cả website sau khi ghi.",
-        "Select products in display order. Zero disables checkout. Saving inventory affects the website too."
-      ),
-      "alert alert-light-warning"
-    );
-    if (!data.products.length) el("p", area, tr("Chưa có sản phẩm khả dụng.", "No available products."));
+    el("p", area, App.t("telegram.store_select_products_in_display_order_zero_disa"), "alert alert-light-warning");
+    if (!data.products.length) el("p", area, App.t("telegram.store_no_available_products"));
     const list = box(area);
-    const search = field(area, tr("Tìm SKU hoặc tên", "Search SKU or name"), "", v => {
+    const search = field(area, App.t("telegram.store_search_sku_or_name"), "", v => {
       for (const n of list.children) n.hidden = !n.dataset.term.includes(v.toLowerCase());
     });
     area.insertBefore(search.parentNode, list);
@@ -470,14 +451,14 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         );
         const stock = field(
           line,
-          tr("Tồn", "Stock") + " · " + (p.availableUnits ?? "∞"),
+          App.t("telegram.store_stock") + " · " + (p.availableUnits ?? "∞"),
           p.availableUnits ?? "",
           () => {},
           "number"
         );
         button(
           line,
-          tr("Ghi tồn", "Save stock"),
+          App.t("telegram.store_save_stock"),
           () =>
             stock.value &&
             submit("inventory", {
@@ -496,18 +477,12 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
   let reason;
   function operations(area) {
     if (has("campaign")) {
-      heading(area, tr("Lên lịch phát tin", "Schedule campaign") + " · " + data.audience);
-      const text = field(area, tr("Nội dung", "Message"), "", () => {}, "textarea");
-      const when = field(
-        area,
-        tr("Giờ thiết bị, bỏ trống để gửi ngay", "Local time, blank for now"),
-        "",
-        () => {},
-        "datetime-local"
-      );
+      heading(area, App.t("telegram.store_schedule_campaign") + " · " + data.audience);
+      const text = field(area, App.t("telegram.store_message_alt"), "", () => {}, "textarea");
+      const when = field(area, App.t("telegram.store_local_time_blank_for_now"), "", () => {}, "datetime-local");
       button(
         area,
-        tr("Lên lịch", "Schedule"),
+        App.t("telegram.store_schedule"),
         () => submit("campaign", { text: text.value, when: when.value ? new Date(when.value).getTime() : Date.now() }),
         "primary"
       );
@@ -526,12 +501,12 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
               .join(", ")
         );
         if (c.state !== "cancelled" && has("cancel"))
-          button(line, tr("Dừng", "Stop"), () => submit("cancel", { ref: c._id }), "light-danger");
+          button(line, App.t("telegram.store_stop"), () => submit("cancel", { ref: c._id }), "light-danger");
       }
     }
     if (has("reconcile")) {
-      heading(area, tr("Đối soát Stars", "Stars reconciliation"));
-      button(area, tr("Kiểm tra 100 giao dịch mới nhất", "Check last 100 transactions"), () => submit("reconcile"));
+      heading(area, App.t("telegram.store_stars_reconciliation"));
+      button(area, App.t("telegram.store_check_last_100_transactions"), () => submit("reconcile"));
       for (const r of data.totals) el("div", area, r._id + " · " + r.count + " · " + r.stars + " XTR");
       for (const p of data.payments) {
         const line = row(area);
@@ -543,15 +518,15 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         if (has("refund") && ["fulfilled", "review"].includes(p.state))
           button(
             line,
-            tr("Hoàn tiền", "Refund"),
+            App.t("telegram.store_refund"),
             () => submit("refund", { ref: p._id, reason: reason.value }),
             "light-danger"
           );
         if (p.state === "paid_pending_fulfillment")
-          button(line, tr("Thử cấp lại", "Retry grant"), () => submit("resolve", { ref: p._id }));
+          button(line, App.t("telegram.store_retry_grant"), () => submit("resolve", { ref: p._id }));
       }
     }
-    heading(area, tr("Hoạt động 7 ngày", "7-day activity"));
+    heading(area, App.t("telegram.store_7_day_activity"));
     const stats = row(area);
     for (const x of data.counts) el("span", stats, x._id + " · " + x.count, "badge badge-light-primary");
     for (const r of data.events)
@@ -564,23 +539,23 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
     const top = box(host, "card card-body gap-4");
     const bar = row(top);
     el("code", top, bot, "text-muted");
-    heading(bar, tr("Menu cửa hàng", "Store menu") + " · v" + data.release);
+    heading(bar, App.t("telegram.store_store_menu") + " · v" + data.release);
     el(
       "span",
       bar,
-      data.paused ? tr("Tạm dừng", "Paused") : tr("Đang mở", "Open"),
+      data.paused ? App.t("telegram.store_paused") : App.t("telegram.store_open"),
       "badge badge-light-" + (data.paused ? "warning" : "success")
     );
-    button(bar, tr("Tải lại", "Reload"), async () => {
-      if (!dirty || (await App.confirm(tr("Bỏ sửa đổi chưa lưu?", "Discard changes?")))) await reload();
+    button(bar, App.t("telegram.store_reload"), async () => {
+      if (!dirty || (await App.confirm(App.t("telegram.store_discard_changes")))) await reload();
     });
     const nav = row(top);
     [
-      tr("Thiết kế", "Design"),
-      tr("Cài đặt", "Settings"),
-      tr("Sản phẩm", "Products"),
-      tr("Vận hành", "Operations"),
-      tr("Phiên bản", "Releases")
+      App.t("telegram.store_design"),
+      App.t("telegram.store_settings"),
+      App.t("telegram.store_products"),
+      App.t("telegram.store_operations"),
+      App.t("telegram.store_releases")
     ].forEach((label, i) =>
       button(
         nav,
@@ -594,26 +569,18 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
     );
     const content = box(top);
     const footer = box(top, "border-top pt-4");
-    reason = field(
-      footer,
-      tr(
-        "Lý do khi xuất bản, mở, khôi phục, ghi tồn hoặc hoàn tiền",
-        "Reason for publishing, opening, restoring, inventory or refunds"
-      ),
-      "",
-      () => {}
-    );
+    reason = field(footer, App.t("telegram.store_reason_for_publishing_opening_restoring_in"), "", () => {});
     const actions = row(footer);
-    for (const [op, v, e] of [
-      ["draft", "Lưu nháp", "Save draft"],
-      ["test", "Gửi thử", "Send test"],
-      ["publish", "Xuất bản", "Publish"],
-      data.paused ? ["resume", "Mở cửa hàng", "Open shop"] : ["pause", "Tạm dừng", "Pause"]
+    for (const [op, caption] of [
+      ["draft", App.t("telegram.store_save_draft")],
+      ["test", App.t("telegram.store_send_test")],
+      ["publish", App.t("telegram.store_publish")],
+      data.paused ? ["resume", App.t("telegram.store_open_shop")] : ["pause", App.t("telegram.store_pause")]
     ])
       if (has(op))
         button(
           actions,
-          tr(v, e),
+          caption,
           () => submit(op, ["publish", "resume"].includes(op) ? { reason: reason.value } : {}),
           op === "publish" ? "primary" : op === "pause" ? "light-danger" : "light-primary"
         );
@@ -626,14 +593,14 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
         const line = row(content);
         el("span", line, "v" + h.release + " · " + App.formatDateTime(h.at));
         if (has("restore"))
-          button(line, tr("Khôi phục", "Restore"), () =>
+          button(line, App.t("telegram.store_restore"), () =>
             submit("restore", { ref: String(h.release), reason: reason.value })
           );
       }
       const compare = box(content, "row g-4");
       for (const [title, obj] of [
-        [tr("Đang dùng", "Live"), data.live],
-        [tr("Bản nháp", "Draft"), menu]
+        [App.t("telegram.store_live"), data.live],
+        [App.t("telegram.store_draft"), menu]
       ]) {
         const col = box(compare, "col-12 col-lg-6");
         heading(col, title);

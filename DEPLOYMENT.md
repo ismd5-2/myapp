@@ -1,6 +1,6 @@
 ## MCP · [Telegram 1.175.0](docs/TELEGRAM_BOT.md) · [Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md)
 
-Mặc định tắt. Xem cấu hình theo kênh.
+Mặc định tắt. [Cửa hàng 1.178.0](docs/TELEGRAM_STOREFRONT.md).
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
@@ -2403,8 +2403,3 @@ Tính năng mặc định tắt. Triển khai mã qua CI/CD, VPS Lab, Fleet và 
 Trong cấu hình environment của app chính, đặt `CODE_EDITOR_PREVIEW_ORIGIN` là origin preview, và dùng cùng giá trị `editorPreviewOrigin` ở cấu hình host. Cấu hình môi trường systemd tại `/etc/ismd5/code-editor-preview.env` với `EDITOR_PREVIEW_ORIGIN` trùng origin preview và `EDITOR_PREVIEW_ADMIN_ORIGIN` là origin Admin chính. Gateway code được cài cùng nhóm helper, systemd đọc entrypoint qua LoadCredential để tránh mở quyền thư mục host. Tắt cache CDN cho vhost preview. Cài hai mẫu `deploy/ismd5-code-editor-preview-reaper.*.example` nếu host chưa có timer Private Staging. Dùng một timer cho cùng reaper; chạy `nginx -t`, kiểm thử dọn lease hết hạn và từ chối người truy cập chưa có vé trước khi bật `editorPreviewEnabled` cho tài khoản thử.
 
 Khi đóng tính năng, dừng các phiên đang dùng từ Code Editor, tắt `editorPreviewEnabled` và dừng gateway, rồi gỡ vhost xem trước theo quy trình quản trị Nginx. Reaper dọn lease hết hạn theo nhãn. Với lỗi phát hành core, dùng quy trình rollback bản đã xác minh đang có.
-
-
-## Telegram Storefront · 1.177.0
-
-Triển khai web và worker cùng bản. Cập nhật addon Bot Telegram 1.8.0 riêng khi sử dụng. Chưa mở bán cho đến khi thử bot riêng, đối soát và hoàn Stars. Giữ MongoDB, khóa và volume addon. Không thêm port hoặc biến bắt buộc. Không quay về schema chỉ hỗ trợ VND sau khi dùng XTR hay tồn giới hạn. Xem [hướng dẫn vận hành](docs/TELEGRAM_STOREFRONT.md).

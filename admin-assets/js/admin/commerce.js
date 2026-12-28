@@ -464,12 +464,14 @@
         }
       }
       if (order.refundReason) card.append(node("p", order.refundReason, "text-break"));
-      if (write && order.currency !== "XTR" && order.status === "fulfilled") {
-        const b = button(t("refund"), () => refund(order));
-        b.className = "btn btn-sm btn-light-danger align-self-start";
-        b.dataset.shopRefund = "1";
-        b.disabled = busy;
-        card.append(b);
+      if (write && order.status === "fulfilled") {
+        if (order.currency !== "XTR") {
+          const b = button(t("refund"), () => refund(order));
+          b.className = "btn btn-sm btn-light-danger align-self-start";
+          b.dataset.shopRefund = "1";
+          b.disabled = busy;
+          card.append(b);
+        }
       }
       list.append(card);
     }

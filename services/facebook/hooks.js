@@ -11,19 +11,18 @@ const access = require("../mcp/policy");
 
 async function verify(req, res) {
   res.set("Cache-Control", "no-store");
-  const cfg = await accounts.get("page").catch(() => null);
-  if (!cfg) return res.status(404).end();
+  const pages = await accounts
+    .read()
+    .then(row => accounts.valid(row, "page"))
+    .catch(() => []);
+  if (!pages.length) return res.status(404).end();
   const q = req.query;
   const value = q["hub.challenge"];
-  if (
-    q["hub.mode"] !== "subscribe" ||
-    !equal(cfg.verify, q["hub.verify_token"]) ||
-    typeof value !== "string" ||
-    !/^[\w.-]{1,256}$/.test(value)
-  )
+  const matched = pages.filter(cfg => equal(cfg.verify, q["hub.verify_token"]));
+  if (q["hub.mode"] !== "subscribe" || !matched.length || typeof value !== "string" || !/^[\w.-]{1,256}$/.test(value))
     return res.status(403).end();
   try {
-    await accounts.observe(cfg, true);
+    await Promise.all(matched.map(cfg => accounts.observe(cfg, true)));
   } catch {
     return res.status(503).end();
   }
@@ -88,26 +87,32 @@ async function relay(req, res, cfg) {
     if (err.code === 11000) return res.status(409).end();
     throw err;
   }
+  const job = await handle(cfg, m);
+  if (m.action === "claim") return res.json({ job });
+  return res.status(204).end();
+}
+async function handle(cfg, m) {
   await accounts.observe(cfg);
-  if (m.action === "claim") return res.json({ job: await delivery.claim(access, cfg, m.mode) });
-  if (m.action === "receipt") await delivery.finish(cfg.channel, m.requestId, m.state);
+  if (m.action === "claim") return delivery.claim(access, cfg, m.mode);
+  if (m.action === "receipt") await delivery.finish(cfg.slot || cfg.channel, m.requestId, m.state);
   else {
     const client = await inbox.active(access, cfg);
     if (client) await inbox.ingest(cfg, client, m);
   }
-  return res.status(204).end();
 }
 function receive(channel) {
   return async (req, res) => {
     res.set("Cache-Control", "no-store");
-    const cfg = await accounts.get(channel).catch(() => undefined);
-    if (cfg === undefined) return res.status(503).end();
-    if (!cfg) return res.status(404).end();
-    if (!signed(req, cfg)) return res.status(403).end();
     try {
-      if (channel === "personal") return await relay(req, res, cfg);
-      const rows = events(req.body, cfg.account);
-      if (rows.length) {
+      // Built-in sessions accept signed packets only over their private child pipe.
+      const candidates = accounts.valid(await accounts.read(), channel).filter(cfg => !cfg.session);
+      if (!candidates.length) return res.status(404).end();
+      const matched = candidates.filter(cfg => signed(req, cfg));
+      if (!matched.length) return res.status(403).end();
+      if (channel === "personal") return await relay(req, res, matched[0]);
+      for (const cfg of matched) {
+        const rows = events(req.body, cfg.account);
+        if (!rows.length) continue;
         await accounts.observe(cfg);
         const client = await inbox.active(access, cfg);
         if (client) for (const row of rows) await inbox.ingest(cfg, client, row);
@@ -118,4 +123,4 @@ function receive(channel) {
     }
   };
 }
-module.exports = { verify, receive, signed, events };
+module.exports = { verify, receive, signed, events, bridge, handle };

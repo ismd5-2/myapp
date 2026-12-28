@@ -16,6 +16,7 @@ router.use((_req, res, next) => {
 const remotes = require("../services/mcp/remotes");
 const recent = require("../middleware/recentAuth");
 const facebookAdmin = require("../services/facebook/admin");
+router.get("/facebook/accounts", async (req, res) => res.apiSuccess(await facebookAdmin.overview(req)));
 router.post(
   "/facebook/accounts",
   requireAction,

@@ -4,14 +4,14 @@ const { Client } = require("../../models/Mcp");
 const { Consent, Message } = require("../../models/Facebook");
 const { id, wrap, unwrap, day } = require("../zaloBot/common");
 const { safeIncoming } = require("../mcp/chatText");
-const { tool, hash, numeric, binding } = require("./config");
+const { tool, hash, numeric, binding, kind } = require("./config");
 const scope = client => ({ client: client._id, generation: client.generation, channel: client.facebookChannel });
 
 async function active(access, cfg) {
   const client = await Client.findOne({
     owner: cfg.owner,
     tool,
-    facebookChannel: cfg.channel,
+    facebookChannel: cfg.slot || cfg.channel,
     paused: { $ne: true },
     "grant.refreshUntil": { $gt: new Date() }
   })
@@ -132,7 +132,7 @@ async function list(client, { cursor, limit }) {
       expiresAt: r.expires.toISOString(),
       replied: !!r.requestId
     }));
-  return { channel: client.facebookChannel, messages, nextCursor: more ? String(page.at(-1)._id) : null };
+  return { channel: kind(client.facebookChannel), messages, nextCursor: more ? String(page.at(-1)._id) : null };
 }
 async function ack(client, refs) {
   const filter = { ...live(client), messageRef: { $in: refs } };

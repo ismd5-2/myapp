@@ -1,4 +1,4 @@
-# Telegram Storefront · Core 1.177.0 / Bot Telegram 1.8.0
+# Telegram Storefront · Core 1.178.0 / Bot Telegram 1.8.0
 
 ## Bật cửa hàng
 

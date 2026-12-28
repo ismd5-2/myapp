@@ -23,11 +23,11 @@ function granted(client) {
 }
 const options = {
   facebookNotify: z.boolean().default(false),
-  facebookChannel: z.enum(config.channels),
+  facebookChannel: z.string().regex(config.slotPattern),
   facebookAck: z.boolean().default(false),
   facebookReply: z.boolean().default(false)
 };
-const channel = options.facebookChannel;
+const channel = z.enum(config.channels);
 const reply = { replyToMessageRef: ref, text: message };
 const requestId = z.string().regex(/^[a-f0-9]{64}$/);
 const deliveryResult = z.strictObject({
