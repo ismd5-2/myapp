@@ -4,6 +4,8 @@
 
 - [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn. Bản triển khai dùng kết nối chính và giữ nguyên [cấu hình Compose](docs/REDIS_MANAGER.md#compose).
 
+- **Admin → API & Kết nối** hiển thị trạng thái Zalo Bot và Telegram Bot cạnh bộ chọn hồ sơ, đưa các thẻ lên màn hình nhỏ và nhóm thao tác webhook của Zalo trong menu Thêm. Facebook & Messenger tách tài khoản cá nhân và Fanpage, hiển thị trạng thái từng kết nối và địa chỉ webhook ngay trong nhóm tương ứng.
+
 - [Trình chỉnh sửa mã nguồn](CODE_EDITOR.md) đưa cây tệp và khung soạn thảo lên cao hơn, đánh dấu tệp đang mở và giữ nguyên các tab khi gõ. Các lệnh so sánh, lịch sử và phát hành nằm trong menu theo ngữ cảnh.
 
 - [MCP 1.182.0](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) cho phép đặt thời gian chờ tin nhóm từ 2 đến 300 giây cho từng ứng dụng Zalo và Telegram, mặc định 25 giây. Máy chủ kiểm tra lại khi mất tín hiệu và kết thúc yêu cầu nếu truy vấn bị kẹt. Đổi thời gian chờ giữ nguyên kết nối OAuth, hộp thư và webhook.

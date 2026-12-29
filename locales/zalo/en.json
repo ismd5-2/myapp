@@ -102,6 +102,9 @@
     "approveAsk": "Approve the displayed content and group for delivery through the bot?",
     "reject": "Reject",
     "rejectAsk": "Reject and erase the pending content?",
+    "notChecked": "Not checked yet",
+    "emptyRecipients": "No recipients are linked to this bot yet.",
+    "emptyGroups": "No groups can receive alerts yet. Link and verify a group under Recipients.",
     "empty": "No bot yet. Create one in Zalo Bot Manager and add the profile here.",
     "loading": "Loading settings…",
     "pinHelp": "Send the command in the intended chat within five minutes, then refresh. Keep /link private and use it only in a direct chat.",
@@ -360,7 +363,7 @@
   "help": {
     "summary": "Connect an official bot, send filtered alerts and control MCP access for each group.",
     "prepare": "Prepare a test bot, a public HTTPS address, a Zalo account and permission to send a test to a group.",
-    "controls": "Overview shows estimated usage.\nConfiguration manages credentials, the webhook and quiet hours.\nRecipients verifies or removes links.\nAlerts and Bot commands restrict outgoing information.\nReview and history shows requests and outcomes.\nUnder Recipients, File library grants a reference to one group and app when enabled. Revoke to cancel pending uses. Under Approvals and history, check reason, message reference, content and file. Opening retained content requires audit permission and is logged.\nAdministrators can switch automatic sends, links and media server-wide, inspect history or stop sending under Configuration. Emergency stop cancels pending and queued MCP messages. It cannot recall sent messages.\nOverview shows scanner and speech configuration. Removing the webhook disables MCP and cancels pending deliveries. Poll only on stopped bots without a webhook. Check the image, caption and destination before approving.",
+    "controls": "Overview shows estimated usage.\nConfiguration manages credentials, the webhook and quiet hours. Under Configuration, open More to move the webhook or pause the bot. Administrators with key access can also remove the webhook here.\nRecipients verifies or removes links.\nAlerts and Bot commands restrict outgoing information.\nReview and history shows requests and outcomes.\nUnder Recipients, File library grants a reference to one group and app when enabled. Revoke to cancel pending uses. Under Approvals and history, check reason, message reference, content and file. Opening retained content requires audit permission and is logged.\nAdministrators can switch automatic sends, links and media server-wide, inspect history or stop sending under Configuration. Emergency stop cancels pending and queued MCP messages. It cannot recall sent messages.\nOverview shows scanner and speech configuration. Removing the webhook disables MCP and cancels pending deliveries. Poll only on stopped bots without a webhook. Check the image, caption and destination before approving.",
     "states": "Disabled blocks sending.\nPaired requires a test code.\nPending approval expires after five minutes.\nAccepted only confirms API acceptance.\nUnknown requires checking Zalo.",
     "steps": "1. Add a profile with a test token.\n2. Verify the HTTPS server.\n3. Register and verify the webhook.\n4. Send /link in a private chat.\n5. Refresh, send and confirm a test code.\n6. Add the bot to the group and send /bind from the same account.\n7. Confirm the group test.\n8. Choose alert sources or enable MCP and register an app.\n9. Check the alias and approve text before sending.",
     "scenario": "To publish a CI result, the owner links a test group, enables the CI template for a new application and checks the workflow run in Task Center before authorizing.",

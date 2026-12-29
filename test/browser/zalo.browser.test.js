@@ -142,6 +142,7 @@ for (const channel of ["zalo", "telegram"]) {
             await page.waitForSelector("[data-" + channel + "=console] select.select2-hidden-accessible");
             for (const key of ["overview", "config", "recipients", "alerts", "commands", "history"]) {
               const selector = "[data-" + channel + "-action=" + key + "]";
+              await page.waitForSelector(selector, { visible: true });
               assert.equal(await page.$eval(selector, n => n.textContent), label[key]);
               await page.$eval(selector, n => n.click());
               await page.waitForSelector(selector + '[aria-pressed="true"]');
@@ -153,6 +154,11 @@ for (const channel of ["zalo", "telegram"]) {
                 documentWidth: document.documentElement.scrollWidth,
                 viewport: document.documentElement.clientWidth
               }));
+              if (key === "overview") {
+                assert.ok(layout.text.includes(label.active));
+                assert.ok(layout.text.includes(label.linked));
+                assert.equal(await page.$eval("[data-" + channel + "=console] progress", n => n.max), 3000);
+              }
               assert.doesNotMatch(layout.text, /(?:zalo|telegram)\.[\w_]+|never-visible/);
               assert.ok(
                 layout.right <= width + 1 && layout.overflow <= 1 && layout.documentWidth <= layout.viewport + 1,

@@ -1421,3 +1421,204 @@ body[data-mobile-shell="true"] .admin-mobile-navigation {
   [data-code-editor] [data-editor-file-tabs] .btn.btn-icon { min-width: 38px; min-height: 38px; }
   [data-code-editor] #code-editor-actions > div { padding: .6rem; background: var(--ops-soft); border-radius: .6rem; }
 }
+
+/* Messaging channels share the tools and colors of the Admin workspace.
+   Size the layout against the space left by the navigation rails. */
+.channel-console {
+  container: channels / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ops-ink);
+  --channel-accent: var(--ops-blue);
+}
+.channel-console[data-telegram] { --channel-accent: #097cae; }
+[data-bs-theme="dark"] .channel-console[data-telegram] { --channel-accent: #65d0ff; }
+.channel-console :is(.channel-notice:empty, .channel-fields[hidden]) { display: none; }
+.channel-console :is(.channel-profile, .channel-heading, .channel-switch, .channel-note) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: .7rem;
+}
+.channel-console :is(.channel-toolbar, .channel-path) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .85rem;
+  padding: 1rem 1.15rem;
+  border-radius: var(--ops-radius);
+  background: var(--ops-soft);
+  color: var(--ops-muted);
+}
+.channel-toolbar > :is(.channel-profile, span:not(.badge)), .channel-path > div {
+  flex: 1 1 19rem;
+  min-width: 0;
+}
+.channel-profile > i, .channel-empty > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  background: var(--ops-tint);
+  color: var(--channel-accent);
+  border-radius: .9rem;
+  font-size: 1.65rem !important;
+}
+.channel-profile > label { flex: 1; }
+.channel-console .select2-container { width: 100% !important; min-width: 0; }
+.channel-console .channel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--ops-line);
+}
+.channel-console .channel-tabs .nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 40px;
+  padding: .65rem .8rem;
+  border: none;
+  border-radius: .65rem;
+  font-weight: 600;
+  background: transparent;
+}
+.channel-tabs .nav-link:not(.active):hover { background: var(--ops-soft); }
+.channel-tabs .nav-link i { color: inherit; font-size: 1.24rem; }
+.channel-tabs .nav-link:focus-visible { outline: 2px solid var(--ops-blue); outline-offset: 1px; }
+.channel-console .channel-card, .channel-account {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.3rem;
+  gap: 1rem;
+  background: var(--ops-card);
+  border: 1px solid var(--ops-line);
+  border-radius: var(--ops-radius);
+}
+.channel-card > .btn, .channel-notice > .btn, .channel-console > .btn { align-self: start; }
+.channel-heading > i { color: var(--channel-accent); font-size: 1.4rem; }
+.channel-heading > .badge { margin-inline-start: auto; }
+.channel-console .channel-note {
+  align-items: start;
+  color: var(--ops-muted);
+  line-height: 1.6;
+}
+.channel-note > i { color: var(--ops-blue); font-size: 1.25rem; margin-top: .18rem; }
+.channel-note:is(.channel-note-warning, .channel-note-danger) {
+  padding: .85rem 1rem;
+  border-radius: .65rem;
+  background: var(--bs-warning-light);
+  color: var(--ops-ink);
+}
+.channel-note-warning > i { color: var(--ops-amber); }
+.channel-note.channel-note-danger { background: var(--bs-danger-light); }
+.channel-note-danger > i, .channel-stat .channel-failed { color: var(--ops-red); }
+.channel-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: .85rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--ops-muted);
+  border-radius: .85rem;
+  border: 1px dashed var(--ops-line);
+}
+.channel-empty p { max-width: 38ch; }
+.channel-metrics, .channel-week, .channel-groups, .channel-accounts,
+.channel-fields, .channel-choices, .channel-details {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.channel-metrics { grid-template-columns: 1fr 1fr 1.6fr; }
+.channel-metric {
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+  padding: 1.1rem;
+  min-width: 0;
+  color: var(--ops-muted);
+  border: 1px solid var(--ops-line);
+  border-radius: var(--ops-radius);
+  font-weight: 550;
+}
+.channel-metric strong { font-size: 1.5rem; line-height: 1.2; color: var(--ops-ink); }
+.channel-metric progress {
+  accent-color: var(--channel-accent);
+  width: 100%;
+  height: .5rem;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.channel-metric progress::-webkit-progress-bar { background: var(--ops-line); }
+.channel-metric progress::-webkit-progress-value { background: var(--channel-accent); border-radius: 1rem; }
+.channel-stat, .channel-metric { font-variant-numeric: tabular-nums; }
+.channel-week, .channel-footer { padding-top: 1rem; border-top: 1px solid var(--ops-line); }
+.channel-week > strong { grid-column: 1 / -1; }
+.channel-stat { display: flex; align-items: center; justify-content: space-between; gap: .6rem; color: var(--ops-muted); }
+.channel-stat .channel-accepted { color: var(--ops-green); }
+.channel-stat .channel-unknown { color: var(--ops-amber); }
+.channel-activity { max-height: 16rem; overflow: auto; }
+.channel-activity .channel-stat { padding: .65rem 0; border-top: 1px dashed var(--ops-line); }
+.channel-choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .6rem; }
+.channel-console .channel-switch {
+  cursor: pointer;
+  padding: .85rem;
+  border-radius: .65rem;
+  background: var(--ops-soft);
+  margin: 0;
+}
+.channel-console .channel-switch input { margin: 0; }
+.channel-switch:has(:checked) { background: var(--ops-tint); }
+.channel-commands span { font-family: var(--bs-font-monospace); }
+.channel-fields > label > span { margin-top: auto; }
+.channel-editor { scroll-margin-top: 7rem; }
+.channel-accounts { flex: 1; }
+.channel-account { border-radius: .75rem; padding: 1rem; }
+.channel-details { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.channel-groups .channel-empty { flex: 1; }
+.channel-console .channel-path { margin-top: auto; }
+.channel-console .channel-path > div { flex-basis: 13rem; }
+.channel-console .dropdown-item { white-space: normal; overflow-wrap: anywhere; }
+@container channels (min-width: 34rem) {
+  .channel-fields, .channel-week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .channel-editor .channel-fields > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@container channels (min-width: 52rem) {
+  .channel-groups:not(.has-many), .has-many .channel-accounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .channel-limits { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .channel-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .channel-week .channel-stat { flex-direction: column-reverse; align-items: start; gap: .25rem; }
+  .channel-week .channel-stat strong { font-size: 1.4rem; }
+}
+@container channels (max-width: 46rem) {
+  .channel-console .channel-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .channel-console .channel-tabs .nav-link { justify-content: start; text-align: start; padding: .6rem; }
+}
+@container channels (max-width: 34rem) {
+  .channel-console .channel-tabs, .channel-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .channel-metric:last-child { grid-column: 1 / -1; }
+  .channel-console :is(.channel-card, .channel-account, .channel-toolbar, .channel-metric) { padding: .9rem; }
+  .channel-metrics { gap: .65rem; }
+  .channel-toolbar .channel-profile { flex-basis: 100%; }
+  .channel-toolbar > button { margin-inline-start: auto; }
+  .channel-console .channel-tabs .nav-link:not(.active) { background-color: var(--ops-soft); }
+  .channel-console .channel-card .channel-account { padding-inline: 0; border-width: 1px 0 0; border-radius: 0; }
+  .channel-commands { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .channel-commands .channel-switch { flex-direction: column-reverse; }
+}
+@container channels (max-width: 23rem) {
+  .channel-console .channel-tabs .nav-link { font-size: .93rem; justify-content: center; text-align: center; }
+  .channel-console .channel-tabs .nav-link i, .channel-metric .channel-heading i { display: none; }
+  .channel-profile > i { width: 2.4rem; height: 2.4rem; }
+}

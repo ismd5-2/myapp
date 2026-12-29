@@ -10,19 +10,44 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     return n;
   };
   const box = cls => el("div", "", cls);
-  const root = box("d-flex flex-column gap-5 min-w-0 text-break");
+  const icon = name => {
+    const i = el("i", "", "ki-outline ki-" + name);
+    i.setAttribute("aria-hidden", "true");
+    return i;
+  };
+  const root = box("channel-console text-break");
   root.dataset[channel] = "console";
   panel.replaceChildren(root);
   const alive = () => !signal.aborted && active() && root.isConnected;
   const row = () => box("d-flex align-items-center gap-3 flex-wrap");
-  const note = (key, tone = "info") => el("div", t(key), "alert alert-light-" + tone + " m-0 text-break");
+  const note = (key, tone = "info") => {
+    const n = el("div", "", "channel-note channel-note-" + tone);
+    n.append(icon("information-2"), el("span", t(key)));
+    return n;
+  };
+  const badge = (label, tone) => el("span", label, "badge text-wrap badge-light-" + tone);
+  function empty(key, glyph) {
+    const n = box("channel-empty");
+    n.append(icon(glyph), el("p", t(key), "m-0"));
+    page.append(n);
+    return n;
+  }
   const stamp = d => (d ? App.formatDateTime(d) : "–");
   const page = box("d-flex flex-column gap-4 min-w-0");
-  const notice = box("text-break");
+  const notice = box("channel-notice text-break");
   notice.setAttribute("role", "status");
-  const tabs = ["overview", "config", "recipients", "alerts", "commands", "history"];
+  const tabs = {
+    overview: "element-11",
+    config: "setting-2",
+    recipients: "people",
+    alerts: "notification",
+    commands: "code",
+    history: "time",
+    storefront: "shop",
+    roleTitle: "security-user"
+  };
   let data,
-    tab = tabs[0],
+    tab = "overview",
     selected = "",
     busy = false,
     dirty = false,
@@ -37,10 +62,11 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         signal
       })
     ).data;
-  const button = (key, fn, tone = "light-primary") => {
+  const button = (key, fn, tone = "light-primary", glyph) => {
     const b = el("button", t(key), "btn btn-sm text-wrap btn-" + tone);
     b.type = "button";
     b.dataset[channel + "Action"] = key;
+    if (glyph) b.prepend(icon(glyph));
     b.addEventListener("click", async () => {
       if (!alive() || busy) return;
       try {
@@ -51,9 +77,12 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     });
     return b;
   };
-  function card(title) {
-    const node = box("d-flex flex-column gap-4 rounded border border-gray-300 p-4 p-md-6 min-w-0");
-    node.append(el("h3", title, "fs-5 text-gray-900 mb-0 text-break"));
+  function card(title, glyph) {
+    const node = el("section", "", "card card-flush channel-card");
+    const heading = el("h3", "", "channel-heading fs-5 mb-0");
+    if (glyph) heading.append(icon(glyph));
+    heading.append(el("span", title));
+    node.append(heading);
     page.append(node);
     return node;
   }
@@ -61,14 +90,16 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     const label = el(
       "label",
       "",
-      "min-w-0 flex-grow-1 d-flex gap-2 " + (type === "checkbox" ? "align-items-center" : "flex-column")
+      type === "checkbox"
+        ? "channel-switch form-check form-check-custom form-switch"
+        : "min-w-0 d-flex gap-2 flex-column"
     );
     const input = el(
       type === "select" ? "select" : type === "textarea" ? "textarea" : "input",
       "",
       "min-w-0 " +
         (type === "checkbox"
-          ? "form-check-input flex-shrink-0"
+          ? "form-check-input flex-shrink-0 m-0"
           : type === "select"
             ? "form-select form-select-sm"
             : "form-control form-control-sm w-100")
@@ -160,10 +191,12 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   function aiPanel() {
     const current = data.aiControls;
     const { revision, stopped } = current;
-    const panel = card(t("aiTitle"));
+    const panel = card(t("aiTitle"), "shield-tick");
     panel.append(note(stopped ? "aiHalted" : "aiScope", stopped ? "danger" : "info"));
     const keys = ["auto", "links", "media"];
-    const inputs = keys.map(k => field(panel, "ai_" + k, "checkbox", current[k]));
+    const checks = box("channel-choices");
+    panel.append(checks);
+    const inputs = keys.map(k => field(checks, "ai_" + k, "checkbox", current[k]));
     const actions = row();
     const save = button(
       "aiSettings",
@@ -196,15 +229,17 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     }
   }
   function configuration(bot) {
-    if (can("aiControls") && data.aiControls) aiPanel();
     if (!can("bots.manage")) {
+      if (can("aiControls") && data.aiControls) aiPanel();
       page.append(note("readOnly"));
       return;
     }
     if (can("keys")) {
-      const create = card(t("add"));
-      const name = field(create, "name"),
-        token = field(create, "token", "password");
+      const create = card(t("add"), "key");
+      const fields = box("channel-fields");
+      create.append(fields);
+      const name = field(fields, "name"),
+        token = field(fields, "token", "password");
       if (channel === "telegram" && can("roles"))
         import("/api/admin/assets/js/telegram-roles.js")
           .then(() => window.watchTelegramRole(token, "core"))
@@ -234,49 +269,56 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         );
       create.append(actions);
     }
+    if (can("aiControls") && data.aiControls) aiPanel();
     if (!bot) return;
-    const status = card(bot.name);
+    const status = card(bot.name, "route");
+    page.prepend(status);
     status.append(note("hookHelp"));
     const buttons = row();
     buttons.append(
-      button("activate", () => submit("activate", { bot: bot._id }, "enableAsk"), "primary"),
-      button("test", () => submit("test", { bot: bot._id }))
+      button("activate", () => submit("activate", { bot: bot._id }, "enableAsk"), "primary", "route"),
+      button("test", () => submit("test", { bot: bot._id }), "light-primary", "verify")
     );
-    status.append(buttons);
-    const move = row();
-    move.append(
-      ...(channel === "zalo"
-        ? [
-            button(
-              "takeover",
-              () => submit("activate", { bot: bot._id, takeover: true }, "takeoverAsk"),
-              "light-danger"
-            )
-          ]
-        : []),
-      button("pause", () => submit("pause", { bot: bot._id }, "pauseAsk"), "light-danger")
-    );
-    if (channel === "zalo" && can("keys")) {
-      const detach = key =>
-        button(
+    if (channel === "zalo") {
+      const items = [];
+      const option = (key, action, body, danger = true) => {
+        items.push({
           key,
-          () => submit(key, { bot: bot._id, confirm: true }, key + "Ask"),
-          key === "deleteWebhook" ? "light-danger" : "light-primary"
-        );
-      move.append(detach("deleteWebhook"));
-      if (!bot.active && data.allowed.poll) move.append(detach("getUpdates"));
+          label: t(key),
+          danger,
+          action: () =>
+            submit(action, { bot: bot._id, ...body }, key + "Ask").catch(e => {
+              if (alive()) App.toast(e.message || t("unavailable"), true);
+            })
+        });
+      };
+      if (can("keys") && !bot.active && data.allowed.poll) {
+        option("getUpdates", "getUpdates", { confirm: true }, false);
+        items.push({ divider: true });
+      }
+      option("takeover", "activate", { takeover: true });
+      option("pause", "pause");
+      if (can("keys")) option("deleteWebhook", "deleteWebhook", { confirm: true });
+      const menu = App.actionMenu(items, { label: t("more") });
+      const commands = items.filter(item => !item.divider);
+      menu.querySelectorAll(".dropdown-item").forEach((item, i) => {
+        item.dataset.zaloAction = commands[i].key;
+      });
+      buttons.append(menu);
+    } else {
+      buttons.append(button("pause", () => submit("pause", { bot: bot._id }, "pauseAsk"), "light-danger"));
     }
-    status.append(move);
+    status.append(buttons);
     settings(bot, false);
   }
   function settings(bot, commandTab) {
-    const area = card(t(commandTab ? "commands" : "limits"));
+    const area = card(t(commandTab ? "commands" : "limits"), commandTab ? "code" : "setting-2");
     const nodes = {};
-    const numbers = ["limit", "daily", "groupRate", "quietStart", "quietEnd", "cpu", "ram", "disk"];
+    const numbers = ["limit", "daily", "groupRate", "cpu", "ram", "disk", "quietStart", "quietEnd"];
     let checks;
     if (commandTab) {
       area.append(note("commandsHelp"));
-      const items = row();
+      const items = box("channel-choices channel-commands");
       area.append(items);
       checks = ["status", "vps", "ci", "tasks", "deploy", "backup", "security", "stats", "errors", "help"].map(s => {
         const n = field(items, "cmd_" + s, "checkbox", bot.actions.includes(s));
@@ -284,15 +326,12 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       });
       nodes.ask = field(area, "ask", "checkbox", bot.ask);
     } else {
-      const num = box("row row-cols-1 row-cols-sm-2 row-cols-lg-3 gy-4");
+      const num = box("channel-fields channel-limits");
       area.append(num);
-      for (const k of numbers) {
-        const col = box("col");
-        num.append(col);
-        nodes[k] = field(col, k, "number", bot[k]);
-      }
-      const labels = row();
-      area.append(labels);
+      const hours = box("channel-fields");
+      const labels = box("channel-fields");
+      for (const k of numbers) nodes[k] = field(k.startsWith("quiet") ? hours : num, k, "number", bot[k]);
+      area.append(hours, note("quietHelp"), labels);
       nodes.language = options(
         labels,
         "language",
@@ -311,7 +350,6 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         ]),
         bot.fallback
       );
-      area.append(note("quietHelp"));
       nodes.privateLink = field(area, "privateLink", "checkbox", bot.privateLink);
       nodes.mcp = field(area, "mcp", "checkbox", bot.mcp);
       nodes.mcp.disabled = !bot.active;
@@ -366,38 +404,46 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         button("history", () => enter("history"), "primary")
       );
     }
-    const a = card(bot.name);
-    const info = row();
-    a.append(info);
-    for (const [key, value] of [
-      ["state", t(bot.active ? "active" : "disabled")],
-      ["groups", t(bot.groups ? "yes" : "no")],
-      ["linked", targets.filter(x => x.state === "active").length],
-      ["budget", bot.used + " / " + bot.limit]
+    const metrics = box("channel-metrics");
+    page.append(metrics);
+    for (const [key, glyph, value] of [
+      ["linked", "people", targets.filter(x => x.state === "active").length],
+      ["groups", "messages", t(bot.groups ? "yes" : "no")],
+      ["budget", "send", bot.used + " / " + bot.limit]
     ]) {
-      const n = box("flex-grow-1 rounded bg-light p-4");
-      n.append(el("div", t(key), "fs-7 text-gray-600"), el("strong", String(value), "fs-4 text-gray-900"));
-      info.append(n);
+      const tile = box("channel-metric");
+      const label = el("div", "", "channel-heading");
+      label.append(icon(glyph), el("span", t(key)));
+      tile.append(label, el("strong", String(value)));
+      if (key === "budget") {
+        const bar = el("progress");
+        bar.max = bot.limit;
+        bar.value = bot.used;
+        bar.setAttribute("aria-label", t(key));
+        tile.append(bar);
+      }
+      metrics.append(tile);
     }
-    const bar = el("progress", "", "w-100");
-    bar.max = bot.limit;
-    bar.value = bot.used;
-    bar.setAttribute("aria-label", t("budget"));
-    a.append(bar);
-    a.append(
-      el("div", t("checked") + " · " + stamp(bot.tested) + " · " + (bot.diagnostic || "–"), "text-gray-600 fs-7")
-    );
+    const a = card(t("checked"), "verify");
+    const checked = row();
+    checked.append(el("span", bot.tested ? stamp(bot.tested) : t("notChecked"), "text-gray-700"));
+    if (bot.diagnostic) checked.append(el("code", bot.diagnostic));
+    if (operational(bot)) {
+      const test = button("test", () => submit("test", { bot: bot._id }), "light-primary", "verify");
+      test.classList.add("ms-auto");
+      checked.append(test);
+    }
+    a.append(checked);
     if (channel === "zalo" && data.diagnostics) {
       const d = data.diagnostics;
-      a.append(
-        el(
-          "div",
-          [bot.accountName, bot.accountType, bot.hookUpdated && t("hookUpdated") + " · " + stamp(bot.hookUpdated)]
-            .filter(Boolean)
-            .join(" · "),
-          "fs-7 text-gray-700"
-        )
-      );
+      const detail = [
+        bot.accountName,
+        bot.accountType,
+        bot.hookUpdated && t("hookUpdated") + " · " + stamp(bot.hookUpdated)
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      if (detail) a.append(el("div", detail, "fs-7 text-gray-700"));
       if (bot.hookHint) a.append(el("div", bot.hookHint, "alert alert-light-warning"));
       const status = row();
       a.append(status);
@@ -416,16 +462,20 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       if (d.scannerConfigured && !d.scannerOnline) a.append(note("scannerOffline", "danger"));
       if (!d.scannerConfigured) a.append(note("scanHelp", "warning"));
       if (bot.week) {
-        const stats = row();
+        const stats = box("channel-week");
         stats.append(el("strong", t("week")));
-        for (const state of ["accepted", "failed", "unknown", "cancelled"])
-          stats.append(el("span", t(state) + " · " + (bot.week[state] || 0), "badge badge-light-primary text-wrap"));
+        for (const state of ["accepted", "failed", "unknown", "cancelled"]) {
+          const count = bot.week[state] || 0;
+          const entry = box("channel-stat");
+          entry.append(el("span", t(state)), el("strong", String(count), count ? "channel-" + state : ""));
+          stats.append(entry);
+        }
         a.append(stats);
       }
     }
     if (!bot.groups) a.append(note("noGroups", "warning"));
     for (const c of data.connections.filter(c => c.bot === bot._id)) {
-      const group = card(c.name + " · MCP");
+      const group = card(c.name + " · MCP", "data");
       const metrics = box("row g-3 mx-0");
       for (const [key, value] of [
         ["OAuth", c.until ? stamp(c.until) : t("disabled")],
@@ -444,7 +494,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     }
     const entries = data.history.filter(h => h.bot === bot._id);
     if (entries.length) {
-      const metrics = card(t("recent"));
+      const metrics = card(t("recent"), "chart-simple");
       const finished = entries.filter(r => r.startedAt && r.finishedAt);
       const wait = finished.reduce((n, r) => n + Math.max(0, Date.parse(r.startedAt) - Date.parse(r.createdAt)), 0);
       metrics.append(
@@ -467,13 +517,20 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         const name = (targets.find(x => x._id === h.target)?.alias || "–") + " · " + (h.application || t(h.source));
         by.set(name, (by.get(name) || 0) + 1);
       }
-      for (const [key, count] of by) metrics.append(el("div", key + " · " + count, "text-break fs-7"));
+      const list = box("channel-activity");
+      for (const [key, count] of by) {
+        const line = box("channel-stat");
+        line.append(el("span", key), badge(String(count), "primary"));
+        list.append(line);
+      }
+      metrics.append(list);
     }
-    const mcp = card(t("mcpLink"));
+    const mcp = box("channel-toolbar");
     mcp.append(
-      note("mcpHelp"),
-      button("mcpLink", () => App.navigate("/admin?tab=core&coreTab=mcp"))
+      el("span", t("mcpHelp")),
+      button("mcpLink", () => App.navigate("/admin?tab=core&coreTab=mcp"), "light-primary", "arrow-up-right")
     );
+    page.append(mcp);
   }
   const acceptFiles = () =>
     channel === "zalo" && data.diagnostics
@@ -579,7 +636,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   }
   function recipients(bot, targets) {
     if (can("groups.manage") && bot.active) {
-      const add = card(t("link"));
+      const add = card(t("link"), "people");
       add.append(note("linkHelp"));
       const alias = field(add, "alias");
       const actions = row();
@@ -591,13 +648,15 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         actions.append(b);
       }
     }
+    if (!targets.length && !page.childElementCount) empty("emptyRecipients", "people");
     let kind;
     for (const target of [...targets].sort((a, b) => a.kind.localeCompare(b.kind))) {
       if (kind !== target.kind) {
         kind = target.kind;
         page.append(el("h3", t(kind === "PRIVATE" ? "privateChat" : "groupChat"), "mt-4 fs-4 mb-0"));
       }
-      const a = card(target.alias + " · " + t(target.kind) + " · " + t(target.state));
+      const a = card(target.alias, kind === "GROUP" ? "people" : "user");
+      a.firstElementChild.append(badge(t(target.state), target.state === "active" ? "success" : "warning"));
       const targetId = target._id;
       if (can("groups.manage") && target.state === "paired") {
         a.append(button("proof", () => submit("proof", { target: targetId }, "proofAsk")));
@@ -658,16 +717,20 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   }
   function alerts(targets) {
     page.append(note("alertsHelp"));
-    for (const target of targets.filter(r => r.state === "active" && r.kind === "GROUP")) {
-      const a = card(target.alias);
-      const list = row();
+    const groups = targets.filter(r => r.state === "active" && r.kind === "GROUP");
+    if (!groups.length) empty("emptyGroups", "notification");
+    for (const target of groups) {
+      const a = card(target.alias, "people");
+      const list = box("channel-choices");
       a.append(list);
       const inputs = ["ci", "deploy", "backup", "cron", "security", "capacity", "incident", "desk", "addon"].map(k => [
         k,
         field(list, "topic_" + k, "checkbox", target.topics.includes(k))
       ]);
-      const addon = options(a, "chooseAddon", [["", "–"], ...data.addons.map(s => [s, s])], target.addon);
-      const agent = options(a, "chooseAgent", [["", "–"], ...data.agents.map(s => [s, s])], target.agent);
+      const fields = box("channel-fields");
+      a.append(fields);
+      const addon = options(fields, "chooseAddon", [["", "–"], ...data.addons.map(s => [s, s])], target.addon);
+      const agent = options(fields, "chooseAgent", [["", "–"], ...data.agents.map(s => [s, s])], target.agent);
       if (can("groups.manage"))
         a.append(
           button(
@@ -727,14 +790,20 @@ window.renderZalo = (panel, active, channel = "zalo") => {
           )
         );
     }
-    const log = card(t("recent"));
+    const log = card(t("recent"), "time");
+    const entries = data.history.filter(h => h.bot === bot._id);
+    if (!entries.length) {
+      log.append(el("div", t("noData"), "channel-empty"));
+      return;
+    }
     const filter = field(log, "filter", "search");
     const body = box("d-flex flex-column gap-3");
     log.append(body);
-    for (const r of data.history.filter(h => h.bot === bot._id)) {
+    for (const r of entries) {
       const line = box("border-top pt-3 text-break");
       line.append(
-        el("strong", alias(r) + " · " + (r.application || t(r.source)) + " · " + t(r.state)),
+        el("strong", alias(r) + " · " + (r.application || t(r.source)), "me-3"),
+        badge(t(r.state), r.state === "accepted" ? "success" : r.state === "failed" ? "danger" : "secondary"),
         el("div", stamp(r.createdAt) + " · " + r.topic + " · " + (r.reason || "–"), "text-gray-600 fs-7"),
         el("code", r._id, "fs-8 text-break")
       );
@@ -759,20 +828,17 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   }
   function draw() {
     clearInterval(countdown);
-    const header = row();
-    header.append(
-      el("h2", t("title"), "fs-3 me-auto mb-0"),
-      button("refresh", () => {
-        dirty = false;
-        return refresh();
-      })
-    );
+    App.ui.unmount(root);
+    const header = box("channel-toolbar");
+    const identity = box("channel-profile");
+    identity.append(icon(channel === "telegram" ? "send" : "message-text"));
+    header.append(identity);
     const bot = data.bots.find(b => b._id === selected) || data.bots[0];
     selected = bot?._id || "";
     const targets = data.targets.filter(t => t.bot === selected);
     if (bot) {
       const select = options(
-        header,
+        identity,
         "bot",
         data.bots.map(b => [b._id, b.name]),
         selected
@@ -781,34 +847,38 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         selected = select.value;
         enter(tab);
       });
-    }
-    const nav = box("nav nav-tabs nav-line-tabs nav-line-tabs-2x gap-3 flex-wrap align-items-center");
+      header.append(badge(t(bot.active ? "active" : "disabled"), bot.active ? "success" : "secondary"));
+    } else identity.append(el("strong", t("bot")));
+    header.append(
+      button(
+        "refresh",
+        () => {
+          dirty = false;
+          return refresh();
+        },
+        "light",
+        "arrows-circle"
+      )
+    );
+    const nav = el("nav", "", "nav nav-pills channel-tabs");
     nav.setAttribute("aria-label", t("title"));
-    const more = el("details", "", "d-md-none");
-    more.append(el("summary", t("more"), "text-primary fw-semibold cursor-pointer"));
-    const moreLinks = row();
-    more.append(moreLinks);
-    function link(k) {
-      const n = el("button", t(k), "nav-link mx-0 text-wrap " + (tab === k ? "active" : ""));
+    const count = data.pending.filter(h => h.bot === selected).length;
+    for (const [k, glyph] of Object.entries(tabs)) {
+      if (k === "storefront" && (channel !== "telegram" || bot?.purpose !== "storefront")) continue;
+      if (k === "roleTitle" && (channel !== "telegram" || !can("roles"))) continue;
+      const n = el("button", "", "nav-link" + (tab === k ? " active" : ""));
+      n.append(icon(glyph), el("span", t(k)));
       n.type = "button";
       n.dataset[channel + "Action"] = k;
-      n.onclick = () => enter(k);
-      const count = data.pending.filter(h => h.bot === selected).length;
-      if (k === "history" && count) n.append(el("span", String(count), "ms-1 badge badge-warning"));
+      n.onclick = () => {
+        if (tab === k) return;
+        enter(k);
+        root.querySelector(".channel-tabs .active")?.focus({ preventScroll: true });
+      };
+      if (k === "history" && count) n.append(el("span", String(count), "badge badge-warning"));
       n.setAttribute("aria-pressed", String(k === tab));
-      return n;
-    }
-    for (const k of ["overview", "history", ...tabs.slice(1, -1)]) {
-      const n = link(k);
-      if (k !== "overview" && k !== "history") {
-        n.classList.add("d-none", "d-md-block");
-        moreLinks.append(link(k));
-      }
       nav.append(n);
     }
-    if (channel === "telegram" && bot?.purpose === "storefront") nav.append(link("storefront"));
-    if (channel === "telegram" && can("roles")) nav.append(link("roleTitle"));
-    nav.append(more);
     root.replaceChildren(header, nav, notice, page);
     page.replaceChildren();
     if (tab === "roleTitle" && channel === "telegram" && can("roles")) {
@@ -824,8 +894,8 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       return;
     }
     if (!bot && tab !== "config") {
-      page.append(note("empty"));
-      if (can("bots.manage")) page.append(button("add", () => enter("config"), "primary"));
+      const start = empty("empty", channel === "telegram" ? "send" : "messages");
+      if (can("bots.manage") && can("keys")) start.append(button("add", () => enter("config"), "primary", "plus"));
       return;
     }
     if (tab === "storefront" && bot?.purpose !== "storefront") return enter("overview");
@@ -865,7 +935,10 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       data = next;
       draw();
     } catch (e) {
-      if (alive()) App.toast(e.message || t("unavailable"), true);
+      if (!alive() || ticket !== version) return;
+      if (!data)
+        root.replaceChildren(note("unavailable", "danger"), button("refresh", refresh, "light", "arrows-circle"));
+      App.toast(e.message || t("unavailable"), true);
     }
   }
   page.addEventListener("input", () => {
@@ -881,6 +954,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   function permissions() {
     dirty = false;
     data = null;
+    App.ui.unmount(root);
     root.replaceChildren();
     notice.replaceChildren();
     page.replaceChildren();

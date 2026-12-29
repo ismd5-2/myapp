@@ -150,6 +150,19 @@ test(
           ])
             assert.equal(html.includes(secret), false);
         }
+        for (const width of [320, 390, 1280]) {
+          await page.setViewport({ width, height: 880, isMobile: lang === "vi", hasTouch: lang === "vi" });
+          for (const channel of ["personal", "page"]) {
+            const selector = '[data-fb-channel="' + channel + '"]';
+            const group = await page.$eval(selector, node => ({
+              text: node.innerText,
+              overflow: node.scrollWidth - node.clientWidth
+            }));
+            assert.ok(group.text.includes(channel === "page" ? labels.fbPages : labels.fbAccounts));
+            assert.ok(group.text.includes(channel === "page" ? "Office" : "Personal"));
+            assert.ok(group.overflow <= 1, JSON.stringify({ lang, width, channel }));
+          }
+        }
         await click(slot("fbCheck", "personal"));
         await page.waitForSelector('[data-fb-state="fbState_checking"]');
         await click(slot("fbStop", "personal"));
