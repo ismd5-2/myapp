@@ -64,8 +64,12 @@ test(
         )
       );
       for (const session of sessions) await sessionCookies(base, session.token);
-      await require("../helpers/admin-action")(sessions[0].token);
-      await require("../helpers/admin-action")(sessions[1].token);
+      async function approveTestAdmins() {
+        const approve = require("../helpers/admin-action");
+        await approve(sessions[0].token);
+        await approve(sessions[1].token);
+      }
+      await approveTestAdmins();
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
@@ -642,6 +646,8 @@ test(
             assert.equal(await page.evaluate(() => monaco.editor.getModels().length), 0);
             await context.close();
           }
+      // The locale/theme/viewport matrix can consume the recent-action window on slow runners.
+      await approveTestAdmins();
       stage = "actual terminal socket auth and session";
       {
         const editorService = require("../../services/codeEditor");
@@ -889,10 +895,14 @@ test(
       own.page.on("request", interceptPublication);
       const applySelector = '[data-editor-action="apply_release"]';
       const releasesToggle = "[data-editor-releases] .dropdown-toggle";
+      // The extraction dialog can still be restoring focus after the file tree updates.
+      await own.page.waitForSelector(".swal2-container", { hidden: true });
       await own.page.click(releasesToggle);
       await own.page.waitForSelector(applySelector, { visible: true });
+      await own.page.focus(applySelector);
       await own.page.keyboard.press("Escape");
       await own.page.waitForSelector(applySelector, { hidden: true });
+      assert.equal(await own.page.$eval(releasesToggle, el => el.getAttribute("aria-expanded")), "false");
       const openApply = async () => {
         await own.page.waitForSelector(applySelector + ":enabled");
         await own.page.$eval(applySelector, e => e.click());
