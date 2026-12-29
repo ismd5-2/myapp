@@ -225,6 +225,23 @@ test(
         await Config.deleteOne({ key: "fixture_invalid" });
         await assert.rejects(center.preview(req, "orphan_media_cleanup"), e => e.statusCode === 409);
       });
+      await t.test("repair snapshots independently scope process diagnostics and global policies", async () => {
+        for (const grants of [[], ["modules.read"], ["incidents.read"], ["modules.read", "incidents.read"]]) {
+          const view = await center.snapshot({
+            user: { role: "user", permissions: { admin: ["repair.read", ...grants] } }
+          });
+          assert.equal(Boolean(view.automatic), grants.includes("modules.read"));
+          assert.equal(Boolean(view.policy), grants.includes("incidents.read"));
+          if (view.policy) {
+            assert.equal(view.policy.paused, false);
+            assert.equal(view.policy.revision, 0);
+            assert.deepEqual(
+              view.policy.definitions.filter(d => d.auto).map(d => d.module),
+              ["cache", "config", "permissions"]
+            );
+          }
+        }
+      });
       await t.test("HTTP readers see history but cannot execute, legacy bare POST and CSRF are rejected", async () => {
         const reader = await User.create({
           name: "Repair Reader",

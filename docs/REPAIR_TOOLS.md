@@ -5,13 +5,34 @@ actor/release/host-bound five-minute plans and background execution. Opening the
 never starts a repair. `repair.read` can inspect catalog, history and results;
 `repair.write`, recent authentication and valid CSRF are required for preview/execute.
 
+## Automatic repair overview · 1.187.0
+
+Open **Admin → Advanced System → Modules & maintenance → Repair → Overview**.
+The target selector applies to diagnostics and manual repair plans. It does not
+change the scope of the following controls.
+
+- With `modules.read`, review observations on the current process, including the failure threshold,
+  cooldown, circuit breaker and previous attempts. No recorded observation implies no health verdict.
+- With `incidents.read`, review the shared policy and expand automatic outcomes for the last 30 days.
+  These counts exclude manual incident work. The recent manual repair list and History cover Repair Center runs.
+- With both `incidents.write` and `repair.write`, change the global switch or individual rules.
+  Review the draft, save, authenticate if prompted and confirm. Pausing preserves individual settings
+  and applies to future attempts. The policy is shared with Incidents and applies across servers.
+  Socket updates preserve unsaved choices. If another administrator saved first, reload their policy
+  before editing again. A failed audit blocks the change.
+- The local `MODULE_AUTO_RECOVERY_ENABLED=false` setting takes precedence over global permission
+  to run. This also applies to Redis checks delegated to the automation scheduler.
+
 ## Workflow
 
-1. Open Diagnostics & tools and Rescan. Diagnosis is healthy, attention, manual review,
+1. Select a diagnostic count to filter tools, or open Diagnostics & tools and Rescan.
+   The search field accepts tool names, descriptions and identifiers, including Vietnamese without accents.
+   Rescanning retains filters. Diagnosis is healthy, attention, manual review,
    incomplete, or Storage manifest required. A successful scan is not a healthy system.
 2. Preview one supported tool. Inspect candidate evidence, risk, execution host and expiry.
    Changing the target clears the previous scan and plan before the new scan starts.
-3. Confirm once. Execution revalidates the release, host, actor grants and current scope.
+3. The timer shows how long the approval remains valid. After expiry, preview again and review the new scope.
+   Confirm once. Execution revalidates the release, host, actor grants and current scope.
 4. Active runs and History preserve task identity after navigation/disconnect.
 5. Inspect step log, before/result/after and final verification. Success requires a
    healthy postcondition; remaining invalid Config types/index conflicts are Partial.
@@ -69,7 +90,9 @@ actual state and retained task/audit evidence.
 ## API
 
 - `GET /api/admin/core/repair`: catalog and bounded diagnostics.
-- `GET /api/admin/core/repair/state`: bounded active/recent runs and permitted recovery status.
+- `GET /api/admin/core/repair/state`: bounded active/recent runs, process status for `modules.read` and global policy for `incidents.read`.
+- `PATCH /api/admin/core/incidents/policies` reuses the Incident Center revision check and recent authentication.
+- `GET /api/admin/core/incidents/statistics` supplies the optional 30-day breakdown.
 - `POST /api/admin/core/repair/:tool/preview`: create an expiring plan.
 - `POST /api/admin/core/repair/runs/:run/execute`: `{ confirmed: true }`; returns accepted task identity.
 - `GET /api/admin/core/repair/runs/:run`: details; preview internals/digest/record IDs are not exposed.

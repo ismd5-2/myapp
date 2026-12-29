@@ -25,7 +25,7 @@ Các thao tác cleanup auth, sửa index, sửa Config flag, xóa orphan media, 
 Auto-Recovery kiểm tra mỗi 30 giây, bắt đầu sau 15 giây kể từ khi các service lõi đã khởi tạo.
 
 - Cần 2 health check lỗi liên tiếp trước khi thử recovery.
-- Observation được throttle trong MongoDB theo cụm, nên nhiều Node instance không thể cùng tính một chu kỳ lỗi thành nhiều lần.
+- Mỗi tiến trình lưu lần ghi nhận theo module trong MongoDB. Hai lần ghi nhận lỗi được tính cách nhau ít nhất 25 giây.
 - Cooldown 5 phút sau mỗi lần recovery.
 - Tối đa 3 recovery thất bại trong cửa sổ 30 phút.
 - Sau ngưỡng trên, circuit breaker mở 30 phút.
@@ -36,7 +36,7 @@ Auto-Recovery kiểm tra mỗi 30 giây, bắt đầu sau 15 giây kể từ khi
 
 Trạng thái nằm trong MongoDB collection `modulerecoverystates`.
 
-Mỗi attempt phải claim lease 60 giây bằng update nguyên tử. Nhờ vậy nhiều Node instance có thể cùng giám sát nhưng chỉ một instance được phép chạy recovery cho cùng module tại một thời điểm.
+Mỗi lần thử phải lấy khóa 60 giây bằng cập nhật nguyên tử theo node, tiến trình và module. Khóa dùng chung `incident:runtime-cache` tuần tự hóa các thao tác sửa cache với Sự cố và Sửa chữa thủ công.
 
 ## Audit, Incident và SystemTask
 
@@ -50,6 +50,11 @@ Mỗi recovery chạy qua `SystemTask` với kind `module_auto_recovery`.
 Không lưu credential/secret trong recovery state, task metadata hoặc audit metadata.
 
 ## Admin UI
+
+Từ 1.187.0, vào **Hệ thống nâng cao → Module & bảo trì → Sửa chữa → Tổng quan** để xem
+[trạng thái và chính sách](REPAIR_TOOLS.md). Bộ chọn máy chỉ áp dụng cho chẩn đoán và sửa
+thủ công. Quy tắc từ mục Sự cố áp dụng cho mọi máy. Cờ tắt tại tiến trình vẫn được ưu tiên,
+kể cả khi lịch tự động hóa phụ trách Redis. Bật hoặc tắt quy tắc cần lưu và xác nhận.
 
 Admin → Hệ Thống Nâng Cao → Modules hiển thị:
 

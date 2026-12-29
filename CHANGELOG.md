@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Sửa chữa tự động 1.187.0](docs/REPAIR_TOOLS.md) đưa chính sách Redis, cache cấu hình và cache quyền vào mục Sửa chữa. Quản trị viên có thể xem kết quả tự sửa trong 30 ngày, lọc công cụ theo chẩn đoán và tạo lại phương án đã hết hạn. Lịch Redis tuân thủ cờ tắt tự sửa. Nếu không ghi được nhật ký, hệ thống giữ nguyên chính sách.
+
 - [Zalo MCP 1.186.0](docs/ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp) cho phép AI Agent đọc ảnh, tệp và tin thoại trực tiếp mà không cần cài dịch vụ trên VPS. Máy chủ không quét virus cho tệp đến. Các yêu cầu quét đối với thư viện và tài liệu gửi đi giữ nguyên. Mẫu Node.js chuyển nội dung thực cho Agent trước khi xác nhận tin.
 
 - [Telegram Core 1.185.0](docs/TELEGRAM_API.md) thêm Trung tâm API theo Bot API 10.5 với 194 phương thức, biểu mẫu, mẫu cấu hình và 29 loại sự kiện. Quản trị viên có thể xem trước, khôi phục cài đặt hỗ trợ, bật hộp thư và thiết lập quy tắc. Cửa hàng thử bàn phím an toàn và đối soát Stars theo trang. Cài đặt không thay đổi token hoặc webhook đang dùng.

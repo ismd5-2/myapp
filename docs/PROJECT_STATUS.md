@@ -1,3 +1,7 @@
+## [Sửa chữa tự động · 1.187.0](REPAIR_TOOLS.md)
+
+Tổng quan hiển thị chính sách toàn hệ thống, trạng thái trên tiến trình hiện tại và kết quả quét theo máy. Thay đổi chính sách dùng chung quyền, xác thực và phiên bản với mục Sự cố. Phương án thủ công có đồng hồ đếm ngược. Không mở rộng danh sách công cụ được tự chạy.
+
 ## [AI Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
 
 Ứng dụng có quyền đọc nhận ảnh, tệp và thoại AAC qua MCP trước ACK. VPS kiểm tra quyền, định dạng và dung lượng, bỏ quét virus ở chiều nhận. Quét tệp gửi đi và phiên âm vẫn là các dịch vụ riêng. Mẫu Node.js chuyển khối nhị phân cho Agent. Việc đọc từng định dạng phụ thuộc ứng dụng và mô hình được kết nối.

@@ -454,17 +454,12 @@ packages for upgrades. Deploy preserves policy and existing Nginx configuration.
 Full editing workflow, permissions, draft/preview, rollback and probe schema:
 [NGINX_MANAGER.md](docs/NGINX_MANAGER.md). aaPanel/Fleet retain their controller.
 
-## Repair Center 1.76.0 operational note — 2026-11-12
+## [Sửa chữa · 1.187.0](docs/REPAIR_TOOLS.md)
 
-The existing startup migration controller applies additive
-`20261112_003_repair_center` indexes. No new production dependency, port, secret,
-external service, writable mount or scheduler is required. Keep the existing
-backup/release/readiness gates and deploy the tested main commit normally.
-Repair.write mutations require recent authentication, valid CSRF and a reviewed
-five-minute plan; legacy bare POST no longer executes. Unknown interrupted work
-is retained and never replayed. History TTL is 90 days. Rollback leaves the
-additive evidence collection in place. See [Repair Center](docs/REPAIR_TOOLS.md)
-for tools, permissions, irreversible operations and verification/recovery steps.
+Cập nhật web và worker cùng phiên bản. Giữ chính sách và các chỉ mục
+`20261112_003_repair_center` từ 1.76.0. Không thêm migration. Lịch Redis tuân thủ
+`MODULE_AUTO_RECOVERY_ENABLED=false`. Trước khi quay lui, tạm dừng quy tắc Redis
+nếu đang dựa vào cờ này. Giữ lịch sử 90 ngày và không chạy lại khi chưa rõ kết quả.
 
 ## Cleanup/Cron upgrade — 1.75.1, 2026-11-12
 
