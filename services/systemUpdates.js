@@ -885,7 +885,8 @@ async function publishChanges(data, { forceMeta = false } = {}) {
     lastPublished = data;
     return;
   }
-  if (data?.production) publishProduction(data.production);
+  // A slower status/CI response may predate a run already seen by the socket.
+  if (data?.production && data.production === cachedProduction) publishProduction(data.production);
 
   const previous = lastPublished;
   if (!previous) {
@@ -925,18 +926,21 @@ async function publishChanges(data, { forceMeta = false } = {}) {
 async function check() {
   let data;
   try {
-    data = normalized({
-      ...(await run("check")),
-      safety: await require("./releaseAssessment")
-        .safety()
-        .catch(() => null)
-    });
+    const epoch = profileEpoch;
+    const [snapshot] = await Promise.all([run("check"), readProduction(true)]);
+    const safety = await require("./releaseAssessment")
+      .safety()
+      .catch(() => null);
+    if (epoch !== profileEpoch) throw Error("production_source_changed");
+    // A live refresh can finish while the version or recovery checks are pending.
+    data = normalized({ ...snapshot, production: cachedProduction, safety });
   } catch (error) {
     throw productionTransport(error, "check_git_origin");
   }
   last = data;
   await publishChanges(data, { forceMeta: true });
-  if (["queued", "running"].includes(data?.state?.status) && watchers.size) startTimer();
+  if (watchers.size && (["queued", "running"].includes(data.state?.status) || productionRunning(data.production)))
+    startTimer();
   return data;
 }
 

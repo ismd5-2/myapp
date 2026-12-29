@@ -1,3 +1,7 @@
+## [Cập nhật và triển khai Production · 1.188.0](PRODUCTION_UPDATE.md)
+
+Trang Cập nhật đối chiếu ứng dụng và Fleet, SHA đích, CI, khóa khôi phục và tác vụ đang chạy. Nút Kiểm tra cập nhật đọc lại cả lịch sử Production. Hộp xác nhận hết hiệu lực khi nguồn, phiên bản hoặc phạm vi thay đổi. Trang theo dõi yêu cầu từ lúc gửi đến lúc GitHub cấp mã lượt, giữ nhật ký đang đọc và phân biệt kết quả workflow với xác minh ứng dụng. Bộ lọc chỉ áp dụng cho lịch sử gần đây. Giữ nguyên quyền, quy trình phát hành và dữ liệu lưu trữ.
+
 ## [Sửa chữa tự động · 1.187.0](REPAIR_TOOLS.md)
 
 Tổng quan hiển thị chính sách toàn hệ thống, trạng thái trên tiến trình hiện tại và kết quả quét theo máy. Thay đổi chính sách dùng chung quyền, xác thực và phiên bản với mục Sự cố. Phương án thủ công có đồng hồ đếm ngược. Không mở rộng danh sách công cụ được tự chạy.
