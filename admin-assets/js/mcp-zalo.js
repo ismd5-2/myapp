@@ -383,7 +383,7 @@ window.mcpZalo = ({
         content.append(cap(labelFor("types")));
       }
       if (group || channel === "zalo") {
-        if (!flags.media) content.append(hint("mediaOff", "warning"));
+        if (!flags.media) content.append(hint(channel === "zalo" ? "incomingOff" : "mediaOff", "warning"));
         const types = box("d-flex flex-wrap gap-4");
         content.append(types);
         choices(

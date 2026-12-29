@@ -156,6 +156,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       channel === "zalo"
         ? {
             formats: files.formats,
+            mediaEnabled: !!server.media,
             scannerConfigured: !!process.env.ZALO_MCP_CLAMD_SOCKET,
             scannerOnline: process.env.ZALO_MCP_CLAMD_SOCKET
               ? await select(require("./assets"))

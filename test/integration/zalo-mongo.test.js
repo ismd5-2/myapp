@@ -288,6 +288,28 @@ function scenario(mediaFlow) {
         (await invoke("send_file", { groupRef, assetRef: sticker.assetRef, eventId: "wrong" })).reason,
         "type"
       );
+      const csv = Buffer.from("Món,Giá\nCà phê,30000\n");
+      media.download.mock.mockImplementation(async () => csv);
+      await post("GROUP", "file", {
+        file_url: "https://cdn.zdn.vn/menu",
+        file_name: "Menu.csv",
+        file_size: csv.length
+      });
+      const file = (await invoke("group_messages_list")).messages.find(m => m.type === "file");
+      const fileArgs = { attachmentRef: file.attachments[0].attachmentRef };
+      const document = await call("attachment_read", fileArgs);
+      assert.equal(document.structuredContent.name, "Menu.csv");
+      assert.deepEqual(document.content[1], {
+        type: "resource",
+        resource: {
+          uri: "zalo-attachment://inbox/" + fileArgs.attachmentRef,
+          mimeType: "text/csv",
+          blob: csv.toString("base64")
+        }
+      });
+      assert.doesNotMatch(JSON.stringify(document), /cdn\.zdn/);
+      await invoke("group_messages_ack", { messageRefs: [file.messageRef] });
+      assert.equal((await call("attachment_read", fileArgs)).isError, true);
       const audio = Buffer.from("fff15080011ffc00", "hex");
       media.download.mock.mockImplementation(async () => audio);
       await post("GROUP", "voice", { voice_url: "https://cdn.zdn.vn/audio" });

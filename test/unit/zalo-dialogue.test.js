@@ -1,11 +1,13 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { id } = require("../../services/zaloBot/common");
+const { id, wrap } = require("../../services/zaloBot/common");
 const rules = require("../../services/zaloBot/policy");
 const profile = require("../../services/zaloBot/profiles");
 const hooks = require("../../services/zaloBot/webhook");
 const inbox = require("../../services/zaloBot/inbox");
+const media = require("../../services/zaloBot/media");
+const tools = require("../../services/zaloBot/mediaTools");
 const bot = { _id: id(), daily: 10, groupRate: 3 };
 const all = { links: true, auto: true, media: true };
 const p = {
@@ -169,6 +171,85 @@ test("File grants validate actual image data, bounded workbooks, AAC frames and 
   }
 });
 
+test("Zalo agents can read approved files, photos and voice without a scanner or speech service", async t => {
+  const assets = require("../../services/zaloBot/assets");
+  for (const key of ["ZALO_MCP_CLAMD_SOCKET", "ZALO_TRANSCRIBE_URL"]) {
+    const previous = process.env[key];
+    delete process.env[key];
+    t.after(() => {
+      if (previous !== undefined) process.env[key] = previous;
+    });
+  }
+  const policy = { ...p, readIncoming: true, incomingTypes: ["image", "voice", "file"] };
+  const client = { zalo: { policyVersion: 1, groups: [{ policy }] } };
+  assert.ok(profile.granted(client).includes("zalo_attachment_read"));
+  assert.ok(!profile.granted(client).includes("zalo_voice_transcribe"));
+  const item = { type: "file", name: "Review.pdf", url: "https://cdn.zdn.vn/fixture" };
+  t.mock.method(inbox, "attachment", async () => ({ item, policy }));
+  t.mock.method(rules, "flags", async () => ({ media: true }));
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\nstartxref\n1\n%%EOF");
+  const download = t.mock.method(media, "download", async () => pdf);
+  const args = { attachmentRef: id() };
+  const read = () => tools.run("zalo_attachment_read", args, client, {}, async () => true);
+  const file = await read();
+  assert.equal(file[tools.blocks][0].resource.blob, pdf.toString("base64"));
+  await assert.rejects(assets.verify({ format: "pdf", base64: pdf.toString("base64") }), { message: "zalo.invalid" });
+
+  delete item.name;
+  item.type = "voice";
+  const voice = Buffer.from("fff15080011ffc00", "hex");
+  download.mock.mockImplementation(async () => voice);
+  assert.deepEqual((await read())[tools.blocks], [
+    { type: "audio", mimeType: "audio/aac", data: voice.toString("base64") }
+  ]);
+  item.type = "image";
+  const sharp = require("sharp");
+  const png = await sharp({ create: { width: 8, height: 4, channels: 3, background: "red" } })
+    .png()
+    .toBuffer();
+  download.mock.mockImplementation(async () => png);
+  const [photo] = (await read())[tools.blocks];
+  assert.equal(photo.type, "image");
+  assert.equal((await sharp(Buffer.from(photo.data, "base64")).metadata()).width, 8);
+});
+
+test("Zalo attachment reads still enforce media, file limits, content validation and revocation", async t => {
+  const { Event } = require("../../models/ZaloInbox");
+  const { Target } = require("../../models/Zalo");
+  const item = { type: "file", name: "Review.pdf", url: "https://cdn.zdn.vn/fixture" };
+  const policy = { ...p, readIncoming: true, incomingTypes: ["image"] };
+  const groupRef = id();
+  const client = { zalo: { groups: [{ groupRef, policy }] } };
+  const flags = { media: true };
+  t.mock.method(rules, "flags", async () => flags);
+  t.mock.method(Event, "findOne", () => ({
+    select: () => ({ lean: async () => ({ kind: "GROUP", target: groupRef, body: wrap({ attachment: item }) }) })
+  }));
+  t.mock.method(Target, "exists", async () => true);
+  const download = t.mock.method(media, "download", async () => Buffer.from("%PDF-1.4\ntruncated"));
+  const read = (allowed = true) =>
+    tools.run("zalo_attachment_read", { attachmentRef: id() }, client, {}, async () => allowed);
+  await assert.rejects(read());
+  policy.incomingTypes.push("file");
+  flags.media = false;
+  await assert.rejects(read());
+  flags.media = true;
+  item.size = media.limit("pdf") + 1;
+  await assert.rejects(read());
+  assert.equal(download.mock.callCount(), 0);
+  delete item.size;
+  await assert.rejects(read());
+  assert.equal(download.mock.callCount(), 1);
+  item.name = "Review.txt";
+  download.mock.mockImplementation(async () => Buffer.from("Hello"));
+  await assert.rejects(read(false), { message: "zalo.unavailable" });
+  download.mock.mockImplementation(async () => {
+    flags.media = false;
+    return Buffer.from("Hello");
+  });
+  await assert.rejects(read(), { message: "zalo.unavailable" });
+});
+
 test("Zalo wait keeps a commit racing the first read and checks Mongo again at timeout", async t => {
   const { Client } = require("../../models/Mcp");
   const waiters = require("../../services/zaloBot/waiters");
@@ -249,7 +330,7 @@ test("Agent waits outside the model, refreshes once and advances only over proce
   assert.deepEqual(requests, [null, null, "empty", "after-a"]);
   assert.deepEqual(refreshes, [false, true, false, false]);
   assert.deepEqual(calls, [
-    ["zalo_group_messages_list", { cursor: "empty", onlyUnacknowledged: true }],
+    ["zalo_group_messages_list", { cursor: "empty", onlyUnacknowledged: true, limit: 10 }],
     ["handle", "a"],
     ["zalo_group_messages_ack", { messageRefs: ["a"] }]
   ]);
@@ -395,8 +476,70 @@ test("Agent aborts a stalled body and handles one inbox read from the safe curso
   });
   assert.deepEqual(cursors, [null, "before", "after"]);
   assert.deepEqual(calls, [
-    ["zalo_group_messages_list", { cursor: "before", onlyUnacknowledged: true }],
+    ["zalo_group_messages_list", { cursor: "before", onlyUnacknowledged: true, limit: 10 }],
     ["handle", message],
     ["zalo_group_messages_ack", { messageRefs: ["a"] }]
   ]);
+});
+
+test("Agent receives each MCP media block before ACK and never fetches links", async t => {
+  const { watchZaloGroups } = require("../../examples/zalo-events-wait");
+  const blocks = {
+    image: { type: "image", mimeType: "image/png", data: "AQ==" },
+    voice: { type: "audio", mimeType: "audio/aac", data: "Ag==" },
+    file: { type: "resource", resource: { mimeType: "text/csv", blob: "Aw==" } }
+  };
+  const messages = ["image", "voice", "file", "link"].map(type => ({
+    messageRef: type,
+    attachments: [{ type, attachmentRef: type }]
+  }));
+  const handled = [];
+  let acked = false;
+  t.mock.method(globalThis, "fetch", async () =>
+    acked ? new Response(null, { status: 409 }) : Response.json({ events: messages, nextCursor: "new" })
+  );
+  await watchZaloGroups({
+    origin: "https://example.invalid",
+    kind: "private",
+    getAccessToken: async () => "fixture",
+    callTool: async (name, args) => {
+      if (name === "zalo_private_messages_list") return { structuredContent: { messages, nextCursor: "done" } };
+      if (name === "zalo_attachment_read") {
+        const block = blocks[args.attachmentRef];
+        assert.ok(block);
+        return { content: [{ type: "text", text: "{}" }, block], structuredContent: { bytes: 1 } };
+      }
+      assert.equal(name, "zalo_private_messages_ack");
+      assert.deepEqual(handled, ["image", "voice", "file", "link"]);
+      assert.deepEqual(args.messageRefs, handled);
+      acked = true;
+      return { structuredContent: { acknowledged: handled, rejected: [] } };
+    },
+    handle: async ({ messageRef }, mediaBlocks) => {
+      assert.deepEqual(mediaBlocks, messageRef === "link" ? [] : [blocks[messageRef]]);
+      handled.push(messageRef);
+    }
+  });
+  assert.ok(acked);
+});
+
+test("Agent does not acknowledge a missing or unsuccessful attachment", async t => {
+  const { watchZaloGroups } = require("../../examples/zalo-events-wait");
+  const message = { messageRef: "a", attachments: [{ type: "file", attachmentRef: "b" }] };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ events: [message], nextCursor: "after" }));
+  for (const response of [{ isError: true }, { type: "file", bytes: 4 }, { content: [{ type: "text", text: "{}" }] }]) {
+    await assert.rejects(
+      watchZaloGroups({
+        origin: "https://example.invalid",
+        getAccessToken: async () => "fixture",
+        callTool: async name => {
+          if (name === "zalo_group_messages_list") return { messages: [message] };
+          assert.equal(name, "zalo_attachment_read");
+          return response;
+        },
+        handle: assert.fail
+      }),
+      /Missing Zalo attachment content/
+    );
+  }
 });

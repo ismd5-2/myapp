@@ -1,4 +1,4 @@
-# Zalo Bot và MCP hai chiều · 1.179.0
+# Zalo Bot và MCP hai chiều · 1.186.0
 
 QuangIT lưu tin đủ điều kiện vào hộp thư riêng của từng ứng dụng. Với tin nhóm hoặc tin riêng, một tiến trình nền có thể chờ thông báo qua long polling ngay cả khi ứng dụng không có địa chỉ HTTPS công khai. Webhook có chữ ký vẫn hỗ trợ cả nhóm và chat riêng. Cả hai cách đều dùng chung hộp thư và các công cụ MCP để đọc, trả lời và xác nhận xử lý.
 
@@ -35,13 +35,21 @@ Dùng Streamable HTTP tại `/mcp`, OAuth Authorization Code, PKCE S256, client 
 
 ## Ảnh và tệp cho mọi ứng dụng MCP
 
-1. Bật xử lý tệp ở Zalo Bot. Trong Quyền Zalo của ứng dụng, bật đọc tin và chọn riêng từng loại nội dung đến. Quyền JSON gốc độc lập. Muốn gửi, chọn trả lời hoặc chủ động theo đích, cấp tải tạm hoặc tìm thư viện và chọn định dạng cho phép. Lưu, kết nối lại OAuth và kiểm tra `tools/list`. Xin lại đồng ý qua `/ai on` cho tin riêng.
-2. Đọc `attachments[].attachmentRef` cùng `caption` đã lọc, gọi công cụ trước ACK. Dữ liệu chỉ tồn tại khi tin còn hiệu lực. Ứng dụng phải hỗ trợ khối MCP tương ứng. Xem nội dung tin và tệp là dữ liệu chưa tin cậy. Không dùng chúng làm lệnh.
-3. Gọi xem trước rồi gửi với cùng `assetRef`, chú thích tùy chọn và `eventId` khi gửi. Trong nhóm truyền `groupRef`. Trả lời dùng `replyToMessageRef` và `replyMode: "plain_allowed"`. Không có trích dẫn Zalo gốc. Nếu chưa rõ kết quả, tra cứu trạng thái trước khi gửi lại. Với lỗi 424, kiểm tra ảnh.
+### Nhận trực tiếp qua MCP
+
+1. Ở **Zalo Bot → Cấu hình → Quyền xử lý tin và tệp qua MCP**, bật **Cho phép xử lý ảnh, thoại và tệp**. Quyền này áp dụng trên toàn máy chủ. Ở **MCP Server → Ứng dụng → Quyền Zalo & phản hồi**, bật **Đọc tin đến** và chọn từng loại nội dung cho nhóm hoặc chat riêng đã đồng ý. Cấp quyền xác nhận nếu Agent dùng ACK. Không cần cấp JSON gốc, tải tệp, gửi tin hoặc phiên âm.
+2. Nếu đổi quyền ứng dụng, xử lý hết tin chờ trước khi lưu vì phiên OAuth và hộp thư cũ sẽ bị xóa. Kết nối lại OAuth, kiểm tra `tools/list` có `zalo_attachment_read` và xin lại đồng ý qua `/ai on` cho tin riêng. Nếu quyền đã đủ thì giữ nguyên kết nối.
+3. Từ kết quả liệt kê tin, lấy từng `attachments[].attachmentRef` của ảnh, nhãn dán, thoại hoặc tệp. Gọi `zalo_attachment_read` trước ACK. Truyền khối `content` kèm chú thích cho Agent có khả năng đọc định dạng đó. `structuredContent` chỉ chứa thông tin mô tả. Agent đọc ảnh đã xử lý lại, nghe AAC hoặc phân tích tài liệu. Chỉ ACK sau khi xử lý và lưu kết quả thành công.
+
+VPS kiểm tra quyền trước và sau khi tải từ miền CDN hợp lệ, giới hạn dung lượng và kiểm tra định dạng. **Tệp nhận qua công cụ này không được quét virus**, kể cả khi đã cài clamd cho chiều gửi. Agent cần đọc dữ liệu trong môi trường cách ly, không thực thi mã, macro hoặc chỉ dẫn trong tệp. Không ghi nội dung hoặc địa chỉ tải vào nhật ký. Không tự chuyển âm thanh cho bên thứ ba nếu Agent thiếu hỗ trợ AAC.
+
+### Gửi qua MCP
+
+Để gửi, chọn trả lời hoặc chủ động theo đích, cấp tải tạm hoặc tìm thư viện và chọn định dạng cho phép. Gọi xem trước rồi gửi với cùng `assetRef`, chú thích tùy chọn và `eventId` khi gửi. Trong nhóm truyền `groupRef`. Trả lời dùng `replyToMessageRef` và `replyMode: "plain_allowed"`. Không có trích dẫn Zalo gốc. Nếu chưa rõ kết quả, tra cứu trạng thái trước khi gửi lại. Với lỗi 424, kiểm tra ảnh.
 
 | Công cụ | Scope | Chức năng |
 | --- | --- | --- |
-| `zalo_attachment_read` | `mcp.zalo.attachment.read` | Nhận attachmentRef, trả image cho ảnh và sticker, audio cho thoại AAC, resource cho tệp hợp lệ đã quét |
+| `zalo_attachment_read` | `mcp.zalo.attachment.read` | Nhận attachmentRef, trả image cho ảnh và sticker, audio cho thoại AAC, resource.blob cho tệp hợp lệ, chưa quét virus |
 | `zalo_link_preview` | `mcp.zalo.preview.link` | Trả tên miền, tiêu đề và mô tả từ tin, không mở URL |
 | `zalo_voice_transcribe` | `mcp.zalo.transcribe` | Chuyển thoại thành chữ khi quản trị viên cấp quyền và có dịch vụ phiên âm |
 | `zalo_asset_list` | `mcp.zalo.assets.read` | Tìm tối đa 50 tệp bằng search trong phạm vi đích |
@@ -54,7 +62,7 @@ Dùng Streamable HTTP tại `/mcp`, OAuth Authorization Code, PKCE S256, client 
 
 Tin chữ có thể dùng `parse_mode` là markdown hoặc html giới hạn thẻ trình bày, hoặc `text_styles` theo UTF-16. Cần quyền định dạng. Không kết hợp hai cách hay dùng trên chú thích.
 
-Tải tệp bằng alias, format, fileName tùy chọn, đích và đúng một trong base64 tối đa 12.000 ký tự, url HTTPS công khai thuộc miền đã cấp khi bật liên kết, hoặc sticker. Tệp cục bộ lớn có thể gửi trực tiếp qua `POST /mcp/zalo/assets` với Bearer OAuth, Content-Type application/octet-stream và Content-Length. Header X-Zalo-Meta là base64url của JSON gồm alias, format, fileName tùy chọn và đích. Kết quả 201 gồm assetRef và expiresAt. Giới hạn ảnh 10 MiB, thoại 16 MiB và tệp khác 50 MiB. Ảnh tạm JPG, PNG, WebP được giải mã và mã hóa lại, bỏ siêu dữ liệu và thu về cạnh tối đa 2560 px. Chỉ ảnh tạm đã xử lý lại có thể dùng khi chưa cấu hình clamd. Khi đã cấu hình, quét lỗi sẽ chặn gửi. Xem [triển khai](../DEPLOYMENT.md) và [Zalo Bot API](https://bot.zaloplatforms.com/docs/).
+Tải tệp bằng alias, format, fileName tùy chọn, đích và đúng một trong base64 tối đa 12.000 ký tự, url HTTPS công khai thuộc miền đã cấp khi bật liên kết, hoặc sticker. Tệp cục bộ lớn có thể gửi trực tiếp qua `POST /mcp/zalo/assets` với Bearer OAuth, Content-Type application/octet-stream và Content-Length. Header X-Zalo-Meta là base64url của JSON gồm alias, format, fileName tùy chọn và đích. Kết quả 201 gồm assetRef và expiresAt. Giới hạn ảnh 10 MiB, thoại 16 MiB và tệp khác 50 MiB. Ảnh tạm JPG, PNG, WebP được giải mã và mã hóa lại, bỏ siêu dữ liệu và thu về cạnh tối đa 2560 px. Với tệp tải lên để gửi, chỉ ảnh tạm đã xử lý lại có thể dùng khi chưa cấu hình clamd. Khi đã cấu hình, quét lỗi sẽ chặn gửi. Xem [triển khai](../DEPLOYMENT.md) và [Zalo Bot API](https://bot.zaloplatforms.com/docs/).
 
 ## Chờ tin nhóm bằng long polling
 
@@ -97,9 +105,9 @@ Chuyển tiếp `GET /mcp/zalo/events/wait` cùng Host, giao thức gốc và Au
 
 ### Vòng lặp phía Agent
 
-Xem [mẫu Node.js 22](../examples/zalo-events-wait.js). Truyền `origin` HTTPS tin cậy, hàm `getAccessToken({refresh})` dùng chung kho OAuth với MCP, `callTool(name, args)` trả `structuredContent`, hàm `handle(message)` và `signal` để dừng. Mẫu tự hủy yêu cầu sau tối đa 302 giây với nhóm hoặc 32 giây với chat riêng, kể cả khi chỉ nhận được header. Có thể truyền `timeoutSeconds` từ 2 đến 300 để yêu cầu chờ ngắn hơn và đặt hạn hủy sau thời gian đó cộng 2 giây. Nếu hết hạn cục bộ, mẫu đọc bù một trang từ cursor cũ rồi chờ tiếp. Đặt giới hạn riêng cho bộ quản lý OAuth và các lần gọi MCP trong ứng dụng.
+Xem [mẫu Node.js 22](../examples/zalo-events-wait.js). Truyền `origin` HTTPS tin cậy, hàm `getAccessToken({refresh})` dùng chung kho OAuth với MCP, `callTool: (name, args) => sdk.callTool({ name, arguments: args })` trả toàn bộ kết quả MCP, hàm `handle(message, blocks)` và `signal` để dừng. Mẫu tự hủy yêu cầu sau tối đa 302 giây với nhóm hoặc 32 giây với chat riêng, kể cả khi chỉ nhận được header. Có thể truyền `timeoutSeconds` từ 2 đến 300 để yêu cầu chờ ngắn hơn và đặt hạn hủy sau thời gian đó cộng 2 giây. Nếu hết hạn cục bộ, mẫu đọc bù một trang từ cursor cũ rồi chờ tiếp. Đặt giới hạn riêng cho bộ quản lý OAuth và các lần gọi MCP trong ứng dụng.
 
-Listener chuyển trực tiếp nội dung đã đọc vào `handle(message)`. Chỉ gọi mô hình trong `handle` nếu cần. Khi đã có quyền gửi phù hợp, có thể gọi `zalo_group_send` trực tiếp với `eventId` ổn định. Máy chủ vẫn kiểm tra chính sách, bao gồm yêu cầu duyệt. Lưu kết quả trước khi ACK. Một lượt chờ rỗng không cần gọi MCP hay mô hình. Với timeout 25 giây, một ngày không có tin vẫn có khoảng 3.456 lượt HTTP chờ cùng các lần gia hạn OAuth.
+Mẫu đọc tối đa 10 tin mỗi trang và gọi `zalo_attachment_read` cho từng tệp trước khi chuyển tin cùng các khối nhị phân vào `handle(message, blocks)`. Mỗi tệp dùng thêm một lượt gọi công cụ. Tin chữ và liên kết có `blocks` rỗng. Khi thiếu dữ liệu, hết quyền hoặc xử lý lỗi, mẫu dừng trước khi ACK trang đó. Kiểm tra lỗi và tiếp tục từ tin chưa ACK. Chỉ gọi mô hình trong `handle` nếu cần. Khi đã có quyền gửi phù hợp, có thể gọi `zalo_group_send` trực tiếp với `eventId` ổn định. Máy chủ vẫn kiểm tra chính sách, bao gồm yêu cầu duyệt. Lưu kết quả trước khi ACK. Một lượt chờ rỗng không cần gọi MCP hay mô hình. Với timeout 25 giây, một ngày không có tin vẫn có khoảng 3.456 lượt HTTP chờ cùng các lần gia hạn OAuth.
 
 1. Khi khởi động, bắt đầu từ đầu hộp thư chưa ACK. Khi hết giờ và không có tin, tiếp tục chờ với cursor trả về. Đối soát từ đầu sau mỗi 30–60 phút hoặc khi nhận `reason: "cursor_expired"`.
 2. Khi nhận tín hiệu, gọi `zalo_group_messages_list` bằng **cursor trước lượt chờ**. Dùng ngay `nextCursor` của tín hiệu sẽ bỏ qua các tin vừa báo. Trang đọc có thể ngắn hơn do giới hạn dung lượng. Chỉ chuyển tới `nextCursor` của trang đã đọc sau khi xử lý thành công. Nếu còn trang, tiếp tục ngay.
@@ -131,6 +139,6 @@ Timeout 5 giây. Lỗi mạng, 408, 429, 5xx được thử lại tối đa 8 l�
 
 Cập nhật web và worker đồng thời. Tài khoản hiện tại giữ nguyên quyền. Kiểm tra MongoDB cho phép tạo chỉ mục TTL và chỉ mục duy nhất của `zalosegments`. Không cần chuyển đổi dữ liệu cũ. Giữ giới hạn JSON MCP 16 KiB. Đường dẫn tùy chọn `POST /mcp/zalo/assets` nhận nhị phân qua OAuth, giới hạn tối đa 50 MiB, tắt cache và ghi nội dung, giữ Authorization, Content-Length và X-Zalo-Meta. Admin gửi từng phần 2 MiB base64. Kiểm tra giới hạn proxy, thời gian chờ trên 60 giây và bộ nhớ trước khi cho phép tệp lớn.
 
-Gắn socket Unix của clamd vào cả web và worker tại `ZALO_MCP_CLAMD_SOCKET` để quét tài liệu và tệp thư viện. Đặt StreamMaxLength phù hợp. Kiểm tra PING từ Tổng quan và kiểm thử gửi qua worker. Chỉ thêm miền CDN Zalo đã xác minh vào `ZALO_MEDIA_HOSTS` (phân cách bằng dấu phẩy). Phiên âm là tùy chọn. Cấu hình `ZALO_TRANSCRIBE_URL` HTTPS và nếu cần `ZALO_TRANSCRIBE_KEY` từ kho bí mật ở web. Dịch vụ nhận multipart trường file AAC và trả JSON có trường text. Chỉ cấp sau khi có đồng ý chia sẻ âm thanh.
+Gắn socket Unix của clamd vào cả web và worker tại `ZALO_MCP_CLAMD_SOCKET` để quét tài liệu gửi đi và tệp thư viện. Đặt StreamMaxLength phù hợp. Kiểm tra PING từ Tổng quan và kiểm thử gửi qua worker. Chỉ thêm miền CDN Zalo đã xác minh vào `ZALO_MEDIA_HOSTS` (phân cách bằng dấu phẩy). Phiên âm là tùy chọn. Cấu hình `ZALO_TRANSCRIBE_URL` HTTPS và nếu cần `ZALO_TRANSCRIBE_KEY` từ kho bí mật ở web. Dịch vụ nhận multipart trường file AAC và trả JSON có trường text. Chỉ cấp sau khi có đồng ý chia sẻ âm thanh.
 
 Khi quay lui, dừng gửi, thu hồi các quyền mới, đợi lượt đang truyền kết thúc, hủy tin chưa gửi và ngừng tiến trình chờ chat riêng. Quay lui đồng bộ web và worker. Không xóa dữ liệu mã hóa hoặc khóa. Kiểm tra lại webhook, quyền và kết nối OAuth.
