@@ -1,6 +1,12 @@
 ## Chưa phát hành
 
-- [Telegram Core 1.183.0](docs/TELEGRAM_API.md) thêm Trung tâm API theo Bot API 10.5 với 194 phương thức, biểu mẫu, mẫu cấu hình và 29 loại sự kiện. Quản trị viên có thể xem trước, khôi phục cài đặt hỗ trợ, bật hộp thư và thiết lập quy tắc. Cửa hàng thử bàn phím an toàn và đối soát Stars theo trang. Cài đặt không thay đổi token hoặc webhook đang dùng.
+- [Telegram Core 1.185.0](docs/TELEGRAM_API.md) thêm Trung tâm API theo Bot API 10.5 với 194 phương thức, biểu mẫu, mẫu cấu hình và 29 loại sự kiện. Quản trị viên có thể xem trước, khôi phục cài đặt hỗ trợ, bật hộp thư và thiết lập quy tắc. Cửa hàng thử bàn phím an toàn và đối soát Stars theo trang. Cài đặt không thay đổi token hoặc webhook đang dùng.
+
+- [Quản lý Database 1.184.0](docs/DATABASE_EXPLORER_DB6.md) cho phép lọc collection theo loại, đổi thứ tự tên và quay lại đúng trang đang xem. Bảng bản ghi hỗ trợ tìm và đặt lại cột, giữ trang sau khi sửa. Menu Thao tác chứa lịch sử đã xóa và lệnh xóa toàn bộ khi đủ điều kiện.
+
+- [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn. Bản triển khai dùng kết nối chính và giữ nguyên [cấu hình Compose](docs/REDIS_MANAGER.md#compose).
+
+- **Admin → API & Kết nối** hiển thị trạng thái Zalo Bot và Telegram Bot cạnh bộ chọn hồ sơ, đưa các thẻ lên màn hình nhỏ và nhóm thao tác webhook của Zalo trong menu Thêm. Facebook & Messenger tách tài khoản cá nhân và Fanpage, hiển thị trạng thái từng kết nối và địa chỉ webhook ngay trong nhóm tương ứng.
 
 - [Trình chỉnh sửa mã nguồn](CODE_EDITOR.md) đưa cây tệp và khung soạn thảo lên cao hơn, đánh dấu tệp đang mở và giữ nguyên các tab khi gõ. Các lệnh so sánh, lịch sử và phát hành nằm trong menu theo ngữ cảnh.
 

@@ -10,6 +10,7 @@ const files = {
   "css/admin-navigation.css": {
     entry: true
   },
+  "css/database-explorer.css": { grants: ["database.read"] },
   "css/workflow-studio.css": { grants: ["updates.read"] },
   "css/task-center-header.css": {
     grants: ["system.read", "tasks.read"]
@@ -32,6 +33,9 @@ const files = {
   "js/admin-browser-storage.js": {
     grants: ["storage.read"]
   },
+  "js/redis-manager.js": { grants: ["redis.read"] },
+  "js/redis-editor.js": { grants: ["redis.read"] },
+  "js/redis-operations.js": { grants: ["redis.read"] },
   "js/admin-cache-monitor.js": {
     grants: ["cache.read"]
   },

@@ -76,7 +76,7 @@ window.renderTelegramApi = async (host, bot, targets, signal) => {
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
-      .replaceAll("đ", "d");
+      .replace(/\u0111/g, "d");
   const caption = k => {
     const msg = t("apiField_" + k);
     return msg && !msg.includes("apiField_") ? msg : k;

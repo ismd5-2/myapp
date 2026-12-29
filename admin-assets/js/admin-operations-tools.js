@@ -677,7 +677,7 @@
                 item.ttlMs === -1 ? t("redis_no_expiry") : item.ttlMs === -2 ? t("redis_key_missing") : item.ttlMs,
                 item.memoryBytes,
                 t("redis_category_" + item.category),
-                has("cache.inspect") && (!item.sensitive || isAdmin)
+                !item.restricted && has("cache.inspect") && (!item.sensitive || isAdmin)
                   ? button(t("detail"), () => redisDetail(item))
                   : "—"
               ]);
