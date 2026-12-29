@@ -1,4 +1,4 @@
-## [Redis Manager 1.183.0](docs/REDIS_MANAGER.md)
+## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
 ## MCP · 1.182.0
 

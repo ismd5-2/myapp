@@ -1,6 +1,6 @@
 ## [Quản lý Redis · 1.183.0](REDIS_MANAGER.md)
 
-Admin có trình duyệt khóa, sửa theo kiểu, so sánh với nguồn, thao tác theo đợt, theo dõi tài nguyên, nhật ký và khôi phục. Phiên và hàng đợi vẫn dùng MongoDB. Dọn dẹp tự động cần bật riêng cho một nhóm tạm. Kiểm thử cục bộ dùng Redis, MongoDB và Chromium độc lập.
+Admin có trình duyệt khóa, sửa theo kiểu, so sánh với nguồn, thao tác theo đợt, theo dõi tài nguyên, nhật ký và khôi phục. Phiên và hàng đợi vẫn dùng MongoDB. Dọn dẹp tự động cần bật riêng cho một nhóm tạm. Bản triển khai AWS dùng kết nối Redis chính và giữ nguyên Compose đã nghiệm thu. Kiểm thử cục bộ dùng Redis, MongoDB và Chromium độc lập.
 
 ## [Chờ tin nhóm MCP · 1.182.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
 

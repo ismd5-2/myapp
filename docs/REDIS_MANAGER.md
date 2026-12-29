@@ -44,6 +44,23 @@ Xem bộ đếm cần `security.read`, đặt lại cần `security.write` và `
 
 Dùng Redis độc lập phiên bản 7 trở lên có hỗ trợ EVAL, PEXPIRETIME, DUMP và MEMORY USAGE. Môi trường Compose dùng Redis 8. Các thao tác ghi dùng khóa tạm và đổi tên nguyên tử, không hỗ trợ Redis Cluster nhiều slot. Máy chủ chính lấy từ `REDIS_URL` và `REDIS_PREFIX`. Biến tùy chọn `REDIS_MANAGER_CONNECTIONS` chứa đối tượng JSON ánh xạ tối đa năm tên sang URL Redis do vận hành cấp. Dùng tên ngắn bắt đầu bằng chữ và giao thức redis hoặc rediss. Giữ bí mật trong cấu hình máy chủ. Trình duyệt chỉ nhận tên, tài khoản admin mới được chọn kết nối phụ. Các kết nối phải có cùng quy ước bảo vệ tiền tố.
 
+### Compose
+
+Bản triển khai [production AWS](AWS_SOURCE_RELEASE.md) dùng kết nối chính đã cấu hình. Phát hành mã giữ nguyên môi trường của ứng dụng, Compose, Redis, MongoDB và tệp khởi tạo. Thay đổi hạ tầng cần quy trình phê duyệt riêng theo [issue #356](https://github.com/ismd5-2/myapp/issues/356).
+
+Chỉ trên **bản cài độc lập**, nếu cần thêm kết nối, cấp `REDIS_MANAGER_CONNECTIONS` cho tiến trình ứng dụng bằng cấu hình bí mật. Compose mặc định không chuyển biến này từ `.env` vào container. Quản trị viên bản cài độc lập có thể dùng tệp Compose bổ sung đặt ngoài kho mã và truyền biến từ môi trường đã cấu hình.
+
+```yaml
+services:
+  app:
+    environment:
+      - REDIS_MANAGER_CONNECTIONS
+```
+
+Xác minh cấu hình với `docker compose -f docker-compose.yml -f /etc/ismd5/redis-manager.yml config --quiet` rồi dùng cùng cặp tệp khi tạo lại dịch vụ app trên bản cài độc lập. Kiểm tra bằng tên kết nối trong giao diện. Bỏ tệp bổ sung và tạo lại dịch vụ app để trở về kết nối chính. Không ghi URL hay thông tin xác thực vào kho mã hoặc nhật ký.
+
+### Dọn dẹp và nghiệm thu
+
 Mặc định tắt dọn dẹp. Admin có quyền Cron, xem, xóa và thao tác theo đợt mới đặt được một lịch hằng ngày theo giờ Việt Nam trên kết nối chính. Chỉ dùng cho nhóm tạm chuyên biệt dạng `app:data:tmp:ten-nhom:`, thay app theo tiền tố thực tế. Xem trước là mẫu hiện tại. Lịch còn bao gồm các khóa tạo sau này. Mỗi lượt kiểm tra lại chủ sở hữu, kết nối, phiên bản khóa và chỉ xóa tối đa 25 khóa đủ điều kiện **không có TTL** sau khi sao lưu. Kiểm tra kết quả trong Dọn dẹp và Nhật ký.
 
 Triển khai đồng bộ web và worker. Nghiệm thu bằng phiên quản trị chỉ đọc, đối chiếu SHA, health, readiness và provider smoke. Trên môi trường thử, tạo một Hash có hạn, sửa từ hai cửa sổ và xác minh cửa sổ thứ hai bị chặn. Thử xuất, xóa và khôi phục rồi kiểm tra thời điểm hết hạn. Khi quay lui, tắt lịch, chờ tác vụ kết thúc rồi dùng bản ứng dụng trước, giữ MongoDB, Redis và khóa mã hóa. Quay lui mã không đảo ngược dữ liệu đã ghi.
