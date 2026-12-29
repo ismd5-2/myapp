@@ -1,3 +1,7 @@
+## [Nghiệm thu Sửa chữa tự động · 1.187.0](REPAIR_TOOLS.md)
+
+Kiểm tra tài khoản chỉ đọc và tài khoản được cấp quyền chỉnh chính sách. Trên cụm thử nghiệm, mở Sự cố và Sửa chữa ở hai phiên, kiểm tra xung đột, đổi máy khi xem trước và xác nhận bộ lọc vẫn giữ sau khi quét. Đối chiếu lịch Redis khi tắt tự sửa tại máy. Giữ nguyên cấu hình sản xuất khi nghiệm thu.
+
 ## [Nghiệm thu Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
 
 Với bot thử và người tham gia đồng ý, kiểm tra ảnh có chữ, tài liệu có dữ liệu mẫu và tin thoại AAC khi VPS không có clamd hoặc dịch vụ phiên âm. Xác nhận Agent đọc đúng nội dung, không chỉ tên tệp. Thử thu hồi quyền, từ chối tệp sai định dạng, thử lại khi Agent lỗi và kiểm tra không đọc lại được sau ACK.

@@ -7,7 +7,16 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     item.className = cls;
     return item;
   };
+  const icon = (name, cls = "") => {
+    const i = el("i", "", "ki-outline ki-" + name + " " + cls);
+    i.setAttribute("aria-hidden", "true");
+    return i;
+  };
+  const lifetime = new AbortController();
   let disposed = false,
+    expiryTimer,
+    recovery,
+    catalogTarget,
     pager,
     selected = null,
     stateEpoch = 0,
@@ -18,8 +27,8 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
   let target = null,
     dispatchBusy = false,
     refreshDispatch = null;
-  const targetSelect = el("select", "", "form-select form-select-sm mw-300px");
-  targetSelect.dataset.control = "select2";
+  const targetSelect = el("select", "", "form-select form-select-sm");
+  targetSelect.disabled = true;
   targetSelect.setAttribute("aria-label", App.t("nc.repair_target"));
   const dispatchStatus = el("p", "", "text-muted fs-8 text-break");
   dispatchStatus.hidden = true;
@@ -134,9 +143,10 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       if (controller) controllers.delete(controller);
     }
   };
-  const button = (text, action, cls = "btn-light-primary") => {
+  const button = (text, action, cls = "btn-light-primary", symbol) => {
     const item = el("button", text, "btn btn-sm " + cls);
     item.type = "button";
+    if (symbol) item.prepend(icon(symbol));
     item.addEventListener("click", async () => {
       if (item.disabled) return;
       item.disabled = true;
@@ -145,18 +155,18 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       } catch (error) {
         if (valid() && error.name !== "AbortError") App.toast(error.message, true);
       } finally {
-        item.disabled = false;
+        item.disabled = item.dataset.expired === "1";
       }
     });
     return item;
   };
   const link = (label, tab) => {
-    const item = el("a", label, "btn btn-sm btn-light me-2 mb-2");
+    const item = el("a", label, "btn btn-sm btn-light");
     item.href = "/admin?tab=core&coreTab=" + tab;
     return item;
   };
   const evidence = value => {
-    const block = el("pre", JSON.stringify(value, null, 2), "bg-light rounded p-4 fs-8 mb-0");
+    const block = el("pre", JSON.stringify(value, null, 2), "bg-light rounded p-4 fs-8 mb-0 mh-300px overflow-auto");
     block.style.whiteSpace = "pre-wrap";
     block.style.overflowWrap = "anywhere";
     return block;
@@ -169,6 +179,8 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
         ({
           success: "success",
           healthy: "success",
+          manual: "warning",
+          unavailable: "danger",
           unknown: "warning",
           failed: "danger",
           attention: "warning",
@@ -176,40 +188,73 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
         }[status] || "primary")
     );
   host.dataset.repairCenter = "1";
-  const nav = el("ul", "", "nav nav-tabs nav-line-tabs mb-5");
+  const sheet = el("link");
+  sheet.rel = "stylesheet";
+  sheet.href =
+    "/api/admin/assets/css/repair-center.css?v=" +
+    encodeURIComponent(host.closest("[data-admin-root]")?.dataset.release || "dev");
+  const nav = el("ul", "", "nav nav-tabs nav-line-tabs repair-tabs");
   nav.setAttribute("role", "tablist");
   const content = el("div", "", "tab-content");
   const panes = {};
   for (const [index, id] of ["overview", "tools", "active", "history"].entries()) {
     const li = el("li", "", "nav-item");
     const tab = el("button", t(id), "nav-link" + (index === 0 ? " active" : ""));
+    tab.prepend(icon(["element-11", "shield-search", "pulse", "time"][index]));
     tab.type = "button";
+    tab.id = "repair-tab-" + id;
+    tab.setAttribute("aria-controls", "repair-pane-" + id);
+    tab.setAttribute("aria-selected", String(index === 0));
+    tab.addEventListener("show.bs.tab", () => closeDetails());
     tab.dataset.bsToggle = "tab";
     tab.dataset.bsTarget = "#repair-pane-" + id;
     tab.setAttribute("role", "tab");
     const pane = el("div", "", "tab-pane fade" + (index === 0 ? " show active" : ""));
     pane.id = "repair-pane-" + id;
     pane.setAttribute("role", "tabpanel");
+    pane.setAttribute("aria-labelledby", tab.id);
     panes[id] = pane;
     li.append(tab);
     nav.append(li);
     content.append(pane);
   }
-  const toolbar = el("div", "", "d-flex flex-wrap gap-3 mb-5");
-  toolbar.append(
-    button(t("rescan"), () => refreshCatalog()),
-    button(t("refresh"), () => Promise.all([changed(), refreshDispatch?.()]))
+  const toolbar = el("div", "", "repair-toolbar repair-line");
+  const scan = button(t("rescan"), () => refreshCatalog(), "btn-primary", "shield-search");
+  const update = button(
+    t("refresh"),
+    () => Promise.all([changed(), refreshDispatch?.()]),
+    "btn-light-primary",
+    "arrows-circle"
   );
-  const details = el("section", "", "card card-bordered mt-5");
+  scan.dataset.repairRescan = "1";
+  update.dataset.repairRefresh = "1";
+  const targetBox = el("div", "", "repair-target");
+  targetSelect.id = "repair-machine";
+  const targetLabel = el("label", App.t("nc.repair_target"), "form-label mb-0");
+  targetLabel.htmlFor = targetSelect.id;
+  targetLabel.prepend(icon("technology-2"));
+  targetBox.append(targetLabel, targetSelect);
+  toolbar.append(targetBox, scan, update);
+  const details = el("section", "", "card card-bordered repair-detail");
   details.dataset.repairDetail = "1";
+  details.tabIndex = -1;
   details.hidden = true;
-  host.replaceChildren(toolbar, nav, content, details);
-  const targetBox = el("label", "", "d-flex flex-wrap align-items-center gap-3 mb-5");
-  targetBox.append(el("span", App.t("nc.repair_target"), "form-label mb-0"), targetSelect);
-  toolbar.after(targetBox, dispatchStatus);
-  const targetController = new AbortController();
-  controllers.add(targetController);
-  App.request("/api/admin/repair-dispatch/targets", { signal: targetController.signal })
+  host.replaceChildren(sheet, toolbar, dispatchStatus, nav, details, content);
+  function closeDetails() {
+    clearInterval(expiryTimer);
+    selected = null;
+    detailEpoch++;
+    details.hidden = true;
+    details.replaceChildren();
+    delete details.dataset.runId;
+  }
+  function revealDetails() {
+    details.hidden = false;
+    details.focus({ preventScroll: true });
+    details.scrollIntoView({ block: "start" });
+  }
+
+  App.request("/api/admin/repair-dispatch/targets", { signal: lifetime.signal })
     .then(({ data }) => {
       if (!valid()) return;
       for (const item of data.items) {
@@ -223,140 +268,292 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       }
       target = data.items.find(item => item.local) || null;
       targetSelect.value = target?.id || "";
-      targetSelect.onchange = () => {
+      targetSelect.disabled = false;
+      targetSelect.dispatchEvent(new Event("change"));
+      targetSelect.addEventListener("change", () => {
         const next = data.items.find(item => item.id === targetSelect.value);
-        if (!next || dispatchBusy) {
+        if (!next || !next.sourceSha || next.available === false || dispatchBusy) {
           targetSelect.value = target?.id || "";
           return;
         }
         if (next === target) return;
         target = next;
-        selected = null;
-        catalog = null;
-        details.hidden = true;
-        details.replaceChildren();
-        detailEpoch++;
-        panes.tools.replaceChildren(el("p", t("loading"), "text-muted"));
-        refreshCatalog().catch(error => {
-          if (valid() && target === next && error.name !== "AbortError") {
-            panes.tools.replaceChildren(button(t("retry"), () => refreshCatalog()));
-            App.toast(error.message, true);
-          }
-        });
-      };
+        closeDetails();
+        refreshCatalog().catch(report);
+      });
     })
-    .catch(error => {
-      if (valid() && error.name !== "AbortError") App.toast(error.message, true);
-    })
-    .finally(() => controllers.delete(targetController));
+    .catch(report);
 
-  panes.overview.append(el("p", t("loading"), "text-muted"));
-  panes.tools.append(el("p", t("loading"), "text-muted"));
-  let catalog = null;
+  const automatic = el("div");
+  const diagnostics = el("section", "", "repair-summary");
+  const recent = el("section");
+  const activeCount = el("span", "", "badge badge-light-primary ms-2");
+  activeCount.hidden = true;
+  nav.querySelector("#repair-tab-active").append(activeCount);
+  const links = el("div", "", "repair-line");
+  if (has("incidents.read")) links.append(link(t("incidents"), "incidents"));
+  if (has("modules.read")) links.append(link(App.t("frontend.core_platform.modules"), "modules"));
+  if (has("storage.read")) links.append(link(t("storage"), "storage"));
+  panes.overview.append(automatic, diagnostics, recent, links);
+  function report(error) {
+    if (valid() && error.name !== "AbortError") App.toast(error.message, true);
+  }
+  function loading() {
+    const label = el("div", t("loading"), "repair-line repair-muted py-3");
+    label.prepend(el("span", "", "spinner-border spinner-border-sm text-primary"));
+    return label;
+  }
+  recent.append(loading());
+  panes.active.append(loading());
+  let catalog = null,
+    scanPending = false;
   function showTab(id) {
     bootstrap.Tab.getOrCreateInstance(nav.querySelector('[data-bs-target="#repair-pane-' + id + '"]')).show();
   }
   function rowCard(row) {
-    const card = el("div", "", "border rounded p-4 mb-3");
-    const heading = el("div", "", "d-flex flex-wrap gap-3 align-items-center");
-    heading.append(
+    const card = el("div", "", "repair-run");
+    const info = el("div");
+    info.append(
       el("strong", t("tool_" + row.tool)),
+      el(
+        "div",
+        [fmt(row.startedAt || row.createdAt), row.actorName, row.host].filter(Boolean).join(" · "),
+        "repair-muted"
+      )
+    );
+    if (row.taskId) info.append(el("code", row.taskId, "fs-8"));
+    card.append(
+      icon("wrench", "repair-symbol"),
+      info,
       badge(row.status),
       button(t("details"), () => open(row.id))
     );
-    card.append(heading, el("div", fmt(row.startedAt || row.createdAt), "text-muted fs-8 mt-2"));
-    if (row.host) card.append(el("div", row.host, "text-muted text-break fs-8"));
-    if (row.taskId) card.append(el("code", row.taskId, "d-block text-break fs-8"));
     return card;
   }
   async function refreshState() {
     const epoch = ++stateEpoch;
-    const state = await request("/state");
-    if (!valid() || epoch !== stateEpoch) return;
-    panes.active.replaceChildren(...state.active.map(rowCard));
-    if (!state.active.length) panes.active.append(el("p", t("no_active"), "text-muted"));
-    panes.overview.replaceChildren(el("h3", t("recent"), "fs-5"), ...state.recent.map(rowCard));
-    if (!state.recent.length) panes.overview.append(el("p", t("empty"), "text-muted"));
-    const links = el("div", "", "mt-5");
-    if (has("incidents.read")) links.append(link(t("incidents"), "incidents"));
-    if (has("modules.read")) links.append(link(t("automatic"), "modules"));
-    if (has("storage.read")) links.append(link(t("storage"), "storage"));
-    panes.overview.append(links);
-    if (state.automatic) {
-      const automatic = el("details", "", "mt-4");
-      automatic.append(el("summary", t("automatic")), evidence(state.automatic));
-      panes.overview.append(automatic);
+    let state;
+    try {
+      state = await request("/state");
+    } catch (error) {
+      if (valid() && epoch === stateEpoch && error.name !== "AbortError") {
+        for (const container of [recent, panes.active]) container.replaceChildren(button(t("retry"), changed));
+      }
+      throw error;
     }
+    if (!valid() || epoch !== stateEpoch) return;
+    if (state.automatic || state.policy) {
+      recovery ||= window.mountRepairRecovery(automatic, {
+        el,
+        t,
+        icon,
+        button,
+        has,
+        fmt,
+        valid,
+        signal: lifetime.signal,
+        refresh: changed
+      });
+    }
+    recovery?.(state);
+    activeCount.textContent = String(state.active.length);
+    activeCount.hidden = !state.active.length;
+    panes.active.replaceChildren(...state.active.map(rowCard));
+    if (!state.active.length) panes.active.append(el("p", t("no_active"), "repair-empty"));
+    recent.replaceChildren(el("h3", t("recent"), "fs-5 mb-3"), ...state.recent.map(rowCard));
+    if (!state.recent.length) recent.append(el("p", t("empty"), "repair-empty"));
+  }
+
+  const toolFilters = el("div", "", "repair-filters");
+  const search = el("input", "", "form-control form-control-sm");
+  search.type = "search";
+  search.placeholder = t("search");
+  search.setAttribute("aria-label", t("search"));
+  search.dataset.repairSearch = "1";
+  const diagnosis = el("select", "", "form-select form-select-sm");
+  diagnosis.setAttribute("aria-label", t("status"));
+  diagnosis.dataset.repairDiagnosis = "1";
+  const groups = ["attention", "manual", "unavailable", "healthy"];
+  for (const value of ["", ...groups, "storage"]) {
+    const option = el("option", t(value ? "group_" + value : "all_statuses"));
+    option.value = value;
+    diagnosis.append(option);
+  }
+  const reset = button(t("reset"), () => filterBy(""), "btn-light");
+  toolFilters.append(search, diagnosis, reset);
+  const scanInfo = el("div", "", "repair-muted my-4");
+  const tools = el("div", "", "repair-tools");
+  const none = el("div", t("no_matches"), "repair-empty");
+  none.hidden = true;
+  panes.tools.append(toolFilters, scanInfo, tools, none);
+  const normalize = text => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d").trim();
+  function filterTools() {
+    const term = normalize(search.value);
+    reset.hidden = !term && !diagnosis.value;
+    if (!catalog) return;
+    let count = 0;
+    for (const card of tools.children) {
+      card.hidden =
+        (diagnosis.value && card.dataset.status !== diagnosis.value) || !card.dataset.keywords.includes(term);
+      if (!card.hidden) count++;
+    }
+    none.hidden = count !== 0;
+  }
+  function filterBy(value) {
+    search.value = "";
+    diagnosis.value = value;
+    diagnosis.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  search.addEventListener("input", filterTools);
+  diagnosis.addEventListener("change", filterTools);
+
+  function renderSummary(result) {
+    const line = el("div", "", "repair-line mb-3");
+    line.append(
+      el("h3", t("scan_results"), "fs-5 me-auto"),
+      button(
+        t("all_tools"),
+        () => {
+          filterBy("");
+          showTab("tools");
+        },
+        "btn-link",
+        "arrow-right"
+      )
+    );
+    const metrics = el("div", "", "repair-metrics");
+    for (const [index, key] of groups.entries()) {
+      const count = result.items.filter(item => item.diagnosis === key).length;
+      const metric = button(
+        "",
+        () => {
+          filterBy(key);
+          showTab("tools");
+        },
+        "repair-metric"
+      );
+      metric.dataset.repairFilter = key;
+      metric.append(
+        icon(["information-2", "security-user", "shield-cross", "check-circle"][index], "repair-symbol"),
+        el("span", t("group_" + key)),
+        el("strong", String(count))
+      );
+      metrics.append(metric);
+    }
+    diagnostics.replaceChildren(line, metrics, el("div", scanInfo.textContent, "repair-muted mt-3"));
+  }
+  function impact(before) {
+    const row = el("div", "", "repair-impact");
+    if (before?.candidateCount != null && !before.modules && !before.redis)
+      row.append(el("strong", t("candidates", { total: before.candidateCount })));
+    if (before?.ttlDriftCount) row.append(el("span", t("ttl_count", { total: before.ttlDriftCount })));
+    if (before?.conflictCount) row.append(el("span", t("conflicts", { total: before.conflictCount })));
+    if (before?.invalid?.length) row.append(el("span", t("invalid_count", { total: before.invalid.length })));
+    if (before?.redis === "disabled") row.append(el("span", t("redis_disabled")));
+    return row;
+  }
+  async function preview(id) {
+    closeDetails();
+    const epoch = detailEpoch;
+    const plan = await request("/" + id + "/preview", { method: "POST", body: {} });
+    if (valid() && epoch === detailEpoch) renderPlan(plan);
+  }
+  function toolCard(item) {
+    const card = el("article", "", "repair-tool");
+    card.dataset.repairTool = item.id;
+    card.dataset.status = item.diagnosis;
+    card.dataset.keywords = normalize([item.id, t("tool_" + item.id), t("desc_" + item.id)].join(" "));
+    const heading = el("div", "", "repair-line");
+    const symbol = {
+      cache_rebuild: "arrows-loop",
+      cache_reconnect: "cloud",
+      expired_auth_cleanup: "key",
+      missing_indexes: "data",
+      config_repair: "shield-tick",
+      orphan_media_cleanup: "folder"
+    }[item.id];
+    heading.append(icon(symbol, "repair-symbol"), el("h3", t("tool_" + item.id), "fs-5"));
+    const labels = el("div", "", "repair-line");
+    labels.append(
+      item.diagnosis === "storage" ? el("span", t("group_storage"), "badge badge-light") : badge(item.diagnosis),
+      el("span", t("risk_" + item.risk), "repair-muted")
+    );
+    card.append(heading, labels, el("div", t("desc_" + item.id), "repair-muted"));
+    if (item.diagnosis === "unavailable") card.append(el("div", t("scan_failed"), "text-danger"));
+    else card.append(impact(item.before));
+    if (item.destructive) card.append(el("div", t("irreversible"), "text-danger fs-7"));
+    const info = el("details", "", "mt-auto");
+    info.append(el("summary", t("evidence")), evidence(item.before));
+    card.append(info);
+    if (item.id === "orphan_media_cleanup") {
+      if (has("storage.read")) card.append(link(t("storage"), "storage"));
+    } else if (has("repair.write") && item.diagnosis !== "unavailable") {
+      const action = button(t("preview"), () => preview(item.id), "btn-light-primary", "shield-search");
+      action.dataset.repairPreview = item.id;
+      card.append(action);
+    }
+    return card;
   }
   async function refreshCatalog() {
-    if (dispatchBusy) return;
+    if (dispatchBusy || (scanPending && catalogTarget === target?.id)) return;
+    if (!selected) closeDetails();
     const epoch = ++catalogEpoch;
-    const result = await request("");
-    if (!valid() || epoch !== catalogEpoch) return;
-    catalog = result;
-    panes.tools.replaceChildren(
-      el("p", t("scan_time") + " " + fmt(result.checkedAt) + " · " + result.host, "text-muted fs-8")
-    );
-    for (const item of result.items) {
-      const card = el("div", "", "card card-bordered mb-4");
-      card.dataset.repairTool = item.id;
-      const body = el("div", "", "card-body p-5");
-      const heading = el("div", "", "d-flex flex-wrap gap-3 align-items-center mb-3");
-      heading.append(
-        el("h3", t("tool_" + item.id), "fs-5 mb-0"),
-        badge(item.diagnosis),
-        el("span", t("risk_" + item.risk), "badge badge-light-warning")
-      );
-      body.append(heading, el("p", t("desc_" + item.id), "text-muted"));
-      if (item.destructive) body.append(el("p", t("irreversible"), "text-danger fs-8"));
-      const info = el("details");
-      info.append(el("summary", t("evidence")), evidence(item.before));
-      body.append(info);
-      if (item.id === "orphan_media_cleanup") {
-        if (has("storage.read")) body.append(link(t("storage"), "storage"));
-      } else if (has("repair.write") && item.diagnosis !== "unavailable") {
-        const preview = button(t("preview"), async () => {
-          selected = null;
-          const epoch = ++detailEpoch;
-          const plan = await request("/" + item.id + "/preview", { method: "POST", body: {} });
-          if (valid() && epoch === detailEpoch) renderPlan(plan);
-        });
-        preview.dataset.repairPreview = item.id;
-        body.append(preview);
+    catalogTarget = target?.id;
+    scanPending = scan.disabled = true;
+    catalog = null;
+    diagnostics.replaceChildren(loading());
+    scanInfo.textContent = "";
+    tools.replaceChildren(loading());
+    none.hidden = true;
+    try {
+      const result = await request("");
+      if (!valid() || epoch !== catalogEpoch) return;
+      catalog = result;
+      scanInfo.textContent = [t("scan_time") + " " + fmt(result.checkedAt), result.host].filter(Boolean).join(" · ");
+      renderSummary(result);
+      tools.replaceChildren(...result.items.map(toolCard));
+      filterTools();
+    } catch (error) {
+      if (!valid() || epoch !== catalogEpoch || error.name === "AbortError") return;
+      for (const container of [diagnostics, tools]) {
+        container.replaceChildren(el("p", t("scan_failed"), "repair-muted"), button(t("retry"), refreshCatalog));
       }
-      card.append(body);
-      panes.tools.append(card);
+      throw error;
+    } finally {
+      if (epoch === catalogEpoch) scanPending = scan.disabled = false;
     }
   }
   function renderPlan(plan) {
-    const epoch = ++detailEpoch;
-    selected = null;
-    details.hidden = false;
-    details.replaceChildren();
+    closeDetails();
+    const epoch = detailEpoch;
     const body = el("div", "", "card-body p-5");
+    const top = el("div", "", "repair-line mb-3");
+    const ttl = el("span", "", "repair-expiry");
+    top.append(el("h3", t("preview_title") + " · " + t("tool_" + plan.tool), "fs-4 me-auto"), ttl);
     body.append(
-      el("h3", t("preview_title") + " · " + t("tool_" + plan.tool), "fs-4"),
-      el("p", t("expires") + " " + fmt(plan.expiresAt)),
-      el(
-        "p",
-        t("host") + " " + plan.host + (plan.sourceSha ? " · " + plan.sourceSha : ""),
-        "text-muted text-break fs-8"
-      ),
+      top,
+      el("p", t("host") + " · " + plan.host + (plan.sourceSha ? " · " + plan.sourceSha : ""), "repair-muted"),
+      el("p", t("expires") + " " + fmt(plan.expiresAt), "repair-muted"),
+      el("p", t("desc_" + plan.tool)),
+      impact(plan.before),
       evidence(plan.before)
     );
-    for (const code of plan.blockers) body.append(el("p", t(code), "text-danger"));
+    if (plan.destructive) body.append(el("p", t("irreversible"), "text-danger mt-3"));
+    for (const code of plan.blockers) body.append(el("p", t(code), "text-danger mt-3"));
+    const actions = el("div", "", "repair-line mt-4");
     if (!plan.blockers.length) {
       const confirm = button(
         t("execute"),
         async () => {
-          if (Date.parse(plan.expiresAt) <= Date.now()) throw new Error(t("stale"));
+          if (!(Date.parse(plan.expiresAt) > Date.now())) throw new Error(t("stale"));
           if (!(await App.confirm(t(plan.destructive ? "confirm_delete" : "confirm")))) return;
           if (!valid() || epoch !== detailEpoch) return;
-          if (Date.parse(plan.expiresAt) <= Date.now()) throw new Error(t("stale"));
+          if (!(Date.parse(plan.expiresAt) > Date.now())) throw new Error(t("stale"));
           const result = await request("/runs/" + plan.id + "/execute", { method: "POST", body: { confirmed: true } });
           if (!valid()) return;
           App.toast(t("accepted"));
           if (epoch === detailEpoch) {
+            closeDetails();
             showTab("active");
             selected = result.id;
           }
@@ -365,30 +562,43 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
         plan.destructive ? "btn-danger" : "btn-primary"
       );
       confirm.dataset.repairExecute = plan.id;
-      body.append(confirm);
+      const tick = () => {
+        const seconds = Math.ceil((Date.parse(plan.expiresAt) - Date.now()) / 1000);
+        if (!(seconds > 0)) {
+          clearInterval(expiryTimer);
+          confirm.disabled = true;
+          confirm.dataset.expired = "1";
+          ttl.textContent = t("expired");
+          actions.prepend(button(t("renew"), () => preview(plan.tool)));
+        } else {
+          ttl.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        }
+      };
+      actions.append(confirm);
+      expiryTimer = setInterval(tick, 1000);
+      tick();
     }
-    body.append(
-      button(t("close"), () => {
-        details.hidden = true;
-        ++detailEpoch;
-        selected = null;
-      })
-    );
+    actions.append(button(t("close"), closeDetails, "btn-light"));
+    body.append(actions);
     details.append(body);
+    revealDetails();
   }
   async function open(id) {
+    if (selected !== id) closeDetails();
     const epoch = ++detailEpoch;
     selected = id;
     const row = await request("/runs/" + id);
     if (!valid() || epoch !== detailEpoch || selected !== id) return;
-    const expanded =
-      details.dataset.runId === id
-        ? new Set(Array.from(details.querySelectorAll("details[open]"), section => section.dataset.evidence))
-        : new Set();
+    const first = details.dataset.runId !== id;
+    const expanded = !first
+      ? new Set(Array.from(details.querySelectorAll("details[open]"), section => section.dataset.evidence))
+      : new Set();
     details.dataset.runId = id;
     details.hidden = false;
     const body = el("div", "", "card-body p-5");
-    body.append(el("h3", t("tool_" + row.tool), "fs-4"), badge(row.status));
+    const heading = el("div", "", "repair-line");
+    heading.append(el("h3", t("tool_" + row.tool), "fs-4"), badge(row.status));
+    body.append(heading);
     body.append(
       el(
         "p",
@@ -406,11 +616,16 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     const bar = el("div", "", "progress-bar");
     bar.style.width = Math.min(100, Math.max(0, row.progress || 0)) + "%";
     bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-label", t("stage"));
     bar.setAttribute("aria-valuenow", row.progress || 0);
     progress.append(bar);
     body.append(progress, el("p", t("progress_hint"), "text-muted fs-8"));
     body.append(
-      el("p", t("identity") + " " + (row.actorName || row.actor) + " · " + (row.sourceSha || "—"), "text-break fs-8")
+      el(
+        "p",
+        t("identity") + " " + (row.actorName || row.actor || "—") + " · " + (row.sourceSha || "—"),
+        "text-break fs-8"
+      )
     );
     if (row.host) body.append(el("p", t("host") + " " + row.host, "text-muted text-break fs-8"));
     body.append(el("p", fmt(row.startedAt) + " → " + fmt(row.finishedAt), "text-muted fs-8"));
@@ -423,19 +638,18 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       section.append(el("summary", t(key)), evidence(row[key]));
       body.append(section);
     }
-    body.append(
+    const actions = el("div", "", "repair-line mt-4");
+    actions.append(
       button(t("refresh"), () => open(id)),
-      button(t("close"), () => {
-        selected = null;
-        ++detailEpoch;
-        details.hidden = true;
-      })
+      button(t("close"), closeDetails, "btn-light")
     );
+    body.append(actions);
     details.replaceChildren(body);
+    if (first) revealDetails();
   }
-  const filters = el("div", "", "d-flex flex-wrap gap-3 mb-4");
-  const toolFilter = el("select", "", "form-select w-auto mw-100"),
-    statusFilter = el("select", "", "form-select w-auto mw-100");
+  const filters = el("div", "", "repair-filters mb-4");
+  const toolFilter = el("select", "", "form-select form-select-sm"),
+    statusFilter = el("select", "", "form-select form-select-sm");
   for (const [control, values] of [
     [
       toolFilter,
@@ -452,7 +666,12 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     [statusFilter, ["", "queued", "running", "success", "partial", "failed", "unknown"]]
   ]) {
     for (const value of values) {
-      const option = el("option", value ? t(control === toolFilter ? "tool_" + value : value) : t("all"));
+      const option = el(
+        "option",
+        value
+          ? t(control === toolFilter ? "tool_" + value : value)
+          : t(control === toolFilter ? "all_tools" : "all_statuses")
+      );
       option.value = value;
       control.append(option);
     }
@@ -483,7 +702,9 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     append: (items, { target }) =>
       items.forEach(row => {
         const tr = el("tr");
-        tr.append(el("td", t("tool_" + row.tool)));
+        const tool = el("td", t("tool_" + row.tool));
+        tool.append(el("div", [row.actorName, row.host].filter(Boolean).join(" · "), "repair-muted"));
+        tr.append(tool);
         const status = el("td");
         status.append(badge(row.status));
         const actions = el("td");
@@ -508,9 +729,10 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     try {
       do {
         dirty = false;
-        await refreshState();
-        if (selected) await open(selected);
-        await pager.refresh();
+        await refreshState().catch(report);
+        if (!valid()) break;
+        if (selected) await open(selected).catch(report);
+        if (valid()) await pager.refresh();
       } while (dirty && valid());
     } catch (error) {
       if (valid() && error.name !== "AbortError") App.toast(error.message, true);
@@ -519,41 +741,32 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     }
   };
   const dispose = () => {
+    if (disposed) return;
     disposed = true;
+    lifetime.abort();
+    clearInterval(expiryTimer);
     delete host.dataset.repairCenter;
     controllers.forEach(controller => controller.abort());
     pager.destroy();
     App.socket?.off("repair:changed", changed);
-    App.socket?.off("core:incidents", changed);
+    App.socket?.off("core:incidents", incidentChanged);
     App.socket?.off("connect", changed);
     nav.querySelectorAll('[data-bs-toggle="tab"]').forEach(tab => bootstrap.Tab.getInstance(tab)?.dispose());
   };
+  const incidentChanged = event => {
+    if (!event?.type || event.type === "policy" || event.type?.startsWith?.("auto_")) void changed();
+  };
   App.socket?.on("repair:changed", changed);
-  App.socket?.on("core:incidents", changed);
+  App.socket?.on("core:incidents", incidentChanged);
   App.socket?.on("connect", changed);
-  (async () => {
-    try {
-      await Promise.all([refreshCatalog(), refreshState(), pager.ready]);
-      if (!valid()) {
-        dispose();
-        return dispose;
-      }
-      App.adminUI?.prepare?.(filters);
-      const tool = new URLSearchParams(location.search).get("repairTool");
-      if (tool && catalog?.items.some(item => item.id === tool)) showTab("tools");
-    } catch (error) {
-      if (valid() && error.name !== "AbortError") {
-        App.toast(error.message, true);
-        panes.overview.append(
-          button(t("retry"), async () => {
-            await refreshCatalog();
-            await refreshState();
-          })
-        );
-      }
-    }
-  })().catch(error => {
-    if (valid()) App.toast(error.message, true);
-  });
+  App.adminUI?.refresh?.(filters);
+  const tool = new URLSearchParams(location.search).get("repairTool");
+  if (tool && [...toolFilter.options].some(option => option.value === tool)) {
+    search.value = t("tool_" + tool);
+    showTab("tools");
+  }
+  refreshCatalog().catch(report);
+  refreshState().catch(report);
+  pager.ready.catch(report);
   return dispose;
 };

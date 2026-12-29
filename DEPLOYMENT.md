@@ -454,6 +454,13 @@ packages for upgrades. Deploy preserves policy and existing Nginx configuration.
 Full editing workflow, permissions, draft/preview, rollback and probe schema:
 [NGINX_MANAGER.md](docs/NGINX_MANAGER.md). aaPanel/Fleet retain their controller.
 
+## [Sửa chữa tự động · 1.187.0](docs/REPAIR_TOOLS.md)
+
+Cập nhật web và worker cùng phiên bản. Giữ cấu hình và chính sách hiện tại. Với
+`MODULE_AUTO_RECOVERY_ENABLED=false`, tiến trình từ chối cả lần tự sửa Redis do lịch
+tự động hóa gọi. Khi cần quay lui, tạm dừng chính sách Redis trước nếu hệ thống phụ thuộc
+vào cờ tắt này. Không thêm migration hoặc dịch vụ mới.
+
 ## Repair Center 1.76.0 operational note — 2026-11-12
 
 The existing startup migration controller applies additive

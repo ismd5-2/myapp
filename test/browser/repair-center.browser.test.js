@@ -97,9 +97,9 @@ test(
       await page.waitForFunction(() =>
         document.querySelector('[role="status"]').textContent.includes("remote-command")
       );
-      await page.click("main > div button:first-child");
+      await page.click("[data-repair-rescan]");
       await page.evaluate(() => (window.fixture.ready = true));
-      await page.click("main > div button:nth-child(2)");
+      await page.click("[data-repair-refresh]");
       await page.waitForSelector(preview);
       await page.click(preview);
       await page.waitForSelector("[data-repair-execute]");
@@ -205,6 +205,35 @@ test(
               waitUntil: "domcontentloaded"
             });
             await page.waitForSelector('[data-repair-preview="config_repair"]', { timeout: 45000 });
+            if (lang === "vi" && width === 1280 && theme === "light") {
+              const policy = require("../../models/IncidentPolicy");
+              await page.click("#repair-tab-overview");
+              await page.waitForSelector('[data-repair-rule="redis_reconnect"]', { visible: true });
+              assert.equal(await policy.countDocuments(), 0, "viewing the policy does not create it");
+              await page.locator('[data-repair-rule="redis_reconnect"]').click();
+              await page.locator("[data-repair-save]").click();
+              await page.locator(".swal2-confirm").click();
+              await page.waitForSelector(".repair-save[hidden]");
+              const saved = await policy.findById("global").lean();
+              assert.equal(saved.rules.redis_reconnect, false);
+              assert.equal(saved.revision, 1);
+              await page.waitForFunction(
+                () => !document.querySelector('[data-repair-rule="redis_reconnect"]').disabled
+              );
+              await page.locator('[data-repair-filter="attention"]').click();
+              await page.waitForFunction(
+                () => getComputedStyle(document.querySelector("#repair-pane-tools")).opacity === "1"
+              );
+              assert.equal(await page.$eval("[data-repair-diagnosis]", el => el.value), "attention");
+              await page.locator("[data-repair-search]").fill("bao ve cau hinh");
+              assert.deepEqual(
+                await page.$$eval("[data-repair-tool]:not([hidden])", cards => cards.map(el => el.dataset.repairTool)),
+                ["config_repair"]
+              );
+              await page.locator("[data-repair-rescan]").click();
+              await page.waitForSelector('[data-repair-preview="config_repair"]', { visible: true });
+              assert.equal(await page.$eval("[data-repair-search]", el => el.value), "bao ve cau hinh");
+            }
             const preview = page.waitForResponse(
               response =>
                 response.url().endsWith("/api/admin/core/repair/config_repair/preview") &&
@@ -216,6 +245,7 @@ test(
             assert.equal(response.status(), 201, result.message);
             assert.deepEqual(result.data.blockers, []);
             await page.waitForSelector("[data-repair-execute]");
+            assert.match(await page.$eval(".repair-expiry", el => el.textContent), /^\d+:\d{2}$/);
             const runId = await page.$eval("[data-repair-execute]", el => el.dataset.repairExecute);
             await page.click("[data-repair-execute]");
             await page.waitForSelector(".swal2-cancel");
@@ -272,6 +302,132 @@ test(
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
       delete globalThis.configs;
+    }
+  }
+);
+
+test(
+  "Repair Center scopes automatic results and preserves policy drafts until confirmed or reloaded",
+  { skip: !process.env.PASSKEY_BROWSER_BIN, timeout: 30000 },
+  async () => {
+    const browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    try {
+      const page = await browser.newPage();
+      await page.setContent("<main></main>");
+      await page.addScriptTag({ path: path.resolve(__dirname, "../../admin-assets/js/repair-recovery.js") });
+      await page.evaluate(() => {
+        const root = document.querySelector("main");
+        const automatic = { enabled: false, items: [] };
+        const policy = {
+          paused: true,
+          revision: 4,
+          rules: { config_rebuild: false },
+          definitions: [
+            { id: "redis_reconnect", module: "cache", auto: true },
+            { id: "config_rebuild", module: "config", auto: true },
+            { id: "permissions_rebuild", module: "permissions", auto: true },
+            { id: "disk_cleanup", module: "disk", auto: false }
+          ]
+        };
+        const el = (tag, text = "", className = "") =>
+          Object.assign(document.createElement(tag), { textContent: text, className });
+        const fixture = (window.fixture = {
+          policy,
+          automatic,
+          confirmed: false,
+          calls: [],
+          writes: [],
+          mount(grants) {
+            root.replaceChildren();
+            fixture.render = window.mountRepairRecovery(root, {
+              el,
+              t: key => key,
+              icon: () => el("i"),
+              button: (text, action) => Object.assign(el("button", text), { onclick: action }),
+              has: grant => grants.includes(grant),
+              valid: () => true,
+              refresh: () => fixture.render(fixture)
+            });
+            fixture.render(fixture);
+          }
+        });
+        window.App = {
+          t: key => key,
+          ensureRecentAuth: async () => {
+            fixture.calls.push("auth");
+            return true;
+          },
+          confirm: async () => {
+            fixture.calls.push("confirm");
+            return fixture.confirmed;
+          },
+          toast: message => fixture.calls.push(message),
+          request: async (url, opts) => {
+            if (url === "/api/admin/core/incidents/statistics") {
+              const outcomes = [true, true, false].map((automatic, i) => ({
+                _id: { automatic, status: "succeeded" },
+                count: [2, 3, 50][i]
+              }));
+              return { data: { outcomes } };
+            }
+            fixture.writes.push({ url, method: opts.method, body: structuredClone(opts.body) });
+            fixture.policy = { ...fixture.policy, ...opts.body, revision: fixture.policy.revision + 1 };
+            return { data: fixture.policy };
+          }
+        };
+        fixture.mount(["incidents.read", "repair.write"]);
+      });
+      const mode = () => page.$eval(".repair-mode", el => el.textContent);
+      assert.equal(await mode(), "auto_disabled");
+      assert.equal(await page.$("[data-repair-rule]"), null);
+      await page.click(".repair-more details:last-child summary");
+      await page.waitForFunction(() => document.querySelector(".repair-more").innerText.includes("attempt_succeeded"));
+      assert.equal(await page.$eval(".repair-more span", el => el.textContent), "incidents_v2.attempt_succeeded · 5");
+
+      await page.evaluate(() => {
+        fixture.automatic.enabled = true;
+        fixture.mount(["incidents.read", "incidents.write", "repair.write"]);
+      });
+      assert.equal(await mode(), "auto_paused");
+      const globalRule = '[data-repair-rule="global"]',
+        redisRule = '[data-repair-rule="redis_reconnect"]';
+      const save = () => page.click("[data-repair-save]");
+      await page.click(globalRule);
+      await page.click(redisRule);
+      await page.evaluate(() => fixture.render(fixture));
+      assert.equal(await page.$eval(redisRule, el => el.checked), false);
+      await save();
+      assert.deepEqual(await page.evaluate(() => fixture.calls), ["auth", "confirm"]);
+      assert.deepEqual(await page.evaluate(() => fixture.writes), []);
+      await page.evaluate(() => (fixture.confirmed = true));
+      await save();
+      assert.deepEqual(await page.evaluate(() => fixture.writes), [
+        {
+          url: "/api/admin/core/incidents/policies",
+          method: "PATCH",
+          body: {
+            paused: false,
+            revision: 4,
+            rules: { redis_reconnect: false, config_rebuild: false, permissions_rebuild: true }
+          }
+        }
+      ]);
+      assert.equal(await mode(), "auto_enabled");
+      await page.click(redisRule);
+      await page.evaluate(() => {
+        fixture.policy = { ...fixture.policy, revision: 6 };
+        fixture.render(fixture);
+      });
+      assert.equal(await page.$eval(redisRule, el => el.disabled && el.checked), true);
+      assert.equal(await page.$eval("[data-repair-save]", el => el.hidden), true);
+      await page.click(".repair-save button:not([data-repair-save])");
+      assert.equal(await page.$eval(redisRule, el => el.disabled || el.checked), false);
+      assert.equal(await page.evaluate(() => fixture.writes.length), 1);
+    } finally {
+      await browser.close();
     }
   }
 );

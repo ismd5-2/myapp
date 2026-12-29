@@ -439,7 +439,9 @@
         "services/moduleAutoRecovery.js",
         "services/incidentCenter.js",
         "routers/coreAdmin.js",
+        "admin-assets/css/repair-center.css",
         "admin-assets/js/repair-center.js",
+        "admin-assets/js/repair-recovery.js",
         "admin-assets/js/core-platform.js",
         "migrations/*repair_center.js",
         "test/**/repair-center*.js"
