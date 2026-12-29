@@ -213,10 +213,11 @@ for (const channel of ["zalo", "telegram"]) {
                 assert.equal(await page.$eval(save, n => n.textContent), label.saveWait);
                 if (width === 320) {
                   assert.equal(await page.$eval(field, n => n.value), "");
-                  await page.type(field, "31");
+                  assert.deepEqual(await page.$eval(field, n => [n.min, n.max, n.placeholder]), ["2", "300", "25"]);
+                  await page.type(field, "301");
                   assert.ok(await page.$eval(save, n => n.disabled));
                   await page.$eval(field, n => (n.value = ""));
-                  await page.type(field, "12");
+                  await page.type(field, "300");
                   const saved = page.waitForResponse(
                     r => r.url().endsWith("/" + channel + "-policy") && r.request().method() === "POST"
                   );
@@ -226,10 +227,10 @@ for (const channel of ["zalo", "telegram"]) {
                   await page.$eval("#mcp-" + channel + "-pane-events [data-" + channel + "-action=refresh]", n =>
                     n.click()
                   );
-                  await page.waitForFunction(s => document.querySelector(s)?.value === "12", {}, field);
+                  await page.waitForFunction(s => document.querySelector(s)?.value === "300", {}, field);
                   const updated = await require("../../models/Mcp").Client.findById(client._id).lean();
                   assert.equal(updated.generation, client.generation);
-                  assert.equal(updated.waitTimeoutSeconds, 12);
+                  assert.equal(updated.waitTimeoutSeconds, 300);
                 }
               }
               const layout = await page.$eval("#mcp-" + channel + "-pane-" + tab, n => {

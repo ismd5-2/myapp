@@ -8,11 +8,12 @@ const waitersByChannel = require("../zaloBot/waiters");
 const { forChannels } = require("../zaloBot/channels");
 
 const query = z.strictObject({
+  kind: z.enum(["group", "private"]).optional(),
   cursor: z.string().min(1).max(1024).optional(),
   timeout: z
     .string()
     .regex(/^[1-9]\d{0,8}$/)
-    .transform(value => Math.min(30, Number(value)))
+    .transform(value => Math.min(300, Number(value)))
     .optional()
 });
 const unavailable = { status: 503, headers: { "Retry-After": "2" } };
@@ -22,28 +23,35 @@ module.exports = forChannels(({ channel, select }) => {
     waiters = select(waitersByChannel);
 
   async function poll(req, origin, input, signal, setDeadline) {
-    const { client, challenge, digest } = await transport.bearer(req, origin);
+    const { client, challenge, digest } = await transport.bearer(req, origin, signal);
     signal.throwIfAborted();
     const unauthorized = { status: 401, headers: challenge.headers };
     if (!client) return unauthorized;
     if (!input.success) return { status: 400, body: { error: "invalid_request" } };
     if (client.tool !== channel + "_group_send") return { status: 403 };
-    // Leave legacy callers' explicit 26–30 second waits intact until a cap is saved.
-    const cap = client.waitTimeoutSeconds;
-    const deadline = setDeadline(Math.min(input.data.timeout ?? cap ?? 25, cap ?? 30));
+    if (channel !== "zalo" && input.data.kind) return { status: 400, body: { error: "invalid_request" } };
+    // A group setting must never affect Zalo private messages.
+    const personal = input.data.kind === "private";
+    const cap = personal ? undefined : client.waitTimeoutSeconds;
+    const deadline = setDeadline(Math.min(input.data.timeout ?? cap ?? 25, cap ?? 300, personal ? 30 : 300));
+    signal.throwIfAborted();
     const actor = await access.principal(client, client.grant);
     signal.throwIfAborted();
     if (!actor) return { status: 403 };
-    if (!catalog.names(client).includes(channel + "_group_messages_list"))
+    if (!catalog.names(client).includes(channel + (personal ? "_private_messages_list" : "_group_messages_list")))
       return { body: { events: [], nextCursor: null, hasMore: false } };
     let scan;
     try {
-      scan = inbox.groupEvents(client, input.data.cursor, signal);
+      scan = inbox.groupEvents(client, input.data.cursor, personal, signal);
     } catch {
       return { status: 400, body: { error: "invalid_cursor" } };
     }
-    const until = Math.min(deadline, client.grant.accessUntil.getTime(), actor.until);
-    const { page, reason } = await waiters.wait(client, until, signal, scan);
+    // OAuth access tokens live for 300 s. Finish a long idle poll while
+    // the grant is still valid for the final authorization check. Never
+    // extend the grant or keep returning empty pages at the expiry boundary.
+    const expires = Math.min(client.grant.accessUntil.getTime(), actor.until);
+    const until = Math.min(deadline, expires - Date.now() > 2000 ? expires - 2000 : expires);
+    const { page, reason } = await waiters.wait(client, until, signal, scan, personal);
     signal.throwIfAborted();
     if (reason === "drain") return unavailable;
     // Keep idle timeouts out of tool activity. Audit disclosure before the
@@ -54,7 +62,8 @@ module.exports = forChannels(({ channel, select }) => {
     };
     await record("allow", "ok");
     signal.throwIfAborted();
-    const fresh = await transport.authenticate(digest, origin, req);
+    const fresh = await transport.authenticate(digest, origin, req, signal);
+    signal.throwIfAborted();
     if (!fresh || fresh._id !== client._id || fresh.generation !== client.generation) {
       await record("deny", "revoked");
       return unauthorized;
@@ -87,10 +96,14 @@ module.exports = forChannels(({ channel, select }) => {
     const setDeadline = seconds => {
       clearTimeout(timer);
       const deadline = started + seconds * 1000;
-      timer = setTimeout(abort, Math.max(0, deadline + 1000 - Date.now()));
+      const remaining = deadline + 1000 - Date.now();
+      if (remaining <= 0) abort();
+      else timer = setTimeout(abort, remaining);
       return deadline;
     };
-    setDeadline(input.data?.timeout ?? 30);
+    // Until we know which registration owns the bearer, budget at most
+    // the smallest supported admin setting plus the final-check allowance.
+    setDeadline(Math.min(2, input.data?.timeout ?? 2));
     res.once("close", abort);
     try {
       const {

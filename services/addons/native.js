@@ -183,6 +183,7 @@ function context(doc, directory) {
       telegramWebhook:
         doc._id === "telegram-bot"
           ? Object.freeze({
+              authorized: token => require("../telegramBot/ownership").authorizedAddon(token),
               reserve: token => require("../telegramBot/ownership").reserve("addon", token),
               release: token => require("../telegramBot/ownership").release("addon", token)
             })

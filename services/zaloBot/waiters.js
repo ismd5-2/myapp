@@ -24,7 +24,7 @@ module.exports = forChannels(({ channel }) => {
     for (const wake of active.values()) wake("drain");
   }
 
-  async function claim(client, id, signal) {
+  async function claim(client, id, field, signal) {
     // Long polls have a separate sliding window so idle waits never spend
     // the tool budget needed to list, reply and acknowledge.
     const recent = {
@@ -50,7 +50,8 @@ module.exports = forChannels(({ channel }) => {
       .lean();
   }
 
-  async function wait(client, deadline, signal, scan) {
+  async function wait(client, deadline, signal, scan, personal = false) {
+    const field = personal && channel === "zalo" ? "zaloPrivateWait" : channel + "Wait";
     if (signal.aborted) return { reason: "closed" };
     const id = randomUUID();
     let timer, previous, page, reason, released;
@@ -66,7 +67,7 @@ module.exports = forChannels(({ channel }) => {
     active.set(id, wake);
     signal.addEventListener("abort", abort, { once: true });
     try {
-      previous = await claim(client, id, signal);
+      previous = await claim(client, id, field, signal);
       if (!previous) return { reason: "quota" };
       notify(previous[field], true);
       if (signal.aborted) return { reason: "closed" };

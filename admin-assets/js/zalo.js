@@ -113,12 +113,32 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     try {
       if (warning && !(await App.confirm(t(warning)))) return;
       if (!alive() || !(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !alive()) return;
+      if (channel === "zalo" && body.media?.base64.length > 700000) {
+        const { base64, ...meta } = body.media;
+        const upload = crypto.randomUUID().replaceAll("-", "").slice(0, 24),
+          size = 2 * 1024 * 1024,
+          count = Math.ceil(base64.length / size);
+        for (let position = 0; position < count; position++) {
+          if (!alive()) return;
+          notice.textContent = t("uploading") + " " + (position + 1) + " / " + count;
+          await request("stagePart", {
+            upload,
+            position,
+            base64: base64.slice(position * size, (position + 1) * size)
+          });
+        }
+        delete body.media;
+        body.staged = { upload, count, ...meta };
+        notice.replaceChildren();
+      }
       const res = await request(action, body);
       if (!alive()) return;
       dirty = false;
       notice.replaceChildren();
       clearTimeout(pinTimer);
-      if (res.command) {
+      if (res.sample)
+        notice.append(el("strong", t("sample") + " · " + (res.sample === "empty" ? t("noData") : res.sample)));
+      else if (res.command) {
         if (res.username) notice.append(note("verifyHelp"), el("strong", "@" + res.username));
         else notice.append(note("pinHelp"));
         raw(notice, res.command);
@@ -185,6 +205,10 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       const create = card(t("add"));
       const name = field(create, "name"),
         token = field(create, "token", "password");
+      if (channel === "telegram" && can("roles"))
+        import("/api/admin/assets/js/telegram-roles.js")
+          .then(() => window.watchTelegramRole(token, "core"))
+          .catch(() => {});
       create.append(note("secretHelp"));
       const storeMode = channel === "telegram" && field(create, "shopMode", "checkbox", false);
       const actions = row();
@@ -232,6 +256,16 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         : []),
       button("pause", () => submit("pause", { bot: bot._id }, "pauseAsk"), "light-danger")
     );
+    if (channel === "zalo" && can("keys")) {
+      const detach = key =>
+        button(
+          key,
+          () => submit(key, { bot: bot._id, confirm: true }, key + "Ask"),
+          key === "deleteWebhook" ? "light-danger" : "light-primary"
+        );
+      move.append(detach("deleteWebhook"));
+      if (!bot.active && data.allowed.poll) move.append(detach("getUpdates"));
+    }
     status.append(move);
     settings(bot, false);
   }
@@ -353,6 +387,42 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     a.append(
       el("div", t("checked") + " · " + stamp(bot.tested) + " · " + (bot.diagnostic || "–"), "text-gray-600 fs-7")
     );
+    if (channel === "zalo" && data.diagnostics) {
+      const d = data.diagnostics;
+      a.append(
+        el(
+          "div",
+          [bot.accountName, bot.accountType, bot.hookUpdated && t("hookUpdated") + " · " + stamp(bot.hookUpdated)]
+            .filter(Boolean)
+            .join(" · "),
+          "fs-7 text-gray-700"
+        )
+      );
+      if (bot.hookHint) a.append(el("div", bot.hookHint, "alert alert-light-warning"));
+      const status = row();
+      a.append(status);
+      for (const [label, on] of [
+        ["scanner", d.scannerConfigured],
+        ["speech", d.transcriptionConfigured]
+      ]) {
+        status.append(
+          el(
+            "span",
+            t(label) + " · " + t(on ? "configured" : "notConfigured"),
+            "badge text-wrap badge-light-" + (on ? "success" : "warning")
+          )
+        );
+      }
+      if (d.scannerConfigured && !d.scannerOnline) a.append(note("scannerOffline", "danger"));
+      if (!d.scannerConfigured) a.append(note("scanHelp", "warning"));
+      if (bot.week) {
+        const stats = row();
+        stats.append(el("strong", t("week")));
+        for (const state of ["accepted", "failed", "unknown", "cancelled"])
+          stats.append(el("span", t(state) + " · " + (bot.week[state] || 0), "badge badge-light-primary text-wrap"));
+        a.append(stats);
+      }
+    }
     if (!bot.groups) a.append(note("noGroups", "warning"));
     for (const c of data.connections.filter(c => c.bot === bot._id)) {
       const group = card(c.name + " · MCP");
@@ -405,16 +475,31 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       button("mcpLink", () => App.navigate("/admin?tab=core&coreTab=mcp"))
     );
   }
+  const acceptFiles = () =>
+    channel === "zalo" && data.diagnostics
+      ? ["jpeg", ...data.diagnostics.formats].map(f => "." + f).join(",")
+      : ".png,.jpg,.jpeg,.pdf,.xlsx,.aac";
   async function attach(input, file, sticker) {
     if (sticker.value) input.sticker = sticker.value;
     const attachment = file.files[0];
     if (attachment) {
-      if (attachment.size > 524288) throw new Error(t("invalid"));
       const format = attachment.name
         .split(".")
         .pop()
         .toLowerCase()
         .replace(/^jpeg$/, "jpg");
+      const pictures = ["png", "jpg", "webp"];
+      const limit =
+        channel === "telegram" ? 524288 : (pictures.includes(format) ? 10 : format === "aac" ? 16 : 50) * 1024 * 1024;
+      if (
+        !attachment.size ||
+        attachment.size > limit ||
+        !acceptFiles()
+          .split(",")
+          .includes("." + format) ||
+        input.sticker
+      )
+        throw new Error(t("invalid"));
       const base64 = await new Promise((resolve, reject) => {
         const r = new FileReader();
         r.onload = () => resolve(r.result.split(",")[1]);
@@ -422,6 +507,15 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         r.readAsDataURL(attachment);
       });
       input.media = { format, base64 };
+      if (channel === "zalo" && !pictures.includes(format) && format !== "aac")
+        input.media.fileName =
+          (attachment.name
+            .slice(0, -format.length - 1)
+            .normalize("NFC")
+            .replace(/[^\p{L}\p{N} _()-]/gu, "_")
+            .slice(0, 100) || "file") +
+          "." +
+          format;
     }
   }
   function library(parent, target) {
@@ -441,7 +535,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     );
     const alias = field(area, "assetAlias");
     const file = field(area, "media", "file");
-    file.accept = ".png,.jpg,.jpeg,.pdf,.xlsx,.aac";
+    file.accept = acceptFiles();
     const sticker = field(area, "sticker");
     const days = options(
       area,
@@ -519,8 +613,23 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         a.append(fold);
         const text = field(form, "text", "textarea");
         text.maxLength = 2000;
+        const mode =
+          channel === "zalo" &&
+          options(
+            form,
+            "formatting",
+            [
+              ["", t("plainText")],
+              ["markdown", "Markdown"],
+              ["html", "HTML"],
+              ["b", t("bold")],
+              ["i", t("italic")],
+              ["u", t("underline")]
+            ],
+            ""
+          );
         const file = field(form, "media", "file");
-        file.accept = ".png,.jpg,.jpeg,.pdf,.xlsx,.aac";
+        file.accept = acceptFiles();
         const sticker = field(form, "sticker");
         const eventId = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
         form.append(
@@ -529,6 +638,12 @@ window.renderZalo = (panel, active, channel = "zalo") => {
             async () => {
               const input = { target: targetId, eventId };
               if (text.value) input.text = text.value;
+              if (mode?.value) {
+                if (!text.value || file.files[0] || sticker.value) throw new Error(t("invalid"));
+                if (mode.value.length === 1)
+                  input.text_styles = [{ start: 0, len: text.value.length, st: [mode.value] }];
+                else input.parse_mode = mode.value;
+              }
               await attach(input, file, sticker);
               await submit("send", input, "sendAsk");
             },
@@ -589,6 +704,17 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         if (p.excerpt) raw(a, p.excerpt);
       }
       if (p.assetAlias) a.append(el("strong", t("assetAlias") + " · " + p.assetAlias));
+      if (p.formatting) raw(a, JSON.stringify(p.formatting));
+      if (p.assetFormat)
+        a.append(
+          el("span", [p.assetFormat, p.fileSize && Math.ceil(p.fileSize / 1024) + " KiB"].filter(Boolean).join(" · "))
+        );
+      if (p.thumbnail) {
+        const img = el("img", "", "rounded mw-100 align-self-start");
+        img.alt = p.assetAlias;
+        img.src = "data:image/jpeg;base64," + p.thumbnail;
+        a.append(img);
+      }
       if (p.text) raw(a, p.text);
       const actions = row();
       a.append(actions);
@@ -612,6 +738,8 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         el("div", stamp(r.createdAt) + " · " + r.topic + " · " + (r.reason || "–"), "text-gray-600 fs-7"),
         el("code", r._id, "fs-8 text-break")
       );
+      if (channel === "zalo" && ["424", "429", "413", "415", "unknown"].includes(r.reason))
+        line.append(note("api_" + r.reason, "warning"));
       if (r.decisionReason)
         line.append(el("div", t(r.mode) + " · " + t("reason_" + r.decisionReason), "fs-7 text-gray-700"));
       if (r.assetAlias) line.append(el("div", r.assetAlias));
@@ -679,9 +807,22 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       nav.append(n);
     }
     if (channel === "telegram" && bot?.purpose === "storefront") nav.append(link("storefront"));
+    if (channel === "telegram" && can("roles")) nav.append(link("roleTitle"));
     nav.append(more);
     root.replaceChildren(header, nav, notice, page);
     page.replaceChildren();
+    if (tab === "roleTitle" && channel === "telegram" && can("roles")) {
+      const slot = box("d-flex flex-column gap-4 min-w-0");
+      page.append(slot);
+      import("/api/admin/assets/js/telegram-roles.js")
+        .then(() => {
+          if (alive() && slot.isConnected) return window.renderTelegramRoles(slot, signal, refresh);
+        })
+        .catch(() => {
+          if (slot.isConnected) slot.append(note("unavailable", "danger"));
+        });
+      return;
+    }
     if (!bot && tab !== "config") {
       page.append(note("empty"));
       if (can("bots.manage")) page.append(button("add", () => enter("config"), "primary"));
@@ -734,7 +875,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (alive() && !busy && !dirty && tab !== "storefront") refresh();
+      if (alive() && !busy && !dirty && tab !== "storefront" && tab !== "roleTitle") refresh();
     }, 300);
   }
   function permissions() {

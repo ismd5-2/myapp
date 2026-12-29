@@ -16,13 +16,18 @@ const transport = require("../../services/egress/transport");
 const uri = process.env.ZALO_TEST_MONGO_URI || process.env.MONGO_URI || "";
 const secret = () => randomBytes(32).toString("base64url");
 const callback = "https://client.example.invalid/zalo";
+const options = {
+  timeout: 60000,
+  skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
+};
+test("Zalo media over OAuth with separate group and private grants", options, scenario(true));
 test(
   "Zalo pairing and an isolated MCP client with real PKCE, manual consent, deduplication and revocation",
-  {
-    timeout: 60000,
-    skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
-  },
-  async t => {
+  options,
+  scenario(false)
+);
+function scenario(mediaFlow) {
+  return async t => {
     await mongoose.connect(uri, { dbName: "app_ci_zalo_" + randomBytes(8).toString("hex") });
     globalThis.configs = Object.freeze({
       setup_completed: true,
@@ -150,6 +155,226 @@ test(
     assert.equal(client.zalo.groups[0].alias, group.alias);
     assert.doesNotMatch(JSON.stringify(client), /raw-GROUP|dummyForTests|testhook/);
     assert.equal(client.zalo.policyVersion, 1);
+    if (mediaFlow) {
+      const path = "mcp/clients/" + client.id + "/zalo-policy";
+      const policy = {
+        ...client.zalo.groups[0].policy,
+        readIncoming: true,
+        allowReply: true,
+        ackIncoming: true,
+        incomingTypes: ["image", "link", "voice", "file", "sticker"],
+        upload: true,
+        library: true,
+        richText: true,
+        typing: true,
+        botInfo: true,
+        transcribe: true,
+        types: ["text", "png", "webp", "sticker", "pdf", "aac"]
+      };
+      await q(path, { revision: client.zalo.revision, policy, groupRef, action: "save", automatic: true });
+      await q(path, {
+        revision: client.zalo.revision + 1,
+        policy: { ...policy, audience: "linked", allowInitiate: false },
+        action: "save"
+      });
+      await send("aiSettings", { revision: 0, media: true, links: false, auto: false });
+      const app = (await q("mcp")).clients.find(c => c.id === client.id);
+      const auth = await require("../helpers/bot-mcp-client")({
+        client: app,
+        channel: "zalo",
+        endpoint,
+        callback,
+        q
+      });
+      sdk = auth.sdk;
+      assert.equal((await sdk.listTools()).tools.length, 20);
+      const call = (name, args = {}) => sdk.callTool({ name: "zalo_" + name, arguments: args });
+      const invoke = async (name, args) => {
+        const result = await call(name, args);
+        assert.ok(!result.isError, name);
+        return result.structuredContent;
+      };
+      const bytes = await require("sharp")({ create: { width: 16, height: 16, channels: 3, background: "red" } })
+        .png()
+        .toBuffer();
+      const media = require("../../services/zaloBot/media");
+      t.mock.method(media, "download", async url => {
+        assert.equal(url, "https://cdn.zdn.vn/private");
+        return bytes;
+      });
+      const post = async (kind, type, fields) => {
+        const response = await fetch(base + "/api/integrations/zalo/webhook/" + bot._id, {
+          method: "POST",
+          headers: { "content-type": "application/json", "X-Bot-Api-Secret-Token": "testhook" },
+          body: JSON.stringify({
+            event_name: "message." + type + ".received",
+            message: { ...message(kind), date: Date.now(), ...fields }
+          })
+        });
+        assert.equal(response.status, 200);
+      };
+      await post("GROUP", "link", { link_url: "https://example.com/page", title: "Menu" });
+      const link = (await invoke("group_messages_list")).messages[0];
+      assert.equal((await invoke("link_preview", { attachmentRef: link.messageRef })).site, "example.com");
+      assert.equal(media.download.mock.calls.length, 0);
+      assert.equal((await invoke("bot_info")).name, bot.name);
+      assert.ok((await invoke("chat_action", { groupRef, action: "typing" })).ok);
+      assert.equal(
+        (await invoke("group_preview", { groupRef, text: "**Chào**", parse_mode: "markdown" })).decision,
+        "review"
+      );
+      await webhook({ ...message("PRIVATE", "Xin"), date: Date.now() });
+      await worker.deliver({ requestId: (await Delivery.findOne({ source: "consent" }))._id });
+      await webhook({ ...message("PRIVATE", "/ai on"), date: Date.now() });
+      const requests = [];
+      transport.fetchJSON.mock.mockImplementation(async (url, opts) => {
+        requests.push([url.pathname.split("/").pop(), opts.body]);
+        return { ok: true, json: async () => ({ ok: true, result: { message_id: secret() } }) };
+      });
+      let savedGroup;
+      for (const kind of ["GROUP", "PRIVATE"]) {
+        const group = kind === "GROUP";
+        const prefix = group ? "group" : "private";
+        await post(kind, "image", { photo_url: "https://cdn.zdn.vn/private", caption: "Bảng giá" });
+        if (!group) {
+          const result = await fetch(endpoint + "/zalo/events/wait?kind=private&timeout=1", {
+            headers: { Authorization: "Bearer " + auth.bearer }
+          });
+          assert.ok((await result.json()).events[0].conversationRef);
+        }
+        const page = await invoke(prefix + "_messages_list");
+        assert.doesNotMatch(JSON.stringify(page), /cdn\.zdn|raw-|rawWebhook/);
+        const photo = page.messages.find(m => m.type === "image");
+        assert.equal(photo.caption, "Bảng giá");
+        const reference = { attachmentRef: photo.attachments[0].attachmentRef };
+        const read = await call("attachment_read", reference);
+        assert.equal(read.content[1]?.type, "image");
+        assert.equal((await require("sharp")(Buffer.from(read.content[1].data, "base64")).metadata()).width, 16);
+        const dest = { ...(group && { groupRef }), replyToMessageRef: photo.messageRef };
+        const asset = await invoke("asset_upload", {
+          ...dest,
+          alias: "Example",
+          format: "png",
+          base64: bytes.toString("base64")
+        });
+        assert.equal((await invoke("asset_list", dest)).assets[0].assetRef, asset.assetRef);
+        const tool = group ? "group" : "private_reply";
+        const args = { ...dest, replyMode: "plain_allowed", text: "Ảnh " + kind, assetRef: asset.assetRef };
+        if (group) savedGroup = asset.assetRef;
+        else assert.equal((await invoke(tool + "_preview", { ...args, assetRef: savedGroup })).decision, "block");
+        assert.equal((await invoke(tool + "_preview", args)).decision, "review");
+        const submit = () => invoke(tool + "_send", { ...args, eventId: kind });
+        const ticket = await submit();
+        assert.equal(ticket.state, "pending_approval");
+        assert.equal((await submit()).requestId, ticket.requestId);
+        const row = (await q("zalo")).pending.find(p => p._id === ticket.requestId);
+        assert.ok(row.thumbnail);
+        await send("approve", { requestId: ticket.requestId, digest: row.hash });
+        await worker.deliver(ticket);
+        assert.equal((await Delivery.findById(ticket.requestId)).state, "accepted");
+        assert.equal(requests.at(-1)[0], "sendPhoto");
+        assert.ok(requests.at(-1)[1].includes(Buffer.from("raw-" + kind)));
+        assert.ok(requests.at(-1)[1].includes(Buffer.from(args.text)));
+        await invoke(prefix + "_messages_ack", { messageRefs: [photo.messageRef] });
+        assert.equal((await call("attachment_read", reference)).isError, true);
+      }
+      assert.equal(requests.length, 2);
+      // Exercise more than one minute's tools without changing the registration limit.
+      await Registration.updateOne({ _id: client.id }, { $set: { requests: [] } });
+      const sticker = await invoke("asset_upload", { groupRef, format: "sticker", alias: "Hi", sticker: "1234" });
+      const stickerTicket = await invoke("send_sticker", { groupRef, assetRef: sticker.assetRef, eventId: "sticker" });
+      assert.equal(stickerTicket.state, "pending_approval");
+      assert.equal(
+        (await invoke("send_file", { groupRef, assetRef: sticker.assetRef, eventId: "wrong" })).reason,
+        "type"
+      );
+      const audio = Buffer.from("fff15080011ffc00", "hex");
+      media.download.mock.mockImplementation(async () => audio);
+      await post("GROUP", "voice", { voice_url: "https://cdn.zdn.vn/audio" });
+      const voice = (await invoke("group_messages_list")).messages.find(m => m.type === "voice");
+      const voiceArgs = { attachmentRef: voice.messageRef };
+      assert.equal((await call("attachment_read", voiceArgs)).content[1]?.type, "audio");
+      const key = "ZALO_TRANSCRIBE_URL";
+      const old = process.env[key];
+      try {
+        delete process.env[key];
+        assert.equal((await call("voice_transcribe", voiceArgs)).isError, true);
+        process.env[key] = "https://speech.example.invalid/transcribe";
+        transport.fetchJSON.mock.mockImplementation(async (url, opts) => {
+          if (url.hostname === "speech.example.invalid") {
+            assert.ok(opts.body.includes(audio));
+            return { ok: true, json: async () => ({ text: "Xin chào" }) };
+          }
+          requests.push([url.pathname.split("/").pop(), opts.body]);
+          return { ok: true, json: async () => ({ ok: true, result: { message_id: secret() } }) };
+        });
+        assert.equal((await invoke("voice_transcribe", voiceArgs)).transcript, "Xin chào");
+      } finally {
+        if (old === undefined) delete process.env[key];
+        else process.env[key] = old;
+      }
+      const rich = await invoke("group_send", {
+        groupRef,
+        text: "<b>Giá hôm nay</b>",
+        parse_mode: "html",
+        eventId: "rich"
+      });
+      await send("approve", { requestId: rich.requestId, digest: (await Delivery.findById(rich.requestId)).hash });
+      await worker.deliver(rich);
+      assert.equal(JSON.parse(requests.at(-1)[1]).parse_mode, "html");
+      const binary = (input, token) =>
+        fetch(endpoint + "/zalo/assets", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/octet-stream",
+            "X-Zalo-Meta": Buffer.from(JSON.stringify(input)).toString("base64url")
+          },
+          body: bytes
+        });
+      const meta = { groupRef, alias: "Binary", format: "png" };
+      assert.equal((await binary(meta, secret())).status, 401);
+      assert.equal((await binary({ ...meta, groupRef: common.id() }, auth.bearer)).status, 403);
+      const upload = await binary(meta, auth.bearer);
+      assert.equal(upload.status, 201);
+      assert.equal((await upload.json()).format, "png");
+      const staging = common.id();
+      await send("stagePart", { upload: staging, position: 0, base64: bytes.toString("base64") });
+      const packet = await send("send", {
+        target: groupRef,
+        eventId: common.id(),
+        staged: { upload: staging, count: 1, format: "png" }
+      });
+      await worker.deliver(packet);
+      assert.equal(requests.at(-1)[0], "sendPhoto");
+      const segments = require("../../services/zaloBot/segments");
+      const large = { format: "txt", base64: Buffer.alloc(4 * 1024 * 1024, 65).toString("base64") };
+      const stored = await segments.persist(user._id, new Date(Date.now() + 60000), large);
+      assert.ok(stored.collectionRef);
+      assert.equal((await segments.read(user._id, stored)).base64 === large.base64, true);
+      await assert.rejects(segments.read(new mongoose.Types.ObjectId(), stored));
+      await assert.rejects(segments.read(user._id, { ...stored, checksum: "no" }));
+      let hookUrl = "https://other.example.invalid";
+      transport.fetchJSON.mock.mockImplementation(async url => {
+        const method = url.pathname.split("/").pop();
+        if (method === "deleteWebhook") hookUrl = "";
+        const result =
+          method === "getMe"
+            ? { id: "example", account_name: "Account", account_type: "BASIC" }
+            : method === "getUpdates"
+              ? { event_name: "message.file.received", message: { text: "confidential" } }
+              : { url: hookUrl, updated_at: Date.now() };
+        return { ok: true, json: async () => ({ ok: true, result }) };
+      });
+      const confirmed = { bot: bot._id, confirm: true };
+      await send("getUpdates", confirmed, 409);
+      await send("deleteWebhook", confirmed, 409);
+      hookUrl = base + "/api/integrations/zalo/webhook/" + bot._id;
+      await send("deleteWebhook", confirmed);
+      assert.equal((await Bot.findById(bot._id)).mcp, false);
+      assert.deepEqual(await send("getUpdates", confirmed), { sample: "message.file.received" });
+      return;
+    }
     // A registration created before the rollout must keep its exact binding and four scopes.
     const legacy = await require("../../services/zaloBot/profiles").bind(user, registration.zaloGroups, {
       legacy: true
@@ -159,7 +384,13 @@ test(
       { $set: { zalo: legacy.snapshot, binding: legacy.binding }, $unset: { zaloVersion: 1, zaloRoutes: 1 } }
     );
     async function connect(client) {
-      const connection = await require("../helpers/bot-mcp-client")({ client, channel: "zalo", endpoint, callback, q });
+      const connection = await require("../helpers/bot-mcp-client")({
+        client,
+        channel: "zalo",
+        endpoint,
+        callback,
+        q
+      });
       sdk = connection.sdk;
       return connection.bearer;
     }
@@ -293,13 +524,22 @@ test(
     const readLimit = async () => (await q(path + "/zalo-webhook")).waitTimeoutSeconds;
     await t.test("the admin limit caps explicit waits without rotating the grant", async () => {
       assert.equal(await readLimit(), null);
-      for (const invalid of [0, 1, 2.5, 31, "12"]) await waitLimit(null, invalid, 400);
-      await waitLimit(null, 2);
+      for (const invalid of [0, 1, 2.5, 301, "12"]) await waitLimit(null, invalid, 400);
+      await waitLimit(null, 300);
+      assert.equal(await readLimit(), 300);
+      const expires = new Date(Date.now() + 4200);
+      await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": expires } });
+      const nearExpiry = await wait(bearer);
+      assert.equal(nearExpiry.status, 200);
+      assert.deepEqual((await nearExpiry.json()).events, []);
+      assert.ok(Date.now() < expires.getTime());
+      await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": saved.grant.accessUntil } });
+      await waitLimit(300, 2);
       assert.equal(await readLimit(), 2);
       await waitLimit(null, 15, 409);
       // Exercise the real HTTP deadline. The test client's five-second guard
       // aborts the request if the original 25-second timeout wins.
-      const result = await wait(bearer, { timeout: 25 });
+      const result = await wait(bearer, { timeout: 300 });
       assert.equal(result.status, 200);
       assert.deepEqual((await result.json()).events, []);
       assert.equal(await waiting(), null);
@@ -602,5 +842,5 @@ test(
     for (const secretValue of [bearer, msg.text, idle.nextCursor])
       assert.equal(JSON.stringify(audit).includes(secretValue), false);
     assert.doesNotMatch(JSON.stringify([audit, await q("zalo")]), /raw-GROUP|dummyForTests|testhook|Nghiệm thu nội bộ/);
-  }
-);
+  };
+}

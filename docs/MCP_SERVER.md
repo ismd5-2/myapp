@@ -38,7 +38,7 @@ Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng I
 
 ## Quyền và thao tác
 
-- `mcp.read` xem trạng thái và các đăng ký thuộc tài khoản hiện tại. `mcp.write` bao gồm quyền đọc, tạo và xóa đăng ký, duyệt hoặc từ chối, thu hồi kết nối của chính mình. Mỗi tài khoản tối đa 12 đăng ký.
+- `mcp.read` xem trạng thái và các đăng ký thuộc tài khoản hiện tại. `mcp.write` bao gồm quyền đọc, tạo và xóa đăng ký, duyệt hoặc từ chối, thu hồi kết nối của chính mình. Không giới hạn tổng số đăng ký MCP. Danh sách hiển thị các ứng dụng mới nhất trước. Chọn **Xem thêm ứng dụng** để xem các đăng ký cũ hơn. Các giới hạn công cụ, tần suất, phiên và quyền riêng của từng kênh vẫn áp dụng.
 - Bật hoặc ngắt toàn bộ kết nối vào cần cả `mcp.write` và `system.write`. Bật, tạo, xóa, xem thử, cho phép kết nối lại và đồng ý cấp quyền cần bằng chứng xác minh Admin trong 5 phút trên đúng phiên và thiết bị. Có thể ngắt hoặc từ chối ngay khi không còn bằng chứng gần đây, vẫn cần phiên, thiết bị, CSRF và quyền tương ứng.
 - Với sức khỏe và phiên bản cần thêm `system.read`. Với tác vụ cần quyền theo `services/tasks/access.js`. Ví dụ người được ủy quyền đọc CoreJob cần `tasks.read` và `jobs.read`. Chính sách của Trung tâm tác vụ vẫn áp dụng cho tài khoản có `system.read`.
 - Mỗi lần gọi kiểm tra chủ tài khoản, phạm vi, nguồn và công tắc. Với quyền gắn đăng nhập, kiểm tra thêm thiết bị, phiên bản tin cậy, phiên và chính sách phiên đơn. Kiểm tra lại khi chuẩn bị trả kết quả thành công, sau khi ghi nhật ký. Ứng dụng không thể tự tạo bằng chứng phê duyệt.
@@ -197,11 +197,12 @@ Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và
 | `GET /mcp/oauth/authorize` | `response_type=code`, `client_id`, `redirect_uri`, `scope` khớp toàn bộ tập đã đăng ký, `resource`, `state` ngẫu nhiên, `code_challenge` và `code_challenge_method=S256`. Trình duyệt tới Admin với mã yêu cầu tạm ở fragment |
 | `POST /mcp/oauth/token` | Form URL encoded gồm `client_id`, `resource`, `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri`. Gia hạn dùng `grant_type=refresh_token`, `client_id`, `resource`, `refresh_token` và có thể kèm lại cùng phạm vi |
 | `POST /mcp/oauth/revoke` | Form URL encoded gồm `client_id`, `token` và tùy chọn `token_type_hint` |
-| `GET /mcp/zalo/events/wait` | [Chờ tin nhóm Zalo](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) bằng Bearer và scope `mcp.zalo.messages.read`. Tham số `cursor` và `timeout` tùy chọn. Mặc định 25 giây, tối đa 30 giây hoặc giới hạn riêng của ứng dụng |
-| `GET /mcp/telegram/events/wait` | [Chờ tin nhóm Telegram](TELEGRAM_BOT.md#chờ-tin-nhóm-qua-oauth) với scope `mcp.telegram.messages.read`. Cùng cách tính thời gian chờ |
+| `GET /mcp/zalo/events/wait` | [Chờ sự kiện theo từng kênh](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) bằng Bearer. Mặc định chờ tin nhóm. Dùng `kind=private` và scope đọc tin riêng để chờ chat riêng. Thời gian chờ nhóm mặc định 25 giây, tối đa 300 giây theo cấu hình ứng dụng. Chat riêng tối đa 30 giây. |
+| `GET /mcp/telegram/events/wait` | [Chờ tin nhóm Telegram](TELEGRAM_BOT.md#chờ-tin-nhóm-qua-oauth) với scope `mcp.telegram.messages.read`. Cùng cách tính thời gian chờ nhóm. |
+| `POST /mcp/zalo/assets` | [Tải nhị phân](ZALO_MCP_DIALOGUE.md#ảnh-và-tệp-cho-mọi-ứng-dụng-mcp) với Bearer và scope `mcp.zalo.assets.upload`. Nhận mã tệp tạm trong đúng cuộc trò chuyện. |
 | `POST /mcp` | Streamable HTTP, một JSON-RPC cho mỗi POST, phản hồi JSON. Không mở kênh SSE thường trực. Gửi Bearer trong header và Accept gồm application/json, text/event-stream |
 
-SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời `POST /mcp` là 3 giây.
+SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời `POST /mcp` mặc định là 3 giây. Các công cụ Zalo đọc tệp, tải tạm, phiên âm và báo đang nhập có tối đa 50 giây.
 
 ### API quản trị theo ứng dụng
 
@@ -212,7 +213,7 @@ Các đường dẫn sau dùng chung tiền tố `/api/admin/core/mcp/clients/:i
 | `POST /preview` | `{}` hoặc `{ "tool": "system_health", "arguments": {} }` | Công cụ đọc, xác minh gần đây, quyền quản lý và quyền nguồn, chưa bị dừng |
 | `GET /activity` | Không có | Quyền đọc MCP và nhật ký |
 | `GET /zalo-webhook` hoặc `GET /telegram-webhook` | Không có | Trả thêm `waitTimeoutSeconds`, mặc định `null`. Cần quyền sửa MCP, sửa kênh và đọc tin. |
-| `POST /zalo-policy` hoặc `POST /telegram-policy` | `{"action":"wait","previous":null,"timeout":12}` | Cùng quyền đọc cấu hình, ứng dụng có nhóm và xác minh gần đây. Gửi giá trị cũ trong `previous`, giá trị mới từ 2 đến 30 giây hoặc `null` để đặt lại. Khi gặp 409, tải lại cấu hình. |
+| `POST /zalo-policy` hoặc `POST /telegram-policy` | `{"action":"wait","previous":null,"timeout":12}` | Cùng quyền đọc cấu hình, ứng dụng có nhóm và xác minh gần đây. Gửi giá trị cũ trong `previous`, giá trị mới từ 2 đến 300 giây hoặc `null` để đặt lại. Khi gặp 409, tải lại cấu hình. |
 | `PUT /duration` | `{"revision":"…","durationHours":0}` | Dùng `durationRevision` hiện tại. Cần `mcp.write`, `system.write` và xác minh gần đây. Chấp nhận 8, 24, 168, 720, 2160 hoặc 0 (Liên tục). Sau khi lưu phải cấp lại OAuth. |
 | `POST /pause` | `{}` | Quyền quản lý, có thể dừng ngay |
 | `POST /resume` | `{"pauseId":"…"}` | Xác minh gần đây, quyền quản lý và quyền nguồn |

@@ -234,3 +234,38 @@ test("Commands are private projections and quiet hours can span midnight in Viet
   assert.equal(quiet(quietHours, Date.parse("2026-12-01T16:00:00Z")), true);
   assert.equal(quiet(quietHours, Date.parse("2026-12-02T01:00:00Z")), false);
 });
+
+test("Zalo media enforces pinned HTTPS host rules, image integrity, safe filenames and rich-text bounds", async () => {
+  const media = require("../../services/zaloBot/media");
+  for (const bad of [
+    "https://localhost/a",
+    "https://cdn.zdn.vn.example.com/x",
+    "http://cdn.zdn.vn/a",
+    "https://u@cdn.zdn.vn/a",
+    "https://cdn.zdn.vn:444/a",
+    "https://127.0.0.1/a"
+  ])
+    assert.throws(() => media.checkedUrl(bad, media.cdn()));
+  assert.equal(media.checkedUrl("https://cdn.zdn.vn/x", media.cdn()).hostname, "cdn.zdn.vn");
+  const bytes = await require("sharp")({ create: { width: 2800, height: 2, channels: 3, background: "blue" } })
+    .webp()
+    .toBuffer();
+  const image = await media.normalize(bytes);
+  assert.equal((await require("sharp")(Buffer.from(image.base64, "base64")).metadata()).width, 2560);
+  assert.equal(api.packet("group", { media: image, text: "Menu" }).method, "sendPhoto");
+  await assert.rejects(media.normalize(Buffer.concat([bytes, Buffer.from("extra")])));
+  const csv = { format: "csv", fileName: "menu.csv", base64: Buffer.from("menu,price").toString("base64") };
+  const file = api.packet("group", { media: csv, text: "Menu" });
+  assert.equal(file.method, "sendFile");
+  assert.ok(file.body.includes(Buffer.from('name="file_name"')));
+  assert.throws(() => api.packet("group", { media: { ...csv, fileName: "wrong.zip" } }));
+  assert.throws(() => api.packet("group", { media: { ...csv, fileName: "../menu.csv" } }));
+  assert.throws(() => api.packet("group", { parse_mode: "markdown", text: "pa**ss**word" }));
+  const data = { text: "Hi", text_styles: [{ start: 0, len: 2, st: ["b", "c_db342e"] }] };
+  assert.deepEqual(api.packet("group", data).fields.text_styles, data.text_styles);
+  assert.throws(() => api.packet("group", { ...data, text: "H" }));
+  assert.throws(() => api.packet("group", { ...data, parse_mode: "html" }));
+  assert.equal(media.limit("pdf"), 50 * 1024 * 1024);
+  assert.equal(media.limit("aac"), 16 * 1024 * 1024);
+  assert.equal(media.limit("webp"), 10 * 1024 * 1024);
+});

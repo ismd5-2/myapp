@@ -1,6 +1,10 @@
-## [Chờ tin nhóm MCP · 1.179.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
+## [Chờ tin nhóm MCP · 1.182.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
 
-Quản trị viên có thể đặt 2–30 giây cho từng ứng dụng Zalo hoặc Telegram tại thẻ Sự kiện. Máy chủ giới hạn toàn bộ yêu cầu và kiểm tra hộp thư sau mỗi 5 giây nếu chưa nhận được tín hiệu. Mẫu Node.js đọc bù khi hết hạn phía máy khách. Cần kiểm tra riêng tiến trình Muse đang chạy.
+Quản trị viên có thể đặt 2–300 giây cho từng ứng dụng Zalo hoặc Telegram tại thẻ Sự kiện. Mặc định 25 giây. Máy chủ giới hạn toàn bộ yêu cầu và kiểm tra hộp thư sau mỗi 5 giây nếu chưa nhận được tín hiệu. Mẫu Node.js đọc bù khi hết hạn phía máy khách. Cần kiểm tra riêng tiến trình Muse đang chạy.
+
+## [Zalo Bot và MCP · 1.179.0](ZALO_MCP_DIALOGUE.md)
+
+Quyền theo ứng dụng, nhóm và hội thoại riêng. Có 10 công cụ tùy chọn mới và chờ tin riêng bằng OAuth. Kiểm thử dùng MongoDB replica set, SDK MCP và Chromium, với dịch vụ Zalo mô phỏng. Cần kiểm tra khả năng đọc khối ảnh của từng ứng dụng thực tế.
 
 ## [Webhook hai chiều · 1.176.0](WEBHOOKS.md)
 

@@ -5,6 +5,7 @@
 const { setTimeout: delay } = require("node:timers/promises");
 
 async function watchZaloGroups({
+  kind = "group",
   origin,
   getAccessToken,
   callTool,
@@ -14,14 +15,17 @@ async function watchZaloGroups({
 }) {
   const url = new URL("/mcp/zalo/events/wait", origin);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Expected a trusted HTTPS origin");
+  if (!["group", "private"].includes(kind)) throw new Error("Invalid conversation kind");
+  if (kind === "private") url.searchParams.set("kind", kind);
+  const maximum = kind === "private" ? 30 : 300;
   if (timeoutSeconds !== undefined) {
-    if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 2 || timeoutSeconds > 30)
-      throw new RangeError("Expected a timeout of 2–30 seconds");
+    if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 2 || timeoutSeconds > maximum)
+      throw new RangeError("Expected a timeout of 2–" + maximum + " seconds");
     url.searchParams.set("timeout", timeoutSeconds);
   }
   // Leave the server in control by default. The local deadline also covers
   // reading a stalled body after a proxy has already sent HTTP headers.
-  const deadlineMs = ((timeoutSeconds ?? 30) + 2) * 1000;
+  const deadlineMs = ((timeoutSeconds ?? maximum) + 2) * 1000;
   let cursor = null;
   let refresh = false;
   let reconcileAt = Date.now() + 30 * 60000;
@@ -69,14 +73,14 @@ async function watchZaloGroups({
       cursor = null;
       continue;
     }
-    if (response && !page?.nextCursor) throw new Error("Check group read access");
+    if (response && !page?.nextCursor) throw new Error("Check conversation read access");
     if (page && !page.events.length) {
       cursor = page.nextCursor;
       continue;
     }
     // Wait and list pages can differ in size. Read from the OLD cursor.
     // On a restart the unacknowledged inbox itself is the recovery log.
-    const result = await callTool("zalo_group_messages_list", { cursor, onlyUnacknowledged: true });
+    const result = await callTool("zalo_" + kind + "_messages_list", { cursor, onlyUnacknowledged: true });
     if (result.reason === "cursor_expired") {
       cursor = null;
       continue;
@@ -89,7 +93,7 @@ async function watchZaloGroups({
     }
     if (result.messages.length) {
       const messageRefs = result.messages.map(message => message.messageRef);
-      const ack = await callTool("zalo_group_messages_ack", { messageRefs });
+      const ack = await callTool("zalo_" + kind + "_messages_ack", { messageRefs });
       if (ack.rejected.length || ack.acknowledged.length !== messageRefs.length) throw new Error("Incomplete ACK");
     }
     cursor = result.nextCursor;

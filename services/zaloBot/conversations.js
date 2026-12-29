@@ -147,6 +147,16 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       payload: {
         text:
           text +
+          (client[channel].privatePolicy.incomingTypes?.length
+            ? bot.language === "en"
+              ? " Includes selected attachments and links."
+              : " Bao gồm các tệp và liên kết được phép."
+            : "") +
+          (client[channel].privatePolicy.transcribe
+            ? bot.language === "en"
+              ? " Voice can be shared with a transcription service."
+              : " Tin thoại có thể được chuyển đến dịch vụ chuyển giọng nói thành chữ."
+            : "") +
           (client[channel].privatePolicy.rawWebhook
             ? bot.language === "en"
               ? " This includes " + label + " message JSON with your name, IDs and file metadata."

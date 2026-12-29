@@ -286,7 +286,7 @@ test("The HTTP deadline includes authentication, inbox I/O and final checks with
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
   const client = { _id: id(), tool: "zalo_group_send", grant: { accessUntil: new Date(now + 300000) } };
   const auth = { client, challenge: {} };
-  let stage, blocked, resume, signal;
+  let stage, blocked, resume, signal, expectedWait, privateWait;
   const step = async (key, result) => {
     if (stage === key) {
       blocked.resolve();
@@ -296,24 +296,41 @@ test("The HTTP deadline includes authentication, inbox I/O and final checks with
   };
   t.mock.method(transport, "bearer", () => step("bearer", auth));
   t.mock.method(access, "principal", () => step("principal", { until: Infinity }));
-  t.mock.method(require("../../services/mcp/catalog"), "names", () => ["zalo_group_messages_list"]);
+  t.mock.method(require("../../services/mcp/catalog"), "names", () => [
+    "zalo_group_messages_list",
+    "zalo_private_messages_list"
+  ]);
   t.mock.method(inbox, "groupEvents", () => async () => ({ events: [] }));
-  t.mock.method(waiters, "wait", (_, deadline, current) => {
+  t.mock.method(waiters, "wait", (_, deadline, current, scan, personal) => {
+    assert.equal(personal, privateWait);
+    assert.equal(deadline - Date.now(), expectedWait * 1000);
     signal = current;
     return step("wait", { page: { events: [{ messageRef: id() }] } });
   });
   t.mock.method(access, "receipt", () => step("audit"));
   t.mock.method(transport, "authenticate", () => step("recheck", client));
-  for (const [key, requested, cap, seconds] of [
-    ["bearer", "12", undefined, 12],
+  for (const [key, requested, cap, seconds, kind] of [
+    ["bearer", "12", undefined, 2],
+    ["bearer", undefined, 2, 2],
+    ["bearer", "300", 2, 2],
+    ["bearer", "1", undefined, 1],
     ["principal", undefined, undefined, 25],
     ["wait", "25", 10, 10],
     ["wait", "6", 12, 6],
-    ["wait", "99", undefined, 30],
+    ["wait", "300", 2, 30, "private"],
+    ["wait", undefined, 300, 25, "private"],
+    ["wait", "99", undefined, 99],
+    ["wait", "301", undefined, 300],
+    ["wait", undefined, 300, 300],
+    ["wait", "300", 2, 2],
+    ["wait", undefined, undefined, 25],
     ["audit", undefined, 15, 15],
     ["recheck", undefined, 30, 30]
   ]) {
     stage = key;
+    privateWait = kind === "private";
+    expectedWait = seconds;
+    client.grant.accessUntil = new Date(Date.now() + 360000);
     client.waitTimeoutSeconds = cap;
     blocked = Promise.withResolvers();
     resume = Promise.withResolvers();
@@ -324,7 +341,7 @@ test("The HTTP deadline includes authentication, inbox I/O and final checks with
       end: () => {},
       json: body => responses.push(body)
     });
-    const result = events.wait({ query: { timeout: requested } }, res, "https://example.invalid");
+    const result = events.wait({ query: { timeout: requested, kind } }, res, "https://example.invalid");
     await blocked.promise;
     t.mock.timers.tick(seconds * 1000 + 999);
     await Promise.resolve();

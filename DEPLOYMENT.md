@@ -1,12 +1,16 @@
-## MCP · [Telegram 1.175.0](docs/TELEGRAM_BOT.md) · [Messenger 1.174.0](docs/FACEBOOK_MESSENGER.md)
+## MCP
 
-Mặc định tắt. [Cửa hàng 1.178.0](docs/TELEGRAM_STOREFRONT.md).
+Mặc định tắt. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
-## [MCP Zalo, Telegram · 1.179.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md)
+## [MCP Zalo, Telegram · 1.182.0 · 29/12/2026](docs/ZALO_MCP_DIALOGUE.md)
 
-Mặc định tắt. Proxy chờ 60 giây. Đặt 2–30 giây tại MCP → Sự kiện. Dừng bot và listener trước khi quay lui.
+Đặt 2–300 giây tại MCP → Sự kiện, mặc định 25 giây. Dùng `proxy_read_timeout 315s` riêng cho `/mcp/zalo/events/wait` và `/mcp/telegram/events/wait` trên mọi lớp Nginx. Kiểm tra cấu hình trước khi nạp lại. Giữ nguyên upstream, xác thực, Host và giao thức gốc. Dừng bot và listener trước khi quay lui.
+
+## [Zalo MCP · 1.179.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md#triển-khai-và-quay-lui)
+
+Cập nhật web và worker cùng lúc. Kiểm tra proxy, clamd và OAuth trước khi cấp quyền mới.
 
 ## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
 

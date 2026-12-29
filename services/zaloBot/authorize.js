@@ -88,7 +88,9 @@ module.exports = forChannels(({ channel, label, models, select }) => {
           text: payload.text,
           assetRef: payload.assetRef,
           replyToMessageRef: row.replyToMessageRef,
-          replyMode: row.replyToMessageRef ? (channel === "telegram" ? "native_required" : "plain_allowed") : undefined
+          replyMode: row.replyToMessageRef ? (channel === "telegram" ? "native_required" : "plain_allowed") : undefined,
+          parse_mode: payload.parse_mode,
+          text_styles: payload.text_styles
         })
     )
       return false;

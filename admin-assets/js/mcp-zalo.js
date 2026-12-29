@@ -47,6 +47,7 @@ window.mcpZalo = ({
     );
   }
   const grants = ["readIncoming", "rawWebhook", "ackIncoming", "allowReply", "allowInitiate"];
+  const extras = ["upload", "library", "richText", "typing", "botInfo", "transcribe"];
   function summary(parent, client) {
     const { groups, privatePolicy } = client[channel];
     for (const g of [
@@ -60,7 +61,9 @@ window.mcpZalo = ({
       const rights = [p?.stopped ? t("aiStopped") : t(p?.mode || "manual")];
       if (p) {
         if (p.audience !== "off") rights.push(t("audience_" + p.audience));
-        rights.push(...grants.filter(k => p[k]).map(labelFor));
+        if (channel === "zalo" && p.incomingTypes?.length)
+          rights.push(labelFor("incomingTypes") + " · " + p.incomingTypes.map(v => t("receive_" + v)).join(", "));
+        rights.push(...[...grants, ...extras].filter(k => p[k]).map(labelFor));
         rights.push(p.types.join(", "), p.perMinute + " " + t("perMinuteUnit"), p.perDay + " " + t("perDayUnit"));
         if (p.domains.length) rights.push(p.domains.join(", "));
       }
@@ -317,7 +320,7 @@ window.mcpZalo = ({
       const choices = (host, key, values, label) => {
         const nodes = values.map(v => {
           const k = key + v;
-          const n = input(host, k, p[key].includes(v), "checkbox", label(v));
+          const n = input(host, k, !!p[key]?.includes(v), "checkbox", label(v));
           delete readers[k];
           return n;
         });
@@ -347,12 +350,58 @@ window.mcpZalo = ({
       if (!flags.links) content.append(hint("linksOff", "warning"));
       list(content, "domains");
       list(content, "autoDomains");
-      if (group) {
+      if (channel === "zalo") {
+        const extra = box("d-flex flex-wrap gap-4");
+        content.append(cap(labelFor("incomingTypes")), hint("receiveHelp"), extra);
+        const inbound = ["image", "sticker", "voice", "file", "link"];
+        choices(extra, "incomingTypes", inbound, v => t("receive_" + v));
+        for (const v of inbound) {
+          const n = fields["incomingTypes" + v];
+          n.disabled = !data.zaloRead;
+          n.addEventListener("change", () => {
+            if (n.checked) fields.readIncoming.checked = true;
+            else if (v === "voice" && fields.transcribe) fields.transcribe.checked = false;
+          });
+        }
+        fields.readIncoming.addEventListener("change", () => {
+          if (!fields.readIncoming.checked) {
+            for (const v of inbound) fields["incomingTypes" + v].checked = false;
+            if (fields.transcribe) fields.transcribe.checked = false;
+          }
+        });
+        const actions = box("d-flex flex-wrap gap-4");
+        content.append(cap(t("extraTools")), actions, hint("assetHelp"));
+        for (const key of extras) {
+          if (key === "transcribe" && !data.zaloRaw) continue;
+          const n = input(actions, key, !!p[key], "checkbox");
+          if (key === "transcribe")
+            n.addEventListener("change", () => {
+              if (n.checked) fields.readIncoming.checked = fields.incomingTypesvoice.checked = true;
+            });
+        }
+        if (fields.transcribe) content.append(hint("speechHelp", "warning"));
+        content.append(cap(labelFor("types")));
+      }
+      if (group || channel === "zalo") {
         if (!flags.media) content.append(hint("mediaOff", "warning"));
         const types = box("d-flex flex-wrap gap-4");
         content.append(types);
-        choices(types, "types", ["text", "png", "jpg", "pdf", "xlsx", "aac", "sticker"], v =>
-          v === "text" ? t("plainText") : v.toUpperCase()
+        choices(
+          types,
+          "types",
+          [
+            "text",
+            "png",
+            "jpg",
+            "pdf",
+            "xlsx",
+            "aac",
+            "sticker",
+            ...(channel === "zalo"
+              ? "webp doc xls ppt docx pptx odt ods odp rtf txt csv zip rar 7z gz mp3 m4a wav mp4 mov gif".split(" ")
+              : [])
+          ],
+          v => (v === "text" ? t("plainText") : v.toUpperCase())
         );
       }
       if (p.stopped) input(form, "stopped", true, "checkbox");
@@ -384,6 +433,10 @@ window.mcpZalo = ({
                 }
               const policy = { ...p };
               for (const [k, get] of Object.entries(readers)) policy[k] = get();
+              if (channel === "zalo") {
+                for (const k of extras) if (!policy[k] && !Object.hasOwn(p, k)) delete policy[k];
+                if (!policy.incomingTypes?.length && !p.incomingTypes) delete policy.incomingTypes;
+              }
               if (!policy.rawWebhook && !Object.hasOwn(p, "rawWebhook")) delete policy.rawWebhook;
               const spec = { policy, ...(group ? { automatic: automatic.checked } : {}) };
               const preview = await submit({ ...spec, action: "preview", ...(trial ? { text: test.value } : {}) });
@@ -400,6 +453,7 @@ window.mcpZalo = ({
                 return;
               }
               const format = (k, v) => {
+                if (v === undefined) return "–";
                 if (v === true || v === false) return t(v ? "yes" : "no");
                 if (k === "mode") return t(v);
                 if (k === "audience") return t("audience_" + v);
@@ -488,7 +542,9 @@ window.mcpZalo = ({
       const input = el("input", "", "form-control form-control-sm mt-2");
       input.type = "number";
       input.min = "2";
-      input.max = "30";
+      input.max = "300";
+      input.step = "1";
+      input.inputMode = "numeric";
       input.placeholder = "25";
       input.value = data.waitTimeoutSeconds ?? "";
       input.dataset[channel + "Field"] = "waitTimeout";

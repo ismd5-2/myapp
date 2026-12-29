@@ -75,21 +75,21 @@ async function reserve(client, digest) {
   );
   return result.matchedCount === 1;
 }
-async function authenticate(digest, origin, req) {
+async function authenticate(digest, origin, req, signal) {
   const server = await access.policy();
   if (!server.enabled) return null;
   const now = new Date();
   const live = { revision: server.revision, accessHash: digest, accessUntil: { $gt: now } };
-  const client = await Client.findOne({
+  const lookup = Client.findOne({
     origin,
     paused: { $ne: true },
     $or: [
       { "grant.accessHash": digest, "grant.accessUntil": live.accessUntil, "grant.revision": server.revision },
       { tool: "bundle", sessions: { $elemMatch: live } }
     ]
-  })
-    .select("+grant +sessions +binding +bindings")
-    .lean();
+  });
+  if (signal) lookup.setOptions({ signal });
+  const client = await lookup.select("+grant +sessions +binding +bindings").lean();
   if (!client || !access.usable(client, server) || !sessions.permittedIp(req, client)) return null;
   if (sessions.managed(client)) {
     client.grant = sessions.active(client, server.revision).find(g => g.accessHash === digest && g.accessUntil > now);
@@ -173,14 +173,14 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
     await close?.();
   }
 }
-async function bearer(req, origin) {
+async function bearer(req, origin, signal) {
   const challenge = error(401, "unauthorized", {
     "WWW-Authenticate": 'Bearer resource_metadata="' + origin + metadataPath + '"'
   });
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.get("authorization") || "")?.[1];
   if (!token || req.headersDistinct.authorization?.length !== 1) return { challenge };
   const digest = access.hash(token);
-  return { challenge, digest, client: await authenticate(digest, origin, req) };
+  return { challenge, digest, client: await authenticate(digest, origin, req, signal) };
 }
 async function dispatch(req, origin, signal) {
   const { challenge, digest, client } = await bearer(req, origin);
@@ -300,10 +300,17 @@ async function serve(req, res, origin) {
   const controller = new AbortController();
   let timer;
   const timeout = new Promise(resolve => {
-    timer = setTimeout(() => {
-      controller.abort();
-      resolve(error(503, "timeout"));
-    }, 3000);
+    timer = setTimeout(
+      () => {
+        controller.abort();
+        resolve(error(503, "timeout"));
+      },
+      ["zalo_attachment_read", "zalo_asset_upload", "zalo_voice_transcribe", "zalo_chat_action"].includes(
+        req.body?.params?.name
+      )
+        ? 50000
+        : 3000
+    );
   });
   res.once("close", () => controller.abort());
   try {
@@ -315,4 +322,4 @@ async function serve(req, res, origin) {
     clearTimeout(timer);
   }
 }
-module.exports = { serve, bearer, authenticate };
+module.exports = { serve, bearer, authenticate, reserve };

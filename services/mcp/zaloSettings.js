@@ -19,7 +19,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   const inbox = select(inboxByChannel);
   const { change } = select(signalsByChannel);
   const selector = { revision: z.number().int().min(0), groupRef: ref.optional() };
-  const seconds = z.number().int().min(2).max(30).nullable();
+  const seconds = z.number().int().min(2).max(300).nullable();
   const input = z.union([
     z.strictObject({ action: z.literal("wait"), previous: seconds, timeout: seconds }),
     z.strictObject({ ...selector, action: z.literal("stop") }),
