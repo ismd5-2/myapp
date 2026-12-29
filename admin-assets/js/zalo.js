@@ -807,7 +807,10 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       nav.append(n);
     }
     if (channel === "telegram" && bot?.purpose === "storefront") nav.append(link("storefront"));
-    if (channel === "telegram" && can("roles")) nav.append(link("roleTitle"));
+    if (channel === "telegram" && can("roles")) {
+      if (bot) nav.append(link("apiCenter"));
+      nav.append(link("roleTitle"));
+    }
     nav.append(more);
     root.replaceChildren(header, nav, notice, page);
     page.replaceChildren();
@@ -826,6 +829,18 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     if (!bot && tab !== "config") {
       page.append(note("empty"));
       if (can("bots.manage")) page.append(button("add", () => enter("config"), "primary"));
+      return;
+    }
+    if (tab === "apiCenter" && channel === "telegram" && can("roles")) {
+      const slot = box("min-w-0");
+      page.append(slot);
+      Promise.all([import("/api/admin/assets/js/telegram-fields.js"), import("/api/admin/assets/js/telegram-api.js")])
+        .then(() => {
+          if (alive() && slot.isConnected) return window.renderTelegramApi(slot, bot, targets, signal);
+        })
+        .catch(error => {
+          if (alive() && slot.isConnected) App.toast(error.message || t("unavailable"), true);
+        });
       return;
     }
     if (tab === "storefront" && bot?.purpose !== "storefront") return enter("overview");
@@ -875,7 +890,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (alive() && !busy && !dirty && tab !== "storefront" && tab !== "roleTitle") refresh();
+      if (alive() && !busy && !dirty && tab !== "storefront" && tab !== "roleTitle" && tab !== "apiCenter") refresh();
     }, 300);
   }
   function permissions() {

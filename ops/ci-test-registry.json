@@ -910,6 +910,7 @@
     "test/unit/task-center-stuck-detector.test.js",
     "test/unit/task-center-v2-ui.test.js",
     "test/unit/telegram-addon.test.js",
+    "test/unit/telegram-api.test.js",
     "test/unit/telegram-core.test.js",
     "test/unit/telegram-store.test.js",
     "test/unit/telegram.test.js",

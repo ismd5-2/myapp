@@ -179,6 +179,82 @@ test(
     assert.equal((await post(verify)).status, 200);
     await post(verify);
     assert.equal((await send("test", ref)).verified, true);
+    // API previews are local and single use. The existing receiver keeps the same secret.
+    {
+      const root = "api/" + saved._id;
+      const meta = await send(root);
+      assert.equal(Object.keys(meta.schema.methods).length, 194);
+      assert.deepEqual(meta.updates, ["message", "my_chat_member"]);
+      assert.equal(meta.capture, false);
+      assert.ok(!JSON.stringify(meta).includes(fixture));
+      const preview = (body, status) => send(root + "/preview", body, status);
+      const execute = (body, ticket, status) =>
+        send(root + "/execute", { ...body, ticket, confirm: true, confirmMethod: body.method }, status);
+      const me = { method: "getMe", params: {} };
+      const first = await preview(me);
+      assert.equal(first.risk, "read");
+      await execute({ method: "getWebhookInfo", params: {} }, first.ticket, 409);
+      assert.deepEqual((await execute(me, first.ticket)).result, botUser);
+      await execute(me, first.ticket, 409);
+      await preview({ method: "unlisted", params: {} }, 400);
+      await preview({ method: "setWebhook", params: { url: "https://elsewhere.invalid" } }, 400);
+      const apply = async body => execute(body, (await preview(body)).ticket);
+      const configure = enabled =>
+        apply({
+          method: "configureInbox",
+          params: { enabled, rules: enabled ? [{ action: "mark", event: "poll", match: "", text: "" }] : [] }
+        });
+      const original = { method: "setWebhook", params: { allowed_updates: meta.updates, max_connections: 40 } };
+      const hookUpdate = {
+        method: "setWebhook",
+        params: { allowed_updates: [...meta.updates, "poll"], max_connections: 30 }
+      };
+      const proofHook = await preview(hookUpdate);
+      assert.equal(sets, 1);
+      assert.ok(!JSON.stringify(proofHook).includes(hook));
+      await execute(original, proofHook.ticket, 409);
+      await execute(hookUpdate, proofHook.ticket);
+      assert.equal(sets, 2);
+      assert.equal(registered.secret_token, hook);
+      assert.equal(registered.url, "https://example.invalid" + endpointPath);
+      assert.deepEqual((await send(root)).updates, hookUpdate.params.allowed_updates);
+      const evt = { update_id: counter++, poll: { id: "abc", question: "Do not store this" } };
+      const recent = () => send(root + "/list", { kind: "inbox" });
+      await post(evt);
+      assert.equal((await recent()).rows.length, 0);
+      await configure(true);
+      evt.update_id = counter++;
+      assert.equal((await post(evt)).status, 200);
+      await post(evt);
+      const list = (await recent()).rows;
+      assert.equal(list.length, 1);
+      assert.equal(list[0].status, "flagged");
+      assert.deepEqual(await send(root + "/open", { kind: "inbox", key: list[0].ref }), {
+        event: "poll",
+        update_id: evt.update_id,
+        poll_id: "abc"
+      });
+      await configure(false);
+      assert.equal((await recent()).rows.length, 0);
+      await apply(original);
+      assert.equal(registered.secret_token, hook);
+      const sample = { method: "sendMessage", params: { chat_id: 771, text: "test" } };
+      await send(root + "/template", { name: "draft", ...sample });
+      const template = (await send(root + "/list", { kind: "template" })).rows[0];
+      const item = { kind: "template", key: template.ref };
+      assert.deepEqual(await send(root + "/open", item), sample);
+      await send(root + "/remove", item);
+      await send(root + "/open", item, 409);
+      const uploaded = await send(root + "/upload", { part: 0, body: "YWJj", name: "proof.pdf" });
+      const fileBody = {
+        method: "sendDocument",
+        params: { chat_id: 771, document: "attach://f0" },
+        files: { f0: uploaded.ref }
+      };
+      assert.equal((await preview(fileBody)).files[0].size, 3);
+      await send(root + "/template", { name: "file", method: fileBody.method, params: fileBody.params }, 400);
+      assert.equal(sent.length, 0);
+    }
     // Restore the loopback OAuth issuer used by the disposable HTTP test server.
     globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
     await Bot.updateOne({ _id: saved._id }, { $set: { origin: base } });

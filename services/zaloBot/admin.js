@@ -126,7 +126,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         ? { owner }
         : { $or: [{ owner }, { active: true, privateLink: true }, { _id: { $in: targets.map(t => t.bot) } }] }
     )
-      .select(admin ? fields + (channel === "telegram" ? " purpose" : "") : "name active verified origin")
+      .select(admin ? fields + (channel === "telegram" ? " purpose username" : "") : "name active verified origin")
       .lean();
     for (const b of bots) {
       b.active = Boolean(links.current(b));
@@ -492,6 +492,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       check(req.authSessionId && (!admin || can(req.user, channel + ".read")), "unavailable", 403);
       next();
     });
+    if (admin && channel === "telegram") r.use("/api", require("../telegramBot/api/router").router());
     if (admin && channel === "telegram") r.use("/roles", require("../telegramBot/roleRouter").router());
     if (admin && channel === "telegram") r.use("/shop", require("../telegramBot/console").router());
     r.get("/", async (req, res) => res.apiSuccess(await overview(req.user, admin)));

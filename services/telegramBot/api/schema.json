@@ -1,0 +1,2981 @@
+{
+  "types": {
+    "EphemeralMessageParameters": {
+      "receiver_user_id": "Integer",
+      "callback_query_id": "String",
+      "replace_callback_query_message": "Boolean"
+    },
+    "MessageEntity": {
+      "type": "!String",
+      "offset": "!Integer",
+      "length": "!Integer",
+      "url": "String",
+      "user": "User",
+      "language": "String",
+      "custom_emoji_id": "String",
+      "unix_time": "Integer",
+      "date_time_format": "String"
+    },
+    "User": {
+      "id": "!Integer",
+      "is_bot": "!Boolean",
+      "first_name": "!String",
+      "last_name": "String",
+      "username": "String",
+      "language_code": "String",
+      "is_premium": "True",
+      "added_to_attachment_menu": "True"
+    },
+    "LinkPreviewOptions": {
+      "is_disabled": "Boolean",
+      "url": "String",
+      "prefer_small_media": "Boolean",
+      "prefer_large_media": "Boolean",
+      "show_above_text": "Boolean"
+    },
+    "SuggestedPostParameters": {
+      "price": "SuggestedPostPrice",
+      "send_date": "Integer"
+    },
+    "SuggestedPostPrice": {
+      "currency": "!String",
+      "amount": "!Integer"
+    },
+    "ReplyParameters": {
+      "message_id": "Integer",
+      "chat_id": "Integer|String",
+      "ephemeral_message_id": "Integer",
+      "allow_sending_without_reply": "Boolean",
+      "quote": "String#0-1024",
+      "quote_parse_mode": "String",
+      "quote_entities": "[]MessageEntity",
+      "quote_rich_texts": "[]RichText",
+      "quote_position": "Integer",
+      "checklist_task_id": "Integer",
+      "poll_option_id": "String"
+    },
+    "RichText": [
+      "RichTextBold",
+      "RichTextItalic",
+      "RichTextUnderline",
+      "RichTextStrikethrough",
+      "RichTextSpoiler",
+      "RichTextDateTime",
+      "RichTextTextMention",
+      "RichTextSubscript",
+      "RichTextSuperscript",
+      "RichTextMarked",
+      "RichTextCode",
+      "RichTextCustomEmoji",
+      "RichTextMathematicalExpression",
+      "RichTextUrl",
+      "RichTextEmailAddress",
+      "RichTextPhoneNumber",
+      "RichTextBankCardNumber",
+      "RichTextTonAddress",
+      "RichTextMention",
+      "RichTextHashtag",
+      "RichTextCashtag",
+      "RichTextBotCommand",
+      "RichTextButton",
+      "RichTextAnchor",
+      "RichTextAnchorLink",
+      "RichTextReference",
+      "RichTextReferenceLink"
+    ],
+    "RichTextBold": {
+      "type": "!=bold",
+      "text": "!RichText"
+    },
+    "RichTextItalic": {
+      "type": "!=italic",
+      "text": "!RichText"
+    },
+    "RichTextUnderline": {
+      "type": "!=underline",
+      "text": "!RichText"
+    },
+    "RichTextStrikethrough": {
+      "type": "!=strikethrough",
+      "text": "!RichText"
+    },
+    "RichTextSpoiler": {
+      "type": "!=spoiler",
+      "text": "!RichText"
+    },
+    "RichTextDateTime": {
+      "type": "!=date_time",
+      "text": "!RichText",
+      "unix_time": "!Integer",
+      "date_time_format": "!String"
+    },
+    "RichTextTextMention": {
+      "type": "!=text_mention",
+      "text": "!RichText",
+      "user": "!User"
+    },
+    "RichTextSubscript": {
+      "type": "!=subscript",
+      "text": "!RichText"
+    },
+    "RichTextSuperscript": {
+      "type": "!=superscript",
+      "text": "!RichText"
+    },
+    "RichTextMarked": {
+      "type": "!=marked",
+      "text": "!RichText"
+    },
+    "RichTextCode": {
+      "type": "!=code",
+      "text": "!RichText"
+    },
+    "RichTextCustomEmoji": {
+      "type": "!=custom_emoji",
+      "custom_emoji_id": "!String",
+      "alternative_text": "!String"
+    },
+    "RichTextMathematicalExpression": {
+      "type": "!=mathematical_expression",
+      "expression": "!String"
+    },
+    "RichTextUrl": {
+      "type": "!=url",
+      "text": "!RichText",
+      "url": "!String"
+    },
+    "RichTextEmailAddress": {
+      "type": "!=email_address",
+      "text": "!RichText",
+      "email_address": "!String"
+    },
+    "RichTextPhoneNumber": {
+      "type": "!=phone_number",
+      "text": "!RichText",
+      "phone_number": "!String"
+    },
+    "RichTextBankCardNumber": {
+      "type": "!=bank_card_number",
+      "text": "!RichText",
+      "bank_card_number": "!String"
+    },
+    "RichTextTonAddress": {
+      "type": "!=ton_address",
+      "text": "!RichText",
+      "address": "!String"
+    },
+    "RichTextMention": {
+      "type": "!=mention",
+      "text": "!RichText",
+      "username": "!String"
+    },
+    "RichTextHashtag": {
+      "type": "!=hashtag",
+      "text": "!RichText",
+      "hashtag": "!String"
+    },
+    "RichTextCashtag": {
+      "type": "!=cashtag",
+      "text": "!RichText",
+      "cashtag": "!String"
+    },
+    "RichTextBotCommand": {
+      "type": "!=bot_command",
+      "text": "!RichText",
+      "bot_command": "!String"
+    },
+    "RichTextButton": {
+      "type": "!=button",
+      "button": "!RichMessageButton"
+    },
+    "RichMessageButton": {
+      "text": "!RichText",
+      "style": "String",
+      "url": "String",
+      "callback_data": "String#1-64b",
+      "web_app": "WebAppInfo",
+      "login_url": "LoginUrl",
+      "switch_inline_query": "String",
+      "switch_inline_query_current_chat": "String",
+      "switch_inline_query_chosen_chat": "SwitchInlineQueryChosenChat",
+      "copy_text": "CopyTextButton",
+      "disabled": "DisabledButton"
+    },
+    "WebAppInfo": {
+      "url": "!String"
+    },
+    "LoginUrl": {
+      "url": "!String",
+      "forward_text": "String",
+      "bot_username": "String",
+      "request_write_access": "Boolean"
+    },
+    "SwitchInlineQueryChosenChat": {
+      "query": "String",
+      "allow_user_chats": "Boolean",
+      "allow_bot_chats": "Boolean",
+      "allow_group_chats": "Boolean",
+      "allow_channel_chats": "Boolean"
+    },
+    "CopyTextButton": {
+      "text": "!String#1-256"
+    },
+    "DisabledButton": {},
+    "RichTextAnchor": {
+      "type": "!=anchor",
+      "name": "!String"
+    },
+    "RichTextAnchorLink": {
+      "type": "!=anchor_link",
+      "text": "!RichText",
+      "anchor_name": "!String"
+    },
+    "RichTextReference": {
+      "type": "!=reference",
+      "text": "!RichText",
+      "name": "!String"
+    },
+    "RichTextReferenceLink": {
+      "type": "!=reference_link",
+      "text": "!RichText",
+      "reference_name": "!String"
+    },
+    "InlineKeyboardMarkup": {
+      "inline_keyboard": "![][]InlineKeyboardButton",
+      "force_reply": "Boolean"
+    },
+    "InlineKeyboardButton": {
+      "text": "!String",
+      "icon_custom_emoji_id": "String",
+      "style": "String",
+      "url": "String",
+      "callback_data": "String#1-64b",
+      "web_app": "WebAppInfo",
+      "login_url": "LoginUrl",
+      "switch_inline_query": "String",
+      "switch_inline_query_current_chat": "String",
+      "switch_inline_query_chosen_chat": "SwitchInlineQueryChosenChat",
+      "copy_text": "CopyTextButton",
+      "callback_game": "CallbackGame",
+      "pay": "Boolean",
+      "disabled": "DisabledButton"
+    },
+    "CallbackGame": {},
+    "ReplyKeyboardMarkup": {
+      "keyboard": "![][]KeyboardButton",
+      "is_persistent": "Boolean",
+      "resize_keyboard": "Boolean",
+      "one_time_keyboard": "Boolean",
+      "input_field_placeholder": "String#1-64",
+      "selective": "Boolean",
+      "force_reply": "Boolean"
+    },
+    "KeyboardButton": {
+      "text": "!String",
+      "icon_custom_emoji_id": "String",
+      "style": "String",
+      "request_users": "KeyboardButtonRequestUsers",
+      "request_chat": "KeyboardButtonRequestChat",
+      "request_managed_bot": "KeyboardButtonRequestManagedBot",
+      "request_contact": "Boolean",
+      "request_location": "Boolean",
+      "request_poll": "KeyboardButtonPollType",
+      "web_app": "WebAppInfo"
+    },
+    "KeyboardButtonRequestUsers": {
+      "request_id": "!Integer",
+      "user_is_bot": "Boolean",
+      "user_is_premium": "Boolean",
+      "max_quantity": "Integer",
+      "request_name": "Boolean",
+      "request_username": "Boolean",
+      "request_photo": "Boolean"
+    },
+    "KeyboardButtonRequestChat": {
+      "request_id": "!Integer",
+      "chat_is_channel": "!Boolean",
+      "chat_is_forum": "Boolean",
+      "chat_has_username": "Boolean",
+      "chat_is_created": "Boolean",
+      "user_administrator_rights": "ChatAdministratorRights",
+      "bot_administrator_rights": "ChatAdministratorRights",
+      "bot_is_member": "Boolean",
+      "request_title": "Boolean",
+      "request_username": "Boolean",
+      "request_photo": "Boolean"
+    },
+    "ChatAdministratorRights": {
+      "is_anonymous": "!Boolean",
+      "can_manage_chat": "!Boolean",
+      "can_delete_messages": "!Boolean",
+      "can_manage_video_chats": "!Boolean",
+      "can_restrict_members": "!Boolean",
+      "can_promote_members": "!Boolean",
+      "can_change_info": "!Boolean",
+      "can_invite_users": "!Boolean",
+      "can_post_stories": "!Boolean",
+      "can_edit_stories": "!Boolean",
+      "can_delete_stories": "!Boolean",
+      "can_post_messages": "Boolean",
+      "can_edit_messages": "Boolean",
+      "can_pin_messages": "Boolean",
+      "can_manage_topics": "Boolean",
+      "can_manage_direct_messages": "Boolean",
+      "can_manage_tags": "Boolean",
+      "can_send_welcome_messages": "!Boolean"
+    },
+    "KeyboardButtonRequestManagedBot": {
+      "request_id": "!Integer",
+      "suggested_name": "String",
+      "suggested_username": "String"
+    },
+    "KeyboardButtonPollType": {
+      "type": "String"
+    },
+    "ReplyKeyboardRemove": {
+      "remove_keyboard": "!True",
+      "selective": "Boolean"
+    },
+    "ForceReply": {
+      "force_reply": "!True",
+      "input_field_placeholder": "String#1-64",
+      "selective": "Boolean"
+    },
+    "InputPaidMedia": [
+      "InputPaidMediaLivePhoto",
+      "InputPaidMediaPhoto",
+      "InputPaidMediaVideo"
+    ],
+    "InputPaidMediaLivePhoto": {
+      "type": "!=live_photo",
+      "media": "!String",
+      "photo": "!String"
+    },
+    "InputPaidMediaPhoto": {
+      "type": "!=photo",
+      "media": "!String"
+    },
+    "InputPaidMediaVideo": {
+      "type": "!=video",
+      "media": "!String",
+      "thumbnail": "String",
+      "cover": "String",
+      "start_timestamp": "Integer",
+      "width": "Integer",
+      "height": "Integer",
+      "duration": "Integer",
+      "supports_streaming": "Boolean"
+    },
+    "InputMediaAudio": {
+      "type": "!=audio",
+      "media": "!String",
+      "thumbnail": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "duration": "Integer",
+      "performer": "String",
+      "title": "String"
+    },
+    "InputMediaDocument": {
+      "type": "!=document",
+      "media": "!String",
+      "thumbnail": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "disable_content_type_detection": "Boolean"
+    },
+    "InputMediaLivePhoto": {
+      "type": "!=live_photo",
+      "media": "!String",
+      "photo": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "has_spoiler": "Boolean"
+    },
+    "InputMediaPhoto": {
+      "type": "!=photo",
+      "media": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "has_spoiler": "Boolean"
+    },
+    "InputMediaVideo": {
+      "type": "!=video",
+      "media": "!String",
+      "thumbnail": "String",
+      "cover": "String",
+      "start_timestamp": "Integer",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "width": "Integer",
+      "height": "Integer",
+      "duration": "Integer",
+      "supports_streaming": "Boolean",
+      "has_spoiler": "Boolean"
+    },
+    "InputPollOption": {
+      "text": "!String#1-100",
+      "text_parse_mode": "String",
+      "text_entities": "[]MessageEntity",
+      "media": "InputPollOptionMedia"
+    },
+    "InputPollOptionMedia": [
+      "InputMediaAnimation",
+      "InputMediaLink",
+      "InputMediaLivePhoto",
+      "InputMediaLocation",
+      "InputMediaPhoto",
+      "InputMediaSticker",
+      "InputMediaVenue",
+      "InputMediaVideo"
+    ],
+    "InputMediaAnimation": {
+      "type": "!=animation",
+      "media": "!String",
+      "thumbnail": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "width": "Integer",
+      "height": "Integer",
+      "duration": "Integer",
+      "has_spoiler": "Boolean"
+    },
+    "InputMediaLink": {
+      "type": "!=link",
+      "url": "!String"
+    },
+    "InputMediaLocation": {
+      "type": "!=location",
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "horizontal_accuracy": "Float"
+    },
+    "InputMediaSticker": {
+      "type": "!=sticker",
+      "media": "!String",
+      "emoji": "String"
+    },
+    "InputMediaVenue": {
+      "type": "!=venue",
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "title": "!String",
+      "address": "!String",
+      "foursquare_id": "String",
+      "foursquare_type": "String",
+      "google_place_id": "String",
+      "google_place_type": "String"
+    },
+    "InputPollMedia": [
+      "InputMediaAnimation",
+      "InputMediaAudio",
+      "InputMediaDocument",
+      "InputMediaLivePhoto",
+      "InputMediaLocation",
+      "InputMediaPhoto",
+      "InputMediaVenue",
+      "InputMediaVideo"
+    ],
+    "InputChecklist": {
+      "title": "!String#1-255",
+      "parse_mode": "String",
+      "title_entities": "[]MessageEntity",
+      "tasks": "![]InputChecklistTask",
+      "others_can_add_tasks": "Boolean",
+      "others_can_mark_tasks_as_done": "Boolean"
+    },
+    "InputChecklistTask": {
+      "id": "!Integer",
+      "text": "!String#1-100",
+      "parse_mode": "String",
+      "text_entities": "[]MessageEntity"
+    },
+    "ReactionType": [
+      "ReactionTypeEmoji",
+      "ReactionTypeCustomEmoji",
+      "ReactionTypePaid"
+    ],
+    "ReactionTypeEmoji": {
+      "type": "!=emoji",
+      "emoji": "!String"
+    },
+    "ReactionTypeCustomEmoji": {
+      "type": "!=custom_emoji",
+      "custom_emoji_id": "!String"
+    },
+    "ReactionTypePaid": {
+      "type": "!=paid"
+    },
+    "ChatPermissions": {
+      "can_send_messages": "Boolean",
+      "can_send_audios": "Boolean",
+      "can_send_documents": "Boolean",
+      "can_send_photos": "Boolean",
+      "can_send_videos": "Boolean",
+      "can_send_video_notes": "Boolean",
+      "can_send_voice_notes": "Boolean",
+      "can_send_polls": "Boolean",
+      "can_send_other_messages": "Boolean",
+      "can_add_web_page_previews": "Boolean",
+      "can_react_to_messages": "Boolean",
+      "can_edit_tag": "Boolean",
+      "can_change_info": "Boolean",
+      "can_invite_users": "Boolean",
+      "can_pin_messages": "Boolean",
+      "can_manage_topics": "Boolean"
+    },
+    "InlineQueryResult": [
+      "InlineQueryResultCachedAudio",
+      "InlineQueryResultCachedDocument",
+      "InlineQueryResultCachedGif",
+      "InlineQueryResultCachedMpeg4Gif",
+      "InlineQueryResultCachedPhoto",
+      "InlineQueryResultCachedSticker",
+      "InlineQueryResultCachedVideo",
+      "InlineQueryResultCachedVoice",
+      "InlineQueryResultArticle",
+      "InlineQueryResultAudio",
+      "InlineQueryResultContact",
+      "InlineQueryResultGame",
+      "InlineQueryResultDocument",
+      "InlineQueryResultGif",
+      "InlineQueryResultLocation",
+      "InlineQueryResultMpeg4Gif",
+      "InlineQueryResultPhoto",
+      "InlineQueryResultVenue",
+      "InlineQueryResultVideo",
+      "InlineQueryResultVoice"
+    ],
+    "InlineQueryResultCachedAudio": {
+      "type": "!=audio",
+      "id": "!String#1-64b",
+      "audio_file_id": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InputMessageContent": [
+      "InputTextMessageContent",
+      "InputRichMessageContent",
+      "InputLocationMessageContent",
+      "InputVenueMessageContent",
+      "InputContactMessageContent",
+      "InputInvoiceMessageContent",
+      "InputWidgetMessageContent",
+      "InputSharedWidgetMessageContent"
+    ],
+    "InputTextMessageContent": {
+      "message_text": "!String#1-4096",
+      "parse_mode": "String",
+      "entities": "[]MessageEntity",
+      "link_preview_options": "LinkPreviewOptions"
+    },
+    "InputRichMessageContent": {
+      "rich_message": "!InputRichMessage"
+    },
+    "InputRichMessage": {
+      "blocks": "[]InputRichBlock",
+      "html": "String",
+      "markdown": "String",
+      "media": "[]InputRichMessageMedia",
+      "is_rtl": "Boolean",
+      "skip_entity_detection": "Boolean"
+    },
+    "InputRichBlock": [
+      "InputRichBlockParagraph",
+      "InputRichBlockSectionHeading",
+      "InputRichBlockPreformatted",
+      "InputRichBlockFooter",
+      "InputRichBlockDivider",
+      "InputRichBlockMathematicalExpression",
+      "InputRichBlockAnchor",
+      "InputRichBlockList",
+      "InputRichBlockBlockQuotation",
+      "InputRichBlockExpandableBlockQuotation",
+      "InputRichBlockPullQuotation",
+      "InputRichBlockCollage",
+      "InputRichBlockSlideshow",
+      "InputRichBlockTable",
+      "InputRichBlockDetails",
+      "InputRichBlockMap",
+      "InputRichBlockButtons",
+      "InputRichBlockAnimation",
+      "InputRichBlockAudio",
+      "InputRichBlockDocument",
+      "InputRichBlockPhoto",
+      "InputRichBlockVideo",
+      "InputRichBlockVoiceNote",
+      "InputRichBlockThinking"
+    ],
+    "InputRichBlockParagraph": {
+      "type": "!=paragraph",
+      "text": "!RichText"
+    },
+    "InputRichBlockSectionHeading": {
+      "type": "!=heading",
+      "text": "!RichText",
+      "size": "!Integer"
+    },
+    "InputRichBlockPreformatted": {
+      "type": "!=pre",
+      "text": "!RichText",
+      "language": "String"
+    },
+    "InputRichBlockFooter": {
+      "type": "!=footer",
+      "text": "!RichText"
+    },
+    "InputRichBlockDivider": {
+      "type": "!=divider"
+    },
+    "InputRichBlockMathematicalExpression": {
+      "type": "!=mathematical_expression",
+      "expression": "!String"
+    },
+    "InputRichBlockAnchor": {
+      "type": "!=anchor",
+      "name": "!String"
+    },
+    "InputRichBlockList": {
+      "type": "!=list",
+      "items": "![]InputRichBlockListItem"
+    },
+    "InputRichBlockListItem": {
+      "blocks": "![]InputRichBlock",
+      "has_checkbox": "True",
+      "is_checked": "True",
+      "value": "Integer",
+      "type": "String"
+    },
+    "InputRichBlockBlockQuotation": {
+      "type": "!=blockquote",
+      "blocks": "![]InputRichBlock",
+      "credit": "RichText"
+    },
+    "InputRichBlockExpandableBlockQuotation": {
+      "type": "!=expandable_blockquote",
+      "blocks": "![]InputRichBlock",
+      "credit": "RichText"
+    },
+    "InputRichBlockPullQuotation": {
+      "type": "!=pullquote",
+      "text": "!RichText",
+      "credit": "RichText"
+    },
+    "InputRichBlockCollage": {
+      "type": "!=collage",
+      "blocks": "![]InputRichBlock",
+      "caption": "RichBlockCaption"
+    },
+    "RichBlockCaption": {
+      "text": "!RichText",
+      "credit": "RichText"
+    },
+    "InputRichBlockSlideshow": {
+      "type": "!=slideshow",
+      "blocks": "![]InputRichBlock",
+      "caption": "RichBlockCaption"
+    },
+    "InputRichBlockTable": {
+      "type": "!=table",
+      "cells": "![][]RichBlockTableCell",
+      "is_bordered": "True",
+      "is_striped": "True",
+      "is_compact": "True",
+      "caption": "RichText"
+    },
+    "RichBlockTableCell": {
+      "text": "RichText",
+      "is_header": "True",
+      "colspan": "Integer",
+      "rowspan": "Integer",
+      "align": "!String",
+      "valign": "!String"
+    },
+    "InputRichBlockDetails": {
+      "type": "!=details",
+      "summary": "!RichText",
+      "blocks": "![]InputRichBlock",
+      "is_open": "True"
+    },
+    "InputRichBlockMap": {
+      "type": "!=map",
+      "location": "!Location",
+      "zoom": "Integer",
+      "width": "Integer",
+      "height": "Integer",
+      "caption": "RichBlockCaption"
+    },
+    "Location": {
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "horizontal_accuracy": "Float",
+      "live_period": "Integer",
+      "heading": "Integer",
+      "proximity_alert_radius": "Integer"
+    },
+    "InputRichBlockButtons": {
+      "type": "!=buttons",
+      "buttons": "![]RichMessageButton",
+      "align": "String"
+    },
+    "InputRichBlockAnimation": {
+      "type": "!=animation",
+      "animation": "!InputMediaAnimation",
+      "caption": "RichBlockCaption"
+    },
+    "InputRichBlockAudio": {
+      "type": "!=audio",
+      "audio": "!InputMediaAudio",
+      "caption": "RichBlockCaption"
+    },
+    "InputRichBlockDocument": {
+      "type": "!=document",
+      "document": "!InputMediaDocument",
+      "caption": "RichBlockCaption"
+    },
+    "InputRichBlockPhoto": {
+      "type": "!=photo",
+      "photo": "!InputMediaPhoto",
+      "caption": "RichBlockCaption"
+    },
+    "InputRichBlockVideo": {
+      "type": "!=video",
+      "video": "!InputMediaVideo",
+      "caption": "RichBlockCaption"
+    },
+    "InputRichBlockVoiceNote": {
+      "type": "!=voice_note",
+      "voice_note": "!InputMediaVoiceNote",
+      "caption": "RichBlockCaption"
+    },
+    "InputMediaVoiceNote": {
+      "type": "!=voice_note",
+      "media": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "duration": "Integer"
+    },
+    "InputRichBlockThinking": {
+      "type": "!=thinking",
+      "text": "!RichText"
+    },
+    "InputRichMessageMedia": {
+      "id": "!String#1-64",
+      "media": "!InputMediaAnimation|InputMediaAudio|InputMediaDocument|InputMediaPhoto|InputMediaVideo|InputMediaVoiceNote"
+    },
+    "InputLocationMessageContent": {
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "horizontal_accuracy": "Float",
+      "live_period": "Integer",
+      "heading": "Integer",
+      "proximity_alert_radius": "Integer"
+    },
+    "InputVenueMessageContent": {
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "title": "!String",
+      "address": "!String",
+      "foursquare_id": "String",
+      "foursquare_type": "String",
+      "google_place_id": "String",
+      "google_place_type": "String"
+    },
+    "InputContactMessageContent": {
+      "phone_number": "!String",
+      "first_name": "!String",
+      "last_name": "String",
+      "vcard": "String#0-2048b"
+    },
+    "InputInvoiceMessageContent": {
+      "title": "!String#1-32",
+      "description": "!String#1-255",
+      "payload": "!String#1-128b",
+      "provider_token": "String",
+      "currency": "!String",
+      "prices": "![]LabeledPrice",
+      "max_tip_amount": "Integer",
+      "suggested_tip_amounts": "[]Integer",
+      "provider_data": "String",
+      "photo_url": "String",
+      "photo_size": "Integer",
+      "photo_width": "Integer",
+      "photo_height": "Integer",
+      "need_name": "Boolean",
+      "need_phone_number": "Boolean",
+      "need_email": "Boolean",
+      "need_shipping_address": "Boolean",
+      "send_phone_number_to_provider": "Boolean",
+      "send_email_to_provider": "Boolean",
+      "is_flexible": "Boolean"
+    },
+    "LabeledPrice": {
+      "label": "!String",
+      "amount": "!Integer"
+    },
+    "InputWidgetMessageContent": {
+      "html": "!String#1-32768b",
+      "width": "Integer",
+      "height": "Integer",
+      "public_data": "String#0-1024b",
+      "chat_data": "String#0-1024b",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "allow_queries": "Boolean",
+      "is_shared": "Boolean"
+    },
+    "InputSharedWidgetMessageContent": {
+      "widget_id": "!String",
+      "chat_data": "String#0-1024b",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean"
+    },
+    "InlineQueryResultCachedDocument": {
+      "type": "!=document",
+      "id": "!String#1-64b",
+      "title": "!String",
+      "document_file_id": "!String",
+      "description": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultCachedGif": {
+      "type": "!=gif",
+      "id": "!String#1-64b",
+      "gif_file_id": "!String",
+      "title": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultCachedMpeg4Gif": {
+      "type": "!=mpeg4_gif",
+      "id": "!String#1-64b",
+      "mpeg4_file_id": "!String",
+      "title": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultCachedPhoto": {
+      "type": "!=photo",
+      "id": "!String#1-64b",
+      "photo_file_id": "!String",
+      "title": "String",
+      "description": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultCachedSticker": {
+      "type": "!=sticker",
+      "id": "!String#1-64b",
+      "sticker_file_id": "!String",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultCachedVideo": {
+      "type": "!=video",
+      "id": "!String#1-64b",
+      "video_file_id": "!String",
+      "title": "!String",
+      "description": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultCachedVoice": {
+      "type": "!=voice",
+      "id": "!String#1-64b",
+      "voice_file_id": "!String",
+      "title": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultArticle": {
+      "type": "!=article",
+      "id": "!String",
+      "title": "!String",
+      "input_message_content": "!InputMessageContent",
+      "reply_markup": "InlineKeyboardMarkup",
+      "url": "String",
+      "description": "String",
+      "thumbnail_url": "String",
+      "thumbnail_width": "Integer",
+      "thumbnail_height": "Integer"
+    },
+    "InlineQueryResultAudio": {
+      "type": "!=audio",
+      "id": "!String#1-64b",
+      "audio_url": "!String",
+      "title": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "performer": "String",
+      "audio_duration": "Integer",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultContact": {
+      "type": "!=contact",
+      "id": "!String",
+      "phone_number": "!String",
+      "first_name": "!String",
+      "last_name": "String",
+      "vcard": "String#0-2048b",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent",
+      "thumbnail_url": "String",
+      "thumbnail_width": "Integer",
+      "thumbnail_height": "Integer"
+    },
+    "InlineQueryResultGame": {
+      "type": "!=game",
+      "id": "!String#1-64b",
+      "game_short_name": "!String",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "InlineQueryResultDocument": {
+      "type": "!=document",
+      "id": "!String#1-64b",
+      "title": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "document_url": "!String",
+      "mime_type": "!String",
+      "description": "String",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent",
+      "thumbnail_url": "String",
+      "thumbnail_width": "Integer",
+      "thumbnail_height": "Integer"
+    },
+    "InlineQueryResultGif": {
+      "type": "!=gif",
+      "id": "!String#1-64b",
+      "gif_url": "!String",
+      "gif_width": "Integer",
+      "gif_height": "Integer",
+      "gif_duration": "Integer",
+      "thumbnail_url": "!String",
+      "thumbnail_mime_type": "String",
+      "title": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultLocation": {
+      "type": "!=location",
+      "id": "!String",
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "title": "!String",
+      "horizontal_accuracy": "Float",
+      "live_period": "Integer",
+      "heading": "Integer",
+      "proximity_alert_radius": "Integer",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent",
+      "thumbnail_url": "String",
+      "thumbnail_width": "Integer",
+      "thumbnail_height": "Integer"
+    },
+    "InlineQueryResultMpeg4Gif": {
+      "type": "!=mpeg4_gif",
+      "id": "!String#1-64b",
+      "mpeg4_url": "!String",
+      "mpeg4_width": "Integer",
+      "mpeg4_height": "Integer",
+      "mpeg4_duration": "Integer",
+      "thumbnail_url": "!String",
+      "thumbnail_mime_type": "String",
+      "title": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultPhoto": {
+      "type": "!=photo",
+      "id": "!String#1-64b",
+      "photo_url": "!String",
+      "thumbnail_url": "!String",
+      "photo_width": "Integer",
+      "photo_height": "Integer",
+      "title": "String",
+      "description": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultVenue": {
+      "type": "!=venue",
+      "id": "!String",
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "title": "!String",
+      "address": "!String",
+      "foursquare_id": "String",
+      "foursquare_type": "String",
+      "google_place_id": "String",
+      "google_place_type": "String",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent",
+      "thumbnail_url": "String",
+      "thumbnail_width": "Integer",
+      "thumbnail_height": "Integer"
+    },
+    "InlineQueryResultVideo": {
+      "type": "!=video",
+      "id": "!String#1-64b",
+      "video_url": "!String",
+      "mime_type": "!String",
+      "thumbnail_url": "!String",
+      "title": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "video_width": "Integer",
+      "video_height": "Integer",
+      "video_duration": "Integer",
+      "description": "String",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "InlineQueryResultVoice": {
+      "type": "!=voice",
+      "id": "!String#1-64b",
+      "voice_url": "!String",
+      "title": "!String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "voice_duration": "Integer",
+      "reply_markup": "InlineKeyboardMarkup",
+      "input_message_content": "InputMessageContent"
+    },
+    "BotCommand": {
+      "command": "!String#1-32",
+      "description": "!String#1-256",
+      "is_ephemeral": "Boolean"
+    },
+    "BotCommandScope": [
+      "BotCommandScopeDefault",
+      "BotCommandScopeAllPrivateChats",
+      "BotCommandScopeAllGroupChats",
+      "BotCommandScopeAllChatAdministrators",
+      "BotCommandScopeChat",
+      "BotCommandScopeChatAdministrators",
+      "BotCommandScopeChatMember"
+    ],
+    "BotCommandScopeDefault": {
+      "type": "!=default"
+    },
+    "BotCommandScopeAllPrivateChats": {
+      "type": "!=all_private_chats"
+    },
+    "BotCommandScopeAllGroupChats": {
+      "type": "!=all_group_chats"
+    },
+    "BotCommandScopeAllChatAdministrators": {
+      "type": "!=all_chat_administrators"
+    },
+    "BotCommandScopeChat": {
+      "type": "!=chat",
+      "chat_id": "!Integer|String"
+    },
+    "BotCommandScopeChatAdministrators": {
+      "type": "!=chat_administrators",
+      "chat_id": "!Integer|String"
+    },
+    "BotCommandScopeChatMember": {
+      "type": "!=chat_member",
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer"
+    },
+    "InputProfilePhoto": [
+      "InputProfilePhotoStatic",
+      "InputProfilePhotoAnimated"
+    ],
+    "InputProfilePhotoStatic": {
+      "type": "!=static",
+      "photo": "!String"
+    },
+    "InputProfilePhotoAnimated": {
+      "type": "!=animated",
+      "animation": "!String",
+      "main_frame_timestamp": "Float"
+    },
+    "MenuButton": [
+      "MenuButtonCommands",
+      "MenuButtonWebApp",
+      "MenuButtonDefault"
+    ],
+    "MenuButtonCommands": {
+      "type": "!=commands"
+    },
+    "MenuButtonWebApp": {
+      "type": "!=web_app",
+      "text": "!String",
+      "web_app": "!WebAppInfo"
+    },
+    "MenuButtonDefault": {
+      "type": "!=default"
+    },
+    "AcceptedGiftTypes": {
+      "unlimited_gifts": "!Boolean",
+      "limited_gifts": "!Boolean",
+      "unique_gifts": "!Boolean",
+      "premium_subscription": "!Boolean",
+      "gifts_from_channels": "!Boolean"
+    },
+    "InputStoryContent": [
+      "InputStoryContentPhoto",
+      "InputStoryContentVideo"
+    ],
+    "InputStoryContentPhoto": {
+      "type": "!=photo",
+      "photo": "!String"
+    },
+    "InputStoryContentVideo": {
+      "type": "!=video",
+      "video": "!String",
+      "duration": "Float",
+      "cover_frame_timestamp": "Float",
+      "is_animation": "Boolean"
+    },
+    "StoryArea": {
+      "position": "!AreaPosition",
+      "type": "!StoryAreaType"
+    },
+    "AreaPosition": {
+      "x_percentage": "!Float",
+      "y_percentage": "!Float",
+      "width_percentage": "!Float",
+      "height_percentage": "!Float",
+      "rotation_angle": "!Float",
+      "corner_radius_percentage": "!Float"
+    },
+    "StoryAreaType": [
+      "StoryAreaTypeLocation",
+      "StoryAreaTypeSuggestedReaction",
+      "StoryAreaTypeLink",
+      "StoryAreaTypeWeather",
+      "StoryAreaTypeUniqueGift"
+    ],
+    "StoryAreaTypeLocation": {
+      "type": "!=location",
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "address": "LocationAddress"
+    },
+    "LocationAddress": {
+      "country_code": "!String",
+      "state": "String",
+      "city": "String",
+      "street": "String"
+    },
+    "StoryAreaTypeSuggestedReaction": {
+      "type": "!=suggested_reaction",
+      "reaction_type": "!ReactionType",
+      "is_dark": "Boolean",
+      "is_flipped": "Boolean"
+    },
+    "StoryAreaTypeLink": {
+      "type": "!=link",
+      "url": "!String"
+    },
+    "StoryAreaTypeWeather": {
+      "type": "!=weather",
+      "temperature": "!Float",
+      "emoji": "!String",
+      "background_color": "!Integer"
+    },
+    "StoryAreaTypeUniqueGift": {
+      "type": "!=unique_gift",
+      "name": "!String"
+    },
+    "InputMedia": [
+      "InputMediaAnimation",
+      "InputMediaAudio",
+      "InputMediaDocument",
+      "InputMediaLivePhoto",
+      "InputMediaPhoto",
+      "InputMediaVideo"
+    ],
+    "InputSticker": {
+      "sticker": "!String",
+      "format": "!String",
+      "emoji_list": "![]String",
+      "mask_position": "MaskPosition",
+      "keywords": "[]String"
+    },
+    "MaskPosition": {
+      "point": "!String",
+      "x_shift": "!Float",
+      "y_shift": "!Float",
+      "scale": "!Float"
+    },
+    "InlineQueryResultsButton": {
+      "text": "!String",
+      "web_app": "WebAppInfo",
+      "start_parameter": "String#1-64"
+    },
+    "ShippingOption": {
+      "id": "!String",
+      "title": "!String",
+      "prices": "![]LabeledPrice"
+    },
+    "PassportElementError": [
+      "PassportElementErrorDataField",
+      "PassportElementErrorFrontSide",
+      "PassportElementErrorReverseSide",
+      "PassportElementErrorSelfie",
+      "PassportElementErrorFile",
+      "PassportElementErrorFiles",
+      "PassportElementErrorTranslationFile",
+      "PassportElementErrorTranslationFiles",
+      "PassportElementErrorUnspecified"
+    ],
+    "PassportElementErrorDataField": {
+      "source": "!=data",
+      "type": "!String",
+      "field_name": "!String",
+      "data_hash": "!String",
+      "message": "!String"
+    },
+    "PassportElementErrorFrontSide": {
+      "source": "!=front_side",
+      "type": "!String",
+      "file_hash": "!String",
+      "message": "!String"
+    },
+    "PassportElementErrorReverseSide": {
+      "source": "!=reverse_side",
+      "type": "!String",
+      "file_hash": "!String",
+      "message": "!String"
+    },
+    "PassportElementErrorSelfie": {
+      "source": "!=selfie",
+      "type": "!String",
+      "file_hash": "!String",
+      "message": "!String"
+    },
+    "PassportElementErrorFile": {
+      "source": "!=file",
+      "type": "!String",
+      "file_hash": "!String",
+      "message": "!String"
+    },
+    "PassportElementErrorFiles": {
+      "source": "!=files",
+      "type": "!String",
+      "file_hashes": "![]String",
+      "message": "!String"
+    },
+    "PassportElementErrorTranslationFile": {
+      "source": "!=translation_file",
+      "type": "!String",
+      "file_hash": "!String",
+      "message": "!String"
+    },
+    "PassportElementErrorTranslationFiles": {
+      "source": "!=translation_files",
+      "type": "!String",
+      "file_hashes": "![]String",
+      "message": "!String"
+    },
+    "PassportElementErrorUnspecified": {
+      "source": "!=unspecified",
+      "type": "!String",
+      "element_hash": "!String",
+      "message": "!String"
+    }
+  },
+  "methods": {
+    "getUpdates": {
+      "offset": "Integer",
+      "limit": "Integer",
+      "timeout": "Integer",
+      "allowed_updates": "[]String"
+    },
+    "setWebhook": {
+      "url": "!String",
+      "certificate": "InputFile",
+      "ip_address": "String",
+      "max_connections": "Integer",
+      "allowed_updates": "[]String",
+      "drop_pending_updates": "Boolean",
+      "secret_token": "String#1-256"
+    },
+    "deleteWebhook": {
+      "drop_pending_updates": "Boolean"
+    },
+    "getWebhookInfo": {},
+    "getMe": {},
+    "logOut": {},
+    "close": {},
+    "sendMessage": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "text": "!String#1-4096",
+      "parse_mode": "String",
+      "entities": "[]MessageEntity",
+      "link_preview_options": "LinkPreviewOptions",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "forwardMessage": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "from_chat_id": "!Integer|String",
+      "video_start_timestamp": "Integer",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "message_id": "!Integer"
+    },
+    "forwardMessages": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "from_chat_id": "!Integer|String",
+      "message_ids": "![]Integer",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean"
+    },
+    "copyMessage": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "from_chat_id": "!Integer|String",
+      "message_id": "!Integer",
+      "video_start_timestamp": "Integer",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "copyMessages": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "from_chat_id": "!Integer|String",
+      "message_ids": "![]Integer",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "remove_caption": "Boolean"
+    },
+    "sendPhoto": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "photo": "!InputFile|String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "has_spoiler": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendLivePhoto": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "live_photo": "!InputFile|String",
+      "photo": "!InputFile|String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "has_spoiler": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendAudio": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "audio": "!InputFile|String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "duration": "Integer",
+      "performer": "String",
+      "title": "String",
+      "thumbnail": "InputFile|String",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendDocument": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "document": "!InputFile|String",
+      "thumbnail": "InputFile|String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "disable_content_type_detection": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendVideo": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "video": "!InputFile|String",
+      "duration": "Integer",
+      "width": "Integer",
+      "height": "Integer",
+      "thumbnail": "InputFile|String",
+      "cover": "InputFile|String",
+      "start_timestamp": "Integer",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "has_spoiler": "Boolean",
+      "supports_streaming": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendAnimation": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "animation": "!InputFile|String",
+      "duration": "Integer",
+      "width": "Integer",
+      "height": "Integer",
+      "thumbnail": "InputFile|String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "has_spoiler": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendVoice": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "voice": "!InputFile|String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "duration": "Integer",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendVideoNote": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "video_note": "!InputFile|String",
+      "duration": "Integer",
+      "length": "Integer",
+      "thumbnail": "InputFile|String",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendWidget": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "html": "!String#1-32768b",
+      "width": "Integer",
+      "height": "Integer",
+      "public_data": "String#0-1024b",
+      "chat_data": "String#0-1024b",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "allow_queries": "Boolean",
+      "is_shared": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendSharedWidget": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "widget_id": "!String",
+      "chat_data": "String#0-1024b",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendPaidMedia": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "star_count": "!Integer",
+      "media": "![]InputPaidMedia",
+      "payload": "String#0-128b",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendMediaGroup": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "media": "![]InputMediaAudio|InputMediaDocument|InputMediaLivePhoto|InputMediaPhoto|InputMediaVideo",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "reply_parameters": "ReplyParameters"
+    },
+    "sendLocation": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "horizontal_accuracy": "Float",
+      "live_period": "Integer",
+      "heading": "Integer",
+      "proximity_alert_radius": "Integer",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendVenue": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "title": "!String",
+      "address": "!String",
+      "foursquare_id": "String",
+      "foursquare_type": "String",
+      "google_place_id": "String",
+      "google_place_type": "String",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendContact": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "phone_number": "!String",
+      "first_name": "!String",
+      "last_name": "String",
+      "vcard": "String#0-2048b",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendPoll": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "question": "!String#1-300",
+      "question_parse_mode": "String",
+      "question_entities": "[]MessageEntity",
+      "options": "![]InputPollOption",
+      "is_anonymous": "Boolean",
+      "type": "String",
+      "allows_multiple_answers": "Boolean",
+      "allows_revoting": "Boolean",
+      "shuffle_options": "Boolean",
+      "allow_adding_options": "Boolean",
+      "hide_results_until_closes": "Boolean",
+      "members_only": "Boolean",
+      "country_codes": "[]String",
+      "correct_option_ids": "[]Integer",
+      "explanation": "String#0-200",
+      "explanation_parse_mode": "String",
+      "explanation_entities": "[]MessageEntity",
+      "explanation_media": "InputPollMedia",
+      "open_period": "Integer",
+      "close_date": "Integer",
+      "is_closed": "Boolean",
+      "description": "String#0-1024",
+      "description_parse_mode": "String",
+      "description_entities": "[]MessageEntity",
+      "media": "InputPollMedia",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendChecklist": {
+      "business_connection_id": "!String",
+      "chat_id": "!Integer|String",
+      "checklist": "!InputChecklist",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "message_effect_id": "String",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "sendDice": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "emoji": "String",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendMessageDraft": {
+      "chat_id": "!Integer",
+      "message_thread_id": "Integer",
+      "draft_id": "!Integer",
+      "text": "String#0-4096",
+      "parse_mode": "String",
+      "entities": "[]MessageEntity",
+      "can_stop": "Boolean",
+      "keep_on_stop": "Boolean"
+    },
+    "sendChatAction": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "action": "!String"
+    },
+    "setMessageReaction": {
+      "chat_id": "!Integer|String",
+      "message_id": "!Integer",
+      "reaction": "[]ReactionType",
+      "is_big": "Boolean"
+    },
+    "getUserProfilePhotos": {
+      "user_id": "!Integer",
+      "offset": "Integer",
+      "limit": "Integer"
+    },
+    "getUserProfileAudios": {
+      "user_id": "!Integer",
+      "offset": "Integer",
+      "limit": "Integer"
+    },
+    "setUserEmojiStatus": {
+      "user_id": "!Integer",
+      "emoji_status_custom_emoji_id": "String",
+      "emoji_status_expiration_date": "Integer"
+    },
+    "getFile": {
+      "file_id": "!String"
+    },
+    "banChatMember": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer",
+      "until_date": "Integer",
+      "revoke_messages": "Boolean"
+    },
+    "unbanChatMember": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer",
+      "only_if_banned": "Boolean"
+    },
+    "restrictChatMember": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer",
+      "permissions": "!ChatPermissions",
+      "use_independent_chat_permissions": "Boolean",
+      "until_date": "Integer"
+    },
+    "promoteChatMember": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer",
+      "is_anonymous": "Boolean",
+      "can_manage_chat": "Boolean",
+      "can_delete_messages": "Boolean",
+      "can_manage_video_chats": "Boolean",
+      "can_restrict_members": "Boolean",
+      "can_promote_members": "Boolean",
+      "can_change_info": "Boolean",
+      "can_invite_users": "Boolean",
+      "can_post_stories": "Boolean",
+      "can_edit_stories": "Boolean",
+      "can_delete_stories": "Boolean",
+      "can_post_messages": "Boolean",
+      "can_edit_messages": "Boolean",
+      "can_pin_messages": "Boolean",
+      "can_manage_topics": "Boolean",
+      "can_manage_direct_messages": "Boolean",
+      "can_manage_tags": "Boolean",
+      "can_send_welcome_messages": "Boolean"
+    },
+    "setChatAdministratorCustomTitle": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer",
+      "custom_title": "!String#0-16"
+    },
+    "setChatMemberTag": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer",
+      "tag": "String#0-16"
+    },
+    "banChatSenderChat": {
+      "chat_id": "!Integer|String",
+      "sender_chat_id": "!Integer"
+    },
+    "unbanChatSenderChat": {
+      "chat_id": "!Integer|String",
+      "sender_chat_id": "!Integer"
+    },
+    "setChatPermissions": {
+      "chat_id": "!Integer|String",
+      "permissions": "!ChatPermissions",
+      "use_independent_chat_permissions": "Boolean"
+    },
+    "exportChatInviteLink": {
+      "chat_id": "!Integer|String"
+    },
+    "createChatInviteLink": {
+      "chat_id": "!Integer|String",
+      "name": "String#0-32",
+      "expire_date": "Integer",
+      "member_limit": "Integer",
+      "creates_join_request": "Boolean"
+    },
+    "editChatInviteLink": {
+      "chat_id": "!Integer|String",
+      "invite_link": "!String",
+      "name": "String#0-32",
+      "expire_date": "Integer",
+      "member_limit": "Integer",
+      "creates_join_request": "Boolean"
+    },
+    "createChatSubscriptionInviteLink": {
+      "chat_id": "!Integer|String",
+      "name": "String#0-32",
+      "subscription_period": "!Integer",
+      "subscription_price": "!Integer"
+    },
+    "editChatSubscriptionInviteLink": {
+      "chat_id": "!Integer|String",
+      "invite_link": "!String",
+      "name": "String#0-32"
+    },
+    "revokeChatInviteLink": {
+      "chat_id": "!Integer|String",
+      "invite_link": "!String"
+    },
+    "approveChatJoinRequest": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer"
+    },
+    "declineChatJoinRequest": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer"
+    },
+    "answerChatJoinRequestQuery": {
+      "chat_join_request_query_id": "!String",
+      "result": "!String"
+    },
+    "sendChatJoinRequestWebApp": {
+      "chat_join_request_query_id": "!String",
+      "web_app_url": "!String"
+    },
+    "setChatPhoto": {
+      "chat_id": "!Integer|String",
+      "photo": "!InputFile"
+    },
+    "deleteChatPhoto": {
+      "chat_id": "!Integer|String"
+    },
+    "setChatTitle": {
+      "chat_id": "!Integer|String",
+      "title": "!String#1-128"
+    },
+    "setChatDescription": {
+      "chat_id": "!Integer|String",
+      "description": "String#0-255"
+    },
+    "pinChatMessage": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_id": "!Integer",
+      "disable_notification": "Boolean"
+    },
+    "unpinChatMessage": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_id": "Integer"
+    },
+    "unpinAllChatMessages": {
+      "chat_id": "!Integer|String"
+    },
+    "leaveChat": {
+      "chat_id": "!Integer|String"
+    },
+    "getChat": {
+      "chat_id": "!Integer|String"
+    },
+    "getChatAdministrators": {
+      "chat_id": "!Integer|String",
+      "return_bots": "Boolean"
+    },
+    "getChatMemberCount": {
+      "chat_id": "!Integer|String"
+    },
+    "getChatMember": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer"
+    },
+    "getChatShareThemeBackdrops": {},
+    "getUserPersonalChatMessages": {
+      "user_id": "!Integer",
+      "limit": "!Integer"
+    },
+    "setChatStickerSet": {
+      "chat_id": "!Integer|String",
+      "sticker_set_name": "!String"
+    },
+    "deleteChatStickerSet": {
+      "chat_id": "!Integer|String"
+    },
+    "getForumTopicIconStickers": {},
+    "createForumTopic": {
+      "chat_id": "!Integer|String",
+      "name": "!String#1-128",
+      "icon_color": "Integer",
+      "icon_custom_emoji_id": "String"
+    },
+    "editForumTopic": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "!Integer",
+      "name": "String#0-128",
+      "icon_custom_emoji_id": "String"
+    },
+    "closeForumTopic": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "!Integer"
+    },
+    "reopenForumTopic": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "!Integer"
+    },
+    "deleteForumTopic": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "!Integer"
+    },
+    "unpinAllForumTopicMessages": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "!Integer"
+    },
+    "editGeneralForumTopic": {
+      "chat_id": "!Integer|String",
+      "name": "!String#1-128"
+    },
+    "closeGeneralForumTopic": {
+      "chat_id": "!Integer|String"
+    },
+    "reopenGeneralForumTopic": {
+      "chat_id": "!Integer|String"
+    },
+    "hideGeneralForumTopic": {
+      "chat_id": "!Integer|String"
+    },
+    "unhideGeneralForumTopic": {
+      "chat_id": "!Integer|String"
+    },
+    "unpinAllGeneralForumTopicMessages": {
+      "chat_id": "!Integer|String"
+    },
+    "answerCallbackQuery": {
+      "callback_query_id": "!String",
+      "text": "String#0-200",
+      "show_alert": "Boolean",
+      "url": "String",
+      "cache_time": "Integer"
+    },
+    "answerWidgetQuery": {
+      "widget_query_id": "!String",
+      "data": "String#0-1024b"
+    },
+    "answerGuestQuery": {
+      "guest_query_id": "!String",
+      "result": "!InlineQueryResult"
+    },
+    "getUserChatBoosts": {
+      "chat_id": "!Integer|String",
+      "user_id": "!Integer"
+    },
+    "getBusinessConnection": {
+      "business_connection_id": "!String"
+    },
+    "getManagedBotToken": {
+      "user_id": "!Integer"
+    },
+    "replaceManagedBotToken": {
+      "user_id": "!Integer"
+    },
+    "getManagedBotAccessSettings": {
+      "user_id": "!Integer"
+    },
+    "setManagedBotAccessSettings": {
+      "user_id": "!Integer",
+      "is_access_restricted": "!Boolean",
+      "added_user_ids": "[]Integer"
+    },
+    "setMySettings": {
+      "supports_inline_queries": "Boolean",
+      "inline_query_placeholder": "String",
+      "needs_inline_query_location": "Boolean",
+      "inline_feedback_share_denominator": "Integer",
+      "can_join_groups": "Boolean",
+      "can_read_all_group_messages": "Boolean",
+      "can_connect_to_business": "Boolean",
+      "can_manage_bots": "Boolean",
+      "supports_guest_queries": "Boolean",
+      "supports_join_request_queries": "Boolean",
+      "has_topics_enabled": "Boolean",
+      "allows_users_to_create_topics": "Boolean",
+      "has_topic_sidebar": "Boolean",
+      "can_communicate_with_bots": "Boolean",
+      "callback_query_mode": "String"
+    },
+    "setMyCommands": {
+      "commands": "![]BotCommand",
+      "scope": "BotCommandScope",
+      "language_code": "String"
+    },
+    "deleteMyCommands": {
+      "scope": "BotCommandScope",
+      "language_code": "String"
+    },
+    "getMyCommands": {
+      "scope": "BotCommandScope",
+      "language_code": "String"
+    },
+    "setMyName": {
+      "name": "String#0-64",
+      "language_code": "String"
+    },
+    "getMyName": {
+      "language_code": "String"
+    },
+    "setMyDescription": {
+      "description": "String#0-512",
+      "language_code": "String"
+    },
+    "getMyDescription": {
+      "language_code": "String"
+    },
+    "setMyShortDescription": {
+      "short_description": "String#0-120",
+      "language_code": "String"
+    },
+    "getMyShortDescription": {
+      "language_code": "String"
+    },
+    "setMyProfilePhoto": {
+      "photo": "!InputProfilePhoto"
+    },
+    "removeMyProfilePhoto": {},
+    "setChatMenuButton": {
+      "chat_id": "Integer",
+      "menu_button": "MenuButton"
+    },
+    "getChatMenuButton": {
+      "chat_id": "Integer"
+    },
+    "setMyDefaultAdministratorRights": {
+      "rights": "ChatAdministratorRights",
+      "for_channels": "Boolean"
+    },
+    "getMyDefaultAdministratorRights": {
+      "for_channels": "Boolean"
+    },
+    "getAvailableGifts": {},
+    "sendGift": {
+      "user_id": "Integer",
+      "chat_id": "Integer|String",
+      "gift_id": "!String",
+      "pay_for_upgrade": "Boolean",
+      "text": "String#0-128",
+      "text_parse_mode": "String",
+      "text_entities": "[]MessageEntity"
+    },
+    "giftPremiumSubscription": {
+      "user_id": "!Integer",
+      "month_count": "!Integer",
+      "star_count": "!Integer",
+      "text": "String#0-128",
+      "text_parse_mode": "String",
+      "text_entities": "[]MessageEntity"
+    },
+    "verifyUser": {
+      "user_id": "!Integer",
+      "custom_description": "String#0-70",
+      "custom_description_parse_mode": "String",
+      "custom_description_entities": "[]MessageEntity"
+    },
+    "verifyChat": {
+      "chat_id": "!Integer|String",
+      "custom_description": "String#0-70",
+      "custom_description_parse_mode": "String",
+      "custom_description_entities": "[]MessageEntity"
+    },
+    "removeUserVerification": {
+      "user_id": "!Integer"
+    },
+    "removeChatVerification": {
+      "chat_id": "!Integer|String"
+    },
+    "readBusinessMessage": {
+      "business_connection_id": "!String",
+      "chat_id": "!Integer",
+      "message_id": "!Integer"
+    },
+    "deleteBusinessMessages": {
+      "business_connection_id": "!String",
+      "message_ids": "![]Integer"
+    },
+    "setBusinessAccountName": {
+      "business_connection_id": "!String",
+      "first_name": "!String#1-64",
+      "last_name": "String#0-64"
+    },
+    "setBusinessAccountUsername": {
+      "business_connection_id": "!String",
+      "username": "String#0-32"
+    },
+    "setBusinessAccountBio": {
+      "business_connection_id": "!String",
+      "bio": "String#0-140"
+    },
+    "setBusinessAccountProfilePhoto": {
+      "business_connection_id": "!String",
+      "photo": "!InputProfilePhoto",
+      "is_public": "Boolean"
+    },
+    "removeBusinessAccountProfilePhoto": {
+      "business_connection_id": "!String",
+      "is_public": "Boolean"
+    },
+    "setBusinessAccountGiftSettings": {
+      "business_connection_id": "!String",
+      "show_gift_button": "!Boolean",
+      "accepted_gift_types": "!AcceptedGiftTypes"
+    },
+    "getBusinessAccountStarBalance": {
+      "business_connection_id": "!String"
+    },
+    "transferBusinessAccountStars": {
+      "business_connection_id": "!String",
+      "star_count": "!Integer"
+    },
+    "getBusinessAccountGifts": {
+      "business_connection_id": "!String",
+      "exclude_unsaved": "Boolean",
+      "exclude_saved": "Boolean",
+      "exclude_unlimited": "Boolean",
+      "exclude_limited_upgradable": "Boolean",
+      "exclude_limited_non_upgradable": "Boolean",
+      "exclude_unique": "Boolean",
+      "exclude_from_blockchain": "Boolean",
+      "sort_by_price": "Boolean",
+      "offset": "String",
+      "limit": "Integer"
+    },
+    "getUserGifts": {
+      "user_id": "!Integer",
+      "exclude_unlimited": "Boolean",
+      "exclude_limited_upgradable": "Boolean",
+      "exclude_limited_non_upgradable": "Boolean",
+      "exclude_from_blockchain": "Boolean",
+      "exclude_unique": "Boolean",
+      "sort_by_price": "Boolean",
+      "offset": "String",
+      "limit": "Integer"
+    },
+    "getChatGifts": {
+      "chat_id": "!Integer|String",
+      "exclude_unsaved": "Boolean",
+      "exclude_saved": "Boolean",
+      "exclude_unlimited": "Boolean",
+      "exclude_limited_upgradable": "Boolean",
+      "exclude_limited_non_upgradable": "Boolean",
+      "exclude_from_blockchain": "Boolean",
+      "exclude_unique": "Boolean",
+      "sort_by_price": "Boolean",
+      "offset": "String",
+      "limit": "Integer"
+    },
+    "getUniqueGift": {
+      "name": "!String"
+    },
+    "convertGiftToStars": {
+      "business_connection_id": "!String",
+      "owned_gift_id": "!String"
+    },
+    "upgradeGift": {
+      "business_connection_id": "!String",
+      "owned_gift_id": "!String",
+      "keep_original_details": "Boolean",
+      "star_count": "Integer"
+    },
+    "transferGift": {
+      "business_connection_id": "!String",
+      "owned_gift_id": "!String",
+      "new_owner_chat_id": "!Integer",
+      "star_count": "Integer"
+    },
+    "deleteBusinessAccountGift": {
+      "business_connection_id": "!String",
+      "owned_gift_id": "!String"
+    },
+    "postStory": {
+      "business_connection_id": "!String",
+      "content": "!InputStoryContent",
+      "active_period": "!Integer",
+      "caption": "String#0-2048",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "areas": "[]StoryArea",
+      "post_to_chat_page": "Boolean",
+      "protect_content": "Boolean"
+    },
+    "repostStory": {
+      "business_connection_id": "!String",
+      "from_chat_id": "!Integer",
+      "from_story_id": "!Integer",
+      "active_period": "!Integer",
+      "post_to_chat_page": "Boolean",
+      "protect_content": "Boolean"
+    },
+    "editStory": {
+      "business_connection_id": "!String",
+      "story_id": "!Integer",
+      "content": "!InputStoryContent",
+      "caption": "String#0-2048",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "areas": "[]StoryArea"
+    },
+    "deleteStory": {
+      "business_connection_id": "!String",
+      "story_id": "!Integer"
+    },
+    "answerWebAppQuery": {
+      "web_app_query_id": "!String",
+      "result": "!InlineQueryResult"
+    },
+    "savePreparedInlineMessage": {
+      "user_id": "!Integer",
+      "result": "!InlineQueryResult",
+      "allow_user_chats": "Boolean",
+      "allow_bot_chats": "Boolean",
+      "allow_group_chats": "Boolean",
+      "allow_channel_chats": "Boolean"
+    },
+    "savePreparedKeyboardButton": {
+      "user_id": "!Integer",
+      "button": "!KeyboardButton"
+    },
+    "editMessageText": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_id": "Integer",
+      "inline_message_id": "String",
+      "text": "String#1-4096",
+      "parse_mode": "String",
+      "entities": "[]MessageEntity",
+      "link_preview_options": "LinkPreviewOptions",
+      "rich_message": "InputRichMessage",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editMessageCaption": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_id": "Integer",
+      "inline_message_id": "String",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editMessageMedia": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_id": "Integer",
+      "inline_message_id": "String",
+      "media": "!InputMedia",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editMessageLiveLocation": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_id": "Integer",
+      "inline_message_id": "String",
+      "latitude": "!Float",
+      "longitude": "!Float",
+      "live_period": "Integer",
+      "horizontal_accuracy": "Float",
+      "heading": "Integer",
+      "proximity_alert_radius": "Integer",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "stopMessageLiveLocation": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_id": "Integer",
+      "inline_message_id": "String",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editMessageChecklist": {
+      "business_connection_id": "!String",
+      "chat_id": "!Integer|String",
+      "message_id": "!Integer",
+      "checklist": "!InputChecklist",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editMessageWidgetData": {
+      "chat_id": "Integer|String",
+      "message_id": "Integer",
+      "inline_message_id": "String",
+      "public_data": "String#0-1024b",
+      "chat_data": "String#0-1024b"
+    },
+    "editSharedWidgetData": {
+      "widget_id": "!String",
+      "public_data": "!String#0-1024b",
+      "cache_time": "Integer"
+    },
+    "editMessageReplyMarkup": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_id": "Integer",
+      "inline_message_id": "String",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "stopPoll": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_id": "!Integer",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editEphemeralMessageText": {
+      "chat_id": "!Integer|String",
+      "receiver_user_id": "!Integer",
+      "ephemeral_message_id": "!Integer",
+      "text": "String#1-4096",
+      "parse_mode": "String",
+      "entities": "[]MessageEntity",
+      "rich_message": "InputRichMessage",
+      "link_preview_options": "LinkPreviewOptions",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editEphemeralMessageMedia": {
+      "chat_id": "!Integer|String",
+      "receiver_user_id": "!Integer",
+      "ephemeral_message_id": "!Integer",
+      "media": "!InputMedia",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editEphemeralMessageCaption": {
+      "chat_id": "!Integer|String",
+      "receiver_user_id": "!Integer",
+      "ephemeral_message_id": "!Integer",
+      "caption": "String#0-1024",
+      "parse_mode": "String",
+      "caption_entities": "[]MessageEntity",
+      "show_caption_above_media": "Boolean",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "editEphemeralMessageReplyMarkup": {
+      "chat_id": "!Integer|String",
+      "receiver_user_id": "!Integer",
+      "ephemeral_message_id": "!Integer",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "approveSuggestedPost": {
+      "chat_id": "!Integer",
+      "message_id": "!Integer",
+      "send_date": "Integer"
+    },
+    "declineSuggestedPost": {
+      "chat_id": "!Integer",
+      "message_id": "!Integer",
+      "comment": "String#0-128"
+    },
+    "deleteMessage": {
+      "chat_id": "!Integer|String",
+      "message_id": "!Integer"
+    },
+    "deleteMessages": {
+      "chat_id": "!Integer|String",
+      "message_ids": "![]Integer"
+    },
+    "deleteEphemeralMessage": {
+      "chat_id": "!Integer|String",
+      "receiver_user_id": "!Integer",
+      "ephemeral_message_id": "!Integer"
+    },
+    "deleteMessageReaction": {
+      "chat_id": "!Integer|String",
+      "message_id": "!Integer",
+      "user_id": "Integer",
+      "actor_chat_id": "Integer"
+    },
+    "deleteAllMessageReactions": {
+      "chat_id": "!Integer|String",
+      "user_id": "Integer",
+      "actor_chat_id": "Integer"
+    },
+    "sendSticker": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "sticker": "!InputFile|String",
+      "emoji": "String",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "getStickerSet": {
+      "name": "!String"
+    },
+    "getCustomEmojiStickers": {
+      "custom_emoji_ids": "![]String"
+    },
+    "uploadStickerFile": {
+      "user_id": "!Integer",
+      "sticker": "!InputFile",
+      "sticker_format": "!String"
+    },
+    "createNewStickerSet": {
+      "user_id": "!Integer",
+      "name": "!String#1-64",
+      "title": "!String#1-64",
+      "stickers": "![]InputSticker",
+      "sticker_type": "String",
+      "needs_repainting": "Boolean"
+    },
+    "addStickerToSet": {
+      "user_id": "!Integer",
+      "name": "!String",
+      "sticker": "!InputSticker"
+    },
+    "setStickerPositionInSet": {
+      "sticker": "!String",
+      "position": "!Integer"
+    },
+    "deleteStickerFromSet": {
+      "sticker": "!String"
+    },
+    "replaceStickerInSet": {
+      "user_id": "!Integer",
+      "name": "!String",
+      "old_sticker": "!String",
+      "sticker": "!InputSticker"
+    },
+    "setStickerEmojiList": {
+      "sticker": "!String",
+      "emoji_list": "![]String"
+    },
+    "setStickerKeywords": {
+      "sticker": "!String",
+      "keywords": "[]String"
+    },
+    "setStickerMaskPosition": {
+      "sticker": "!String",
+      "mask_position": "MaskPosition"
+    },
+    "setStickerSetTitle": {
+      "name": "!String",
+      "title": "!String#1-64"
+    },
+    "setStickerSetThumbnail": {
+      "name": "!String",
+      "user_id": "!Integer",
+      "thumbnail": "InputFile|String",
+      "format": "!String"
+    },
+    "setCustomEmojiStickerSetThumbnail": {
+      "name": "!String",
+      "custom_emoji_id": "String"
+    },
+    "deleteStickerSet": {
+      "name": "!String"
+    },
+    "sendRichMessage": {
+      "business_connection_id": "String",
+      "chat_id": "Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "ephemeral_message_parameters": "EphemeralMessageParameters",
+      "rich_message": "!InputRichMessage",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup|ReplyKeyboardMarkup|ReplyKeyboardRemove|ForceReply"
+    },
+    "sendRichMessageDraft": {
+      "chat_id": "!Integer",
+      "message_thread_id": "Integer",
+      "draft_id": "!Integer",
+      "rich_message": "!InputRichMessage",
+      "can_stop": "Boolean",
+      "keep_on_stop": "Boolean"
+    },
+    "answerInlineQuery": {
+      "inline_query_id": "!String",
+      "results": "![]InlineQueryResult",
+      "cache_time": "Integer",
+      "is_personal": "Boolean",
+      "next_offset": "String",
+      "button": "InlineQueryResultsButton"
+    },
+    "sendInvoice": {
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "direct_messages_topic_id": "Integer",
+      "title": "!String#1-32",
+      "description": "!String#1-255",
+      "payload": "!String#1-128b",
+      "provider_token": "String",
+      "currency": "!String",
+      "prices": "![]LabeledPrice",
+      "max_tip_amount": "Integer",
+      "suggested_tip_amounts": "[]Integer",
+      "start_parameter": "String",
+      "provider_data": "String",
+      "photo_url": "String",
+      "photo_size": "Integer",
+      "photo_width": "Integer",
+      "photo_height": "Integer",
+      "need_name": "Boolean",
+      "need_phone_number": "Boolean",
+      "need_email": "Boolean",
+      "need_shipping_address": "Boolean",
+      "send_phone_number_to_provider": "Boolean",
+      "send_email_to_provider": "Boolean",
+      "is_flexible": "Boolean",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "suggested_post_parameters": "SuggestedPostParameters",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "createInvoiceLink": {
+      "business_connection_id": "String",
+      "title": "!String#1-32",
+      "description": "!String#1-255",
+      "payload": "!String#1-128b",
+      "provider_token": "String",
+      "currency": "!String",
+      "prices": "![]LabeledPrice",
+      "subscription_period": "Integer",
+      "max_tip_amount": "Integer",
+      "suggested_tip_amounts": "[]Integer",
+      "provider_data": "String",
+      "photo_url": "String",
+      "photo_size": "Integer",
+      "photo_width": "Integer",
+      "photo_height": "Integer",
+      "need_name": "Boolean",
+      "need_phone_number": "Boolean",
+      "need_email": "Boolean",
+      "need_shipping_address": "Boolean",
+      "send_phone_number_to_provider": "Boolean",
+      "send_email_to_provider": "Boolean",
+      "is_flexible": "Boolean"
+    },
+    "answerShippingQuery": {
+      "shipping_query_id": "!String",
+      "ok": "!Boolean",
+      "shipping_options": "[]ShippingOption",
+      "error_message": "String"
+    },
+    "answerPreCheckoutQuery": {
+      "pre_checkout_query_id": "!String",
+      "ok": "!Boolean",
+      "error_message": "String"
+    },
+    "getMyStarBalance": {},
+    "getStarTransactions": {
+      "offset": "Integer",
+      "limit": "Integer"
+    },
+    "refundStarPayment": {
+      "user_id": "!Integer",
+      "telegram_payment_charge_id": "!String"
+    },
+    "editUserStarSubscription": {
+      "user_id": "!Integer",
+      "telegram_payment_charge_id": "!String",
+      "is_canceled": "!Boolean"
+    },
+    "setPassportDataErrors": {
+      "user_id": "!Integer",
+      "errors": "![]PassportElementError"
+    },
+    "sendGame": {
+      "business_connection_id": "String",
+      "chat_id": "!Integer|String",
+      "message_thread_id": "Integer",
+      "game_short_name": "!String",
+      "disable_notification": "Boolean",
+      "protect_content": "Boolean",
+      "allow_paid_broadcast": "Boolean",
+      "message_effect_id": "String",
+      "reply_parameters": "ReplyParameters",
+      "reply_markup": "InlineKeyboardMarkup"
+    },
+    "setGameScore": {
+      "user_id": "!Integer",
+      "score": "!Integer",
+      "force": "Boolean",
+      "disable_edit_message": "Boolean",
+      "chat_id": "Integer",
+      "message_id": "Integer",
+      "inline_message_id": "String"
+    },
+    "getGameHighScores": {
+      "user_id": "!Integer",
+      "chat_id": "Integer",
+      "message_id": "Integer",
+      "inline_message_id": "String"
+    }
+  },
+  "version": "10.5",
+  "groups": [
+    [
+      "setMySettings",
+      "setMyCommands",
+      "deleteMyCommands",
+      "getMyCommands",
+      "setMyName",
+      "getMyName",
+      "setMyDescription",
+      "getMyDescription",
+      "setMyShortDescription",
+      "getMyShortDescription",
+      "setMyProfilePhoto",
+      "removeMyProfilePhoto",
+      "setChatMenuButton",
+      "getChatMenuButton",
+      "setMyDefaultAdministratorRights",
+      "getMyDefaultAdministratorRights"
+    ],
+    [
+      "getUpdates",
+      "setWebhook",
+      "deleteWebhook",
+      "getWebhookInfo",
+      "getMe",
+      "logOut",
+      "close"
+    ],
+    [
+      "sendMessage",
+      "forwardMessage",
+      "forwardMessages",
+      "copyMessage",
+      "copyMessages",
+      "sendMessageDraft",
+      "sendChatAction",
+      "editMessageText",
+      "editMessageCaption",
+      "editMessageMedia",
+      "editMessageReplyMarkup",
+      "deleteMessage",
+      "deleteMessages",
+      "sendRichMessage",
+      "sendRichMessageDraft"
+    ],
+    [
+      "sendPhoto",
+      "sendLivePhoto",
+      "sendAudio",
+      "sendDocument",
+      "sendVideo",
+      "sendAnimation",
+      "sendVoice",
+      "sendVideoNote",
+      "sendMediaGroup",
+      "getFile"
+    ],
+    [
+      "sendLocation",
+      "sendVenue",
+      "sendContact",
+      "sendPoll",
+      "sendDice",
+      "setMessageReaction",
+      "editMessageLiveLocation",
+      "stopMessageLiveLocation",
+      "stopPoll",
+      "deleteMessageReaction",
+      "deleteAllMessageReactions"
+    ],
+    [
+      "banChatMember",
+      "unbanChatMember",
+      "restrictChatMember",
+      "promoteChatMember",
+      "setChatAdministratorCustomTitle",
+      "setChatMemberTag",
+      "banChatSenderChat",
+      "unbanChatSenderChat",
+      "setChatPermissions",
+      "exportChatInviteLink",
+      "createChatInviteLink",
+      "editChatInviteLink",
+      "createChatSubscriptionInviteLink",
+      "editChatSubscriptionInviteLink",
+      "revokeChatInviteLink",
+      "approveChatJoinRequest",
+      "declineChatJoinRequest",
+      "answerChatJoinRequestQuery",
+      "sendChatJoinRequestWebApp",
+      "getChatMember"
+    ],
+    [
+      "setChatPhoto",
+      "deleteChatPhoto",
+      "setChatTitle",
+      "setChatDescription",
+      "pinChatMessage",
+      "unpinChatMessage",
+      "unpinAllChatMessages",
+      "leaveChat",
+      "getChat",
+      "getChatAdministrators",
+      "getChatMemberCount",
+      "getChatShareThemeBackdrops",
+      "getUserChatBoosts",
+      "approveSuggestedPost",
+      "declineSuggestedPost"
+    ],
+    [
+      "getForumTopicIconStickers",
+      "createForumTopic",
+      "editForumTopic",
+      "closeForumTopic",
+      "reopenForumTopic",
+      "deleteForumTopic",
+      "unpinAllForumTopicMessages",
+      "editGeneralForumTopic",
+      "closeGeneralForumTopic",
+      "reopenGeneralForumTopic",
+      "hideGeneralForumTopic",
+      "unhideGeneralForumTopic",
+      "unpinAllGeneralForumTopicMessages"
+    ],
+    [
+      "sendWidget",
+      "sendSharedWidget",
+      "answerCallbackQuery",
+      "answerWidgetQuery",
+      "answerGuestQuery",
+      "answerWebAppQuery",
+      "savePreparedInlineMessage",
+      "savePreparedKeyboardButton",
+      "editMessageWidgetData",
+      "editSharedWidgetData",
+      "answerInlineQuery"
+    ],
+    [
+      "sendInvoice",
+      "createInvoiceLink",
+      "answerShippingQuery",
+      "answerPreCheckoutQuery",
+      "getMyStarBalance",
+      "getStarTransactions",
+      "refundStarPayment",
+      "editUserStarSubscription",
+      "sendPaidMedia"
+    ],
+    [
+      "sendChecklist",
+      "getBusinessConnection",
+      "readBusinessMessage",
+      "deleteBusinessMessages",
+      "setBusinessAccountName",
+      "setBusinessAccountUsername",
+      "setBusinessAccountBio",
+      "setBusinessAccountProfilePhoto",
+      "removeBusinessAccountProfilePhoto",
+      "setBusinessAccountGiftSettings",
+      "getBusinessAccountStarBalance",
+      "transferBusinessAccountStars",
+      "postStory",
+      "repostStory",
+      "editStory",
+      "deleteStory",
+      "editMessageChecklist"
+    ],
+    [
+      "editEphemeralMessageText",
+      "editEphemeralMessageMedia",
+      "editEphemeralMessageCaption",
+      "editEphemeralMessageReplyMarkup",
+      "deleteEphemeralMessage"
+    ],
+    [
+      "setChatStickerSet",
+      "deleteChatStickerSet",
+      "sendSticker",
+      "getStickerSet",
+      "getCustomEmojiStickers",
+      "uploadStickerFile",
+      "createNewStickerSet",
+      "addStickerToSet",
+      "setStickerPositionInSet",
+      "deleteStickerFromSet",
+      "replaceStickerInSet",
+      "setStickerEmojiList",
+      "setStickerKeywords",
+      "setStickerMaskPosition",
+      "setStickerSetTitle",
+      "setStickerSetThumbnail",
+      "setCustomEmojiStickerSetThumbnail",
+      "deleteStickerSet"
+    ],
+    [
+      "getAvailableGifts",
+      "sendGift",
+      "giftPremiumSubscription",
+      "getBusinessAccountGifts",
+      "getUserGifts",
+      "getChatGifts",
+      "getUniqueGift",
+      "convertGiftToStars",
+      "upgradeGift",
+      "transferGift",
+      "deleteBusinessAccountGift"
+    ],
+    [
+      "getManagedBotToken",
+      "replaceManagedBotToken",
+      "getManagedBotAccessSettings",
+      "setManagedBotAccessSettings"
+    ],
+    [
+      "getUserProfilePhotos",
+      "getUserProfileAudios",
+      "setUserEmojiStatus",
+      "getUserPersonalChatMessages",
+      "verifyUser",
+      "verifyChat",
+      "removeUserVerification",
+      "removeChatVerification",
+      "setPassportDataErrors",
+      "sendGame",
+      "setGameScore",
+      "getGameHighScores"
+    ]
+  ],
+  "updates": [
+    "message",
+    "edited_message",
+    "channel_post",
+    "edited_channel_post",
+    "business_connection",
+    "business_message",
+    "edited_business_message",
+    "deleted_business_messages",
+    "guest_message",
+    "message_reaction",
+    "message_reaction_count",
+    "inline_query",
+    "chosen_inline_result",
+    "callback_query",
+    "widget_query",
+    "shared_widget_query",
+    "shipping_query",
+    "pre_checkout_query",
+    "purchased_paid_media",
+    "poll",
+    "poll_answer",
+    "my_chat_member",
+    "chat_member",
+    "chat_join_request",
+    "chat_boost",
+    "removed_chat_boost",
+    "managed_bot",
+    "subscription",
+    "stopped_message_generation"
+  ]
+}

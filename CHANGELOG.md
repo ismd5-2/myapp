@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Telegram Core 1.183.0](docs/TELEGRAM_API.md) thêm Trung tâm API theo Bot API 10.5 với 194 phương thức, biểu mẫu, mẫu cấu hình và 29 loại sự kiện. Quản trị viên có thể xem trước, khôi phục cài đặt hỗ trợ, bật hộp thư và thiết lập quy tắc. Cửa hàng thử bàn phím an toàn và đối soát Stars theo trang. Cài đặt không thay đổi token hoặc webhook đang dùng.
+
 - [Trình chỉnh sửa mã nguồn](CODE_EDITOR.md) đưa cây tệp và khung soạn thảo lên cao hơn, đánh dấu tệp đang mở và giữ nguyên các tab khi gõ. Các lệnh so sánh, lịch sử và phát hành nằm trong menu theo ngữ cảnh.
 
 - [MCP 1.182.0](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) cho phép đặt thời gian chờ tin nhóm từ 2 đến 300 giây cho từng ứng dụng Zalo và Telegram, mặc định 25 giây. Máy chủ kiểm tra lại khi mất tín hiệu và kết thúc yêu cầu nếu truy vấn bị kẹt. Đổi thời gian chờ giữ nguyên kết nối OAuth, hộp thư và webhook.

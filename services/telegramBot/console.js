@@ -4,7 +4,7 @@ const { Payment, Event, Campaign, Message } = require("../../models/TelegramStor
 const Product = require("../../models/CommerceProduct");
 const { can } = require("../adminPermissions");
 const { validation, ref, id, day, unwrap, wrap } = require("../zaloBot/common");
-const { validate, change, defaults, renderText } = require("./menu");
+const { validate, change, defaults, renderText, makeKeyboard } = require("./menu");
 const { call, record } = require("./access");
 const stars = require("./stars");
 const { check, parse } = validation("telegram");
@@ -181,7 +181,7 @@ async function write(req) {
     { strict: true }
   );
   if (op === "refund") return stars.refund(bot, input.ref, reason);
-  if (op === "reconcile") return stars.reconcile(bot);
+  if (op === "reconcile") return stars.reconcile(bot, input.offset);
   if (op === "resolve") return stars.fulfill(bot, input.ref);
   if (op === "campaign") {
     check(
@@ -248,13 +248,16 @@ async function write(req) {
         .lean();
       check(target, "privateFirst");
       const p = menu.pages.find(p => p.key === "home");
+      const reply_markup = makeKeyboard(p.rows, {}, bot.language);
+      for (const row of reply_markup.inline_keyboard)
+        for (const button of row) {
+          delete button.url;
+          button.callback_data = "test_" + require("../zaloBot/common").id();
+        }
       const r = await call(bot, "sendMessage", {
         chat_id: unwrap(target.chat),
-        text:
-          "[TEST]\n" +
-          renderText(p.text[bot.language], bot.language, menu.offers.length) +
-          "\n" +
-          p.rows.map(row => row.map(x => x.title[bot.language]).join(" | ")).join("\n")
+        text: "[TEST]\n" + renderText(p.text[bot.language], bot.language, menu.offers.length),
+        reply_markup
       });
       check(!r.error, "apiResponse", 502);
       return {};

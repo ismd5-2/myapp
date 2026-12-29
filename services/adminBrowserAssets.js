@@ -234,6 +234,8 @@ const files = {
   },
   "js/fcm.js": { grants: ["secrets.read"] },
   "js/telegram-roles.js": { grants: ["telegram.read"] },
+  "js/telegram-api.js": { grants: ["telegram.read"] },
+  "js/telegram-fields.js": { grants: ["telegram.read"] },
   "js/telegram-store.js": { grants: ["telegram.read"] },
   "js/zalo.js": { grants: ["zalo.read", "telegram.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
