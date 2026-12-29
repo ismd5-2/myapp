@@ -1,3 +1,5 @@
+## [Redis Manager 1.183.0](docs/REDIS_MANAGER.md)
+
 ## MCP · 1.182.0
 
 Mặc định tắt. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).

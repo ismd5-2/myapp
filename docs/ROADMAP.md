@@ -1,3 +1,7 @@
+## [Nghiệm thu Quản lý Redis · 1.183.0](REDIS_MANAGER.md#triển-khai-và-quay-lui)
+
+Xác minh phân quyền của tài khoản chỉ đọc và kiểm tra biểu đồ sau hai mẫu. Trên môi trường thử, đối chiếu xung đột TTL, khôi phục, chặn ghi vào cache được quản lý và chạy lịch đồng thời từ hai node. Xác minh các chỉ báo triển khai trên đúng SHA trước khi cấp quyền ghi.
+
 ## [Nghiệm thu chờ tin nhóm MCP · 1.182.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
 
 Kiểm tra qua proxy với ứng dụng thử. Đặt 300 giây, kiểm tra qua cả hai lớp proxy, xóa để trở về 25 giây. Đặt 2 giây và yêu cầu 300 giây, đo lượt trống, sau đó kiểm tra tin đến trên node khác, khi mất tín hiệu và sau khi nối lại. Đối chiếu một lần xử lý và ACK theo mã tin, xác nhận quyền cũ vẫn dùng được rồi khôi phục cấu hình ban đầu.

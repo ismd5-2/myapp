@@ -1,3 +1,7 @@
+## [Quản lý Redis · 1.183.0](REDIS_MANAGER.md)
+
+Admin có trình duyệt khóa, sửa theo kiểu, so sánh với nguồn, thao tác theo đợt, theo dõi tài nguyên, nhật ký và khôi phục. Phiên và hàng đợi vẫn dùng MongoDB. Dọn dẹp tự động cần bật riêng cho một nhóm tạm. Kiểm thử cục bộ dùng Redis, MongoDB và Chromium độc lập.
+
 ## [Chờ tin nhóm MCP · 1.182.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
 
 Quản trị viên có thể đặt 2–300 giây cho từng ứng dụng Zalo hoặc Telegram tại thẻ Sự kiện. Mặc định 25 giây. Máy chủ giới hạn toàn bộ yêu cầu và kiểm tra hộp thư sau mỗi 5 giây nếu chưa nhận được tín hiệu. Mẫu Node.js đọc bù khi hết hạn phía máy khách. Cần kiểm tra riêng tiến trình Muse đang chạy.

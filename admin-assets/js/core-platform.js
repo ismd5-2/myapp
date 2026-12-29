@@ -143,6 +143,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     ["webhooks", App.t("frontend.core_platform.webhooks"), "webhooks.read"],
     ["modules", App.t("frontend.core_platform.modules"), "modules.read"],
     ["cache", App.t("frontend.core_platform.cache"), "cache.read"],
+    ["redisManager", App.t("redis_manager.title"), "redis.read"],
     ["database", App.t("frontend.core_platform.database_index_health"), "database.read"],
     ["explorer", App.t("database_explorer.title"), "database.read"],
     ["repair", App.t("frontend.core_platform.repair"), "repair.read"],
@@ -1437,6 +1438,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       return Math.round((ms / 3600000) * 10) / 10 + "h";
     };
 
+    if (has("redis.read")) {
+      const link = node("a", App.t("redis_manager.title"), "btn btn-light-primary btn-sm mb-4");
+      link.href = "/admin?tab=core&coreTab=redisManager";
+      host.append(link);
+    }
     const redis = state.distributed || {};
     const driverLabel =
       state.driver === "redis"
@@ -3252,7 +3258,30 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         own(id, await window.renderWebhooks(host, vi, has, () => !destroyed && current === "webhooks"));
       else if (id === "modules") await renderModules();
       else if (id === "cache") await renderCache();
-      else if (id === "database") {
+      else if (id === "redisManager") {
+        await Promise.all(
+          ["redis-manager", "redis-editor", "redis-operations"].map(file =>
+            loadScript("/api/admin/assets/js/" + file + ".js")
+          )
+        );
+        const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
+        if (active())
+          own(
+            id,
+            window.mountRedisManager(host, {
+              has,
+              request,
+              fmt,
+              bytes,
+              tableShell,
+              summary,
+              node,
+              badge,
+              field,
+              active
+            })
+          );
+      } else if (id === "database") {
         await renderDatabase();
         const stopDatabase = activeCleanup;
         if (has("database.performance.read") && !destroyed && current === id) {

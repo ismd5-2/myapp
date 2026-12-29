@@ -7,11 +7,11 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 56);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 56);
+  assert.equal(nav.entries.length, 57);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 57);
   for (const [area, count, groups] of [
     ["system", 20, 7],
-    ["core", 34, 6],
+    ["core", 35, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -25,6 +25,11 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   }
   assert.equal(nav.available(() => true, "admin").filter(e => e.id === "api").length, 0);
   assert.equal(nav.area("apiMonitor"), "core");
+  const redis = nav.entries.find(item => item.id === "redisManager");
+  assert.equal(redis.group, "maintenance");
+  assert.equal(nav.url(redis), "/admin?tab=core&coreTab=redisManager");
+  assert.ok(nav.available(grant => grant === "redis.read", "user").includes(redis));
+  assert.ok(!nav.available(grant => grant === "cache.read", "user").includes(redis));
   const egress = nav.entries.find(item => item.id === "egress");
   assert.equal(egress.group, "infrastructure");
   assert.equal(nav.url(egress), "/admin?tab=core&coreTab=egress");
