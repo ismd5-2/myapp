@@ -1,16 +1,12 @@
-## [Tệp đến từ Zalo qua MCP · 1.186.0](docs/ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
-
-Cập nhật web và worker đồng thời. Không cần thêm dịch vụ, biến môi trường hoặc migration để nhận ảnh, tệp và thoại. Quyền hiện có giữ nguyên. Kiểm tra quyền xử lý tệp toàn máy chủ và quyền đọc từng loại của ứng dụng. Khi cấp quyền đọc tệp, lưu ý Agent nhận dữ liệu chưa quét virus. Giữ nguyên clamd cho tài liệu gửi đi và tệp thư viện. Khi quay lui, dừng tiến trình nhận trước khi hạ phiên bản vì bản cũ cần clamd để đọc tài liệu.
-
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
-## MCP · 1.182.0
+## MCP · 1.186.0
 
-Mặc định tắt. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
+Mặc định tắt. [Zalo](docs/ZALO_MCP_DIALOGUE.md) nhận tệp không quét virus. Giữ clamd cho chiều gửi. [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
-Giữ app, MongoDB và lockfile. Cập nhật web và worker cùng lúc. Kiểm tra HTTPS, proxy và OAuth trước khi cấp quyền. Kiểm tra clamd cho các chức năng yêu cầu quét tệp. Chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token hay query.
+Giữ app, MongoDB, lockfile. Cập nhật web và worker cùng lúc. Kiểm tra HTTPS, proxy, OAuth. Chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
 
-Riêng `/mcp/zalo/events/wait` và `/mcp/telegram/events/wait`, đặt `proxy_read_timeout 315s` ở mọi lớp Nginx. Chạy `nginx -t` trước reload. Dừng listener, ngắt mọi phiên trước khi khôi phục hoặc hạ phiên bản. Kiểm tra lại trước khi mở truy cập ngoài.
+Đặt `proxy_read_timeout 315s` cho `/mcp/zalo/events/wait` và `/mcp/telegram/events/wait` ở mọi lớp Nginx. Chạy `nginx -t` trước reload. Dừng listener, ngắt phiên trước khi khôi phục hoặc hạ phiên bản. Kiểm tra trước khi mở truy cập ngoài.
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
