@@ -7,10 +7,8 @@ const { origin } = require("../loginMethodsSettings");
 const ownership = require("./ownership");
 const { check } = validation("telegram");
 const positive = n => Number.isSafeInteger(n) && n > 0;
-const allowed = bot =>
-  bot.purpose === "storefront"
-    ? ["message", "my_chat_member", "callback_query", "pre_checkout_query"]
-    : ["message", "my_chat_member"];
+const { allowed, same } = require("./api/catalog");
+const { capture } = require("./api/events");
 async function validateBot(who, token) {
   check(
     who?.is_bot === true &&
@@ -31,8 +29,8 @@ function matches(status, endpoint, bot) {
   return (
     status.url === endpoint &&
     Array.isArray(status.allowed_updates) &&
-    status.allowed_updates.length === allowed(bot).length &&
-    allowed(bot).every(x => status.allowed_updates.includes(x))
+    (same(status.allowed_updates, allowed(bot)) ||
+      (bot.apiPending?.updates && same(status.allowed_updates, bot.apiPending.updates)))
   );
 }
 async function disable(bot, diagnostic) {
@@ -53,6 +51,7 @@ async function disable(bot, diagnostic) {
   change(bot.owner);
 }
 async function activate(bot, endpoint, test) {
+  check(!bot.apiPending, "apiHookGuard");
   const token = unwrap(bot.token);
   const who = await provider.call(token, "getMe");
   if (who.error === "401") await disable(bot, "401");
@@ -104,6 +103,7 @@ async function activate(bot, endpoint, test) {
       url: endpoint,
       secret_token: unwrap(bot.hook),
       allowed_updates: allowed(bot),
+      ...(bot.apiConnections && { max_connections: bot.apiConnections }),
       drop_pending_updates: false
     });
     check(response.result === true && matches(await info(token), endpoint, bot), "apiResponse", 502);
@@ -297,7 +297,7 @@ async function route(bot, body, accept, inbox) {
     { upsert: true }
   );
 }
-async function receive(req, res, accept, inbox) {
+async function receive(req, res, accept, inbox, outbox) {
   res.locals.mcpPrivate = true;
   const ref = req.params.botRef;
   if (
@@ -305,10 +305,10 @@ async function receive(req, res, accept, inbox) {
     !req.is("application/json") ||
     !Number.isSafeInteger(req.body?.update_id) ||
     req.body.update_id < 0 ||
-    Buffer.byteLength(JSON.stringify(req.body)) > 32768
+    Buffer.byteLength(JSON.stringify(req.body)) > 262144
   )
     return res.sendStatus(400);
-  const bot = await Bot.findById(ref).select("+hook +challenge +token +store").lean();
+  const bot = await Bot.findById(ref).select("+hook +challenge +token +store +apiRules").lean();
   if (!bot || bot.origin !== origin() || !equal(req.get("X-Telegram-Bot-Api-Secret-Token"), unwrap(bot.hook)))
     return res.sendStatus(403);
   const key = hash("update", bot.account, req.body.update_id);
@@ -329,6 +329,7 @@ async function receive(req, res, accept, inbox) {
   const filter = { _id: key, revision: lease, state: "handling" };
   try {
     await route(bot, req.body, accept, inbox);
+    await capture(bot, req.body, outbox);
     await Inbox.updateOne(filter, { $set: { state: "received" } });
   } catch (error) {
     await Inbox.deleteOne(filter);

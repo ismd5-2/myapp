@@ -103,7 +103,15 @@ async function snapshot(key, actor, session = null) {
   return s;
 }
 async function freeCore(core, session) {
-  check(!core.active && !core.verified && !core.mcp && !core.store && !(core.challengeUntil > Date.now()), "roleBusy");
+  check(
+    !core.apiPending &&
+      !core.active &&
+      !core.verified &&
+      !core.mcp &&
+      !core.store &&
+      !(core.challengeUntil > Date.now()),
+    "roleBusy"
+  );
   for (const [model, query] of [
     [Target, {}],
     [Delivery, { state: { $in: ["queued", "sending", "pending_approval"] } }],

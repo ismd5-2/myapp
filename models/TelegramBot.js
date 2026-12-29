@@ -11,6 +11,12 @@ for (const [name, source] of Object.entries(schemas)) {
       purpose: { type: String, enum: ["operations", "storefront"], default: "operations" },
       store: { type: mongoose.Schema.Types.Mixed, select: false },
       username: String,
+      apiUpdates: { type: [String], default: undefined },
+      apiConnections: Number,
+      apiVersion: String,
+      apiPending: mongoose.Schema.Types.Mixed,
+      apiCapture: Boolean,
+      apiRules: { type: String, select: false },
       challenge: { type: String, select: false },
       challengeUntil: Date,
       checkedAt: Date

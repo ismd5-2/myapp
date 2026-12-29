@@ -20,13 +20,13 @@ function destination(s, role) {
   if (role === "none") return { role, url: "", updates: [] };
   if (role === "core") {
     check(s.core?.origin === base, "origin");
-    const updates = ["message", "my_chat_member"];
-    if (s.core.purpose === "storefront") updates.push("callback_query", "pre_checkout_query");
+    const updates = require("./api/catalog").allowed(s.core);
     return {
       role,
       url: base + "/api/integrations/telegram-bot/webhook/" + s.core._id,
       secret: unwrap(s.core.hook),
-      updates
+      updates,
+      ...(s.core.apiConnections && { connections: s.core.apiConnections })
     };
   }
   if (role === "addon")

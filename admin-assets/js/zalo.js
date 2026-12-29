@@ -44,6 +44,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     commands: "code",
     history: "time",
     storefront: "shop",
+    apiCenter: "code",
     roleTitle: "security-user"
   };
   let data,
@@ -865,6 +866,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     const count = data.pending.filter(h => h.bot === selected).length;
     for (const [k, glyph] of Object.entries(tabs)) {
       if (k === "storefront" && (channel !== "telegram" || bot?.purpose !== "storefront")) continue;
+      if (k === "apiCenter" && (channel !== "telegram" || !bot || !can("roles"))) continue;
       if (k === "roleTitle" && (channel !== "telegram" || !can("roles"))) continue;
       const n = el("button", "", "nav-link" + (tab === k ? " active" : ""));
       n.append(icon(glyph), el("span", t(k)));
@@ -896,6 +898,18 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     if (!bot && tab !== "config") {
       const start = empty("empty", channel === "telegram" ? "send" : "messages");
       if (can("bots.manage") && can("keys")) start.append(button("add", () => enter("config"), "primary", "plus"));
+      return;
+    }
+    if (tab === "apiCenter" && channel === "telegram" && can("roles")) {
+      const slot = box("min-w-0");
+      page.append(slot);
+      Promise.all([import("/api/admin/assets/js/telegram-fields.js"), import("/api/admin/assets/js/telegram-api.js")])
+        .then(() => {
+          if (alive() && slot.isConnected) return window.renderTelegramApi(slot, bot, targets, signal);
+        })
+        .catch(error => {
+          if (alive() && slot.isConnected) App.toast(error.message || t("unavailable"), true);
+        });
       return;
     }
     if (tab === "storefront" && bot?.purpose !== "storefront") return enter("overview");
@@ -948,7 +962,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (alive() && !busy && !dirty && tab !== "storefront" && tab !== "roleTitle") refresh();
+      if (alive() && !busy && !dirty && tab !== "storefront" && tab !== "roleTitle" && tab !== "apiCenter") refresh();
     }, 300);
   }
   function permissions() {

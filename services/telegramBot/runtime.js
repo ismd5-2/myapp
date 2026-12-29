@@ -49,7 +49,12 @@ async function deliver(bot, chat, state, view, target) {
     (!target || !!(await Target.exists({ _id: target._id, state: "active", revision: target.revision })));
   async function send() {
     const method = state.mid ? "editMessageText" : "sendMessage";
-    return call(bot, method, { ...fields, ...(state.mid && { message_id: state.mid }) }, guard);
+    const payload = { ...fields };
+    if (state.mid) {
+      delete payload.protect_content;
+      payload.message_id = state.mid;
+    }
+    return call(bot, method, payload, guard);
   }
   let result = await send();
   if (result.error === "missing") {
@@ -212,7 +217,12 @@ async function run(bot, body, chat, value, query) {
 async function callback(bot, body) {
   const q = body.callback_query;
   if (!bot.active || !bot.verified || typeof q.id !== "string" || q.id.length > 256) return;
-  await call(bot, "answerCallbackQuery", { callback_query_id: q.id });
+  const test = typeof q.data === "string" && q.data.startsWith("test_");
+  await call(bot, "answerCallbackQuery", {
+    callback_query_id: q.id,
+    ...(test && { text: bot.language === "vi" ? "Thử nút thành công" : "Button test passed" })
+  });
+  if (test) return;
   if (
     q.from?.is_bot !== false ||
     !Number.isSafeInteger(q.from.id) ||

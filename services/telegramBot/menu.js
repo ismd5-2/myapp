@@ -214,6 +214,7 @@ const change = z.strictObject({
   reason: label(500).optional(),
   text: label(1200).optional(),
   when: z.number().int().optional(),
+  offset: z.number().int().min(0).max(2147483547).optional(),
   quantity: z.number().int().min(0).max(1000000).optional()
 });
 module.exports = { renderText, defaults, validate, makeKeyboard, resolve, change, actions };

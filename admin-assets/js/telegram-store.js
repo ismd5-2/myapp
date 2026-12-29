@@ -18,6 +18,8 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
     dirty = false,
     section = 0,
     current = 0,
+    offset = 0,
+    lastPage,
     locale = document.documentElement.lang === "vi" ? "vi" : "en",
     history = [],
     redo = [],
@@ -161,6 +163,10 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
       const { data: result } = await App.request(base + "change", { method: "POST", signal, body });
       if (!live()) return;
       if (result?.invalid) return App.toast(App.t("telegram.store_check_field") + result.invalid, true);
+      if (op === "reconcile") {
+        lastPage = result;
+        offset = result?.next ?? 0;
+      }
       App.toast(
         result?.unmatched != null
           ? App.t("telegram.store_unmatched") + result.unmatched
@@ -514,7 +520,24 @@ window.renderTelegramStore = async (host, bot, signal, onEdit = () => {}) => {
       if (data.outstanding)
         el("div", area, App.t("telegram.store_pending_review") + " · " + data.outstanding, "alert alert-warning");
       heading(area, App.t("telegram.store_stars_reconciliation"));
-      button(area, App.t("telegram.store_check_last_100_transactions"), () => submit("reconcile"));
+      if (lastPage)
+        el(
+          "p",
+          area,
+          App.t("telegram.apiScanned") +
+            " " +
+            lastPage.offset +
+            " + " +
+            lastPage.count +
+            " · " +
+            App.t("telegram.store_unmatched") +
+            lastPage.unmatched
+        );
+      const pager = row(area);
+      field(pager, App.t("telegram.apiOffset"), offset, v => (offset = v), "number");
+      button(pager, App.t("telegram.apiReconcile"), () => submit("reconcile", { offset }));
+      if (lastPage?.next != null)
+        button(pager, App.t("telegram.apiNext"), () => submit("reconcile", { offset: lastPage.next }));
       for (const r of data.totals) el("div", area, r._id + " · " + r.count + " · " + r.stars + " XTR");
       for (const p of data.payments) {
         const line = row(area);

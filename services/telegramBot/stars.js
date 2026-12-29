@@ -312,8 +312,9 @@ async function refund(bot, key, reason) {
     await Payment.updateOne({ _id: key, state: "refund_pending" }, { $set: { state: row.state } });
   check(false, "apiResponse", 502);
 }
-async function reconcile(bot) {
-  const result = await call(bot, "getStarTransactions", { limit: 100 });
+async function reconcile(bot, offset = 0) {
+  check(Number.isSafeInteger(offset) && offset >= 0 && offset <= 2147483547, "invalid", 400);
+  const result = await call(bot, "getStarTransactions", { limit: 100, offset });
   check(Array.isArray(result.result?.transactions), "apiResponse", 502);
   let unmatched = 0;
   for (const tx of result.result.transactions) {
@@ -329,6 +330,11 @@ async function reconcile(bot) {
     else if (tx.source && row.state === "paid_pending_fulfillment") await fulfill(bot, key);
   }
   await record(bot, "reconcile", unmatched ? "review" : "ok", String(unmatched));
-  return { unmatched };
+  return {
+    unmatched,
+    offset,
+    count: result.result.transactions.length,
+    next: result.result.transactions.length === 100 ? offset + 100 : null
+  };
 }
 module.exports = { eligible, match, available, invoice, receive, refund, reconcile, fulfill, reversed };

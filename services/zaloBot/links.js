@@ -285,8 +285,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       await Target.deleteMany({ bot: target.bot, owner: target.owner, kind: "GROUP", senderKey: target.senderKey });
     }
   }
-  async function receive(req, res, accept) {
-    if (channel === "telegram") return telegramHooks.receive(req, res, accept, inbox);
+  async function receive(req, res, accept, outbox) {
+    if (channel === "telegram") return telegramHooks.receive(req, res, accept, inbox, outbox);
     res.locals.mcpPrivate = true;
     const ref = req.params.botRef;
     if (

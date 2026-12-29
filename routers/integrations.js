@@ -40,8 +40,11 @@ router.post(
   "/telegram-bot/webhook/:botRef",
   rateLimit({ windowMs: 60000, max: 120, scope: "telegram-bot-webhook" }),
   (req, res) =>
-    links.telegram.receive(req, res, (bot, message, value, raw) =>
-      inbox.telegram.ingest(bot, message, value, access, outbox.telegram, raw)
+    links.telegram.receive(
+      req,
+      res,
+      (bot, message, value, raw) => inbox.telegram.ingest(bot, message, value, access, outbox.telegram, raw),
+      outbox.telegram
     )
 );
 router.post("/github/webhook", rateLimit({ windowMs: 60000, max: 120, scope: "github-webhook" }), async (req, res) => {
