@@ -25,6 +25,7 @@
       tabBar,
       pathLabel,
       status,
+      empty,
       problems,
       historyHost,
       generation = 0,
@@ -86,6 +87,11 @@
         return null;
       return request(base + "/" + action, { method: "POST", body: payload, signal: requestSignal });
     }
+    function icon(name) {
+      const glyph = node("i", "", "ki-outline ki-" + name);
+      glyph.setAttribute("aria-hidden", "true");
+      return glyph;
+    }
     function addAction(host, key, action, cls) {
       const control = button(t(key), () => perform(action), cls || "btn btn-sm btn-light-primary");
       control.dataset.editorAction = key;
@@ -132,14 +138,32 @@
       }
       for (const control of actions) control.disabled = busy;
       for (const control of panel.querySelectorAll("[data-needs-file]")) control.disabled = busy || !active;
-      saveAllControl.disabled = busy || !changed();
       if (autosaveControl) autosaveControl.disabled = busy;
-      status.textContent = active
-        ? active.path + (active.model.getValue() !== active.saved ? " • " + t("unsaved") : "")
-        : t("open_file");
+      explorer?.highlight(active?.path);
+      empty.hidden = !!active;
+      status.hidden = !active;
       renderTabs();
       layout?.present();
       mobile?.present();
+      updateDraft();
+      const selected = active?.marker?.closest("li");
+      if (selected) {
+        const strip = tabBar.getBoundingClientRect();
+        const tab = selected.getBoundingClientRect();
+        if (tab.left < strip.left) tabBar.scrollLeft += tab.left - strip.left;
+        else if (tab.right > strip.right) tabBar.scrollLeft += tab.right - strip.right;
+      }
+    }
+    // Typing only changes draft indicators. Keep tabs, focus and the folder path intact.
+    function updateDraft() {
+      const modified = active && dirty(active);
+      saveAllControl.disabled = busy || !(modified || changed());
+      if (active) {
+        const text = active.path + (modified ? " • " + t("unsaved") : "");
+        if (status.textContent !== text) status.textContent = text;
+        status.classList.toggle("is-modified", modified);
+        markTab(active, modified);
+      }
       center?.update();
       recovery?.schedule();
     }
@@ -171,16 +195,23 @@
         }[extension] || "plaintext"
       );
     }
+    function markTab(tab, modified) {
+      const marker = tab.marker;
+      if (!marker || Boolean(marker.textContent) === modified) return;
+      marker.textContent = modified ? " •" : "";
+      marker.parentElement.setAttribute("aria-label", tab.path + (modified ? " · " + t("unsaved") : ""));
+    }
     function renderTabs() {
       tabBar.replaceChildren();
       for (const tab of tabs.values()) {
         const item = node("li", "", "nav-item d-flex align-items-center flex-shrink-0");
         item.setAttribute("role", "presentation");
-        const link = node(
-          "a",
-          tab.path.split("/").pop() + (tab.model.getValue() !== tab.saved ? " •" : ""),
-          "nav-link px-3" + (tab === active ? " active" : "")
-        );
+        const link = node("a", "", "nav-link px-3" + (tab === active ? " active" : ""));
+        tab.marker = node("span", "", "editor-marker");
+        tab.marker.setAttribute("aria-hidden", "true");
+        link.append(node("span", tab.path.split("/").pop(), "text-truncate"), tab.marker);
+        link.setAttribute("aria-label", tab.path);
+        if (tab !== active) markTab(tab, dirty(tab));
         link.href = "#";
         link.title = tab.path;
         layout?.movable(link, tab);
@@ -635,21 +666,29 @@
       panel.dataset.codeEditor = "1";
       const shell = node("div", "", "card card-flush"),
         body = node("div", "", "card-body p-4");
-      body.append(node("h2", t("title"), "fs-3"), node("p", t("draft_notice"), "text-muted fs-7"));
-      const tools = node("div", "", "d-flex gap-2 flex-wrap mb-4");
+      const header = node("div", "", "editor-heading d-flex flex-wrap align-items-center gap-3 mb-3");
+      const heading = node("div", "", "flex-grow-1 min-w-0");
+      heading.append(node("h2", t("title"), "fs-3 mb-1"), node("p", t("draft_notice"), "text-muted fs-7 mb-0"));
+      header.append(heading);
+      const tools = node("div", "", "d-flex gap-2 flex-wrap align-items-center");
       addAction(tools, "seed", syncWorkspace);
-      addAction(tools, "clear_all", clearWorkspace, "btn btn-sm btn-light-danger");
-      addAction(tools, "new_file", () => create(false));
-      addAction(tools, "new_folder", () => create(true));
-      addAction(tools, "up", async () => {
+      const fileTools = node("div", "", "d-flex gap-1 align-items-center flex-wrap mb-2");
+      fileTools.append(node("h3", t("mobile_files"), "fs-6 me-auto mb-0"));
+      function fileAction(key, glyph, work) {
+        const control = addAction(fileTools, key, work, "btn btn-sm btn-icon btn-active-light-primary");
+        control.title = t(key);
+        control.setAttribute("aria-label", t(key));
+        control.replaceChildren(icon(glyph));
+      }
+      fileAction("new_file", "add-files", () => create(false));
+      fileAction("new_folder", "add-folder", () => create(true));
+      fileAction("up", "arrow-up", async () => {
         directory = directory.split("/").slice(0, -1).join("/");
         await refresh();
       });
-      addAction(tools, "refresh", refresh);
-      addAction(tools, "export", () => download());
-      body.append(tools);
-      syncHost = node("div", "", "mb-3");
-      body.append(syncHost);
+      fileAction("refresh", "arrows-circle", refresh);
+      syncHost = node("div", "", "text-break");
+      body.append(header);
       await Promise.all(
         [
           "/api/admin/assets/js/admin-operations-tools.js",
@@ -664,7 +703,6 @@
       sourceOperations.append(node("summary", App.t("admin_ops.source_title"), "fw-bold py-3"));
       const sourceOperationsHost = node("div");
       sourceOperations.append(sourceOperationsHost);
-      body.append(sourceOperations);
       let sourceOperationsLoaded = false;
       sourceOperations.addEventListener("toggle", async () => {
         if (!sourceOperations.open || sourceOperationsLoaded || disposed) return;
@@ -679,18 +717,22 @@
         if (disposed) sourceOperationsCleanup?.();
       });
 
-      const releaseTools = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
-      versionHost = node("div", "", "text-muted text-break fs-7 mb-3");
+      addAction(tools, "changes", loadChanges);
+      const releases = App.actionMenu([], { label: App.t("admin_navigation.releases"), fixed: true });
+      releases.dataset.editorReleases = "1";
+      const releaseTools = releases.querySelector(".dropdown-menu");
+      addAction(releaseTools, "publish_refresh", loadPublication, "dropdown-item");
+      addAction(releaseTools, "publication_history", showPublicationHistory, "dropdown-item");
       if (hasGrant("updates.write")) {
-        addAction(releaseTools, "apply_release", applyRelease, "btn btn-sm btn-primary");
-        addAction(releaseTools, "publish", publish);
-        addAction(releaseTools, "check_release", checkRelease);
+        releaseTools.append(node("div", "", "dropdown-divider"));
+        addAction(releaseTools, "check_release", checkRelease, "dropdown-item");
+        addAction(releaseTools, "publish", publish, "dropdown-item");
+        addAction(releaseTools, "apply_release", applyRelease, "dropdown-item");
       }
-      addAction(releaseTools, "changes", loadChanges);
-      addAction(releaseTools, "publish_refresh", loadPublication);
-      addAction(releaseTools, "publication_history", showPublicationHistory);
-      changesHost = node("div", "", "text-break fs-7 mb-4");
-      publicationHost = node("div", "", "text-break fs-7 mb-4");
+      tools.append(releases);
+      versionHost = node("div", "", "text-muted text-break fs-7");
+      changesHost = node("div", "", "editor-changes text-break fs-7");
+      publicationHost = node("div", "", "text-break fs-7");
       publicationHost.dataset.editorRelease = "";
       preview = window.createCodeEditorPreview({
         App,
@@ -705,8 +747,14 @@
         signal: signal.signal,
         alive
       });
-      body.append(versionHost, preview.controls, releaseTools, changesHost, publicationHost);
-      const upload = node("div", "", "border rounded p-3 mb-4");
+      preview.controls.classList.remove("mb-3");
+      header.append(tools, preview.controls);
+      const info = node("div", "", "d-flex gap-2 flex-wrap justify-content-between");
+      info.append(syncHost, versionHost);
+      body.append(info, changesHost, publicationHost);
+      const transfer = node("details", "", "mt-3");
+      transfer.append(node("summary", App.t("nc.upload_title"), "fw-semibold py-2"));
+      const upload = node("div", "", "border rounded p-3 mb-2");
       const fileInput = node("input", "", "form-control");
       fileInput.type = "file";
       fileInput.multiple = true;
@@ -714,7 +762,7 @@
       uploadLabel.htmlFor = "code-editor-upload";
       fileInput.id = "code-editor-upload";
       upload.append(uploadLabel, fileInput);
-      body.append(upload);
+      transfer.append(upload);
       if (App.media?.upload)
         uploadOwner = App.media.upload(upload, {
           input: fileInput,
@@ -722,7 +770,7 @@
           maxBytes: App.adminEditorUnlimited ? 0 : 12 * 1024 * 1024
         });
       upload.querySelector(".dz-default")?.remove();
-      const uploadAction = addAction(body, "upload", async () => {
+      const uploadAction = addAction(transfer, "upload", async () => {
         const files = [...fileInput.files],
           destination = directory;
         if (!files.length) return;
@@ -806,24 +854,31 @@
           event.preventDefault();
           event.stopPropagation();
           mode.value = "path";
-          mode.dispatchEvent(new Event("change"));
+          mode.dispatchEvent(new Event("change", { bubbles: true }));
           query.focus();
           query.select();
         },
         { capture: true, signal: signal.signal }
       );
+      searchBox.classList.add("editor-search");
+      query.setAttribute("aria-keyshortcuts", "Control+p Meta+p");
+      results.classList.add("editor-results");
       body.append(searchBox, results);
-      const grid = node("div", "", "row g-4"),
+      const grid = node("div", "", "editor-grid row g-4"),
         sidebar = node("div", "", "col-12 col-lg-3 min-w-0"),
         main = node("div", "", "col-12 col-lg-9 min-w-0");
       pathLabel = node("nav", "", "d-flex flex-wrap align-items-center fw-semibold text-break mb-2");
       pathLabel.setAttribute("aria-label", t("breadcrumbs"));
-      tree = node("div", "", "overflow-auto border rounded p-2");
-      tree.style.maxHeight = "420px";
-      sidebar.append(pathLabel, tree);
+      tree = node("div", "", "editor-tree overflow-auto border rounded p-2");
+      sidebar.append(fileTools, pathLabel, tree, transfer);
+      const archive = node("div", "", "d-flex gap-2 flex-wrap border-top mt-3 pt-3");
+      addAction(archive, "export", () => download(), "btn btn-sm btn-light");
+      addAction(archive, "clear_all", clearWorkspace, "btn btn-sm btn-light-danger");
+      sidebar.append(archive);
       tabBar = node("ul", "", "nav nav-tabs flex-nowrap overflow-auto");
       tabBar.dataset.editorFileTabs = "1";
       tabBar.setAttribute("role", "tablist");
+      tabBar.setAttribute("aria-label", t("mobile_files"));
       tabBar.addEventListener("keydown", event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         const links = [...tabBar.querySelectorAll('[role="tab"]')],
@@ -839,8 +894,11 @@
         links[next]?.click();
         tabBar.querySelectorAll('[role="tab"]')[next]?.focus();
       });
-      const toolbar = node("div", "", "d-flex flex-wrap gap-2 py-3");
-      addAction(toolbar, "save", save).dataset.needsFile = "1";
+      const toolbar = node("div", "", "editor-toolbar d-flex flex-wrap gap-2 py-3 align-items-center");
+      const saveControl = addAction(toolbar, "save", save, "btn btn-sm btn-primary");
+      saveControl.dataset.needsFile = "1";
+      saveControl.setAttribute("aria-keyshortcuts", "Control+s Meta+s");
+      saveControl.prepend(icon("disk"));
       saveAllControl = addAction(toolbar, "save_all", saveAll);
       saveAllControl.title = t("save_all_shortcut");
       const autosaveLabel = node("label", "", "form-check form-switch align-self-center");
@@ -857,6 +915,10 @@
           }
           await saveTabs([...tabs.values()], true);
         });
+      const fileMenu = App.actionMenu([], { label: t("file_actions"), fixed: true });
+      const commands = fileMenu.querySelector(".dropdown-menu");
+      addAction(toolbar, "check", () => analyze(), "btn btn-sm btn-light").dataset.needsFile = "1";
+      addAction(toolbar, "format", () => analyze(true), "btn btn-sm btn-light").dataset.needsFile = "1";
       for (const [key, work] of [
         [
           "compare_saved",
@@ -864,8 +926,6 @@
             if (active) toolsUi?.openComparison(active.path, active.saved, active.model.getValue(), { saved: true });
           }
         ],
-        ["check", () => analyze()],
-        ["format", () => analyze(true)],
         ["history", showHistory],
         ["blame", () => git.blame()],
         ["source", () => active && useSource(active.path)],
@@ -886,7 +946,8 @@
           }
         ]
       ])
-        addAction(toolbar, key, work).dataset.needsFile = "1";
+        addAction(commands, key, work, "dropdown-item").dataset.needsFile = "1";
+      toolbar.append(fileMenu);
       const editorTools = App.actionMenu([
         ...[
           ["find_in_file", "actions.find"],
@@ -915,26 +976,27 @@
         { label: t("reset_editor_view"), action: () => updatePreferences({ wrap: true, minimap: false, fontSize: 14 }) }
       ]);
       const editorToolsElement = editorTools.element || editorTools;
-      const editorToolsToggle = editorToolsElement.querySelector(".dropdown-toggle");
-      editorToolsToggle?.setAttribute("aria-label", t("editor_tools"));
+      editorToolsElement.querySelector(".dropdown-toggle").textContent = t("editor_tools");
       editorToolsElement.dataset.editorDisplayTools = "1";
       toolbar.append(editorToolsElement);
-      const host = node("div", "", "border rounded");
+      const host = node("div", "", "border rounded position-relative");
       host.style.height = "520px";
       host.style.minWidth = "0";
       host.dataset.editorHost = "1";
       const primaryHost = node("div", "", "min-w-0 h-100 p-1");
       primaryHost.style.overflow = "hidden";
       primaryHost.style.minHeight = "0";
-      host.append(primaryHost);
-      status = node("div", "", "text-muted text-break fs-7 my-2");
+      empty = node("div", "", "editor-empty");
+      empty.append(icon("code"), node("strong", t("open_file")), node("span", t("search") + " · Ctrl / ⌘ + P"));
+      host.append(primaryHost, empty);
+      status = node("div", "", "editor-status text-break fs-7 my-2");
       status.setAttribute("role", "status");
       problems = node("div", "", "d-flex flex-column gap-2 mt-3");
       problems.setAttribute("aria-live", "polite");
       historyHost = node("div", "", "d-flex flex-column gap-2 mt-3");
       main.append(tabBar, toolbar, host, status, problems, historyHost);
       grid.append(sidebar, main);
-      body.append(grid);
+      body.append(grid, sourceOperations);
       shell.append(body);
       panel.append(shell);
       try {
@@ -942,7 +1004,7 @@
         if (!alive()) return;
         monaco = await window.StudioMonaco.load(ctx);
       } catch (error) {
-        host.append(node("p", t("load_failed"), "text-danger p-3"));
+        empty.replaceChildren(node("p", t("load_failed"), "text-danger p-3"));
         throw error;
       }
       if (!alive()) return;
@@ -998,6 +1060,7 @@
       if (!alive()) return;
       explorer = window.createCodeEditorTree({
         App,
+        active: () => active,
         node,
         button,
         t,
@@ -1050,7 +1113,7 @@
           update();
         }
       });
-      pathLabel.before(git.panel);
+      transfer.before(git.panel);
       versions = window.createCodeEditorHistory({
         App,
         node,
@@ -1068,7 +1131,7 @@
         notify,
         compare: (...args) => toolsUi?.openComparison(...args)
       });
-      tree.before(versions.panel);
+      transfer.before(versions.panel);
       recovery = window.createEditorSession({
         explorer,
         currentEditor: () => editor,
@@ -1235,7 +1298,7 @@
           view.onDidFocusEditorText(() => select(view)),
           view.onDidChangeModelContent(() => {
             if (view !== editor || !alive()) return;
-            update();
+            updateDraft();
             clearTimeout(typingTimer);
             typingTimer = setTimeout(() => analyze(false, true).catch(notify), 1300);
             scheduleAutosave();

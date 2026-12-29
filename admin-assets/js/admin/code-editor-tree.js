@@ -27,7 +27,14 @@ window.createCodeEditorTree = ctx => {
   records.style.maxHeight = "310px";
   library.dataset.editorLibrary = "1";
   library.append(node("summary", t("file_library"), "fw-semibold py-2"), records);
-  tree.before(library);
+  tree.after(library);
+  const fileLinks = new Map();
+  let selected;
+  function highlight(name) {
+    selected?.removeAttribute("aria-current");
+    selected = fileLinks.get(name);
+    selected?.setAttribute("aria-current", "true");
+  }
   let generation = 0,
     recent = [],
     data;
@@ -112,12 +119,19 @@ window.createCodeEditorTree = ctx => {
   function append(host, entries, depth = 0) {
     if (!entries.length) host.append(node("p", t("empty"), "text-muted p-3"));
     for (const entry of entries) {
-      const row = node("div", "", "d-flex gap-1 align-items-center border-bottom py-2 min-w-0");
+      const row = node("div", "", "editor-entry d-flex gap-1 align-items-center rounded min-w-0");
       row.style.paddingInlineStart = Math.min(depth, 6) * 9 + "px";
       const link = node("a", entry.name, "text-break flex-grow-1 min-w-0");
       link.href = "#";
       link.dataset.editorPath = entry.path;
       link.title = entry.path;
+      const glyph = node("i", "", entry.directory ? "ki-outline ki-folder" : "ki-outline ki-document");
+      glyph.setAttribute("aria-hidden", "true");
+      link.prepend(glyph);
+      if (!entry.directory) {
+        fileLinks.set(entry.path, link);
+        if (entry.path === ctx.active()?.path) highlight(entry.path);
+      }
       link.addEventListener("click", event => {
         event.preventDefault();
         perform(() => (entry.directory ? enter(entry.path) : open(entry.path)));
@@ -171,6 +185,14 @@ window.createCodeEditorTree = ctx => {
         { label: t("delete"), danger: true, action: () => perform(() => remove(entry)) }
       ]);
       const toggle = menu.querySelector('[data-bs-toggle="dropdown"]');
+      if (toggle) {
+        toggle.title = t("file_actions") + " · " + entry.path;
+        toggle.setAttribute("aria-label", toggle.title);
+        toggle.classList.add("btn-icon");
+        const dots = node("i", "", "ki-outline ki-dots-horizontal");
+        dots.setAttribute("aria-hidden", "true");
+        toggle.replaceChildren(dots);
+      }
       if (toggle && window.bootstrap?.Dropdown) {
         const dropdown = new bootstrap.Dropdown(toggle, {
           boundary: "viewport",
@@ -192,9 +214,12 @@ window.createCodeEditorTree = ctx => {
   function cleanup() {
     menus.forEach(menu => menu.dispose());
     menus.clear();
+    fileLinks.clear();
+    selected = null;
   }
   return {
     remember,
+    highlight,
     recent: () => recent,
     resume(names) {
       recent = [...new Set([...recent, ...(names || [])])].slice(0, 15);

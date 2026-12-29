@@ -21,7 +21,7 @@ window.createCodeEditorLayout = ctx => {
     setPreferences
   } = ctx;
   const modeButtons = new Map();
-  const controls = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+  const controls = node("div", "", "editor-layout d-flex flex-wrap align-items-center gap-1");
   controls.setAttribute("role", "group");
   controls.setAttribute("aria-label", t("editor_layout"));
   const media = matchMedia("(min-width: 992px)");
@@ -47,7 +47,10 @@ window.createCodeEditorLayout = ctx => {
   host.after(bottom);
   controls.append(full);
   for (const key of ["vertical", "horizontal", "single"]) {
-    const control = button(t("split_" + key), () => split(key), "btn btn-sm btn-light");
+    const control = button("", () => split(key), "btn btn-sm btn-icon btn-light-primary");
+    control.title = t("split_" + key);
+    control.setAttribute("aria-label", control.title);
+    control.append(node("span", "", "editor-split-icon"));
     control.dataset.editorLayout = key;
     modeButtons.set(key, control);
     controls.append(control);

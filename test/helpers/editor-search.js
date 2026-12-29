@@ -20,9 +20,10 @@ module.exports = async function editorSearch({ directory, owner, pageFor }) {
     await page.$eval("[data-editor-file-search]", query => {
       const mode = query.form.querySelector("select");
       mode.value = "content";
-      mode.dispatchEvent(new Event("change"));
+      mode.dispatchEvent(new Event("change", { bubbles: true }));
       query.value = "Alpha";
     });
+    await page.waitForSelector('[data-editor-action="replace_workspace"]', { visible: true });
     const search = async (count, files) => {
       await action("search");
       await page.waitForFunction(
@@ -139,6 +140,12 @@ module.exports = async function editorSearch({ directory, owner, pageFor }) {
     await page.$eval("[data-editor-cancel-search]", el => el.click());
     await page.waitForSelector('[data-editor-action="search"]:enabled');
     assert.equal(await page.$("[data-editor-hit]"), null);
+    await page.focus("[data-editor-file-search]");
+    await page.keyboard.down("Control");
+    await page.keyboard.press("p");
+    await page.keyboard.up("Control");
+    await page.waitForSelector('[data-editor-action="replace_workspace"]', { hidden: true });
+    assert.equal(await page.$eval("[data-editor-file-search]", el => el.form.querySelector("select").value), "path");
   } finally {
     await context.close();
     await fs.rm(path.join(directory, owner), { recursive: true, force: true });

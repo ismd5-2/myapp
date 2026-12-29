@@ -83,12 +83,12 @@ window.createCodeEditorSearch = ctx => {
     query.placeholder = t(content ? "search_placeholder" : "search_path_placeholder");
     matchCase.label.classList.toggle("d-none", !content);
     filters.hidden = !content;
+    replaceAction.hidden = !content;
   }
   searchBox.addEventListener("input", invalidate);
   searchBox.addEventListener("change", event => {
     if (event.target !== query) invalidate();
   });
-  invalidate();
   const cancel = button(
     t("cancel_search"),
     () => {
@@ -180,7 +180,8 @@ window.createCodeEditorSearch = ctx => {
   }
   searchBox.append(mode, query, matchCase.label);
   addAction(searchBox, "search", search);
-  addAction(searchBox, "replace_workspace", replace);
+  const replaceAction = addAction(searchBox, "replace_workspace", replace);
+  invalidate();
   searchBox.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.isComposing || ![query, folder, exclude].includes(event.target)) return;
     event.preventDefault();

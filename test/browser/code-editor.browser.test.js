@@ -234,10 +234,24 @@ test(
               {},
               filename
             );
-            await page.evaluate(filename => {
-              const model = monaco.editor.getModels().find(m => m.uri.path.endsWith(filename));
-              model.setValue("const value = ;");
-            }, filename);
+            assert.equal(
+              await page.evaluate(filename => {
+                const tab = document.querySelector('[data-editor-file-tabs] [aria-selected="true"]');
+                const current = document.querySelector('[data-editor-path][aria-current="true"]');
+                const model = monaco.editor.getModels().find(m => m.uri.path.endsWith(filename));
+                model.setValue("const value = ;");
+                return (
+                  current?.dataset.editorPath === filename &&
+                  tab?.isConnected &&
+                  tab.title === filename &&
+                  tab.textContent.endsWith(" •") &&
+                  document.querySelector(".editor-empty").hidden &&
+                  document.querySelector(".editor-status").classList.contains("is-modified")
+                );
+              }, filename),
+              true,
+              stage + " typing preserves the active tab and marks the draft"
+            );
             await page.$eval('[data-editor-action="check"]', e => e.click());
             await page.waitForFunction(
               filename =>
@@ -273,6 +287,7 @@ test(
                 !document.querySelector('[role="tablist"] .nav-link.active')?.textContent.endsWith(" •")
             );
             const saved = await api(page, "/file?path=" + filename, null, "GET");
+            assert.equal(await page.$(".editor-status.is-modified"), null, stage + " saved draft indicator");
             assert.equal(saved.json.data.content, "const value = 2;\n");
             assert.equal(pushRequests, 0, "Save never pushes GitHub");
             assert.equal(await page.$("[data-editor-auto-publish]"), null);
@@ -873,6 +888,11 @@ test(
       };
       own.page.on("request", interceptPublication);
       const applySelector = '[data-editor-action="apply_release"]';
+      const releasesToggle = "[data-editor-releases] .dropdown-toggle";
+      await own.page.click(releasesToggle);
+      await own.page.waitForSelector(applySelector, { visible: true });
+      await own.page.keyboard.press("Escape");
+      await own.page.waitForSelector(applySelector, { hidden: true });
       const openApply = async () => {
         await own.page.waitForSelector(applySelector + ":enabled");
         await own.page.$eval(applySelector, e => e.click());
