@@ -1,4 +1,4 @@
-## Cài VPS mới vào cụm · 1.186.0
+## Cài VPS mới vào cụm · 1.187.0
 
 Trong **VPS & Cân bằng tải**, chọn **Cài VPS mới**. Cần quyền xem `loadbalancer.read` và cài đặt `vps.provision`. Dùng một VPS đã có SSH. Trình cài đặt không mua VPS, cài lại hệ điều hành hay thay đổi tường lửa của nhà cung cấp.
 

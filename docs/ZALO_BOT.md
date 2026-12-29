@@ -18,6 +18,8 @@ HTTP 404 khi gọi API, lỗi mạng hoặc phản hồi sai định dạng sẽ
 
 ## Kết nối ứng dụng AI
 
+Từ 1.186.0, AI Agent có thể [nhận ảnh, tệp và tin thoại trực tiếp qua MCP](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp). Máy chủ không quét virus hay tự phiên âm khi Agent đọc tệp đến. Mục **Tổng quan → Dịch vụ máy chủ tùy chọn** dành cho quét tệp gửi đi và phiên âm theo yêu cầu.
+
 Từ 1.169.0, xem [quyền đọc, ACK, trả lời riêng, webhook, chế độ gửi và quay lui](ZALO_MCP_DIALOGUE.md). Phần dưới mô tả quy trình gửi nhóm mặc định.
 
 Bật MCP cho bot đã hoạt động. Trong [MCP Server](MCP_SERVER.md), bật máy chủ và chế độ vận hành. Đăng ký một ứng dụng riêng cho từng client. Chọn **Zalo Bot và phản hồi AI**, URI chuyển hướng chính xác và 1 đến 20 nhóm của cùng bot. Giữ mặc định duyệt từng tin khi thử. Quyền mới cần cả `mcp.write`, `zalo.write` và `zalo.groups.send`. Gói đọc, NotifyVN và các kết nối cũ giữ quyền cũ.
@@ -55,7 +57,7 @@ Nếu chủ tài khoản đã bật tự động cho đúng nhóm, thay trườn
 - Chọn lịch đang hoạt động của [Trợ lý MCP](MCP_DESK.md) để chuyển số vấn đề khi lịch chạy hoặc khi tình trạng thay đổi. Dùng giờ và mẫu nguồn của lịch. Với addon native, khai báo `zalo:notify`, chọn đúng phiên bản cài đặt và gọi `services.zalo.report({eventId, count})` từ ngữ cảnh addon. Chỉ chấp nhận số lượng nguyên 0–1.000.000. Nâng cấp addon cần chọn lại. Gỡ hoặc tắt nguồn ngăn gửi tiếp.
 - Bật từng lệnh đọc trong **Lệnh Bot**. Các lệnh `/status /vps /ci /tasks /deploy /backup /security /stats /errors /help` trả tóm tắt trong chat riêng theo quyền hiện tại. `/ask` nhận diện từ khóa cục bộ, không chuyển câu hỏi ra dịch vụ AI. Nhóm chỉ nhận mẫu đã đăng ký và tin được phép, không nhận lệnh vận hành qua hội thoại.
 - Admin gửi được ảnh JPG, PNG, WebP đến 10 MiB, thoại AAC đến 16 MiB, các tài liệu, tệp nén, âm thanh và video được phép đến 50 MiB hoặc mã sticker. Ảnh được xử lý lại. Có thể thêm chú thích cho ảnh và tệp, hoặc dùng định dạng chữ với tin không kèm tệp. Chỉ gửi tệp được phép chia sẻ. Máy chủ quét các định dạng tài liệu mới và tệp lớn bằng clamd. Xem [quyền và giới hạn MCP](ZALO_MCP_DIALOGUE.md).
-- **Tổng quan** hiển thị hồ sơ sau khi kiểm tra bot, cập nhật webhook, chẩn đoán, tình trạng quét tệp và thống kê gửi 7 ngày khi có quyền kiểm toán. Trong **Cấu hình**, tạm dừng giữ webhook tại Zalo. Gỡ webhook yêu cầu quản lý khóa, xác nhận đúng bot và đúng địa chỉ đang dùng, vô hiệu hóa MCP và hủy tin chờ. Chỉ thử lấy một sự kiện khi đã dừng và không còn webhook. Thao tác có thể tiêu thụ tin và chỉ hiện loại sự kiện. Đăng ký lại webhook trước khi nối lại ứng dụng.
+- **Tổng quan** hiển thị hồ sơ sau khi kiểm tra bot, cập nhật webhook, chẩn đoán, tình trạng quét tệp gửi đi và thống kê gửi 7 ngày khi có quyền kiểm toán. Trong **Cấu hình**, tạm dừng giữ webhook tại Zalo. Gỡ webhook yêu cầu quản lý khóa, xác nhận đúng bot và đúng địa chỉ đang dùng, vô hiệu hóa MCP và hủy tin chờ. Chỉ thử lấy một sự kiện khi đã dừng và không còn webhook. Thao tác có thể tiêu thụ tin và chỉ hiện loại sự kiện. Đăng ký lại webhook trước khi nối lại ứng dụng.
 
 ## Theo dõi và dừng
 

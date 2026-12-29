@@ -1,6 +1,10 @@
-## [Nghiệm thu cài VPS vào cụm · 1.186.0](VPS_LIFECYCLE_AUTOMATION.md)
+## [Nghiệm thu cài VPS vào cụm · 1.187.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Dùng VPS thử riêng, xác nhận fingerprint độc lập và kiểm tra cài đặt bằng khóa SSH có passphrase. Đối chiếu SHA, dữ liệu dùng chung và định tuyến qua proxy. Kiểm tra bộ đếm khi rút máy và đưa lại vào cụm.
+
+## [Nghiệm thu Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
+
+Với bot thử và người tham gia đồng ý, kiểm tra ảnh có chữ, tài liệu có dữ liệu mẫu và tin thoại AAC khi VPS không có clamd hoặc dịch vụ phiên âm. Xác nhận Agent đọc đúng nội dung, không chỉ tên tệp. Thử thu hồi quyền, từ chối tệp sai định dạng, thử lại khi Agent lỗi và kiểm tra không đọc lại được sau ACK.
 
 ## [Nghiệm thu Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
 

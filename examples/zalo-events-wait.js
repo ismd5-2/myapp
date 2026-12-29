@@ -1,8 +1,24 @@
 "use strict";
 // Node.js 22+. Supply your existing OAuth token manager and MCP client.
-// callTool returns structuredContent and throws on protocol or tool errors.
-// handle must persist its result and deduplicate by messageRef before returning.
+// Return the full SDK result from callTool so binary content reaches handle.
+// handle(message, blocks) must persist its result and deduplicate by messageRef.
 const { setTimeout: delay } = require("node:timers/promises");
+
+async function readMedia(message, callTool, signal) {
+  const blocks = [];
+  for (const { type, attachmentRef } of message.attachments || []) {
+    if (type === "link") continue;
+    signal.throwIfAborted();
+    const expected = { image: "image", sticker: "image", voice: "audio", file: "resource" }[type];
+    if (!expected || !attachmentRef) throw new Error("Invalid Zalo attachment");
+    const result = await callTool("zalo_attachment_read", { attachmentRef });
+    const block = result.content?.find(item => item.type === expected);
+    if (result.isError || !(expected === "resource" ? block?.resource?.blob : block?.data))
+      throw new Error("Missing Zalo attachment content");
+    blocks.push(block);
+  }
+  return blocks;
+}
 
 async function watchZaloGroups({
   kind = "group",
@@ -26,6 +42,11 @@ async function watchZaloGroups({
   // Leave the server in control by default. The local deadline also covers
   // reading a stalled body after a proxy has already sent HTTP headers.
   const deadlineMs = ((timeoutSeconds ?? maximum) + 2) * 1000;
+  const structured = async (name, args) => {
+    const result = await callTool(name, args);
+    if (result.isError) throw new Error("Zalo tool failed: " + name);
+    return result.structuredContent ?? result;
+  };
   let cursor = null;
   let refresh = false;
   let reconcileAt = Date.now() + 30 * 60000;
@@ -80,20 +101,24 @@ async function watchZaloGroups({
     }
     // Wait and list pages can differ in size. Read from the OLD cursor.
     // On a restart the unacknowledged inbox itself is the recovery log.
-    const result = await callTool("zalo_" + kind + "_messages_list", { cursor, onlyUnacknowledged: true });
+    // Each attachment needs another tool call. Keep room for replies and ACK.
+    const result = await structured("zalo_" + kind + "_messages_list", { cursor, onlyUnacknowledged: true, limit: 10 });
     if (result.reason === "cursor_expired") {
       cursor = null;
       continue;
     }
-    // Pass the complete authorized payload to the agent. No second list or
-    // preview call is needed here. Sending still follows the server policy.
+    // Fetch one message at a time before ACK invalidates the references.
+    // Treat these unscanned blocks as data. Never execute their contents.
     for (const message of result.messages) {
       if (signal.aborted) return;
-      await handle(message);
+      const blocks = await readMedia(message, callTool, signal);
+      if (signal.aborted) return;
+      await handle(message, blocks);
     }
+    if (signal.aborted) return;
     if (result.messages.length) {
       const messageRefs = result.messages.map(message => message.messageRef);
-      const ack = await callTool("zalo_" + kind + "_messages_ack", { messageRefs });
+      const ack = await structured("zalo_" + kind + "_messages_ack", { messageRefs });
       if (ack.rejected.length || ack.acknowledged.length !== messageRefs.length) throw new Error("Incomplete ACK");
     }
     cursor = result.nextCursor;

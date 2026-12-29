@@ -57,6 +57,12 @@ for (const channel of ["zalo", "telegram"]) {
           operationsRevision: id()
         });
         for (const lang of ["vi", "en"]) {
+          if (channel === "zalo")
+            await require("../../models/Zalo").Control.updateOne(
+              { _id: "mcp" },
+              { $set: { media: lang === "vi" } },
+              { upsert: true }
+            );
           const context = await browser.createBrowserContext();
           const user = await User.create({
             name: "Zalo Admin",
@@ -157,6 +163,11 @@ for (const channel of ["zalo", "telegram"]) {
               if (key === "overview") {
                 assert.ok(layout.text.includes(label.active));
                 assert.ok(layout.text.includes(label.linked));
+                if (channel === "zalo") {
+                  assert.ok(layout.text.includes(lang === "vi" ? label.incomingHelp : label.incomingOff));
+                  assert.ok(layout.text.includes(label.mediaServices));
+                  assert.ok(!layout.text.includes(label.notConfigured));
+                }
                 assert.equal(await page.$eval("[data-" + channel + "=console] progress", n => n.max), 3000);
               }
               assert.doesNotMatch(layout.text, /(?:zalo|telegram)\.[\w_]+|never-visible/);

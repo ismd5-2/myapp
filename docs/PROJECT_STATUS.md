@@ -1,6 +1,10 @@
-## [VPS & Cân bằng tải · 1.186.0](VPS_LIFECYCLE_AUTOMATION.md)
+## [VPS & Cân bằng tải · 1.187.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Trình cài đặt ba bước kế thừa môi trường cụm và tách quan sát fingerprint khỏi gửi thông tin đăng nhập. Dashboard hiển thị mức sẵn sàng nhận tải từ kết quả định tuyến. Kiểm thử cục bộ dùng MongoDB riêng và Chromium với SSH mô phỏng.
+
+## [AI Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
+
+Ứng dụng có quyền đọc nhận ảnh, tệp và thoại AAC qua MCP trước ACK. VPS kiểm tra quyền, định dạng và dung lượng, bỏ quét virus ở chiều nhận. Quét tệp gửi đi và phiên âm vẫn là các dịch vụ riêng. Mẫu Node.js chuyển khối nhị phân cho Agent. Việc đọc từng định dạng phụ thuộc ứng dụng và mô hình được kết nối.
 
 ## [Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
 
