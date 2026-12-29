@@ -58,7 +58,7 @@ window.renderTelegramApi = async (host, bot, targets, signal) => {
     return n;
   }
   function select(p, items, value) {
-    const n = el(p, "select", "", "form-select form-select-sm w-100 min-w-0");
+    const n = el(p, "select", "", "form-select form-select-sm min-w-0");
     for (const [key, label] of items) n.add(new Option(label, String(key)));
     if (value !== undefined) n.value = String(value);
     return n;
