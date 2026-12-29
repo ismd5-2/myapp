@@ -1,3 +1,7 @@
+## [Nghiệm thu Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
+
+Với bot thử và người tham gia đồng ý, kiểm tra ảnh có chữ, tài liệu có dữ liệu mẫu và tin thoại AAC khi VPS không có clamd hoặc dịch vụ phiên âm. Xác nhận Agent đọc đúng nội dung, không chỉ tên tệp. Thử thu hồi quyền, từ chối tệp sai định dạng, thử lại khi Agent lỗi và kiểm tra không đọc lại được sau ACK.
+
 ## [Nghiệm thu Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
 
 Kiểm tra bằng tài khoản được ủy quyền và tài khoản Admin. Đối chiếu các công cụ hiển thị, chuyển từ trang hai vào một collection rồi quay lại, kiểm tra tên dài trên điện thoại và thử lọc khi có cả view và collection. Dùng dữ liệu thử khi kiểm tra thao tác ghi.

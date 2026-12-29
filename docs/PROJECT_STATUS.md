@@ -1,3 +1,7 @@
+## [AI Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
+
+Ứng dụng có quyền đọc nhận ảnh, tệp và thoại AAC qua MCP trước ACK. VPS kiểm tra quyền, định dạng và dung lượng, bỏ quét virus ở chiều nhận. Quét tệp gửi đi và phiên âm vẫn là các dịch vụ riêng. Mẫu Node.js chuyển khối nhị phân cho Agent. Việc đọc từng định dạng phụ thuộc ứng dụng và mô hình được kết nối.
+
 ## [Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
 
 Danh sách lọc và sắp xếp ở máy chủ trước khi phân trang. Mở collection đưa các công cụ người dùng có quyền truy cập lên thanh điều hướng riêng. Bảng bản ghi có tìm kiếm cột, đặt lại bố cục và giữ trang sau khi sửa. Không cần thay đổi cấu trúc dữ liệu. Kiểm thử cục bộ dùng Chromium và MongoDB replica set riêng.

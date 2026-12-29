@@ -213,7 +213,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       save,
       button(action, () => submit(action, { revision }, action + "Ask"), stopped ? "light-primary" : "danger")
     );
-    panel.append(actions, note("aiHelp"));
+    panel.append(actions, note(channel === "zalo" ? "incomingSettings" : "aiHelp"));
     if (current.history?.length) {
       const log = el("details");
       log.append(el("summary", t("aiLog"), "fw-semibold cursor-pointer"));
@@ -446,22 +446,19 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         .join(" · ");
       if (detail) a.append(el("div", detail, "fs-7 text-gray-700"));
       if (bot.hookHint) a.append(el("div", bot.hookHint, "alert alert-light-warning"));
+      a.append(note(d.mediaEnabled ? "incomingHelp" : "incomingOff"));
+      const services = el("details", "", "min-w-0");
       const status = row();
-      a.append(status);
+      services.append(el("summary", t("mediaServices"), "fw-semibold cursor-pointer text-primary mb-2"), status);
       for (const [label, on] of [
         ["scanner", d.scannerConfigured],
         ["speech", d.transcriptionConfigured]
       ]) {
-        status.append(
-          el(
-            "span",
-            t(label) + " · " + t(on ? "configured" : "notConfigured"),
-            "badge text-wrap badge-light-" + (on ? "success" : "warning")
-          )
-        );
+        status.append(badge(t(label) + " · " + t(on ? "configured" : "notConfigured"), on ? "success" : "secondary"));
       }
+      if (!d.scannerConfigured) services.append(el("div", t("scanHelp"), "mt-2 fs-7 text-gray-700"));
+      a.append(services);
       if (d.scannerConfigured && !d.scannerOnline) a.append(note("scannerOffline", "danger"));
-      if (!d.scannerConfigured) a.append(note("scanHelp", "warning"));
       if (bot.week) {
         const stats = box("channel-week");
         stats.append(el("strong", t("week")));
