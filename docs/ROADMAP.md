@@ -1,3 +1,7 @@
+## [Nghiệm thu Trung tâm phòng thủ · 1.187.0](SECURITY_DEFENSE_REPAIR.md)
+
+Trên môi trường thử, đối chiếu mẫu lưu lượng với đúng tiến trình. Kiểm tra ba chỉ số, kết nối lại, tìm theo mã yêu cầu và chọn IP qua lại giữa Sự kiện và IP cách ly. Kiểm tra bộ lọc ở cả chế độ phân trang và cuộn. Xác nhận người chỉ có quyền xem không thể sửa chính sách hoặc gỡ cách ly. Dùng dữ liệu thử để xác minh thao tác ghi.
+
 ## [Nghiệm thu Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
 
 Với bot thử và người tham gia đồng ý, kiểm tra ảnh có chữ, tài liệu có dữ liệu mẫu và tin thoại AAC khi VPS không có clamd hoặc dịch vụ phiên âm. Xác nhận Agent đọc đúng nội dung, không chỉ tên tệp. Thử thu hồi quyền, từ chối tệp sai định dạng, thử lại khi Agent lỗi và kiểm tra không đọc lại được sau ACK.

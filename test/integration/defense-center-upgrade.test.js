@@ -5,6 +5,61 @@ const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
 const { httpClient } = require("../helpers/core-client");
 const uri = process.env.UI3_DEFENSE_MONGO_URI;
+
+async function checkDefenseFilters(call, api) {
+  const Event = require("../../models/SecurityDefenseEvent");
+  const Quarantine = require("../../models/SecurityQuarantine");
+  const now = Date.now();
+  const event = { type: "fixture.filter", level: "critical", ip: "2001:db8::1" };
+  await Event.insertMany([
+    ...[0, 3, 48, 240].map(hours => ({ ...event, createdAt: new Date(now - hours * 3600000) })),
+    { ...event, ip: "2001:db8::10" },
+    { ...event, level: "info" },
+    { ...event, type: "fixture.other" }
+  ]);
+  const events = "security-defense/events?level=critical&ip=2001%3Adb8%3A%3A1&q=fixture.filter&limit=1";
+  for (const [period, total] of [
+    ["1h", 1],
+    ["24h", 2],
+    ["7d", 3]
+  ]) {
+    const page = await call(events + "&page=1&period=" + period);
+    assert.equal(page.total, total);
+    assert.equal(page.items.length, 1);
+  }
+  const first = await call(events + "&period=24h");
+  assert.ok(first.nextCursor);
+  const second = await call(events + "&period=24h&cursor=" + first.nextCursor);
+  assert.equal(second.items.length, 1);
+  assert.notEqual(first.items[0]._id, second.items[0]._id);
+  assert.equal(second.nextCursor, null);
+
+  const row = { reason: "fixture.filter", source: "manual", mode: "block", expiresAt: new Date(now + 3600000) };
+  await Quarantine.insertMany([
+    { ...row, ip: "192.0.2.1" },
+    { ...row, ip: "192.0.2.2", mode: "local" },
+    { ...row, ip: "192.0.2.3", source: "automatic" },
+    { ...row, ip: "192.0.2.4", expiresAt: new Date(now - 1000) }
+  ]);
+  const quarantines = "security-defense/quarantines?page=1&source=manual&mode=block&q=fixture.filter";
+  const active = await call(quarantines);
+  assert.equal(active.total, 1);
+  assert.equal(active.items[0].ip, "192.0.2.1");
+  assert.equal((await call(quarantines + "&ip=192.0.2.2")).total, 0);
+  for (const path of [
+    "events?level=unknown",
+    "events?level=info&level=attack",
+    "events?period=30d",
+    "events?ip=192.0.2",
+    "quarantines?source=unknown",
+    "quarantines?mode=unknown",
+    "quarantines?period=1h"
+  ])
+    assert.equal((await api.request("/api/admin/security-defense/" + path)).status, 400, path);
+  await Event.deleteMany({ type: { $in: ["fixture.filter", "fixture.other"] } });
+  await Quarantine.deleteMany({ reason: row.reason });
+}
+
 test(
   "Studio publication, request lookup, scoped incident actions and emergency controls through HTTP",
   {
@@ -128,6 +183,7 @@ test(
     }
     const studio = "error-pages/403-defense";
     const center = "security-defense";
+    await checkDefenseFilters(call, api);
     const ordinary = await call("error-pages/403");
     let state = await call(studio);
     const pasted = {

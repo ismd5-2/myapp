@@ -72,11 +72,11 @@ for (const kind of ["quarantines", "events"]) {
   router.get("/" + kind, async (req, res) => {
     const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
     if (limit === null) throw new AppError(400, "errors.validation");
-    const cursor = req.query.cursor;
+    const { cursor, page, q, ip, level, period, source, mode } = req.query;
     if (cursor !== undefined && (typeof cursor !== "string" || !/^[a-f0-9]{24}$/i.test(cursor)))
       throw new AppError(400, "errors.validation");
     return res.apiSuccess(
-      await services.securityDefense.page(kind, { limit, cursor, page: req.query.page, q: req.query.q })
+      await services.securityDefense.page(kind, { limit, cursor, page, q, ip, level, period, source, mode })
     );
   });
 }

@@ -1132,11 +1132,28 @@ async function dashboard({ limit = 20, summary = false } = {}) {
 }
 
 async function page(kind, query = {}) {
-  const { limit = 10, cursor } = query;
+  const { limit = 10, cursor, ip, period } = query;
   const quarantines = kind === "quarantines";
   const model = quarantines ? Quarantine : DefenseEvent;
   const filter = quarantines ? { expiresAt: { $gt: new Date() } } : {};
   if (cursor) filter._id = { $lt: cursor };
+  if (ip !== undefined && ip !== "") {
+    if (typeof ip !== "string" || !net.isIP(ip)) throw new AppError(400, "errors.validation");
+    filter.ip = ip;
+  }
+  for (const field of ["level", "source", "mode"]) {
+    const value = query[field];
+    if (value === undefined || value === "") continue;
+    if (!model.schema.path(field)?.enumValues.includes(value)) throw new AppError(400, "errors.validation");
+    filter[field] = value;
+  }
+  if (period !== undefined && period !== "") {
+    const hours = { "1h": 1, "24h": 24, "7d": 168 };
+    if (quarantines || typeof period !== "string" || !Object.hasOwn(hours, period))
+      throw new AppError(400, "errors.validation");
+    const now = Date.now();
+    filter.createdAt = { $gte: new Date(now - hours[period] * 3600000), $lte: new Date(now) };
+  }
   const tablePresentation = require("./tablePresentation");
   const match = tablePresentation.pattern(query.q);
   if (match) {

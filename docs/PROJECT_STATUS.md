@@ -1,3 +1,7 @@
+## [Trung tâm phòng thủ · 1.187.0](SECURITY_DEFENSE_REPAIR.md)
+
+Tổng quan dùng tối đa 60 mẫu của tiến trình đang hiển thị và cập nhật qua Socket.IO. Bộ lọc sự kiện và IP cách ly áp dụng tại máy chủ trước khi phân trang. Người có quyền xem có thể tra đúng IP ở cả hai bảng. Giữ nguyên các ngưỡng, cơ chế xác thực, quyền ghi và quy trình xử lý Cloudflare.
+
 ## [AI Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
 
 Ứng dụng có quyền đọc nhận ảnh, tệp và thoại AAC qua MCP trước ACK. VPS kiểm tra quyền, định dạng và dung lượng, bỏ quét virus ở chiều nhận. Quét tệp gửi đi và phiên âm vẫn là các dịch vụ riêng. Mẫu Node.js chuyển khối nhị phân cho Agent. Việc đọc từng định dạng phụ thuộc ứng dụng và mô hình được kết nối.

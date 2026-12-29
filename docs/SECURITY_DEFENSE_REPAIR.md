@@ -1,3 +1,19 @@
+# Trung tâm phòng thủ · 1.187.0
+
+Vào **Hệ thống nâng cao → Hạ tầng & phòng vệ → Trung tâm phòng thủ** hoặc mở `/admin?tab=defense`. Quyền `security.read` cho phép xem và lọc.
+
+- **Tổng quan** hiển thị dữ liệu của tiến trình có tên dưới tiêu đề biểu đồ. Chọn số yêu cầu mỗi giây, điểm đe dọa hoặc tỷ lệ lỗi. Biểu đồ dùng tối đa 60 cửa sổ đã hoàn tất, mỗi cửa sổ khoảng 10 giây. Chỉ số tức thời có thể khác mẫu cuối. Điểm tối đa là 200. Chọn thẻ điểm để mở nhật ký hoặc thẻ IP cách ly để mở danh sách. Nếu mất kết nối, dùng **Làm mới**. Phòng thủ khẩn cấp cần cả `security.write` và `settings.write`.
+- **Sự kiện** kết hợp từ khóa hoặc mã yêu cầu với mức độ và thời điểm tạo. Khoảng 1 giờ, 24 giờ hoặc 7 ngày được tính lùi từ lúc máy chủ nhận truy vấn. Với bản ghi gộp, xem thêm thời điểm xuất hiện gần nhất trong nội dung.
+- **IP cách ly** chỉ liệt kê bản ghi còn hạn. Chọn nguồn thủ công hoặc tự động và chế độ đang áp dụng. Chọn một IP để xem lịch sử. Chiều ngược lại giúp kiểm tra địa chỉ nào trong nhật ký vẫn đang cách ly. Tra cứu này thay bộ lọc của bảng đích. Dấu × bỏ riêng IP, **Xóa bộ lọc** xóa cả từ khóa và các lựa chọn. Không cần thực hiện thao tác ghi.
+- **Chính sách** tập hợp thiết lập tự động, Cloudflare, giới hạn request và so sánh tỷ lệ lỗi trước và sau thay đổi. Các thao tác ghi vẫn yêu cầu quyền tương ứng và xác thực gần đây.
+- **[Danh sách chặn URL](URL_BLOCKLIST.md)** giữ các quy tắc theo hostname và cơ chế đồng bộ hiện có.
+
+## Read API
+
+The existing `GET /api/admin/security-defense/events` endpoint accepts optional `level` (info, suspicious, attack, critical, recovery) and `period` (1h, 24h, 7d) filters. Time ranges refer to `createdAt` on the server. The existing `GET /api/admin/security-defense/quarantines` endpoint accepts `source` (automatic, manual) and `mode` (local, managed_challenge, block). Both accept an exact stored IPv4 or IPv6 address in `ip` and combine it with `q` before the count, page or cursor query. Invalid selections return HTTP 400.
+
+The release needs no schema change, new dependency or configuration. Roll back through the existing release pipeline. The earlier UI continues to read the same unfiltered endpoints.
+
 # Security Defense repair — 1.70.1
 
 This increment fixes the six findings in the 2026-11-03 review. It does not enable defense or change existing thresholds, allowlists, credentials, or Cloudflare policy.

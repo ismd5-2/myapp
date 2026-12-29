@@ -1,0 +1,151 @@
+.defense-center {
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--ops-ink);
+  --defense-gap: clamp(10px, 1.7cqi, 18px);
+}
+.defense-header, .defense-heading, .defense-chart-header, .defense-gate, .defense-layer, .defense-metric-heading {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+}
+.defense-header, .defense-heading, .defense-chart-header { flex-wrap: wrap; }
+.defense-header, .defense-chart-header { justify-content: space-between; }
+.defense-header { margin-bottom: 1rem; }
+.defense-emblem, .defense-metric-heading > span:first-child {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.35rem;
+  aspect-ratio: 1;
+  border-radius: .7rem;
+}
+.defense-emblem { width: 3rem; background: var(--ops-tint); color: var(--ops-blue); }
+.defense-emblem i { color: inherit; font-size: 1.85rem; }
+.defense-heading .badge { font-weight: 600; }
+.defense-center .defense-nav { margin-bottom: 1.35rem; scroll-margin-top: 6rem; }
+.defense-center .defense-nav .nav-link {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  background: none;
+  border-width: 0 0 2px;
+  font-weight: 600;
+  text-align: start;
+}
+.defense-center .defense-nav i, .defense-metric-heading i { font-size: 1.35rem; color: inherit; }
+.defense-center :is(.nav-link, .defense-metric, [data-defense-ip]):focus-visible {
+  outline: 2px solid var(--ops-blue);
+  outline-offset: 2px;
+}
+.defense-alerts:not(:empty) { display: grid; gap: .6rem; margin-bottom: var(--defense-gap); }
+.defense-alerts i { font-size: 1.5rem; color: var(--ops-amber); }
+.defense-alerts .bg-light-danger i { color: var(--ops-red); }
+.defense-metrics, .defense-analysis, .defense-gates {
+  display: grid;
+  gap: var(--defense-gap);
+  margin-bottom: var(--defense-gap);
+}
+.defense-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.defense-center .defense-metric {
+  min-width: 0;
+  align-items: start;
+  justify-content: space-between;
+  text-align: start;
+  padding: clamp(12px, 1.65cqi, 18px);
+  color: var(--ops-ink);
+  background: var(--ops-card);
+  overflow-wrap: anywhere;
+}
+.defense-metric-heading { width: 100%; font-weight: 600; gap: .6rem; }
+.defense-metric-heading > i { margin-inline-start: auto; color: var(--ops-blue); }
+.defense-center button.defense-metric:hover { border-color: var(--ops-blue) !important; }
+.defense-metric > strong {
+  font-size: clamp(1.7rem, 3.25cqi, 2.35rem);
+  margin: .6rem 0 .2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.defense-metric small { font-size: 1.1rem; font-weight: 500; color: var(--ops-muted); }
+.defense-analysis { grid-template-columns: minmax(0, 1.85fr) minmax(245px, 1fr); }
+.defense-plot, .defense-layers { padding: clamp(14px, 2cqi, 22px); min-width: 0; }
+.defense-chart-select { width: min(100%, 12rem); }
+.defense-chart { min-width: 0; max-width: 100%; overflow: hidden; }
+.defense-chart [class*="apexcharts-"] { font-family: inherit !important; }
+.defense-placeholder:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: var(--ops-muted);
+  min-height: 150px;
+  flex: 1;
+  gap: .8rem;
+  padding: 1rem 10%;
+  background: var(--ops-soft);
+  border-radius: 10px;
+  margin-top: 1.1rem;
+}
+.defense-placeholder i { color: var(--ops-muted); font-size: 2.6rem; }
+.defense-layer { flex: 1; padding: .85rem 0; }
+.defense-layer:last-child { padding-bottom: 0; }
+.defense-layer + .defense-layer { border-top: 1px dashed var(--ops-line); }
+.defense-layer > i, .defense-gate > i { color: var(--ops-blue); font-size: 1.55rem; }
+.defense-gates { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 var(--defense-gap); }
+.defense-gate { background: var(--ops-soft); padding: 1rem; border-radius: 10px; flex-wrap: wrap; }
+.defense-gate > button { margin-inline-start: auto; }
+.defense-center .defense-manual { border: 1px dashed var(--ops-line); border-radius: .8rem; padding: 1rem; }
+.defense-manual > summary { color: var(--ops-blue); }
+.defense-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)) auto;
+  gap: .7rem;
+  margin-bottom: 1rem;
+}
+.defense-filters > * { min-width: 0; }
+.defense-table table { width: 100% !important; }
+.defense-table td { max-width: 22rem; overflow-wrap: anywhere; }
+.defense-table [data-defense-ip] { display: inline; color: var(--ops-blue); overflow-wrap: anywhere; }
+.defense-table [data-defense-ip] i { font-size: 1rem; color: inherit; padding: 0 0 0 .3rem; }
+.defense-center [data-defense-settings] textarea { min-height: 6rem; }
+@container (max-width: 740px) {
+  .defense-metrics, .defense-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .defense-analysis, .defense-gates { grid-template-columns: minmax(0, 1fr); }
+  .defense-filters input { grid-column: 1 / -1; }
+  .defense-filters button { justify-self: start; }
+  .defense-table :is(table, tbody, tr, td) { display: block; }
+  .defense-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .defense-table table.table > tbody > tr { height: auto; padding: .65rem; border-radius: .8rem; border: 1px solid var(--ops-line); margin-bottom: .8rem; }
+  [data-admin-panel] .defense-table .table tbody tr > td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: none !important;
+    gap: .4rem;
+    font-size: .95rem;
+    padding: .4rem .3rem;
+    white-space: normal !important;
+    border: none;
+  }
+  .defense-table td[data-label]::before {
+    content: attr(data-label);
+    font-family: var(--bs-body-font-family);
+    font-size: .9rem;
+    font-weight: 500;
+    color: var(--ops-muted);
+    margin-inline-end: auto;
+  }
+}
+@container (max-width: 480px) {
+  .defense-center .defense-nav .nav-link i, .defense-metric-heading > i { display: none; }
+  .defense-metric-heading { align-items: start; flex-direction: column; }
+  .defense-filters { grid-template-columns: minmax(0, 1fr); }
+  .defense-chart-select { width: 100%; }
+  .defense-heading { gap: .6rem; }
+  .defense-emblem { display: none; }
+}
+.defense-center .defense-table td.text-break:not([colspan]),
+.defense-center .defense-table :is(td, th) :is(.badge, [data-defense-ip]):not(pre) {
+  white-space: normal !important;
+}
