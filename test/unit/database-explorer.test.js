@@ -6,11 +6,15 @@ const explorer = require("../../services/databaseExplorer");
 const permissions = require("../../services/permissionEngine");
 const AppError = require("../../services/appError");
 
-function fakeConnection({ allowListing = true, allowStats = true } = {}) {
+function fakeConnection({
+  allowListing = true,
+  allowStats = true,
+  entries = [{ name: "orders" }, { name: "customers" }, { name: "ordersArchive" }]
+} = {}) {
   const commands = [];
   const db = name => ({
     listCollections: () => ({
-      toArray: async () => [{ name: "orders" }, { name: "customers" }, { name: "ordersArchive" }]
+      toArray: async () => entries
     }),
     command: async cmd => {
       commands.push([name, cmd]);
@@ -75,6 +79,56 @@ test("DB1 server pagination and name filters do not read document bodies", async
   const next = await explorer.collections({ database: "appdb", q: "orders", limit: "1", cursor: "1" }, connection);
   assert.equal(next.items.length, 1);
   assert.equal(next.nextCursor, null);
+});
+
+test("DB1 filters and sorts visible metadata before paging and only fetches stats for the returned page", async () => {
+  const { connection, commands } = fakeConnection({
+    entries: [
+      { name: "logs_old", type: "collection" },
+      { name: "logs_daily", type: "view" },
+      { name: "notifyvnfcmlogs", type: "collection" },
+      { name: "logs_new", type: "collection" },
+      { name: "logs_samples", type: "timeseries" },
+      { name: "orders", type: "collection" }
+    ]
+  });
+  const query = { type: "collection", sort: "desc", q: "LOGS", limit: "1" };
+  const first = await explorer.collections(query, connection);
+  assert.equal(first.total, 2);
+  assert.equal(first.nextCursor, "1");
+  assert.equal(first.items[0].name, "logs_old");
+  assert.equal(first.items[0].type, "collection");
+  const second = await explorer.collections({ ...query, cursor: first.nextCursor }, connection);
+  assert.equal(second.nextCursor, null);
+  assert.equal(second.items[0].name, "logs_new");
+  const views = await explorer.collections({ type: "view" }, connection);
+  assert.equal(views.total, 1);
+  assert.equal(views.items[0].type, "view");
+  assert.equal(views.items[0].available, false);
+  assert.equal(views.items[0].documents, null);
+  const series = await explorer.collections({ type: "timeseries" }, connection);
+  assert.equal(series.total, 1);
+  assert.equal(series.items[0].name, "logs_samples");
+  assert.deepEqual(commands.map(([, cmd]) => cmd.collStats).filter(Boolean), ["logs_old", "logs_new", "logs_samples"]);
+});
+
+test("DB1 keeps distinct equivalent Unicode names on separate pages when MongoDB changes listing order", async () => {
+  const entries = [{ name: "café" }, { name: "cafe\u0301" }];
+  const { connection } = fakeConnection({ entries });
+  const first = await explorer.collections({ limit: "1" }, connection);
+  entries.reverse();
+  const second = await explorer.collections(
+    { limit: "1", cursor: first.nextCursor, sort: "asc", type: "all" },
+    connection
+  );
+  assert.notEqual(first.items[0].name, second.items[0].name);
+});
+
+test("DB1 rejects malformed filters and unsupported sort modes", async () => {
+  const { connection } = fakeConnection();
+  for (const query of [{ sort: "documents" }, { sort: ["asc"] }, { type: "other" }, { type: { $ne: "view" } }]) {
+    await assert.rejects(explorer.collections(query, connection), e => e.statusCode === 400);
+  }
 });
 
 test("DB1 gracefully marks unavailable collection metrics without exposing DB errors", async () => {

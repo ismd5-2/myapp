@@ -9,7 +9,8 @@ test(
   async t => {
     const { open, collection, account } = await databaseBrowser(t, "records", [
       { _id: 1, name: "First row", count: 9, password: "private-fixture", nested: { labels: ["one", "two"] } },
-      { _id: 2, name: "Second row", count: 12, date: new Date("2026-02-01Z") }
+      { _id: 2, name: "Second row", count: 12, date: new Date("2026-02-01Z") },
+      ...Array.from({ length: 19 }, (_, index) => ({ _id: index + 3, name: "Row " + (index + 3), count: 0 }))
     ]);
     const documents = "[data-db-documents] ";
     const table = "[data-db-documents-table] ";
@@ -20,7 +21,32 @@ test(
     assert.equal(await page.$eval(view + ' option[value="table"]', node => node.textContent), "Bảng");
     await page.$eval('[data-db-collection="records"] [data-db-pin]', node => node.click());
     await page.$eval(documents + "details > summary", node => node.click());
-    await page.waitForSelector(documents + "details input");
+    const columnSearch = documents + "[data-db-column-search]";
+    const columnBoxes = documents + "[data-db-columns] input[type=checkbox]";
+    await page.waitForSelector(documents + "details input[type=number]");
+    let reads = 0;
+    page.on("request", request => {
+      if (request.url().includes("/database-explorer/documents?")) reads++;
+    });
+    await page.type(columnSearch, "CoUn");
+    assert.equal(await page.$$eval(columnBoxes, boxes => boxes.length), 1);
+    await page.$eval(documents + "[data-db-columns] input[type=number]", node => {
+      node.value = "222";
+      node.dispatchEvent(new Event("change"));
+    });
+    assert.equal(await page.$eval(row + ' [data-db-field="count"]', node => node.style.width), "222px");
+    await page.$eval(columnBoxes, node => node.click());
+    assert.equal(await page.$(row + ' [data-db-field="count"]'), null);
+    await page.type(columnSearch, "xyz");
+    assert.ok(await page.$(documents + '[data-db-columns] [role="status"]'));
+    await page.$eval(documents + "[data-db-reset-columns]", node => node.click());
+    assert.equal(await page.$eval(columnSearch, node => node.value), "");
+    assert.equal(await page.$eval(row + ' [data-db-field="count"]', node => node.style.width), "168px");
+    await page.$$eval(columnBoxes, boxes => boxes.forEach(box => box.click()));
+    const showColumns = documents + "[data-db-show-columns]";
+    await page.waitForSelector(showColumns, { visible: true });
+    await page.click(showColumns);
+    assert.equal(await page.$$eval(columnBoxes, boxes => boxes.every(box => box.checked)), true);
     await page.$eval(documents + "details input[type=number]", node => {
       node.value = "218";
       node.dispatchEvent(new Event("change"));
@@ -28,10 +54,6 @@ test(
     await page.$eval(documents + "details input[type=checkbox]", node => node.click());
     assert.equal(await page.$(row + ' [data-db-field="name"]'), null);
     assert.equal(await page.$(row + ' [data-db-edit-cell="password"]'), null);
-    let reads = 0;
-    page.on("request", request => {
-      if (request.url().includes("/database-explorer/documents?")) reads++;
-    });
     await page.select(view, "json");
     const json = await page.$eval(row + " code", node => JSON.parse(node.textContent));
     assert.equal(json.name, "First row");
@@ -46,8 +68,8 @@ test(
     await page.$eval(documents + "details > summary", node => node.click());
     assert.equal(await page.$eval(row + ' [data-db-field="name"]', node => node.style.width), "218px");
 
-    async function submitCount(value, status) {
-      await page.$eval(row + ' [data-db-edit-cell="count"]', node => node.click());
+    async function submitCount(value, status, target = row) {
+      await page.$eval(target + ' [data-db-edit-cell="count"]', node => node.click());
       await page.$eval(
         '[data-db-cell-input="count"]',
         (control, value) => {
@@ -106,6 +128,28 @@ test(
     assert.equal(await page.$eval(query + "[data-query-fields]", node => node.value), "name");
     await page.$eval(query + '[data-db-column="name"] .dropdown-item', node => node.click());
     assert.equal(await page.$eval(query + "[data-query-condition]:last-child input", node => node.value), "name");
+    const last = table + '[data-db-record="21"]';
+    await page.$eval(documents + '[data-table-page="last"]', node => node.click());
+    await page.waitForSelector(last);
+    await submitCount("7", 200, last);
+    await page.waitForFunction(
+      selector => document.querySelector(selector)?.textContent === "7",
+      {},
+      last + ' [data-db-copy-field="count"]'
+    );
+    assert.equal(await page.$eval(documents + '[data-table-page="current"]', node => node.textContent), "2");
+    // Navigate away mid-transition, before Bootstrap has released its drawer.
+    await page.$eval(last + " a", link => {
+      link.click();
+      const detail = document.querySelector("[data-db-document-detail]");
+      window.drawerReleased = false;
+      detail.addEventListener("hidden.bs.offcanvas", () => {
+        window.drawerReleased = !bootstrap.Offcanvas.getInstance(detail) || !detail.isConnected;
+      });
+      detail.querySelector("button").click();
+      document.querySelector("[data-db-back]").click();
+    });
+    await page.waitForFunction(() => window.drawerReleased && !document.querySelector("[data-db-documents]"));
     await page.close();
 
     for (const [width, language, theme] of [
