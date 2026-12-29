@@ -411,6 +411,13 @@ async function tick() {
     if (!stopping && Date.now() >= nextRecoveryCheck) {
       nextRecoveryCheck = Date.now() + 60000;
       require("./egress/monitor").schedule(logger);
+      if (![...running.values()].includes("redis-cleanup") && running.size < 4) {
+        const cleanup = require("./redisManager/cleanup")
+          .tick()
+          .catch(() => logger.error("redis_manager.cleanup_failed", { alert: true }))
+          .finally(() => running.delete(cleanup));
+        running.set(cleanup, "redis-cleanup");
+      }
       await reconcileRecovery().catch(error => logger.warn("cron.recovery_schedule_failed", { error }));
     }
     if (stopping) return;

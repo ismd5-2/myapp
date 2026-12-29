@@ -739,6 +739,8 @@ async function sample() {
     };
     const redis = meta("redis").state === "available" ? sources.get("redis")?.value : null;
     const cacheSample = meta("cache").state === "available" ? sources.get("cache")?.value?.latest : null;
+    values.redisCpuPct = redis?.cpuPct ?? null;
+    values.redisClients = redis?.state === "available" ? Number(redis.info?.connected_clients) : null;
     values.redisMemoryBytes = redis?.state === "available" ? Number(redis.info?.used_memory) : null;
     values.redisServerHitRatePct = redis?.window?.hitRatePct ?? null;
     values.redisUptimeSeconds = redis?.state === "available" ? Number(redis.info?.uptime_in_seconds) : null;

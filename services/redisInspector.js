@@ -78,6 +78,7 @@ function stop() {
   client = null;
   connecting = null;
   previousServer = null;
+  previousByAlias.clear();
   scans.clear();
 }
 async function connection() {
@@ -174,7 +175,7 @@ function assertKey(req, value, write = false, confirmed = false) {
     throw new AppError(403, "errors.forbidden");
 }
 const scans = new Map();
-async function scan(input = {}, owner = "") {
+async function scan(input = {}, owner = "", execute = command, size = 10) {
   const now = Date.now();
   for (const [id, value] of scans) if (value.expiresAt <= now) scans.delete(id);
   const prefixText = String(input.prefix || "");
@@ -226,16 +227,16 @@ async function scan(input = {}, owner = "") {
       .join("");
     const items = [];
     let batches = 0;
-    while (items.length < 10) {
+    while (items.length < size) {
       if (!state.remaining.length) {
         if ((state.started && state.cursor === "0") || batches >= 5) break;
-        const response = await command([
+        const response = await execute([
           "SCAN",
           state.cursor,
           "MATCH",
           escaped + "*",
           "COUNT",
-          "10",
+          String(size),
           ...(state.type ? ["TYPE", state.type] : [])
         ]);
         state.started = true;
@@ -259,10 +260,10 @@ async function scan(input = {}, owner = "") {
         throw new AppError(413, "errors.validation");
       }
       state.seen.add(name);
-      const [type, ttlMs] = await Promise.all([command(["TYPE", name]), command(["PTTL", name])]);
+      const [type, ttlMs] = await Promise.all([execute(["TYPE", name]), execute(["PTTL", name])]);
       let memoryBytes = null;
       try {
-        const size = await command(["MEMORY", "USAGE", name, "SAMPLES", "5"]);
+        const size = await execute(["MEMORY", "USAGE", name, "SAMPLES", "5"]);
         memoryBytes = size === null ? null : Number(size);
       } catch {}
       items.push({ key: name, type, ttlMs: Number(ttlMs), memoryBytes, ...classify(name) });
@@ -277,7 +278,7 @@ async function scan(input = {}, owner = "") {
       nextCursor: nextId,
       hasMore,
       approximate: true,
-      scanCountHint: 10,
+      scanCountHint: size,
       sampled: state.seen.size,
       budgetKeys: 5000,
       budgetKeyBytes: 1048576
@@ -503,16 +504,30 @@ function serverWindow(previous, current, now = Date.now()) {
     windowMs: now - previous.at
   };
 }
-async function server() {
-  if (!configured()) return { state: "not_configured" };
+const previousByAlias = new Map();
+let warning = "";
+function observe(state, info = {}) {
+  const current =
+    state === "unavailable"
+      ? "offline"
+      : Number(info.maxmemory) > 0 && Number(info.used_memory) >= 0.9 * Number(info.maxmemory)
+        ? "memory"
+        : "";
+  if (current && current !== warning) require("./logger").error("redis_manager." + current, { alert: true });
+  warning = current;
+}
+async function server(execute = command, alias = "main") {
+  if (alias === "main" && !configured()) return { state: "not_configured" };
   try {
-    const info = parseInfo(await command(["INFO", "all"]));
+    const info = parseInfo(await execute(["INFO", "all"]));
     const allowed = [
       "redis_version",
       "run_id",
       "uptime_in_seconds",
       "used_memory",
       "used_memory_rss",
+      "used_cpu_sys",
+      "used_cpu_user",
       "maxmemory",
       "maxmemory_policy",
       "mem_fragmentation_ratio",
@@ -533,18 +548,28 @@ async function server() {
       "rdb_changes_since_last_save",
       "instantaneous_ops_per_sec"
     ];
+    if (alias === "main") observe("available", info);
     const now = Date.now(),
-      window = serverWindow(previousServer, info, now);
-    previousServer = {
+      previous = alias === "main" ? previousServer : previousByAlias.get(alias),
+      window = serverWindow(previous, info, now);
+    const cpu = Number(info.used_cpu_sys) + Number(info.used_cpu_user);
+    const cpuPct =
+      window.windowMs && Number.isFinite(cpu) && cpu >= previous?.cpu
+        ? ((cpu - previous.cpu) * 100000) / window.windowMs
+        : null;
+    const sample = {
+      cpu,
       at: now,
       runId: info.run_id,
       keyspace_hits: Number(info.keyspace_hits),
       keyspace_misses: Number(info.keyspace_misses),
       evicted_keys: Number(info.evicted_keys)
     };
+    if (alias === "main") previousServer = sample;
+    else previousByAlias.set(alias, sample);
     let slowlog = { state: "unavailable", items: [] };
     try {
-      const rows = await command(["SLOWLOG", "GET", "10"]);
+      const rows = await execute(["SLOWLOG", "GET", "10"]);
       slowlog = {
         state: "available",
         items: rows.map(row => ({
@@ -565,12 +590,14 @@ async function server() {
       measuredAt: new Date().toISOString(),
       info: Object.fromEntries(allowed.filter(k => k in info).map(k => [k, info[k]])),
       slowlog,
+      cpuPct,
       scope: "redis_server",
       source: "INFO/SLOWLOG",
       window,
       valuesCollected: false
     };
   } catch (error) {
+    if (alias === "main" && error.statusCode !== 403) observe("unavailable");
     return {
       state: error.statusCode === 403 ? "permission_denied" : "unavailable",
       measuredAt: new Date().toISOString()

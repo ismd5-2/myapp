@@ -335,6 +335,14 @@
       core: true
     },
     {
+      id: "redisManager",
+      area: "core",
+      group: "maintenance",
+      label: "redis_manager.title",
+      grant: "redis.read",
+      core: true
+    },
+    {
       id: "repair",
       area: "core",
       group: "maintenance",

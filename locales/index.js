@@ -61,6 +61,10 @@ function loadDictionary(lang) {
   Object.assign(dictionary.mcp, facebook.mcp);
   dictionary.core_help.facebook = facebook.guide;
   for (const [field, value] of Object.entries(facebook.help)) dictionary.core_help.mcp[field] += "\n" + value;
+  const redis = read("redis-manager/" + lang + ".json");
+  dictionary.redis_manager = redis.messages;
+  dictionary.core_help.redisManager = redis.help;
+  dictionary.core_help.cache.controls += "\n" + redis.messages.cacheLink;
   return dictionary;
 }
 

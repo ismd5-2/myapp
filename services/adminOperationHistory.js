@@ -104,17 +104,17 @@ async function page(input = {}) {
     budget: budget()
   };
 }
-async function series(stream) {
+async function series(stream, resolution = "5m") {
   const rows = await collection()
     .find(
-      { stream, resolution: "5m", expiresAt: { $gt: new Date() } },
+      { stream, resolution, expiresAt: { $gt: new Date() } },
       {
         projection: { _id: 0, at: 1, values: 1, identity: 1 },
         maxTimeMS: 2000
       }
     )
     .sort({ at: 1 })
-    .limit(LIMITS.recentSlots)
+    .limit(resolution === "1h" ? LIMITS.hourlySlots : LIMITS.recentSlots)
     .toArray();
   return rows;
 }

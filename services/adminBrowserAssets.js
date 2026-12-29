@@ -32,6 +32,9 @@ const files = {
   "js/admin-browser-storage.js": {
     grants: ["storage.read"]
   },
+  "js/redis-manager.js": { grants: ["redis.read"] },
+  "js/redis-editor.js": { grants: ["redis.read"] },
+  "js/redis-operations.js": { grants: ["redis.read"] },
   "js/admin-cache-monitor.js": {
     grants: ["cache.read"]
   },
