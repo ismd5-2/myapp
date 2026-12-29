@@ -1,7 +1,3 @@
-## [Cài VPS mới vào cụm · 1.186.0](docs/VPS_LIFECYCLE_AUTOMATION.md#cài-vps-mới-vào-cụm--11860)
-
-Triển khai giao diện Admin và API cùng phiên bản. Giữ nguyên worker, khóa và cấu hình mạng. Trong **VPS & Cân bằng tải → Cài VPS mới**, chọn **Ứng dụng nhận tải**, kiểm tra môi trường máy chính và đối chiếu fingerprint SSH trước khi xác nhận. Kiểm tra tiến trình, SHA và **Sẵn sàng nhận tải** sau khi worker hoàn tất. Không cần migration.
-
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
 ## MCP · 1.182.0
@@ -943,7 +939,7 @@ Existing peers use the previous HTTP probe until their normal rebuild and join. 
 
 Use the existing exact-head CI → merge → Deploy Production pipeline. `deploy.sh` installs the fixed VPS host helpers and starts a separate `vps-manager` container using the verified app image. The web app and manager receive no Docker socket. The manager retains its own Mongo lease and progress journal across web restarts; host mutations go through pinned, fixed-command SSH helpers. No production topology is enabled simply by deploying this release.
 
-In Advanced System → Infrastructure & defense → VPS & Load Balance, supply the new VPS address/SSH port, root or sudo account, password or private key and a confirmed SSH fingerprint. The tool installs missing dependencies, creates managed access, inherits runtime configuration and verifies shared state before admission. Bootstrap credentials expire after24hours and are purged as soon as managed access works. SSH first-contact observation is explicitly TOFU. See [VPS_LIFECYCLE_AUTOMATION.md](docs/VPS_LIFECYCLE_AUTOMATION.md) for the supported profile and acceptance evidence.
+From 1.186.0, open **VPS & Load Balancing → Install new VPS**. Enter the SSH address and port, select the load-balanced app role and verify the primary environment. Compare the fingerprint with the provider before supplying root or sudo credentials. Confirm once. [Setup](docs/VPS_LIFECYCLE_AUTOMATION.md) installs dependencies, inherits cluster settings and checks shared data. Bootstrap access expires in 24 hours or on managed access. Check the release SHA and **Ready for traffic**.
 
 The initial profile uses x86_64 Linux, shared Mongo/Redis via private SSH loopback forwards, and NFSv4.1 exports of the primary's persistent upload/custom/addon/backup/locale paths. DB, Redis, storage and node HTTP ports remain private; only the existing SSH port must be reachable between hosts. Never expose these management ports or copy primary application SSH keys to replicas. Replicas receive a restricted node control identity; primary Admin/code-editor requests remain on the primary. A missing share prevents node startup. The primary ingress profile recognizes the existing aaPanel domain proxy to127.0.0.1:3000 and validates/reloads Nginx while preserving unrelated directives. Unsupported origin/network/TLS/SRV/storage profiles block admission with diagnostics.
 
