@@ -10,7 +10,7 @@ Vào **Hệ thống nâng cao → Hạ tầng & phòng vệ → Trung tâm phòn
 
 ## Read API
 
-The existing `GET /api/admin/security-defense/events` endpoint accepts optional `level` (info, suspicious, attack, critical, recovery) and `period` (1h, 24h, 7d) filters. Time ranges refer to `createdAt` on the server. The existing `GET /api/admin/security-defense/quarantines` endpoint accepts `source` (automatic, manual) and `mode` (local, managed_challenge, block). Both accept an exact stored IPv4 or IPv6 address in `ip` and combine it with `q` before the count, page or cursor query. Invalid selections return HTTP 400.
+The existing `GET /api/admin/security-defense/events` endpoint accepts optional `level` (info, suspicious, attack, critical, recovery) and `period` (1h, 24h, 7d) filters. Time ranges refer to `createdAt` on the server. The existing `GET /api/admin/security-defense/quarantines` endpoint accepts `source` (automatic, manual) and `mode` (local, managed_challenge, block). Both match an exact IPv4 or IPv6 address in `ip` and combine it with `q` before the count, page or cursor query. For IPv4 they also check the IPv4-mapped form (for example, `::ffff:192.0.2.1`) retained by some event logs. Invalid selections return HTTP 400.
 
 The release needs no schema change, new dependency or configuration. Roll back through the existing release pipeline. The earlier UI continues to read the same unfiltered endpoints.
 

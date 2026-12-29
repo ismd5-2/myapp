@@ -14,6 +14,8 @@ async function checkDefenseFilters(call, api) {
   await Event.insertMany([
     ...[0, 3, 48, 240].map(hours => ({ ...event, createdAt: new Date(now - hours * 3600000) })),
     { ...event, ip: "2001:db8::10" },
+    { ...event, ip: "::ffff:192.0.2.1" },
+    { ...event, ip: "::ffff:192.0.2.10" },
     { ...event, level: "info" },
     { ...event, type: "fixture.other" }
   ]);
@@ -45,6 +47,8 @@ async function checkDefenseFilters(call, api) {
   const active = await call(quarantines);
   assert.equal(active.total, 1);
   assert.equal(active.items[0].ip, "192.0.2.1");
+  assert.equal((await call(quarantines + "&ip=%3A%3Affff%3A192.0.2.1")).total, 1);
+  assert.equal((await call("security-defense/events?page=1&ip=192.0.2.1")).total, 1);
   assert.equal((await call(quarantines + "&ip=192.0.2.2")).total, 0);
   for (const path of [
     "events?level=unknown",

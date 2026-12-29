@@ -1139,7 +1139,9 @@ async function page(kind, query = {}) {
   if (cursor) filter._id = { $lt: cursor };
   if (ip !== undefined && ip !== "") {
     if (typeof ip !== "string" || !net.isIP(ip)) throw new AppError(400, "errors.validation");
-    filter.ip = ip;
+    // Incident logs may retain the mapped address while quarantine stores the IPv4 address.
+    const ipv4 = ip.replace(/^::ffff:/i, "");
+    filter.ip = net.isIPv4(ipv4) ? { $in: [ipv4, "::ffff:" + ipv4, "::FFFF:" + ipv4, ip] } : ip;
   }
   for (const field of ["level", "source", "mode"]) {
     const value = query[field];

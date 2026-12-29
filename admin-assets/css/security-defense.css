@@ -72,6 +72,9 @@
 .defense-chart-select { width: min(100%, 12rem); }
 .defense-chart { min-width: 0; max-width: 100%; overflow: hidden; }
 .defense-chart [class*="apexcharts-"] { font-family: inherit !important; }
+@container (max-width: 420px) {
+  .defense-chart .apexcharts-xaxis-texts-g > text:nth-of-type(even) { visibility: hidden; }
+}
 .defense-placeholder:not([hidden]) {
   display: flex;
   flex-direction: column;

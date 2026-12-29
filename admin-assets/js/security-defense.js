@@ -185,6 +185,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   let summaryGeneration = 0;
   let metricsVersion = 0;
   let formsReady = false;
+  let underAttackBusy = false;
   let limitSettings = null;
   let limitDirty = false;
   const lists = {};
@@ -603,6 +604,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     underAttack.className = cf.managedUnderAttack ? "btn btn-sm btn-light-success" : "btn btn-sm btn-light-danger";
     underAttack.disabled =
       !canWrite ||
+      underAttackBusy ||
       ["pending", "unknown"].includes(cf.actionStatus) ||
       (cf.observedSecurityLevel === "under_attack" && !cf.managedUnderAttack);
     return status;
@@ -825,8 +827,8 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   function acceptSummary(data, fill = false) {
     if (destroyed || !data?.state || !data.metrics) return;
     current = data;
-    if (!formsReady || fill) {
-      fillForms(data);
+    if (!formsReady || fill) fillForms(data);
+    if (!formsReady) {
       formsReady = true;
       if (canWrite) for (const el of writeControls) el.disabled = false;
     }
@@ -1016,7 +1018,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   });
 
   underAttack.addEventListener("click", async () => {
-    if (!canWrite || !current || destroyed) return;
+    if (!canWrite || !current || destroyed || underAttack.disabled) return;
     const enabled = current.cloudflare?.managedUnderAttack !== true;
     if (
       enabled &&
@@ -1025,7 +1027,8 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       ))
     )
       return;
-    if (destroyed) return;
+    if (destroyed || underAttack.disabled || enabled === Boolean(current.cloudflare?.managedUnderAttack)) return;
+    underAttackBusy = true;
     underAttack.disabled = true;
     try {
       const result = await request("/api/admin/security-defense/cloudflare/under-attack", {
@@ -1043,6 +1046,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     } catch (error) {
       if (error.name !== "AbortError") notify(error.message, true);
     } finally {
+      underAttackBusy = false;
       if (current) updateProvider(current.cloudflare);
     }
   });
