@@ -1,16 +1,12 @@
-## MCP
+## MCP · 1.182.0
 
 Mặc định tắt. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
+Giữ app, MongoDB và lockfile. Cập nhật web và worker cùng lúc. Kiểm tra HTTPS, proxy, clamd và OAuth trước khi cấp quyền. Chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token hay query.
+
+Riêng `/mcp/zalo/events/wait` và `/mcp/telegram/events/wait`, đặt `proxy_read_timeout 315s` ở mọi lớp Nginx. Chạy `nginx -t` trước reload. Dừng listener, ngắt mọi phiên trước khi khôi phục hoặc hạ phiên bản. Kiểm tra lại trước khi mở truy cập ngoài.
+
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
-
-## [MCP Zalo, Telegram · 1.182.0 · 29/12/2026](docs/ZALO_MCP_DIALOGUE.md)
-
-Đặt 2–300 giây tại MCP → Sự kiện, mặc định 25 giây. Dùng `proxy_read_timeout 315s` riêng cho `/mcp/zalo/events/wait` và `/mcp/telegram/events/wait` trên mọi lớp Nginx. Kiểm tra cấu hình trước khi nạp lại. Giữ nguyên upstream, xác thực, Host và giao thức gốc. Dừng bot và listener trước khi quay lui.
-
-## [Zalo MCP · 1.179.0 · 28/12/2026](docs/ZALO_MCP_DIALOGUE.md#triển-khai-và-quay-lui)
-
-Cập nhật web và worker cùng lúc. Kiểm tra proxy, clamd và OAuth trước khi cấp quyền mới.
 
 ## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
 
@@ -123,10 +119,6 @@ Cập nhật ứng dụng và trình điều khiển PHP theo [hướng dẫn CI
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 
 Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài nguyên Admin cùng trình điều khiển cập nhật PHP. Không cần migration hoặc bí mật mới. Ứng dụng mặc định bật `operate` cho Admin. Tùy chọn `CI_STUDIO_MODE` đọc từ môi trường tiến trình ứng dụng. Tệp `.env` dùng để nội suy Compose không tự chuyển biến này vào container. Giữ nguyên Compose đã kiểm định trên Production. Chỉ hạ mức bằng cấu hình runtime được duyệt cho máy chủ đó. Không thu hồi tác vụ GitHub đã nhận. Sau nâng cấp, đối chiếu SHA, health và readiness. Xem [kiểm tra và khôi phục](docs/WORKFLOW_STUDIO.md).
-
-## MCP Server · 1.110.0 · 14/12/2026
-
-MCP mặc định tắt. Dùng app, MongoDB và lockfile hiện có. Đặt đúng URL HTTPS. Proxy chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/oauth/*`, `/mcp/zalo/events/wait` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token hay query. Trước khi phục hồi hoặc hạ phiên bản, ngắt mọi phiên. Kiểm tra lại trước khi mở truy cập ngoài.
 
 ## ISMD5 1.109.0 · Nguồn GitHub và nâng cấp máy chủ
 
