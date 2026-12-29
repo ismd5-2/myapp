@@ -43,6 +43,37 @@ test.after(async () => {
   }
 });
 test(
+  "enrollment uses the primary profile and checks new requests without blocking replay",
+  { skip: !enabled },
+  async t => {
+    assert.deepEqual((await fleet.snapshot()).enrollment, { environment: "production", capacity: 32 });
+    const first = { ...input, environment: "test" };
+    const created = await fleet.create(req, first, "first_enrollment_12345");
+    assert.equal((await Node.findById(created.node)).environment, "test");
+    await Cluster.updateOne({ _id: "fleet" }, { $set: { profile: { environment: "staging" } } });
+    assert.deepEqual((await fleet.snapshot()).enrollment, { environment: "staging", capacity: 32 });
+    const next = { ...input, address: "192.0.2.22" };
+    for (const [change, i18nKey] of [
+      [{ environment: "production" }, "vps.errors.cluster_environment_mismatch"],
+      [{ environment: "unknown" }, "vps.errors.cluster_environment_mismatch"],
+      [{ role: "unknown" }, "vps.errors.invalid_role"],
+      [{ role: "worker" }, "vps.errors.worker_requires_app_peer"],
+      [{ address: first.address }, "vps.errors.host_already_enrolled"]
+    ]) {
+      await assert.rejects(fleet.create(req, { ...next, ...change }, "reject_enrollment_12345"), { i18nKey });
+    }
+    assert.equal(await Node.countDocuments(), 1);
+    assert.equal(await Op.countDocuments(), 1);
+    const accepted = await fleet.create(req, next, "second_enrollment_12345");
+    assert.equal((await Node.findById(accepted.node)).environment, "staging");
+    t.mock.method(Node, "countDocuments", async () => 32);
+    await assert.rejects(fleet.create(req, { ...input, address: "192.0.2.23" }, "capacity_enrollment_12345"), {
+      i18nKey: "vps.errors.fleet_capacity_limit"
+    });
+    assert.equal((await fleet.create(req, first, "first_enrollment_12345")).id, created.id);
+  }
+);
+test(
   "concurrent enrollment requests produce one durable node and one operation, never expose credentials",
   { skip: !enabled },
   async () => {
@@ -149,7 +180,7 @@ test("realtime journal and snapshots require a verified unexpired admin session"
 test(
   "HTTP API requires entry verification and independent VPS grants, without unrelated system grants",
   { skip: !enabled, timeout: 30000 },
-  async () => {
+  async t => {
     const createApp = require("../../app"),
       services = require("../../services"),
       { httpClient } = require("../helpers/core-client");
@@ -187,8 +218,22 @@ test(
       const reader = await httpClient(base, tokens[1]);
       assert.equal((await reader.request("/api/admin/vps")).status, 200);
       assert.equal((await reader.request("/api/admin/vps/nodes", "POST", input)).status, 403);
+      assert.equal((await reader.request("/api/admin/vps/fingerprint", "POST", {})).status, 403);
       const admin = await httpClient(base, tokens[0]);
       assert.equal((await admin.request("/api/admin/vps/nodes")).status, 200);
+      const badFingerprint = await admin.request("/api/admin/vps/nodes", "POST", { ...input, fingerprint: "" });
+      assert.equal(badFingerprint.status, 400);
+      assert.equal(badFingerprint.payload.messageKey, "vps.errors.invalid_fingerprint");
+      const invalid = await admin.request("/api/admin/vps/fingerprint", "POST", { address: "invalid address" });
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.payload.messageKey, "vps.errors.invalid_connection");
+      t.mock.method(require("../../services/vpsSsh"), "observe", async () => {
+        throw Object.assign(new Error("test-only diagnostic"), { code: "ssh_unreachable" });
+      });
+      const unreachable = await admin.request("/api/admin/vps/fingerprint", "POST", { address: input.address });
+      assert.equal(unreachable.status, 422);
+      assert.equal(unreachable.payload.messageKey, "vps.errors.ssh_unreachable");
+      assert.doesNotMatch(JSON.stringify(unreachable.payload), /test-only diagnostic/);
       assert.equal((await admin.request("/api/admin/vps/nodes/../../invalid")).status, 404);
       const untrusted = await httpClient(base, tokens[0], { deviceProof: false });
       assert.equal((await untrusted.request("/api/admin/vps")).status, 403);

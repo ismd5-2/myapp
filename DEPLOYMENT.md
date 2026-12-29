@@ -1,3 +1,7 @@
+## [Cài VPS mới vào cụm · 1.186.0](docs/VPS_LIFECYCLE_AUTOMATION.md#cài-vps-mới-vào-cụm--11860)
+
+Triển khai giao diện Admin và API cùng phiên bản. Giữ nguyên worker, khóa và cấu hình mạng. Trong **VPS & Cân bằng tải → Cài VPS mới**, chọn **Ứng dụng nhận tải**, kiểm tra môi trường máy chính và đối chiếu fingerprint SSH trước khi xác nhận. Kiểm tra tiến trình, SHA và **Sẵn sàng nhận tải** sau khi worker hoàn tất. Không cần migration.
+
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
 ## MCP · 1.182.0

@@ -9134,12 +9134,12 @@
     "loadbalancer": {
       "summary": "Quản lý vòng đời VPS bằng thông tin SSH: tự cài môi trường, khóa quản lý, cấu hình dữ liệu dùng chung, phân phối image đúng SHA và đưa máy đã kiểm chứng vào Load Balance. Worker độc lập tiếp tục khi đóng trang hoặc web khởi động lại. Controller A/B cũ nằm trong mục tương thích.",
       "prepare": "Vào Hệ thống nâng cao → Hạ tầng & phòng vệ → VPS & Cân bằng tải. Cần loadbalancer.read để xem; vps.inspect để kiểm tra; vps.configure để sửa; vps.provision để cài/rebuild/drain/resume; vps.remove để gỡ; vps.release để điều khiển cập nhật cụm. Phiên Admin phải được xác minh thiết bị ngay khi vào Admin. Chuẩn bị SSH root hoặc sudo, IP/port và mật khẩu hoặc private key. Profile đầu dùng Linux x86_64: Ubuntu22/24, Debian12/13 hoặc Alma/Rocky/RHEL/CentOS Stream9; không tự nâng hệ điều hành. Cần đủ tài nguyên thực và kết nối SSH giữa các máy. Worker riêng cần một VPS ứng dụng đang hoạt động để giữ đường phục vụ khi bảo trì máy chính.",
-      "steps": "Mở Thêm VPS, nhập tên, IP/hostname, cổng SSH, user và cách đăng nhập. Chọn vai trò ứng dụng nhận truy cập hoặc worker nền. Mật khẩu sudo có thể nhập riêng.\nLấy fingerprint SSH hoặc nhập fingerprint đã biết; đối chiếu nhà cung cấp nếu có. Lấy từ kết nối lần đầu là TOFU, chưa phải xác minh ngoài băng.\nBấm Cài đặt & tham gia cụm, xác nhận máy/fingerprint một lần. Mật khẩu/key ban đầu được mã hóa và chỉ dùng bootstrap, hết hạn sau24giờ hoặc được xóa sớm khi khóa quản lý hoạt động.\nMở Chi tiết tác vụ để theo dõi từng bước. Công cụ tự cài phần thiếu, tạo kết nối SSH nội bộ, gắn dữ liệu chung, nạp image đã xác minh và kiểm readiness, DB/Redis, addon và storage xuyên máy. Chỉ máy đạt mới vào routing.\nTrong bảng VPS, mở Thao tác → Sửa VPS; bản ghi được sửa trong modal. Lưu chỉ đổi metadata; đổi kết nối/vai trò hoặc Lưu & Rebuild tạo tác vụ riêng, giữ thông tin cũ đến khi ứng viên được xác minh.\nDùng Kiểm tra kết nối & dịch vụ để đọc lại tình trạng thực; thao tác này không tự cài lại. Dùng Tạm rút máy để bảo trì, Đưa trở lại cụm sau khi kiểm chứng.\nXóa VPS khỏi {{appName}} rút routing, đợi công việc, kiểm dữ liệu và gỡ đúng tài nguyên được quản lý. Chỉ xác nhận một lần; máy mất kết nối giữ trạng thái chờ dọn.\nBật Tự cập nhật từ GitHub để theo pipeline CI/deploy hiện có. Máy điều phối xác minh release trước, các máy khác nhận cùng artifact lần lượt. Lỗi một máy sẽ tạm dừng đợt kế tiếp. Tắt công tắc để tạm dừng tự cập nhật; bật lại để bắt kịp main đã qua CI.\nImage/helper đã kiểm chứng được cài trước bước thiết lập storage. Retry tác vụ cũ dùng thứ tự này và giữ checkpoint đã xong. Khi xoá máy dùng helper cũ, hệ thống có thể chuyển image được duyệt để nâng cấp khả năng dọn dẹp; không triển khai ứng dụng.\nKhi xoá máy dùng helper cũ, hệ thống chỉ chuyển image helper nhỏ chứa hai tệp cố định, trích từ image đang chạy đã qua CI. Receipt ràng buộc image nguồn, SHA phát hành, layer, cấu hình và hash tệp. Không triển khai ứng dụng. Kết nối SSH dành riêng truyền artifact dùng nén; tiến trình vẫn đếm byte gốc để nhất quán với kích thước image.",
+      "steps": "Chọn Cài VPS mới, nhập IP hoặc hostname và cổng SSH. Chọn Ứng dụng nhận tải để tham gia cụm. Dùng môi trường của máy chính nếu cụm chưa khởi tạo.\nNhập fingerprint SHA256 đã biết hoặc để trống để lấy từ máy. Đối chiếu với nhà cung cấp trước khi nhập mật khẩu hoặc khóa riêng SSH. Có thể nhập riêng mật khẩu sudo.\nXem lại máy, vai trò và môi trường. Chọn Cài đặt & tham gia cụm rồi xác nhận. Thông tin đăng nhập ban đầu được mã hóa và xóa khi khóa quản lý hoạt động hoặc sau 24 giờ.\nMở Chi tiết tác vụ để theo dõi từng bước. Công cụ tự cài phần thiếu, tạo kết nối SSH nội bộ, gắn dữ liệu chung, nạp image đã xác minh và kiểm readiness, DB/Redis, addon và storage xuyên máy. Chỉ máy đạt mới vào routing.\nTrong bảng VPS, mở Thao tác → Sửa VPS; bản ghi được sửa trong modal. Lưu chỉ đổi metadata; đổi kết nối/vai trò hoặc Lưu & Rebuild tạo tác vụ riêng, giữ thông tin cũ đến khi ứng viên được xác minh.\nDùng Kiểm tra kết nối & dịch vụ để đọc lại tình trạng thực; thao tác này không tự cài lại. Dùng Tạm rút máy để bảo trì, Đưa trở lại cụm sau khi kiểm chứng.\nXóa VPS khỏi {{appName}} rút routing, đợi công việc, kiểm dữ liệu và gỡ đúng tài nguyên được quản lý. Chỉ xác nhận một lần; máy mất kết nối giữ trạng thái chờ dọn.\nBật Tự cập nhật từ GitHub để theo pipeline CI/deploy hiện có. Máy điều phối xác minh release trước, các máy khác nhận cùng artifact lần lượt. Lỗi một máy sẽ tạm dừng đợt kế tiếp. Tắt công tắc để tạm dừng tự cập nhật; bật lại để bắt kịp main đã qua CI.\nImage/helper đã kiểm chứng được cài trước bước thiết lập storage. Retry tác vụ cũ dùng thứ tự này và giữ checkpoint đã xong. Khi xoá máy dùng helper cũ, hệ thống có thể chuyển image được duyệt để nâng cấp khả năng dọn dẹp; không triển khai ứng dụng.\nKhi xoá máy dùng helper cũ, hệ thống chỉ chuyển image helper nhỏ chứa hai tệp cố định, trích từ image đang chạy đã qua CI. Receipt ràng buộc image nguồn, SHA phát hành, layer, cấu hình và hash tệp. Không triển khai ứng dụng. Kết nối SSH dành riêng truyền artifact dùng nén; tiến trình vẫn đếm byte gốc để nhất quán với kích thước image.",
       "check": "Đối chiếu Worker sẵn sàng, từng bước đã kiểm chứng, SHA của máy, trạng thái Active và routing đã áp dụng. 100% chỉ xuất hiện sau khi tác vụ được xác minh hoàn tất. Kiểm truy cập HTTPS, phiên đăng nhập và dữ liệu từ các máy sau khi thêm/rebuild. HTTP202 chỉ xác nhận tiếp nhận. Lịch sử và nhật ký trực tiếp có sequence để đồng bộ lại khi reconnect; nút sao chép chẩn đoán chỉ sao chép metadata đã che bí mật.",
       "fix": "SSH không tới: kiểm máy đang bật, IP, port và firewall tại nhà cung cấp; tác vụ mạng tạm thời sẽ chờ thử lại. Sai mật khẩu/sudo hoặc hết hạn: sửa kết nối và nhập lại thông tin, sau đó thử lại.\nFingerprint/machine identity đổi: đối chiếu nhà cung cấp trước khi sửa; không tự bỏ pin. Thiếu dung lượng/RAM/port hoặc OS không hỗ trợ: xử lý đúng điều kiện, không cài đè dịch vụ khác.\nShared-state/readiness/SHA không đạt: máy tiếp tục bị loại khỏi traffic; xem bước lỗi, mã chẩn đoán và log. NFS không gắn đúng sẽ chặn khởi động ứng dụng.\nDrain timeout: tác vụ đang chạy chưa kết thúc; máy chưa bị cưỡng ép xóa. Dữ liệu riêng hoặc consumer khác: bảo toàn/backup trước khi thử lại.\nRollout tạm dừng: kiểm máy lỗi và kết quả rollback. Rollback chỉ chạy khi migration tương thích. Thử lại đợt sau khi sửa; không cập nhật đồng loạt để né lỗi. GitHub thiếu quyền dispatch: cấp quyền Actions cho credential host hiện có hoặc chạy pipeline Deploy Production hiện có.\nChờ dọn máy: routing đã được rút theo khả năng controller; chưa xác minh xóa từ xa nên chưa thể báo Removed.\nSau rollback, Thử lại tự chuẩn bị và triển khai lại phiên bản đích; bản khôi phục chỉ nhận traffic khi kiểm lại MongoDB/Redis/storage thành công. Khi đổi sang máy vật lý khác, công cụ xoay khóa và danh tính kết nối dữ liệu; thu hồi quyền máy cũ trước khi máy mới nhận traffic. Nếu máy cũ chưa dọn được, giữ cleanup_pending và không chuyển tiếp sang máy thứ ba cho tới khi dọn xong.\nnetwork_tunnel_not_ready kèm trạng thái dịch vụ, kiểm tra cổng nội bộ và journal giới hạn của tunnel quản lý. network_storage_mount_failed ghi thêm thư mục và mã mount gốc, gồm timeout124. Bản cài chưa từng gắn storage có thể được gỡ mà không cần khôi phục NFS; vẫn kiểm tra dữ liệu cục bộ và consumer. Tác vụ dùng revision VPS cũ bị huỷ, không thay đổi routing hiện tại. Lần cài đầu tiên bị từ chối OS trước khi thay đổi máy là bằng chứng chưa provision; cài lỗi dở hoặc lịch sử không rõ vẫn phải dọn dẹp.\nSnapshot tunnel được lưu thành chuỗi đã lọc bí mật và giới hạn độ dài trong lịch sử tác vụ, đồng thời giữ chẩn đoán mạng gần nhất trên bản ghi VPS sau khi gỡ. Bản ghi cũ có trường chẩn đoán null không tự khôi phục được; cần nhật ký gốc tại host cho các bản ghi đó.",
       "warning": "App-node Load Balance vẫn phụ thuộc máy điều phối, Mongo/Redis và storage chung. Đây không phải chứng nhận HA toàn hạ tầng hoặc Recovery/PITR. Công cụ không hủy thuê bao/VM tại nhà cung cấp. Không gỡ máy điều phối hoặc máy phục vụ cuối cùng. Không xóa data chung, backup giữ lại, aaPanel hay dịch vụ khác. Chức năng backup/restore vẫn giữ gate single-node hiện có; cần quy trình bảo trì phù hợp trước phục hồi. Không đồng thời dùng controller A/B và fleet mới trên cùng đường ingress. Công cụ chặn profile TLS/SRV/mạng chưa hỗ trợ và không tự công khai DB/Redis.\nGỡ bản cài trống vẫn kiểm tra mount thực tế của kernel và thư mục dùng chung cục bộ. Mount, tệp hoặc liên kết không được ghi nhận sẽ chặn xoá; giữ nguyên và kiểm tra trước khi retry.",
-      "controls": "Đồng bộ trạng thái: lấy snapshot mới mà không khởi động lại tác vụ.\nThêm VPS: form inline nhập SSH; Lấy fingerprint: quan sát khóa máy; Cài đặt & tham gia cụm: một xác nhận để tự chạy toàn chuỗi.\nThao tác trong bảng: Chi tiết, Kiểm tra kết nối & dịch vụ, Sửa VPS, Rebuild, Tạm rút máy, Đưa trở lại cụm, Xóa VPS khỏi {{appName}}. Sửa bản ghi dùng modal; Lưu & Rebuild luôn tạo tác vụ.\nTiến trình & chẩn đoán: trạng thái, bước, phần trăm, thời gian đã chạy, ETA khi có đủ lịch sử tương đương, log trực tiếp và lịch sử có phân trang. Thử lại tiếp tục bước chưa hoàn tất; Hủy chỉ hủy phần còn an toàn để hủy, không xóa ngược tác động đã có.\nTự cập nhật từ GitHub: chính sách tự cập nhật máy điều phối và rolling các node; Đồng bộ phiên bản toàn cụm: yêu cầu áp release đã được chấp thuận.\nController A/B tương thích: thao tác legacy theo manifest cũ; inventory mô tả của controller này không tự cài VPS.",
-      "states": "Đã đăng ký chưa đồng nghĩa đã cài hoặc nhận traffic. Đang cài đặt/triển khai lại: worker đang xử lý bước còn thiếu. Active: node đã qua admission.\nQueued/Running: đang chờ/đang chạy. Blocked: cần điều kiện hoặc chờ tác vụ thành viên. Failed: bước không hoàn tất. Cleanup_pending: còn tài nguyên từ xa chưa xác minh gỡ. Cancelled: phần còn lại đã hủy, lịch sử tác động được giữ. Succeeded: đã xác minh mục tiêu tác vụ.\nWorker unavailable hoặc trạng thái cũ không chứng minh máy hỏng; dùng đồng bộ/kiểm tra để lấy trạng thái thực. ETA chưa đủ dữ liệu sẽ để chưa biết, không tự đưa số phút cố định. 99% vẫn có thể đang chờ verify; chỉ verified success mới100%.\nChờ cập nhật thành viên khác với rollout tạm dừng do lỗi; kiểm tác vụ con trước khi thử lại.",
+      "controls": "Đồng bộ trạng thái: lấy snapshot mới mà không khởi động lại tác vụ.\nCài VPS mới mở ba bước Máy chủ, Truy cập SSH và Xem lại. Đổi địa chỉ, cổng hoặc fingerprint sẽ xóa thông tin đăng nhập đã nhập. Môi trường được khóa theo hồ sơ cụm khi có. Cài đặt & tham gia cụm cần một lần xác nhận.\nThao tác trong bảng: Chi tiết, Kiểm tra kết nối & dịch vụ, Sửa VPS, Rebuild, Tạm rút máy, Đưa trở lại cụm, Xóa VPS khỏi {{appName}}. Sửa bản ghi dùng modal; Lưu & Rebuild luôn tạo tác vụ.\nTiến trình & chẩn đoán: trạng thái, bước, phần trăm, thời gian đã chạy, ETA khi có đủ lịch sử tương đương, log trực tiếp và lịch sử có phân trang. Thử lại tiếp tục bước chưa hoàn tất; Hủy chỉ hủy phần còn an toàn để hủy, không xóa ngược tác động đã có.\nTự cập nhật từ GitHub: chính sách tự cập nhật máy điều phối và rolling các node; Đồng bộ phiên bản toàn cụm: yêu cầu áp release đã được chấp thuận.\nController A/B tương thích: thao tác legacy theo manifest cũ; inventory mô tả của controller này không tự cài VPS.",
+      "states": "Đã đăng ký chưa đồng nghĩa đã cài hoặc nhận traffic. Đang cài đặt/triển khai lại: worker đang xử lý bước còn thiếu. Active: node đã qua admission.\nSẵn sàng nhận tải chỉ tính VPS ứng dụng đang hoạt động, không bảo trì, đủ điều kiện định tuyến và khỏe theo mẫu dưới 60 giây. Cần kiểm tra gồm máy gặp lỗi, bị chặn, chờ dọn hoặc máy hoạt động thiếu dữ liệu hay chưa sẵn sàng. Đối chiếu mã lỗi và lịch thử lại trong tiến trình.\nQueued/Running: đang chờ/đang chạy. Blocked: cần điều kiện hoặc chờ tác vụ thành viên. Failed: bước không hoàn tất. Cleanup_pending: còn tài nguyên từ xa chưa xác minh gỡ. Cancelled: phần còn lại đã hủy, lịch sử tác động được giữ. Succeeded: đã xác minh mục tiêu tác vụ.\nWorker unavailable hoặc trạng thái cũ không chứng minh máy hỏng; dùng đồng bộ/kiểm tra để lấy trạng thái thực. ETA chưa đủ dữ liệu sẽ để chưa biết, không tự đưa số phút cố định. 99% vẫn có thể đang chờ verify; chỉ verified success mới100%.\nChờ cập nhật thành viên khác với rollout tạm dừng do lỗi; kiểm tác vụ con trước khi thử lại.",
       "scenario": "Ví dụ thêm một VPS AlmaLinux9 x86_64: nhập IP, root/key và fingerprint, xác nhận Cài đặt & tham gia cụm. Theo dõi bootstrap → network/storage → artifact → deploy → verify → join. Máy chỉ nhận traffic sau kiểm chứng. Khi main có release mới đã qua CI, pipeline cập nhật máy điều phối rồi lần lượt drain/triển khai/xác minh từng VPS. Nếu máy đầu lỗi, đợt tiếp dừng và thử rollback tương thích. Sau đó sửa lỗi, thử lại tác vụ và kiểm SHA toàn cụm. Khi ngừng dùng VPS, chọn Xóa; nếu máy tắt, chờ cleanup_pending và bật máy để công cụ hoàn tất, không tự báo đã xóa sạch.",
       "checklist": "Đúng máy/fingerprint/môi trường và đủ quyền; không phải máy điều phối.\nWorker, SSH nội bộ và tài nguyên có tín hiệu thực; không còn điều kiện blocked chưa giải quyết.\nImage/SHA, DB/Redis/storage/addon và routing được kiểm chứng trước admission.\nCòn máy khỏe trước drain/rebuild; không có dữ liệu duy nhất hoặc consumer ngoài phạm vi trước cleanup.\nLịch sử có kết quả cuối; sau thay đổi kiểm HTTPS, auth/socket và dữ liệu.\nGiữ artifact rollback và checkpoint theo retention; không coi load balancing ứng dụng là HA/PITR toàn hệ thống."
     },
@@ -11951,7 +11951,7 @@
   },
   "vps": {
     "title": "VPS & Cân bằng tải",
-    "description": "Thêm máy bằng thông tin SSH. {{appName}} tự cài đặt, kiểm tra và đưa máy đủ điều kiện vào cụm. Tiến trình tiếp tục khi bạn đóng trang.",
+    "description": "Cài qua SSH và tự kiểm tra trước khi nhận tải. Tác vụ vẫn chạy khi đóng trang.",
     "refresh": "Đồng bộ trạng thái",
     "auto_update": "Tự cập nhật từ GitHub sau khi CI đạt",
     "rollout": "Đồng bộ phiên bản toàn cụm",
@@ -11969,7 +11969,7 @@
     "sudo_password": "Mật khẩu sudo, nếu khác mật khẩu SSH",
     "fingerprint": "Fingerprint SSH của máy",
     "role": "Vai trò",
-    "bootstrap_help": "Mặc định dùng cổng 22 và tài khoản root. Máy dùng sudo có thể nhập tài khoản riêng. Thông tin đăng nhập ban đầu được mã hóa và xóa sau khi khóa quản lý hoạt động. Không cần nhập cấu hình database, Redis hay proxy.",
+    "bootstrap_help": "Dùng root hoặc tài khoản có quyền sudo. Hệ thống mã hóa thông tin đăng nhập ban đầu và xóa sau khi kết nối được bằng khóa quản lý hoặc khi hết hạn sau 24 giờ.",
     "observe_fingerprint": "Lấy fingerprint SSH",
     "fingerprint_observed": "Đã lấy fingerprint từ kết nối; đối chiếu với thông tin của nhà cung cấp nếu có.",
     "fingerprint_required": "Lấy hoặc nhập fingerprint trước khi xác nhận thêm máy.",
@@ -12061,8 +12061,8 @@
       "members": "Cập nhật lần lượt từng VPS"
     },
     "roles": {
-      "app": "Ứng dụng tham gia Load Balance",
-      "worker": "Worker xử lý nền"
+      "app": "Ứng dụng nhận tải",
+      "worker": "Worker nền"
     },
     "operations_actions": {
       "add": "Thêm & cài VPS",
@@ -12119,7 +12119,16 @@
       "node_revision_changed": "Tác vụ đã dừng vì cấu hình VPS đã thay đổi.",
       "node_not_registered": "Tác vụ đã dừng vì đăng ký VPS không còn hoạt động.",
       "unrecorded_storage_mount": "Có mount chưa được ghi nhận trong thư mục VPS. Dừng xoá để giữ dữ liệu.",
-      "storage_mount_inventory_unavailable": "Không đọc được danh sách mount; chưa thể xác minh an toàn khi xoá."
+      "storage_mount_inventory_unavailable": "Không đọc được danh sách mount; chưa thể xác minh an toàn khi xoá.",
+      "fleet_capacity_limit": "Cụm đã đạt giới hạn số VPS có thể đăng ký.",
+      "invalid_connection": "Kiểm tra lại IP hoặc hostname, cổng 1–65535 và tên tài khoản SSH.",
+      "invalid_private_key": "Khóa riêng SSH hoặc mật khẩu bảo vệ không hợp lệ. Hãy kiểm tra lại cả hai.",
+      "bootstrap_credential_required": "Chọn mật khẩu hoặc khóa riêng SSH. Tổng thông tin đăng nhập không được vượt quá 64 KiB.",
+      "invalid_fingerprint": "Fingerprint phải bắt đầu bằng SHA256: và có 43 ký tự Base64 theo sau.",
+      "invalid_role": "Chọn máy ứng dụng hoặc worker nền.",
+      "insufficient_disk": "Ổ đĩa gốc cần ít nhất 4 GiB trống để cài đặt.",
+      "insufficient_memory": "Cần ít nhất 512 MiB RAM khả dụng để cài đặt.",
+      "app_port_in_use": "Cổng 39080 trên VPS đã được sử dụng."
     },
     "events": {
       "step_started": "Bắt đầu bước",
@@ -12151,8 +12160,48 @@
       "healthy": "Hoạt động tốt",
       "excluded": "Đã rút khỏi lưu lượng",
       "offline": "Kiểm tra sức khoẻ thất bại",
-      "stale": "Đang chờ dữ liệu sức khoẻ mới"
-    }
+      "stale": "Đang chờ dữ liệu sức khoẻ mới",
+      "ready": "Sẵn sàng nhận tải",
+      "unknown": "Chưa có dữ liệu định tuyến",
+      "waiting": "Chưa sẵn sàng nhận tải",
+      "worker": "Chỉ xử lý nền"
+    },
+    "install_new": "Cài VPS mới",
+    "metrics": {
+      "total": "VPS đã đăng ký",
+      "ready": "Sẵn sàng nhận tải",
+      "installing": "Chờ hoặc đang cài",
+      "attention": "Cần kiểm tra"
+    },
+    "target_step": "Máy chủ",
+    "access_step": "Truy cập SSH",
+    "review_step": "Xem lại",
+    "label_hint": "Để trống để dùng địa chỉ máy",
+    "environment": "Môi trường cụm",
+    "environments": {
+      "production": "Production",
+      "staging": "Staging",
+      "test": "Test"
+    },
+    "auto_pin": "Tự lấy nếu để trống",
+    "pin_hint": "Nếu có fingerprint SHA256 từ nhà cung cấp, hãy nhập tại đây. Nếu để trống, bước tiếp theo chỉ dùng địa chỉ và cổng để lấy fingerprint.",
+    "requirements": "Yêu cầu đối với VPS mới",
+    "host_profile": "Máy x86_64 chạy Ubuntu 22.04/24.04, Debian 12/13 hoặc AlmaLinux, Rocky Linux, CentOS, RHEL 9. Cần ít nhất 512 MiB RAM khả dụng, 4 GiB trống trên /, cổng 39080 chưa dùng và tài khoản root hoặc sudo.",
+    "back": "Quay lại",
+    "continue_ssh": "Tiếp tục với SSH",
+    "checking": "Đang lấy fingerprint…",
+    "check_pin": "Đối chiếu fingerprint vừa lấy với bảng điều khiển của nhà cung cấp trước khi nhập thông tin SSH. Dừng lại nếu không khớp.",
+    "manual_pin": "Bạn đã nhập fingerprint này. Worker sẽ đối chiếu khi kết nối SSH và dừng nếu không khớp.",
+    "release_pending": "Xác định khi chuẩn bị cụm",
+    "join_plan": "Worker sẽ cài môi trường, kết nối dữ liệu dùng chung và triển khai bản đã duyệt. Máy chỉ được đưa vào cân bằng tải sau khi vượt qua các bước kiểm tra.",
+    "worker_plan": "Máy này chỉ xử lý tác vụ nền và không nhận lưu lượng web.",
+    "worker_wait": "Chưa có tín hiệu từ worker cài đặt. Tác vụ có thể phải chờ trong hàng đợi.",
+    "install_worker": "Cài worker nền",
+    "state_missing": "Chưa tải được thông tin cụm. Hãy đồng bộ trạng thái và thử lại.",
+    "next_attempt": "Lần thử tự động tiếp theo",
+    "rolled_back": "Đã khôi phục phiên bản trước.",
+    "last_check": "Lần kiểm tra định tuyến",
+    "technical_details": "Thông tin kỹ thuật"
   },
   "email_batches": {
     "outbox_no_match": "Không tìm thấy email phù hợp.",

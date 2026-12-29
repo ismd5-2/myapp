@@ -10,13 +10,131 @@ const createApp = require("../../app"),
   fleet = require("../../services/vpsFleet");
 const { sessionCookies } = require("../helpers/core-client"),
   { navigateCore } = require("../helpers/admin-navigation");
+
+async function verifyEnrollment(t, page, { Node, Operation, node }) {
+  const field = key => "[data-vps-field=" + key + "]";
+  const set = (key, value) =>
+    page.$eval(
+      field(key),
+      (input, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      value
+    );
+  const read = key => page.$eval(field(key), input => input.value);
+  const click = key => page.$eval("[data-vps-" + key + "]", button => button.click());
+  const step = n => page.waitForSelector('[data-vps-step="' + n + '"]');
+  const ready = count =>
+    page.waitForFunction(
+      n => document.querySelector("[data-vps-metric=ready]")?.textContent.trim() === String(n),
+      {},
+      count
+    );
+  const address = "192.0.2.23",
+    pin = "SHA256:" + "b".repeat(43);
+  const probes = [];
+  let writes = 0;
+  page.on("request", req => {
+    if (req.method() !== "POST") return;
+    const path = new URL(req.url()).pathname;
+    if (path === "/api/admin/vps/fingerprint") probes.push(JSON.parse(req.postData()));
+    if (path === "/api/admin/vps/nodes") writes++;
+  });
+  t.mock.method(require("../../services/vpsSsh"), "observe", async host => {
+    // Change the target while the response for the previous address is in flight.
+    if (host === "192.0.2.22") await set("address", address);
+    return { fingerprint: pin, verification: "observed_tofu" };
+  });
+  await ready(1);
+  for (const [field, value, expected] of [
+    ["observed.routing.ready", false, "waiting"],
+    ["observed.routing.excluded", true, "excluded"],
+    ["observed.routing.checkedAt", new Date(Date.now() - 65000), "stale"],
+    ["role", "worker", "worker"]
+  ]) {
+    await Node.updateOne({ _id: node._id }, { $set: { [field]: value } });
+    await fleet.changed();
+    await page.waitForSelector('[data-vps-state="active:' + expected + '"]');
+    await ready(0);
+  }
+  await Node.updateOne({ _id: node._id }, { $set: { role: "app" } });
+  await fleet.changed();
+  await step(1);
+  assert.equal(await read("environment"), "test");
+  assert.equal(await read("role"), "app");
+  await set("address", node.address);
+  await click("next");
+  await step(1);
+  assert.deepEqual(probes, [], "duplicate target blocked before SSH");
+  await set("address", "192.0.2.22");
+  await click("next");
+  await page.waitForFunction(() => document.querySelector("[data-vps-field=address]").value === "192.0.2.23");
+  await page.waitForSelector("[data-vps-next]:enabled");
+  await step(1);
+  assert.equal(await read("fingerprint"), "", "stale observation must not pin a different host");
+  await click("next");
+  await step(2);
+  assert.equal(await read("fingerprint"), pin);
+  await click("back");
+  await step(1);
+  await set("port", "2222");
+  assert.equal(await read("fingerprint"), "");
+  await click("next");
+  await step(2);
+  assert.deepEqual(probes, [
+    { address: "192.0.2.22", port: 22 },
+    { address, port: 22 },
+    { address, port: 2222 }
+  ]);
+  assert.equal(await page.$eval(field("sudo_password"), input => input.getClientRects().length), 0);
+  await click("next");
+  await step(2);
+  await page.select(field("authentication"), "private_key");
+  await set("username", "deploy");
+  assert.ok(await page.$eval(field("sudo_password"), input => input.getClientRects().length));
+  await set("private_key", "unused-test-key");
+  await set("passphrase", "unused-test-phrase");
+  await page.select(field("authentication"), "password");
+  assert.equal(await read("private_key"), "");
+  assert.equal(await read("passphrase"), "");
+  await set("username", "root");
+  await set("password", "fixture-ssh-secret");
+  await click("next");
+  await step(3);
+  const review = await page.$eval("[data-vps-review]", el => el.textContent);
+  assert.ok(review.includes(address) && review.includes(pin));
+  assert.doesNotMatch(review, /fixture-ssh-secret/);
+  await click("install");
+  await page.locator(".swal2-cancel").click();
+  await page.waitForSelector(".swal2-popup", { hidden: true });
+  assert.equal(writes, 0);
+  await click("install");
+  await page.locator(".swal2-confirm").click();
+  await page.waitForFunction(() => !document.querySelector("[data-vps-field=password]").value);
+  await page.waitForFunction(() =>
+    document.querySelector("[data-vps-progress]")?.textContent.includes(App.t("vps.states.queued"))
+  );
+  await page.waitForSelector("[data-vps-live-log]", { visible: true });
+  assert.equal(writes, 1);
+  assert.equal(await read("address"), "");
+  assert.equal(await read("fingerprint"), "");
+  const created = await Node.findOne({ address, port: 2222, environment: "test", role: "app", fingerprint: pin });
+  assert.ok(created);
+  assert.equal(await Operation.countDocuments({ node: created._id, action: "add", state: "queued" }), 1);
+}
+
 async function verifyMap(page, { lang, theme, width, index, node, Node, services }) {
   const panel = "[data-system-map]";
   const open = "[data-open-system-map]";
   const peer = '[data-map-node="peer"]';
   await Node.updateOne(
     { _id: node._id },
-    { $set: { "observed.routing": { checkedAt: new Date(), healthy: true, ready: true } } }
+    {
+      $set: {
+        "observed.routing": { checkedAt: new Date(), healthy: true, ready: true, excluded: false, sha: "a".repeat(40) }
+      }
+    }
   );
   await page.click(open);
   await page.waitForSelector(peer + '[data-map-state="ready"]', { visible: true, timeout: 8000 });
@@ -188,6 +306,7 @@ test(
         {
           $set: {
             state: "active",
+            profile: { environment: "test" },
             autoUpdate: false,
             lastWorkerAt: new Date(),
             desiredRelease: { sha: "a".repeat(40) }
@@ -243,6 +362,14 @@ test(
               input.value = "Unsaved fixture";
               input.dispatchEvent(new Event("input", { bubbles: true }));
             });
+            if (
+              process.env.VPS_BROWSER_EVIDENCE &&
+              lang === "vi" &&
+              ((width === 1280 && theme === "light") || (width === 390 && theme === "dark"))
+            ) {
+              const manager = await page.$("[data-vps-manager]");
+              await manager.screenshot({ path: process.env.VPS_BROWSER_EVIDENCE + "-install-" + width + ".png" });
+            }
             assert.equal(await page.$eval("[data-vps-field=label]", el => Boolean(el.closest(".modal"))), false);
             await page.evaluate(() => {
               const row = document.querySelector("[data-vps-operation]");
@@ -280,6 +407,8 @@ test(
             );
             assert.equal(reads.nodes, 1, "one registry owner");
             assert.equal(reads.operations, 1, "one operation history owner");
+            if (lang === "en" && theme === "dark" && width === 1280)
+              await verifyEnrollment(t, page, { Node, Operation, node });
             await page.evaluate(() => {
               const field = document.querySelector("[data-vps-field=label]");
               field.value = "";

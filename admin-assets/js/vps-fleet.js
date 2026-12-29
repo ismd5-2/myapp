@@ -18,6 +18,7 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     generation = 0,
     sequence = 0,
     selectedOperation = null,
+    selectedNode = null,
     detailGeneration = 0,
     editor = null,
     nodeIds = null,
@@ -45,8 +46,8 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
       controllers.delete(controller);
     }
   };
-  const write = (path, body = {}) =>
-    api(path, { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body });
+  const write = (path, body = {}, key = crypto.randomUUID()) =>
+    api(path, { method: "POST", headers: { "Idempotency-Key": key }, body });
   const button = (label, work, cls = "btn btn-sm btn-light-primary") => {
     const b = el("button", label, cls);
     b.type = "button";
@@ -80,8 +81,8 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     el(
       "span",
       t("states." + value),
-      "badge badge-light-" +
-        (["active", "succeeded", "available"].includes(value)
+      "badge text-wrap text-start badge-light-" +
+        (["active", "succeeded", "available", "done"].includes(value)
           ? "success"
           : ["failed", "blocked", "cleanup_pending", "unavailable"].includes(value)
             ? "warning"
@@ -105,10 +106,45 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
   const header = card(t("title"));
   header.dataset.vpsManager = "1";
   const summary = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-4"),
-    description = el("p", t("description"), "text-muted fs-7");
-  header.append(summary, description);
-  const toolbar = el("div", "", "d-flex flex-wrap gap-3");
-  header.append(toolbar);
+    metrics = el("div", "", "row g-3 mb-5"),
+    toolbar = el("div", "", "d-flex flex-wrap align-items-center gap-3"),
+    counters = {};
+  for (const [name, color, icon] of [
+    ["total", "primary", "abstract-26"],
+    ["ready", "success", "shield-tick"],
+    ["installing", "info", "setting-2"],
+    ["attention", "warning", "information-5"]
+  ]) {
+    const col = el("div", "", "col-6 col-lg-3");
+    const box = el("div", "", "p-4 rounded h-100 bg-light-" + color);
+    const line = el("div", "", "d-flex align-items-center justify-content-between gap-2 mb-1");
+    const value = el("strong", "—", "fs-2 fw-bold");
+    value.dataset.vpsMetric = name;
+    counters[name] = value;
+    const symbol = el("i", "", "ki-outline ki-" + icon + " fs-2 text-" + color);
+    symbol.setAttribute("aria-hidden", "true");
+    line.append(value, symbol);
+    box.append(line, el("span", t("metrics." + name), "fw-semibold text-gray-700 fs-7"));
+    col.append(box);
+    metrics.append(col);
+  }
+  function updateMetrics() {
+    if (!state) return;
+    const nodes = state.nodes;
+    const totals = {
+      total: nodes.length,
+      ready: nodes.filter(node => routingState(node) === "ready").length,
+      installing: nodes.filter(node => ["registered", "provisioning", "rebuilding"].includes(node.state)).length,
+      attention: nodes.filter(
+        node =>
+          ["blocked", "failed", "cleanup_pending"].includes(node.state) ||
+          (node.state === "active" && ["offline", "stale", "waiting", "unknown"].includes(routingState(node)))
+      ).length
+    };
+    for (const [name, count] of Object.entries(totals))
+      if (counters[name].textContent !== String(count)) counters[name].textContent = String(count);
+  }
+  header.append(summary, metrics, toolbar);
   const refresh = button(t("refresh"), () => load());
   toolbar.append(refresh);
   let closeMap = () => {};
@@ -138,10 +174,7 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
         api,
         active,
         close: () => closeMap(true),
-        peer: async id => {
-          await nodeDetail(id);
-          if (active() && !detailHost.hidden) detailHost.scrollIntoView({ block: "nearest" });
-        }
+        peer: nodeDetail
       });
     });
     trigger.dataset.openSystemMap = "1";
@@ -195,139 +228,82 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
         if (await App.confirm(t("confirm_rollout"))) openOperation(await write("/rollout"));
       })
     );
-  const enrollment = el("details", "", "card card-bordered mb-6"),
-    enrollmentSummary = el("summary", t("add"), "card-header align-items-center fw-bold fs-5 p-5"),
-    enrollmentBody = el("div", "", "card-body");
-  enrollment.append(enrollmentSummary, enrollmentBody);
-  if (has("vps.provision")) host.append(enrollment);
   const forms = new Set();
-  function connectionForm(parent, value = {}) {
-    const form = el("form"),
-      grid = el("div", "", "row g-4"),
-      controls = {};
-    form.append(grid);
-    parent.append(form);
-    const add = (key, control) => {
-      const col = el("div", "", ["private_key", "fingerprint"].includes(key) ? "col-12" : "col-12 col-lg-6");
-      grid.append(col);
-      controls[key] = field(col, key, control);
-      control.dataset.vpsField = key;
-    };
-    add("label", input(value.label || ""));
-    add("address", input(value.address || ""));
-    controls.address.required = true;
-    add("port", input(value.port || 22, "number"));
-    controls.port.min = "1";
-    controls.port.max = "65535";
-    add("username", input(value.username || "root"));
-    controls.username.autocomplete = "off";
-    const auth = el("select", "", "form-select");
-    for (const key of ["password", "private_key"]) {
-      const option = el("option", t(key));
-      option.value = key;
-      auth.append(option);
-    }
-    add("authentication", auth);
-    const role = el("select", "", "form-select");
-    for (const key of ["app", "worker"]) {
-      const option = el("option", t("roles." + key));
-      option.value = key;
-      role.append(option);
-    }
-    role.value = value.role || "app";
-    add("role", role);
-    add("password", input("", "password"));
-    controls.password.autocomplete = "new-password";
-    const key = el("textarea", "", "form-control font-monospace fs-8");
-    key.rows = 5;
-    add("private_key", key);
-    add("passphrase", input("", "password"));
-    add("sudo_password", input("", "password"));
-    add("fingerprint", input(value.fingerprint || ""));
-    controls.fingerprint.placeholder = "SHA256:…";
-    const credentialFields = ["password", "private_key", "passphrase", "sudo_password"];
-    auth.onchange = () => {
-      for (const key of ["password", "private_key", "passphrase"]) {
-        controls[key].closest(".col-12").hidden = auth.value === "password" ? key !== "password" : key === "password";
-      }
-    };
-    auth.onchange();
-    const help = el("p", t("bootstrap_help"), "text-muted fs-7 mt-4");
-    form.append(help);
-    const buttons = el("div", "", "d-flex flex-wrap gap-3 mt-5");
-    form.append(buttons);
-    const probe = button(t("observe_fingerprint"), async () => {
-      const result = await write("/fingerprint", {
-        address: controls.address.value.trim(),
-        port: Number(controls.port.value || 22)
-      });
-      controls.fingerprint.value = result.fingerprint;
-      App.toast(t("fingerprint_observed"));
-    });
-    buttons.append(probe);
-
-    const read = () => ({
-      label: controls.label.value.trim(),
-      address: controls.address.value.trim(),
-      port: Number(controls.port.value || 22),
-      username: controls.username.value.trim(),
-      role: controls.role.value,
-      fingerprint: controls.fingerprint.value.trim(),
-      ...(controls.authentication.value === "password"
-        ? { password: controls.password.value }
-        : { privateKey: controls.private_key.value, passphrase: controls.passphrase.value }),
-      sudoPassword: controls.sudo_password.value
-    });
-    let baseline = JSON.stringify(read());
-    const controller = {
-      form,
-      controls,
-      buttons,
-      read,
-      isDirty: () => JSON.stringify(read()) !== baseline,
-      markClean: () => {
-        baseline = JSON.stringify(read());
+  const connectionForm = (parent, node) => {
+    const ui = window.createVpsConnectionForm(
+      parent,
+      {
+        t,
+        el,
+        button,
+        input,
+        field,
+        write,
+        has,
+        active,
+        snapshot: () => state,
+        enroll: operation => {
+          enrollment.open = false;
+          App.toast(t("accepted"));
+          openOperation(operation).catch(error => active() && App.toast(error.message, true));
+          // A socket snapshot may already have refreshed both tables.
+          if (!state?.operations.some(item => item.id === operation.id))
+            api()
+              .then(accept)
+              .catch(error => active() && App.toast(error.message, true));
+        }
       },
-      clearSecrets: () =>
-        credentialFields.forEach(k => {
-          controls[k].value = "";
-        })
-    };
-    forms.add(controller);
-    return controller;
-  }
-  const addForm = connectionForm(enrollmentBody);
-  const addSubmit = button(
-    t("install_join"),
-    async () => {
-      if (!addForm.form.reportValidity()) return;
-      const data = addForm.read();
-      if (!data.fingerprint) {
-        App.toast(t("fingerprint_required"), true);
-        return;
-      }
-      if (!(await App.confirm(t("confirm_enroll") + "\n" + data.address + ":" + data.port + "\n" + data.fingerprint)))
-        return;
-      const operation = await write("/nodes", data);
-      addForm.clearSecrets();
-      addForm.markClean();
-      enrollment.open = false;
-      await nodePager.refresh();
-      openOperation(operation);
-      App.toast(t("accepted"));
-    },
-    "btn btn-primary"
-  );
-  addForm.buttons.append(addSubmit);
-  addForm.form.onsubmit = event => {
-    event.preventDefault();
-    addSubmit.click();
+      node
+    );
+    forms.add(ui);
+    return ui;
   };
-  const nodesHost = card(t("nodes")),
-    operationsHost = card(t("operations")),
-    detailHost = card(t("operation_detail"));
-  detailHost.hidden = true;
+  let enrollment, addForm;
+  if (has("vps.provision")) {
+    enrollment = el("details", "", "border-top mt-5 pt-5");
+    const trigger = el("summary", "", "d-flex gap-3 align-items-center flex-wrap cursor-pointer");
+    const action = el("span", t("install_new"), "btn btn-sm btn-primary");
+    const icon = el("i", "", "ki-outline ki-plus fs-4");
+    icon.setAttribute("aria-hidden", "true");
+    action.prepend(icon);
+    trigger.append(action, el("span", t("description"), "text-muted fs-7 flex-grow-1"));
+    const body = el("div", "", "pt-5");
+    enrollment.append(trigger, body);
+    header.append(enrollment);
+    enrollment.ontoggle = () => {
+      icon.classList.toggle("ki-plus", !enrollment.open);
+      icon.classList.toggle("ki-minus", enrollment.open);
+    };
+    addForm = connectionForm(body);
+  }
+  const detailHost = card(t("operation_detail")),
+    nodesHost = card(t("nodes")),
+    operationsHost = card(t("operations"));
+  detailHost.parentElement.hidden = true;
   detailHost.dataset.vpsDetail = "1";
+  const closeDetail = () => {
+    detailGeneration++;
+    selectedOperation = null;
+    selectedNode = null;
+    liveGeneration++;
+    liveLog = null;
+    eventsPager?.destroy();
+    pagers.delete(eventsPager);
+    eventsPager = null;
+    detailHost.parentElement.hidden = true;
+    detailHost.replaceChildren();
+  };
+  function showDetail(title) {
+    closeDetail();
+    detailHost.parentElement.hidden = false;
+    const heading = el("div", "", "d-flex justify-content-between gap-3 align-items-center mb-4");
+    heading.append(el("h3", title, "text-break fs-4 mb-0"), button(t("close"), closeDetail, "btn btn-light btn-sm"));
+    detailHost.append(heading);
+    detailHost.tabIndex = -1;
+    detailHost.style.scrollMarginTop = "6rem";
+    detailHost.focus({ preventScroll: true });
+    detailHost.scrollIntoView({ block: "start" });
+  }
   function table(parent, tableId, headers, path, draw) {
     const wrap = el("div", "", "table-responsive"),
       table = el("table", "", "table table-row-bordered align-middle gy-4 mb-0"),
@@ -431,30 +407,57 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
         stateCell = el("span");
       renderNodeState(stateCell, node);
       const menu = actions(node);
-      const tr = appendRow(body, [node.label, connection, stateCell, release, menu]);
+      const name = el("div");
+      renderName(name, node);
+      const tr = appendRow(body, [name, connection, stateCell, release, menu]);
       tr.dataset.vpsNode = node.id;
-      rows.set(node.id, { tr, node, stateCell, release, menu });
+      rows.set(node.id, { tr, node, name, stateCell, release, menu });
     }
   );
-  function renderNodeState(target, node) {
+  function renderName(target, node) {
+    target.replaceChildren(
+      el("strong", node.label),
+      el("span", t("roles." + node.role) + " · " + t("environments." + node.environment), "text-muted d-block fs-8")
+    );
+  }
+  function routingState(node) {
+    if (node.role === "worker") return "worker";
+    if (node.maintenance) return "excluded";
     const routing = node.observed?.routing;
-    const fresh = routing && Date.now() - new Date(routing.checkedAt).getTime() < 60000;
-    const health = !routing
-      ? ""
-      : !fresh
-        ? "stale"
-        : routing.healthy
-          ? routing.excluded
-            ? "excluded"
-            : "healthy"
-          : "offline";
+    if (!routing) return "unknown";
+    const age = Date.now() - Date.parse(routing.checkedAt);
+    if (!(age >= 0 && age < 60000)) return "stale";
+    if (routing.excluded) return "excluded";
+    if (routing.healthy !== true) return "offline";
+    return node.state === "active" && node.role === "app" && routing.ready === true ? "ready" : "waiting";
+  }
+  function renderNodeState(target, node) {
+    const health = routingState(node);
     const revision = node.state + ":" + health;
     if (target.dataset.vpsState === revision) return;
     target.dataset.vpsState = revision;
-    target.replaceChildren(badge(node.state));
-    if (routing) {
-      target.append(el("span", t("health_states." + health), "d-block text-muted fs-8 mt-1"));
+    const tone =
+      health === "ready" ? "success" : ["offline", "stale", "waiting"].includes(health) ? "warning" : "muted";
+    target.replaceChildren(
+      badge(node.state),
+      el("span", t("health_states." + health), "d-block fw-semibold fs-8 mt-2 text-" + tone)
+    );
+  }
+  function updateSelectedNode() {
+    if (!selectedNode) return;
+    const { id, status } = selectedNode;
+    const node = state?.nodes.find(item => item.id === id);
+    if (node) renderNodeState(status, node);
+    else if (status.hasChildNodes()) {
+      status.replaceChildren();
+      delete status.dataset.vpsState;
     }
+  }
+  function operationName(operation) {
+    const node = state?.nodes.find(item => item.id === operation.node);
+    return [t("operations_actions." + operation.action), node?.label || operation.node?.slice(-8)]
+      .filter(Boolean)
+      .join(" · ");
   }
   const operationsPager = table(
     operationsHost,
@@ -466,9 +469,9 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
         progress = el("span", operation.progress + "%"),
         controls = el("div", "", "d-flex flex-wrap gap-2");
       status.append(badge(operation.state));
-      controls.append(button(t("detail"), () => openOperation(operation)));
+      controls.append(button(t("detail"), () => openOperation(jobs.get(operation.id).operation)));
       const tr = appendRow(body, [
-        t("operations_actions." + operation.action),
+        operationName(operation),
         status,
         progress,
         operation.startedAt ? App.formatDateTime(operation.startedAt) : "—",
@@ -480,21 +483,24 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
   );
   let eventsPager = null;
   async function openOperation(operation) {
+    showDetail(operationName(operation));
     selectedOperation = operation.id;
-    liveGeneration++;
     liveCursor = Math.max(0, Number(operation.sequence || 0) - 100);
     liveLog = el("pre", "", "bg-light p-4 rounded fs-8 font-monospace");
     liveLog.style.cssText = "white-space:pre-wrap;overflow:auto;max-height:280px;overflow-wrap:anywhere";
     liveLog.setAttribute("aria-live", "polite");
     liveLog.dataset.vpsLiveLog = "1";
-    detailHost.hidden = false;
-    eventsPager?.destroy();
-    pagers.delete(eventsPager);
-    detailHost.replaceChildren(el("h3", t("operation_detail"), "fs-4"));
     const progress = el("div", "", "mb-4");
+    if (operation.node && ["add", "rebuild", "resume"].includes(operation.action)) {
+      const status = el("div", "", "mb-4");
+      status.setAttribute("aria-live", "polite");
+      detailHost.append(status);
+      selectedNode = { id: operation.node, status };
+      updateSelectedNode();
+    }
     progress.dataset.vpsProgress = "1";
     detailHost.append(progress, el("h4", t("live_log"), "fs-6 mt-5"), liveLog);
-    drawProgress(operation);
+    drawProgress(state?.operations.find(item => item.id === operation.id) || operation);
     const logs = el("div");
     detailHost.append(logs);
     eventsPager = table(
@@ -561,13 +567,17 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     heading.append(
       badge(operation.state),
       el("strong", operation.progress + "%"),
-      el("span", t("steps." + operation.currentStep))
+      el(
+        "span",
+        operation.currentStep ? t("steps." + operation.currentStep) : t("operations_actions." + operation.action)
+      )
     );
     parent.append(heading);
     const bar = el("div", "", "progress h-8px mb-4"),
       fill = el("div", "", "progress-bar bg-primary");
     fill.style.width = operation.progress + "%";
     bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-label", t("progress"));
     bar.setAttribute("aria-valuenow", String(operation.progress));
     bar.setAttribute("aria-valuemin", "0");
     bar.setAttribute("aria-valuemax", "100");
@@ -578,23 +588,42 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     timing.dataset.finishedAt = operation.finishedAt || "";
     timing.dataset.remaining = JSON.stringify(operation.timing?.remainingMs || null);
     parent.append(timing);
-    const steps = el("ol", "", "ps-5 mb-4");
-    for (const step of operation.steps || []) {
-      const li = el("li", "", "mb-2");
-      li.append(el("span", t("steps." + step.id) + " · "), badge(step.state));
+    const steps = el("ol", "", "list-unstyled row g-3 mb-4");
+    for (const [index, step] of (operation.steps || []).entries()) {
+      const li = el("li", "", "col-12 col-lg-4");
+      const current = step.id === operation.currentStep;
+      const line = el("div", "", "rounded p-3 h-100 " + (current ? "bg-light-primary" : "bg-light"));
+      line.append(el("div", index + 1 + ". " + t("steps." + step.id), "fs-7 fw-semibold mb-2"), badge(step.state));
+      li.append(line);
       steps.append(li);
     }
     parent.append(steps);
     if (operation.error) {
       parent.append(
-        el("p", t("errors." + operation.error.code), "text-warning fw-semibold text-break"),
-        el("p", t("manual." + operation.error.manualAction), "text-muted fs-7")
+        el("div", t("errors." + operation.error.code), "text-warning fw-semibold text-break"),
+        el("code", operation.error.code, "text-break"),
+        el("p", t("manual." + operation.error.manualAction), "text-gray-700 fs-7 mt-2")
       );
+      if (operation.nextAttemptAt)
+        parent.append(el("p", t("next_attempt") + " · " + App.formatDateTime(operation.nextAttemptAt), "fs-7"));
+      if (operation.result?.rolledBack) parent.append(el("p", t("rolled_back"), "fs-7"));
     }
+    const canAct = has(
+      { remove: "vps.remove", rollout: "vps.release", inspect: "vps.inspect" }[operation.action] || "vps.provision"
+    );
     const controls = el("div", "", "d-flex flex-wrap gap-3");
     parent.append(controls);
     if (
+      has("vps.configure") &&
       has("vps.provision") &&
+      ["edit_connection_and_retry", "verify_host_identity"].includes(operation.error?.manualAction) &&
+      state?.nodes.some(n => n.id === operation.node)
+    )
+      controls.append(
+        button(t("edit"), async () => editNode(await api("/nodes/" + operation.node)), "btn btn-sm btn-primary")
+      );
+    if (
+      canAct &&
       ["blocked", "failed", "cleanup_pending"].includes(operation.state) &&
       operation.error?.manualAction !== "none"
     )
@@ -604,10 +633,13 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
           App.toast(t("accepted"));
         })
       );
-    if (has("vps.provision") && ["queued", "running"].includes(operation.state))
+    if (canAct && !operation.cancelRequested && ["queued", "running"].includes(operation.state))
       controls.append(
         button(t("cancel"), async () => {
-          if (await App.confirm(t("confirm_cancel"))) await write("/operations/" + operation.id + "/cancel");
+          if (await App.confirm(t("confirm_cancel"))) {
+            await write("/operations/" + operation.id + "/cancel");
+            App.toast(t("accepted"));
+          }
         })
       );
     controls.append(
@@ -621,14 +653,25 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     const token = ++detailGeneration,
       node = await api("/nodes/" + id);
     if (!active() || token !== detailGeneration) return;
-    detailHost.hidden = false;
-    selectedOperation = null;
-    liveGeneration++;
-    liveLog = null;
-    eventsPager?.destroy();
-    pagers.delete(eventsPager);
-    eventsPager = null;
-    detailHost.replaceChildren(el("h3", node.label, "fs-4"), pretty(node));
+    showDetail(node.label);
+    const status = el("div", "", "mb-4"),
+      details = el("details", "", "my-4"),
+      facts = el("dl", "", "row g-2 fs-7");
+    selectedNode = { id, status };
+    renderNodeState(status, node);
+    for (const [key, value] of [
+      ["connection", node.username + "@" + node.address + ":" + node.port],
+      ["role", t("roles." + node.role)],
+      ["environment", t("environments." + node.environment)],
+      ["release", node.observed?.release?.sha],
+      ["last_check", node.observed?.routing?.checkedAt && App.formatDateTime(node.observed.routing.checkedAt)],
+      ["fingerprint", node.fingerprint],
+      ["technical_code", node.lastError]
+    ]) {
+      if (value) facts.append(el("dt", t(key), "col-md-4 text-muted"), el("dd", value, "col-md-8 text-break"));
+    }
+    details.append(el("summary", t("technical_details"), "cursor-pointer text-primary mb-3"), pretty(node));
+    detailHost.append(status, facts, details);
     if (has("vps.inspect"))
       detailHost.append(
         button(t("inspect"), async () =>
@@ -648,6 +691,7 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
       record: true,
       title: t("edit"),
       onClose: () => {
+        ui.clearSecrets();
         forms.delete(ui);
         body.remove();
         if (editor?.body === body) editor = null;
@@ -657,7 +701,7 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     ui.buttons.append(button(t("save"), () => save(false), "btn btn-primary"));
     if (has("vps.provision")) ui.buttons.append(button(t("save_rebuild"), () => save(true), "btn btn-light-primary"));
     async function save(rebuild) {
-      if (!ui.form.reportValidity()) return;
+      if (!ui.validate()) return;
       const data = ui.read();
       if (!(await App.confirm(t(rebuild ? "confirm_rebuild" : "confirm_edit")))) return;
       const result = await api("/nodes/" + node.id, {
@@ -696,6 +740,9 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     nodeIds = nextNodeIds;
     operationIds = nextOperationIds;
     state = data;
+    addForm?.update();
+    updateMetrics();
+    updateSelectedNode();
     summary.replaceChildren(
       badge(data.cluster.state),
       badge(data.worker.state),
@@ -724,7 +771,7 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
           row.menu = actions(row.node);
           row.tr.lastElementChild.replaceChildren(row.menu);
         }
-        row.tr.firstElementChild.textContent = node.label;
+        renderName(row.name, node);
         row.tr.children[1].textContent = node.address + ":" + node.port;
       }
     }
@@ -732,6 +779,8 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
       const row = jobs.get(operation.id);
       if (row) {
         row.operation = operation;
+        row.tr.firstElementChild.textContent = operationName(operation);
+        row.tr.children[3].textContent = operation.startedAt ? App.formatDateTime(operation.startedAt) : "—";
         row.status.replaceChildren(badge(operation.state));
         row.progress.textContent = operation.progress + "%";
       }
@@ -758,6 +807,8 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
   watch();
   load(true).catch(error => active() && App.toast(error.message, true));
   const tick = setInterval(() => {
+    updateMetrics();
+    updateSelectedNode();
     for (const row of rows.values()) renderNodeState(row.stateCell, row.node);
     for (const n of host.querySelectorAll("[data-vps-elapsed]")) {
       const start = Date.parse(n.dataset.vpsElapsed),
@@ -789,6 +840,10 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     liveGeneration++;
     clearInterval(tick);
     detachMap();
+    for (const ui of forms) {
+      ui.clearSecrets();
+      ui.destroy?.();
+    }
     unguard?.();
     controllers.forEach(c => c.abort());
     pagers.forEach(p => p.destroy());

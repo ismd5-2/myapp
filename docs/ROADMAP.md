@@ -1,3 +1,7 @@
+## [Nghiệm thu cài VPS vào cụm · 1.186.0](VPS_LIFECYCLE_AUTOMATION.md)
+
+Dùng VPS thử riêng, xác nhận fingerprint độc lập và kiểm tra cài đặt bằng khóa SSH có passphrase. Đối chiếu SHA, dữ liệu dùng chung và định tuyến qua proxy. Kiểm tra bộ đếm khi rút máy và đưa lại vào cụm.
+
 ## [Nghiệm thu Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
 
 Kiểm tra bằng tài khoản được ủy quyền và tài khoản Admin. Đối chiếu các công cụ hiển thị, chuyển từ trang hai vào một collection rồi quay lại, kiểm tra tên dài trên điện thoại và thử lọc khi có cả view và collection. Dùng dữ liệu thử khi kiểm tra thao tác ghi.

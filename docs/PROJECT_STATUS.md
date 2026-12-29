@@ -1,3 +1,7 @@
+## [VPS & Cân bằng tải · 1.186.0](VPS_LIFECYCLE_AUTOMATION.md)
+
+Trình cài đặt ba bước kế thừa môi trường cụm và tách quan sát fingerprint khỏi gửi thông tin đăng nhập. Dashboard hiển thị mức sẵn sàng nhận tải từ kết quả định tuyến. Kiểm thử cục bộ dùng MongoDB riêng và Chromium với SSH mô phỏng.
+
 ## [Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
 
 Danh sách lọc và sắp xếp ở máy chủ trước khi phân trang. Mở collection đưa các công cụ người dùng có quyền truy cập lên thanh điều hướng riêng. Bảng bản ghi có tìm kiếm cột, đặt lại bố cục và giữ trang sau khi sửa. Không cần thay đổi cấu trúc dữ liệu. Kiểm thử cục bộ dùng Chromium và MongoDB replica set riêng.

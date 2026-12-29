@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [VPS & Cân bằng tải 1.186.0](docs/VPS_LIFECYCLE_AUTOMATION.md) thêm trình cài VPS ba bước, kế thừa môi trường cụm, kiểm tra đăng ký trùng và đối chiếu fingerprint SSH trước khi gửi thông tin đăng nhập. Dashboard phân biệt máy đã đăng ký với máy sẵn sàng nhận tải, hiển thị tiến trình, mã lỗi và lịch thử lại.
+
 - [Telegram Core 1.185.0](docs/TELEGRAM_API.md) thêm Trung tâm API theo Bot API 10.5 với 194 phương thức, biểu mẫu, mẫu cấu hình và 29 loại sự kiện. Quản trị viên có thể xem trước, khôi phục cài đặt hỗ trợ, bật hộp thư và thiết lập quy tắc. Cửa hàng thử bàn phím an toàn và đối soát Stars theo trang. Cài đặt không thay đổi token hoặc webhook đang dùng.
 
 - [Quản lý Database 1.184.0](docs/DATABASE_EXPLORER_DB6.md) cho phép lọc collection theo loại, đổi thứ tự tên và quay lại đúng trang đang xem. Bảng bản ghi hỗ trợ tìm và đặt lại cột, giữ trang sau khi sửa. Menu Thao tác chứa lịch sử đã xóa và lệnh xóa toàn bộ khi đủ điều kiện.

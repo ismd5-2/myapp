@@ -312,6 +312,9 @@ const files = {
   "js/system-map.js": {
     grants: ["loadbalancer.read"]
   },
+  "js/vps-enrollment.js": {
+    grants: ["vps.provision", "vps.configure"]
+  },
   "js/vps-fleet.js": {
     grants: ["loadbalancer.read", "capacity.read"]
   },
