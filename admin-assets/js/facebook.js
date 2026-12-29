@@ -15,7 +15,7 @@ window.renderFacebook = (panel, active) => {
   };
   const row = "d-flex flex-wrap align-items-center justify-content-between gap-3";
   const wrap = "text-break text-wrap";
-  const root = box("d-flex flex-column gap-5 min-w-0");
+  const root = box("channel-console");
   root.dataset.facebook = "accounts";
   const controller = new AbortController();
   const { signal } = controller;
@@ -41,7 +41,21 @@ window.renderFacebook = (panel, active) => {
     );
     return item;
   }
-  const note = (key, tone = "warning") => el("div", t(key), "alert alert-light-" + tone + " mb-0 " + wrap);
+  function note(key, tone = "warning") {
+    const n = box("channel-note channel-note-" + tone);
+    n.append(icon("information-2"), el("span", t(key)));
+    return n;
+  }
+  function channelTitle(channel) {
+    const title = box("channel-profile");
+    const labels = box("min-w-0");
+    labels.append(
+      el("h4", t(channel === "page" ? "fbPages" : "fbAccounts"), "fs-5 mb-1"),
+      el("span", t(channel === "page" ? "fbPageType" : "fbPersonalType"), "fs-7 text-gray-600")
+    );
+    title.append(icon(channel === "page" ? "flag" : "user"), labels);
+    return title;
+  }
 
   const area = box("d-flex flex-column gap-5 min-w-0");
   root.append(area);
@@ -78,17 +92,16 @@ window.renderFacebook = (panel, active) => {
     const { channel } = slot;
     clear();
     editing = data.setup.revision;
-    const form = el("form", "", "card card-flush border p-4 p-md-7 gap-5");
+    const form = el("form", "", "card card-flush channel-card channel-editor");
     form.autocomplete = "off";
     const page = channel === "page";
-    form.append(
-      el("h4", t("facebook_" + channel), "fs-5 mb-0 text-break"),
-      note(page ? "fbPageHelp" : "fbBridgeHelp", "info")
-    );
+    form.append(channelTitle(channel), note(page ? "fbPageHelp" : "fbBridgeHelp", "info"));
     if (slot.configured) form.append(note("fbReplaceHelp"));
-    const inputs = box("row g-4");
+    const identity = box("channel-fields");
+    const inputs = box("channel-fields");
+    form.append(identity);
     function field(parent, name, title, type = "password") {
-      const wrap = box("col-12 col-xl-6 min-w-0");
+      const wrap = box("min-w-0");
       const label = el("label", t(title), "form-label required text-break");
       const input = el("input", "", "form-control form-control-solid");
       input.type = type;
@@ -107,12 +120,12 @@ window.renderFacebook = (panel, active) => {
       parent.append(wrap);
       return input;
     }
-    const label = field(inputs, "label", "fbLabel", "text");
+    const label = field(identity, "label", "fbLabel", "text");
     label.removeAttribute("inputmode");
     label.maxLength = 60;
     label.removeAttribute("pattern");
     label.value = slot.label || "";
-    const account = field(inputs, "account", page ? "fbPageId" : "fbPersonalId", "text");
+    const account = field(identity, "account", page ? "fbPageId" : "fbPersonalId", "text");
     if (page) {
       field(inputs, "token", "fbPageToken");
       field(inputs, "appSecret", "fbAppSecret");
@@ -131,7 +144,7 @@ window.renderFacebook = (panel, active) => {
       external.type = "checkbox";
       external.id = "fb-external";
       external.checked = slot.configured && !slot.managed;
-      const choice = el("label", "", "form-check form-check-custom gap-3");
+      const choice = el("label", "", "channel-switch form-check form-check-custom form-switch");
       choice.append(external, el("span", t("fbManual"), "form-check-label text-break"));
       form.append(choice);
       const toggle = () => {
@@ -144,12 +157,12 @@ window.renderFacebook = (panel, active) => {
       external.addEventListener("change", toggle);
       toggle();
     }
-    const notifyLabel = el("label", "", "form-check form-check-custom gap-3");
+    const notifyLabel = el("label", "", "channel-switch form-check form-check-custom form-switch");
     const notify = el("input", "", "form-check-input flex-shrink-0");
     notify.type = "checkbox";
     notify.id = "fb-notifications";
     notifyLabel.append(notify, el("span", t("fbEvents"), "form-check-label text-break"));
-    const events = el("fieldset", "", "row g-4");
+    const events = el("fieldset", "", "channel-fields");
     const url = field(events, "url", "fbEventUrl", "url");
     const key = field(events, "key", "fbEventKey");
     notify.checked = !!slot.notify;
@@ -160,7 +173,7 @@ window.renderFacebook = (panel, active) => {
     };
     notify.addEventListener("change", sync);
     sync();
-    const actions = box("d-flex flex-wrap justify-content-end gap-3");
+    const actions = box("channel-footer d-flex flex-wrap justify-content-end gap-3");
     const submit = button("fbSave", "primary");
     submit.type = "submit";
     actions.append(button("cancel", "light", render), submit);
@@ -202,8 +215,7 @@ window.renderFacebook = (panel, active) => {
     const { slot, channel, configured, invalid, managed, running, state } = item;
     const page = channel === "page";
     const client = data.clients.find(c => c.facebookChannel === slot);
-    const col = box("col-12 col-xl-6 min-w-0");
-    const body = box("border bg-body rounded p-4 d-flex flex-column gap-4 h-100");
+    const body = el("article", "", "channel-account");
     body.dataset.fbSlot = slot;
     const head = box(row);
     const status = invalid
@@ -224,10 +236,9 @@ window.renderFacebook = (panel, active) => {
     head.append(el("h5", item.label || t(page ? "fbPageId" : "fbPersonalId"), "fs-5 mb-0 text-break"), badge);
     body.append(head);
     if (configured) {
-      const details = box("row g-3");
+      const details = box("channel-details");
       const detail = (key, value) => {
         const cell = line(key, value);
-        cell.classList.add("col-12", "col-sm-6");
         details.append(cell);
       };
       detail(page ? "fbPageId" : "fbPersonalId", item.account);
@@ -242,7 +253,7 @@ window.renderFacebook = (panel, active) => {
       if (state === "failed") body.append(note("fbRetry", "danger"));
       if (client) body.append(el("div", t("fbPermissions"), "fs-7 text-gray-600 text-break"));
     }
-    const actions = box("d-flex flex-wrap align-items-center gap-2 mt-auto");
+    const actions = box("channel-footer d-flex flex-wrap align-items-center gap-2 mt-auto");
     const post = (action, success, confirm) =>
       act({ success, confirm, perform: () => request("POST", { action, slot, channel, revision }) });
     if (managed && !external) {
@@ -268,61 +279,62 @@ window.renderFacebook = (panel, active) => {
       const items = [];
       if (configured && !client && !running) items.push({ label: t("fbReplace"), action: () => edit(item) });
       if (client) items.push({ label: t("fbOpenMcp"), action: () => App.navigate("/admin?tab=core&coreTab=mcp") });
+      if (items.length) items.push({ divider: true });
       items.push({ label: t("fbRemove"), danger: true, action: () => post("remove", "fbRemoved", "fbConfirmRemove") });
       actions.append(App.actionMenu(items, { label: t("actions") }));
     }
     body.append(actions);
-    col.append(body);
-    return col;
+    return body;
   }
   function render() {
     clear();
-    const heading = box("card card-flush border gap-3 p-4 p-md-6");
-    const title = box(row);
+    const heading = box("channel-toolbar");
+    const intro = box("channel-profile");
+    intro.append(icon("facebook"), el("p", t("fbIntro"), "m-0 text-break"));
     const tools = box("d-flex flex-wrap gap-2");
     tools.append(
       button("reload", "light", refresh, "arrows-circle"),
       button("fbOpenMcp", "light-primary", () => App.navigate("/admin?tab=core&coreTab=mcp"), "arrow-up-right")
     );
-    title.append(el("h3", t("fbTitle"), "fw-bold fs-3 mb-0 text-break"), tools);
-    heading.append(title, el("p", t("fbIntro"), "mb-0 text-gray-600 text-break"));
+    heading.append(intro, tools);
     area.append(heading);
     const { external, channels } = data.setup;
     if (external) area.append(note("fbExternal", "info"));
     if (!data.enabled) area.append(note("fbInactive"));
+    const groups = box("channel-groups");
+    area.append(groups);
     for (const channel of ["personal", "page"]) {
       const page = channel === "page";
       const entries = channels.filter(c => c.channel === channel && (c.configured || c.invalid));
-      const group = box("card card-flush border p-4 p-md-6 gap-4 min-w-0");
+      const group = el("section", "", "card card-flush channel-card");
       group.dataset.fbChannel = channel;
       const header = box(row);
-      const text = box("d-flex align-items-center flex-wrap gap-3 min-w-0");
-      text.append(
-        icon(page ? "flag" : "user"),
-        el("h4", t("facebook_" + channel), "mb-0 fs-5 text-break"),
-        el("span", String(entries.length), "badge badge-light-primary")
-      );
-      header.append(text);
+      const title = channelTitle(channel);
+      title.querySelector("h4").append(el("span", String(entries.length), "ms-2 badge badge-light-primary"));
+      header.append(title);
       if (!external)
         header.append(button(page ? "fbAddPage" : "fbAddPersonal", "primary", () => edit({ channel }), "plus"));
       group.append(header);
-      if (!entries.length)
-        group.append(el("p", t(page ? "fbEmptyPage" : "fbEmptyPersonal"), "mb-0 text-gray-600 text-break"));
+      if (entries.length) {
+        const grid = box("channel-accounts");
+        for (const item of entries) grid.append(card(item));
+        group.append(grid);
+      } else {
+        const empty = box("channel-empty");
+        empty.append(icon(page ? "route" : "messages"), el("p", t(page ? "fbEmptyPage" : "fbEmptyPersonal"), "mb-0"));
+        group.append(empty);
+      }
       if (data.origin && (page || entries.some(c => !c.managed && c.configured))) {
         const address = data.origin + (page ? "/api/integrations/facebook/webhook" : "");
-        const path = box("bg-light rounded p-3 d-flex flex-wrap align-items-center justify-content-between gap-2");
+        const path = box("channel-path");
         path.append(
           line(page ? "fbWebhook" : "fbOrigin", address, true),
           button("fbCopy", "light-primary", () => copy(address), "copy")
         );
         group.append(path);
       }
-      if (entries.length) {
-        const grid = box("row g-4");
-        for (const item of entries) grid.append(card(item));
-        group.append(grid);
-      }
-      area.append(group);
+      groups.append(group);
+      if (entries.length > 1) groups.classList.add("has-many");
     }
     App.ui.mount(area);
   }

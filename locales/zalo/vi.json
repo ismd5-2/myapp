@@ -102,6 +102,9 @@
     "approveAsk": "Duyệt đúng nội dung và nhóm đang hiển thị để gửi qua bot?",
     "reject": "Từ chối",
     "rejectAsk": "Từ chối và xóa nội dung đang chờ?",
+    "notChecked": "Chưa kiểm tra",
+    "emptyRecipients": "Chưa có người nhận nào được liên kết với bot này.",
+    "emptyGroups": "Chưa có nhóm nhận cảnh báo. Hãy liên kết và xác nhận nhóm trong mục Người nhận.",
     "empty": "Chưa có bot. Tạo bot trong Zalo Bot Manager rồi thêm hồ sơ tại đây.",
     "loading": "Đang tải cấu hình…",
     "pinHelp": "Gửi lệnh dưới đây đúng nơi trong 5 phút rồi làm mới. Giữ kín mã /link và chỉ gửi trong chat riêng.",
@@ -360,7 +363,7 @@
   "help": {
     "summary": "Kết nối bot chính thức để gửi thông báo đã lọc và kiểm soát ứng dụng MCP tại từng nhóm.",
     "prepare": "Chuẩn bị bot thử, địa chỉ HTTPS công khai, tài khoản Zalo và một nhóm được phép nhận tin thử.",
-    "controls": "Tổng quan hiển thị hạn mức ước tính.\nCấu hình quản lý khóa, webhook và giờ nghỉ.\nNgười nhận dùng để xác minh hoặc gỡ liên kết.\nCảnh báo và Lệnh Bot quản lý dữ liệu đầu ra.\nDuyệt và nhật ký hiển thị yêu cầu cùng kết quả.\nỞ Người nhận, Thư viện tệp cấp mã tệp theo nhóm và ứng dụng khi máy chủ cho phép. Thu hồi tệp để hủy việc đang chờ. Ở Duyệt và nhật ký, kiểm tra lý do, mã tin gốc, nội dung và tệp. Mỗi lần xem lại nội dung đã gửi cần quyền kiểm toán và được ghi nhận.\nQuản trị viên có thể bật tự gửi, liên kết và thư viện cho toàn máy chủ, xem lịch sử và dừng khẩn cấp trong Cấu hình. Dừng hủy tin MCP chờ gửi và chờ duyệt, không thu hồi tin đã truyền.\nXem tình trạng cấu hình quét tệp và phiên âm ở Tổng quan. Gỡ webhook sẽ tắt MCP và hủy các tin đang chờ. Chỉ thử nhận sự kiện khi bot đã dừng và không có webhook. Kiểm tra ảnh, chú thích và đích trước khi duyệt.",
+    "controls": "Tổng quan hiển thị hạn mức ước tính.\nCấu hình quản lý khóa, webhook và giờ nghỉ. Trong mục Cấu hình, mở Thêm để chuyển webhook hoặc dừng bot. Nếu có quyền quản lý khóa, có thể gỡ webhook ở đây.\nNgười nhận dùng để xác minh hoặc gỡ liên kết.\nCảnh báo và Lệnh Bot quản lý dữ liệu đầu ra.\nDuyệt và nhật ký hiển thị yêu cầu cùng kết quả.\nỞ Người nhận, Thư viện tệp cấp mã tệp theo nhóm và ứng dụng khi máy chủ cho phép. Thu hồi tệp để hủy việc đang chờ. Ở Duyệt và nhật ký, kiểm tra lý do, mã tin gốc, nội dung và tệp. Mỗi lần xem lại nội dung đã gửi cần quyền kiểm toán và được ghi nhận.\nQuản trị viên có thể bật tự gửi, liên kết và thư viện cho toàn máy chủ, xem lịch sử và dừng khẩn cấp trong Cấu hình. Dừng hủy tin MCP chờ gửi và chờ duyệt, không thu hồi tin đã truyền.\nXem tình trạng cấu hình quét tệp và phiên âm ở Tổng quan. Gỡ webhook sẽ tắt MCP và hủy các tin đang chờ. Chỉ thử nhận sự kiện khi bot đã dừng và không có webhook. Kiểm tra ảnh, chú thích và đích trước khi duyệt.",
     "states": "Đã tắt chặn gửi.\nChờ xác nhận cần mã thử.\nChờ duyệt hết hạn trong 5 phút.\nĐã tiếp nhận chỉ xác nhận ở cấp API.\nChưa rõ kết quả cần kiểm tra tại Zalo.",
     "steps": "1. Thêm hồ sơ bằng khóa bot thử.\n2. Kiểm tra đúng máy chủ HTTPS.\n3. Đăng ký và xác minh webhook.\n4. Gửi /link trong chat riêng.\n5. Làm mới rồi gửi mã thử và xác nhận.\n6. Thêm bot vào nhóm, gửi /bind bằng cùng tài khoản.\n7. Xác nhận tin thử trong nhóm.\n8. Chọn nguồn cảnh báo hoặc bật MCP và đăng ký ứng dụng.\n9. Kiểm tra bí danh và duyệt nội dung trước khi gửi.",
     "scenario": "Khi cần báo kết quả CI, chủ bot ghép một nhóm thử, chọn mẫu CI cho ứng dụng mới và đối chiếu mã lượt chạy trong Trung tâm tác vụ trước khi cấp quyền.",
