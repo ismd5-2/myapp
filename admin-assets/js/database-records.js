@@ -86,7 +86,9 @@ window.DatabaseRecords = (() => {
     const order = Array.isArray(saved?.order) ? [...new Set(saved.order.filter(k => typeof k === "string"))] : [];
     const known = new Set(order);
     const hidden = new Set(Array.isArray(saved?.hidden) ? saved.hidden : []);
-    const widths = new Map();
+    const widths = new Map(
+      Object.entries(saved?.widths || {}).filter(([, width]) => Number.isInteger(width) && width >= 96 && width <= 640)
+    );
     const toolbar = el("div", "", "d-flex align-items-center gap-3 flex-wrap mb-3");
     const view = el("select", "", "form-select form-select-sm form-select-solid w-auto");
     view.dataset.uiNative = "";
@@ -95,9 +97,45 @@ window.DatabaseRecords = (() => {
     for (const name of ["table", "json", "tree"]) view.add(new Option(t(name), name));
     if (["table", "json", "tree"].includes(saved?.mode)) view.value = saved.mode;
     const options = el("details", "", "mb-3");
+    options.dataset.dbColumns = "";
+    const controls = el("div", "", "d-flex align-items-center flex-wrap gap-2 mt-3");
+    const search = el("input", "", "form-control form-control-sm form-control-solid mw-250px");
+    search.type = "search";
+    search.dataset.dbColumnSearch = "";
+    search.placeholder = t("search_columns");
+    search.setAttribute("aria-label", search.placeholder);
+    search.oninput = settings;
+    const resetColumns = button(t("reset_columns"), () => {
+      order.length = 0;
+      known.clear();
+      for (const name of names) {
+        order.push(name);
+        known.add(name);
+      }
+      hidden.clear();
+      widths.clear();
+      search.value = "";
+      start = 0;
+      save();
+      draw();
+      settings();
+    });
+    resetColumns.dataset.dbResetColumns = "";
+    controls.append(search, resetColumns);
     const fields = el("div", "", "border rounded p-3 overflow-auto mt-2");
     fields.style.maxHeight = "18rem";
-    options.append(el("summary", t("columns"), "cursor-pointer text-primary fw-semibold fs-7"), fields);
+    options.append(el("summary", t("columns"), "cursor-pointer text-primary fw-semibold fs-7"), controls, fields);
+    const showColumns = button(
+      t("show_columns"),
+      () => {
+        for (const name of names) hidden.delete(name);
+        save();
+        draw();
+        settings();
+      },
+      "btn btn-sm btn-light-primary"
+    );
+    showColumns.dataset.dbShowColumns = "";
     const heading = el("div", "", "d-flex align-items-center");
     table.tHead.rows[0].cells[1].replaceChildren(heading);
     const stride = 24;
@@ -116,7 +154,7 @@ window.DatabaseRecords = (() => {
     const range = el("span", "", "text-muted fs-7");
     const windows = el("div", "", "d-inline-flex gap-2 align-items-center");
     windows.append(previous, range, next);
-    toolbar.append(view, windows);
+    toolbar.append(view, windows, showColumns);
     table.parentElement.before(toolbar, options);
     function save() {
       // Persist display metadata only. Never save values or search text with column preferences.
@@ -143,7 +181,9 @@ window.DatabaseRecords = (() => {
       fields.replaceChildren();
       if (!options.open) return;
       const list = ordered();
+      const term = search.value.trim().toLowerCase();
       for (const [index, name] of list.entries()) {
+        if (term && !name.toLowerCase().includes(term)) continue;
         const line = el("div", "", "d-flex align-items-center flex-wrap py-1 gap-2");
         const label = el("label", "", "d-flex align-items-center gap-2 flex-grow-1 text-break");
         const box = el("input", "", "form-check-input flex-shrink-0");
@@ -183,6 +223,11 @@ window.DatabaseRecords = (() => {
           line.append(shift);
         }
         fields.append(line);
+      }
+      if (!fields.childElementCount) {
+        const empty = el("div", t("no_columns"), "fs-7 text-muted");
+        empty.setAttribute("role", "status");
+        fields.append(empty);
       }
     }
     let dragged;
@@ -318,6 +363,7 @@ window.DatabaseRecords = (() => {
       heading.replaceChildren();
       if (view.value !== "table") heading.textContent = t(view.value);
       const enabled = ordered().filter(name => !hidden.has(name));
+      showColumns.hidden = options.hidden || enabled.length > 0;
       if (start >= enabled.length || start < 0) start = 0;
       visible = enabled.slice(start, start + stride);
       windows.classList.toggle("d-none", view.value !== "table" || enabled.length <= stride);
@@ -341,8 +387,6 @@ window.DatabaseRecords = (() => {
             order.push(name);
             known.add(name);
           }
-          const prior = saved?.widths?.[name];
-          if (!widths.has(name) && Number.isInteger(prior) && prior >= 96 && prior <= 640) widths.set(name, prior);
           changed = true;
         }
       }
@@ -380,6 +424,7 @@ window.DatabaseRecords = (() => {
     view.onchange = () => {
       save();
       draw();
+      settings();
     };
     options.ontoggle = settings;
     function reset() {

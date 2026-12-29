@@ -1,3 +1,7 @@
+## [Nghiệm thu Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
+
+Kiểm tra bằng tài khoản được ủy quyền và tài khoản Admin. Đối chiếu các công cụ hiển thị, chuyển từ trang hai vào một collection rồi quay lại, kiểm tra tên dài trên điện thoại và thử lọc khi có cả view và collection. Dùng dữ liệu thử khi kiểm tra thao tác ghi.
+
 ## [Nghiệm thu Quản lý Redis · 1.183.0](REDIS_MANAGER.md#triển-khai-và-quay-lui)
 
 Đối chiếu Compose và tệp khởi tạo MongoDB với bản đang chạy trước khi phát hành. Xác minh phân quyền của tài khoản chỉ đọc và kiểm tra biểu đồ sau hai mẫu. Trên môi trường thử, đối chiếu xung đột TTL, khôi phục, chặn ghi vào cache được quản lý và chạy lịch đồng thời từ hai node. Xác minh các chỉ báo triển khai trên đúng SHA trước khi cấp quyền ghi.

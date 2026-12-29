@@ -1,3 +1,7 @@
+## [Quản lý Database · 1.184.0](DATABASE_EXPLORER_DB6.md)
+
+Danh sách lọc và sắp xếp ở máy chủ trước khi phân trang. Mở collection đưa các công cụ người dùng có quyền truy cập lên thanh điều hướng riêng. Bảng bản ghi có tìm kiếm cột, đặt lại bố cục và giữ trang sau khi sửa. Không cần thay đổi cấu trúc dữ liệu. Kiểm thử cục bộ dùng Chromium và MongoDB replica set riêng.
+
 ## [Quản lý Redis · 1.183.0](REDIS_MANAGER.md)
 
 Admin có trình duyệt khóa, sửa theo kiểu, so sánh với nguồn, thao tác theo đợt, theo dõi tài nguyên, nhật ký và khôi phục. Phiên và hàng đợi vẫn dùng MongoDB. Dọn dẹp tự động cần bật riêng cho một nhóm tạm. Bản triển khai AWS dùng kết nối Redis chính và giữ nguyên Compose đã nghiệm thu. Kiểm thử cục bộ dùng Redis, MongoDB và Chromium độc lập.

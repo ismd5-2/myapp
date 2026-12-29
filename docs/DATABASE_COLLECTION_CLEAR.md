@@ -1,6 +1,6 @@
 # Database Manager — Clear collection documents safely
 
-Admin Dashboard → Hệ thống nâng cao → Quản lý Database → choose database and collection → Documents → **Xóa toàn bộ dữ liệu**.
+Admin Dashboard → Hệ thống nâng cao → Quản lý Database → choose database and collection → Bản ghi → Thao tác → **Xóa toàn bộ dữ liệu**.
 
 ## Safety contract
 

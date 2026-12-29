@@ -159,7 +159,8 @@ test("UI3 Database Explorer uses numbered collections and a cursor-based databas
   assert.match(src, /tableId: "admin.database-collections"/);
   assert.match(src, /limit: 30/);
   assert.match(src, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
-  assert.match(src, /collectionInfinite\?\.reload\(\{ database: selected, search:/);
+  assert.match(src, /collectionInfinite\.reload\(query\)/);
+  assert.match(src, /query: collectionQuery\(\)/);
   assert.match(src, /databaseInfinite\.reload\(\{ search:/);
   assert.match(src, /collectionInfinite\?\.destroy\(\)/);
   assert.match(src, /databaseInfinite\?\.destroy\(\)/);

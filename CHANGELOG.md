@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Quản lý Database 1.184.0](docs/DATABASE_EXPLORER_DB6.md) cho phép lọc collection theo loại, đổi thứ tự tên và quay lại đúng trang đang xem. Bảng bản ghi hỗ trợ tìm và đặt lại cột, giữ trang sau khi sửa. Menu Thao tác chứa lịch sử đã xóa và lệnh xóa toàn bộ khi đủ điều kiện.
+
 - [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn. Bản triển khai dùng kết nối chính và giữ nguyên [cấu hình Compose](docs/REDIS_MANAGER.md#compose).
 
 - [Trình chỉnh sửa mã nguồn](CODE_EDITOR.md) đưa cây tệp và khung soạn thảo lên cao hơn, đánh dấu tệp đang mở và giữ nguyên các tab khi gõ. Các lệnh so sánh, lịch sử và phát hành nằm trong menu theo ngữ cảnh.
