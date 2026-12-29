@@ -71,6 +71,9 @@ test(
       i18nKey: "vps.errors.fleet_capacity_limit"
     });
     assert.equal((await fleet.create(req, first, "first_enrollment_12345")).id, created.id);
+    assert.equal((await fleet.snapshot()).installing, 2);
+    await fleet.operation(req, created.id, "cancel");
+    assert.equal((await fleet.snapshot()).installing, 1);
   }
 );
 test(

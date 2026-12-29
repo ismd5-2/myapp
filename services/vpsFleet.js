@@ -51,9 +51,15 @@ async function cluster() {
   return Cluster.findById("fleet").lean();
 }
 async function snapshot() {
-  const [config, nodes, operations, history] = await Promise.all([
+  const [config, nodes, installing, operations, history] = await Promise.all([
     cluster(),
     Node.find({ activeRegistration: true }).sort({ _id: 1 }).limit(64).lean(),
+    // A node can remain registered after cancellation. Count active work
+    // independently of both registration state and the latest 20 receipts.
+    Operation.countDocuments({
+      state: { $in: ["queued", "running"] },
+      action: { $in: ["add", "rebuild", "resume"] }
+    }),
     Operation.find().sort({ _id: -1 }).limit(20).lean(),
     Operation.find({ state: "succeeded" })
       .sort({ _id: -1 })
@@ -66,6 +72,7 @@ async function snapshot() {
     checkedAt: new Date().toISOString(),
     cluster: { ...config, profileEncrypted: undefined, leaseOwner: undefined },
     enrollment: { environment: enrollmentEnvironment(config), capacity: enrollmentCapacity },
+    installing,
     nodes: nodes.map(nodeView),
     operations: operations.map(row => operationView(row, history)),
     worker: {

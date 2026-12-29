@@ -134,7 +134,7 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     const totals = {
       total: nodes.length,
       ready: nodes.filter(node => routingState(node) === "ready").length,
-      installing: nodes.filter(node => ["registered", "provisioning", "rebuilding"].includes(node.state)).length,
+      installing: state.installing ?? "—",
       attention: nodes.filter(
         node =>
           ["blocked", "failed", "cleanup_pending"].includes(node.state) ||
@@ -421,7 +421,6 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     );
   }
   function routingState(node) {
-    if (node.role === "worker") return "worker";
     if (node.maintenance) return "excluded";
     const routing = node.observed?.routing;
     if (!routing) return "unknown";
@@ -429,6 +428,7 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     if (!(age >= 0 && age < 60000)) return "stale";
     if (routing.excluded) return "excluded";
     if (routing.healthy !== true) return "offline";
+    if (node.role === "worker") return "worker";
     return node.state === "active" && node.role === "app" && routing.ready === true ? "ready" : "waiting";
   }
   function renderNodeState(target, node) {
@@ -447,7 +447,13 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     if (!selectedNode) return;
     const { id, status } = selectedNode;
     const node = state?.nodes.find(item => item.id === id);
-    if (node) renderNodeState(status, node);
+    if (node) {
+      renderNodeState(status, node);
+      if (selectedNode.refresh && selectedNode.snapshot !== state) {
+        selectedNode.refresh(node);
+        selectedNode.snapshot = state;
+      }
+    } else if (selectedNode.refresh) closeDetail();
     else if (status.hasChildNodes()) {
       status.replaceChildren();
       delete status.dataset.vpsState;
@@ -657,26 +663,34 @@ window.mountVpsFleet = (host, { has, loadScript, alive = () => true } = {}) => {
     const status = el("div", "", "mb-4"),
       details = el("details", "", "my-4"),
       facts = el("dl", "", "row g-2 fs-7");
-    selectedNode = { id, status };
-    renderNodeState(status, node);
-    for (const [key, value] of [
-      ["connection", node.username + "@" + node.address + ":" + node.port],
-      ["role", t("roles." + node.role)],
-      ["environment", t("environments." + node.environment)],
-      ["release", node.observed?.release?.sha],
-      ["last_check", node.observed?.routing?.checkedAt && App.formatDateTime(node.observed.routing.checkedAt)],
-      ["fingerprint", node.fingerprint],
-      ["technical_code", node.lastError]
-    ]) {
-      if (value) facts.append(el("dt", t(key), "col-md-4 text-muted"), el("dd", value, "col-md-8 text-break"));
-    }
-    details.append(el("summary", t("technical_details"), "cursor-pointer text-primary mb-3"), pretty(node));
+    const raw = pretty(node);
+    details.append(el("summary", t("technical_details"), "cursor-pointer text-primary mb-3"), raw);
     detailHost.append(status, facts, details);
+    function refresh(node) {
+      detailHost.querySelector("h3").textContent = node.label;
+      raw.textContent = JSON.stringify(node, App.siteTime.jsonReplacer, 2);
+      facts.replaceChildren();
+      for (const [key, value] of [
+        ["connection", node.username + "@" + node.address + ":" + node.port],
+        ["role", t("roles." + node.role)],
+        ["environment", t("environments." + node.environment)],
+        ["release", node.observed?.release?.sha],
+        ["last_check", node.observed?.routing?.checkedAt && App.formatDateTime(node.observed.routing.checkedAt)],
+        ["fingerprint", node.fingerprint],
+        ["technical_code", node.lastError]
+      ]) {
+        if (value) facts.append(el("dt", t(key), "col-md-4 text-muted"), el("dd", value, "col-md-8 text-break"));
+      }
+    }
+    selectedNode = { id, status, refresh, snapshot: state };
+    renderNodeState(status, node);
+    refresh(node);
     if (has("vps.inspect"))
       detailHost.append(
-        button(t("inspect"), async () =>
-          openOperation(await write("/nodes/" + node.id + "/inspect", { revision: node.revision }))
-        )
+        button(t("inspect"), async () => {
+          const current = state?.nodes.find(item => item.id === id) || node;
+          return openOperation(await write("/nodes/" + id + "/inspect", { revision: current.revision }));
+        })
       );
   }
   function editNode(node) {

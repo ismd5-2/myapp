@@ -49,9 +49,10 @@ async function verifyEnrollment(t, page, { Node, Operation, node }) {
   await ready(1);
   for (const [field, value, expected] of [
     ["observed.routing.ready", false, "waiting"],
+    ["role", "worker", "worker"],
+    ["observed.routing.healthy", false, "offline"],
     ["observed.routing.excluded", true, "excluded"],
-    ["observed.routing.checkedAt", new Date(Date.now() - 65000), "stale"],
-    ["role", "worker", "worker"]
+    ["observed.routing.checkedAt", new Date(Date.now() - 65000), "stale"]
   ]) {
     await Node.updateOne({ _id: node._id }, { $set: { [field]: value } });
     await fleet.changed();
