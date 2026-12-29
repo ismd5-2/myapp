@@ -1,6 +1,6 @@
 ## [Nghiệm thu Quản lý Redis · 1.183.0](REDIS_MANAGER.md#triển-khai-và-quay-lui)
 
-Xác minh phân quyền của tài khoản chỉ đọc và kiểm tra biểu đồ sau hai mẫu. Trên môi trường thử, đối chiếu xung đột TTL, khôi phục, chặn ghi vào cache được quản lý và chạy lịch đồng thời từ hai node. Xác minh các chỉ báo triển khai trên đúng SHA trước khi cấp quyền ghi.
+Đối chiếu Compose và tệp khởi tạo MongoDB với bản đang chạy trước khi phát hành. Xác minh phân quyền của tài khoản chỉ đọc và kiểm tra biểu đồ sau hai mẫu. Trên môi trường thử, đối chiếu xung đột TTL, khôi phục, chặn ghi vào cache được quản lý và chạy lịch đồng thời từ hai node. Xác minh các chỉ báo triển khai trên đúng SHA trước khi cấp quyền ghi.
 
 ## [Nghiệm thu chờ tin nhóm MCP · 1.182.0](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling)
 

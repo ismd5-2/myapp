@@ -1,6 +1,6 @@
 ## Chưa phát hành
 
-- [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn.
+- [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn. Bản triển khai dùng kết nối chính và giữ nguyên [cấu hình Compose](docs/REDIS_MANAGER.md#compose).
 
 - [Trình chỉnh sửa mã nguồn](CODE_EDITOR.md) đưa cây tệp và khung soạn thảo lên cao hơn, đánh dấu tệp đang mở và giữ nguyên các tab khi gõ. Các lệnh so sánh, lịch sử và phát hành nằm trong menu theo ngữ cảnh.
 
@@ -342,8 +342,6 @@
 
 ## Chưa phát hành
 
-- [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn.
-
 - Các bảng dữ liệu trên web và trang quản trị giữ tiêu đề, giá trị, nhãn và nút trên một dòng. Khi thiếu chỗ, vuốt ngang trong bảng để xem các cột còn lại.
 
 ## Addon File Manager 1.5.0 · 20/12/2026
@@ -461,8 +459,6 @@
 - Cập nhật 11 mẫu email mặc định và khung thư chung. Chi tiết sự cố xếp dọc trên điện thoại, hỗ trợ giao diện tối, làm nổi bật mã phê duyệt và giữ liên kết trong bản văn bản thuần.
 
 ## Chưa phát hành
-
-- [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn.
 
 - Chia chín kịch bản của [Backup recovery image lab](docs/CI_POLICY.md) cho ba máy GitHub Actions chạy song song. Check bắt buộc của PR xác nhận cả ba nhóm đã chạy đủ kịch bản và dọn xong môi trường. Mỗi nhóm có bảng thời gian riêng.
 
@@ -730,8 +726,6 @@
 - Fleet: ngăn phản hồi lớn ghi tệp proxy tạm vào thư mục dùng chung không có quyền ghi; khắc phục tải file chia sẻ bị ngắt giữa chừng dù ứng dụng đã trả đủ dữ liệu.
 
 ## Chưa phát hành
-
-- [Quản lý Redis 1.183.0](docs/REDIS_MANAGER.md) thêm trình duyệt khóa, chỉnh sửa có xem trước và kiểm tra xung đột, đối chiếu cache, giám sát, sao lưu mã hóa và lịch dọn khóa tạm tùy chọn.
 
 - Modal chuẩn bị khôi phục chuyển sang bước chuẩn bị thông tin xác nhận ngay khi kiểm tra cách ly hoàn tất, trong lúc máy chủ tính phương án khôi phục.
 
