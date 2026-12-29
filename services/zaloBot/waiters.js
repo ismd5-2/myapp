@@ -24,7 +24,7 @@ module.exports = forChannels(({ channel }) => {
     for (const wake of active.values()) wake("drain");
   }
 
-  async function claim(client, id, field) {
+  async function claim(client, id, field, signal) {
     // Long polls have a separate sliding window so idle waits never spend
     // the tool budget needed to list, reply and acknowledge.
     const recent = {
@@ -44,7 +44,7 @@ module.exports = forChannels(({ channel }) => {
         $expr: { $lt: [{ $size: recent }, 30] }
       },
       [{ $set: { [field]: id, [requests]: { $concatArrays: [recent, ["$$NOW"]] } } }],
-      { returnDocument: "before", updatePipeline: true, timestamps: false }
+      { returnDocument: "before", updatePipeline: true, timestamps: false, signal }
     )
       .select("_id " + field)
       .lean();
@@ -67,21 +67,22 @@ module.exports = forChannels(({ channel }) => {
     active.set(id, wake);
     signal.addEventListener("abort", abort, { once: true });
     try {
-      previous = await claim(client, id, field);
+      previous = await claim(client, id, field, signal);
       if (!previous) return { reason: "quota" };
       notify(previous[field], true);
       if (signal.aborted) return { reason: "closed" };
-      timer = setTimeout(() => wake("timeout"), Math.max(0, deadline - Date.now()));
       while (!signal.aborted) {
+        const last = Date.now() >= deadline;
         page = await scan();
-        if (page.events.length || page.reason || signal.aborted) break;
-        reason = Date.now() >= deadline ? "timeout" : await pending.promise;
-        if (reason === "timeout") {
-          // Recover even if a process restarted or Redis dropped the hint.
-          page = await scan();
-          break;
-        }
-        if (reason !== "message") break;
+        if (last || page.events.length || page.reason || signal.aborted) break;
+        // Recover a lost cross-node notification without opening another HTTP
+        // request. A wake during the read is already queued in pending.
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) continue;
+        timer = setTimeout(() => wake("rescan"), Math.min(5000, remaining));
+        reason = await pending.promise;
+        clearTimeout(timer);
+        if (reason !== "message" && reason !== "rescan") break;
         pending = Promise.withResolvers();
       }
     } finally {

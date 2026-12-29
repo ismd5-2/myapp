@@ -13,6 +13,33 @@ location / {
     proxy_send_timeout 75s;
     client_max_body_size 20m;
 }
+# Long polls need enough time for the final authorization check.
+location = /mcp/zalo/events/wait {
+    proxy_pass http://127.0.0.1:13000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_next_upstream off;
+    proxy_read_timeout 315s;
+    proxy_send_timeout 75s;
+    client_max_body_size 20m;
+}
+location = /mcp/telegram/events/wait {
+    proxy_pass http://127.0.0.1:13000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_next_upstream off;
+    proxy_read_timeout 315s;
+    proxy_send_timeout 75s;
+    client_max_body_size 20m;
+}
 location = /api/core/v1/notifyvn/events {
     proxy_buffering off;
     proxy_pass_header X-Accel-Buffering;

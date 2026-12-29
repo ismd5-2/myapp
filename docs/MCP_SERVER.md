@@ -197,7 +197,8 @@ Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và
 | `GET /mcp/oauth/authorize` | `response_type=code`, `client_id`, `redirect_uri`, `scope` khớp toàn bộ tập đã đăng ký, `resource`, `state` ngẫu nhiên, `code_challenge` và `code_challenge_method=S256`. Trình duyệt tới Admin với mã yêu cầu tạm ở fragment |
 | `POST /mcp/oauth/token` | Form URL encoded gồm `client_id`, `resource`, `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri`. Gia hạn dùng `grant_type=refresh_token`, `client_id`, `resource`, `refresh_token` và có thể kèm lại cùng phạm vi |
 | `POST /mcp/oauth/revoke` | Form URL encoded gồm `client_id`, `token` và tùy chọn `token_type_hint` |
-| `GET /mcp/zalo/events/wait` | [Chờ sự kiện theo từng kênh](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) bằng Bearer. Mặc định chờ tin nhóm. Dùng `kind=private` và scope đọc tin riêng để chờ chat riêng. Truyền cursor và timeout tối đa 30 giây. |
+| `GET /mcp/zalo/events/wait` | [Chờ sự kiện theo từng kênh](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) bằng Bearer. Mặc định chờ tin nhóm. Dùng `kind=private` và scope đọc tin riêng để chờ chat riêng. Thời gian chờ nhóm mặc định 25 giây, tối đa 300 giây theo cấu hình ứng dụng. Chat riêng tối đa 30 giây. |
+| `GET /mcp/telegram/events/wait` | [Chờ tin nhóm Telegram](TELEGRAM_BOT.md#chờ-tin-nhóm-qua-oauth) với scope `mcp.telegram.messages.read`. Cùng cách tính thời gian chờ nhóm. |
 | `POST /mcp/zalo/assets` | [Tải nhị phân](ZALO_MCP_DIALOGUE.md#ảnh-và-tệp-cho-mọi-ứng-dụng-mcp) với Bearer và scope `mcp.zalo.assets.upload`. Nhận mã tệp tạm trong đúng cuộc trò chuyện. |
 | `POST /mcp` | Streamable HTTP, một JSON-RPC cho mỗi POST, phản hồi JSON. Không mở kênh SSE thường trực. Gửi Bearer trong header và Accept gồm application/json, text/event-stream |
 
@@ -211,6 +212,8 @@ Các đường dẫn sau dùng chung tiền tố `/api/admin/core/mcp/clients/:i
 | --- | --- | --- |
 | `POST /preview` | `{}` hoặc `{ "tool": "system_health", "arguments": {} }` | Công cụ đọc, xác minh gần đây, quyền quản lý và quyền nguồn, chưa bị dừng |
 | `GET /activity` | Không có | Quyền đọc MCP và nhật ký |
+| `GET /zalo-webhook` hoặc `GET /telegram-webhook` | Không có | Trả thêm `waitTimeoutSeconds`, mặc định `null`. Cần quyền sửa MCP, sửa kênh và đọc tin. |
+| `POST /zalo-policy` hoặc `POST /telegram-policy` | `{"action":"wait","previous":null,"timeout":12}` | Cùng quyền đọc cấu hình, ứng dụng có nhóm và xác minh gần đây. Gửi giá trị cũ trong `previous`, giá trị mới từ 2 đến 300 giây hoặc `null` để đặt lại. Khi gặp 409, tải lại cấu hình. |
 | `PUT /duration` | `{"revision":"…","durationHours":0}` | Dùng `durationRevision` hiện tại. Cần `mcp.write`, `system.write` và xác minh gần đây. Chấp nhận 8, 24, 168, 720, 2160 hoặc 0 (Liên tục). Sau khi lưu phải cấp lại OAuth. |
 | `POST /pause` | `{}` | Quyền quản lý, có thể dừng ngay |
 | `POST /resume` | `{"pauseId":"…"}` | Xác minh gần đây, quyền quản lý và quyền nguồn |

@@ -51,7 +51,9 @@ Bật MCP cho bot đã xác minh. Trong [MCP Server](/admin?tab=core&coreTab=mcp
 
 ### Chờ tin nhóm qua OAuth
 
-Ứng dụng không có webhook có thể gọi `GET /mcp/telegram/events/wait?timeout=25` với Bearer token của ứng dụng Telegram có quyền đọc tin nhóm. Đặt timeout đọc của proxy ít nhất 60 giây. Giữ một yêu cầu chờ trên mỗi ứng dụng, tối đa 30 giây mỗi lượt và 30 lượt mỗi phút. Phản hồi chỉ chứa tham chiếu tin, nhóm và thời gian. Đọc nội dung bằng `telegram_group_messages_list` từ con trỏ trước đó, xử lý và ACK trước khi lưu con trỏ mới. Nếu `cursor_expired`, quét lại từ đầu. Khi bị thay thế hoặc thu hồi, dừng tiến trình cũ. Tắt ứng dụng và yêu cầu chờ trước khi quay lui.
+Tại **MCP Server → Ứng dụng → Quyền Telegram & phản hồi → Sự kiện Telegram**, nhập 2–300 giây và chọn **Lưu thời gian chờ**. Giới hạn riêng này áp dụng từ lượt chờ tiếp theo, giữ nguyên OAuth và webhook. Yêu cầu ngắn hơn vẫn có hiệu lực. Để trống và lưu để khôi phục mặc định 25 giây. Lượt chờ có thể kết thúc sớm trước khi phiên OAuth hết hạn. Cách xử lý khi mất tín hiệu hoặc quá hạn giống [Zalo](ZALO_MCP_DIALOGUE.md#chỉnh-thời-gian-chờ-trong-admin-dashboard).
+
+Ứng dụng không có webhook có thể gọi `GET /mcp/telegram/events/wait?timeout=25` với Bearer token của ứng dụng Telegram có quyền đọc tin nhóm. Đặt timeout đọc của proxy là 315 giây cho riêng đường dẫn chờ. Bỏ tham số `timeout` để dùng đúng thời gian do quản trị viên đặt. Giữ một yêu cầu chờ trên mỗi ứng dụng, tối đa 30 giây mỗi lượt và 30 lượt mỗi phút. Phản hồi chỉ chứa tham chiếu tin, nhóm và thời gian. Đọc nội dung bằng `telegram_group_messages_list` từ con trỏ trước đó, xử lý và ACK trước khi lưu con trỏ mới. Nếu `cursor_expired`, quét lại từ đầu. Khi bị thay thế hoặc thu hồi, dừng tiến trình cũ. Tắt ứng dụng và yêu cầu chờ trước khi quay lui.
 
 ## Kiểm tra và quay lui
 

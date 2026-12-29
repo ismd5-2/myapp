@@ -5,6 +5,7 @@ const transport = require("./transport");
 const catalog = require("./catalog");
 const inboxByChannel = require("../zaloBot/inbox");
 const waitersByChannel = require("../zaloBot/waiters");
+const { forChannels } = require("../zaloBot/channels");
 
 const query = z.strictObject({
   kind: z.enum(["group", "private"]).optional(),
@@ -12,68 +13,110 @@ const query = z.strictObject({
   timeout: z
     .string()
     .regex(/^[1-9]\d{0,8}$/)
-    .transform(value => Math.min(30, Number(value)))
-    .default(25)
+    .transform(value => Math.min(300, Number(value)))
+    .optional()
 });
+const unavailable = { status: 503, headers: { "Retry-After": "2" } };
 
-const { forChannels } = require("../zaloBot/channels");
 module.exports = forChannels(({ channel, select }) => {
   const inbox = select(inboxByChannel),
     waiters = select(waitersByChannel);
-  async function wait(req, res, origin) {
-    const started = Date.now();
-    const { client, challenge, digest } = await transport.bearer(req, origin);
-    const unauthorized = () => res.set(challenge.headers).status(401).end();
-    if (!client) return unauthorized();
-    const input = query.safeParse(req.query);
-    if (!input.success) return res.status(400).json({ error: "invalid_request" });
-    if (client.tool !== channel + "_group_send") return res.status(403).end();
-    const actor = await access.principal(client, client.grant);
-    if (!actor) return res.status(403).end();
-    // Grants without group read permission have no visible group stream.
+
+  async function poll(req, origin, input, signal, setDeadline) {
+    const { client, challenge, digest } = await transport.bearer(req, origin, signal);
+    signal.throwIfAborted();
+    const unauthorized = { status: 401, headers: challenge.headers };
+    if (!client) return unauthorized;
+    if (!input.success) return { status: 400, body: { error: "invalid_request" } };
+    if (client.tool !== channel + "_group_send") return { status: 403 };
+    if (channel !== "zalo" && input.data.kind) return { status: 400, body: { error: "invalid_request" } };
+    // A group setting must never affect Zalo private messages.
     const personal = input.data.kind === "private";
-    if (channel !== "zalo" && input.data.kind) return res.status(400).json({ error: "invalid_request" });
+    const cap = personal ? undefined : client.waitTimeoutSeconds;
+    const deadline = setDeadline(Math.min(input.data.timeout ?? cap ?? 25, cap ?? 300, personal ? 30 : 300));
+    signal.throwIfAborted();
+    const actor = await access.principal(client, client.grant);
+    signal.throwIfAborted();
+    if (!actor) return { status: 403 };
     if (!catalog.names(client).includes(channel + (personal ? "_private_messages_list" : "_group_messages_list")))
-      return res.json({ events: [], nextCursor: null, hasMore: false });
+      return { body: { events: [], nextCursor: null, hasMore: false } };
     let scan;
     try {
-      scan = inbox.groupEvents(client, input.data.cursor, personal);
+      scan = inbox.groupEvents(client, input.data.cursor, personal, signal);
     } catch {
-      return res.status(400).json({ error: "invalid_cursor" });
+      return { status: 400, body: { error: "invalid_cursor" } };
     }
-    if (res.destroyed) return;
-    const deadline = Math.min(started + input.data.timeout * 1000, client.grant.accessUntil.getTime(), actor.until);
+    // OAuth access tokens live for 300 s. Finish a long idle poll while
+    // the grant is still valid for the final authorization check. Never
+    // extend the grant or keep returning empty pages at the expiry boundary.
+    const expires = Math.min(client.grant.accessUntil.getTime(), actor.until);
+    const until = Math.min(deadline, expires - Date.now() > 2000 ? expires - 2000 : expires);
+    const { page, reason } = await waiters.wait(client, until, signal, scan, personal);
+    signal.throwIfAborted();
+    if (reason === "drain") return unavailable;
+    // Keep idle timeouts out of tool activity. Audit disclosure before the
+    // final authorization check, without logging query strings or event IDs.
+    const record = async (decision, reason) => {
+      if (page?.events.length)
+        await access.receipt(req, "request", client, decision, reason, { method: channel + ".events.wait" });
+    };
+    await record("allow", "ok");
+    signal.throwIfAborted();
+    const fresh = await transport.authenticate(digest, origin, req, signal);
+    signal.throwIfAborted();
+    if (!fresh || fresh._id !== client._id || fresh.generation !== client.generation) {
+      await record("deny", "revoked");
+      return unauthorized;
+    }
+    if (reason === "replaced") return { status: 409, body: { error: "wait_replaced" } };
+    if (reason === "quota") return { status: 429, headers: { "Retry-After": "60" } };
+    if (fresh.binding !== client.binding || !(await access.principal(fresh, fresh.grant))) {
+      await record("deny", "revoked");
+      return { status: 403 };
+    }
+    if (fresh.grant.accessUntil <= new Date()) {
+      await record("deny", "revoked");
+      return unauthorized;
+    }
+    return { body: page };
+  }
+
+  async function wait(req, res, origin) {
+    const started = Date.now();
+    const input = query.safeParse(req.query);
     const controller = new AbortController();
-    const abort = () => controller.abort();
+    const stopped = Promise.withResolvers();
+    const abort = () => {
+      stopped.resolve(unavailable);
+      controller.abort();
+    };
+    // Bound the entire request, including a stuck claim, scan, release or
+    // permission check. Allow one second for the final scan and revalidation.
+    let timer;
+    const setDeadline = seconds => {
+      clearTimeout(timer);
+      const deadline = started + seconds * 1000;
+      const remaining = deadline + 1000 - Date.now();
+      if (remaining <= 0) abort();
+      else timer = setTimeout(abort, remaining);
+      return deadline;
+    };
+    // Until we know which registration owns the bearer, budget at most
+    // the smallest supported admin setting plus the final-check allowance.
+    setDeadline(Math.min(2, input.data?.timeout ?? 2));
     res.once("close", abort);
     try {
-      const { page, reason } = await waiters.wait(client, deadline, controller.signal, scan, personal);
-      if (res.destroyed) return;
-      if (reason === "drain") return res.set("Retry-After", "2").status(503).end();
-      // Keep idle timeouts out of tool activity. Audit disclosure before the
-      // final authorization check, without logging query strings or event IDs.
-      const record = async (decision, reason) => {
-        if (page?.events.length)
-          await access.receipt(req, "request", client, decision, reason, { method: channel + ".events.wait" });
-      };
-      await record("allow", "ok");
-      const fresh = await transport.authenticate(digest, origin, req);
-      if (!fresh || fresh._id !== client._id || fresh.generation !== client.generation) {
-        await record("deny", "revoked");
-        return unauthorized();
-      }
-      if (reason === "replaced") return res.status(409).json({ error: "wait_replaced" });
-      if (reason === "quota") return res.set("Retry-After", "60").status(429).end();
-      if (fresh.binding !== client.binding || !(await access.principal(fresh, fresh.grant))) {
-        await record("deny", "revoked");
-        return res.status(403).end();
-      }
-      if (fresh.grant.accessUntil <= new Date()) {
-        await record("deny", "revoked");
-        return unauthorized();
-      }
-      if (!res.destroyed) res.json(page);
+      const {
+        status = 200,
+        headers,
+        body
+      } = await Promise.race([stopped.promise, poll(req, origin, input, controller.signal, setDeadline)]);
+      if (res.destroyed || res.headersSent) return;
+      if (headers) res.set(headers);
+      res.status(status);
+      return body ? res.json(body) : res.end();
     } finally {
+      clearTimeout(timer);
       res.off("close", abort);
     }
   }

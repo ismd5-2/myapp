@@ -126,6 +126,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       ]);
       return {
         revision: version,
+        waitTimeoutSeconds: client.waitTimeoutSeconds ?? null,
         canManageKey,
         enabled: !!hook?.enabled,
         verified: !!hook?.verified,

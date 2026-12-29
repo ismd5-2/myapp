@@ -519,6 +519,34 @@ function scenario(mediaFlow) {
       return response.structuredContent;
     };
     const waiting = () => Registration.exists({ _id: client.id, zaloWait: { $type: "string" } });
+    const waitLimit = (previous, timeout, status) =>
+      q(path + "/zalo-policy", { action: "wait", previous, timeout }, status);
+    const readLimit = async () => (await q(path + "/zalo-webhook")).waitTimeoutSeconds;
+    await t.test("the admin limit caps explicit waits without rotating the grant", async () => {
+      assert.equal(await readLimit(), null);
+      for (const invalid of [0, 1, 2.5, 301, "12"]) await waitLimit(null, invalid, 400);
+      await waitLimit(null, 300);
+      assert.equal(await readLimit(), 300);
+      const expires = new Date(Date.now() + 4200);
+      await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": expires } });
+      const nearExpiry = await wait(bearer);
+      assert.equal(nearExpiry.status, 200);
+      assert.deepEqual((await nearExpiry.json()).events, []);
+      assert.ok(Date.now() < expires.getTime());
+      await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": saved.grant.accessUntil } });
+      await waitLimit(300, 2);
+      assert.equal(await readLimit(), 2);
+      await waitLimit(null, 15, 409);
+      // Exercise the real HTTP deadline. The test client's five-second guard
+      // aborts the request if the original 25-second timeout wins.
+      const result = await wait(bearer, { timeout: 300 });
+      assert.equal(result.status, 200);
+      assert.deepEqual((await result.json()).events, []);
+      assert.equal(await waiting(), null);
+      assert.equal((await Registration.findById(app.id)).generation, saved.generation);
+      await waitLimit(2, null);
+      assert.equal(await readLimit(), null);
+    });
     await t.test("wait rejects foreign parameters and releases disconnected and replaced connections", async () => {
       for (const params of [{ timeout: "-1" }, { groupRef }, { cursor: "invalid" }, { access_token: "invalid" }])
         assert.equal((await wait(bearer, params)).status, 400);
@@ -588,6 +616,9 @@ function scenario(mediaFlow) {
     assert.equal(await Event.countDocuments(), 1);
     const signal = await (await pendingWait).json();
     const stored = await Event.findOne().lean();
+    await waitLimit(null, 12);
+    assert.equal((await q(path + "/zalo-webhook")).enabled, true);
+    assert.equal((await Event.findById(stored._id)).state, "queued");
     assert.deepEqual(signal.events, [{ messageRef: stored._id, groupRef, receivedAt: stored.createdAt.toISOString() }]);
     assert.equal(signal.hasMore, false);
     assert.equal(stored.readAt, undefined);

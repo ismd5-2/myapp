@@ -10,12 +10,22 @@ async function watchZaloGroups({
   getAccessToken,
   callTool,
   handle,
+  timeoutSeconds,
   signal = new AbortController().signal
 }) {
   const url = new URL("/mcp/zalo/events/wait", origin);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Expected a trusted HTTPS origin");
   if (!["group", "private"].includes(kind)) throw new Error("Invalid conversation kind");
   if (kind === "private") url.searchParams.set("kind", kind);
+  const maximum = kind === "private" ? 30 : 300;
+  if (timeoutSeconds !== undefined) {
+    if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 2 || timeoutSeconds > maximum)
+      throw new RangeError("Expected a timeout of 2–" + maximum + " seconds");
+    url.searchParams.set("timeout", timeoutSeconds);
+  }
+  // Leave the server in control by default. The local deadline also covers
+  // reading a stalled body after a proxy has already sent HTTP headers.
+  const deadlineMs = ((timeoutSeconds ?? maximum) + 2) * 1000;
   let cursor = null;
   let refresh = false;
   let reconcileAt = Date.now() + 30 * 60000;
@@ -28,38 +38,43 @@ async function watchZaloGroups({
     else url.searchParams.delete("cursor");
     const token = await getAccessToken({ refresh });
     let response, page;
+    const deadline = AbortSignal.timeout(deadlineMs);
     try {
       response = await fetch(url, {
         headers: { Authorization: "Bearer " + token, Accept: "application/json" },
         redirect: "error",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(35000)])
+        signal: AbortSignal.any([signal, deadline])
       });
       if (response.ok) page = await response.json();
       else await response.body?.cancel();
     } catch {
       if (signal.aborted) return;
-      await delay(3000, undefined, { signal });
-      refresh = false;
-      continue;
+      if (!deadline.aborted) {
+        await delay(3000, undefined, { signal });
+        refresh = false;
+        continue;
+      }
+      // If wait is unreachable, reconcile once from the last safe cursor.
+      response = null;
     }
-    if (response.status === 409) return; // Another process has taken over.
-    if (response.status === 401 && !refresh) {
+    if (signal.aborted || response?.status === 409) return; // Another process has taken over.
+    if (response?.status === 401 && !refresh) {
       refresh = true;
       continue;
     }
     refresh = false;
-    if (response.status === 429 || response.status >= 500) {
+    if (response?.status === 429 || response?.status >= 500) {
       const seconds = Number(response.headers.get("retry-after")) || 5;
       await delay(Math.max(1, seconds) * 1000, undefined, { signal });
       continue;
     }
-    if (!response.ok) throw new Error("Zalo wait failed (HTTP " + response.status + ")");
-    if (page.reason === "cursor_expired") {
+    if (response && !response.ok) throw new Error("Zalo wait failed (HTTP " + response.status + ")");
+    if (page?.reason === "cursor_expired") {
       cursor = null;
       continue;
     }
-    if (!page.nextCursor) throw new Error("Check conversation read access");
-    if (!page.events.length) {
+    if (response && !page?.nextCursor) throw new Error("Check conversation read access");
+    if (page && !page.events.length) {
       cursor = page.nextCursor;
       continue;
     }
@@ -70,7 +85,12 @@ async function watchZaloGroups({
       cursor = null;
       continue;
     }
-    for (const message of result.messages) await handle(message);
+    // Pass the complete authorized payload to the agent. No second list or
+    // preview call is needed here. Sending still follows the server policy.
+    for (const message of result.messages) {
+      if (signal.aborted) return;
+      await handle(message);
+    }
     if (result.messages.length) {
       const messageRefs = result.messages.map(message => message.messageRef);
       const ack = await callTool("zalo_" + kind + "_messages_ack", { messageRefs });

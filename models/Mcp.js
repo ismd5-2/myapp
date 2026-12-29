@@ -112,6 +112,7 @@ const client = new Schema(
     facebookNotify: Boolean,
     facebookReply: Boolean,
     zaloVersion: Number,
+    waitTimeoutSeconds: { type: Number, min: 2, max: 300, validate: Number.isInteger },
     telegramWait: { type: String, select: false },
     telegramWaitRequests: { type: [Date], default: undefined, select: false },
     zaloPrivateWait: { type: String, select: false },

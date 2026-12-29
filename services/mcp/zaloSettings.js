@@ -19,7 +19,9 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   const inbox = select(inboxByChannel);
   const { change } = select(signalsByChannel);
   const selector = { revision: z.number().int().min(0), groupRef: ref.optional() };
+  const seconds = z.number().int().min(2).max(300).nullable();
   const input = z.union([
+    z.strictObject({ action: z.literal("wait"), previous: seconds, timeout: seconds }),
     z.strictObject({ ...selector, action: z.literal("stop") }),
     z.strictObject({
       ...selector,
@@ -77,6 +79,29 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       .lean();
     const server = await access.policy();
     check(client && server.operations && access.usable(client, server) && client.origin === access.origin());
+    if (args.action === "wait") {
+      access.requireGrant(user, channel + ".messages.read");
+      check(client[channel]?.groups?.length);
+      // This limit is independent of the signed scopes and webhook revision.
+      // Never revoke OAuth or clear an inbox merely to adjust a timer.
+      const info = { previous: args.previous, timeout: args.timeout };
+      await access.receipt(req, channel + "_wait", client, "admit", "timeout", info);
+      const write = await Client.updateOne(
+        {
+          _id: id,
+          owner: user._id,
+          tool: profiles.tool,
+          generation: client.generation,
+          paused: { $ne: true },
+          waitTimeoutSeconds: args.previous
+        },
+        args.timeout == null ? { $unset: { waitTimeoutSeconds: 1 } } : { $set: { waitTimeoutSeconds: args.timeout } }
+      );
+      if (!write.matchedCount) throw new AppError(409, "mcp.stale");
+      access.changed(user._id);
+      await access.receipt(req, channel + "_wait", client, "allow", "changed", info);
+      return { waitTimeoutSeconds: args.timeout };
+    }
     const resolved = await profiles.resolve(user, client);
     check(resolved);
     const prev = project(resolved);

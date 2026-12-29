@@ -69,7 +69,15 @@ Authorization: Bearer <access_token>
 Accept: application/json
 ```
 
-Dùng đúng máy chủ và access token của resource `/mcp`. Lần đầu bỏ tham số `cursor`. Các lượt sau mã hóa giá trị bằng `URLSearchParams`. Chỉ nhận cursor từ tuyến này hoặc từ `zalo_group_messages_list` khi bỏ `groupRef` và dùng `onlyUnacknowledged: true`. Thời gian chờ là số giây nguyên dương, mặc định 25, giới hạn 30. Đặt timeout phía client khoảng 35 giây.
+Dùng đúng máy chủ và access token của resource `/mcp`. Lần đầu bỏ tham số `cursor`. Các lượt sau mã hóa giá trị bằng `URLSearchParams`. Chỉ nhận cursor từ tuyến này hoặc từ `zalo_group_messages_list` khi bỏ `groupRef` và dùng `onlyUnacknowledged: true`. Tham số `timeout` là số giây nguyên dương, mặc định 25, giới hạn 300 cho nhóm. Chat riêng Zalo giữ mức tối đa 30 giây và không dùng cấu hình nhóm.
+
+### Chỉnh thời gian chờ trong Admin Dashboard
+
+Vào **MCP Server → Ứng dụng → Quyền Zalo & phản hồi → Sự kiện Zalo** của ứng dụng có nhóm. Nhập số nguyên từ 2 đến 300 vào **Thời gian chờ tin nhóm (giây)** và chọn **Lưu thời gian chờ**. Cần quyền sửa MCP, sửa Zalo và đọc tin. Xác thực lại khi được hỏi. Chọn **Làm mới** để kiểm tra hoặc tải lại nếu có người vừa sửa. Xóa số và lưu để trở về mặc định. Thay đổi này giữ nguyên quyền, OAuth, webhook và hộp thư.
+
+Giá trị đã lưu vừa là mặc định vừa là mức tối đa từ lượt chờ tiếp theo. Ví dụ, đặt 12 giây thì yêu cầu `timeout=25` sẽ chờ tối đa 12 giây, còn `timeout=5` vẫn chờ 5 giây. Nếu muốn điều chỉnh cả tăng và giảm từ Dashboard, bỏ tham số `timeout` ở listener. Đặt thời gian ngắn làm tăng số yêu cầu. Tin có sẵn hoặc tin vừa được báo vẫn trả ngay. Nếu phiên OAuth sắp hết hạn, lượt chờ có thể kết thúc sớm để kiểm tra lại quyền trong 2 giây cuối. Giá trị 300 giây là giới hạn trên. Listener nên làm mới token trước khi hết hạn và tiếp tục với cursor gần nhất.
+
+### Phản hồi
 
 ```json
 {
@@ -81,15 +89,17 @@ Dùng đúng máy chủ và access token của resource `/mcp`. Lần đầu b�
 }
 ```
 
-Tối đa 50 tin mỗi trang, theo thứ tự lưu. Tin chưa ACK sau cursor có sẵn sẽ trả ngay. Khi chưa có tin, máy chủ chờ tín hiệu và kiểm tra lại hộp thư khi hết thời gian. Kết quả trống có `events: []` và `hasMore: false`. Tín hiệu không đánh dấu đã đọc, không ACK, không chứa tên người gửi, nội dung, tệp, JSON gốc hoặc nội dung tin riêng. Ứng dụng Zalo hợp lệ chưa được cấp đọc nhóm nhận danh sách rỗng với `nextCursor: null`. Dừng vòng lặp và kiểm tra quyền nếu gặp trường hợp này.
+Tối đa 50 tin mỗi trang, theo thứ tự lưu. Tin chưa ACK sau cursor có sẵn sẽ trả ngay. Khi chưa có tin, máy chủ chờ tín hiệu và kiểm tra lại hộp thư sau mỗi 5 giây và khi hết thời gian. Kết quả trống có `events: []` và `hasMore: false`. Tín hiệu không đánh dấu đã đọc, không ACK, không chứa tên người gửi, nội dung, tệp, JSON gốc hoặc nội dung tin riêng. Ứng dụng Zalo hợp lệ chưa được cấp đọc nhóm nhận danh sách rỗng với `nextCursor: null`. Dừng vòng lặp và kiểm tra quyền nếu gặp trường hợp này.
 
 ### Cấu hình máy chủ
 
-Chuyển tiếp `GET /mcp/zalo/events/wait` cùng Host, giao thức gốc và Authorization như MCP. Bỏ cache, tránh ghi query, header xác thực và nội dung vào log. Giữ timeout đọc của proxy lớn hơn 30 giây, ví dụ 60 giây. Không thêm cổng hoặc khóa. Cập nhật đồng bộ các tiến trình. Trên cụm nhiều web, dùng chung MongoDB và Redis realtime với cùng prefix để đánh thức ngay giữa các máy. Nếu lỡ tín hiệu, lượt chờ kiểm tra lại MongoDB khi hết hạn. Khi quay lui, dừng vòng lặp phía Agent rồi chuyển về webhook hoặc đọc hộp thư qua MCP.
+Chuyển tiếp `GET /mcp/zalo/events/wait` cùng Host, giao thức gốc và Authorization như MCP. Bỏ cache, tránh ghi query, header xác thực và nội dung vào log. Đặt `proxy_read_timeout 315s` riêng cho hai đường dẫn chờ tin nhóm Zalo và Telegram, kể cả ở Fleet và proxy HTTPS ngoài cùng. Nếu dùng proxy khác, kiểm tra giới hạn của từng lớp trước khi tăng thời gian chờ. Không thêm cổng hoặc khóa. Cập nhật đồng bộ các tiến trình. Trên cụm nhiều web, dùng chung MongoDB và Redis realtime với cùng prefix để đánh thức ngay giữa các máy. Nếu lỡ tín hiệu, máy chủ kiểm tra lại MongoDB sau mỗi 5 giây và khi hết hạn. Máy chủ dành thêm tối đa 1 giây để hoàn tất truy vấn và xác thực lại. Nếu bị kẹt, máy chủ trả HTTP 503 kèm `Retry-After` để ứng dụng thử lại với cursor cũ. Bước tra cứu Bearer có tối đa 3 giây và được tính trong tổng thời gian. Yêu cầu chờ 1 giây chỉ có tối đa 2 giây kể cả bước cuối. Khi quay lui, dừng vòng lặp phía Agent rồi chuyển về webhook hoặc đọc hộp thư qua MCP.
 
 ### Vòng lặp phía Agent
 
-Xem [mẫu Node.js 22](../examples/zalo-events-wait.js). Truyền `origin` HTTPS tin cậy, hàm `getAccessToken({refresh})` dùng chung kho OAuth với MCP, `callTool(name, args)` trả `structuredContent`, hàm `handle(message)` và `signal` để dừng. Chỉ gọi mô hình trong `handle` nếu cần. Một lượt chờ rỗng không cần gọi MCP hay mô hình. Với timeout 25 giây, một ngày không có tin vẫn có khoảng 3.456 lượt HTTP chờ cùng các lần gia hạn OAuth.
+Xem [mẫu Node.js 22](../examples/zalo-events-wait.js). Truyền `origin` HTTPS tin cậy, hàm `getAccessToken({refresh})` dùng chung kho OAuth với MCP, `callTool(name, args)` trả `structuredContent`, hàm `handle(message)` và `signal` để dừng. Mẫu tự hủy yêu cầu sau tối đa 302 giây với nhóm hoặc 32 giây với chat riêng, kể cả khi chỉ nhận được header. Có thể truyền `timeoutSeconds` từ 2 đến 300 để yêu cầu chờ ngắn hơn và đặt hạn hủy sau thời gian đó cộng 2 giây. Nếu hết hạn cục bộ, mẫu đọc bù một trang từ cursor cũ rồi chờ tiếp. Đặt giới hạn riêng cho bộ quản lý OAuth và các lần gọi MCP trong ứng dụng.
+
+Listener chuyển trực tiếp nội dung đã đọc vào `handle(message)`. Chỉ gọi mô hình trong `handle` nếu cần. Khi đã có quyền gửi phù hợp, có thể gọi `zalo_group_send` trực tiếp với `eventId` ổn định. Máy chủ vẫn kiểm tra chính sách, bao gồm yêu cầu duyệt. Lưu kết quả trước khi ACK. Một lượt chờ rỗng không cần gọi MCP hay mô hình. Với timeout 25 giây, một ngày không có tin vẫn có khoảng 3.456 lượt HTTP chờ cùng các lần gia hạn OAuth.
 
 1. Khi khởi động, bắt đầu từ đầu hộp thư chưa ACK. Khi hết giờ và không có tin, tiếp tục chờ với cursor trả về. Đối soát từ đầu sau mỗi 30–60 phút hoặc khi nhận `reason: "cursor_expired"`.
 2. Khi nhận tín hiệu, gọi `zalo_group_messages_list` bằng **cursor trước lượt chờ**. Dùng ngay `nextCursor` của tín hiệu sẽ bỏ qua các tin vừa báo. Trang đọc có thể ngắn hơn do giới hạn dung lượng. Chỉ chuyển tới `nextCursor` của trang đã đọc sau khi xử lý thành công. Nếu còn trang, tiếp tục ngay.
