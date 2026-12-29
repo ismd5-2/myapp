@@ -2,6 +2,8 @@
 
 Open Admin → Advanced System → Code editor at /admin?tab=core&coreTab=codeEditor.
 
+Use **Files** for the folder tree, uploads and draft archives. A dot next to the tab name marks unsaved edits. **File actions** contains comparisons, history, Git Blame and reload. On a phone, open **More** first. **Releases** groups the available verification, publishing and history actions.
+
 1. Open and edit the source files you need in separate tabs.
 2. Save each edited tab. Save writes only your private draft.
 3. Inspect Changed files for the saved additions, modifications and deletions.
@@ -14,6 +16,8 @@ Use / and each folder name in the breadcrumb to jump to an ancestor without clos
 See [operational limits and recovery](docs/CODE_EDITOR_PUBLISH.md).
 
 ## Hướng dẫn nhanh
+
+Mở **Tệp** để duyệt cây thư mục, tải tệp lên hoặc tải ZIP bản nháp. Dấu chấm bên cạnh tên tab báo có chỉnh sửa chưa lưu. **Thao tác tệp** gồm so sánh, lịch sử, Git Blame và đọc lại tệp. Trên điện thoại, chọn **Thêm** trước. Menu **Phát hành** hiển thị các lệnh kiểm tra, gửi bản nháp và xem lịch sử theo quyền của bạn.
 
 Vào Quản trị → Hệ thống nâng cao → Trình chỉnh sửa mã nguồn. Mở các file trong nhiều tab, chỉnh sửa rồi lưu từng file. Lưu chỉ cập nhật bản nháp riêng. Chọn các tệp muốn gửi trong danh sách thay đổi. Bấm Push GitHub, kiểm tra kho, nhánh và nội dung rồi xác nhận. Chờ kiểm tra, merge và trạng thái Đã triển khai trước khi kiểm tra kết quả trên production.
 

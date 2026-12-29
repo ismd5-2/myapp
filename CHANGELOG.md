@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Trình chỉnh sửa mã nguồn](CODE_EDITOR.md) đưa cây tệp và khung soạn thảo lên cao hơn, đánh dấu tệp đang mở và giữ nguyên các tab khi gõ. Các lệnh so sánh, lịch sử và phát hành nằm trong menu theo ngữ cảnh.
+
 - [MCP 1.182.0](docs/ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) cho phép đặt thời gian chờ tin nhóm từ 2 đến 300 giây cho từng ứng dụng Zalo và Telegram, mặc định 25 giây. Máy chủ kiểm tra lại khi mất tín hiệu và kết thúc yêu cầu nếu truy vấn bị kẹt. Đổi thời gian chờ giữ nguyên kết nối OAuth, hộp thư và webhook.
 
 - [Telegram Bot 1.181.0 và addon 1.9.0](docs/TELEGRAM_STOREFRONT.md) cảnh báo ID trùng giữa hệ thống, Core và addon. Quản trị viên có thể kiểm tra webhook, xem trước, xác nhận chuyển vai trò và khôi phục cấu hình.
