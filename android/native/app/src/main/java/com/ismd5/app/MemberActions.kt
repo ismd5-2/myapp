@@ -39,7 +39,7 @@ internal class MemberActions(
 
     fun search(text: String, kind: String) {
         val ui = read()
-        if (ui.portal !in setOf(Portal.PRODUCTS, Portal.WALLET, Portal.SUPPORT) || ui.busy ||
+        if (ui.portal !in setOf(Portal.PRODUCTS, Portal.WALLET, Portal.SUPPORT, Portal.ORDERS) || ui.busy ||
             ui.screen != Screen.SESSION || !foreground() || ui.session !is SessionSnapshot.Verified) return
         write(ui.copy(account = AccountUi(search = text.trim(), kind = kind, unread = ui.account.unread)))
     }
@@ -131,11 +131,74 @@ internal class MemberActions(
             AccountUi(unread = account.unread)
         }
     }
+    fun openTool(id: String) {
+        val page = read().portal
+        if (page !in setOf(Portal.HOME, Portal.ADDONS) || LocalTool.forId(id) == null) return
+        run(page) { account, owner ->
+            val listed = if (page == Portal.HOME) account.home?.addons?.any { it.path == "/addons/$id" }
+                else account.addons?.any { it.id == id && it.enabled }
+            require(listed == true)
+            val available = withContext(Dispatchers.IO) { api.myAddons() }
+            val item = available.singleOrNull { it.id == id && it.enabled }
+            if (item == null && active(owner)) write(read().copy(noticeId = R.string.tool_denied))
+            account.copy(tool = item, addons = available.takeIf { page == Portal.ADDONS },
+                loaded = item != null || page != Portal.HOME)
+        }
+    }
+
+    fun closeTool() {
+        val ui = read()
+        write(ui.copy(account = ui.account.copy(tool = null)))
+    }
+
     fun toggle(item: MyAddon, option: AddonOption, value: Boolean) = run(Portal.ADDONS) { account, _ ->
         require(account.addons?.contains(item) == true)
         withContext(Dispatchers.IO) { api.setAddon(item, option, value) }
         account.copy(loaded = false)
     }
+    fun filterShop(value: String, kind: String) {
+        val ui = read()
+        val user = ui.session as? SessionSnapshot.Verified ?: return
+        if (!foreground() || ui.busy || ui.screen != Screen.DASHBOARD || !ui.adminSection.permitted(user.admin)) return
+        when (ui.adminSection) {
+            AdminSection.ORDERS -> if (kind.isNotEmpty() || value !in setOf("", "fulfilled", "refunded")) return
+            AdminSection.PRODUCTS -> if (kind !in setOf("", "digital", "service", "addon") || value.length > 100 || value.any(Char::isISOControl)) return
+            else -> return
+        }
+        write(ui.copy(shopFilter = value.trim(), shopKind = kind, adminPage = 1, cursors = emptyList(),
+            adminContent = null, adminError = false))
+    }
+    fun refund(item: AdminOrder, reason: String) =
+        shopWrite(AdminSection.ORDERS, { it.order == item }, R.string.order_refunded) { access ->
+            api.refundOrder(access, item, reason)
+        }
+
+    fun saveItem(item: CatalogItem, name: String, price: Long, active: Boolean) =
+        shopWrite(AdminSection.PRODUCTS, { it.product == item }, R.string.account_saved) { access ->
+            api.updateCatalogItem(access, item, name, price, active)
+        }
+
+    private fun shopWrite(section: AdminSection, match: (AdminRow) -> Boolean, success: Int,
+                          action: (AdminAccess) -> Unit) {
+        val ui = read()
+        val user = ui.session as? SessionSnapshot.Verified ?: return
+        if (!foreground() || ui.busy || ui.inboxOpen || ui.screen != Screen.DASHBOARD || ui.adminSection != section ||
+            !section.permitted(user.admin) || !user.admin.can("commerce.write") ||
+            ui.adminContent?.rows?.count(match) != 1) return
+        operation {
+            val result = try {
+                withContext(Dispatchers.IO) { action(user.admin) }
+                success
+            } catch (_: ShopChanged) { R.string.order_changed }
+            catch (e: HttpFailure) {
+                if (e.code !in setOf(404, 409)) throw e
+                R.string.order_changed
+            }
+            if (active(user.userId) && read().screen == Screen.DASHBOARD && read().adminSection == section)
+                write(read().copy(adminContent = null, adminPage = 1, cursors = emptyList(), noticeId = result))
+        }
+    }
+
     fun review(item: PendingReview, approve: Boolean, reason: String, verified: Boolean) {
         val ui = read()
         val session = ui.session as? SessionSnapshot.Verified ?: return

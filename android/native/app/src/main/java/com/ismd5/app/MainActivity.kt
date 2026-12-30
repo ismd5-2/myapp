@@ -34,7 +34,7 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val notice: String? = null, val noticeId: Int? = null, val browserUrl: String? = null,
     val maintenance: Boolean = false, val siteName: String = "",
     val adminSection: AdminSection = AdminSection.OVERVIEW, val adminPage: Int = 1,
-    val adminContent: AdminContent? = null,
+    val adminContent: AdminContent? = null, val shopFilter: String = "", val shopKind: String = "",
     val adminError: Boolean = false, val selectedOperation: NativeOperation? = null,
     val userQuery: String = "", val userSelection: AdminUser? = null,
     val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false,
@@ -42,10 +42,11 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val draft: TicketDraft = TicketDraft(), val preview: android.graphics.Bitmap? = null,
     val portal: Portal = Portal.HOME, val account: AccountUi = AccountUi(), val thread: SupportThread? = null,
     val cursors: List<String> = emptyList(),
+    val inboxFilter: InboxFilter = InboxFilter(),
     val inboxOpen: Boolean = false, val inbox: NativeInbox? = null, val inboxError: Boolean = false)
 
 class AuthViewModel(app: Application) : AndroidViewModel(app) {
-    private val api = NativeApi("https://${BuildConfig.SITE_HOST}/", AndroidSessionVault(app))
+    private val api = NativeApi("https://${BuildConfig.SITE_HOST}/", DeviceInbox.vault(app))
     private val mutable = MutableStateFlow(AuthUi())
     val state = mutable.asStateFlow()
     internal val tickets = TicketActions(api, { mutable.value }, { mutable.value = it }, ::active, { foreground }, ::operation)
@@ -378,12 +379,14 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     fun background() {
         rememberPage()
         foreground = false
+        DeviceInbox.foreground(getApplication(), false)
         inboxDirty = false
         stopObserver()
         if (privateSession) mutable.value = AuthUi(screen = Screen.CONNECT)
     }
     fun foreground() {
         foreground = true
+        DeviceInbox.foreground(getApplication(), true)
         if (privateSession) connect(language)
         else if (challenge?.kind == ChallengeKind.APPROVAL) listen(challenge)
     }
@@ -503,17 +506,50 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         mutable.value = mutable.value.copy(inboxOpen = true, inboxError = false)
         loadInbox()
     }
-    fun closeInbox() { inboxDirty = false; mutable.value = mutable.value.copy(inboxOpen = false, inbox = null, inboxError = false) }
+    fun closeInbox() { inboxDirty = false; mutable.value = mutable.value.copy(inboxOpen = false, inbox = null, inboxFilter = InboxFilter(), inboxError = false) }
+    fun filterInbox(filter: InboxFilter) {
+        val current = mutable.value
+        if (!foreground || !current.inboxOpen || current.busy || !privateSession) return
+        mutable.value = current.copy(inboxFilter = filter, inbox = null, inboxError = false)
+        loadInbox()
+    }
+    fun deviceNotices(owner: String, enabled: Boolean) {
+        val state = mutable.value
+        if (!foreground || state.screen != Screen.SESSION || state.portal != Portal.PREFERENCES || state.busy ||
+            (state.session as? SessionSnapshot.Verified)?.userId != owner) return
+        if (!enabled) {
+            DeviceInbox.disable(getApplication())
+            mutable.value = state.copy(noticeId = R.string.device_off)
+            return
+        }
+        operation {
+            val latest = withContext(Dispatchers.IO) {
+                val saved = DeviceInbox.vault(getApplication()).snapshot() ?: return@withContext null
+                saved.fill(0)
+                api.inbox()
+            }
+            if (active(owner) && mutable.value.portal == Portal.PREFERENCES) {
+                if (latest == null) {
+                    mutable.value = mutable.value.copy(noticeId = R.string.device_remember)
+                    return@operation
+                }
+                val ok = runCatching { DeviceInbox.enable(getApplication(), owner, latest) }.getOrDefault(false)
+                mutable.value = mutable.value.copy(noticeId = if (ok) R.string.device_on else R.string.device_blocked)
+            }
+        }
+    }
     fun loadInbox(append: Boolean = false) {
         val current = mutable.value
         if (!foreground || !privateSession || !current.inboxOpen || job?.isActive == true) return
+        val owner = (current.session as? SessionSnapshot.Verified)?.userId ?: return
         val cursor = if (append) current.inbox?.nextCursor ?: return else null
         val epoch = sessionEpoch
         inboxDirty = false
         operation {
             try {
-                val result = withContext(Dispatchers.IO) { api.inbox(cursor) }
+                val result = withContext(Dispatchers.IO) { api.inbox(cursor, current.inboxFilter) }
                 if (!foreground || !privateSession || sessionEpoch != epoch || !mutable.value.inboxOpen) return@operation
+                if (!append && current.inboxFilter == InboxFilter()) DeviceInbox.seen(getApplication(), owner, result)
                 val items = if (append) ((mutable.value.inbox?.items ?: emptyList()) + result.items).distinctBy { it.id }.takeLast(100) else result.items
                 mutable.value = mutable.value.copy(inbox = result.copy(items = items), inboxError = false,
                     account = mutable.value.account.copy(unread = result.unread))
@@ -532,6 +568,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         operation {
             withContext(Dispatchers.IO) { if (item.read) api.markUnread(id) else api.readNotification(id) }
             if (!foreground || !mutable.value.inboxOpen) return@operation
+            if (mutable.value.inboxFilter.unread) inboxDirty = true
             val inbox = mutable.value.inbox ?: return@operation
             val count = (inbox.unread + if (item.read) 1 else -1).coerceAtLeast(0)
             mutable.value = mutable.value.copy(inbox = inbox.copy(items = inbox.items.map {
@@ -567,6 +604,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         val session = if (result is SessionSnapshot.AdminVerificationRequired)
             SessionSnapshot.Verified(result.userId, AdminAccess(false, emptySet())) else result
         privateSession = session != SessionSnapshot.Guest
+        DeviceInbox.reconcile(getApplication(), (session as? SessionSnapshot.Verified)?.userId)
         if (session !is SessionSnapshot.Verified) tickets.reset()
         if (!privateSession) { permissionsDirty = false; returnSection = null; returnPage = Portal.HOME }
         val focus = if (session is SessionSnapshot.Verified) approvalLink else null
@@ -747,6 +785,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         mutable.value = mutable.value.copy(noticeId = R.string.password_reset)
     }
     fun logout() = operation {
+        DeviceInbox.disable(getApplication())
         stopObserver()
         privateSession = false
         approvalLink = null
@@ -933,7 +972,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         val verified = mutable.value.session as? SessionSnapshot.Verified ?: return
         if (mutable.value.screen != Screen.DASHBOARD || !section.permitted(verified.admin)) return
         if (mutable.value.adminSection == section) return
-        mutable.value = mutable.value.copy(adminSection = section, selectedOperation = null, adminPage = 1, cursors = emptyList(),
+        mutable.value = mutable.value.copy(adminSection = section, selectedOperation = null, shopFilter = "", shopKind = "", adminPage = 1, cursors = emptyList(),
             adminContent = null, adminError = false, userQuery = "",
             userSelection = null, userActivity = null, userActivityError = false)
     }
@@ -943,7 +982,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             delta !in setOf(-1, 1) || delta == 1 && state.adminContent?.hasNext != true) return
         val next = state.adminPage + delta
         if (next !in 1..10000) return
-        val cursors = if (state.adminSection !in setOf(AdminSection.ORDERS, AdminSection.DEPOSITS, AdminSection.AFFILIATE, AdminSection.SUPPORT)) emptyList()
+        val cursors = if (state.adminSection !in setOf(AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.DEPOSITS, AdminSection.AFFILIATE, AdminSection.SUPPORT)) emptyList()
             else if (delta == 1) state.cursors + (state.adminContent?.nextCursor ?: return) else state.cursors.dropLast(1)
         mutable.value = state.copy(adminPage = next, cursors = cursors, adminContent = null, adminError = false,
             userSelection = null, userActivity = null, userActivityError = false)
@@ -963,10 +1002,16 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val section = mutable.value.adminSection
                 val page = mutable.value.adminPage
-                val query = if (section == AdminSection.USERS) mutable.value.userQuery else ""
-                val result = withContext(Dispatchers.IO) { api.adminPage(section, page, query, current.cursors.lastOrNull()) }
-                if (mutable.value.screen == Screen.DASHBOARD && mutable.value.adminSection == section &&
-                    mutable.value.adminPage == page && mutable.value.userQuery == query)
+                val query = when (section) {
+                    AdminSection.USERS -> current.userQuery
+                    AdminSection.PRODUCTS -> current.shopFilter
+                    else -> ""
+                }
+                val status = if (section == AdminSection.ORDERS) current.shopFilter else ""
+                val result = withContext(Dispatchers.IO) { api.adminPage(section, page, query, current.cursors.lastOrNull(), status, current.shopKind) }
+                if (active(verified.userId) && mutable.value.screen == Screen.DASHBOARD && mutable.value.adminSection == section &&
+                    mutable.value.adminPage == page && mutable.value.userQuery == current.userQuery && mutable.value.shopFilter == current.shopFilter &&
+                    mutable.value.shopKind == current.shopKind)
                     mutable.value = mutable.value.copy(adminContent = result, adminError = false)
             } catch (error: HttpFailure) {
                 if (error.code in setOf(401, 403, 423)) throw error
@@ -1002,12 +1047,20 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
 class MainActivity : ComponentActivity() {
     private var model: AuthViewModel? = null
     private var openUpdates by mutableStateOf(false)
+    private var openInbox by mutableStateOf<String?>(null)
+    private fun readInboxIntent(source: Intent) {
+        if (source.action == DeviceInbox.OPEN && source.data == null) {
+            openInbox = source.getStringExtra("subscription")
+            source.removeExtra("subscription")
+        }
+    }
     override fun onSaveInstanceState(outState: Bundle) {
         intent.data = null
         super.onSaveInstanceState(outState)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        readInboxIntent(intent)
         if(intent.getBooleanExtra("open_update",false)) openUpdates=true
         model?.receiveLink(intent.dataString)
         intent.data = null
@@ -1015,6 +1068,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        readInboxIntent(intent)
         openUpdates=intent?.getBooleanExtra("open_update",false)==true
         setContent {
             val vm: AuthViewModel = viewModel()
@@ -1029,8 +1083,16 @@ class MainActivity : ComponentActivity() {
             }
             LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.foreground() }
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.background() }
+            LaunchedEffect(openInbox, ui.session, ui.busy, ui.screen) {
+                val token = openInbox ?: return@LaunchedEffect
+                if (ui.busy || ui.screen == Screen.CONNECT) return@LaunchedEffect
+                openInbox = null
+                val owner = (ui.session as? SessionSnapshot.Verified)?.userId ?: return@LaunchedEffect
+                if (ui.screen in setOf(Screen.SESSION, Screen.DASHBOARD) &&
+                    DeviceInbox.target(applicationContext, token, owner)) vm.openInbox()
+            }
             NativeTheme {
-                LaunchedEffect(ui.screen, ui.adminSection, ui.adminPage, ui.adminError, ui.busy) {
+                LaunchedEffect(ui.screen, ui.adminSection, ui.adminPage, ui.adminContent == null, ui.adminError, ui.busy) {
                     if (ui.screen == Screen.DASHBOARD && !ui.busy && ui.adminContent == null && !ui.adminError) vm.loadAdmin()
                 }
                 LaunchedEffect(ui.screen, ui.portal) {
@@ -1070,7 +1132,7 @@ class MainActivity : ComponentActivity() {
 @Composable internal fun AuthScreen(ui: AuthUi, vm: AuthViewModel, language: String, browser: (String) -> Unit) {
     if (ui.inboxOpen && ui.session is SessionSnapshot.Verified && ui.screen in setOf(Screen.SESSION, Screen.DASHBOARD))
         NotificationInbox(ui.inbox, ui.busy, ui.inboxError, vm::closeInbox, { vm.loadInbox() }, { vm.loadInbox(true) }, vm::readNotice,
-            vm::readAll, { id -> vm.closeInbox(); vm.portal(Portal.SECURITY, id) })
+            vm::readAll, { id -> vm.closeInbox(); vm.portal(Portal.SECURITY, id) }, ui.inboxFilter, vm::filterInbox)
     ui.thread?.let { SupportDialog(it, ui, vm) }
     if (ui.screen == Screen.SESSION && ui.session is SessionSnapshot.Verified) MemberDialogs(ui, vm)
     val snackbar = remember { SnackbarHostState() }
@@ -1136,7 +1198,8 @@ class MainActivity : ComponentActivity() {
                     vm::searchAdminUsers, vm::selectAdminUser, vm::clearAdminUser, vm::loadAdminUserActivity,
                     access.can("users.write"), (ui.session as SessionSnapshot.Verified).userId,
                     vm::updateAdminUser, ui.selectedOperation, vm::inspectOperation, vm::closeOperation, vm::openInbox,
-                    vm::goHome, vm::openTicket, { browser("https://${BuildConfig.SITE_HOST}/admin") }, vm.member::review)
+                    vm::goHome, vm::openTicket, { browser("https://${BuildConfig.SITE_HOST}/admin") }, vm.member::review,
+                    ui.shopFilter, ui.shopKind, vm.member::filterShop, vm.member::refund, vm.member::saveItem)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, stringResource(R.string.app_name)) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.

@@ -1,6 +1,7 @@
 package com.ismd5.core
 
 import kotlinx.serialization.json.*
+import okio.ByteString.Companion.encodeUtf8
 
 internal val NOTICE_CATEGORIES = setOf("security", "system", "account", "messages", "addons")
 
@@ -41,4 +42,25 @@ data class NativeInbox(val items: List<NativeNotice>, val unread: Int, val nextC
             return NativeInbox(items, unread, next)
         }
     }
+}
+
+data class InboxFilter(val query: String = "", val category: String = "", val unread: Boolean = false) {
+    internal fun parameters() = buildList {
+        require(query.length <= 100 && query.none(Char::isISOControl))
+        require(category.isEmpty() || category in NOTICE_CATEGORIES)
+        if (query.isNotBlank()) add("q" to query.trim())
+        if (category.isNotEmpty()) add("category" to category)
+        if (unread) add("unread" to "1")
+    }
+}
+
+fun noticeOwner(userId: String): String = ("inbox-v1/" + userId).encodeUtf8().sha256().hex()
+
+// The server orders the authenticated inbox by descending ObjectId. Remember the
+// newest seen ID even when that item is already read, including across restarts.
+data class NoticeUpdate(val latest: String, val alert: Boolean)
+fun NativeInbox.after(previous: String?): NoticeUpdate {
+    val latest = maxOf(previous.orEmpty(), items.maxOfOrNull { it.id }.orEmpty())
+    val alert = previous != null && unread > 0 && items.any { !it.read && it.id > previous }
+    return NoticeUpdate(latest, alert)
 }

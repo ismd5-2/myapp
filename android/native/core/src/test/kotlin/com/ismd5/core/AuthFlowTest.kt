@@ -613,6 +613,138 @@ class AuthFlowTest {
         assertEquals("/api/support/tickets/$customer/attachments/$sku", server.takeRequest().path)
     }
 
+    @Test fun backgroundInboxUsesTheRememberedOwnerButNeverAdminProof() {
+        val snapshot = ("v2 " + server.url("/") + "\n__Host-auth_token=member; Max-Age=3600; Path=/; Secure; HttpOnly" +
+            "\nadmin_device_$customer=" + "1".repeat(64) + "; Max-Age=3600; Path=/; Secure; HttpOnly").toByteArray()
+        val profile = """{"user":{"_id":"$customer","active":true,"permissions":{"login":true},"accountControl":{"forcePasswordChange":false}}}"""
+        val stored = snapshot.clone()
+        vault.write(stored)
+        server.enqueue(response(data = profile))
+        server.enqueue(response(data = """{"items":[],"unread":0}"""))
+        assertEquals(0, api.backgroundInbox(snapshot, noticeOwner(customer))?.unread)
+        assertTrue(snapshot.all { it == 0.toByte() })
+        for (path in listOf("/api/auth/me", "/api/notifications/inbox")) {
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals(path, request.path)
+            val cookie = request.getHeader("Cookie")!!
+            assertTrue(cookie.contains("__Host-auth_token=member"))
+            assertFalse(cookie.contains("admin_device_"))
+        }
+        server.enqueue(response(data = profile))
+        assertNull(api.backgroundInbox(stored.clone(), noticeOwner(sku)))
+        server.enqueue(response(data = profile.replace("false", "true")))
+        assertNull(api.backgroundInbox(stored.clone(), noticeOwner(customer)))
+        assertNull(api.backgroundInbox(byteArrayOf(), noticeOwner(customer)))
+        assertEquals(4, server.requestCount)
+        assertArrayEquals(stored, vault.data)
+    }
+
+    @Test fun inboxFiltersAreSentToTheServerWithEveryPage() {
+        server.enqueue(response(data = """{"items":[],"unread":3}"""))
+        assertEquals(3, api.inbox(sku, InboxFilter("  ab & cd  ", "account", true)).unread)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals(sku, url.queryParameter("cursor"))
+        assertEquals("ab & cd", url.queryParameter("q"))
+        assertEquals("account", url.queryParameter("category"))
+        assertEquals("1", url.queryParameter("unread"))
+        for (invalid in listOf(InboxFilter("a".repeat(101)), InboxFilter("", "other"), InboxFilter("x\ny")))
+            assertThrows(IllegalArgumentException::class.java) { api.inbox(filter = invalid) }
+        assertEquals(1, server.requestCount)
+    }
+
+    private val commerceRead = AdminAccess(true, setOf("commerce.read"))
+    private val commerceWrite = AdminAccess(true, setOf("commerce.read", "commerce.write"))
+    private fun adminOrder(status: String = "fulfilled") =
+        shopOrder(status).dropLast(1) + ""","userId":"$customer"}"""
+
+    @Test fun shoppingFiltersPersistAcrossPagesAndRejectUnsupportedCombinations() {
+        server.enqueue(response(data = """{"items":[]}"""))
+        api.accountPage(AccountList.ORDERS, sku, kind = "refunded")
+        val orders = server.takeRequest().requestUrl!!
+        assertEquals(sku, orders.queryParameter("cursor"))
+        assertEquals("refunded", orders.queryParameter("status"))
+        assertNull(orders.queryParameter("kind"))
+        server.enqueue(response(data = """{"items":[]}"""))
+        api.adminPage(AdminSection.PRODUCTS, 2, "reports", sku, kind = "service")
+        val products = server.takeRequest().requestUrl!!
+        assertEquals("service", products.queryParameter("kind"))
+        assertEquals("reports", products.queryParameter("q"))
+        assertEquals(sku, products.queryParameter("cursor"))
+        assertThrows(IllegalArgumentException::class.java) { api.accountPage(AccountList.ORDERS, null, kind = "addon") }
+        assertThrows(IllegalArgumentException::class.java) { api.adminPage(AdminSection.ORDERS, 1, "", null, kind = "service") }
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun onlyAnUnchangedFulfilledDongOrderCanBeRefunded() {
+        guest()
+        val data = adminOrder()
+        val refunded = adminOrder("refunded")
+        server.enqueue(response(data = """{"items":[$data]}"""))
+        val item = api.adminPage(AdminSection.ORDERS, 1, "", null, "fulfilled").rows.single().order!!
+        assertEquals("fulfilled", server.takeRequest().requestUrl!!.queryParameter("status"))
+        assertEquals("", item.order.lines.single().delivery)
+        assertThrows(IllegalArgumentException::class.java) { api.refundOrder(commerceRead, item, "test") }
+        assertThrows(IllegalArgumentException::class.java) { api.refundOrder(commerceWrite, item, " ") }
+        server.enqueue(response(data = """{"items":[$refunded]}"""))
+        assertThrows(ShopChanged::class.java) { api.refundOrder(commerceWrite, item, "test") }
+        assertEquals("GET", server.takeRequest().method)
+        assertEquals(5, server.requestCount)
+        server.enqueue(response(data = """{"items":[$data]}"""))
+        server.enqueue(response(data = """{"order":$refunded}"""))
+        assertEquals("refunded", api.refundOrder(commerceWrite, item, " test ").order.status)
+        assertEquals("/api/admin/commerce/orders?order=$sku&limit=1", server.takeRequest().path)
+        val refund = server.takeRequest()
+        assertEquals("/api/admin/commerce/orders/$sku/refund", refund.path)
+        assertEquals("POST", refund.method)
+        assertEquals("csrf-one", refund.getHeader("X-CSRF-Token"))
+        assertEquals("""{"reason":"test"}""", refund.body.readUtf8())
+    }
+
+    @Test fun starOrdersStayInTheirOwnCurrencyAndNeverUseTheWalletRefund() {
+        val stars = adminOrder().replace("VND", "XTR")
+        server.enqueue(response(data = """{"items":[$stars]}"""))
+        val item = api.adminContent(AdminSection.ORDERS).rows.single().order!!
+        assertEquals("XTR", item.order.currency)
+        assertFalse(item.refundable(commerceWrite))
+        assertThrows(IllegalArgumentException::class.java) { api.refundOrder(commerceWrite, item, "test") }
+        assertEquals(1, server.requestCount)
+        server.enqueue(response(data = stars))
+        assertEquals("XTR", api.order(sku).currency)
+        server.enqueue(response(data = stars.replace("XTR", "XYZ")))
+        assertThrows(ProtocolFailure::class.java) { api.order(sku) }
+    }
+
+    @Test fun catalogRechecksRevisionAndOnlyPreservesTheExpectedFields() {
+        guest()
+        val product = """{"id":"$sku","sku":"sample","name":"Sample","price":5000,"days":0,"active":true,"kind":"digital",
+            "currency":"VND","addon":"","requirePurchase":false,"delivery":"fixture-only","description":"Test",
+            "revision":2,"sales":1,"extra":"never-send"}"""
+        val newer = product.replace("2,", "3,")
+        server.enqueue(response(data = """{"items":[$product],"nextCursor":"$sku"}"""))
+        val content = api.adminContent(AdminSection.PRODUCTS, search = " Test ")
+        val item = content.rows.single().product!!
+        assertTrue(content.hasNext)
+        assertFalse(content.toString().contains("fixture-only"))
+        assertEquals("/api/admin/commerce/products?limit=20&q=Test", server.takeRequest().path)
+        assertThrows(IllegalArgumentException::class.java) { api.updateCatalogItem(commerceRead, item, "Sample", 9000, true) }
+        server.enqueue(response(data = newer))
+        assertThrows(ShopChanged::class.java) { api.updateCatalogItem(commerceWrite, item, "Sample", 9000, true) }
+        assertEquals("GET", server.takeRequest().method)
+        assertEquals(5, server.requestCount)
+        server.enqueue(response(data = product))
+        server.enqueue(response(data = newer.replace("5000", "9000")))
+        assertEquals(3L, api.updateCatalogItem(commerceWrite, item, "Sample", 9000, true).revision)
+        assertEquals("GET", server.takeRequest().method)
+        val put = server.takeRequest()
+        assertEquals("PUT", put.method)
+        assertEquals("/api/admin/commerce/products/$sku", put.path)
+        assertEquals("csrf-one", put.getHeader("X-CSRF-Token"))
+        val body = put.body.readUtf8()
+        assertTrue(body.contains("fixture-only") && body.contains(""""revision":2"""))
+        assertFalse(body.contains("never-send"))
+    }
+
     @Test fun deviceLabelsArePreferredWithoutLosingLegacyAgents() {
         val obj = kotlinx.serialization.json.Json.parseToJsonElement("""{"loginAlerts":true,"loginApproval":false,
             "singleLoginSession":false,"smtpReady":true,"pending":[{"_id":"$sku","createdAt":"now","expiresAt":"soon",

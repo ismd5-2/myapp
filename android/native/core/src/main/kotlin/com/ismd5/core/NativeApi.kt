@@ -42,7 +42,8 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         if (nativePasskey) builder.header("X-Native-Passkey", "native")
         builder.header("User-Agent", NATIVE_AGENT)
         val byteLimit = if (path == "/api/shop/checkout" || path == AccountList.ORDERS.path ||
-            path.startsWith("/api/shop/orders/")) MAX_ORDER_BYTES else MAX_BYTES
+            path.startsWith("/api/shop/orders/") || path == AdminSection.ORDERS.path ||
+            path.startsWith("/api/admin/commerce/orders/")) MAX_ORDER_BYTES else MAX_BYTES
         client.newCall(builder.build()).execute().use { response ->
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
@@ -78,9 +79,31 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     fun observe(challenge: PendingChallenge? = null, callback: (SessionEvent) -> Unit): AutoCloseable =
         sessionObserver(base.toString(), client.newBuilder().callTimeout(0, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS).build(), challenge, callback)
-    @Synchronized fun inbox(cursor: String? = null): NativeInbox {
+    @Synchronized fun inbox(cursor: String? = null, filter: InboxFilter = InboxFilter()): NativeInbox {
         require(cursor == null || objectId.matches(cursor))
-        return NativeInbox.from(request("/api/notifications/inbox", query = cursor?.let { "cursor" to it }), false)
+        return NativeInbox.from(request("/api/notifications/inbox", query = cursor?.let { "cursor" to it },
+            extraQuery = filter.parameters()), false)
+    }
+
+    // A fresh client for the job. Never persist a rotated cookie, present the Admin proof
+    // or clear the interactive client's vault from a background request.
+    @Synchronized fun backgroundInbox(session: ByteArray, expected: String): NativeInbox? {
+        val isolated = NativeApi(base.toString(), client)
+        try {
+            try { isolated.cookies.restore(session) } catch (_: ProtocolFailure) { return null }
+            isolated.cookies.forgetProof()
+            val user = isolated.request("/api/auth/me").obj("user")
+            if (noticeOwner(user.id("_id")) != expected || !user.flag("active") ||
+                !user.obj("permissions").flag("login") || user.obj("accountControl").flag("forcePasswordChange")) return null
+            if ("emailVerification" in user) {
+                val verification = user.obj("emailVerification")
+                if ("required" in verification && verification.flag("required") && !verification.flag("verified")) return null
+            }
+            return isolated.inbox()
+        } finally {
+            isolated.cookies.clearSession()
+            session.fill(0)
+        }
     }
     @Synchronized fun preferences() = NotificationPrefs.from(request("/api/notifications/preferences"))
     @Synchronized fun updatePreferences(old: NotificationPrefs, next: NotificationPrefs) =
@@ -162,13 +185,14 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     @Synchronized fun accountPage(type: AccountList, cursor: String?, search: String = "", kind: String = ""): AccountPage {
         require(search.length <= 100 && search.none(Char::isISOControl))
-        require(kind.isEmpty() || type == AccountList.PRODUCTS && kind in productKinds)
+        require(kind.isEmpty() || type == AccountList.PRODUCTS && kind in productKinds ||
+            type == AccountList.ORDERS && kind in setOf("fulfilled", "refunded"))
         val filters = buildList {
             if (search.isNotBlank()) {
                 require(type in setOf(AccountList.PRODUCTS, AccountList.WALLET, AccountList.SUPPORT))
                 add((if (type == AccountList.SUPPORT) "search" else "q") to search.trim())
             }
-            if (kind.isNotEmpty()) add("kind" to kind)
+            if (kind.isNotEmpty()) add((if (type == AccountList.ORDERS) "status" else "kind") to kind)
         }
         require(cursor == null || AccountPage.validCursor(type, cursor))
         val parameter = if (type in setOf(AccountList.ACTIVITY, AccountList.DEPOSITS, AccountList.COMMISSIONS)) "before" else "cursor"
@@ -311,23 +335,26 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     @Synchronized fun adminContent(section: AdminSection, page: Int = 1, search: String = ""): AdminContent {
         return adminPage(section, page, search, null)
     }
-    @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?): AdminContent {
+    @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?, status: String = "", kind: String = ""): AdminContent {
         require(page in 1..10000)
-        val byCursor = section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
+        val byCursor = section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
         require(cursor == null || byCursor && objectId.matches(cursor))
         require(!byCursor || (page == 1) == (cursor == null))
         require(search.length <= 100 && search.none(Char::isISOControl))
-        require(section == AdminSection.USERS || search.isEmpty())
+        require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
+        require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
+        require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
-        val byteLimit = if (section == AdminSection.ORDERS) MAX_ORDER_BYTES else MAX_BYTES
+        val byteLimit = if (section in setOf(AdminSection.ORDERS, AdminSection.PRODUCTS)) MAX_ORDER_BYTES else MAX_BYTES
         val url = base.newBuilder().encodedPath(section.path).apply {
             if (section.pageable) {
                 if (!byCursor) addQueryParameter("page", page.toString())
                 cursor?.let { addQueryParameter(if (section in setOf(AdminSection.DEPOSITS, AdminSection.AFFILIATE)) "before" else "cursor", it) }
                 if (section == AdminSection.ORDERS) addQueryParameter("limit", ORDER_LIMIT)
                 else addQueryParameter("limit", "20")
-                if (section == AdminSection.USERS && search.isNotBlank())
-                    addQueryParameter("q", search.trim())
+                if (kind.isNotEmpty()) addQueryParameter("kind", kind)
+                if (status.isNotEmpty()) addQueryParameter("status", status)
+                if (search.isNotBlank()) addQueryParameter("q", search.trim())
             }
         }.build()
         client.newCall(Request.Builder().url(url).header("Accept", "application/json")

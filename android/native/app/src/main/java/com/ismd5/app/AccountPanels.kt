@@ -197,6 +197,7 @@ private enum class Choice(val label: Int) {
     val current = ui.account.preferences ?: return
     var proposed by remember(current) { mutableStateOf(current) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DeviceNoticePanel(ui, vm)
         Text(stringResource(R.string.security_locked), style = MaterialTheme.typography.bodyMedium)
         proposed.channels.forEach { (key, value) ->
             MorphePanel {

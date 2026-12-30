@@ -46,9 +46,9 @@ data class Line(val id: String, val name: String, val kind: String, val quantity
     override fun toString() = "Line(id=$id, quantity=$quantity)"
 }
 
-private fun JsonObject.checkedLines(orderStatus: String? = null): List<Line> {
+private fun JsonObject.checkedLines(orderStatus: String? = null, currency: String = "VND"): List<Line> {
     val lines = items().map { Line.read(it, orderStatus) }
-    if (text("currency") != "VND" || lines.size > 20 || lines.distinctBy { it.id }.size != lines.size ||
+    if (text("currency") != currency || lines.size > 20 || lines.distinctBy { it.id }.size != lines.size ||
         lines.sumOf { it.subtotal } != number("total", 0, VND_LIMIT * 1980)) throw ProtocolFailure()
     return lines
 }
@@ -91,15 +91,16 @@ data class Cart internal constructor(val owner: String, val revision: Long, val 
 }
 
 data class ShopOrder(val id: String, val reference: String, val status: String, val createdAt: String,
-                     val total: Long, val lines: List<Line>, val reason: String) {
+                     val total: Long, val lines: List<Line>, val reason: String, val currency: String = "VND") {
     companion object {
         internal fun from(data: JsonObject): ShopOrder {
             val status = data.text("status")
             if (status !in setOf("fulfilled", "refunded")) throw ProtocolFailure()
-            val lines = data.checkedLines(status)
+            val currency = data.orderCurrency()
+            val lines = data.checkedLines(status, currency)
             if (lines.isEmpty()) throw ProtocolFailure()
             return ShopOrder(data.id(), data.text("reference"), status, data.text("createdAt"),
-                data.number("total", 1), lines, data.display("refundReason", 500))
+                data.number("total", 1), lines, data.display("refundReason", 500), currency)
         }
     }
 }
@@ -129,7 +130,7 @@ fun NativeApi.checkout(cart: Cart): ShopOrder {
         put("idempotencyKey", cart.quote)
     })
     val order = ShopOrder.from(data.obj("order"))
-    if (order.total != cart.total || order.lines.map { Triple(it.id, it.quantity, it.price) } !=
+    if (order.currency != "VND" || order.total != cart.total || order.lines.map { Triple(it.id, it.quantity, it.price) } !=
         cart.lines.map { Triple(it.id, it.quantity, it.price) }) throw ProtocolFailure()
     return order
 }

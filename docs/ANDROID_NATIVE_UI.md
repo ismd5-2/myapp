@@ -1,27 +1,42 @@
-# ISMD5 Native · Giao diện và xác thực 0.9.0
+# ISMD5 Native · Giao diện và xác thực 0.10.0
 
-Gói `com.ismd5.app` trong `android/native` dùng Kotlin và Jetpack Compose. Mã phiên bản là 19. Đối chiếu lại với kho phát hành trước khi cấp bản ký. Các ứng dụng Agent, NotifyVN và TWA giữ nguyên.
+Gói `com.ismd5.app` trong `android/native` dùng Kotlin và Jetpack Compose. Mã phiên bản là 20. Đối chiếu lại với kho phát hành trước khi cấp bản ký. Các ứng dụng Agent, NotifyVN và TWA giữ nguyên.
 
 ## Trang chủ và tài khoản
 
 Ứng dụng mở trang chủ. Tên và các liên kết liên hệ lấy từ hồ sơ công khai trên website qua HTTPS không kèm cookie. Chỉ mở SMS, email, Facebook hoặc Zalo khi người dùng bấm vào nút tương ứng. Nếu trang tùy chỉnh không có các mục này thì vẫn có nút mở website. App không chạy mã HTML hoặc JavaScript của trang.
 
-Sau khi đăng nhập, app gọi cùng API tổng quan với trang /app. Thông báo trong app được làm mới khi đang mở, còn tùy chọn Web Push điều khiển thông báo trên trình duyệt. Trình duyệt dùng phiên riêng khi mở nội dung của từng tiện ích hoặc các trang quản trị nâng cao.
+Sau khi đăng nhập, app gọi cùng API tổng quan với trang /app. Ứng dụng vẫn tự ghi nhớ phiên khi máy chủ cho phép. Khi mở tiện ích bằng trình duyệt hoặc vào các trang quản trị nâng cao trên web, trình duyệt dùng phiên riêng.
 
 Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, xem hoạt động, tạo, đổi tên và gỡ Passkey, thay đổi yêu cầu phê duyệt và thu hồi phiên khác. Trên thiết bị mới nhập mã email hoặc chờ thiết bị đang đăng nhập xác nhận rồi bấm Kiểm tra phê duyệt. Mở liên kết không tự duyệt. Kiểm tra IP, thiết bị và thời gian trước khi xác nhận. Vị trí ước tính chỉ được tra cứu khi bấm xem và có thể trống. Thiết bị chưa được xác minh quản trị chỉ nhận giao diện người dùng. Nút Quản trị mới mở bước xác minh thiết bị.
+
+## Thông báo và tiện ích trên máy
+
+- Trong Hồ sơ, mở tùy chọn thông báo và bật **Thông báo trên điện thoại này**. Cần có phiên đã lưu, có mạng và quyền thông báo của Android. Cài đặt này chỉ áp dụng trên máy hiện tại. Tùy chọn Web Push vẫn dành cho trình duyệt.
+- Khi ứng dụng đang mở, hộp thư nhận sự kiện trực tiếp. Khi ứng dụng ở nền, Android lên lịch kiểm tra khoảng 15 phút một lần và có thể trì hoãn nếu máy tiết kiệm pin. Để duyệt đăng nhập kịp thời, mở ứng dụng và vào Bảo mật. Chạm vào thông báo chỉ mở hộp thư sau khi xác minh phiên.
+- Khi bật, ứng dụng ghi nhận mốc hiện tại để tránh báo lại tin cũ. Thông báo dùng lời nhắc chung, không chứa nội dung thư. Tác vụ nền đọc phiên đã lưu và đối chiếu tài khoản qua `/api/auth/me` trước khi đọc hộp thư. Chứng thực thiết bị Admin không được gửi. Đăng xuất, đổi tài khoản hoặc phiên bị từ chối sẽ hủy đăng ký. Nếu tạm mất mạng, máy sẽ thử ở chu kỳ sau.
+- Trong Tiện ích, bật tiện ích được cấp quyền rồi chọn **Mở trong app**. Ứng dụng kiểm tra lại quyền trên máy chủ trước khi mở. Các thao tác xử lý văn bản, JSON, Base64, thành phần URL, UUID/NanoID, thời gian Unix và tạo QR tĩnh chạy trên điện thoại. Đóng cửa sổ để bỏ nội dung. Bản sao chủ động đưa vào bộ nhớ tạm chịu chính sách của Android.
+- Sau khi tạo mã QR trên Android 10 trở lên, chọn **Lưu mã QR vào thư viện** để lưu PNG trong `Pictures/ISMD5`. Ảnh này vẫn còn sau khi đóng tiện ích. Chỉ lưu nội dung mà bạn muốn đưa vào thư viện ảnh.
+- Mỗi lần nhập tối đa 32.768 ký tự UTF-16, JSON tối đa 48 cấp, QR tối đa 1.800 byte UTF-8 và tối đa 100 mã định danh. Dùng bản web cho các chức năng nâng cao hoặc các tiện ích khác.
 
 ## Mua hàng, ví và hỗ trợ
 
 - Tìm sản phẩm theo tên và loại. Giỏ đồng bộ với website. Máy chủ tính tiền theo báo giá gắn với tài khoản và phiên bản giỏ. Nếu giá hoặc giỏ thay đổi, tải lại và kiểm tra trước khi xác nhận. Khi cần xác minh lại bằng Passkey hoặc mật khẩu và mã xác thực theo chính sách tài khoản, app không tự gửi lại lệnh thanh toán. Kiểm tra lịch sử đơn trước khi thử lại sau khi mất kết nối.
-- Trong Đơn hàng, xem chi tiết, quyền sử dụng và nội dung bàn giao cho đơn đã hoàn tất. Không chia sẻ ảnh chụp nội dung bàn giao. Các đơn đã hoàn tiền không hiển thị nội dung này.
+- Trong Đơn hàng, lọc theo trạng thái hoàn tất hoặc hoàn tiền, xem chi tiết, quyền sử dụng và nội dung bàn giao cho đơn đã hoàn tất. Không chia sẻ ảnh chụp nội dung bàn giao. Các đơn đã hoàn tiền không hiển thị nội dung này.
 - Ví hiển thị chiều giao dịch và số dư sau mỗi giao dịch. Nhập số tiền trong giới hạn hiện hành để tạo yêu cầu nạp. Chuyển tiền trong ứng dụng ngân hàng theo thông tin trên phiếu. Tạo phiếu chưa làm tăng số dư.
 - Trong Giới thiệu, chia sẻ liên kết hoặc kiểm tra tiền bù trừ và số tiền dự kiến nhận trước khi chuyển hoa hồng về ví. Trong Tiện ích, tìm theo tên hoặc mã để bật, tắt, ghim và bỏ ghim.
 - Tạo và trả lời phiếu hỗ trợ, mở lại phiếu đã giải quyết hoặc chấm điểm. Dùng bộ chọn của hệ thống để đính kèm lần lượt tối đa năm ảnh. Bản nháp chỉ giữ trong bộ nhớ. Quản trị có thể ghi chú nội bộ khi có quyền.
 - Quản trị xem yêu cầu nạp tiền và hoa hồng theo quyền đọc. Chỉ người có quyền duyệt tương ứng được xác nhận quyết định. Đối soát khoản tiền thực nhận trước khi duyệt nạp.
 
+## Quản trị cửa hàng
+
+- Với quyền `commerce.read`, tìm sản phẩm theo từ khóa kết hợp loại sản phẩm và lọc đơn đã giao hoặc đã hoàn. Đơn Telegram Stars hiển thị đơn vị XTR. Danh sách quản trị loại bỏ nội dung bàn giao.
+- Với cả `commerce.write`, có thể sửa tên, giá và trạng thái bán. Ứng dụng đọc lại sản phẩm trước khi lưu, gửi phiên bản hiện tại để máy chủ phát hiện xung đột. Các trường bàn giao và quyền sử dụng được giữ nguyên.
+- Chỉ đơn VND đã giao mới có nút hoàn vào ví. Đọc lại mã đơn, tài khoản, số tiền và lý do trước khi xác nhận. Nếu dữ liệu thay đổi, tải lại để xem bản mới. Xác thực lại theo yêu cầu của máy chủ. Sau khi mất kết nối hãy đối chiếu lịch sử trước khi quyết định thử lại. Không tự phát lại lệnh ghi.
+
 ## Passkey
 
-Bản 0.9.0 dùng cùng chứng thư với bản thử 0.7.0 và 0.8.0. Cả ứng dụng và máy chủ lấy vân tay công khai từ trường `nativeSha256` trong `android/native/review-certificate.json`. Không thay chứng thư của các bản trước. Quan hệ mở URL và quyền chia sẻ thông tin đăng nhập được khai báo riêng. Cấu hình tin cậy của bản review cũ vẫn độc lập.
+Bản 0.10.0 dùng cùng chứng thư với bản thử 0.7.0, 0.8.0 và 0.9.0. Cả ứng dụng và máy chủ lấy vân tay công khai từ trường `nativeSha256` trong `android/native/review-certificate.json`. Không thay chứng thư của các bản trước. Quan hệ mở URL và quyền chia sẻ thông tin đăng nhập được khai báo riêng. Cấu hình tin cậy của bản review cũ vẫn độc lập.
 
 Máy chủ chọn cấu hình bằng APP_URL chính thức, không dùng Host do máy khách gửi. Tên miền production của bản Native bật mặc định với HTTPS. Các cài đặt khác mặc định tắt. Nếu cần ngừng ngay việc cấp và xác minh thử thách cho bản này, đặt `PASSKEY_NATIVE_ENABLED=false` trong môi trường tiến trình ứng dụng và triển khai lại theo quy trình được duyệt. Khi dùng tên miền riêng, chỉ bật sau khi kiểm tra APK, chứng thư và tên miền tương ứng. Không thay đổi danh sách tin cậy bằng dữ liệu trong yêu cầu của máy khách.
 
@@ -33,7 +48,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
 - Bốn nhóm điều hướng và 24 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
-- Hộp thư có bộ lọc chưa đọc trên các trang đã tải. Số chưa đọc do máy chủ trả về. Người dùng có thể tải thêm, làm mới và tự đánh dấu đã đọc.
+- Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.
 
 ## Xác thực
@@ -60,6 +75,8 @@ Trên điện thoại, thử cả tiếng Việt và tiếng Anh, cỡ chữ l�
 ## Phạm vi nghiệm thu
 
 Dùng tài khoản thử trên môi trường kiểm thử để đối chiếu giỏ giữa web và app, giá thay đổi, thiếu số dư, hủy xác minh, mất phản hồi sau khi thanh toán, đơn hoàn tiền, giới hạn nạp và bù trừ hoa hồng. Kiểm tra chuyển tài khoản trong lúc chọn ảnh, ảnh quá giới hạn, phiếu đã đóng và quyền ghi bị thu hồi. Không dùng giao dịch thật để chạy thử.
+
+Trên Android 13 trở lên, thử từ chối rồi cấp lại quyền thông báo, khởi động lại máy, nhận một thư mới, đọc trên web và kiểm tra khi đổi tài khoản. Thử phiên không có cookie lâu dài và xác nhận không thể bật thông báo nền. Đối chiếu một mã QR tiếng Việt và kiểm tra không hiện nút mở trong app khi quyền tiện ích bị thu hồi. Dùng dữ liệu thử để kiểm tra cập nhật đồng thời, đơn XTR và hủy xác nhận hoàn tiền. Không sử dụng đơn thật để thử.
 
 Trước khi đóng [A4](ANDROID_A4_ACCEPTANCE.md), kiểm tra đăng ký mở và đóng, thiết bị mới, khôi phục phiên sau khi khởi động lại, thu hồi quyền, CAPTCHA, email, mã 2FA và Passkey với đúng chứng chỉ và tài khoản kiểm thử. Kết quả mô phỏng không thay thế kiểm thử trực tiếp trên điện thoại.
 

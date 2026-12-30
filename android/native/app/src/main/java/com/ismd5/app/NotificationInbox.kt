@@ -1,6 +1,13 @@
 package com.ismd5.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.ismd5.core.InboxFilter
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,25 +23,38 @@ import com.ismd5.core.NativeInbox
 
 @Composable internal fun NotificationInbox(inbox: NativeInbox?, busy: Boolean, failed: Boolean,
     close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit,
-    readAll: () -> Unit, review: (String) -> Unit) {
+    readAll: () -> Unit, review: (String) -> Unit, filter: InboxFilter, change: (InboxFilter) -> Unit) {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        InboxPage(inbox, busy, failed, close, refresh, more, read, readAll, review)
+        InboxPage(inbox, busy, failed, close, refresh, more, read, readAll, review, filter, change)
     }
 }
 
 @Composable internal fun InboxContent(inbox: NativeInbox?, busy: Boolean, failed: Boolean,
     close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit) {
-    InboxPage(inbox, busy, failed, close, refresh, more, read, {}, {})
+    var filter by remember { mutableStateOf(InboxFilter()) }
+    InboxPage(inbox, busy, failed, close, refresh, more, read, {}, {}, filter) { filter = it }
 }
 
 @Composable private fun InboxPage(inbox: NativeInbox?, busy: Boolean, failed: Boolean,
     close: () -> Unit, refresh: () -> Unit, more: () -> Unit, read: (String) -> Unit,
-    readAll: () -> Unit, review: (String) -> Unit) {
+    readAll: () -> Unit, review: (String) -> Unit, filter: InboxFilter, change: (InboxFilter) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    var unreadOnly by remember { mutableStateOf(false) }
-    val notices = inbox?.items.orEmpty().filter { !unreadOnly || !it.read }
+    var query by remember(filter.query) { mutableStateOf(filter.query) }
+    var confirmAll by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun apply(next: InboxFilter) {
+        keyboard?.hide()
+        change(next.copy(query = query.trim()))
+    }
+    val notices = inbox?.items.orEmpty().filter {
+        (!filter.unread || !it.read) && (filter.category.isEmpty() || filter.category == it.category)
+    }
     val scroll = rememberLazyListState()
-    LaunchedEffect(unreadOnly) { scroll.scrollToItem(0) }
+    LaunchedEffect(filter) { scroll.scrollToItem(0) }
+    if (confirmAll) ConfirmAction(R.string.read_all, busy, { confirmAll = false }, {
+        confirmAll = false
+        readAll()
+    }) { Text(stringResource(R.string.read_all_scope)) }
     Box(Modifier.fillMaxSize().morpheBackdrop(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 680.dp).fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -55,13 +75,27 @@ import com.ismd5.core.NativeInbox
                     }
                 }
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilterChip(!unreadOnly, { unreadOnly = false }, { Text(stringResource(R.string.inbox_all)) })
-                        FilterChip(unreadOnly, { unreadOnly = true }, { Text(stringResource(R.string.inbox_filter_unread)) })
+                    OutlinedTextField(query, { if (it.length <= 100 && it.none(Char::isISOControl)) query = it },
+                        Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+                        label = { Text(stringResource(R.string.search_inbox)) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { apply(filter) }),
+                        trailingIcon = { TextButton({ apply(filter) }, enabled = !busy) { Text(stringResource(R.string.find_now)) } })
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(!filter.unread && filter.category.isEmpty(), { query = ""; change(InboxFilter()) },
+                            { Text(stringResource(R.string.inbox_all)) }, enabled = !busy)
+                        FilterChip(filter.unread, { apply(filter.copy(unread = !filter.unread)) },
+                            { Text(stringResource(R.string.inbox_filter_unread)) }, enabled = !busy)
+                        for ((key, label) in listOf("security" to R.string.inbox_security, "account" to R.string.profile_title,
+                            "messages" to R.string.messages, "system" to R.string.inbox_system, "addons" to R.string.addon_title)) {
+                            val active = filter.category == key
+                            FilterChip(active, { apply(filter.copy(category = if (active) "" else key)) },
+                                { Text(stringResource(label)) }, enabled = !busy)
+                        }
                     }
                 }
                 if ((inbox?.unread ?: 0) > 0) item {
-                    TextButton(onClick = readAll, enabled = !busy) { Text(stringResource(R.string.read_all)) }
+                    TextButton(onClick = { confirmAll = true }, enabled = !busy) { Text(stringResource(R.string.read_all)) }
                 }
                 if (failed) item {
                     MorphePanel {
@@ -101,7 +135,7 @@ import com.ismd5.core.NativeInbox
                 }
                 if (!busy && !failed && inbox != null && notices.isEmpty()) item {
                     MorphePanel {
-                        Text(stringResource(if (unreadOnly) R.string.inbox_no_unread else R.string.inbox_empty))
+                        Text(stringResource(if (filter != InboxFilter()) R.string.no_items else R.string.inbox_empty))
                     }
                 }
                 if (inbox?.nextCursor != null) item {
