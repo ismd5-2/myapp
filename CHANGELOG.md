@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Sao lưu · 1.196.0](docs/BACKUP_LIBRARY.md) thêm tổng quan kho, trạng thái xác minh và dung lượng ổ đĩa. Có thể tìm nhanh bản ghim, bản có thể trùng và bản chưa xác minh, lọc 7 hoặc 30 ngày, chọn nhiều bản và xem kết quả từng bản. Giữ lựa chọn và nội dung đang sửa khi kho thay đổi. Cải thiện thao tác trên điện thoại và chặn chuyển cả nhóm vào thùng rác nếu có bản ghim.
+
 - [Facebook & Messenger 1.195.1](docs/FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối) phân biệt lỗi phiên, ID, mạng, giới hạn yêu cầu và cầu nối Go/E2EE. Thẻ tài khoản hiển thị hướng xử lý theo lần kiểm tra mới nhất. Có thể mở biểu mẫu thay cấu hình khi cần xác thực.
 
 - [Facebook & Messenger 1.195.0](docs/FACEBOOK_MESSENGER.md) cho phép trò chuyện với mọi người, chọn chat riêng hoặc nhóm từ 50 hội thoại gần đây và cấp riêng bốn công cụ đọc MCP. Ảnh Docker đóng gói cầu nối Go 2.4.3 đã kiểm tra SHA-256. Giữ nguyên giới hạn của tài khoản cũ và quyền OAuth đã cấp.

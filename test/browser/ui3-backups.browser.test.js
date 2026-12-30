@@ -224,12 +224,14 @@ test(
               if (req.url().includes("/api/admin/backups?")) urls.push(req.url());
             });
             const retry = lang === "en" && theme === "dark" && width === 320;
+            let dashboardUnavailable = retry;
             if (retry) {
               let failed = false;
               await page.setRequestInterception(true);
               page.on("request", req => {
-                if (!failed && req.url().includes("/api/admin/backups?")) {
-                  failed = true;
+                const dashboard = req.url().endsWith("/api/admin/backups/library/dashboard");
+                if ((dashboardUnavailable && dashboard) || (!failed && req.url().includes("/api/admin/backups?"))) {
+                  if (!dashboard) failed = true;
                   void req.respond({
                     status: 503,
                     contentType: "application/json",
@@ -239,14 +241,38 @@ test(
               });
             }
             await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
-            if (retry)
+            if (retry) {
+              // Recovery receipts remain available through the overview endpoint.
+              await page.waitForSelector('[data-recovery-overview="backups"] [data-recovery-metric="latest_local"] a');
+              dashboardUnavailable = false;
+              await page.$eval("[data-backup-summary] button", el => el.click());
               await page.$eval("[data-backup-items]", el => {
                 let status = el.closest(".table-responsive").nextElementSibling;
                 while (status && !status.matches("[data-app-infinite-status]")) status = status.nextElementSibling;
                 if (!status) throw new Error("Missing backup table retry status");
                 status.querySelector("button").click();
               });
+            }
             await page.waitForSelector(rows);
+            await page.waitForSelector('[data-backup-metric="inventory"]');
+            assert.match(await page.$eval('[data-backup-metric="inventory"] strong', el => el.textContent), /27/);
+            assert.equal(await page.$eval(".backup-center", el => el.textContent.includes("backup_center.")), false);
+            assert.ok(
+              await page.$$eval(rows, elements =>
+                elements.every(row => {
+                  const bounds = row.getBoundingClientRect();
+                  return (
+                    bounds.height > 0 &&
+                    Array.from(row.cells).every(cell => cell.getBoundingClientRect().bottom <= bounds.bottom + 1)
+                  );
+                })
+              ),
+              "Every local row contains its cells at this viewport"
+            );
+            assert.ok(
+              await page.$eval(".backup-tabs", el => el.scrollWidth <= el.clientWidth + 1),
+              "All destination tabs are visible at this viewport"
+            );
             const library = "[data-backup-library]";
             await page.$eval(library + " summary", el => el.click());
             await page.waitForSelector(library + " input[aria-label]");
@@ -386,10 +412,79 @@ test(
       }
 
       const page = await browser.newPage();
+      await page.setViewport({ width: 1280, height: 960 });
       await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
-      const previousRefresh = await page.$("[data-backup-refresh]");
-      assert.ok(previousRefresh);
+      const localRows = () => page.$$eval("[data-backup-item]", els => els.map(el => el.dataset.backupItem));
+      const filter = "[data-backup-filters]";
+      const tab = async key => {
+        const selector = '[data-backup-tab="' + key + '"]';
+        await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
+        await page.click(selector);
+      };
+      const localRead = action =>
+        Promise.all([
+          page.waitForResponse(
+            r => new URL(r.url()).pathname === "/api/admin/backups" && r.request().method() === "GET"
+          ),
+          action()
+        ]).then(([response]) => new URL(response.url()).searchParams);
+      await page.click('[data-backup-metric="latest"]');
+      await page.waitForFunction(() => document.querySelectorAll("[data-backup-item]").length === 1);
+      assert.deepEqual(await localRows(), [ids[0]]);
+      await page.click("[data-backup-filter-toggle]");
+      await page.waitForSelector(filter, { visible: true });
+      const recent = await localRead(() => page.click('[data-backup-days="7"]'));
+      assert.equal(recent.get("q"), ids[0]);
+      assert.equal(Date.parse(recent.get("until")) - Date.parse(recent.get("since")), 6 * 86400000);
+      await page.waitForFunction(() => !document.querySelector("[data-backup-item]"));
+      const refreshed = await localRead(() => page.click("[data-backup-refresh]"));
+      assert.equal(refreshed.get("since"), recent.get("since"));
+      assert.equal(refreshed.get("q"), ids[0]);
+      const reset = await localRead(() => page.click(filter + ' button[type="reset"]'));
+      assert.equal(reset.get("q"), "");
+      assert.equal(reset.has("since"), false);
+      await page.waitForSelector(rows);
+      const libraryFilter = key =>
+        page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.pathname === "/api/admin/backups/library" && url.searchParams.get("status") === key;
+        });
+      await Promise.all([libraryFilter("pinned"), page.click('[data-backup-shortcut="pinned"]')]);
+      await page.waitForSelector('[data-backup-pane="library"].active');
+      assert.equal(await page.$eval("[data-library-filters] [name=status]", el => el.value), "pinned");
+      await tab("local");
+      await Promise.all([libraryFilter("unverified"), page.click('[data-backup-shortcut="unverified"]')]);
+      const chosen = "[data-library-backup] input";
+      await page.waitForSelector(chosen, { visible: true });
+      await page.$eval(chosen, el => el.scrollIntoView({ block: "center" }));
+      await page.click(chosen);
+      await tab("local");
+      await page.waitForFunction(() => App.socket?.connected);
+      const annotation = await client.request("/api/admin/backups/library/annotation", "POST", {
+        kind: "local",
+        store: "local",
+        id: ids.at(-1),
+        name: "",
+        note: "Concurrent edit",
+        tags: [],
+        pinned: true
+      });
+      assert.equal(annotation.status, 200);
+      await page.waitForFunction(
+        () => document.querySelector('[data-backup-shortcut="pinned"] span')?.textContent === "1"
+      );
+      await page.click('[data-backup-metric="disk"]');
+      await page.waitForSelector("[data-library-updates]", { visible: true });
+      await page.waitForSelector("[data-library-capacity][open]", { visible: true });
+      assert.equal(await page.$$eval(chosen + ":checked", nodes => nodes.length), 1);
+      await tab("recovery");
+      await page.focus('[data-backup-tab="recovery"]');
+      await page.keyboard.press("ArrowRight");
+      await page.waitForSelector('[data-backup-tab="drill"][aria-selected=true]');
+      const previousDrill = await page.waitForSelector("[data-backup-dr]");
+      const upload = await page.waitForSelector("[data-backup-upload]");
+      await page.click('[data-backup-tab="drill"]');
       const drillResponse = page.waitForResponse(
         response =>
           response.request().method() === "POST" &&
@@ -397,11 +492,13 @@ test(
       );
       await click(page, "[data-backup-dr] .dropdown-item", "frontend.system.run_local_restore_drill");
       assert.equal((await drillResponse).status(), 200, "the local drill request must succeed");
-      // The refresh button already existed before the drill; waiting for its
-      // mere presence races the asynchronous view rebuild with the trash flow.
-      await page.waitForFunction(previous => !previous.isConnected, {}, previousRefresh);
-      await previousRefresh.dispose();
-      await page.waitForSelector("[data-backup-refresh]");
+      // Only drill metrics should remount. Keep the same Dropzone and selected file alive.
+      await page.waitForFunction(previous => !previous.isConnected, {}, previousDrill);
+      await previousDrill.dispose();
+      await page.waitForSelector("[data-backup-dr]", { visible: true });
+      assert.ok(await upload.evaluate(node => node.isConnected && !!node.dropzone));
+      await upload.dispose();
+      await page.click('[data-backup-tab="local"]');
       assert.equal(drills, 1);
       const first = '[data-backup-item="' + ids[0] + '"] .dropdown-item';
       await page.waitForSelector('[data-backup-item="' + ids[0] + '"]');
@@ -779,6 +876,8 @@ test(
           await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
           await page.waitForSelector("#offsite-enabled");
           assert.equal(await page.$$eval("[data-backup-toolbar] button", els => els.length), 1);
+          assert.equal(await page.$('[data-backup-tab="trash"]'), null);
+          assert.equal(await page.$("[data-backup-prune]"), null);
           assert.equal(await page.$$eval("[data-backup-dr] .dropdown", els => els.length), 0);
           assert.equal(
             await page.$$eval("[data-backup-item] .dropdown-item", els =>

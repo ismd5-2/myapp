@@ -329,7 +329,17 @@
     };
     return { element, output, follow, update };
   }
-  function recoveryOverview({ tab, vi, canReadUpdates, canReadBackups, canReadTasks, active, signal, refreshRelease }) {
+  function recoveryOverview({
+    tab,
+    vi,
+    canReadUpdates,
+    canReadBackups,
+    canReadTasks,
+    active,
+    signal,
+    refreshRelease,
+    getOverview
+  }) {
     const label = (key, vars) => App.t(["recovery_center", key].join("."), vars);
     const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
     const element = node("section", "card border mb-5");
@@ -508,7 +518,9 @@
       }
       loading = true;
       try {
-        const response = await App.request("/api/admin/backups/overview", { signal });
+        const response = getOverview
+          ? await getOverview()
+          : await App.request("/api/admin/backups/overview", { signal });
         summary = response?.data || response;
       } catch {
         summary = null;

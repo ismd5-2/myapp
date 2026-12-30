@@ -1,3 +1,7 @@
+## [Sao lưu · 1.196.0](BACKUP_LIBRARY.md)
+
+Trang Sao lưu tách danh sách tại máy, quản lý kho, khôi phục, diễn tập, ngoài máy và thùng rác theo quyền. Tổng quan và phần diễn tập dùng chung dữ liệu xác minh. Bộ lọc bản trùng đọc thông tin tóm tắt trên toàn kho và bộ lọc xác minh loại các bản sai điều kiện trước khi kiểm tra tệp. Khi nhận cập nhật qua Socket.IO, trang giữ lựa chọn, bản nháp và kết quả thao tác theo nhóm. Định dạng gói, quyền và chính sách lưu hiện hành được giữ nguyên.
+
 ## [Chẩn đoán kết nối Messenger · 1.195.1](FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối)
 
 Cầu nối tích hợp trả mã lỗi theo từng tài khoản qua kênh nội bộ có chữ ký. Kiểm tra mới xóa kết quả lỗi trước. Đã thử với phản hồi mô phỏng của Facebook và trong container ngắt mạng. Lỗi cũ cần kiểm tra lại. Chưa xác nhận với tài khoản Facebook thật.

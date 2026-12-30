@@ -600,7 +600,7 @@
     App.socket?.on("connect", changed);
     void refresh();
     void refreshImports();
-    return () => {
+    const cleanup = () => {
       disposed = true;
       expanded?.loading?.abort();
       uploadCleanup?.();
@@ -608,6 +608,8 @@
       App.socket?.off("backup:changed", changed);
       App.socket?.off("connect", changed);
     };
+    cleanup.refresh = () => Promise.all([refresh(), refreshImports()]);
+    return cleanup;
   };
   async function prepareRestore(endpoint, id, selection, request, active, t) {
     const ui = window.AdminReleaseProgress;
