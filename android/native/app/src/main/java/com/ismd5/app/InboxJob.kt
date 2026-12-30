@@ -55,6 +55,7 @@ internal object DeviceInbox {
             .setPeriodic(TimeUnit.MINUTES.toMillis(15)).setPersisted(true).build()
         if (scheduler(c).schedule(job) != JobScheduler.RESULT_SUCCESS) return false
         prefs(c).edit {
+            remove("live")
             putString("owner", noticeOwner(userId))
             putString("generation", UUID.randomUUID().toString())
             putString("last", inbox.after(null).latest)
@@ -64,6 +65,7 @@ internal object DeviceInbox {
 
     @Synchronized fun disable(c: Context) {
         prefs(c).edit { clear() }
+        runCatching { c.stopService(Intent(c, LiveInboxService::class.java)) }
         // A system service failure must not prevent deletion of the local session.
         runCatching { scheduler(c).cancel(JOB) }
         runCatching { manager(c).cancel(JOB) }
@@ -82,14 +84,36 @@ internal object DeviceInbox {
     }
 
     data class Subscription(val owner: String, val generation: String)
-    @Synchronized fun subscription(c: Context): Subscription? {
-        if (visible || !allowed(c)) return null
+    @Synchronized fun realtime(c: Context): Subscription? =
+        if (prefs(c).getBoolean("live", false)) subscription(c, true) else null
+
+    @Synchronized fun setLive(c: Context, owner: String, on: Boolean): Boolean {
+        val p = prefs(c)
+        if (p.getString("owner", null) != owner) return false
+        if (!on) {
+            p.edit { remove("live") }
+            c.stopService(Intent(c, LiveInboxService::class.java))
+            return true
+        }
+        if (!visible || !allowed(c)) return false
+        p.edit { putBoolean("live", true) }
+        return try {
+            checkNotNull(androidx.core.content.ContextCompat.startForegroundService(c, Intent(c, LiveInboxService::class.java)))
+            true
+        } catch (_: RuntimeException) {
+            p.edit { remove("live") }
+            false
+        }
+    }
+
+    @Synchronized fun subscription(c: Context, includeVisible: Boolean = false): Subscription? {
+        if ((!includeVisible && visible) || !allowed(c)) return null
         val p = prefs(c)
         return Subscription(p.getString("owner", null) ?: return null, p.getString("generation", null) ?: return null)
     }
 
-    @Synchronized fun deliver(c: Context, sub: Subscription, inbox: NativeInbox?) {
-        if (subscription(c) != sub) return
+    @Synchronized fun deliver(c: Context, sub: Subscription, inbox: NativeInbox?, fromLive: Boolean = false) {
+        if ((if (fromLive) realtime(c) else subscription(c)) != sub) return
         if (inbox == null) {
             disable(c)
             return
@@ -97,7 +121,7 @@ internal object DeviceInbox {
         val p = prefs(c)
         val change = inbox.after(p.getString("last", null))
         if (inbox.unread == 0) manager(c).cancel(JOB)
-        if (change.alert) {
+        if (change.alert && !visible) {
             val intent = Intent(c, MainActivity::class.java).setAction(OPEN)
                 .putExtra("subscription", sub.generation)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

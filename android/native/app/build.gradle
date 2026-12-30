@@ -15,8 +15,8 @@ android {
         applicationId 'com.ismd5.app'
         minSdk 24
         targetSdk 36
-        versionCode 20
-        versionName '0.10.0'
+        versionCode 21
+        versionName '0.11.0'
         manifestPlaceholders = [siteHost: rootProject.siteHost]
         def statements = groovy.json.JsonOutput.toJson([[include: "https://${rootProject.siteHost}/.well-known/assetlinks.json"]])
         resValue 'string', 'asset_statements', statements.replace('"', '\\"')

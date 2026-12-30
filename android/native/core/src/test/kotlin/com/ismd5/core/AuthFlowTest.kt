@@ -613,6 +613,128 @@ class AuthFlowTest {
         assertEquals("/api/support/tickets/$customer/attachments/$sku", server.takeRequest().path)
     }
 
+    @Test fun liveSocketChecksOwnerAndDropsAdminCookieAndLoginVerdicts() {
+        val bytes = ("v2 " + server.url("/") + "\n__Host-auth_token=member; Max-Age=3600; Path=/; Secure; HttpOnly" +
+            "\nadmin_device_$customer=" + "1".repeat(64) + "; Max-Age=3600; Path=/; Secure; HttpOnly").toByteArray()
+        val profile = """{"user":{"_id":"$customer","active":true,"permissions":{"login":true},"accountControl":{"forcePasswordChange":false}}}"""
+        server.enqueue(response(data = profile))
+        assertNull(api.liveInbox(bytes.clone(), noticeOwner(sku)) { fail() })
+        assertEquals(1, server.requestCount)
+        server.takeRequest()
+        server.enqueue(response(data = profile))
+        val events = java.util.concurrent.LinkedBlockingQueue<SessionEvent>()
+        val closed = java.util.concurrent.CountDownLatch(1)
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""0{"sid":"live","upgrades":[],"pingInterval":25000,"pingTimeout":20000}""")
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (text.startsWith("40")) {
+                    webSocket.send("""40{"sid":"ready"}""")
+                    webSocket.send("""42["auth:approval-state",{"state":"approved"}]""")
+                    webSocket.send("""42["notification:new",{"category":"security","title":"private"}]""")
+                    webSocket.send("""42["notification:new",{}]""")
+                    webSocket.send("""42["notifications:refresh"]""")
+                }
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { closed.countDown() }
+        }))
+        val live = requireNotNull(api.liveInbox(bytes, noticeOwner(customer)) { events.add(it) })
+        try {
+            assertTrue(bytes.all { it == 0.toByte() })
+            for (event in listOf(SessionEvent.CONNECTED, SessionEvent.IMPORTANT_NOTIFICATION,
+                SessionEvent.INBOX_REFRESH, SessionEvent.INBOX_REFRESH))
+                assertEquals(event, events.poll(8, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("/api/auth/me", server.takeRequest().path)
+            val socket = server.takeRequest()
+            assertTrue(socket.path!!.startsWith("/socket.io/"))
+            assertTrue(socket.getHeader("Cookie")!!.contains("__Host-auth_token=member"))
+            assertFalse(socket.getHeader("Cookie")!!.contains("admin_device_"))
+            assertNull(vault.data)
+        } finally {
+            live.close()
+            closed.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        }
+    }
+
+    @Test fun incidentAssignmentIsFencedByRevisionAndOwner() {
+        guest()
+        val access = AdminAccess(true, setOf("incidents.read", "incidents.write"))
+        val incident = """{"_id":"$sku","status":"open","title":"Check","severity":"critical","assignmentRevision":7,
+            "assignee":null,"dueAt":"2026-12-31T06:00:00.000Z","sample":{"error":"hidden-value"}}"""
+        server.enqueue(response(data = """{"items":[$incident],"total":1}"""))
+        val page = api.adminPage(AdminSection.INCIDENTS, 1, "", null, desk = DeskFilter("check", "active", "unassigned"))
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("unassigned", url.queryParameter("assignment"))
+        assertEquals("active", url.queryParameter("status"))
+        assertEquals("check", url.queryParameter("q"))
+        assertFalse(page.toString().contains("hidden-value"))
+        val item = page.rows.single().desk!!
+        assertNull(item.action(AdminAccess(true, setOf("incidents.read")), customer))
+        assertNull(item.copy(assignee = sku).action(access, customer))
+        assertNull(item.copy(status = "resolved").action(access, customer))
+        assertThrows(IllegalArgumentException::class.java) { api.applyDeskAction(access, customer, item, DeskAction.RELEASE) }
+        server.enqueue(response(data = """{"revision":8,"assignee":"$customer"}"""))
+        api.applyDeskAction(access, customer, item, DeskAction.CLAIM)
+        val claim = server.takeRequest()
+        assertEquals("PUT", claim.method)
+        assertEquals("/api/admin/core/incidents/$sku/assignment", claim.path)
+        assertEquals("csrf-one", claim.getHeader("X-CSRF-Token"))
+        assertEquals("""{"revision":7,"claim":true}""", claim.body.readUtf8())
+        server.enqueue(response(409))
+        assertThrows(HttpFailure::class.java) {
+            api.applyDeskAction(access, customer, item.copy(assignee = customer, revision = 8), DeskAction.RELEASE)
+        }
+        assertTrue(server.takeRequest().body.readUtf8().contains("2026-12-31T06:00:00.000Z"))
+        assertEquals(6, server.requestCount)
+    }
+
+    @Test fun jobWritesRecheckStatusAndNeverRepeatAutomatically() {
+        guest()
+        val access = AdminAccess(true, setOf("jobs.read", "jobs.write"))
+        val job = """{"_id":"$sku","name":"report","status":"failed","attempts":1,"lastError":"private-error"}"""
+        server.enqueue(response(data = """{"items":[$job],"total":1}"""))
+        val item = api.adminPage(AdminSection.JOBS, 1, "", null, desk = DeskFilter("report", "failed")).rows.single().desk!!
+        assertEquals("failed", server.takeRequest().requestUrl!!.queryParameter("status"))
+        assertFalse(item.toString().contains("private-error"))
+        assertNull(item.copy(title = "database.process").action(access, customer))
+        assertNull(item.action(AdminAccess(true, setOf("jobs.read")), customer))
+        assertNull(item.copy(status = "running").action(access, customer))
+        assertThrows(IllegalArgumentException::class.java) { api.applyDeskAction(access, customer, item, DeskAction.CANCEL) }
+        server.enqueue(response(data = job.replace("failed", "completed")))
+        assertThrows(DeskChanged::class.java) { api.applyDeskAction(access, customer, item, DeskAction.RETRY) }
+        assertEquals("GET", server.takeRequest().method)
+        assertEquals(5, server.requestCount)
+        for ((before, command, after) in listOf(Triple("failed", DeskAction.RETRY, "queued"), Triple("queued", DeskAction.CANCEL, "cancelled"))) {
+            server.enqueue(response(data = job.replace("failed", before)))
+            server.enqueue(response(data = job.replace("failed", after)))
+            api.applyDeskAction(access, customer, item.copy(status = before), command)
+            assertEquals("GET", server.takeRequest().method)
+            val post = server.takeRequest()
+            assertEquals("POST", post.method)
+            assertEquals("/api/admin/core/jobs/$sku/" + command.name.lowercase(), post.path)
+            assertEquals("{}", post.body.readUtf8())
+        }
+    }
+
+    @Test fun ticketFiltersUseMemberAndAdminParametersOnlyWhereSupported() {
+        for (staff in listOf(false, true)) {
+            server.enqueue(response(data = """{"items":[],"nextCursor":null}"""))
+            if (staff) api.adminPage(AdminSection.SUPPORT, 2, "", sku, desk = DeskFilter("ab", "new", "me"))
+            else api.accountPage(AccountList.SUPPORT, sku, "ab", "new")
+            val url = server.takeRequest().requestUrl!!
+            assertEquals("ab", url.queryParameter("search"))
+            assertEquals("new", url.queryParameter("status"))
+            assertEquals(if (staff) "me" else null, url.queryParameter("assignee"))
+            assertEquals(sku, url.queryParameter("cursor"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.SUPPORT, 1, "", null, desk = DeskFilter(assignment = "overdue"))
+        }
+        assertThrows(IllegalArgumentException::class.java) { api.accountPage(AccountList.SUPPORT, null, kind = "failed") }
+    }
+
     @Test fun backgroundInboxUsesTheRememberedOwnerButNeverAdminProof() {
         val snapshot = ("v2 " + server.url("/") + "\n__Host-auth_token=member; Max-Age=3600; Path=/; Secure; HttpOnly" +
             "\nadmin_device_$customer=" + "1".repeat(64) + "; Max-Age=3600; Path=/; Secure; HttpOnly").toByteArray()

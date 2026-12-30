@@ -78,7 +78,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     fun observe(challenge: PendingChallenge? = null, callback: (SessionEvent) -> Unit): AutoCloseable =
         sessionObserver(base.toString(), client.newBuilder().callTimeout(0, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.SECONDS).build(), challenge, callback)
+            .readTimeout(0, TimeUnit.SECONDS).build(), challenge, callback = callback)
     @Synchronized fun inbox(cursor: String? = null, filter: InboxFilter = InboxFilter()): NativeInbox {
         require(cursor == null || objectId.matches(cursor))
         return NativeInbox.from(request("/api/notifications/inbox", query = cursor?.let { "cursor" to it },
@@ -87,7 +87,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
 
     // A fresh client for the job. Never persist a rotated cookie, present the Admin proof
     // or clear the interactive client's vault from a background request.
-    @Synchronized fun backgroundInbox(session: ByteArray, expected: String): NativeInbox? {
+    private fun inboxSession(session: ByteArray, expected: String): NativeApi? {
         val isolated = NativeApi(base.toString(), client)
         try {
             try { isolated.cookies.restore(session) } catch (_: ProtocolFailure) { return null }
@@ -99,10 +99,34 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 val verification = user.obj("emailVerification")
                 if ("required" in verification && verification.flag("required") && !verification.flag("verified")) return null
             }
-            return isolated.inbox()
-        } finally {
+            return isolated
+        } finally { session.fill(0) }
+    }
+
+    @Synchronized fun backgroundInbox(session: ByteArray, expected: String): NativeInbox? {
+        val isolated = inboxSession(session, expected) ?: return null
+        try { return isolated.inbox() } finally { isolated.cookies.clearSession() }
+    }
+
+    // The socket can invalidate the inbox, never supply content, grant access or approve a login.
+    fun liveInbox(session: ByteArray, expected: String, signal: (SessionEvent) -> Unit): AutoCloseable? {
+        val isolated = inboxSession(session, expected) ?: return null
+        try {
+            val socket = sessionObserver(base.toString(), isolated.client.newBuilder()
+                .callTimeout(0, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build(), null, false) {
+                when (it) {
+                    SessionEvent.CONNECTED, SessionEvent.DISCONNECTED, SessionEvent.REVOKED,
+                    SessionEvent.PERMISSIONS_CHANGED, SessionEvent.INBOX_REFRESH,
+                    SessionEvent.IMPORTANT_NOTIFICATION -> signal(it)
+                    else -> Unit
+                }
+            }
+            return AutoCloseable {
+                try { socket.close() } finally { isolated.cookies.clearSession() }
+            }
+        } catch (e: Exception) {
             isolated.cookies.clearSession()
-            session.fill(0)
+            throw e
         }
     }
     @Synchronized fun preferences() = NotificationPrefs.from(request("/api/notifications/preferences"))
@@ -186,13 +210,14 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     @Synchronized fun accountPage(type: AccountList, cursor: String?, search: String = "", kind: String = ""): AccountPage {
         require(search.length <= 100 && search.none(Char::isISOControl))
         require(kind.isEmpty() || type == AccountList.PRODUCTS && kind in productKinds ||
+            type == AccountList.SUPPORT && kind in DeskFilter.ticketStates ||
             type == AccountList.ORDERS && kind in setOf("fulfilled", "refunded"))
         val filters = buildList {
             if (search.isNotBlank()) {
                 require(type in setOf(AccountList.PRODUCTS, AccountList.WALLET, AccountList.SUPPORT))
                 add((if (type == AccountList.SUPPORT) "search" else "q") to search.trim())
             }
-            if (kind.isNotEmpty()) add((if (type == AccountList.ORDERS) "status" else "kind") to kind)
+            if (kind.isNotEmpty()) add((if (type == AccountList.PRODUCTS) "kind" else "status") to kind)
         }
         require(cursor == null || AccountPage.validCursor(type, cursor))
         val parameter = if (type in setOf(AccountList.ACTIVITY, AccountList.DEPOSITS, AccountList.COMMISSIONS)) "before" else "cursor"
@@ -335,7 +360,9 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     @Synchronized fun adminContent(section: AdminSection, page: Int = 1, search: String = ""): AdminContent {
         return adminPage(section, page, search, null)
     }
-    @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?, status: String = "", kind: String = ""): AdminContent {
+    @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?, status: String = "", kind: String = "",
+        desk: DeskFilter = DeskFilter()): AdminContent {
+        require(desk.valid(section))
         require(page in 1..10000)
         val byCursor = section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
         require(cursor == null || byCursor && objectId.matches(cursor))
@@ -352,6 +379,9 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 cursor?.let { addQueryParameter(if (section in setOf(AdminSection.DEPOSITS, AdminSection.AFFILIATE)) "before" else "cursor", it) }
                 if (section == AdminSection.ORDERS) addQueryParameter("limit", ORDER_LIMIT)
                 else addQueryParameter("limit", "20")
+                if (desk.query.isNotBlank()) addQueryParameter(if (section == AdminSection.SUPPORT) "search" else "q", desk.query.trim())
+                if (desk.state.isNotEmpty()) addQueryParameter("status", desk.state)
+                if (desk.assignment.isNotEmpty()) addQueryParameter(if (section == AdminSection.SUPPORT) "assignee" else "assignment", desk.assignment)
                 if (kind.isNotEmpty()) addQueryParameter("kind", kind)
                 if (status.isNotEmpty()) addQueryParameter("status", status)
                 if (search.isNotBlank()) addQueryParameter("q", search.trim())

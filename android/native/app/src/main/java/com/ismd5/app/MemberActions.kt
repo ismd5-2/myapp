@@ -156,6 +156,35 @@ internal class MemberActions(
         withContext(Dispatchers.IO) { api.setAddon(item, option, value) }
         account.copy(loaded = false)
     }
+    fun deskFilter(filter: DeskFilter) {
+        val ui = read()
+        val viewer = ui.session as? SessionSnapshot.Verified ?: return
+        if (!foreground() || ui.busy || ui.inboxOpen || ui.screen != Screen.DASHBOARD ||
+            !ui.adminSection.permitted(viewer.admin) || ui.adminSection !in setOf(AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT) ||
+            !filter.valid(ui.adminSection)) return
+        write(ui.copy(deskFilter = filter, adminPage = 1, adminContent = null, selectedOperation = null, adminError = false))
+    }
+
+    fun deskAction(item: DeskItem, command: DeskAction) {
+        val ui = read()
+        val user = ui.session as? SessionSnapshot.Verified ?: return
+        if (!foreground() || ui.busy || ui.inboxOpen || ui.screen != Screen.DASHBOARD ||
+            item.section != ui.adminSection || item.action(user.admin, user.userId) != command ||
+            ui.adminContent?.rows?.count { it.desk == item } != 1) return
+        operation {
+            val notice = try {
+                withContext(Dispatchers.IO) { api.applyDeskAction(user.admin, user.userId, item, command) }
+                R.string.desk_saved
+            } catch (_: DeskChanged) { R.string.order_changed }
+            catch (e: HttpFailure) {
+                if (e.code !in setOf(404, 409)) throw e
+                R.string.order_changed
+            }
+            if (active(user.userId) && read().screen == Screen.DASHBOARD && read().adminSection == item.section)
+                write(read().copy(adminPage = 1, adminContent = null, selectedOperation = null, noticeId = notice))
+        }
+    }
+
     fun filterShop(value: String, kind: String) {
         val ui = read()
         val user = ui.session as? SessionSnapshot.Verified ?: return

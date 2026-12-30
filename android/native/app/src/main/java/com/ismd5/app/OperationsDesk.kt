@@ -1,0 +1,117 @@
+package com.ismd5.app
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.ismd5.core.*
+
+private fun deskLabel(value: String) = when (value) {
+    "active" -> R.string.desk_active
+    "open" -> R.string.desk_open
+    "investigating" -> R.string.desk_investigating
+    "mitigating" -> R.string.desk_mitigating
+    "monitoring" -> R.string.desk_monitoring
+    "resolved" -> R.string.desk_resolved
+    "ignored" -> R.string.desk_ignored
+    "queued" -> R.string.desk_queued
+    "running" -> R.string.desk_running
+    "retry" -> R.string.desk_retry
+    "completed" -> R.string.desk_completed
+    "failed" -> R.string.desk_failed
+    "cancelled" -> R.string.desk_cancelled
+    "mine", "me" -> R.string.desk_mine
+    "unassigned" -> R.string.desk_unassigned
+    "overdue" -> R.string.desk_overdue
+    else -> R.string.desk_all
+}
+
+@Composable internal fun DeskFilters(section: AdminSection, value: DeskFilter, busy: Boolean, submit: (DeskFilter) -> Unit) {
+    val incidents = section == AdminSection.INCIDENTS
+    val support = section == AdminSection.SUPPORT
+    val states = when {
+        incidents -> DeskFilter.incidentStates
+        support -> DeskFilter.ticketStates
+        else -> DeskFilter.jobStates
+    }
+    var text by remember(section, value.query) { mutableStateOf(value.query) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun apply(filter: DeskFilter) {
+        keyboard?.hide()
+        submit(filter.copy(query = text.trim()))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(text, { if (it.length <= 100 && it.none(Char::isISOControl)) text = it },
+            Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.desk_search)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { apply(value) }),
+            trailingIcon = { TextButton({ apply(value) }, enabled = !busy) { Text(stringResource(R.string.find_now)) } })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (state in states)
+                FilterChip(state == value.state, { apply(value.copy(state = state)) },
+                    { Text(if (support) stateName(state) else stringResource(deskLabel(state))) }, enabled = !busy)
+        }
+        if (incidents || support) {
+            if (incidents) Caption(stringResource(R.string.desk_filter_owner))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (owner in if (support) DeskFilter.ticketOwners else DeskFilter.assignments)
+                    FilterChip(owner == value.assignment, { apply(value.copy(assignment = owner)) },
+                        { Text(stringResource(deskLabel(owner))) }, enabled = !busy)
+            }
+        }
+    }
+}
+
+@Composable internal fun DeskReview(item: DeskItem, access: AdminAccess, viewer: String, busy: Boolean,
+                                    execute: (DeskItem, DeskAction) -> Unit) {
+    val incident = item.section == AdminSection.INCIDENTS
+    val state = stringResource(deskLabel(item.status))
+    val severity = when (item.severity) {
+        "critical" -> R.string.desk_severe
+        "warning" -> R.string.desk_warn
+        "error" -> R.string.desk_error
+        else -> null
+    }
+    Text(if (severity != null) stringResource(severity) + " · " + state else state,
+        color = if (item.severity == "critical" || item.status == "failed") MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    Text(item.title, style = MaterialTheme.typography.titleMedium)
+    if (item.timestamp.isNotEmpty()) Caption(localTime(item.timestamp))
+    item.count?.let { Caption(stringResource(if (incident) R.string.desk_count else R.string.desk_attempts, it)) }
+    if (incident) {
+        val owner = when (item.assignee) {
+            null -> stringResource(R.string.desk_unassigned)
+            viewer -> stringResource(R.string.desk_mine)
+            else -> item.ownerLabel.ifBlank { stringResource(R.string.desk_assigned) }
+        }
+        Caption(stringResource(R.string.desk_owner, owner))
+        if (item.due.isNotBlank()) Caption(stringResource(R.string.desk_due, localTime(item.due)))
+    }
+    val action = item.action(access, viewer) ?: return
+    var confirm by remember(item, viewer, action) { mutableStateOf(false) }
+    val label = when (action) {
+        DeskAction.CLAIM -> R.string.desk_claim
+        DeskAction.RELEASE -> R.string.desk_release
+        DeskAction.RETRY -> R.string.desk_again
+        DeskAction.CANCEL -> R.string.desk_cancel
+    }
+    FilledTonalButton({ confirm = true }, enabled = !busy) { Text(stringResource(label)) }
+    if (confirm) ConfirmAction(label, busy, { confirm = false }, {
+        confirm = false
+        execute(item, action)
+    }) {
+        Text(item.title, style = MaterialTheme.typography.titleMedium)
+        Text(item.id)
+        Text(state)
+        if (action == DeskAction.RETRY) Text(stringResource(R.string.desk_warning), color = MaterialTheme.colorScheme.error)
+        if (action == DeskAction.RELEASE) Text(stringResource(R.string.desk_release_info))
+    }
+}
