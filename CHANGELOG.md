@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Cập nhật · 1.188.0](docs/PRODUCTION_UPDATE.md) đặt bảng Triển khai Production ở đầu trang. Admin có thể so sánh hai phiên bản, xem tác động và biết điều kiện nào đang chặn triển khai. Hệ thống kiểm tra lại bản đích khi xác nhận. Lượt đang chạy luôn hiện phía trên lịch sử, kể cả khi lọc theo SHA, mã lượt, trạng thái, nguồn hoặc ngày.
+
 - [Sửa chữa tự động 1.187.0](docs/REPAIR_TOOLS.md) đưa chính sách Redis, cache cấu hình và cache quyền vào mục Sửa chữa. Quản trị viên có thể xem kết quả tự sửa trong 30 ngày, lọc công cụ theo chẩn đoán và tạo lại phương án đã hết hạn. Lịch Redis tuân thủ cờ tắt tự sửa. Nếu không ghi được nhật ký, hệ thống giữ nguyên chính sách.
 
 - [Zalo MCP 1.186.0](docs/ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp) cho phép AI Agent đọc ảnh, tệp và tin thoại trực tiếp mà không cần cài dịch vụ trên VPS. Máy chủ không quét virus cho tệp đến. Các yêu cầu quét đối với thư viện và tài liệu gửi đi giữ nguyên. Mẫu Node.js chuyển nội dung thực cho Agent trước khi xác nhận tin.

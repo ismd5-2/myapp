@@ -158,6 +158,102 @@ test("update manager uses incremental Socket.IO patches and does not expose Dock
   assert.doesNotMatch(compose, /docker\.sock/);
 });
 
+function deploymentFixture() {
+  const window = {};
+  vm.runInNewContext(read("admin-assets/js/admin-release-progress.js"), { window });
+  const now = Date.parse("2026-12-20T12:00:00Z");
+  const at = new Date(now).toISOString();
+  const source = { repository: "sample-team/widget", repositoryId: 727 };
+  const baselineSha = "a".repeat(40);
+  const targetSha = "b".repeat(40);
+  const release = {
+    ...source,
+    generation: "c".repeat(64),
+    state: "UPDATE_AVAILABLE",
+    remoteSha: targetSha,
+    evaluatedSha: targetSha,
+    remoteObservedAt: at,
+    runtime: { state: "VERIFIED", deployedSha: baselineSha, verifiedAt: at },
+    analysis: { complete: true, baselineSha, targetSha, analysisHash: "d".repeat(64) }
+  };
+  const data = {
+    available: true,
+    release,
+    current: { sha: baselineSha },
+    latest: { sha: targetSha },
+    ci: { verified: true, sha: targetSha },
+    safety: { checkedAt: at, blocker: null }
+  };
+  const production = { ...source, generation: "e".repeat(64), historyObservedAt: now / 1000, runs: [] };
+  const check = (time = now) => window.AdminReleaseProgress.productionReadiness(data, production, time);
+  return { now, data, release, production, check };
+}
+
+test("production approval expires when the oldest required observation exceeds 90 seconds", () => {
+  const { now, production, check } = deploymentFixture();
+  production.historyObservedAt -= 15;
+  const { approval, expiresAt } = check();
+  assert.ok(approval);
+  assert.equal(expiresAt, now + 75001);
+  assert.equal(check(expiresAt - 1).approval, approval);
+  assert.equal(check(expiresAt).historyOk, false);
+  assert.equal(check(expiresAt).approval, null);
+  assert.equal(check(now + 90001).scope, "UNKNOWN");
+  assert.equal(check(now - 5001).approval, null);
+});
+
+test("production requires matching source, runtime, analysis, CI and unlocked recovery", () => {
+  const { data, release, production, check } = deploymentFixture();
+  for (const [field, target, key, value] of [
+    ["runtimeOk", data.current, "sha", data.latest.sha],
+    ["targetOk", data.latest, "sha", data.current.sha],
+    ["targetOk", release.analysis, "baselineSha", data.latest.sha],
+    ["targetOk", release.analysis, "targetSha", data.current.sha],
+    ["targetOk", release, "evaluatedSha", data.current.sha],
+    ["ciOk", data.ci, "sha", data.current.sha],
+    ["ciOk", data.ci, "verified", false],
+    ["sourceOk", production, "repositoryId", 728],
+    ["sourceOk", production, "repository", "sample-team/other"],
+    ["historyOk", production, "error", { reason: "github_rate_limited" }],
+    ["historyOk", production, "transportError", { reason: "host_timeout" }],
+    ["safetyOk", data, "safety", null],
+    ["safetyOk", data.safety, "blocker", "backup_busy"],
+    ["safetyOk", data.safety, "checkedAt", "2026-12-20T11:58:29Z"],
+    ["busy", data, "state", { status: "running" }],
+    ["busy", production, "runs", [{ status: "in_progress" }]],
+    ["busy", production, "runs", [{ status: "requested_unconfirmed" }]]
+  ]) {
+    const original = target[key];
+    target[key] = value;
+    const result = check();
+    assert.equal(result[field], field === "busy", key);
+    assert.equal(result.approval, null, key);
+    target[key] = original;
+  }
+});
+
+test("production approval survives an observation refresh but changes with either profile or the analysis", () => {
+  const { now, release, data, production, check } = deploymentFixture();
+  const { approval } = check();
+  assert.ok(approval);
+  const at = new Date(now + 1000).toISOString();
+  release.runtime.verifiedAt = release.remoteObservedAt = data.safety.checkedAt = at;
+  production.historyObservedAt++;
+  assert.equal(check(now + 1000).approval, approval);
+  for (const [target, key] of [
+    [release, "generation"],
+    [production, "generation"],
+    [release.analysis, "analysisHash"]
+  ]) {
+    const original = target[key];
+    target[key] = "f".repeat(64);
+    const changed = check(now + 1000).approval;
+    assert.ok(changed);
+    assert.notEqual(changed, approval, key);
+    target[key] = original;
+  }
+});
+
 test("update delta helpers append only new log/history content", () => {
   const service = require("../../services/systemUpdates");
 
@@ -434,7 +530,7 @@ function loadWithSsh(replies) {
       callback(null, stream);
       const reply = replies.shift();
       assert.ok(reply, "missing mock response for " + command);
-      void Promise.resolve(typeof reply === "function" ? reply() : reply).then(({ body, code = 0, stderr }) => {
+      void Promise.resolve(typeof reply === "function" ? reply(command) : reply).then(({ body, code = 0, stderr }) => {
         if (stderr) stream.stderr.emit("data", stderr);
         stream.emit("data", typeof body === "string" ? body : JSON.stringify(body));
         stream.emit("close", code);
@@ -459,6 +555,25 @@ function loadWithSsh(replies) {
   });
   return { service: mod.exports, commands, inputs };
 }
+
+test("a slow update check keeps a production run observed while checking recovery locks", async t => {
+  const first = command => ({ body: command === "check" ? { checkedAt: "first" } : { runs: [] } });
+  const { service, commands } = loadWithSsh([
+    first,
+    first,
+    { body: { runs: [{ runId: 422, status: "in_progress" }] } }
+  ]);
+  t.mock.method(require("../../services/tasks/liveChecks"), "startUpdateCheck", async () => null);
+  t.mock.method(require("../../services/releaseAssessment"), "safety", async () => {
+    await service.readProduction(true);
+    return { blocker: null };
+  });
+  const result = await service.check();
+  assert.equal(commands.filter(command => command === "production-status").length, 2);
+  assert.equal(result.checkedAt, "first");
+  assert.equal(result.production.runs[0]?.runId, 422);
+  assert.equal(result.production.runs[0].status, "in_progress");
+});
 
 test("SSH transport carries bounded GitHub App payloads only for write commands", async () => {
   const { service, commands, inputs } = loadWithSsh(Array.from({ length: 4 }, () => ({ body: { revision: 1 } })));

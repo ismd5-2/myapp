@@ -1,3 +1,7 @@
+## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
+
+Trong Cập nhật, kiểm tra SHA, CI và khóa trước khi xác nhận. Sau triển khai, đối chiếu biên nhận với SHA đang chạy, health và readiness.
+
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
 ## MCP · 1.186.0
