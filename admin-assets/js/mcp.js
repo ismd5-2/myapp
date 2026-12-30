@@ -475,6 +475,66 @@ window.renderMcp = (panel, active) => {
     };
     facebookReply.addEventListener("change", syncPhotos);
     const facebookNotify = data.facebookNotify && option("facebookNotify");
+    facebook.append(note("fbAgentHelp", "info"));
+    const flags = Object.fromEntries(
+      "context events handoff draft sources health media transcribe assets typing react read manage groups groupSend requests market notifications posts reports"
+        .split(" ")
+        .map(key => [key, option("fbGrant_" + key)])
+    );
+    const dependencies = { groupSend: "groups", draft: "context", handoff: "context", transcribe: "media" };
+    const commerce = ["posts", "market", "notifications", "reports", "health"];
+    const managedOnly = [
+      "groups",
+      "groupSend",
+      "requests",
+      "market",
+      "notifications",
+      "posts",
+      "typing",
+      "react",
+      "read",
+      "assets",
+      "manage"
+    ];
+    function updateGrants() {
+      const slot = data.facebookSetup?.channels.find(c => c.slot === channel.value);
+      for (const [key, field] of Object.entries(flags)) {
+        const visible =
+          slot &&
+          (key !== "media" || slot.managed) &&
+          (key !== "transcribe" || slot.managed || slot.channel === "page") &&
+          (!managedOnly.includes(key) || slot.managed) &&
+          (!["typing", "read"].includes(key) || slot.e2ee);
+        field.parentElement.classList.toggle("d-none", !visible);
+        field.disabled =
+          !visible ||
+          (flags.posts.checked && !commerce.includes(key)) ||
+          (["draft", "manage"].includes(key) && !facebookReply.checked);
+        if (field.disabled) field.checked = false;
+      }
+      for (const input of [facebookReply, facebookAck, facebookNotify, facebookRecent, facebookConversations].filter(
+        Boolean
+      )) {
+        input.disabled =
+          flags.posts.checked ||
+          (input === facebookNotify && !slot?.notify) ||
+          (input === facebookRecent && !slot?.managed);
+        if (input.disabled) input.checked = false;
+      }
+    }
+    facebookAttachments.addEventListener("change", () => {
+      if (!facebookAttachments.checked) flags.transcribe.checked = false;
+    });
+    facebookReply.addEventListener("change", updateGrants);
+    for (const [key, input] of Object.entries(flags))
+      input.addEventListener("change", () => {
+        if (input.checked) {
+          if (key === "transcribe" && /^page(?:-|$)/.test(channel.value)) facebookAttachments.checked = true;
+          else if (dependencies[key]) flags[dependencies[key]].checked = true;
+        } else
+          for (const [child, parent] of Object.entries(dependencies)) if (key === parent) flags[child].checked = false;
+        updateGrants();
+      });
     const resetChannel = () => {
       facebookAck.checked = facebookReply.checked = facebookConversations.checked = facebookRecent.checked = false;
       facebookRecent.disabled = !data.facebookSetup?.channels.some(c => c.slot === channel.value && c.managed);
@@ -486,6 +546,8 @@ window.renderMcp = (panel, active) => {
         input.parentElement.classList.toggle("d-none", !page);
       }
       syncPhotos();
+      for (const input of Object.values(flags)) input.checked = false;
+      updateGrants();
       if (facebookNotify) {
         facebookNotify.checked = false;
         const available = data.facebookSetup?.channels.some(c => c.slot === channel.value && c.notify);
@@ -623,6 +685,8 @@ window.renderMcp = (panel, active) => {
       values.durationHours = Number(values.durationHours);
       values.perMinute = Number(values.perMinute);
       if (values.tool === "facebook_messages_list") {
+        const selected = Object.keys(flags).filter(k => flags[k].checked && !flags[k].disabled);
+        if (selected.length) values.facebookFeatures = selected;
         values.facebookConversations = facebookConversations.checked;
         values.facebookRecent = !facebookRecent.disabled && facebookRecent.checked;
         values.facebookAck = facebookAck.checked;

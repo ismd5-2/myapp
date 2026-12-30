@@ -1,5 +1,6 @@
 "use strict";
-const { Message } = require("../../models/Facebook");
+const { scheduled } = require("./agentAdmin");
+const { Message, Work } = require("../../models/Facebook");
 const { dispatch } = require("./events");
 const accounts = require("./accounts");
 const { claim, finish, sendPage } = require("./delivery");
@@ -29,7 +30,7 @@ async function deliver(cfg) {
     if (!job) return;
     lease.assertLease();
     const state = await sendPage(cfg, job, agent, signal);
-    await finish(cfg.slot || cfg.channel, job.requestId, state);
+    await finish(cfg, job.requestId, state, job);
   });
 }
 async function drain() {
@@ -37,6 +38,8 @@ async function drain() {
   if (await Message.exists(stale))
     await writes.run(() => Message.updateMany(stale, { $unset: { assetRef: 1, assetUntil: 1, reply: 1 } }));
   await page();
+  if (await Work.exists({ kind: "post", stage: "scheduled", due: { $lte: new Date() }, expires: { $gt: new Date() } }))
+    await writes.run(lease => scheduled(lease));
   if (await Message.exists({ wakeAt: { $lte: new Date() }, expires: { $gt: new Date() } }))
     await writes.run(lease => dispatch(access, lease));
 }

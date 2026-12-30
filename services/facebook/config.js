@@ -100,7 +100,8 @@ function binding(client, cfg = fromEnv(client.facebookChannel)) {
       // Keep the original hash for existing text-only grants.
       ...(media ? ["media-v1", client.facebookAttachments === true, client.facebookPhotos === true] : []),
       ...(client.facebookConversations ? ["conversations"] : []),
-      ...(client.facebookRecent ? ["recent"] : [])
+      ...(client.facebookRecent ? ["recent"] : []),
+      ...(client.facebookFeatures?.length ? ["fb-agent-v2", client.facebookFeatures] : [])
     )
   );
 }

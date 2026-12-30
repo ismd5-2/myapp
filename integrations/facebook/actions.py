@@ -193,7 +193,12 @@ async def invoke(name, a, session, listener, monitor):
     if name == "unsend":
         return await _unsend.func(a["message"], session)
     if name in ("react", "unreact"):
-        return await _reactions.func(session, "add" if name == "react" else "remove", a["message"], a["emoji"])
+        response = await _reactions.func(session, "add" if name == "react" else "remove", a["message"], a["emoji"])
+        payload = json.loads(response.text.removeprefix("for (;;);"))
+        if (not isinstance(payload, dict) or payload.get("errors") or payload.get("error")
+                or not isinstance((payload.get("data") or {}).get("message_reaction_mutation"), dict)):
+            raise ValueError()
+        return {"success": 1}
     if name in ("block", "unblock"):
         return await _blocking.func(session, a["user"], name)
     if name == "listing":

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.extend(["/opt/fbchat", "/opt/quangit-facebook"])
 import bridge
 from monitor import Monitor
+from agent_events import AgentEvents
 
 
 async def serve(reader, writer):
@@ -56,6 +57,7 @@ async def connect(settings, session, rpc):
     encrypted = bool(settings.get("e2ee"))
     mode = "e2ee" if encrypted else "standard"
     monitor = Monitor(account, peers, encrypted)
+    monitor.agent = AgentEvents(account, peers)
     loop = asyncio.get_running_loop()
     if encrypted:
         binary = Path(os.environ["FBCHAT_E2EE_BIN"])
@@ -108,24 +110,37 @@ async def connect(settings, session, rpc):
                 continue
             if loop.time() >= next_claim:
                 # The parent never returns a job for a connection test.
-                job = await rpc("claim", mode=mode)
+                job = await rpc("claim", mode=mode, dropped=monitor.dropped + getattr(listener, "droppedMessages", 0),
+                                attempts=int(getattr(listener, "connection_status", {}).get("attempt", 0) or 0))
                 if settings["probe"]:
                     return
                 next_claim = loop.time() + 3
+                if job and "groups" in job:
+                    monitor.agent.groups = set(job["groups"])
+                    if not job.get("requestId") and "operation" not in job:
+                        job = None
                 if job and "operation" in job:
                     if operation is not None:
                         raise RuntimeError("Operation already active")
                     operation = asyncio.create_task(operate(job["operation"]))
                 elif job:
-                    state = await asyncio.wait_for(bridge.send(job, mode, peers, listener, session), 12)
-                    await rpc("receipt", requestId=job["requestId"], state=state)
+                    try:
+                        state, provider = await asyncio.wait_for(
+                            bridge.deliver(job, mode, peers, listener, session, monitor.agent.groups), 12)
+                    except asyncio.TimeoutError:
+                        state, provider = "unknown", {}
+                    await rpc("receipt", requestId=job["requestId"], state=state, **provider)
             event = await read_event()
             try:
                 monitor.capture(event)
             except (ValueError, KeyError, TypeError):
                 monitor.dropped += 1
-            item = bridge.incoming(event, mode, peers)
-            if item:
+            try:
+                items = monitor.agent.parse(event, encrypted, bridge.millis())
+            except (TypeError, ValueError, KeyError, AttributeError):
+                monitor.dropped += 1
+                continue
+            for item in items:
                 await rpc("receive", **item)
 
     tasks = [asyncio.create_task(fn()) for fn in (listener.connect_mqtt, listen)]

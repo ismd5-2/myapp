@@ -8,6 +8,15 @@ const consent = new Schema(
     ...owner,
     since: Date,
     enabled: Boolean,
+    human: Boolean,
+    conversationRef: String,
+    lastAt: Date,
+    latest: String,
+    epoch: Number,
+    group: Boolean,
+    typingUntil: Date,
+    readThrough: Date,
+    preference: String,
     expires: Date
   },
   options
@@ -27,6 +36,30 @@ const message = new Schema(
     source: String,
     sentAt: Date,
     expires: Date,
+    revision: { type: Number, default: 1 },
+    editedAt: Date,
+    receivedAt: Date,
+    group: Boolean,
+    authorRef: String,
+    quote: String,
+    quotePresent: Boolean,
+    intent: String,
+    language: String,
+    redactionReason: String,
+    attachments: [{ _id: false, attachmentRef: String, type: String, bytes: Number }],
+    media: String,
+    replySource: String,
+    replyTarget: String,
+    replyContent: String,
+    epoch: Number,
+    policyRevision: String,
+    approved: Boolean,
+    replyAt: Date,
+    readAt: Date,
+    deliveredAt: Date,
+    playedAt: Date,
+    providerAt: Date,
+    removed: Boolean,
     body: String,
     attachmentRefs: { type: [String], default: undefined },
     target: String,
@@ -35,6 +68,7 @@ const message = new Schema(
     attempts: Number,
     requestId: String,
     digest: String,
+    answerSource: String,
     reply: { type: String, select: false },
     assetRef: String,
     assetUntil: Date,
@@ -44,6 +78,8 @@ const message = new Schema(
   },
   options
 );
+message.index({ client: 1, generation: 1, contact: 1, sentAt: -1 });
+message.index({ replySource: 1 }, { sparse: true });
 message.index({ source: 1 }, { unique: true });
 message.index({ messageRef: 1 }, { unique: true });
 message.index({ requestId: 1 }, { unique: true, sparse: true });
@@ -108,3 +144,65 @@ const operation = new Schema(
 );
 operation.index({ expires: 1 }, { expireAfterSeconds: 0 });
 module.exports.Operation = model("FacebookOperation", operation);
+
+// Independent of the OAuth grant. Store only a keyed digest for explicit opt-outs.
+module.exports.Preference = model(
+  "FacebookPreference",
+  new Schema({ _id: String, since: Date, off: Boolean }, options)
+);
+const event = new Schema(
+  {
+    ...owner,
+    contact: String,
+    source: String,
+    messageRef: String,
+    kind: String,
+    revision: Number,
+    at: Date,
+    expires: Date,
+    group: Boolean,
+    detail: String
+  },
+  options
+);
+event.index({ expires: 1 }, { expireAfterSeconds: 0 });
+event.index({ client: 1, generation: 1, _id: 1 });
+module.exports.Event = model("FacebookEvent", event);
+const work = new Schema(
+  {
+    _id: String,
+    ...owner,
+    slot: String,
+    version: String,
+    owner: String,
+    contact: String,
+    kind: String,
+    messageRef: String,
+    requestId: String,
+    revision: Number,
+    stage: String,
+    created: Date,
+    due: Date,
+    expires: Date,
+    sealed: { type: String, select: false }
+  },
+  options
+);
+work.index({ expires: 1 }, { expireAfterSeconds: 0 });
+work.index({ channel: 1, stage: 1, due: 1 });
+work.index({ client: 1, generation: 1, kind: 1 });
+module.exports.Work = model("FacebookWork", work);
+const agent = new Schema(
+  {
+    _id: String,
+    owner: String,
+    revision: String,
+    sealed: { type: String, select: false },
+    metric: Schema.Types.Mixed,
+    last: Date,
+    expires: Date
+  },
+  options
+);
+agent.index({ expires: 1 }, { expireAfterSeconds: 0 });
+module.exports.Agent = model("FacebookAgent", agent);

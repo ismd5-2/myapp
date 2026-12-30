@@ -10,6 +10,8 @@ const writes = require("../backgroundWrites");
 const runner = require("./runner");
 const operations = require("./operations");
 const { handle } = require("./hooks");
+const policy = require("./agentPolicy");
+const { Agent } = require("../../models/Facebook");
 const logger = require("../logger");
 const children = new Map();
 const warn = () => logger.warn("facebook.bridge_unavailable");
@@ -66,6 +68,23 @@ async function claim(row, slot, saved, role) {
         if (message.action === "claim") {
           const job = await operations.claim(cfg, run, lease);
           if (job) return job;
+          const p = await policy.settings(cfg);
+          if (message.dropped !== undefined && (!cfg.nextMetric || cfg.nextMetric < Date.now())) {
+            cfg.nextMetric = Date.now() + 15000;
+            await Agent.updateOne(
+              { _id: "health-" + policy.key(cfg) },
+              {
+                $set: {
+                  owner: cfg.owner,
+                  last: new Date(),
+                  metric: { dropped: message.dropped, attempts: message.attempts },
+                  expires: new Date(Date.now() + 86400000)
+                }
+              },
+              { upsert: true }
+            );
+          }
+          return { groups: p.groupIds, ...(await handle(cfg, message)) };
         }
         return handle(cfg, message);
       });

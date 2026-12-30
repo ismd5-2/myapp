@@ -93,8 +93,10 @@ function launch(cfg, run, probe, onPacket) {
       if (
         packet.account !== cfg.account ||
         Math.abs(Date.now() - packet.at) > 60000 ||
-        (packet.mode && packet.mode !== (cfg.session.e2ee ? "e2ee" : "standard")) ||
-        (packet.peer && !allowedPeer(cfg.session, packet.peer, cfg.account)) ||
+        (packet.mode &&
+          packet.mode !== (cfg.session.e2ee ? "e2ee" : "standard") &&
+          !(cfg.session.e2ee && packet.action === "receive" && packet.mode === "standard")) ||
+        (packet.peer && !packet.group && !allowedPeer(cfg.session, packet.peer, cfg.account)) ||
         ((sequence === 1 || probe) && packet.action !== "claim")
       )
         throw Error("invalid_packet");

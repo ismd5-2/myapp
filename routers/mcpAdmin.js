@@ -28,6 +28,14 @@ router.post(
   async (req, res) => res.apiSuccess(await facebookAdmin.manage(req))
 );
 const operations = require("../services/facebook/operations");
+const fbAgent = require("../services/facebook/agentAdmin");
+router.post(
+  "/facebook/agent",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 40, scope: "facebook-agent-admin" }),
+  async (req, res) => res.apiSuccess(await fbAgent.manage(req))
+);
 router.post(
   "/facebook/operations",
   requireAction,

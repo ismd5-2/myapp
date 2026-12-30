@@ -44,7 +44,7 @@ test("Messenger is opt-in, bound to one admin, account, channel and exact permis
   assert.equal(facebook.authorized(user, { ...client, facebookChannel: "personal" }), false);
   assert.equal(facebook.authorized(user, { ...client, operationsRevision: null }), false);
   const info = directory(user, false).entries.filter(e => e.name.startsWith("facebook_"));
-  assert.equal(info.length, 11);
+  assert.equal(info.length, 36);
   const recent = managed =>
     directory(user, true, {}, [{ managed }]).entries.find(e => e.name === "facebook_recent_conversations");
   assert.equal(recent(false).allowed, false);
@@ -177,11 +177,12 @@ async def home(account, setCookies):
     return {"FacebookID":"555"}, None
 class Fake:
     connection_state="connected"
+    connection_status={}
     def __init__(self,session):pass
     async def connect_mqtt(self):await asyncio.Future()
     async def get_message(self,timeout):
         await asyncio.sleep(0)
-        return {"text":"Test"}
+        return {"body":"Test","messageID":"hi","userID":"1234","replyToID":"1234","type":"user","timestamp":millis()}
 async def execute(job,session,listener,monitor,peers,now):
     assert job["args"]["test"]=="A"*100000
     return "B"*120000

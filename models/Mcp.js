@@ -113,6 +113,7 @@ const client = new Schema(
     facebookAck: Boolean,
     facebookNotify: Boolean,
     facebookReply: Boolean,
+    facebookFeatures: { type: [String], default: undefined },
     facebookAttachments: Boolean,
     facebookPhotos: Boolean,
     zaloVersion: Number,

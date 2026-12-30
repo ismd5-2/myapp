@@ -183,6 +183,10 @@ async function manage(req) {
     throw new AppError(503, "mcp.failed");
   }
   accounts.wake();
+  if (remove) {
+    const previous = accounts.valid(row, channel).find(c => (c.slot || channel) === slot);
+    if (previous) await require("./agentPolicy").expire(previous);
+  }
   if (remove && client) {
     await Client.deleteOne({ _id: client._id, owner, tool, facebookChannel: slot });
     await inbox.cancel({ client: client._id });

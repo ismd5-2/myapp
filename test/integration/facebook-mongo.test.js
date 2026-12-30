@@ -71,6 +71,7 @@ for (const managed of [false, true, "multiple"])
         operations: true,
         operationsRevision: secret()
       });
+      let bearer;
       async function connect(client) {
         const verifier = secret(),
           state = secret();
@@ -119,6 +120,7 @@ for (const managed of [false, true, "multiple"])
         ).then(result => assert.equal(result.matchedCount, 1));
         const renewed = await exchange({ grant_type: "refresh_token", refresh_token: first.refresh_token });
         assert.notEqual(renewed.access_token, first.access_token);
+        bearer = renewed.access_token;
         sdk = new Client(
           { name: "quangit-facebook-test", version: "1.0.0" },
           { versionNegotiation: { mode: { pin: "2026-07-28" } }, logger: {} }
@@ -282,10 +284,15 @@ for (const managed of [false, true, "multiple"])
         assert.ok(info.verifiedAt);
         assert.equal(info.lastSeenAt, null);
       }
-      const personal = await create("personal", { facebookReply: true });
+      const enabled = ["context", "events", "draft", "handoff", "sources", "health", "reports"];
+      if (managed) await create("personal", { facebookFeatures: ["transcribe"] }, 400);
+      const personal = await create("personal", {
+        facebookReply: true,
+        ...(managed && { facebookFeatures: enabled, facebookAck: true })
+      });
       assert.deepEqual((await q("mcp")).facebookChannels, ["page", "personal"]);
       assert.doesNotMatch(JSON.stringify(app), new RegExp(settings.FB_PAGE_ACCESS_TOKEN + "|44445555"));
-      const bearer = await connect(app);
+      await connect(app);
       const call = async (name, args = {}) =>
         (await sdk.callTool({ name: "facebook_" + name, arguments: args })).structuredContent;
       assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), [
@@ -324,11 +331,10 @@ for (const managed of [false, true, "multiple"])
       const pagePost = (messaging, bad) =>
         signed("webhook", settings.FB_PAGE_APP_SECRET, { object: "page", entry: [{ id: page, messaging }] }, bad);
       assert.equal((await pagePost([message("/ai on")], true)).status, 403);
-      const first = message("Tin trước đồng ý"),
-        opt = message("/ai on"),
+      const opt = message("/ai on"),
         ready = message("Chào bạn"),
         second = message("Bạn có thể hỗ trợ?");
-      assert.equal((await pagePost([first, opt, ready, second, message("OTP 123456")])).status, 200);
+      assert.equal((await pagePost([ready, second, message("OTP 123456")])).status, 200);
       await pagePost([ready, second]);
       const next = await call("messages_list", { limit: 1 });
       assert.equal(next.messages[0].text, "Chào bạn");
@@ -398,7 +404,8 @@ for (const managed of [false, true, "multiple"])
         ...extra
       });
       const receive = text => packet("receive", { mode: "e2ee", peer, mid: secret(), timestamp: Date.now(), text });
-      const on = receive("/ai on");
+      assert.equal((await relay({ ...receive(""), kind: "human" })).status, 204);
+      const on = receive("OTP 123456");
       assert.equal((await relay(on)).status, 204);
       assert.equal((await relay(on)).status, 409);
       const hello = receive("Tin cá nhân");
@@ -407,6 +414,36 @@ for (const managed of [false, true, "multiple"])
       const list = await call("messages_list");
       assert.equal(list.messages[0].text, "Tin cá nhân");
       assert.equal(await call("reply_preview", args), undefined);
+      const agent = async (action, values, ref, expected) =>
+        q(
+          "mcp/facebook/agent",
+          { slot: "personal", revision: (await setup()).revision, action, values, ref },
+          expected
+        );
+      if (managed) {
+        const capabilities = await call("capabilities_get");
+        assert.equal(capabilities.mode, "review");
+        const pending = await agent("view");
+        assert.equal(pending.wait, 25);
+        const { revision: previous, ...policy } = pending.policy;
+        const settings = {
+          ...policy,
+          delay: 0,
+          mode: "auto",
+          sources: [{ title: "FAQ", text: "Hỗ trợ trực tuyến", until: new Date(Date.now() + 60000).toISOString() }]
+        };
+        const saved = await agent("save", { previous, settings, wait: 30 });
+        assert.equal(saved.policy.mode, "auto");
+        assert.equal((await call("answer_sources")).sources.length, 1);
+        const wait = await fetch(endpoint + "/facebook/events/wait?timeout=2", {
+          headers: { Authorization: "Bearer " + bearer }
+        });
+        assert.equal(wait.status, 200);
+        const { events } = await wait.json();
+        assert.equal(events[0].messageRef, list.messages[0].messageRef);
+        assert.doesNotMatch(JSON.stringify(events), /Tin cá nhân/);
+        assert.equal((await call("message_get", { messageRef: events[0].messageRef })).revision, 1);
+      }
       const queued = await call("reply_send", { ...send, replyToMessageRef: list.messages[0].messageRef });
       assert.equal(queued.state, "queued");
       const take = async mode => (await (await relay(packet("claim", { mode }))).json()).job;
@@ -417,6 +454,46 @@ for (const managed of [false, true, "multiple"])
       assert.equal(await take("e2ee"), null);
       assert.equal((await relay(packet("receipt", { requestId: job.requestId, state: "unknown" }))).status, 204);
       assert.equal((await call("delivery_status", { requestId: job.requestId })).state, "unknown");
+      if (managed) {
+        const note = receive("Giá 150000 đồng");
+        assert.equal((await relay({ ...note, quote: hello.mid })).status, 204);
+        const m = (await call("messages_list")).messages.at(-1);
+        assert.equal(m.intent, "price");
+        assert.equal(m.quotedMessageRef, list.messages[0].messageRef);
+        assert.doesNotMatch(m.text, /150000/);
+        const { conversationRef, messageRef } = m;
+        const draft = {
+          replyToMessageRef: messageRef,
+          expectedRevision: 1,
+          sourceRef: (await call("answer_sources")).sources[0].sourceRef,
+          text: "Bản nháp",
+          eventId: "review-1"
+        };
+        const work = await call("reply_draft", draft);
+        assert.equal(work.status, "pending");
+        assert.equal((await agent("view")).drafts[0].ref, work.draftRef);
+        await relay({ ...receive("Cần hỗ trợ"), mid: note.mid, kind: "edit" });
+        assert.equal((await agent("view")).drafts.length, 0);
+        assert.equal(await call("reply_draft", draft), undefined);
+        const ctx = await call("conversation_context", { conversationRef });
+        assert.equal(ctx.turns.at(-1).revision, 2);
+        assert.equal(ctx.ready, true);
+        await call("handoff_request", { conversationRef });
+        assert.equal((await call("conversation_state", { conversationRef })).human, true);
+        assert.equal(await call("reply_draft", { ...draft, expectedRevision: 2 }), undefined);
+        await agent("resume", undefined, conversationRef);
+        const next = await call("reply_draft", { ...draft, expectedRevision: 2, eventId: "review-2" });
+        await agent("approve", undefined, next.draftRef);
+        const claimed = await take("e2ee");
+        assert.equal(claimed.mid, note.mid);
+        assert.equal(await take("e2ee"), null);
+        await relay(packet("receipt", { requestId: claimed.requestId, state: "sent", providerId: "provider-1" }));
+        await relay({ ...receive(""), mid: "provider-1", kind: "read" });
+        assert.ok((await call("delivery_status", { requestId: claimed.requestId })).readAt);
+        await relay({ ...receive(""), mid: note.mid, kind: "unsend" });
+        assert.equal(await call("message_get", { messageRef }), undefined);
+        assert.equal((await call("daily_summary")).sent, 1);
+      }
       if (!managed) {
         await q("mcp/clients/" + personal.id + "/revoke", {});
         assert.equal(await Message.countDocuments({ channel: "personal" }), 0);
@@ -647,14 +724,15 @@ async function multiple({ q, t, base, values, connect, call }) {
   let timestamp = Date.now();
   const receive = (peer, text) =>
     one.packet({ action: "receive", mode: "standard", peer, mid: secret(), text, timestamp: ++timestamp });
-  await receive("654321", "Before consent");
+  await receive("654321", "First message");
   await receive(first.account, "/ai on");
   await receive(first.account, "Self");
-  assert.equal((await call("facebook_inbox_summary")).messages, 0);
-  for (const peer of ["654321", "987654"]) {
-    await receive(peer, "/ai on");
-    await receive(peer, "Shared");
-  }
+  assert.equal((await call("facebook_inbox_summary")).messages, 1);
+  assert.deepEqual(
+    (await call("facebook_messages_list")).messages.map(m => m.text),
+    ["First message"]
+  );
+  await receive("987654", "Shared");
   const firstPage = await call("facebook_conversations_list", { limit: 1 });
   const lastPage = await call("facebook_conversations_list", { cursor: firstPage.nextCursor, limit: 1 });
   assert.equal(lastPage.nextCursor, null);
@@ -684,6 +762,7 @@ async function multiple({ q, t, base, values, connect, call }) {
     1
   );
   await receive("654321", "/ai off");
+  await receive("654321", "Private after opt-out");
   assert.equal((await call("facebook_inbox_summary")).conversations, 1);
   await action(x, "stop");
   await q(path, { ...input, slot: x, revision: (await setup()).revision }, 409);

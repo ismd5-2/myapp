@@ -77,6 +77,8 @@ class Monitor:
     async def download(self, actions, reference):
         # Accept only opaque references to files from this watch, never caller-supplied URLs/keys.
         f = next((files[reference] for _, files in self.rows if reference in files), None)
+        if not f and hasattr(self,"agent"):
+            f = self.agent.lookup(reference)
         if not f or f.file_size > 2 * 1024 * 1024:
             raise ValueError()
         if f.is_e2ee_downloadable:

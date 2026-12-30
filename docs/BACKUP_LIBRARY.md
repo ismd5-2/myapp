@@ -1,4 +1,4 @@
-# Sao lưu và khôi phục chọn lọc · 1.196.0
+# Sao lưu và khôi phục chọn lọc · 1.196.1
 
 Mở **Hệ thống → Sao lưu & khôi phục → Sao lưu**. Giữ khóa ký sao lưu cũ và toàn bộ volume chứa `.control`. Không sửa tệp trong kho bằng tay.
 
