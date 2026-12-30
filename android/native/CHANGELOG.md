@@ -1,5 +1,12 @@
 # ISMD5 Native
 
+## Android 0.11.0 · Mã phiên bản 21 · 31/12/2026
+
+- Trong Hồ sơ, bật thông báo trên điện thoại rồi chọn Thông báo thời gian thực. Kết nối trực tiếp nhận tín hiệu từ máy chủ và kiểm tra lại hộp thư. Có nút dừng trên thông báo thường trực và lịch kiểm tra định kỳ dự phòng.
+- Quản trị có thể tìm và lọc sự cố, xem mức độ, người phụ trách và hạn xử lý. Có thể nhận sự cố chưa phân công hoặc trả lại sự cố mình đang phụ trách.
+- Hàng đợi có bộ lọc trạng thái, xác nhận chạy lại hoặc hủy tác vụ theo quyền. Không hỗ trợ lệnh cho tác vụ database.process.
+- Người dùng và quản trị có thể tìm phiếu hỗ trợ theo trạng thái. Quản trị có thêm bộ lọc người phụ trách. Xem [hướng dẫn](../../docs/ANDROID_NATIVE_UI.md).
+
 ## Android 0.10.0 · Mã phiên bản 20 · 31/12/2026
 
 - [ISMD5 Native 0.10.0](../../docs/ANDROID_NATIVE_UI.md) thêm tùy chọn nhận thông báo định kỳ khi ứng dụng ở nền. Hộp thư tìm theo từ khóa, nhóm và trạng thái trên máy chủ. Lệnh đánh dấu tất cả đã đọc có bước xác nhận.

@@ -59,9 +59,9 @@ import com.ismd5.core.*
             keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { apply(ui.account.kind) }),
             trailingIcon = { TextButton({ apply(ui.account.kind) }, enabled = !ui.busy) { Text(stringResource(R.string.find_now)) } })
-        if (ui.portal == Portal.PRODUCTS) Row(Modifier.horizontalScroll(rememberScrollState()),
+        if (ui.portal in setOf(Portal.PRODUCTS, Portal.SUPPORT)) Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (kind in listOf("", "digital", "service", "addon")) {
+            for (kind in if (ui.portal == Portal.SUPPORT) DeskFilter.ticketStates else listOf("", "digital", "service", "addon")) {
                 FilterChip(kind == ui.account.kind, { apply(kind) }, { Text(stateName(kind)) }, enabled = !ui.busy)
             }
         }

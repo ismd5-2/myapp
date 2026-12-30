@@ -25,6 +25,9 @@ import com.ismd5.core.NativeOperation
 import com.ismd5.core.PendingReview
 import com.ismd5.core.AdminOrder
 import com.ismd5.core.CatalogItem
+import com.ismd5.core.DeskFilter
+import com.ismd5.core.DeskItem
+import com.ismd5.core.DeskAction
 
 internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
@@ -410,7 +413,9 @@ internal fun metricLabel(key: String) = when (key) {
     review: (PendingReview, Boolean, String, Boolean) -> Unit = { _, _, _, _ -> },
     shopFilter: String = "", shopKind: String = "", filterShop: (String, String) -> Unit = { _, _ -> },
     refund: (AdminOrder, String) -> Unit = { _, _ -> },
-    saveItem: (CatalogItem, String, Long, Boolean) -> Unit = { _, _, _, _ -> }
+    saveItem: (CatalogItem, String, Long, Boolean) -> Unit = { _, _, _, _ -> },
+    deskFilter: DeskFilter = DeskFilter(), filterDesk: (DeskFilter) -> Unit = {},
+    runDesk: (DeskItem, DeskAction) -> Unit = { _, _ -> }
 ) {
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
@@ -434,6 +439,8 @@ internal fun metricLabel(key: String) = when (key) {
     val editable = (section == AdminSection.SITE && access.can("settings.write")) ||
         (section == AdminSection.SEO && access.can("seo.write")) ||
         (section in setOf(AdminSection.PRODUCTS, AdminSection.ORDERS) && access.can("commerce.write")) ||
+        (section == AdminSection.INCIDENTS && access.can("incidents.write")) ||
+        (section == AdminSection.JOBS && access.can("jobs.write")) ||
         (section == AdminSection.DEPOSITS && access.can("deposits.write")) ||
         (section == AdminSection.AFFILIATE && access.can("affiliate.write")) ||
         (section == AdminSection.USERS && canWriteUsers)
@@ -487,6 +494,8 @@ internal fun metricLabel(key: String) = when (key) {
                     }
                 }
                 SectionBanner(section, editable, busy, retry)
+                if (section in setOf(AdminSection.JOBS, AdminSection.INCIDENTS, AdminSection.SUPPORT))
+                    DeskFilters(section, deskFilter, busy, filterDesk)
                 if (section == AdminSection.PRODUCTS || section == AdminSection.ORDERS)
                     ShopFilterPanel(section, shopFilter, shopKind, busy, filterShop)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -528,6 +537,9 @@ internal fun metricLabel(key: String) = when (key) {
                     if (section != AdminSection.USERS) data.rows.forEach { row ->
                         MorphePanel {
                             when {
+                                row.desk != null -> key(row.desk, currentUserId) {
+                                    DeskReview(requireNotNull(row.desk), access, currentUserId, busy, runDesk)
+                                }
                                 row.order != null -> key(row.order, currentUserId) {
                                     OrderReview(requireNotNull(row.order), access, busy, refund)
                                 }

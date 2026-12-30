@@ -44,7 +44,7 @@ enum class AdminSection(
 }
 
 data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null,
-                    val order: AdminOrder? = null, val product: CatalogItem? = null)
+                    val order: AdminOrder? = null, val product: CatalogItem? = null, val desk: DeskItem? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -266,6 +266,10 @@ object AdminContract {
                 return@mapNotNull row?.copy(order = AdminOrder.from(record))
             if (section == AdminSection.PRODUCTS && "revision" in record)
                 return@mapNotNull row?.copy(product = CatalogItem.from(record))
+            if (section == AdminSection.INCIDENTS || section == AdminSection.JOBS) {
+                val desk = DeskItem.from(section, record)
+                if (desk != null) return@mapNotNull row?.copy(id = desk.id, desk = desk)
+            }
             val review = PendingReview.from(section, record)
             if (review != null) return@mapNotNull row?.copy(review = review)
             val id = record.first("_id", "id")
