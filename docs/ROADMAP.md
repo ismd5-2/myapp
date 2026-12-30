@@ -1,3 +1,7 @@
+## [Xác nhận lỗi kết nối Messenger · 1.195.1](FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối)
+
+Chủ tài khoản kiểm tra một lần với hồ sơ được phép sử dụng. Đối chiếu thời điểm kiểm tra và hướng xử lý ở cả kết nối thường và Go/E2EE. Chỉ ghi nhận mã nguyên nhân khi cần hỗ trợ. Xác nhận kiểm tra đạt vẫn dừng và chỉ khởi động khi chủ tài khoản yêu cầu.
+
 ## [Nghiệm thu hội thoại Messenger · 1.195.0](FACEBOOK_MESSENGER.md)
 
 Trên tài khoản thử được cấp phép, xác minh kết nối thường và E2EE, tên hội thoại riêng và nhóm, chọn đích trước khi gửi. Đối chiếu dữ liệu MCP khi chỉ cấp quyền hộp thư, khi thêm quyền xem tên hội thoại gần đây và sau khi thu hồi. Kiểm tra lại danh sách UID khi chuyển về chế độ giới hạn.

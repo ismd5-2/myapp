@@ -375,7 +375,8 @@ window.renderFacebook = (panel, active) => {
       }
       body.append(details);
       if (!page && !managed) body.append(note("fbRemote", "info"));
-      if (state === "failed") body.append(note("fbRetry", "danger"));
+      if (state === "failed")
+        body.append(note(item.connectionIssue ? "fbIssue_" + item.connectionIssue : "fbRetry", "danger"));
       if (client) body.append(el("div", t("fbPermissions"), "fs-7 text-gray-600 text-break"));
     }
     const actions = box("channel-footer d-flex flex-wrap align-items-center gap-2 mt-auto");
@@ -390,6 +391,8 @@ window.renderFacebook = (panel, active) => {
       const check = button("fbCheck", "light-primary", () => post("check", "fbCheckSent"), "verify");
       check.disabled = state === "checking" || state === "starting";
       actions.append(check);
+      if (!client && !running && state === "failed" && item.connectionIssue === "auth")
+        actions.append(button("fbReplace", "light-primary", () => edit(item), "pencil"));
       const openTools = (initial = "health") => {
         clear();
         editing = revision;

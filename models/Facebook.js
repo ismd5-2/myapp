@@ -73,6 +73,7 @@ const properties = {
   lease: String,
   until: Date,
   checkedAt: Date,
+  connectionIssue: String,
   probe: Boolean
 };
 const slot = new Schema({ ...properties, sealed: { type: String, select: false } }, { _id: false });

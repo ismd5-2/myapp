@@ -1,4 +1,4 @@
-## [Facebook & Messenger · 1.195.0](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
+## [Facebook & Messenger · 1.195.1](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
 
 Dùng cùng ảnh Docker cho web và worker. Ảnh đã có Go 2.4.3 và SHA-256. Dừng E2EE trước khi hạ phiên bản.
 

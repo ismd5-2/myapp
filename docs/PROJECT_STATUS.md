@@ -1,3 +1,7 @@
+## [Chẩn đoán kết nối Messenger · 1.195.1](FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối)
+
+Cầu nối tích hợp trả mã lỗi theo từng tài khoản qua kênh nội bộ có chữ ký. Kiểm tra mới xóa kết quả lỗi trước. Đã thử với phản hồi mô phỏng của Facebook và trong container ngắt mạng. Lỗi cũ cần kiểm tra lại. Chưa xác nhận với tài khoản Facebook thật.
+
 ## [Hội thoại Facebook và MCP · 1.195.0](FACEBOOK_MESSENGER.md)
 
 Tài khoản cá nhân mới mặc định trò chuyện với mọi người. Admin xem và chọn chat riêng hoặc nhóm gần đây. Docker tích hợp Go 2.4.3 cho web và worker. MCP có ba công cụ hộp thư và một quyền riêng để đọc tên hội thoại gần đây. Đã kiểm tra giao thức Go ngoại tuyến và luồng OAuth với dữ liệu mô phỏng.

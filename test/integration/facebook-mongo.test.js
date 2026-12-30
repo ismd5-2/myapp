@@ -574,6 +574,7 @@ async function multiple({ q, t, base, values, connect, call }) {
       probe,
       packet,
       done: promise,
+      fail: resolve,
       stop() {
         this.stopped = true;
         resolve();
@@ -586,12 +587,22 @@ async function multiple({ q, t, base, values, connect, call }) {
   const pulse = c => c.packet({ action: "claim", mode: "standard" });
   const info = async slot => (await setup()).channels.find(c => c.slot === slot);
   await action(y, "check");
+  await supervisor.reconcile();
+  const failed = children.pop();
+  failed.fail("network");
+  await t.waitFor(async () => assert.equal((await info(y)).state, "failed"), { timeout: 4000 });
+  assert.equal((await info(y)).connectionIssue, "network");
+  assert.equal((await info(y)).running, false);
+  assert.equal((await info(x)).connectionIssue, null);
+  await action(y, "check");
+  assert.equal((await info(y)).connectionIssue, null);
   await Promise.all([supervisor.reconcile(), supervisor.reconcile()]);
   assert.equal(children.length, 1);
   assert.equal(children[0].probe, true);
   assert.equal(await pulse(children[0]), null);
   children[0].stop();
   assert.equal((await info(y)).state, "checked");
+  assert.equal((await info(y)).connectionIssue, null);
   assert.equal((await info(y)).running, false);
   await action(x, "start");
   await action(y, "start");

@@ -160,6 +160,7 @@ async function manage(req) {
     const change = (name, value) => {
       $set[prefix + "." + name] = value;
     };
+    $unset[prefix + ".connectionIssue"] = 1;
     if (action === "stop") {
       change("state", "stopped");
       for (const name of ["lease", "until", "run", "probe"]) $unset[prefix + "." + name] = 1;

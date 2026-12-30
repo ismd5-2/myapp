@@ -17,10 +17,42 @@ from monitor import Monitor
 async def serve(reader, writer):
     settings = json.loads(await reader.readline())
     account, key = settings["account"], settings["key"].encode()
+    sequence = 0
+
+    async def rpc(action, **fields):
+        nonlocal sequence
+        sequence += 1
+        data = dict(account=account, action=action, at=bridge.millis(),
+                    nonce=secrets.token_hex(16), **fields)
+        raw = json.dumps(data, separators=(",", ":")).encode()
+        prefix = f'{settings["run"]}.{sequence}.'.encode()
+        signature = hmac.digest(key, prefix + raw, "sha256").hex().encode()
+        writer.write(signature + b" " + raw + b"\n")
+        await writer.drain()
+        return json.loads(await asyncio.wait_for(reader.readline(), 12))
+
+    session, issue = await bridge.identify(account, settings.pop("cookie"))
+    if not issue:
+        issue = await connect(settings, session, rpc)
+    if issue:
+        await rpc("connectionError", reason=issue)
+
+
+def listener_issue(listener, encrypted, exc=None):
+    status = getattr(listener, "connection_status", {})
+    reason = status.get("reason")
+    if status.get("state") == "auth_required" or reason == "auth_required":
+        return "auth"
+    if reason == "network" or isinstance(exc, (OSError, asyncio.TimeoutError)):
+        return "network"
+    if reason == "device_state_lost":
+        return "device"
+    return "e2ee" if encrypted else "messenger"
+
+
+async def connect(settings, session, rpc):
+    account = settings["account"]
     peers = bridge.AllPeers(account) if settings.get("allPeers") is True else set(settings["peers"])
-    session = await asyncio.wait_for(bridge.dataGetHome(setCookies=settings.pop("cookie")), 25)
-    if not session or str(session.get("FacebookID")) != account:
-        raise ValueError("Invalid session")
     encrypted = bool(settings.get("e2ee"))
     mode = "e2ee" if encrypted else "standard"
     monitor = Monitor(account, peers, encrypted)
@@ -28,7 +60,7 @@ async def serve(reader, writer):
     if encrypted:
         binary = Path(os.environ["FBCHAT_E2EE_BIN"])
         if not binary.is_absolute() or not binary.is_file() or not os.environ.get("FBCHAT_E2EE_SHA256"):
-            raise ValueError("Missing verified binary")
+            return "binary"
         listener = bridge.listeningE2EEEvent(session, binary_path=str(binary))
         queue = asyncio.Queue(maxsize=256)
 
@@ -51,20 +83,6 @@ async def serve(reader, writer):
         async def read_event():
             return await listener.get_message(timeout=1)
 
-    sequence = 0
-
-    async def rpc(action, **fields):
-        nonlocal sequence
-        sequence += 1
-        data = dict(account=account, action=action, at=bridge.millis(),
-                    nonce=secrets.token_hex(16), **fields)
-        raw = json.dumps(data, separators=(",", ":")).encode()
-        prefix = f'{settings["run"]}.{sequence}.'.encode()
-        signature = hmac.digest(key, prefix + raw, "sha256").hex().encode()
-        writer.write(signature + b" " + raw + b"\n")
-        await writer.drain()
-        return json.loads(await asyncio.wait_for(reader.readline(), 12))
-
     async def operate(job):
         try:
             from actions import execute
@@ -80,7 +98,7 @@ async def serve(reader, writer):
         next_claim = 0
         while True:
             if listener.connection_state in ("auth_required", "fatal"):
-                raise RuntimeError("Authentication failed")
+                return listener_issue(listener, encrypted)
             if operation and operation.done():
                 await rpc("operationResult", **operation.result())
                 operation = None
@@ -113,8 +131,10 @@ async def serve(reader, writer):
     tasks = [asyncio.create_task(fn()) for fn in (listener.connect_mqtt, listen)]
     try:
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in done:
-            task.result()
+        # A listener can terminate before the polling loop observes its final state.
+        if tasks[1] in done:
+            return tasks[1].result()
+        return listener_issue(listener, encrypted, tasks[0].exception())
     finally:
         monitor.clear()
         if operation:

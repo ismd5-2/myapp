@@ -4,6 +4,23 @@ const { bridgeBinary } = require("./bridgeBinary");
 const permissions = require("../adminPermissions");
 const tool = "facebook_messages_list";
 const channels = ["page", "personal"];
+// Admin receives a closed set of diagnostic codes, never SDK exceptions or provider responses.
+const connectionIssues = Object.freeze([
+  "auth",
+  "identity",
+  "session",
+  "network",
+  "limited",
+  "provider",
+  "binary",
+  "device",
+  "e2ee",
+  "messenger",
+  "timeout",
+  "offline",
+  "worker",
+  "permission"
+]);
 const slotPattern = /^(page|personal)(?:-[\w-]{24})?$/;
 const kind = key => typeof key === "string" && slotPattern.exec(key)?.[1];
 const numeric = value => typeof value === "string" && /^[1-9]\d{0,24}$/.test(value);
@@ -106,6 +123,7 @@ const e2eeAvailable = () => !!bridgeBinary();
 const allowedPeer = (session, peer, account) =>
   numeric(peer) && peer !== account && (session.allPeers === true || session.peers.includes(peer));
 module.exports = {
+  connectionIssues,
   e2eeAvailable,
   allowedPeer,
   eligible,

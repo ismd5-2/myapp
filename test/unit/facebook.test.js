@@ -170,9 +170,11 @@ test(
 import asyncio,sys,types,os,time
 from pathlib import Path
 sys.path.insert(0,str(Path(sys.argv[1]).parent))
-async def home(setCookies):
+async def home(account, setCookies):
     assert setCookies and not any(setCookies in v for v in list(os.environ.values())+sys.argv)
-    return {"FacebookID":"555"}
+    if account == "556": return None,"network"
+    if account == "557": return None,"not_allowed"
+    return {"FacebookID":"555"}, None
 class Fake:
     connection_state="connected"
     def __init__(self,session):pass
@@ -187,7 +189,7 @@ sys.modules["actions"]=types.SimpleNamespace(execute=execute)
 def incoming(event,mode,peers):
     return dict(peer="1234",mid="hi",mode=mode,timestamp=millis(),text="Test")
 def millis():return int(time.time()*1000)
-sys.modules["bridge"]=types.SimpleNamespace(millis=millis,dataGetHome=home,listeningEvent=Fake,incoming=incoming)
+sys.modules["bridge"]=types.SimpleNamespace(millis=millis,identify=home,listeningEvent=Fake,incoming=incoming)
 import managed
 asyncio.run(managed.main())
 `;
@@ -199,7 +201,17 @@ asyncio.run(managed.main())
       assert.ok(!JSON.stringify(args).includes(cfg.session.cookie));
       return original(binary, [...args.slice(0, -1), "-c", script, args.at(-1)], options);
     });
+    for (const lang of ["vi", "en"]) {
+      const labels = require("../../locales")(lang).mcp;
+      for (const issue of require("../../services/facebook/config").connectionIssues)
+        assert.ok(labels["fbIssue_" + issue], issue);
+    }
     for (const probe of [true, false]) {
+      const unexpected = () => assert.fail("a failed connection must never claim a job");
+      const failed = runner.launch({ ...cfg, account: "556" }, secret(), probe, unexpected);
+      assert.equal(await failed.done, "network");
+      const invalid = runner.launch({ ...cfg, account: "557" }, secret(), probe, unexpected);
+      await assert.rejects(invalid.done, { name: "ZodError" });
       const actions = [];
       const child = runner.launch(cfg, secret(), probe, packet => {
         actions.push(packet.action);

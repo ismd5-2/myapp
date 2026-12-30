@@ -10,7 +10,36 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from fbchat_v2 import EnvSessionStorage, SendAPI, dataGetHome, listeningE2EEEvent, listeningEvent
+from fbchat_v2 import (AccountTransport, EnvSessionStorage, SendAPI, TransportError, dataGetHome,
+                       listeningE2EEEvent, listeningEvent)
+
+
+async def identify(account, cookie):
+    """Bootstrap once. Only fixed codes can leave the worker on failure."""
+    try:
+        # Without AccountTransport the SDK collapses HTTP errors and invalid pages to None.
+        # Close this scope before creating the long-lived listener.
+        async with AccountTransport():
+            session = await asyncio.wait_for(dataGetHome(setCookies=cookie), 25)
+    except TransportError as exc:
+        if exc.reason == "auth_required":
+            return None, "auth"
+        if exc.reason == "rate_limited":
+            return None, "limited"
+        # The pinned SDK wraps both request failures and HTTP status errors.
+        cause = exc.__context__
+        if isinstance(cause, httpx.RequestError):
+            return None, "network"
+        return None, "provider"
+    except (httpx.RequestError, asyncio.TimeoutError, OSError):
+        return None, "network"
+    except httpx.HTTPStatusError:
+        return None, "provider"
+    if not session or not session.get("FacebookID"):
+        return None, "session"
+    if str(session["FacebookID"]) != account:
+        return None, "identity"
+    return session, None
 
 
 def millis():
