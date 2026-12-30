@@ -1857,7 +1857,7 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 
 **Vận hành thường ngày** — Tạo bản v2 trong Admin, xác minh khả năng phục hồi và giữ một bản ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản. Từ 1.134.0, [thùng rác Local và R2](docs/TRASH.md#khu-cách-ly-backup-local-tr7) cho xóa tối đa 50 bản/lượt. Khi phục hồi toàn hệ thống, giữ `.env` và volume file cùng mốc dữ liệu.
 
-Khi bật [Xác thực lại](docs/ADMIN_REAUTH.md), một lần xác thực có hiệu lực 5 phút cho mọi thao tác Admin trong cùng phiên trên thiết bị đã xác minh. Khi tắt, Admin bỏ qua bước xác thực lại, kể cả khi xóa sớm bản Local. Vẫn cần xác nhận xóa và có bản thay thế mới hơn đã xác minh.
+Xóa sớm bản Local tuân theo [Xác thực lại](docs/ADMIN_REAUTH.md). Vẫn cần xác nhận xóa và bản thay thế mới hơn đã xác minh.
 
 **Khôi phục DB hoặc DB và tệp lõi trong Admin:**
 

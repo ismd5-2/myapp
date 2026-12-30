@@ -9,7 +9,7 @@ Khi vào Admin từ thiết bị chưa tin cậy, hãy [xác minh thiết bị](
 
 Để tắt, chọn nút ở đầu trang và xác nhận. Nếu chưa có xác thực Admin còn hiệu lực, hệ thống sẽ yêu cầu xác thực trước khi lưu. Máy chủ lưu tùy chọn và nhật ký kiểm toán trong cùng giao dịch. Việc tắt hoặc bật lại không gia hạn hay tạo lần xác thực mới. Phiên mới, thiết bị khác, thu hồi tin cậy hoặc thay đổi bảo mật sẽ khôi phục mặc định.
 
-Các thao tác thông thường vẫn chấp nhận lần xác minh tài khoản còn hạn. Khi cần xác thực lại, hộp thoại ưu tiên Passkey và hỗ trợ mật khẩu kèm mã ứng dụng xác thực nếu đã bật 2FA. Nếu chỉ có mật khẩu, tài khoản vẫn có thể xác thực cho thao tác thường. Để xác thực cho thao tác nhạy cảm hoặc chuyển sang Tắt, cần có Passkey hoặc bật 2FA.
+Các thao tác thông thường vẫn chấp nhận lần xác minh tài khoản còn hạn. Khi cần xác thực lại, hộp thoại ưu tiên Passkey và hỗ trợ mật khẩu kèm mã ứng dụng xác thực nếu đã bật 2FA. Mật khẩu đơn lẻ khi chưa bật 2FA hoặc mật khẩu kèm mã khôi phục chỉ xác minh tài khoản cho thao tác thường. Để xác thực cho thao tác nhạy cảm hoặc chuyển sang Tắt, cần có Passkey hoặc bật 2FA.
 
 ## Tài khoản cá nhân
 
@@ -24,4 +24,4 @@ Thao tác tài khoản cá nhân, kể cả liên kết Zalo và Telegram trong 
 
 Switching off requires a current Admin verification. The server records the change and audit entry together. Changing the setting never creates or extends a verification. A new session, a different device, revoked trust or security changes restore the default.
 
-Standard actions can also use a recent account verification. Password-only users can still verify for standard operations. Sensitive verification and switching off require a Passkey or two-factor authentication. Personal account actions, including linking notification channels, keep their own authentication policy.
+Standard actions can also use a recent account verification. A password alone when 2FA is off, or a password with a recovery code, verifies the account for standard operations only. Sensitive verification and switching off require a Passkey or two-factor authentication. Personal account actions, including linking notification channels, keep their own authentication policy.

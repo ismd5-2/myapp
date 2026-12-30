@@ -226,7 +226,7 @@ test("OTP uses one native input across login, profile, dialogs, Admin and Bankin
       assert.equal(await page.evaluate(() => window.proof.code), "012345");
       await page.waitForSelector(".swal2-popup", { hidden: true });
     }
-    // The first ordinary action must establish the same proof as a sensitive one.
+    // TOTP on an ordinary Admin action must establish the same proof as a sensitive one.
     await page.evaluate(() => {
       document.body.dataset.reauthScope = "admin";
       const request = App.request;
@@ -237,6 +237,7 @@ test("OTP uses one native input across login, profile, dialogs, Admin and Bankin
       window.result = App.ensureRecentAuth();
     });
     await page.waitForSelector("#recent-auth-password:focus");
+    assert.ok(await page.$(".recent-auth-dialog .app-otp-switch"), "ordinary actions retain recovery codes");
     await page.type("#recent-auth-code", "012345");
     await page.click(".swal2-confirm");
     assert.equal(await page.evaluate(() => window.result), true);

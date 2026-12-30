@@ -65,7 +65,7 @@
   }
 
   async function verify(options) {
-    const { signal, reason, admin } = options;
+    const { signal, reason, admin, sensitive } = options;
     const controller = new AbortController();
     const active = () => !controller.signal.aborted;
     const request = async (path, body) =>
@@ -96,15 +96,11 @@
       if (!active()) return false;
       if (admin) {
         // Every Admin action honors the same server-side preference and five-minute approval.
-        if (status.reauthRequired === false || status.recent || (!options.sensitive && status.credentialRecent))
-          return true;
+        if (status.reauthRequired === false || status.recent || (!sensitive && status.credentialRecent)) return true;
       } else if (!options.force && status.recent) return true;
 
       const passkey = status.passkey && App.passkeys?.supported();
       const twoFactor = admin ? status.twoFactor : status.twoFactorRequired;
-      // When available, obtain an Admin proof even if the first action is ordinary.
-      // A password-only account can still verify for ordinary actions.
-      const sensitive = admin && (options.sensitive || passkey || twoFactor);
       const passwordAvailable = status.passwordAvailable !== false && (!sensitive || twoFactor);
       const signIn = !passkey && !passwordAvailable;
       if (admin && signIn) {
@@ -161,7 +157,9 @@
             verified = live() && result.recent === true;
           } else {
             const proof = { currentPassword: credentials.password.value, code: credentials.code?.value.trim() || "" };
-            const result = sensitive
+            // A six-digit code on an ordinary Admin action starts the same window as a sensitive action.
+            const strong = admin && (sensitive || (twoFactor && /^\d{6}$/.test(proof.code)));
+            const result = strong
               ? await request(adminAction + "/verify", { method: "totp", ...proof })
               : await request(accountVerify, proof);
             verified = live() && result.recent === true;
