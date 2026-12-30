@@ -27,6 +27,8 @@ import com.ismd5.core.SessionSnapshot
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permitted = DeviceInbox.allowed(c) }
     val enabled = DeviceInbox.enabled(c, userId)
+    val state by LiveInboxService.status.collectAsState()
+    var failed by remember(userId) { mutableStateOf(false) }
     MorphePanel {
         Preference(R.string.device_notices, !ui.busy, enabled) { turnOn ->
             if (!turnOn || DeviceInbox.allowed(c)) vm.deviceNotices(userId, turnOn)
@@ -36,6 +38,15 @@ import com.ismd5.core.SessionSnapshot
             } else permitted = false
         }
         Caption(stringResource(R.string.device_explain))
+        if (enabled && permitted) {
+            HorizontalDivider()
+            Preference(R.string.live_title, !ui.busy, state != 0) { on ->
+                failed = !DeviceInbox.setLive(c, com.ismd5.core.noticeOwner(userId), on)
+            }
+            Caption(stringResource(R.string.live_explain))
+            if (state != 0) Text(stringResource(state), color = MaterialTheme.colorScheme.primary)
+            if (failed) Caption(stringResource(R.string.live_failed))
+        }
         if (!permitted) {
             Caption(stringResource(R.string.device_blocked))
             TextButton({

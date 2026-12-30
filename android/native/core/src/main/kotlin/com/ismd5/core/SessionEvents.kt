@@ -6,18 +6,18 @@ import io.socket.client.Socket
 import org.json.JSONObject
 import java.net.URI
 
-internal const val NATIVE_AGENT = "NativeAndroid/0.10"
+internal const val NATIVE_AGENT = "NativeAndroid/0.11"
 
 enum class SessionEvent { CONNECTED, DISCONNECTED, REVOKED, PERMISSIONS_CHANGED, APPROVED, REJECTED, EXPIRED, INBOX_REFRESH, IMPORTANT_NOTIFICATION }
 
-// Owned by one foreground screen. Closing removes every listener and transport.
+// Owned by one screen or opt-in inbox service. Closing removes every listener and transport.
 internal fun sessionObserver(origin: String, client: okhttp3.OkHttpClient,
-    challenge: PendingChallenge?, callback: (SessionEvent) -> Unit): AutoCloseable {
+    challenge: PendingChallenge?, reconnect: Boolean = true, callback: (SessionEvent) -> Unit): AutoCloseable {
     val options = IO.Options().apply {
         forceNew = true
         multiplex = false
         transports = arrayOf("websocket")
-        reconnection = true
+        reconnection = reconnect
         reconnectionAttempts = 5
         reconnectionDelay = 1000
         reconnectionDelayMax = 10000
@@ -51,6 +51,7 @@ internal fun sessionObserver(origin: String, client: okhttp3.OkHttpClient,
     socket.on("notification:new") { args ->
         val category = (args.firstOrNull() as? JSONObject)?.optString("category")
         if (category in NOTICE_CATEGORIES) callback(SessionEvent.IMPORTANT_NOTIFICATION)
+        else if (category.isNullOrEmpty()) callback(SessionEvent.INBOX_REFRESH)
     }
     socket.on("notifications:refresh") { callback(SessionEvent.INBOX_REFRESH) }
     socket.connect()

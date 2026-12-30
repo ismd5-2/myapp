@@ -41,6 +41,11 @@ class MorpheComposeTest {
     private val exampleProduct = CatalogItem("3".repeat(24), "reports-30", "Gói báo cáo nâng cao",
         "service", 125000, true, 5, 18, "Xem và xuất báo cáo theo từng tháng.")
 
+    private val sampleIncident = DeskItem(AdminSection.INCIDENTS, "c".repeat(24), "Độ trễ phản hồi tăng",
+        "open", 7, null, "", "critical", "2026-12-31T07:00:00.000Z", "2026-12-31T06:01:00.000Z", 5)
+    private val sampleJob = DeskItem(AdminSection.JOBS, "d".repeat(24), "reports.monthly", "failed",
+        null, null, "", "", "", "2026-12-30T23:05:00.000Z", 2)
+
     @Composable private fun DashboardFixture(
         access: AdminAccess = AdminAccess(true, setOf("*")),
         section: AdminSection = AdminSection.OVERVIEW,
@@ -72,8 +77,10 @@ class MorpheComposeTest {
                     AdminRow("Bộ mẫu hóa đơn", "", product = exampleProduct.copy(id = "5".repeat(24),
                         sku = "invoice", name = "Bộ mẫu hóa đơn", kind = "digital", price = 50000, active = false,
                         description = "Các mẫu hóa đơn có thể chỉnh sửa."))))
+                AdminSection.INCIDENTS -> AdminContent(emptyList(), listOf(
+                    AdminRow(sampleIncident.title, "", sampleIncident.id, desk = sampleIncident)))
                 AdminSection.JOBS -> AdminContent(listOf(AdminRow("total", "2")), listOf(
-                    AdminRow("Đồng bộ dữ liệu", "Đang chạy", "a".repeat(24)),
+                    AdminRow(sampleJob.title, "", sampleJob.id, desk = sampleJob),
                     AdminRow("Sao lưu định kỳ", "Hoàn tất", "b".repeat(24))))
                 else -> AdminContent(emptyList(), emptyList())
             },
@@ -81,7 +88,7 @@ class MorpheComposeTest {
             changeSiteName={},updateSitePreferences={},saveSeoDraft={_,_->},updateAnnouncement={},
             userQuery="",selectedUser=null,userActivity=null,userActivityError=false,
             searchUsers={},selectUser={},backToUsers={},retryUserActivity={},canWriteUsers=false,
-            currentUserId="fixture",updateUser={_,_->})
+            currentUserId="1".repeat(24),updateUser={_,_->})
     }
     private val notices = NativeInbox(listOf(
         NativeNotice("1".repeat(24), "security", "Đăng nhập từ thiết bị mới",
@@ -149,7 +156,7 @@ class MorpheComposeTest {
                     "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
-                    "users", "site", "seo", "orders", "jobs" ->
+                    "users", "site", "seo", "orders", "jobs", "incidents" ->
                         DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "settings" -> CompositionLocalProvider(LocalNativeUpdates provides controller) {
                         Box(Modifier.fillMaxSize().morpheBackdrop(), contentAlignment = Alignment.Center) {
@@ -198,7 +205,7 @@ class MorpheComposeTest {
         }
         for (name in listOf("login", "register", "forgot", "reset", "verify", "challenge", "change",
             "session", "captcha", "connect", "connect_error", "dashboard", "users", "inbox", "download",
-            "installing", "available", "settings", "site", "seo", "orders", "jobs", "email_required", "device", "action",
+            "installing", "available", "settings", "site", "seo", "orders", "jobs", "incidents", "email_required", "device", "action",
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
             "catalog", "json", "qr")) {
@@ -311,6 +318,24 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertEquals(50000L, price) }
     }
 
+    @Test fun incidentClaimRequiresWriteAndConfirmation() {
+        var allowed by mutableStateOf(false)
+        var claims = 0
+        activity.setContent { NativeTheme { MorphePanel {
+            val grants = if (allowed) setOf("incidents.read", "incidents.write") else setOf("incidents.read")
+            DeskReview(sampleIncident, AdminAccess(true, grants), "1".repeat(24), false) { _, action ->
+                if (action == DeskAction.CLAIM) claims++
+            }
+        } } }
+        val claim = activity.getString(R.string.desk_claim)
+        compose.onNodeWithText(claim).assertDoesNotExist()
+        compose.runOnIdle { allowed = true }
+        compose.onNodeWithText(claim).performClick()
+        compose.runOnIdle { Assert.assertEquals(0, claims) }
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(1, claims) }
+    }
+
     @Test fun qrContainsOnlyTheExactUtf8Input() {
         val text = "Mã đặt hàng • #124"
         val bytes = java.io.ByteArrayOutputStream()
@@ -327,6 +352,7 @@ class MorpheComposeTest {
         val info = activity.packageManager.getPackageInfo(activity.packageName,
             android.content.pm.PackageManager.PackageInfoFlags.of(android.content.pm.PackageManager.GET_PERMISSIONS.toLong()))
         val declared = info.requestedPermissions.orEmpty().toSet()
+        Assert.assertTrue(android.Manifest.permission.FOREGROUND_SERVICE_SPECIAL_USE in declared)
         Assert.assertTrue(android.Manifest.permission.ACCESS_NETWORK_STATE in declared)
         Assert.assertTrue(android.Manifest.permission.RECEIVE_BOOT_COMPLETED in declared)
     }

@@ -34,7 +34,7 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val notice: String? = null, val noticeId: Int? = null, val browserUrl: String? = null,
     val maintenance: Boolean = false, val siteName: String = "",
     val adminSection: AdminSection = AdminSection.OVERVIEW, val adminPage: Int = 1,
-    val adminContent: AdminContent? = null, val shopFilter: String = "", val shopKind: String = "",
+    val adminContent: AdminContent? = null, val deskFilter: DeskFilter = DeskFilter(), val shopFilter: String = "", val shopKind: String = "",
     val adminError: Boolean = false, val selectedOperation: NativeOperation? = null,
     val userQuery: String = "", val userSelection: AdminUser? = null,
     val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false,
@@ -605,6 +605,11 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             SessionSnapshot.Verified(result.userId, AdminAccess(false, emptySet())) else result
         privateSession = session != SessionSnapshot.Guest
         DeviceInbox.reconcile(getApplication(), (session as? SessionSnapshot.Verified)?.userId)
+        if (session is SessionSnapshot.Verified && foreground && LiveInboxService.status.value == 0) {
+            val app = getApplication<Application>()
+            val sub = DeviceInbox.realtime(app)
+            if (sub != null && sub.owner == noticeOwner(session.userId)) DeviceInbox.setLive(app, sub.owner, true)
+        }
         if (session !is SessionSnapshot.Verified) tickets.reset()
         if (!privateSession) { permissionsDirty = false; returnSection = null; returnPage = Portal.HOME }
         val focus = if (session is SessionSnapshot.Verified) approvalLink else null
@@ -972,7 +977,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         val verified = mutable.value.session as? SessionSnapshot.Verified ?: return
         if (mutable.value.screen != Screen.DASHBOARD || !section.permitted(verified.admin)) return
         if (mutable.value.adminSection == section) return
-        mutable.value = mutable.value.copy(adminSection = section, selectedOperation = null, shopFilter = "", shopKind = "", adminPage = 1, cursors = emptyList(),
+        mutable.value = mutable.value.copy(adminSection = section, selectedOperation = null, deskFilter = DeskFilter(), shopFilter = "", shopKind = "", adminPage = 1, cursors = emptyList(),
             adminContent = null, adminError = false, userQuery = "",
             userSelection = null, userActivity = null, userActivityError = false)
     }
@@ -1008,10 +1013,10 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                     else -> ""
                 }
                 val status = if (section == AdminSection.ORDERS) current.shopFilter else ""
-                val result = withContext(Dispatchers.IO) { api.adminPage(section, page, query, current.cursors.lastOrNull(), status, current.shopKind) }
+                val result = withContext(Dispatchers.IO) { api.adminPage(section, page, query, current.cursors.lastOrNull(), status, current.shopKind, current.deskFilter) }
                 if (active(verified.userId) && mutable.value.screen == Screen.DASHBOARD && mutable.value.adminSection == section &&
                     mutable.value.adminPage == page && mutable.value.userQuery == current.userQuery && mutable.value.shopFilter == current.shopFilter &&
-                    mutable.value.shopKind == current.shopKind)
+                    mutable.value.shopKind == current.shopKind && mutable.value.deskFilter == current.deskFilter)
                     mutable.value = mutable.value.copy(adminContent = result, adminError = false)
             } catch (error: HttpFailure) {
                 if (error.code in setOf(401, 403, 423)) throw error
@@ -1199,7 +1204,8 @@ class MainActivity : ComponentActivity() {
                     access.can("users.write"), (ui.session as SessionSnapshot.Verified).userId,
                     vm::updateAdminUser, ui.selectedOperation, vm::inspectOperation, vm::closeOperation, vm::openInbox,
                     vm::goHome, vm::openTicket, { browser("https://${BuildConfig.SITE_HOST}/admin") }, vm.member::review,
-                    ui.shopFilter, ui.shopKind, vm.member::filterShop, vm.member::refund, vm.member::saveItem)
+                    ui.shopFilter, ui.shopKind, vm.member::filterShop, vm.member::refund, vm.member::saveItem,
+                    ui.deskFilter, vm.member::deskFilter, vm.member::deskAction)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, stringResource(R.string.app_name)) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.
