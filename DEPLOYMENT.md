@@ -1,16 +1,16 @@
 ## [Facebook & Messenger · 1.192.0](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
 
-Đồng bộ web và worker với fbchat-v2 2.4.3 theo tệp khóa. Go/E2EE tùy chọn cần FBCHAT_E2EE_BIN và FBCHAT_E2EE_SHA256 trên cả hai dịch vụ. Dừng E2EE trước khi hạ phiên bản.
+Web và worker dùng fbchat-v2 2.4.3 theo tệp khóa. Go/E2EE cần FBCHAT_E2EE_BIN và FBCHAT_E2EE_SHA256 trên cả hai. Dừng E2EE trước khi hạ phiên bản.
 
 ## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
 
-Trong Cập nhật, kiểm tra SHA, CI và khóa trước khi xác nhận. Sau triển khai, đối chiếu biên nhận với SHA đang chạy, health và readiness.
+Kiểm tra SHA, CI và khóa trước khi xác nhận cập nhật. Sau đó đối chiếu biên nhận, SHA chạy, health và readiness.
 
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
-## MCP · 1.186.0
+## [MCP · 1.194.0](docs/CHANNEL_API.md#vận-hành-và-quay-lui)
 
-Mặc định tắt. [Zalo](docs/ZALO_MCP_DIALOGUE.md) nhận tệp không quét virus. Giữ clamd cho chiều gửi. [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
+Tắt mặc định. Tệp đến chưa quét. Giữ clamd chiều gửi. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
 Giữ app, MongoDB, lockfile. Cập nhật web và worker cùng lúc. Kiểm tra HTTPS, proxy, OAuth. Chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [hai URL metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
 

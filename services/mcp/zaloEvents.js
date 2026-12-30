@@ -5,7 +5,7 @@ const transport = require("./transport");
 const catalog = require("./catalog");
 const inboxByChannel = require("../zaloBot/inbox");
 const waitersByChannel = require("../zaloBot/waiters");
-const { forChannels } = require("../zaloBot/channels");
+const facebookInbox = require("../facebook/inbox");
 
 const query = z.strictObject({
   kind: z.enum(["group", "private"]).optional(),
@@ -18,9 +18,8 @@ const query = z.strictObject({
 });
 const unavailable = { status: 503, headers: { "Retry-After": "2" } };
 
-module.exports = forChannels(({ channel, select }) => {
-  const inbox = select(inboxByChannel),
-    waiters = select(waitersByChannel);
+function events(channel, inbox, waiters) {
+  const messenger = channel === "facebook";
 
   async function poll(req, origin, input, signal, setDeadline) {
     const { client, challenge, digest } = await transport.bearer(req, origin, signal);
@@ -28,21 +27,25 @@ module.exports = forChannels(({ channel, select }) => {
     const unauthorized = { status: 401, headers: challenge.headers };
     if (!client) return unauthorized;
     if (!input.success) return { status: 400, body: { error: "invalid_request" } };
-    if (client.tool !== channel + "_group_send") return { status: 403 };
-    if (channel !== "zalo" && input.data.kind) return { status: 400, body: { error: "invalid_request" } };
-    // A group setting must never affect Zalo private messages.
-    const personal = input.data.kind === "private";
+    if (client.tool !== (messenger ? "facebook_messages_list" : channel + "_group_send")) return { status: 403 };
+    if (messenger && input.data.kind === "group") return { status: 400, body: { error: "invalid_request" } };
+    // A group setting must never affect private messages.
+    const personal = messenger || input.data.kind === "private";
     const cap = personal ? undefined : client.waitTimeoutSeconds;
     const deadline = setDeadline(Math.min(input.data.timeout ?? cap ?? 25, cap ?? 300, personal ? 30 : 300));
     signal.throwIfAborted();
     const actor = await access.principal(client, client.grant);
     signal.throwIfAborted();
     if (!actor) return { status: 403 };
-    if (!catalog.names(client).includes(channel + (personal ? "_private_messages_list" : "_group_messages_list")))
-      return { body: { events: [], nextCursor: null, hasMore: false } };
+    const list = messenger
+      ? "facebook_messages_list"
+      : channel + (personal ? "_private_messages_list" : "_group_messages_list");
+    if (!catalog.names(client).includes(list)) return { body: { events: [], nextCursor: null, hasMore: false } };
     let scan;
     try {
-      scan = inbox.groupEvents(client, input.data.cursor, personal, signal);
+      scan = messenger
+        ? inbox.events(client, input.data.cursor, signal)
+        : inbox.groupEvents(client, input.data.cursor, personal, signal);
     } catch {
       return { status: 400, body: { error: "invalid_cursor" } };
     }
@@ -121,4 +124,9 @@ module.exports = forChannels(({ channel, select }) => {
     }
   }
   return { wait };
-});
+}
+module.exports = {
+  ...events("zalo", inboxByChannel, waitersByChannel),
+  telegram: events("telegram", inboxByChannel.telegram, waitersByChannel.telegram),
+  facebook: events("facebook", facebookInbox, waitersByChannel.facebook)
+};

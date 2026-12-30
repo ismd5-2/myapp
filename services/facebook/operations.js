@@ -8,6 +8,7 @@ const access = require("../mcp/policy");
 const accounts = require("./accounts");
 const { eligible, kind, slotPattern } = require("./config");
 const { validate } = require("./catalog");
+const { adminFile } = require("./media");
 const { id, wrap, unwrap } = require("../zaloBot/common");
 const AppError = require("../appError");
 
@@ -59,6 +60,7 @@ async function execute(req) {
   const cfg = accounts.resolve(row, slot);
   if (!cfg?.session) unavailable();
   const args = validate(name, values, confirmed, cfg.session);
+  if (args.file) args.file = await adminFile(name, args.file);
   const context = binding(cfg, saved.run, saved.lease);
   const ticket = id(),
     match = { ...context, ticket };

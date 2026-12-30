@@ -18,11 +18,11 @@ const special = {
         [
           channel + ".write",
           ...(name.includes("_messages_") ||
-          ["zalo_attachment_read", "zalo_link_preview", "zalo_voice_transcribe"].includes(name)
+          [channel + "_attachment_read", "zalo_link_preview", channel + "_voice_transcribe"].includes(name)
             ? [channel + ".messages.read"]
             : name.startsWith(channel + "_private_reply")
               ? [channel + ".messages.read", channel + ".private.reply"]
-              : [channel + "_group_list", channel + "_delivery_status", "zalo_bot_info"].includes(name)
+              : [channel + "_group_list", channel + "_delivery_status", channel + "_bot_info"].includes(name)
                 ? []
                 : [channel + ".groups.send"])
         ]
@@ -91,6 +91,7 @@ function directory(user, enabled = false, actions = {}, facebookChannels) {
             "task_retry_request",
             "notifyvn_send",
             "facebook_reply_send",
+            "facebook_photo_upload",
             "facebook_messages_ack",
             "zalo_private_reply_send",
             "zalo_asset_upload",
@@ -102,6 +103,12 @@ function directory(user, enabled = false, actions = {}, facebookChannels) {
             "zalo_group_messages_ack",
             "zalo_private_messages_ack",
             "telegram_private_reply_send",
+            "telegram_asset_upload",
+            "telegram_voice_transcribe",
+            "telegram_chat_action",
+            "telegram_send_voice",
+            "telegram_send_sticker",
+            "telegram_send_file",
             "telegram_group_messages_ack",
             "telegram_private_messages_ack",
             zalo.telegram.tool,

@@ -5,8 +5,7 @@ const cluster = require("../realtimeCluster");
 
 // Only an opaque, one-use wake-up address crosses processes. MongoDB is the
 // authority for both ownership of the wait and the messages available to it.
-const { forChannels } = require("./channels");
-module.exports = forChannels(({ channel }) => {
+function createWaiters(channel) {
   const field = channel + "Wait",
     requests = field + "Requests";
   const active = new Map();
@@ -51,7 +50,7 @@ module.exports = forChannels(({ channel }) => {
   }
 
   async function wait(client, deadline, signal, scan, personal = false) {
-    const field = personal && channel === "zalo" ? "zaloPrivateWait" : channel + "Wait";
+    const field = personal ? channel + "PrivateWait" : channel + "Wait";
     if (signal.aborted) return { reason: "closed" };
     const id = randomUUID();
     let timer, previous, page, reason, released;
@@ -103,4 +102,9 @@ module.exports = forChannels(({ channel }) => {
     return reason === "drain" ? { reason } : { page };
   }
   return { wait, notify, receive, close };
-});
+}
+module.exports = {
+  ...createWaiters("zalo"),
+  telegram: createWaiters("telegram"),
+  facebook: createWaiters("facebook")
+};

@@ -1,3 +1,7 @@
+## [Telegram, Zalo và Facebook & Messenger · 1.194.0](CHANNEL_API.md)
+
+Telegram dùng trình soạn tin chung với định dạng và giới hạn riêng của Bot API. MCP thêm quyền tệp theo đích và chờ tin riêng. Fanpage có quyền đọc tệp và trả lời ảnh độc lập. Tài khoản cá nhân giữ quyền AI ở văn bản. Chủ kết nối Zalo và Messenger có danh mục API, xem trước, xác nhận, lịch sử và mẫu mã hóa.
+
 ## [Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
 
 Bốn số đếm bao quát toàn danh sách. Bộ lọc kết hợp tìm kiếm không dấu, phân loại lưu trữ và kết quả kiểm tra trước khi phân trang. Trên điện thoại, mỗi mục hiển thị dạng thẻ. Bản xem trước chuyển khóa hiển thị số lượng theo trường và thời điểm hết hạn. Giữ nguyên quyền, cơ chế xác thực, mã hóa và kiểm tra phiên bản.

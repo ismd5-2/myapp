@@ -61,7 +61,7 @@ window.mcpZalo = ({
       const rights = [p?.stopped ? t("aiStopped") : t(p?.mode || "manual")];
       if (p) {
         if (p.audience !== "off") rights.push(t("audience_" + p.audience));
-        if (channel === "zalo" && p.incomingTypes?.length)
+        if (p.incomingTypes?.length)
           rights.push(labelFor("incomingTypes") + " · " + p.incomingTypes.map(v => t("receive_" + v)).join(", "));
         rights.push(...[...grants, ...extras].filter(k => p[k]).map(labelFor));
         rights.push(p.types.join(", "), p.perMinute + " " + t("perMinuteUnit"), p.perDay + " " + t("perDayUnit"));
@@ -350,14 +350,14 @@ window.mcpZalo = ({
       if (!flags.links) content.append(hint("linksOff", "warning"));
       list(content, "domains");
       list(content, "autoDomains");
-      if (channel === "zalo") {
+      {
         const extra = box("d-flex flex-wrap gap-4");
         content.append(cap(labelFor("incomingTypes")), hint("receiveHelp"), extra);
-        const inbound = ["image", "sticker", "voice", "file", "link"];
+        const inbound = ["image", "sticker", "voice", "file", ...(channel === "zalo" ? ["link"] : [])];
         choices(extra, "incomingTypes", inbound, v => t("receive_" + v));
         for (const v of inbound) {
           const n = fields["incomingTypes" + v];
-          n.disabled = !data.zaloRead;
+          n.disabled = !data[channel + "Read"];
           n.addEventListener("change", () => {
             if (n.checked) fields.readIncoming.checked = true;
             else if (v === "voice" && fields.transcribe) fields.transcribe.checked = false;
@@ -372,7 +372,7 @@ window.mcpZalo = ({
         const actions = box("d-flex flex-wrap gap-4");
         content.append(cap(t("extraTools")), actions, hint("assetHelp"));
         for (const key of extras) {
-          if (key === "transcribe" && !data.zaloRaw) continue;
+          if (key === "transcribe" && !data[channel + "Raw"]) continue;
           const n = input(actions, key, !!p[key], "checkbox");
           if (key === "transcribe")
             n.addEventListener("change", () => {
@@ -382,8 +382,8 @@ window.mcpZalo = ({
         if (fields.transcribe) content.append(hint("speechHelp", "warning"));
         content.append(cap(labelFor("types")));
       }
-      if (group || channel === "zalo") {
-        if (!flags.media) content.append(hint(channel === "zalo" ? "incomingOff" : "mediaOff", "warning"));
+      {
+        if (!flags.media) content.append(hint("incomingOff", "warning"));
         const types = box("d-flex flex-wrap gap-4");
         content.append(types);
         choices(
@@ -397,9 +397,8 @@ window.mcpZalo = ({
             "xlsx",
             "aac",
             "sticker",
-            ...(channel === "zalo"
-              ? "webp doc xls ppt docx pptx odt ods odp rtf txt csv zip rar 7z gz mp3 m4a wav mp4 mov gif".split(" ")
-              : [])
+            ..."webp doc xls ppt docx pptx odt ods odp rtf txt csv zip rar 7z gz mp3 m4a wav mp4 mov gif".split(" "),
+            ...(channel === "telegram" ? ["ogg"] : [])
           ],
           v => (v === "text" ? t("plainText") : v.toUpperCase())
         );
@@ -433,10 +432,8 @@ window.mcpZalo = ({
                 }
               const policy = { ...p };
               for (const [k, get] of Object.entries(readers)) policy[k] = get();
-              if (channel === "zalo") {
-                for (const k of extras) if (!policy[k] && !Object.hasOwn(p, k)) delete policy[k];
-                if (!policy.incomingTypes?.length && !p.incomingTypes) delete policy.incomingTypes;
-              }
+              for (const k of extras) if (!policy[k] && !Object.hasOwn(p, k)) delete policy[k];
+              if (!policy.incomingTypes?.length && !p.incomingTypes) delete policy.incomingTypes;
               if (!policy.rawWebhook && !Object.hasOwn(p, "rawWebhook")) delete policy.rawWebhook;
               const spec = { policy, ...(group ? { automatic: automatic.checked } : {}) };
               const preview = await submit({ ...spec, action: "preview", ...(trial ? { text: test.value } : {}) });

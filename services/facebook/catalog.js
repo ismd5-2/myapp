@@ -198,4 +198,4 @@ function validate(name, values, confirmed, session) {
     invalid();
   return args;
 }
-module.exports = { catalog, validate };
+module.exports = { catalog, validate, fileLimit: bytes };

@@ -63,21 +63,20 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       keywords: z.array(z.string().trim().min(1).max(60)).max(30),
       domains,
       autoDomains: domains,
-      ...(channel === "zalo" && {
-        incomingTypes: z.array(z.enum(media.inboundTypes)).max(5).optional(),
-        upload: bool.optional(),
-        library: bool.optional(),
-        richText: bool.optional(),
-        typing: bool.optional(),
-        botInfo: bool.optional(),
-        transcribe: bool.optional()
-      }),
+      incomingTypes: z
+        .array(z.enum(channel === "zalo" ? media.inboundTypes : ["image", "sticker", "file", "voice"]))
+        .max(5)
+        .optional(),
+      upload: bool.optional(),
+      library: bool.optional(),
+      richText: bool.optional(),
+      typing: bool.optional(),
+      botInfo: bool.optional(),
+      transcribe: bool.optional(),
       types: z
         .array(
           z.enum(
-            channel === "zalo"
-              ? ["text", "sticker", ...media.formats]
-              : ["text", "png", "jpg", "pdf", "xlsx", "aac", "sticker"]
+            channel === "zalo" ? ["text", "sticker", ...media.formats] : ["text", "sticker", ...media.telegramFormats]
           )
         )
         .min(1)
@@ -180,7 +179,10 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   function classify(policy, payload, asset = null, features = controls.defaults()) {
     const value = payload.text ?? "";
-    if ((payload.parse_mode || payload.text_styles) && (!policy.richText || !media.validStyle(payload)))
+    if (
+      (payload.parse_mode || payload.text_styles) &&
+      (!policy.richText || !(channel === "telegram" ? media.validTelegramStyle(payload) : media.validStyle(payload)))
+    )
       return block("type");
     if ((!asset || value !== "") && !text.safeParse(value).success) return block("content");
     const normalized = value.normalize("NFKC").replace(/\u200d/g, "");
@@ -191,7 +193,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       return block("secret");
     if (
       !policy.types.includes(asset?.format || "text") ||
-      (asset && value && ["aac", "sticker"].includes(asset.format))
+      (asset && value && (asset.format === "sticker" || (channel === "zalo" && asset.format === "aac")))
     )
       return block("type");
     if (channel === "telegram" && asset && value.length > 1024) return block("content");
@@ -239,7 +241,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     return { decision: "allow", reason: "automatic" };
   }
   const body = z.strictObject({
-    ...(channel === "zalo" && media.rich),
+    ...(channel === "zalo" ? media.rich : media.telegramRich),
     text: text.optional(),
     assetRef: ref.optional()
   });
@@ -273,7 +275,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       if (!features.media) return block("disabled");
       asset = await assets.get({ bot, target, client, assetRef: payload.assetRef, digest: row?.assetHash });
       if (!asset || (asset.generated && !p.upload)) return block("asset");
-      if (ctx.family && media.family(asset.format) !== ctx.family) return block("type");
+      if (ctx.family && media.family(asset.format, channel) !== ctx.family) return block("type");
     }
     const verdict = template ? { decision: "allow", reason: "template" } : classify(p, payload, asset, features);
     if (verdict.decision === "block") return verdict;

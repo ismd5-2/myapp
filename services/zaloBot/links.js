@@ -37,17 +37,17 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     Number.isSafeInteger(info?.updated_at) && info.updated_at > 0 && info.updated_at < 9e12
       ? new Date(info.updated_at)
       : null;
-  async function detached(bot, poll) {
+  async function detached(bot, poll, guard) {
     check(channel === "zalo" && bot.origin === origin() && (!poll || !bot.active));
     const token = unwrap(bot.token);
-    const who = readResult(await provider.call(token, "getMe"));
+    const who = readResult(await provider.call(token, "getMe", {}, undefined, guard));
     check(typeof who.id === "string" && hash(who.id) === bot.account, "badToken");
-    const info = await provider.call(token, "getWebhookInfo");
+    const info = await provider.call(token, "getWebhookInfo", {}, undefined, guard);
     const previous = info.missingWebhook ? "" : readResult(info).url;
     const filter = { _id: bot._id, owner: bot.owner, revision: bot.revision };
     if (poll) {
       check(previous === "" && (await Bot.exists({ ...filter, active: false })), "conflict");
-      const response = await provider.call(token, "getUpdates", { timeout: "3" });
+      const response = await provider.call(token, "getUpdates", { timeout: "3" }, undefined, guard);
       if (response.error === "408") return { sample: "empty" };
       const event = readResult(response).event_name;
       return {
@@ -55,7 +55,13 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       };
     }
     check(previous === url(bot), "conflict");
-    const response = await provider.call(token, "deleteWebhook", {}, undefined, () => Bot.exists(filter));
+    const response = await provider.call(
+      token,
+      "deleteWebhook",
+      {},
+      undefined,
+      async () => (!guard || (await guard())) && Bot.exists(filter)
+    );
     check(response.result && response.result.url === "", "apiResponse", 502);
     check(
       (
@@ -136,21 +142,21 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       disk: 90
     });
   }
-  async function activate(bot, takeover = false, test = false) {
+  async function activate(bot, takeover = false, test = false, guard) {
     check(bot.origin === origin(), "origin");
     const token = unwrap(bot.token),
       endpoint = url(bot);
     if (channel === "telegram") return telegramHooks.activate(bot, endpoint, test);
-    const info = await provider.call(token, "getWebhookInfo");
+    const info = await provider.call(token, "getWebhookInfo", {}, undefined, guard);
     const previous = info.missingWebhook ? "" : readResult(info).url;
     check(typeof previous === "string", "apiResponse", 502);
     check(!test || previous, "webhookMissing");
     check(!previous || previous === endpoint || (!test && takeover), "conflict");
-    const who = readResult(await provider.call(token, "getMe"));
+    const who = readResult(await provider.call(token, "getMe", {}, undefined, guard));
     check(typeof who.id === "string" && hash(who.id) === bot.account, "badToken");
     const reply = test
-      ? await provider.call(token, "testWebhook")
-      : await provider.call(token, "setWebhook", { url: endpoint, secret_token: unwrap(bot.hook) });
+      ? await provider.call(token, "testWebhook", {}, undefined, guard)
+      : await provider.call(token, "setWebhook", { url: endpoint, secret_token: unwrap(bot.hook) }, undefined, guard);
     const proof = test ? reply.result : reply.result?.verification;
     const verified = proof?.ok === true;
     const diagnostic = verified
@@ -350,5 +356,5 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     return res.sendStatus(200);
   }
   const beforeDelivery = bot => telegramHooks.beforeDelivery(bot, url(bot));
-  return { detached, pin, bind, confirm, unlink, receive, save, activate, current, url, own, beforeDelivery };
+  return { profile, detached, pin, bind, confirm, unlink, receive, save, activate, current, url, own, beforeDelivery };
 });

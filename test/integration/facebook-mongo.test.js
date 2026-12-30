@@ -129,6 +129,7 @@ for (const managed of [false, true, "multiple"])
           }),
           { timeout: 5000 }
         );
+        return renewed.access_token;
       }
       const settings = {
         FB_MESSENGER_OWNER_ID: String(user._id),
@@ -240,6 +241,10 @@ for (const managed of [false, true, "multiple"])
         }
         assert.equal(String(url), "https://graph.facebook.com/v27.0/44445555/messages");
         assert.equal(opts.headers.Authorization, "Bearer " + settings.FB_PAGE_ACCESS_TOKEN);
+        if (opts.headers["content-type"].startsWith("multipart/form-data;")) {
+          sent.push(opts.body);
+          return { ok: true, json: async () => ({ recipient_id: "22223333", message_id: secret() }) };
+        }
         const payload = JSON.parse(opts.body);
         sent.push(payload);
         return { ok: true, json: async () => ({ recipient_id: payload.recipient.id, message_id: secret() }) };
@@ -257,7 +262,14 @@ for (const managed of [false, true, "multiple"])
           },
           status
         );
-      const app = await create("page", { facebookAck: true, facebookReply: true, facebookNotify: true });
+      await create("personal", { facebookAttachments: true }, 400);
+      await create("page", { facebookPhotos: true }, 400);
+      const app = await create("page", {
+        facebookAck: true,
+        facebookReply: true,
+        facebookNotify: true,
+        ...(managed && { facebookAttachments: true, facebookPhotos: true })
+      });
       await create("page", {}, 409);
       if (managed) {
         await manage({ ...pageSetup, revision: (await setup()).revision }, 409);
@@ -268,13 +280,15 @@ for (const managed of [false, true, "multiple"])
       const personal = await create("personal", { facebookReply: true });
       assert.deepEqual((await q("mcp")).facebookChannels, ["page", "personal"]);
       assert.doesNotMatch(JSON.stringify(app), new RegExp(settings.FB_PAGE_ACCESS_TOKEN + "|44445555"));
-      await connect(app);
+      const bearer = await connect(app);
       const call = async (name, args = {}) =>
         (await sdk.callTool({ name: "facebook_" + name, arguments: args })).structuredContent;
       assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), [
+        ...(managed ? ["facebook_attachment_read"] : []),
         "facebook_delivery_status",
         "facebook_messages_ack",
         "facebook_messages_list",
+        ...(managed ? ["facebook_photo_upload"] : []),
         "facebook_reply_preview",
         "facebook_reply_send"
       ]);
@@ -341,6 +355,7 @@ for (const managed of [false, true, "multiple"])
       await worker.drain();
       assert.equal(sent.length, 1);
       assert.equal((await call("messages_list")).messages.length, 0);
+      if (managed) await pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePost, peer });
       await sdk.close();
       await connect(personal);
       const relay = data => signed("bridge", settings.FB_PERSONAL_BRIDGE_SECRET, data);
@@ -582,4 +597,125 @@ async function multiple({ q, t, base, values, connect, call }) {
   assert.equal(two.stopped, true);
   assert.equal(await Registration.countDocuments({ facebookChannel: y }), 0);
   assert.equal(await Registration.countDocuments({ facebookChannel: x }), 1);
+}
+
+async function pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePost, peer }) {
+  const files = require("../../services/zaloBot/media");
+  const png = await require("sharp")({ create: { width: 3, height: 2, channels: 3, background: "red" } })
+    .png()
+    .toBuffer();
+  const audio = Buffer.from([255, 241, 80, 128, 1, 31, 252, 0]);
+  const data = Buffer.from("Document for test");
+  const mock = t.mock.method(files, "download", async (url, domains, max, service) => {
+    assert.equal(service, "default");
+    assert.deepEqual(domains, ["*.fbcdn.net", "*.fbsbx.com"]);
+    if (url.includes("voice")) return audio;
+    if (url.includes("file.txt")) return data;
+    return png;
+  });
+  const attachments = [
+    { type: "image", payload: { url: "https://scontent.xx.fbcdn.net/photo.png?signature=secret" } },
+    { type: "file", payload: { url: "https://cdn.fbsbx.com/file.txt" } },
+    { type: "audio", payload: { url: "https://cdn.fbsbx.com/voice.aac" } }
+  ];
+  const image = message();
+  image.message.attachments = attachments;
+  await pagePost([image]);
+  assert.equal((await call("messages_list")).messages.length, 0);
+  const incoming = message();
+  incoming.message.attachments = attachments;
+  await pagePost([message("/ai on")]);
+  const first = message(),
+    second = message("another message");
+  first.message.attachments = attachments;
+  second.message.attachments = attachments;
+  const wait = params =>
+    fetch(endpoint + "/facebook/events/wait?" + new URLSearchParams(params), {
+      headers: { Authorization: "Bearer " + bearer }
+    });
+  assert.equal((await wait({ kind: "group" })).status, 400);
+  assert.equal((await wait({ cursor: "bad" })).status, 400);
+  const inbox = require("../../services/facebook/inbox");
+  const scan = inbox.events;
+  const subscribed = Promise.withResolvers();
+  const hook = t.mock.method(inbox, "events", (...args) => {
+    const next = scan(...args);
+    return async () => {
+      const page = await next();
+      if (!page.events.length) subscribed.resolve();
+      return page;
+    };
+  });
+  const waiting = wait({ kind: "private", timeout: 5 });
+  await Promise.race([subscribed.promise, waiting.then(() => assert.fail("wait ended before subscribing"))]);
+  await pagePost([incoming, first]);
+  const result = await waiting;
+  hook.mock.restore();
+  assert.equal(result.status, 200);
+  const notice = await result.json();
+  assert.equal(notice.events.length, 1);
+  assert.deepEqual(Object.keys(notice.events[0]).sort(), ["conversationRef", "messageRef", "sentAt"]);
+  assert.match(notice.nextCursor, /^[a-f0-9]{24}$/);
+  await pagePost([second]);
+  const newer = await (await wait({ cursor: notice.nextCursor })).json();
+  assert.equal(newer.events.length, 1);
+  assert.notEqual(newer.events[0].messageRef, notice.events[0].messageRef);
+  const list = await call("messages_list");
+  assert.equal(list.messages.length, 2);
+  assert.equal(list.messages[0].messageRef, notice.events[0].messageRef);
+  assert.equal(list.messages[1].messageRef, newer.events[0].messageRef);
+  assert.equal(list.messages[0].text, "");
+  assert.deepEqual(
+    list.messages[0].attachments.map(a => a.type),
+    ["image", "file", "audio"]
+  );
+  assert.doesNotMatch(JSON.stringify([list, await Message.find().lean()]), /fbsbx|fbcdn|signature=secret/);
+  const read = attachmentRef => sdk.callTool({ name: "facebook_attachment_read", arguments: { attachmentRef } });
+  const [photo, doc, voice] = list.messages[0].attachments;
+  const imageBlock = (await read(photo.attachmentRef)).content[0];
+  assert.equal(imageBlock.type, "image");
+  assert.equal(imageBlock.mimeType, "image/png");
+  const docBlock = (await read(doc.attachmentRef)).content[0];
+  assert.equal(docBlock.type, "resource");
+  assert.equal(docBlock.resource.blob, data.toString("base64"));
+  const voiceBlock = (await read(voice.attachmentRef)).content[0];
+  assert.equal(voiceBlock.type, "audio");
+  assert.equal(voiceBlock.data, audio.toString("base64"));
+  const [ref, other] = list.messages.map(item => item.messageRef);
+  await call("messages_ack", { messageRefs: [ref] });
+  assert.equal((await read(photo.attachmentRef)).isError, true);
+  assert.equal(mock.mock.callCount(), 3);
+  const stage = await call("photo_upload", { replyToMessageRef: ref, base64: png.toString("base64") });
+  assert.equal(stage.format, "png");
+  const upload = await fetch(endpoint + "/facebook/assets", {
+    method: "POST",
+    body: png,
+    headers: {
+      "content-type": "application/octet-stream",
+      "X-Facebook-Reply-To": ref,
+      Authorization: "Bearer " + bearer
+    }
+  });
+  assert.equal(upload.status, 201);
+  const { assetRef } = await upload.json();
+  assert.notEqual(assetRef, stage.assetRef);
+  assert.equal(await call("reply_preview", { replyToMessageRef: ref, assetRef: stage.assetRef }), undefined);
+  assert.equal(await call("reply_preview", { replyToMessageRef: other, assetRef }), undefined);
+  const args = { replyToMessageRef: ref, assetRef };
+  assert.equal((await call("reply_preview", args)).canSend, true);
+  const send = { ...args, eventId: "single-photo" };
+  const receipt = await call("reply_send", send);
+  assert.equal(receipt.state, "queued");
+  await worker.drain();
+  assert.equal(sent.length, 2);
+  assert.ok(sent[1].includes('{"id":"' + peer + '"}'));
+  assert.ok(sent[1].includes('name="filedata"'));
+  assert.equal((await call("reply_send", send)).state, "sent");
+  assert.equal((await Message.findOne({ messageRef: ref }).select("+reply")).reply, undefined);
+  mock.mock.mockImplementation(async () => {
+    await pagePost([message("/ai off")]);
+    return png;
+  });
+  assert.equal((await read(list.messages[1].attachments[0].attachmentRef)).isError, true);
+  assert.equal((await call("messages_list")).messages.length, 0);
 }

@@ -229,17 +229,24 @@
     "fbOp_secureAudio": "E2EE · Gửi âm thanh",
     "fbOp_secureVideo": "E2EE · Gửi video",
     "fbOp_secureSticker": "E2EE · Gửi nhãn dán",
-    "fbOp_secureDocument": "E2EE · Gửi tài liệu"
+    "fbOp_secureDocument": "E2EE · Gửi tài liệu",
+    "fbApiCenter": "Trung tâm API",
+    "facebookAttachments": "Cho phép Agent đọc ảnh, âm thanh và tài liệu được hỗ trợ của Fanpage trước khi xác nhận xử lý. Tệp đến chưa quét virus.",
+    "facebookPhotos": "Cho phép gửi ảnh thay cho chữ khi trả lời tin của Fanpage. Cần quyền gửi trả lời.",
+    "facebook_attachment_read": "Đọc tệp đính kèm của Fanpage",
+    "facebook_attachment_readHint": "Đọc nội dung chưa quét theo mã tệp trước khi xác nhận xử lý.",
+    "facebook_photo_upload": "Tải ảnh trả lời tạm thời",
+    "facebook_photo_uploadHint": "Chuẩn hóa ảnh và gắn với một tin đến còn hiệu lực của Fanpage."
   },
   "help": {
-    "controls": "Quản lý tài khoản tại API & Kết nối → Facebook & Messenger. Mỗi ứng dụng AI chỉ dùng một tài khoản. Quyền gửi, xác nhận và nhận sự kiện được cấp riêng.",
+    "controls": "Quản lý tài khoản tại API & Kết nối → Facebook & Messenger. Mỗi ứng dụng AI chỉ dùng một tài khoản. Quyền gửi, xác nhận và nhận sự kiện được cấp riêng.\nChỉ Fanpage hỗ trợ cấp quyền đọc tệp và gửi ảnh riêng biệt. Dùng facebook_attachment_read trước ACK và xử lý tệp chưa quét trong môi trường cách ly.",
     "steps": "Lưu kênh rồi xác minh webhook trên Meta hoặc kiểm tra lần liên lạc gần nhất của cầu nối. Bật MCP và chế độ vận hành. Đăng ký ứng dụng, kiểm tra đúng kênh và quyền rồi kết nối OAuth. Sau khi thông báo về việc chia sẻ dữ liệu với AI, đề nghị người thử gửi /ai on và một tin văn bản mới. Kiểm tra danh sách tin và xem trước câu trả lời.",
     "fix": "Kiểm tra khóa máy chủ, webhook Fanpage hoặc tiến trình cá nhân, thời hạn OAuth và sự đồng ý. Nếu trạng thái gửi là unknown, kiểm tra Messenger trước khi xử lý. Tạm dừng ứng dụng để ngắt cả hai chiều. Lệnh /ai off dừng một hội thoại, không thu hồi tin đã gửi."
   },
   "guide": {
     "summary": "Quản lý nhiều Fanpage và tài khoản cá nhân. Mỗi tài khoản có một cấu hình riêng và tối đa một đăng ký MCP.",
     "prepare": "Dùng tài khoản quản trị có quyền quản lý hệ thống và MCP trên thiết bị tin cậy. Chủ sở hữu đầu tiên quản lý cả danh sách.",
-    "controls": "Thêm tài khoản tạo khóa riêng cho cầu nối tích hợp. Chọn cầu nối bên ngoài nếu đã tự vận hành Python.\nThêm Fanpage lưu thông tin ứng dụng Meta. Sao chép URL webhook để cấu hình trên Meta.\nKiểm tra kết nối xác minh phiên và kết nối Messenger. Khi đang dừng, phép thử tự kết thúc.\nKhởi động duy trì kết nối. Dừng ngắt tiến trình và giữ cấu hình.\nThay cấu hình yêu cầu dừng và gỡ đăng ký MCP trước. Gỡ kết nối xóa cấu hình và dữ liệu AI của riêng tài khoản.\nĐăng ký ứng dụng AI mở MCP Server với đúng tài khoản. Tải lại để đồng bộ trạng thái.\nDán JSON vào ô phiên để tự điền UID. Bật E2EE nếu máy chủ có cầu nối Go đã xác minh. Sau khi kết nối, mở Công cụ Facebook, chọn thao tác và nhập ID. Thực hiện chạy truy vấn. Kiểm tra và xác nhận áp dụng thay đổi thật. Về danh sách để đổi tài khoản.",
+    "controls": "Thêm tài khoản tạo khóa riêng cho cầu nối tích hợp. Chọn cầu nối bên ngoài nếu đã tự vận hành Python.\nThêm Fanpage lưu thông tin ứng dụng Meta. Sao chép URL webhook để cấu hình trên Meta.\nKiểm tra kết nối xác minh phiên và kết nối Messenger. Khi đang dừng, phép thử tự kết thúc.\nKhởi động duy trì kết nối. Dừng ngắt tiến trình và giữ cấu hình.\nThay cấu hình yêu cầu dừng và gỡ đăng ký MCP trước. Gỡ kết nối xóa cấu hình và dữ liệu AI của riêng tài khoản.\nĐăng ký ứng dụng AI mở MCP Server với đúng tài khoản. Tải lại để đồng bộ trạng thái.\nDán JSON vào ô phiên để tự điền UID. Bật E2EE nếu máy chủ có cầu nối Go đã xác minh. Sau khi kết nối, mở Công cụ Facebook, chọn thao tác và nhập ID. Thực hiện chạy truy vấn. Kiểm tra và xác nhận áp dụng thay đổi thật. Về danh sách để đổi tài khoản.\nTrong Trung tâm API, chọn phương thức của tài khoản, xem trước rồi xác nhận trong 90 giây. Kiểm tra nhật ký trước khi thử lại. Fanpage hỗ trợ kiểm tra thông tin Trang và đăng ký webhook. Chỉ trả lời tin còn hạn và có sự đồng ý.",
     "states": "Đã dừng giữ cấu hình và không chạy tiến trình.\nĐang khởi động hoặc kiểm tra cần chờ kết quả đăng nhập và kết nối.\nĐã kết nối cho biết tiến trình đã xác nhận kết nối Messenger. Kiểm tra đạt không tự khởi động lại.\nKhông thể kết nối yêu cầu kiểm tra phiên trước khi thử lại.\nWebhook đã xác minh chỉ xác nhận bước bắt tay, không đảm bảo quyền gửi.\nCông cụ chỉ hoạt động với tài khoản cá nhân tích hợp đã kết nối. Chờ phản hồi trước thao tác tiếp theo. Danh sách UID trống tắt tin riêng theo UID và nhận tin cho AI.",
     "steps": "1. Chọn đúng loại tài khoản.\n2. Đặt tên dễ phân biệt và nhập ID.\n3. Với Trang, nhập mã truy cập, khóa ứng dụng và mã xác minh.\n4. Với cá nhân, nhập phiên của mình và ID liên hệ đã đồng ý.\n5. Chỉ cấu hình báo tin mới khi có địa chỉ HTTPS và khóa riêng.\n6. Lưu và xác thực lại khi được yêu cầu.\n7. Xác minh webhook Trang hoặc kiểm tra cầu nối rồi chọn Khởi động.\n8. Bật MCP và chế độ vận hành nếu cần AI. Đăng ký đúng tài khoản và cấp quyền OAuth riêng.\nDùng Trạng thái và thống kê để kiểm tra. Theo dõi một cuộc trò chuyện giữ 50 sự kiện trong 5 phút. Xem sự kiện để tìm tin mới. Dừng theo dõi để xóa. Tải tệp lên, sau đó dùng ID và loại tệp để gửi. Tải tệp từ sự kiện cần cầu nối Go và mã tham chiếu còn hiệu lực.",
     "scenario": "Thử tài khoản cá nhân thứ hai bằng Kiểm tra kết nối. Khi kiểm tra đạt, tài khoản vẫn dừng và tài khoản thứ nhất không thay đổi.",

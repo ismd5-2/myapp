@@ -401,6 +401,33 @@ window.renderFacebook = (panel, active) => {
       if (tools.disabled) tools.title = t("fbOffline");
       actions.append(tools);
     }
+    if (configured) {
+      const api = button(
+        "fbApiCenter",
+        "light-primary",
+        async () => {
+          if (busy || !live()) return;
+          clear();
+          editing = revision;
+          const slotHost = box("min-w-0");
+          area.append(button("cancel", "light", render, "arrow-left"), slotHost);
+          try {
+            await import("/api/admin/assets/js/channel-api.js");
+            if (live() && slotHost.isConnected)
+              window.renderChannelApi(slotHost, {
+                channel: "facebook",
+                account: slot,
+                label: [item.label, item.account].filter(Boolean).join(" · "),
+                signal
+              });
+          } catch {
+            if (live() && slotHost.isConnected) slotHost.append(note("failed", "danger"));
+          }
+        },
+        "code"
+      );
+      actions.append(api);
+    }
     if (configured && !client && data.enabled && data.origin)
       actions.append(
         button(

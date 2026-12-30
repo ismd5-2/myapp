@@ -10,6 +10,16 @@ Quản trị viên sở hữu bot vào **Hệ thống nâng cao → API & kết 
 4. Để gửi ảnh, tìm `sendPhoto`, chọn một đích đã xác nhận hoặc điền ID, chọn tệp và thêm chú thích. Với album, chọn `sendMediaGroup`, thêm 2–10 mục và chọn loại cho từng mục.
 5. Mỗi mẫu vận hành, cửa hàng, quản trị nhóm và chăm sóc khách hàng có hai bản nháp độc lập. `setMySettings` thay đổi khả năng bot. `setWebhook` thay thế danh sách sự kiện tùy chọn. Kiểm tra quyền của bot và xác nhận riêng từng thao tác. Không cần áp dụng mẫu để tiếp tục dùng bot cũ.
 
+## Soạn tin cho người nhận đã ghép
+
+Vào **Telegram Bot → Người nhận → Gửi từ Admin** trên đúng cuộc trò chuyện hoặc chủ đề. Chủ bot cần `telegram.read`, `telegram.write`, `telegram.groups.send`, xác thực theo chính sách Admin và bot đang hoạt động. Bản xem trước chưa gửi tin. Biểu mẫu này dùng hàng đợi Core và giới hạn gửi của bot. Các biểu mẫu phương thức trong Trung tâm API vẫn dùng quy trình xem trước và phiếu xác nhận riêng.
+
+- Chọn đoạn chữ rồi bấm **B**, **I**, **U** hoặc **S** để in đậm, in nghiêng, gạch dưới hoặc gạch ngang. Nếu bỏ chọn, kiểu áp dụng cho cả tin. **Tx** xóa kiểu. HTML nhận `b`, `strong`, `i`, `em`, `u`, `s`, `del`, `strike`, `p` và `div` không có thuộc tính. Core gửi chữ đã kiểm tra và vị trí UTF-16 qua `entities` hoặc `caption_entities`. Tối đa 2.000 ký tự đầu vào, 32 đoạn định dạng và 100 kiểu cộng dồn. Liên kết và thông tin nhạy cảm vẫn bị chặn.
+- Chọn ảnh tĩnh JPG, PNG hoặc WebP tối đa 10 MiB. Kiểm tra bản xem trước rồi xác nhận hoặc gỡ tệp. Máy chủ nhận dạng theo dữ liệu, xoay theo hướng máy ảnh, thu cạnh dài về tối đa 2.560 px, mã hóa lại và bỏ metadata. Ảnh WebP được chuyển sang JPEG. Chú thích giữ định dạng, tối đa 1.024 ký tự sau khi bỏ thẻ.
+- Tệp OGG Opus dùng `sendVoice`. AAC dùng `sendDocument`. Giới hạn của hai định dạng này là 16 MiB, các tài liệu được phép khác là 50 MiB. Cần clamd cho thư viện, tệp gửi theo phần và các định dạng tệp mới. Ảnh trong trình soạn tin được xử lý riêng. Sticker chỉ gửi một mình bằng mã tệp.
+- Chọn **Gửi ảnh trước, tin chữ riêng sau** để gửi hai tin với một lần xác nhận. Mỗi tin tính một lượt. Core lưu biên nhận ảnh rồi mới kiểm tra lại quyền, đích và hạn mức để gửi chữ. Khi chạm giới hạn phút, tin chữ có thể chờ lượt tiếp theo trong thời hạn năm phút của yêu cầu.
+- Trong **Duyệt và nhật ký**, đối chiếu mã yêu cầu và mốc nhận ảnh. Nếu chỉ ảnh đến, kiểm tra Telegram trước khi gửi lại riêng phần chữ còn thiếu. Tránh gửi lại cả cặp khi mất phản hồi. Trước khi quay lui phiên bản, dừng tạo yêu cầu mới và xử lý hết các yêu cầu `photoThenText` đang chờ.
+
 ## Theo dõi và tự động hóa
 
 - Webhook luôn giữ message và my_chat_member. Bot cửa hàng còn cần callback_query và pre_checkout_query. URL và mã bí mật lấy từ bot đang quản lý, không nhận từ biểu mẫu. Số kết nối cho máy chủ Telegram từ 1 đến 100. Không hủy tin đang chờ. Lấy cập nhật trực tiếp, đăng xuất và đóng kết nối chỉ dùng sau khi ngừng bot và kiểm tra trạng thái webhook.

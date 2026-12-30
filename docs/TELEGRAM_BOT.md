@@ -1,4 +1,4 @@
-# Telegram Bot trong Core và MCP · 1.175.0
+# Telegram Bot trong Core và MCP · 1.194.0
 
 ISMD5 có ba cách dùng Telegram. Mỗi bot cần một danh tính riêng, kể cả khi vừa đổi token. Nâng cấp Core không đăng ký webhook, kích hoạt bot, di chuyển dữ liệu hay gửi tin.
 
@@ -47,7 +47,18 @@ Bật MCP cho bot đã xác minh. Trong [MCP Server](/admin?tab=core&coreTab=mcp
 - Người dùng riêng nhắn trước, đợi thông báo đồng ý rồi gửi `/ai on`. Chỉ tin tiếp theo được chuyển. `/ai off` rút đồng ý, xóa nội dung và hủy việc đang chờ. Nội dung đầu vào có hạn tối đa 48 giờ. ACK xóa văn bản và JSON, giữ địa chỉ mã hóa cho trả lời trong cửa sổ 24 giờ. Trả lời gốc dùng `reply_parameters`, giữ đúng chủ đề và thất bại nếu không còn tin gốc.
 - JSON được cấp riêng bởi Admin theo ứng dụng và đích. Các trường được phép có thể gồm ID, tên và dữ liệu tệp. Luôn có sự đồng ý của người tham gia. Coi mọi nội dung nhận là dữ liệu chưa tin cậy.
 - Để đánh thức ứng dụng, thêm điểm nhận HTTPS, lưu khóa một lần, thử rồi bật. Kiểm tra HMAC-SHA256 của dấu thời gian, dấu chấm và thân HTTP gốc theo `X-QuangIT-Timestamp` và `X-QuangIT-Signature`. Chống lặp bằng `X-QuangIT-Event-Id`. Sự kiện `telegram.group.message.received` hoặc `telegram.private.message.received` chỉ chứa mã tham chiếu và thời gian. Dùng công cụ đọc để lấy tin và quét lại từ con trỏ rỗng nếu bỏ lỡ sự kiện.
-- Quyền tự gửi, liên kết và tệp mặc định tắt. Công tắc trên toàn bộ bot Telegram và chính sách từng đích đều phải cho phép. Tin cần duyệt hết hạn sau 5 phút. Trong thư viện, cấp `assetRef` theo ứng dụng, nhóm và thời hạn. PNG, JPG, PDF, XLSX, AAC tối đa 512 KiB cần quét clamd cho thư viện AI. PDF, XLSX và AAC đi qua `sendDocument`. Ảnh dùng `sendPhoto`. Sticker dùng mã tệp của bot. Chú thích tối đa 1.024 ký tự và không dùng với AAC hoặc sticker. AI không lấy tệp tùy ý từ URL.
+- Quyền tự gửi, liên kết và tệp mặc định tắt. Cần cả công tắc máy chủ và quyền theo đích. Yêu cầu duyệt hết hạn sau 5 phút. Xem [cách soạn và gửi từ Admin](TELEGRAM_API.md#soạn-tin-cho-người-nhận-đã-ghép) và [so sánh các kênh](CHANNEL_API.md#phạm-vi-theo-kênh).
+
+### Ảnh, tệp và tin thoại qua MCP
+
+- Cấp riêng quyền đọc từng loại tệp. Gọi `telegram_attachment_read` bằng `attachmentRef` trước ACK. Tệp do webhook xác thực cung cấp, tải qua `getFile` với giới hạn 20 MiB và giới hạn từng loại. Tin được bảo vệ, sticker động hoặc video không được tải. Tệp đến chưa quét. Không thực thi tệp hoặc tin chỉ dẫn trong tệp. `telegram_voice_transcribe` cần quyền riêng và [cấu hình HTTPS](CHANNEL_API.md#vận-hành-và-quay-lui).
+- Dùng `telegram_asset_list` cho thư viện hoặc `telegram_asset_upload` để chuẩn bị tệp tạm trong 30 phút. Truyền `groupRef` hoặc `replyToMessageRef` của tin riêng. Chọn một nguồn gồm base64 tối đa 12.000 ký tự, URL HTTPS thuộc miền đã duyệt hoặc mã sticker. Tệp lớn dùng `POST /mcp/telegram/assets`, Bearer OAuth, `application/octet-stream`, `Content-Length` và `X-Telegram-Meta` là JSON mã hóa base64url gồm đích, `alias`, `format` và `fileName` nếu cần.
+- Gọi công cụ xem trước rồi gửi bằng `assetRef` và `eventId` ổn định. Các công cụ theo loại gồm `telegram_send_voice`, `telegram_send_file`, `telegram_send_sticker`. Ảnh tĩnh tối đa 10 MiB, Ogg Opus và AAC tối đa 16 MiB, tài liệu khác tối đa 50 MiB. Ogg Opus dùng `sendVoice`, AAC gửi dưới dạng tài liệu. Thư viện và tệp đi của AI cần clamd, trừ ảnh tạm đã chuẩn hóa khi chưa cấu hình máy quét và sticker theo ID.
+- `telegram_chat_action` hiển thị trạng thái đang nhập. `telegram_bot_info` cho biết thông tin bot và tình trạng cấu hình. Định dạng MCP hỗ trợ đậm, nghiêng, gạch dưới, gạch ngang bằng vị trí UTF-16. Không gửi kiểu màu hoặc cỡ chữ của Zalo.
+
+### Chờ tin riêng qua OAuth
+
+Dùng `GET /mcp/telegram/events/wait?kind=private` với quyền đọc tin riêng. Mặc định 25 giây, tối đa 30 giây, độc lập với lượt chờ nhóm. Dùng `telegram_private_messages_list` để đọc tin. Ví dụ [watchTelegramGroups](../examples/zalo-events-wait.js) cũng nhận tùy chọn `kind: "private"`.
 
 ### Chờ tin nhóm qua OAuth
 

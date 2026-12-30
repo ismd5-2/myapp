@@ -1174,6 +1174,8 @@ function publishUserPresence(socket, payload = {}) {
 async function onClusterMessage(message) {
   const payload = message?.payload || {};
   switch (message?.type) {
+    case "facebook-inbox-wake":
+      return require("./zaloBot/waiters").facebook.receive(payload);
     case "telegram-inbox-wake":
       return require("./zaloBot/waiters").telegram.receive(payload);
     case "zalo-inbox-wake":

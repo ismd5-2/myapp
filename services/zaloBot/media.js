@@ -1,7 +1,7 @@
 "use strict";
 const https = require("node:https");
 const transport = require("../egress/transport");
-const { check, z, sensitive } = require("./common");
+const { check, z, sensitive, validation } = require("./common");
 const { safeIncoming } = require("../mcp/chatText");
 const { fromBufferPromise } = require("yauzl");
 const MiB = 1024 * 1024;
@@ -37,14 +37,65 @@ const mime = {
   gif: "image/gif"
 };
 const formats = Object.keys(mime);
-const limit = f => MiB * (pictures.includes(f) ? 10 : f === "aac" ? 16 : 50);
-const family = f => (pictures.includes(f) ? "photo" : f === "aac" ? "voice" : f === "sticker" ? "sticker" : "file");
+const telegramFormats = [...formats, "ogg"];
+const limit = f => MiB * (pictures.includes(f) ? 10 : ["aac", "ogg"].includes(f) ? 16 : 50);
+const family = (f, channel = "zalo") =>
+  pictures.includes(f)
+    ? "photo"
+    : f === (channel === "telegram" ? "ogg" : "aac")
+      ? "voice"
+      : f === "sticker"
+        ? "sticker"
+        : "file";
 const fileName = z
   .string()
   .max(128)
   .regex(/^[\p{L}\p{N} _()-]+\.[a-zA-Z0-9]{2,5}$/u)
   .refine(v => !sensitive.test(v));
+// One Ogg Opus stream. Walk the page lengths, including continued packets,
+// so a bare identification header or a truncated final page cannot pass.
+function opus(b) {
+  let pos = 0,
+    page = 0,
+    continued = false;
+  while (pos + 27 <= b.length) {
+    const flags = b[pos + 5],
+      count = b[pos + 26];
+    if (
+      b.toString("latin1", pos, pos + 5) !== "OggS\x00" ||
+      !count ||
+      pos + 27 + count > b.length ||
+      flags & ~7 ||
+      Boolean(flags & 2) !== (page === 0) ||
+      Boolean(flags & 1) !== continued ||
+      b.readUInt32LE(pos + 14) !== b.readUInt32LE(14) ||
+      b.readUInt32LE(pos + 18) !== page
+    )
+      return false;
+    const start = pos + 27 + count;
+    let end = start;
+    for (let i = pos + 27; i < start; i++) end += b[i];
+    if (end > b.length || end === start) return false;
+    if (
+      !page &&
+      (count !== 1 ||
+        end - start !== 19 ||
+        b.toString("latin1", start, start + 8) !== "OpusHead" ||
+        b[start + 8] !== 1 ||
+        ![1, 2].includes(b[start + 9]) ||
+        b[start + 18] !== 0)
+    )
+      return false;
+    if (page === 1 && (end - start < 16 || b.toString("latin1", start, start + 8) !== "OpusTags")) return false;
+    continued = b[start - 1] === 255;
+    if (flags & 4) return page >= 2 && !continued && end === b.length;
+    pos = end;
+    page++;
+  }
+  return false;
+}
 function signature(f, b) {
+  if (f === "ogg") return opus(b);
   const magic = {
     jpg: "ffd8ff",
     png: "89504e470d0a1a0a",
@@ -96,17 +147,18 @@ async function office(format, bytes) {
     zip.close();
   }
 }
-async function normalize(bytes, format) {
+async function normalize(bytes, format, channel) {
   check(
     pictures.some(f => signature(f, bytes)),
     "invalid",
     400
   );
-  return encodePhoto(bytes, format, false);
+  return encodePhoto(bytes, format, false, channel);
 }
 // Only Admin photo uploads may have a camera trailer or a misleading extension.
 // Never pass those bytes to the provider. Re-encode, strip metadata and validate the result.
-async function adminPhoto({ base64 }) {
+async function adminPhoto({ base64 }, channel = "zalo") {
+  const { check } = validation(channel);
   check(base64.length <= Math.ceil(limit("jpg") / 3) * 4, "photoLarge", 400);
   const bytes = Buffer.from(base64, "base64");
   check(bytes.length <= limit("jpg"), "photoLarge", 400);
@@ -114,30 +166,44 @@ async function adminPhoto({ base64 }) {
   const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
   check(jpeg || signature("png", bytes) || signature("webp", bytes), "photoFormat", 400);
   try {
-    return await encodePhoto(bytes, undefined, true);
+    return await encodePhoto(bytes, undefined, true, channel);
   } catch (error) {
     if (error.i18nKey) throw error;
     check(false, /pixel limit/i.test(error.message) ? "photoPixels" : "photoDecode", 400);
   }
 }
-async function encodePhoto(bytes, format, admin) {
+async function encodePhoto(bytes, format, admin, channel = "zalo") {
+  const { check } = validation(channel);
   const image = require("sharp")(bytes, { limitInputPixels: 24000000, failOn: "warning" });
   const meta = await image.metadata(),
     detected = meta.format === "jpeg" ? "jpg" : meta.format;
   check(pictures.includes(detected) && (!format || format === detected), admin ? "photoFormat" : "invalid", 400);
   check(!(meta.pages > 1), admin ? "photoAnimated" : "invalid", 400);
+  if (channel === "telegram") {
+    check(
+      Math.max(meta.width, meta.height) <= 20 * Math.min(meta.width, meta.height),
+      admin ? "photoRatio" : "invalid",
+      400
+    );
+    if (detected === "webp") image.flatten({ background: "white" });
+  }
+  const output = channel === "telegram" && detected === "webp" ? "jpg" : detected;
   const clean = await image
     .rotate()
     .resize({ width: 2560, height: 2560, fit: "inside", withoutEnlargement: true })
-    .toFormat(meta.format, { quality: 86 })
+    .toFormat(output === "jpg" ? "jpeg" : output, { quality: 86 })
     .toBuffer();
   if (admin && clean.length > limit(detected)) {
-    const fallback = await image.clone().webp({ quality: 86 }).toBuffer();
-    check(fallback.length <= limit("webp"), "photoLarge", 400);
-    return { format: "webp", base64: fallback.toString("base64") };
+    const format = channel === "telegram" ? "jpg" : "webp";
+    const fallback = await image
+      .clone()
+      .toFormat(format === "jpg" ? "jpeg" : format, { quality: 86 })
+      .toBuffer();
+    check(fallback.length <= limit(format), "photoLarge", 400);
+    return { format, base64: fallback.toString("base64") };
   }
   check(clean.length <= limit(detected), "invalid", 400);
-  return { format: detected, base64: clean.toString("base64") };
+  return { format: output, base64: clean.toString("base64") };
 }
 function checkedUrl(input, domains) {
   check(
@@ -162,10 +228,10 @@ function cdn() {
     .filter(Boolean);
   return ["*.zdn.vn", "*.zalo.me", "*.zaloapp.com", ...extra];
 }
-async function download(input, domains, max) {
+async function download(input, domains, max, service = "zalo") {
   const url = checkedUrl(input, domains);
   const signal = AbortSignal.timeout(14000);
-  const agent = (await transport.agent("zalo", true, signal)) || transport.agentFor(true, [null], "zalo", signal);
+  const agent = (await transport.agent(service, true, signal)) || transport.agentFor(true, [null], service, signal);
   return new Promise((resolve, reject) => {
     const req = https.get(url, { agent, signal, maxHeaderSize: 16384 }, response => {
       let length = 0;
@@ -250,7 +316,33 @@ function validStyle(data) {
   const plain = text.replace(/<[^>]*>|\{\/?[a-z]+\}|[*_~\u200d]/giu, "");
   return !sensitive.test(plain) && !/(?:https?:|www\.|[\p{L}\d-]+\.[\p{L}]{2,}|\/\/|@all\b)/iu.test(plain);
 }
+const telegramRich = { text_styles: styles.optional() };
+function validTelegramStyle(data) {
+  if (data.parse_mode !== undefined) return false;
+  const { text_styles: runs, text } = data;
+  if (runs === undefined) return true;
+  if (!styles.safeParse(runs).success || !text || data.sticker || data.templateRef) return false;
+  const boundary = i => i <= text.length && !/[\uDC00-\uDFFF]/.test(text[i] || "");
+  let end = 0,
+    count = 0;
+  for (const { start, len, st } of runs) {
+    if (
+      start < end ||
+      !boundary(start) ||
+      !boundary(start + len) ||
+      st.some(style => !["b", "i", "u", "s"].includes(style)) ||
+      new Set(st).size !== st.length
+    )
+      return false;
+    count += st.length;
+    end = start + len;
+  }
+  return count <= 100;
+}
 module.exports = {
+  telegramFormats,
+  telegramRich,
+  validTelegramStyle,
   formats,
   mime,
   limit,

@@ -61,6 +61,31 @@ window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, li
       for (const option of spec.options) input.append(new Option(option, option));
     } else if (type === "file") {
       input.type = "file";
+      const photo = ["goImage", "secureImage"].includes(operation.name);
+      if (photo || operation.name === "upload") {
+        if (photo) input.accept = ".jpg,.jpeg,.png,.webp";
+        const preview = box("mt-2 text-break fs-7");
+        preview.setAttribute("aria-live", "polite");
+        container.append(preview);
+        input.onchange = async () => {
+          preview.replaceChildren();
+          input.setCustomValidity("");
+          const file = input.files[0];
+          if (!file) return;
+          try {
+            const value = await picture(file, spec.max, photo);
+            if (!value || !input.isConnected || file !== input.files[0]) return;
+            const image = el("img", "", "rounded mw-100 mh-200px");
+            image.alt = App.t("zalo.photoPreview");
+            image.src = value.src;
+            preview.append(image);
+          } catch (err) {
+            if (!input.isConnected || file !== input.files[0]) return;
+            input.setCustomValidity(err.message);
+            preview.textContent = err.message;
+          }
+        };
+      }
     } else if (type === "number") {
       input.type = "number";
       input.min = spec.min;
@@ -97,7 +122,26 @@ window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, li
     submit.textContent = t(operation.write ? "fbReview" : "fbRun");
     App.ui.mount(fields);
   }
-  function fileValue(file, limit) {
+  const photos = new WeakMap();
+  async function picture(file, limit, required) {
+    if (!photos.has(file)) photos.set(file, window.ZaloPhoto.prepare(file));
+    const value = await photos.get(file).catch(err => {
+      throw Error(App.t(["zalo", err.message].join(".")));
+    });
+    if (value?.bytes > limit) throw Error(t("fbFileLimit"));
+    if (!value && required) throw Error(App.t("zalo.photoFormat"));
+    return value;
+  }
+  async function fileValue(file, limit, name) {
+    if (file && ["goImage", "secureImage", "upload"].includes(name)) {
+      const photo = await picture(file, limit, name !== "upload");
+      if (photo)
+        return {
+          name: "photo." + photo.media.format,
+          mime: photo.src.slice(5, photo.src.indexOf(";")),
+          data: photo.media.base64
+        };
+    }
     if (!file?.size || file.size > limit) throw Error(t("fbFileLimit"));
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -118,7 +162,7 @@ window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, li
           values[spec.name] = input.checked;
           break;
         case "file":
-          values[spec.name] = await fileValue(input.files[0], spec.max);
+          values[spec.name] = await fileValue(input.files[0], spec.max, op.name);
           break;
         case "number":
           values[spec.name] = input.valueAsNumber;
