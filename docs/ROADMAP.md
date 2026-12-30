@@ -1,3 +1,7 @@
+## [Nghiệm thu trình soạn tin Zalo · 1.190.0](ZALO_BOT.md#soạn-và-gửi-từ-admin)
+
+Dùng nhóm thử có sự đồng ý của thành viên để đối chiếu ảnh xoay, màu và cỡ chữ trên thiết bị nhận. Kiểm tra lịch sử khi hết hạn mức sau tin đầu, đổi quyền hoặc mất phản hồi. Trước khi quay lui, xử lý hết các yêu cầu hai tin còn trong hàng đợi.
+
 ## [Nghiệm thu cài VPS vào cụm · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Dùng VPS thử riêng, xác nhận fingerprint độc lập và kiểm tra cài đặt bằng khóa SSH có passphrase. Đối chiếu SHA, dữ liệu dùng chung và định tuyến qua proxy. Kiểm tra bộ đếm khi rút máy và đưa lại vào cụm.

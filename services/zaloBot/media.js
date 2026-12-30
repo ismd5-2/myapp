@@ -102,15 +102,40 @@ async function normalize(bytes, format) {
     "invalid",
     400
   );
+  return encodePhoto(bytes, format, false);
+}
+// Only Admin photo uploads may have a camera trailer or a misleading extension.
+// Never pass those bytes to the provider. Re-encode, strip metadata and validate the result.
+async function adminPhoto({ base64 }) {
+  check(base64.length <= Math.ceil(limit("jpg") / 3) * 4, "photoLarge", 400);
+  const bytes = Buffer.from(base64, "base64");
+  check(bytes.length <= limit("jpg"), "photoLarge", 400);
+  check(bytes.length >= 8 && bytes.toString("base64") === base64, "fileInvalid", 400);
+  const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  check(jpeg || signature("png", bytes) || signature("webp", bytes), "photoFormat", 400);
+  try {
+    return await encodePhoto(bytes, undefined, true);
+  } catch (error) {
+    if (error.i18nKey) throw error;
+    check(false, /pixel limit/i.test(error.message) ? "photoPixels" : "photoDecode", 400);
+  }
+}
+async function encodePhoto(bytes, format, admin) {
   const image = require("sharp")(bytes, { limitInputPixels: 24000000, failOn: "warning" });
   const meta = await image.metadata(),
     detected = meta.format === "jpeg" ? "jpg" : meta.format;
-  check(pictures.includes(detected) && (!format || format === detected) && !(meta.pages > 1), "invalid", 400);
+  check(pictures.includes(detected) && (!format || format === detected), admin ? "photoFormat" : "invalid", 400);
+  check(!(meta.pages > 1), admin ? "photoAnimated" : "invalid", 400);
   const clean = await image
     .rotate()
     .resize({ width: 2560, height: 2560, fit: "inside", withoutEnlargement: true })
     .toFormat(meta.format, { quality: 86 })
     .toBuffer();
+  if (admin && clean.length > limit(detected)) {
+    const fallback = await image.clone().webp({ quality: 86 }).toBuffer();
+    check(fallback.length <= limit("webp"), "photoLarge", 400);
+    return { format: "webp", base64: fallback.toString("base64") };
+  }
   check(clean.length <= limit(detected), "invalid", 400);
   return { format: detected, base64: clean.toString("base64") };
 }
@@ -234,6 +259,7 @@ module.exports = {
   inboundTypes,
   signature,
   normalize,
+  adminPhoto,
   checkedUrl,
   download,
   cdn,

@@ -365,10 +365,25 @@ function scenario(mediaFlow) {
       const packet = await send("send", {
         target: groupRef,
         eventId: common.id(),
-        staged: { upload: staging, count: 1, format: "png" }
+        staged: { upload: staging, count: 1, format: "jpg" },
+        separate: true,
+        parse_mode: "html",
+        text: '<b color="red">Xin chào</b>'
       });
       await worker.deliver(packet);
-      assert.equal(requests.at(-1)[0], "sendPhoto");
+      assert.deepEqual(
+        requests.slice(-2).map(([method]) => method),
+        ["sendPhoto", "sendMessage"]
+      );
+      assert.ok(requests.at(-2)[1].includes(Buffer.from("image/png")));
+      assert.ok(!requests.at(-2)[1].includes(Buffer.from("caption")));
+      const followUp = JSON.parse(requests.at(-1)[1]);
+      assert.equal(followUp.text, "Xin chào");
+      assert.deepEqual(followUp.text_styles, [{ start: 0, len: 8, st: ["b", "c_db342e"] }]);
+      const pair = await Delivery.findById(packet.requestId).select("+body +photoReceipt +receipt").lean();
+      assert.ok(pair.photoReceipt && pair.photoAcceptedAt && pair.receipt);
+      assert.equal(pair.state, "accepted");
+      assert.equal(pair.body, undefined);
       const segments = require("../../services/zaloBot/segments");
       const large = { format: "txt", base64: Buffer.alloc(4 * 1024 * 1024, 65).toString("base64") };
       const stored = await segments.persist(user._id, new Date(Date.now() + 60000), large);
@@ -866,3 +881,106 @@ function scenario(mediaFlow) {
     assert.doesNotMatch(JSON.stringify([audit, await q("zalo")]), /raw-GROUP|dummyForTests|testhook|Nghiệm thu nội bộ/);
   };
 }
+
+test("Admin photo and text share a durable request and stop safely at either step", options, async t => {
+  await mongoose.connect(uri, { dbName: "app_ci_zalo_pair_" + randomBytes(8).toString("hex") });
+  t.after(async () => {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  const { id, wrap, unwrap } = common;
+  const origin = "https://example.invalid";
+  globalThis.configs = Object.freeze({ site_url: origin });
+  const owner = new mongoose.Types.ObjectId();
+  const bot = await Bot.create({
+    _id: id(),
+    owner,
+    active: true,
+    verified: true,
+    origin,
+    revision: id(),
+    groups: true,
+    groupRate: 30,
+    limit: 100
+  });
+  const target = await Target.create({
+    _id: id(),
+    bot: bot._id,
+    kind: "GROUP",
+    owner,
+    chat: wrap("group"),
+    state: "active",
+    revision: id()
+  });
+  await Promise.all([Delivery, Meter].map(m => m.init()));
+  t.mock.method(require("../../services/jobQueue"), "enqueueDurable", async () => {});
+  const calls = [];
+  let responses = [];
+  t.mock.method(require("../../services/zaloBot/provider"), "send", async (b, dest, payload, guard) => {
+    if (!(await guard())) return { error: "revoked" };
+    calls.push(payload.media ? "photo" : "text");
+    return responses.shift();
+  });
+  const record = eventId =>
+    outbox.record({
+      bot,
+      target,
+      source: "admin",
+      eventId,
+      topic: "photoThenText",
+      payload: { media: { format: "jpg" }, followUp: { text: "Hello" } }
+    });
+  const processPair = (requestId, authorize = async () => true) => outbox.processOne(requestId, { authorize });
+  const photo = { receipt: "photo-accepted" };
+  const message = { receipt: "message-accepted" };
+  const read = requestId => Delivery.findById(requestId).select("+body +photoReceipt +receipt").lean();
+  for (const [answers, state, reason, second] of [
+    [[{ error: "424" }], "failed", "424", false],
+    [[{ error: "unknown" }], "unknown", "unknown", false],
+    [[photo, { error: "423" }], "failed", "423", true],
+    [[photo, { error: "unknown" }], "unknown", "unknown", true],
+    [[photo, message], "accepted", undefined, true]
+  ]) {
+    const key = id();
+    const { requestId } = await record(key);
+    responses = answers;
+    calls.length = 0;
+    await Promise.all([processPair(requestId), processPair(requestId)]);
+    assert.equal((await record(key)).requestId, requestId);
+    await processPair(requestId);
+    const row = await read(requestId);
+    assert.equal(row.state, state);
+    assert.equal(row.reason, reason);
+    assert.equal(row.body, undefined);
+    assert.equal(Boolean(row.photoAcceptedAt), second);
+    if (second) assert.equal(unwrap(row.photoReceipt), photo.receipt);
+    assert.deepEqual(calls, second ? ["photo", "text"] : ["photo"]);
+  }
+  const revoked = await record(id());
+  responses = [photo, message];
+  calls.length = 0;
+  await processPair(revoked.requestId, async row => !row.photoAcceptedAt);
+  assert.equal((await read(revoked.requestId)).state, "cancelled");
+  assert.deepEqual(calls, ["photo"]);
+  // A deferred second leg must only retain the text, even across recovery.
+  await Bot.updateOne({ _id: bot._id }, { $set: { groupRate: 1 } });
+  await Meter.deleteMany({ _id: /^target\./ });
+  const queued = await record(id());
+  calls.length = 0;
+  responses = [photo, message];
+  const minute = Math.floor(Date.now() / 60000);
+  const now = t.mock.method(Date, "now", () => minute * 60000 + 2000);
+  await processPair(queued.requestId);
+  const waiting = await read(queued.requestId);
+  assert.equal(waiting.state, "queued");
+  assert.deepEqual(unwrap(waiting.body), { text: "Hello" });
+  assert.equal(waiting.nextAt.getTime(), (minute + 1) * 60000);
+  assert.deepEqual(calls, ["photo"]);
+  now.mock.restore();
+  await Delivery.updateOne({ _id: queued.requestId }, { $set: { nextAt: new Date(0) } });
+  await Meter.deleteMany({ _id: /^target\./ });
+  await processPair(queued.requestId);
+  assert.deepEqual(calls, ["photo", "text"]);
+  assert.equal((await read(queued.requestId)).state, "accepted");
+  assert.equal((await Meter.findById(outbox.budget(bot))).count, 11);
+});

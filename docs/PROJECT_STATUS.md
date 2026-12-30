@@ -1,3 +1,7 @@
+## [Gửi ảnh và tin định dạng từ Admin · 1.190.0](ZALO_BOT.md#soạn-và-gửi-từ-admin)
+
+Zalo Bot kiểm tra ảnh trước khi chuyển đến nhà cung cấp. Bản xem trước và máy chủ dùng chung quy tắc HTML. Khi tách hai tin, hàng đợi lưu xác nhận ảnh và chỉ giữ tin chữ cho bước sau. Quyền gửi và hạn mức được kiểm tra lại cho mỗi tin.
+
 ## [VPS & Cân bằng tải · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Trình cài đặt ba bước kế thừa môi trường cụm và tách quan sát fingerprint khỏi gửi thông tin đăng nhập. Dashboard hiển thị mức sẵn sàng nhận tải từ kết quả định tuyến. Kiểm thử cục bộ dùng MongoDB riêng và Chromium với SSH mô phỏng.

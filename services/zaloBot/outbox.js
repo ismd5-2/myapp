@@ -29,6 +29,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     state: waiting.includes(row.state) && row.until <= new Date() ? "expired" : row.state,
     updatedAt: row.updatedAt.toISOString(),
     ...(waiting.includes(row.state) ? { expiresAt: row.until.toISOString() } : {}),
+    ...(row.photoAcceptedAt ? { photoAcceptedAt: row.photoAcceptedAt.toISOString() } : {}),
     ...(row.reason ? { reason: row.reason } : {})
   });
   async function count(key, limit, expires) {
@@ -59,13 +60,13 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       !row.policyVersion &&
       !(await count("target." + target._id + "." + Math.floor(now / 60000), bot.groupRate, expire))
     )
-      return false;
+      return row.photoAcceptedAt ? "wait" : false;
     const month = budget(bot, now);
     if (row.monthlyReserved === month) return true;
     const used = await count(month, bot.limit, new Date(now + 40 * day));
     if (!used) return false;
     row.monthlyReserved = month;
-    if (row.policyVersion || channel === "telegram")
+    if (row.policyVersion || channel === "telegram" || (row.source === "admin" && row.topic === "photoThenText"))
       await Delivery.updateOne(
         { _id: row._id, state: "sending", attempts: row.attempts },
         { $set: { monthlyReserved: month } }
@@ -334,11 +335,47 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         return true;
       };
       const unavailable = channel === "telegram" && (await beforeDelivery(bot));
+      const reserved = !unavailable && (await reserve(bot, target, row, notify));
+      if (reserved === "wait") {
+        // A one-per-minute group can still receive the second message within the original TTL.
+        const nextAt = new Date((Math.floor(Date.now() / 60000) + 1) * 60000);
+        if (nextAt < row.until) {
+          await Delivery.updateOne(match, { $set: { state: "queued", nextAt } });
+          return;
+        }
+      }
       const result = unavailable
         ? { error: unavailable }
-        : (await reserve(bot, target, row, notify))
+        : reserved === true
           ? await provider.send(bot, target, payload, guard)
           : { error: "limit" };
+      if (
+        result.receipt &&
+        channel === "zalo" &&
+        row.source === "admin" &&
+        row.topic === "photoThenText" &&
+        !row.photoAcceptedAt &&
+        payload.followUp
+      ) {
+        // Commit the receipt and discard the photo in the same state transition.
+        // A crash before this write stays uncertain. After it, recovery can only send text.
+        const now = new Date();
+        const next = await Delivery.updateOne(match, {
+          $set: {
+            state: "queued",
+            photoAcceptedAt: now,
+            photoReceipt: wrap(result.receipt),
+            body: wrap(payload.followUp),
+            nextAt: now
+          },
+          $unset: { monthlyReserved: 1, startedAt: 1 }
+        });
+        if (next.modifiedCount) {
+          change(row.owner);
+          return processOne(requestId, { authorize, notify, failed });
+        }
+        return;
+      }
       if (result.receipt) return await finish("accepted", undefined, result.receipt);
       const error = result.error;
       const retry = channel === "telegram" && error === "429" && result.retryAfter > 0 && result.retryAfter <= 3600;

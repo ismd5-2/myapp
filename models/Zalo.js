@@ -117,6 +117,8 @@ const delivery = doc({
   reason: String,
   until: Date,
   receipt: secret,
+  photoReceipt: secret,
+  photoAcceptedAt: Date,
   decidedAt: Date,
   startedAt: Date,
   finishedAt: Date,
