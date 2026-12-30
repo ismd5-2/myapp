@@ -1,7 +1,7 @@
 "use strict";
 const { Segment } = require("../../models/Zalo");
 const { check, wrap, unwrap, id, hash, z, ref } = require("./common");
-const { MiB, limit, formats, fileName } = require("./media");
+const { MiB, limit, formats, fileName, pictures } = require("./media");
 // Keep individual encrypted documents well below MongoDB's 16 MiB limit.
 async function persist(owner, expires, media) {
   if (media.base64.length < 4 * MiB) return media;
@@ -75,9 +75,9 @@ async function take(req, input) {
     expires: { $gt: new Date() }
   };
   const rows = await Segment.find(filter).select("+body").sort({ position: 1 }).limit(35).lean();
-  check(rows.length === count && rows.every((r, i) => r.position === i));
+  check(rows.length === count && rows.every((r, i) => r.position === i), "uploadInvalid", 400);
   const base64 = rows.map(r => unwrap(r.body)).join("");
-  check(base64.length <= Math.ceil(limit(format) / 3) * 4, "invalid", 400);
+  check(base64.length <= Math.ceil(limit(format) / 3) * 4, pictures.includes(format) ? "photoLarge" : "fileLarge", 400);
   await Segment.deleteMany(filter);
   return { format, fileName, base64 };
 }

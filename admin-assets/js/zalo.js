@@ -138,6 +138,32 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     body.dir = "auto";
     n.append(body);
   };
+  const sent = new Set();
+  const diagnostics = new Set([
+    "400",
+    "401",
+    "403",
+    "404",
+    "410",
+    "413",
+    "415",
+    "422",
+    "423",
+    "424",
+    "425",
+    "428",
+    "429",
+    "431",
+    "432",
+    "433",
+    "503",
+    "limit",
+    "network",
+    "unknown",
+    "revoked",
+    "unavailable"
+  ]);
+  const deliveryReason = r => (diagnostics.has(r.reason) ? t("api_" + r.reason) : r.reason || t(r.state));
   async function submit(action, body, warning) {
     if (!alive() || busy) return;
     busy = true;
@@ -164,6 +190,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         notice.replaceChildren();
       }
       const res = await request(action, body);
+      if (channel === "zalo" && action === "send" && res.requestId && can("audit.read")) sent.add(res.requestId);
       if (!alive()) return;
       dirty = false;
       notice.replaceChildren();
@@ -183,6 +210,10 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       else App.toast(t(res.state || "saved"));
       if (action === "save") selected = "";
       await refresh();
+    } catch (error) {
+      if (channel === "zalo" && body.media) notice.replaceChildren();
+      if (channel === "zalo" && error.status === 413) throw new Error(t("uploadLarge"));
+      throw error;
     } finally {
       busy = false;
       root.removeAttribute("aria-busy");
@@ -538,6 +569,25 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     if (sticker.value) input.sticker = sticker.value;
     const attachment = file.files[0];
     if (attachment) {
+      if (channel === "zalo" && input.sticker) throw new Error(t("stickerAlone"));
+      if (channel === "zalo" && input.client) {
+        let photo;
+        try {
+          photo = await window.ZaloPhoto.prepare(attachment);
+        } catch (error) {
+          throw new Error(
+            t(
+              ["photoLarge", "photoAnimated", "photoFormat", "fileEmpty", "photoDecode"].includes(error.message)
+                ? error.message
+                : "fileRead"
+            )
+          );
+        }
+        if (photo) {
+          input.media = photo.media;
+          return;
+        }
+      }
       const format = attachment.name
         .split(".")
         .pop()
@@ -554,11 +604,21 @@ window.renderZalo = (panel, active, channel = "zalo") => {
           .includes("." + format) ||
         input.sticker
       )
-        throw new Error(t("invalid"));
+        throw new Error(
+          t(
+            channel === "telegram"
+              ? "invalid"
+              : !attachment.size
+                ? "fileEmpty"
+                : attachment.size > limit
+                  ? "fileLarge"
+                  : "fileType"
+          )
+        );
       const base64 = await new Promise((resolve, reject) => {
         const r = new FileReader();
         r.onload = () => resolve(r.result.split(",")[1]);
-        r.onerror = () => reject(new Error(t("invalid")));
+        r.onerror = r.onabort = () => reject(new Error(t(channel === "zalo" ? "fileRead" : "invalid")));
         r.readAsDataURL(attachment);
       });
       input.media = { format, base64 };
@@ -668,45 +728,43 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         const form = box("d-flex flex-column gap-3 pt-4 min-w-0");
         fold.append(el("summary", t("send"), "text-primary fw-bold cursor-pointer"), form);
         a.append(fold);
-        const text = field(form, "text", "textarea");
-        text.maxLength = 2000;
-        const mode =
-          channel === "zalo" &&
-          options(
-            form,
-            "formatting",
-            [
-              ["", t("plainText")],
-              ["markdown", "Markdown"],
-              ["html", "HTML"],
-              ["b", t("bold")],
-              ["i", t("italic")],
-              ["u", t("underline")]
-            ],
-            ""
+        if (channel === "zalo") {
+          window.renderZaloComposer(form, {
+            t,
+            el,
+            box,
+            button,
+            field,
+            options,
+            submit,
+            attach,
+            accept: acceptFiles(),
+            target: targetId,
+            alive,
+            markDirty: () => {
+              dirty = true;
+            }
+          });
+        } else {
+          const text = field(form, "text", "textarea");
+          text.maxLength = 2000;
+          const file = field(form, "media", "file");
+          file.accept = acceptFiles();
+          const sticker = field(form, "sticker");
+          const eventId = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+          form.append(
+            button(
+              "send",
+              async () => {
+                const input = { target: targetId, eventId };
+                if (text.value) input.text = text.value;
+                await attach(input, file, sticker);
+                await submit("send", input, "sendAsk");
+              },
+              "primary"
+            )
           );
-        const file = field(form, "media", "file");
-        file.accept = acceptFiles();
-        const sticker = field(form, "sticker");
-        const eventId = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
-        form.append(
-          button(
-            "send",
-            async () => {
-              const input = { target: targetId, eventId };
-              if (text.value) input.text = text.value;
-              if (mode?.value) {
-                if (!text.value || file.files[0] || sticker.value) throw new Error(t("invalid"));
-                if (mode.value.length === 1)
-                  input.text_styles = [{ start: 0, len: text.value.length, st: [mode.value] }];
-                else input.parse_mode = mode.value;
-              }
-              await attach(input, file, sticker);
-              await submit("send", input, "sendAsk");
-            },
-            "primary"
-          )
-        );
+        }
       }
       if (can("media") && target.kind === "GROUP" && target.state === "active") library(a, target);
       if (can("groups.manage"))
@@ -802,11 +860,26 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       line.append(
         el("strong", alias(r) + " · " + (r.application || t(r.source)), "me-3"),
         badge(t(r.state), r.state === "accepted" ? "success" : r.state === "failed" ? "danger" : "secondary"),
-        el("div", stamp(r.createdAt) + " · " + r.topic + " · " + (r.reason || "–"), "text-gray-600 fs-7"),
+        el(
+          "div",
+          stamp(r.createdAt) +
+            " · " +
+            (r.topic === "photoThenText" ? t("photoThenText") : r.topic) +
+            " · " +
+            (r.reason || "–"),
+          "text-gray-600 fs-7"
+        ),
         el("code", r._id, "fs-8 text-break")
       );
-      if (channel === "zalo" && ["424", "429", "413", "415", "unknown"].includes(r.reason))
-        line.append(note("api_" + r.reason, "warning"));
+      if (channel === "zalo" && r.photoAcceptedAt)
+        line.append(
+          el(
+            "div",
+            t(r.state === "accepted" ? "pairAccepted" : "photoAccepted") + " · " + stamp(r.photoAcceptedAt),
+            "fs-7 fw-semibold"
+          )
+        );
+      if (channel === "zalo" && diagnostics.has(r.reason)) line.append(note("api_" + r.reason, "warning"));
       if (r.decisionReason)
         line.append(el("div", t(r.mode) + " · " + t("reason_" + r.decisionReason), "fs-7 text-gray-700"));
       if (r.assetAlias) line.append(el("div", r.assetAlias));
@@ -942,7 +1015,16 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     const ticket = ++version;
     try {
       const next = await request();
-      if (!alive() || ticket !== version || dirty) return;
+      if (!alive() || ticket !== version) return;
+      if (channel === "zalo" && sent.size) {
+        for (const r of next.history) {
+          if (!sent.has(r._id) || ["queued", "sending"].includes(r.state)) continue;
+          sent.delete(r._id);
+          if (r.state !== "accepted")
+            App.toast((r.photoAcceptedAt ? t("photoAccepted") + " · " : "") + deliveryReason(r), true);
+        }
+      }
+      if (dirty) return;
       data = next;
       draw();
     } catch (e) {
@@ -959,10 +1041,19 @@ window.renderZalo = (panel, active, channel = "zalo") => {
   function changed() {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (alive() && !busy && !dirty && tab !== "storefront" && tab !== "roleTitle" && tab !== "apiCenter") refresh();
+      if (
+        alive() &&
+        !busy &&
+        (!dirty || sent.size) &&
+        tab !== "storefront" &&
+        tab !== "roleTitle" &&
+        tab !== "apiCenter"
+      )
+        refresh();
     }, 300);
   }
   function permissions() {
+    sent.clear();
     dirty = false;
     data = null;
     App.ui.unmount(root);

@@ -3,6 +3,7 @@ const { forChannels } = require("./channels");
 const controlsByChannel = require("./controls");
 const files = require("./media");
 const segments = require("./segments");
+const adminMessage = require("./adminMessage");
 const { brand } = require("./common");
 const { randomInt } = require("node:crypto");
 const Addon = require("../../models/Addon");
@@ -89,7 +90,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     send: {
       target: ref,
       eventId: ref,
-      ...(channel === "zalo" && files.rich),
+      ...(channel === "zalo" && { ...files.rich, separate: z.literal(true).optional() }),
       text: message.optional(),
       media: provider.attachment.optional(),
       ...(channel === "zalo" && { staged: segments.staged.optional() }),
@@ -199,7 +200,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     const history = allowed["audit.read"]
       ? await Delivery.find(filter)
           .select(
-            "bot target state topic source application createdAt startedAt finishedAt reason attempts privateReply mode decisionReason decision assetAlias historyDays"
+            "bot target state topic source application createdAt startedAt finishedAt photoAcceptedAt reason attempts privateReply mode decisionReason decision assetAlias historyDays"
           )
           .sort({ createdAt: -1 })
           .limit(100)
@@ -312,16 +313,22 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (Object.hasOwn(controls.actions, action)) check(admin && controls.permitted(req.user), "unavailable", 403);
     if (["save", "deleteWebhook", "getUpdates"].includes(action))
       check(can(req.user, "secrets.write"), "unavailable", 403);
-    const input = parse(z.strictObject(forms[action]), req.body);
+    const schema = z.strictObject(forms[action]);
+    const sending = channel === "zalo" && action === "send";
+    const input = sending ? adminMessage.parseSend(schema, req.body) : parse(schema, req.body);
     const target = input.target
       ? await Target.findOne({ _id: input.target, owner, ...(admin ? {} : { kind: "PRIVATE" }) })
           .select("+proof")
           .lean()
       : null;
-    if (input.target) check(target);
+    if (input.target) check(target, sending ? "targetInactive" : "unavailable");
     const botRef = input.bot || target?.bot;
     const bot = botRef ? await Bot.findById(botRef).select("+token +hook").lean() : null;
-    if (botRef) check(bot && (links.own(bot, owner) || (!admin && (bot.privateLink || action === "unlink"))));
+    if (botRef)
+      check(
+        bot && (links.own(bot, owner) || (!admin && (bot.privateLink || action === "unlink"))),
+        sending ? "botInactive" : "unavailable"
+      );
     if (!admin && action === "pin") check(input.kind === "PRIVATE");
     await require("../audit").record(
       { user: { _id: owner }, id: req.id },
@@ -334,7 +341,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     );
     if (action === "stagePart") return segments.stage(req, input);
     if (input.staged) {
-      check(!input.media && !input.sticker, "invalid", 400);
+      check(!input.media && !input.sticker, input.sticker ? "stickerAlone" : "uploadInvalid", 400);
       input.media = await segments.take(req, input.staged);
     }
     if (action === "deleteWebhook" || action === "getUpdates") {
@@ -444,38 +451,20 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       check((await Target.updateOne({ _id: target._id, revision: target.revision }, { $set: update })).matchedCount);
       await outbox.cancel({ target: target._id, targetRevision: target.revision });
     } else if (action === "send") {
-      check(
-        target.state === "active" &&
-          links.current(bot) &&
-          ((input.text && !input.sticker) || (!input.text && (input.media || input.sticker))) &&
-          !(input.media && input.sticker)
-      );
-      if (input.media) {
-        provider.media(input.media);
-        check(!input.text || (input.media.format !== "aac" && (channel !== "telegram" || input.text.length <= 1024)));
-      }
-      const { text, sticker, parse_mode, text_styles } = input;
-      let media = input.media,
-        identity;
-      if (channel === "zalo") {
-        check(files.validStyle(input), "invalid", 400);
-        if (media) {
-          identity = { text, media };
-          if (files.pictures.includes(media.format))
-            media = await files.normalize(Buffer.from(media.base64, "base64"), media.format);
-          else if (input.staged || !["aac", "xlsx", "pdf"].includes(media.format))
-            await select(require("./assets")).verify(media);
-          media = await segments.persist(owner, new Date(Date.now() + 600000), media);
-        }
+      check(target.state === "active", sending ? "targetInactive" : "unavailable");
+      check(links.current(bot), sending ? "botInactive" : "unavailable");
+      const context = { bot, target, source: "admin", eventId: input.eventId };
+      if (channel === "zalo") return outbox.record({ ...context, ...(await adminMessage.prepare(owner, input)) });
+      const { text, media, sticker } = input;
+      check(((text && !sticker) || (!text && (media || sticker))) && !(media && sticker));
+      if (media) {
+        provider.media(media);
+        check(!text || (media.format !== "aac" && text.length <= 1024));
       }
       return outbox.record({
-        bot,
-        target,
-        source: "admin",
+        ...context,
         topic: media?.format || (sticker ? "sticker" : "text"),
-        eventId: input.eventId,
-        identity,
-        payload: { text, media, sticker, parse_mode, text_styles }
+        payload: { text, media, sticker }
       });
     } else {
       return outbox.decide(owner, input.requestId, action === "approve", input.digest, async row => {

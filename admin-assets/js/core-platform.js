@@ -3201,7 +3201,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderFcm(host, active, tableShell));
       } else if (id === "zalo" || id === "telegram") {
-        await loadScript("/api/admin/assets/js/zalo.js");
+        await Promise.all([
+          loadScript("/api/admin/assets/js/zalo.js"),
+          id === "zalo" && loadScript("/api/admin/assets/js/zalo-photo.js"),
+          id === "zalo" && loadScript("/api/admin/assets/js/zalo-format.js"),
+          id === "zalo" && loadScript("/api/admin/assets/js/zalo-composer.js")
+        ]);
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderZalo(host, active, id));
       } else if (id === "facebook") {
