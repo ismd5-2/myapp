@@ -183,75 +183,79 @@ Ví dụ: nhân viên chỉ cần xem Cache và Health. Tạo role `ops-observer
 
 <a id="credentials"></a>
 
-## Thông tin xác thực và bí mật
+## Bí mật / Thông tin xác thực
 
-Đường dẫn: `/admin?tab=core&coreTab=guide&guide=credentials`
- 
+Thao tác tại `/admin?tab=core&coreTab=credentials`. Xem [phạm vi quản lý và API](CREDENTIALS.md).
+
 ### Mục đích và phạm vi
 
-Quản lý các thông tin xác thực và bí mật dùng bởi những module được hỗ trợ, kiểm tra trạng thái cấu hình mà không cần đưa bí mật lên giao diện công khai.
-
+Tìm theo dịch vụ, xem nơi lưu và kiểm tra thông tin xác thực. Giá trị cũ luôn được che. Chuyển dữ liệu sang khóa mã hóa mới giữ nguyên giá trị dịch vụ đang dùng.
 
 ### Điều kiện chuẩn bị và quyền
 
-- Cần quyền secrets.read hoặc secrets.write; xác định dịch vụ và nơi tiêu thụ khóa trước khi sửa.
+- Quyền secrets.read cho phép xem danh sách và lịch sử chuyển đổi của bạn. Cần secrets.write để sửa, kiểm tra, mã hóa, xem trước, chạy hoặc hủy chuyển đổi. Xác thực lại khi được yêu cầu.
+- Xác định môi trường, dịch vụ và phương án khôi phục. Lấy giá trị mới từ nhà cung cấp nếu cần thay.
 
 ### Giải thích các nút và trường
 
-- Danh sách Provider/Module: xác định bí mật thuộc dịch vụ nào và trạng thái cấu hình.
-- Find Provider/Module: tìm đúng provider trước khi thao tác.
-- New Credential / Update/Replace: nhập giá trị mới; bí mật cũ không được trả về nguyên văn.
-- Validate: liên hệ provider để kiểm khóa còn hợp lệ, kết quả có thể bị giới hạn bởi network.
-- Encrypt Legacy Value: chuyển giá trị plaintext cũ sang dạng mã hóa khi hệ thống cho phép.
-- Trạng thái Encrypted / Environment / Legacy Plaintext / Not Set / Managed Elsewhere: cho biết nguồn hoặc tình trạng lưu khóa.
+- Bốn số đếm tính trên toàn danh sách. Chọn một số để lọc các mục Đã cấu hình, Chưa cấu hình, Chưa mã hóa hoặc Cần kiểm tra. Chọn lại để bỏ lọc nhanh.
+- Tìm theo nhà cung cấp, phân hệ, tên hoặc ID. Có thể nhập tiếng Việt không dấu. Có thể lọc thêm theo nhà cung cấp, lưu trữ và kết quả kiểm tra. Làm mới giữ các bộ lọc. Xóa bộ lọc để xem tất cả.
+- Thêm hoặc thay giá trị tạo cấu hình ưu tiên trong ứng dụng. Biến môi trường gốc vẫn giữ nguyên.
+- Mã hóa bản ghi cũ bảo vệ giá trị hiện tại. Kiểm tra dùng giá trị đã lưu. Với kho lưu trữ đang hoạt động, tại đây chỉ có thể kiểm tra cục bộ.
+- Chọn Khóa mã hóa để xem ID khóa đang ghi và khóa giữ để đọc. Người vận hành cài kho khóa có ID trên máy chủ trước khi chuyển đổi.
+- Chọn Xem trước chuyển đổi để rà khóa đích, hạn và số cần đổi trên tổng số đã mã hóa theo từng trường. Hủy bản xem trước hoặc chọn Bắt đầu chuyển đổi rồi xác nhận để xếp hàng.
+- Tìm lịch sử theo ID khóa, máy chủ hoặc mã trạng thái. Làm mới để xem tiến độ. Có thể hủy lượt chờ hoặc yêu cầu dừng sau bản ghi hiện tại.
 
 ### Ý nghĩa trạng thái
 
-- Not Set: chưa có credential quản lý ở phân hệ này.
-- Encrypted: giá trị đã được bảo vệ bằng mã hóa server, không phải bảo chứng quyền provider đúng.
-- Environment/Managed Elsewhere: khóa được quản lý từ nguồn khác, có thể chỉ đọc ở giao diện.
-- Valid: lần kiểm tra provider thành công tại thời điểm ghi; Invalid/Unavailable: sai quyền, sai khóa hoặc provider đang không tới được.
-- Legacy Plaintext: giá trị cũ chưa ở định dạng mã hóa tiêu chuẩn, cần đánh giá trước chuyển đổi.
+- Đã cấu hình nghĩa là có giá trị. Một mục trống có thể thuộc dịch vụ chưa dùng. Các mục chưa mã hóa hoặc cần kiểm tra cũng được tính trong số đã cấu hình.
+- Đã mã hóa cho biết cách lưu, chưa xác nhận quyền truy cập. Quản lý riêng nghĩa là cần thao tác ở máy chủ hoặc phân hệ phụ trách.
+- Cần kiểm tra gồm các mục đã có giá trị nhưng chưa kiểm tra, có kết quả cũ sau khi cấu hình thay đổi hoặc đã kiểm tra thất bại.
+- Kiểm tra cục bộ xác nhận khả năng đọc và định dạng. Kiểm tra qua nhà cung cấp liên hệ dịch vụ và chỉ phản ánh kết quả tại thời điểm đó.
+- Đang chờ và Đang chạy là hai giai đoạn trước khi hoàn tất. Nếu hoàn tất một phần hoặc đã dừng, kiểm tra lỗi và xem trước lại phần còn lại.
 
 ### Quy trình thao tác A–Z
 
-1. Vào Thông tin xác thực/Bí mật.
-2. Kiểm tra trạng thái đã cấu hình và những mục cần bổ sung.
-3. Chọn loại credential tương ứng và nhập giá trị mới trong biểu mẫu được bảo vệ.
-4. Lưu cấu hình theo quyền cho phép; giá trị bị che sẽ không được suy đoán.
-5. Kiểm tra kết nối dịch vụ sử dụng credential nếu có chức năng kiểm tra.
-6. Thay khóa theo quy trình xoay khóa của nhà cung cấp khi hết hạn hoặc nghi ngờ lộ.
-7. Phân biệt credential quản lý bởi ISMD5 và credential môi trường không thể sửa tại đây.
-8. Với mục bị đánh dấu Legacy Plaintext, xem hậu quả và yêu cầu khóa mã hóa trước khi bấm Encrypt Legacy.
-9. Khi thay khóa, ghi lại thời điểm thay và module bị ảnh hưởng để dễ tra Audit/Logs.
-10. Nếu provider hỗ trợ xoay khóa chồng lấn, thử token mới trước khi thu hồi token cũ để giảm gián đoạn.
+1. Mở Hệ thống nâng cao → API & kết nối → Bí mật / Thông tin xác thực. Trên điện thoại, mở Danh mục chức năng trước.
+2. Tìm tên dịch vụ hoặc ID, chẳng hạn smtp_password. Đối chiếu phân hệ trên dòng hoặc thẻ kết quả.
+3. Xem nơi lưu và lần kiểm tra. Với mục chỉ đọc, liên hệ người quản lý nguồn tương ứng.
+4. Để bảo vệ giá trị cũ, chọn Mã hóa bản ghi cũ và xác nhận. Để thêm hoặc thay giá trị, mở biểu mẫu ở dòng cần sửa.
+5. Khi thêm hoặc thay, nhập giá trị mới vào ô được che. Đọc cảnh báo nếu đang dùng biến môi trường.
+6. Chọn Lưu rồi xác nhận. Chọn Hủy nếu nhầm dịch vụ.
+7. Nếu bộ lọc ẩn mục vừa sửa, xóa bộ lọc và tìm lại. Đối chiếu trạng thái lưu trữ mới.
+8. Chọn Kiểm tra nếu có, đọc cách kiểm tra rồi xác nhận. Xem kết quả và thời điểm kiểm tra.
+9. Thử chức năng dùng khóa. Nếu dịch vụ hỗ trợ hai khóa cùng lúc, xác minh khóa mới trước khi thu hồi khóa cũ.
 
 ### Ví dụ vận hành
 
-Ví dụ: dịch vụ gửi email/API ngừng hoạt động sau khi thay token. Tìm đúng provider, đọc trạng thái, tạo token mới tại nhà cung cấp và thay trong biểu mẫu. Validate, thử chức năng thực, rồi thu hồi token cũ nếu quy trình xoay khóa cho phép. Không lấy khóa cũ từ log hoặc trình duyệt.
-
+Sau khi đổi mật khẩu SMTP, tìm smtp_password, lưu mật khẩu mới rồi chọn Kiểm tra. Bước này xác minh kết nối SMTP và không gửi thư. Sau đó thử gửi thư đến địa chỉ kiểm thử từ phân hệ email.
 
 ### Xác minh kết quả
 
-- Xác minh module liên quan hoạt động và không tạo lỗi xác thực mới trong nhật ký.
+- Làm mới để đối chiếu nơi lưu và thời điểm cập nhật. Ứng dụng không theo dõi thời điểm đổi biến môi trường.
+- Kiểm tra chức năng liên quan và nhật ký lỗi xác thực.
+- Sau chuyển đổi, đối chiếu số đã xử lý, đã đổi và lỗi. Xem trước lại để tìm phần còn sót.
 
 ### Xử lý lỗi thường gặp
 
-- Nếu kết nối thất bại, kiểm tra phạm vi, thời hạn, endpoint và quyền của khóa tại bên cung cấp.
-- Validate báo Invalid: đối chiếu scope, hạn dùng, host của provider và đồng hồ máy chủ.
-- Mã hóa lỗi: kiểm cấu hình khóa AES-256-GCM và quyền service, không tái lưu plaintext để né lỗi.
-- Provider đang lỗi mạng: phân biệt kết quả Unavailable với khóa bị thu hồi.
+- Không có kết quả? Xóa bộ lọc. Nếu tải lỗi, chọn Thử lại.
+- Dữ liệu đã thay đổi? Làm mới, kiểm tra thay đổi của người khác rồi mở lại biểu mẫu.
+- Kiểm tra thất bại? Xem lại định dạng, hạn dùng, quyền và kết nối. Giới hạn 3 lần mỗi phút cho từng mục trên mỗi tài khoản.
+- Nếu mã hóa chưa sẵn sàng, nhờ quản trị viên kiểm tra tệp khóa và quyền đọc trên máy chủ.
+- Xem trước lại sau 5 phút hoặc khi máy chủ, phiên bản ứng dụng hay kho khóa thay đổi.
 
 ### Checklist nghiệm thu
 
-- Đã xác định provider và môi trường production/test.
-- Khóa mới có đúng scope, hạn sử dụng và cấu hình callback/endpoint.
-- Đã Validate và thử nghiệp vụ tiêu thụ khóa.
-- Không sao chép token vào source, URL, thông báo hoặc screenshot.
+- Đúng nhà cung cấp và môi trường chưa?
+- Ứng dụng đã dùng đúng nguồn dự kiến chưa?
+- Kết quả kiểm tra có khớp cấu hình mới nhất không?
+- Chức năng dùng khóa đã hoạt động và có thể khôi phục khi cần chưa?
 
 ### Cảnh báo an toàn
 
-- Không sao chép bí mật vào log, URL, tin nhắn hoặc ảnh chụp màn hình; không dùng khóa production ở môi trường thử nghiệm.
+- Không dán bí mật vào ô tìm kiếm, URL, nhật ký hoặc tin nhắn. Nếu cần quay lui, nhập lại khóa còn hiệu lực từ nơi lưu an toàn hoặc xin cấp khóa mới.
+- Trước khi chuyển đổi, lưu độc lập các khóa cũ và thử phục hồi bản sao lưu với phiên bản ứng dụng tương thích. Dừng không hoàn tác các bản ghi đã đổi.
+- Chuyển đổi chỉ áp dụng cho các trường được hỗ trợ trong hệ thống lõi. Giữ khóa để đọc bản sao lưu cũ và dữ liệu do tiện ích tự mã hóa, kể cả sau khi hoàn tất.
 
 ---
 

@@ -175,6 +175,7 @@ const files = {
   "js/core-platform-guide.js": {},
   "js/core-storage-view.js": { grants: ["storage.read"] },
   "js/core-platform.js": {},
+  "css/credentials.css": { grants: ["secrets.read"] },
   "js/credentials.js": {
     grants: ["secrets.read"]
   },

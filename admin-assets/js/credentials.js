@@ -1,262 +1,428 @@
 "use strict";
 
-window.renderCredentials = async (host, vi, has, alive) => {
+window.renderCredentials = (host, vi, has, alive) => {
+  const t = (key, vars) => App.t(`frontend.credentials.${key}`, vars);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
     el.className = cls;
     return el;
   };
-  const request = async (path = "", options) => (await App.request("/api/admin/core/credentials" + path, options)).data;
-  let destroyed = false,
-    pager = null,
-    selected = null,
-    keyringCleanup = null;
-  const live = () => !destroyed && host.isConnected && alive();
+  const icon = name => {
+    const el = node("i", "", "ki-outline ki-" + name);
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  };
+  const button = (title, style, name) => {
+    const el = node("button", title, "btn btn-sm " + style);
+    el.type = "button";
+    if (name) el.prepend(icon(name));
+    return el;
+  };
+  const request = async (path, options) => (await App.request("/api/admin/core/credentials" + path, options)).data;
   const section = node("section");
   section.dataset.credentials = "1";
-  section.append(node("h3", App.t("frontend.credentials.secrets_credentials_center"), "fs-3 mb-3"));
-  section.append(
-    node(
-      "p",
-      App.t("frontend.credentials.values_remain_masked_supply_a_new_credential_issued_by_the_provid"),
-      "text-muted fs-7 mb-5"
-    )
-  );
-  const toolbar = node("div", "", "d-flex flex-wrap gap-3 mb-5");
-  const search = node("input", "", "form-control form-control-sm w-auto");
-  search.type = "search";
-  search.placeholder = App.t("frontend.credentials.find_provider_module");
-  search.setAttribute("aria-label", search.placeholder);
-  search.dataset.credentialsSearch = "1";
-  const provider = node("select", "", "form-select form-select-sm w-auto");
-  provider.setAttribute("aria-label", App.t("frontend.credentials.provider"));
-  provider.dataset.credentialsProvider = "1";
-  const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
-  refresh.type = "button";
+  section.setAttribute("aria-label", t("secrets_credentials_center"));
+  const sheet = node("link");
+  sheet.rel = "stylesheet";
+  const release = host.closest("[data-admin-root]")?.dataset.release || "dev";
+  sheet.href = "/api/admin/assets/css/credentials.css?v=" + encodeURIComponent(release);
+  host.replaceChildren(sheet, section);
+
+  let destroyed = false,
+    scope = "",
+    selected = null,
+    busy = false,
+    dirty = false,
+    searchTimer,
+    refreshTimer;
+  const live = () => !destroyed && section.isConnected && alive();
+  const writer = has("secrets.write");
+  const label = item => t("labels." + item.id.replaceAll(".", "_"));
+  const storageLabels = {
+    missing: "not_set",
+    encrypted: "encrypted",
+    legacy: "legacy_plaintext",
+    environment: "environment"
+  };
+  const checkLabels = {
+    unverified: "unchecked",
+    stale: "check_again",
+    valid: "valid",
+    invalid: "invalid_unavailable",
+    managed: "managed_elsewhere"
+  };
+  const heading = node("div", "", "admin-view-heading credential-heading");
+  const keyStatus = node("div", App.t("common.loading"), "credential-security");
+  keyStatus.setAttribute("role", "status");
+  const keyring = button(t("keys"), "btn-light-primary", "key");
+  keyring.dataset.credentialsKeys = "1";
+  const refresh = button(App.t("login_security.refresh"), "btn-light", "arrows-circle");
   refresh.dataset.credentialsRefresh = "1";
-  toolbar.append(search, provider, refresh);
-  const keyStatus = node("div", "", "text-muted fs-7 mb-5");
-  const form = node("form", "", "border border-gray-200 rounded p-5 mb-5");
+  heading.append(keyStatus);
+  if (!writer) heading.append(node("span", t("read_only"), "badge badge-light"));
+  heading.append(keyring, refresh);
+
+  const summary = node("div", "", "credential-summary");
+  summary.setAttribute("role", "group");
+  summary.setAttribute("aria-label", t("quick_filters"));
+  const metrics = [];
+  for (const [key, title, glyph] of [
+    ["configured", "configured", "shield-tick"],
+    ["missing", "not_set", "key-square"],
+    ["legacy", "legacy_plaintext", "shield-cross"],
+    ["needsCheck", "needs_check", "shield-search"]
+  ]) {
+    const metric = node("button", "", "credential-metric");
+    metric.type = "button";
+    metric.dataset.credentialsScope = key;
+    metric.title = t("scope_" + key);
+    metric.setAttribute("aria-pressed", "false");
+    const count = node("strong", "—");
+    metric.append(icon(glyph), count, node("span", t(title)));
+    metric.addEventListener("click", () => {
+      scope = scope === key ? "" : key;
+      applyFilters();
+    });
+    metrics.push({ metric, key, count });
+    summary.append(metric);
+  }
+
+  const toolbar = node("div", "", "credential-filters");
+  const searchBox = node("div", "", "credential-search");
+  const search = node("input", "", "form-control form-control-sm");
+  search.type = "search";
+  search.maxLength = 100;
+  search.autocomplete = "off";
+  search.placeholder = t("find_provider_module");
+  search.setAttribute("aria-label", t("search_label"));
+  search.dataset.credentialsSearch = "1";
+  searchBox.append(icon("magnifier"), search);
+  toolbar.append(searchBox);
+  function select(key, all, choices = {}) {
+    const container = node("div");
+    const control = node("select", "", "form-select form-select-sm");
+    control.id = "credentials-" + key;
+    control.setAttribute("data-credentials-" + key, "1");
+    control.dataset.uiSelect = key === "provider" ? "search" : "plain";
+    const caption = node("label", t(key), "visually-hidden");
+    caption.htmlFor = control.id;
+    control.add(new Option(t(all), ""));
+    for (const [value, text] of Object.entries(choices)) control.add(new Option(t(text), value));
+    control.addEventListener("change", applyFilters);
+    container.append(caption, control);
+    toolbar.append(container);
+    return control;
+  }
+  const provider = select("provider", "all_providers");
+  const storage = select("storage", "all_storage", storageLabels);
+  const validation = select("validation", "all_checks", checkLabels);
+  const reset = button(t("clear_filters"), "btn-link", "cross-circle");
+  reset.dataset.credentialsReset = "1";
+  reset.onclick = () => {
+    scope = search.value = provider.value = storage.value = validation.value = "";
+    applyFilters();
+    search.focus();
+  };
+  const filterInfo = node("div", "", "credential-filter-info");
+  filterInfo.hidden = true;
+  const description = node("span");
+  filterInfo.append(description, reset);
+
+  const wrap = node("div", "", "table-responsive");
+  const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
+  table.dataset.credentialsTable = "1";
+  table.setAttribute("aria-label", t("secrets_credentials_center"));
+  const headers = table.createTHead().insertRow();
+  const columns = [
+    t("provider_module"),
+    t("credential"),
+    t("storage"),
+    t("validation"),
+    App.t("login_security.actions")
+  ];
+  for (const text of columns) {
+    const th = node("th", text);
+    th.scope = "col";
+    headers.append(th);
+  }
+  const body = table.createTBody();
+  wrap.append(table);
+
+  const form = node("form");
   form.hidden = true;
   form.dataset.credentialsForm = "1";
-  const formTitle = node("h4", "", "fs-5 mb-4");
-  const label = node("label", App.t("frontend.credentials.new_credential"), "form-label");
-  label.htmlFor = "credential-new-value";
-  const value = node("input", "", "form-control mb-4");
-  value.id = "credential-new-value";
+  const context = node("div", "", "mb-4");
+  const field = node("label", t("new_credential"), "form-label required");
+  field.htmlFor = "credential-new-value";
+  const value = node("input", "", "form-control");
+  value.id = field.htmlFor;
   value.type = "password";
   value.autocomplete = "new-password";
   value.required = true;
   value.maxLength = 1000;
   value.dataset.credentialValue = "1";
-  const save = node("button", App.t("admin.save"), "btn btn-sm btn-primary");
+  const hint = node("div", "", "form-text mt-2");
+  hint.id = "credential-hint";
+  value.setAttribute("aria-describedby", hint.id);
+  const save = button(App.t("admin.save"), "btn-primary");
   save.type = "submit";
   save.dataset.credentialSave = "1";
-  const cancel = node("button", App.t("common.cancel"), "btn btn-sm btn-light");
-  cancel.type = "button";
+  const cancel = button(App.t("common.cancel"), "btn-light");
   cancel.dataset.credentialCancel = "1";
-  const buttons = node("div", "", "d-flex gap-2");
-  buttons.append(save, cancel);
-  form.append(formTitle, label, value, buttons);
-  const wrap = node("div", "", "table-responsive");
-  const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
-  table.dataset.credentialsTable = "1";
-  const head = node("thead");
-  const headers = node("tr", "", "text-muted fw-semibold fs-7");
-  [
-    App.t("frontend.credentials.provider_module"),
-    App.t("frontend.credentials.credential"),
-    App.t("frontend.core_platform.storage"),
-    App.t("addons.public_share_updated"),
-    App.t("frontend.credentials.validation"),
-    App.t("login_security.actions")
-  ].forEach(text => headers.append(node("th", text)));
-  head.append(headers);
-  const body = node("tbody");
-  table.append(head, body);
-  wrap.append(table);
-  section.append(toolbar, keyStatus, form, wrap);
-  host.replaceChildren(section);
-  const fmt = date => (date ? App.formatDateTime(date, vi ? "vi-VN" : "en-US") : "—");
-  const storageText = status =>
-    ({
-      missing: App.t("frontend.credentials.not_set"),
-      encrypted: App.t("frontend.credentials.encrypted"),
-      legacy: App.t("frontend.credentials.legacy_plaintext"),
-      environment: App.t("frontend.credentials.environment")
-    })[status] || status;
-  const statusText = status =>
-    ({
-      unverified: App.t("frontend.credentials.unchecked"),
-      stale: App.t("frontend.credentials.check_again"),
-      valid: App.t("frontend.credentials.valid"),
-      invalid: App.t("frontend.credentials.invalid_unavailable"),
-      managed: App.t("frontend.credentials.managed_elsewhere")
-    })[status] || status;
-  const closeForm = () => {
-    App.editors.close(form);
-    value.value = "";
+  const buttons = node("div", "", "d-flex justify-content-end gap-3 mt-5");
+  buttons.append(cancel, save);
+  form.append(context, field, value, hint, buttons);
+  section.append(heading, summary, toolbar, filterInfo, form, wrap);
+
+  function closeForm() {
     selected = null;
+    value.value = "";
     form.hidden = true;
-  };
-  cancel.addEventListener("click", closeForm);
-  const edit = item => {
-    if (!live()) return;
+    App.editors.close(form);
+  }
+  cancel.onclick = closeForm;
+  function edit(item) {
+    if (!live() || busy) return;
     selected = item;
     value.value = "";
-    formTitle.textContent = App.t("frontend.credentials.update_replace") + item.provider + " — " + item.label;
+    context.replaceChildren(
+      node("div", item.provider + " · " + label(item), "fw-semibold fs-5"),
+      node("div", item.id, "text-muted font-monospace fs-7 text-break mt-1")
+    );
+    if (item.storage === "environment") context.append(node("div", t("override"), "text-warning fw-semibold mt-3"));
+    hint.textContent = t(item.id === "smtp_password" ? "password_hint" : "token_hint");
     form.hidden = false;
-    App.editors.open(form, { record: true, title: formTitle.textContent, onClose: closeForm });
+    App.editors.open(form, {
+      record: true,
+      title: t(item.configured ? "update_replace_2" : "add"),
+      onClose: closeForm
+    });
     value.focus();
-  };
-  const act = async (item, action) => {
-    const message =
-      action === "protect"
-        ? App.t("frontend.credentials.encrypt_the_existing_credential_its_usable_value_stays_the_same")
-        : App.t("frontend.credentials.validate_the_saved_credential_provider_validation_contacts_the_co");
-    if (!(await App.confirm(message)) || !live()) return;
+  }
+
+  async function act(item, action) {
+    if (!live() || busy) return;
+    const saving = action === "save";
+    let message = "confirm_protect";
+    if (saving)
+      message =
+        item.storage === "environment" ? "confirm_override" : item.configured ? "confirm_replace" : "confirm_add";
+    if (action === "validate") message = item.validationMode === "local" ? "confirm_local" : "confirm_provider";
+    busy = true;
+    save.disabled = true;
     try {
-      const result = await request("/" + encodeURIComponent(item.id) + "/" + action, {
-        method: "POST",
-        body: { version: item.version }
-      });
+      if (!(await App.confirm(t(message, { provider: item.provider, label: label(item) }))) || !live()) return;
+      if (saving && (selected !== item || !form.reportValidity())) return;
+      const path = "/" + encodeURIComponent(item.id);
+      if (saving) value.readOnly = true;
+      else section.setAttribute("aria-busy", "true");
+      const result = saving
+        ? await request(path, { method: "PATCH", body: { value: value.value, version: item.version } })
+        : await request(path + "/" + action, { method: "POST", body: { version: item.version } });
       if (!live()) return;
-      if (action === "protect") App.toast(App.t("frontend.credentials.credential_encrypted"));
-      else App.toast(statusText(result.status), result.status === "invalid");
-      await pager.reload({ search: search.value.trim(), provider: provider.value });
+      if (saving) closeForm();
+      const outcome =
+        action === "validate" ? checkLabels[result.status] : saving ? "credential_updated" : "credential_encrypted";
+      App.toast(item.provider + " · " + t(outcome), result.status === "invalid");
+      dirty = true;
     } catch (error) {
-      if (live()) App.toast(error.message, true);
+      if (!live()) return;
+      if (error.status === 409) {
+        if (saving) closeForm();
+        dirty = true;
+      }
+      App.toast(error.message, true);
+    } finally {
+      section.removeAttribute("aria-busy");
+      if (saving) {
+        value.readOnly = false;
+        value.value = "";
+      }
+      busy = false;
+      save.disabled = false;
+      if (dirty && live()) scheduleRefresh();
     }
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (selected && form.reportValidity()) void act(selected, "save");
   };
-  const append = (items, target) => {
-    for (const item of items) {
-      const row = node("tr");
-      row.dataset.credentialId = item.id;
-      const group = node("td");
-      group.append(node("div", item.provider, "fw-semibold"), node("div", item.module, "text-muted fs-7"));
-      const credential = node("td");
-      credential.append(node("div", item.label, "fw-semibold"), node("div", item.mask, "text-muted fs-7"));
-      const storage = node("td");
-      storage.append(
-        node(
-          "span",
-          storageText(item.storage),
-          "badge badge-light-" + (item.storage === "legacy" ? "warning" : "secondary")
-        )
-      );
-      const validation = node("td");
-      validation.append(
-        node("div", statusText(item.validation.status), "fs-7"),
-        node(
-          "div",
-          item.validationMode === "provider"
-            ? App.t("frontend.credentials.provider")
-            : item.validationMode === "local"
-              ? App.t("frontend.credentials.local")
-              : App.t("frontend.credentials.module_server"),
-          "text-muted fs-8"
-        ),
-        node("div", fmt(item.validation.checkedAt), "text-muted fs-8")
-      );
-      const actions = node("td");
-      if (has("secrets.write") && item.editable) {
-        const options = [{ label: App.t("frontend.credentials.update_replace_2"), action: () => edit(item) }];
-        if (item.configured)
-          options.push({ label: App.t("frontend.credentials.validate"), action: () => act(item, "validate") });
-        if (item.canProtect)
-          options.push({
-            label: App.t("frontend.credentials.encrypt_legacy_value"),
-            action: () => act(item, "protect")
-          });
-        actions.append(App.actionMenu(options, { label: App.t("login_security.actions") }));
-      } else actions.append(node("span", App.t("frontend.credentials.read_only"), "text-muted fs-7"));
-      row.append(group, credential, storage, node("td", fmt(item.updatedAt), "fs-7"), validation, actions);
-      target.append(row);
+
+  function actionsFor(item) {
+    const actions = node("td", "", "credential-actions");
+    const options = [];
+    if (writer && item.editable)
+      options.push({ label: t(item.configured ? "update_replace_2" : "add"), action: () => edit(item) });
+    if (writer && item.canValidate) options.push({ label: t("validate"), action: () => act(item, "validate") });
+    if (writer && item.canProtect)
+      options.push({ label: t("encrypt_legacy_value"), action: () => act(item, "protect") });
+    if (!options.length) actions.append(node("span", t("read_only"), "text-muted fs-7"));
+    else {
+      const title = item.provider + " · " + label(item);
+      if (options.length === 1) {
+        const single = button(options[0].label, "btn-light-primary", item.editable ? "plus" : "shield-search");
+        single.setAttribute("aria-label", options[0].label + " · " + title);
+        single.onclick = options[0].action;
+        actions.append(single);
+      } else {
+        const menu = App.actionMenu(options, { label: App.t("login_security.actions"), fixed: true });
+        menu.querySelector("button").setAttribute("aria-label", App.t("login_security.actions") + " · " + title);
+        actions.append(menu);
+      }
     }
+    return actions;
+  }
+
+  const glyphs = {
+    languages: "message-text",
+    seo: "graph-up",
+    storage: "cloud",
+    auth: "security-user",
+    integrations: "code",
+    email: "sms",
+    security: "shield",
+    backups: "archive",
+    realtime: "notification",
+    runtime: "setting-2",
+    notifications: "notification",
+    webhooks: "code"
   };
-  pager = App.ui.dataTable({
+  function stamp(target, date, title) {
+    const time = node("time", App.formatDateTime(date, vi ? "vi-VN" : "en-US"), "credential-time");
+    time.dateTime = date;
+    time.prepend(node("span", title + " ", "visually-hidden"));
+    time.title = title;
+    target.append(time);
+  }
+  function appendRow(item, target) {
+    const row = node("tr");
+    row.dataset.credentialId = item.id;
+    const group = node("td");
+    const service = node("div", "", "credential-service");
+    const name = node("div", item.provider, "fw-semibold");
+    name.append(node("div", t("modules." + item.module), "text-muted fs-7 fw-normal"));
+    service.append(icon(glyphs[item.module] || "key"), name);
+    group.append(service);
+    const credential = node("td");
+    credential.title = item.id;
+    credential.append(node("div", label(item)), node("div", item.mask, "credential-mask"));
+    const store = node("td");
+    const badge = node("span", t(storageLabels[item.storage]), "credential-badge");
+    badge.dataset.storage = item.storage;
+    store.append(badge);
+    if (item.updatedAt) stamp(store, item.updatedAt, App.t("addons.public_share_updated"));
+    const check = node("td");
+    const status = item.validation.status;
+    const result = node("div", t(checkLabels[status]), "credential-check");
+    result.dataset.status = status;
+    check.append(
+      result,
+      node("div", t(item.validationMode === "managed" ? "module_server" : item.validationMode), "text-muted fs-7")
+    );
+    if (item.validation.checkedAt) stamp(check, item.validation.checkedAt, t("last_check"));
+    row.append(group, credential, store, check, actionsFor(item));
+    Array.from(row.cells).forEach((cell, index) => (cell.dataset.label = columns[index]));
+    target.append(row);
+  }
+
+  const pager = App.ui.dataTable({
     tableId: "admin.credentials",
     target: body,
     mode: "page",
+    emptyLabel: App.escapeHtml(t("empty")),
     isActive: live,
     fetchPage: async ({ page, limit, query, signal }) => {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(limit),
-        search: query.search || "",
-        provider: query.provider || ""
-      });
+      const params = new URLSearchParams({ page, limit, ...query });
       return request("?" + params, { signal });
     },
     append: (items, { result, target }) => {
-      const prior = provider.value;
-      provider.replaceChildren(node("option", App.t("frontend.credentials.all_providers")));
-      provider.firstChild.value = "";
-      for (const name of result.providers) {
-        const option = node("option", name);
-        option.value = name;
-        provider.append(option);
+      if (provider.options.length === 1) for (const name of result.providers) provider.add(new Option(name, name));
+      for (const { key, count } of metrics) {
+        count.textContent = result.summary[key];
+        if (key === "configured") count.append(node("small", " / " + result.summary.total));
       }
-      provider.value = prior;
-      keyStatus.textContent = result.encryptionReady
-        ? App.t("frontend.credentials.aes_256_gcm_encryption_ready_environment_key_update_times_are_not")
-        : App.t("frontend.credentials.a_valid_encryption_key_is_required_to_update_credentials_check_se");
-      append(items, target);
+      const ready = result.encryptionReady;
+      keyStatus.classList.toggle("is-unavailable", !ready);
+      keyStatus.replaceChildren(
+        icon(ready ? "shield-tick" : "shield-cross"),
+        node("span", t(ready ? "ready" : "not_ready"))
+      );
+      for (const item of items) appendRow(item, target);
     },
     onError: error => {
-      if (live() && error?.name !== "AbortError") App.toast(error.message, true);
+      if (live() && error?.name !== "AbortError") {
+        keyStatus.textContent = App.t("table_controls.load_error");
+        App.toast(error.message, true);
+      }
     }
   });
-  const load = () => pager.reload({ search: search.value.trim(), provider: provider.value });
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (!selected || !form.reportValidity() || save.disabled) return;
-    const item = selected;
-    save.disabled = true;
-    try {
-      if (
-        !(await App.confirm(App.t("frontend.credentials.replace_the_current_credential_with_the_new_value"))) ||
-        !live()
-      )
-        return;
-      await request("/" + encodeURIComponent(item.id), {
-        method: "PATCH",
-        body: { value: value.value, version: item.version }
-      });
-      if (!live()) return;
-      closeForm();
-      App.toast(App.t("frontend.credentials.credential_updated"));
-      await pager.reload({ search: search.value.trim(), provider: provider.value });
-    } catch (error) {
-      if (live()) App.toast(error.message, true);
-    } finally {
-      value.value = "";
-      save.disabled = false;
+
+  function applyFilters() {
+    clearTimeout(searchTimer);
+    if (!live()) return;
+    const query = {
+      search: search.value.trim(),
+      provider: provider.value,
+      storage: storage.value,
+      validation: validation.value,
+      scope
+    };
+    for (const { key, metric } of metrics) metric.setAttribute("aria-pressed", String(scope === key));
+    filterInfo.hidden = !Object.values(query).some(Boolean);
+    description.textContent = t(scope ? "scope_" + scope : "filtered");
+    const prior = pager.getQuery();
+    if (Object.keys(query).some(key => query[key] !== (prior[key] || ""))) {
+      clearTimeout(refreshTimer);
+      dirty = false;
+      void pager.reload(query);
     }
-  });
-  const changed = () => load();
-  search.addEventListener("change", changed);
-  provider.addEventListener("change", changed);
-  refresh.addEventListener("click", changed);
-  const visibility = () => {
-    if (!document.hidden) changed();
+  }
+  search.oninput = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 300);
   };
-  App.socket?.on("admin:credentials", changed);
-  App.socket?.on("connect", changed);
+  search.onchange = applyFilters;
+  search.onkeydown = event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      applyFilters();
+    }
+  };
+  function scheduleRefresh() {
+    if (!live()) return;
+    dirty = true;
+    if (busy) return;
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      if (!live() || busy) return;
+      dirty = false;
+      void pager.refresh();
+    }, 100);
+  }
+  refresh.onclick = scheduleRefresh;
+  const visibility = () => {
+    if (!document.hidden) scheduleRefresh();
+  };
+  App.socket?.on("admin:credentials", scheduleRefresh);
+  App.socket?.on("connect", scheduleRefresh);
   document.addEventListener("visibilitychange", visibility);
-  const dispose = () => {
+  const keyringCleanup = window.renderKeyringCenter(section, { has, alive: live });
+  keyring.onclick = () => {
+    const center = section.querySelector("[data-keyring-center]");
+    center.tabIndex = -1;
+    center.focus({ preventScroll: true });
+    center.scrollIntoView({ block: "start" });
+  };
+  return () => {
     destroyed = true;
+    clearTimeout(searchTimer);
+    clearTimeout(refreshTimer);
     closeForm();
-    pager?.destroy();
-    keyringCleanup?.();
-    App.socket?.off("admin:credentials", changed);
-    App.socket?.off("connect", changed);
+    pager.destroy();
+    keyringCleanup();
+    App.socket?.off("admin:credentials", scheduleRefresh);
+    App.socket?.off("connect", scheduleRefresh);
     document.removeEventListener("visibilitychange", visibility);
   };
-  await pager.ready;
-  if (live() && window.renderKeyringCenter)
-    keyringCleanup = await window.renderKeyringCenter(section, { has, alive: live });
-  if (!live()) dispose();
-  return dispose;
 };

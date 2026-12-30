@@ -34,6 +34,7 @@ test(
         { key: "site_url", value: base },
         { key: "site_language", value: "vi" },
         { key: "smtp_password", value: "browser-legacy-fixture" },
+        { key: "translation_google_api_key", value: secretCrypto.encrypt("local-check-fixture") },
         {
           key: "table_presentation",
           value: { tables: { "admin.credentials": { pageSize: 10 } } },
@@ -61,9 +62,9 @@ test(
       let page = modalEditorInteractions(await browser.newPage());
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
-      const login = async user => {
+      const login = async (user, lang = "vi") => {
         const session = await services.auth.createSession(user, { get: () => "Credentials browser", ip: "127.0.0.1" });
-        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
+        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
         await page.goto(base + "/admin?tab=core&coreTab=credentials", { waitUntil: "domcontentloaded" });
         await page.waitForNetworkIdle({ idleTime: 300 });
       };
@@ -137,15 +138,29 @@ test(
           value
         );
       const row = '[data-credential-id="smtp_password"]';
-      await filterCredentials("SMTP");
+      const count = scope =>
+        page.$eval('[data-credentials-scope="' + scope + '"] strong', el => parseInt(el.textContent, 10));
+      assert.equal((await count("configured")) + (await count("missing")), credentialTotal);
+      assert.equal(await count("legacy"), 1);
+      await click('[data-credentials-scope="legacy"]');
       await page.waitForSelector(row);
-      const menu = async index => {
+      assert.equal(await page.$$eval("[data-credential-id]", rows => rows.length), 1);
+      await page.select("[data-credentials-storage]", "encrypted");
+      await page.waitForFunction(() => !document.querySelector("[data-credential-id]"));
+      assert.equal(await count("legacy"), 1);
+      await click("[data-credentials-reset]");
+      await page.waitForSelector('[data-credential-id="translation_google_api_key"]');
+      assert.equal(await page.$eval("[data-credentials-storage]", el => el.value), "");
+      assert.equal(await page.$("[data-credentials-scope][aria-pressed=true]"), null);
+      await page.type("[data-credentials-search]", "mat khau");
+      await page.waitForSelector(row);
+      const menu = async (index, selector = row) => {
         // Socket invalidation and the mutation response can both refresh the row.
         // Wait for both to settle before opening its newly rendered dropdown.
         await page.waitForNetworkIdle({ idleTime: 300 });
-        interaction = row + " .dropdown-toggle";
+        interaction = selector + " .dropdown-toggle";
         await page.locator(interaction).click();
-        interaction = row + " .dropdown-menu.show button:nth-child(" + index + ")";
+        interaction = selector + " .dropdown-menu.show button:nth-child(" + index + ")";
         const item = await page.waitForSelector(interaction, { visible: true });
         // The item hides itself and focuses the inline editor. Click once; do not retry its old position.
         await item.click();
@@ -170,6 +185,8 @@ test(
         document.querySelector('[data-credential-id="smtp_password"]')?.textContent.includes("Đã mã hóa")
       );
       assert.equal(protectCalls, 1);
+      assert.equal(await count("legacy"), 0);
+      assert.equal(await page.$eval("[data-credentials-search]", el => el.value), "mat khau");
       assert.equal(
         secretCrypto.decrypt((await Config.findOne({ key: "smtp_password" }).lean()).value),
         "browser-legacy-fixture"
@@ -212,7 +229,22 @@ test(
       );
       assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
       assert.equal(await page.$eval("[data-credentials]", el => el.textContent.includes("browser-new-fixture")), false);
-      await filterCredentials("");
+      const localRow = '[data-credential-id="translation_google_api_key"]';
+      const beforeCheck = await count("needsCheck");
+      await filterCredentials("translation_google_api_key");
+      await page.waitForSelector(localRow);
+      await page.select("[data-credentials-validation]", "unverified");
+      await page.select("[data-credentials-provider]", "Google Cloud Translation");
+      await menu(2, localRow);
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      assert.match(await page.$eval(".swal2-popup", el => el.textContent), /không kết nối/);
+      await click(".swal2-confirm");
+      await page.waitForFunction(() => !document.querySelector("[data-credential-id]"));
+      assert.equal(await count("needsCheck"), beforeCheck - 1);
+      await page.select("[data-credentials-validation]", "valid");
+      await page.waitForSelector(localRow + ' [data-status="valid"]');
+      assert.equal(await page.$eval("[data-credentials]", el => el.textContent.includes("local-check-fixture")), false);
+      await click("[data-credentials-reset]");
       await page.waitForNetworkIdle({ idleTime: 300 });
       if (credentialTotal > 10) {
         const last = '[data-table-id="admin.credentials"] [data-table-page="last"]';
@@ -228,6 +260,15 @@ test(
           {},
           credentialTotal % 10 || 10
         );
+        const reload = page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return (
+            url.pathname === "/api/admin/core/credentials" &&
+            Number(url.searchParams.get("page")) === Math.ceil(credentialTotal / 10)
+          );
+        });
+        await click("[data-credentials-refresh]");
+        await reload;
       }
       await page.setViewport({ width: 390, height: 844 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
@@ -287,8 +328,23 @@ test(
       await page.close();
       page = modalEditorInteractions(await browser.newPage());
       page.on("pageerror", error => errors.push(error.message));
-      await login(reader);
-      await page.waitForSelector("[data-credentials-table]");
+      await page.setViewport({ width: 1280, height: 900 });
+      await login(reader, "en");
+      await page.waitForSelector("[data-credential-id]");
+      assert.match(await page.$eval('[data-credentials-scope="needsCheck"]', el => el.textContent), /Needs validation/);
+      assert.equal(await page.$("[data-keyring-preview]"), null);
+      assert.equal(await page.$("[data-credential-id] button"), null);
+      await click("[data-credentials-keys]");
+      assert.equal(await page.evaluate(() => document.activeElement.matches("[data-keyring-center]")), true);
+      await page.evaluate(() => document.documentElement.setAttribute("data-bs-theme", "dark"));
+      await page.setViewport({ width: 320, height: 700 });
+      // The desktop sidebar animates out while the workspace expands to mobile width.
+      await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth + 1);
+      assert.equal(await page.$eval("[data-credential-id]", el => getComputedStyle(el).display), "grid");
+      assert.equal(
+        await page.$eval("[data-credentials-table]", el => el.scrollWidth <= el.parentElement.clientWidth + 1),
+        true
+      );
       assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.hidden), false);
       assert.equal(await page.$eval('[data-admin-tab="system"]', el => el.hidden), true);
       assert.equal(await page.$$eval("[data-credentials-table] .dropdown-toggle", els => els.length), 0);
