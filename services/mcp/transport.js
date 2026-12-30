@@ -306,6 +306,12 @@ async function serve(req, res, origin) {
         resolve(error(503, "timeout"));
       },
       [
+        "facebook_chat_action",
+        "facebook_mark_read",
+        "facebook_react",
+        "facebook_notifications_digest",
+        "facebook_marketplace_product_get",
+        "facebook_requests_summary",
         "zalo_attachment_read",
         "zalo_asset_upload",
         "zalo_voice_transcribe",
@@ -319,7 +325,9 @@ async function serve(req, res, origin) {
         "facebook_photo_upload"
       ].includes(req.body?.params?.name)
         ? 50000
-        : 3000
+        : req.body?.params?.name === "facebook_voice_transcribe"
+          ? 70000
+          : 3000
     );
   });
   res.once("close", () => controller.abort());

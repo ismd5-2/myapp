@@ -301,6 +301,7 @@ async function register(req) {
       throw new AppError(403, "errors.forbidden");
     data.operationsRevision = p.operationsRevision;
     data.boundary = require("../releaseIdentity").current().environment;
+    if (!facebook.valid(data, cfg)) throw new AppError(400, "mcp.invalid");
     binding = facebook.binding(data, cfg);
     if (!binding) throw new AppError(400, "mcp.invalid");
   }

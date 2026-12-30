@@ -1,9 +1,10 @@
 "use strict";
-const { Message } = require("../../models/Facebook");
+const { Message, Consent, Work } = require("../../models/Facebook");
+const { settings, has, visible, check, hours, meter, evidence } = require("./agentPolicy");
+const accounts = require("./accounts");
 const { hash, kind } = require("./config");
-const { live, active, consented } = require("./inbox");
-const { wrap, unwrap, id, message } = require("../zaloBot/common");
-const media = require("./media");
+const { live, active, consented, one, sourceKey, publish } = require("./inbox");
+const { wrap, unwrap } = require("../zaloBot/common");
 const transport = require("../egress/transport");
 const unavailable = () => {
   throw new Error("unavailable");
@@ -15,9 +16,19 @@ function receipt(row) {
   if (state === "sending" && Date.now() - row.claimedAt.getTime() > 30000) state = "unknown";
   return { requestId: row.requestId, state };
 }
+
 async function status(client, requestId) {
-  return receipt(await Message.findOne({ ...live(client), requestId }).lean());
+  const row = await Message.findOne({ ...live(client), requestId }).lean();
+  const result = receipt(row);
+  if (has(client, "events")) {
+    const chat = await Consent.findById(row.contact).lean();
+    for (const key of ["deliveredAt", "readAt", "playedAt"]) if (row[key]) result[key] = row[key].toISOString();
+    if (chat?.readThrough) result.readThrough = chat.readThrough.toISOString();
+  }
+  return result;
 }
+const media = require("./media");
+const { id, message } = require("../zaloBot/common");
 function photos(client) {
   return kind(client.facebookChannel) === "page" && client.facebookPhotos === true && client.facebookReply === true;
 }
@@ -47,107 +58,208 @@ async function payload(client, { text, assetRef, photo }) {
   if (!assetRef) unavailable();
   return { assetRef };
 }
+async function assetFor(cfg, row, ref) {
+  if (!ref) return;
+  check(cfg.session);
+  const entry = await Work.findOne({ ...visible(cfg), _id: ref, kind: "asset", expires: { $gt: new Date() } })
+    .select("+sealed")
+    .lean();
+  check(entry);
+  const file = unwrap(entry.sealed);
+  check(row.mode === "e2ee" || ["Image", "Document"].includes(file.kind));
+  return file;
+}
+async function validate(client, args, approved = false) {
+  const page = kind(client.facebookChannel) === "page";
+  const row = await one(client, args.replyToMessageRef, page);
+  const cfg = await accounts.get(client.facebookChannel),
+    p = await settings(cfg, client);
+  const chat = await Consent.findById(row.contact).lean();
+  check(!row.requestId && !!row.group === !!args.group && (page || !args.assetRef || has(client, "assets")));
+  if (args.expectedRevision !== undefined) check(row.revision === args.expectedRevision);
+  if ((row.revision || 1) > 1) check(args.expectedRevision === row.revision);
+  if (row.group) check(has(client, "groups") && p.groupIds.includes(unwrap(row.target).peer));
+  evidence(p, client, row, args.sourceRef);
+  const content = page ? await payload(client, args) : null;
+  if (page && args.assetRef) check(row.assetRef === args.assetRef && row.assetUntil > new Date());
+  const asset = !page && (await assetFor(cfg, row, args.assetRef));
+  check(content || args.text || asset);
+  if (asset && row.mode === "e2ee" && !["Image", "Video"].includes(asset.kind)) check(!args.text);
+  const canSend =
+    (row.group ? has(client, "groupSend") : client.facebookReply === true) &&
+    !chat.human &&
+    p.mode !== "read" &&
+    (approved ||
+      (p.mode === "auto" &&
+        hours(p) &&
+        (!has(client, "context") ||
+          (Date.now() >= +chat.lastAt + p.delay * 1000 && !(chat.typingUntil > new Date()))))) &&
+    (!has(client, "context") || chat.latest === row.messageRef);
+  return { row, cfg, p, chat, canSend, content };
+}
 async function preview(client, args) {
-  const { replyToMessageRef, text, assetRef } = args;
-  await payload(client, args);
-  const row = await Message.findOne({
-    ...live(client),
-    messageRef: replyToMessageRef,
-    ...(assetRef && { assetRef, assetUntil: { $gt: new Date() } })
-  }).lean();
-  if (!row || row.requestId || !(await consented(row))) unavailable();
+  const { row, canSend } = await validate(client, args);
+  const { photo, ...safe } = args;
   return {
-    replyToMessageRef,
-    ...(text && { text }),
-    ...(assetRef && { assetRef }),
+    ...safe,
     channel: kind(client.facebookChannel),
-    expiresAt: (assetRef ? row.assetUntil : row.expires).toISOString(),
-    canSend: client.facebookReply === true
+    expiresAt: (row.mode === "page" && args.assetRef ? row.assetUntil : row.expires).toISOString(),
+    canSend
   };
 }
-async function enqueue(client, args, beforeSend) {
-  const { replyToMessageRef, assetRef, eventId } = args;
+async function enqueue(client, args, beforeSend, approved = false) {
+  const { replyToMessageRef, text = "", eventId, assetRef } = args;
   const requestId = hash(client._id, client.generation, eventId);
-  const content = await payload(client, args);
-  const digest = hash(requestId, replyToMessageRef, content);
+  const page = kind(client.facebookChannel) === "page";
+  const staged = page && assetRef;
+  const digest =
+    page && !args.expectedRevision && !args.sourceRef
+      ? hash(requestId, replyToMessageRef, await payload(client, args))
+      : hash(
+          requestId,
+          replyToMessageRef,
+          text,
+          assetRef,
+          args.expectedRevision,
+          !!args.group,
+          args.sourceRef,
+          args.photo
+        );
   const filter = { ...live(client), messageRef: replyToMessageRef };
-  const row = await Message.findOne(filter).lean();
-  if (!client.facebookReply || !row || !(await consented(row)) || !(await beforeSend())) unavailable();
-  // A retry may arrive after the worker has already erased the image.
-  if (row.requestId) return row.requestId === requestId && row.digest === digest ? receipt(row) : unavailable();
-  if (assetRef && (row.assetRef !== assetRef || !row.assetUntil)) unavailable();
-  const deadline = new Date(Math.min(Date.now() + 300000, +(assetRef ? row.assetUntil : row.expires)));
-  if (deadline <= new Date()) unavailable();
-  // Commit the exact staged image and the single response reservation atomically.
+  const retry = async () => receipt(await Message.findOne({ ...filter, requestId, digest }).lean());
+  if (await Message.exists({ ...filter, requestId, digest })) return retry();
+  let validated;
+  try {
+    validated = await validate(client, args, approved);
+  } catch {
+    return retry();
+  }
+  const { cfg, chat, row, canSend, p, content } = validated;
+  check(canSend && (await beforeSend()));
+  const deadline = new Date(Math.min(Date.now() + 300000, +(staged ? row.assetUntil : row.expires)));
   const saved = await Message.findOneAndUpdate(
     {
       ...filter,
-      _id: row._id,
-      requestId: { $exists: false },
-      ...(assetRef && { assetRef, assetUntil: { $gt: new Date() } })
+      revision: row.revision,
+      removed: { $ne: true },
+      ...(!page && { acknowledged: false }),
+      ...(staged && { assetRef, assetUntil: { $gt: new Date() } }),
+      requestId: { $exists: false }
     },
     {
       $set: {
         requestId,
         digest,
+        ...(!staged && {
+          reply: wrap(
+            content?.photo
+              ? { photo: content.photo, replyToMessageRef, sourceRef: args.sourceRef }
+              : { text, assetRef, sourceRef: args.sourceRef }
+          )
+        }),
+        answerSource: args.sourceRef,
+        approved,
+        epoch: chat.epoch || 0,
+        policyRevision: p.revision,
         state: "queued",
-        deadline,
-        ...(!assetRef && { reply: wrap(content.photo ? { ...content, replyToMessageRef } : content) })
+        deadline
       },
-      ...(!assetRef && { $unset: { assetRef: 1, assetUntil: 1 } })
+      ...(!staged && { $unset: { assetRef: 1, assetUntil: 1 } })
     },
     { returnDocument: "after" }
   ).lean();
-  const result = saved || (await Message.findOne({ ...filter, requestId, digest }).lean());
-  if (!result || result.digest !== digest) unavailable();
-  return receipt(result);
+  if (!saved) return retry();
+  return receipt(saved);
 }
-async function finish(channel, requestId, state) {
-  await Message.updateOne(
-    { channel, requestId, state: "sending" },
-    { $set: { state }, $unset: { reply: 1, target: 1, assetRef: 1, assetUntil: 1 } }
+async function finish(cfg, requestId, state, provider = {}) {
+  const row = await Message.findOne({ channel: cfg.slot || cfg.channel, requestId, state: "sending" })
+    .select("+reply")
+    .lean();
+  if (!row) return;
+  const set = { state };
+  if (state === "sent") {
+    const target = unwrap(row.target);
+    const when = new Date();
+    set.replyAt = when;
+    if (provider.providerId) {
+      set.replySource = sourceKey(cfg, target.peer, row.mode, provider.providerId);
+      set.replyTarget = wrap({ ...target, mid: provider.providerId });
+      set.providerAt = new Date(provider.providerAt || +when);
+    }
+    if ((await settings(cfg)).retain && row.reply) set.replyContent = wrap(unwrap(row.reply).text || "");
+  }
+  const saved = await Message.updateOne(
+    { _id: row._id, state: "sending" },
+    { $set: set, $unset: { reply: 1, target: 1, assetRef: 1, assetUntil: 1 } }
   );
+  if (!saved.modifiedCount) return;
+  await meter(cfg, state);
+  if (set.replyAt) await meter(cfg, "latency", Math.max(0, +set.replyAt - row.sentAt));
+  if (row.client)
+    await publish({ _id: row.client, facebookChannel: row.channel, generation: row.generation }, row, state);
 }
 async function claim(access, cfg, mode) {
   const now = new Date();
   const row = await Message.findOneAndUpdate(
-    { channel: cfg.slot || cfg.channel, state: "queued", deadline: { $gt: now }, ...(mode && { mode }) },
+    {
+      channel: cfg.slot || cfg.channel,
+      state: "queued",
+      deadline: { $gt: now },
+      ...(mode && { mode: cfg.session?.e2ee && mode === "e2ee" ? { $in: ["standard", "e2ee"] } : mode })
+    },
     { $set: { state: "sending", claimedAt: now } },
     { sort: { deadline: 1 }, returnDocument: "after" }
   )
     .select("+reply")
     .lean();
   if (!row) return null;
-  const client = await active(access, cfg);
-  if (
-    !client?.facebookReply ||
-    client._id !== row.client ||
-    client.generation !== row.generation ||
-    !(await consented(row)) ||
-    row.deadline <= new Date() ||
-    !(await Message.exists({ _id: row._id, state: "sending" }))
-  ) {
-    await finish(cfg.slot || cfg.channel, row.requestId, "cancelled");
+  try {
+    const client = await active(access, cfg),
+      chat = await Consent.findById(row.contact).lean(),
+      p = await settings(cfg, client);
+    check(
+      client &&
+        client._id === row.client &&
+        client.generation === row.generation &&
+        (row.group ? has(client, "groupSend") : client.facebookReply) &&
+        !chat?.human &&
+        (chat?.epoch || 0) === (row.epoch || 0) &&
+        (!has(client, "context") || chat.latest === row.messageRef) &&
+        (!row.policyRevision || row.policyRevision === p.revision) &&
+        p.mode !== "read" &&
+        (row.approved || (p.mode === "auto" && hours(p))) &&
+        (await consented(row))
+    );
+    const target = unwrap(row.target);
+    if (row.group) check(p.groupIds.includes(target.peer) && has(client, "groups"));
+    const payload = unwrap(row.reply);
+    evidence(p, client, row, row.answerSource || payload.sourceRef);
+    const photo = payload.photo;
+    if (photo)
+      check(
+        photos(client) &&
+          row.mode === "page" &&
+          payload.replyToMessageRef === row.messageRef &&
+          payload.assetRef === row.assetRef
+      );
+    const text = typeof payload === "string" ? payload : payload.text;
+    const asset = !photo && (await assetFor(cfg, row, payload.assetRef));
+    check(
+      row.deadline > new Date() &&
+        (await Message.exists({ _id: row._id, state: "sending", revision: row.revision, removed: { $ne: true } }))
+    );
+    if (!row.approved) await meter(cfg, "auto", 1, p.daily);
+    return {
+      requestId: row.requestId,
+      ...target,
+      ...(photo ? { photo } : { text }),
+      deadline: +row.deadline,
+      ...(asset && { asset })
+    };
+  } catch {
+    await finish(cfg, row.requestId, "cancelled");
     return null;
   }
-  const content = unwrap(row.reply);
-  if (
-    typeof content !== "string" &&
-    (!photos(client) ||
-      row.mode !== "page" ||
-      !content?.photo ||
-      content.replyToMessageRef !== row.messageRef ||
-      content.assetRef !== row.assetRef)
-  ) {
-    await finish(cfg.slot || cfg.channel, row.requestId, "cancelled");
-    return null;
-  }
-  return {
-    requestId: row.requestId,
-    ...unwrap(row.target),
-    ...(typeof content === "string" ? { text: content } : { photo: content.photo }),
-    deadline: +row.deadline
-  };
 }
 async function sendPage(cfg, job, agent, signal) {
   if (signal.aborted || job.deadline <= Date.now()) return "expired";
@@ -175,12 +287,19 @@ async function sendPage(cfg, job, agent, signal) {
       agent
     );
     const result = await response.json();
-    if (response.ok && result?.recipient_id === job.peer && typeof result.message_id === "string" && result.message_id)
+    if (
+      response.ok &&
+      result?.recipient_id === job.peer &&
+      typeof result.message_id === "string" &&
+      result.message_id
+    ) {
+      job.providerId = result.message_id;
       return "sent";
+    }
     if (response.status >= 400 && response.status < 500 && result?.error) return "failed";
   } catch {
     /* The remote side may have accepted the message. Never retry a transmission. */
   }
   return "unknown";
 }
-module.exports = { status, stage, preview, enqueue, claim, finish, sendPage };
+module.exports = { stage, assetFor, validate, status, preview, enqueue, claim, finish, sendPage };

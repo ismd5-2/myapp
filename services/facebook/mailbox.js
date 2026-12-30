@@ -32,7 +32,7 @@ function decode(record, context, phase) {
     throw Error("invalid_operation");
   return envelope.content;
 }
-async function dispatch(row, { slot, name, values, confirmed }, { audit, authorize, cancelled }) {
+async function dispatch(row, { slot, name, values, confirmed }, { audit, authorize, cancelled, agent }) {
   const saved = accounts.stored(row, slot);
   if (!saved?.run || !saved.lease || saved.probe || saved.state !== "online" || !(+saved.until > Date.now()))
     unavailable();
@@ -45,7 +45,7 @@ async function dispatch(row, { slot, name, values, confirmed }, { audit, authori
     match = { ...context, ticket };
   await audit?.("admit");
   const expires = new Date(Date.now() + 40000);
-  const sealed = wrap({ ...match, phase: "request", content: { name, args, deadline: +expires } });
+  const sealed = wrap({ ...match, phase: "request", content: { name, args, deadline: +expires, agent } });
   try {
     await Operation.deleteOne({ _id: saved.run, expires: { $lte: new Date() } });
     await Operation.create({ ...match, sealed, expires, phase: "request" });
@@ -86,7 +86,7 @@ async function dispatch(row, { slot, name, values, confirmed }, { audit, authori
     await Operation.deleteOne({ ...match, phase: { $ne: "claimed" } });
   }
 }
-async function claim(cfg, run, lease) {
+async function claim(cfg, run, lease, authorize) {
   const context = binding(cfg, run, lease);
   const record = await Operation.findOneAndUpdate(
     { ...context, phase: "request", expires: { $gt: new Date(Date.now() + 3000) } },
@@ -97,6 +97,11 @@ async function claim(cfg, run, lease) {
     .lean();
   if (!record) return null;
   const content = decode(record, context, "request");
+  if (content.agent && (!authorize || !(await authorize(content.agent)))) {
+    await finish(cfg, run, lease, { ticket: record.ticket, ok: false });
+    return null;
+  }
+  delete content.agent;
   return { operation: { ticket: record.ticket, ...content } };
 }
 async function finish(cfg, run, lease, message) {

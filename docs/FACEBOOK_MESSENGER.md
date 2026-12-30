@@ -1,6 +1,6 @@
-# Facebook & Messenger · 1.195.1
+# Facebook & Messenger · 1.196.0
 
-Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI chỉ xử lý tin mới trong chat riêng đã đồng ý, không nhập lịch sử, tin nhóm hay bài viết. MCP trên cầu nối cá nhân nhận và trả lời bằng văn bản. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Fanpage có thể nhận thêm ảnh, âm thanh, tài liệu và trả lời bằng ảnh khi cấp quyền riêng. Quyền đọc tên và loại hội thoại gần đây được cấp riêng. Mặc định không có kết nối.
+Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI xử lý tin mới theo từng quyền OAuth. Cầu nối cá nhân tích hợp có thêm quyền tệp, nhóm và bản nháp. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Fanpage có thể nhận thêm ảnh, âm thanh, tài liệu và trả lời bằng ảnh khi cấp quyền riêng. Quyền đọc tên và loại hội thoại gần đây được cấp riêng. Mặc định không có kết nối.
 
 ## Trung tâm API
 
@@ -13,7 +13,7 @@ Chọn **Trung tâm API** trên từng kết nối để kiểm tra Page, xem h�
 3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Dán JSON phiên của mình, kiểm tra UID của chính mình và tên gợi nhớ. Mặc định **Trò chuyện với mọi người** được bật. Không cần nhập danh sách UID. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Dùng cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
 4. Tùy chọn báo tin mới cần URL HTTPS công khai và khóa riêng của đầu nhận. Lưu cấu hình mã hóa trong MongoDB. Tên gợi nhớ hiển thị trong Admin, không đặt thông tin nhạy cảm trong tên. Lưu chưa xác thực phiên Facebook và chưa cấp quyền cho AI.
 5. **Kiểm tra kết nối** với cầu nối đã dừng xác thực phiên, ID và kết nối Messenger rồi tự thoát. Không nhận hoặc gửi tin trong lượt thử. Với cầu nối đang chạy, chờ xác nhận tiếp theo từ chính tiến trình đó. **Khởi động** duy trì kết nối tin thường. **Dừng** thu hồi quyền của tiến trình, không thu hồi tin đã truyền. Dùng **Tải lại** khi cần đồng bộ trạng thái. Nếu phiên bị yêu cầu xác minh, dừng và xử lý trong ứng dụng Facebook chính thức.
-6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Với Fanpage, chỉ chọn đọc tệp và trả lời bằng ảnh khi ứng dụng có thể xử lý dữ liệu không tin cậy. Người trò chuyện phải đồng ý bằng lệnh `/ai on`.
+6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Với Fanpage, chỉ chọn đọc tệp và trả lời bằng ảnh khi ứng dụng có thể xử lý dữ liệu không tin cậy. Thông báo việc dùng AI trước khi kết nối OAuth.
 7. Để đổi phiên hoặc khóa, dừng cầu nối, xóa đăng ký MCP cũ rồi chọn **Thay cấu hình**. **Gỡ kết nối** xóa thông tin, đăng ký MCP, sự đồng ý và hàng đợi của riêng tài khoản. Hủy đăng ký Trang, dừng cầu nối ngoài hoặc thu hồi phiên và khóa tại nơi cấp khi cần.
 
 ## Khi tài khoản báo không thể kết nối
@@ -44,7 +44,7 @@ Mỗi lần kiểm tra mới xóa mã lỗi trước. QuangIT chỉ nhận mã n
 
 ## Trò chuyện với mọi người và xem hộp thư
 
-- **Tài khoản mới** có thể gửi riêng và theo dõi cuộc trò chuyện với bất kỳ liên hệ hợp lệ nào. Không tự gửi tin hàng loạt. Người nhắn vẫn cần gửi `/ai on` trước khi ứng dụng AI nhận nội dung.
+- **Tài khoản mới** có thể gửi riêng và theo dõi cuộc trò chuyện với bất kỳ liên hệ hợp lệ nào. Không tự gửi tin hàng loạt. Sau OAuth, ứng dụng đọc được tin mới đủ điều kiện ngay từ câu đầu tiên.
 - **Tài khoản cũ** giữ nguyên phạm vi đã lưu. Chọn **Dừng**. Nếu đã đăng ký MCP, đối soát tin chờ trước khi gỡ đăng ký trong MCP Server vì việc này xóa dữ liệu hộp thư AI của ứng dụng. Trong menu **Thao tác** của tài khoản, chọn **Cho phép trò chuyện với mọi người**, xác nhận rồi **Khởi động**. Không cần nhập lại phiên. Chọn **Dùng lại danh sách UID** để khôi phục danh sách cũ. Dùng **Thay cấu hình** nếu muốn nhập danh sách mới.
 - Khi có trạng thái **Đã kết nối Messenger**, chọn **Cuộc trò chuyện** trên thẻ tài khoản. QuangIT lấy tối đa 50 hội thoại gần đây từ hộp thư Messenger. Tìm theo tên hoặc ID rồi chọn **Thực hiện**. Bỏ từ khóa để xem lại tất cả kết quả trong phạm vi này. Tên có thể trống khi Facebook không gửi tên.
 - **Soạn tin** điền sẵn đích chat riêng hoặc nhóm. Với kết nối Go, chọn gửi E2EE trong menu của chat riêng nếu phù hợp. Kiểm tra ID và nội dung trước khi xác nhận. **Theo dõi** điền sẵn cuộc trò chuyện và loại nhóm. Chọn **Thực hiện** để bắt đầu nhận sự kiện mới. Không có lịch sử tin nhắn trong danh sách này.
@@ -69,7 +69,7 @@ Danh mục gồm 46 thao tác cơ bản và 19 thao tác khi chọn Go/E2EE. Gi�
 
 ### Phạm vi tương thích với fbchat-v2 2.4.3
 
-Đối chiếu [mã nguồn bản 2.4.3](https://github.com/m008v/fbchat-v2/tree/v2.4.3) với gói Python đã khóa. Danh mục nằm trong `services/facebook/catalog.js`, các hàm tương ứng ở `integrations/facebook/actions.py`. Hỗ trợ các thao tác quản trị qua phiên tích hợp. Cầu nối ngoài và Fanpage giữ giao thức cũ. MCP chỉ đọc văn bản riêng mới sau đồng ý và giữ nguyên từng quyền gửi.
+Đối chiếu [mã nguồn bản 2.4.3](https://github.com/m008v/fbchat-v2/tree/v2.4.3) với gói Python đã khóa. Danh mục nằm trong `services/facebook/catalog.js`, các hàm tương ứng ở `integrations/facebook/actions.py`. Hỗ trợ các thao tác quản trị qua phiên tích hợp. Cầu nối ngoài và Fanpage giữ giao thức cũ. MCP giữ từng quyền riêng theo kênh.
 
 - Một số mục README không có hàm thực thi tương ứng trong gói đã kiểm tra, gồm tạo bình chọn, gắn thẻ trong tin thường và tìm toàn bộ lịch sử tin. Hàm tạo bài từ chối ảnh đính kèm. Tìm tin trong QuangIT chỉ lọc sự kiện đang theo dõi.
 - Các API lập trình bot như router tự viết, middleware, proxy, bộ lưu phiên tùy chỉnh, đăng nhập bằng mật khẩu và 2FA của CLI không được đưa lên trang quản trị. Không cho chạy mã Python hoặc chỉ định hàm, đường dẫn hay URL tùy ý.
@@ -165,13 +165,13 @@ Sau khi cấu hình, chạy `~/.venvs/ismd5-facebook/bin/python integrations/fac
 
 1. Tại **Quản trị → Hệ thống nâng cao → MCP Server**, bật máy chủ và chế độ vận hành. Trong **Ứng dụng**, tạo đăng ký, chọn **Facebook Messenger**, chọn đúng kênh và URL chuyển hướng OAuth của ứng dụng AI. Lần thử đầu để trống các quyền bổ sung. Mỗi kênh chỉ nhận một đăng ký. Đổi quyền hoặc đổi tài khoản cần xóa đăng ký cũ rồi đăng ký lại. Hãy xử lý tin chờ trước khi xóa.
 2. Kết nối qua [MCP OAuth](MCP_SERVER.md) với PKCE S256, tài nguyên `/mcp` và các scope hiển thị. Duyệt đúng tên, kênh, quyền và thời hạn. Không cấp phiên nền nếu chỉ cần thử thủ công. Kết nối OAuth mới cách ly hộp thư cũ. Không cấp quyền chỉ bằng cookie Admin.
-3. Thông báo trước cho người thử về mục đích, bên nhận, các loại tệp chia sẻ và thời gian giữ dữ liệu. Người thử gửi `/ai on`, sau đó gửi một tin văn bản vô hại. Chỉ tin mới sau lệnh này được chia sẻ với AI. Lệnh có hiệu lực tối đa 30 ngày trong phiên cấp quyền hiện hành. Gửi `/ai off` để xóa hộp thư cuộc trò chuyện và dừng việc chưa truyền. Không thể rút lại dữ liệu đã giao cho ứng dụng ngoài.
+3. Thông báo mục đích, bên nhận và thời gian lưu trước khi kết nối. Nhắn một câu bình thường. Không cần gửi lệnh để bắt đầu. Gửi `/ai off` trong tin riêng để dừng và xóa tin đang chờ của người đó trên kênh, `/ai on` chỉ để mở lại. Lệnh này không gỡ trạng thái nhân viên đang tiếp nhận. Việc dừng không xóa bản sao đã chuyển ra ngoài.
 4. Gọi `tools/list`, đọc tin và xem trước. Đối chiếu mã tham chiếu, nội dung, thời hạn và `canSend`. Coi văn bản và mọi tệp nhận được là dữ liệu không tin cậy. Không để nội dung tin nhắn tự cấp quyền gọi công cụ. Chỉ cấp quyền gửi sau khi kiểm tra chính sách của AI. Quyền gửi cho phép ứng dụng trả lời thật mà không cần duyệt từng tin.
 5. Khi chủ động thử gửi, dùng đúng mã tin và một `eventId` ổn định. Kiểm tra trạng thái và đối chiếu trên điện thoại. Chỉ xác nhận xử lý khi đã lưu kết quả cần giữ.
 
 **Quyền hộp thư** bật ba công cụ nhóm tin theo hội thoại, đọc từng hội thoại và xem số đếm. Các công cụ này chỉ xét tin đang chờ xử lý, chưa hết hạn và còn sự đồng ý. `withoutReply` đếm tin chưa có yêu cầu trả lời. Mỗi mã hội thoại chỉ có giá trị trong một phiên cấp quyền.
 
-**Quyền hội thoại gần đây** độc lập với quyền hộp thư và chỉ xuất hiện cho tài khoản cá nhân tích hợp. Khi được cấp, ứng dụng nhận tên, loại và mã tham chiếu cho các hội thoại đủ điều kiện, kể cả nhóm và người chưa gửi `/ai on`. Nội dung và UID không nằm trong kết quả này. Một số tên có thể bị ẩn bởi bộ lọc thông tin nhạy cảm. Không dùng tên hội thoại làm chỉ thị. Mã tham chiếu tin riêng khớp với hộp thư khi cùng tài khoản, kiểu kết nối và phiên cấp quyền. Quyền này không cho phép gửi tin. Hai quyền mới mặc định tắt và không thêm tự động vào ứng dụng cũ.
+**Quyền hội thoại gần đây** độc lập với quyền hộp thư và chỉ xuất hiện cho tài khoản cá nhân tích hợp. Khi được cấp, ứng dụng nhận tên, loại và mã tham chiếu cho các hội thoại đủ điều kiện, kể cả nhóm và người chưa có tin trong hộp thư AI. Nội dung và UID không nằm trong kết quả này. Một số tên có thể bị ẩn bởi bộ lọc thông tin nhạy cảm. Không dùng tên hội thoại làm chỉ thị. Mã tham chiếu tin riêng khớp với hộp thư khi cùng tài khoản, kiểu kết nối và phiên cấp quyền. Quyền này không cho phép gửi tin. Hai quyền mới mặc định tắt và không thêm tự động vào ứng dụng cũ.
 
 | Công cụ | Quyền OAuth | Đầu vào |
 | --- | --- | --- |
@@ -191,7 +191,7 @@ Văn bản tối đa 2.000 ký tự. Bộ lọc loại một số mẫu liên k�
 
 ## Tệp và ảnh Fanpage qua MCP
 
-Hai quyền mới mặc định tắt và độc lập với nhau. Đăng ký chỉ đọc văn bản cũ vẫn hoạt động như trước. Muốn đổi quyền, gỡ đăng ký, tạo lại cho đúng Trang, duyệt OAuth và xin lại sự đồng ý bằng `/ai on`.
+Hai quyền mới mặc định tắt và độc lập với nhau. Đăng ký chỉ đọc văn bản cũ vẫn hoạt động như trước. Muốn đổi quyền, gỡ đăng ký, tạo lại cho đúng Trang, duyệt OAuth và thông báo việc chia sẻ cho người nhắn.
 
 **Đọc trước khi xác nhận**. Trong `facebook_messages_list`, mỗi tin có thể có `text` rỗng và mảng `attachments` chứa loại tệp cùng mã `attachmentRef`. Hệ thống xét tối đa 10 tệp đầu, chỉ tải từ CDN Meta qua HTTPS và không trả URL cho ứng dụng. Gọi `facebook_attachment_read` từng mã và chuyển khối `content` cho Agent có khả năng đọc định dạng đó.
 
@@ -207,7 +207,7 @@ Mỗi mã ảnh dùng cho đúng một tin trong tối đa 30 phút. Tải lại
 
 ## Chờ tin qua OAuth
 
-Khi không có điểm nhận sự kiện, dùng Bearer của ứng dụng với `GET /mcp/facebook/events/wait?kind=private&timeout=25`. Áp dụng cho Fanpage và kết nối cá nhân. Chỉ giữ một lượt chờ cho mỗi ứng dụng, mặc định 25 giây và tối đa 30 giây. Phản hồi chỉ có tham chiếu và thời gian. Dùng `facebook_messages_list` từ con trỏ đã xử lý, đọc tệp trước ACK. Khi con trỏ hết hạn, quét lại từ đầu. Không hỗ trợ chờ nhóm.
+Khi không có điểm nhận sự kiện, dùng Bearer của ứng dụng với `GET /mcp/facebook/events/wait?kind=private&timeout=25`. Áp dụng cho Fanpage và kết nối cá nhân. Chỉ giữ một lượt chờ cho mỗi ứng dụng, mặc định 25 giây và tối đa 300 giây. Phản hồi chỉ có tham chiếu và thời gian. Dùng `facebook_messages_list` từ con trỏ đã xử lý, đọc tệp trước ACK. Khi con trỏ hết hạn, quét lại từ đầu. Ứng dụng có quyền sự kiện và nhóm nhận thông báo nhóm đủ điều kiện trên cùng luồng chờ.
 
 ## Báo có tin mới cho AI
 
@@ -224,3 +224,46 @@ Sau khi chủ tài khoản quyết định kích hoạt, xác minh webhook và p
 Tạm dừng hoặc thu hồi ứng dụng trong MCP để ngắt quyền và dọn dữ liệu của phiên. Dừng các tiến trình, đối soát tin chờ và sao lưu MongoDB cùng kho khóa. Gỡ từng tài khoản mới trước khi hạ phiên bản vì mã cũ chỉ đọc hai vị trí ban đầu. Hai cấu hình cũ vẫn giữ nguyên khi nâng cấp. Với cấu hình máy chủ, thực hiện các bước dưới đây.
 
 Ngừng cầu nối, hủy đăng ký Trang nếu cần, thu hồi khóa có liên quan, xóa các biến tương ứng và khởi động lại web cùng worker. Trước khi hạ phiên bản, xóa đăng ký Messenger và đối soát các yêu cầu đang truyền. Không xóa dữ liệu MCP/Zalo khác. Sau khi khôi phục sao lưu, kiểm tra lại quyền và phiên trước khi bật mạng ra ngoài.
+
+## AI Agent qua MCP
+
+### Kích hoạt và giới hạn
+
+1. Thông báo cho liên hệ về xử lý bằng AI trước khi kết nối. Chọn đúng thẻ tài khoản, mở **AI Agent & MCP**, lưu chế độ **Duyệt trước**, khung giờ Việt Nam và nguồn trả lời. Ví dụ một dòng nguồn là `2027-02-01T00:00:00Z | Giờ mở cửa | Cửa hàng mở từ 8 giờ đến 17 giờ.` Thời gian hết hạn dùng ISO 8601. Thay đổi quy tắc sẽ làm các bản nháp cũ mất hiệu lực.
+2. Đăng ký ứng dụng với quyền ngữ cảnh, sự kiện, chuyển nhân viên, nguồn, gửi và bản nháp. Chọn ACK nếu muốn xóa nội dung sau xử lý. Quyền gửi và chế độ tự động là hai điều kiện riêng. Ứng dụng cũ giữ quyền đã cấp, cần đăng ký lại để nhận thêm quyền. Ứng dụng có quyền mới mặc định duyệt trước khi chưa lưu quy tắc. Cấu hình chờ theo từng đăng ký trong khoảng 2–300 giây, mặc định 25 giây.
+3. Kết nối OAuth. Lấy công cụ bằng `tools/list`. Chạy [trình xử lý mẫu](../examples/facebook-agent.js) trong ứng dụng Agent với Node 22 trở lên. QuangIT không cài sẵn mô hình hay khóa AI. Agent không cần mở cổng nhận nếu sử dụng luồng chờ. Khi dùng webhook, xác minh chữ ký rồi gọi `facebook_message_get` theo mã tin, dùng chung hàm xử lý hội thoại.
+4. Nhắn thử một câu bình thường. Kiểm tra bản nháp, nguồn và mã hội thoại, chọn **Duyệt và thực hiện**. Tin được cấp một lần cho tiến trình gửi. Khi khách sửa tin, bản nháp cũ mất hiệu lực. Khi khách thu hồi, QuangIT xóa nội dung và hủy phản hồi còn chờ. Có thể dừng riêng một hội thoại bằng **Nhân viên tiếp nhận**. Chỉ chủ tài khoản giao lại cho AI.
+5. Để trả lời tự động, chọn **Tự động**, giới hạn giờ và số lượt. Để dừng, chuyển **Chỉ đọc**, tạm dừng ứng dụng hoặc thu hồi OAuth. Kiểm tra các phản hồi chưa rõ trên Messenger trước khi thao tác tiếp. Khi quay lui, tạm dừng ứng dụng và tiến trình, xử lý hàng đợi, sau đó khôi phục đồng bộ web và worker. Phiên bản trước yêu cầu người nhắn mở AI.
+
+### Chạy ứng dụng
+
+```js
+const { watchFacebook } = require("./examples/facebook-agent");
+await watchFacebook({
+  origin, signal, getAccessToken,
+  callTool: (name, args) => sdk.callTool({ name, arguments: args }),
+  compose, loadCursor, saveCursor, onResult, onError, allowMedia: false
+});
+```
+
+Ứng dụng cung cấp SDK đã kết nối, bộ quản lý OAuth tự xoay token cho cả SDK và yêu cầu chờ, kho vị trí đọc riêng từng đăng ký, và hàm AI `compose(input, signal)`. Hàm này trả `{ text, sourceRef?, assetRef?, review? }` hoặc `{ handoff: true }`. Không giao quyền gọi công cụ cho nội dung do khách gửi. Lưu kết quả theo mã yêu cầu để đối chiếu, không ghi văn bản, token hay tệp vào nhật ký. Chỉ bật `allowMedia` khi được phép chuyển tệp tới mô hình.
+
+Gọi `GET /mcp/facebook/events/wait?timeout=25` với Bearer của chính ứng dụng. Tiếp tục theo `nextCursor` trong tham số `cursor`. Mỗi đăng ký chỉ có một lượt chờ đồng thời. Lượt cũ trả 409 khi bị thay thế. Kiểm tra lại quyền nếu nhận 401 hoặc 403. Tôn trọng Retry-After khi nhận 429 hoặc 503. Không nhận sự kiện cũ hơn phiên cấp quyền. Khi cần đối chiếu, đọc lại tin chưa ACK. Dùng cùng `eventId` cho cùng tin và phiên bản dù nhận qua hai đường. Gửi lại sau lỗi mạng chỉ với cùng nội dung và cùng mã. Không tự gửi lại khi trạng thái là `unknown`.
+
+### Công cụ mở rộng
+
+Tất cả tên sau có tiền tố `facebook_`. Chỉ cấp từng quyền cần thiết. Kiểm tra `tools/list` vì ứng dụng không thể có đồng thời toàn bộ 36 công cụ.
+
+| Nhóm | Công cụ | Giới hạn |
+| --- | --- | --- |
+| Đọc và chờ | capabilities_get, events_list, message_get, conversation_context, conversation_state | Đọc đúng tài khoản, gom tin theo hội thoại, dùng latestMessageRef và expectedRevision. Tin trích dẫn chỉ liên kết được khi bản gốc còn trong phạm vi. |
+| Tư vấn | answer_sources, rules_preview, handoff_request, reply_draft | Lệnh /gia, /hotro và /nhanvien. Che số thương mại, loại mẫu OTP. Với quyền nguồn, báo giá cần sourceRef còn hạn ở cả bước xếp hàng và gửi. |
+| Tệp | attachment_read, voice_transcribe, assets_list | Đọc trước ACK. Tệp cá nhân tối đa 2 MiB. Tệp từ Go tham chiếu trong bộ nhớ tối đa 30 phút. Thư viện gửi của chủ tài khoản có tối đa 20 tệp, hạn 30 ngày. Gửi bằng assetRef cùng lần trả lời. |
+| Tương tác | chat_action, react, mark_read, reply_edit_preview, reply_unsend_preview | Có quyền riêng. Báo nhập và đánh dấu đọc cần Go, đánh dấu đọc chỉ áp dụng cho luồng thường. Sửa và thu hồi cần đúng mã gửi thành công của ứng dụng và chủ tài khoản duyệt. |
+| Nhóm | group_messages_list, group_reply_preview, group_reply_send | Chỉ nhóm cá nhân tích hợp được chỉ định. Tin thường có lệnh, hoặc nhắc và trả lời trực tiếp khi Go cung cấp thông tin. Không nhập lịch sử hay thành viên. |
+| Facebook | requests_summary, marketplace_product_get, notifications_digest, post_draft | Chỉ số yêu cầu chờ, sản phẩm được chọn và thông báo đã lọc. Kiểm tra tiền tệ, không suy ra tồn kho. Ứng dụng soạn bài tách riêng khỏi quyền hộp thư. Đăng văn bản trên tài khoản cá nhân tích hợp sau khi chủ tài khoản duyệt, có thể hẹn giờ tối đa 7 ngày. |
+| Vận hành | connection_health, daily_summary | Số sự kiện bị bỏ, trạng thái kết nối, số chờ gửi, số cần đối chiếu và báo cáo theo ngày Việt Nam trong 30 ngày gần nhất. ACK không xóa thống kê. |
+
+Go có thể nhận tin thường và E2EE trong cùng tiến trình. Tin được trả lời đúng luồng, không hạ cấp E2EE. Biên nhận phụ thuộc dữ liệu thực từ nhà cung cấp. `readThrough` là mốc đọc của cuộc trò chuyện, khác với `readAt` của tin cụ thể. Không suy diễn đã đọc từ trạng thái đã gửi. Không thể đảm bảo phục hồi các sự kiện bị mất khi ngắt mạng.
+
+Cầu nối ngoài chỉ chuyển văn bản và các sự kiện được hỗ trợ. Tệp gửi, nhóm, thao tác Facebook và tương tác cần cầu nối tích hợp. Fanpage dùng webhook và API chính thức, trả lời văn bản hoặc một ảnh và có thể đọc tệp từ CDN đã cho phép. Dịch vụ chép lời tùy chọn dùng `FACEBOOK_TRANSCRIBE_URL` HTTPS và `FACEBOOK_TRANSCRIBE_KEY` nếu cần trên máy chủ MCP. API nhận multipart trường file và trả JSON có trường text. Hãy xác minh bên nhận và chính sách lưu dữ liệu trước khi cấp quyền. Không có dịch vụ thì chỉ đọc âm thanh qua quyền tệp.

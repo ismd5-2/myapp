@@ -40,7 +40,9 @@ class OwnerOperations(unittest.IsolatedAsyncioTestCase):
             def mock_fn(module, attr="func", output=success):
                 return stack.enter_context(patch.object(module, attr, autospec=True, return_value=output))
 
-            for module in (actions._unsend, actions._reactions, actions._blocking):
+            from httpx import Response
+            mock_fn(actions._reactions, output=Response(200, json={"data": {"message_reaction_mutation": {}}}))
+            for module in (actions._unsend, actions._blocking):
                 mock_fn(module)
             mock_fn(actions._marketplace, "createItem")
             mock_fn(actions._attachments, output={"attachmentID": "112"})

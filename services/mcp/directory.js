@@ -92,6 +92,7 @@ function directory(user, enabled = false, actions = {}, facebookChannels) {
             "task_retry_request",
             "notifyvn_send",
             "facebook_reply_send",
+            ...facebook.writes,
             "facebook_photo_upload",
             "facebook_messages_ack",
             "zalo_private_reply_send",

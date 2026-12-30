@@ -115,35 +115,82 @@ async def post(http, url, key, account, action, **fields):
         return response.json()["job"]
 
 
-async def send(job, mode, peers, listener, session):
-    peer = job["peer"]
-    if (peer not in peers or job["mode"] != mode or job["deadline"] <= millis()
+async def deliver(job, mode, peers, listener, session, groups):
+    peer, group = job["peer"], job.get("group", False)
+    if ((peer not in groups if group else peer not in peers)
+            or (job["mode"] != mode and not (mode == "e2ee" and job["mode"] == "standard"))
+            or (group and job["mode"] == "e2ee") or job["deadline"] <= millis()
             or listener.connection_state != "connected"):
-        return "failed"
+        return "failed", {}
     try:
+        asset = job.get("asset")
+        if group:
+            from fbchat_v2._features._thread import _all_thread_data
+            info = await _all_thread_data.func(session)
+            if peer not in info["dataAllThread"]["threadIDList"] or job["deadline"] <= millis():
+                return "failed", {}
         if mode == "e2ee":
             jid = peer + "@msgr"
-            result = await listener.send_e2ee_message(
-                jid, job["text"], reply_to_id=job["mid"], reply_to_sender_jid=jid
-            )
-            if result.get("deliveryStatus") == "acknowledged":
-                return "sent"
+            secure = job["mode"] == "e2ee"
+            if asset:
+                from actions import go_action
+                args = dict(file=asset["file"], text=job["text"], reply=job["mid"])
+                if secure:
+                    args.update(peer=peer, sender=peer)
+                    action = "secure" + asset["kind"]
+                else:
+                    args.update(thread=peer)
+                    action = "goImage" if asset["kind"] == "Image" else "goFile"
+                result = await go_action(action, args, listener, None)
+            elif secure:
+                result = await listener.send_e2ee_message(
+                    jid, job["text"], reply_to_id=job["mid"], reply_to_sender_jid=jid)
+            else:
+                result = await listener.send_message(int(peer), job["text"], job["mid"])
+            mid = result.get("messageId")
+            if result.get("deliveryStatus") == "acknowledged" and mid:
+                return "sent", dict(providerId=str(mid), providerAt=millis())
         else:
-            result = await SendAPI().send(session, job["text"], peer, typeChat="user",
-                                          replyMessage=True, messageID=job["mid"])
-            if result.get("success") == 1 and result.get("payload", {}).get("messageID"):
-                return "sent"
+            kwargs = {}
+            if asset:
+                from actions import invoke
+                uploaded = await invoke("upload", {"file": asset["file"]}, session, listener, None)
+                if job["deadline"] <= millis():
+                    return "failed", {}
+                kwargs = dict(typeAttachment=uploaded["typeAttachment"], attachmentID=uploaded["attachmentID"])
+            result = await SendAPI().send(session, job["text"], peer, typeChat=None if group else "user",
+                                          replyMessage=True, messageID=job["mid"], **kwargs)
+            mid = result.get("payload", {}).get("messageID")
+            if result.get("success") == 1 and mid:
+                return "sent", dict(providerId=str(mid), providerAt=millis())
     except Exception:
-        # An exception after handoff cannot prove non-delivery.
         pass
-    return "unknown"
+    return "unknown", {}
+
+
+async def send(job, mode, peers, listener, session):
+    state, _ = await deliver(job, mode, peers, listener, session, set())
+    return state
 
 
 async def run():
+    from agent_events import AgentEvents
     url, account, peers, mode, key = settings()
     session = await dataGetHome(storage=EnvSessionStorage("FB_COOKIES"))
     if not session or str(session.get("FacebookID")) != account:
         raise RuntimeError("Unexpected session")
+    parser = AgentEvents(account, peers)
+
+    def convert(event):
+        try:
+            items = parser.parse(event, mode == "e2ee", millis())
+            for item in items:
+                # The external bridge has no private pipe for file downloads.
+                item.pop("files", None)
+            return items
+        except (TypeError, ValueError, KeyError, AttributeError):
+            return []
+
     if mode == "standard":
         listener = listeningEvent(session)
     else:
@@ -158,8 +205,7 @@ async def run():
                 print("Messenger inbox saturated", flush=True)
 
         def receive(event):
-            item = incoming(event, mode, peers)
-            if item:
+            for item in convert(event):
                 loop.call_soon_threadsafe(enqueue, item)
 
         listener.on_message(receive)
@@ -171,25 +217,27 @@ async def run():
         async def forward():
             while True:
                 if mode == "standard":
-                    item = incoming(await listener.get_message(timeout=5), mode, peers)
+                    items = convert(await listener.get_message(timeout=5))
                 else:
-                    item = await queue.get()
-                if item:
+                    items = [await queue.get()]
+                for item in items:
                     await rpc("receive", **item)
 
-        async def deliver():
+        async def deliver_pending():
             while True:
                 await asyncio.sleep(3)
                 if listener.connection_state != "connected":
                     continue
                 if mode == "e2ee" and not listener.wait_until_connected(0, require_e2ee=True):
                     continue
-                job = await rpc("claim", mode=mode)
-                if job:
-                    state = await send(job, mode, peers, listener, session)
-                    await rpc("receipt", requestId=job["requestId"], state=state)
+                modes = ("e2ee", "standard") if mode == "e2ee" else ("standard",)
+                for transport in modes:
+                    job = await rpc("claim", mode=transport)
+                    if job:
+                        state, provider = await deliver(job, mode, peers, listener, session, set())
+                        await rpc("receipt", requestId=job["requestId"], state=state, **provider)
 
-        tasks = [asyncio.create_task(fn()) for fn in (listener.connect_mqtt, forward, deliver)]
+        tasks = [asyncio.create_task(fn()) for fn in (listener.connect_mqtt, forward, deliver_pending)]
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
