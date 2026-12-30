@@ -18,7 +18,7 @@ test(
     timeout: 110000,
     skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci(?:\?directConnection=true)?$/.test(uri) && "requires local app_ci"
   },
-  async () => {
+  async t => {
     await mongoose.connect(uri, { dbName: "app_ci_facebook_ui_" + randomBytes(8).toString("hex") });
     globalThis.configs = Object.freeze({
       setup_completed: true,
@@ -54,6 +54,13 @@ test(
         operationsRevision: id()
       });
       for (const lang of ["vi", "en"]) {
+        if (lang === "vi") {
+          process.env.FBCHAT_E2EE_BIN = "/tmp/fixture/bridge";
+          process.env.FBCHAT_E2EE_SHA256 = randomBytes(32).toString("hex");
+        } else {
+          delete process.env.FBCHAT_E2EE_BIN;
+          delete process.env.FBCHAT_E2EE_SHA256;
+        }
         const context = await browser.createBrowserContext();
         const user = await User.create({
           name: "Facebook Admin",
@@ -87,7 +94,9 @@ test(
         page.setDefaultTimeout(16000);
         await page.setBypassServiceWorker(true);
         await page.setRequestInterception(true);
+        const saves = [];
         page.on("request", req => {
+          if (req.url().endsWith("/facebook/accounts") && req.method() === "POST") saves.push(req.postData());
           if (!req.url().startsWith(base + "/") && !/^(data|blob):/.test(req.url())) return void req.abort();
           void req.continue();
         });
@@ -124,7 +133,52 @@ test(
             await enter("key", id() + id());
           } else {
             assert.ok(await page.$eval("#fb-bridgeSecret", n => n.disabled));
-            await enter("session", "c_user=3333; xs=" + settings.FB_PERSONAL_BRIDGE_SECRET);
+            if (lang === "vi") {
+              await enter("account", "");
+              const paste = async entries =>
+                page.$eval(
+                  "#fb-session",
+                  (field, list) => {
+                    const clipboardData = new DataTransfer();
+                    clipboardData.setData(
+                      "text/plain",
+                      JSON.stringify({ url: "https://www.facebook.com", cookies: list }, null, 2)
+                    );
+                    field.dispatchEvent(
+                      new ClipboardEvent("paste", { clipboardData, cancelable: true, bubbles: true })
+                    );
+                    return [document.getElementById("fb-account").value, field.value.length];
+                  },
+                  entries
+                );
+              const uid = { name: "c_user", value: "3333", domain: ".facebook.com", path: "/" };
+              const auth = { ...uid, name: "xs", value: settings.FB_PERSONAL_BRIDGE_SECRET + "%3A1" };
+              for (const sample of [
+                [uid],
+                [uid, auth, auth],
+                [uid, { ...auth, domain: "notfacebook.com" }],
+                [uid, { ...auth, expirationDate: 1 }],
+                [uid, { ...auth, value: "invalid; other=2" }]
+              ]) {
+                assert.deepEqual(await paste(sample), ["", 0]);
+              }
+              await enter("account", "999");
+              assert.deepEqual(await paste([uid, auth]), ["999", 0]);
+              await enter("account", "");
+              const result = await paste([
+                { ...uid, name: "presence", value: "discardMe".repeat(1800) },
+                auth,
+                uid,
+                { ...uid, name: "datr", value: "example-device" },
+                { ...uid, name: "fr", value: "example-fb" }
+              ]);
+              assert.deepEqual(result, ["3333", ("c_user=3333; xs=" + auth.value).length]);
+              await click("#fb-e2ee");
+              const extra = "; datr=example-device; fr=example-fb";
+              assert.ok(await page.$eval("#fb-session", (n, end) => n.value.endsWith(end), extra));
+              await click("#fb-e2ee");
+              assert.ok(!saves.some(value => value.includes(auth.value)));
+            } else await enter("session", "c_user=3333; xs=" + settings.FB_PERSONAL_BRIDGE_SECRET);
             await enter("peers", "12345, 56789");
           }
           for (const width of [320, 390, 1280]) {
@@ -141,6 +195,15 @@ test(
           await click("[data-fb-action=fbSave]");
           await page.waitForSelector(slot("fbRegister", channel), { visible: true });
           assert.equal(await page.$("#fb-account"), null);
+          if (channel === "personal") {
+            const values = JSON.parse(saves.at(-1)).values;
+            assert.equal(
+              values.session,
+              "c_user=3333; xs=" + settings.FB_PERSONAL_BRIDGE_SECRET + (lang === "vi" ? "%3A1" : "")
+            );
+            assert.equal(saves.at(-1).includes("discardMe"), false);
+            assert.equal(await page.$eval(slot("fbTools", "personal"), n => n.disabled), true);
+          }
           const html = await page.content();
           for (const secret of [
             settings.FB_PAGE_ACCESS_TOKEN,
@@ -170,6 +233,61 @@ test(
         await page.waitForSelector('[data-fb-state="fbState_stopped"]');
         await click(slot("fbStart", "personal"));
         await page.waitForSelector('[data-fb-state="fbState_starting"]');
+        await require("../../models/Facebook").Setup.updateOne(
+          { owner: String(user._id) },
+          {
+            $set: {
+              "personal.state": "online",
+              "personal.until": new Date(Date.now() + 60000),
+              "personal.lease": id()
+            }
+          }
+        );
+        await click(actions("reload"));
+        await page.waitForSelector('[data-fb-state="fbState_online"]');
+        await click(slot("fbTools", "personal"));
+        await page.waitForSelector("#fb-operation");
+        assert.equal(await page.$eval("#fb-operation", n => n.options.length), 45);
+        const accounts = require("../../services/facebook/accounts");
+        const operations = require("../../services/facebook/operations");
+        const row = await accounts.read();
+        const session = accounts.resolve(row, "personal");
+        const { run, lease } = row.personal;
+        await click(actions("fbRun"));
+        let job;
+        await t.waitFor(
+          async () => {
+            job = await operations.claim(session, run, lease);
+            assert.ok(job);
+          },
+          { timeout: 5000 }
+        );
+        assert.equal(job.operation.name, "health");
+        await operations.finish(session, run, lease, {
+          ticket: job.operation.ticket,
+          ok: true,
+          output: JSON.stringify({ state: "connected", info: "<b>example</b>" })
+        });
+        await page.waitForSelector("[data-fb-result] pre");
+        assert.equal(await page.$("[data-fb-result] b"), null);
+        assert.ok(await page.$eval("[data-fb-result]", n => n.innerText.includes("connected")));
+        await page.select("#fb-operation", "send");
+        await page.waitForSelector("#fb-arg-peer");
+        await page.type("#fb-arg-peer", "12345");
+        await page.type("#fb-arg-text", "Example");
+        await click(actions("fbRun"));
+        await click(".swal2-cancel");
+        await page.waitForSelector(".swal2-container", { hidden: true });
+        await page.select("#fb-operation", "listing");
+        await page.waitForSelector("#fb-arg-category");
+        for (const width of [320, 390, 1280]) {
+          await page.setViewport({ width, height: 880, isMobile: lang === "vi", hasTouch: lang === "vi" });
+          await page.waitForFunction(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1,
+            { timeout: 2300 }
+          );
+        }
+        await click(actions("fbBack"));
         await click(slot("fbStop", "personal"));
         await click(".swal2-confirm");
         await page.waitForSelector('[data-fb-state="fbState_stopped"]');

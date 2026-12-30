@@ -313,12 +313,22 @@ class MorpheComposeTest {
 
     @Test fun qrContainsOnlyTheExactUtf8Input() {
         val text = "Mã đặt hàng • #124"
-        val bmp = qrBitmap(text)
+        val bytes = java.io.ByteArrayOutputStream()
+        Assert.assertTrue(qrBitmap(text).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes))
+        val bmp = requireNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size()))
         val pixels = IntArray(bmp.width * bmp.height)
         bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
         val source = com.google.zxing.RGBLuminanceSource(bmp.width, bmp.height, pixels)
         val binary = com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source))
         Assert.assertEquals(text, com.google.zxing.MultiFormatReader().decode(binary).text)
+    }
+
+    @Test fun persistedNetworkJobDeclaresBothAndroidPermissions() {
+        val info = activity.packageManager.getPackageInfo(activity.packageName,
+            android.content.pm.PackageManager.PackageInfoFlags.of(android.content.pm.PackageManager.GET_PERMISSIONS.toLong()))
+        val declared = info.requestedPermissions.orEmpty().toSet()
+        Assert.assertTrue(android.Manifest.permission.ACCESS_NETWORK_STATE in declared)
+        Assert.assertTrue(android.Manifest.permission.RECEIVE_BOOT_COMPLETED in declared)
     }
 
     @Test fun deviceNoticesDoNotLeakContentOrFollowAnAccountSwitch() {

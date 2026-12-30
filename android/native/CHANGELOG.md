@@ -1,9 +1,11 @@
 # ISMD5 Native
 
-## Android 0.10.0 · Mã phiên bản 20 · 30/12/2026
+## Android 0.10.0 · Mã phiên bản 20 · 31/12/2026
 
 - [ISMD5 Native 0.10.0](../../docs/ANDROID_NATIVE_UI.md) thêm tùy chọn nhận thông báo định kỳ khi ứng dụng ở nền. Hộp thư tìm theo từ khóa, nhóm và trạng thái trên máy chủ. Lệnh đánh dấu tất cả đã đọc có bước xác nhận.
 - Xử lý văn bản, JSON, Base64, URL, mã định danh, thời gian và QR ngay trên điện thoại khi tiện ích được bật và tài khoản có quyền.
+- Lưu mã QR dạng PNG vào thư viện từ Android 10. Lọc lịch sử đơn hàng theo trạng thái. Kết hợp loại sản phẩm với từ khóa trong Quản trị.
+- Bổ sung quyền kiểm tra trạng thái mạng cho tác vụ nền trên Android 14 trở lên.
 - Quản trị có thể tìm và chỉnh sửa sản phẩm, lọc đơn, xem chi tiết và xác nhận hoàn đơn VND đủ điều kiện vào ví. Ứng dụng kiểm tra lại dữ liệu trước khi ghi.
 - Hiển thị đúng đơn vị XTR trên đơn Telegram Stars và giới hạn thao tác hoàn ví ở đơn VND.
 

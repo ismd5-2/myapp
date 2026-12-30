@@ -94,7 +94,10 @@ function authorized(user, client, cfg = fromEnv(client.facebookChannel)) {
     binding(client, cfg) === client.binding
   );
 }
+const e2eeAvailable = () =>
+  /^\/[^\0]+$/.test(process.env.FBCHAT_E2EE_BIN || "") && /^[a-f0-9]{64}$/i.test(process.env.FBCHAT_E2EE_SHA256 || "");
 module.exports = {
+  e2eeAvailable,
   eligible,
   fromEnv,
   secret,

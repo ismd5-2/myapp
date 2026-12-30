@@ -16,12 +16,13 @@ Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, x
 - Khi ứng dụng đang mở, hộp thư nhận sự kiện trực tiếp. Khi ứng dụng ở nền, Android lên lịch kiểm tra khoảng 15 phút một lần và có thể trì hoãn nếu máy tiết kiệm pin. Để duyệt đăng nhập kịp thời, mở ứng dụng và vào Bảo mật. Chạm vào thông báo chỉ mở hộp thư sau khi xác minh phiên.
 - Khi bật, ứng dụng ghi nhận mốc hiện tại để tránh báo lại tin cũ. Thông báo dùng lời nhắc chung, không chứa nội dung thư. Tác vụ nền đọc phiên đã lưu và đối chiếu tài khoản qua `/api/auth/me` trước khi đọc hộp thư. Chứng thực thiết bị Admin không được gửi. Đăng xuất, đổi tài khoản hoặc phiên bị từ chối sẽ hủy đăng ký. Nếu tạm mất mạng, máy sẽ thử ở chu kỳ sau.
 - Trong Tiện ích, bật tiện ích được cấp quyền rồi chọn **Mở trong app**. Ứng dụng kiểm tra lại quyền trên máy chủ trước khi mở. Các thao tác xử lý văn bản, JSON, Base64, thành phần URL, UUID/NanoID, thời gian Unix và tạo QR tĩnh chạy trên điện thoại. Đóng cửa sổ để bỏ nội dung. Bản sao chủ động đưa vào bộ nhớ tạm chịu chính sách của Android.
+- Sau khi tạo mã QR trên Android 10 trở lên, chọn **Lưu mã QR vào thư viện** để lưu PNG trong `Pictures/ISMD5`. Ảnh này vẫn còn sau khi đóng tiện ích. Chỉ lưu nội dung mà bạn muốn đưa vào thư viện ảnh.
 - Mỗi lần nhập tối đa 32.768 ký tự UTF-16, JSON tối đa 48 cấp, QR tối đa 1.800 byte UTF-8 và tối đa 100 mã định danh. Dùng bản web cho các chức năng nâng cao hoặc các tiện ích khác.
 
 ## Mua hàng, ví và hỗ trợ
 
 - Tìm sản phẩm theo tên và loại. Giỏ đồng bộ với website. Máy chủ tính tiền theo báo giá gắn với tài khoản và phiên bản giỏ. Nếu giá hoặc giỏ thay đổi, tải lại và kiểm tra trước khi xác nhận. Khi cần xác minh lại bằng Passkey hoặc mật khẩu và mã xác thực theo chính sách tài khoản, app không tự gửi lại lệnh thanh toán. Kiểm tra lịch sử đơn trước khi thử lại sau khi mất kết nối.
-- Trong Đơn hàng, xem chi tiết, quyền sử dụng và nội dung bàn giao cho đơn đã hoàn tất. Không chia sẻ ảnh chụp nội dung bàn giao. Các đơn đã hoàn tiền không hiển thị nội dung này.
+- Trong Đơn hàng, lọc theo trạng thái hoàn tất hoặc hoàn tiền, xem chi tiết, quyền sử dụng và nội dung bàn giao cho đơn đã hoàn tất. Không chia sẻ ảnh chụp nội dung bàn giao. Các đơn đã hoàn tiền không hiển thị nội dung này.
 - Ví hiển thị chiều giao dịch và số dư sau mỗi giao dịch. Nhập số tiền trong giới hạn hiện hành để tạo yêu cầu nạp. Chuyển tiền trong ứng dụng ngân hàng theo thông tin trên phiếu. Tạo phiếu chưa làm tăng số dư.
 - Trong Giới thiệu, chia sẻ liên kết hoặc kiểm tra tiền bù trừ và số tiền dự kiến nhận trước khi chuyển hoa hồng về ví. Trong Tiện ích, tìm theo tên hoặc mã để bật, tắt, ghim và bỏ ghim.
 - Tạo và trả lời phiếu hỗ trợ, mở lại phiếu đã giải quyết hoặc chấm điểm. Dùng bộ chọn của hệ thống để đính kèm lần lượt tối đa năm ảnh. Bản nháp chỉ giữ trong bộ nhớ. Quản trị có thể ghi chú nội bộ khi có quyền.
@@ -29,7 +30,7 @@ Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, x
 
 ## Quản trị cửa hàng
 
-- Với quyền `commerce.read`, tìm sản phẩm theo từ khóa và lọc đơn đã giao hoặc đã hoàn. Đơn Telegram Stars hiển thị đơn vị XTR. Danh sách quản trị loại bỏ nội dung bàn giao.
+- Với quyền `commerce.read`, tìm sản phẩm theo từ khóa kết hợp loại sản phẩm và lọc đơn đã giao hoặc đã hoàn. Đơn Telegram Stars hiển thị đơn vị XTR. Danh sách quản trị loại bỏ nội dung bàn giao.
 - Với cả `commerce.write`, có thể sửa tên, giá và trạng thái bán. Ứng dụng đọc lại sản phẩm trước khi lưu, gửi phiên bản hiện tại để máy chủ phát hiện xung đột. Các trường bàn giao và quyền sử dụng được giữ nguyên.
 - Chỉ đơn VND đã giao mới có nút hoàn vào ví. Đọc lại mã đơn, tài khoản, số tiền và lý do trước khi xác nhận. Nếu dữ liệu thay đổi, tải lại để xem bản mới. Xác thực lại theo yêu cầu của máy chủ. Sau khi mất kết nối hãy đối chiếu lịch sử trước khi quyết định thử lại. Không tự phát lại lệnh ghi.
 

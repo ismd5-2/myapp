@@ -41,7 +41,7 @@
     <string name="tool_qr">Tạo mã QR</string>
     <string name="tool_date">Ngày giờ UTC</string>
     <string name="tool_time">Unix mili giây</string>
-    <string name="tool_time_help">Nhập giây Unix, 13 chữ số mili giây hoặc giờ ISO có múi giờ, ví dụ 2026-12-29T10:30:00+07:00.</string>
+    <string name="tool_time_help">Nhập giây Unix, 13 chữ số mili giây hoặc giờ ISO có múi giờ, ví dụ %1$s.</string>
     <string name="tool_qr_hint">Mã QR tĩnh cho văn bản hoặc liên kết, tối đa 1.800 byte UTF-8.</string>
     <string name="tool_moment">Bây giờ</string>
     <string name="tool_nanoid">Tạo NanoID</string>
@@ -53,4 +53,7 @@
     <string name="product_sales">Đã bán · %1$d</string>
     <string name="shop_product_query">Tên, mã hoặc mô tả sản phẩm</string>
     <string name="device_remember">Cần có phiên đã lưu. Hãy đăng nhập lại để bật thông báo nền.</string>
+    <string name="qr_save">Lưu mã QR vào thư viện</string>
+    <string name="qr_saved">Đã lưu vào Pictures/ISMD5</string>
+    <string name="qr_save_failed">Không lưu được ảnh. Hãy kiểm tra bộ nhớ rồi thử lại.</string>
 </resources>

@@ -88,6 +88,97 @@ window.renderFacebook = (panel, active) => {
       if (live()) refresh();
     }
   }
+  // Only parse an explicit paste into the masked field. Never read browser storage.
+  function bindSession(input, account, label, encrypted) {
+    const hint = el("div", t("fbJsonHint"), "form-text text-break");
+    input.parentElement.append(hint);
+    let autoId = "",
+      autoLabel = "",
+      imported;
+    const clearId = () => {
+      if (autoId && account.value === autoId) account.value = "";
+      if (autoLabel && label.value === autoLabel) label.value = "";
+      autoId = autoLabel = "";
+      imported = null;
+    };
+    const fill = () => {
+      if (!imported) return;
+      const required = encrypted.checked && !encrypted.disabled ? ["c_user", "xs", "datr", "fr"] : ["c_user", "xs"];
+      const valid = required.every(key => imported.has(key));
+      const session = valid ? required.map(key => key + "=" + imported.get(key)).join("; ") : "";
+      input.value = session.length <= 8192 ? session : "";
+      hint.textContent = t(input.value ? "fbJsonReady" : valid ? "fbJsonInvalid" : "fbE2eeCookies");
+      if (!input.value) App.toast(hint.textContent, true);
+    };
+    encrypted.addEventListener("change", fill);
+    const importSession = value => {
+      clearId();
+      input.value = "";
+      hint.textContent = t("fbJsonHint");
+      try {
+        if (value.length > 131072) throw Error();
+        const data = JSON.parse(value);
+        const entries = Array.isArray(data) ? data : data?.cookies;
+        if (!Array.isArray(entries) || entries.length > 256) throw Error();
+        if (data.url != null) {
+          // Some exports pass through a Markdown editor.
+          const link = typeof data.url === "string" && /^\[(https:\/\/[^\]]+)\]\(\1\)$/.exec(data.url);
+          const url = new URL(link ? link[1] : data.url);
+          if (
+            url.protocol !== "https:" ||
+            url.username ||
+            url.password ||
+            url.port ||
+            !/^(?:www\.|m\.|web\.)?facebook\.com$/.test(url.hostname)
+          )
+            throw Error();
+        }
+        const pair = new Map();
+        for (const item of entries) {
+          if (!["c_user", "xs"].includes(item?.name) && (encrypted.disabled || !["datr", "fr"].includes(item?.name)))
+            continue;
+          if (
+            typeof item.domain !== "string" ||
+            !/^\.?(?:(?:www|web|m)\.)?facebook\.com$/i.test(item.domain) ||
+            (item.path != null && item.path !== "/") ||
+            pair.has(item.name) ||
+            typeof item.value !== "string" ||
+            !/^[!-~]+$/.test(item.value) ||
+            /[;,"\\]/.test(item.value) ||
+            (item.expirationDate != null &&
+              (!Number.isFinite(item.expirationDate) || item.expirationDate * 1000 <= Date.now()))
+          )
+            throw Error();
+          pair.set(item.name, item.value);
+        }
+        const uid = pair.get("c_user");
+        if (!uid || !/^[1-9]\d{0,24}$/.test(uid) || !pair.has("xs")) throw Error();
+        if (account.value && account.value !== uid) return App.toast(t("fbIdMismatch"), true);
+        imported = pair;
+        if (!account.value) autoId = account.value = uid;
+        if (!label.value) autoLabel = label.value = "Facebook " + uid.slice(-4);
+        fill();
+      } catch {
+        App.toast(t("fbJsonInvalid"), true);
+      }
+    };
+    input.addEventListener("paste", event => {
+      const value = event.clipboardData?.getData("text/plain") || "";
+      if (!/^\s*[\[{]/.test(value)) return;
+      event.preventDefault();
+      importSession(value);
+    });
+    input.addEventListener("input", () => {
+      if (/^\s*[\[{]/.test(input.value)) return importSession(input.value);
+      clearId();
+      hint.textContent = t("fbJsonHint");
+    });
+    return () => {
+      clearId();
+      input.value = "";
+      hint.textContent = t("fbJsonHint");
+    };
+  }
   function edit(slot) {
     const { channel } = slot;
     clear();
@@ -138,6 +229,8 @@ window.renderFacebook = (panel, active) => {
       peers.removeAttribute("pattern");
       peers.removeAttribute("inputmode");
       peers.maxLength = 2700;
+      peers.required = false;
+      peers.parentElement.querySelector("label").classList.remove("required");
       peers.parentElement.append(el("div", t("fbPeersHint"), "form-text"));
       const manual = field(inputs, "bridgeSecret", "fbBridgeKey");
       const external = el("input", "", "form-check-input flex-shrink-0");
@@ -146,8 +239,20 @@ window.renderFacebook = (panel, active) => {
       external.checked = slot.configured && !slot.managed;
       const choice = el("label", "", "channel-switch form-check form-check-custom form-switch");
       choice.append(external, el("span", t("fbManual"), "form-check-label text-break"));
-      form.append(choice);
+      const encrypted = el("input", "", "form-check-input flex-shrink-0");
+      encrypted.id = "fb-e2ee";
+      encrypted.type = "checkbox";
+      encrypted.name = "e2ee";
+      encrypted.checked = !!slot.e2ee;
+      const resetSession = bindSession(cookie, account, label, encrypted);
+      const mode = el("label", "", "channel-switch form-check form-check-custom form-switch");
+      mode.append(encrypted, el("span", t("fbE2ee"), "form-check-label text-break"));
+      form.append(choice, mode);
+      if (!data.e2eeAvailable) mode.append(el("span", t("fbE2eeMissing"), "form-text"));
       const toggle = () => {
+        if (external.checked) resetSession();
+        encrypted.disabled = external.checked || !data.e2eeAvailable;
+        mode.classList.toggle("d-none", external.checked);
         for (const n of [manual, cookie, peers]) {
           n.disabled = n === manual ? !external.checked : external.checked;
           n.parentElement.hidden = n.disabled;
@@ -190,7 +295,8 @@ window.renderFacebook = (panel, active) => {
           if (notify.checked) values.notify = { url: values.url, key: values.key };
           delete values.url;
           delete values.key;
-          if (values.peers)
+          if (values.e2ee) values.e2ee = true;
+          if (values.peers !== undefined)
             values.peers = values.peers
               .trim()
               .split(/[,\s]+/)
@@ -207,7 +313,7 @@ window.renderFacebook = (panel, active) => {
       });
     });
     area.append(form);
-    account.focus({ preventScroll: true });
+    (page || slot.managed === false ? account : form.elements.session).focus({ preventScroll: true });
     form.scrollIntoView({ block: "start" });
   }
   function card(item) {
@@ -245,7 +351,10 @@ window.renderFacebook = (panel, active) => {
       detail("fbBound", client?.name || t("fbUnbound"));
       if (!external) {
         if (page) detail("fbVerified", date(item.verifiedAt));
-        if (managed) detail("fbCheckedAt", date(item.checkedAt));
+        if (managed) {
+          detail("fbCheckedAt", date(item.checkedAt));
+          detail("fbMode", t(item.e2ee ? "fbEncrypted" : "fbStandard"));
+        }
         detail(page ? "fbSeen" : "fbBridgeSeen", date(item.lastSeenAt));
       }
       body.append(details);
@@ -265,6 +374,32 @@ window.renderFacebook = (panel, active) => {
       const check = button("fbCheck", "light-primary", () => post("check", "fbCheckSent"), "verify");
       check.disabled = state === "checking" || state === "starting";
       actions.append(check);
+      const tools = button(
+        "fbTools",
+        "light-primary",
+        () => {
+          clear();
+          editing = revision;
+          window.renderFacebookTools({
+            area,
+            item,
+            catalog: data.catalog,
+            revision,
+            close: render,
+            signal,
+            live,
+            t,
+            el,
+            box,
+            button,
+            note
+          });
+        },
+        "setting-2"
+      );
+      tools.disabled = state !== "online";
+      if (tools.disabled) tools.title = t("fbOffline");
+      actions.append(tools);
     }
     if (configured && !client && data.enabled && data.origin)
       actions.append(

@@ -3,6 +3,10 @@ package com.ismd5.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Bitmap
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -38,6 +42,26 @@ internal fun qrBitmap(text: String): Bitmap {
     return Bitmap.createBitmap(pixels, code.width, code.height, Bitmap.Config.ARGB_8888)
 }
 
+// Publish only the finished image. Never use the QR payload in the file name.
+@androidx.annotation.RequiresApi(29)
+internal fun saveQr(resolver: ContentResolver, bmp: Bitmap) {
+    val meta = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, "ISMD5-QR-" + System.currentTimeMillis() + ".png")
+        put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/ISMD5")
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, meta))
+    try {
+        checkNotNull(resolver.openOutputStream(uri)).use { check(bmp.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+        check(resolver.update(uri, ready, null, null) == 1)
+    } catch (e: Exception) {
+        runCatching { resolver.delete(uri, null, null) }
+        throw e
+    }
+}
+
 private fun actionName(action: ToolAction) = when (action) {
     ToolAction.FORMAT -> R.string.tool_format
     ToolAction.MINIFY -> R.string.tool_minify
@@ -71,11 +95,13 @@ private fun actionName(action: ToolAction) = when (action) {
     var image by remember(tool) { mutableStateOf<Bitmap?>(null) }
     var error by remember(tool) { mutableStateOf<Int?>(null) }
     var copied by remember(tool) { mutableStateOf(false) }
+    var saved by remember(tool) { mutableStateOf(false) }
     var running by remember(tool) { mutableStateOf(false) }
 
     fun edit(value: String) {
         if (running) return
         copied = false
+        saved = false
         image = null
         output = null
         error = if (value.length > LocalTool.MAX_INPUT) R.string.tool_limit else null
@@ -108,7 +134,7 @@ private fun actionName(action: ToolAction) = when (action) {
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 MorphePanel {
                     Caption(stringResource(R.string.local_tool))
-                    if (tool == LocalTool.DATES) Caption(stringResource(R.string.tool_time_help))
+                    if (tool == LocalTool.DATES) Caption(stringResource(R.string.tool_time_help, "2026-12-29T10:30:00+07:00"))
                     if (tool == LocalTool.CODE) Caption(stringResource(R.string.tool_qr_hint))
                     OutlinedTextField(input, ::edit, Modifier.fillMaxWidth(), enabled = !running,
                         label = { Text(stringResource(if (ids) R.string.tool_uuid else R.string.tool_input)) },
@@ -135,6 +161,22 @@ private fun actionName(action: ToolAction) = when (action) {
                 image?.let { bmp -> MorphePanel {
                     Image(bmp.asImageBitmap(), stringResource(R.string.tool_qr), Modifier.fillMaxWidth().aspectRatio(1f),
                         filterQuality = FilterQuality.None)
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        Button({
+                            running = true
+                            error = null
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { saveQr(context.contentResolver, bmp) }
+                                    saved = true
+                                } catch (cancel: CancellationException) { throw cancel }
+                                catch (_: Exception) { error = R.string.qr_save_failed }
+                                finally { running = false }
+                            }
+                        }, enabled = !running && !saved, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(if (saved) R.string.qr_saved else R.string.qr_save))
+                        }
+                    }
                 } }
                 output?.let { result ->
                     MorphePanel {

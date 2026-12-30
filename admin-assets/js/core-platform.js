@@ -3187,11 +3187,9 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         else activeCleanup = dispose;
       } else if (id === "permissions") await renderPermissions();
       else if (id === "credentials") {
+        const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         await loadScript("/api/admin/assets/js/keyring-center.js");
-        if (destroyed || current !== id || !host.isConnected) return;
-        const dispose = await window.renderCredentials(host, vi, has, () => !destroyed && current === "credentials");
-        if (destroyed || current !== id || !host.isConnected) dispose?.();
-        else activeCleanup = dispose;
+        if (active()) own(id, window.renderCredentials(host, vi, has, active));
       } else if (id === "transfer")
         own(id, await window.renderDataTransfer(host, vi, has, () => !destroyed && current === "transfer"));
       else if (id === "trash")
@@ -3210,7 +3208,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderZalo(host, active, id));
       } else if (id === "facebook") {
-        await loadScript("/api/admin/assets/js/facebook.js");
+        await Promise.all([
+          loadScript("/api/admin/assets/js/facebook-tools.js"),
+          loadScript("/api/admin/assets/js/facebook.js")
+        ]);
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderFacebook(host, active));
       } else if (id === "mcp") {

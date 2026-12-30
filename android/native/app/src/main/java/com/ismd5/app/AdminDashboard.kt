@@ -408,7 +408,7 @@ internal fun metricLabel(key: String) = when (key) {
     selectedOperation: NativeOperation? = null, inspectOperation: (String) -> Unit = {}, closeOperation: () -> Unit = {}, openInbox: () -> Unit = {},
     goHome: () -> Unit = {}, openTicket: (String) -> Unit = {}, openWeb: () -> Unit = {},
     review: (PendingReview, Boolean, String, Boolean) -> Unit = { _, _, _, _ -> },
-    shopFilter: String = "", filterShop: (String) -> Unit = {},
+    shopFilter: String = "", shopKind: String = "", filterShop: (String, String) -> Unit = { _, _ -> },
     refund: (AdminOrder, String) -> Unit = { _, _ -> },
     saveItem: (CatalogItem, String, Long, Boolean) -> Unit = { _, _, _, _ -> }
 ) {
@@ -488,7 +488,7 @@ internal fun metricLabel(key: String) = when (key) {
                 }
                 SectionBanner(section, editable, busy, retry)
                 if (section == AdminSection.PRODUCTS || section == AdminSection.ORDERS)
-                    ShopFilterPanel(section, shopFilter, busy, filterShop)
+                    ShopFilterPanel(section, shopFilter, shopKind, busy, filterShop)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failed) {
                     MorphePanel {

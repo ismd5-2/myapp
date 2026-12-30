@@ -15,25 +15,35 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ismd5.core.*
 
-@Composable internal fun ShopFilterPanel(section: AdminSection, current: String, busy: Boolean, filter: (String) -> Unit) {
-    if (section == AdminSection.ORDERS) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (status in listOf("", "fulfilled", "refunded")) {
-                FilterChip(current == status, { filter(status) }, { Text(stateName(status)) }, enabled = !busy)
-            }
+@Composable internal fun OrderFilters(current: String, busy: Boolean, filter: (String) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (status in listOf("", "fulfilled", "refunded")) {
+            FilterChip(current == status, { filter(status) }, { Text(stateName(status)) }, enabled = !busy)
         }
+    }
+}
+
+@Composable internal fun ShopFilterPanel(section: AdminSection, current: String, kind: String,
+                                         busy: Boolean, filter: (String, String) -> Unit) {
+    if (section == AdminSection.ORDERS) {
+        OrderFilters(current, busy) { filter(it, "") }
     } else {
         var query by remember(current) { mutableStateOf(current) }
         val keyboard = LocalSoftwareKeyboardController.current
-        fun search() {
+        fun search(next: String) {
             keyboard?.hide()
-            filter(query)
+            filter(query, next)
         }
         OutlinedTextField(query, { if (it.length <= 100 && it.none(Char::isISOControl)) query = it },
             Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.shop_product_query)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { search() }),
-            trailingIcon = { TextButton(::search, enabled = !busy) { Text(stringResource(R.string.find_now)) } })
+            keyboardActions = KeyboardActions(onSearch = { search(kind) }),
+            trailingIcon = { TextButton({ search(kind) }, enabled = !busy) { Text(stringResource(R.string.find_now)) } })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in listOf("", "digital", "service", "addon")) {
+                FilterChip(kind == option, { search(option) }, { Text(stateName(option)) }, enabled = !busy)
+            }
+        }
     }
 }
 

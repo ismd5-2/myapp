@@ -26,7 +26,7 @@
     <string name="tool_lower">Lowercase</string>
     <string name="tool_trim">Trim lines</string>
     <string name="tool_dedupe">Unique lines</string>
-    <string name="tool_count">%1$d characters · %2$d lines</string>
+    <string name="tool_count">Characters · %1$d    Lines · %2$d</string>
     <string name="tool_generate">Generate UUID</string>
     <string name="tool_uuid">Number of UUIDs (1–100)</string>
     <string name="tool_limit">Input or result exceeds the safe size for this tool.</string>
@@ -41,7 +41,7 @@
     <string name="tool_qr">Create QR code</string>
     <string name="tool_date">UTC date</string>
     <string name="tool_time">Unix milliseconds</string>
-    <string name="tool_time_help">Use Unix seconds, 13-digit milliseconds or ISO time with zone, e.g. 2026-12-29T10:30:00+07:00.</string>
+    <string name="tool_time_help">Use Unix seconds, 13-digit milliseconds or ISO time with zone, e.g. %1$s.</string>
     <string name="tool_qr_hint">Static QR for text or a link, up to 1,800 UTF-8 bytes.</string>
     <string name="tool_moment">Now</string>
     <string name="tool_nanoid">Generate NanoID</string>
@@ -53,4 +53,7 @@
     <string name="product_sales">Sold · %1$d</string>
     <string name="shop_product_query">Name, SKU or description</string>
     <string name="device_remember">A saved session is required. Sign in again to enable background alerts.</string>
+    <string name="qr_save">Save QR to gallery</string>
+    <string name="qr_saved">Saved to Pictures/ISMD5</string>
+    <string name="qr_save_failed">Could not save the image. Check storage and try again.</string>
 </resources>

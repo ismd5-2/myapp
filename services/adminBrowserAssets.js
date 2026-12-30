@@ -175,6 +175,7 @@ const files = {
   "js/core-platform-guide.js": {},
   "js/core-storage-view.js": { grants: ["storage.read"] },
   "js/core-platform.js": {},
+  "css/credentials.css": { grants: ["secrets.read"] },
   "js/credentials.js": {
     grants: ["secrets.read"]
   },
@@ -249,6 +250,7 @@ const files = {
   "js/zalo.js": { grants: ["zalo.read", "telegram.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
   "js/mcp-zalo.js": { grants: ["mcp.read"] },
+  "js/facebook-tools.js": { grants: ["mcp.write"] },
   "js/facebook.js": { grants: ["mcp.write"] },
   "js/mcp-desk.js": { grants: ["mcp.read"] },
   "js/mcp-workspace.js": { grants: ["mcp.read"] },

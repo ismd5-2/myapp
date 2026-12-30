@@ -185,13 +185,14 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     @Synchronized fun accountPage(type: AccountList, cursor: String?, search: String = "", kind: String = ""): AccountPage {
         require(search.length <= 100 && search.none(Char::isISOControl))
-        require(kind.isEmpty() || type == AccountList.PRODUCTS && kind in productKinds)
+        require(kind.isEmpty() || type == AccountList.PRODUCTS && kind in productKinds ||
+            type == AccountList.ORDERS && kind in setOf("fulfilled", "refunded"))
         val filters = buildList {
             if (search.isNotBlank()) {
                 require(type in setOf(AccountList.PRODUCTS, AccountList.WALLET, AccountList.SUPPORT))
                 add((if (type == AccountList.SUPPORT) "search" else "q") to search.trim())
             }
-            if (kind.isNotEmpty()) add("kind" to kind)
+            if (kind.isNotEmpty()) add((if (type == AccountList.ORDERS) "status" else "kind") to kind)
         }
         require(cursor == null || AccountPage.validCursor(type, cursor))
         val parameter = if (type in setOf(AccountList.ACTIVITY, AccountList.DEPOSITS, AccountList.COMMISSIONS)) "before" else "cursor"
@@ -334,13 +335,14 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     @Synchronized fun adminContent(section: AdminSection, page: Int = 1, search: String = ""): AdminContent {
         return adminPage(section, page, search, null)
     }
-    @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?, status: String = ""): AdminContent {
+    @Synchronized fun adminPage(section: AdminSection, page: Int, search: String, cursor: String?, status: String = "", kind: String = ""): AdminContent {
         require(page in 1..10000)
         val byCursor = section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
         require(cursor == null || byCursor && objectId.matches(cursor))
         require(!byCursor || (page == 1) == (cursor == null))
         require(search.length <= 100 && search.none(Char::isISOControl))
         require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
+        require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
         val byteLimit = if (section in setOf(AdminSection.ORDERS, AdminSection.PRODUCTS)) MAX_ORDER_BYTES else MAX_BYTES
@@ -350,6 +352,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 cursor?.let { addQueryParameter(if (section in setOf(AdminSection.DEPOSITS, AdminSection.AFFILIATE)) "before" else "cursor", it) }
                 if (section == AdminSection.ORDERS) addQueryParameter("limit", ORDER_LIMIT)
                 else addQueryParameter("limit", "20")
+                if (kind.isNotEmpty()) addQueryParameter("kind", kind)
                 if (status.isNotEmpty()) addQueryParameter("status", status)
                 if (search.isNotBlank()) addQueryParameter("q", search.trim())
             }

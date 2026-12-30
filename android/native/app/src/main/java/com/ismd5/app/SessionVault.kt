@@ -1,6 +1,6 @@
 package com.ismd5.app
 
-import android.content.Context
+import android.app.Application
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -13,9 +13,8 @@ import javax.crypto.spec.GCMParameterSpec
 import com.ismd5.core.SessionVault
 
 // No-backup directory and non-exportable Android Keystore key; no credentials in preferences.
-class AndroidSessionVault(context: Context) : SessionVault {
-    private val app = context.applicationContext
-    private val file = AtomicFile(File(context.noBackupFilesDir, "native-session-v1"))
+class AndroidSessionVault(private val app: Application) : SessionVault {
+    private val file = AtomicFile(File(app.noBackupFilesDir, "native-session-v1"))
     private val alias = "native.app.session.v1"
     private val aad = "native-app-session-v1".toByteArray(Charsets.US_ASCII)
     private fun key(create: Boolean): SecretKey {

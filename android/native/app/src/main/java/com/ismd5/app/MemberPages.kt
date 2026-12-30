@@ -100,6 +100,7 @@ internal fun LazyListScope.memberItems(ui: AuthUi, vm: AuthViewModel, web: (Stri
             }
         }
         Portal.ORDERS -> item { MorphePanel {
+            OrderFilters(data.kind, busy) { vm.member.search("", it) }
             PortalRow(R.drawable.ic_layers, stringResource(R.string.purchased_access), enabled = !busy) { vm.portal(Portal.ACCESS) }
         } }
         Portal.WALLET -> item {

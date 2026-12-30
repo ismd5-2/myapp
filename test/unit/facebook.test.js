@@ -170,7 +170,13 @@ class Fake:
     connection_state="connected"
     def __init__(self,session):pass
     async def connect_mqtt(self):await asyncio.Future()
-    async def get_message(self,timeout):return {"text":"Test"}
+    async def get_message(self,timeout):
+        await asyncio.sleep(0)
+        return {"text":"Test"}
+async def execute(job,session,listener,monitor,peers,now):
+    assert job["args"]["test"]=="A"*100000
+    return "B"*120000
+sys.modules["actions"]=types.SimpleNamespace(execute=execute)
 def incoming(event,mode,peers):
     return dict(peer="1234",mid="hi",mode=mode,timestamp=millis(),text="Test")
 def millis():return int(time.time()*1000)
@@ -195,5 +201,57 @@ asyncio.run(managed.main())
       await child.done;
       assert.deepEqual(actions, probe ? ["claim"] : ["claim", "receive"]);
     }
+    const ticket = randomBytes(18).toString("base64url");
+    let completed = false;
+    const live = runner.launch(cfg, secret(), false, packet => {
+      if (packet.action === "claim")
+        return { operation: { ticket, name: "health", args: { test: "A".repeat(100000) } } };
+      if (packet.action === "operationResult") {
+        assert.equal(packet.ticket, ticket);
+        assert.equal(packet.ok, true);
+        assert.equal(packet.output, "B".repeat(120000));
+        completed = true;
+        live.stop();
+      }
+    });
+    await live.done;
+    assert.ok(completed);
   }
 );
+
+test("fbchat catalog has bilingual labels and rejects undeclared inputs or disallowed modes", () => {
+  const { catalog, validate } = require("../../services/facebook/catalog");
+  const { privateCollection } = require("../../services/databaseExplorer");
+  for (const name of ["facebookoperations", "facebooksetups", "facebookmessages", "facebookconsents", "facebooknonces"])
+    assert.ok(privateCollection(name));
+  const plain = { peers: ["456", "789"] };
+  assert.equal(new Set(catalog.map(op => op.name)).size, 64);
+  for (const lang of ["vi", "en"]) {
+    const labels = require("../../locales")(lang).mcp;
+    for (const op of catalog) {
+      assert.ok(labels["fbGroup_" + op.group]);
+      assert.ok(labels["fbOp_" + op.name]);
+      for (const f of op.fields) assert.ok(labels["fbField_" + f.name]);
+    }
+  }
+  const send = { peer: "456", text: "Hello" };
+  assert.deepEqual(validate("send", send, true, plain), send);
+  for (const args of [
+    ["send", send, false],
+    ["send", { ...send, proxy: "ignored" }, true],
+    ["send", { ...send, peer: "7890" }, true],
+    ["send", { ...send, peer: "45.6" }, true],
+    ["createGroup", { members: ["456", "456"], text: "Hello" }, true],
+    ["createGroup", { members: ["456", "123"], text: "Hello" }, true],
+    ["secureSend", send, true],
+    ["upload", { file: { name: "../test", mime: "image/jpeg", data: "YWJj" } }, true],
+    ["upload", { file: "/tmp/foo" }, true],
+    ["profile", { user: "123", session: "test" }, false],
+    ["__proto__", {}, false],
+    ["deletePost", { post: "123", origin: "my_post" }, false]
+  ])
+    assert.throws(() => validate(...args, plain), /fbBadOperation/);
+  const e2ee = { ...plain, e2ee: true };
+  assert.throws(() => validate("secureSend", { ...send, reply: "mid.a" }, true, e2ee), /fbBadOperation/);
+  assert.deepEqual(validate("secureSend", send, true, e2ee), send);
+});

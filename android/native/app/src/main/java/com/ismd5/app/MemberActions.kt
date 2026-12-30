@@ -39,7 +39,7 @@ internal class MemberActions(
 
     fun search(text: String, kind: String) {
         val ui = read()
-        if (ui.portal !in setOf(Portal.PRODUCTS, Portal.WALLET, Portal.SUPPORT) || ui.busy ||
+        if (ui.portal !in setOf(Portal.PRODUCTS, Portal.WALLET, Portal.SUPPORT, Portal.ORDERS) || ui.busy ||
             ui.screen != Screen.SESSION || !foreground() || ui.session !is SessionSnapshot.Verified) return
         write(ui.copy(account = AccountUi(search = text.trim(), kind = kind, unread = ui.account.unread)))
     }
@@ -156,16 +156,16 @@ internal class MemberActions(
         withContext(Dispatchers.IO) { api.setAddon(item, option, value) }
         account.copy(loaded = false)
     }
-    fun filterShop(value: String) {
+    fun filterShop(value: String, kind: String) {
         val ui = read()
         val user = ui.session as? SessionSnapshot.Verified ?: return
         if (!foreground() || ui.busy || ui.screen != Screen.DASHBOARD || !ui.adminSection.permitted(user.admin)) return
         when (ui.adminSection) {
-            AdminSection.ORDERS -> if (value !in setOf("", "fulfilled", "refunded")) return
-            AdminSection.PRODUCTS -> if (value.length > 100 || value.any(Char::isISOControl)) return
+            AdminSection.ORDERS -> if (kind.isNotEmpty() || value !in setOf("", "fulfilled", "refunded")) return
+            AdminSection.PRODUCTS -> if (kind !in setOf("", "digital", "service", "addon") || value.length > 100 || value.any(Char::isISOControl)) return
             else -> return
         }
-        write(ui.copy(shopFilter = value.trim(), adminPage = 1, cursors = emptyList(),
+        write(ui.copy(shopFilter = value.trim(), shopKind = kind, adminPage = 1, cursors = emptyList(),
             adminContent = null, adminError = false))
     }
     fun refund(item: AdminOrder, reason: String) =

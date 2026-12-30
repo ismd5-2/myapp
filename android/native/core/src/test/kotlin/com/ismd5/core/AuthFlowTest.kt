@@ -658,6 +658,24 @@ class AuthFlowTest {
     private fun adminOrder(status: String = "fulfilled") =
         shopOrder(status).dropLast(1) + ""","userId":"$customer"}"""
 
+    @Test fun shoppingFiltersPersistAcrossPagesAndRejectUnsupportedCombinations() {
+        server.enqueue(response(data = """{"items":[]}"""))
+        api.accountPage(AccountList.ORDERS, sku, kind = "refunded")
+        val orders = server.takeRequest().requestUrl!!
+        assertEquals(sku, orders.queryParameter("cursor"))
+        assertEquals("refunded", orders.queryParameter("status"))
+        assertNull(orders.queryParameter("kind"))
+        server.enqueue(response(data = """{"items":[]}"""))
+        api.adminPage(AdminSection.PRODUCTS, 2, "reports", sku, kind = "service")
+        val products = server.takeRequest().requestUrl!!
+        assertEquals("service", products.queryParameter("kind"))
+        assertEquals("reports", products.queryParameter("q"))
+        assertEquals(sku, products.queryParameter("cursor"))
+        assertThrows(IllegalArgumentException::class.java) { api.accountPage(AccountList.ORDERS, null, kind = "addon") }
+        assertThrows(IllegalArgumentException::class.java) { api.adminPage(AdminSection.ORDERS, 1, "", null, kind = "service") }
+        assertEquals(2, server.requestCount)
+    }
+
     @Test fun onlyAnUnchangedFulfilledDongOrderCanBeRefunded() {
         guest()
         val data = adminOrder()

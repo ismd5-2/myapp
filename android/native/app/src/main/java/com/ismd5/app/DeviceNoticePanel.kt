@@ -42,7 +42,10 @@ import com.ismd5.core.SessionSnapshot
                 val settings = if (Build.VERSION.SDK_INT >= 26)
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
                 else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))
-                if (settings.resolveActivity(c.packageManager) != null) c.startActivity(settings)
+                try { c.startActivity(settings) }
+                catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(c, R.string.device_blocked, android.widget.Toast.LENGTH_LONG).show()
+                }
             }) { Text(stringResource(R.string.device_settings)) }
         }
     }

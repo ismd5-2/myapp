@@ -1,3 +1,11 @@
+## [Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
+
+Bốn số đếm bao quát toàn danh sách. Bộ lọc kết hợp tìm kiếm không dấu, phân loại lưu trữ và kết quả kiểm tra trước khi phân trang. Trên điện thoại, mỗi mục hiển thị dạng thẻ. Bản xem trước chuyển khóa hiển thị số lượng theo trường và thời điểm hết hạn. Giữ nguyên quyền, cơ chế xác thực, mã hóa và kiểm tra phiên bản.
+
+## [Facebook & Messenger · 1.192.0](FACEBOOK_MESSENGER.md)
+
+Biểu mẫu nhận JSON phiên ngay trên trình duyệt, điền UID và lọc dữ liệu theo chế độ. Chủ tài khoản tích hợp có 45 thao tác thường và 19 thao tác bổ sung khi cấu hình Go. Gói fbchat-v2 khóa ở 2.4.3. Quyền MCP, Fanpage và cầu nối ngoài giữ nguyên.
+
 ## [Xác thực lại trong Admin · 1.191.1](ADMIN_REAUTH.md)
 
 Quản trị và Thư viện tiện ích dùng chung tùy chọn theo phiên và thiết bị. Khi tắt, cả tác vụ nhạy cảm và lệnh qua Socket.IO đều bỏ qua bước xác thực lại. Khi bật, xác thực Admin có hiệu lực 5 phút tính từ lúc thành công. Giữ nguyên bước xác minh thiết bị khi vào Admin và quyền của từng tác vụ.

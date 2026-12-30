@@ -8,6 +8,7 @@ const accounts = require("./accounts");
 const access = require("../mcp/policy");
 const writes = require("../backgroundWrites");
 const runner = require("./runner");
+const operations = require("./operations");
 const { handle } = require("./hooks");
 const logger = require("../logger");
 const children = new Map();
@@ -53,6 +54,14 @@ async function claim(row, slot, saved, role) {
           return null;
         }
         guard.assertLease();
+        if (message.action === "operationResult") {
+          await operations.finish(cfg, run, lease, message);
+          return null;
+        }
+        if (message.action === "claim") {
+          const job = await operations.claim(cfg, run, lease);
+          if (job) return job;
+        }
         return handle(cfg, message);
       });
     child = runner.launch(cfg, run, !!probe, packet);

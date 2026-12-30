@@ -7,6 +7,7 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import com.ismd5.core.*
 import kotlinx.coroutines.*
 import java.util.UUID
@@ -24,7 +25,7 @@ internal object DeviceInbox {
     private var visible = false
     private var vault: AndroidSessionVault? = null
     @Synchronized fun vault(c: Context): AndroidSessionVault =
-        vault ?: AndroidSessionVault(c.applicationContext).also { vault = it }
+        vault ?: AndroidSessionVault(c.applicationContext as Application).also { vault = it }
 
     fun allowed(c: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -53,13 +54,16 @@ internal object DeviceInbox {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPeriodic(TimeUnit.MINUTES.toMillis(15)).setPersisted(true).build()
         if (scheduler(c).schedule(job) != JobScheduler.RESULT_SUCCESS) return false
-        prefs(c).edit().putString("owner", noticeOwner(userId)).putString("generation", UUID.randomUUID().toString())
-            .putString("last", inbox.after(null).latest).apply()
+        prefs(c).edit {
+            putString("owner", noticeOwner(userId))
+            putString("generation", UUID.randomUUID().toString())
+            putString("last", inbox.after(null).latest)
+        }
         return true
     }
 
     @Synchronized fun disable(c: Context) {
-        prefs(c).edit().clear().apply()
+        prefs(c).edit { clear() }
         // A system service failure must not prevent deletion of the local session.
         runCatching { scheduler(c).cancel(JOB) }
         runCatching { manager(c).cancel(JOB) }
@@ -73,7 +77,7 @@ internal object DeviceInbox {
     @Synchronized fun seen(c: Context, userId: String, inbox: NativeInbox) {
         val p = prefs(c)
         if (p.getString("owner", null) != noticeOwner(userId)) return
-        p.edit().putString("last", inbox.after(p.getString("last", null)).latest).apply()
+        p.edit { putString("last", inbox.after(p.getString("last", null)).latest) }
         manager(c).cancel(JOB)
     }
 
@@ -107,7 +111,7 @@ internal object DeviceInbox {
                 c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             manager(c).notify(JOB, notification)
         }
-        p.edit().putString("last", change.latest).apply()
+        p.edit { putString("last", change.latest) }
     }
 }
 
