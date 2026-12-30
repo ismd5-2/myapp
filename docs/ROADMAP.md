@@ -1,3 +1,7 @@
+## [Nghiệm thu Sao lưu · 1.196.1](BACKUP_LIBRARY.md)
+
+Trên kho thử có nhiều trang, đối chiếu số bản ghim, bản trùng và số byte chưa đo khi lọc. Kiểm tra xem trước khôi phục, thử lại sau lỗi, giữ lựa chọn khi đổi thẻ và nhận cập nhật ở phiên khác. Thử quyền chỉ đọc và trường hợp không có quyền xem thùng rác. Kiểm tra tiếng Việt và tiếng Anh ở giao diện sáng, tối trên điện thoại và máy tính.
+
 ## [Nghiệm thu AI Agent · 1.196.0](FACEBOOK_MESSENGER.md#ai-agent-qua-mcp)
 
 Kiểm tra với tài khoản thử đã thông báo trước. Nhắn không cần lệnh mở AI, sửa hoặc thu hồi trong lúc soạn, thử ngắt bằng /ai off. Kiểm tra hạn nguồn, gửi một lần, dừng khi nhân viên tiếp nhận và đối chiếu biên nhận trên Messenger.

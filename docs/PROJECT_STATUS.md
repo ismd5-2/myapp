@@ -1,3 +1,7 @@
+## [Sao lưu · 1.196.1](BACKUP_LIBRARY.md)
+
+Trang Sao lưu tách danh sách tại máy, quản lý kho, khôi phục, diễn tập, ngoài máy và thùng rác theo quyền. Tổng quan và phần diễn tập dùng chung dữ liệu xác minh. Bộ lọc bản trùng đọc thông tin tóm tắt trên toàn kho và bộ lọc xác minh loại các bản sai điều kiện trước khi kiểm tra tệp. Khi nhận cập nhật qua Socket.IO, trang giữ lựa chọn, bản nháp và kết quả thao tác theo nhóm. Định dạng gói, quyền và chính sách lưu hiện hành được giữ nguyên.
+
 ## [Facebook & Messenger · 1.196.0](FACEBOOK_MESSENGER.md#ai-agent-qua-mcp)
 
 MCP có 36 công cụ theo phạm vi, nhận tin thường và E2EE, hỗ trợ nguồn trả lời, duyệt, bàn giao và thống kê. Mỗi kênh cần OAuth. Chạy Agent ở phía ứng dụng. Chưa xác nhận gửi thật trên tài khoản người dùng.

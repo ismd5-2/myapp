@@ -42,8 +42,8 @@ async function disk() {
   return { free, used, percent, threshold: threshold(percent) };
 }
 async function localTotals() {
+  const ids = [];
   let bytes = 0,
-    count = 0,
     trash = 0,
     trashBytes = 0,
     unknown = 0,
@@ -54,9 +54,16 @@ async function localTotals() {
     const match = /^\.backup-(trash|purging)-(\d{13}-[a-f0-9-]{36}-.+)$/.exec(entry.name);
     if (!id && !match) continue;
     const key = id || require("./backupTrash").parse(match[2]).id;
-    const size = await catalog.size(path.join(backup.BACKUP_ROOT, entry.name), key);
+    let size;
+    try {
+      size = await catalog.size(path.join(backup.BACKUP_ROOT, entry.name), key);
+    } catch (error) {
+      // An archive can move into or out of trash between readdir and lstat.
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
     if (id) {
-      count++;
+      ids.push(id);
       bytes += size || 0;
       if (size === null) unknown++;
     } else {
@@ -65,7 +72,7 @@ async function localTotals() {
       if (size === null) unknownTrash++;
     }
   }
-  return { count, bytes, unknown, trash, trashBytes, unknownTrash };
+  return { ids, count: ids.length, bytes, unknown, trash, trashBytes, unknownTrash };
 }
 async function sample() {
   const at = Date.now();
@@ -97,7 +104,10 @@ async function sample() {
 }
 async function dashboard(req) {
   library.grant(req, "backups.read");
-  const local = await localTotals();
+  const { ids, ...local } = await localTotals();
+  const pins = await library.pins("local");
+  local.pinned = ids.filter(id => pins.has(id)).length;
+  local.duplicate = catalog.duplicateIds(ids).size;
   const snapshots = await history(),
     latest = snapshots.at(-1);
   const remote = offsite.settings().provider === "cloudflare-r2" ? library.scope("r2") : null;
@@ -113,7 +123,8 @@ async function dashboard(req) {
         delete row.unknownTrash;
       }
   }
-  const { verified, offsite: verifiedRemote } = await require("./recoveryOverview").overview();
+  const overview = await require("./recoveryOverview").overview(ids);
+  local.latest = overview.latest;
   const drills = ["local", "offsite"]
     .map(name => config.get("dr_last_" + name + "_drill", null))
     .filter(
@@ -129,8 +140,9 @@ async function dashboard(req) {
     local,
     r2,
     disk: await disk(),
-    verified,
-    verifiedRemote,
+    overview,
+    verified: overview.verified,
+    verifiedRemote: overview.offsite,
     drill: drills[0]?.backupId || null,
     history: snapshots.map(row => ({
       at: row.at,

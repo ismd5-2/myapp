@@ -35,9 +35,15 @@ async function read(key, fallback) {
     throw error;
   }
 }
+// Signal only after a successful write. Readers fetch their own permitted
+// snapshot, so notes, store identifiers and deletion handles stay private.
+function notifyReaders() {
+  require("./realtime").emitLocalPermission("backups.read", "backup:changed", {});
+}
 async function save(key, data) {
   const signature = control.mac(JSON.stringify(["library", key, data]));
   await control.atomic(file(key), { signature, data });
+  notifyReaders();
 }
 async function annotations(kind) {
   return new Map(await read("notes-" + scope(kind), []));
@@ -81,6 +87,7 @@ async function annotate(req) {
     return value;
   });
 }
+const matchesVerification = (row, status) => !!row.verifiedAt === (status === "verified");
 function filters(query) {
   const dates = inventory.filters({ since: query.since, until: query.until });
   const { q = "", status = "" } = query;
@@ -114,15 +121,16 @@ function filters(query) {
           ? row.pinned
           : status === "duplicate"
             ? row.duplicate
-            : !!row.verifiedAt === (status === "verified"))) &&
+            : matchesVerification(row, status))) &&
       [row.id, row.name, row.note, ...row.tags].join(" ").toLowerCase().includes(q.toLowerCase())
     );
   };
 }
 async function page(req) {
   grant(req, "backups.read");
-  const { kind = "local", cursor } = req.query;
-  const matches = filters(req.query),
+  const { kind = "local", cursor, status } = req.query;
+  const needsProof = kind === "local" && ["verified", "unverified"].includes(status);
+  const matches = filters(needsProof ? { ...req.query, status: "" } : req.query),
     store = scope(kind),
     notes = await annotations(kind);
   const decorate = row => ({ name: "", note: "", tags: [], pinned: false, ...row, ...notes.get(row.id) });
@@ -137,31 +145,43 @@ async function page(req) {
     .map(e => e.name)
     .sort()
     .reverse();
-  const groups = new Map();
-  // Use compact summaries already read by dashboard/backfill. Opening a page
-  // never parses every backup.json or descends into MongoDB directories.
-  for (const id of ids) {
-    const digest = catalog.summary(id)?.digest;
-    if (digest) groups.set(digest, 1 + (groups.get(digest) || 0));
+  const size = id => catalog.size(local().backupDirectory(id), id).catch(() => null);
+  const onlyDuplicates = status === "duplicate";
+  let candidates = ids;
+  if (onlyDuplicates) {
+    // A filtered request can reach another process with a cold cache. Load
+    // compact summaries across cursor boundaries before selecting candidates.
+    const measured = [];
+    for (const id of ids) if ((await size(id)) !== null) measured.push(id);
+    const duplicates = catalog.duplicateIds(measured);
+    candidates = measured.filter(id => duplicates.has(id));
   }
   const items = [];
-  for (const id of ids) {
+  let nextCursor = null;
+  for (const id of candidates) {
     if (cursor && id >= cursor) continue;
-    const dir = local().backupDirectory(id);
-    const bytes = await catalog.size(dir, id).catch(() => null);
-    const digest = catalog.summary(id)?.digest;
-    const proof = await inventory.evidence(id);
-    const row = decorate({
-      id,
-      bytes,
-      duplicate: !!digest && groups.get(digest) > 1,
-      verifiedAt: proof?.intact ? proof.checkedAt : null
-    });
+    if (status === "pinned" && !notes.get(id)?.pinned) continue;
+    const bytes = onlyDuplicates ? (catalog.summary(id)?.bytes ?? null) : await size(id);
+    const row = decorate({ id, bytes, duplicate: onlyDuplicates });
     if (!matches(row)) continue;
-    if (items.length === limit) return { store, items, nextCursor: items.at(-1).id };
+    // A receipt check may traverse every artifact in the archive. Only the
+    // verification filters need that work to determine the next cursor.
+    if (items.length < limit || needsProof) {
+      const proof = await inventory.evidence(id);
+      row.verifiedAt = proof?.intact ? proof.checkedAt : null;
+      if (needsProof && !matchesVerification(row, status)) continue;
+    }
+    if (items.length === limit) {
+      nextCursor = items.at(-1).id;
+      break;
+    }
     items.push(row);
   }
-  return { store, items, nextCursor: null };
+  if (!onlyDuplicates) {
+    const duplicates = catalog.duplicateIds(ids);
+    for (const item of items) item.duplicate = duplicates.has(item.id);
+  }
+  return { store, items, nextCursor };
 }
 async function bulk(req) {
   const { kind, store, action, items } = req.body;
@@ -209,6 +229,7 @@ async function bulk(req) {
       if (![404, 409].includes(error.statusCode) || error.code === "operation_lock_busy") break;
     }
   }
+  if (results.some(item => item.ok)) notifyReaders();
   return { items: results, unprocessed: items.length - results.length };
 }
 function normalize(kind, value) {

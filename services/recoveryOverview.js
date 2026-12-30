@@ -4,9 +4,7 @@ const { safeBackupId } = require("./backupFormat");
 const config = require("./config");
 const control = require("./backupControl");
 
-// Read summaries and signed receipts only. A receipt here is a past check,
-// never authority to restore or delete the current files.
-async function overview() {
+async function localIds() {
   const directory = require("./backup").BACKUP_ROOT;
   const entries = await require("node:fs/promises")
     .readdir(directory, { withFileTypes: true })
@@ -14,11 +12,13 @@ async function overview() {
       if (error.code !== "ENOENT") throw error;
       return [];
     });
-  const ids = entries
-    .filter(e => e.isDirectory() && safeBackupId(e.name))
-    .map(e => e.name)
-    .sort()
-    .reverse();
+  return entries.filter(e => e.isDirectory() && safeBackupId(e.name)).map(e => e.name);
+}
+
+// Read summaries and signed receipts only. A receipt here is a past check,
+// never authority to restore or delete the current files.
+async function overview(activeIds) {
+  const ids = (activeIds ? [...activeIds] : await localIds()).sort().reverse();
   let verified = null;
   for (const id of ids) {
     const receipt = await control.verificationReceipt(id);

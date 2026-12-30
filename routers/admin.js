@@ -562,9 +562,10 @@ router.patch("/users/:id", async (req, res) => {
 
 const library = require("../services/backupLibrary");
 router.get("/backups/library", async (req, res) => res.apiSuccess(await library.page(req)));
-router.get("/backups/library/dashboard", async (req, res) =>
-  res.apiSuccess(await require("../services/backupMaintenance").dashboard(req))
-);
+router.get("/backups/library/dashboard", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  return res.apiSuccess(await require("../services/backupMaintenance").dashboard(req));
+});
 router.post("/backups/library/annotation", recentAuth, async (req, res) => res.apiSuccess(await library.annotate(req)));
 router.post("/backups/library/bulk", recentAuth, async (req, res) => res.apiSuccess(await library.bulk(req)));
 router.post("/backups/library/retention", recentAuth, async (req, res) => res.apiSuccess(await library.retention(req)));

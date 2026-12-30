@@ -10,6 +10,7 @@ const files = {
   "css/admin-navigation.css": {
     entry: true
   },
+  "css/backup-center.css": { grants: ["backups.read"] },
   "css/database-explorer.css": { grants: ["database.read"] },
   "css/workflow-studio.css": { grants: ["updates.read"] },
   "css/task-center-header.css": {
@@ -152,6 +153,7 @@ const files = {
     grants: ["seo.read"]
   },
   "js/admin/system.js": {},
+  "js/admin-backup-center.js": { grants: ["backups.read"] },
   "js/admin-backup-library.js": { grants: ["backups.read"] },
   "js/admin/users.js": {
     grants: ["users.read"]

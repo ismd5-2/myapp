@@ -190,6 +190,31 @@ def lab_command_diagnostic(args, cause):
     return result
 
 
+
+def lab_mongo_state(project):
+    """Report only bounded Docker state for the disposable lab database.
+
+    A driver selection error doesn't identify why Mongo stopped responding.
+    Inspect before cleanup without copying its environment, logs or error text.
+    """
+    try:
+        raw = run("docker", "inspect", "--format", "{{json .State}}", project + "-mongodb-1", timeout=10)
+        state = json.loads(raw)
+        if not isinstance(state, dict):
+            return {"available": False}
+        health = state.get("Health")
+        status = health.get("Status") if isinstance(health, dict) else None
+        exit_code = state.get("ExitCode")
+        return {
+            "available": True,
+            "running": state.get("Running") is True,
+            "oomKilled": state.get("OOMKilled") is True,
+            "exitCode": exit_code if type(exit_code) is int and 0 <= exit_code <= 255 else None,
+            "health": status if status in ("starting", "healthy", "unhealthy") else None,
+        }
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired):
+        return {"available": False}
+
 def lab_capture_diagnostics_script():
     """Inspect failed private capture archives before normal cleanup, without logging paths or bytes."""
     return (
@@ -377,6 +402,11 @@ def main():
         config = {"name": project, "services": {
             "mongodb": service("mongo:7.0.45", command=["mongod", "--replSet", "app-rs", "--bind_ip_all",
                 "--oplogSize", "128", "--wiredTigerCacheSizeGB", "0.25"],
+                # The growing collection/index restore and checkpoint verification
+                # require memory beyond WiredTiger's 256 MiB cache. Keep a bounded
+                # isolated ceiling with index-build headroom and the production FD
+                # limit; never restart a failed database to hide a failed scenario.
+                mem_limit="1536m", ulimits={"nofile": {"soft": 65536, "hard": 65536}},
                 volumes=["mongodb_data:/data/db", "mongo_config_data:/data/configdb"],
                 healthcheck=health(["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"])),
             "redis": service("redis:7-alpine", command=["redis-server", "--appendonly", "yes"],
@@ -431,6 +461,8 @@ def main():
                     diagnostic = lab_command_diagnostic(args, error.__cause__)
                     command_failures.append(diagnostic)
                     print("LAB_COMMAND_FAILURE " + json.dumps(diagnostic, sort_keys=True), flush=True)
+                    if diagnostic["action"] in ("apply", "rollback", "checkpoint", "verify-checkpoint"):
+                        print("LAB_MONGO_STATE " + json.dumps(lab_mongo_state(project), sort_keys=True), flush=True)
                     raise
 
         runtime = LabRuntime(target)

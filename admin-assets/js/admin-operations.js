@@ -16,6 +16,7 @@
     active,
     request,
     reload,
+    onPurged,
     remote = false,
     signal
   }) => {
@@ -197,6 +198,7 @@
         if (!list.childElementCount && !hasMore)
           list.append(node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted"));
         App.toast(App.t("frontend.trash.backup_purge_done", { count: deleted }));
+        await onPurged?.();
       } catch (error) {
         if (!active()) return;
         App.toast(error.message, true);
@@ -388,6 +390,7 @@
                 const current = () => active() && generation === remoteGeneration;
                 const wrap = node("div", "", "table-responsive");
                 const table = node("table", "", "table table-row-dashed align-middle gy-4");
+                table.classList.add("backup-remote-table");
                 table.style.minWidth = "600px";
                 const head = node("thead"),
                   tr = node("tr", "", "text-muted fs-7 text-uppercase");
@@ -431,11 +434,9 @@
                             "text-success fs-8 fw-semibold"
                           )
                         );
-                      row.append(
-                        point,
-                        node("td", App.formatDateTime(item.at, vi ? "vi-VN" : "en-US")),
-                        node("td", String(item.bytes || 0) + " B")
-                      );
+                      const size = node("td", options.formatBytes?.(item.bytes) || String(item.bytes || 0) + " B");
+                      size.dataset.tableExport = String(item.bytes ?? "");
+                      row.append(point, node("td", App.formatDateTime(item.at, vi ? "vi-VN" : "en-US")), size);
                       const cell = node("td");
                       let busy = false;
                       const operate = async work => {

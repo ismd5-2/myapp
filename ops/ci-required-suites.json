@@ -675,6 +675,9 @@
         "services/tasks/**",
         "admin-assets/js/task-center-v2.js",
         "admin-assets/js/backup-recovery.js",
+        "admin-assets/js/admin-backup-center.js",
+        "admin-assets/js/admin-backup-library.js",
+        "admin-assets/css/backup-center.css",
         "admin-assets/js/admin/system.js",
         "locales/vi.json",
         "locales/en.json",
@@ -684,6 +687,7 @@
         "test/browser/ui3-backups.browser.test.js",
         "test/browser/ui3-tasks.browser.test.js",
         "test/browser/backup-recovery-preview.browser.test.js",
+        "test/browser/backup-library.browser.test.js",
         "test/browser/task-center-restore-warning.browser.test.js"
       ],
       "scoped": false,
