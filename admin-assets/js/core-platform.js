@@ -3210,7 +3210,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderZalo(host, active, id));
       } else if (id === "facebook") {
-        await loadScript("/api/admin/assets/js/facebook.js");
+        await Promise.all([
+          loadScript("/api/admin/assets/js/facebook-tools.js"),
+          loadScript("/api/admin/assets/js/facebook.js")
+        ]);
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderFacebook(host, active));
       } else if (id === "mcp") {

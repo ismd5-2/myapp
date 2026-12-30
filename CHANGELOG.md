@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Facebook & Messenger 1.192.0](docs/FACEBOOK_MESSENGER.md) nhận JSON phiên, tự điền UID và thêm công cụ quản lý tin nhắn, nhóm, hồ sơ, bài viết, ghi chú và Marketplace cho chủ tài khoản. Nâng fbchat-v2 lên 2.4.3, hỗ trợ cầu nối Go/E2EE đã kiểm tra SHA-256. Quyền AI giữ nguyên.
+
 - [Code Editor 1.191.1](DEPLOYMENT.md#code-editor-live-preview) giới hạn số kết nối MongoDB đồng thời trong môi trường thử để tránh lỗi `preview_not_ready` khi khởi tạo cơ sở dữ liệu.
 
 - [Xác thực lại trong Admin 1.191.1](docs/ADMIN_REAUTH.md) sửa lỗi hỏi lại khi đã tắt hoặc còn hạn. Khi tắt, mọi thao tác Admin đều bỏ qua bước này, kể cả tác vụ nhạy cảm. Khi bật, các thao tác dùng chung 5 phút từ lần xác thực Admin thành công trên cùng phiên và thiết bị. Thiết bị chưa tin cậy vẫn cần xác minh trước khi vào Admin.

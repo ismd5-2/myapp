@@ -4,11 +4,12 @@ const { z } = require("zod");
 const { Setup } = require("../../models/Facebook");
 const { Client } = require("../../models/Mcp");
 const access = require("../mcp/policy");
-const { eligible, channels, tool, numeric, secret, fromEnv, slotPattern, kind } = require("./config");
+const { eligible, channels, tool, numeric, secret, fromEnv, slotPattern, kind, e2eeAvailable } = require("./config");
 const accounts = require("./accounts");
 const inbox = require("./inbox");
 const { wrap, id, alias } = require("../zaloBot/common");
 const AppError = require("../appError");
+const { catalog } = require("./catalog");
 const key = z.string().refine(secret);
 const common = {
   account: z.string().refine(numeric),
@@ -25,7 +26,8 @@ const schema = {
         .string()
         .max(8192)
         .regex(/^[ -~]+$/),
-      peers: z.array(z.string().refine(numeric)).min(1).max(100)
+      e2ee: z.boolean().optional(),
+      peers: z.array(z.string().refine(numeric)).max(100)
     })
   ])
 };
@@ -52,16 +54,30 @@ function credentials(channel, slot, values, row, owner) {
       .split(";")
       .map(v => v.trim())
       .filter(Boolean);
-    const ids = parts.filter(p => p.startsWith("c_user="));
+    const required = data.e2ee ? ["c_user", "xs", "datr", "fr"] : ["c_user", "xs"];
+    const selected = new Map();
+    for (const part of parts) {
+      const match = /^([a-zA-Z0-9_.-]+)=([!-~]*)$/.exec(part);
+      if (!match) invalid();
+      const [, name, value] = match;
+      if (!required.includes(name)) continue;
+      if (!value || selected.has(name) || /[,"\\]/.test(value)) invalid();
+      selected.set(name, value);
+    }
+    if (data.e2ee && (!e2eeAvailable() || selected.size !== required.length))
+      throw new AppError(400, "mcp.fbE2eeCookies");
     if (
-      ids.length !== 1 ||
-      ids[0] !== "c_user=" + data.account ||
-      !parts.some(p => /^xs=\S+$/.test(p)) ||
+      selected.size !== required.length ||
+      selected.get("c_user") !== data.account ||
       data.peers.includes(data.account) ||
       new Set(data.peers).size !== data.peers.length
     )
       invalid();
-    session = { cookie: data.session, peers: data.peers };
+    if (accounts.stored(row, slot) && accounts.resolve(row, slot)?.account !== data.account)
+      throw new AppError(400, "mcp.fbIdMismatch");
+    const cookie = required.map(name => name + "=" + selected.get(name)).join("; ");
+    if (cookie.length > 8192) invalid();
+    session = { cookie, peers: data.peers, e2ee: !!data.e2ee };
   }
   const fields =
     channel === "page"
@@ -180,6 +196,13 @@ async function overview(req) {
   } catch {
     /* A broken public URL must not disable stop or removal. */
   }
-  return { setup, clients, origin, enabled: policy.enabled && policy.operations };
+  return {
+    setup,
+    clients,
+    origin,
+    enabled: policy.enabled && policy.operations,
+    e2eeAvailable: e2eeAvailable(),
+    catalog: setup.channels.some(c => c.managed) ? catalog : []
+  };
 }
 module.exports = { manage, overview };

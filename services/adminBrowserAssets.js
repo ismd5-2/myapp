@@ -249,6 +249,7 @@ const files = {
   "js/zalo.js": { grants: ["zalo.read", "telegram.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
   "js/mcp-zalo.js": { grants: ["mcp.read"] },
+  "js/facebook-tools.js": { grants: ["mcp.write"] },
   "js/facebook.js": { grants: ["mcp.write"] },
   "js/mcp-desk.js": { grants: ["mcp.read"] },
   "js/mcp-workspace.js": { grants: ["mcp.read"] },

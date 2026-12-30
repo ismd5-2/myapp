@@ -1,3 +1,7 @@
+## [Facebook & Messenger · 1.192.0](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
+
+Đồng bộ web và worker với fbchat-v2 2.4.3 theo tệp khóa. Go/E2EE tùy chọn cần FBCHAT_E2EE_BIN và FBCHAT_E2EE_SHA256 trên cả hai dịch vụ. Dừng E2EE trước khi hạ phiên bản.
+
 ## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
 
 Trong Cập nhật, kiểm tra SHA, CI và khóa trước khi xác nhận. Sau triển khai, đối chiếu biên nhận với SHA đang chạy, health và readiness.
