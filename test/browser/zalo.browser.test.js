@@ -137,7 +137,14 @@ for (const channel of ["zalo", "telegram"]) {
           page.setDefaultTimeout(16000);
           await page.setBypassServiceWorker(true);
           await page.setRequestInterception(true);
+          const sendUrl = base + "/api/admin/core/zalo/send";
           page.on("request", req => {
+            if (req.url() === sendUrl && req.method() === "POST")
+              return void req.respond({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({ success: true, data: { state: "queued" } })
+              });
             if (!req.url().startsWith(base + "/") && !/^(data|blob):/.test(req.url())) return void req.abort();
             void req.continue();
           });
@@ -169,6 +176,62 @@ for (const channel of ["zalo", "telegram"]) {
               await page.$eval(selector, n => n.click());
               await page.waitForSelector(selector + '[aria-pressed="true"]');
               await page.waitForSelector("[data-" + channel + "=console] select.select2-hidden-accessible");
+              if (channel === "zalo" && key === "recipients") {
+                await page.waitForSelector(".zalo-compose");
+                const color = await page.$eval(".zalo-compose", async form => {
+                  form.closest("details").open = true;
+                  const edit = form.querySelector("textarea");
+                  edit.value = "🥣 Xin chào";
+                  edit.dispatchEvent(new Event("input", { bubbles: true }));
+                  edit.setSelectionRange(3, 6);
+                  for (const code of ["b", "i", "u", "s", "c_db342e", "f_20"])
+                    form.querySelector("[data-style=" + code + "]").click();
+                  const span = form.querySelector(".zalo-bubble span");
+                  const style = [
+                    span.textContent,
+                    span.style.color,
+                    span.style.fontWeight,
+                    span.style.fontSize,
+                    span.style.fontStyle,
+                    span.style.textDecoration
+                  ];
+                  const canvas = document.createElement("canvas");
+                  canvas.getContext("2d").fillRect(0, 0, 100, 100);
+                  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+                  const files = new DataTransfer();
+                  files.items.add(new File([blob], "camera.jpg", { type: "image/jpeg" }));
+                  const input = form.querySelector("input[type=file]");
+                  input.files = files.files;
+                  input.dispatchEvent(new Event("change"));
+                  return style;
+                });
+                assert.deepEqual(color, ["Xin", "rgb(219, 52, 46)", "700", "20px", "italic", "underline line-through"]);
+                await page.waitForSelector(".zalo-preview-image:not([hidden])");
+                const result = await page.$eval(".zalo-compose", form => {
+                  const mode = form.querySelector("[data-zalo-mode]");
+                  const bubble = form.querySelector(".zalo-bubble");
+                  const plain =
+                    mode.value === "" &&
+                    mode.disabled &&
+                    !bubble.children.length &&
+                    bubble.textContent === "🥣 Xin chào";
+                  const detected = form.querySelector("img").src.startsWith("data:image/png;");
+                  form.querySelector("input[type=checkbox]").click();
+                  return {
+                    plain,
+                    detected,
+                    restored:
+                      mode.value === "rich" && !mode.disabled && bubble.querySelector("span")?.textContent === "Xin"
+                  };
+                });
+                assert.deepEqual(result, { plain: true, detected: true, restored: true });
+              }
+              if (channel === "zalo" && key === "recipients") {
+                await page.evaluate(
+                  theme => (document.documentElement.dataset.bsTheme = theme),
+                  width === 320 || width === 390 ? "dark" : "light"
+                );
+              }
               const layout = await page.$eval("[data-" + channel + "=console]", root => ({
                 text: root.innerText,
                 right: Math.ceil(root.getBoundingClientRect().right),
@@ -191,6 +254,38 @@ for (const channel of ["zalo", "telegram"]) {
                 layout.right <= width + 1 && layout.overflow <= 1 && layout.documentWidth <= layout.viewport + 1,
                 [lang, key, width, layout.right, layout.overflow, layout.documentWidth, layout.viewport].join(" ")
               );
+              if (channel === "zalo" && key === "recipients" && [320, 390, 1280].includes(width)) {
+                await page.$eval(
+                  ".zalo-compose",
+                  (form, w) => {
+                    if (w === 1280) return;
+                    form.querySelector("input[type=checkbox]").click();
+                    if (w === 320) {
+                      const text = form.querySelector("textarea");
+                      text.value = "";
+                      text.dispatchEvent(new Event("input", { bubbles: true }));
+                    }
+                  },
+                  width
+                );
+                await page.$eval(".zalo-compose [data-zalo-action=send]", button => button.click());
+                await page.waitForSelector(".swal2-popup .swal2-confirm", { visible: true });
+                assert.equal(
+                  await page.$eval(".swal2-html-container", node => node.textContent),
+                  width === 1280 ? label.splitAsk : label.sendAsk
+                );
+                const posted = page.waitForRequest(r => r.url() === sendUrl && r.method() === "POST");
+                await page.$eval(".swal2-confirm", button => button.click());
+                const body = JSON.parse((await posted).postData());
+                assert.equal(body.media.format, "png");
+                assert.equal(body.text, width === 320 ? undefined : "🥣 Xin chào");
+                assert.equal(body.separate, width === 1280 ? true : undefined);
+                assert.deepEqual(
+                  body.text_styles,
+                  width === 1280 ? [{ start: 3, len: 3, st: ["b", "c_db342e", "f_20", "i", "s", "u"] }] : undefined
+                );
+                await page.waitForSelector(".zalo-compose .zalo-preview[hidden]");
+              }
             }
             if (width === 390) {
               await page.$eval("[data-" + channel + "-action=recipients]", n => n.click());

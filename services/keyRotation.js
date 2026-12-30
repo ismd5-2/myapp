@@ -25,6 +25,7 @@ const scopes = [
   ["zalodeliveries", "body"],
   ["zalodeliveries", "proof"],
   ["zalodeliveries", "receipt"],
+  ["zalodeliveries", "photoReceipt"],
   ["zaloconversations", "chat"],
   ["zaloevents", "body"],
   ["zalocallbacks", "secret"],

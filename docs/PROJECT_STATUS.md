@@ -1,6 +1,10 @@
-## [Xác thực lại trong Admin · 1.189.1](ADMIN_REAUTH.md)
+## [Xác thực lại trong Admin · 1.190.1](ADMIN_REAUTH.md)
 
 Quản trị và Thư viện tiện ích dùng chung tùy chọn theo phiên và thiết bị. Khi tắt, cả tác vụ nhạy cảm và lệnh qua Socket.IO đều bỏ qua bước xác thực lại. Khi bật, xác thực Admin có hiệu lực 5 phút tính từ lúc thành công. Giữ nguyên bước xác minh thiết bị khi vào Admin và quyền của từng tác vụ.
+
+## [Gửi ảnh và tin định dạng từ Admin · 1.190.0](ZALO_BOT.md#soạn-và-gửi-từ-admin)
+
+Zalo Bot kiểm tra ảnh trước khi chuyển đến nhà cung cấp. Bản xem trước và máy chủ dùng chung quy tắc HTML. Khi tách hai tin, hàng đợi lưu xác nhận ảnh và chỉ giữ tin chữ cho bước sau. Quyền gửi và hạn mức được kiểm tra lại cho mỗi tin.
 
 ## [VPS & Cân bằng tải · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
 
