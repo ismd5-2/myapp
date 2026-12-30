@@ -6,6 +6,20 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const center = require("../../services/incidentCenter");
 const { phpAvailable, skipMessage } = require("../helpers/php");
+test("changing automatic repair policies requires a successful audit before any write", async t => {
+  const Policy = require("../../models/IncidentPolicy");
+  const audit = t.mock.method(require("../../services/audit"), "record", async () => null);
+  const create = t.mock.method(Policy, "updateOne", async () => {});
+  const update = t.mock.method(Policy, "findOneAndUpdate", async () => null);
+  const input = { paused: false, revision: 0, rules: { redis_reconnect: true } };
+  await assert.rejects(center.updatePolicies({ user: { role: "admin" } }, input), {
+    statusCode: 503,
+    i18nKey: "repair_center.audit_unavailable"
+  });
+  assert.equal(audit.mock.calls[0].arguments[1].action, "incident.policy");
+  assert.equal(create.mock.callCount(), 0);
+  assert.equal(update.mock.callCount(), 0);
+});
 test("diagnosis is a hypothesis and unrelated or unsupported incidents never gain a repair executor", () => {
   assert.equal(center.classify({ sample: { message: "some ordinary failure" } }), "unknown");
   assert.equal(center.classify({ sample: { error: { code: "ENOSPC" } } }), "disk");

@@ -1,3 +1,15 @@
+# Triển khai Production từ trang Cập nhật · 1.188.0
+
+Mở **Admin → Hệ thống → Phát hành → Cập nhật**. Quyền `updates.read` cho phép theo dõi. Kiểm tra phiên bản, triển khai và quay lui cần `updates.write`.
+
+1. Chọn **Kiểm tra cập nhật** để lấy lại thông tin bản đích, CI, khóa và lịch sử. Nếu dữ liệu xác minh đã quá 90 giây, kiểm tra lại. Đối chiếu phiên bản và SHA đang chạy với SHA trên `main`. Dùng **Xem lượt CI** khi có liên kết hợp lệ cho đúng bản đích.
+2. Mở **Chi tiết phạm vi cập nhật**. Kiểm tra tình trạng Fleet, tệp thay đổi, migration, dung lượng sao lưu và phương án khôi phục. Khi có khóa hoặc lượt chưa kết thúc, kiểm tra tác vụ đó trước. Lý do chặn nằm cạnh nút triển khai.
+3. Chọn **Triển khai ngay**. Đọc lại repository, SHA đích đầy đủ, tác động và thông báo bảo trì trước khi xác nhận và xác thực. Nếu nguồn, bản đang chạy hay phạm vi thay đổi, hãy kiểm tra lại từ đầu. Máy chủ vẫn kiểm tra điều kiện trước khi thực hiện.
+4. Theo dõi lượt đang chạy phía trên bộ lọc. Nếu mất kết nối hoặc chưa có mã lượt GitHub, làm mới để đối chiếu trước khi gửi thêm yêu cầu. Bộ lọc lịch sử nhận phần đầu SHA hoặc `#` kèm mã lượt, trạng thái, nguồn và ngày theo múi giờ website. Số đếm chỉ tính các lượt đã kết thúc trong dữ liệu gần đây.
+5. Mở **Xem tiến trình** để đọc các bước, nhật ký và biên nhận. Khi biên nhận khớp với lượt chạy, đối chiếu SHA trước triển khai, SHA yêu cầu và SHA máy chủ ghi nhận. Chờ xác minh bản đang chạy, health, readiness và kết quả kiểm tra dịch vụ trước khi kết luận thành công.
+
+Nếu SHA lệch hoặc xác minh thất bại, giữ lại mã lượt và lần thử để tra nhật ký. Kiểm tra bản sao lưu và tính tương thích migration trước khi dùng chức năng quay lui. Quay lui mã nguồn không hoàn tác thay đổi dữ liệu.
+
 # Bảo trì tự động khi triển khai production · 1.157.2
 
 Bước 1 là xác minh bản phát hành. Khi Admin gửi yêu cầu thành công, ứng dụng bật bảo trì ngay. Khi quy trình GitHub bắt đầu xác minh, nó gửi tín hiệu OIDC qua địa chỉ HTTPS trong `ISMD5_PUBLIC_ORIGIN`. Khi chưa đặt biến này, quy trình dùng `https://quangit.pro` theo website production đã cấu hình. Cấu hình này phải trùng với tên miền công khai ứng dụng dùng cho báo cáo CI. Kiểm tra dòng `Production update notice accepted (start)` trong nhật ký. Tín hiệu gắn với kho mã, nhánh main, mã nguồn, lần chạy và hành động. Khi xác minh lỗi hoặc bị hủy, quy trình gửi tín hiệu kết thúc cho đúng lần chạy.

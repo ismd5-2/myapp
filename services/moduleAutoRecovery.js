@@ -450,6 +450,8 @@ async function recover(policy, observed, claim) {
 }
 
 async function evaluate(policy, { delegated = false } = {}) {
+  // Delegated Redis jobs enter here directly, without going through tick().
+  if (!enabled()) return { moduleId: policy.moduleId, status: "disabled", action: "none" };
   if (policy.moduleId === "cache" && !delegated && (await require("./automationRules").ownsRedis()))
     return { moduleId: policy.moduleId, status: "delegated", action: "none" };
   if (!(await require("./incidentCenter").automaticAllowed(policy.moduleId)))

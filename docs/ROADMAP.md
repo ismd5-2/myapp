@@ -1,6 +1,14 @@
-## [Nghiệm thu cài VPS vào cụm · 1.187.0](VPS_LIFECYCLE_AUTOMATION.md)
+## [Nghiệm thu cài VPS vào cụm · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Dùng VPS thử riêng, xác nhận fingerprint độc lập và kiểm tra cài đặt bằng khóa SSH có passphrase. Đối chiếu SHA, dữ liệu dùng chung và định tuyến qua proxy. Kiểm tra bộ đếm khi rút máy và đưa lại vào cụm.
+
+## [Nghiệm thu triển khai Production · 1.188.0](PRODUCTION_UPDATE.md)
+
+Trên môi trường thử, kiểm tra quyền chỉ đọc, dữ liệu quá hạn, CI sai SHA, khóa khôi phục và tình huống đổi bản đích lúc xác thực. Đối chiếu lượt đang chạy khi lọc lịch sử theo ngày của website. Kiểm tra kết nối lại, nhật ký và biên nhận trên điện thoại và máy tính. Khi phát hành, đối chiếu SHA trên main với SHA ứng dụng, health, readiness và kết quả kiểm tra dịch vụ.
+
+## [Nghiệm thu Sửa chữa tự động · 1.187.0](REPAIR_TOOLS.md)
+
+Kiểm tra tài khoản chỉ đọc và tài khoản được cấp quyền chỉnh chính sách. Trên cụm thử nghiệm, mở Sự cố và Sửa chữa ở hai phiên, kiểm tra xung đột, đổi máy khi xem trước và xác nhận bộ lọc vẫn giữ sau khi quét. Đối chiếu lịch Redis khi tắt tự sửa tại máy. Giữ nguyên cấu hình sản xuất khi nghiệm thu.
 
 ## [Nghiệm thu Agent nhận tệp Zalo · 1.186.0](ZALO_MCP_DIALOGUE.md#nhận-trực-tiếp-qua-mcp)
 

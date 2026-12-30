@@ -211,6 +211,7 @@ test(
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
             await go(page, "updates");
             await page.waitForFunction(() => document.querySelectorAll("[data-update-history-id]").length === 30);
+            await page.waitForSelector("[data-rollback]");
             assert.equal(await page.$$(" [data-rollback]").then(x => x.length), 1);
             assert.equal(await page.evaluate(() => document.querySelector("[data-admin-panel] img") !== null), false);
             assert.equal(

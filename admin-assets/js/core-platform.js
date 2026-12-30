@@ -1577,7 +1577,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   }
 
   async function renderRepair() {
-    await loadScript("/api/admin/assets/js/repair-center.js");
+    const generation = storageGeneration;
+    await Promise.all([
+      loadScript("/api/admin/assets/js/repair-center.js"),
+      loadScript("/api/admin/assets/js/repair-recovery.js")
+    ]);
+    if (destroyed || current !== "repair" || generation !== storageGeneration || !host.isConnected) return;
     own("repair", await window.renderRepairCenter(host, { has, fmt, alive: () => !destroyed && current === "repair" }));
   }
 

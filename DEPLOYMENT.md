@@ -1,3 +1,7 @@
+## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
+
+Trong Cập nhật, kiểm tra SHA, CI và khóa trước khi xác nhận. Sau triển khai, đối chiếu biên nhận với SHA đang chạy, health và readiness.
+
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
 ## MCP · 1.186.0
@@ -454,17 +458,12 @@ packages for upgrades. Deploy preserves policy and existing Nginx configuration.
 Full editing workflow, permissions, draft/preview, rollback and probe schema:
 [NGINX_MANAGER.md](docs/NGINX_MANAGER.md). aaPanel/Fleet retain their controller.
 
-## Repair Center 1.76.0 operational note — 2026-11-12
+## [Sửa chữa · 1.187.0](docs/REPAIR_TOOLS.md)
 
-The existing startup migration controller applies additive
-`20261112_003_repair_center` indexes. No new production dependency, port, secret,
-external service, writable mount or scheduler is required. Keep the existing
-backup/release/readiness gates and deploy the tested main commit normally.
-Repair.write mutations require recent authentication, valid CSRF and a reviewed
-five-minute plan; legacy bare POST no longer executes. Unknown interrupted work
-is retained and never replayed. History TTL is 90 days. Rollback leaves the
-additive evidence collection in place. See [Repair Center](docs/REPAIR_TOOLS.md)
-for tools, permissions, irreversible operations and verification/recovery steps.
+Cập nhật web và worker cùng phiên bản. Giữ chính sách và các chỉ mục
+`20261112_003_repair_center` từ 1.76.0. Không thêm migration. Lịch Redis tuân thủ
+`MODULE_AUTO_RECOVERY_ENABLED=false`. Trước khi quay lui, tạm dừng quy tắc Redis
+nếu đang dựa vào cờ này. Giữ lịch sử 90 ngày và không chạy lại khi chưa rõ kết quả.
 
 ## Cleanup/Cron upgrade — 1.75.1, 2026-11-12
 
@@ -939,7 +938,7 @@ Existing peers use the previous HTTP probe until their normal rebuild and join. 
 
 Use the existing exact-head CI → merge → Deploy Production pipeline. `deploy.sh` installs the fixed VPS host helpers and starts a separate `vps-manager` container using the verified app image. The web app and manager receive no Docker socket. The manager retains its own Mongo lease and progress journal across web restarts; host mutations go through pinned, fixed-command SSH helpers. No production topology is enabled simply by deploying this release.
 
-From 1.187.0, open **VPS & Load Balancing → Install new VPS**. Enter the SSH address and port, select the load-balanced app role and verify the primary environment. Compare the fingerprint with the provider before supplying root or sudo credentials. Confirm once. [Setup](docs/VPS_LIFECYCLE_AUTOMATION.md) installs dependencies, inherits cluster settings and checks shared data. Bootstrap access expires in 24 hours or on managed access. Check the release SHA and **Ready for traffic**.
+From 1.189.0, open **VPS & Load Balancing → Install new VPS**. Enter the SSH address and port, select the load-balanced app role and verify the primary environment. Compare the fingerprint with the provider before supplying root or sudo credentials. Confirm once. [Setup](docs/VPS_LIFECYCLE_AUTOMATION.md) installs dependencies, inherits cluster settings and checks shared data. Bootstrap access expires in 24 hours or on managed access. Check the release SHA and **Ready for traffic**.
 
 The initial profile uses x86_64 Linux, shared Mongo/Redis via private SSH loopback forwards, and NFSv4.1 exports of the primary's persistent upload/custom/addon/backup/locale paths. DB, Redis, storage and node HTTP ports remain private; only the existing SSH port must be reachable between hosts. Never expose these management ports or copy primary application SSH keys to replicas. Replicas receive a restricted node control identity; primary Admin/code-editor requests remain on the primary. A missing share prevents node startup. The primary ingress profile recognizes the existing aaPanel domain proxy to127.0.0.1:3000 and validates/reloads Nginx while preserving unrelated directives. Unsupported origin/network/TLS/SRV/storage profiles block admission with diagnostics.
 

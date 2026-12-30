@@ -259,6 +259,8 @@ const files = {
   "js/release-smoke.js": {
     grants: ["system.read"]
   },
+  "css/repair-center.css": { grants: ["repair.read"] },
+  "js/repair-recovery.js": { grants: ["repair.read"] },
   "js/repair-center.js": {
     grants: ["repair.read"]
   },

@@ -48,34 +48,36 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     if (active()) App.toast(...args);
   };
 
-  const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
-  const title = node("div");
-  title.append(
-    node("h2", App.t("frontend.admin_updates.update_management"), "fs-2 fw-bold mb-1"),
-    node(
-      "div",
-      App.t("frontend.admin_updates.check_for_new_versions_follow_deployments_and_roll_back_to_a_rece"),
-      "text-muted"
-    )
-  );
+  const scopeText = (key, vars) => App.t(`update_management.release_scope.${key}`, vars);
+  const productionLabel = value => App.t(`update_management.labels.${value}`);
+  const dashboard = (key, vars) => App.t(`update_management.production.${key}`, vars);
+  const icon = (name, cls = "fs-3") => {
+    const mark = node("i", "", "ki-outline ki-" + name + " " + cls);
+    mark.setAttribute("aria-hidden", "true");
+    return mark;
+  };
+  const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mb-5");
   const githubConfiguration = node("a", App.t("github_center.configuration"), "btn btn-sm btn-light");
+  githubConfiguration.prepend(icon("setting-2"));
   githubConfiguration.href = "/admin?tab=core&coreTab=githubCenter&githubConfig=1";
-  title.append(githubConfiguration);
-  const actions = node("div", "", "d-flex flex-wrap gap-2");
+  header.append(
+    node("h2", App.t("frontend.admin_updates.update_management"), "fs-2 fw-bold mb-0"),
+    githubConfiguration
+  );
+
   const checkButton = node("button", App.t("frontend.admin_updates.check_for_updates"), "btn btn-sm btn-light-primary");
   checkButton.type = "button";
-  const deployButton = node("button", App.t("frontend.admin_updates.deploy_update"), "btn btn-sm btn-primary");
+  checkButton.prepend(icon("arrows-circle"));
+  checkButton.dataset.releaseCheck = "1";
+  const deployButton = node("button", dashboard("deploy"), "btn btn-sm btn-primary");
   deployButton.type = "button";
+  deployButton.prepend(icon("rocket"));
   deployButton.dataset.releaseDeploy = "1";
-  const deployBlockReason = node("div", "", "w-100 text-muted fs-7 d-none");
-  deployBlockReason.setAttribute("aria-live", "polite");
-  actions.append(checkButton, deployButton, deployBlockReason);
-  header.append(title, actions);
+  const deployBlockReason = node("div", "", "fs-7 fw-semibold text-break");
+  deployBlockReason.setAttribute("role", "status");
+  deployBlockReason.id = "production-admission";
+  deployButton.setAttribute("aria-describedby", deployBlockReason.id);
 
-  const unavailable = node("div", "", "alert alert-warning d-none mb-5");
-  const summary = node("div", "", "row g-4 mb-5");
-
-  const productionLabel = value => App.t(`update_management.labels.${value}`);
   function operationError(failure = {}) {
     const label = (kind, key) => {
       if (!/^[a-z0-9_.-]{1,95}$/.test(key || "")) return "";
@@ -92,71 +94,126 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     });
   }
 
-  const productionCard = node("div", "", "card border mb-5");
-  const productionBody = node("div", "", "card-body");
-  const filterRow = node("div", "", "d-flex flex-wrap gap-2 my-3");
-  const historyFilter = (tag, field) => {
-    const control = node(
-      tag,
-      "",
-      tag === "select" ? "form-select form-select-sm w-auto mw-100" : "form-control form-control-sm w-auto mw-100"
-    );
-    control.setAttribute("aria-label", App.t(`update_management.release_scope.${field}`));
-    filterRow.append(control);
+  const productionCard = node("section", "", "card border mb-5 release-dashboard");
+  const productionBody = node("div", "", "card-body p-4 p-md-6");
+  const productionHead = node("div", "", "d-flex flex-wrap gap-3 align-items-center justify-content-between mb-5");
+  const identity = node("div", "", "mw-100");
+  const repositoryName = node("div", "", "text-muted fs-7 text-break mt-1");
+  const scopeState = node("div", "", "badge text-wrap text-start");
+  scopeState.dataset.releaseScopeStatus = "1";
+  scopeState.setAttribute("role", "status");
+  identity.append(node("h3", productionLabel("deploy_production"), "fw-bold mb-0"), repositoryName);
+  productionHead.append(identity, scopeState);
+  const summary = node("div", "", "release-overview");
+  const comparisonPanel = node("div");
+  const versions = node("div", "", "release-endpoints");
+  const scopeCounts = node("div", "", "fw-semibold text-gray-800 text-break fs-7 my-3");
+  const scopeOpen = node("button", scopeText("details"), "btn btn-sm btn-link text-primary text-wrap text-start py-1");
+  scopeOpen.append(icon("arrow-right", "fs-5 ms-1"));
+  scopeOpen.type = "button";
+  const impactLine = node("div", "", "text-break fs-7 text-muted mb-3");
+  const scopeLinks = node("div", "", "d-flex flex-wrap align-items-center gap-3");
+  scopeLinks.append(scopeOpen);
+  comparisonPanel.append(versions, scopeCounts, impactLine, scopeLinks);
+  const checks = node("div", "", "release-checks");
+  checks.append(node("h4", dashboard("checks"), "fs-6 fw-bold mb-3"));
+  const checkValues = {};
+  for (const key of ["runtime", "scope", "ci", "safety", "history"]) {
+    const row = node("div", "", "d-flex align-items-baseline justify-content-between gap-3 fs-7 py-1");
+    row.dataset.releaseCheckItem = key;
+    const value = node("span", "", "fw-semibold text-end text-break");
+    row.append(node("span", dashboard(key), "text-gray-700"), value);
+    checks.append(row);
+    checkValues[key] = value;
+  }
+  summary.append(comparisonPanel, checks);
+  const footer = node("div", "", "release-actions border-top pt-4 mt-4");
+  const actions = node("div", "", "d-flex gap-2 flex-wrap");
+  actions.append(checkButton, deployButton);
+  footer.append(deployBlockReason, actions);
+  productionBody.append(productionHead, summary, footer);
+  productionCard.append(productionBody);
+
+  const runsCard = node("section", "", "card border mb-5 release-dashboard");
+  const runsBody = node("div", "", "card-body p-4 p-md-6");
+  const runsHeading = node("div", "", "d-flex flex-wrap gap-2 align-items-center justify-content-between");
+  const productionLive = node("div", "", "fs-7 text-muted");
+  productionLive.setAttribute("role", "status");
+  const activeRuns = node("div", "", "release-active");
+  const runCount = node("span", "", "badge badge-light-primary");
+  runCount.dataset.productionCount = "";
+  runCount.setAttribute("aria-live", "polite");
+  const runsTitle = node("h3", dashboard("runs"), "fw-bold mb-0 d-flex flex-wrap align-items-center gap-3");
+  runsTitle.append(runCount);
+  const observed = node("span", "", "text-muted fs-7");
+  runsHeading.append(runsTitle, observed);
+  const filterRow = node("div", "", "release-filters my-4");
+  const historyFilter = (tag, name, label) => {
+    const wrap = node("div");
+    const control = node(tag, "", tag === "select" ? "form-select form-select-sm" : "form-control form-control-sm");
+    control.dataset.productionFilter = name;
+    control.setAttribute("aria-label", label);
+    control.id = "production-filter-" + name;
+    const caption = node("label", label, "form-label fs-8 text-muted mb-1");
+    caption.htmlFor = control.id;
+    wrap.append(caption, control);
+    filterRow.append(wrap);
     return control;
   };
-  const statusFilter = historyFilter("select", "history_status");
-  const sourceFilter = historyFilter("select", "history_source");
+  const shaFilter = historyFilter("input", "sha", dashboard("search"));
+  shaFilter.type = "search";
+  shaFilter.maxLength = 40;
+  shaFilter.placeholder = dashboard("search_hint");
+  const statusFilter = historyFilter("select", "status", scopeText("history_status"));
+  const sourceFilter = historyFilter("select", "source", scopeText("history_source"));
   for (const [select, values] of [
     [
       statusFilter,
       [
         "deployed",
         "no_app_changes",
+        "up_to_date",
         "failure",
         "cancelled",
+        "timed_out",
+        "action_required",
+        "startup_failure",
+        "stale",
+        "skipped",
         "rolled_back",
+        "rollback_unverified",
+        "recovery_required",
+        "success_unverified",
         "post_verification_pending",
         "recovery_coordinator_pending",
-        "scope_blocked"
+        "scope_blocked",
+        "dispatch_not_found"
       ]
     ],
     [sourceFilter, ["auto", "admin", "github"]]
   ]) {
-    const any = node("option", select.getAttribute("aria-label"));
-    any.value = "";
-    select.append(any);
-    for (const value of values) {
-      const option = node("option", productionLabel(value));
+    for (const value of ["", ...values]) {
+      const option = node("option", value ? productionLabel(value) : App.t("recovery_center.origin_all"));
       option.value = value;
       select.append(option);
     }
   }
-  const shaFilter = historyFilter("input", "commit_filter");
-  shaFilter.type = "search";
-  shaFilter.maxLength = 40;
-  shaFilter.placeholder = shaFilter.getAttribute("aria-label");
-  const dateFilter = historyFilter("input", "history_date");
+  const dateFilter = historyFilter("input", "date", scopeText("history_date"));
   dateFilter.type = "date";
+  dateFilter.placeholder = "YYYY-MM-DD";
+  const resetFilters = node("button", App.t("recovery_center.reset"), "btn btn-sm btn-light");
+  resetFilters.type = "button";
+  resetFilters.dataset.productionReset = "";
+  filterRow.append(resetFilters);
   const productionRuns = node("div");
-  const evidenceStatus = node("div", "", "mb-4");
-  const productionNotice = node("div", "", "text-danger mb-3");
-  const productionLive = node("div", "", "text-muted fs-8 mb-2");
-  productionLive.setAttribute("role", "status");
+  const evidenceStatus = node("div");
+  const productionNotice = node("div", "", "text-danger text-break");
   productionNotice.setAttribute("role", "status");
   evidenceStatus.setAttribute("role", "status");
-  productionBody.append(
-    node("h3", productionLabel("deploy_production"), "fw-bold"),
-    productionLive,
-    productionNotice,
-    filterRow,
-    productionRuns,
-    evidenceStatus
-  );
-  productionCard.append(productionBody);
+  runsBody.append(productionNotice, productionLive, activeRuns, runsHeading, filterRow, productionRuns, evidenceStatus);
+  runsCard.append(runsBody);
 
-  const productionActive = run =>
-    ["queued", "in_progress", "waiting", "pending", "requested", "requested_unconfirmed"].includes(run?.status);
+  const { productionActive, productionReadiness } = progressUI;
   const productionStatusLabel = run => {
     const status = run.outcome || run.conclusion || run.status || "pending";
     const key = `update_management.labels.${status}`;
@@ -227,7 +284,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     return a;
   };
   const productionRunKey = run => (run.runId ? run.runId + "-" + run.attempt : "request-" + run.correlation);
-  const { productionProgress, productionJournal } = progressUI.createProductionView({
+  const { productionProgress, productionJournal, hostStage } = progressUI.createProductionView({
     failedStatuses,
     warningStatuses,
     deploymentPhaseLabel,
@@ -249,70 +306,104 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     else url.searchParams.delete("deployRun");
     history.replaceState(history.state, "", url);
   };
-  const renderProductionRuns = runs => {
-    runs = runs.filter(run => {
-      const outcome = deploymentStatus(run);
-      return (
-        (!statusFilter.value || outcome === statusFilter.value) &&
-        (!sourceFilter.value || run.source === sourceFilter.value) &&
-        (!shaFilter.value || String(run.sha || "").startsWith(shaFilter.value.trim().toLowerCase())) &&
-        (!dateFilter.value || App.siteTime.localInput(run.startedAt).startsWith(dateFilter.value))
-      );
-    });
-    const liveKeys = new Set(runs.map(productionRunKey));
+  const renderProductionRuns = all => {
+    const term = shaFilter.value.trim().toLowerCase();
+    const matches = run =>
+      (!statusFilter.value || deploymentStatus(run) === statusFilter.value) &&
+      (!sourceFilter.value || run.source === sourceFilter.value) &&
+      (!term ||
+        (term.startsWith("#")
+          ? !!run.runId && String(run.runId) === term.slice(1)
+          : String(run.sha || "").startsWith(term))) &&
+      (!dateFilter.value || (run.startedAt && App.siteTime.localInput(run.startedAt).startsWith(dateFilter.value)));
+    const running = all.filter(productionActive);
+    const completed = all.filter(run => !productionActive(run));
+    const filtered = completed.filter(matches);
+    const runs = [...running, ...filtered];
+    resetFilters.disabled = !(statusFilter.value || sourceFilter.value || shaFilter.value || dateFilter.value);
+    runCount.textContent = filtered.length + " / " + completed.length;
+    const liveKeys = new Set(all.map(productionRunKey));
     for (const key of productionLogs.keys()) if (!liveKeys.has(key)) productionLogs.delete(key);
-    const signature = JSON.stringify(runs.map(({ journal, ...run }) => run));
+    const confirmation =
+      selectedRun?.startsWith("request-") && all.find(run => run.runId && "request-" + run.correlation === selectedRun);
+    if (confirmation) selectRun(productionRunKey(confirmation));
+    const signature = JSON.stringify([
+      [...liveKeys],
+      selectedRun,
+      runs.map(({ journal, ...run }) => [run, hostStage({ host: run.host, journal })])
+    ]);
     for (const run of runs) productionLogs.get(productionRunKey(run))?.update(productionJournal(run));
     if (signature === productionRunSignature) return;
     productionRunSignature = signature;
     const focused = document.activeElement;
     const focusedRun = focused?.closest("[data-production-run]")?.dataset.productionRun;
-    const previousSelection =
-      selectedRun?.startsWith("request-") &&
-      runs.find(run => run.runId && "request-" + run.correlation === selectedRun);
-    if (previousSelection) selectRun(productionRunKey(previousSelection));
-    const running = runs.find(productionActive);
-    const runningKey = running && productionRunKey(running);
-    const openKey = selectedRun ?? (runningKey === closedProductionRun ? null : runningKey);
+    const expanded = new Set(
+      [...runsBody.querySelectorAll("[data-production-run]:has(details[open])")].map(row => row.dataset.productionRun)
+    );
+    activeRuns.replaceChildren();
     productionRuns.replaceChildren();
-    if (selectedRun && !runs.some(run => productionRunKey(run) === selectedRun))
+    const hiddenSelection = selectedRun && !runs.some(run => productionRunKey(run) === selectedRun);
+    if (selectedRun && !liveKeys.has(selectedRun))
       productionRuns.append(node("p", App.t("admin_p0.deployment_outside_history"), "text-muted mb-2"));
+    else if (hiddenSelection) productionRuns.append(node("p", dashboard("filtered_selection"), "text-muted mb-2"));
     for (const run of runs) {
       const key = productionRunKey(run);
-      const entry = node("details", "", "border-bottom py-3");
+      const live = productionActive(run);
+      const parent = live ? activeRuns : productionRuns;
+      const entry = node("details", "", "release-run");
       entry.dataset.productionRun = key;
-      entry.open = key === openKey;
-      const elapsed = duration(run.startedAt, run.updatedAt);
+      entry.open = key === selectedRun || (live && key !== closedProductionRun);
+      const elapsed = live ? "" : duration(run.startedAt, run.updatedAt);
       const status = deploymentStatus(run);
-      const tone =
+      const color =
         status === "deployed"
-          ? "text-success-emphasis"
+          ? "success"
           : failedStatuses.has(status)
-            ? "text-danger-emphasis"
+            ? "danger"
             : warningStatuses.has(status)
-              ? "text-warning-emphasis"
-              : "";
+              ? "warning"
+              : live
+                ? "primary"
+                : "secondary";
       const timeline = progressUI.createTimeline(productionLabel("deploy_production"));
-      const percent = timeline.render(productionProgress(run, status));
-      const row = node("summary", "", "fw-semibold text-break cursor-pointer");
-      const metadata = [productionLabel(run.source || "github"), short(run.sha), date(run.startedAt), elapsed];
-      row.append(node("span", productionStatusLabel({ status }), tone), " · " + metadata.filter(Boolean).join(" · "));
-      row.append(node("span", percent + "%", "ms-2 me-2 fw-bold"));
-      progressUI.addToggleLabel(entry, row);
+      const progress = productionProgress(run, status);
+      const percent = timeline.render(progress);
+      const row = node("summary", "", "release-run-summary fw-semibold text-break cursor-pointer");
+      const result = node("span", progress.summary, "badge text-wrap text-start badge-light-" + color);
+      if (["success", "danger", "warning"].includes(color)) result.classList.add("text-" + color + "-emphasis");
+      const info = node("span", "", "d-flex flex-wrap align-items-center gap-2");
+      if (run.runId) info.append(node("span", "#" + run.runId + " · " + run.attempt, "text-gray-900 fw-bold"));
+      info.append(node("span", short(run.sha), "font-monospace text-primary"), result);
+      const meta = node("span", "", "fs-7 text-muted");
+      meta.textContent = [productionLabel(run.source || "github"), date(run.startedAt), elapsed]
+        .filter(Boolean)
+        .join(" · ");
+      const description = node("span");
+      description.append(info, meta);
+      const current = live && progress.steps.find(step => step.status === "running");
+      if (current) description.append(node("span", current.label, "d-block text-primary fs-7"));
+      const toggle = node("span", "", "d-flex align-items-center gap-3");
+      toggle.append(node("span", percent + "%", "fw-bold"));
+      progressUI.addToggleLabel(entry, toggle);
+      row.append(description, toggle);
       row.addEventListener("click", event => {
         event.preventDefault();
         const open = !entry.open;
-        for (const sibling of productionRuns.querySelectorAll(":scope > details")) sibling.open = false;
-        if (open) entry.open = true;
-        if (!open && key === runningKey) closedProductionRun = key;
-        selectRun(open ? key : null);
+        if (!live) for (const sibling of productionRuns.querySelectorAll(":scope > details")) sibling.open = false;
+        entry.open = open;
+        if (live) closedProductionRun = open ? null : key;
+        if (open || selectedRun === key) selectRun(open ? key : null);
         productionRunSignature = undefined;
       });
       entry.append(row);
       const content = node("div", "", "mt-2");
       content.append(timeline.element);
       const link = githubRunLink(run);
-      if (link) content.append(link);
+      if (link) {
+        link.className = "btn btn-sm btn-light-primary me-2 my-2";
+        link.prepend(icon("github"));
+        content.append(link);
+      }
       const assessment = run.assessment;
       const centerText = (key, vars) => App.t(["recovery_center", key].join("."), vars);
       if (assessment) {
@@ -324,6 +415,22 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
           at: date(assessment.observedAt || run.updatedAt)
         });
         content.append(line);
+        if (assessment.bound) {
+          const receipt = node("div", "", "release-receipt");
+          for (const [key, value] of [
+            ["before", run.host?.baselineSha],
+            ["target", run.sha],
+            ["observed_sha", assessment.observedSha]
+          ]) {
+            const field = node("div");
+            field.append(
+              node("span", dashboard(key), "fs-8 text-muted"),
+              node("div", value || "—", "font-monospace fs-7 text-break user-select-all")
+            );
+            receipt.append(field);
+          }
+          content.append(receipt);
+        }
         if (assessment.coordinator)
           content.append(
             node(
@@ -408,6 +515,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         }
       }
       const workflow = node("details", "", "my-3");
+      workflow.open = expanded.has(key);
       workflow.append(node("summary", progressText("workflow_steps"), "cursor-pointer fw-semibold"));
       for (const step of run.steps || []) {
         const result = step.conclusion || step.status || "pending";
@@ -438,30 +546,41 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       journal.append(log.element);
       content.append(journal);
       entry.append(content);
-      productionRuns.append(entry);
+      parent.append(entry);
       log.update(productionJournal(run));
       if (key === focusedRun) {
-        const target =
-          log.element.contains(focused) && entry.open
+        const target = !entry.open
+          ? row
+          : log.element.contains(focused)
             ? focused
-            : focused.tagName === "A" && entry.open && link
-              ? link
-              : row;
-        target.focus({ preventScroll: true });
+            : focused.tagName === "A"
+              ? [...content.querySelectorAll("a")].find(a => a.href === focused.href)
+              : focused.matches("details details > summary")
+                ? workflow.firstChild
+                : row;
+        (target?.isConnected ? target : row).focus({ preventScroll: true });
       }
     }
-    if (!runs.length) productionRuns.append(node("p", productionLabel("no_deployment"), "text-muted"));
+    if (!filtered.length && !hiddenSelection) {
+      const message = completed.length ? dashboard("no_match") : dashboard("no_history");
+      productionRuns.append(node("p", message, "text-muted py-4 text-center mb-0"));
+    }
   };
-  filterRow.addEventListener("input", () => {
-    productionRunSignature = undefined;
-    renderProductionRuns(productionSnapshot?.runs || []);
-  });
+  const filterHistory = () => renderProductionRuns(productionSnapshot?.runs || []);
+  shaFilter.addEventListener("input", filterHistory);
+  dateFilter.addEventListener("change", filterHistory);
+  resetFilters.onclick = () => {
+    shaFilter.value = statusFilter.value = sourceFilter.value = dateFilter.value = "";
+    dateFilter._flatpickr?.clear(false);
+    window.jQuery?.([statusFilter, sourceFilter]).trigger("change.select2");
+    filterHistory();
+    shaFilter.focus();
+  };
   const renderProduction = data => {
     if (!active() || !data) return;
     productionSnapshot = data;
     overview?.update(state, productionSnapshot);
     showCandidates();
-    patchProductionConnection();
     productionNotice.textContent = data.transportError
       ? App.t("update_management.action_error", {
           ...data.transportError,
@@ -473,7 +592,10 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       : data.error
         ? operationError(data.error)
         : "";
-    renderProductionRuns((data.runs || []).slice(0, 7));
+    observed.textContent = data.historyObservedAt
+      ? dashboard("observed", { at: date(data.historyObservedAt * 1000) })
+      : "";
+    renderProductionRuns(data.runs || []);
     evidenceStatus.replaceChildren();
     if (data.fullCiRun) {
       const evidence = data.evidence;
@@ -1351,46 +1473,46 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   panel.replaceChildren(
     header,
-    ...(overview ? [overview.element] : []),
-    unavailable,
-    summary,
-    center,
     productionCard,
-    economyCard,
-    progressCard,
+    runsCard,
+    ...(overview ? [overview.element] : []),
+    center,
     changesCard,
+    progressCard,
     versionsCard,
-    historyCard
+    historyCard,
+    economyCard
   );
-
+  for (const input of [statusFilter, sourceFilter]) {
+    if (window.jQuery?.fn?.select2) {
+      enhance(input);
+      const select = window.jQuery(input);
+      select.on("change.production", filterHistory);
+      plugins.push(() => select.off(".production"));
+    } else input.onchange = filterHistory;
+  }
+  if (window.flatpickr) {
+    const picker = window.flatpickr(dateFilter, {
+      dateFormat: "Y-m-d",
+      locale: vi && window.flatpickr.l10ns?.vi ? "vi" : "default"
+    });
+    plugins.push(() => picker.destroy());
+  }
   void loadCoordinator();
   const summaryRefs = {};
-  const makeSummaryCard = (key, label) => {
-    const col = node("div", "", "col-md-6 col-xl-3");
-    const card = node("div", "", "card border h-100");
-    const body = node("div", "", "card-body p-4");
-    const value = node("div", "—", "fs-3 fw-bold text-gray-900");
-    const sub = node("div", "", "text-muted fs-8 mt-1 text-break");
-    body.append(value, node("div", label, "text-muted fw-semibold fs-7 mt-1"), sub);
-    card.append(body);
-    col.append(card);
-    summaryRefs[key] = { value, sub };
-    return col;
-  };
-
-  const scopeText = (key, vars) => App.t(`update_management.release_scope.${key}`, vars);
-  summary.append(
-    makeSummaryCard("runtime", scopeText("runtime")),
-    makeSummaryCard("remote", scopeText("remote")),
-    makeSummaryCard("evaluated", scopeText("evaluated")),
-    makeSummaryCard("verified", scopeText("verified"))
-  );
-  const scopeState = node("p", "", "fw-semibold mb-1");
-  scopeState.setAttribute("role", "status");
-  scopeState.dataset.releaseScopeStatus = "1";
-  const scopeCounts = node("p", "", "text-muted");
-  const scopeOpen = node("button", scopeText("details"), "btn btn-sm btn-light-primary mb-5");
-  scopeOpen.type = "button";
+  for (const key of ["runtime", "target"]) {
+    const block = node("div", "", "release-endpoint");
+    const value = node("span", "—", "fs-4 fw-bold text-gray-900 text-break");
+    const commit = node("span", "", "fs-7 font-monospace text-break");
+    const time = node("div", "", "fs-8 text-muted mt-1 text-break");
+    const label = node("div", App.t(`recovery_center.${key}`), "d-flex align-items-center fs-7 fw-semibold gap-2 mb-2");
+    label.prepend(icon(key === "runtime" ? "cloud" : "github", "fs-4"));
+    const line = node("div", "", "d-flex flex-wrap gap-2 align-items-baseline");
+    line.append(value, commit);
+    block.append(label, line, time);
+    summaryRefs[key] = { value, commit, time };
+    versions.append(block);
+  }
   const scopeDialog = node("dialog", "", "rounded border bg-body text-body p-5 overflow-auto");
   scopeDialog.setAttribute("aria-label", scopeText("details"));
   scopeDialog.classList.add("w-75", "mw-650px");
@@ -1405,7 +1527,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     updateScopeFiles(state.release?.analysis);
   };
   scopeDialog.addEventListener("close", () => updateScopeFiles(null));
-  summary.after(scopeState, scopeCounts, scopeOpen, scopeDialog);
+  productionCard.after(scopeDialog);
   let scopeExpiry;
   let scopePager = null;
   let scopeHash = "";
@@ -1462,14 +1584,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       }
     });
   }
-
-  const displayedScope = release => {
-    if (!["UP_TO_DATE", "NO_APP_CHANGES", "UPDATE_AVAILABLE", "DRIFT", "BLOCKED"].includes(release?.state))
-      return "UNKNOWN";
-    const reference = release.runtime?.verifiedAt || release.remoteObservedAt || release.checkedAt;
-    const age = Date.now() - Date.parse(reference);
-    return Number.isFinite(age) && age >= -5000 && age <= 90000 ? release.state : "UNKNOWN";
-  };
 
   const badge = (text, color) => node("span", text, "badge badge-light-" + color);
 
@@ -1546,41 +1660,77 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const countsText = counts => (counts ? centerLabel("impact", counts) : centerLabel("impact_unknown"));
   const knownDeployments = () =>
     new Set((productionSnapshot?.runs || []).filter(run => run.assessment?.eligibleHistory).map(run => run.sha));
-  const impactLine = node("p", "", "text-break text-muted fs-7 mb-3");
   const matchReceipt = node("div", "", "mb-3 d-flex flex-wrap align-items-center gap-2");
   versionsBody.prepend(matchReceipt);
-  scopeCounts.after(impactLine);
   const recoveryBlocked = () => Boolean(state.safety?.blocker);
+  function deploymentHint(check) {
+    if (state.available === undefined) return rc("loading");
+    if (state.available === false)
+      return App.t("frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host");
+    if (!canWrite) return App.t("frontend.admin_updates.deploy_permission_required");
+    if (actionBusy) return App.t("frontend.admin_updates.waiting");
+    if (check.busy) return productionLabel("already_running");
+    if (recoveryBlocked()) return centerLabel(state.safety.blocker);
+    if (check.scope === "UP_TO_DATE" || check.scope === "NO_APP_CHANGES") return dashboard("no_action");
+    if (check.scope !== "UPDATE_AVAILABLE") {
+      const reason = check.scope === state.release?.state && deploymentReason(state.release.reason);
+      return reason || centerLabel("refresh_needed");
+    }
+    if (!check.historyOk) return dashboard("history_unknown");
+    if (!check.sourceOk || !check.runtimeOk || !check.targetOk) return dashboard("changed");
+    if (!check.safetyOk) return dashboard("safety_unknown");
+    if (!check.ciOk) return App.t("frontend.admin_updates.target_ci_not_verified");
+    return dashboard("ready");
+  }
   const updateControls = () => {
-    const ok = state.available !== false;
-    unavailable.classList.toggle("d-none", ok);
-    unavailable.textContent = ok
-      ? ""
-      : App.t("frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host");
-    checkButton.disabled = !canWrite || actionBusy || !ok || isRunning(state);
-    const releaseState = displayedScope(state.release);
-    const blockedReason = !canWrite
-      ? "updates.write"
-      : actionBusy
-        ? "frontend.admin_updates.waiting"
-        : !ok
-          ? "frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host"
-          : recoveryBlocked()
-            ? "recovery_center." + state.safety.blocker
-            : releaseState !== "UPDATE_AVAILABLE"
-              ? "update_management.release_scope." + releaseState
-              : state.ci?.verified !== true || !!productionSnapshot?.transportError || !!productionSnapshot?.error
-                ? "frontend.admin_updates.target_ci_not_verified"
-                : isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true
-                  ? "update_management.labels.already_running"
-                  : "";
-    deployButton.disabled = Boolean(blockedReason);
-    deployBlockReason.textContent = blockedReason
-      ? blockedReason === "updates.write"
-        ? App.t("frontend.admin_updates.deploy_permission_required")
-        : App.t(blockedReason)
-      : "";
-    deployBlockReason.classList.toggle("d-none", releaseState !== "UPDATE_AVAILABLE" || !blockedReason);
+    const check = productionReadiness(state, productionSnapshot);
+    clearTimeout(scopeExpiry);
+    if (Number.isFinite(check.expiresAt))
+      scopeExpiry = setTimeout(updateControls, Math.max(0, check.expiresAt - Date.now()));
+    const tone = {
+      UP_TO_DATE: "success",
+      NO_APP_CHANGES: "success",
+      UPDATE_AVAILABLE: "primary",
+      DRIFT: "danger",
+      BLOCKED: "danger"
+    };
+    scopeState.className = "badge text-wrap text-start badge-light-" + (tone[check.scope] || "warning");
+    scopeState.textContent = state.available === undefined ? rc("loading") : scopeText(check.scope);
+    const putCheck = (key, valid, value, fallback = scopeText("ci_pending")) => {
+      const field = checkValues[key];
+      const style = valid ? "text-success-emphasis" : "text-warning-emphasis";
+      if (field.textContent === (valid ? value : fallback) && field.classList.contains(style)) return;
+      field.className = "fw-semibold text-end text-break " + style;
+      field.replaceChildren(icon(valid ? "check-circle" : "information-2", "fs-5 me-1"), valid ? value : fallback);
+    };
+    const nodes = Object.values(state.release?.runtime?.nodes || {});
+    const healthy = nodes.filter(item => item.healthy).length;
+    putCheck(
+      "runtime",
+      check.runtimeOk,
+      nodes.length ? dashboard("nodes", { healthy, total: nodes.length }) : scopeText("healthy")
+    );
+    putCheck("scope", check.targetOk, short(state.release?.evaluatedSha));
+    putCheck("ci", check.ciOk && check.targetOk, scopeText("ci_verified"));
+    putCheck(
+      "safety",
+      check.safetyOk,
+      dashboard("clear"),
+      recoveryBlocked() ? dashboard("locked") : centerLabel("unknown")
+    );
+    putCheck(
+      "history",
+      check.historyOk && check.sourceOk && !check.busy,
+      dashboard("idle"),
+      check.busy ? productionLabel("in_progress") : centerLabel("unknown")
+    );
+    checkButton.disabled = !canWrite || actionBusy || state.available !== true || isRunning(state);
+    deployButton.disabled = !canWrite || actionBusy || !check.approval;
+    const hint = deploymentHint(check);
+    if (hint !== deployBlockReason.textContent) deployBlockReason.textContent = hint;
+    deployBlockReason.classList.toggle("text-success-emphasis", !deployButton.disabled);
+    deployBlockReason.classList.toggle("text-muted", deployButton.disabled);
+    patchProductionConnection(check.historyOk);
     for (const button of versionsBody.querySelectorAll("[data-rollback]")) {
       button.disabled =
         !canWrite ||
@@ -1592,11 +1742,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   };
 
   const patchSummary = data => {
-    clearTimeout(scopeExpiry);
     const release = data.release;
     const analysis = release?.analysis;
     const runtime = release?.runtime;
-    const displayed = displayedScope(release);
     const free = data.safety?.backupFreeBytes;
     const impact =
       data.impact?.targetSha === data.latest?.sha && data.impact?.baselineSha === data.current?.sha
@@ -1604,22 +1752,22 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         : null;
     impactLine.textContent = [
       countsText(impact?.counts),
-      Number.isSafeInteger(free) ? centerLabel("space", { gb: (free / 1024 ** 3).toFixed(1) }) : "",
-      data.safety?.blocker ? centerLabel(data.safety.blocker) : centerLabel("repeat_checks")
+      Number.isSafeInteger(free) ? centerLabel("space", { gb: (free / 1024 ** 3).toFixed(1) }) : ""
     ]
       .filter(Boolean)
-      .join(" · ");
-    const putSha = (key, value, extra) => {
+      .join(" ");
+    impactLine.classList.toggle("release-migration", impact?.counts?.migration > 0);
+    const putSha = (key, sha, commit, at) => {
       const ref = summaryRefs[key];
-      ref.value.textContent = short(value);
-      ref.value.title = value || "";
-      ref.sub.textContent = extra || "";
+      const version = sha && sha === commit?.sha ? commit.version : "";
+      ref.value.textContent = version ? "v" + version : short(sha);
+      ref.commit.textContent = version ? short(sha) : "";
+      ref.commit.parentElement.title = sha || "";
+      ref.time.textContent = date(at);
     };
-    putSha("runtime", runtime?.deployedSha, data.current?.sha === runtime?.deployedSha ? data.current?.version : "");
-    putSha("remote", release?.remoteSha, date(release?.remoteObservedAt));
-    putSha("evaluated", release?.evaluatedSha);
-    summaryRefs.verified.value.textContent = date(runtime?.verifiedAt);
-    scopeState.textContent = scopeText(displayed);
+    putSha("runtime", runtime?.deployedSha, data.current, runtime?.verifiedAt);
+    putSha("target", release?.remoteSha, data.latest, release?.remoteObservedAt);
+    repositoryName.textContent = release?.repository ? release.repository + " / main" : "";
     scopeCounts.textContent = scopeText("counts", {
       ahead: analysis?.ahead ?? "—",
       behind: analysis?.behind ?? "—",
@@ -1638,7 +1786,12 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     row("policy", analysis?.policyVersion);
     row("reason", release?.reason && (deploymentReason(release.reason) || scopeText("reason_unavailable")));
     row("actions", analysis?.requiredActions?.map(action => scopeText(action)).join(", "));
-    row("ci", data.ci?.verified === true ? scopeText("ci_verified") : scopeText("ci_pending"));
+    row(
+      "ci",
+      data.ci?.verified === true && data.ci.sha === release?.remoteSha && data.ci.sha
+        ? scopeText("ci_verified")
+        : scopeText("ci_pending")
+    );
     const nodes = Object.entries(runtime?.nodes || {});
     if (nodes.length)
       row(
@@ -1653,6 +1806,21 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     const countLabels = Object.entries(analysis?.counts || []).map(([kind, count]) => scopeText(kind) + " · " + count);
     row("scope", countLabels.join(", "));
     const repository = release?.repository;
+    const ciLink =
+      data.ci?.sha === release?.remoteSha &&
+      release?.remoteSha &&
+      githubRunLink({
+        repository,
+        runId: data.ci.url?.split("/").pop(),
+        url: data.ci.url
+      });
+    scopeLinks.querySelector("a")?.remove();
+    if (ciLink) {
+      ciLink.className = "btn btn-sm btn-link text-primary py-1";
+      ciLink.textContent = dashboard("open_ci");
+      ciLink.prepend(icon("github", "fs-5"));
+      scopeLinks.append(ciLink);
+    }
     const link =
       /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository || "") &&
       /^[a-f0-9]{40}$/.test(analysis?.baselineSha || "") &&
@@ -1666,17 +1834,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     }
     scopeDetail.replaceChildren(details, ...(link ? [link] : []));
     updateScopeFiles(analysis);
-    if (displayed !== "UNKNOWN") {
-      const observed = Date.parse(runtime?.verifiedAt || release?.remoteObservedAt || release?.checkedAt);
-      scopeExpiry = setTimeout(
-        () => {
-          if (!active()) return;
-          scopeState.textContent = scopeText("UNKNOWN");
-          updateControls();
-        },
-        Math.max(0, observed + 90001 - Date.now())
-      );
-    }
   };
 
   const renderChangeSummary = (target, summary, sha) => {
@@ -1794,7 +1951,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       } else toast(App.t("frontend.admin_updates.rollback_started"));
     } catch (error) {
       toast(error.message || App.t("frontend.admin_updates.rollback_failed"), true);
-      if (active() && (!error.status || error.status >= 500)) await load();
+      if (active() && (!error.status || error.status === 409 || error.status >= 500)) await load();
     } finally {
       actionBusy = false;
       if (active()) updateControls();
@@ -2043,9 +2200,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   const applyMeta = (data, version = liveVersion) => {
     if (!active() || !data || metaVersion > version) return;
-    const { state: ignoredState, history: ignoredHistory, ...meta } = data;
+    const { state: ignoredState, history: ignoredHistory, production: ignoredProduction, ...meta } = data;
     metaVersion = ++liveVersion;
-    state = { ...state, ...meta };
+    state = { state: state.state, ...meta };
     overview?.update(state, productionSnapshot);
     patchSummary(state);
     patchChanges(state.changes);
@@ -2072,66 +2229,76 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   checkButton.addEventListener("click", async () => {
     if (!active() || !canWrite || actionBusy) return;
     actionBusy = true;
-    checkButton.disabled = true;
+    updateControls();
+    checkButton.setAttribute("aria-busy", "true");
     try {
       const version = liveVersion;
       const response = await request("/check", { method: "POST", body: {} });
-      applyMeta(response?.data || response, version);
+      applySnapshot(response?.data || response, version);
       toast(App.t("frontend.admin_updates.update_check_completed"));
     } catch (error) {
       toast(error.message || App.t("frontend.admin_updates.update_check_failed"), true);
     } finally {
+      checkButton.removeAttribute("aria-busy");
       actionBusy = false;
       if (active()) updateControls();
     }
   });
 
   deployButton.addEventListener("click", async () => {
-    const sha = state.latest?.sha;
-    if (!active() || !canWrite || actionBusy || deployButton.disabled || !/^[a-f0-9]{40}$/.test(sha || "")) return;
+    if (!active() || !canWrite || actionBusy || deployButton.disabled) return;
+    const { approval } = productionReadiness(state, productionSnapshot);
+    if (!approval) return updateControls();
+    const sha = state.latest.sha;
+    const review = [
+      App.t("update_management.confirm_deploy", {
+        sha,
+        repository: state.release.repository,
+        baseline: short(state.current.sha)
+      }),
+      impactLine.textContent,
+      dashboard("maintenance"),
+      centerLabel("repeat_checks")
+    ].join("\n");
+    const stillValid = () => {
+      if (!active()) return false;
+      if (approval === productionReadiness(state, productionSnapshot).approval) return true;
+      toast(dashboard("changed"), true);
+      return false;
+    };
     actionBusy = true;
     updateControls();
     try {
-      if (
-        !(await App.confirm(
-          App.t("update_management.confirm_deploy", { sha: short(sha) }) + " " + impactLine.textContent
-        )) ||
-        !active()
-      )
+      if (!(await App.confirm(review, { signal: overviewController.signal, waitForClose: true })) || !stillValid())
         return;
-      if (!(await App.ensureRecentAuth()) || !active()) return;
-      if (
-        state.latest?.sha !== sha ||
-        recoveryBlocked() ||
-        displayedScope(state.release) !== "UPDATE_AVAILABLE" ||
-        state.ci?.verified !== true
-      ) {
-        toast(App.t("frontend.admin_updates.target_ci_not_verified"), true);
-        return;
-      }
-      const version = productionVersion;
+      if (!(await App.ensureRecentAuth()) || !stillValid()) return;
       const response = await request("/deploy", { method: "POST", body: { confirm: "DEPLOY", sha } });
+      if (!active()) return;
       const result = response?.data || response;
+      const job = result.job;
       if (
-        result.job &&
-        (version === productionVersion ||
-          !productionSnapshot?.runs?.some(
-            run =>
-              (result.job.runId && run.runId === result.job.runId && run.attempt === result.job.attempt) ||
-              (result.job.correlation && run.correlation === result.job.correlation)
-          ))
+        job &&
+        job.repository === productionSnapshot?.repository &&
+        job.repositoryId === productionSnapshot.repositoryId
       ) {
-        const runs = (productionSnapshot?.runs || []).filter(run =>
-          result.job.runId
-            ? run.runId !== result.job.runId || run.attempt !== result.job.attempt
-            : run.correlation !== result.job.correlation
+        // A matching workflow may already have replaced the pending request.
+        const runs = productionSnapshot.runs;
+        const observed = runs.find(
+          run =>
+            run.sha === job.sha &&
+            run.repositoryId === job.repositoryId &&
+            (job.runId
+              ? run.runId === job.runId && run.attempt === job.attempt
+              : job.correlation && run.correlation === job.correlation)
         );
-        onProduction({ ...productionSnapshot, runs: [result.job, ...runs] });
+        selectRun(productionRunKey(observed || job));
+        if (!observed) onProduction({ ...productionSnapshot, runs: [job, ...runs] });
+        else renderProductionRuns(runs);
       }
       toast(productionLabel(result.started ? "requested" : result.reason || "up_to_date"));
     } catch (error) {
       toast(error.message || App.t("frontend.admin_updates.unable_to_start_deployment"), true);
-      if (active() && (!error.status || error.status >= 500)) await load();
+      if (active() && (!error.status || error.status === 409 || error.status >= 500)) await load();
     } finally {
       actionBusy = false;
       if (active()) updateControls();
@@ -2185,14 +2352,17 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     watchGeneration++;
     patchProductionConnection();
   };
-  function patchProductionConnection() {
+  function patchProductionConnection(historyOk = productionReadiness(state, productionSnapshot).historyOk) {
     productionLive.textContent = productionSnapshot?.runs?.some(productionActive)
-      ? progressText(socket?.connected && !productionSnapshot.transportError ? "live" : "reconnecting")
+      ? progressText(socket?.connected && historyOk ? "live" : "reconnecting")
       : "";
   }
   const onVisibility = () => {
     if (document.hidden) clearTimeout(coordinatorTimer);
-    else void loadCoordinator();
+    else {
+      updateControls();
+      void loadCoordinator();
+    }
   };
 
   socket?.on("connect", onConnect);
@@ -2205,7 +2375,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   socket?.on("system:updates:history", onHistory);
   document.addEventListener("visibilitychange", onVisibility);
 
-  const status = node("div", "", "mb-4 text-muted");
+  const status = node("div", "", "text-muted");
   status.dataset.updatesStatus = "1";
   panel.prepend(status);
   let loadGeneration = 0;
