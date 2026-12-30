@@ -55,7 +55,7 @@ async function snapshots() {
     return { item, doc, raw, managedTarget, version: revision([item.id, raw, doc?.updatedAt, dependencies, envs]) };
   });
 }
-function safe(snapshot, check, canWrite) {
+function safe(snapshot, check, canOperate) {
   const { item, doc, raw, version } = snapshot;
   const configured = raw !== null && raw !== undefined && String(raw) !== "";
   const source = doc ? "config" : configured ? "environment" : "missing";
@@ -77,8 +77,9 @@ function safe(snapshot, check, canWrite) {
     source,
     storage,
     updatedAt: doc?.updatedAt || null,
-    editable: !snapshot.managedTarget && canWrite && providers.encryptionReady(),
-    canProtect: !snapshot.managedTarget && canWrite && providers.encryptionReady() && storage === "legacy",
+    editable: !snapshot.managedTarget && canOperate,
+    canProtect: !snapshot.managedTarget && canOperate && storage === "legacy",
+    canValidate: canOperate && configured,
     version,
     validationMode: item.mode,
     validation: {
@@ -87,8 +88,21 @@ function safe(snapshot, check, canWrite) {
     }
   };
 }
+const scopes = {
+  configured: item => item.configured,
+  missing: item => !item.configured,
+  legacy: item => item.storage === "legacy",
+  needsCheck: item => item.configured && ["unverified", "stale", "invalid"].includes(item.validation.status)
+};
 async function list(req, query = {}) {
   requireGrant(req, "secrets.read");
+  const { scope = "", storage = "", validation = "" } = query;
+  if (
+    (scope !== "" && !Object.keys(scopes).includes(scope)) ||
+    !["", "encrypted", "environment", "legacy", "missing"].includes(storage) ||
+    !["", "valid", "invalid", "stale", "unverified", "managed"].includes(validation)
+  )
+    throw new AppError(400, "errors.validation");
   const [all, checks, push, webhook] = await Promise.all([
     snapshots(),
     CredentialCheck.find({}).select("+fingerprint").lean(),
@@ -96,8 +110,9 @@ async function list(req, query = {}) {
     WebhookEndpoint.aggregate([{ $group: { _id: null, count: { $sum: 1 }, updatedAt: { $max: "$updatedAt" } } }])
   ]);
   const byId = new Map(checks.map(item => [item._id, item]));
-  const write = permissions.can(req.user, "secrets.write");
-  let items = all.map(snapshot => safe(snapshot, byId.get(snapshot.item.id), write));
+  const encryptionReady = providers.encryptionReady();
+  const canOperate = permissions.can(req.user, "secrets.write") && encryptionReady;
+  let items = all.map(snapshot => safe(snapshot, byId.get(snapshot.item.id), canOperate));
   for (const [id, label, env] of [
     ["env.jwt", "JWT signing key", "JWT_SECRET"],
     ["env.encryption", "Credential / TOTP encryption key", "TOTP_ENCRYPTION_KEY"],
@@ -116,6 +131,7 @@ async function list(req, query = {}) {
       storage: configured ? "environment" : "missing",
       updatedAt: null,
       editable: false,
+      canValidate: false,
       validationMode: "managed",
       validation: { status: "managed", checkedAt: null }
     });
@@ -135,19 +151,36 @@ async function list(req, query = {}) {
       storage: configured ? "encrypted" : "missing",
       updatedAt: updatedAt || null,
       editable: false,
+      canValidate: false,
       validationMode: "managed",
       validation: { status: "managed", checkedAt: null }
     });
-  const search = String(query.search || "")
-    .trim()
-    .toLowerCase()
-    .slice(0, 100);
+  const fold = value => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
+  const search = fold(
+    String(query.search || "")
+      .trim()
+      .slice(0, 100)
+  );
+  const matchesSearch = item => {
+    const fields = [item.id, item.provider, item.module, item.label];
+    if (req.t)
+      fields.push(
+        req.t("frontend.credentials.modules." + item.module),
+        req.t("frontend.credentials.labels." + item.id.replaceAll(".", "_"))
+      );
+    return fields.some(value => fold(value).includes(search));
+  };
   const group = String(query.provider || "");
   const availableProviders = [...new Set(items.map(item => item.provider))];
+  const summary = { total: items.length };
+  for (const [key, matches] of Object.entries(scopes)) summary[key] = items.filter(matches).length;
   items = items.filter(
     item =>
+      (!scope || scopes[scope](item)) &&
+      (!storage || item.storage === storage) &&
+      (!validation || item.validation.status === validation) &&
       (!group || item.provider === group) &&
-      (!search || [item.provider, item.module, item.label].some(value => value.toLowerCase().includes(search)))
+      (!search || matchesSearch(item))
   );
   const total = items.length;
   const page = Math.max(1, Math.min(10000, Math.floor(Number(query.page) || 1)));
@@ -157,8 +190,9 @@ async function list(req, query = {}) {
     total,
     page,
     limit,
+    summary,
     providers: availableProviders,
-    encryptionReady: providers.encryptionReady()
+    encryptionReady
   };
 }
 async function snapshot(id, expectedVersion) {

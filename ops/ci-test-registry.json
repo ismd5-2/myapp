@@ -175,6 +175,7 @@
     "test/browser/http-error-pages.browser.test.js",
     "test/browser/incident-center.test.js",
     "test/browser/ismd5-audit.browser.test.js",
+    "test/browser/keyring-center.test.js",
     "test/browser/load-balancer.test.js",
     "test/browser/login-approval.browser.test.js",
     "test/browser/login-methods.test.js",

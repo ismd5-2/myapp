@@ -272,9 +272,9 @@ test("UI3 Admin Credentials uses one page pager with masked secret operations an
   assert.match(src, /mode: "page"/);
   assert.match(src, /fetchPage: async \(\{ page, limit, query, signal \}\)/);
   assert.match(src, /return request\("\?" \+ params, \{ signal \}\)/);
-  assert.match(src, /pager\.reload\(\{ search: search\.value\.trim\(\), provider: provider\.value \}\)/);
-  assert.match(src, /await pager\.ready/);
-  assert.match(src, /pager\?\.destroy\(\)/);
+  assert.match(src, /pager\.reload\(query\)/);
+  assert.match(src, /pager\.refresh\(\)/);
+  assert.match(src, /pager\.destroy\(\)/);
   assert.match(src, /App\.actionMenu\(/);
   assert.match(src, /App\.confirm\(/);
   assert.doesNotMatch(src, /App\.infiniteTable\(/);

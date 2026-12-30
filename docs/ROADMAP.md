@@ -1,3 +1,7 @@
+## [Nghiệm thu Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
+
+Dùng tài khoản chỉ xem và tài khoản được phép ghi trên môi trường thử. Đối chiếu số đếm sau khi lọc, thay giá trị ở phiên thứ hai và kiểm tra kết quả cũ. Với khóa thử, xác minh việc ưu tiên cấu hình so với biến môi trường, thử kết nối nhà cung cấp và hủy bản xem trước chuyển đổi. Giữ bản sao độc lập của khóa cũ khi diễn tập khôi phục.
+
 ## [Nghiệm thu công cụ Facebook · 1.192.0](FACEBOOK_MESSENGER.md)
 
 Trên tài khoản thử được phép, kiểm tra UID, xác minh phiên, theo dõi nhóm và đọc trạng thái. Đối chiếu từng thay đổi thật trong Messenger. Thử riêng Go 2.4.3 theo nền tảng và kiểm tra tình huống phiên hết hạn, từ chối quyền và ngắt khi đang xử lý. Kiểm tra lại danh mục khi thư viện phát hành bản mới.

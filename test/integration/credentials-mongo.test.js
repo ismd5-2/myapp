@@ -98,6 +98,21 @@ test(
       assert.ok(credentialTotal >= 19);
       assert.equal(list.payload.data.limit, 100);
       assert.equal(list.payload.data.items.length, Math.min(100, credentialTotal));
+      const { summary } = list.payload.data;
+      assert.equal(summary.total, credentialTotal);
+      assert.equal(summary.legacy, 1);
+      assert.ok(list.payload.data.items.every(item => item.canValidate === false));
+      const legacy = await reader.request(
+        path + "?scope=needsCheck&storage=legacy&validation=unverified&provider=SMTP&search=SMTP_PASSWORD"
+      );
+      assert.deepEqual(
+        legacy.payload.data.items.map(item => item.id),
+        ["smtp_password"]
+      );
+      assert.deepEqual(legacy.payload.data.summary, summary);
+      assert.equal((await reader.request(path + "?storage=unknown")).status, 400);
+      assert.equal((await reader.request(path + "?scope=legacy&scope=missing")).status, 400);
+      assert.equal((await outsider.request(path + "?validation=unknown")).status, 403);
       const pagedIds = [];
       for (let page = 1; page <= Math.ceil(Math.min(100, credentialTotal) / 10); page++) {
         const result = await reader.request(path + "?page=" + page);
@@ -149,6 +164,10 @@ test(
       smtp = await find(writer, "smtp_password");
       assert.equal(smtp.storage, "encrypted");
       assert.equal(smtp.editable, true);
+      assert.equal(smtp.canValidate, true);
+      const protectedList = await writer.request(path + "?scope=legacy");
+      assert.equal(protectedList.payload.data.total, 0);
+      assert.equal(protectedList.payload.data.summary.legacy, 0);
       await until(() => reader.live.events.some(([name]) => name === "admin:credentials"));
       assert.equal(
         outsider.live.events.some(([name]) => name === "admin:credentials"),
@@ -220,8 +239,13 @@ test(
       assert.equal(result.payload.data.status, "valid");
       assert.equal(result.payload.data.mode, "local");
       assert.equal((await find(writer, "tmproxy_api_key")).validation.status, "valid");
+      const verified = await reader.request(path + "?scope=needsCheck&provider=TMProxy");
+      assert.equal(verified.payload.data.total, 0);
       await services.config.set("tmproxy_api_key", "changed-proxy-fixture");
       assert.equal((await find(writer, "tmproxy_api_key")).validation.status, "stale");
+      const stale = await reader.request(path + "?scope=needsCheck&provider=TMProxy&validation=stale");
+      assert.equal(stale.payload.data.total, 1);
+      assert.equal(stale.payload.data.summary.needsCheck, verified.payload.data.summary.needsCheck + 1);
       await services.config.set("security_cloudflare_api_token", secrets[4]);
       const cloudflare = await find(writer, "security_cloudflare_api_token");
       let providerUrl;
@@ -309,6 +333,7 @@ test(
         false
       );
       const missingKey = await find(writer, "smtp_password");
+      assert.equal(missingKey.canValidate, false);
       assert.equal(
         (
           await writer.request(path + "/smtp_password", "PATCH", {
