@@ -170,7 +170,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   }
 
   async function renderLoadBalancer() {
-    await loadScript("/api/admin/assets/js/vps-fleet.js");
+    await Promise.all([
+      loadScript("/api/admin/assets/js/vps-fleet.js"),
+      (has("vps.provision") || has("vps.configure")) && loadScript("/api/admin/assets/js/vps-enrollment.js")
+    ]);
     if (destroyed || current !== "loadbalancer") return;
     const managed = node("div");
     host.append(managed);

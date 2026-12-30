@@ -9164,12 +9164,12 @@
     "loadbalancer": {
       "summary": "Manage VPS lifecycle from SSH details: install dependencies and managed access, configure shared state, deliver an immutable approved image and admit verified nodes to Load Balance. A separate worker continues after the browser closes or the web process restarts. The existing A/B controller remains in a compatibility section.",
       "prepare": "Open Advanced System → Infrastructure & defense → VPS & Load Balance. Viewing requires loadbalancer.read; inspection vps.inspect; editing vps.configure; provisioning/rebuild/drain/resume vps.provision; removal vps.remove; release policy vps.release. Admin entry requires trusted-device verification. Provide a root or sudo SSH account, address/port and password or private key. Initial x86_64 targets are Ubuntu22/24, Debian12/13 and Alma/Rocky/RHEL/CentOS Stream9. The tool does not upgrade the host OS. Actual disk/RAM capacity and SSH connectivity between hosts are required. A dedicated worker requires an active app VPS so primary maintenance retains a serving peer.",
-      "steps": "Expand Add VPS and enter the label, address, SSH port, account and authentication method. Choose an app node or background worker; a separate sudo password is optional.\nObserve the SSH fingerprint or provide an independently known one. Compare it with your provider when available: first-contact observation is TOFU, not independent verification.\nChoose Install & join and confirm the address/fingerprint once. Bootstrap credentials are encrypted, expire after24hours, and are purged earlier once managed access works.\nOpen the operation details. The tool installs missing components, creates private SSH forwards, mounts shared storage, imports the approved image and checks readiness, DB/Redis, addon identity and cross-host storage before traffic admission.\nUse the table action menu to edit a VPS in a record modal. Metadata can be saved alone; changed connections/roles and Save & rebuild create durable operations. The working connection is retained until the candidate is verified.\nInspect connection & services reads actual diagnostics without reinstalling. Drain pauses new traffic and claims; Resume verifies and rejoins.\nRemove from {{appName}} withdraws routing, waits for work, checks data and removes owned resources after one confirmation. Unreachable hosts remain cleanup_pending.\nEnable automatic GitHub updates to use the existing CI/deploy pipeline. The primary verifies a release before peers receive the same artifact one at a time. One failed candidate pauses the rest. Disable automatic updates to pause the policy; enable it again to catch up with approved main.\nThe verified image/helper is installed before private storage setup. Retries of old plans use this order while preserving completed checkpoints. Removing a host with an older helper may first transfer the approved image solely to update cleanup support; it does not deploy the app.\nRemoving a host with an old helper transfers a small helper-only image containing the two fixed helper files, derived from the current CI-verified running image. The receipt binds source image ID, release SHA, layers, config and file hashes. No application is deployed. Dedicated artifact SSH streams negotiate compression; progress counts the original bytes so image-size progress stays consistent.",
+      "steps": "Choose Install new VPS and enter the address and SSH port. Select Load-balanced app to join the cluster. For an uninitialized cluster, use the primary server’s environment.\nEnter a known SHA256 fingerprint or leave it blank to fetch it. Compare it with your provider before entering an SSH password or private key. A separate sudo password is optional.\nReview the server, role and environment. Choose Install & join and confirm. Bootstrap credentials are encrypted and purged once managed access works or after 24 hours.\nOpen the operation details. The tool installs missing components, creates private SSH forwards, mounts shared storage, imports the approved image and checks readiness, DB/Redis, addon identity and cross-host storage before traffic admission.\nUse the table action menu to edit a VPS in a record modal. Metadata can be saved alone; changed connections/roles and Save & rebuild create durable operations. The working connection is retained until the candidate is verified.\nInspect connection & services reads actual diagnostics without reinstalling. Drain pauses new traffic and claims; Resume verifies and rejoins.\nRemove from {{appName}} withdraws routing, waits for work, checks data and removes owned resources after one confirmation. Unreachable hosts remain cleanup_pending.\nEnable automatic GitHub updates to use the existing CI/deploy pipeline. The primary verifies a release before peers receive the same artifact one at a time. One failed candidate pauses the rest. Disable automatic updates to pause the policy; enable it again to catch up with approved main.\nThe verified image/helper is installed before private storage setup. Retries of old plans use this order while preserving completed checkpoints. Removing a host with an older helper may first transfer the approved image solely to update cleanup support; it does not deploy the app.\nRemoving a host with an old helper transfers a small helper-only image containing the two fixed helper files, derived from the current CI-verified running image. The receipt binds source image ID, release SHA, layers, config and file hashes. No application is deployed. Dedicated artifact SSH streams negotiate compression; progress counts the original bytes so image-size progress stays consistent.",
       "check": "Check the worker heartbeat, verified steps, exact node SHA, Active state and applied routing.100% appears only after the operation goal is verified. Test HTTPS access, sessions and shared files after add/rebuild. HTTP202 means accepted. Realtime logs carry durable sequences and resume after reconnect. Copy diagnostics exports sanitized metadata only.",
       "fix": "Unreachable SSH: check host power, address, port and provider firewall; transient network failures are retried with backoff. Authentication/sudo failure or expired credentials: edit the connection, supply bootstrap credentials and retry.\nChanged fingerprint/machine identity requires independent verification before editing; pins are never silently ignored. Resolve capacity, conflicting ports and unsupported OS conditions without replacing unrelated services.\nA shared-state/readiness/SHA failure keeps the node out of traffic. Review the failed step, diagnostic code and log. Missing mounts prevent the app from starting.\nDrain timeout means work has not completed; the tool does not force deletion. Unique data or other consumers require preservation/backup first.\nA paused rollout requires reviewing the failed node and rollback outcome. Automatic rollback requires migration compatibility. Retry after resolving the cause. Missing GitHub Actions scope requires fixing the existing host credential or using the existing Deploy Production pipeline.\nCleanup_pending means remote removal is not yet verified; it must not be treated as Removed.\nAfter rollback, Retry prepares and deploys the requested release again. A restored release receives traffic only after shared MongoDB/Redis/storage checks pass. A physical host move rotates the data transport key and identity and revokes the previous host before admitting its replacement. If retired-host cleanup is pending, finish it before moving to a third host.\nnetwork_tunnel_not_ready includes service state, listener checks and a bounded journal for the managed link. network_storage_mount_failed also identifies the resource and underlying mount code, including timeout124. An installation that never mounted storage can be removed without restoring NFS; local data/consumer checks still apply. A task for an outdated VPS revision is cancelled without changing current routing. A first-attempt unsupported-OS rejection can prove the original host was never provisioned; partial failures and unknown history still require cleanup.\nTunnel snapshots are stored as bounded redacted text in operation events and as the last observed network diagnostic on the node, so they survive cleanup. Older events containing null diagnostic fields cannot be reconstructed automatically; original host logs are needed for those records.",
       "warning": "App-node load balancing still depends on the primary controller, shared Mongo/Redis and storage. It does not certify infrastructure HA or Recovery/PITR. Removal does not cancel a provider VM/subscription. Do not remove the controller or last serving node. Shared data, retained backups, aaPanel and unrelated services are preserved. Existing single-node backup/restore gates remain; use an appropriate maintenance procedure for recovery. Do not enable legacy A/B and managed fleet on the same ingress. Unsupported TLS/SRV/network profiles are blocked; databases are never made public automatically.\nEmpty-install cleanup also checks the actual kernel mount inventory and local shared directories. Unexpected mounts, files or symlinks block cleanup; preserve and investigate them before retrying.",
-      "controls": "Refresh state retrieves a fresh snapshot without restarting operations.\nAdd VPS is an inline SSH form. Observe fingerprint reads the host key. Install & join confirms once and runs the full workflow.\nTable actions include Details, Inspect, Edit, Rebuild, Drain, Resume and Remove from {{appName}}. Editing a table record uses a modal; Save & rebuild creates a new operation.\nProgress & diagnostics shows states, steps, percentage, elapsed time, ETA only when comparable successful history exists, live logs and paginated history. Retry resumes incomplete steps. Cancel stops only work that is still safely cancellable; existing effects remain recorded.\nAutomatic GitHub updates controls the primary pipeline and peer rolling policy. Synchronize fleet requests the approved cluster release.\nThe legacy A/B compatibility controller keeps its existing manifest workflow; its descriptive inventory does not provision a VPS.",
-      "states": "Registered does not mean installed or admitted. Provisioning/Rebuilding identifies active lifecycle work. Active requires successful admission.\nQueued/Running means pending/executing. Blocked requires a condition or member completion. Failed means the step did not complete. Cleanup_pending retains unverified remote cleanup. Cancelled records the unfinished work that was stopped. Succeeded means the operation goal was verified.\nAn unavailable worker or old sample is not proof of a failed host: refresh or inspect for actual diagnostics. ETA stays unknown without sufficient comparable history.99% may still be waiting for verification; only verified success is100%.\nWaiting for members differs from a failure-paused rollout; inspect the child operation before retrying.",
+      "controls": "Refresh state retrieves a fresh snapshot without restarting operations.\nInstall new VPS opens Server, SSH access and Review. Changing the address, port or fingerprint clears the credentials you entered. A configured cluster locks the environment. Install & join requires one confirmation.\nTable actions include Details, Inspect, Edit, Rebuild, Drain, Resume and Remove from {{appName}}. Editing a table record uses a modal; Save & rebuild creates a new operation.\nProgress & diagnostics shows states, steps, percentage, elapsed time, ETA only when comparable successful history exists, live logs and paginated history. Retry resumes incomplete steps. Cancel stops only work that is still safely cancellable; existing effects remain recorded.\nAutomatic GitHub updates controls the primary pipeline and peer rolling policy. Synchronize fleet requests the approved cluster release.\nThe legacy A/B compatibility controller keeps its existing manifest workflow; its descriptive inventory does not provision a VPS.",
+      "states": "Registered does not mean installed or admitted. Provisioning/Rebuilding identifies active lifecycle work. Active requires successful admission.\nReady for traffic counts active, healthy app servers with eligible routing data under 60 seconds old and no maintenance flag. Needs attention includes failed, blocked or cleanup-pending hosts and active hosts with missing, stale or failing checks. Review the error code and next attempt in the job details.\nQueued/Running means pending/executing. Blocked requires a condition or member completion. Failed means the step did not complete. Cleanup_pending retains unverified remote cleanup. Cancelled records the unfinished work that was stopped. Succeeded means the operation goal was verified.\nAn unavailable worker or old sample is not proof of a failed host: refresh or inspect for actual diagnostics. ETA stays unknown without sufficient comparable history.99% may still be waiting for verification; only verified success is100%.\nWaiting for members differs from a failure-paused rollout; inspect the child operation before retrying.",
       "scenario": "For an AlmaLinux9 x86_64 VPS, enter its address, root/key and fingerprint, then confirm Install & join. Follow bootstrap → private network/storage → artifact → deploy → verify → join. Traffic starts after verification. When approved main changes, the existing pipeline updates the primary, then peers drain/deploy/verify one at a time. A failed candidate pauses later nodes and attempts a compatible rollback. Resolve the cause, retry and compare fleet SHAs. To retire a host, choose Remove. A powered-off host remains cleanup_pending until it returns and cleanup can be verified.",
       "checklist": "Verify the host/fingerprint/environment and permissions; the target must not be the controller.\nRequire actual worker/SSH/capacity diagnostics and resolve all blockers.\nVerify image/SHA, DB/Redis/storage/addons and routing before admission.\nKeep another healthy serving node before drain/rebuild; preserve unique data and check other consumers before cleanup.\nReview the final operation receipt, HTTPS, auth/socket and shared files.\nRetain rollback artifacts and checkpoints according to retention; app load balancing is not infrastructure HA/PITR."
     },
@@ -11981,7 +11981,7 @@
   },
   "vps": {
     "title": "VPS & Load Balancing",
-    "description": "Enroll a server with SSH access. {{appName}} installs, verifies and admits eligible servers to the fleet. Work continues after you close this page.",
+    "description": "Install over SSH with checks before routing traffic. The job continues when you close this page.",
     "refresh": "Resync status",
     "auto_update": "Automatically update from GitHub after CI passes",
     "rollout": "Synchronize fleet release",
@@ -11999,7 +11999,7 @@
     "sudo_password": "Sudo password, if different from SSH password",
     "fingerprint": "Server SSH fingerprint",
     "role": "Role",
-    "bootstrap_help": "Port22 and root are defaults. Sudo servers may use a separate account. Initial credentials are encrypted and purged after the managed key works. Database, Redis and proxy configuration is inherited.",
+    "bootstrap_help": "Use root or an account with sudo access. Bootstrap credentials are encrypted and cleared once managed access works or after 24 hours.",
     "observe_fingerprint": "Observe SSH fingerprint",
     "fingerprint_observed": "Fingerprint observed from the connection; compare it with your provider details when available.",
     "fingerprint_required": "Observe or enter the fingerprint before confirming enrollment.",
@@ -12091,7 +12091,7 @@
       "members": "Update fleet members"
     },
     "roles": {
-      "app": "Load-balanced application",
+      "app": "Load-balanced app",
       "worker": "Background worker"
     },
     "operations_actions": {
@@ -12149,7 +12149,16 @@
       "node_revision_changed": "This task was cancelled because the VPS configuration has changed.",
       "node_not_registered": "This task was cancelled because the VPS registration is no longer active.",
       "unrecorded_storage_mount": "An unrecorded mount remains under the VPS state directory. Removal stopped to preserve data.",
-      "storage_mount_inventory_unavailable": "The mount inventory is unavailable; removal cannot be verified."
+      "storage_mount_inventory_unavailable": "The mount inventory is unavailable; removal cannot be verified.",
+      "fleet_capacity_limit": "The cluster has reached its VPS registration limit.",
+      "invalid_connection": "Check the IP or hostname, port 1–65535 and SSH username.",
+      "invalid_private_key": "Check the SSH private key and its passphrase.",
+      "bootstrap_credential_required": "Provide either an SSH password or a private key. Credentials must total 64 KiB or less.",
+      "invalid_fingerprint": "The fingerprint must start with SHA256: followed by 43 Base64 characters.",
+      "invalid_role": "Choose an application server or background worker.",
+      "insufficient_disk": "Installation requires at least 4 GiB free on the root filesystem.",
+      "insufficient_memory": "Installation requires at least 512 MiB available RAM.",
+      "app_port_in_use": "Port 39080 on the VPS is already in use."
     },
     "events": {
       "step_started": "Step started",
@@ -12181,8 +12190,48 @@
       "healthy": "Healthy",
       "excluded": "Excluded from traffic",
       "offline": "Health check failed",
-      "stale": "Waiting for current health data"
-    }
+      "stale": "Waiting for current health data",
+      "ready": "Ready for traffic",
+      "unknown": "No routing data yet",
+      "waiting": "Not ready for traffic",
+      "worker": "Background jobs only"
+    },
+    "install_new": "Install new VPS",
+    "metrics": {
+      "total": "Registered VPS",
+      "ready": "Ready for traffic",
+      "installing": "Queued or installing",
+      "attention": "Needs attention"
+    },
+    "target_step": "Server",
+    "access_step": "SSH access",
+    "review_step": "Review",
+    "label_hint": "Defaults to the server address",
+    "environment": "Cluster environment",
+    "environments": {
+      "production": "Production",
+      "staging": "Staging",
+      "test": "Test"
+    },
+    "auto_pin": "Fetch automatically if blank",
+    "pin_hint": "Enter the SHA256 fingerprint from your provider if available. Otherwise the next step uses only the address and port to fetch it.",
+    "requirements": "New VPS requirements",
+    "host_profile": "Use x86_64 with Ubuntu 22.04/24.04, Debian 12/13 or AlmaLinux, Rocky Linux, CentOS or RHEL 9. Allow at least 512 MiB available RAM, 4 GiB free on /, port 39080 unused and root or sudo access.",
+    "back": "Back",
+    "continue_ssh": "Continue to SSH",
+    "checking": "Fetching fingerprint…",
+    "check_pin": "Compare this fingerprint with your provider console before entering SSH credentials. Stop if it differs.",
+    "manual_pin": "You supplied this fingerprint. The worker checks it during SSH connection and stops on a mismatch.",
+    "release_pending": "Determined during cluster setup",
+    "join_plan": "The worker sets up the host, connects shared services and deploys the approved release. The server joins the load balancer only after checks pass.",
+    "worker_plan": "This server runs background jobs only and receives no web traffic.",
+    "worker_wait": "No recent heartbeat from the installation worker. The job may remain queued.",
+    "install_worker": "Install background worker",
+    "state_missing": "Cluster data is unavailable. Refresh the status and try again.",
+    "next_attempt": "Next automatic attempt",
+    "rolled_back": "The previous release has been restored.",
+    "last_check": "Last routing check",
+    "technical_details": "Technical details"
   },
   "email_batches": {
     "outbox_no_match": "No queued emails match your search.",

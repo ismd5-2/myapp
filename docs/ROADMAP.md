@@ -1,3 +1,7 @@
+## [Nghiệm thu cài VPS vào cụm · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
+
+Dùng VPS thử riêng, xác nhận fingerprint độc lập và kiểm tra cài đặt bằng khóa SSH có passphrase. Đối chiếu SHA, dữ liệu dùng chung và định tuyến qua proxy. Kiểm tra bộ đếm khi rút máy và đưa lại vào cụm.
+
 ## [Nghiệm thu triển khai Production · 1.188.0](PRODUCTION_UPDATE.md)
 
 Trên môi trường thử, kiểm tra quyền chỉ đọc, dữ liệu quá hạn, CI sai SHA, khóa khôi phục và tình huống đổi bản đích lúc xác thực. Đối chiếu lượt đang chạy khi lọc lịch sử theo ngày của website. Kiểm tra kết nối lại, nhật ký và biên nhận trên điện thoại và máy tính. Khi phát hành, đối chiếu SHA trên main với SHA ứng dụng, health, readiness và kết quả kiểm tra dịch vụ.

@@ -62,7 +62,16 @@ router.post(
   "/fingerprint",
   grant("vps.provision"),
   require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "vps-fingerprint" }),
-  async (req, res) => res.apiSuccess(await ssh.observe(req.body.address, Number(req.body.port ?? 22)))
+  async (req, res) => {
+    if (typeof req.body?.address !== "string") throw new AppError(400, "vps.errors.invalid_connection");
+    try {
+      res.apiSuccess(await ssh.observe(req.body.address.trim(), Number(req.body.port ?? 22)));
+    } catch (error) {
+      if (error.code === "invalid_connection") throw new AppError(400, "vps.errors.invalid_connection");
+      if (error.code === "ssh_unreachable") throw new AppError(422, "vps.errors.ssh_unreachable");
+      throw error;
+    }
+  }
 );
 router.post("/nodes", grant("vps.provision"), async (req, res) =>
   res.apiSuccess(await fleet.create(req, req.body, req.get("idempotency-key")), 202)
