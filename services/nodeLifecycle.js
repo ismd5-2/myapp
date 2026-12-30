@@ -8,6 +8,7 @@ function beginDrain() {
   require("./notifyVn").close();
   require("./zaloBot/waiters").close();
   require("./zaloBot/waiters").telegram.close();
+  require("./zaloBot/waiters").facebook.close();
 }
 function isDraining() {
   return draining;

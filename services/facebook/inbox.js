@@ -4,6 +4,7 @@ const { Client } = require("../../models/Mcp");
 const { Consent, Message } = require("../../models/Facebook");
 const { id, wrap, unwrap, day } = require("../zaloBot/common");
 const { safeIncoming } = require("../mcp/chatText");
+const { facebook: waiters } = require("../zaloBot/waiters");
 const { tool, hash, numeric, binding, kind } = require("./config");
 const scope = client => ({ client: client._id, generation: client.generation, channel: client.facebookChannel });
 
@@ -48,7 +49,7 @@ async function consentUpdate(context, contact, since, enabled) {
 async function consented(row) {
   return !!(await Consent.exists({ _id: row.contact, enabled: true, since: row.since, expires: { $gt: new Date() } }));
 }
-async function ingest(cfg, client, { peer, mid, text, timestamp, mode }) {
+async function ingest(cfg, client, { peer, mid, text, timestamp, mode, attachments }) {
   const now = Date.now();
   if (
     !numeric(peer) ||
@@ -74,7 +75,8 @@ async function ingest(cfg, client, { peer, mid, text, timestamp, mode }) {
     return;
   }
   const clean = safeIncoming(text);
-  if (!clean) return;
+  const items = mode === "page" && client.facebookAttachments && attachments?.length ? attachments : null;
+  if (!clean && (command || !items)) return;
   const consent = await Consent.findOne({
     _id: contact,
     enabled: true,
@@ -94,7 +96,8 @@ async function ingest(cfg, client, { peer, mid, text, timestamp, mode }) {
     ...(client.facebookNotify && { wakeAt: new Date(), attempts: 0 }),
     sentAt: new Date(timestamp),
     expires: new Date(Math.min(timestamp + day, +consent.expires)),
-    body: wrap(clean),
+    body: wrap(items ? { text: clean || "", items } : clean),
+    ...(items && { attachmentRefs: items.map(item => item.attachmentRef) }),
     target: wrap({ peer, mid, mode }),
     acknowledged: false
   };
@@ -104,39 +107,89 @@ async function ingest(cfg, client, { peer, mid, text, timestamp, mode }) {
     if (error.code === 11000) return;
     throw error;
   }
-  if (!(await consented(row))) await Message.deleteOne({ source });
+  if (!(await consented(row))) return Message.deleteOne({ source });
+  // Resolve the wake-up address after insertion so a concurrent claim cannot miss the event.
+  const waiting = await Client.findOne({ _id: client._id, generation: client.generation })
+    .select("_id facebookPrivateWait")
+    .lean();
+  waiters.notify(waiting?.facebookPrivateWait);
 }
 function live(client) {
   return { ...scope(client), expires: { $gt: new Date() } };
 }
-async function list(client, { cursor, limit }) {
-  const rows = await Message.find({ ...live(client), acknowledged: false, ...(cursor && { _id: { $gt: cursor } }) })
+function contents(row, client) {
+  const body = unwrap(row.body);
+  if (typeof body === "string") return { text: body };
+  const attachments = body.items.map(({ attachmentRef, type }) => ({ attachmentRef, type }));
+  return { text: body.text, ...(client.facebookAttachments && { attachments }) };
+}
+async function attachment(client, attachmentRef) {
+  if (!client.facebookAttachments || kind(client.facebookChannel) !== "page") throw Error("unavailable");
+  const row = await Message.findOne({
+    ...live(client),
+    mode: "page",
+    acknowledged: false,
+    attachmentRefs: attachmentRef
+  }).lean();
+  if (!row || !(await consented(row))) throw Error("unavailable");
+  const item = unwrap(row.body).items.find(a => a.attachmentRef === attachmentRef);
+  if (!item) throw Error("unavailable");
+  return item;
+}
+async function readPage(client, cursor, limit, { referencesOnly, signal } = {}) {
+  const query = Message.find({ ...live(client), acknowledged: false, ...(cursor && { _id: { $gt: cursor } }) });
+  if (referencesOnly) query.setOptions({ signal }).select("_id contact since messageRef sentAt");
+  const rows = await query
     .sort({ _id: 1 })
     .limit(limit + 1)
     .lean();
+  if (!rows.length) return { messages: [], more: false };
   const more = rows.length > limit;
   const page = rows.slice(0, limit);
   const consent = await Consent.find({
     _id: { $in: page.map(r => r.contact) },
     enabled: true,
     expires: { $gt: new Date() }
-  }).lean();
+  })
+    .setOptions(signal ? { signal } : {})
+    .lean();
   const active = new Map(consent.map(c => [c._id, +c.since]));
-  const messages = page
-    .filter(r => active.get(r.contact) === +r.since)
-    .map(r => ({
-      messageRef: r.messageRef,
-      conversationRef: r.contact.slice(0, 24),
-      text: unwrap(r.body),
-      sentAt: r.sentAt.toISOString(),
-      expiresAt: r.expires.toISOString(),
-      replied: !!r.requestId
-    }));
-  return { channel: kind(client.facebookChannel), messages, nextCursor: more ? String(page.at(-1)._id) : null };
+  return {
+    messages: page.filter(r => active.get(r.contact) === +r.since),
+    last: page.at(-1)?._id,
+    more
+  };
+}
+function events(client, cursor, signal) {
+  if (cursor !== undefined && !/^[a-f0-9]{24}$/.test(cursor)) throw Error("invalid_cursor");
+  return async () => {
+    const { messages, last, more } = await readPage(client, cursor, 10, { referencesOnly: true, signal });
+    return {
+      events: messages.map(r => ({
+        messageRef: r.messageRef,
+        conversationRef: r.contact.slice(0, 24),
+        sentAt: r.sentAt.toISOString()
+      })),
+      nextCursor: last ? String(last) : (cursor ?? null),
+      hasMore: more
+    };
+  };
+}
+async function list(client, { cursor, limit }) {
+  const { messages: rows, last, more } = await readPage(client, cursor, limit);
+  const messages = rows.map(r => ({
+    messageRef: r.messageRef,
+    conversationRef: r.contact.slice(0, 24),
+    ...contents(r, client),
+    sentAt: r.sentAt.toISOString(),
+    expiresAt: r.expires.toISOString(),
+    replied: !!r.requestId
+  }));
+  return { channel: kind(client.facebookChannel), messages, nextCursor: more ? String(last) : null };
 }
 async function ack(client, refs) {
   const filter = { ...live(client), messageRef: { $in: refs } };
-  await Message.updateMany(filter, { $set: { acknowledged: true }, $unset: { body: 1, wakeAt: 1 } });
+  await Message.updateMany(filter, { $set: { acknowledged: true }, $unset: { body: 1, attachmentRefs: 1, wakeAt: 1 } });
   return { acknowledged: await Message.distinct("messageRef", { ...filter, acknowledged: true }) };
 }
-module.exports = { active, scope, live, ingest, consented, list, ack, cancel };
+module.exports = { active, scope, live, ingest, consented, attachment, list, events, ack, cancel };

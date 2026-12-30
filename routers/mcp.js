@@ -4,6 +4,7 @@ const access = require("../services/mcp/policy");
 const oauth = require("../services/mcp/oauth");
 const transport = require("../services/mcp/transport");
 const zaloUpload = require("../services/mcp/zaloUpload");
+const facebookUpload = require("../services/facebook/upload");
 const zaloEvents = require("../services/mcp/zaloEvents");
 const router = express.Router({ strict: true, caseSensitive: true });
 
@@ -55,14 +56,22 @@ for (const route of ["token", "revoke"]) {
     })
   );
 }
-router.all(
-  ["/mcp/zalo/events/wait", "/mcp/telegram/events/wait"],
-  endpoint((req, res, origin) => {
-    if (req.method !== "GET") return res.set("Allow", "GET").status(405).end();
-    return (req.path.startsWith("/mcp/telegram/") ? zaloEvents.telegram : zaloEvents).wait(req, res, origin);
-  })
-);
+for (const [path, events] of [
+  ["/mcp/zalo/events/wait", zaloEvents],
+  ["/mcp/telegram/events/wait", zaloEvents.telegram],
+  ["/mcp/facebook/events/wait", zaloEvents.facebook]
+]) {
+  router.all(
+    path,
+    endpoint((req, res, origin) => {
+      if (req.method !== "GET") return res.set("Allow", "GET").status(405).end();
+      return events.wait(req, res, origin);
+    })
+  );
+}
 router.post("/mcp/zalo/assets", endpoint(zaloUpload.upload));
+router.post("/mcp/telegram/assets", endpoint(zaloUpload.telegram.upload));
+router.post("/mcp/facebook/assets", endpoint(facebookUpload.upload));
 router.post("/mcp", endpoint(transport.serve));
 router.all("/mcp", (_req, res) => res.set("Allow", "POST").status(405).end());
 module.exports = router;

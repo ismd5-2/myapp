@@ -144,19 +144,12 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     "401",
     "403",
     "404",
-    "410",
     "413",
-    "415",
-    "422",
-    "423",
-    "424",
-    "425",
-    "428",
     "429",
-    "431",
-    "432",
-    "433",
     "503",
+    ...(channel === "telegram"
+      ? ["500", "502"]
+      : ["410", "415", "422", "423", "424", "425", "428", "431", "432", "433"]),
     "limit",
     "network",
     "unknown",
@@ -171,7 +164,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     try {
       if (warning && !(await App.confirm(t(warning)))) return;
       if (!alive() || !(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !alive()) return;
-      if (channel === "zalo" && body.media?.base64.length > 700000) {
+      if (body.media?.base64.length > 700000) {
         const { base64, ...meta } = body.media;
         const upload = crypto.randomUUID().replaceAll("-", "").slice(0, 24),
           size = 2 * 1024 * 1024,
@@ -190,7 +183,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         notice.replaceChildren();
       }
       const res = await request(action, body);
-      if (channel === "zalo" && action === "send" && res.requestId && can("audit.read")) sent.add(res.requestId);
+      if (action === "send" && res.requestId && can("audit.read")) sent.add(res.requestId);
       if (!alive()) return;
       dirty = false;
       notice.replaceChildren();
@@ -211,8 +204,8 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       if (action === "save") selected = "";
       await refresh();
     } catch (error) {
-      if (channel === "zalo" && body.media) notice.replaceChildren();
-      if (channel === "zalo" && error.status === 413) throw new Error(t("uploadLarge"));
+      if (body.media) notice.replaceChildren();
+      if (error.status === 413) throw new Error(t("uploadLarge"));
       throw error;
     } finally {
       busy = false;
@@ -244,7 +237,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       save,
       button(action, () => submit(action, { revision }, action + "Ask"), stopped ? "light-primary" : "danger")
     );
-    panel.append(actions, note(channel === "zalo" ? "incomingSettings" : "aiHelp"));
+    panel.append(actions, note("incomingSettings"));
     if (current.history?.length) {
       const log = el("details");
       log.append(el("summary", t("aiLog"), "fw-semibold cursor-pointer"));
@@ -466,7 +459,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
       checked.append(test);
     }
     a.append(checked);
-    if (channel === "zalo" && data.diagnostics) {
+    if (data.diagnostics) {
       const d = data.diagnostics;
       const detail = [
         bot.accountName,
@@ -562,15 +555,15 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     page.append(mcp);
   }
   const acceptFiles = () =>
-    channel === "zalo" && data.diagnostics
+    data.diagnostics
       ? ["jpeg", ...data.diagnostics.formats].map(f => "." + f).join(",")
       : ".png,.jpg,.jpeg,.pdf,.xlsx,.aac";
   async function attach(input, file, sticker) {
     if (sticker.value) input.sticker = sticker.value;
     const attachment = file.files[0];
     if (attachment) {
-      if (channel === "zalo" && input.sticker) throw new Error(t("stickerAlone"));
-      if (channel === "zalo" && input.client) {
+      if (input.sticker) throw new Error(t("stickerAlone"));
+      if (input.client) {
         let photo;
         try {
           photo = await window.ZaloPhoto.prepare(attachment);
@@ -594,8 +587,8 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         .toLowerCase()
         .replace(/^jpeg$/, "jpg");
       const pictures = ["png", "jpg", "webp"];
-      const limit =
-        channel === "telegram" ? 524288 : (pictures.includes(format) ? 10 : format === "aac" ? 16 : 50) * 1024 * 1024;
+      const voice = ["aac", "ogg"].includes(format);
+      const limit = (pictures.includes(format) ? 10 : voice ? 16 : 50) * 1024 * 1024;
       if (
         !attachment.size ||
         attachment.size > limit ||
@@ -604,25 +597,15 @@ window.renderZalo = (panel, active, channel = "zalo") => {
           .includes("." + format) ||
         input.sticker
       )
-        throw new Error(
-          t(
-            channel === "telegram"
-              ? "invalid"
-              : !attachment.size
-                ? "fileEmpty"
-                : attachment.size > limit
-                  ? "fileLarge"
-                  : "fileType"
-          )
-        );
+        throw new Error(t(!attachment.size ? "fileEmpty" : attachment.size > limit ? "fileLarge" : "fileType"));
       const base64 = await new Promise((resolve, reject) => {
         const r = new FileReader();
         r.onload = () => resolve(r.result.split(",")[1]);
-        r.onerror = r.onabort = () => reject(new Error(t(channel === "zalo" ? "fileRead" : "invalid")));
+        r.onerror = r.onabort = () => reject(new Error(t("fileRead")));
         r.readAsDataURL(attachment);
       });
       input.media = { format, base64 };
-      if (channel === "zalo" && !pictures.includes(format) && format !== "aac")
+      if (channel === "zalo" && !pictures.includes(format) && !voice)
         input.media.fileName =
           (attachment.name
             .slice(0, -format.length - 1)
@@ -728,43 +711,23 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         const form = box("d-flex flex-column gap-3 pt-4 min-w-0");
         fold.append(el("summary", t("send"), "text-primary fw-bold cursor-pointer"), form);
         a.append(fold);
-        if (channel === "zalo") {
-          window.renderZaloComposer(form, {
-            t,
-            el,
-            box,
-            button,
-            field,
-            options,
-            submit,
-            attach,
-            accept: acceptFiles(),
-            target: targetId,
-            alive,
-            markDirty: () => {
-              dirty = true;
-            }
-          });
-        } else {
-          const text = field(form, "text", "textarea");
-          text.maxLength = 2000;
-          const file = field(form, "media", "file");
-          file.accept = acceptFiles();
-          const sticker = field(form, "sticker");
-          const eventId = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
-          form.append(
-            button(
-              "send",
-              async () => {
-                const input = { target: targetId, eventId };
-                if (text.value) input.text = text.value;
-                await attach(input, file, sticker);
-                await submit("send", input, "sendAsk");
-              },
-              "primary"
-            )
-          );
-        }
+        window.renderZaloComposer(form, {
+          channel,
+          t,
+          el,
+          box,
+          button,
+          field,
+          options,
+          submit,
+          attach,
+          accept: acceptFiles(),
+          target: targetId,
+          alive,
+          markDirty: () => {
+            dirty = true;
+          }
+        });
       }
       if (can("media") && target.kind === "GROUP" && target.state === "active") library(a, target);
       if (can("groups.manage"))
@@ -871,7 +834,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
         ),
         el("code", r._id, "fs-8 text-break")
       );
-      if (channel === "zalo" && r.photoAcceptedAt)
+      if (r.photoAcceptedAt)
         line.append(
           el(
             "div",
@@ -879,7 +842,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
             "fs-7 fw-semibold"
           )
         );
-      if (channel === "zalo" && diagnostics.has(r.reason)) line.append(note("api_" + r.reason, "warning"));
+      if (diagnostics.has(r.reason)) line.append(note("api_" + r.reason, "warning"));
       if (r.decisionReason)
         line.append(el("div", t(r.mode) + " · " + t("reason_" + r.decisionReason), "fs-7 text-gray-700"));
       if (r.assetAlias) line.append(el("div", r.assetAlias));
@@ -936,7 +899,12 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     const count = data.pending.filter(h => h.bot === selected).length;
     for (const [k, glyph] of Object.entries(tabs)) {
       if (k === "storefront" && (channel !== "telegram" || bot?.purpose !== "storefront")) continue;
-      if (k === "apiCenter" && (channel !== "telegram" || !bot || !can("roles"))) continue;
+      if (
+        k === "apiCenter" &&
+        (!bot ||
+          !(channel === "telegram" ? can("roles") : can("aiControls") && can("bots.manage") && can("audit.read")))
+      )
+        continue;
       if (k === "roleTitle" && (channel !== "telegram" || !can("roles"))) continue;
       const n = el("button", "", "nav-link" + (tab === k ? " active" : ""));
       n.append(icon(glyph), el("span", t(k)));
@@ -968,6 +936,20 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     if (!bot && tab !== "config") {
       const start = empty("empty", channel === "telegram" ? "send" : "messages");
       if (can("bots.manage") && can("keys")) start.append(button("add", () => enter("config"), "primary", "plus"));
+      return;
+    }
+    if (tab === "apiCenter" && channel === "zalo") {
+      if (!can("aiControls") || !can("bots.manage") || !can("audit.read")) return enter("overview");
+      const slot = box("min-w-0");
+      page.append(slot);
+      import("/api/admin/assets/js/channel-api.js")
+        .then(() => {
+          if (alive() && slot.isConnected)
+            window.renderChannelApi(slot, { channel, account: bot._id, label: bot.name, targets, signal });
+        })
+        .catch(() => {
+          if (alive() && slot.isConnected) slot.append(note("unavailable", "danger"));
+        });
       return;
     }
     if (tab === "apiCenter" && channel === "telegram" && can("roles")) {
@@ -1016,7 +998,7 @@ window.renderZalo = (panel, active, channel = "zalo") => {
     try {
       const next = await request();
       if (!alive() || ticket !== version) return;
-      if (channel === "zalo" && sent.size) {
+      if (sent.size) {
         for (const r of next.history) {
           if (!sent.has(r._id) || ["queued", "sending"].includes(r.state)) continue;
           sent.delete(r._id);

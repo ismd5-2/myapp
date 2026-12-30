@@ -65,6 +65,25 @@ test(
     const { Event } = require("../../models/TelegramBot");
     const ownership = require("../../services/telegramBot/ownership");
     const sent = [];
+    const inboundPhoto = await require("sharp")({
+      create: { width: 36, height: 18, channels: 3, background: "#842312" }
+    })
+      .png()
+      .withMetadata()
+      .toBuffer();
+    const typing = [];
+    const download = t.mock.method(
+      require("../../services/zaloBot/media"),
+      "download",
+      async (url, hosts, limit, service) => {
+        assert.equal(service, "telegram");
+        assert.deepEqual(hosts, ["api.telegram.org"]);
+        assert.equal(url, "https://api.telegram.org/file/bot" + fixture + "/photos/mock.png");
+        assert.equal(limit, 10 * 1024 * 1024);
+        return inboundPhoto;
+      }
+    );
+    const photos = [];
     const fixture = "18713:dummyForTests";
     const botUser = { id: 18713, is_bot: true, username: "fixture_bot", can_join_groups: true };
     let registered = { url: "https://elsewhere.invalid/webhook" };
@@ -90,9 +109,19 @@ test(
         return { status: 204 };
       }
       assert.equal(url.hostname, "api.telegram.org");
-      const data = JSON.parse(options.body);
       const response = result => ({ ok: true, json: async () => ({ ok: true, result }) });
+      if (url.pathname.endsWith("/sendPhoto")) {
+        photos.push(options.body);
+        return response({ message_id: 800 + photos.length });
+      }
+      const data = JSON.parse(options.body);
       switch (url.pathname.split("/").at(-1)) {
+        case "getFile":
+          assert.equal(data.file_id, "private_file_id");
+          return response({ file_id: data.file_id, file_path: "photos/mock.png", file_size: inboundPhoto.length });
+        case "sendChatAction":
+          typing.push(data);
+          return response(true);
         case "getMe":
           return response(botUser);
         case "getWebhookInfo":
@@ -196,6 +225,11 @@ test(
       await execute({ method: "getWebhookInfo", params: {} }, first.ticket, 409);
       assert.deepEqual((await execute(me, first.ticket)).result, botUser);
       await execute(me, first.ticket, 409);
+      const history = await send(root + "/list", { kind: "log" });
+      assert.equal(history.rows[0].name, "getMe");
+      const earlier = await send(root + "/list", { kind: "log", after: history.rows[0].ref });
+      assert.deepEqual(earlier.rows, []);
+      await send(root + "/list", { kind: "template", after: history.rows[0].ref }, 400);
       await preview({ method: "unlisted", params: {} }, 400);
       await preview({ method: "setWebhook", params: { url: "https://elsewhere.invalid" } }, 400);
       const apply = async body => execute(body, (await preview(body)).ticket);
@@ -307,12 +341,20 @@ test(
       operations: true,
       operationsRevision: secret()
     });
+    await send("aiSettings", { revision: 0, media: true, links: false, auto: false });
     const policy = {
       ...require("../../services/zaloBot/policy").telegram.defaults(bot),
       readIncoming: true,
       ackIncoming: true,
       allowReply: true,
-      rawWebhook: true
+      rawWebhook: true,
+      upload: true,
+      library: true,
+      richText: true,
+      typing: true,
+      botInfo: true,
+      incomingTypes: ["image", "voice", "file"],
+      types: ["text", "png", "pdf", "ogg", "sticker"]
     };
     const client = await q(
       "mcp/clients",
@@ -328,7 +370,9 @@ test(
     );
     assert.equal(client.telegram.groups[0].alias, group.alias);
     assert.equal(client.telegram.policyVersion, 1);
-    assert.equal(client.tools.length, 10);
+    assert.equal(client.tools.length, 18);
+    assert.ok(client.tools.includes("telegram_attachment_read"));
+    assert.ok(!client.tools.includes("telegram_voice_transcribe"));
     assert.doesNotMatch(client.scope, /zalo/);
     const connection = await require("../helpers/bot-mcp-client")({
       client,
@@ -430,6 +474,59 @@ test(
     await worker.deliver(personalTicket);
     assert.equal(sent.at(-1).chat_id, "771");
     assert.equal(sent.at(-1).reply_parameters.message_id, dm.message.message_id);
+    const waitPrivate = waitForEvents("telegram", "?kind=private&timeout=5");
+    await require("../helpers/core-client").until(() =>
+      Registration.exists({ _id: client.id, telegramPrivateWait: { $type: "string" } })
+    );
+    const incoming = update(undefined, false, {
+      caption: "Ảnh mẫu",
+      photo: [{ file_id: "private_file_id", width: 36, height: 18, file_size: inboundPhoto.length }]
+    });
+    assert.equal((await post(incoming)).status, 200);
+    const signal = await (await waitPrivate).json();
+    assert.equal(signal.events[0].conversationRef, personal.conversationRef);
+    assert.doesNotMatch(JSON.stringify(signal), /Ảnh mẫu|private_file_id|chat_id/);
+    const received = (await invoke("private_messages_list")).messages[0];
+    assert.equal(received.caption, "Ảnh mẫu");
+    assert.doesNotMatch(JSON.stringify(received), /private_file_id|api.telegram.org|dummyForTests/);
+    const read = () =>
+      sdk.callTool({
+        name: "telegram_attachment_read",
+        arguments: { attachmentRef: received.attachments[0].attachmentRef }
+      });
+    const result = await read();
+    assert.equal(result.structuredContent?.mimeType, "image/png");
+    const bytes = Buffer.from(result.content.find(c => c.type === "image").data, "base64");
+    assert.equal((await require("sharp")(bytes).metadata()).exif, undefined);
+    assert.equal((await invoke("bot_info")).name, "fixture_bot");
+    assert.equal((await invoke("chat_action", { groupRef, action: "typing" })).ok, true);
+    assert.deepEqual(typing, [{ chat_id: "-100123", message_thread_id: 88, action: "typing" }]);
+    const destination = { replyToMessageRef: received.messageRef };
+    const meta = Buffer.from(JSON.stringify({ ...destination, format: "png", alias: "Receipt" })).toString("base64url");
+    const uploadPhoto = channel =>
+      fetch(endpoint + "/" + channel + "/assets", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/octet-stream", "X-Telegram-Meta": meta },
+        body: inboundPhoto
+      });
+    assert.equal((await uploadPhoto("zalo")).status, 403);
+    const stored = await uploadPhoto("telegram");
+    assert.equal(stored.status, 201);
+    const { assetRef } = await stored.json();
+    assert.equal((await invoke("asset_list", destination)).assets[0].assetRef, assetRef);
+    assert.equal((await invoke("group_preview", { groupRef, assetRef })).decision, "block");
+    const photoAnswer = { ...destination, assetRef, text: "Đã nhận", text_styles: [{ start: 0, len: 2, st: ["b"] }] };
+    assert.equal((await invoke("private_reply_preview", photoAnswer)).decision, "review");
+    const reply = await invoke("private_reply_send", { ...photoAnswer, eventId: "private-photo" });
+    await approveTicket(reply);
+    await invoke("private_messages_ack", { messageRefs: [received.messageRef] });
+    assert.equal((await read()).isError, true);
+    assert.equal(download.mock.callCount(), 1);
+    await worker.deliver(reply);
+    assert.equal((await Delivery.findById(reply.requestId)).state, "accepted");
+    assert.equal(photos.length, 1);
+    assert.ok(photos[0].includes('name="caption_entities"\r\n\r\n[{"type":"bold","offset":0,"length":2}]'));
+    assert.ok(photos[0].includes('"message_id":' + incoming.message.message_id));
     await post(update("/ai off"));
     assert.equal((await invoke("private_messages_list", { onlyUnacknowledged: false })).messages.length, 0);
     const cancelled = await invoke("group_send", { groupRef, text: "Thu hồi", eventId: "cancel" });
@@ -438,6 +535,45 @@ test(
     await worker.deliver(cancelled);
     assert.equal((await Delivery.findById(cancelled.requestId)).state, "cancelled");
     assert.equal(sent.length, 5);
+    // Admin uses the same verified topic and outbox, including for a two-step send.
+    const photo = await require("sharp")({ create: { width: 24, height: 12, channels: 3, background: "#154ecd" } })
+      .png()
+      .toBuffer();
+    const split = {
+      target: groupRef,
+      eventId: common.id(),
+      separate: true,
+      media: { format: "jpg", base64: photo.toString("base64") },
+      text: "🥣 <b>Xin</b> chào",
+      parse_mode: "html"
+    };
+    const upload = common.id();
+    const previousPhotos = photos.length;
+    await send("stagePart", { upload, position: 0, base64: split.media.base64 });
+    const staged = { format: split.media.format, upload, count: 1 };
+    assert.equal(await require("../../models/Zalo").Segment.countDocuments(), 0);
+    const pair = await send("send", { ...split, media: undefined, staged });
+    assert.equal((await send("send", split)).requestId, pair.requestId);
+    await Promise.all([worker.deliver(pair), worker.deliver(pair)]);
+    const done = await Delivery.findById(pair.requestId).select("+photoReceipt +body");
+    assert.equal(done.state, "accepted");
+    assert.ok(done.photoAcceptedAt);
+    assert.equal(common.unwrap(done.photoReceipt), String(801 + previousPhotos));
+    assert.equal(done.body, undefined);
+    assert.equal(photos.length, previousPhotos + 1);
+    assert.ok(photos.at(-1).includes('name="message_thread_id"\r\n\r\n88'));
+    assert.ok(!photos.at(-1).includes('name="caption"'));
+    assert.equal(sent.at(-1).message_thread_id, 88);
+    assert.equal(sent.at(-1).text, "🥣 Xin chào");
+    assert.deepEqual(sent.at(-1).entities, [{ type: "bold", offset: 3, length: 3 }]);
+    const partial = await send("send", { ...split, eventId: common.id() });
+    nextError = "unknown";
+    await worker.deliver(partial);
+    await worker.deliver(partial);
+    const uncertain = await Delivery.findById(partial.requestId);
+    assert.equal(uncertain.state, "unknown");
+    assert.ok(uncertain.photoAcceptedAt);
+    assert.equal(photos.length, previousPhotos + 2);
     const queued = () =>
       outbox.record({
         bot,
@@ -470,7 +606,7 @@ test(
     await Target.updateOne({ _id: groupRef }, { $set: { topics: ["security"] } });
     for (const active of [false, true, true, false]) await worker.alerts({ topic: "security", active, scope: "test" });
     assert.equal(await Delivery.countDocuments({ source: "alert", topic: "security" }), 2);
-    await send("aiStop", { revision: 0 });
+    await send("aiStop", { revision: 1 });
     assert.equal((await require("../../services/zaloBot/controls").telegram.read()).stopped, true);
     assert.equal((await require("../../services/zaloBot/controls").read()).stopped, false);
     const pending = await queued();

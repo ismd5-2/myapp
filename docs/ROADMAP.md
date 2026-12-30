@@ -1,3 +1,7 @@
+## [Nghiệm thu đa phương tiện và Trung tâm API · 1.194.0](CHANNEL_API.md)
+
+Dùng bot và hội thoại thử có sự đồng ý. Kiểm tra tệp trước và sau ACK, thu hồi OAuth khi đang chờ, quyền Fanpage khi chuyển sang tài khoản cá nhân, ảnh rồi chữ đúng chủ đề Telegram và hủy xem trước API. Đối chiếu nhật ký khi nhà cung cấp chưa xác nhận. Không thử gửi trên tài khoản thật nếu chưa được phép.
+
 ## [Nghiệm thu Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
 
 Dùng tài khoản chỉ xem và tài khoản được phép ghi trên môi trường thử. Đối chiếu số đếm sau khi lọc, thay giá trị ở phiên thứ hai và kiểm tra kết quả cũ. Với khóa thử, xác minh việc ưu tiên cấu hình so với biến môi trường, thử kết nối nhà cung cấp và hủy bản xem trước chuyển đổi. Giữ bản sao độc lập của khóa cũ khi diễn tập khôi phục.

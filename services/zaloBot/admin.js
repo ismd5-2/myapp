@@ -1,9 +1,10 @@
 "use strict";
 const { forChannels } = require("./channels");
 const controlsByChannel = require("./controls");
+const assetsByChannel = require("./assets");
 const files = require("./media");
-const segments = require("./segments");
-const adminMessage = require("./adminMessage");
+const segmentsByChannel = require("./segments");
+const adminMessageByChannel = require("./adminMessage");
 const { brand } = require("./common");
 const { randomInt } = require("node:crypto");
 const Addon = require("../../models/Addon");
@@ -16,6 +17,9 @@ const signalsByChannel = require("./signals");
 
 module.exports = forChannels(({ channel, label, models, select }) => {
   const controls = select(controlsByChannel);
+  const segments = select(segmentsByChannel);
+  const library = select(assetsByChannel);
+  const adminMessage = select(adminMessageByChannel);
   const { Bot, Target, Delivery, Meter, Asset, Archive } = models;
   const { check, parse } = validation(channel);
   const links = select(linksByChannel);
@@ -45,9 +49,9 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     ...controls.actions,
     ...(channel === "zalo" && {
       deleteWebhook: { bot: ref, confirm: z.literal(true) },
-      getUpdates: { bot: ref, confirm: z.literal(true) },
-      stagePart: segments.part.shape
+      getUpdates: { bot: ref, confirm: z.literal(true) }
     }),
+    stagePart: segments.part.shape,
     archive: { requestId: digest },
     addAsset: {
       bot: ref,
@@ -57,7 +61,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       automatic: z.boolean(),
       days: integer(1, 7),
       media: provider.attachment.optional(),
-      ...(channel === "zalo" && { staged: segments.staged.optional() }),
+      staged: segments.staged.optional(),
       sticker: z
         .string()
         .regex(channel === "telegram" ? /^[\w-]{1,512}$/ : /^[\w-]{1,80}$/)
@@ -90,10 +94,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     send: {
       target: ref,
       eventId: ref,
-      ...(channel === "zalo" && { ...files.rich, separate: z.literal(true).optional() }),
+      ...files.rich,
+      separate: z.literal(true).optional(),
       text: message.optional(),
       media: provider.attachment.optional(),
-      ...(channel === "zalo" && { staged: segments.staged.optional() }),
+      staged: segments.staged.optional(),
       sticker: z
         .string()
         .regex(channel === "telegram" ? /^[\w-]{1,512}$/ : /^[\w-]{1,80}$/)
@@ -153,24 +158,20 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     allowed.aiControls = controls.permitted(user);
     const server = await controls.read(allowed.aiControls && allowed["audit.read"]);
     allowed.media = allowed["groups.send"] && can(user, "mcp.write") && server.media;
-    const diagnostics =
-      channel === "zalo"
-        ? {
-            formats: files.formats,
-            mediaEnabled: !!server.media,
-            scannerConfigured: !!process.env.ZALO_MCP_CLAMD_SOCKET,
-            scannerOnline: process.env.ZALO_MCP_CLAMD_SOCKET
-              ? await select(require("./assets"))
-                  .scan(null)
-                  .then(
-                    () => true,
-                    () => false
-                  )
-              : false,
-            transcriptionConfigured: !!process.env.ZALO_TRANSCRIBE_URL
-          }
-        : undefined;
-    if (diagnostics && allowed["audit.read"] && ids.length) {
+    const scanner = process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"];
+    const diagnostics = {
+      formats: channel === "telegram" ? files.telegramFormats : files.formats,
+      mediaEnabled: !!server.media,
+      scannerConfigured: !!scanner,
+      scannerOnline: scanner
+        ? await library.scan(null).then(
+            () => true,
+            () => false
+          )
+        : false,
+      transcriptionConfigured: !!process.env[channel.toUpperCase() + "_TRANSCRIBE_URL"]
+    };
+    if (allowed["audit.read"] && ids.length) {
       const stats = await Delivery.aggregate([
         { $match: { ...filter, createdAt: { $gte: new Date(Date.now() - 7 * 86400000) } } },
         { $group: { _id: { bot: "$bot", state: "$state" }, total: { $sum: 1 } } }
@@ -189,7 +190,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     const assets = allowed.media
       ? await Asset.find({
           ...filter,
-          ...(channel === "zalo" && { kind: { $ne: "PRIVATE" } }),
+          kind: { $ne: "PRIVATE" },
           expires: { $gt: new Date() }
         })
           .select("bot groupRef client alias format automatic expires")
@@ -229,38 +230,36 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     for (const row of pending) {
       const body = unwrap(row.body);
       row.text = body.text || "";
-      if (channel === "zalo") {
-        row.formatting = body.parse_mode || body.text_styles;
-        if (row.assetRef) {
-          const a = await Asset.findOne({
-            _id: row.assetRef,
-            owner,
-            groupRef: row.target,
-            digest: row.assetHash,
-            expires: { $gt: new Date() }
-          })
-            .select("format bytes +body")
-            .lean();
-          if (a) {
-            row.fileSize = a.bytes;
-            row.assetFormat = a.format;
-            if (files.pictures.includes(a.format)) {
-              try {
-                const image = await segments.read(owner, unwrap(a.body).media);
-                row.thumbnail = (
-                  await require("sharp")(Buffer.from(image.base64, "base64"), { limitInputPixels: 16000000 })
-                    .resize(320, 240, { fit: "inside" })
-                    .jpeg()
-                    .toBuffer()
-                ).toString("base64");
-              } catch {
-                row.thumbnail = null;
-              }
+      row.formatting = body.parse_mode || body.text_styles;
+      if (row.assetRef) {
+        const a = await Asset.findOne({
+          _id: row.assetRef,
+          owner,
+          groupRef: row.target,
+          digest: row.assetHash,
+          expires: { $gt: new Date() }
+        })
+          .select("format bytes +body")
+          .lean();
+        if (a) {
+          row.fileSize = a.bytes;
+          row.assetFormat = a.format;
+          if (files.pictures.includes(a.format)) {
+            try {
+              const image = await segments.read(owner, unwrap(a.body).media);
+              row.thumbnail = (
+                await require("sharp")(Buffer.from(image.base64, "base64"), { limitInputPixels: 16000000 })
+                  .resize(320, 240, { fit: "inside" })
+                  .jpeg()
+                  .toBuffer()
+              ).toString("base64");
+            } catch {
+              row.thumbnail = null;
             }
           }
-          delete row.assetHash;
         }
       }
+      delete row.assetHash;
       if (row.replyToMessageRef && can(user, channel + ".messages.read")) {
         const source = await models.Event.findOne({
           _id: row.replyToMessageRef,
@@ -314,7 +313,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (["save", "deleteWebhook", "getUpdates"].includes(action))
       check(can(req.user, "secrets.write"), "unavailable", 403);
     const schema = z.strictObject(forms[action]);
-    const sending = channel === "zalo" && action === "send";
+    const sending = action === "send";
     const input = sending ? adminMessage.parseSend(schema, req.body) : parse(schema, req.body);
     const target = input.target
       ? await Target.findOne({ _id: input.target, owner, ...(admin ? {} : { kind: "PRIVATE" }) })
@@ -360,7 +359,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     }
     if (action === "addAsset" || action === "removeAsset") {
       check(can(req.user, "mcp.write"), "unavailable", 403);
-      if (action === "addAsset") return select(require("./assets")).save(bot, input);
+      if (action === "addAsset") return library.save(bot, input);
       check((await Asset.deleteOne({ _id: input.assetRef, bot: botRef, owner })).deletedCount);
       await outbox.cancel({ bot: botRef, assetRef: input.assetRef });
       return {};
@@ -451,21 +450,10 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       check((await Target.updateOne({ _id: target._id, revision: target.revision }, { $set: update })).matchedCount);
       await outbox.cancel({ target: target._id, targetRevision: target.revision });
     } else if (action === "send") {
-      check(target.state === "active", sending ? "targetInactive" : "unavailable");
-      check(links.current(bot), sending ? "botInactive" : "unavailable");
+      check(target.state === "active", "targetInactive");
+      check(links.current(bot), "botInactive");
       const context = { bot, target, source: "admin", eventId: input.eventId };
-      if (channel === "zalo") return outbox.record({ ...context, ...(await adminMessage.prepare(owner, input)) });
-      const { text, media, sticker } = input;
-      check(((text && !sticker) || (!text && (media || sticker))) && !(media && sticker));
-      if (media) {
-        provider.media(media);
-        check(!text || (media.format !== "aac" && text.length <= 1024));
-      }
-      return outbox.record({
-        ...context,
-        topic: media?.format || (sticker ? "sticker" : "text"),
-        payload: { text, media, sticker }
-      });
+      return outbox.record({ ...context, ...(await adminMessage.prepare(owner, input)) });
     } else {
       return outbox.decide(owner, input.requestId, action === "approve", input.digest, async row => {
         const dest = await outbox.destination(row);
@@ -486,12 +474,12 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (admin && channel === "telegram") r.use("/roles", require("../telegramBot/roleRouter").router());
     if (admin && channel === "telegram") r.use("/shop", require("../telegramBot/console").router());
     r.get("/", async (req, res) => res.apiSuccess(await overview(req.user, admin)));
-    if (admin && channel === "zalo")
+    if (admin)
       r.post(
         "/stagePart",
         require("../../middleware/adminAction").requireAction,
         require("../../middleware/recentAuth"),
-        require("../../middleware/rateLimit")({ windowMs: 60000, max: 70, scope: "zalo-upload" }),
+        require("../../middleware/rateLimit")({ windowMs: 60000, max: 70, scope: channel + "-upload" }),
         async (req, res) => {
           req.params.action = "stagePart";
           res.apiSuccess(await run(req, true));

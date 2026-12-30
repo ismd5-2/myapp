@@ -61,7 +61,7 @@
     if (runs.length > 32) fail("styleLimit");
     return runs.length ? { text, text_styles: runs } : { text };
   }
-  function html(source) {
+  function html(source, channel = "zalo") {
     const stack = [{ tag: "", st: [] }],
       marks = [];
     let text = "",
@@ -85,6 +85,10 @@
       const tag = m[2].toLowerCase(),
         attrs = m[3] || "";
       if (!tags.test(tag)) fail("htmlTag");
+      if (channel === "telegram") {
+        if (!base[tag] && !["p", "div"].includes(tag)) fail("htmlTag");
+        if (attrs.trim()) fail("htmlAttribute");
+      }
       if (/^(p|div|li|ul|ol|h[1-6])$/.test(tag)) line = true;
       if (m[1]) {
         if (attrs.trim() || stack.at(-1).tag !== tag) fail("htmlSyntax");

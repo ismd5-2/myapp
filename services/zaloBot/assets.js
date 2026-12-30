@@ -2,7 +2,7 @@
 const { forChannels } = require("./channels");
 const controlsByChannel = require("./controls");
 const files = require("./media");
-const segments = require("./segments");
+const segmentsByChannel = require("./segments");
 const net = require("node:net");
 const { fromBufferPromise } = require("yauzl");
 const { Client } = require("../../models/Mcp");
@@ -11,6 +11,7 @@ const providerByChannel = require("./provider");
 
 module.exports = forChannels(({ channel, label, models, select }) => {
   const controls = select(controlsByChannel);
+  const segments = select(segmentsByChannel);
   const { Asset, Target } = models;
   const { check, parse } = validation(channel);
   const provider = select(providerByChannel);
@@ -111,8 +112,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         check(size > 7 && pos + size <= bytes.length);
         pos += size;
       }
-    } else if (channel === "zalo") await files.office(format, bytes);
-    else check(false);
+    } else await files.office(format, bytes);
     return bytes;
   }
   async function verify(media, normalized = false) {
@@ -120,9 +120,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       const bytes = await validate(media);
       if (
         normalized &&
-        channel === "zalo" &&
         files.pictures.includes(media.format) &&
-        !process.env.ZALO_MCP_CLAMD_SOCKET
+        !process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"]
       )
         return;
       await scan(bytes);
@@ -132,8 +131,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   async function prepare(media, clean = false) {
     provider.media(media);
-    if (channel === "zalo" && files.pictures.includes(media.format))
-      media = await files.normalize(Buffer.from(media.base64, "base64"), media.format);
+    if (files.pictures.includes(media.format))
+      media = await files.normalize(Buffer.from(media.base64, "base64"), media.format, channel);
     await verify(media, clean);
     return media;
   }
@@ -188,7 +187,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       automatic,
       expires: new Date(Date.now() + input.days * day)
     };
-    if (input.media && channel === "zalo") {
+    if (input.media) {
       row.bytes = Buffer.byteLength(content.media.base64, "base64");
       content.media = await segments.persist(bot.owner, row.expires, content.media);
     }
@@ -197,7 +196,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   async function upload(bot, client, target, { alias, media, sticker }, guard) {
     const settings = await controls.read();
-    check(channel === "zalo" && settings.media && !settings.stopped && !sensitive.test(alias));
+    check(settings.media && !settings.stopped && !sensitive.test(alias));
     check((await Asset.countDocuments({ client: client._id, generated: true, expires: { $gt: new Date() } })) < 20);
     const normalized = Boolean(media && files.pictures.includes(media.format));
     const content = media ? { media: await prepare(media, normalized) } : { sticker };
@@ -235,12 +234,10 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       targetRevision: target.revision,
       botRevision: bot.revision,
       expires: { $gt: new Date() },
-      ...(channel === "zalo" && {
-        $or: [
-          ...(target.kind === "GROUP" ? [{ generated: { $ne: true } }] : []),
-          { generated: true, kind: target.kind, generation: client.generation }
-        ]
-      })
+      $or: [
+        ...(target.kind === "GROUP" ? [{ generated: { $ne: true } }] : []),
+        { generated: true, kind: target.kind, generation: client.generation }
+      ]
     };
   }
   async function list(bot, target, client, policy, search) {
@@ -262,7 +259,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     };
   }
   async function get({ bot, target, client, assetRef, digest: expected, dispatch = false }) {
-    if (!(await controls.read()).media || (channel !== "zalo" && target.kind !== "GROUP")) return null;
+    if (!(await controls.read()).media) return null;
     const row = await Asset.findOne({
       _id: assetRef,
       ...scope(bot, target, client)
@@ -280,7 +277,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (dispatch) {
       if (!expected) return null;
       if (content.media) {
-        if (channel === "zalo") content.media = await segments.read(bot.owner, content.media);
+        content.media = await segments.read(bot.owner, content.media);
         await verify(content.media, row.normalized);
       }
       return content;

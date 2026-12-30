@@ -62,6 +62,8 @@ function available(user) {
   return channels.filter(channel => config(channel)?.owner === String(user._id));
 }
 function binding(client, cfg = fromEnv(client.facebookChannel)) {
+  const media = client.facebookAttachments === true || client.facebookPhotos === true;
+  if (media && (cfg?.channel !== "page" || (client.facebookPhotos && !client.facebookReply))) return null;
   const destination = client.facebookNotify ? cfg?.notify?.url.href : null;
   if (destination && destination === client.redirectUri) return null;
   if (client.facebookNotify && !destination) return null;
@@ -75,7 +77,9 @@ function binding(client, cfg = fromEnv(client.facebookChannel)) {
       destination,
       client.facebookAck === true,
       client.facebookReply === true,
-      ...(cfg.version ? [cfg.version] : [])
+      ...(cfg.version ? [cfg.version] : []),
+      // Keep the original hash for existing text-only grants.
+      ...(media ? ["media-v1", client.facebookAttachments === true, client.facebookPhotos === true] : [])
     )
   );
 }

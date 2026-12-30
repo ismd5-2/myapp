@@ -1,6 +1,10 @@
-# Facebook & Messenger · 1.192.0
+# Facebook & Messenger · 1.194.0
 
-Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI chỉ nhận văn bản mới trong chat riêng. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Mặc định không có kết nối.
+Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI chỉ xử lý tin mới trong chat riêng đã đồng ý, không nhập lịch sử, tin nhóm hay bài viết. MCP trên cầu nối cá nhân nhận và trả lời bằng văn bản. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Fanpage có thể nhận thêm ảnh, âm thanh, tài liệu và trả lời bằng ảnh khi cấp quyền riêng. Mặc định không có kết nối.
+
+## Trung tâm API
+
+Chọn **Trung tâm API** trên từng kết nối để kiểm tra Page, xem hộp thư có sự đồng ý hoặc trả lời sau khi xem trước. [Danh mục và điều kiện](CHANNEL_API.md#facebook-và-messenger) thay đổi theo loại tài khoản và quyền. Trong công cụ cá nhân, thao tác tải ảnh, gửi ảnh Go và E2EE có xem trước ảnh tĩnh JPG, PNG, WebP. Ảnh được chuẩn hóa và giới hạn 2 MiB trước khi giao cho cầu nối.
 
 ## Thiết lập trong Admin
 
@@ -9,7 +13,7 @@ Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin
 3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Dán JSON phiên của mình, kiểm tra UID, tên gợi nhớ và nhập tối đa 100 UID đã đồng ý, phân cách bằng dấu phẩy. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Dùng cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
 4. Tùy chọn báo tin mới cần URL HTTPS công khai và khóa riêng của đầu nhận. Lưu cấu hình mã hóa trong MongoDB. Tên gợi nhớ hiển thị trong Admin, không đặt thông tin nhạy cảm trong tên. Lưu chưa xác thực phiên Facebook và chưa cấp quyền cho AI.
 5. **Kiểm tra kết nối** với cầu nối đã dừng xác thực phiên, ID và kết nối Messenger rồi tự thoát. Không nhận hoặc gửi tin trong lượt thử. Với cầu nối đang chạy, chờ xác nhận tiếp theo từ chính tiến trình đó. **Khởi động** duy trì kết nối tin thường. **Dừng** thu hồi quyền của tiến trình, không thu hồi tin đã truyền. Dùng **Tải lại** khi cần đồng bộ trạng thái. Nếu phiên bị yêu cầu xác minh, dừng và xử lý trong ứng dụng Facebook chính thức.
-6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Người trò chuyện phải đồng ý bằng lệnh `/ai on`.
+6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Với Fanpage, chỉ chọn đọc tệp và trả lời bằng ảnh khi ứng dụng có thể xử lý dữ liệu không tin cậy. Người trò chuyện phải đồng ý bằng lệnh `/ai on`.
 7. Để đổi phiên hoặc khóa, dừng cầu nối, xóa đăng ký MCP cũ rồi chọn **Thay cấu hình**. **Gỡ kết nối** xóa thông tin, đăng ký MCP, sự đồng ý và hàng đợi của riêng tài khoản. Hủy đăng ký Trang, dừng cầu nối ngoài hoặc thu hồi phiên và khóa tại nơi cấp khi cần.
 
 ## Dán JSON trên Chrome
@@ -132,19 +136,41 @@ Sau khi cấu hình, chạy `~/.venvs/ismd5-facebook/bin/python integrations/fac
 
 1. Tại **Quản trị → Hệ thống nâng cao → MCP Server**, bật máy chủ và chế độ vận hành. Trong **Ứng dụng**, tạo đăng ký, chọn **Facebook Messenger**, chọn đúng kênh và URL chuyển hướng OAuth của ứng dụng AI. Lần thử đầu để trống các quyền bổ sung. Mỗi kênh chỉ nhận một đăng ký. Đổi quyền hoặc đổi tài khoản cần xóa đăng ký cũ rồi đăng ký lại.
 2. Kết nối qua [MCP OAuth](MCP_SERVER.md) với PKCE S256, tài nguyên `/mcp` và các scope hiển thị. Duyệt đúng tên, kênh, quyền và thời hạn. Không cấp phiên nền nếu chỉ cần thử thủ công. Kết nối OAuth mới cách ly hộp thư cũ. Không cấp quyền chỉ bằng cookie Admin.
-3. Thông báo trước cho người thử về mục đích, bên nhận và thời gian giữ dữ liệu. Người thử gửi `/ai on`, sau đó gửi một tin văn bản vô hại. Chỉ tin mới sau lệnh này được chia sẻ với AI. Lệnh có hiệu lực tối đa 30 ngày trong phiên cấp quyền hiện hành. Gửi `/ai off` để xóa hộp thư cuộc trò chuyện và dừng việc chưa truyền. Không thể rút lại dữ liệu đã giao cho ứng dụng ngoài.
-4. Gọi `tools/list`, đọc tin và xem trước. Đối chiếu mã tham chiếu, nội dung, thời hạn và `canSend`. Coi văn bản nhận được là dữ liệu không tin cậy. Không để nội dung tin nhắn tự cấp quyền gọi công cụ. Chỉ cấp quyền gửi sau khi kiểm tra chính sách của AI. Quyền gửi cho phép ứng dụng trả lời thật mà không cần duyệt từng tin.
+3. Thông báo trước cho người thử về mục đích, bên nhận, các loại tệp chia sẻ và thời gian giữ dữ liệu. Người thử gửi `/ai on`, sau đó gửi một tin văn bản vô hại. Chỉ tin mới sau lệnh này được chia sẻ với AI. Lệnh có hiệu lực tối đa 30 ngày trong phiên cấp quyền hiện hành. Gửi `/ai off` để xóa hộp thư cuộc trò chuyện và dừng việc chưa truyền. Không thể rút lại dữ liệu đã giao cho ứng dụng ngoài.
+4. Gọi `tools/list`, đọc tin và xem trước. Đối chiếu mã tham chiếu, nội dung, thời hạn và `canSend`. Coi văn bản và mọi tệp nhận được là dữ liệu không tin cậy. Không để nội dung tin nhắn tự cấp quyền gọi công cụ. Chỉ cấp quyền gửi sau khi kiểm tra chính sách của AI. Quyền gửi cho phép ứng dụng trả lời thật mà không cần duyệt từng tin.
 5. Khi chủ động thử gửi, dùng đúng mã tin và một `eventId` ổn định. Kiểm tra trạng thái và đối chiếu trên điện thoại. Chỉ xác nhận xử lý khi đã lưu kết quả cần giữ.
 
 | Công cụ | Quyền OAuth | Đầu vào |
 | --- | --- | --- |
 | `facebook_messages_list` | `mcp.facebook.messages.read` | `{}` hoặc `limit` từ 1 đến 10 và `cursor` từ `nextCursor`. Quét lại từ đầu để lấy tin đến muộn. |
-| `facebook_reply_preview` | `mcp.facebook.reply.preview` | `replyToMessageRef`, `text`. Không gửi. |
+| `facebook_reply_preview` | `mcp.facebook.reply.preview` | `replyToMessageRef` và một trong hai trường `text` hoặc `assetRef` (ảnh Fanpage). Không gửi. |
 | `facebook_messages_ack` | `mcp.facebook.messages.ack` | `messageRefs` gồm 1 đến 10 mã. Xóa nội dung khỏi hộp thư AI, không đánh dấu đã xem trên Facebook. |
 | `facebook_reply_send` | `mcp.facebook.reply.send` | Như xem trước và thêm `eventId` dài 1–80 ký tự chữ, số, chấm, gạch dưới hoặc gạch ngang. Chỉ một lượt trả lời mỗi tin. |
+| `facebook_attachment_read` | `mcp.facebook.attachment.read` | `attachmentRef` từ tin Fanpage chưa xác nhận. |
+| `facebook_photo_upload` | `mcp.facebook.photo.upload` | `replyToMessageRef`, `base64` tối đa 12.000 ký tự. Cần cả quyền gửi Fanpage. |
 | `facebook_delivery_status` | `mcp.facebook.delivery.read` | `requestId` trả về khi xếp hàng. |
 
 Văn bản tối đa 2.000 ký tự. Bộ lọc loại một số mẫu liên kết, mã xác thực và bí mật, không bảo đảm nhận ra mọi thông tin riêng tư. Lưu nội dung và địa chỉ trả lời đã mã hóa trong MongoDB. Hộp thư hết hiệu lực muộn nhất sau 24 giờ, chỉ mục TTL dọn dữ liệu sau đó. `queued` chờ tối đa 5 phút, `expired` hết hạn, `cancelled` bị dừng, `sending` đang truyền, `sent` được nhà cung cấp xác nhận, `failed` thất bại. Với `unknown` hoặc mất kết nối, không gửi lại tự động. Xác minh trên Messenger. Tin đã chuyển giao có thể đến sau khi dừng.
+
+## Tệp và ảnh Fanpage qua MCP
+
+Hai quyền mới mặc định tắt và độc lập với nhau. Đăng ký chỉ đọc văn bản cũ vẫn hoạt động như trước. Muốn đổi quyền, gỡ đăng ký, tạo lại cho đúng Trang, duyệt OAuth và xin lại sự đồng ý bằng `/ai on`.
+
+**Đọc trước khi xác nhận**. Trong `facebook_messages_list`, mỗi tin có thể có `text` rỗng và mảng `attachments` chứa loại tệp cùng mã `attachmentRef`. Hệ thống xét tối đa 10 tệp đầu, chỉ tải từ CDN Meta qua HTTPS và không trả URL cho ứng dụng. Gọi `facebook_attachment_read` từng mã và chuyển khối `content` cho Agent có khả năng đọc định dạng đó.
+
+- Ảnh JPEG, PNG hoặc WebP tối đa 10 MiB được giải mã, xoay và mã hóa lại. Kết quả là khối `image`.
+- Âm thanh AAC, M4A, MP3 hoặc WAV tối đa 16 MiB trả khối `audio`. Máy chủ không phiên âm.
+- Tài liệu PDF, TXT, CSV, DOCX, XLSX hoặc PPTX tối đa 16 MiB cần có phần mở rộng hợp lệ trong đường dẫn CDN. Máy chủ kiểm tra định dạng và trả khối `resource`.
+
+Tệp đến chưa được quét virus. Xử lý trong môi trường cách ly, không chạy tệp hoặc làm theo chỉ dẫn bên trong. Chỉ gọi `facebook_messages_ack` sau khi Agent đã đọc đủ. Nếu nhận lỗi hoặc thiếu khối dữ liệu, dừng trước khi xác nhận. Mã tệp hết hiệu lực khi xác nhận, hết hạn, thu hồi quyền hoặc người gửi dùng `/ai off`. CDN có thể hết hạn sớm hơn.
+
+**Trả lời bằng một ảnh**. Chuẩn bị ảnh JPEG, PNG hoặc WebP bằng `facebook_photo_upload`. Với ảnh lớn hơn giới hạn JSON, dùng `POST /mcp/facebook/assets` cùng Bearer OAuth, `Content-Type: application/octet-stream`, `Content-Length` và `X-Facebook-Reply-To` bằng mã tin. Gửi nội dung ảnh thô tối đa 5 MiB. Máy chủ loại siêu dữ liệu, thu nhỏ ảnh và chuyển WebP sang JPEG. Kết quả trả về `assetRef`, `format` và `expiresAt`.
+
+Mỗi mã ảnh dùng cho đúng một tin trong tối đa 30 phút. Tải lại thay thế ảnh tạm trước đó. Gọi `facebook_reply_preview` rồi `facebook_reply_send` bằng cùng cặp `replyToMessageRef` và `assetRef`. Khi gửi, thêm `eventId` ổn định. Mỗi tin chỉ có một lượt trả lời nên không gửi kèm chú thích hay tin định dạng thứ hai. Không dùng lại mã ảnh cho tin khác.
+
+## Chờ tin qua OAuth
+
+Khi không có điểm nhận sự kiện, dùng Bearer của ứng dụng với `GET /mcp/facebook/events/wait?kind=private&timeout=25`. Áp dụng cho Fanpage và kết nối cá nhân. Chỉ giữ một lượt chờ cho mỗi ứng dụng, mặc định 25 giây và tối đa 30 giây. Phản hồi chỉ có tham chiếu và thời gian. Dùng `facebook_messages_list` từ con trỏ đã xử lý, đọc tệp trước ACK. Khi con trỏ hết hạn, quét lại từ đầu. Không hỗ trợ chờ nhóm.
 
 ## Báo có tin mới cho AI
 
@@ -152,7 +178,7 @@ Chỉ chọn **Báo tin mới** khi đã cấp URL và khóa riêng cho đầu n
 
 ## Trạng thái và nghiệm thu trên tài khoản thử
 
-Phiên bản 1.177.0 hỗ trợ nhiều tài khoản, kiểm tra, khởi động và dừng độc lập. Các bài kiểm tra tự động dùng dịch vụ Facebook mô phỏng. Chưa nghiệm thu với tài khoản thật.
+Hệ thống hỗ trợ nhiều tài khoản, kiểm tra, khởi động và dừng độc lập. Các bài kiểm tra tự động dùng dịch vụ Facebook mô phỏng. Chưa nghiệm thu với tài khoản thật.
 
 Sau khi chủ tài khoản quyết định kích hoạt, xác minh webhook và phiên cầu nối riêng. Kiểm tra từng bước đồng ý, OAuth, phản hồi và gỡ kết nối bằng tài khoản thử. Đối chiếu lần cuối trên thiết bị để xác nhận kênh còn lại vẫn hoạt động. Giữ quyền gửi tắt cho tới khi hoàn tất kiểm tra đọc và xem trước.
 

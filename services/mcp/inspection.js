@@ -61,6 +61,7 @@ const methods = new Set([
   "tools/list",
   "zalo.events.wait",
   "telegram.events.wait",
+  "facebook.events.wait",
   "tools/call"
 ]);
 const reasons = new Set(["quota", "unknown_tool", "forbidden", "protocol", "unavailable", "timeout", "revoked"]);

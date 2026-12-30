@@ -6,6 +6,7 @@ const { equal } = require("../zaloBot/common");
 const accounts = require("./accounts");
 const { numeric } = require("./config");
 const inbox = require("./inbox");
+const { extract } = require("./media");
 const delivery = require("./delivery");
 const access = require("../mcp/policy");
 
@@ -47,11 +48,20 @@ function events(data, account) {
         !m ||
         m.is_echo ||
         m.is_deleted ||
-        typeof m.text !== "string" ||
+        (m.text !== undefined && typeof m.text !== "string") ||
         !m.mid
       )
         continue;
-      rows.push({ peer: item.sender.id, mid: m.mid, text: m.text, timestamp: item.timestamp, mode: "page" });
+      const attachments = extract(m.attachments);
+      if (!m.text && !attachments.length) continue;
+      rows.push({
+        peer: item.sender.id,
+        mid: m.mid,
+        text: m.text || "",
+        ...(attachments.length && { attachments }),
+        timestamp: item.timestamp,
+        mode: "page"
+      });
     }
   }
   return rows;

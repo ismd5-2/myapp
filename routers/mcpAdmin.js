@@ -15,6 +15,9 @@ router.use((_req, res, next) => {
 });
 const remotes = require("../services/mcp/remotes");
 const recent = require("../middleware/recentAuth");
+const facebookApi = require("../services/channelApi/router")(require("../services/channelApi/facebook"));
+router.use("/facebook/api", facebookApi);
+require("../services/apiMonitor").addMount("/api/admin/core/mcp/facebook/api", [facebookApi]);
 const facebookAdmin = require("../services/facebook/admin");
 router.get("/facebook/accounts", async (req, res) => res.apiSuccess(await facebookAdmin.overview(req)));
 router.post(
