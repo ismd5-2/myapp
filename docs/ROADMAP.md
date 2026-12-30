@@ -1,3 +1,7 @@
+## [Nghiệm thu hội thoại Messenger · 1.194.0](FACEBOOK_MESSENGER.md)
+
+Trên tài khoản thử được cấp phép, xác minh kết nối thường và E2EE, tên hội thoại riêng và nhóm, chọn đích trước khi gửi. Đối chiếu dữ liệu MCP khi chỉ cấp quyền hộp thư, khi thêm quyền xem tên hội thoại gần đây và sau khi thu hồi. Kiểm tra lại danh sách UID khi chuyển về chế độ giới hạn.
+
 ## [Nghiệm thu Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
 
 Dùng tài khoản chỉ xem và tài khoản được phép ghi trên môi trường thử. Đối chiếu số đếm sau khi lọc, thay giá trị ở phiên thứ hai và kiểm tra kết quả cũ. Với khóa thử, xác minh việc ưu tiên cấu hình so với biến môi trường, thử kết nối nhà cung cấp và hủy bản xem trước chuyển đổi. Giữ bản sao độc lập của khóa cũ khi diễn tập khôi phục.

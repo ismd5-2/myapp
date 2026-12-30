@@ -27,7 +27,8 @@ const schema = {
         .max(8192)
         .regex(/^[ -~]+$/),
       e2ee: z.boolean().optional(),
-      peers: z.array(z.string().refine(numeric)).max(100)
+      allPeers: z.boolean().optional(),
+      peers: z.array(z.string().refine(numeric)).max(100).default([])
     })
   ])
 };
@@ -35,7 +36,7 @@ const command = z.strictObject({
   channel: z.enum(channels),
   slot: z.string().regex(slotPattern).optional(),
   revision: z.string().max(64),
-  action: z.enum(["save", "remove", "add", "start", "stop", "check"]),
+  action: z.enum(["save", "remove", "add", "start", "stop", "check", "audience"]),
   values: z.unknown().optional()
 });
 const stale = () => {
@@ -69,6 +70,7 @@ function credentials(channel, slot, values, row, owner) {
     if (
       selected.size !== required.length ||
       selected.get("c_user") !== data.account ||
+      (data.allPeers && data.peers.length > 0) ||
       data.peers.includes(data.account) ||
       new Set(data.peers).size !== data.peers.length
     )
@@ -77,7 +79,7 @@ function credentials(channel, slot, values, row, owner) {
       throw new AppError(400, "mcp.fbIdMismatch");
     const cookie = required.map(name => name + "=" + selected.get(name)).join("; ");
     if (cookie.length > 8192) invalid();
-    session = { cookie, peers: data.peers, e2ee: !!data.e2ee };
+    session = { cookie, allPeers: data.allPeers === true, peers: data.peers, e2ee: !!data.e2ee };
   }
   const fields =
     channel === "page"
@@ -132,12 +134,12 @@ async function manage(req) {
   const saved = accounts.stored(row, slot),
     prefix = accounts.path(slot);
   if (!saved && (!save || chosen)) invalid();
-  if (!save && values !== undefined) invalid();
+  if (!save && action !== "audience" && values !== undefined) invalid();
   if (!saved && accounts.slots(row).filter(k => kind(k) === channel && accounts.stored(row, k)).length >= 12)
     throw new AppError(409, "mcp.fbLimit");
   const client = await Client.findOne({ tool, facebookChannel: slot }).select("owner").lean();
   if (client && String(client.owner) !== owner) stale();
-  if (client && save) throw new AppError(409, "mcp.facebookLinked");
+  if (client && (save || action === "audience")) throw new AppError(409, "mcp.facebookLinked");
   const $set = { revision: id(), owner },
     $unset = {};
   if (remove) {
@@ -146,6 +148,10 @@ async function manage(req) {
       delete $set.owner;
       $unset.owner = 1;
     }
+  } else if (action === "audience") {
+    if (saved.run) stale();
+    if (channel !== "personal" || !accounts.resolve(row, slot)?.session || typeof values !== "boolean") invalid();
+    $set[prefix] = accounts.audience(saved, values);
   } else if (save) {
     if (saved?.run) stale();
     $set[prefix] = credentials(channel, slot, values, row, owner);

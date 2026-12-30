@@ -5,7 +5,8 @@ const { createHmac } = require("node:crypto");
 const path = require("node:path");
 const { equal } = require("../zaloBot/common");
 const { bridge } = require("./hooks");
-const { e2eeAvailable, numeric } = require("./config");
+const { bridgeBinary } = require("./bridgeBinary");
+const { allowedPeer, numeric } = require("./config");
 const { z } = require("zod");
 const result = z.strictObject({
   account: z.string().refine(numeric),
@@ -20,9 +21,9 @@ const result = z.strictObject({
 function launch(cfg, run, probe, onPacket) {
   const env = { PATH: process.env.PATH, LANG: "C.UTF-8" };
   if (cfg.session.e2ee) {
-    if (!e2eeAvailable()) throw Error("missing_bridge");
-    env.FBCHAT_E2EE_BIN = process.env.FBCHAT_E2EE_BIN;
-    env.FBCHAT_E2EE_SHA256 = process.env.FBCHAT_E2EE_SHA256;
+    const verified = bridgeBinary();
+    if (!verified) throw Error("missing_bridge");
+    Object.assign(env, verified);
   }
   const child = cp.spawn(
     "python3",
@@ -76,7 +77,7 @@ function launch(cfg, run, probe, onPacket) {
         packet.account !== cfg.account ||
         Math.abs(Date.now() - packet.at) > 60000 ||
         (packet.mode && packet.mode !== (cfg.session.e2ee ? "e2ee" : "standard")) ||
-        (packet.peer && !cfg.session.peers.includes(packet.peer)) ||
+        (packet.peer && !allowedPeer(cfg.session, packet.peer, cfg.account)) ||
         ((sequence === 1 || probe) && packet.action !== "claim")
       )
         throw Error("invalid_packet");

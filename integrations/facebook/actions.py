@@ -51,7 +51,7 @@ GO = {"typing", "markRead", "goSend", "goReact", "goEdit", "goUnsend", "goImage"
       "secureSend", "secureReact", "secureTyping", "secureEdit", "secureUnsend", "secureImage",
       "secureVideo", "secureDocument", "secureAudio", "secureSticker", "download"}
 ACTIONS = set(SIMPLE) | set(THREADS) | SEND | GO | {
-    "upload", "react", "unreact", "unsend", "block", "unblock", "listing", "threads",
+    "upload", "react", "unreact", "unsend", "block", "unblock", "listing", "threads", "conversations",
     "health", "watch", "events", "stopWatch"
 }
 MAX_FILE = 2 * 1024 * 1024
@@ -115,6 +115,42 @@ async def go_action(name, a, listener, monitor):
     raise ValueError()
 
 
+def conversations(raw, account, peers, search):
+    """The SDK's group summary drops one-to-one chats. Project only inbox metadata."""
+    nodes = json.loads(raw)["o0"]["data"]["viewer"]["message_threads"]["nodes"]
+    if not isinstance(nodes, list):
+        raise ValueError()
+    result, seen = [], set()
+    for row in nodes[:50]:
+        key = row.get("thread_key") if isinstance(row, dict) else None
+        if not isinstance(key, dict):
+            continue
+        other = key.get("other_user_id")
+        group = key.get("thread_fbid")
+        if bool(group) == bool(other):
+            continue
+        thread = str(group or other)
+        identity = (bool(group), thread)
+        if not re.fullmatch(r"[1-9][0-9]{0,24}", thread) or thread == account or identity in seen:
+            continue
+        seen.add(identity)
+        name = row.get("name")
+        if other and not name:
+            participants = row.get("all_participants")
+            edges = participants.get("edges") if isinstance(participants, dict) else None
+            for edge in edges if isinstance(edges, list) else []:
+                node = edge.get("node") if isinstance(edge, dict) else None
+                actor = node.get("messaging_actor") if isinstance(node, dict) else None
+                if isinstance(actor, dict) and str(actor.get("id")) == thread:
+                    name = actor.get("name")
+                    break
+        name = name.strip()[:160] if isinstance(name, str) else ""
+        if search.casefold() in name.casefold() or search in thread:
+            result.append(dict(thread=thread, name=name, isGroup=bool(group),
+                               allowed=bool(group) or thread in peers))
+    return result
+
+
 async def invoke(name, a, session, listener, monitor):
     if name in SIMPLE:
         fn, fields = SIMPLE[name]
@@ -125,8 +161,10 @@ async def invoke(name, a, session, listener, monitor):
         return monitor.health(listener)
     if name in {"watch", "events", "stopWatch"}:
         return monitor.control(name, a)
-    if name in THREADS or name == "threads":
+    if name in THREADS or name in {"threads", "conversations"}:
         info = await _all_thread_data.func(session)
+        if name == "conversations":
+            return conversations(info["dataGet"], monitor.account, monitor.peers, a.get("search", ""))
         if name in THREADS:
             value = await _all_thread_data.features(info["dataGet"], a["thread"], THREADS[name])
             if isinstance(value, str):
@@ -212,12 +250,14 @@ async def execute(job, session, listener, monitor, peers, now):
     name, args = job["name"], job["args"]
     seconds = min(33, (job["deadline"] - now) / 1000 - 1)
     if (seconds <= 0 or name not in ACTIONS or (args.get("peer") and args["peer"] not in peers)
-            or not set(args.get("members", [])).issubset(peers)):
+            or any(member not in peers for member in args.get("members", []))):
         raise ValueError()
     async def checked():
         # Thread IDs and user IDs share the same syntax. Do not allow direct
         # messages to bypass the peer list through a group or Go send form.
         group_only = name in ("sendGroup", "groupAttachment") or args.get("isGroup")
+        if name in ("goSend", "goFile", "goImage") and args["thread"] == monitor.account:
+            raise ValueError()
         if group_only or (name in ("goSend", "goFile", "goImage") and args["thread"] not in peers):
             info = await _all_thread_data.func(session)
             if args["thread"] not in info["dataAllThread"]["threadIDList"]:

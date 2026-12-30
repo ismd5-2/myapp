@@ -17,6 +17,16 @@ def millis():
     return time.time_ns() // 1_000_000
 
 
+class AllPeers:
+    """Allow any valid direct contact except the connected account itself."""
+
+    def __init__(self, account):
+        self.account = account
+
+    def __contains__(self, peer):
+        return isinstance(peer, str) and peer != self.account and bool(re.fullmatch(r"[1-9][0-9]{0,24}", peer))
+
+
 def settings():
     origin = os.environ["FB_CORE_ORIGIN"]
     site = urlsplit(origin)
@@ -24,7 +34,8 @@ def settings():
             or origin != "https://" + site.netloc or "\\" in origin):
         raise ValueError("HTTPS origin required")
     account = os.environ["FB_PERSONAL_ID"]
-    peers = {p.strip() for p in os.environ["FB_ALLOWED_PEERS"].split(",")}
+    raw = os.environ["FB_ALLOWED_PEERS"].strip()
+    peers = set() if raw == "*" else {p.strip() for p in raw.split(",")}
     mode = os.environ["FB_MODE"]
     key = os.environ["FB_PERSONAL_BRIDGE_SECRET"]
     if (not all(re.fullmatch(r"[1-9][0-9]{0,24}", p) for p in peers | {account})
@@ -36,6 +47,8 @@ def settings():
         if not binary.is_absolute() or not binary.is_file() or not re.fullmatch(
                 r"[a-fA-F0-9]{64}", os.environ["FBCHAT_E2EE_SHA256"]):
             raise ValueError("A verified local fbchat bridge is required")
+    if raw == "*":
+        peers = AllPeers(account)
     return origin + "/api/integrations/facebook/bridge", account, peers, mode, key.encode()
 
 

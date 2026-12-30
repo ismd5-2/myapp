@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Facebook & Messenger 1.194.0](docs/FACEBOOK_MESSENGER.md) cho phép trò chuyện với mọi người, chọn chat riêng hoặc nhóm từ 50 hội thoại gần đây và cấp riêng bốn công cụ đọc MCP. Ảnh Docker đóng gói cầu nối Go 2.4.3 đã kiểm tra SHA-256. Giữ nguyên giới hạn của tài khoản cũ và quyền OAuth đã cấp.
+
 - [Bí mật / Thông tin xác thực · 1.193.0](docs/CREDENTIALS.md) thêm lọc nhanh theo tình trạng cấu hình, mã hóa và kiểm tra. Tìm được tên tiếng Việt không dấu hoặc ID. Giao diện điện thoại dùng thẻ, biểu mẫu cảnh báo khi thay giá trị từ môi trường và bản xem trước chuyển khóa hiển thị số lượng theo trường cùng thời hạn xác nhận.
 
 - [Facebook & Messenger 1.192.0](docs/FACEBOOK_MESSENGER.md) nhận JSON phiên, tự điền UID và thêm công cụ quản lý tin nhắn, nhóm, hồ sơ, bài viết, ghi chú và Marketplace cho chủ tài khoản. Nâng fbchat-v2 lên 2.4.3, hỗ trợ cầu nối Go/E2EE đã kiểm tra SHA-256. Quyền AI giữ nguyên.

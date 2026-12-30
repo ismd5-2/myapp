@@ -232,6 +232,14 @@ window.renderFacebook = (panel, active) => {
       peers.required = false;
       peers.parentElement.querySelector("label").classList.remove("required");
       peers.parentElement.append(el("div", t("fbPeersHint"), "form-text"));
+      const everyone = el("input", "", "form-check-input flex-shrink-0");
+      everyone.type = "checkbox";
+      everyone.id = "fb-allPeers";
+      everyone.name = "allPeers";
+      everyone.checked = !slot.configured || !!slot.allPeers;
+      const audience = el("label", "", "channel-switch form-check form-check-custom form-switch");
+      audience.append(everyone, el("span", t("fbAllPeers"), "form-check-label text-break"));
+      const audienceHint = el("div", t("fbAudienceHint"), "form-text text-break");
       const manual = field(inputs, "bridgeSecret", "fbBridgeKey");
       const external = el("input", "", "form-check-input flex-shrink-0");
       external.type = "checkbox";
@@ -247,18 +255,24 @@ window.renderFacebook = (panel, active) => {
       const resetSession = bindSession(cookie, account, label, encrypted);
       const mode = el("label", "", "channel-switch form-check form-check-custom form-switch");
       mode.append(encrypted, el("span", t("fbE2ee"), "form-check-label text-break"));
-      form.append(choice, mode);
-      if (!data.e2eeAvailable) mode.append(el("span", t("fbE2eeMissing"), "form-text"));
+      form.append(choice, mode, audience, audienceHint);
+      mode.append(el("span", t(data.e2eeAvailable ? "fbE2eeReady" : "fbE2eeMissing"), "form-text"));
       const toggle = () => {
         if (external.checked) resetSession();
         encrypted.disabled = external.checked || !data.e2eeAvailable;
         mode.classList.toggle("d-none", external.checked);
-        for (const n of [manual, cookie, peers]) {
+        everyone.disabled = external.checked;
+        audience.classList.toggle("d-none", external.checked);
+        audienceHint.hidden = external.checked;
+        peers.disabled = peers.parentElement.hidden = external.checked || everyone.checked;
+        if (external.checked) peers.value = "";
+        for (const n of [manual, cookie]) {
           n.disabled = n === manual ? !external.checked : external.checked;
           n.parentElement.hidden = n.disabled;
           if (n.disabled) n.value = "";
         }
       };
+      everyone.addEventListener("change", toggle);
       external.addEventListener("change", toggle);
       toggle();
     }
@@ -295,6 +309,7 @@ window.renderFacebook = (panel, active) => {
           if (notify.checked) values.notify = { url: values.url, key: values.key };
           delete values.url;
           delete values.key;
+          if (values.allPeers) values.allPeers = true;
           if (values.e2ee) values.e2ee = true;
           if (values.peers !== undefined)
             values.peers = values.peers
@@ -353,6 +368,7 @@ window.renderFacebook = (panel, active) => {
         if (page) detail("fbVerified", date(item.verifiedAt));
         if (managed) {
           detail("fbCheckedAt", date(item.checkedAt));
+          detail("fbAudience", t(item.allPeers ? "fbAllPeers" : "fbSelectedPeers"));
           detail("fbMode", t(item.e2ee ? "fbEncrypted" : "fbStandard"));
         }
         detail(page ? "fbSeen" : "fbBridgeSeen", date(item.lastSeenAt));
@@ -374,32 +390,30 @@ window.renderFacebook = (panel, active) => {
       const check = button("fbCheck", "light-primary", () => post("check", "fbCheckSent"), "verify");
       check.disabled = state === "checking" || state === "starting";
       actions.append(check);
-      const tools = button(
-        "fbTools",
-        "light-primary",
-        () => {
-          clear();
-          editing = revision;
-          window.renderFacebookTools({
-            area,
-            item,
-            catalog: data.catalog,
-            revision,
-            close: render,
-            signal,
-            live,
-            t,
-            el,
-            box,
-            button,
-            note
-          });
-        },
-        "setting-2"
-      );
-      tools.disabled = state !== "online";
-      if (tools.disabled) tools.title = t("fbOffline");
-      actions.append(tools);
+      const openTools = (initial = "health") => {
+        clear();
+        editing = revision;
+        window.renderFacebookTools({
+          area,
+          item,
+          catalog: data.catalog,
+          revision,
+          initial,
+          close: render,
+          signal,
+          live,
+          t,
+          el,
+          box,
+          button,
+          note
+        });
+      };
+      const chats = button("fbConversations", "light-primary", () => openTools("conversations"), "messages");
+      const tools = button("fbTools", "light-primary", () => openTools(), "setting-2");
+      chats.disabled = tools.disabled = state !== "online";
+      if (tools.disabled) chats.title = tools.title = t("fbOffline");
+      actions.append(chats, tools);
     }
     if (configured && !client && data.enabled && data.origin)
       actions.append(
@@ -412,6 +426,16 @@ window.renderFacebook = (panel, active) => {
       );
     if (!external) {
       const items = [];
+      if (managed && !client && !running)
+        items.push({
+          label: t(item.allPeers ? "fbRestorePeers" : "fbAllowAll"),
+          action: () =>
+            act({
+              confirm: item.allPeers ? "fbRestoreConfirm" : "fbAllConfirm",
+              success: "fbAudienceSaved",
+              perform: () => request("POST", { action: "audience", slot, channel, revision, values: !item.allPeers })
+            })
+        });
       if (configured && !client && !running) items.push({ label: t("fbReplace"), action: () => edit(item) });
       if (client) items.push({ label: t("fbOpenMcp"), action: () => App.navigate("/admin?tab=core&coreTab=mcp") });
       if (items.length) items.push({ divider: true });

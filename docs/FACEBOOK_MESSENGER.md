@@ -1,12 +1,12 @@
-# Facebook & Messenger · 1.192.0
+# Facebook & Messenger · 1.194.0
 
-Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI chỉ nhận văn bản mới trong chat riêng. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Mặc định không có kết nối.
+Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI nhận tin riêng mới đã được chia sẻ. Quyền đọc tên hội thoại gần đây được cấp riêng. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Mặc định không có kết nối.
 
 ## Thiết lập trong Admin
 
 1. Quản trị viên cần quyền quản lý MCP và hệ thống, thiết bị tin cậy và xác thực lại theo [chính sách của phiên](ADMIN_REAUTH.md). Người lưu tài khoản đầu tiên sở hữu danh sách cho đến khi gỡ hết. Chỉ dùng HTTPS và phiên của chính mình. Không ghi truy vấn xác minh, cookie, mã, nội dung hay chữ ký vào log.
 2. Chọn **Thêm Fanpage**, đặt tên gợi nhớ, nhập ID Trang, Page Access Token, App Secret và Verify Token. Sao chép URL webhook để cấu hình Meta. Nhiều Trang trong cùng ứng dụng có thể dùng chung App Secret và Verify Token. Mỗi Trang có token truy cập riêng. Máy chủ kiểm tra chữ ký và ID Trang trước khi chuyển tin đến ứng dụng đã đăng ký.
-3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Dán JSON phiên của mình, kiểm tra UID, tên gợi nhớ và nhập tối đa 100 UID đã đồng ý, phân cách bằng dấu phẩy. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Dùng cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
+3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Dán JSON phiên của mình, kiểm tra UID của chính mình và tên gợi nhớ. Mặc định **Trò chuyện với mọi người** được bật. Không cần nhập danh sách UID. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Dùng cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
 4. Tùy chọn báo tin mới cần URL HTTPS công khai và khóa riêng của đầu nhận. Lưu cấu hình mã hóa trong MongoDB. Tên gợi nhớ hiển thị trong Admin, không đặt thông tin nhạy cảm trong tên. Lưu chưa xác thực phiên Facebook và chưa cấp quyền cho AI.
 5. **Kiểm tra kết nối** với cầu nối đã dừng xác thực phiên, ID và kết nối Messenger rồi tự thoát. Không nhận hoặc gửi tin trong lượt thử. Với cầu nối đang chạy, chờ xác nhận tiếp theo từ chính tiến trình đó. **Khởi động** duy trì kết nối tin thường. **Dừng** thu hồi quyền của tiến trình, không thu hồi tin đã truyền. Dùng **Tải lại** khi cần đồng bộ trạng thái. Nếu phiên bị yêu cầu xác minh, dừng và xử lý trong ứng dụng Facebook chính thức.
 6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Người trò chuyện phải đồng ý bằng lệnh `/ai on`.
@@ -18,7 +18,14 @@ Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin
 2. Dán một lần vào ô **Phiên Facebook của bạn (JSON hoặc chuỗi cookie)**. Ô che nội dung chấp nhận mảng cookie hoặc đối tượng có mảng `cookies`. Mỗi phần tử cần `name`, `value` là chuỗi và `domain` thuộc Facebook. QuangIT không tự đọc dữ liệu của trình duyệt. JSON tối đa 128 Ki ký tự và 256 phần tử. Nếu có `expirationDate`, giá trị là số giây Unix.
 3. Trình duyệt điền UID và gợi ý tên khi các ô đang trống. Kiểm tra UID trước khi lưu. Nếu UID nhập tay khác phiên hoặc một trường cần dùng bị trùng, sai tên miền, hết hạn hay thiếu, hãy dán lại một bản xuất hợp lệ. Không trộn hai phiên. Khi thay cấu hình, hệ thống kiểm tra UID với tài khoản đã lưu.
 4. Với kết nối thường, QuangIT lấy `c_user` và `xs`. Khi chọn E2EE, thư viện còn yêu cầu `datr` và `fr`. Các trường khác như `presence` không được lấy từ JSON. Kiểm tra ngay trên máy chỉ xác nhận cấu trúc, **Kiểm tra kết nối** mới xác minh với Facebook. Đổi sang cầu nối ngoài hoặc hủy sẽ bỏ nội dung đã nhập.
-5. Có thể để trống danh sách UID khi chỉ dùng công cụ quản trị. Khi đó cầu nối không tiếp nhận tin cho AI và không cho gửi riêng theo UID. Các thao tác với nhóm, bài viết, hồ sơ và Marketplace vẫn có thể ảnh hưởng đến người khác.
+5. Nếu chỉ muốn trò chuyện với một số người, tắt **Trò chuyện với mọi người** rồi nhập tối đa 100 UID, cách nhau bằng dấu phẩy. Khi giới hạn đang bật, danh sách trống chặn gửi riêng và nhận tin cho AI. Thao tác nhóm, bài viết và Marketplace vẫn có thể ảnh hưởng tới người khác.
+
+## Trò chuyện với mọi người và xem hộp thư
+
+- **Tài khoản mới** có thể gửi riêng và theo dõi cuộc trò chuyện với bất kỳ liên hệ hợp lệ nào. Không tự gửi tin hàng loạt. Người nhắn vẫn cần gửi `/ai on` trước khi ứng dụng AI nhận nội dung.
+- **Tài khoản cũ** giữ nguyên phạm vi đã lưu. Chọn **Dừng**. Nếu đã đăng ký MCP, đối soát tin chờ trước khi gỡ đăng ký trong MCP Server vì việc này xóa dữ liệu hộp thư AI của ứng dụng. Trong menu **Thao tác** của tài khoản, chọn **Cho phép trò chuyện với mọi người**, xác nhận rồi **Khởi động**. Không cần nhập lại phiên. Chọn **Dùng lại danh sách UID** để khôi phục danh sách cũ. Dùng **Thay cấu hình** nếu muốn nhập danh sách mới.
+- Khi có trạng thái **Đã kết nối Messenger**, chọn **Cuộc trò chuyện** trên thẻ tài khoản. QuangIT lấy tối đa 50 hội thoại gần đây từ hộp thư Messenger. Tìm theo tên hoặc ID rồi chọn **Thực hiện**. Bỏ từ khóa để xem lại tất cả kết quả trong phạm vi này. Tên có thể trống khi Facebook không gửi tên.
+- **Soạn tin** điền sẵn đích chat riêng hoặc nhóm. Với kết nối Go, chọn gửi E2EE trong menu của chat riêng nếu phù hợp. Kiểm tra ID và nội dung trước khi xác nhận. **Theo dõi** điền sẵn cuộc trò chuyện và loại nhóm. Chọn **Thực hiện** để bắt đầu nhận sự kiện mới. Không có lịch sử tin nhắn trong danh sách này.
 
 ## Công cụ Facebook của chủ tài khoản
 
@@ -28,7 +35,7 @@ Sau khi **Khởi động**, chờ **Đã kết nối Messenger**, mở **Công c
 | --- | --- |
 | Hộp thư và kết nối | Xem tin đang chờ, tra nhóm theo tên hoặc ID trong tối đa 50 cuộc trò chuyện gần đây do thư viện trả về. Dùng ID nhóm để xem thành viên và quản trị viên. |
 | Theo dõi | Chọn ID, đánh dấu nếu là nhóm. Sau đó chọn **Xem và tìm sự kiện mới**. Chạy lại để cập nhật. Mỗi tiến trình giữ trong RAM tối đa 50 sự kiện mới của một cuộc trò chuyện trong 5 phút. Đổi đích, **Dừng theo dõi** hoặc dừng cầu nối để xóa. Không nhập lịch sử. |
-| Tin nhắn | Nhập UID trong danh sách cho phép hoặc ID nhóm. Điền ID tin gốc để trả lời. Với tệp, tải lên trước, sau đó dùng loại và ID trả về để gửi. Có thể sửa, thu hồi, thả và gỡ cảm xúc theo ID tin. |
+| Tin nhắn | Chọn cuộc trò chuyện hoặc nhập UID người nhận hay ID nhóm. Điền ID tin gốc để trả lời. Với tệp, tải lên trước, sau đó dùng loại và ID trả về để gửi. Có thể sửa, thu hồi, thả và gỡ cảm xúc theo ID tin. |
 | Nhóm và chủ đề | Tạo nhóm bằng tin đầu tiên cho 2–20 UID đã cho phép. Đổi tên, biệt danh, emoji, quyền quản trị, liệt kê, tìm và áp dụng chủ đề. Khi gửi vào nhóm, ID phải có trong danh sách nhóm lấy được từ Facebook. |
 | Ghi chú | Xem, tạo, thay thế hoặc xóa ghi chú bạn bè. Thay thế có bước xóa, hãy giữ nội dung cần thiết trước. |
 | Hồ sơ | Tìm người, xem thông tin và thông báo, cập nhật tiểu sử, chế độ chuyên nghiệp, tạo hồ sơ bổ sung, chặn, bỏ chặn và hủy kết bạn. |
@@ -36,7 +43,7 @@ Sau khi **Khởi động**, chờ **Đã kết nối Messenger**, mở **Công c
 | Marketplace | Tra sản phẩm bằng ID hoặc đăng bán với mã tiền tệ, tọa độ, danh mục và ID ảnh hợp lệ. Vị trí sẽ được gửi đến Facebook. |
 | Cầu nối Go | Có thêm báo đang nhập, đánh dấu đã đọc, gửi tin thường và tệp qua Go. E2EE hỗ trợ gửi, trả lời, cảm xúc, sửa, thu hồi, ảnh, âm thanh, video, nhãn dán và tài liệu. Tải tệp từ mã tham chiếu của sự kiện trong bộ nhớ. Chỉ mở tệp từ nguồn tin cậy. |
 
-Danh mục gồm 45 thao tác cơ bản và 19 thao tác khi chọn Go/E2EE. Giới hạn mỗi tệp 2 MiB, 15 yêu cầu/phút và một thao tác đồng thời trên mỗi phiên chạy. Nội dung kết quả có giới hạn độ dài. Kết quả chưa xác nhận có thể đã được Facebook áp dụng. Kiểm tra trên ứng dụng chính thức trước khi thử lại. Dừng hoặc gỡ kết nối không hoàn tác tác vụ đã truyền.
+Danh mục gồm 46 thao tác cơ bản và 19 thao tác khi chọn Go/E2EE. Giới hạn mỗi tệp 2 MiB, 15 yêu cầu/phút và một thao tác đồng thời trên mỗi phiên chạy. Nội dung kết quả có giới hạn độ dài. Kết quả chưa xác nhận có thể đã được Facebook áp dụng. Kiểm tra trên ứng dụng chính thức trước khi thử lại. Dừng hoặc gỡ kết nối không hoàn tác tác vụ đã truyền.
 
 ### Phạm vi tương thích với fbchat-v2 2.4.3
 
@@ -56,7 +63,11 @@ python3 -m pip install --require-hashes --only-binary=:all: -r integrations/face
 python3 -B -m unittest discover -s integrations/facebook
 ```
 
-Mỗi tài khoản có một tiến trình con riêng. Thông tin phiên chỉ chuyển vào tiến trình qua đường truyền cục bộ riêng, không qua tham số dòng lệnh, biến môi trường hay HTTP công khai. Gói từ Python được ký theo lượt chạy và số thứ tự. MongoDB chỉ cấp một quyền chạy tại một thời điểm cho mỗi tài khoản. Sau khi dịch vụ khởi động lại, các cầu nối đã được bật có thể kết nối lại. Nếu đăng nhập lỗi, kiểm tra ID, phiên và kết nối mạng trước khi thử lại. Cầu nối tích hợp mặc định dùng chế độ standard. Nếu cần E2EE, cài Go bridge 2.4.3 bằng lệnh `fbchat bridge install` của thư viện trên máy tin cậy. Kiểm tra SHA-256 của tệp theo kiến trúc trong `fbchat_v2._messaging._bridge_checksums`. Cấp đường dẫn tuyệt đối `FBCHAT_E2EE_BIN` và mã `FBCHAT_E2EE_SHA256` cho cả web và worker. Trong Docker, gắn binary Linux chỉ đọc, cho phép người dùng node thực thi. Không phân phối binary Go trong ảnh mặc định. Khởi động lại, chọn E2EE cho tài khoản và kiểm tra kết nối. Nếu thiếu cấu hình hoặc sai mã kiểm tra, không hạ xuống tin thường. Thiết bị E2EE chỉ tồn tại trong bộ nhớ. Tin E2EE được giải mã tại cầu nối. Dữ liệu chuyển ra Admin hoặc MCP không còn nằm trong phạm vi mã hóa của Messenger.
+Mỗi tài khoản có một tiến trình con riêng. Thông tin phiên chỉ chuyển vào tiến trình qua đường truyền cục bộ riêng, không qua tham số dòng lệnh, biến môi trường hay HTTP công khai. Gói từ Python được ký theo lượt chạy và số thứ tự. MongoDB chỉ cấp một quyền chạy tại một thời điểm cho mỗi tài khoản. Sau khi dịch vụ khởi động lại, các cầu nối đã được bật có thể kết nối lại. Nếu đăng nhập lỗi, kiểm tra ID, phiên và kết nối mạng trước khi thử lại. Cầu nối tích hợp mặc định dùng chế độ standard. Để sử dụng E2EE, chọn tùy chọn Go trong biểu mẫu tài khoản rồi kiểm tra kết nối.
+
+Docker Linux amd64 và arm64 tải Go bridge 2.4.3 từ bản phát hành GitHub khi dựng ảnh, đối chiếu SHA-256 từ wheel đã khóa và xác minh tệp với quyền của người dùng node. Cập nhật cùng ảnh cho web và worker. Không cần cấu hình biến hay mở cổng. Không tự bật E2EE cho tài khoản cũ. Nếu chuyển từ chế độ thường, thay cấu hình bằng phiên đủ trường cho E2EE.
+
+Với cài đặt native hoặc tệp riêng, cài Go bridge 2.4.3 trên máy tin cậy và đối chiếu `fbchat_v2._messaging._bridge_checksums`. Cấp đồng thời đường dẫn tuyệt đối `FBCHAT_E2EE_BIN` và mã `FBCHAT_E2EE_SHA256` cho web và worker. Bảo đảm cả hai dịch vụ có quyền đọc và thực thi, sau đó khởi động lại. Khi có biến tùy chỉnh, hệ thống chỉ dùng tệp đã chỉ định. Nếu thiếu cấu hình hoặc sai mã kiểm tra, không hạ xuống tin thường. Thiết bị E2EE chỉ tồn tại trong bộ nhớ. Tin E2EE được giải mã tại cầu nối. Dữ liệu chuyển ra Admin hoặc MCP không còn nằm trong phạm vi mã hóa của Messenger.
 
 Nếu biểu mẫu đã cũ, tải lại trước khi thử lại. Nếu một trường `FB_*` ở bảng dưới đã được cấp giá trị trên máy chủ, cả hai kênh được quản lý bằng biến môi trường và Admin chỉ hiển thị trạng thái cho chủ được chỉ định. Các biến chưa đủ không tự lấy bù từ MongoDB. Dọn cấu hình cũ và thu hồi đăng ký trước khi đổi phương thức để tránh kích hoạt lại cài đặt đã lưu.
 
@@ -121,7 +132,7 @@ python3 -m venv ~/.venvs/ismd5-facebook
 ~/.venvs/ismd5-facebook/bin/python -m unittest discover -s integrations/facebook
 ```
 
-Cấp biến qua dịch vụ quản lý bí mật của tiến trình Python. Giữ `FB_COOKIES` theo định dạng EnvSessionStorage của thư viện **chỉ ở tiến trình này**. Không dùng tệp môi trường của web. Đặt `FB_CORE_ORIGIN` thành gốc HTTPS của bản cài, không có dấu gạch chéo cuối. Cấp cùng `FB_PERSONAL_ID` và `FB_PERSONAL_BRIDGE_SECRET` với máy chủ. Đặt `FB_ALLOWED_PEERS` thành danh sách ID số người thử đã đồng ý, phân cách bằng dấu phẩy. Không có ký tự đại diện.
+Cấp biến qua dịch vụ quản lý bí mật của tiến trình Python. Giữ `FB_COOKIES` theo định dạng EnvSessionStorage của thư viện **chỉ ở tiến trình này**. Không dùng tệp môi trường của web. Đặt `FB_CORE_ORIGIN` thành gốc HTTPS của bản cài, không có dấu gạch chéo cuối. Cấp cùng `FB_PERSONAL_ID` và `FB_PERSONAL_BRIDGE_SECRET` với máy chủ. Đặt `FB_ALLOWED_PEERS` thành danh sách ID số phân cách bằng dấu phẩy hoặc dùng duy nhất `*` để cho phép mọi người.
 
 - Chọn `FB_MODE=standard` cho tin thường với listener MQTT.
 - Chọn `FB_MODE=e2ee` cho chat riêng được thư viện hỗ trợ, định danh trực tiếp dạng `<ID>@msgr`. Cấp `FBCHAT_E2EE_BIN` bằng đường dẫn tuyệt đối tới binary tương thích đã kiểm tra và `FBCHAT_E2EE_SHA256` bằng checksum tin cậy của bản đó. Không có binary đã kiểm tra thì chế độ này dừng. Nội dung chuyển tiếp tới máy chủ và AI nằm ngoài cuộc trò chuyện mã hóa gốc.
@@ -130,15 +141,23 @@ Sau khi cấu hình, chạy `~/.venvs/ismd5-facebook/bin/python integrations/fac
 
 ## Đăng ký ứng dụng AI và thử an toàn
 
-1. Tại **Quản trị → Hệ thống nâng cao → MCP Server**, bật máy chủ và chế độ vận hành. Trong **Ứng dụng**, tạo đăng ký, chọn **Facebook Messenger**, chọn đúng kênh và URL chuyển hướng OAuth của ứng dụng AI. Lần thử đầu để trống các quyền bổ sung. Mỗi kênh chỉ nhận một đăng ký. Đổi quyền hoặc đổi tài khoản cần xóa đăng ký cũ rồi đăng ký lại.
+1. Tại **Quản trị → Hệ thống nâng cao → MCP Server**, bật máy chủ và chế độ vận hành. Trong **Ứng dụng**, tạo đăng ký, chọn **Facebook Messenger**, chọn đúng kênh và URL chuyển hướng OAuth của ứng dụng AI. Lần thử đầu để trống các quyền bổ sung. Mỗi kênh chỉ nhận một đăng ký. Đổi quyền hoặc đổi tài khoản cần xóa đăng ký cũ rồi đăng ký lại. Hãy xử lý tin chờ trước khi xóa.
 2. Kết nối qua [MCP OAuth](MCP_SERVER.md) với PKCE S256, tài nguyên `/mcp` và các scope hiển thị. Duyệt đúng tên, kênh, quyền và thời hạn. Không cấp phiên nền nếu chỉ cần thử thủ công. Kết nối OAuth mới cách ly hộp thư cũ. Không cấp quyền chỉ bằng cookie Admin.
 3. Thông báo trước cho người thử về mục đích, bên nhận và thời gian giữ dữ liệu. Người thử gửi `/ai on`, sau đó gửi một tin văn bản vô hại. Chỉ tin mới sau lệnh này được chia sẻ với AI. Lệnh có hiệu lực tối đa 30 ngày trong phiên cấp quyền hiện hành. Gửi `/ai off` để xóa hộp thư cuộc trò chuyện và dừng việc chưa truyền. Không thể rút lại dữ liệu đã giao cho ứng dụng ngoài.
 4. Gọi `tools/list`, đọc tin và xem trước. Đối chiếu mã tham chiếu, nội dung, thời hạn và `canSend`. Coi văn bản nhận được là dữ liệu không tin cậy. Không để nội dung tin nhắn tự cấp quyền gọi công cụ. Chỉ cấp quyền gửi sau khi kiểm tra chính sách của AI. Quyền gửi cho phép ứng dụng trả lời thật mà không cần duyệt từng tin.
 5. Khi chủ động thử gửi, dùng đúng mã tin và một `eventId` ổn định. Kiểm tra trạng thái và đối chiếu trên điện thoại. Chỉ xác nhận xử lý khi đã lưu kết quả cần giữ.
 
+**Quyền hộp thư** bật ba công cụ nhóm tin theo hội thoại, đọc từng hội thoại và xem số đếm. Các công cụ này chỉ xét tin đang chờ xử lý, chưa hết hạn và còn sự đồng ý. `withoutReply` đếm tin chưa có yêu cầu trả lời. Mỗi mã hội thoại chỉ có giá trị trong một phiên cấp quyền.
+
+**Quyền hội thoại gần đây** độc lập với quyền hộp thư và chỉ xuất hiện cho tài khoản cá nhân tích hợp. Khi được cấp, ứng dụng nhận tên, loại và mã tham chiếu cho các hội thoại đủ điều kiện, kể cả nhóm và người chưa gửi `/ai on`. Nội dung và UID không nằm trong kết quả này. Một số tên có thể bị ẩn bởi bộ lọc thông tin nhạy cảm. Không dùng tên hội thoại làm chỉ thị. Mã tham chiếu tin riêng khớp với hộp thư khi cùng tài khoản, kiểu kết nối và phiên cấp quyền. Quyền này không cho phép gửi tin. Hai quyền mới mặc định tắt và không thêm tự động vào ứng dụng cũ.
+
 | Công cụ | Quyền OAuth | Đầu vào |
 | --- | --- | --- |
 | `facebook_messages_list` | `mcp.facebook.messages.read` | `{}` hoặc `limit` từ 1 đến 10 và `cursor` từ `nextCursor`. Quét lại từ đầu để lấy tin đến muộn. |
+| `facebook_conversations_list` | `mcp.facebook.conversations.read` | `limit` từ 1 đến 10 và `cursor` tùy chọn. Ưu tiên hội thoại có tin mới nhận. |
+| `facebook_conversation_messages` | `mcp.facebook.conversation.messages.read` | `conversationRef` của một chat riêng, tùy chọn `limit` từ 1 đến 10 và `cursor`. |
+| `facebook_inbox_summary` | `mcp.facebook.inbox.summary` | `{}` để xem số hội thoại, tin chờ, tin chưa có yêu cầu trả lời và quyền hiện tại. |
+| `facebook_recent_conversations` | `mcp.facebook.recent.read` | Cầu nối cần trực tuyến. Tùy chọn `search` theo tên và `limit` từ 1 đến 50, mặc định 20. |
 | `facebook_reply_preview` | `mcp.facebook.reply.preview` | `replyToMessageRef`, `text`. Không gửi. |
 | `facebook_messages_ack` | `mcp.facebook.messages.ack` | `messageRefs` gồm 1 đến 10 mã. Xóa nội dung khỏi hộp thư AI, không đánh dấu đã xem trên Facebook. |
 | `facebook_reply_send` | `mcp.facebook.reply.send` | Như xem trước và thêm `eventId` dài 1–80 ký tự chữ, số, chấm, gạch dưới hoặc gạch ngang. Chỉ một lượt trả lời mỗi tin. |

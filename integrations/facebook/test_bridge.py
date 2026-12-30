@@ -21,11 +21,28 @@ class PersonalMessenger(unittest.IsolatedAsyncioTestCase):
         data["chatJid"] = "567@g.us"
         self.assertIsNone(bridge.incoming(event, "e2ee", {"234"}))
 
+    def test_all_contacts_are_numeric_direct_and_not_self(self):
+        peers = bridge.AllPeers("111")
+        for bad in ("111", "0", "1,2", "", "*", "42@msgr", "1" * 26, None):
+            self.assertNotIn(bad, peers)
+        direct = dict(type="user", userID="234", replyToID="234", body="Hello",
+                      timestamp=bridge.millis(), messageID="m1")
+        self.assertEqual(bridge.incoming(direct, "standard", peers)["peer"], "234")
+        self.assertIsNone(bridge.incoming(dict(direct, type="thread"), "standard", peers))
+        self.assertIsNone(bridge.incoming(dict(direct, userID="111", replyToID="111"), "standard", peers))
+        event = dict(type="e2eeMessage", data=dict(id="id", timestampMs=bridge.millis(),
+                     senderId="456", chatJid="456@msgr", text="Hi"))
+        self.assertEqual(bridge.incoming(event, "e2ee", peers)["peer"], "456")
+
     def test_configuration_boundaries(self):
         values = dict(FB_CORE_ORIGIN="https://example.com", FB_PERSONAL_ID="123", FB_ALLOWED_PEERS="456",
                       FB_MODE="standard", FB_PERSONAL_BRIDGE_SECRET="a" * 43)
         with patch.dict(os.environ, values, clear=True):
             self.assertEqual(bridge.settings()[2], {"456"})
+            os.environ["FB_ALLOWED_PEERS"] = "*"
+            self.assertIn("999", bridge.settings()[2])
+            self.assertNotIn("123", bridge.settings()[2])
+            os.environ["FB_ALLOWED_PEERS"] = "456"
             for bad in ("http://example.com", "https://user@example.com", "https://example.com/redirect"):
                 os.environ["FB_CORE_ORIGIN"] = bad
                 with self.assertRaises(ValueError):

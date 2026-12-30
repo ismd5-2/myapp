@@ -108,6 +108,8 @@ const client = new Schema(
     taskId: id,
     zalo: { type: Schema.Types.Mixed },
     facebookChannel: { type: String, match: /^(page|personal)(?:-[\w-]{24})?$/ },
+    facebookConversations: Boolean,
+    facebookRecent: Boolean,
     facebookAck: Boolean,
     facebookNotify: Boolean,
     facebookReply: Boolean,

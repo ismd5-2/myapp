@@ -18,6 +18,9 @@ RUN apk add --no-cache python3 py3-pip \
     && python3 -m pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: \
        --target=/opt/quangit-facebook -r /tmp/facebook.lock
 
+COPY integrations/facebook/install_go.py /tmp/install_go.py
+RUN apk add --no-cache curl && python3 -I -B /tmp/install_go.py
+
 FROM base AS runtime
 
 ENV NODE_ENV=production
@@ -64,6 +67,7 @@ ENV SOURCE_EDITOR_DIGEST=${SOURCE_EDITOR_DIGEST}
 
 RUN mkdir -p /run/realtime && chown node:node /run/realtime
 USER node
+RUN node -e "if (!require('./services/facebook/bridgeBinary').bridgeBinary()) throw Error('Invalid Messenger bridge')"
 
 EXPOSE 3000
 

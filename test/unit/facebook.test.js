@@ -44,7 +44,14 @@ test("Messenger is opt-in, bound to one admin, account, channel and exact permis
   assert.equal(facebook.authorized(user, { ...client, facebookChannel: "personal" }), false);
   assert.equal(facebook.authorized(user, { ...client, operationsRevision: null }), false);
   const info = directory(user, false).entries.filter(e => e.name.startsWith("facebook_"));
-  assert.equal(info.length, 5);
+  assert.equal(info.length, 9);
+  const recent = managed =>
+    directory(user, true, {}, [{ managed }]).entries.find(e => e.name === "facebook_recent_conversations");
+  assert.equal(recent(false).allowed, false);
+  assert.equal(recent(true).allowed, true);
+  assert.equal(facebook.authorized(user, { ...client, facebookConversations: true }), false);
+  assert.equal(facebook.binding({ ...client, facebookRecent: true }), null);
+  assert.equal(facebook.binding({ ...client, facebookChannel: "personal", facebookRecent: true }), null);
   assert.ok(info.every(e => !e.allowed && !catalog.bundleTools.includes(e.name)));
   process.env.FB_PAGE_ID = "222";
   assert.equal(await catalog.authorized(user, client), false);
@@ -225,7 +232,7 @@ test("fbchat catalog has bilingual labels and rejects undeclared inputs or disal
   for (const name of ["facebookoperations", "facebooksetups", "facebookmessages", "facebookconsents", "facebooknonces"])
     assert.ok(privateCollection(name));
   const plain = { peers: ["456", "789"] };
-  assert.equal(new Set(catalog.map(op => op.name)).size, 64);
+  assert.equal(new Set(catalog.map(op => op.name)).size, 65);
   for (const lang of ["vi", "en"]) {
     const labels = require("../../locales")(lang).mcp;
     for (const op of catalog) {
@@ -236,6 +243,12 @@ test("fbchat catalog has bilingual labels and rejects undeclared inputs or disal
   }
   const send = { peer: "456", text: "Hello" };
   assert.deepEqual(validate("send", send, true, plain), send);
+  const everyone = { peers: [], allPeers: true };
+  assert.deepEqual(validate("send", send, true, everyone, "999"), send);
+  assert.throws(() => validate("send", send, true, everyone, "456"), /fbBadOperation/);
+  assert.throws(() => validate("send", send, true, { peers: [] }, "999"), /fbBadOperation/);
+  assert.throws(() => validate("send", send, true, { peers: [], allPeers: "yes" }, "999"), /fbBadOperation/);
+  assert.deepEqual(validate("conversations", {}, false, everyone), {});
   for (const args of [
     ["send", send, false],
     ["send", { ...send, proxy: "ignored" }, true],
@@ -254,4 +267,26 @@ test("fbchat catalog has bilingual labels and rejects undeclared inputs or disal
   const e2ee = { ...plain, e2ee: true };
   assert.throws(() => validate("secureSend", { ...send, reply: "mid.a" }, true, e2ee), /fbBadOperation/);
   assert.deepEqual(validate("secureSend", send, true, e2ee), send);
+});
+
+test("Go bridge verifies executable bytes, partial overrides and replacement on disk", t => {
+  const fs = require("node:fs");
+  const { join } = require("node:path");
+  const { bridgeBinary } = require("../../services/facebook/bridgeBinary");
+  const tmp = fs.mkdtempSync(join(require("node:os").tmpdir(), "messenger-"));
+  const file = join(tmp, "fixture");
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const env = {
+    FBCHAT_E2EE_BIN: file,
+    FBCHAT_E2EE_SHA256: require("node:crypto").createHash("sha256").update("fake").digest("hex")
+  };
+  assert.equal(bridgeBinary(env), null);
+  fs.writeFileSync(file, "fake", { mode: 0o600 });
+  assert.equal(bridgeBinary(env), null);
+  fs.chmodSync(file, 0o700);
+  assert.deepEqual(bridgeBinary(env), env);
+  assert.equal(bridgeBinary({ FBCHAT_E2EE_BIN: file }), null);
+  assert.equal(bridgeBinary({ ...env, FBCHAT_E2EE_SHA256: "0".repeat(64) }), null);
+  fs.writeFileSync(file, "modified");
+  assert.equal(bridgeBinary(env), null);
 });

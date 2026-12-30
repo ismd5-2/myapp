@@ -204,7 +204,7 @@ async function overview(req) {
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
     extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
     environment: require("../releaseIdentity").current().environment,
-    directory: require("./directory").directory(req.user, server.operations, server.actions, facebookChannels),
+    directory: require("./directory").directory(req.user, server.operations, server.actions, configured),
     readTools: catalog.bundleTools.filter(
       name =>
         (!proposals.has(name) || server.actions[name]) &&

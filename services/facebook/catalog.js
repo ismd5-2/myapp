@@ -1,7 +1,7 @@
 "use strict";
 // One closed list for the Admin form and request validator. Nothing here is an MCP grant.
 const { z } = require("zod");
-const { numeric } = require("./config");
+const { numeric, allowedPeer } = require("./config");
 const AppError = require("../appError");
 
 const bytes = 2 * 1024 * 1024;
@@ -123,6 +123,7 @@ add("inbox", "watch", "thread isGroup");
 add("inbox", "events", "search?");
 add("inbox", "stopWatch");
 add("inbox", "requests");
+add("inbox", "conversations", "search?");
 add("inbox", "threads", "search?");
 add("inbox", "threadInfo", "thread");
 add("inbox", "admins", "thread");
@@ -183,16 +184,17 @@ for (const suffix of ["Image", "Audio", "Video", "Sticker", "Document"]) {
   add("bridge", "secure" + suffix, "peer file" + caption + " reply? sender?", true);
 }
 
-function validate(name, values, confirmed, session) {
+function validate(name, values, confirmed, session, account) {
   const action = actions.get(name);
   if (!action || (action.item.group === "bridge" && !session.e2ee) || action.item.write !== confirmed) invalid();
   const parsed = action.schema.safeParse(values);
   if (!parsed.success) invalid();
   const args = parsed.data;
+  const allowed = peer => allowedPeer(session, peer, account);
   if (
-    (args.peer && !session.peers.includes(args.peer)) ||
-    (args.members && args.members.some(peer => !session.peers.includes(peer))) ||
-    (args.isGroup === false && !session.peers.includes(args.thread)) ||
+    (args.peer && !allowed(args.peer)) ||
+    (args.members && args.members.some(peer => !allowed(peer))) ||
+    (args.isGroup === false && !allowed(args.thread)) ||
     (name.startsWith("secure") && name !== "secureReact" && !!args.reply !== !!args.sender)
   )
     invalid();

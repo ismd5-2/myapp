@@ -463,11 +463,15 @@ window.renderMcp = (panel, active) => {
       return input;
     };
     facebook.append(fbLabel, channel, note("facebookNotice", "info"));
+    const facebookConversations = option("facebookConversations");
+    const facebookRecent = option("facebookRecent");
     const facebookAck = option("facebookAck");
     const facebookReply = option("facebookReply");
     const facebookNotify = data.facebookNotify && option("facebookNotify");
     const resetChannel = () => {
-      facebookAck.checked = facebookReply.checked = false;
+      facebookAck.checked = facebookReply.checked = facebookConversations.checked = facebookRecent.checked = false;
+      facebookRecent.disabled = !data.facebookSetup?.channels.some(c => c.slot === channel.value && c.managed);
+      facebookRecent.parentElement.classList.toggle("d-none", facebookRecent.disabled);
       if (facebookNotify) {
         facebookNotify.checked = false;
         const available = data.facebookSetup?.channels.some(c => c.slot === channel.value && c.notify);
@@ -605,6 +609,8 @@ window.renderMcp = (panel, active) => {
       values.durationHours = Number(values.durationHours);
       values.perMinute = Number(values.perMinute);
       if (values.tool === "facebook_messages_list") {
+        values.facebookConversations = facebookConversations.checked;
+        values.facebookRecent = !facebookRecent.disabled && facebookRecent.checked;
         values.facebookAck = facebookAck.checked;
         values.facebookReply = facebookReply.checked;
         values.facebookNotify = !!facebookNotify?.checked;
@@ -698,6 +704,8 @@ window.renderMcp = (panel, active) => {
         line("permission", client.tools.map(t).join(" · ")),
         note("facebookNotice", "info")
       );
+      if (client.tools.includes("facebook_conversations_list")) fields.append(note("facebookConversations", "info"));
+      if (client.tools.includes("facebook_recent_conversations")) fields.append(note("facebookRecent"));
       if (client.facebookNotify) fields.append(note("facebookNotify", "info"));
       if (client.tools.includes("facebook_reply_send")) fields.append(note("facebookReply"));
     }

@@ -73,6 +73,7 @@ function directory(user, enabled = false, actions = {}, facebookChannels) {
     if (!required) throw Error("Unclassified MCP permission");
     const allowed =
       (!Object.hasOwn(facebook.scopes, name) || enabled) &&
+      (name !== "facebook_recent_conversations" || !!facebookChannels?.some(c => c.managed)) &&
       (!bot || (enabled && required.every(k => permissions.can(user, k)))) &&
       (!proposals.has(name) || !!actions[name]) &&
       (enabled || !tools[name]?.advanced) &&

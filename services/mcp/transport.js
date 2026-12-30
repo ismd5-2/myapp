@@ -305,9 +305,13 @@ async function serve(req, res, origin) {
         controller.abort();
         resolve(error(503, "timeout"));
       },
-      ["zalo_attachment_read", "zalo_asset_upload", "zalo_voice_transcribe", "zalo_chat_action"].includes(
-        req.body?.params?.name
-      )
+      [
+        "zalo_attachment_read",
+        "zalo_asset_upload",
+        "zalo_voice_transcribe",
+        "zalo_chat_action",
+        "facebook_recent_conversations"
+      ].includes(req.body?.params?.name)
         ? 50000
         : 3000
     );

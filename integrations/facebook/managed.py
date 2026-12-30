@@ -17,7 +17,7 @@ from monitor import Monitor
 async def serve(reader, writer):
     settings = json.loads(await reader.readline())
     account, key = settings["account"], settings["key"].encode()
-    peers = set(settings["peers"])
+    peers = bridge.AllPeers(account) if settings.get("allPeers") is True else set(settings["peers"])
     session = await asyncio.wait_for(bridge.dataGetHome(setCookies=settings.pop("cookie")), 25)
     if not session or str(session.get("FacebookID")) != account:
         raise ValueError("Invalid session")

@@ -1,3 +1,7 @@
+## [Hội thoại Facebook và MCP · 1.194.0](FACEBOOK_MESSENGER.md)
+
+Tài khoản cá nhân mới mặc định trò chuyện với mọi người. Admin xem và chọn chat riêng hoặc nhóm gần đây. Docker tích hợp Go 2.4.3 cho web và worker. MCP có ba công cụ hộp thư và một quyền riêng để đọc tên hội thoại gần đây. Đã kiểm tra giao thức Go ngoại tuyến và luồng OAuth với dữ liệu mô phỏng.
+
 ## [Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
 
 Bốn số đếm bao quát toàn danh sách. Bộ lọc kết hợp tìm kiếm không dấu, phân loại lưu trữ và kết quả kiểm tra trước khi phân trang. Trên điện thoại, mỗi mục hiển thị dạng thẻ. Bản xem trước chuyển khóa hiển thị số lượng theo trường và thời điểm hết hạn. Giữ nguyên quyền, cơ chế xác thực, mã hóa và kiểm tra phiên bản.
