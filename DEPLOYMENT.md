@@ -2393,6 +2393,8 @@ Addon Website Crawler 1.3.0 có chế độ render Chromium tùy chọn. HTTP l�
 
 ## Code Editor Live Preview
 
+Từ 1.189.1, `scripts/admin-staging-runtime.cjs` giới hạn nhóm kết nối Mongoose của mỗi tiến trình staging ở 10 kết nối. MongoDB cần luồng riêng để tạo chỉ mục khi khởi động trong container có giới hạn 128 PID. Quy trình triển khai đồng bộ tệp này cùng các công cụ máy chủ. Giữ nguyên cấu hình MongoDB của ứng dụng chính.
+
 **Xem trước trực tiếp** luôn hiện trong Code Editor. Nếu tài khoản chưa có cấu hình, nút mở hộp thoại **Tự cấu hình** và **Hướng dẫn thủ công**. Luồng tự cấu hình dành cho Production `https://quangit.pro`. Cần zone Cloudflare `quangit.pro` đã bật DNS Write, Nginx nạp `conf.d`, và `certbot.timer` đang hoạt động. Tác vụ tạo CNAME `preview.quangit.pro` theo chế độ proxy của apex, xác minh đường dẫn HTTP-01, cấp chứng chỉ riêng qua Certbot, cài gateway và timer dọn phiên. Sau khi kiểm HTTPS và phản hồi từ chối truy cập ẩn danh, tác vụ chỉ cấp quyền cho Admin đã yêu cầu. Bấm lại nút để kiểm tra kết quả. Giữ đường dẫn HTTP-01 truy cập được và cache CDN tắt cho vhost xem trước.
 
 Tác vụ từ chối bản ghi DNS hoặc tệp cấu hình đang thuộc quy trình khác. Hộp thoại cập nhật theo từng bước và đóng sau khi máy chủ xác nhận tài khoản đã có quyền mở phiên. Khi một bước thất bại, xem bước được đánh dấu lỗi trước khi thử lại. Kiểm tra HTTPS thử lại các lỗi kết nối ngắn khi Nginx hoặc gateway vừa nạp cấu hình. Với cài đặt tự động, các tài khoản được cấp lưu ở `/www/backup/app-updates/admin-operations/editor-preview-managed.json`. Để ngừng cấp phiên mới, bỏ tài khoản khỏi tệp này sau khi đã dừng phiên; giữ nguyên cấu hình DNS và chứng chỉ nếu còn người dùng.
