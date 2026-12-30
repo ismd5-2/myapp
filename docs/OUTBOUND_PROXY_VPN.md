@@ -2,6 +2,33 @@
 
 Bắt đầu ngày 27/12/2026 từ c2919488. Quản trị viên toàn quyền thiết lập đường ra cho các yêu cầu HTTP(S). Cài đặt mới và cập nhật giữ nguyên đường truyền trực tiếp cho tới khi có quy tắc. SSH, quản trị máy chủ, cơ sở dữ liệu, thanh toán và Deploy Production giữ nguyên đường mạng. Không thay tuyến mặc định trên VPS.
 
+## Quản lý số lượng và kiểm tra kết nối · 1.197.0 · 31/12/2026
+
+Vào **Admin Dashboard → Hệ thống nâng cao → Proxy & VPN** bằng tài khoản Admin toàn quyền. Thao tác ghi dùng cơ chế xác thực gần đây hiện có. Trang **Tổng quan** hiển thị số VPN đang bật, giới hạn, số hồ sơ tự tắt và tối đa năm kết nối đầu tiên. Bấm **Xem tất cả** để mở danh sách.
+
+### Số hồ sơ và số VPN chạy đồng thời
+
+- Có thể lưu thêm Proxy, VPN, nhóm, thành viên hoặc quy tắc mà không có trần số lượng trong ứng dụng. Mỗi dịch vụ hoặc mã tiện ích vẫn chỉ có một quy tắc hiệu lực. Dung lượng lưu trữ, tài nguyên máy chủ, kích thước tối đa của một yêu cầu và kích thước tệp VPN 64 KiB vẫn áp dụng.
+- Vào **Tổng quan → Đặt giới hạn**. Nhập số nguyên từ 0 hoặc chọn **Không giới hạn**, rồi lưu. Khi bỏ giới hạn, xác nhận sau khi kiểm tra tài nguyên máy chủ. Giá trị ban đầu là 6. Mỗi WireGuard hoặc OpenVPN đang bật chiếm một chỗ kể cả trong lúc chờ kết nối. Proxy và VPN đã tắt không chiếm chỗ.
+- Khi hết chỗ, lưu hồ sơ ở trạng thái tắt hoặc tăng giới hạn. Hãy tắt bớt VPN trước khi giảm giới hạn xuống dưới số đang bật. Giá trị 0 chặn bật VPN. Khi hai Admin cùng bật hồ sơ cuối, thay đổi đến sau sẽ bị từ chối. Làm mới và kiểm tra lại số chỗ.
+- **Kết nối** tìm theo tên có dấu hoặc không dấu, loại, địa chỉ máy chủ, cổng, IP đầu ra hoặc ID. Lọc theo trạng thái để xem **Đã tự tắt**. **Nhóm** tìm theo tên, cách chọn hoặc thành viên. **Định tuyến** tìm theo dịch vụ, mã tiện ích hoặc đích. Chọn **Chỉnh sửa** ở dòng tương ứng hoặc **Thêm quy tắc tiện ích**. Chọn **Kế thừa** để bỏ ghi đè. Tìm đích và thành viên trên toàn bộ danh mục. Ba bảng dùng cấu hình phân trang hoặc tải thêm ở Website → Cài đặt bảng dữ liệu.
+- Một trang mặc định có 50 dòng. API quản trị đọc các danh sách qua `GET /api/admin/egress/profiles`, `/groups`, `/rules` và `/choices` dưới cùng đường dẫn, với tham số `q`, `page` từ 1 và `limit` từ 1 đến 100. Trang kết nối nhận thêm `status`. Đường dẫn gốc trả tổng quan, hoạt động gần đây và mẫu hồ sơ. Dùng `/groups/<id>` để lấy đầy đủ thành viên một nhóm. Dữ liệu trả về không có khóa, tệp VPN, token hay mật khẩu.
+
+### Kiểm tra theo lô và tự tắt
+
+**Kiểm tra theo lô** đưa các hồ sơ đang bật vào lịch kiểm tra, kể cả hồ sơ nằm ngoài trang hoặc bộ lọc. Mỗi tiến trình lấy tối đa 12 hồ sơ mỗi lô và chạy tối đa 3 phép đo đồng thời. Các tiến trình dùng quyền kiểm tra có thời hạn trên từng hồ sơ để tránh trùng. Lịch nền xét mỗi phút, ưu tiên hồ sơ đến hạn trước. Một lượt ngừng nhận thêm việc sau 45 giây. Hồ sơ chưa được kiểm tra vẫn nằm trong hàng đợi. Sau khi có kết quả, lần định kỳ tiếp theo cách ít nhất hai phút. Danh mục lớn có thể cần nhiều lượt.
+
+Sau **3 lần kiểm tra định kỳ liên tiếp** không mở được đường hầm hoặc nhận địa chỉ proxy không hợp lệ từ TMProxy, ứng dụng tắt hồ sơ, gửi cảnh báo và ghi `egress.autoDisable` vào nhật ký kiểm toán. Kiểm tra thành công xóa chuỗi lỗi. Kiểm tra thủ công không làm tăng bộ đếm. Hủy khi dừng tiến trình, thời gian chờ đổi IP của TMProxy và lỗi trả dữ liệu của dịch vụ đo IP không cộng lỗi. Hồ sơ đã tắt được bỏ qua khi chọn tuyến, đồng bộ gateway và kiểm tra tiếp theo. Bộ điều phối thu hồi container trong chu kỳ đồng bộ sau.
+
+Mở **Đã tự tắt**, xem lỗi gần nhất và thời điểm đo. Sửa địa chỉ, thông tin xác thực hoặc tệp VPN, bấm **Bật** và **Kiểm tra IP** sau khi gateway sẵn sàng. Không cần tạo lại nhóm hay quy tắc. Nếu hết tuyến nghiêm ngặt, tác vụ dừng. Chỉ quy tắc đã cho phép trực tiếp mới có thể dùng IP thật.
+
+### Chuyển dữ liệu và khôi phục
+
+1. Sao lưu nhất quán MongoDB, kho khóa và cấu hình trước khi nâng cấp. Cập nhật ứng dụng và worker cùng phiên bản trên replica set hiện có. Migration `20261231_001_outbound_catalog` tạo chỉ mục. Lần đọc đầu chuyển cấu hình cũ qua một giao dịch. Giữ nguyên ID, thứ tự, dữ liệu xác thực, quy tắc, tham chiếu Cron và kết quả kiểm tra đúng phiên bản. Nếu giao dịch thất bại, cấu hình cũ vẫn còn. Xác minh khóa và các collection trùng trước khi thử lại.
+2. `outboundpolicies` giữ phiên bản, giới hạn và số lượng đã mã hóa. `outboundprofiles` lưu từng hồ sơ cùng bản tóm tắt mã hóa, trạng thái và lịch kiểm tra. `outboundroutes` tách từng nhóm và quy tắc. `outboundstate` giữ nhật ký gần đây. Sao lưu và phục hồi các collection cùng nhau. Khi xoay khóa, đối chiếu cả bản tóm tắt, bí mật và tuyến.
+3. Deploy từ mã nguồn cập nhật tệp điều phối đã cài cho đúng dự án Compose và giữ trạng thái timer. Nếu cập nhật thủ công, dùng hướng dẫn cài bộ điều phối bên dưới. Kiểm tra phiên bản ứng dụng, số lượng hồ sơ, số VPN đang bật, quy tắc, trạng thái timer, thử IP và xác minh một Cron trước khi mở tải.
+4. Phiên bản cũ chỉ đọc một document. Khi cần quay về bản đó, dừng tác vụ, dùng quy trình khôi phục với mã nguồn, cơ sở dữ liệu và khóa tương ứng trước nâng cấp. Đối chiếu thay đổi phát sinh sau bản sao lưu. Không xóa dấu migration hoặc chỉ hạ image khi dữ liệu đã tách.
+
 ## Phạm vi và điều kiện hoàn thành
 
 | Đợt | Công việc | Kiểm tra trước khi bật |
@@ -24,11 +51,11 @@ Chạy kiểm thử trong worktree riêng với khóa và dữ liệu giả. Ki�
 
 ## Vận hành bản 1.163.0
 
-Vào **Admin Dashboard → Hệ thống nâng cao → Proxy & VPN** bằng tài khoản Admin toàn quyền. Thiết bị phải được tin cậy và các thao tác ghi cần xác thực gần đây. Đặt tên hồ sơ, lưu thông tin xác thực rồi bật khi sẵn sàng kiểm tra. Nút **Kiểm tra IP** gửi một yêu cầu HTTPS qua hồ sơ đến [ipify](https://www.ipify.org/). Nhà cung cấp kiểm tra thấy địa chỉ đầu ra. Dữ liệu nghiệp vụ không đi kèm yêu cầu này. Máy chủ tự đo lại khoảng 2–3 phút một lần. Cảnh báo sự cố, khôi phục và IP sắp hết hạn được chống trùng theo giờ.
+Vào **Admin Dashboard → Hệ thống nâng cao → Proxy & VPN** bằng tài khoản Admin toàn quyền. Thiết bị phải được tin cậy và các thao tác ghi cần xác thực gần đây. Đặt tên hồ sơ, lưu thông tin xác thực rồi bật khi sẵn sàng kiểm tra. Nút **Kiểm tra IP** gửi một yêu cầu HTTPS qua hồ sơ đến [ipify](https://www.ipify.org/). Nhà cung cấp kiểm tra thấy địa chỉ đầu ra. Dữ liệu nghiệp vụ không đi kèm yêu cầu này. Máy chủ tự đo lại theo lịch kiểm tra từng lô. Cảnh báo sự cố, khôi phục và IP sắp hết hạn được chống trùng theo giờ.
 
 - Proxy HTTP, HTTPS cần hỗ trợ CONNECT tới IP và cổng đích, kể cả cổng 80 nếu dùng HTTP thuần. Proxy HTTPS phải có chứng chỉ hợp lệ. SOCKS5 hỗ trợ tài khoản và mật khẩu. Proxy nhập thủ công phải có địa chỉ công khai. Cả máy chủ proxy và đích đều được kiểm tra địa chỉ khi kết nối. DNS được phân giải tại máy ứng dụng. Ưu tiên IPv4. HTTPS giữ nguyên tên miền và kiểm tra chứng chỉ đích.
 - Với [TMProxy API](https://docs.tmproxy.com/tmproxy-apis/get-new-proxy/), chọn HTTP hoặc SOCKS5, mã khu vực và nhà mạng (0 để nhà cung cấp tự chọn). Khóa riêng để trống lúc tạo sẽ dùng khóa TMProxy hệ thống. Một lần đổi IP ảnh hưởng mọi hồ sơ dùng cùng khóa. Dùng một hồ sơ tự làm mới cho mỗi khóa. Cron TMProxy thủ công cũ vẫn độc lập. Không bật cả hai cho cùng khóa.
-- [Proton VPN](https://protonvpn.com/support/wireguard-configurations) hỗ trợ xuất tệp .conf. Chọn Linux, một peer, IPv4 và AllowedIPs bao gồm 0.0.0.0/0. Với OpenVPN dùng .ovpn có CA nhúng, máy chủ IPv4 hoặc tên miền, hỗ trợ UDP hoặc TCP. Trình nhập dựng lại cấu hình tối thiểu, dùng remote đầu tiên và loại bỏ chỉ thị không được hỗ trợ. Không dùng đường dẫn khóa bên ngoài. Tệp tối đa 64 KiB. Tối đa 6 hồ sơ VPN, 32 kết nối tổng cộng, 16 nhóm.
+- [Proton VPN](https://protonvpn.com/support/wireguard-configurations) hỗ trợ xuất tệp .conf. Chọn Linux, một peer, IPv4 và AllowedIPs bao gồm 0.0.0.0/0. Với OpenVPN dùng .ovpn có CA nhúng, máy chủ IPv4 hoặc tên miền, hỗ trợ UDP hoặc TCP. Trình nhập dựng lại cấu hình tối thiểu, dùng remote đầu tiên và loại bỏ chỉ thị không được hỗ trợ. Không dùng đường dẫn khóa bên ngoài. Tệp tối đa 64 KiB. Giới hạn VPN đang bật do Admin quyết định.
 - **Thứ tự chọn** gồm kết nối riêng của Cron, quy tắc dịch vụ hoặc mã addon, quy tắc tiện ích chung và mặc định. Bỏ quy tắc để kế thừa. Nhóm chọn theo thứ tự danh sách, luân phiên theo tiến trình hoặc ưu tiên độ trễ. Khi đã gửi dữ liệu, hệ thống không mở lại yêu cầu trên tuyến khác. Chính sách thử lại riêng của hàng đợi vẫn áp dụng. Cơ chế chọn nhà cung cấp dịch và cache bản dịch vẫn độc lập.
 - Với tiện ích JavaScript, chỉ API networkRequest đã cấp quyền network:outbound được áp dụng tự động. Tiện ích native cần dùng host.services.outboundAgent. Cập nhật gói mẫu Website Crawler lên 1.5.0 để áp dụng cho tải HTTP và các yêu cầu được chặn và chuyển qua trình tải của Chromium. Không tự ghi đè tiện ích đã cài. Các dịch vụ dùng kết nối riêng như GitHub, Cloudflare, thanh toán không đi qua bộ chọn này.
 - Hoạt động lưu tối đa 250 lượt kết nối, biểu đồ 40 lượt. Bộ đếm lấy từ socket ứng dụng, không phải số liệu đối soát cước. Mở lại hoặc làm mới để xem mẫu mới nhất. Không lưu URL, nội dung, tiêu đề hoặc khóa trong nhật ký này.
@@ -50,4 +77,4 @@ Bộ điều phối máy chủ lấy danh sách VPN đã bật từ ứng dụng
 1. Mở hồ sơ, kiểm tra IP rồi tạo Cron GET đến đích thử thuộc quyền quản trị. Đối chiếu IP đích nhận, không chỉ trạng thái kết nối trên bảng.
 2. Thử ngắt đường hầm trong môi trường riêng. Chính sách nghiêm ngặt phải thất bại, nhóm dự phòng phải tới thành viên khác. Đối chiếu số lượt POST ở đích. Kiểm tra SSH, health và readiness trên đường mạng cũ.
 3. Đổi từng ghi đè của Cron về kế thừa và hoàn nguyên quy tắc trước khi tắt hồ sơ. Nếu bắt buộc giữ kín IP, tạm dừng tác vụ trước khi bỏ quy tắc. Chờ bộ điều phối thu hồi gateway. Khôi phục phiên bản đã kiểm chứng qua Deploy Production khi cần.
-4. Giữ bộ khóa mã hóa của ứng dụng cùng bản sao lưu. Cấu hình mã hóa nằm ở outboundpolicies, thông tin trạng thái có thể tái tạo nằm ở outboundstate. Sau phục hồi phải xác nhận lại hồ sơ và chính sách trước khi cho phép tác vụ chạy.
+4. Giữ bộ khóa mã hóa của ứng dụng cùng bản sao lưu. Từ 1.197.0, phục hồi đồng bộ outboundpolicies, outboundprofiles, outboundroutes và outboundstate. Sau phục hồi phải xác nhận lại hồ sơ và chính sách trước khi cho phép tác vụ chạy.

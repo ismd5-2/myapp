@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Proxy & VPN 1.197.0](docs/OUTBOUND_PROXY_VPN.md) bỏ trần lưu hồ sơ, nhóm, thành viên và quy tắc. Admin chọn số VPN được bật đồng thời hoặc bỏ giới hạn. Thêm tìm kiếm, phân trang, kiểm tra theo lô và tự tắt sau ba lần kiểm tra định kỳ lỗi kết nối liên tiếp. MongoDB tách hồ sơ, nhóm và quy tắc thành các bản ghi mã hóa riêng. Deploy cập nhật bộ điều phối VPN đã cài.
+
 - [Sao lưu · 1.196.1](docs/BACKUP_LIBRARY.md) thêm tổng quan kho, trạng thái xác minh và dung lượng ổ đĩa. Có thể tìm nhanh bản ghim, bản có thể trùng và bản chưa xác minh, lọc 7 hoặc 30 ngày, chọn nhiều bản và xem kết quả từng bản. Giữ lựa chọn và nội dung đang sửa khi kho thay đổi. Cải thiện thao tác trên điện thoại và chặn chuyển cả nhóm vào thùng rác nếu có bản ghim.
 
 - [Facebook & Messenger 1.196.0](docs/FACEBOOK_MESSENGER.md#ai-agent-qua-mcp) nhận tin mới sau OAuth, bỏ yêu cầu gửi lệnh mở AI, thêm chờ sự kiện, bản nháp, chuyển người xử lý, tệp và nhóm. Sửa xác nhận cảm xúc và giữ đúng kênh khi trả lời.

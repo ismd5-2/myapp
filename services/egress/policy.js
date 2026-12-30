@@ -9,7 +9,13 @@ const vpn = p => ["wireguard", "openvpn"].includes(p.type);
 const invalid = () => {
   throw new AppError(400, "egress.invalid");
 };
-const empty = () => ({ profiles: [], groups: [], rules: {}, revision: 0 });
+const defaultVpnLimit = 6;
+const empty = () => ({ profiles: [], groups: [], rules: {}, revision: 0, maxActiveVpn: defaultVpnLimit });
+const activeVpn = state => state.profiles.filter(p => p.enabled && vpn(p)).length;
+function checkCapacity(state) {
+  if (state.maxActiveVpn !== null && activeVpn(state) > number(state.maxActiveVpn, 0, Number.MAX_SAFE_INTEGER))
+    throw new AppError(409, "egress.vpnLimit", { limit: state.maxActiveVpn });
+}
 function publicIp(address) {
   if (!isIP(address)) return false;
   const parsed = ip.parse(address);
@@ -91,21 +97,27 @@ function profile(row, old) {
 function choices(state) {
   return [...state.profiles, ...state.groups].map(({ id, name }) => ({ id, name }));
 }
+function summary({ apiKey, password, conf, token, ...row }) {
+  return { ...row, configured: !!(apiKey || password || conf || row.configured) };
+}
+function publicProfile(p) {
+  const { generation, ...row } = summary(p);
+  return row;
+}
 function view(state) {
   return {
     ...state,
-    profiles: state.profiles.map(({ apiKey, password, conf, token, generation, ...row }) => ({
-      ...row,
-      configured: !!(apiKey || password || conf)
-    }))
+    profiles: state.profiles.map(publicProfile)
   };
 }
-function change(state, action, row) {
+function change(state, action, row, original) {
   if (!row || typeof row !== "object" || Array.isArray(row)) invalid();
-  const next = structuredClone(state);
+  const next = { ...state, profiles: state.profiles.slice(), groups: state.groups.slice(), rules: { ...state.rules } };
   const { groups, profiles, rules } = next;
-  const exists = id => choices(next).some(x => x.id === id);
-  if (action === "rule") {
+  const exists = id => profiles.some(p => p.id === id) || groups.some(g => g.id === id);
+  if (action === "settings") {
+    next.maxActiveVpn = row.maxActiveVpn === null ? null : number(row.maxActiveVpn, 0, Number.MAX_SAFE_INTEGER);
+  } else if (action === "rule") {
     const { scope, target, mode } = row;
     if (!scopes.includes(scope) && !(typeof scope === "string" && /^addon:[a-z][a-z0-9-]{0,62}$/.test(scope)))
       invalid();
@@ -131,48 +143,48 @@ function change(state, action, row) {
     let value;
     if (action === "group") {
       const { strategy, members } = row;
+      const ids = new Set(profiles.map(p => p.id));
       if (
         !["priority", "roundRobin", "latency"].includes(strategy) ||
         !Array.isArray(members) ||
         !members.length ||
-        members.length > 16 ||
         new Set(members).size !== members.length ||
-        !members.every(id => profiles.some(p => p.id === id))
+        !members.every(id => ids.has(id))
       )
         invalid();
-      value = { id: old?.id || randomUUID(), name: text(row.name, 120).trim(), strategy, members };
-    } else value = profile(row, old);
-    if (!value.name || /[<>]/.test(value.name) || choices(next).some(x => x.name === value.name && x.id !== value.id))
+      value = { id: old?.id || randomUUID(), name: text(row.name, 120).trim(), strategy, members: members.slice() };
+    } else value = profile(row, original || old);
+    if (
+      !value.name ||
+      /[<>]/.test(value.name) ||
+      [profiles, groups].some(items => items.some(x => x.name === value.name && x.id !== value.id))
+    )
       invalid();
     if (old) list[list.indexOf(old)] = value;
     else list.push(value);
   } else invalid();
-  if (
-    next.profiles.length > 32 ||
-    next.profiles.filter(vpn).length > 6 ||
-    next.groups.length > 16 ||
-    Object.keys(rules).length > 80
-  )
-    invalid();
+  checkCapacity(next);
   next.revision++;
   return next;
 }
-const cursors = new Map();
+const cursors = new WeakMap();
+function routeFor({ rules }, scope, override) {
+  return override && override !== "inherit"
+    ? { target: override, mode: "failover" }
+    : rules[scope] || (scope.startsWith("addon:") || scope === "crawler" ? rules.addon : null) || rules.default;
+}
 function select(state, scope, override, health = {}) {
-  const { rules, profiles, groups } = state;
-  const route =
-    override && override !== "inherit"
-      ? { target: override, mode: "failover" }
-      : rules[scope] || (scope.startsWith("addon:") || scope === "crawler" ? rules.addon : null) || rules.default;
+  const { profiles, groups } = state;
+  const route = routeFor(state, scope, override);
   if (!route || route.target === "direct") return [null];
   const group = groups.find(g => g.id === route.target);
   const targets = group ? group.members : [route.target];
-  let list = targets.map(id => profiles.find(p => p.id === id)).filter(p => p?.enabled);
-  if (!group && !profiles.some(p => p.id === route.target)) throw new AppError(503, "egress.unavailable");
+  const byId = new Map(profiles.map(p => [p.id, p]));
+  let list = targets.map(id => byId.get(id)).filter(p => p?.enabled);
+  if (!group && !byId.has(route.target)) throw new AppError(503, "egress.unavailable");
   if (group?.strategy === "roundRobin" && list.length) {
-    const start = (cursors.get(group.id) || 0) % list.length;
-    if (cursors.size > 128) cursors.clear();
-    cursors.set(group.id, start + 1);
+    const start = (cursors.get(group) || 0) % list.length;
+    cursors.set(group, start + 1);
     list = list.slice(start).concat(list.slice(0, start));
   }
   const score = p =>
@@ -183,4 +195,21 @@ function select(state, scope, override, health = {}) {
   if (!list.length) throw new AppError(503, "egress.unavailable");
   return list;
 }
-module.exports = { publicIp, hostName, scopes, vpn, empty, validId, choices, change, select, view };
+module.exports = {
+  publicIp,
+  hostName,
+  scopes,
+  vpn,
+  empty,
+  validId,
+  choices,
+  change,
+  routeFor,
+  select,
+  view,
+  publicProfile,
+  summary,
+  activeVpn,
+  checkCapacity,
+  defaultVpnLimit
+};

@@ -40,6 +40,14 @@ test(
       await mongoose.connection.db
         .collection("configs")
         .insertOne({ key: "smtp_password", value: old, type: "string", public: false });
+      const profiles = mongoose.connection.db.collection("outboundprofiles");
+      const routes = mongoose.connection.db.collection("outboundroutes");
+      await profiles.insertOne({
+        _id: "fixture",
+        secretEncrypted: old,
+        summaryEncrypted: cipher.encrypt("masked-profile")
+      });
+      await routes.insertOne({ _id: "cron", secretEncrypted: cipher.encrypt("private-route") });
       const file = path.join(directory, "keyring.json");
       const data = {
         purpose: "secrets",
@@ -52,7 +60,7 @@ test(
       const preview = await rotation.preview(req);
       assert.equal(
         preview.counts.reduce((n, item) => n + item.needsRotation, 0),
-        4
+        7
       );
       // Created after approval: must be left for a new preview, including string IDs.
       await mongoose.connection.db.collection("pushconfigs").insertOne({ _id: "zz-future", privateKey: old });
@@ -78,7 +86,14 @@ test(
         await new Promise(resolve => setTimeout(resolve, 20));
       } while (Date.now() < deadline);
       assert.equal(row.status, "completed", JSON.stringify(row));
-      assert.equal(row.changed, 4);
+      assert.equal(row.changed, 7);
+      const profile = await profiles.findOne({ _id: "fixture" });
+      const route = await routes.findOne({ _id: "cron" });
+      for (const item of [profile.secretEncrypted, profile.summaryEncrypted, route.secretEncrypted])
+        assert.equal(cipher.inspect(item).keyId, "next");
+      assert.equal(cipher.decrypt(profile.secretEncrypted), "rotate-fixture-private");
+      assert.equal(cipher.decrypt(profile.summaryEncrypted), "masked-profile");
+      assert.equal(cipher.decrypt(route.secretEncrypted), "private-route");
       const saved = await desk.findOne({ slot: "memory" });
       assert.equal(cipher.inspect(saved.secret).keyId, "next");
       assert.equal(cipher.decrypt(saved.secret), "private-desk");

@@ -61,11 +61,12 @@ def launch(project, image, network, row):
 def sync(project):
     cid, image, network = current(project)
     rows = json.loads(docker("exec", cid, "node", "scripts/vpn-profiles.js", "--host-pipe"))
-    require(isinstance(rows, list) and len(rows) <= 6)
+    require(isinstance(rows, list))
     wanted = {}
     for row in rows:
         require(row["type"] in ("openvpn", "wireguard") and UUID.fullmatch(row["id"])
                 and UUID.fullmatch(row["generation"]) and HEX.fullmatch(row["token"]))
+        require(row["id"] not in wanted)
         wanted[row["id"]] = row
     ids = docker("ps", "-aq", "--no-trunc", "--filter", "label=" + OWNER + "=" + project)
     for old in ids.splitlines():
@@ -90,6 +91,18 @@ def write(path, text):
     with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
         tmp.write(text)
     os.replace(tmp.name, path)
+
+
+def refresh(project):
+    # Update only an existing installation for this Compose owner. Keep the
+    # operator's timer state and unit settings, including a disabled timer.
+    marker, helper = ROOT / "owner", ROOT / "host.py"
+    require(re.fullmatch("[a-z0-9][a-z0-9_-]{0,60}", project))
+    require(not ROOT.is_symlink() and ROOT.stat().st_uid == 0 and not ROOT.stat().st_mode & 0o077)
+    require(marker.is_file() and not marker.is_symlink() and marker.read_text() == project)
+    require(helper.is_file() and not helper.is_symlink() and helper.stat().st_uid == 0)
+    current(project)
+    write(helper, Path(__file__).read_text())
 
 
 def install(project):
@@ -165,6 +178,8 @@ def provision(project):
 if __name__ == "__main__":
     if sys.argv[1:] == ["sync"]:
         sync((ROOT / "owner").read_text())
+    elif len(sys.argv) == 3 and sys.argv[1] == "refresh":
+        refresh(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "install":
         print(install(sys.argv[2]))
     else:

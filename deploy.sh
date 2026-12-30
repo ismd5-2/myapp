@@ -774,6 +774,10 @@ if [ "$HEALTH_OK" != true ]; then
 fi
 
 verify_release_evidence
+if [ -f /var/lib/quangit-vpn/owner ]; then
+    vpn_project="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$(docker compose ps -q "$SERVICE")")"
+    python3 -I "$APP_DIR/standalone-installer/vpn_host.py" refresh "$vpn_project"
+fi
 fleet_hook end
 fleet_manager_start
 

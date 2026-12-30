@@ -79,7 +79,10 @@ const scopes = [
   ["configchanges", "encrypted"],
   ["configs", "value", { key: { $in: [...providers.keys] } }],
   ["configs", "value.accessKey", { key: "storage_active_target" }],
-  ["configs", "value.secretKey", { key: "storage_active_target" }]
+  ["configs", "value.secretKey", { key: "storage_active_target" }],
+  ["outboundprofiles", "secretEncrypted"],
+  ["outboundprofiles", "summaryEncrypted"],
+  ["outboundroutes", "secretEncrypted"]
 ];
 let timer,
   pending,
