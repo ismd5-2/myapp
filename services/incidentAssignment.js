@@ -57,15 +57,12 @@ function parseDeadline(value) {
 async function save(req, id, input) {
   authorize(req);
   objectId(id);
-  if (
-    !input ||
-    !Number.isSafeInteger(input.revision) ||
-    input.revision < 0 ||
-    (input.assignee !== null && typeof input.assignee !== "string")
-  )
-    throw INVALID();
-  const assignee = input.assignee === null ? null : objectId(input.assignee);
-  const dueAt = parseDeadline(input.dueAt);
+  if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw INVALID();
+  const claim = input.claim === true;
+  if (claim && (input.assignee !== undefined || input.dueAt !== undefined)) throw INVALID();
+  if (!claim && input.assignee !== null && typeof input.assignee !== "string") throw INVALID();
+  const assignee = claim ? objectId(req.user._id) : input.assignee === null ? null : objectId(input.assignee);
+  const deadline = claim ? null : parseDeadline(input.dueAt);
   const updated = await transaction(
     req,
     result => ({
@@ -77,12 +74,15 @@ async function save(req, id, input) {
     }),
     async ({ session, afterCommit }) => {
       const item = await Incident.findOne({ _id: id, _trash: { $exists: false } })
-        .select("assignee dueAt assignmentRevision episode")
+        .select("assignee dueAt assignmentRevision episode status")
         .session(session)
         .lean();
       if (!item) throw new AppError(404, "errors.not_found");
       const revision = item.assignmentRevision ?? 0;
       if (revision !== input.revision) throw CONFLICT();
+      // Read ownership and deadline inside the audited transaction, including on a write-conflict retry.
+      if (claim && (item.assignee || ["resolved", "ignored"].includes(item.status)))
+        throw new AppError(409, "incidents_v2.claim_unavailable");
       if (assignee) {
         const user = await User.findOne({ ...ACTIVE, _id: assignee })
           .select("role permissions.admin permissions.roles")
@@ -91,7 +91,7 @@ async function save(req, id, input) {
         if (!permissions.can(user, WRITE)) throw new AppError(400, "incidents_v2.assignment_ineligible");
       }
       const before = { assignee: item.assignee || null, dueAt: item.dueAt || null };
-      const after = { assignee, dueAt };
+      const after = { assignee, dueAt: claim ? before.dueAt : deadline };
       const fence =
         revision === 0
           ? { $or: [{ assignmentRevision: 0 }, { assignmentRevision: { $exists: false } }] }

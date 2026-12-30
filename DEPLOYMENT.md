@@ -2393,7 +2393,7 @@ Addon Website Crawler 1.3.0 có chế độ render Chromium tùy chọn. HTTP l�
 
 ## Code Editor Live Preview
 
-Từ 1.190.1, `scripts/admin-staging-runtime.cjs` giới hạn mỗi tiến trình staging ở 10 kết nối Mongoose để MongoDB còn đủ luồng tạo chỉ mục trong giới hạn 128 PID.
+Từ 1.191.1, `scripts/admin-staging-runtime.cjs` giới hạn mỗi tiến trình staging ở 10 kết nối Mongoose để MongoDB còn đủ luồng tạo chỉ mục trong giới hạn 128 PID.
 
 **Xem trước trực tiếp** luôn hiện trong Code Editor. Khi chưa cấu hình, chọn **Tự cấu hình** hoặc **Hướng dẫn thủ công**. Tự cấu hình trên `https://quangit.pro` cần quyền DNS Write cho zone Cloudflare `quangit.pro`, Nginx nạp `conf.d` và `certbot.timer` đang chạy. Tác vụ tạo CNAME qua proxy của apex, kiểm tra HTTP-01, cấp chứng chỉ riêng qua Certbot, cài gateway và timer dọn phiên. Giữ HTTP-01 truy cập được và tắt cache CDN cho vhost xem trước.
 

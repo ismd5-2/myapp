@@ -1,6 +1,10 @@
-## [Nghiệm thu xác thực lại trong Admin · 1.190.1](ADMIN_REAUTH.md)
+## [Nghiệm thu xác thực lại trong Admin · 1.191.1](ADMIN_REAUTH.md)
 
 Trên điện thoại, thử thiết bị chưa tin cậy rồi chọn Tắt và tạo mã liên kết ở mục Người nhận của Zalo Bot. Bật lại, xác thực một lần rồi đổi tác vụ, đổi tab và tải lại trang trong 5 phút. Kiểm tra lần hỏi tiếp theo khi hết hạn và xác nhận phiên khác vẫn dùng mặc định.
+
+## [Nghiệm thu Sự cố · 1.191.0](ADMIN_ROADMAP_COMPLETION.md#sự-cố)
+
+Trên bản triển khai, đối chiếu hồ sơ quá hạn theo múi giờ website, thử hai người cùng nhận một hồ sơ kiểm thử và so sánh nhật ký. Kiểm tra tài khoản chỉ đọc, kết nối lại khi đang chỉnh phân công và điều hướng từ nhóm đến từng hồ sơ trên điện thoại.
 
 ## [Nghiệm thu trình soạn tin Zalo · 1.190.0](ZALO_BOT.md#soạn-và-gửi-từ-admin)
 

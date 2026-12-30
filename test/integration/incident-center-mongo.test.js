@@ -4,6 +4,8 @@ const mongoose = require("mongoose");
 const services = require("../../services");
 const center = require("../../services/incidentCenter");
 const Incident = require("../../models/Incident");
+const assignment = require("../../services/incidentAssignment");
+const IncidentGroup = require("../../models/IncidentGroup");
 const Attempt = require("../../models/IncidentAttempt");
 const Event = require("../../models/IncidentEvent");
 const Policy = require("../../models/IncidentPolicy");
@@ -11,15 +13,13 @@ const User = require("../../models/User");
 const createApp = require("../../app");
 const { httpClient, until } = require("../helpers/core-client");
 const uri = process.env.ISMD5_MANAGEMENT_MONGO_URI || process.env.MONGO_URI || "";
+const skip =
+  !/^mongodb:\/\/127\.0\.0\.1:(27017\/app_ci|27177\/app_ci_qmanagement|37311\/app_ci_incident_fixture)$/.test(uri) &&
+  "requires disposable app_ci";
+
 test(
   "incident episodes, permission gates, one-shot repair, recurrence and interrupted outcomes use actual HTTP and MongoDB",
-  {
-    timeout: 210000,
-    skip:
-      !/^mongodb:\/\/127\.0\.0\.1:(27017\/app_ci|27177\/app_ci_qmanagement|37311\/app_ci_incident_fixture)$/.test(
-        uri
-      ) && "requires disposable app_ci"
-  },
+  { timeout: 210000, skip },
   async () => {
     await mongoose.connect(uri, { dbName: "app_ci_incident_center" });
     await mongoose.connection.dropDatabase();
@@ -240,6 +240,102 @@ test(
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
       delete globalThis.configs;
+    }
+  }
+);
+
+test(
+  "incident workload counts active records globally and lists owners only on individual records",
+  { timeout: 30000, skip },
+  async () => {
+    await mongoose.connect(uri, { dbName: "app_ci_incident_workload", autoCreate: false, autoIndex: false });
+    try {
+      await mongoose.connection.dropDatabase();
+      const user = await User.create({
+        name: "Incident operator",
+        role: "admin",
+        username: "private-login",
+        email: "private-login@example.invalid",
+        passwordHash: "unused"
+      });
+      const empty = await services.incidents.list({}, user._id);
+      assert.deepEqual(empty.summary, { open: 0, critical: 0, mine: 0, unassigned: 0, overdue: 0 });
+      const key = "a".repeat(64);
+      await IncidentGroup.create({ _id: key, approvedBy: user._id });
+      const past = new Date("2001-01-01T00:00:00Z");
+      const future = new Date("2100-01-01T00:00:00Z");
+      const other = new mongoose.Types.ObjectId();
+      // Include historical records without an assignee or deadline.
+      await Incident.collection.insertMany(
+        [
+          { status: "open", normalizedGroup: key },
+          { status: "investigating", normalizedGroup: key, assignee: user._id, dueAt: past, severity: "critical" },
+          { status: "mitigating", assignee: other, dueAt: future },
+          { status: "monitoring", assignee: null, dueAt: null },
+          { status: "ignored", assignee: user._id, dueAt: past },
+          { status: "resolved", dueAt: past, severity: "critical" },
+          { status: "open", assignee: user._id, dueAt: past, severity: "critical", _trash: { id: "removed" } }
+        ].map((row, index) => ({
+          title: "Incident " + index,
+          fingerprint: "workload-" + index,
+          lastSeenAt: new Date(past.getTime() + index),
+          sample: { message: "private-sample" },
+          ...row
+        }))
+      );
+      const expected = { open: 4, critical: 1, mine: 1, unassigned: 2, overdue: 1 };
+      const grouped = await services.incidents.list({ view: "groups", status: "active" }, user._id);
+      assert.deepEqual(grouped.summary, expected);
+      assert.equal(grouped.total, 3);
+      assert.equal(grouped.recordTotal, 4);
+      assert.equal(grouped.items.find(item => item.groupKey === key).assigneeName, null);
+      assert.equal(grouped.items.find(item => item.status === "mitigating").assigneeName, null);
+      const mine = await services.incidents.list({ assignment: "mine", status: "active", limit: 1 }, String(user._id));
+      assert.deepEqual(mine.summary, expected);
+      assert.equal(mine.total, 1);
+      assert.equal(mine.items[0].assigneeName, user.name);
+      assert.doesNotMatch(JSON.stringify(mine.items), /private-login|private-sample|passwordHash/);
+      const overdue = await services.incidents.list({ assignment: "overdue" }, other);
+      assert.equal(overdue.total, expected.overdue);
+      assert.equal(overdue.items[0].assigneeName, user.name);
+      const reader = await services.incidents.list(
+        { status: "active", assignment: "mine" },
+        new mongoose.Types.ObjectId()
+      );
+      assert.equal(reader.summary.mine, 0);
+      assert.equal(reader.total, 0);
+      const unassigned = await services.incidents.list({ assignment: "unassigned", status: "active" });
+      assert.equal(unassigned.summary.mine, 0);
+      assert.equal(unassigned.total, expected.unassigned);
+      const id = String(unassigned.items[0]._id);
+      const request = { user, headers: {} };
+      const claim = { claim: true, revision: 0 };
+      await assert.rejects(assignment.save({ user: { role: "user" } }, id, claim), { statusCode: 403 });
+      await assert.rejects(assignment.save(request, id, { ...claim, dueAt: null }), { statusCode: 400 });
+      const closed = await Incident.findOne({ status: "resolved" });
+      await assert.rejects(assignment.save(request, String(closed._id), claim), { statusCode: 409 });
+      const colleague = await User.create({
+        name: "Second operator",
+        role: "admin",
+        email: "second-operator@example.invalid",
+        passwordHash: "unused"
+      });
+      const race = await Promise.allSettled(
+        [user, colleague].map(operator => assignment.save({ user: operator, headers: {} }, id, claim))
+      );
+      const winner = race.findIndex(result => result.status === "fulfilled");
+      assert.notEqual(winner, -1);
+      assert.equal(race[1 - winner].reason.statusCode, 409);
+      const acquired = race[winner].value;
+      assert.equal(String(acquired.assignee), String([user, colleague][winner]._id));
+      await assert.rejects(assignment.save(request, id, claim), { statusCode: 409 });
+      await assert.rejects(assignment.save(request, id, { claim: true, revision: acquired.revision }), {
+        statusCode: 409
+      });
+      assert.equal(await Event.countDocuments({ incident: id, type: "assignment" }), 1);
+    } finally {
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
     }
   }
 );

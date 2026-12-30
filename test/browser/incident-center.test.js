@@ -89,6 +89,23 @@ test(
 
             assert.match(await page.$eval("#incident-detail-drawer h2", e => e.textContent), /<img/);
             assert.equal(await page.$eval("#incident-detail-drawer", e => !!e.querySelector('img[src="x"]')), false);
+            assert.equal(
+              await page.$eval("[data-incident-copy]", button => button.title),
+              dictionary.incidents_v2.copy_incident_link
+            );
+            assert.equal(
+              await page.$$eval("[data-incident-id] td", cells =>
+                cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1)
+              ),
+              true,
+              "list cells must wrap within their column"
+            );
+            await page.click('[data-bs-target="#incident-tab-timeline"]');
+            await page.waitForSelector("#incident-tab-timeline.active li", { visible: true });
+            assert.doesNotMatch(
+              await page.$eval("#incident-tab-timeline", element => element.innerText),
+              /incidents_v2\./
+            );
             await page.click('[data-bs-target="#incident-tab-actions"]');
             await page.waitForSelector("[data-incident-preview]");
             await page.click("[data-incident-preview]");

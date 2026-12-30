@@ -247,8 +247,8 @@ async function detail(req, id, query = {}) {
       logs: "/admin?tab=logs",
       health: "/admin?tab=health",
       jobs: "/admin?tab=tasks&taskTab=queue",
-      email: "/admin?tab=email",
-      fleet: "/admin?tab=vps"
+      email: "/admin?tab=emails",
+      fleet: "/admin?tab=core&coreTab=loadbalancer"
     }
   };
 }

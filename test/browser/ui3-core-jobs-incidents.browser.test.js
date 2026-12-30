@@ -69,12 +69,14 @@ test(
           payload: { index: i }
         }))
       );
-      await Incident.insertMany(
+      const incidents = await Incident.insertMany(
         Array.from({ length: 27 }, (_, i) => ({
           fingerprint: "ui3-core21-incident-" + i,
           title: "UI3 Core21 Incident " + i,
           severity: i % 2 === 0 ? "critical" : "warning",
-          status: i % 3 === 0 ? "resolved" : "open",
+          status: i % 3 === 0 ? "resolved" : i === 25 ? "investigating" : "open",
+          assignee: i === 25 ? owner._id : null,
+          dueAt: i < 2 ? new Date(Date.now() - 60000) : null,
           count: i + 1,
           lastSeenAt: new Date(Date.now() - (27 - i) * 60000),
           sample: { diagnostic: "fixture", index: i }
@@ -172,6 +174,67 @@ test(
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 26000 }, incidentRows);
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
       assert.ok(requests.some(url => url.includes("/incidents?page=1")));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      const row = "[data-incident-id]";
+      // Quick filters count active records across all pages, including when another filter is applied.
+      const active = incidents.filter(item => item.status !== "resolved").reverse();
+      for (const [key, expected] of [
+        ["open", active],
+        ["critical", active.filter(item => item.severity === "critical")],
+        ["unassigned", active.filter(item => !item.assignee)],
+        ["mine", [incidents[25]]],
+        ["overdue", [incidents[1]]]
+      ]) {
+        const quick = 'button[data-incident-quick="' + key + '"]';
+        assert.equal(await page.$eval(quick, button => Number(button.innerText.match(/\d+/)?.[0])), expected.length);
+        await page.click(quick);
+        await page.waitForFunction(
+          (selector, ids) => {
+            const rows = [...document.querySelectorAll(selector)];
+            return rows.length === ids.length && rows.every((element, i) => element.dataset.incidentId === ids[i]);
+          },
+          { timeout: 16000 },
+          row,
+          expected.slice(0, 10).map(item => String(item._id))
+        );
+        assert.equal(await page.$eval(quick, button => button.getAttribute("aria-pressed")), "true");
+      }
+      assert.ok(await page.$eval(row, element => element.innerText.includes(App.t("incidents_v2.assignment_overdue"))));
+      const claim = "[data-incident-claim]";
+      await page.click(claim);
+      await page.waitForSelector(".swal2-cancel", { visible: true });
+      await page.click(".swal2-cancel");
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal((await Incident.findById(incidents[1]._id)).assignee, null);
+      await page.click(claim);
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      await page.click(".swal2-confirm");
+      await page.waitForFunction(
+        name => document.querySelector(".incident-owner")?.innerText.includes(name),
+        {},
+        owner.name
+      );
+      const claimed = await Incident.findById(incidents[1]._id);
+      assert.equal(String(claimed.assignee), String(owner._id));
+      assert.equal(claimed.dueAt.getTime(), incidents[1].dueAt.getTime());
+      assert.equal(claimed.status, "open");
+      // The confirmation restores focus to the row. On mobile that can leave Reset under the sticky header.
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      const reset = "[data-incident-reset]";
+      await page.$eval(reset, button => button.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForFunction(
+        selector => {
+          const button = document.querySelector(selector);
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        },
+        {},
+        reset
+      );
+      await page.click(reset);
+      assert.equal(new URL(page.url()).searchParams.has("assignment"), false);
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, {}, row);
+      assert.equal(await page.$('[data-incident-quick][aria-pressed="true"]'), null);
       const incidentsFooter = '[data-table-id="admin.incidents"]';
       await page.$eval(incidentsFooter + ' [data-table-page="next"]', button => button.click());
       await page.waitForFunction(
@@ -201,7 +264,6 @@ test(
         { timeout: 16000 },
         incidentRows
       );
-      const row = "[data-incident-id]";
       const edited = await page.$eval(row, element => element.dataset.incidentId);
       await page.$eval(row + " td:first-child button", button => button.click());
       const panel = "[data-incident-assignment]";
@@ -245,6 +307,8 @@ test(
         row,
         edited
       );
+      assert.ok((await page.$eval(row, element => element.innerText)).includes(owner.name));
+      assert.equal(await page.$('[data-incident-quick][aria-pressed="true"]'), null, "mine plus critical is custom");
       await page.select(option, "");
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, {}, incidentRows);
       const selected = await page.$$eval("[data-incident-select]", fields =>
@@ -402,6 +466,30 @@ test(
       await reader.waitForSelector("[data-ui3-core-events]");
       assert.equal(new URL(reader.url()).searchParams.get("taskTab"), "events");
       await reader.close();
+      const incidentReader = await User.create({
+        name: "UI3 Incident Reader",
+        username: "ui3_incident_reader",
+        email: "ui3-incident-reader@example.invalid",
+        passwordHash: "unused",
+        role: "user",
+        permissions: { admin: ["incidents.read"] }
+      });
+      const readOnlySession = await services.auth.createSession(incidentReader, {
+        get: () => "UI3 delegated incident reader",
+        ip: "127.0.0.1"
+      });
+      const readOnly = await browser.newPage();
+      await readOnly.setCookie(...(await sessionCookies(base, readOnlySession.token)));
+      await readOnly.goto(base + "/admin?tab=core&coreTab=incidents", { waitUntil: "domcontentloaded" });
+      await readOnly.waitForSelector(row, { visible: true });
+      assert.ok(await readOnly.$('[data-incident-quick="overdue"]'));
+      assert.equal(
+        await readOnly.$(
+          "[data-incident-select], [data-incident-claim], [data-incident-bulk], [data-incident-trash], [data-incident-grouping], [data-incident-group-mute]"
+        ),
+        null
+      );
+      await readOnly.close();
       await page.close();
     } finally {
       await browser?.close();
