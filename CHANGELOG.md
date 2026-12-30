@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Facebook & Messenger 1.195.1](docs/FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối) phân biệt lỗi phiên, ID, mạng, giới hạn yêu cầu và cầu nối Go/E2EE. Thẻ tài khoản hiển thị hướng xử lý theo lần kiểm tra mới nhất. Có thể mở biểu mẫu thay cấu hình khi cần xác thực.
+
 - [Facebook & Messenger 1.195.0](docs/FACEBOOK_MESSENGER.md) cho phép trò chuyện với mọi người, chọn chat riêng hoặc nhóm từ 50 hội thoại gần đây và cấp riêng bốn công cụ đọc MCP. Ảnh Docker đóng gói cầu nối Go 2.4.3 đã kiểm tra SHA-256. Giữ nguyên giới hạn của tài khoản cũ và quyền OAuth đã cấp.
 
 - [Telegram, Zalo và Facebook & Messenger · 1.194.0](docs/CHANNEL_API.md) thêm Trung tâm API cho Zalo và Messenger, soạn tin có định dạng trên Telegram, xử lý ảnh và tệp theo quyền MCP và chờ tin riêng. Quyền mới mặc định tắt.

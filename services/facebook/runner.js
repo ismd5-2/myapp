@@ -6,8 +6,16 @@ const path = require("node:path");
 const { equal } = require("../zaloBot/common");
 const { bridge } = require("./hooks");
 const { bridgeBinary } = require("./bridgeBinary");
-const { allowedPeer, numeric } = require("./config");
+const { allowedPeer, numeric, connectionIssues } = require("./config");
 const { z } = require("zod");
+// Only on the signed private pipe. This packet can terminate a session, never authenticate it.
+const failure = z.strictObject({
+  account: z.string().refine(numeric),
+  action: z.literal("connectionError"),
+  at: z.number().int(),
+  nonce: z.string().regex(/^[a-f0-9]{32}$/),
+  reason: z.enum(connectionIssues)
+});
 const result = z.strictObject({
   account: z.string().refine(numeric),
   action: z.literal("operationResult"),
@@ -35,7 +43,7 @@ function launch(cfg, run, probe, onPacket) {
     }
   );
   const socket = child.stdio[3];
-  let timer, outstanding;
+  let timer, outstanding, timeout;
   function stop() {
     clearTimeout(timer);
     socket?.destroy();
@@ -43,9 +51,12 @@ function launch(cfg, run, probe, onPacket) {
   }
   child.on("error", stop);
   child.once("exit", () => socket?.destroy());
-  function watchdog(ms) {
+  function watchdog(ms, reason = "timeout") {
     clearTimeout(timer);
-    timer = setTimeout(stop, ms);
+    timer = setTimeout(() => {
+      timeout = reason;
+      stop();
+    }, ms);
     timer.unref();
   }
   async function processPackets() {
@@ -68,6 +79,12 @@ function launch(cfg, run, probe, onPacket) {
       if (!equal(buffer.slice(0, 64), mac)) throw Error("invalid_signature");
       buffer = "";
       const parsed = JSON.parse(raw);
+      if (parsed.action === "connectionError") {
+        const diagnostic = failure.parse(parsed);
+        if (diagnostic.account !== cfg.account || Math.abs(Date.now() - diagnostic.at) > 60000)
+          throw Error("invalid_packet");
+        return diagnostic.reason;
+      }
       const packet = parsed.action === "operationResult" ? result.parse(parsed) : bridge.parse(parsed);
       if (packet.action === "operationResult") {
         if (packet.ticket !== outstanding) throw Error("unknown_operation");
@@ -81,7 +98,7 @@ function launch(cfg, run, probe, onPacket) {
         ((sequence === 1 || probe) && packet.action !== "claim")
       )
         throw Error("invalid_packet");
-      if (packet.action === "claim") watchdog(24000);
+      if (packet.action === "claim") watchdog(24000, "offline");
       const reply = await onPacket(packet);
       if (reply?.operation) {
         if (outstanding || probe) throw Error("unexpected_operation");
@@ -92,6 +109,17 @@ function launch(cfg, run, probe, onPacket) {
       if (probe) return;
     }
   }
-  return { stop, done: processPackets().finally(stop) };
+  async function runChild() {
+    try {
+      const issue = await processPackets();
+      return timeout || issue;
+    } catch (error) {
+      if (timeout) return timeout;
+      throw error;
+    } finally {
+      stop();
+    }
+  }
+  return { stop, done: runChild() };
 }
 module.exports = { launch };

@@ -3,7 +3,7 @@ const { Setup } = require("../../models/Facebook");
 const User = require("../../models/User");
 const { assertAccess } = require("../accountControl");
 const { id } = require("../zaloBot/common");
-const { eligible, kind } = require("./config");
+const { eligible, kind, connectionIssues } = require("./config");
 const accounts = require("./accounts");
 const access = require("../mcp/policy");
 const writes = require("../backgroundWrites");
@@ -26,15 +26,20 @@ async function claim(row, slot, saved, role) {
     (await Setup.updateOne(filter, { $set: fields(prefix, set), $unset: fields(prefix, unset) })).matchedCount;
   const free = { $or: [{ [prefix + ".until"]: { $exists: false } }, { [prefix + ".until"]: { $lte: new Date() } }] };
   if (!(await update({ ...base, ...free }, { lease, until: expiry(), state: probe ? "checking" : "starting" }))) return;
-  const release = async state => {
-    const done = await update(match, { state, checkedAt: new Date() }, { lease: 1, until: 1, run: 1, probe: 1 });
+  const release = async (state, issue) => {
+    const set = { state, checkedAt: new Date() };
+    const unset = { lease: 1, until: 1, run: 1, probe: 1 };
+    if (state === "failed") set.connectionIssue = connectionIssues.includes(issue) ? issue : "worker";
+    else unset.connectionIssue = 1;
+    const done = await update(match, set, unset);
     if (done) access.changed(row.owner);
   };
+  if (!role) return release("failed", "permission");
   let child,
     finished = false;
   try {
     const cfg = accounts.resolve(row, slot);
-    if (!role || !cfg?.session) throw Error("disabled");
+    if (!cfg?.session) throw Error("disabled");
     const packet = message =>
       writes.run(async guard => {
         const live = { ...match, [prefix + ".until"]: { $gt: new Date() } };
@@ -78,14 +83,14 @@ async function claim(row, slot, saved, role) {
     children.set(slot, record);
     record.done = child.done
       .catch(warn)
-      .finally(async () => {
+      .then(async issue => {
         if (children.get(slot) === record) children.delete(slot);
-        if (!finished) await writes.run(() => release("failed"));
+        if (!finished) await writes.run(() => release("failed", issue));
       })
       .catch(warn);
-  } catch {
+  } catch (error) {
     child?.stop();
-    await release("failed");
+    await release("failed", error?.message === "missing_bridge" ? "binary" : "worker");
   }
 }
 async function reconcile() {

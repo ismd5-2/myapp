@@ -1,4 +1,4 @@
-# Facebook & Messenger · 1.195.0
+# Facebook & Messenger · 1.195.1
 
 Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI chỉ xử lý tin mới trong chat riêng đã đồng ý, không nhập lịch sử, tin nhóm hay bài viết. MCP trên cầu nối cá nhân nhận và trả lời bằng văn bản. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Fanpage có thể nhận thêm ảnh, âm thanh, tài liệu và trả lời bằng ảnh khi cấp quyền riêng. Quyền đọc tên và loại hội thoại gần đây được cấp riêng. Mặc định không có kết nối.
 
@@ -15,6 +15,24 @@ Chọn **Trung tâm API** trên từng kết nối để kiểm tra Page, xem h�
 5. **Kiểm tra kết nối** với cầu nối đã dừng xác thực phiên, ID và kết nối Messenger rồi tự thoát. Không nhận hoặc gửi tin trong lượt thử. Với cầu nối đang chạy, chờ xác nhận tiếp theo từ chính tiến trình đó. **Khởi động** duy trì kết nối tin thường. **Dừng** thu hồi quyền của tiến trình, không thu hồi tin đã truyền. Dùng **Tải lại** khi cần đồng bộ trạng thái. Nếu phiên bị yêu cầu xác minh, dừng và xử lý trong ứng dụng Facebook chính thức.
 6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Với Fanpage, chỉ chọn đọc tệp và trả lời bằng ảnh khi ứng dụng có thể xử lý dữ liệu không tin cậy. Người trò chuyện phải đồng ý bằng lệnh `/ai on`.
 7. Để đổi phiên hoặc khóa, dừng cầu nối, xóa đăng ký MCP cũ rồi chọn **Thay cấu hình**. **Gỡ kết nối** xóa thông tin, đăng ký MCP, sự đồng ý và hàng đợi của riêng tài khoản. Hủy đăng ký Trang, dừng cầu nối ngoài hoặc thu hồi phiên và khóa tại nơi cấp khi cần.
+
+## Khi tài khoản báo không thể kết nối
+
+Trên thẻ tài khoản cá nhân, chọn **Kiểm tra kết nối** một lần rồi đợi kết quả. Nếu thẻ chưa cập nhật, chọn **Tải lại** và xem **Lần kiểm tra gần nhất**. Khi cầu nối đang dừng, kiểm tra đạt sẽ đưa thẻ về **Kiểm tra đạt · Đã dừng**. Chọn **Khởi động** để duy trì kết nối và mở **Cuộc trò chuyện**. Mục lần liên lạc cuối có thể vẫn trống sau khi chỉ kiểm tra.
+
+| Kết quả trên thẻ | Việc cần làm |
+|---|---|
+| Lần cũ chưa có nguyên nhân | Chạy kiểm tra mới. Bản trước 1.195.1 chỉ lưu trạng thái thất bại. |
+| Cần xác minh hoặc phiên bị từ chối | Mở Facebook chính thức, chọn đúng hồ sơ và hoàn tất yêu cầu bảo mật. Nếu phiên đã hết hạn, thay cấu hình của đúng tài khoản trước khi kiểm tra lại. Không gửi thông tin phiên cho người hỗ trợ. |
+| ID khác tài khoản đã lưu | Kiểm tra bốn số cuối trên thẻ. Dừng thao tác nếu chọn nhầm tài khoản. |
+| Chưa xác minh được phiên hoặc phản hồi chưa dùng được | Kiểm tra thông báo trong Facebook. Nếu vẫn đăng nhập được, quản trị viên cần kiểm tra khả năng tương thích của fbchat-v2. |
+| Bị giới hạn, lỗi mạng hoặc hết thời gian chờ | Chờ trước khi thử lại. Quản trị viên kiểm tra DNS, TLS và mạng đi từ máy chạy tác vụ. |
+| Đã xác minh phiên và ID nhưng Messenger hoặc Go/E2EE chưa kết nối | Xem thông báo bảo mật trong Messenger. Kiểm tra dịch vụ cầu nối, tệp thực thi Go và SHA-256 trên máy chạy tác vụ. Không tự động hạ chế độ mã hóa. |
+| Thiếu quyền hoặc tiến trình bị dừng | Kiểm tra quyền của chủ kết nối, phiên bản web và worker, Python và fbchat-v2. |
+
+**Thay cấu hình** chỉ xuất hiện khi tài khoản đã dừng và chưa gắn ứng dụng MCP. Khi cần xác thực, có thể mở trực tiếp từ thẻ hoặc vào **Thao tác → Thay cấu hình**. Biểu mẫu không hiển thị lại thông tin phiên đã lưu. Nếu có đăng ký MCP, xử lý tin chờ trước khi gỡ đăng ký vì thao tác gỡ xóa hộp thư AI của ứng dụng.
+
+Mỗi lần kiểm tra mới xóa mã lỗi trước. QuangIT chỉ nhận mã nguyên nhân đã định sẵn qua kênh riêng có chữ ký. Phản hồi gốc của Facebook, nội dung ngoại lệ và thông tin đăng nhập không xuất hiện trong thông báo chẩn đoán.
 
 ## Dán JSON trên Chrome
 

@@ -236,8 +236,26 @@ test(
             assert.ok(group.overflow <= 1, JSON.stringify({ lang, width, channel }));
           }
         }
+        const { Setup } = require("../../models/Facebook");
+        await Setup.updateOne(
+          { owner: String(user._id) },
+          { $set: { "personal.state": "failed", "personal.connectionIssue": "network" } }
+        );
+        await click(actions("reload"));
+        await page.waitForSelector('[data-fb-state="fbState_failed"]');
+        const failed = await page.$eval('[data-fb-channel="personal"]', n => n.innerText);
+        assert.ok(failed.includes(labels.fbIssue_network));
+        assert.ok(!failed.includes(labels.fbRetry));
+        assert.equal(await page.$(slot("fbReplace", "personal")), null);
+        await Setup.updateOne({ owner: String(user._id) }, { $set: { "personal.connectionIssue": "auth" } });
+        await click(actions("reload"));
+        await click(slot("fbReplace", "personal"));
+        await page.waitForSelector("#fb-session");
+        assert.equal(await page.$eval("#fb-session", field => field.value), "");
+        await click(actions("cancel"));
         await click(slot("fbCheck", "personal"));
         await page.waitForSelector('[data-fb-state="fbState_checking"]');
+        assert.ok(!(await page.$eval('[data-fb-channel="personal"]', n => n.innerText)).includes(labels.fbIssue_auth));
         await click(slot("fbStop", "personal"));
         await click(".swal2-confirm");
         await page.waitForSelector('[data-fb-state="fbState_stopped"]');
