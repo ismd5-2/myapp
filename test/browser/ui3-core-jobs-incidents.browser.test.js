@@ -218,7 +218,21 @@ test(
       assert.equal(String(claimed.assignee), String(owner._id));
       assert.equal(claimed.dueAt.getTime(), incidents[1].dueAt.getTime());
       assert.equal(claimed.status, "open");
-      await page.click("[data-incident-reset]");
+      // The confirmation restores focus to the row. On mobile that can leave Reset under the sticky header.
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      const reset = "[data-incident-reset]";
+      await page.$eval(reset, button => button.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForFunction(
+        selector => {
+          const button = document.querySelector(selector);
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        },
+        {},
+        reset
+      );
+      await page.click(reset);
+      assert.equal(new URL(page.url()).searchParams.has("assignment"), false);
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, {}, row);
       assert.equal(await page.$('[data-incident-quick][aria-pressed="true"]'), null);
       const incidentsFooter = '[data-table-id="admin.incidents"]';
