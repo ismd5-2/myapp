@@ -334,6 +334,12 @@ test(
       assert.match(await page.$eval('[data-credentials-scope="needsCheck"]', el => el.textContent), /Needs validation/);
       assert.equal(await page.$("[data-keyring-preview]"), null);
       assert.equal(await page.$("[data-credential-id] button"), null);
+      await click('[data-credentials-scope="configured"]');
+      await page.waitForSelector('[data-credential-id="env.encryption"]');
+      const overflow = await page.$$eval("[data-credential-id] td", cells =>
+        cells.filter(cell => cell.scrollWidth > cell.clientWidth + 1).map(cell => cell.dataset.label)
+      );
+      assert.deepEqual(overflow, []);
       await click("[data-credentials-keys]");
       assert.equal(await page.evaluate(() => document.activeElement.matches("[data-keyring-center]")), true);
       await page.evaluate(() => document.documentElement.setAttribute("data-bs-theme", "dark"));
