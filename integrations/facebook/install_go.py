@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-ROOT = Path("/opt/quangit-facebook")
+ROOT = Path("/opt/fbchat")
 sys.path.insert(0, str(ROOT))
 from fbchat_v2._messaging._bridge_checksums import BRIDGE_RELEASE_VERSION, BRIDGE_SHA256
 

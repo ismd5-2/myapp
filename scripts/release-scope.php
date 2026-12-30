@@ -30,6 +30,8 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    // The verified Messenger Go binary adds no documentation or test inputs.
+    ['db3572e7e75ae04bdb3bd2e82c51a5bd6d30d9d4', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
     // Messenger installs the pinned Python runtime. Test and docs exclusions and shipped runbooks are unchanged.
     ['83a1273ed54f1393c1e215fe25b101933f8cac66', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
     // Only exclude generated gateway files at the root. Packaged defaults in deploy/ are retained.

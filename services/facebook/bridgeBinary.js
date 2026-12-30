@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const { createHash } = require("node:crypto");
 const { isAbsolute } = require("node:path");
-const bundled = "/opt/quangit-facebook/bin/fbchat-bridge-e2ee";
+const bundled = "/opt/fbchat/bin/fbchat-bridge-e2ee";
 let verified;
 
 // The image receipt is copied from the locked wheel, never computed from the download.

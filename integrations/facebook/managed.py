@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.append("/opt/quangit-facebook")
+sys.path.extend(["/opt/fbchat", "/opt/quangit-facebook"])
 import bridge
 from monitor import Monitor
 

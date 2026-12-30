@@ -16,7 +16,7 @@ FROM base AS facebook-deps
 COPY integrations/facebook/requirements.lock /tmp/facebook.lock
 RUN apk add --no-cache python3 py3-pip \
     && python3 -m pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: \
-       --target=/opt/quangit-facebook -r /tmp/facebook.lock
+       --target=/opt/fbchat -r /tmp/facebook.lock
 
 COPY integrations/facebook/install_go.py /tmp/install_go.py
 RUN apk add --no-cache curl && python3 -I -B /tmp/install_go.py
@@ -46,7 +46,7 @@ RUN cd /opt/quangit-soketi && sh prepare.sh && npm cache clean --force
 LABEL pro.quangit.pusher="1"
 LABEL pro.quangit.vpn="1"
 
-COPY --from=facebook-deps /opt/quangit-facebook /opt/quangit-facebook
+COPY --from=facebook-deps /opt/fbchat /opt/fbchat
 COPY --chown=node:node . .
 RUN python3 -I -B -c "import sys; sys.path.insert(0,'/app/integrations/facebook'); import managed"
 
