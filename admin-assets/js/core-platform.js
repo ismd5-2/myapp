@@ -2462,167 +2462,51 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     const generation = storageGeneration;
     await Promise.all([
       loadScript("/api/admin/assets/js/log-formatter.js"),
-      loadScript("/api/admin/assets/js/incident-center.js")
+      loadScript("/api/admin/assets/js/incident-center.js"),
+      loadScript("/api/admin/assets/js/incident-filters.js")
     ]);
     if (destroyed || current !== "incidents" || generation !== storageGeneration) return;
     let center;
     let searchTimer;
-    const title = node("h2", App.t("frontend.core_platform.incidents"), "fs-3 mb-0");
-    host.append(title);
-    const toolbar = node("div", "", "d-flex flex-wrap align-items-end gap-3 mt-4 mb-5");
-    const status = document.createElement("select");
-    status.className = "form-select form-select-sm w-auto";
-    for (const [value, label] of [
-      ["", App.t("frontend.core_platform.all_statuses")],
-      ["active", App.t("incidents_v2.status_active")],
-      ["open", App.t("frontend.core_platform.open_2")],
-      ["investigating", App.t("incidents_v2.status_investigating")],
-      ["mitigating", App.t("incidents_v2.status_mitigating")],
-      ["monitoring", App.t("incidents_v2.status_monitoring")],
-      ["resolved", App.t("frontend.core_platform.resolved")],
-      ["ignored", App.t("frontend.core_platform.ignored")]
-    ]) {
-      const option = node("option", label);
-      option.value = value;
-      status.append(option);
-    }
-    const severity = document.createElement("select");
-    severity.className = "form-select form-select-sm w-auto";
-    status.setAttribute("aria-label", App.t("login_security.state"));
-    severity.setAttribute("aria-label", App.t("frontend.core_platform.severity"));
-    for (const [value, label] of [
-      ["", App.t("frontend.core_platform.all_severities")],
-      ["critical", App.t("incidents_v2.severity_critical")],
-      ["error", App.t("incidents_v2.severity_error")],
-      ["warning", App.t("incidents_v2.severity_warning")]
-    ]) {
-      const option = node("option", label);
-      option.value = value;
-      severity.append(option);
-    }
-    const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
-    const search = input("search");
-    search.placeholder = App.t("incidents_v2.search");
-    search.setAttribute("aria-label", search.placeholder);
-    search.className = "form-control form-control-sm w-200px";
-    const extra = {};
-    for (const key of ["host", "module", "code", "release", "from", "to"]) {
-      const control = input(key === "from" || key === "to" ? "date" : "text");
-      control.placeholder = App.t(`incidents_v2.${key}`);
-      control.setAttribute("aria-label", control.placeholder);
-      control.className = "form-control form-control-sm";
-      extra[key] = control;
-    }
-    const assignment = node("select", "", "form-select form-select-sm w-auto");
-    assignment.setAttribute("aria-label", App.t("incidents_v2.assignment_filter"));
-    for (const [value, label] of [
-      ["", App.t("incidents_v2.assignment_all")],
-      ["mine", App.t("incidents_v2.assignment_mine")],
-      ["unassigned", App.t("incidents_v2.assignment_unassigned")],
-      ["overdue", App.t("incidents_v2.assignment_overdue")]
-    ]) {
-      const option = node("option", label);
-      option.value = value;
-      assignment.append(option);
-    }
-    toolbar.append(
-      field(App.t("incidents_v2.assignment_filter"), assignment, "mw-100"),
-      field(App.t("login_security.state"), status, "mw-100"),
-      field(App.t("frontend.core_platform.severity"), severity, "mw-100"),
-      search,
-      refresh
-    );
-    const advanced = node("details", "", "mb-4");
-    advanced.append(node("summary", App.t("incidents_v2.filters"), "text-primary"));
-    const filterRow = node("div", "", "row g-3 mt-2");
-    for (const [key, control] of Object.entries(extra))
-      filterRow.append(field(App.t(`incidents_v2.${key}`), control, "col-6 col-lg-4"));
-    advanced.append(filterRow);
-    host.append(advanced);
-    host.append(toolbar);
-    const params = new URLSearchParams(location.search);
-    const controls = { status, severity, assignment, q: search, ...extra };
-    for (const [key, control] of Object.entries(controls)) {
-      const value = history.state?.adminIncidentFilters?.[key] ?? params.get(key) ?? "";
-      if (control.tagName !== "SELECT" || [...control.options].some(option => option.value === value))
-        control.value = value;
-    }
-    advanced.open = Object.values(extra).some(control => control.value);
-    const filters = () => Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
-
-    const sort = node("select", "", "form-select form-select-sm w-auto");
-    sort.setAttribute("aria-label", App.t("admin_roadmap.incident_sort"));
-    for (const [value, label] of [
-      ["", App.t("admin_roadmap.incident_recent")],
-      ["recurrence", App.t("admin_roadmap.incident_most_recurring")],
-      ["oldest", App.t("admin_roadmap.incident_oldest")]
-    ]) {
-      const option = node("option", label);
-      option.value = value;
-      sort.append(option);
-    }
-    sort.value = ["recurrence", "oldest"].includes(params.get("order")) ? params.get("order") : "";
-    toolbar.append(field(App.t("admin_roadmap.incident_sort"), sort, "mw-100"));
-    const summaryHost = node("div");
-    host.append(summaryHost);
-
+    const sheet = node("link");
+    sheet.rel = "stylesheet";
+    sheet.href = "/api/admin/assets/css/incident-center.css?v=" + encodeURIComponent(root.dataset.release || "dev");
+    const list = node("section", "", "incident-list");
+    list.setAttribute("aria-label", App.t("frontend.core_platform.incidents"));
+    host.append(sheet, list);
     const api = "/api/admin/core/incidents";
     const t = (key, vars) => App.t(["admin_roadmap", key].join("."), vars);
-    const group = params.get("group") || "";
-    const grouped = !group && params.get("view") !== "records";
+    const label = (key, vars) => App.t(`incidents_v2.${key}`, vars);
+    const ui = window.incidentFiltersUI({
+      host: list,
+      node,
+      has,
+      request,
+      changed: filterChanged,
+      getFilters: () => filters(),
+      refresh: () => reload()
+    });
+    const { status, severity, assignment, search, extra, sort, group, grouped, icon } = ui;
+    const controls = { status, severity, assignment, q: search, ...extra };
+    const filters = () => Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
+    ui.sync(filters());
     const writable = has("incidents.write");
-    const controlsHost = node("div", "", "d-flex gap-2 flex-wrap align-items-center mb-3");
-    const reviewHost = node("section", "", "mb-4");
-    const view = node("a", t(grouped ? "view_records" : "view_groups"), "btn btn-sm btn-light");
-    view.href = "/admin?tab=core&coreTab=incidents" + (grouped ? "&view=records" : "");
-    controlsHost.append(view);
-    if (has("system.read")) {
-      const emailSettings = node("a", App.t("frontend.system.system_alert_email"), "btn btn-sm btn-light");
-      emailSettings.href = "/admin?tab=logs#system-alert-email";
-      controlsHost.append(emailSettings);
-    }
-    host.append(controlsHost, reviewHost);
-    const saveFilters = node("button", t("save_filters"), "btn btn-sm btn-light");
-    const useFilters = node("button", t("use_filters"), "btn btn-sm btn-light");
-    controlsHost.append(saveFilters, useFilters);
-    saveFilters.addEventListener("click", async () => {
-      saveFilters.disabled = true;
-      try {
-        await request("/api/admin/core/operations/workspace", { method: "PUT", body: { incidentFilters: filters() } });
-        if (!destroyed && current === "incidents") App.toast(t("filters_saved"));
-      } catch (error) {
-        if (!destroyed) App.toast(error.message, true);
-      } finally {
-        saveFilters.disabled = false;
-      }
-    });
-    useFilters.addEventListener("click", async () => {
-      useFilters.disabled = true;
-      try {
-        const saved = await request("/api/admin/core/operations/workspace");
-        if (destroyed || current !== "incidents") return;
-        const values = saved.incidentFilters || {};
-        for (const [key, control] of Object.entries(controls)) control.value = values[key] || "";
-        advanced.open = Object.values(extra).some(control => control.value);
-        await filterChanged();
-      } catch (error) {
-        if (!destroyed) App.toast(error.message, true);
-      } finally {
-        useFilters.disabled = false;
-      }
-    });
-
+    const controlsHost = node("div", "", "incident-controls");
+    const reviewHost = node("section", "", "incident-review");
+    list.append(controlsHost, reviewHost);
+    const incidentActive = () => !destroyed && current === "incidents" && list.isConnected;
+    let filterVersion = 0;
     let selected = new Set(),
       allResults = false,
       visiblePage = [],
       total = 0;
-    const statusTarget = node("select", "", "form-select form-select-sm w-auto");
-    statusTarget.setAttribute("aria-label", t("bulk_status"));
-    for (const value of ["investigating", "monitoring", "resolved", "ignored", "open"]) {
-      const option = node("option", App.t(`incidents_v2.status_${value}`));
-      option.value = value;
-      statusTarget.append(option);
-    }
+    const statusTarget = ui.select(
+      t("bulk_status"),
+      ["investigating", "monitoring", "resolved", "ignored", "open"].map(value => [value, label("status_" + value)])
+    );
+    const bulk = node("div", "", "incident-bulk");
+    const targetField = node("div", "", "incident-target");
+    targetField.append(statusTarget);
     const selectPage = node("button", t("select_page"), "btn btn-sm btn-light");
     const selectAll = node("button", t("select_filtered"), "btn btn-sm btn-light");
     const clear = node("button", t("clear_selection"), "btn btn-sm btn-light");
@@ -2632,10 +2516,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     counter.setAttribute("role", "status");
     const proposal = node("button", t("group_preview"), "btn btn-sm btn-light-primary");
     proposal.dataset.incidentGrouping = "1";
+    proposal.prepend(icon("element-11"));
     if (writable) {
-      controlsHost.append(proposal, selectPage, selectAll, clear, statusTarget, apply, counter);
+      controlsHost.append(selectPage, selectAll, proposal);
+      list.insertBefore(bulk, reviewHost);
+      bulk.append(counter, clear, targetField, apply);
     }
-    const incidentActive = () => !destroyed && current === "incidents" && controlsHost.isConnected;
     let bulkBusy = false;
     let pendingBatch;
     try {
@@ -2644,8 +2530,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     const trashSelected = node("button", t("bulk_trash"), "btn btn-sm btn-light-danger");
     trashSelected.dataset.incidentTrash = "1";
     const resumeBatch = node("button", t("bulk_resume"), "btn btn-sm btn-light-primary");
-    if (writable && has("trash.write")) controlsHost.append(trashSelected);
-    if (writable) controlsHost.append(resumeBatch);
+    if (writable && has("trash.write")) bulk.append(trashSelected);
+    if (writable) bulk.append(resumeBatch);
     const rememberBatch = value => {
       pendingBatch = value;
       try {
@@ -2658,15 +2544,21 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       counter.textContent = pendingBatch
         ? t("bulk_progress", { count: pendingBatch.processed || 0, total: pendingBatch.total })
         : t("selected_count", { count });
+      bulk.hidden = !count && !pendingBatch;
+      targetField.hidden = apply.hidden = trashSelected.hidden = clear.hidden = Boolean(pendingBatch);
+      statusTarget.disabled = bulkBusy;
       apply.disabled = bulkBusy || Boolean(pendingBatch) || !count;
       trashSelected.disabled = apply.disabled;
       resumeBatch.hidden = !pendingBatch;
       resumeBatch.disabled = bulkBusy;
       clear.disabled = bulkBusy || !count;
-      selectPage.disabled = bulkBusy || !visiblePage.length;
-      selectAll.disabled = bulkBusy || !total;
-      for (const check of shell.body.querySelectorAll("[data-incident-select]"))
+      selectPage.disabled = bulkBusy || shell.body.inert || !visiblePage.length;
+      selectAll.disabled = bulkBusy || shell.body.inert || !total;
+      for (const check of shell.body.querySelectorAll("[data-incident-select]")) {
+        check.disabled = bulkBusy || allResults || shell.body.inert;
         check.checked = allResults || selected.has(check.value);
+        check.closest("tr").classList.toggle("incident-selected", check.checked);
+      }
     };
     const clearSelection = () => {
       selected.clear();
@@ -2707,23 +2599,25 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       }
     }
     async function bulkAction(action) {
-      if (bulkBusy) return;
+      if (bulkBusy || pendingBatch || (!selected.size && !allResults)) return;
+      const version = filterVersion;
+      const selection = {
+        action,
+        ids: [...selected],
+        all: allResults,
+        filters: { ...filters(), group },
+        status: statusTarget.value
+      };
       bulkBusy = true;
       syncSelection();
       try {
         const note = action === "trash" ? "" : await App.prompt(t("bulk_note"), "");
-        if (typeof note !== "string" || destroyed || current !== "incidents") return;
+        if (typeof note !== "string" || !incidentActive() || version !== filterVersion) return;
         const data = await request(api + "/bulk/preview", {
           method: "POST",
-          body: {
-            action,
-            ids: [...selected],
-            all: allResults,
-            filters: { ...filters(), group },
-            status: statusTarget.value,
-            note
-          }
+          body: { ...selection, note }
         });
+        if (!incidentActive() || version !== filterVersion) return;
         const message =
           action === "trash"
             ? t("bulk_trash_confirm", { count: data.total })
@@ -2758,10 +2652,18 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     proposal.addEventListener("click", async () => {
       proposal.disabled = true;
       const scope = { ...filters(), group };
+      const version = filterVersion;
       try {
         const result = await request(api + "/grouping/preview", { method: "POST", body: { filters: scope } });
-        if (destroyed || current !== "incidents") return;
-        reviewHost.replaceChildren(node("h3", t("group_preview"), "fs-5 mt-4"));
+        if (!incidentActive() || version !== filterVersion) return;
+        const close = node("button", label("close"), "btn btn-sm btn-light ms-auto");
+        close.addEventListener("click", () => {
+          reviewHost.replaceChildren();
+          proposal.focus();
+        });
+        const heading = node("div", "", "d-flex gap-2 align-items-center mb-3");
+        heading.append(node("h3", t("group_preview"), "fs-5 mb-0"), close);
+        reviewHost.replaceChildren(heading);
         if (!result.groups.length) reviewHost.append(node("p", t("group_empty", { count: result.scanned })));
         for (const item of result.groups) {
           const detail = node("details", "", "border rounded p-3 my-2");
@@ -2832,22 +2734,74 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       App.t("frontend.core_platform.incident"),
       App.t("frontend.core_platform.severity"),
       App.t("login_security.state"),
-      App.t("frontend.core_platform.count"),
-      App.t("frontend.core_platform.last_seen"),
-      App.t("login_security.details"),
+      label("assignment_owner"),
+      label("last_seen"),
       App.t("login_security.actions")
     ]);
     shell.table.dataset.ui3CoreIncidents = "1";
-    host.append(shell.wrap);
+    list.append(shell.wrap);
 
-    const color = value => ({ critical: "danger", error: "warning", warning: "info" })[value] || "secondary";
+    async function claimIncident(item, entry) {
+      entry.disabled = true;
+      try {
+        const message = label("claim_confirm", { title: center.displayTitle(item) });
+        if (!(await App.confirm(message)) || !(await App.ensureRecentAuth()) || !entry.isConnected) return;
+        await request(api + "/" + item._id + "/assignment", {
+          method: "PUT",
+          body: { claim: true, revision: item.assignmentRevision ?? 0 }
+        });
+        if (!incidentActive()) return;
+        App.toast(label("assignment_saved"));
+        await reload();
+      } catch (error) {
+        if (!incidentActive()) return;
+        App.toast(error.message, true);
+        if ((error.status || error.statusCode) === 409) await reload();
+      } finally {
+        entry.disabled = false;
+      }
+    }
+    function ownership(item) {
+      const cell = node("td", "", "incident-owner");
+      if (item.groupRecords > 1) {
+        const members = node("a", t("group_records", { count: item.groupRecords }), "link-primary fw-semibold");
+        members.href = ui.link(filters(), { group: item.groupKey });
+        members.append(icon("arrow-right"));
+        cell.append(members);
+        return cell;
+      }
+      const owner = item.assignee
+        ? item.assigneeName || label("assignment_unavailable")
+        : label("assignment_unassigned");
+      cell.append(node("span", owner, item.assignee ? "fw-semibold" : "text-muted"));
+      const active = !["resolved", "ignored"].includes(item.status);
+      if (writable && active && !item.assignee && !item.groupKey) {
+        const claim = node("button", label("claim"), "btn btn-link btn-sm p-0");
+        claim.dataset.incidentClaim = "1";
+        claim.prepend(icon("user-tick"));
+        claim.addEventListener("click", () => claimIncident(item, claim));
+        cell.append(claim);
+      }
+      if (item.dueAt) {
+        const overdue = active && Date.parse(item.dueAt) <= Date.now();
+        const due = node(
+          "small",
+          (overdue ? label("assignment_overdue") : label("assignment_due")) + " · " + fmt(item.dueAt),
+          overdue ? "text-danger fw-semibold" : "text-muted"
+        );
+        due.prepend(icon("time"));
+        cell.append(due);
+      }
+      return cell;
+    }
 
     const add = (item, target) => {
       const tr = node("tr");
       tr.dataset.incidentId = item._id;
       const focusIncident = new URLSearchParams(location.search).get("focus");
       if (focusIncident && item._id === focusIncident) tr.classList.add("table-active");
-      const title = node("td");
+      const title = node("td", "", "incident-title");
+      const lead = node("div", "", "incident-lead");
       const titleText = center.displayTitle(item);
       if (writable && !item.groupKey) {
         const check = node("input");
@@ -2862,49 +2816,38 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           else selected.delete(item._id);
           syncSelection();
         });
-        title.append(check);
+        lead.append(check);
       }
       const titleButton = node("button", titleText, "btn btn-link p-0 fw-bold text-break text-start");
       titleButton.addEventListener("click", () =>
         center.open(item._id, titleButton).catch(error => App.toast(error.message, true))
       );
-      title.append(titleButton);
-      if (item.summaryText) title.append(node("small", item.summaryText, "d-block text-break"));
-      title.append(node("small", item.fingerprint.slice(0, 12) + "…", "d-block text-muted font-monospace"));
-      title.append(
-        node("small", [item.host, item.module, item.code].filter(Boolean).join(" · "), "d-block text-muted text-break")
-      );
+      const text = node("div");
+      text.append(titleButton);
+      if (item.summaryText) text.append(node("small", item.summaryText, "incident-summary"));
+      const source = [item.host, item.module, item.code].filter(Boolean).join(" · ");
+      const meta = node("small", source || item.fingerprint.slice(0, 12) + "…", "text-muted");
+      meta.title = item.fingerprint;
+      text.append(meta);
+      lead.append(text);
+      title.append(lead);
+      const severityCell = node("td", "", "incident-severity");
+      severityCell.append(center.severityBadge(item.severity));
+      const statusCell = node("td", "", "incident-state");
+      statusCell.append(center.statusBadge(item.status));
+      const seen = node("td", "", "incident-seen");
       const recurrences = item.recurrences ?? Math.max(0, (item.episode || 1) - 1);
-      if (recurrences) title.append(node("small", t("recurrences", { count: recurrences }), "d-block text-warning"));
-      tr.append(title);
-      const severityCell = node("td");
-      severityCell.append(badge(App.t(`incidents_v2.severity_${item.severity}`), color(item.severity)));
-      const statusCell = node("td");
-      statusCell.append(
-        badge(
-          App.t(`incidents_v2.status_${item.status}`),
-          item.status === "open" ? "danger" : item.status === "resolved" ? "success" : "secondary"
-        )
+      seen.append(
+        node("span", fmt(item.lastSeenAt)),
+        node("small", label("occurrences", { count: item.count }), "text-muted")
       );
-      tr.append(
-        severityCell,
-        statusCell,
-        node("td", String(item.count)),
-        node("td", fmt(item.lastSeenAt), "text-nowrap")
-      );
-
-      const detailsCell = node("td");
-      const detailsButton = node("button", App.t("incidents_v2.open_details"), "btn btn-sm btn-light-primary");
-      detailsButton.addEventListener("click", () =>
-        center.open(item._id, detailsButton).catch(error => App.toast(error.message, true))
-      );
-      if (item.groupKey) {
-        const link = node("a", t("group_records", { count: item.groupRecords }), "btn btn-sm btn-light-primary");
-        link.href = "/admin?tab=core&coreTab=incidents&group=" + encodeURIComponent(item.groupKey);
-        detailsCell.append(link);
-      } else detailsCell.append(detailsButton);
-      tr.append(detailsCell);
-
+      if (recurrences) seen.append(node("small", t("recurrences", { count: recurrences }), "text-warning"));
+      tr.append(title, severityCell, statusCell, ownership(item), seen);
+      const detailsButton = node("button", "", "btn btn-icon btn-sm btn-light-primary");
+      detailsButton.title = label("open_details");
+      detailsButton.setAttribute("aria-label", detailsButton.title + " · " + titleText);
+      detailsButton.append(icon("arrow-right"));
+      detailsButton.addEventListener("click", () => titleButton.click());
       const isMuted = item.mute?.until && new Date(item.mute.until) > new Date();
       if (isMuted) {
         const badge = node(
@@ -2915,7 +2858,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         if (item.mute.reason) badge.title = item.mute.reason;
         statusCell.append(badge);
       }
-      const actions = node("td");
+      const actions = node("td", "", "incident-row-actions");
+      if (item.groupKey && item.groupRecords === 1) {
+        const members = node("a", t("group_records", { count: item.groupRecords }), "link-primary");
+        members.href = ui.link(filters(), { group: item.groupKey });
+        actions.append(members);
+      }
       if (writable && item.groupKey) {
         const split = node("button", t("group_split"), "btn btn-sm btn-light-danger");
         split.addEventListener("click", async () => {
@@ -2972,7 +2920,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         rowActions.append(mute, split);
         actions.append(rowActions);
       } else if (writable) {
-        const menu = [];
+        const menu = [{ label: label("open_details"), action: () => titleButton.click() }, { divider: true }];
         if (item.status === "open")
           menu.push({
             label: App.t("incidents_v2.status_investigating"),
@@ -3011,8 +2959,17 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
               }
             }
           });
-        actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
-      } else actions.append("—");
+        const dropdown = App.actionMenu(menu, {
+          label: App.t("login_security.actions"),
+          toggleClass: "btn btn-sm btn-icon btn-light",
+          fixed: true
+        });
+        const trigger = dropdown.querySelector("button");
+        trigger.setAttribute("aria-label", trigger.textContent + " · " + titleText);
+        trigger.title = trigger.textContent;
+        trigger.replaceChildren(icon("dots-horizontal"));
+        actions.append(dropdown);
+      } else actions.append(detailsButton);
       tr.append(actions);
       target.append(tr);
     };
@@ -3022,7 +2979,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       target: shell.body,
       mode: "page",
       query: filters(),
-      isActive: () => !destroyed && current === "incidents",
+      isActive: incidentActive,
+      emptyLabel: label("no_records"),
       fetchPage: ({ page, limit, query, signal }) => {
         const params = new URLSearchParams({
           page: String(page),
@@ -3038,25 +2996,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         });
         return request("/api/admin/core/incidents?" + params, { signal });
       },
-      append: (items, { page, limit, numbered, result, target }) => {
+      append: (items, { result, target }) => {
+        shell.body.inert = Boolean(searchTimer);
         visiblePage = items.filter(item => !item.groupKey).map(item => item._id);
         total = result.recordTotal ?? result.total;
-        summaryHost.replaceChildren(
-          summary([
-            [App.t("incidents_v2.status_active"), result.summary.open, result.summary.open ? "danger" : "success"],
-            [
-              App.t("incidents_v2.severity_critical"),
-              result.summary.critical,
-              result.summary.critical ? "danger" : "success"
-            ],
-            [App.t("frontend.core_platform.filtered"), result.total, "primary"],
-            [
-              App.t("frontend.core_platform.loaded"),
-              numbered ? items.length : Math.min(page * limit, result.total),
-              "info"
-            ]
-          ])
-        );
+        ui.update(result);
         items.forEach(item => add(item, target));
       },
       afterRender: syncSelection,
@@ -3064,13 +3008,29 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         if (!destroyed && current === "incidents" && error?.name !== "AbortError") App.toast(error.message, true);
       }
     });
-    const reload = () => pager.reload(filters());
-    const filterChanged = () => {
+    const reload = () => pager.refresh();
+    function invalidateResults() {
+      // DataTables retains the previous rows until the new request (or its retry) succeeds.
+      shell.body.inert = true;
+      filterVersion++;
       clearSelection();
       reviewHost.replaceChildren();
-      history.replaceState({ ...history.state, adminIncidentFilters: filters() }, "", location.href);
-      return reload();
-    };
+    }
+    function filterChanged() {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+      if (!incidentActive()) return;
+      invalidateResults();
+      const values = filters();
+      ui.sync(values);
+      const url = new URL(location.href);
+      for (const key of Object.keys(values)) url.searchParams.delete(key);
+      for (const key of ["status", "severity", "assignment"]) if (values[key]) url.searchParams.set(key, values[key]);
+      if (sort.value) url.searchParams.set("order", sort.value);
+      else url.searchParams.delete("order");
+      history.replaceState({ ...history.state, adminIncidentFilters: values }, "", url);
+      return pager.reload(filters());
+    }
 
     async function changeIncident(id, next) {
       try {
@@ -3084,6 +3044,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     center = window.incidentCenterUI({ has, fmt, reload });
     const policyHost = node("div");
     host.append(policyHost);
+    for (const control of list.querySelectorAll("select")) {
+      const caption = node("label", control.getAttribute("aria-label"), "visually-hidden");
+      caption.htmlFor = control.id;
+      control.before(caption);
+    }
+    App.forms.mount(list);
     own("incidents", () => {
       clearTimeout(searchTimer);
       center.destroy();
@@ -3093,19 +3059,24 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       if (!destroyed && current === "incidents" && generation === storageGeneration) App.toast(error.message, true);
     });
     syncSelection();
-    await pager.ready;
     status.addEventListener("change", filterChanged);
     severity.addEventListener("change", filterChanged);
     assignment.addEventListener("change", filterChanged);
     sort.addEventListener("change", filterChanged);
-    refresh.addEventListener("click", reload);
+    search.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        filterChanged();
+      }
+    });
     search.addEventListener("input", () => {
       clearTimeout(searchTimer);
-      clearSelection();
-      searchTimer = setTimeout(() => filterChanged().catch(error => App.toast(error.message, true)), 350);
+      invalidateResults();
+      searchTimer = setTimeout(filterChanged, 350);
     });
     Object.values(extra).forEach(control => control.addEventListener("change", filterChanged));
-    const focus = params.get("focus");
+    await pager.ready;
+    const focus = new URLSearchParams(location.search).get("focus");
     if (focus && /^[a-f0-9]{24}$/.test(focus)) await center.open(focus);
   }
 

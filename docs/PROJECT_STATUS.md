@@ -1,3 +1,7 @@
+## [Sự cố · 1.190.0](ADMIN_ROADMAP_COMPLETION.md#sự-cố)
+
+Danh sách đếm hồ sơ đang xử lý trên mọi trang và cho phép lọc theo mức độ, hạn và phân công. Nhận xử lý dùng cùng giao dịch, phiên bản phân công, nhật ký và xác thực như chỉnh phân công. Trên điện thoại, mỗi dòng hiển thị dạng thẻ. Phần chi tiết có thể tải lại và sao chép liên kết.
+
 ## [VPS & Cân bằng tải · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Trình cài đặt ba bước kế thừa môi trường cụm và tách quan sát fingerprint khỏi gửi thông tin đăng nhập. Dashboard hiển thị mức sẵn sàng nhận tải từ kết quả định tuyến. Kiểm thử cục bộ dùng MongoDB riêng và Chromium với SSH mô phỏng.

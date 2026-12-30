@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Sự cố · 1.190.0](docs/ADMIN_ROADMAP_COMPLETION.md#sự-cố) thêm năm bộ lọc nhanh, hiển thị người phụ trách và hạn xử lý ngay trong danh sách. Người có quyền có thể nhận hồ sơ chưa giao sau khi xác nhận. Màn hình chi tiết có liên kết sao chép, diễn biến dễ đọc và lối mở nhật ký, truy vết theo quyền.
+
 - [VPS & Cân bằng tải 1.189.0](docs/VPS_LIFECYCLE_AUTOMATION.md) thêm trình cài VPS ba bước, kế thừa môi trường cụm, kiểm tra đăng ký trùng và đối chiếu fingerprint SSH trước khi gửi thông tin đăng nhập. Dashboard phân biệt máy đã đăng ký với máy sẵn sàng nhận tải, hiển thị tiến trình, mã lỗi và lịch thử lại.
 
 - [Cập nhật · 1.188.0](docs/PRODUCTION_UPDATE.md) đặt bảng Triển khai Production ở đầu trang. Admin có thể so sánh hai phiên bản, xem tác động và biết điều kiện nào đang chặn triển khai. Hệ thống kiểm tra lại bản đích khi xác nhận. Lượt đang chạy luôn hiện phía trên lịch sử, kể cả khi lọc theo SHA, mã lượt, trạng thái, nguồn hoặc ngày.

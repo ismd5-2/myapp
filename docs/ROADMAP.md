@@ -1,3 +1,7 @@
+## [Nghiệm thu Sự cố · 1.190.0](ADMIN_ROADMAP_COMPLETION.md#sự-cố)
+
+Trên bản triển khai, đối chiếu hồ sơ quá hạn theo múi giờ website, thử hai người cùng nhận một hồ sơ kiểm thử và so sánh nhật ký. Kiểm tra tài khoản chỉ đọc, kết nối lại khi đang chỉnh phân công và điều hướng từ nhóm đến từng hồ sơ trên điện thoại.
+
 ## [Nghiệm thu cài VPS vào cụm · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Dùng VPS thử riêng, xác nhận fingerprint độc lập và kiểm tra cài đặt bằng khóa SSH có passphrase. Đối chiếu SHA, dữ liệu dùng chung và định tuyến qua proxy. Kiểm tra bộ đếm khi rút máy và đưa lại vào cụm.
