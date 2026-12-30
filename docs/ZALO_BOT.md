@@ -1,5 +1,27 @@
 # Zalo Bot và MCP trong QuangIT
 
+## Soạn và gửi từ Admin
+
+Tại **Zalo Bot → Người nhận**, mở **Gửi từ Admin** ở đúng cuộc trò chuyện.
+
+1. Nhập chữ, chọn một đoạn rồi bấm **B**, **I**, **U**, **S**, màu hoặc cỡ chữ. Nếu chưa chọn đoạn nào, kiểu áp dụng cho cả tin. **Tx** xóa định dạng. Kiểm tra bản xem trước ngay bên dưới.
+2. Khi chọn ảnh, chú thích tự chuyển thành chữ thường. Nếu muốn giữ kiểu chữ, bật **Gửi ảnh trước, tin chữ riêng sau**. Bản nháp định dạng được khôi phục nếu chưa sửa chú thích. Có thể gửi ảnh riêng bằng cách để trống chú thích và tắt tùy chọn tách tin.
+3. Xem lại ảnh, chữ và người nhận rồi bấm **Gửi từ Admin**. Một lần xác nhận áp dụng cho cả hai tin. Xem kết quả ở **Duyệt và nhật ký** khi có quyền đọc nhật ký.
+
+Ví dụ HTML `<b color="red">Xin chào</b>` và `<b style="color: red">Xin chào</b>` đều tạo chữ đậm màu đỏ. QuangIT chuyển cú pháp này thành chữ và các vùng `text_styles` của [sendMessage](https://bot.zaloplatforms.com/docs/apis/sendMessage/). Thuộc tính `color` là cách nhập nhanh trong Admin. Có thể dùng các thẻ b, strong, i, em, u, s, del, strike, h1–h6, p, div, ul, ol và li. Dùng xuống dòng trực tiếp, đóng thẻ đúng thứ tự và viết `&amp;` cho dấu &. Bộ soạn giới hạn 2.000 đơn vị UTF-16 và 32 vùng định dạng. Markdown được xem trước gần đúng và gửi ở dạng gốc.
+
+| Thuộc tính trong style | Giá trị được nhận |
+| --- | --- |
+| color | red, orange, yellow, green, black hoặc mã tương ứng #db342e, #f27806, #f7b503, #15a85f, #050a19 |
+| font-size | 13px, 15px, 18px, 20px |
+| font-weight | normal, bold, 400, 700 |
+| font-style | normal, italic |
+| text-decoration | none, underline, line-through hoặc kết hợp hai kiểu gạch |
+
+Ảnh tĩnh JPEG, PNG và WebP tối đa 10 MB được nhận diện từ dữ liệu tệp. Trình duyệt thu nhỏ ảnh lớn, tách khung tĩnh của JPEG có phần dữ liệu nối thêm và hiển thị bản xem trước. Máy chủ giới hạn 24 triệu điểm ảnh đầu vào, xoay theo EXIF, giới hạn cạnh dài 2.560 px và mã hóa lại ảnh để bỏ siêu dữ liệu. Nếu ảnh lỗi, xem hướng dẫn ngay dưới biểu mẫu. Hệ thống vẫn chặn liên kết và thông tin nhạy cảm. Không đưa HTML người dùng trực tiếp vào trang.
+
+[sendPhoto](https://bot.zaloplatforms.com/docs/apis/sendPhoto/) chỉ nhận chú thích thường. Khi tách, cả hai phần được kiểm tra trước khi xếp hàng. Hệ thống tính hai lượt và chỉ gửi chữ khi nhận mã xác nhận ảnh. Giới hạn theo phút có thể làm chậm bước thứ hai trong thời hạn năm phút của yêu cầu. Nếu Zalo đã nhận ảnh nhưng từ chối chữ, chỉ sửa và gửi lại phần chữ. Nếu kết quả chưa rõ, kiểm tra cuộc trò chuyện trước khi gửi lại. Khi triển khai hoặc quay lui, tránh để worker phiên bản cũ xử lý yêu cầu `photoThenText` chưa hoàn tất.
+
 ## Kết nối lần đầu
 
 1. Chuẩn bị một bot thử tại [Zalo Bot Manager](https://bot.zaloplatforms.com/docs/create-bot/), một tài khoản đã đăng nhập QuangIT và nhóm đã đồng ý nhận tin. Chọn một máy chủ HTTPS chính duy nhất. Dùng bot khác nhau giữa các môi trường.
