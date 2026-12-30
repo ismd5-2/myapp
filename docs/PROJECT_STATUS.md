@@ -1,3 +1,7 @@
+## [Hội thoại Facebook và MCP · 1.195.0](FACEBOOK_MESSENGER.md)
+
+Tài khoản cá nhân mới mặc định trò chuyện với mọi người. Admin xem và chọn chat riêng hoặc nhóm gần đây. Docker tích hợp Go 2.4.3 cho web và worker. MCP có ba công cụ hộp thư và một quyền riêng để đọc tên hội thoại gần đây. Đã kiểm tra giao thức Go ngoại tuyến và luồng OAuth với dữ liệu mô phỏng.
+
 ## [Telegram, Zalo và Facebook & Messenger · 1.194.0](CHANNEL_API.md)
 
 Telegram dùng trình soạn tin chung với định dạng và giới hạn riêng của Bot API. MCP thêm quyền tệp theo đích và chờ tin riêng. Fanpage có quyền đọc tệp và trả lời ảnh độc lập. Tài khoản cá nhân giữ quyền AI ở văn bản. Chủ kết nối Zalo và Messenger có danh mục API, xem trước, xác nhận, lịch sử và mẫu mã hóa.

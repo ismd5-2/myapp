@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Facebook & Messenger 1.195.0](docs/FACEBOOK_MESSENGER.md) cho phép trò chuyện với mọi người, chọn chat riêng hoặc nhóm từ 50 hội thoại gần đây và cấp riêng bốn công cụ đọc MCP. Ảnh Docker đóng gói cầu nối Go 2.4.3 đã kiểm tra SHA-256. Giữ nguyên giới hạn của tài khoản cũ và quyền OAuth đã cấp.
+
 - [Telegram, Zalo và Facebook & Messenger · 1.194.0](docs/CHANNEL_API.md) thêm Trung tâm API cho Zalo và Messenger, soạn tin có định dạng trên Telegram, xử lý ảnh và tệp theo quyền MCP và chờ tin riêng. Quyền mới mặc định tắt.
 
 - [Bí mật / Thông tin xác thực · 1.193.0](docs/CREDENTIALS.md) thêm lọc nhanh theo tình trạng cấu hình, mã hóa và kiểm tra. Tìm được tên tiếng Việt không dấu hoặc ID. Giao diện điện thoại dùng thẻ, biểu mẫu cảnh báo khi thay giá trị từ môi trường và bản xem trước chuyển khóa hiển thị số lượng theo trường cùng thời hạn xác nhận.

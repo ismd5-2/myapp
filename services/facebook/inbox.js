@@ -5,7 +5,7 @@ const { Consent, Message } = require("../../models/Facebook");
 const { id, wrap, unwrap, day } = require("../zaloBot/common");
 const { safeIncoming } = require("../mcp/chatText");
 const { facebook: waiters } = require("../zaloBot/waiters");
-const { tool, hash, numeric, binding, kind } = require("./config");
+const { tool, hash, numeric, allowedPeer, binding, kind } = require("./config");
 const scope = client => ({ client: client._id, generation: client.generation, channel: client.facebookChannel });
 
 async function active(access, cfg) {
@@ -49,11 +49,17 @@ async function consentUpdate(context, contact, since, enabled) {
 async function consented(row) {
   return !!(await Consent.exists({ _id: row.contact, enabled: true, since: row.since, expires: { $gt: new Date() } }));
 }
+function contactId(client, peer, mode) {
+  return createHmac("sha256", client.generation)
+    .update(JSON.stringify([scope(client), peer, mode]))
+    .digest("hex");
+}
 async function ingest(cfg, client, { peer, mid, text, timestamp, mode, attachments }) {
   const now = Date.now();
   if (
     !numeric(peer) ||
     peer === cfg.account ||
+    (cfg.session && !allowedPeer(cfg.session, peer, cfg.account)) ||
     typeof mid !== "string" ||
     !mid ||
     mid.length > 256 ||
@@ -65,9 +71,7 @@ async function ingest(cfg, client, { peer, mid, text, timestamp, mode, attachmen
   )
     return;
   const context = scope(client);
-  const contact = createHmac("sha256", client.generation)
-    .update(JSON.stringify([context, peer, mode]))
-    .digest("hex");
+  const contact = contactId(client, peer, mode);
   const command = text.trim().toLowerCase();
   if (command === "/ai off" || command === "/ai on") {
     if (command === "/ai on" && timestamp < now - 300000) return;
@@ -136,8 +140,13 @@ async function attachment(client, attachmentRef) {
   if (!item) throw Error("unavailable");
   return item;
 }
-async function readPage(client, cursor, limit, { referencesOnly, signal } = {}) {
-  const query = Message.find({ ...live(client), acknowledged: false, ...(cursor && { _id: { $gt: cursor } }) });
+async function readPage(client, cursor, limit, { referencesOnly, signal, conversationRef } = {}) {
+  const query = Message.find({
+    ...live(client),
+    acknowledged: false,
+    ...(conversationRef && { contact: { $gte: conversationRef, $lt: conversationRef + "g" } }),
+    ...(cursor && { _id: { $gt: cursor } })
+  });
   if (referencesOnly) query.setOptions({ signal }).select("_id contact since messageRef sentAt");
   const rows = await query
     .sort({ _id: 1 })
@@ -175,8 +184,8 @@ function events(client, cursor, signal) {
     };
   };
 }
-async function list(client, { cursor, limit }) {
-  const { messages: rows, last, more } = await readPage(client, cursor, limit);
+async function list(client, { cursor, limit, conversationRef }) {
+  const { messages: rows, last, more } = await readPage(client, cursor, limit, { conversationRef });
   const messages = rows.map(r => ({
     messageRef: r.messageRef,
     conversationRef: r.contact.slice(0, 24),
@@ -192,4 +201,4 @@ async function ack(client, refs) {
   await Message.updateMany(filter, { $set: { acknowledged: true }, $unset: { body: 1, attachmentRefs: 1, wakeAt: 1 } });
   return { acknowledged: await Message.distinct("messageRef", { ...filter, acknowledged: true }) };
 }
-module.exports = { active, scope, live, ingest, consented, attachment, list, events, ack, cancel };
+module.exports = { contactId, active, scope, live, ingest, consented, attachment, list, events, ack, cancel };

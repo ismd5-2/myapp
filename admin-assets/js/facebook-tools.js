@@ -1,5 +1,19 @@
 "use strict";
-window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, live, t, el, box, button, note }) => {
+window.renderFacebookTools = ({
+  area,
+  item,
+  catalog,
+  revision,
+  initial,
+  close,
+  signal,
+  live,
+  t,
+  el,
+  box,
+  button,
+  note
+}) => {
   const title = item.label + " · " + item.account;
   const form = el("form", "", "card card-flush channel-card channel-editor");
   form.autocomplete = "off";
@@ -24,7 +38,7 @@ window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, li
     }
     groups.get(op.group).append(new Option(t("fbOp_" + op.name), op.name));
   }
-  list.value = "health";
+  list.value = initial || "health";
   const picker = box("min-w-0");
   picker.append(label, list);
   const fields = el("fieldset", "", "channel-fields");
@@ -113,7 +127,8 @@ window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, li
     fields.replaceChildren();
     info.replaceChildren();
     output.replaceChildren();
-    if (operation.group === "inbox") info.append(note("fbWatchHint", "info"));
+    if (operation.name === "conversations") info.append(note("fbChatsHint", "info"));
+    else if (operation.group === "inbox") info.append(note("fbWatchHint", "info"));
     if (operation.group === "bridge") info.append(note("fbGoHint", "info"));
     if (operation.write) info.append(note("fbWriteHint"));
     for (const field of operation.fields) addField(field);
@@ -179,6 +194,51 @@ window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, li
     }
     return values;
   }
+  function showChats(rows) {
+    if (!rows.length) return output.append(note("fbNoChats", "info"));
+    const chats = el("ul", "", "list-unstyled d-flex flex-column gap-3");
+    for (const chat of rows) {
+      const card = el("li", "", "border rounded p-4 d-flex align-items-center justify-content-between flex-wrap gap-3");
+      const identity = box("min-w-0 text-break");
+      const kind = t(chat.isGroup ? "fbGroupChat" : "fbDirectChat");
+      identity.append(
+        el("div", chat.name || kind, "fw-bold text-gray-900"),
+        el("div", kind + " · " + chat.thread, "fs-7 text-gray-600")
+      );
+      card.append(identity);
+      if (chat.allowed) {
+        const choose = name => {
+          if (busy || !active()) return;
+          list.value = name;
+          window.jQuery?.(list).trigger("change.select2");
+          build();
+          const watch = name === "watch";
+          const target = form.elements.namedItem(chat.isGroup || watch ? "thread" : "peer");
+          target.value = chat.thread;
+          if (watch) form.elements.namedItem("isGroup").checked = chat.isGroup;
+          info.prepend(el("div", (chat.name || kind) + " · " + chat.thread, "fw-semibold text-break mb-3"));
+          (form.elements.namedItem("text") || target).focus();
+        };
+        const buttons = box("d-flex flex-wrap gap-2");
+        const compose = chat.isGroup ? "sendGroup" : "send";
+        buttons.append(button("fbCompose", "light-primary", () => choose(compose), "message-text"));
+        if (item.e2ee && !chat.isGroup)
+          buttons.append(
+            App.actionMenu(
+              [
+                { label: t("fbOp_secureSend"), action: () => choose("secureSend") },
+                { label: t("fbOp_watch"), action: () => choose("watch") }
+              ],
+              { label: t("actions") }
+            )
+          );
+        else buttons.append(button("fbOp_watch", "light", () => choose("watch")));
+        card.append(buttons);
+      } else card.append(el("span", t("fbRestricted"), "badge badge-light-warning text-wrap"));
+      chats.append(card);
+    }
+    output.append(chats);
+  }
   function showResult(name, raw) {
     output.replaceChildren(el("h5", t("fbOp_" + name), "mt-4 mb-3 text-break"));
     if (name === "download") {
@@ -200,6 +260,7 @@ window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, li
       return;
     }
     const value = JSON.parse(raw);
+    if (name === "conversations") return showChats(value);
     const result = el(
       "pre",
       JSON.stringify(value, null, 2),
@@ -253,4 +314,5 @@ window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, li
   App.ui.mount(form);
   build();
   form.scrollIntoView({ block: "start" });
+  if (initial === "conversations") form.requestSubmit();
 };

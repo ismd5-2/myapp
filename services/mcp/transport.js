@@ -310,6 +310,7 @@ async function serve(req, res, origin) {
         "zalo_asset_upload",
         "zalo_voice_transcribe",
         "zalo_chat_action",
+        "facebook_recent_conversations",
         "telegram_attachment_read",
         "telegram_asset_upload",
         "telegram_voice_transcribe",

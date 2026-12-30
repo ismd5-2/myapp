@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
-const { randomBytes } = require("node:crypto");
+const { randomBytes, createHash } = require("node:crypto");
 const createApp = require("../../app");
 
 const User = require("../../models/User");
@@ -55,10 +55,12 @@ test(
       });
       for (const lang of ["vi", "en"]) {
         if (lang === "vi") {
-          process.env.FBCHAT_E2EE_BIN = "/tmp/fixture/bridge";
-          process.env.FBCHAT_E2EE_SHA256 = randomBytes(32).toString("hex");
+          process.env.FBCHAT_E2EE_BIN = "/bin/true";
+          process.env.FBCHAT_E2EE_SHA256 = createHash("sha256")
+            .update(require("node:fs").readFileSync("/bin/true"))
+            .digest("hex");
         } else {
-          delete process.env.FBCHAT_E2EE_BIN;
+          process.env.FBCHAT_E2EE_BIN = "/invalid/missing";
           delete process.env.FBCHAT_E2EE_SHA256;
         }
         const context = await browser.createBrowserContext();
@@ -179,7 +181,13 @@ test(
               await click("#fb-e2ee");
               assert.ok(!saves.some(value => value.includes(auth.value)));
             } else await enter("session", "c_user=3333; xs=" + settings.FB_PERSONAL_BRIDGE_SECRET);
-            await enter("peers", "12345, 56789");
+            assert.ok(await page.$eval("#fb-allPeers", n => n.checked));
+            assert.ok(await page.$eval("#fb-peers", n => n.disabled && n.parentElement.hidden));
+            assert.equal(await page.$eval("#fb-e2ee", n => n.disabled), lang !== "vi");
+            if (lang === "en") {
+              await click("#fb-allPeers");
+              await enter("peers", "12345, 56789");
+            }
           }
           for (const width of [320, 390, 1280]) {
             await page.setViewport({
@@ -202,6 +210,8 @@ test(
               "c_user=3333; xs=" + settings.FB_PERSONAL_BRIDGE_SECRET + (lang === "vi" ? "%3A1" : "")
             );
             assert.equal(saves.at(-1).includes("discardMe"), false);
+            assert.equal(!!values.allPeers, lang === "vi");
+            assert.deepEqual(values.peers, lang === "vi" ? undefined : ["12345", "56789"]);
             assert.equal(await page.$eval(slot("fbTools", "personal"), n => n.disabled), true);
           }
           const html = await page.content();
@@ -247,7 +257,7 @@ test(
         await page.waitForSelector('[data-fb-state="fbState_online"]');
         await click(slot("fbTools", "personal"));
         await page.waitForSelector("#fb-operation");
-        assert.equal(await page.$eval("#fb-operation", n => n.options.length), 45);
+        assert.equal(await page.$eval("#fb-operation", n => n.options.length), 46);
         const accounts = require("../../services/facebook/accounts");
         const operations = require("../../services/facebook/operations");
         const row = await accounts.read();
@@ -282,9 +292,40 @@ test(
           input.dispatchEvent(new Event("change"));
         });
         await page.waitForSelector('img[src^="data:image/png;base64,"]', { visible: true });
-        await page.select("#fb-operation", "send");
+        await click(actions("fbBack"));
+        await click(slot("fbConversations", "personal"));
+        let read;
+        await t.waitFor(
+          async () => {
+            read = await operations.claim(session, run, lease);
+            assert.ok(read);
+          },
+          { timeout: 5000 }
+        );
+        assert.equal(read.operation.name, "conversations");
+        await operations.finish(session, run, lease, {
+          ticket: read.operation.ticket,
+          ok: true,
+          output: JSON.stringify([
+            { thread: "12345", name: "<b>Linh</b>", isGroup: false, allowed: true },
+            { thread: "999", name: "Group".repeat(30), isGroup: true, allowed: true },
+            { thread: "888", name: "", isGroup: false, allowed: false }
+          ])
+        });
+        await page.waitForSelector(actions("fbCompose"));
+        assert.equal(await page.$("[data-fb-result] b"), null);
+        assert.equal((await page.$$(actions("fbCompose"))).length, 2);
+        for (const width of [320, 390, 1280]) {
+          await page.setViewport({ width, height: 880, isMobile: lang === "vi", hasTouch: lang === "vi" });
+          await page.waitForFunction(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1,
+            { timeout: 2500 }
+          );
+        }
+        await click(actions("fbCompose"));
         await page.waitForSelector("#fb-arg-peer");
-        await page.type("#fb-arg-peer", "12345");
+        assert.equal(await page.$eval("#fb-arg-peer", n => n.value), "12345");
+        assert.equal(await page.$eval("#fb-operation", n => n.value), "send");
         await page.type("#fb-arg-text", "Example");
         await click(actions("fbRun"));
         await click(".swal2-cancel");
@@ -325,6 +366,8 @@ test(
         await click("#mcp-facebookNotify");
         await page.select(channel, "personal");
         assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), true);
+        await click("#mcp-facebookConversations");
+        await click("#mcp-facebookRecent");
         for (const option of ["Attachments", "Photos"])
           assert.ok(await page.$eval("#mcp-facebook" + option, n => n.disabled && !n.checked && !n.offsetWidth));
         await page.$eval("#mcp-facebookReply", n => n.click());
@@ -341,10 +384,12 @@ test(
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             text: n.closest("fieldset").innerText
           }));
-          assert.deepEqual(result.flags, [false, false, false, false, false]);
+          assert.deepEqual(result.flags, Array(7).fill(false));
+          assert.ok(await page.$eval("#mcp-facebookRecent", n => n.disabled));
           assert.ok(result.overflow <= 1, JSON.stringify({ lang, width, result }));
           assert.ok(result.text.includes(labels.facebookReply));
         }
+        await click("#mcp-facebookConversations");
         await page.type("#mcp-name", "Example client");
         await page.type("#mcp-redirectUri", base + "/callback");
         await page.$eval("[data-mcp-action=register]", n => n.click());
@@ -355,6 +400,8 @@ test(
         assert.equal(client.facebookChannel, "page");
         assert.equal(client.facebookReply, false);
         assert.equal(client.facebookAck, false);
+        assert.equal(client.facebookConversations, true);
+        assert.equal(client.facebookRecent, false);
         assert.ok(!(await page.content()).includes(settings.FB_PAGE_ACCESS_TOKEN));
         await page.goto(base + "/admin?tab=core&coreTab=facebook", { waitUntil: "domcontentloaded" });
         for (const name of ["page", "personal"]) {

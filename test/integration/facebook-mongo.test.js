@@ -160,8 +160,11 @@ for (const managed of [false, true, "multiple"])
             t,
             base,
             values,
-            connect,
-            call: async name => (await sdk.callTool({ name, arguments: {} })).structuredContent
+            connect: async registration => {
+              await sdk?.close();
+              await connect(registration);
+            },
+            call: async (name, args = {}) => (await sdk.callTool({ name, arguments: args })).structuredContent
           });
         } finally {
           await supervisor.stop();
@@ -262,9 +265,11 @@ for (const managed of [false, true, "multiple"])
           },
           status
         );
+      await create("page", { facebookRecent: true }, 400);
       await create("personal", { facebookAttachments: true }, 400);
       await create("page", { facebookPhotos: true }, 400);
       const app = await create("page", {
+        facebookConversations: true,
         facebookAck: true,
         facebookReply: true,
         facebookNotify: true,
@@ -285,7 +290,10 @@ for (const managed of [false, true, "multiple"])
         (await sdk.callTool({ name: "facebook_" + name, arguments: args })).structuredContent;
       assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), [
         ...(managed ? ["facebook_attachment_read"] : []),
+        "facebook_conversation_messages",
+        "facebook_conversations_list",
         "facebook_delivery_status",
+        "facebook_inbox_summary",
         "facebook_messages_ack",
         "facebook_messages_list",
         ...(managed ? ["facebook_photo_upload"] : []),
@@ -326,6 +334,24 @@ for (const managed of [false, true, "multiple"])
       assert.equal(next.messages[0].text, "Chào bạn");
       assert.doesNotMatch(JSON.stringify(next), new RegExp(peer + "|" + page));
       const ref = next.messages[0].messageRef;
+      // Exercise the extra reads on the text client. The managed client shares its minute quota with media.
+      if (!managed) {
+        const grouped = await call("conversations_list");
+        assert.equal(grouped.conversations.length, 1);
+        const conversationRef = next.messages[0].conversationRef;
+        assert.equal(grouped.conversations[0].conversationRef, conversationRef);
+        assert.equal(grouped.conversations[0].messages, 2);
+        assert.deepEqual(await call("inbox_summary"), {
+          channel: "page",
+          conversations: 1,
+          messages: 2,
+          withoutReply: 2,
+          canSend: true,
+          canAcknowledge: true
+        });
+        assert.deepEqual(await call("conversation_messages", { conversationRef, limit: 1 }), next);
+        assert.deepEqual((await call("conversation_messages", { conversationRef: "0".repeat(24) })).messages, []);
+      }
       const more = await call("messages_list", { cursor: next.nextCursor });
       assert.equal(more.messages.length, 1);
       assert.equal(more.nextCursor, null);
@@ -349,6 +375,7 @@ for (const managed of [false, true, "multiple"])
       assert.equal((await call("delivery_status", { requestId: a.requestId })).state, "sent");
       assert.deepEqual((await call("messages_ack", { messageRefs: [ref] })).acknowledged, [ref]);
       assert.equal((await Message.findOne({ messageRef: ref })).body, undefined);
+      if (!managed) assert.equal((await call("inbox_summary")).messages, 1);
       const pending = { ...send, eventId: "second", replyToMessageRef: more.messages[0].messageRef };
       assert.equal((await call("reply_send", pending)).state, "queued");
       await pagePost([message("/ai off"), opt, ready]);
@@ -356,6 +383,10 @@ for (const managed of [false, true, "multiple"])
       assert.equal(sent.length, 1);
       assert.equal((await call("messages_list")).messages.length, 0);
       if (managed) await pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePost, peer });
+      else {
+        assert.equal((await call("inbox_summary")).messages, 0);
+        assert.deepEqual((await call("conversations_list")).conversations, []);
+      }
       await sdk.close();
       await connect(personal);
       const relay = data => signed("bridge", settings.FB_PERSONAL_BRIDGE_SECRET, data);
@@ -443,12 +474,27 @@ async function multiple({ q, t, base, values, connect, call }) {
   await add("personal", { ...first, account: "777" }, 400);
   await add("personal", { ...first, session: first.session + "; xs=duplicate" }, 400);
   await add("personal", { ...first, e2ee: true }, 400);
-  const x = await add("personal", { ...first, session: first.session + "; presence=unused" }),
+  await add("personal", { ...first, allPeers: true }, 400);
+  const x = await add("personal", {
+      ...first,
+      allPeers: true,
+      peers: undefined,
+      session: first.session + "; presence=unused"
+    }),
     y = await add("personal", second);
   assert.match(y, /^personal-[\w-]{24}$/);
   const keys = await Promise.all([x, y].map(key => accounts.get(key)));
   assert.notEqual(keys[0].key, keys[1].key);
   assert.equal(keys[0].session.cookie, first.session);
+  assert.ok(keys[0].session.allPeers);
+  assert.deepEqual(keys[0].session.peers, []);
+  const audience = { channel: "personal", slot: y, action: "audience" };
+  await change({ ...audience, values: "true" }, 400);
+  await change({ ...audience, values: true });
+  assert.ok((await accounts.get(y)).session.allPeers);
+  await change({ ...audience, values: false });
+  assert.deepEqual((await accounts.get(y)).session, keys[1].session);
+  assert.notEqual((await accounts.get(y)).version, keys[1].version);
   const hidden = await Setup.findOne().lean();
   assert.equal(hidden.extra, undefined);
   const raw = JSON.stringify([
@@ -460,7 +506,7 @@ async function multiple({ q, t, base, values, connect, call }) {
   for (const privateText of [first.session, second.session, ...keys.map(k => k.key)])
     assert.ok(!raw.includes(privateText));
   assert.deepEqual(new Set((await q("mcp")).facebookChannels), new Set([a, b, x, y]));
-  const register = slot =>
+  const register = (slot, extra = {}) =>
     q(
       "mcp/clients",
       {
@@ -468,14 +514,16 @@ async function multiple({ q, t, base, values, connect, call }) {
         redirectUri: callback,
         durationHours: 0,
         tool: "facebook_messages_list",
-        facebookChannel: slot
+        facebookChannel: slot,
+        ...extra
       },
       201
     );
   const primary = await register(a),
     other = await register(b);
-  await register(x);
+  const personalApp = await register(x, { facebookConversations: true, facebookRecent: true });
   await register(y);
+  await change({ ...audience, values: true }, 409);
   await connect(other);
   const url = base + "/api/integrations/facebook/webhook";
   assert.equal(
@@ -584,6 +632,48 @@ async function multiple({ q, t, base, values, connect, call }) {
   assert.deepEqual(await send, { ok: true, output: '{"success":1}' });
   assert.equal(await Operation.countDocuments({}), 0);
   assert.ok(!JSON.stringify(await require("../../models/AuditLog").find({}).lean()).includes("private-draft"));
+  await connect(personalApp);
+  let timestamp = Date.now();
+  const receive = (peer, text) =>
+    one.packet({ action: "receive", mode: "standard", peer, mid: secret(), text, timestamp: ++timestamp });
+  await receive("654321", "Before consent");
+  await receive(first.account, "/ai on");
+  await receive(first.account, "Self");
+  assert.equal((await call("facebook_inbox_summary")).messages, 0);
+  for (const peer of ["654321", "987654"]) {
+    await receive(peer, "/ai on");
+    await receive(peer, "Shared");
+  }
+  const firstPage = await call("facebook_conversations_list", { limit: 1 });
+  const lastPage = await call("facebook_conversations_list", { cursor: firstPage.nextCursor, limit: 1 });
+  assert.equal(lastPage.nextCursor, null);
+  assert.notEqual(firstPage.conversations[0].conversationRef, lastPage.conversations[0].conversationRef);
+  assert.equal((await call("facebook_inbox_summary")).conversations, 2);
+  const recent = call("facebook_recent_conversations", { limit: 3 });
+  await t.waitFor(async () => assert.ok(await Operation.exists({ _id: one.run })), { timeout: 4000 });
+  const read = (await pulse(one)).operation;
+  assert.equal(read.name, "conversations");
+  assert.deepEqual(read.args, {});
+  const chats = [
+    { thread: "654321", name: "Linh", isGroup: false, allowed: true },
+    { thread: "555444", name: "Team", isGroup: true, allowed: true },
+    { thread: "999991", name: "Private", isGroup: false, allowed: false }
+  ];
+  await one.packet({ action: "operationResult", ticket: read.ticket, ok: true, output: JSON.stringify(chats) });
+  const result = await recent;
+  assert.deepEqual(
+    result.conversations.map(c => c.name),
+    ["Linh", "Team"]
+  );
+  assert.equal(result.conversations[0].conversationRef, lastPage.conversations[0].conversationRef);
+  assert.deepEqual(Object.keys(result.conversations[0]).sort(), ["conversationRef", "isGroup", "name"]);
+  assert.equal(
+    (await call("facebook_conversation_messages", { conversationRef: result.conversations[0].conversationRef }))
+      .messages.length,
+    1
+  );
+  await receive("654321", "/ai off");
+  assert.equal((await call("facebook_inbox_summary")).conversations, 1);
   await action(x, "stop");
   await q(path, { ...input, slot: x, revision: (await setup()).revision }, 409);
   await assert.rejects(pulse(one), /lost_lease/);
@@ -592,6 +682,7 @@ async function multiple({ q, t, base, values, connect, call }) {
   await change({ channel: "page", slot: a, action: "remove" });
   assert.equal(await Registration.exists({ _id: primary.id }), null);
   assert.equal((await call("facebook_messages_list")).messages.length, 1);
+  assert.equal(await call("facebook_recent_conversations"), undefined);
   await action(y, "remove");
   await supervisor.reconcile();
   assert.equal(two.stopped, true);
@@ -665,6 +756,7 @@ async function pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePo
   assert.equal(list.messages[0].messageRef, notice.events[0].messageRef);
   assert.equal(list.messages[1].messageRef, newer.events[0].messageRef);
   assert.equal(list.messages[0].text, "");
+  assert.deepEqual(await call("conversation_messages", { conversationRef: notice.events[0].conversationRef }), list);
   assert.deepEqual(
     list.messages[0].attachments.map(a => a.type),
     ["image", "file", "audio"]

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, create_autospec, patch
 
 import actions
+import bridge
 from fbchat_v2 import BridgeActions, listeningE2EEEvent
 from monitor import Monitor
 
@@ -43,7 +44,7 @@ class OwnerOperations(unittest.IsolatedAsyncioTestCase):
                 mock_fn(module)
             mock_fn(actions._marketplace, "createItem")
             mock_fn(actions._attachments, output={"attachmentID": "112"})
-            mock_fn(actions._all_thread_data, output={"dataGet": "{}", "dataAllThread": {
+            mock_fn(actions._all_thread_data, output={"dataGet": json.dumps({"o0": {"data": {"viewer": {"message_threads": {"nodes": []}}}}}), "dataAllThread": {
                 "threadIDList": ["111"], "threadNameList": ["Example"]}})
             mock_fn(actions._all_thread_data, "features")
             send = mock_fn(actions.SendAPI, "send")
@@ -68,6 +69,36 @@ class OwnerOperations(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(send.await_count, 5)
             self.assertEqual(send.await_args.args[3], ["111", "222"])
             self.assertEqual(listener.send_e2ee_message.await_args.args[0], "111@msgr")
+
+    async def test_recent_chats_only_expose_valid_metadata_and_search_across_private_and_group(self):
+        peer = {"thread_key": {"other_user_id": "222", "thread_fbid": None}, "messages": ["private"],
+                "all_participants": {"edges": [
+                    {"node": {"messaging_actor": {"id": "111", "name": "Self"}}},
+                    {"node": {"messaging_actor": {"id": 222, "name": "Linh"}}}
+                ]}}
+        group = {"thread_key": {"thread_fbid": 345}, "name": "Team", "last_message": "hidden"}
+        nodes = [peer, group, peer, None, {}, {"thread_key": {"other_user_id": "111"}},
+                 {"thread_key": {"other_user_id": "99", "thread_fbid": "444"}},
+                 {"thread_key": {"other_user_id": "0"}}]
+        raw = json.dumps({"o0": {"data": {"viewer": {"message_threads": {"nodes": nodes}}}}})
+        result = actions.conversations(raw, "111", set(), "")
+        self.assertEqual(result, [dict(thread="222", name="Linh", isGroup=False, allowed=False),
+                                  dict(thread="345", name="Team", isGroup=True, allowed=True)])
+        all_peers = bridge.AllPeers("111")
+        self.assertEqual(actions.conversations(raw, "111", all_peers, "LINH"), [dict(result[0], allowed=True)])
+        self.assertEqual(actions.conversations(raw, "111", all_peers, "345"), [result[1]])
+        self.assertEqual(actions.conversations(raw, "111", all_peers, "missing"), [])
+        monitor = Monitor("111", all_peers, False)
+        monitor.control("watch", {"thread": "222", "isGroup": False})
+        monitor.clear()
+        with patch.object(actions.SendAPI, "send", return_value={"success": 1}) as send:
+            async def execute(name, **args):
+                return await actions.execute(dict(name=name, args=args, deadline=5000), {}, None, monitor, all_peers, 0)
+            await execute("send", peer="222", text="test")
+            await execute("createGroup", members=["222", "333"], text="test")
+            with self.assertRaises(ValueError):
+                await execute("send", peer="111", text="test")
+            self.assertEqual(send.await_count, 2)
 
     async def test_group_send_cannot_address_an_unlisted_peer(self):
         query = {"dataAllThread": {"threadIDList": ["555"]}}

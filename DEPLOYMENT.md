@@ -1,6 +1,6 @@
-## [Facebook & Messenger · 1.192.0](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
+## [Facebook & Messenger · 1.195.0](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
 
-Web và worker dùng fbchat-v2 2.4.3 theo tệp khóa. Go/E2EE cần FBCHAT_E2EE_BIN và FBCHAT_E2EE_SHA256 trên cả hai. Dừng E2EE trước khi hạ phiên bản.
+Dùng cùng ảnh Docker cho web và worker. Ảnh đã có Go 2.4.3 và SHA-256. Dừng E2EE trước khi hạ phiên bản.
 
 ## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
 

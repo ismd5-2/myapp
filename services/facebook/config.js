@@ -1,5 +1,6 @@
 "use strict";
 const { createHash } = require("node:crypto");
+const { bridgeBinary } = require("./bridgeBinary");
 const permissions = require("../adminPermissions");
 const tool = "facebook_messages_list";
 const channels = ["page", "personal"];
@@ -62,6 +63,7 @@ function available(user) {
   return channels.filter(channel => config(channel)?.owner === String(user._id));
 }
 function binding(client, cfg = fromEnv(client.facebookChannel)) {
+  if (client.facebookRecent && (cfg?.channel !== "personal" || !cfg.session)) return null;
   const media = client.facebookAttachments === true || client.facebookPhotos === true;
   if (media && (cfg?.channel !== "page" || (client.facebookPhotos && !client.facebookReply))) return null;
   const destination = client.facebookNotify ? cfg?.notify?.url.href : null;
@@ -79,7 +81,9 @@ function binding(client, cfg = fromEnv(client.facebookChannel)) {
       client.facebookReply === true,
       ...(cfg.version ? [cfg.version] : []),
       // Keep the original hash for existing text-only grants.
-      ...(media ? ["media-v1", client.facebookAttachments === true, client.facebookPhotos === true] : [])
+      ...(media ? ["media-v1", client.facebookAttachments === true, client.facebookPhotos === true] : []),
+      ...(client.facebookConversations ? ["conversations"] : []),
+      ...(client.facebookRecent ? ["recent"] : [])
     )
   );
 }
@@ -98,10 +102,12 @@ function authorized(user, client, cfg = fromEnv(client.facebookChannel)) {
     binding(client, cfg) === client.binding
   );
 }
-const e2eeAvailable = () =>
-  /^\/[^\0]+$/.test(process.env.FBCHAT_E2EE_BIN || "") && /^[a-f0-9]{64}$/i.test(process.env.FBCHAT_E2EE_SHA256 || "");
+const e2eeAvailable = () => !!bridgeBinary();
+const allowedPeer = (session, peer, account) =>
+  numeric(peer) && peer !== account && (session.allPeers === true || session.peers.includes(peer));
 module.exports = {
   e2eeAvailable,
+  allowedPeer,
   eligible,
   fromEnv,
   secret,

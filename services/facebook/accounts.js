@@ -1,7 +1,7 @@
 "use strict";
 const { Setup } = require("../../models/Facebook");
 const { current } = require("../releaseIdentity");
-const { unwrap } = require("../zaloBot/common");
+const { wrap, unwrap, id } = require("../zaloBot/common");
 const { eligible, channels, fromEnv, kind } = require("./config");
 
 const keys = [
@@ -47,6 +47,13 @@ function resolve(row, slot) {
   if (!cfg) throw Error("facebook_settings_invalid");
   return { ...cfg, slot, version: saved.version, session: payload.session, label: payload.label };
 }
+// Only after resolve() has verified the sealed slot and the owner has stopped it.
+function audience(saved, allPeers) {
+  const payload = unwrap(saved.sealed);
+  payload.session.allPeers = allPeers;
+  payload.version = id();
+  return { version: payload.version, savedAt: new Date(), sealed: wrap(payload) };
+}
 function valid(row, channel) {
   const result = [];
   for (const slot of slots(row)) {
@@ -88,6 +95,7 @@ async function overview(user) {
         notify: !!cfg?.notify,
         managed: !!cfg?.session,
         e2ee: !!cfg?.session?.e2ee,
+        allPeers: cfg?.session?.allPeers === true,
         running: !!saved?.run,
         state:
           saved?.run && saved.state === "online" && +saved.until <= Date.now() ? "starting" : saved?.state || "stopped",
@@ -133,6 +141,7 @@ module.exports = {
   valid,
   get,
   overview,
+  audience,
   observe,
   shouldPoll,
   wake

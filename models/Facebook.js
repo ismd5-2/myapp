@@ -90,7 +90,7 @@ const setup = new Schema(
 );
 module.exports.Setup = model("FacebookSetup", setup);
 
-// Private managed bridge commands, never used by public webhooks or OAuth clients.
+// Managed bridge commands. OAuth may request only the separately granted recent chat list.
 const operation = new Schema(
   {
     _id: String,

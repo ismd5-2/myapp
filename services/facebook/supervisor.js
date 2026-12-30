@@ -89,6 +89,9 @@ async function claim(row, slot, saved, role) {
   }
 }
 async function reconcile() {
+  // A simultaneous pass may have acquired a child after this snapshot. A stale
+  // read must never stop that new lease or remove a replacement child.
+  const previous = new Map(children);
   const row = await accounts.read();
   const wanted = accounts.slots(row).filter(slot => kind(slot) === "personal" && accounts.stored(row, slot)?.run);
   let role = false;
@@ -105,9 +108,11 @@ async function reconcile() {
       }
     }
   }
-  for (const [slot, child] of children) {
+  for (const [slot, child] of previous) {
+    if (children.get(slot) !== child) continue;
     const current = accounts.stored(row, slot);
     if (!role || child.run !== current?.run || child.lease !== current.lease || !(await child.renew())) {
+      if (children.get(slot) !== child) continue;
       child.stop();
       children.delete(slot);
       if (!role && current?.lease === child.lease) await child.relinquish();
