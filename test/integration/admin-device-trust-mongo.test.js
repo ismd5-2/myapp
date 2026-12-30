@@ -261,6 +261,7 @@ test(
       const step = path + "/action";
       const status = async () => (await stranger.request(step + "/status")).payload.data;
       const settings = "/api/admin/security-defense/settings";
+      const zalo = "/api/admin/core/zalo/pin";
       const verify = input => stranger.request(step + "/verify", "POST", { method: "passkey", ...input });
       assert.equal((await status()).recent, false);
       assert.equal((await status()).passkey, true);
@@ -280,6 +281,7 @@ test(
       );
       for (const [url, method] of [
         [settings, "PUT"],
+        [zalo, "POST"],
         ["/api/admin/code-editor/export", "GET"],
         ["/api/admin/code-editor/tools", "POST"],
         ["/api/admin/code-editor/apply", "POST"],
@@ -306,7 +308,10 @@ test(
       assert.equal((await verify(actionProof)).status, 200);
       assert.equal((await verify(actionProof)).status, 401);
       assert.equal((await status()).recent, true);
+      const approvedAt = (await Session.findById(stranger.sessionId)).adminActionAt;
       assert.equal((await stranger.request(settings, "PUT", { enabled: true })).status, 200);
+      assert.equal((await stranger.request(zalo, "POST", {})).status, 400, "same approval reaches Zalo validation");
+      assert.deepEqual((await Session.findById(stranger.sessionId)).adminActionAt, approvedAt, "fixed window");
       assert.equal((await stranger.request(step + "/policy", "PUT", { required: false })).status, 200);
       assert.equal((await status()).reauthRequired, false);
       await Session.updateOne(
@@ -325,11 +330,20 @@ test(
       );
       assert.equal(
         (await stranger.request(settings, "PUT", { enabled: false })).status,
-        403,
-        "strict defense action is not opted out"
+        200,
+        "Off covers sensitive defense changes"
       );
+      assert.equal((await stranger.request(zalo, "POST", {})).status, 400, "Off covers both Zalo auth checks");
+      assert.equal(
+        (await stranger.request("/api/notifications/zalo/pin", "POST", {})).payload.messageKey,
+        "auth.reauthentication_required",
+        "personal actions are separate"
+      );
+      assert.equal((await stranger.request(step + "/policy", "PUT", { required: false })).status, 200);
+      assert.equal((await status()).recent, false);
       const copy = await httpClient(base, stranger.token, { deviceProof: false });
       assert.equal((await copy.request(step + "/status")).status, 403);
+      assert.equal((await copy.request(zalo, "POST", {})).payload.messageKey, "admin_device.required");
       const newSession = await login(admin);
       newSession.jar[trust.cookieName(admin)] = stranger.jar[trust.cookieName(admin)];
       assert.equal((await newSession.request(path + "/status")).payload.data.verified, true);
@@ -337,6 +351,7 @@ test(
       assert.equal((await stranger.request(step + "/policy", "PUT", { required: true })).status, 200);
       assert.equal((await status()).reauthRequired, true);
       assert.equal((await stranger.request(fcm, "PUT", {})).payload.messageKey, "auth.reauthentication_required");
+      assert.equal((await stranger.request(zalo, "POST", {})).payload.messageKey, "auth.reauthentication_required");
 
       await Session.updateOne(
         { _id: stranger.sessionId },

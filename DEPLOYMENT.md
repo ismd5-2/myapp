@@ -1855,13 +1855,15 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 
 ## 10. Backup, phục hồi và rollback
 
-**Vận hành thường ngày** — Tạo bản v2 trong Admin, xác minh khả năng phục hồi và giữ một bản ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản. Từ 1.134.0, [thùng rác Local và R2](docs/TRASH.md#khu-cách-ly-backup-local-tr7) cho xóa tối đa 50 bản/lượt. Xóa sớm Local cần xác thực mạnh. Khi phục hồi toàn hệ thống, giữ `.env` và volume file cùng mốc dữ liệu.
+**Vận hành thường ngày** — Tạo bản v2 trong Admin, xác minh khả năng phục hồi và giữ một bản ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản. Từ 1.134.0, [thùng rác Local và R2](docs/TRASH.md#khu-cách-ly-backup-local-tr7) cho xóa tối đa 50 bản/lượt. Khi phục hồi toàn hệ thống, giữ `.env` và volume file cùng mốc dữ liệu.
+
+Xóa sớm bản Local tuân theo [Xác thực lại](docs/ADMIN_REAUTH.md). Vẫn cần xác nhận xóa và bản thay thế mới hơn đã xác minh.
 
 **Khôi phục DB hoặc DB và tệp lõi trong Admin:**
 
 1. Bật bảo trì.
 2. Kiểm tra backup và trạng thái có thể khôi phục; bản v2 dùng `mongodb-ejson`, bản mới có checksum SHA-256.
-3. Nhập đúng `RESTORE <backup-id>`, chọn phạm vi và xác thực lại nếu phiên đăng nhập đã quá 5 phút; Hủy không gửi lệnh phục hồi. Bản cũ thiếu archive tệp chỉ phục hồi được DB.
+3. Nhập đúng `RESTORE <backup-id>`, chọn phạm vi và xác thực lại nếu được yêu cầu. Chọn Hủy để dừng trước khi gửi lệnh phục hồi. Bản cũ thiếu archive tệp chỉ phục hồi được DB.
 4. Hệ thống kiểm tra backup, chặn ghi mới, chờ yêu cầu/cron/email đang xử lý và tạo checkpoint gồm tệp trước khi phục hồi; nếu lỗi, cố phục hồi checkpoint. Một DB lease dùng chung chặn backup/phục hồi chồng nhau, kể cả lúc thay DB.
 5. Tất cả phiên đăng nhập bị thu hồi; đăng nhập lại bằng tài khoản trong backup. Bảo trì vẫn bật sau phục hồi; kiểm tra app rồi tắt thủ công. Backup JSON cũ trước v2 chỉ dùng xem/đối chiếu, không dùng khôi phục phá hủy.
 
@@ -2391,11 +2393,13 @@ Addon Website Crawler 1.3.0 có chế độ render Chromium tùy chọn. HTTP l�
 
 ## Code Editor Live Preview
 
-**Xem trước trực tiếp** luôn hiện trong Code Editor. Nếu tài khoản chưa có cấu hình, nút mở hộp thoại **Tự cấu hình** và **Hướng dẫn thủ công**. Luồng tự cấu hình dành cho Production `https://quangit.pro`. Cần zone Cloudflare `quangit.pro` đã bật DNS Write, Nginx nạp `conf.d`, và `certbot.timer` đang hoạt động. Tác vụ tạo CNAME `preview.quangit.pro` theo chế độ proxy của apex, xác minh đường dẫn HTTP-01, cấp chứng chỉ riêng qua Certbot, cài gateway và timer dọn phiên. Sau khi kiểm HTTPS và phản hồi từ chối truy cập ẩn danh, tác vụ chỉ cấp quyền cho Admin đã yêu cầu. Bấm lại nút để kiểm tra kết quả. Giữ đường dẫn HTTP-01 truy cập được và cache CDN tắt cho vhost xem trước.
+Từ 1.191.1, `scripts/admin-staging-runtime.cjs` giới hạn mỗi tiến trình staging ở 10 kết nối Mongoose để MongoDB còn đủ luồng tạo chỉ mục trong giới hạn 128 PID.
 
-Tác vụ từ chối bản ghi DNS hoặc tệp cấu hình đang thuộc quy trình khác. Hộp thoại cập nhật theo từng bước và đóng sau khi máy chủ xác nhận tài khoản đã có quyền mở phiên. Khi một bước thất bại, xem bước được đánh dấu lỗi trước khi thử lại. Kiểm tra HTTPS thử lại các lỗi kết nối ngắn khi Nginx hoặc gateway vừa nạp cấu hình. Với cài đặt tự động, các tài khoản được cấp lưu ở `/www/backup/app-updates/admin-operations/editor-preview-managed.json`. Để ngừng cấp phiên mới, bỏ tài khoản khỏi tệp này sau khi đã dừng phiên; giữ nguyên cấu hình DNS và chứng chỉ nếu còn người dùng.
+**Xem trước trực tiếp** luôn hiện trong Code Editor. Khi chưa cấu hình, chọn **Tự cấu hình** hoặc **Hướng dẫn thủ công**. Tự cấu hình trên `https://quangit.pro` cần quyền DNS Write cho zone Cloudflare `quangit.pro`, Nginx nạp `conf.d` và `certbot.timer` đang chạy. Tác vụ tạo CNAME qua proxy của apex, kiểm tra HTTP-01, cấp chứng chỉ riêng qua Certbot, cài gateway và timer dọn phiên. Giữ HTTP-01 truy cập được và tắt cache CDN cho vhost xem trước.
 
-Tính năng mặc định tắt. Triển khai mã qua CI/CD, VPS Lab, Fleet và Production như các thay đổi core khác. Sau nghiệm thu Lab, chuẩn bị một vhost HTTPS riêng và cài mẫu `deploy/ismd5-code-editor-preview-gateway.service.example` cùng `deploy/nginx.code-editor-preview.conf.example`. Cổng gateway chỉ lắng nghe `127.0.0.1:3417`, gọi app chính qua cổng loopback 3000. Giữ cổng Docker của preview trong mạng riêng.
+Tác vụ từ chối bản ghi DNS hoặc tệp cấu hình do quy trình khác quản lý. Khi Nginx hoặc gateway vừa tải lại, bước kiểm tra HTTPS sẽ thử lại nếu lỗi kết nối ngắn. Chỉ Admin yêu cầu được cấp quyền sau khi HTTPS hoạt động và truy cập ẩn danh bị từ chối. Bấm lại nút để xem kết quả. Nếu lỗi, kiểm tra bước được đánh dấu trước khi thử lại. Để ngừng cấp phiên, dừng các phiên của tài khoản rồi xóa tài khoản khỏi `/www/backup/app-updates/admin-operations/editor-preview-managed.json`. Giữ DNS và chứng chỉ khi còn người dùng.
+
+Mặc định tắt. Sau khi triển khai qua CI/CD và nghiệm thu, cấu hình vhost HTTPS riêng theo `deploy/ismd5-code-editor-preview-gateway.service.example` và `deploy/nginx.code-editor-preview.conf.example`. Gateway chỉ nghe trên `127.0.0.1:3417`, gọi ứng dụng chính qua loopback cổng 3000. Giữ cổng Docker của preview trong mạng riêng.
 
 Trong cấu hình environment của app chính, đặt `CODE_EDITOR_PREVIEW_ORIGIN` là origin preview, và dùng cùng giá trị `editorPreviewOrigin` ở cấu hình host. Cấu hình môi trường systemd tại `/etc/ismd5/code-editor-preview.env` với `EDITOR_PREVIEW_ORIGIN` trùng origin preview và `EDITOR_PREVIEW_ADMIN_ORIGIN` là origin Admin chính. Gateway code được cài cùng nhóm helper, systemd đọc entrypoint qua LoadCredential để tránh mở quyền thư mục host. Tắt cache CDN cho vhost preview. Cài hai mẫu `deploy/ismd5-code-editor-preview-reaper.*.example` nếu host chưa có timer Private Staging. Dùng một timer cho cùng reaper; chạy `nginx -t`, kiểm thử dọn lease hết hạn và từ chối người truy cập chưa có vé trước khi bật `editorPreviewEnabled` cho tài khoản thử.
 

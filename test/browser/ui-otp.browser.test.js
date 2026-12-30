@@ -83,6 +83,7 @@ test("OTP uses one native input across login, profile, dialogs, Admin and Bankin
       ({ lang, theme, labels }) => {
         document.documentElement.lang = lang;
         document.documentElement.dataset.bsTheme = theme;
+        window.config = { site: { timeZone: "Asia/Ho_Chi_Minh" } };
         window.App ||= {};
         App.t = key => key.split(".").reduce((value, name) => value?.[name], labels) || key;
       },
@@ -101,6 +102,7 @@ test("OTP uses one native input across login, profile, dialogs, Admin and Bankin
   await translate("vi", "light");
   for (const name of [
     "plugins/global/plugins.bundle.js",
+    "js/site-time.js",
     "js/ui-feedback.js",
     "js/ui-components.js",
     "js/ui-otp.js",
@@ -224,6 +226,25 @@ test("OTP uses one native input across login, profile, dialogs, Admin and Bankin
       assert.equal(await page.evaluate(() => window.proof.code), "012345");
       await page.waitForSelector(".swal2-popup", { hidden: true });
     }
+    // TOTP on an ordinary Admin action must establish the same proof as a sensitive one.
+    await page.evaluate(() => {
+      document.body.dataset.reauthScope = "admin";
+      const request = App.request;
+      App.request = async (url, options) => {
+        if (options.body) window.proofUrl = url;
+        return request(url, options);
+      };
+      window.result = App.ensureRecentAuth();
+    });
+    await page.waitForSelector("#recent-auth-password:focus");
+    assert.ok(await page.$(".recent-auth-dialog .app-otp-switch"), "ordinary actions retain recovery codes");
+    await page.type("#recent-auth-code", "012345");
+    await page.click(".swal2-confirm");
+    assert.equal(await page.evaluate(() => window.result), true);
+    assert.equal(await page.evaluate(() => window.proofUrl), "/api/auth/admin-access/action/verify");
+    assert.equal(await page.evaluate(() => window.proof.method), "totp");
+    await page.waitForSelector(".swal2-popup", { hidden: true });
+    await page.evaluate(() => delete document.body.dataset.reauthScope);
     await page.addScriptTag({ path: file("admin-assets/js/admin-access.js") });
     await page.evaluate(() => {
       const root = document.createElement("div");

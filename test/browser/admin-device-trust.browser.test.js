@@ -473,14 +473,14 @@ test(
         { _id: passkeySession.sessionId },
         { $set: { adminActionAt: null, reauthenticatedAt: null, credentialVerifiedAt: null } }
       );
-      assert.equal(await page.evaluate(() => App.ensureRecentAuth()), true);
-      assert.equal(await page.evaluate(() => App.ensureRecentAuth({ sensitive: true })), true);
-      assert.equal(await page.$(".swal2-popup"), null);
-      const strictCheck = page.evaluate(() => App.ensureRecentAuth({ sensitive: true, strict: true }));
-      await page.waitForSelector("[data-recent-auth-method]", { visible: true });
-      await page.click(".swal2-cancel");
-      assert.equal(await strictCheck, false);
-      await page.waitForSelector(".swal2-popup", { hidden: true });
+      const checkAllActions = async () => {
+        assert.equal(await page.evaluate(() => App.ensureRecentAuth()), true);
+        assert.equal(await page.evaluate(() => App.ensureRecentAuth({ sensitive: true, strict: true })), true);
+        assert.equal(await page.evaluate(() => App.ensureRecentAuth({ sensitive: true, force: true })), true);
+        assert.equal(await page.$(".recent-auth-dialog"), null);
+      };
+      await checkAllActions();
+      assert.equal((await actionStatus()).recent, false);
       await page.click("[data-admin-reauth]");
       await page.waitForSelector(".swal2-confirm", { visible: true });
       await page.click(".swal2-confirm");
@@ -492,10 +492,14 @@ test(
       assert.equal(await standardCheck, true);
       assert.equal((await actionStatus()).recent, true);
       await page.waitForSelector(".swal2-popup", { hidden: true });
+      await checkAllActions();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForSelector("[data-admin-reauth]:not([disabled])");
+      await checkAllActions();
       // The library lives outside /admin but its mutations use the same Admin action policy.
       await require("../../models/AuthSession").updateOne(
         { _id: passkeySession.sessionId },
-        { $set: { adminActionAt: null, reauthenticatedAt: null, credentialVerifiedAt: null } }
+        { $set: { adminActionAt: new Date(Date.now() - 300000), reauthenticatedAt: null, credentialVerifiedAt: null } }
       );
       await page.setViewport({ width: 390, height: 844 });
       await page.goto(base + "/addons/examples", { waitUntil: "domcontentloaded" });

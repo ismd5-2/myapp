@@ -1,25 +1,27 @@
 # Xác thực lại trên web
 
-Tài khoản, Quản trị và Thư viện tiện ích dùng chung hộp **Xác thực lại**. Khi tài khoản có khóa trên tên miền hiện tại và trình duyệt hỗ trợ, hộp thoại chọn Passkey trước. Chọn mật khẩu để nhập thủ công và chạm vào biểu tượng mắt trong ô để hiện hoặc ẩn. Đổi phương thức sẽ xóa mật khẩu và mã. Chọn Hủy để dừng thao tác.
+## Trong Quản trị
 
-- **Thao tác tài khoản** dùng Passkey hoặc mật khẩu kèm 2FA nếu đã bật. Xác nhận có hiệu lực 5 phút trong phiên hiện tại. Nếu không có phương thức khả dụng, người dùng có thể chủ động đăng xuất và đăng nhập lại.
-- **Vào Quản trị** vẫn yêu cầu xác minh thiết bị theo thời hạn tin cậy hiện có.
-- **Thao tác Quản trị và Thư viện tiện ích** dùng cùng chính sách. Xác minh mạnh bằng Passkey hoặc mật khẩu kèm mã 6 số từ ứng dụng xác thực có hiệu lực 5 phút trên phiên và thiết bị hiện tại. Xác minh này cũng đáp ứng các thao tác quản trị thông thường. Chỉ thao tác thường cho phép dùng mã khôi phục.
+Khi vào Admin từ thiết bị chưa tin cậy, hãy [xác minh thiết bị](ADMIN_DEVICE_TRUST.md) như thường lệ. Nút **Xác thực lại** chỉ điều khiển các lần hỏi sau khi đã vào Admin. Tùy chọn áp dụng cho phiên đăng nhập và trình duyệt hiện tại, bao gồm cả thao tác quản trị trong Thư viện tiện ích.
 
-## Tùy chọn xác thực trong Quản trị
+- **Bật** là mặc định. Một lần xác thực Admin thành công bằng Passkey hoặc mật khẩu kèm mã 6 số có hiệu lực 5 phút cho mọi tác vụ, kể cả tác vụ nhạy cảm. Đổi mục, tải lại trang và thực hiện thêm thao tác đều giữ nguyên thời điểm hết hạn. Khi đủ 5 phút, tác vụ tiếp theo cần xác thực sẽ hỏi lại.
+- **Tắt** bỏ qua xác thực lại cho mọi tác vụ Admin, kể cả quản lý quyền, phòng vệ, bot, MCP, Code Editor và xóa sớm bản sao lưu. Chỉ tắt trên thiết bị riêng tư. Máy chủ vẫn kiểm tra phiên, cookie thiết bị và quyền thao tác. Các bước xác nhận như kiểm tra danh sách trước khi xóa vẫn giữ nguyên.
 
-Mặc định **Xác thực lại** được bật. Để tắt, bấm nút ở đầu trang Quản trị, đọc cảnh báo và hoàn tất xác minh mạnh. Tùy chọn chỉ áp dụng cho phiên và trình duyệt đã xác minh. Các thao tác quản trị thường, NotifyVN và Mika sẽ không hỏi lại. Chỉ tắt trên thiết bị riêng tư vì các thao tác này có thể thay đổi dữ liệu, cấu hình và quyền.
+Để tắt, chọn nút ở đầu trang và xác nhận. Nếu chưa có xác thực Admin còn hiệu lực, hệ thống sẽ yêu cầu xác thực trước khi lưu. Máy chủ lưu tùy chọn và nhật ký kiểm toán trong cùng giao dịch. Việc tắt hoặc bật lại không gia hạn hay tạo lần xác thực mới. Phiên mới, thiết bị khác, thu hồi tin cậy hoặc thay đổi bảo mật sẽ khôi phục mặc định.
 
-Code Editor, Workflow Studio, MCP, phòng vệ và danh sách chặn URL vẫn yêu cầu xác minh mạnh cho thao tác được bảo vệ. Tùy chọn này không áp dụng cho tài khoản cá nhân. Máy chủ kiểm tra phiên, tài khoản, quyền API và cookie thiết bị. Việc lưu tùy chọn và ghi nhật ký kiểm toán diễn ra trong cùng giao dịch. Tắt xác thực lại không tạo thời điểm xác thực giả.
+Các thao tác thông thường vẫn chấp nhận lần xác minh tài khoản còn hạn. Khi cần xác thực lại, hộp thoại ưu tiên Passkey và hỗ trợ mật khẩu kèm mã ứng dụng xác thực nếu đã bật 2FA. Mật khẩu đơn lẻ khi chưa bật 2FA hoặc mật khẩu kèm mã khôi phục chỉ xác minh tài khoản cho thao tác thường. Để xác thực cho thao tác nhạy cảm hoặc chuyển sang Tắt, cần có Passkey hoặc bật 2FA.
 
-Chọn **Bật** để khôi phục kiểm tra 5 phút ngay. Đăng xuất, đổi thiết bị, thu hồi tin cậy hoặc thay đổi bảo mật cũng đặt lại mặc định. Khi cần khôi phục phiên bản, dùng quy trình triển khai hiện có. Các phiên cũ chưa có tùy chọn mặc định bật.
+## Tài khoản cá nhân
+
+Thao tác tài khoản cá nhân, kể cả liên kết Zalo và Telegram trong phần Thông báo, dùng chính sách riêng của tài khoản. Xác thực bằng Passkey hoặc mật khẩu kèm 2FA nếu đã bật. Có thể dùng mã khôi phục khi được hỗ trợ. Chọn biểu tượng mắt để hiện hoặc ẩn mật khẩu. Đổi phương thức sẽ xóa mật khẩu và mã. Chọn Hủy để dừng thao tác.
 
 ## English
 
-Account actions, Admin and the Utility Library share one dialog. It selects Passkey first when a matching credential and browser support are available. The eye button inside the password field toggles visibility. Switching methods clears both fields. Cancel stops the action.
+[Device verification](ADMIN_DEVICE_TRUST.md) still runs before an unfamiliar browser can enter Admin. The Admin header setting applies to the current verified session and browser, including Admin actions in the Utility Library.
 
-Account verification lasts five minutes in the current session. The Utility Library follows the Admin action policy. Device enrollment is separate. Sensitive actions require a Passkey or a password and a six-digit authenticator code. Only standard actions accept recovery codes.
+- **On** is the default. A successful Admin verification by Passkey or password and a six-digit authenticator code covers all actions for five minutes. Further actions, navigation and reloads leave the expiry unchanged. The next protected action at or after expiry prompts again.
+- **Off** skips reauthentication for all Admin actions, including sensitive operations. Use this only on a private device. Permissions, session and device checks, and explicit confirmations still apply.
 
-Choose **Reauthentication: Off** in the Admin header and confirm with strong verification. The preference only applies to the current verified login session and device. Standard Admin actions and NotifyVN/Mika no longer prompt for verification, including operations that can change data, configuration or grants. Only disable the prompt on a private device. Code Editor, Workflow Studio, MCP, defense and URL Blocklist retain mandatory strong verification. The preference does not apply to personal account actions.
+Switching off requires a current Admin verification. The server records the change and audit entry together. Changing the setting never creates or extends a verification. A new session, a different device, revoked trust or security changes restore the default.
 
-Choose On, sign out, switch devices or revoke trust to reset. The server enforces access and records the preference change atomically with its audit entry. Verify the release SHA, CI and mobile layout before production acceptance.
+Standard actions can also use a recent account verification. A password alone when 2FA is off, or a password with a recovery code, verifies the account for standard operations only. Sensitive verification and switching off require a Passkey or two-factor authentication. Personal account actions, including linking notification channels, keep their own authentication policy.

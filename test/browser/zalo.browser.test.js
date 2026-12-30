@@ -85,7 +85,10 @@ for (const channel of ["zalo", "telegram"]) {
             },
             settings: { loginAlerts: false }
           });
-          const { token } = await auth.createSession(user, { ip: "127.0.0.1", get: () => "Zalo browser fixture" });
+          const { token, sessionId } = await auth.createSession(user, {
+            ip: "127.0.0.1",
+            get: () => "Zalo browser fixture"
+          });
           const bot = id();
           await Bot.create({
             _id: bot,
@@ -115,7 +118,20 @@ for (const channel of ["zalo", "telegram"]) {
             topics: []
           });
           await context.setCookie(...(await sessionCookies(base, token)), { name: "lang", value: lang, url: base });
-          await approve(token);
+          // Exercise the same recipient and MCP operations with Off and with a recent approval.
+          if (lang === "vi") {
+            await require("../../models/AuthSession").updateOne(
+              { _id: sessionId },
+              {
+                $set: {
+                  adminReauthRequired: false,
+                  adminActionAt: null,
+                  credentialVerifiedAt: null,
+                  reauthenticatedAt: null
+                }
+              }
+            );
+          } else await approve(token);
           const page = await context.newPage();
           await page.setViewport({ width: 384, height: 832, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
           page.setDefaultTimeout(16000);
@@ -270,6 +286,17 @@ for (const channel of ["zalo", "telegram"]) {
                 );
                 await page.waitForSelector(".zalo-compose .zalo-preview[hidden]");
               }
+            }
+            if (width === 390) {
+              await page.$eval("[data-" + channel + "-action=recipients]", n => n.click());
+              const pinButton = "[data-" + channel + "-action=PRIVATE]";
+              await page.waitForSelector(pinButton, { visible: true });
+              await page.$eval(pinButton, button => {
+                button.closest("section").querySelector("input").value = "Example recipient";
+                button.click();
+              });
+              await page.waitForSelector("[data-" + channel + "-action=copy]", { visible: true });
+              assert.equal(await page.$(".recent-auth-dialog"), null);
             }
           }
           await page.goto(base + "/admin?tab=core&coreTab=mcp", { waitUntil: "domcontentloaded" });

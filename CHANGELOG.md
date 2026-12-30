@@ -1,5 +1,9 @@
 ## Chưa phát hành
 
+- [Code Editor 1.191.1](DEPLOYMENT.md#code-editor-live-preview) giới hạn số kết nối MongoDB đồng thời trong môi trường thử để tránh lỗi `preview_not_ready` khi khởi tạo cơ sở dữ liệu.
+
+- [Xác thực lại trong Admin 1.191.1](docs/ADMIN_REAUTH.md) sửa lỗi hỏi lại khi đã tắt hoặc còn hạn. Khi tắt, mọi thao tác Admin đều bỏ qua bước này, kể cả tác vụ nhạy cảm. Khi bật, các thao tác dùng chung 5 phút từ lần xác thực Admin thành công trên cùng phiên và thiết bị. Thiết bị chưa tin cậy vẫn cần xác minh trước khi vào Admin.
+
 - [Sự cố · 1.191.0](docs/ADMIN_ROADMAP_COMPLETION.md#sự-cố) thêm năm bộ lọc nhanh, hiển thị người phụ trách và hạn xử lý ngay trong danh sách. Người có quyền có thể nhận hồ sơ chưa giao sau khi xác nhận. Màn hình chi tiết có liên kết sao chép, diễn biến dễ đọc và lối mở nhật ký, truy vết theo quyền.
 
 - [Zalo Bot · 1.190.0](docs/ZALO_BOT.md#soạn-và-gửi-từ-admin) tự nhận diện và chuẩn hóa ảnh, xem trước, định dạng chữ và báo lỗi theo từng bước. Admin có thể gửi một ảnh kèm chú thích thường hoặc gửi ảnh rồi gửi tin có định dạng trong cùng một lần xác nhận.

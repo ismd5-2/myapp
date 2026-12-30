@@ -65,7 +65,7 @@
   }
 
   async function verify(options) {
-    const { signal, reason, admin, sensitive, strict } = options;
+    const { signal, reason, admin, sensitive } = options;
     const controller = new AbortController();
     const active = () => !controller.signal.aborted;
     const request = async (path, body) =>
@@ -94,8 +94,10 @@
     try {
       const status = await request(admin ? adminAction + "/status" : "/api/auth/reauth-status");
       if (!active()) return false;
-      const recent = admin && !sensitive ? status.credentialRecent : status.recent;
-      if (!options.force && (recent || (admin && !strict && status.reauthRequired === false))) return true;
+      if (admin) {
+        // Every Admin action honors the same server-side preference and five-minute approval.
+        if (status.reauthRequired === false || status.recent || (!sensitive && status.credentialRecent)) return true;
+      } else if (!options.force && status.recent) return true;
 
       const passkey = status.passkey && App.passkeys?.supported();
       const twoFactor = admin ? status.twoFactor : status.twoFactorRequired;
@@ -155,6 +157,7 @@
             verified = live() && result.recent === true;
           } else {
             const proof = { currentPassword: credentials.password.value, code: credentials.code?.value.trim() || "" };
+            // A six-digit code on an ordinary Admin action starts the same window as a sensitive action.
             const strong = admin && (sensitive || (twoFactor && /^\d{6}$/.test(proof.code)));
             const result = strong
               ? await request(adminAction + "/verify", { method: "totp", ...proof })
