@@ -1,3 +1,7 @@
+## [Nghiệm thu xác thực lại trong Admin · 1.189.1](ADMIN_REAUTH.md)
+
+Trên điện thoại, thử thiết bị chưa tin cậy rồi chọn Tắt và tạo mã liên kết ở mục Người nhận của Zalo Bot. Bật lại, xác thực một lần rồi đổi tác vụ, đổi tab và tải lại trang trong 5 phút. Kiểm tra lần hỏi tiếp theo khi hết hạn và xác nhận phiên khác vẫn dùng mặc định.
+
 ## [Nghiệm thu cài VPS vào cụm · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Dùng VPS thử riêng, xác nhận fingerprint độc lập và kiểm tra cài đặt bằng khóa SSH có passphrase. Đối chiếu SHA, dữ liệu dùng chung và định tuyến qua proxy. Kiểm tra bộ đếm khi rút máy và đưa lại vào cụm.

@@ -8,7 +8,11 @@ Khi tạo bản Local, hệ thống ghi số byte và dấu nhận dạng nội 
 
 Thùng rác R2 đi theo thứ tự khóa của nhà cung cấp, dùng mã phân trang gắn với đích. Trang rỗng có thể còn nút **Tải thêm** nếu chỉ có bản đã lấy lại hoặc đã xóa. Giữ bản ghi R2 đã xóa để ngăn dùng lại yêu cầu cũ. Tác vụ kiểm kê và dọn toàn kho vẫn có thể đọc nhiều trang.
 
-Chọn tối đa 50 bản trong cùng kho. Xác nhận đúng mã và dung lượng, kể cả khi dung lượng chưa đủ dữ liệu. Xóa Local sớm vẫn cần xác thực mạnh. R2 vẫn cần đủ 30 ngày. Kết quả nhanh được trả trực tiếp. Lượt lâu trả mã tác vụ, tiến độ và kết quả từng bản trong Trung tâm tác vụ. Có thể đóng trang sau khi nhận mã. Nếu tiến trình bị dừng, kiểm tra trạng thái, nhật ký và tải lại kho trước khi thử lại các bản còn treo. Hệ thống không phát lại lệnh xóa cũ.
+Chọn tối đa 50 bản trong cùng kho. Đối chiếu mã và dung lượng nếu có. Khi xóa bản Local trước 30 ngày, kiểm tra thêm mã bản thay thế. R2 vẫn cần đủ 30 ngày. Luôn xác nhận danh sách trước khi xóa.
+
+Khi bật [Xác thực lại](ADMIN_REAUTH.md), một lần xác thực có hiệu lực 5 phút cho mọi thao tác Admin trên cùng phiên và thiết bị, kể cả xóa sớm. Khi tắt, Admin bỏ qua bước xác thực lại. Máy chủ vẫn kiểm tra quyền và bản thay thế.
+
+Kết quả nhanh được trả trực tiếp. Lượt lâu trả mã tác vụ, tiến độ và kết quả từng bản trong Trung tâm tác vụ. Có thể đóng trang sau khi nhận mã. Nếu tiến trình bị dừng, kiểm tra trạng thái, nhật ký và tải lại kho trước khi thử lại các bản còn treo. Hệ thống không phát lại lệnh xóa cũ.
 
 ## Quản lý và chính sách · BK09–BK25
 
@@ -21,7 +25,7 @@ Chọn tối đa 50 bản trong cùng kho. Xác nhận đúng mã và dung lư�
 
 ## Khôi phục · BK26–BK31
 
-Dùng tài khoản có cả `backups.restore` và `backups.download`, xác thực gần đây. Chọn **Xem nội dung** để xem tên, số lượng và kích thước mà không đưa tài liệu MongoDB hay nội dung tệp vào trình duyệt. **So sánh hai bản** hiển thị thay đổi của bản chọn đầu so với bản chọn thứ hai. Nhập R2 về Local trước khi xem.
+Dùng tài khoản có cả `backups.restore` và `backups.download`. Xác thực lại nếu được yêu cầu. Chọn **Xem nội dung** để xem tên, số lượng và kích thước mà không đưa tài liệu MongoDB hay nội dung tệp vào trình duyệt. **So sánh hai bản** hiển thị thay đổi của bản chọn đầu so với bản chọn thứ hai. Nhập R2 về Local trước khi xem.
 
 1. Xác minh bản. Chọn đúng một collection, tệp hoặc thư mục con của vùng runtime. Không hỗ trợ liên kết, đường dẫn vượt vùng, ghi đè điểm gắn volume hoặc thay riêng các collection vận hành được bảo vệ. Thư mục cha cần tồn tại.
 2. Đối chiếu mục tiêu và dữ liệu sẽ bị thay thế. Nhập đúng chuỗi xác nhận của kế hoạch. Thao tác thay toàn bộ nội dung đích, có thể xóa các mục mới hơn trong thư mục. Kiểm tra các quan hệ dữ liệu trước khi chọn khôi phục riêng lẻ.

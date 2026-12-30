@@ -88,6 +88,7 @@ test("batch publish needs both grants, recent auth and a persisted audit intent 
     if (name === "../middleware/rateLimit") return () => (_req, _res, next) => next();
     if (name === "../middleware/recentAuth")
       return (req, res, next) => {
+        req.authSessionId = "session";
         req.adminAccessVerified = true;
         req.adminActionContext = { device: "fixture", at: req.get("x-recent") === "yes" ? new Date() : null };
         return req.get("x-recent") === "yes" ? next() : res.apiError(403, "auth.reauthentication_required");
@@ -190,6 +191,7 @@ test("terminal/debugger routes bind to account and require system.write, recent 
     if (name === "../middleware/rateLimit") return () => (_req, _res, next) => next();
     if (name === "../middleware/recentAuth")
       return (req, res, next) => {
+        req.authSessionId = "session";
         req.adminAccessVerified = true;
         req.adminActionContext = { device: "fixture", at: req.get("x-recent") === "yes" ? new Date() : null };
         return req.get("x-recent") === "yes" ? next() : res.apiError(403, "auth.reauthentication_required");

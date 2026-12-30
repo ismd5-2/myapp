@@ -589,7 +589,7 @@ test(
         "UI3_BACKUP_FIXTURE"
       );
 
-      // An early purge is a distinct, strict Admin action; its preview is read-only.
+      // Early purge uses the sensitive Admin policy. Its preview is read-only.
       assert.equal((await client.request("/api/admin/backups/" + ids[6], "DELETE", {})).status, 200);
       const early = (await client.request("/api/admin/backups/trash")).payload.data.items[0];
       const earlyPath = "/api/admin/backups/trash/" + encodeURIComponent(early.handle) + "/early-purge";
@@ -621,16 +621,16 @@ test(
       await page.evaluate(() => {
         App.confirm = async () => true;
         App.ensureRecentAuth = async options => {
-          window.earlyPurgeStrict = options.sensitive && options.strict && options.force;
+          window.earlyPurgeUsesPolicy = options.sensitive && !options.force;
           return false;
         };
       });
       await page.$eval(earlyButton, el => el.click());
-      await page.waitForFunction(() => window.earlyPurgeStrict === true);
+      await page.waitForFunction(() => window.earlyPurgeUsesPolicy === true);
       assert.ok(await fs.stat(archivedEarly));
       await require("../helpers/admin-action")(session.token);
       await page.evaluate(() => {
-        App.ensureRecentAuth = async options => options.sensitive && options.strict && options.force;
+        App.ensureRecentAuth = async options => options.sensitive && !options.force;
       });
       const earlyReply = page.waitForResponse(
         response => new URL(response.url()).pathname === earlyPath && response.request().method() === "POST"
@@ -671,7 +671,7 @@ test(
         };
         App.ensureRecentAuth = async options => {
           window.approvals++;
-          return options.strict && options.sensitive && options.force;
+          return options.sensitive && !options.force;
         };
       });
       await page.$eval(bar + " button", el => el.click());

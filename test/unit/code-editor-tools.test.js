@@ -332,10 +332,11 @@ test("interactive terminal input requires current grants and verified Admin devi
       user: { role: "user", permissions: { admin: ["layout.code", "system.write"] } }
     }
   };
-  let approvedAt = new Date();
+  let approvedAt = new Date(),
+    reauthRequired = true;
   trust.authorize = async req => {
     req.adminAccessVerified = trusted;
-    req.adminActionContext = { device: "fixture", at: approvedAt };
+    req.adminActionContext = { device: "fixture", at: approvedAt, reauthRequired };
     return trusted;
   };
   editor.toolState = async user => {
@@ -372,7 +373,8 @@ test("interactive terminal input requires current grants and verified Admin devi
       /reauthentication_required/
     );
     assert.equal(commands.length, acceptedCount);
-    approvedAt = new Date();
+    reauthRequired = false;
+    assert.equal((await tools.terminalInput(socket, { action: "input", text: "opted out" })).accepted, true);
     trusted = false;
     await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x" }), /admin_device.required/);
     trusted = true;

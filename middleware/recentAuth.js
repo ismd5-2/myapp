@@ -1,18 +1,18 @@
 const AuthSession = require("../models/AuthSession");
 const AppError = require("../services/appError");
-const { fresh, optional } = require("./adminAction");
+const { ACTION_WINDOW_MS, satisfiesAdminReauth } = require("./adminAction");
 
 function isRecent(session, now = Date.now()) {
   // Neither session creation nor device enrollment proves a fresh credential.
   const verified = session?.reauthenticatedAt ?? session?.credentialVerifiedAt;
   if (!verified) return false;
   const age = now - new Date(verified).getTime();
-  return age >= 0 && age < 5 * 60 * 1000;
+  return age >= 0 && age < ACTION_WINDOW_MS;
 }
 
 module.exports = async (req, res, next) => {
   try {
-    if (/^\/api\/admin(?:\/|$)/i.test(req.originalUrl || "") && (fresh(req) || optional(req))) return next();
+    if (/^\/api\/admin(?:\/|$)/i.test(req.originalUrl || "") && satisfiesAdminReauth(req)) return next();
     const session =
       req.authSessionId &&
       (await AuthSession.findOne({

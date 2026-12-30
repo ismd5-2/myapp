@@ -143,11 +143,7 @@
             working = true;
             try {
               if (warning && !(await App.confirm(t(warning)))) return;
-              if (
-                !(await App.ensureRecentAuth({ sensitive: true, strict: true, signal: controller.signal })) ||
-                controller.signal.aborted
-              )
-                return;
+              if (!(await App.ensureRecentAuth({ signal: controller.signal })) || controller.signal.aborted) return;
               const data = await api(key, body());
               if (controller.signal.aborted) return;
               pin.replaceChildren();

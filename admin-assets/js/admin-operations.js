@@ -135,7 +135,7 @@
           warning += "\n" + App.t("frontend.trash.backup_purge_early_warning", { count: earlyCount, replacement });
         warning += " · " + total(selection) + "\n" + items.map(item => item.id).join("\n");
         if (!(await App.confirm(warning, { signal })) || !current()) return;
-        const auth = early ? { sensitive: true, strict: true, force: true, signal } : { signal };
+        const auth = early ? { sensitive: true, signal } : { signal };
         if (!(await App.ensureRecentAuth(auth)) || !current()) return;
         submitted = true;
         // A fast worker may finish over Socket.IO before HTTP 202 arrives.

@@ -6,6 +6,7 @@ const editorPolicy = require("./adminEditorPolicy");
 const updates = require("./systemUpdates");
 const realtime = require("./realtime");
 const permissions = require("./adminPermissions");
+const { satisfiesAdminReauth } = require("../middleware/adminAction");
 const AppError = require("./appError");
 const watchers = new Map(),
   busy = new Set();
@@ -143,7 +144,7 @@ async function terminalInput(socket, input) {
   const trust = require("./adminDeviceTrust");
   const req = trust.socketRequest(data.user, data.authSessionId, socket);
   if (!(await trust.authorize(req))) throw new AppError(403, "admin_device.required");
-  if (!require("../middleware/adminAction").fresh(req)) throw new AppError(403, "auth.reauthentication_required");
+  if (!satisfiesAdminReauth(req)) throw new AppError(403, "auth.reauthentication_required");
   if (!input || !["input", "resize"].includes(input.action)) throw new AppError(400, "errors.validation");
   if (input.action === "input" && (typeof input.text !== "string" || Buffer.byteLength(input.text) > 8192))
     throw new AppError(400, "errors.validation");
@@ -180,7 +181,7 @@ async function sendTerminal(socket, owner, input, req) {
       !permissions.can(data.user, "system.write")
     )
       throw new AppError(403, "errors.forbidden");
-    if (!require("../middleware/adminAction").fresh(req)) throw new AppError(403, "auth.reauthentication_required");
+    if (!satisfiesAdminReauth(req)) throw new AppError(403, "auth.reauthentication_required");
     const result = await updates.run("editor-tools " + current.id + " " + input.action, JSON.stringify(input));
     if (!result.ok) fail("tools_command_failed");
     // Once the host accepted bytes, never report a retryable busy response for

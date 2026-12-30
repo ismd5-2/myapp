@@ -1,3 +1,7 @@
+## [Xác thực lại trong Admin · 1.189.1](ADMIN_REAUTH.md)
+
+Quản trị và Thư viện tiện ích dùng chung tùy chọn theo phiên và thiết bị. Khi tắt, cả tác vụ nhạy cảm và lệnh qua Socket.IO đều bỏ qua bước xác thực lại. Khi bật, xác thực Admin có hiệu lực 5 phút tính từ lúc thành công. Giữ nguyên bước xác minh thiết bị khi vào Admin và quyền của từng tác vụ.
+
 ## [VPS & Cân bằng tải · 1.189.0](VPS_LIFECYCLE_AUTOMATION.md)
 
 Trình cài đặt ba bước kế thừa môi trường cụm và tách quan sát fingerprint khỏi gửi thông tin đăng nhập. Dashboard hiển thị mức sẵn sàng nhận tải từ kết quả định tuyến. Kiểm thử cục bộ dùng MongoDB riêng và Chromium với SSH mô phỏng.

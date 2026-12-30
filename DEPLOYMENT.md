@@ -1855,13 +1855,15 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 
 ## 10. Backup, phục hồi và rollback
 
-**Vận hành thường ngày** — Tạo bản v2 trong Admin, xác minh khả năng phục hồi và giữ một bản ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản. Từ 1.134.0, [thùng rác Local và R2](docs/TRASH.md#khu-cách-ly-backup-local-tr7) cho xóa tối đa 50 bản/lượt. Xóa sớm Local cần xác thực mạnh. Khi phục hồi toàn hệ thống, giữ `.env` và volume file cùng mốc dữ liệu.
+**Vận hành thường ngày** — Tạo bản v2 trong Admin, xác minh khả năng phục hồi và giữ một bản ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản. Từ 1.134.0, [thùng rác Local và R2](docs/TRASH.md#khu-cách-ly-backup-local-tr7) cho xóa tối đa 50 bản/lượt. Khi phục hồi toàn hệ thống, giữ `.env` và volume file cùng mốc dữ liệu.
+
+Khi bật [Xác thực lại](docs/ADMIN_REAUTH.md), một lần xác thực có hiệu lực 5 phút cho mọi thao tác Admin trong cùng phiên trên thiết bị đã xác minh. Khi tắt, Admin bỏ qua bước xác thực lại, kể cả khi xóa sớm bản Local. Vẫn cần xác nhận xóa và có bản thay thế mới hơn đã xác minh.
 
 **Khôi phục DB hoặc DB và tệp lõi trong Admin:**
 
 1. Bật bảo trì.
 2. Kiểm tra backup và trạng thái có thể khôi phục; bản v2 dùng `mongodb-ejson`, bản mới có checksum SHA-256.
-3. Nhập đúng `RESTORE <backup-id>`, chọn phạm vi và xác thực lại nếu phiên đăng nhập đã quá 5 phút; Hủy không gửi lệnh phục hồi. Bản cũ thiếu archive tệp chỉ phục hồi được DB.
+3. Nhập đúng `RESTORE <backup-id>`, chọn phạm vi và xác thực lại nếu được yêu cầu. Chọn Hủy để dừng trước khi gửi lệnh phục hồi. Bản cũ thiếu archive tệp chỉ phục hồi được DB.
 4. Hệ thống kiểm tra backup, chặn ghi mới, chờ yêu cầu/cron/email đang xử lý và tạo checkpoint gồm tệp trước khi phục hồi; nếu lỗi, cố phục hồi checkpoint. Một DB lease dùng chung chặn backup/phục hồi chồng nhau, kể cả lúc thay DB.
 5. Tất cả phiên đăng nhập bị thu hồi; đăng nhập lại bằng tài khoản trong backup. Bảo trì vẫn bật sau phục hồi; kiểm tra app rồi tắt thủ công. Backup JSON cũ trước v2 chỉ dùng xem/đối chiếu, không dùng khôi phục phá hủy.
 

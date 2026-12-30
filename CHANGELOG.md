@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Xác thực lại trong Admin 1.189.1](docs/ADMIN_REAUTH.md) sửa lỗi hỏi lại khi đã tắt hoặc còn hạn. Khi tắt, mọi thao tác Admin đều bỏ qua bước này, kể cả tác vụ nhạy cảm. Khi bật, các thao tác dùng chung 5 phút từ lần xác thực Admin thành công trên cùng phiên và thiết bị. Thiết bị chưa tin cậy vẫn cần xác minh trước khi vào Admin.
+
 - [VPS & Cân bằng tải 1.189.0](docs/VPS_LIFECYCLE_AUTOMATION.md) thêm trình cài VPS ba bước, kế thừa môi trường cụm, kiểm tra đăng ký trùng và đối chiếu fingerprint SSH trước khi gửi thông tin đăng nhập. Dashboard phân biệt máy đã đăng ký với máy sẵn sàng nhận tải, hiển thị tiến trình, mã lỗi và lịch thử lại.
 
 - [Cập nhật · 1.188.0](docs/PRODUCTION_UPDATE.md) đặt bảng Triển khai Production ở đầu trang. Admin có thể so sánh hai phiên bản, xem tác động và biết điều kiện nào đang chặn triển khai. Hệ thống kiểm tra lại bản đích khi xác nhận. Lượt đang chạy luôn hiện phía trên lịch sử, kể cả khi lọc theo SHA, mã lượt, trạng thái, nguồn hoặc ngày.
