@@ -138,7 +138,7 @@ internal fun LazyListScope.memberItems(ui: AuthUi, vm: AuthViewModel, web: (Stri
                 })
                 row.amount?.let {
                     val sign = when (row.status) { "debit" -> "−"; "credit" -> "+"; else -> "" }
-                    Text(sign + money(it), style = MaterialTheme.typography.titleLarge,
+                    Text(sign + money(it, row.currency), style = MaterialTheme.typography.titleLarge,
                         color = if (row.status == "debit") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 }
                 row.balanceAfter?.let { Caption(stringResource(R.string.balance_after, money(it))) }
@@ -323,6 +323,11 @@ private fun LazyListScope.addonItems(ui: AuthUi, vm: AuthViewModel, web: (String
             }
             if (addon.description.isNotEmpty()) Text(addon.description)
             if (addon.enabled) {
+                if (LocalTool.forId(addon.id) != null) {
+                    Button({ vm.member.openTool(addon.id) }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.native_tools))
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(addon.pinned, { vm.member.toggle(addon, AddonOption.PINNED, !addon.pinned) },
                         { Text(stringResource(if (addon.pinned) R.string.unpin_addon else R.string.pin_addon)) }, enabled = !ui.busy)

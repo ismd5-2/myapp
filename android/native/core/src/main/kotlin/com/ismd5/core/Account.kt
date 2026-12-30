@@ -69,7 +69,7 @@ enum class AccountList(val path: String) {
 }
 data class AccountRow(val label: String, val detail: String, val amount: Long? = null, val ticketId: String? = null,
     val product: ShopProduct? = null, val orderId: String? = null, val deposit: Deposit? = null,
-    val commission: Commission? = null, val status: String = "", val balanceAfter: Long? = null)
+    val commission: Commission? = null, val status: String = "", val balanceAfter: Long? = null, val currency: String = "VND")
 data class AccountPage(val rows: List<AccountRow>, val cursor: String?) {
     companion object {
         fun from(type: AccountList, data: JsonObject): AccountPage {
@@ -86,7 +86,7 @@ data class AccountPage(val rows: List<AccountRow>, val cursor: String?) {
                     AccountList.PRODUCTS -> ShopProduct.from(it).let { product ->
                         AccountRow(product.name, product.sku, product.price, product = product) }
                     AccountList.ORDERS -> AccountRow(it.text("reference"), it.display("createdAt"), it.amount("total"),
-                        orderId = it.id(), status = it.text("status"))
+                        orderId = it.id(), status = it.text("status"), currency = it.orderCurrency())
                     AccountList.ACCESS -> AccountRow(it.text("sku"), it.display("expiresAt"),
                         orderId = it.id("order"), status = it.text("kind"))
                     AccountList.COMMISSIONS -> Commission.from(it).let { fee ->

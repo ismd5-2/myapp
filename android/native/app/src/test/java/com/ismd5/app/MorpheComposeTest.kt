@@ -35,6 +35,12 @@ class MorpheComposeTest {
     }
     @After fun finish() {controller.pause().stop().destroy()}
 
+    private val exampleOrder = AdminOrder(ShopOrder("1".repeat(24), "DH-00124", "fulfilled",
+        "2026-12-29T08:34:00.000Z", 125000, listOf(Line("3".repeat(24), "Báo cáo tháng",
+            "service", 1, 125000, 125000, true)), ""), "2".repeat(24), "Minh Anh")
+    private val exampleProduct = CatalogItem("3".repeat(24), "reports-30", "Gói báo cáo nâng cao",
+        "service", 125000, true, 5, 18, "Xem và xuất báo cáo theo từng tháng.")
+
     @Composable private fun DashboardFixture(
         access: AdminAccess = AdminAccess(true, setOf("*")),
         section: AdminSection = AdminSection.OVERVIEW,
@@ -58,8 +64,14 @@ class MorpheComposeTest {
                     AdminRow("publishedRevision", "11")), emptyList(), seoDraft = SeoDraftSummary(
                     12, 11, "ISMD5", "Tin tức và hướng dẫn sử dụng dịch vụ."))
                 AdminSection.ORDERS -> AdminContent(listOf(AdminRow("total", "24")),
-                    listOf(AdminRow("DH-00124", "Đã thanh toán"), AdminRow("DH-00123", "Chờ thanh toán"),
-                        AdminRow("DH-00122", "Đã thanh toán")), hasNext = true)
+                    listOf(AdminRow("DH-00124", "", order = exampleOrder), AdminRow("DH-00123", "", order =
+                        exampleOrder.copy(order = exampleOrder.order.copy(id = "4".repeat(24),
+                            status = "refunded", reference = "DH-00123")))), hasNext = true)
+                AdminSection.PRODUCTS -> AdminContent(emptyList(), listOf(
+                    AdminRow(exampleProduct.name, "", product = exampleProduct),
+                    AdminRow("Bộ mẫu hóa đơn", "", product = exampleProduct.copy(id = "5".repeat(24),
+                        sku = "invoice", name = "Bộ mẫu hóa đơn", kind = "digital", price = 50000, active = false,
+                        description = "Các mẫu hóa đơn có thể chỉnh sửa."))))
                 AdminSection.JOBS -> AdminContent(listOf(AdminRow("total", "2")), listOf(
                     AdminRow("Đồng bộ dữ liệu", "Đang chạy", "a".repeat(24)),
                     AdminRow("Sao lưu định kỳ", "Hoàn tất", "b".repeat(24))))
@@ -112,8 +124,9 @@ class MorpheComposeTest {
             rules = DepositRules(true, 10000, 50000000, 24, "Nội dung chuyển khoản theo mã được cấp."),
             categories = listOf(category, TicketCategory("orders","Đơn hàng","Orders"), TicketCategory("other","Khác","Other")),
             referral = ReferralSummary(owner, 39, 8, 0, 18000, 25000),
-            addons = listOf(MyAddon("sample-one","Theo dõi chi tiêu","Tổng hợp giao dịch và lọc theo ngày.","1.2.0",true,true),
-                MyAddon("sample-two","Ghi chú","Lưu nhanh những việc cần làm.","1.0.0",false,false)),
+            addons = listOf(MyAddon("json-tools","Công cụ JSON","Định dạng, thu gọn và sắp xếp khóa JSON.","1.2.0",true,true),
+                MyAddon("qr-studio","Tạo mã QR","Tạo mã từ văn bản hoặc đường dẫn.","1.0.0",true,false),
+                MyAddon("url-codec","URL","Mã hóa và giải mã thành phần URL.","1.0.0",false,false)),
             page = if (page.list != null) AccountPage(rows, null) else null)
         return AuthUi(screen = Screen.SESSION, session = SessionSnapshot.Verified(owner, AdminAccess(true, setOf("*"))),
             portal = page, account = account, draft = TicketDraft(category, "Kiểm tra đơn hàng", "Tôi cần hỗ trợ xem lại đơn hàng gần nhất."))
@@ -131,6 +144,9 @@ class MorpheComposeTest {
                 Assert.assertEquals(MaterialTheme.colorScheme.onBackground, LocalContentColor.current)
                 when (screen) {
                     "dashboard" -> DashboardFixture()
+                    "catalog" -> DashboardFixture(section = AdminSection.PRODUCTS)
+                    "json" -> LocalToolPanel(LocalTool.JSON, "Công cụ JSON", {}, """{"id":124,"name":"Gói báo cáo","active":true}""")
+                    "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
                     "users", "site", "seo", "orders", "jobs" ->
@@ -184,11 +200,20 @@ class MorpheComposeTest {
             "session", "captcha", "connect", "connect_error", "dashboard", "users", "inbox", "download",
             "installing", "available", "settings", "site", "seo", "orders", "jobs", "email_required", "device", "action",
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
-            "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons")) {
+            "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
+            "catalog", "json", "qr")) {
             compose.runOnIdle {screen=name}
             compose.waitForIdle()
             if (name == "login") compose.onNodeWithText(activity.getString(R.string.forgot)).assertIsDisplayed()
             if (name == "dashboard") compose.onNodeWithText("1,284").assertIsDisplayed()
+            if (name == "json" || name == "qr") {
+                val action = if (name == "json") R.string.tool_format else R.string.tool_qr
+                compose.onNode(hasText(activity.getString(action)) and hasClickAction()).performClick()
+                val result = if (name == "qr") hasContentDescription(activity.getString(R.string.tool_qr))
+                    else hasText(activity.getString(R.string.tool_result))
+                compose.waitUntil(10000) { compose.onAllNodes(result).fetchSemanticsNodes().isNotEmpty() }
+                compose.waitForIdle()
+            }
             val view=activity.window.decorView
             val bitmap=android.graphics.Bitmap.createBitmap(view.width,view.height,android.graphics.Bitmap.Config.ARGB_8888)
             compose.runOnIdle {view.draw(android.graphics.Canvas(bitmap))}
@@ -241,6 +266,90 @@ class MorpheComposeTest {
         Assert.assertEquals(0, approved)
         compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
         compose.runOnIdle { Assert.assertEquals(1, approved) }
+    }
+
+    @Test fun refundsRequireWriteAccessReasonAndExplicitConfirmation() {
+        var write by mutableStateOf(false)
+        var approved = 0
+        activity.setContent { NativeTheme {
+            MorphePanel {
+                val grants = if (write) setOf("commerce.read", "commerce.write") else setOf("commerce.read")
+                OrderReview(exampleOrder, AdminAccess(true, grants), false) { order, reason ->
+                    if (order == exampleOrder && reason == "test") approved++
+                }
+            }
+        } }
+        compose.onNodeWithText(activity.getString(R.string.order_details)).performClick()
+        val submit = hasText(activity.getString(R.string.order_refund)) and hasClickAction()
+        compose.onNode(submit).assertDoesNotExist()
+        compose.runOnIdle { write = true }
+        compose.onNode(submit).assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput(" test ")
+        compose.onNode(submit).performClick()
+        compose.runOnIdle { Assert.assertEquals(0, approved) }
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(1, approved) }
+    }
+
+    @Test fun catalogEditorValidatesPriceBeforeConfirmation() {
+        var price = 0L
+        activity.setContent { NativeTheme {
+            MorphePanel {
+                ProductReview(exampleProduct, AdminAccess(true, setOf("*")), false) { _, _, value, _ -> price = value }
+            }
+        } }
+        compose.onNodeWithText(activity.getString(R.string.edit_product)).performClick()
+        val save = compose.onNodeWithText(activity.getString(R.string.appearance_save))
+        save.assertIsNotEnabled()
+        val field = compose.onAllNodes(hasSetTextAction())[1]
+        field.performTextReplacement("0")
+        save.assertIsNotEnabled()
+        field.performTextReplacement("50000")
+        save.performClick()
+        compose.runOnIdle { Assert.assertEquals(0L, price) }
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(50000L, price) }
+    }
+
+    @Test fun qrContainsOnlyTheExactUtf8Input() {
+        val text = "Mã đặt hàng • #124"
+        val bmp = qrBitmap(text)
+        val pixels = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val source = com.google.zxing.RGBLuminanceSource(bmp.width, bmp.height, pixels)
+        val binary = com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source))
+        Assert.assertEquals(text, com.google.zxing.MultiFormatReader().decode(binary).text)
+    }
+
+    @Test fun deviceNoticesDoNotLeakContentOrFollowAnAccountSwitch() {
+        val user = "7".repeat(24)
+        val manager = activity.getSystemService(android.app.NotificationManager::class.java)
+        Shadows.shadowOf(activity.application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        DeviceInbox.foreground(activity, false)
+        try {
+            Assert.assertTrue(DeviceInbox.enable(activity, user, NativeInbox(emptyList(), 0, null)))
+            val sub = requireNotNull(DeviceInbox.subscription(activity))
+            Assert.assertTrue(DeviceInbox.target(activity, sub.generation, user))
+            Assert.assertFalse(DeviceInbox.target(activity, sub.generation, "someone"))
+            DeviceInbox.deliver(activity, sub, notices)
+            val posted = manager.activeNotifications.single().notification
+            Assert.assertEquals(android.app.Notification.VISIBILITY_SECRET, posted.visibility)
+            Assert.assertEquals(activity.getString(R.string.device_new),
+                posted.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+            DeviceInbox.foreground(activity, true)
+            Assert.assertNull(DeviceInbox.subscription(activity))
+            DeviceInbox.foreground(activity, false)
+            DeviceInbox.deliver(activity, sub, notices)
+            Assert.assertTrue(manager.activeNotifications.isEmpty())
+            DeviceInbox.reconcile(activity, "8".repeat(24))
+            Assert.assertFalse(DeviceInbox.enabled(activity, user))
+            Assert.assertNull(DeviceInbox.subscription(activity))
+            Assert.assertTrue(DeviceInbox.enable(activity, user, NativeInbox(emptyList(), 0, null)))
+            DeviceInbox.deliver(activity, sub, notices)
+            Assert.assertTrue(manager.activeNotifications.isEmpty())
+            DeviceInbox.deliver(activity, requireNotNull(DeviceInbox.subscription(activity)), null)
+            Assert.assertNull(DeviceInbox.subscription(activity))
+        } finally { DeviceInbox.disable(activity) }
     }
 
     @Test fun lightScreens()=capture("light")

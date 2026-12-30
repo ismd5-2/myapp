@@ -23,6 +23,8 @@ import com.ismd5.core.SiteAnnouncement
 import com.ismd5.core.SeoDraftSummary
 import com.ismd5.core.NativeOperation
 import com.ismd5.core.PendingReview
+import com.ismd5.core.AdminOrder
+import com.ismd5.core.CatalogItem
 
 internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
@@ -405,7 +407,10 @@ internal fun metricLabel(key: String) = when (key) {
     canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit,
     selectedOperation: NativeOperation? = null, inspectOperation: (String) -> Unit = {}, closeOperation: () -> Unit = {}, openInbox: () -> Unit = {},
     goHome: () -> Unit = {}, openTicket: (String) -> Unit = {}, openWeb: () -> Unit = {},
-    review: (PendingReview, Boolean, String, Boolean) -> Unit = { _, _, _, _ -> }
+    review: (PendingReview, Boolean, String, Boolean) -> Unit = { _, _, _, _ -> },
+    shopFilter: String = "", filterShop: (String) -> Unit = {},
+    refund: (AdminOrder, String) -> Unit = { _, _ -> },
+    saveItem: (CatalogItem, String, Long, Boolean) -> Unit = { _, _, _, _ -> }
 ) {
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
@@ -428,6 +433,9 @@ internal fun metricLabel(key: String) = when (key) {
     val announcement = data?.announcement
     val editable = (section == AdminSection.SITE && access.can("settings.write")) ||
         (section == AdminSection.SEO && access.can("seo.write")) ||
+        (section in setOf(AdminSection.PRODUCTS, AdminSection.ORDERS) && access.can("commerce.write")) ||
+        (section == AdminSection.DEPOSITS && access.can("deposits.write")) ||
+        (section == AdminSection.AFFILIATE && access.can("affiliate.write")) ||
         (section == AdminSection.USERS && canWriteUsers)
     var draftName by remember(siteName, section) { mutableStateOf(siteName) }
     var confirmName by remember(section) { mutableStateOf(false) }
@@ -479,6 +487,8 @@ internal fun metricLabel(key: String) = when (key) {
                     }
                 }
                 SectionBanner(section, editable, busy, retry)
+                if (section == AdminSection.PRODUCTS || section == AdminSection.ORDERS)
+                    ShopFilterPanel(section, shopFilter, busy, filterShop)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failed) {
                     MorphePanel {
@@ -517,9 +527,19 @@ internal fun metricLabel(key: String) = when (key) {
                     }
                     if (section != AdminSection.USERS) data.rows.forEach { row ->
                         MorphePanel {
-                            Text(row.title, style = MaterialTheme.typography.titleMedium)
-                            if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            when {
+                                row.order != null -> key(row.order, currentUserId) {
+                                    OrderReview(requireNotNull(row.order), access, busy, refund)
+                                }
+                                row.product != null -> key(row.product, currentUserId) {
+                                    ProductReview(requireNotNull(row.product), access, busy, saveItem)
+                                }
+                                else -> {
+                                    Text(row.title, style = MaterialTheme.typography.titleMedium)
+                                    if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                             row.review?.takeIf { it.canReview(access) }?.let { reviewItem ->
                                 key(reviewItem.id, section, currentUserId) { ReviewControls(reviewItem, busy, review) }
                             }

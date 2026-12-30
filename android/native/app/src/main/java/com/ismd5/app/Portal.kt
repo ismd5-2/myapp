@@ -32,11 +32,12 @@ data class AccountUi(val loaded: Boolean = false, val failed: Boolean = false, v
     val preferences: NotificationPrefs? = null, val passkeys: List<SavedPasskey> = emptyList(), val page: AccountPage? = null,
     val search: String = "", val kind: String = "", val cart: Cart? = null, val balance: Long? = null,
     val rules: DepositRules? = null, val receipt: Deposit? = null, val referral: ReferralSummary? = null,
-    val addons: List<MyAddon>? = null, val categories: List<TicketCategory>? = null, val order: ShopOrder? = null,
+    val tool: MyAddon? = null, val addons: List<MyAddon>? = null, val categories: List<TicketCategory>? = null, val order: ShopOrder? = null,
     val verification: ReauthMethods? = null, val transferred: Commission? = null)
 
-internal fun money(amount: Long?) = amount?.let {
-    NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(it) + " ₫"
+internal fun money(amount: Long?, currency: String = "VND") = amount?.let {
+    val unit = if (currency == "XTR") " XTR" else " ₫"
+    NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(it) + unit
 } ?: "—"
 
 internal fun serverDate(value: String): java.util.Date? = runCatching {
@@ -204,7 +205,11 @@ internal fun localTime(value: String): String {
                                         PortalRow(R.drawable.ic_layers, stringResource(R.string.addon_title),
                                             enabled = !busy) { vm.portal(Portal.ADDONS) }
                                         data?.addons?.forEach { addon ->
-                                            PortalRow(R.drawable.ic_morphe_web, addon.name, enabled = !busy) { web(addon.path) }
+                                            val tool = LocalTool.forId(addon.path.removePrefix("/addons/"))
+                                            PortalRow(if (tool == null) R.drawable.ic_morphe_web else R.drawable.ic_layers,
+                                                addon.name, enabled = !busy) {
+                                                if (tool == null) web(addon.path) else vm.member.openTool(tool.addon)
+                                            }
                                         }
                                     }
                                 }

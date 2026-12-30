@@ -266,7 +266,6 @@
     <string name="inbox_security">Security</string>
     <string name="inbox_all">All</string>
     <string name="inbox_filter_unread">Unread</string>
-    <string name="inbox_no_unread">All loaded messages have been read.</string>
     <string name="inbox_refresh">Refresh inbox</string>
     <string name="update_background">You can close this screen while the download continues.</string>
     <string name="role_admin">Administrator</string>

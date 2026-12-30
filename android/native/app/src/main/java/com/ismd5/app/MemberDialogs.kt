@@ -47,15 +47,18 @@ import com.ismd5.core.*
 
 @Composable internal fun MemberDialogs(ui: AuthUi, vm: AuthViewModel) {
     val close = vm.member::closeDetails
+    ui.account.tool?.takeIf { it.enabled }?.let { item ->
+        LocalTool.forId(item.id)?.let { tool -> LocalToolDialog(tool, item.name, vm.member::closeTool) }
+    }
     ui.account.order?.let { order ->
         DetailDialog(order.reference, close) {
             Text(stateName(order.status) + " · " + localTime(order.createdAt))
-            Text(money(order.total), style = MaterialTheme.typography.titleLarge)
+            Text(money(order.total, order.currency), style = MaterialTheme.typography.titleLarge)
             if (order.reason.isNotBlank()) Caption(order.reason)
             order.lines.forEach { line ->
                 HorizontalDivider()
                 Text(line.name, style = MaterialTheme.typography.titleMedium)
-                Caption(money(line.price) + " × " + line.quantity + " · " + money(line.subtotal))
+                Caption(money(line.price, order.currency) + " × " + line.quantity + " · " + money(line.subtotal, order.currency))
                 if (order.status == "fulfilled") {
                     if (line.expires.isNotBlank()) Caption(stringResource(R.string.until_date, localTime(line.expires)))
                     if (line.delivery.isNotBlank()) {

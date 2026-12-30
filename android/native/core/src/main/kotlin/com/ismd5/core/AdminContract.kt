@@ -25,7 +25,7 @@ enum class AdminSection(
 
     WALLETS(AdminGroup.BUSINESS, "wallets.read", "/api/admin/wallets", true),
     DEPOSITS(AdminGroup.BUSINESS, "deposits.read", "/api/admin/deposits", true),
-    PRODUCTS(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/products"),
+    PRODUCTS(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/products", true),
     ORDERS(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/orders", true),
     AFFILIATE(AdminGroup.BUSINESS, "affiliate.read", "/api/admin/affiliate/commissions", true),
 
@@ -43,7 +43,8 @@ enum class AdminSection(
         access.available && (grant == null || access.can(grant))
 }
 
-data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null)
+data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null,
+                    val order: AdminOrder? = null, val product: CatalogItem? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -261,6 +262,10 @@ object AdminContract {
                     record.first("status", "appliedAt"))
                 else -> null
             }
+            if (section == AdminSection.ORDERS && "userId" in record && "items" in record)
+                return@mapNotNull row?.copy(order = AdminOrder.from(record))
+            if (section == AdminSection.PRODUCTS && "revision" in record)
+                return@mapNotNull row?.copy(product = CatalogItem.from(record))
             val review = PendingReview.from(section, record)
             if (review != null) return@mapNotNull row?.copy(review = review)
             val id = record.first("_id", "id")
@@ -270,7 +275,7 @@ object AdminContract {
         val total = (obj?.get("total") as? JsonPrimitive)?.intOrNull
         val cursor = obj?.first("nextCursor", "next")?.takeIf(objectId::matches)
         val more = section.pageable && when {
-            section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.AFFILIATE, AdminSection.SUPPORT) -> cursor != null
+            section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT) -> cursor != null
             total != null -> page * 20 < total
             else -> source.size >= 20
         }

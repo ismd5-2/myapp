@@ -37,6 +37,7 @@
     "android/native/core/src/test/kotlin/com/ismd5/core/AuthFlowTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/BrandingTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/ContractTest.kt",
+    "android/native/core/src/test/kotlin/com/ismd5/core/LocalToolsTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/NativeInboxTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/SeoDraftTest.kt",
     "android/native/core/src/test/kotlin/com/ismd5/core/SessionEventsTest.kt",

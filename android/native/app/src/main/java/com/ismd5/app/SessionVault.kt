@@ -14,6 +14,7 @@ import com.ismd5.core.SessionVault
 
 // No-backup directory and non-exportable Android Keystore key; no credentials in preferences.
 class AndroidSessionVault(context: Context) : SessionVault {
+    private val app = context.applicationContext
     private val file = AtomicFile(File(context.noBackupFilesDir, "native-session-v1"))
     private val alias = "native.app.session.v1"
     private val aad = "native-app-session-v1".toByteArray(Charsets.US_ASCII)
@@ -27,9 +28,10 @@ class AndroidSessionVault(context: Context) : SessionVault {
                 .setRandomizedEncryptionRequired(true).build())
         }.generateKey()
     }
-    @Synchronized override fun read(): ByteArray? {
+    @Synchronized override fun read(): ByteArray? = try { snapshot() } catch (_: Exception) { clear(); null }
+    @Synchronized fun snapshot(): ByteArray? {
         if (!file.baseFile.exists()) return null
-        return try {
+        return run {
             val data = file.openRead().use { input ->
                 val buffer = ByteArray(16385)
                 var size = 0
@@ -46,7 +48,7 @@ class AndroidSessionVault(context: Context) : SessionVault {
             cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, data.copyOfRange(1, 13)))
             cipher.updateAAD(aad)
             try { cipher.doFinal(data, 13, data.size - 13) } finally { data.fill(0) }
-        } catch (_: Exception) { clear(); null }
+        }
     }
     @Synchronized override fun write(value: ByteArray) {
         require(value.size in 1..8192)
@@ -65,6 +67,7 @@ class AndroidSessionVault(context: Context) : SessionVault {
         } finally { data.fill(0) }
     }
     @Synchronized override fun clear() {
+        DeviceInbox.disable(app)
         file.delete()
         try {
             KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }

@@ -266,7 +266,6 @@
     <string name="inbox_security">Bảo mật</string>
     <string name="inbox_all">Tất cả</string>
     <string name="inbox_filter_unread">Chưa đọc</string>
-    <string name="inbox_no_unread">Bạn đã đọc hết các thông báo đã tải.</string>
     <string name="inbox_refresh">Làm mới hộp thư</string>
     <string name="update_background">Bạn có thể đóng màn hình này trong lúc tải.</string>
     <string name="role_admin">Quản trị viên</string>
