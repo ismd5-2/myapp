@@ -1,0 +1,212 @@
+"use strict";
+window.renderFacebookTools = ({ area, item, catalog, revision, close, signal, live, t, el, box, button, note }) => {
+  const title = item.label + " · " + item.account;
+  const form = el("form", "", "card card-flush channel-card channel-editor");
+  form.autocomplete = "off";
+  const active = () => live() && form.isConnected;
+  const head = box("d-flex flex-wrap align-items-center justify-content-between gap-3");
+  const profile = box("min-w-0 text-break");
+  profile.append(el("h4", t("fbTools"), "mb-2"), el("div", title, "fw-semibold text-gray-700"));
+  const back = button("fbBack", "light", close, "arrow-left");
+  head.append(profile, back);
+  const label = el("label", t("fbOperation"), "form-label");
+  const list = el("select", "", "form-select form-select-solid");
+  list.id = label.htmlFor = "fb-operation";
+  list.dataset.control = "select2";
+  const groups = new Map();
+  const visible = catalog.filter(op => item.e2ee || op.group !== "bridge");
+  for (const op of visible) {
+    if (!groups.has(op.group)) {
+      const group = el("optgroup");
+      group.label = t("fbGroup_" + op.group);
+      groups.set(op.group, group);
+      list.append(group);
+    }
+    groups.get(op.group).append(new Option(t("fbOp_" + op.name), op.name));
+  }
+  list.value = "health";
+  const picker = box("min-w-0");
+  picker.append(label, list);
+  const fields = el("fieldset", "", "channel-fields");
+  const footer = box("channel-footer d-flex flex-wrap align-items-center justify-content-between gap-3");
+  const submit = button("fbRun", "primary");
+  submit.type = "submit";
+  const status = el("span", "", "text-gray-700 fw-semibold fs-7");
+  status.setAttribute("role", "status");
+  footer.append(status, submit);
+  const info = box("min-w-0");
+  const output = box("min-w-0");
+  output.dataset.fbResult = "";
+  form.append(head, note("fbToolsHint", "info"), picker, info, fields, footer, output);
+  area.append(form);
+  let operation,
+    busy = false;
+  function addField(spec) {
+    const { name, type, optional } = spec;
+    const container = box("min-w-0");
+    const check = type === "checkbox";
+    const label = el("label", t("fbField_" + name), "form-label text-break" + (!check && !optional ? " required" : ""));
+    const input = el(type === "select" ? "select" : type === "textarea" ? "textarea" : "input");
+    input.id = label.htmlFor = "fb-arg-" + name;
+    input.name = name;
+    input.className = "form-control form-control-solid";
+    input.required = !optional && !check;
+    if (check) {
+      input.type = "checkbox";
+      input.className = "form-check-input";
+      container.classList.add("form-check", "form-check-custom", "form-switch", "gap-3");
+    } else if (type === "select") {
+      input.dataset.control = "select2";
+      input.className = "form-select form-select-solid";
+      for (const option of spec.options) input.append(new Option(option, option));
+    } else if (type === "file") {
+      input.type = "file";
+    } else if (type === "number") {
+      input.type = "number";
+      input.min = spec.min;
+      input.max = spec.max;
+      input.step = name === "timestamp" ? "1" : "any";
+    } else {
+      if (type === "textarea") input.dataset.uiAutosize = "";
+      if (type === "id") {
+        input.pattern = "[1-9][0-9]{0,24}";
+        input.inputMode = "numeric";
+      }
+      if (spec.max) {
+        input.maxLength = spec.max;
+        input.dataset.uiMaxlength = "";
+      }
+    }
+    container.append(label, input);
+    if (optional) container.append(el("div", t("fbOptional"), "form-text"));
+    fields.append(container);
+  }
+  function build() {
+    if (busy) return;
+    operation = visible.find(op => op.name === list.value);
+    App.ui.unmount(fields);
+    fields.replaceChildren();
+    info.replaceChildren();
+    output.replaceChildren();
+    if (operation.group === "inbox") info.append(note("fbWatchHint", "info"));
+    if (operation.group === "bridge") info.append(note("fbGoHint", "info"));
+    if (operation.write) info.append(note("fbWriteHint"));
+    for (const field of operation.fields) addField(field);
+    status.textContent = t(operation.write ? "fbWrite" : "fbView");
+    submit.className = "btn btn-sm btn-" + (operation.write ? "danger" : "primary");
+    submit.textContent = t(operation.write ? "fbReview" : "fbRun");
+    App.ui.mount(fields);
+  }
+  function fileValue(file, limit) {
+    if (!file?.size || file.size > limit) throw Error(t("fbFileLimit"));
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(Error(t("fbBadOperation")));
+      reader.onload = () =>
+        resolve({ name: file.name, mime: file.type || "application/octet-stream", data: reader.result.split(",")[1] });
+      reader.readAsDataURL(file);
+    });
+  }
+  async function valuesFor(op) {
+    const values = {};
+    for (const spec of op.fields) {
+      const input = form.elements.namedItem(spec.name);
+      const value = input.value.trim();
+      if (spec.optional && !value) continue;
+      switch (spec.type) {
+        case "checkbox":
+          values[spec.name] = input.checked;
+          break;
+        case "file":
+          values[spec.name] = await fileValue(input.files[0], spec.max);
+          break;
+        case "number":
+          values[spec.name] = input.valueAsNumber;
+          break;
+        case "list":
+          values[spec.name] = value
+            .split(",")
+            .map(v => v.trim())
+            .filter(Boolean);
+          break;
+        default:
+          values[spec.name] = value;
+      }
+    }
+    return values;
+  }
+  function showResult(name, raw) {
+    output.replaceChildren(el("h5", t("fbOp_" + name), "mt-4 mb-3 text-break"));
+    if (name === "download") {
+      const blob = new Blob([Uint8Array.from(atob(raw), c => c.charCodeAt(0))], { type: "application/octet-stream" });
+      output.append(
+        button(
+          "fbDownload",
+          "light-primary",
+          () => {
+            const link = el("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "messenger.bin";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+          },
+          "file-down"
+        )
+      );
+      return;
+    }
+    const value = JSON.parse(raw);
+    const result = el(
+      "pre",
+      JSON.stringify(value, null, 2),
+      "bg-light text-gray-900 p-4 rounded fs-7 text-break overflow-auto"
+    );
+    result.style.whiteSpace = "pre-wrap";
+    result.style.maxHeight = "28rem";
+    output.append(result);
+  }
+  list.onchange = build;
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!active() || busy || !form.reportValidity()) return;
+    busy = true;
+    const op = operation;
+    fields.disabled = submit.disabled = list.disabled = back.disabled = true;
+    output.replaceChildren();
+    try {
+      const values = await valuesFor(op);
+      if (!active()) return;
+      if (op.write) {
+        const details = op.fields
+          .filter(f => Object.hasOwn(values, f.name))
+          .map(f => {
+            const value = values[f.name];
+            const text =
+              f.type === "file" ? value.name : f.type === "checkbox" ? t(value ? "fbYes" : "fbNo") : String(value);
+            return t("fbField_" + f.name) + " — " + text.slice(0, 120) + (text.length > 120 ? "…" : "");
+          });
+        if (
+          !(await App.confirm([title, t("fbOp_" + op.name), ...details, t("fbConfirmWrite")].join("\n"))) ||
+          !active()
+        )
+          return;
+      }
+      if (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !active()) return;
+      status.textContent = t("fbProcessing");
+      const body = { slot: item.slot, revision, name: op.name, confirmed: op.write, values };
+      const response = await App.request("/api/admin/core/mcp/facebook/operations", { method: "POST", signal, body });
+      if (!active()) return;
+      showResult(op.name, response.data.output);
+      if (op.write) App.toast(t("fbOperationResult"));
+    } catch (error) {
+      if (active()) App.toast(error.message || t("fbUncertain"), true);
+    } finally {
+      busy = false;
+      fields.disabled = submit.disabled = list.disabled = back.disabled = false;
+      status.textContent = t(op.write ? "fbWrite" : "fbView");
+    }
+  });
+  App.ui.mount(form);
+  build();
+  form.scrollIntoView({ block: "start" });
+};

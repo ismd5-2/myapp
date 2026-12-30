@@ -426,11 +426,14 @@ async function multiple({ q, t, base, values, connect, call }) {
   const first = personal("765431"),
     second = personal("765432");
   await add("personal", { ...first, account: "777" }, 400);
-  const x = await add("personal", first),
+  await add("personal", { ...first, session: first.session + "; xs=duplicate" }, 400);
+  await add("personal", { ...first, e2ee: true }, 400);
+  const x = await add("personal", { ...first, session: first.session + "; presence=unused" }),
     y = await add("personal", second);
   assert.match(y, /^personal-[\w-]{24}$/);
   const keys = await Promise.all([x, y].map(key => accounts.get(key)));
   assert.notEqual(keys[0].key, keys[1].key);
+  assert.equal(keys[0].session.cookie, first.session);
   const hidden = await Setup.findOne().lean();
   assert.equal(hidden.extra, undefined);
   const raw = JSON.stringify([
@@ -540,7 +543,34 @@ async function multiple({ q, t, base, values, connect, call }) {
   assert.equal((await info(y)).state, "checking");
   await pulse(two);
   assert.equal((await info(y)).state, "online");
+  const path = "mcp/facebook/operations";
+  const input = {
+    revision: (await setup()).revision,
+    slot: y,
+    name: "send",
+    values: { peer: "12345", text: "private-draft" },
+    confirmed: true
+  };
+  await q(path, { ...input, confirmed: false }, 400);
+  await q(path, { ...input, name: "__proto__" }, 400);
+  await q(path, { ...input, name: "secureSend" }, 400);
+  await q(path, { ...input, values: { peer: "444", text: "no" } }, 400);
+  const { Operation } = require("../../models/Facebook");
+  const send = q(path, input);
+  await t.waitFor(async () => assert.ok(await Operation.exists({ _id: two.run })), { timeout: 4000 });
+  assert.ok(!JSON.stringify(await Operation.collection.findOne({ _id: two.run })).includes("private-draft"));
+  await q(path, input, 409);
+  assert.ok(!(await pulse(one))?.operation);
+  const job = (await pulse(two)).operation;
+  assert.equal(job.name, "send");
+  assert.deepEqual(job.args, input.values);
+  assert.ok(!(await pulse(two))?.operation);
+  await two.packet({ action: "operationResult", ticket: job.ticket, ok: true, output: '{"success":1}' });
+  assert.deepEqual(await send, { ok: true, output: '{"success":1}' });
+  assert.equal(await Operation.countDocuments({}), 0);
+  assert.ok(!JSON.stringify(await require("../../models/AuditLog").find({}).lean()).includes("private-draft"));
   await action(x, "stop");
+  await q(path, { ...input, slot: x, revision: (await setup()).revision }, 409);
   await assert.rejects(pulse(one), /lost_lease/);
   await supervisor.reconcile();
   assert.ok(one.stopped && !two.stopped);

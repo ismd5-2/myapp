@@ -1,16 +1,51 @@
-# Facebook & Messenger · 1.177.0
+# Facebook & Messenger · 1.192.0
 
-Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Chỉ xử lý văn bản mới trong chat riêng, không nhập lịch sử, tin nhóm, tệp hay bài viết. Mặc định không có kết nối.
+Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI chỉ nhận văn bản mới trong chat riêng. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Mặc định không có kết nối.
 
 ## Thiết lập trong Admin
 
-1. Quản trị viên cần quyền quản lý MCP và hệ thống, thiết bị tin cậy và xác thực gần đây. Người lưu tài khoản đầu tiên sở hữu danh sách cho đến khi gỡ hết. Chỉ dùng HTTPS và phiên của chính mình. Không ghi truy vấn xác minh, cookie, mã, nội dung hay chữ ký vào log.
+1. Quản trị viên cần quyền quản lý MCP và hệ thống, thiết bị tin cậy và xác thực lại theo [chính sách của phiên](ADMIN_REAUTH.md). Người lưu tài khoản đầu tiên sở hữu danh sách cho đến khi gỡ hết. Chỉ dùng HTTPS và phiên của chính mình. Không ghi truy vấn xác minh, cookie, mã, nội dung hay chữ ký vào log.
 2. Chọn **Thêm Fanpage**, đặt tên gợi nhớ, nhập ID Trang, Page Access Token, App Secret và Verify Token. Sao chép URL webhook để cấu hình Meta. Nhiều Trang trong cùng ứng dụng có thể dùng chung App Secret và Verify Token. Mỗi Trang có token truy cập riêng. Máy chủ kiểm tra chữ ký và ID Trang trước khi chuyển tin đến ứng dụng đã đăng ký.
-3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Đặt tên gợi nhớ, nhập ID cá nhân, phiên Facebook của mình và tối đa 100 ID số của người liên hệ đã đồng ý, phân cách bằng dấu phẩy. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Dùng cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
+3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Dán JSON phiên của mình, kiểm tra UID, tên gợi nhớ và nhập tối đa 100 UID đã đồng ý, phân cách bằng dấu phẩy. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Dùng cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
 4. Tùy chọn báo tin mới cần URL HTTPS công khai và khóa riêng của đầu nhận. Lưu cấu hình mã hóa trong MongoDB. Tên gợi nhớ hiển thị trong Admin, không đặt thông tin nhạy cảm trong tên. Lưu chưa xác thực phiên Facebook và chưa cấp quyền cho AI.
 5. **Kiểm tra kết nối** với cầu nối đã dừng xác thực phiên, ID và kết nối Messenger rồi tự thoát. Không nhận hoặc gửi tin trong lượt thử. Với cầu nối đang chạy, chờ xác nhận tiếp theo từ chính tiến trình đó. **Khởi động** duy trì kết nối tin thường. **Dừng** thu hồi quyền của tiến trình, không thu hồi tin đã truyền. Dùng **Tải lại** khi cần đồng bộ trạng thái. Nếu phiên bị yêu cầu xác minh, dừng và xử lý trong ứng dụng Facebook chính thức.
 6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Người trò chuyện phải đồng ý bằng lệnh `/ai on`.
 7. Để đổi phiên hoặc khóa, dừng cầu nối, xóa đăng ký MCP cũ rồi chọn **Thay cấu hình**. **Gỡ kết nối** xóa thông tin, đăng ký MCP, sự đồng ý và hàng đợi của riêng tài khoản. Hủy đăng ký Trang, dừng cầu nối ngoài hoặc thu hồi phiên và khóa tại nơi cấp khi cần.
+
+## Dán JSON trên Chrome
+
+1. Mở **Thêm tài khoản** trên trang Admin qua HTTPS. Dùng phiên của chính mình. Nếu phiên từng xuất hiện trong chat, ảnh hoặc nhật ký, đăng xuất phiên đó ở Trung tâm tài khoản Meta trước khi tạo phiên mới.
+2. Dán một lần vào ô **Phiên Facebook của bạn (JSON hoặc chuỗi cookie)**. Ô che nội dung chấp nhận mảng cookie hoặc đối tượng có mảng `cookies`. Mỗi phần tử cần `name`, `value` là chuỗi và `domain` thuộc Facebook. QuangIT không tự đọc dữ liệu của trình duyệt. JSON tối đa 128 Ki ký tự và 256 phần tử. Nếu có `expirationDate`, giá trị là số giây Unix.
+3. Trình duyệt điền UID và gợi ý tên khi các ô đang trống. Kiểm tra UID trước khi lưu. Nếu UID nhập tay khác phiên hoặc một trường cần dùng bị trùng, sai tên miền, hết hạn hay thiếu, hãy dán lại một bản xuất hợp lệ. Không trộn hai phiên. Khi thay cấu hình, hệ thống kiểm tra UID với tài khoản đã lưu.
+4. Với kết nối thường, QuangIT lấy `c_user` và `xs`. Khi chọn E2EE, thư viện còn yêu cầu `datr` và `fr`. Các trường khác như `presence` không được lấy từ JSON. Kiểm tra ngay trên máy chỉ xác nhận cấu trúc, **Kiểm tra kết nối** mới xác minh với Facebook. Đổi sang cầu nối ngoài hoặc hủy sẽ bỏ nội dung đã nhập.
+5. Có thể để trống danh sách UID khi chỉ dùng công cụ quản trị. Khi đó cầu nối không tiếp nhận tin cho AI và không cho gửi riêng theo UID. Các thao tác với nhóm, bài viết, hồ sơ và Marketplace vẫn có thể ảnh hưởng đến người khác.
+
+## Công cụ Facebook của chủ tài khoản
+
+Sau khi **Khởi động**, chờ **Đã kết nối Messenger**, mở **Công cụ Facebook**, chọn thao tác và điền các trường tương ứng. Dùng **Trạng thái và thống kê kết nối → Thực hiện** để kiểm tra mà không gửi tin. Các thay đổi thật cần bấm **Kiểm tra và xác nhận**. Kiểm tra tên tài khoản, ID đích và nội dung trong hộp xác nhận. Nút **Về danh sách** đóng biểu mẫu. Không cấp quyền cho ứng dụng AI khi dùng các công cụ này.
+
+| Nhóm | Cách sử dụng |
+| --- | --- |
+| Hộp thư và kết nối | Xem tin đang chờ, tra nhóm theo tên hoặc ID trong tối đa 50 cuộc trò chuyện gần đây do thư viện trả về. Dùng ID nhóm để xem thành viên và quản trị viên. |
+| Theo dõi | Chọn ID, đánh dấu nếu là nhóm. Sau đó chọn **Xem và tìm sự kiện mới**. Chạy lại để cập nhật. Mỗi tiến trình giữ trong RAM tối đa 50 sự kiện mới của một cuộc trò chuyện trong 5 phút. Đổi đích, **Dừng theo dõi** hoặc dừng cầu nối để xóa. Không nhập lịch sử. |
+| Tin nhắn | Nhập UID trong danh sách cho phép hoặc ID nhóm. Điền ID tin gốc để trả lời. Với tệp, tải lên trước, sau đó dùng loại và ID trả về để gửi. Có thể sửa, thu hồi, thả và gỡ cảm xúc theo ID tin. |
+| Nhóm và chủ đề | Tạo nhóm bằng tin đầu tiên cho 2–20 UID đã cho phép. Đổi tên, biệt danh, emoji, quyền quản trị, liệt kê, tìm và áp dụng chủ đề. Khi gửi vào nhóm, ID phải có trong danh sách nhóm lấy được từ Facebook. |
+| Ghi chú | Xem, tạo, thay thế hoặc xóa ghi chú bạn bè. Thay thế có bước xóa, hãy giữ nội dung cần thiết trước. |
+| Hồ sơ | Tìm người, xem thông tin và thông báo, cập nhật tiểu sử, chế độ chuyên nghiệp, tạo hồ sơ bổ sung, chặn, bỏ chặn và hủy kết bạn. |
+| Dòng thời gian | Đăng văn bản **công khai**, thả hoặc gỡ cảm xúc, lưu trữ, xóa bài. Chú ý chọn đúng loại bài của mình hoặc bài chia sẻ. |
+| Marketplace | Tra sản phẩm bằng ID hoặc đăng bán với mã tiền tệ, tọa độ, danh mục và ID ảnh hợp lệ. Vị trí sẽ được gửi đến Facebook. |
+| Cầu nối Go | Có thêm báo đang nhập, đánh dấu đã đọc, gửi tin thường và tệp qua Go. E2EE hỗ trợ gửi, trả lời, cảm xúc, sửa, thu hồi, ảnh, âm thanh, video, nhãn dán và tài liệu. Tải tệp từ mã tham chiếu của sự kiện trong bộ nhớ. Chỉ mở tệp từ nguồn tin cậy. |
+
+Danh mục gồm 45 thao tác cơ bản và 19 thao tác khi chọn Go/E2EE. Giới hạn mỗi tệp 2 MiB, 15 yêu cầu/phút và một thao tác đồng thời trên mỗi phiên chạy. Nội dung kết quả có giới hạn độ dài. Kết quả chưa xác nhận có thể đã được Facebook áp dụng. Kiểm tra trên ứng dụng chính thức trước khi thử lại. Dừng hoặc gỡ kết nối không hoàn tác tác vụ đã truyền.
+
+### Phạm vi tương thích với fbchat-v2 2.4.3
+
+Đối chiếu [mã nguồn bản 2.4.3](https://github.com/m008v/fbchat-v2/tree/v2.4.3) với gói Python đã khóa. Danh mục nằm trong `services/facebook/catalog.js`, các hàm tương ứng ở `integrations/facebook/actions.py`. Hỗ trợ các thao tác quản trị qua phiên tích hợp. Cầu nối ngoài và Fanpage giữ giao thức cũ. MCP chỉ đọc văn bản riêng mới sau đồng ý và giữ nguyên từng quyền gửi.
+
+- Một số mục README không có hàm thực thi tương ứng trong gói đã kiểm tra, gồm tạo bình chọn, gắn thẻ trong tin thường và tìm toàn bộ lịch sử tin. Hàm tạo bài từ chối ảnh đính kèm. Tìm tin trong QuangIT chỉ lọc sự kiện đang theo dõi.
+- Các API lập trình bot như router tự viết, middleware, proxy, bộ lưu phiên tùy chỉnh, đăng nhập bằng mật khẩu và 2FA của CLI không được đưa lên trang quản trị. Không cho chạy mã Python hoặc chỉ định hàm, đường dẫn hay URL tùy ý.
+- API riêng `POST /api/admin/core/mcp/facebook/operations` kiểm tra phiên Admin, thiết bị, quyền, chủ sở hữu và phiên bản. Web và worker trao đổi yêu cầu và kết quả đã mã hóa qua MongoDB, gắn với đúng lượt chạy và quyền giữ kết nối. Lệnh được nhận một lần, không tự phát lại, hết hạn sau 40 giây. Nhật ký kiểm toán chỉ ghi tên thao tác và quyết định. Tệp tải lên Messenger thường dùng thư mục tạm riêng trong khi tải.
+- Chạy `python3 -B -m unittest discover -s integrations/facebook` ở thư mục gốc với Python đã cài gói và Node.js của dự án để đối chiếu danh mục và chữ ký hàm khi nâng phiên bản. Kiểm thử mô phỏng không xác nhận khả năng hoạt động của dịch vụ Facebook.
 
 ## Vận hành cầu nối tích hợp
 
@@ -18,10 +53,10 @@ Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin
 
 ```sh
 python3 -m pip install --require-hashes --only-binary=:all: -r integrations/facebook/requirements.lock
-python3 -m unittest discover -s integrations/facebook
+python3 -B -m unittest discover -s integrations/facebook
 ```
 
-Mỗi tài khoản có một tiến trình con riêng. Thông tin phiên chỉ chuyển vào tiến trình qua đường truyền cục bộ riêng, không qua tham số dòng lệnh, biến môi trường hay HTTP công khai. Gói từ Python được ký theo lượt chạy và số thứ tự. MongoDB chỉ cấp một quyền chạy tại một thời điểm cho mỗi tài khoản. Sau khi dịch vụ khởi động lại, các cầu nối đã được bật có thể kết nối lại. Nếu đăng nhập lỗi, kiểm tra ID, phiên và kết nối mạng trước khi thử lại. Cầu nối tích hợp dùng chế độ standard. Chế độ E2EE cần cầu nối ngoài và binary được kiểm chứng.
+Mỗi tài khoản có một tiến trình con riêng. Thông tin phiên chỉ chuyển vào tiến trình qua đường truyền cục bộ riêng, không qua tham số dòng lệnh, biến môi trường hay HTTP công khai. Gói từ Python được ký theo lượt chạy và số thứ tự. MongoDB chỉ cấp một quyền chạy tại một thời điểm cho mỗi tài khoản. Sau khi dịch vụ khởi động lại, các cầu nối đã được bật có thể kết nối lại. Nếu đăng nhập lỗi, kiểm tra ID, phiên và kết nối mạng trước khi thử lại. Cầu nối tích hợp mặc định dùng chế độ standard. Nếu cần E2EE, cài Go bridge 2.4.3 bằng lệnh `fbchat bridge install` của thư viện trên máy tin cậy. Kiểm tra SHA-256 của tệp theo kiến trúc trong `fbchat_v2._messaging._bridge_checksums`. Cấp đường dẫn tuyệt đối `FBCHAT_E2EE_BIN` và mã `FBCHAT_E2EE_SHA256` cho cả web và worker. Trong Docker, gắn binary Linux chỉ đọc, cho phép người dùng node thực thi. Không phân phối binary Go trong ảnh mặc định. Khởi động lại, chọn E2EE cho tài khoản và kiểm tra kết nối. Nếu thiếu cấu hình hoặc sai mã kiểm tra, không hạ xuống tin thường. Thiết bị E2EE chỉ tồn tại trong bộ nhớ. Tin E2EE được giải mã tại cầu nối. Dữ liệu chuyển ra Admin hoặc MCP không còn nằm trong phạm vi mã hóa của Messenger.
 
 Nếu biểu mẫu đã cũ, tải lại trước khi thử lại. Nếu một trường `FB_*` ở bảng dưới đã được cấp giá trị trên máy chủ, cả hai kênh được quản lý bằng biến môi trường và Admin chỉ hiển thị trạng thái cho chủ được chỉ định. Các biến chưa đủ không tự lấy bù từ MongoDB. Dọn cấu hình cũ và thu hồi đăng ký trước khi đổi phương thức để tránh kích hoạt lại cài đặt đã lưu.
 

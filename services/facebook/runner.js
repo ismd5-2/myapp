@@ -5,19 +5,36 @@ const { createHmac } = require("node:crypto");
 const path = require("node:path");
 const { equal } = require("../zaloBot/common");
 const { bridge } = require("./hooks");
+const { e2eeAvailable, numeric } = require("./config");
+const { z } = require("zod");
+const result = z.strictObject({
+  account: z.string().refine(numeric),
+  action: z.literal("operationResult"),
+  at: z.number().int(),
+  nonce: z.string().regex(/^[a-f0-9]{32}$/),
+  ticket: z.string().regex(/^[\w-]{24}$/),
+  ok: z.boolean(),
+  output: z.string().max(3000000)
+});
 
 function launch(cfg, run, probe, onPacket) {
+  const env = { PATH: process.env.PATH, LANG: "C.UTF-8" };
+  if (cfg.session.e2ee) {
+    if (!e2eeAvailable()) throw Error("missing_bridge");
+    env.FBCHAT_E2EE_BIN = process.env.FBCHAT_E2EE_BIN;
+    env.FBCHAT_E2EE_SHA256 = process.env.FBCHAT_E2EE_SHA256;
+  }
   const child = cp.spawn(
     "python3",
     ["-I", "-B", "-u", path.resolve(__dirname, "../../integrations/facebook/managed.py")],
     {
-      env: { PATH: process.env.PATH, LANG: "C.UTF-8" },
+      env,
       stdio: ["ignore", "ignore", "ignore", "pipe"],
       cwd: "/"
     }
   );
   const socket = child.stdio[3];
-  let timer;
+  let timer, outstanding;
   function stop() {
     clearTimeout(timer);
     socket?.destroy();
@@ -32,14 +49,14 @@ function launch(cfg, run, probe, onPacket) {
   }
   async function processPackets() {
     if (!socket) throw Error("missing_pipe");
-    watchdog(45000);
+    watchdog(cfg.session.e2ee ? 120000 : 45000);
     socket.setEncoding("utf8");
     socket.write(JSON.stringify({ account: cfg.account, run, probe, key: cfg.key, ...cfg.session }) + "\n");
     let buffer = "",
       sequence = 0;
     for await (const bytes of socket) {
       buffer += bytes;
-      if (buffer.length > 65536) throw Error("invalid_frame");
+      if (buffer.length > (outstanding ? 3100000 : 65536)) throw Error("invalid_frame");
       const end = buffer.indexOf("\n");
       if (end < 0) continue;
       if (end !== buffer.length - 1 || buffer[64] !== " ") throw Error("invalid_frame");
@@ -49,17 +66,26 @@ function launch(cfg, run, probe, onPacket) {
         .digest("hex");
       if (!equal(buffer.slice(0, 64), mac)) throw Error("invalid_signature");
       buffer = "";
-      const packet = bridge.parse(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      const packet = parsed.action === "operationResult" ? result.parse(parsed) : bridge.parse(parsed);
+      if (packet.action === "operationResult") {
+        if (packet.ticket !== outstanding) throw Error("unknown_operation");
+        outstanding = null;
+      } else if (raw.length > 65536) throw Error("invalid_frame");
       if (
         packet.account !== cfg.account ||
         Math.abs(Date.now() - packet.at) > 60000 ||
-        (packet.mode && packet.mode !== "standard") ||
+        (packet.mode && packet.mode !== (cfg.session.e2ee ? "e2ee" : "standard")) ||
         (packet.peer && !cfg.session.peers.includes(packet.peer)) ||
         ((sequence === 1 || probe) && packet.action !== "claim")
       )
         throw Error("invalid_packet");
       if (packet.action === "claim") watchdog(24000);
       const reply = await onPacket(packet);
+      if (reply?.operation) {
+        if (outstanding || probe) throw Error("unexpected_operation");
+        outstanding = reply.operation.ticket;
+      }
       if (socket.destroyed) return;
       socket.write(JSON.stringify(reply || null) + "\n");
       if (probe) return;

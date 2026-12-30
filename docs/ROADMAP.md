@@ -1,3 +1,7 @@
+## [Nghiệm thu công cụ Facebook · 1.192.0](FACEBOOK_MESSENGER.md)
+
+Trên tài khoản thử được phép, kiểm tra UID, xác minh phiên, theo dõi nhóm và đọc trạng thái. Đối chiếu từng thay đổi thật trong Messenger. Thử riêng Go 2.4.3 theo nền tảng và kiểm tra tình huống phiên hết hạn, từ chối quyền và ngắt khi đang xử lý. Kiểm tra lại danh mục khi thư viện phát hành bản mới.
+
 ## [Nghiệm thu xác thực lại trong Admin · 1.191.1](ADMIN_REAUTH.md)
 
 Trên điện thoại, thử thiết bị chưa tin cậy rồi chọn Tắt và tạo mã liên kết ở mục Người nhận của Zalo Bot. Bật lại, xác thực một lần rồi đổi tác vụ, đổi tab và tải lại trang trong 5 phút. Kiểm tra lần hỏi tiếp theo khi hết hạn và xác nhận phiên khác vẫn dùng mặc định.

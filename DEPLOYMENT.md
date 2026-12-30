@@ -1,3 +1,7 @@
+## [Facebook & Messenger · 1.192.0](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
+
+Cập nhật web và worker cùng phiên bản. Ảnh Docker cài fbchat-v2 2.4.3 từ requirements.lock. Với cài đặt native, cập nhật gói theo tệp khóa trên cả hai dịch vụ. Duy trì khóa mã hóa và quyền tạo chỉ mục TTL cho facebookoperations. Không cần mở cổng mới. Chế độ Go/E2EE tùy chọn yêu cầu binary 2.4.3 đã kiểm tra đúng kiến trúc, đường dẫn tuyệt đối FBCHAT_E2EE_BIN và FBCHAT_E2EE_SHA256 ở cả hai dịch vụ. Gắn tệp chỉ đọc trong container. Kiểm tra từng tài khoản trước khi khởi động. Dừng kết nối E2EE trước khi quay lại bản cũ.
+
 ## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
 
 Trong Cập nhật, kiểm tra SHA, CI và khóa trước khi xác nhận. Sau triển khai, đối chiếu biên nhận với SHA đang chạy, health và readiness.

@@ -84,3 +84,21 @@ const setup = new Schema(
   options
 );
 module.exports.Setup = model("FacebookSetup", setup);
+
+// Private managed bridge commands, never used by public webhooks or OAuth clients.
+const operation = new Schema(
+  {
+    _id: String,
+    owner: String,
+    slot: String,
+    version: String,
+    lease: String,
+    ticket: String,
+    phase: String,
+    sealed: { type: String, select: false },
+    expires: Date
+  },
+  options
+);
+operation.index({ expires: 1 }, { expireAfterSeconds: 0 });
+module.exports.Operation = model("FacebookOperation", operation);

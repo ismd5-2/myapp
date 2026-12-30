@@ -87,6 +87,7 @@ async function overview(user) {
         account: cfg ? "••••" + (cfg.account.length > 4 ? cfg.account.slice(-4) : "") : null,
         notify: !!cfg?.notify,
         managed: !!cfg?.session,
+        e2ee: !!cfg?.session?.e2ee,
         running: !!saved?.run,
         state:
           saved?.run && saved.state === "online" && +saved.until <= Date.now() ? "starting" : saved?.state || "stopped",

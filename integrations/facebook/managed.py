@@ -2,6 +2,7 @@
 import asyncio
 import hmac
 import json
+import os
 import secrets
 import socket
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append("/opt/quangit-facebook")
 import bridge
+from monitor import Monitor
 
 
 async def serve(reader, writer):
@@ -19,7 +21,36 @@ async def serve(reader, writer):
     session = await asyncio.wait_for(bridge.dataGetHome(setCookies=settings.pop("cookie")), 25)
     if not session or str(session.get("FacebookID")) != account:
         raise ValueError("Invalid session")
-    listener = bridge.listeningEvent(session)
+    encrypted = bool(settings.get("e2ee"))
+    mode = "e2ee" if encrypted else "standard"
+    monitor = Monitor(account, peers, encrypted)
+    loop = asyncio.get_running_loop()
+    if encrypted:
+        binary = Path(os.environ["FBCHAT_E2EE_BIN"])
+        if not binary.is_absolute() or not binary.is_file() or not os.environ.get("FBCHAT_E2EE_SHA256"):
+            raise ValueError("Missing verified binary")
+        listener = bridge.listeningE2EEEvent(session, binary_path=str(binary))
+        queue = asyncio.Queue(maxsize=256)
+
+        def enqueue(event):
+            if queue.full():
+                monitor.dropped += 1
+            else:
+                queue.put_nowait(event)
+
+        listener.on_message(lambda event: loop.call_soon_threadsafe(enqueue, event))
+
+        async def read_event():
+            try:
+                return await asyncio.wait_for(queue.get(), 1)
+            except asyncio.TimeoutError:
+                return None
+    else:
+        listener = bridge.listeningEvent(session)
+
+        async def read_event():
+            return await listener.get_message(timeout=1)
+
     sequence = 0
 
     async def rpc(action, **fields):
@@ -34,25 +65,48 @@ async def serve(reader, writer):
         await writer.drain()
         return json.loads(await asyncio.wait_for(reader.readline(), 12))
 
+    async def operate(job):
+        try:
+            from actions import execute
+            output = await execute(job, session, listener, monitor, peers, bridge.millis())
+            return dict(ticket=job["ticket"], ok=True, output=output)
+        except Exception:
+            return dict(ticket=job["ticket"], ok=False, output="")
+
+    operation = None
+
     async def listen():
+        nonlocal operation
         next_claim = 0
-        loop = asyncio.get_running_loop()
         while True:
             if listener.connection_state in ("auth_required", "fatal"):
                 raise RuntimeError("Authentication failed")
-            if listener.connection_state != "connected":
+            if operation and operation.done():
+                await rpc("operationResult", **operation.result())
+                operation = None
+            if listener.connection_state != "connected" or (
+                    encrypted and not listener.wait_until_connected(0, require_e2ee=True)):
                 await asyncio.sleep(0.3)
                 continue
             if loop.time() >= next_claim:
                 # The parent never returns a job for a connection test.
-                job = await rpc("claim", mode="standard")
+                job = await rpc("claim", mode=mode)
                 if settings["probe"]:
                     return
                 next_claim = loop.time() + 3
-                if job:
-                    state = await asyncio.wait_for(bridge.send(job, "standard", peers, listener, session), 12)
+                if job and "operation" in job:
+                    if operation is not None:
+                        raise RuntimeError("Operation already active")
+                    operation = asyncio.create_task(operate(job["operation"]))
+                elif job:
+                    state = await asyncio.wait_for(bridge.send(job, mode, peers, listener, session), 12)
                     await rpc("receipt", requestId=job["requestId"], state=state)
-            item = bridge.incoming(await listener.get_message(timeout=1), "standard", peers)
+            event = await read_event()
+            try:
+                monitor.capture(event)
+            except (ValueError, KeyError, TypeError):
+                monitor.dropped += 1
+            item = bridge.incoming(event, mode, peers)
             if item:
                 await rpc("receive", **item)
 
@@ -62,13 +116,16 @@ async def serve(reader, writer):
         for task in done:
             task.result()
     finally:
+        monitor.clear()
+        if operation:
+            tasks.append(operation)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def main():
-    reader, writer = await asyncio.open_connection(sock=socket.socket(fileno=3))
+    reader, writer = await asyncio.open_connection(sock=socket.socket(fileno=3), limit=4 * 1024 * 1024)
     try:
         await serve(reader, writer)
     finally:
