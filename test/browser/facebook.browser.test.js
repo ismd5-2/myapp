@@ -361,6 +361,11 @@ test(
         await click(slot("fbStop", "personal"));
         await click(".swal2-confirm");
         await page.waitForSelector('[data-fb-state="fbState_stopped"]');
+        await click(slot("fbAgent", "page"));
+        await page.waitForSelector("#fb-agent-mode");
+        assert.equal(await page.$eval("#fb-agent-mode", node => node.value), "review");
+        assert.equal(await page.$eval("#fb-agent-wait", node => node.value), "25");
+        await click(actions("cancel"));
         await click(slot("fbRegister", "page"));
 
         await page.waitForSelector("#mcp-facebook_messages_list");
@@ -389,6 +394,8 @@ test(
         for (const option of ["Attachments", "Photos"])
           assert.ok(await page.$eval("#mcp-facebook" + option, n => n.disabled && !n.checked && !n.offsetWidth));
         await page.$eval("#mcp-facebookReply", n => n.click());
+        await page.$eval("#mcp-fbGrant_draft", n => n.click());
+        assert.equal(await page.$eval("#mcp-fbGrant_context", n => n.checked), true);
         await page.select(channel, "page");
         for (const width of [320, 390, 1280]) {
           await page.setViewport({ width, height: 880, isMobile: lang === "vi", hasTouch: lang === "vi" });
@@ -402,7 +409,8 @@ test(
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             text: n.closest("fieldset").innerText
           }));
-          assert.deepEqual(result.flags, Array(7).fill(false));
+          const { features } = require("../../services/facebook/agentPolicy");
+          assert.deepEqual(result.flags, Array(7 + features.length).fill(false));
           assert.ok(await page.$eval("#mcp-facebookRecent", n => n.disabled));
           assert.ok(result.overflow <= 1, JSON.stringify({ lang, width, result }));
           assert.ok(result.text.includes(labels.facebookReply));

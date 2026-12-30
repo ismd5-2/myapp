@@ -316,3 +316,243 @@ window.renderFacebookTools = ({
   form.scrollIntoView({ block: "start" });
   if (initial === "conversations") form.requestSubmit();
 };
+
+window.renderFacebookAgent = ({ area, item, revision, close, signal, live, t, el, box, button, note, date }) => {
+  const root = box("channel-card d-flex flex-column gap-5 p-5"),
+    title = box("d-flex flex-wrap gap-3 justify-content-between align-items-center");
+  root.dataset.fbAgent = item.slot;
+  const body = box("d-flex flex-column gap-4"),
+    status = el("span", "", "text-muted fs-7");
+  status.setAttribute("role", "status");
+  title.append(
+    el("h4", [t("fbAgent"), item.label, item.account].filter(Boolean).join(" · ")),
+    button("reload", "light-primary", () => run("view")),
+    button("cancel", "light", close)
+  );
+  root.append(title, status, body);
+  area.append(root);
+  const active = () => live() && root.isConnected;
+  let busy = false;
+  async function run(action, values, ref, warning) {
+    if (!active() || busy) return;
+    busy = true;
+    status.textContent = t("loading");
+    try {
+      if (warning && !(await App.confirm(warning))) return;
+      if (!active() || !(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !active()) return;
+      const result = (
+        await App.request("/api/admin/core/mcp/facebook/agent", {
+          method: "POST",
+          signal,
+          body: { action, slot: item.slot, revision, values, ref }
+        })
+      ).data;
+      if (!active()) return;
+      if (action === "rules") App.toast(result.intent + " · " + result.language);
+      else {
+        render(result);
+        if (action !== "view") App.toast(t("fbAgentSaved"));
+      }
+    } catch (e) {
+      if (active()) App.toast(e.message || t("failed"), true);
+    } finally {
+      busy = false;
+      status.textContent = "";
+    }
+  }
+  const row = () => box("d-flex flex-wrap align-items-center gap-3 border-bottom pb-3");
+  function render({ policy: p, connection, summary, wait, features, drafts, chats, assets }) {
+    App.ui.unmount(body);
+    body.replaceChildren();
+    const head = el("div", summary.date + " · " + connection.state, "fw-bold fs-5");
+    body.append(
+      head,
+      note("facebookNotice", "info"),
+      el("div", features.map(key => t("fbGrant_" + key)).join(" · "), "fs-7 text-gray-600")
+    );
+    const stats = row();
+    for (const key of [
+      "received",
+      "sent",
+      "failed",
+      "unknown",
+      "handoffs",
+      "drafts",
+      "meanResponseSeconds",
+      "queued",
+      "uncertain",
+      "dropped",
+      "reconnectAttempt",
+      "waitingNotification"
+    ]) {
+      const value = summary[key] ?? connection[key];
+      if (value != null)
+        stats.append(el("span", t("fbStat_" + key) + " " + value, "badge badge-light-primary fs-7 text-wrap"));
+    }
+    body.append(stats);
+    if (connection.uncertain || connection.dropped || ["failed", "stale", "stopped"].includes(connection.state))
+      body.append(note("fbAgentAlert", "warning"));
+    const section = key => body.append(el("h5", t(key), "mt-4 mb-1"));
+    section("fbReviewQueue");
+    if (!drafts.length) body.append(el("span", t("fbNoDrafts"), "text-muted"));
+    for (const d of drafts) {
+      const line = row();
+      const asset = assets.find(a => a.assetRef === d.assetRef);
+      const preview = [
+        t("fbKind_" + d.kind),
+        d.stage,
+        d.conversationRef,
+        date(d.at),
+        d.source,
+        d.sourceTitle,
+        d.sourceRef,
+        d.previous,
+        d.text,
+        asset?.name || d.assetRef
+      ]
+        .filter(Boolean)
+        .join("\n");
+      line.append(el("pre", preview, "min-w-0 text-wrap text-break mb-0 flex-grow-1"));
+      if (d.stage === "pending")
+        line.append(
+          button("fbApprove", "primary", () =>
+            run("approve", undefined, d.ref, [t("fbApproveWarning"), item.label, item.account, preview].join("\n"))
+          )
+        );
+      if (d.stage !== "executing")
+        line.append(button("fbDiscard", "light-danger", () => run("reject", undefined, d.ref, t("fbDiscardWarning"))));
+      body.append(line);
+    }
+    section("fbAgentChats");
+    const list = box("vstack gap-3 mh-250px overflow-auto");
+    for (const c of chats) {
+      const line = row();
+      line.append(
+        el("span", c.ref + " · " + date(c.at), "text-break flex-grow-1 fs-7"),
+        button(c.human ? "fbResume" : "fbTake", c.human ? "light-success" : "light-warning", () =>
+          run(c.human ? "resume" : "take", undefined, c.ref, t(c.human ? "fbResumeWarning" : "fbTakeWarning"))
+        )
+      );
+      list.append(line);
+    }
+    body.append(list);
+    section("fbAgentSettings");
+    body.append(note("fbAgentHelp", "info"));
+    const fields = el("form", "", "channel-fields"),
+      inputs = {};
+    function field(name, value, options, container = fields) {
+      const label = el("label", t("fbSet_" + name), "form-label d-block text-break");
+      const select = Array.isArray(options) && typeof options[0] === "string";
+      const input = el(select ? "select" : options === "long" ? "textarea" : "input");
+      inputs[name] = input;
+      input.id = label.htmlFor = "fb-agent-" + name;
+      input.className = select ? "form-select form-select-solid" : "form-control form-control-solid";
+      if (select) {
+        for (const v of options) input.append(new Option(t("fbOpt_" + v), v));
+        input.dataset.control = "select2";
+      } else if (Array.isArray(options)) {
+        input.type = "number";
+        input.min = options[0];
+        input.max = options[1];
+        input.required = true;
+      } else if (typeof value === "boolean") {
+        input.type = "checkbox";
+        input.className = "form-check-input";
+        input.checked = value;
+      } else if (options === "long") input.rows = 5;
+      else if (options === "file") input.type = "file";
+      if (input.type !== "checkbox") input.value = value;
+      const block = box("min-w-0");
+      block.append(label, input);
+      container.append(block);
+      return input;
+    }
+    field("mode", p.mode, ["read", "review", "auto"]);
+    field("language", p.language, ["auto", "vi", "en"]);
+    for (const [name, min, max] of [
+      ["delay", 0, 15],
+      ["limit", 1, 30],
+      ["daily", 1, 10000],
+      ["start", 0, 23],
+      ["end", 1, 24],
+      ["reviewMinutes", 1, 120]
+    ])
+      field(name, p[name], [min, max]);
+    field("wait", wait, [2, 300]);
+    field("retain", p.retain);
+    if (item.managed) for (const k of ["groupIds", "products"]) field(k, p[k].join(", "));
+    field("sources", p.sources.map(s => [s.until, s.title, s.text].join(" | ")).join("\n"), "long");
+    const save = button("fbSavePolicy", "primary");
+    save.type = "submit";
+    fields.append(save);
+    body.append(fields);
+    fields.addEventListener("submit", e => {
+      e.preventDefault();
+      try {
+        const { revision: previous, ...settings } = p;
+        for (const key of Object.keys(settings)) {
+          const input = inputs[key];
+          if (!input) continue;
+          if (key === "sources")
+            settings.sources = input.value
+              .split(/\r?\n/)
+              .filter(s => s.trim())
+              .map(s => {
+                const [until, title, ...text] = s.split("|").map(x => x.trim());
+                if (!title || !text.length) throw Error();
+                return { title, text: text.join("|"), until: new Date(until).toISOString() };
+              });
+          else if (Array.isArray(settings[key])) settings[key] = input.value.split(/[\s,]+/).filter(Boolean);
+          else
+            settings[key] =
+              input.type === "checkbox" ? input.checked : input.type === "number" ? input.valueAsNumber : input.value;
+        }
+        run(
+          "save",
+          { settings, previous, wait: inputs.wait.valueAsNumber },
+          undefined,
+          t(settings.mode === "auto" ? "fbAutoWarning" : "fbSaveWarning")
+        );
+      } catch {
+        App.toast(t("fbBadOperation"), true);
+      }
+    });
+    const demo = row(),
+      sample = field("sample", "", null, demo);
+    demo.append(button("fbTestRules", "light-primary", () => run("rules", sample.value)));
+    body.append(demo);
+    if (item.managed) {
+      section("fbAssets");
+      for (const a of assets) {
+        const line = row();
+        line.append(
+          el("span", a.name + " · " + date(a.expiresAt), "text-break"),
+          button("fbDiscard", "light-danger", () => run("removeAsset", undefined, a.assetRef, t("fbDiscardWarning")))
+        );
+        body.append(line);
+      }
+      const tools = row(),
+        kind = field("kind", "Image", ["Image", "Video", "Audio", "Sticker", "Document"], tools),
+        file = field("asset", "", "file", tools);
+      tools.append(
+        button("fbAddAsset", "light-primary", () => {
+          const selected = file.files[0];
+          if (!selected || !selected.size || selected.size > 2097152) return App.toast(t("fbBadOperation"), true);
+          const reader = new FileReader();
+          reader.onload = () =>
+            run(
+              "upload",
+              { kind: kind.value, name: selected.name, data: reader.result.split(",")[1] },
+              undefined,
+              t("fbAssetWarning")
+            );
+          reader.onerror = () => App.toast(t("failed"), true);
+          reader.readAsDataURL(selected);
+        })
+      );
+      body.append(tools);
+    }
+    App.ui.mount(body);
+  }
+  run("view");
+};

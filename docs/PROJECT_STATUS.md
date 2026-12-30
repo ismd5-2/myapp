@@ -1,3 +1,7 @@
+## [Facebook & Messenger · 1.196.0](FACEBOOK_MESSENGER.md#ai-agent-qua-mcp)
+
+MCP có 36 công cụ theo phạm vi, nhận tin thường và E2EE, hỗ trợ nguồn trả lời, duyệt, bàn giao và thống kê. Mỗi kênh cần OAuth. Chạy Agent ở phía ứng dụng. Chưa xác nhận gửi thật trên tài khoản người dùng.
+
 ## [Chẩn đoán kết nối Messenger · 1.195.1](FACEBOOK_MESSENGER.md#khi-tài-khoản-báo-không-thể-kết-nối)
 
 Cầu nối tích hợp trả mã lỗi theo từng tài khoản qua kênh nội bộ có chữ ký. Kiểm tra mới xóa kết quả lỗi trước. Đã thử với phản hồi mô phỏng của Facebook và trong container ngắt mạng. Lỗi cũ cần kiểm tra lại. Chưa xác nhận với tài khoản Facebook thật.

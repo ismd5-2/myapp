@@ -445,6 +445,32 @@ window.renderFacebook = (panel, active) => {
       );
       actions.append(api);
     }
+    if (configured && !invalid)
+      actions.append(
+        button(
+          "fbAgent",
+          "light-primary",
+          () => {
+            clear();
+            editing = revision;
+            window.renderFacebookAgent({
+              area,
+              item,
+              revision,
+              close: render,
+              signal,
+              live,
+              t,
+              el,
+              box,
+              button,
+              note,
+              date
+            });
+          },
+          "technology-4"
+        )
+      );
     if (configured && !client && data.enabled && data.origin)
       actions.append(
         button(

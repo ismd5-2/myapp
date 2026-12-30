@@ -11,7 +11,7 @@ const { safeIncoming } = require("../mcp/chatText");
 // Count only unacknowledged texts whose consent still matches. Never read the encrypted body or recipient.
 function pending(client) {
   return Message.aggregate([
-    { $match: { ...live(client), acknowledged: false } },
+    { $match: { ...live(client), acknowledged: false, group: { $ne: true }, removed: { $ne: true } } },
     {
       $group: {
         _id: { contact: "$contact", since: "$since" },
@@ -77,7 +77,7 @@ const metadata = z
   )
   .max(50);
 
-// This separately approved read is the only MCP route to the managed bridge.
+// Only this separately approved read returns recent conversation titles.
 // Never forward caller-selected operations, raw provider IDs, participant lists, or text.
 async function recent(client, { search, limit }, admit) {
   const slot = client.facebookChannel;

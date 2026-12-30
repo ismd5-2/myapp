@@ -31,8 +31,10 @@ function events(channel, inbox, waiters) {
     if (messenger && input.data.kind === "group") return { status: 400, body: { error: "invalid_request" } };
     // A group setting must never affect private messages.
     const personal = messenger || input.data.kind === "private";
-    const cap = personal ? undefined : client.waitTimeoutSeconds;
-    const deadline = setDeadline(Math.min(input.data.timeout ?? cap ?? 25, cap ?? 300, personal ? 30 : 300));
+    const cap = personal && !messenger ? undefined : client.waitTimeoutSeconds;
+    const deadline = setDeadline(
+      Math.min(input.data.timeout ?? cap ?? 25, cap ?? 300, personal && !messenger ? 30 : 300)
+    );
     signal.throwIfAborted();
     const actor = await access.principal(client, client.grant);
     signal.throwIfAborted();

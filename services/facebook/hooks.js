@@ -42,6 +42,24 @@ function events(data, account) {
     for (const item of entry.messaging) {
       const m = item?.message;
       if (
+        item?.recipient?.id === account &&
+        numeric(item?.sender?.id) &&
+        item.sender.id !== account &&
+        m?.mid &&
+        !m.is_echo &&
+        m.is_deleted
+      ) {
+        rows.push({
+          peer: item.sender.id,
+          mid: m.mid,
+          text: "",
+          kind: "unsend",
+          timestamp: item.timestamp,
+          mode: "page"
+        });
+        continue;
+      }
+      if (
         item?.recipient?.id !== account ||
         !numeric(item?.sender?.id) ||
         item.sender.id === account ||
@@ -59,6 +77,7 @@ function events(data, account) {
         mid: m.mid,
         text: m.text || "",
         ...(attachments.length && { attachments }),
+        ...(typeof m.reply_to?.mid === "string" && { quote: m.reply_to.mid }),
         timestamp: item.timestamp,
         mode: "page"
       });
@@ -76,14 +95,45 @@ const bridge = z.discriminatedUnion("action", [
     peer: z.string().refine(numeric),
     mid: z.string().min(1).max(256),
     timestamp: z.number().int(),
-    text: z.string().min(1).max(4096)
+    text: z.string().max(4096),
+    kind: z
+      .enum(["message", "edit", "unsend", "readThrough", "read", "delivered", "played", "reaction", "typing", "human"])
+      .optional(),
+    quote: z.string().max(256).optional(),
+    emoji: z.string().max(64).optional(),
+    typing: z.boolean().optional(),
+    sender: z.string().refine(numeric).optional(),
+    group: z.boolean().optional(),
+    addressed: z.boolean().optional(),
+    files: z
+      .array(
+        z.strictObject({
+          reference: z
+            .string()
+            .regex(/^[\w-]{16}$/)
+            .optional(),
+          url: z.string().max(4096).optional(),
+          type: z.enum(["image", "file", "voice", "audio", "sticker", "video", "document"]),
+          bytes: z.number().int().nonnegative().max(2097152)
+        })
+      )
+      .max(8)
+      .optional()
   }),
-  z.strictObject({ ...packet, action: z.literal("claim"), mode }),
+  z.strictObject({
+    ...packet,
+    action: z.literal("claim"),
+    mode,
+    dropped: z.number().int().nonnegative().optional(),
+    attempts: z.number().int().nonnegative().optional()
+  }),
   z.strictObject({
     ...packet,
     action: z.literal("receipt"),
     requestId: z.string().regex(/^[a-f0-9]{64}$/),
-    state: z.enum(["sent", "failed", "unknown"])
+    state: z.enum(["sent", "failed", "unknown"]),
+    providerId: z.string().min(1).max(256).optional(),
+    providerAt: z.number().int().positive().optional()
   })
 ]);
 async function relay(req, res, cfg) {
@@ -104,7 +154,7 @@ async function relay(req, res, cfg) {
 async function handle(cfg, m) {
   await accounts.observe(cfg);
   if (m.action === "claim") return delivery.claim(access, cfg, m.mode);
-  if (m.action === "receipt") await delivery.finish(cfg.slot || cfg.channel, m.requestId, m.state);
+  if (m.action === "receipt") await delivery.finish(cfg, m.requestId, m.state, m);
   else {
     const client = await inbox.active(access, cfg);
     if (client) await inbox.ingest(cfg, client, m);
