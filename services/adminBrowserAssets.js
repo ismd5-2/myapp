@@ -217,6 +217,8 @@ const files = {
   "js/document-studio.js": {
     grants: ["settings.read", "layout.read", "email.read"]
   },
+  "css/incident-center.css": { grants: ["incidents.read"] },
+  "js/incident-filters.js": { grants: ["incidents.read"] },
   "js/incident-center.js": {
     grants: ["incidents.read"]
   },

@@ -1,3 +1,7 @@
+## [Sự cố · 1.191.0](ADMIN_ROADMAP_COMPLETION.md#sự-cố)
+
+Danh sách đếm hồ sơ đang xử lý trên mọi trang và cho phép lọc theo mức độ, hạn và phân công. Nhận xử lý dùng cùng giao dịch, phiên bản phân công, nhật ký và xác thực như chỉnh phân công. Trên điện thoại, mỗi dòng hiển thị dạng thẻ. Phần chi tiết có thể tải lại và sao chép liên kết.
+
 ## [Gửi ảnh và tin định dạng từ Admin · 1.190.0](ZALO_BOT.md#soạn-và-gửi-từ-admin)
 
 Zalo Bot kiểm tra ảnh trước khi chuyển đến nhà cung cấp. Bản xem trước và máy chủ dùng chung quy tắc HTML. Khi tách hai tin, hàng đợi lưu xác nhận ảnh và chỉ giữ tin chữ cho bước sau. Quyền gửi và hạn mức được kiểm tra lại cho mỗi tin.

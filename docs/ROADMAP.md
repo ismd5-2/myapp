@@ -1,3 +1,7 @@
+## [Nghiệm thu Sự cố · 1.191.0](ADMIN_ROADMAP_COMPLETION.md#sự-cố)
+
+Trên bản triển khai, đối chiếu hồ sơ quá hạn theo múi giờ website, thử hai người cùng nhận một hồ sơ kiểm thử và so sánh nhật ký. Kiểm tra tài khoản chỉ đọc, kết nối lại khi đang chỉnh phân công và điều hướng từ nhóm đến từng hồ sơ trên điện thoại.
+
 ## [Nghiệm thu trình soạn tin Zalo · 1.190.0](ZALO_BOT.md#soạn-và-gửi-từ-admin)
 
 Dùng nhóm thử có sự đồng ý của thành viên để đối chiếu ảnh xoay, màu và cỡ chữ trên thiết bị nhận. Kiểm tra lịch sử khi hết hạn mức sau tin đầu, đổi quyền hoặc mất phản hồi. Trước khi quay lui, xử lý hết các yêu cầu hai tin còn trong hàng đợi.

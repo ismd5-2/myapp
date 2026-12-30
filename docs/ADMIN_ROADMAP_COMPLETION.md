@@ -2,6 +2,14 @@
 
 ## Sự cố
 
+Trong **Hệ thống → Giám sát & sự cố → Sự cố**, năm thẻ lọc nhanh đếm hồ sơ đang hoạt động trên toàn hệ thống. Các thẻ có thể trùng nhau. Ví dụ, một hồ sơ nghiêm trọng đã quá hạn xuất hiện ở cả hai thẻ. Chọn một thẻ để thay bộ lọc hiện tại. Chọn lại để bỏ lọc nhanh. **Xóa bộ lọc** cũng đặt lại thứ tự. Khi xem một nhóm, mở **Tất cả nhóm** để trở về danh sách chung.
+
+Ở chế độ **Theo nhóm**, tổng hồ sơ bao gồm mọi thành viên khớp điều kiện. Chọn số hồ sơ để xem từng người phụ trách và hạn xử lý. Chuyển sang **Từng hồ sơ** để chọn riêng từng mục. **Chọn toàn bộ kết quả** gồm mọi hồ sơ khớp bộ lọc trên các trang, kể cả trong nhóm. Kiểm tra số lượng và nội dung đề xuất trước khi cập nhật hoặc chuyển hồ sơ đã giải quyết vào Thùng rác.
+
+Với quyền `incidents.write`, chọn **Nhận xử lý** trên hồ sơ chưa giao, xác nhận và xác thực lại nếu cần. Máy chủ lấy người nhận từ phiên hiện tại và giữ nguyên hạn, trạng thái. Nếu hồ sơ đã đóng hoặc được nhận ở phiên khác, hệ thống từ chối thao tác. Mở **Việc của tôi** để kiểm tra. Để trả lại hồ sơ, mở **Chỉnh phân công**, chọn **Chưa phân công** rồi lưu. Các thay đổi được ghi vào Diễn biến và nhật ký kiểm toán.
+
+Mở tên sự cố để xem nguồn, mã lỗi và các mốc thời gian. Biểu tượng sao chép ở đầu bảng chi tiết lấy liên kết đến đúng hồ sơ. Người mở cần quyền `incidents.read`. Với `system.read`, có thể theo Request ID sang nhật ký hoặc Trace ID sang truy vết khi có mã hợp lệ. Hãy kiểm tra thực tế trước khi đóng sự cố.
+
 Nhóm đã duyệt có thể tạm im email trong 15, 60, 240 hoặc 1.440 phút. Thay đổi dùng revision, xác thực lại và nhật ký kiểm toán. Bản ghi sự cố, log, số lượt phát sinh và hành động khắc phục vẫn tiếp tục. Nếu truy vấn chính sách MongoDB thất bại, luồng gửi email tiếp tục theo cấu hình hiện hành.
 
 Một hồ sơ mở lại ghi lần tái phát, thời điểm giải quyết trước đó và SHA được quan sát. Dòng thời gian hiển thị mốc deploy trùng SHA khi có dữ liệu, log và kiểm toán trùng request ID, cùng thay đổi cấu hình gần thời điểm trên cùng SHA. Các mốc cấu hình gần nhau phục vụ điều tra. Danh sách hỗ trợ sắp theo lượt tái phát hoặc thời gian tồn đọng và lưu bộ lọc theo tài khoản.
