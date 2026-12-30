@@ -1,20 +1,16 @@
 "use strict";
 window.renderZaloComposer = (
   form,
-  { t, el, box, button, field, options, submit, attach, accept, target, alive, markDirty }
+  { channel, t, el, box, button, field, options, submit, attach, accept, target, alive, markDirty }
 ) => {
   const format = window.ZaloFormat;
+  const telegram = channel === "telegram";
   form.classList.add("zalo-compose");
   form.dataset.uiNative = "";
   const mode = options(
     form,
     "formatting",
-    [
-      ["", t("plainText")],
-      ["rich", t("visual")],
-      ["html", "HTML"],
-      ["markdown", "Markdown"]
-    ],
+    [["", t("plainText")], ["rich", t("visual")], ["html", "HTML"], ...(telegram ? [] : [["markdown", "Markdown"]])],
     ""
   );
   mode.dataset.zaloMode = "";
@@ -97,11 +93,14 @@ window.renderZaloComposer = (
     ["strike", "s"]
   ])
     effects.append(tool(key, code, code.toUpperCase()));
-  const palette = group("colors");
-  for (const [key, color] of Object.entries(format.colors)) palette.append(tool(key, "c_" + color, "", color));
-  const sizes = group("fontSize");
-  for (const size of format.sizes) sizes.append(tool("size" + size, "f_" + size, String(size)));
-  sizes.append(tool("clearStyle", "clear", "Tx"));
+  if (telegram) effects.append(tool("clearStyle", "clear", "Tx"));
+  else {
+    const palette = group("colors");
+    for (const [key, color] of Object.entries(format.colors)) palette.append(tool(key, "c_" + color, "", color));
+    const sizes = group("fontSize");
+    for (const size of format.sizes) sizes.append(tool("size" + size, "f_" + size, String(size)));
+    sizes.append(tool("clearStyle", "clear", "Tx"));
+  }
   const selected = () =>
     text.selectionStart === text.selectionEnd ? [0, text.value.length] : [text.selectionStart, text.selectionEnd];
   function on(code) {
@@ -126,7 +125,7 @@ window.renderZaloComposer = (
     refresh();
   }
   function edit() {
-    // Match the unchanged prefix and suffix in UTF-16, the coordinate unit used by Zalo.
+    // Match the unchanged prefix and suffix in UTF-16, the coordinate unit used by both providers.
     const value = text.value;
     let start = 0,
       tail = 0;
@@ -141,13 +140,13 @@ window.renderZaloComposer = (
     refresh();
   }
   function encoded() {
-    if (mode.value === "html") return format.html(text.value);
+    if (mode.value === "html") return format.html(text.value, channel);
     if (mode.value === "markdown") return format.markdown(text.value);
     if (mode.value === "rich") return format.pack(text.value, marks);
     return { text: text.value };
   }
   function caption() {
-    const plain = !!file.files[0] && !split.checked;
+    const plain = !telegram && !!file.files[0] && !split.checked;
     if (plain && !mode.disabled) {
       if (mode.value) {
         draft = { mode: mode.value, raw: text.value, marks, active };
@@ -200,11 +199,12 @@ window.renderZaloComposer = (
     if (loadError) return loadError;
     if (loading) return "";
     if (sticker.value && (text.value || file.files[0])) return "stickerAlone";
-    if (sticker.value && !/^[\w-]{1,80}$/.test(sticker.value)) return "stickerInvalid";
+    if (sticker.value && (!/^[\w-]+$/.test(sticker.value) || sticker.value.length > (telegram ? 512 : 80)))
+      return "stickerInvalid";
     if (text.value && !text.value.trim()) return "emptyText";
     if (split.checked && !text.value.trim()) return "splitInvalid";
     if (draft?.invalid) return "captionInvalid";
-    if (text.value && !photo && /\.aac$/i.test(file.files[0]?.name || "")) return "voiceAlone";
+    if (!telegram && text.value && !photo && /\.aac$/i.test(file.files[0]?.name || "")) return "voiceAlone";
     return "";
   }
   function refresh() {
@@ -225,7 +225,10 @@ window.renderZaloComposer = (
     title.textContent = t(split.checked ? "previewSplit" : "preview");
     let error = problem();
     try {
-      showText(text.value ? encoded() : { text: "" });
+      const data = text.value ? encoded() : { text: "" };
+      if (telegram && file.files[0] && !split.checked && data.text.length > 1024) error ||= "captionLimit";
+      if (telegram && data.text_styles?.reduce((n, run) => n + run.st.length, 0) > 100) error ||= "styleLimit";
+      showText(data);
     } catch (e) {
       error ||= e.message;
       showText({ text: "" });

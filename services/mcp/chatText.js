@@ -18,4 +18,4 @@ function safeIncoming(value) {
     .replace(/[^\s@]+@[^\s@]+/gu, "[redacted]")
     .trim();
 }
-module.exports = { safeIncoming };
+module.exports = { safeIncoming, blocks: Symbol("MCP content") };

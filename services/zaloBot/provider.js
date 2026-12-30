@@ -12,7 +12,7 @@ module.exports = forChannels(({ channel }) => {
     "getWebhookInfo",
     "setWebhook",
     ...(telegram
-      ? ["getChatMember", "sendDocument", "deleteWebhook"]
+      ? ["getChatMember", "sendDocument", "deleteWebhook", "sendVoice", "sendChatAction", "getFile"]
       : ["testWebhook", "sendFile", "sendVoice", "deleteWebhook", "sendChatAction", "getUpdates"]),
     "sendMessage",
     "sendPhoto",
@@ -27,32 +27,32 @@ module.exports = forChannels(({ channel }) => {
     "getStarTransactions",
     "refundStarPayment"
   ]);
-  const types = {
-    png: ["photo", "image/png", "89504e470d0a1a0a"],
-    jpg: ["photo", "image/jpeg", "ffd8ff"],
-    pdf: ["file", "application/pdf", "255044462d"],
-    xlsx: ["file", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "504b0304"],
-    aac: ["voice", "audio/aac", "fff"]
-  };
+  function entities(data) {
+    if (!data.text_styles) return {};
+    const types = { b: "bold", i: "italic", u: "underline", s: "strikethrough" };
+    return {
+      entities: data.text_styles.flatMap(({ start, len, st }) =>
+        st.map(style => ({ type: types[style], offset: start, length: len }))
+      )
+    };
+  }
   const attachment = z.strictObject({
-    format: z.enum(telegram ? Object.keys(types) : files.formats),
-    ...(!telegram && { fileName: files.fileName.optional() }),
+    format: z.enum(telegram ? files.telegramFormats : files.formats),
+    fileName: files.fileName.optional(),
     base64: z
       .string()
-      .max(telegram ? 700000 : 70000000)
+      .max(70000000)
       .regex(/^[a-zA-Z0-9+/]+={0,2}$/)
   });
   function media(input) {
     const item = parse(attachment, input);
     const bytes = Buffer.from(item.base64, "base64");
     check(
-      bytes.length <= (telegram ? 512 * 1024 : files.limit(item.format)) &&
+      bytes.length <= files.limit(item.format) &&
         bytes.length >= (["txt", "csv"].includes(item.format) ? 1 : 8) &&
         (!item.fileName || item.fileName.toLowerCase().endsWith("." + item.format)) &&
         bytes.toString("base64") === item.base64 &&
-        (telegram
-          ? bytes.subarray(0, 8).toString("hex").startsWith(types[item.format][2])
-          : files.signature(item.format, bytes)),
+        files.signature(item.format, bytes),
       "invalid",
       400
     );
@@ -69,27 +69,31 @@ module.exports = forChannels(({ channel }) => {
         destination.reply_parameters = { message_id: data.replyId, allow_sending_without_reply: false };
       }
     }
-    if (!telegram) check(files.validStyle(data), "invalid", 400);
+    check(telegram ? files.validTelegramStyle(data) : files.validStyle(data), "invalid", 400);
     if (data.sticker) return { method: "sendSticker", fields: { ...destination, sticker: data.sticker } };
     if (!data.media)
       return {
         method: "sendMessage",
         fields: {
           ...destination,
-          ...(telegram && { link_preview_options: { is_disabled: true } }),
+          ...(telegram && { link_preview_options: { is_disabled: true }, ...entities(data) }),
           ...(!telegram && data.parse_mode && { parse_mode: data.parse_mode }),
           ...(!telegram && data.text_styles && { text_styles: data.text_styles }),
           text: parse(text, data.text)
         }
       };
     const file = media(data.media);
-    const [type, mime] = telegram ? types[file.format] : [files.family(file.format), files.mime[file.format]];
-    const field = telegram && type !== "photo" ? "document" : type;
+    const type = files.family(file.format, channel);
+    const mime = file.format === "ogg" ? "audio/ogg" : files.mime[file.format];
+    const field = telegram && type === "file" ? "document" : type;
     const fields = { ...destination };
     if (field === "file" && file.fileName) fields.file_name = file.fileName;
     if (fields.reply_parameters) fields.reply_parameters = JSON.stringify(fields.reply_parameters);
-    if (telegram && data.text) check(data.text.length <= 1024, "invalid", 400);
-    if (data.text && field !== "voice") fields.caption = parse(text, data.text);
+    if (telegram && data.text) {
+      check(data.text.length <= 1024, "invalid", 400);
+      if (data.text_styles) fields.caption_entities = JSON.stringify(entities(data).entities);
+    }
+    if (data.text && (telegram || field !== "voice")) fields.caption = parse(text, data.text);
     const boundary = "qit" + randomBytes(24).toString("hex");
     const prefix = "--" + boundary + "\r\nContent-Disposition: form-data; name=";
     const parts = Object.entries(fields)
@@ -133,7 +137,7 @@ module.exports = forChannels(({ channel }) => {
           ? 3500
           : method === "answerCallbackQuery"
             ? 1800
-            : !telegram && file?.body
+            : file?.body
               ? 60000
               : 12000
       );

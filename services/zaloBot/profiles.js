@@ -24,18 +24,17 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     [channel + "_private_messages_ack"]: "mcp." + channel + ".private.messages.ack",
     [channel + "_private_reply_preview"]: "mcp." + channel + ".private.reply.preview",
     [channel + "_private_reply_send"]: "mcp." + channel + ".private.reply.send",
-    ...(channel === "zalo" && {
-      zalo_attachment_read: "mcp.zalo.attachment.read",
-      zalo_asset_list: "mcp.zalo.assets.read",
-      zalo_asset_upload: "mcp.zalo.assets.upload",
-      zalo_voice_transcribe: "mcp.zalo.transcribe",
-      zalo_link_preview: "mcp.zalo.preview.link",
-      zalo_bot_info: "mcp.zalo.info",
-      zalo_chat_action: "mcp.zalo.typing",
-      zalo_send_voice: "mcp.zalo.voice.send",
-      zalo_send_file: "mcp.zalo.file.send",
-      zalo_send_sticker: "mcp.zalo.sticker.send"
-    })
+
+    [channel + "_attachment_read"]: "mcp." + channel + ".attachment.read",
+    [channel + "_asset_list"]: "mcp." + channel + ".assets.read",
+    [channel + "_asset_upload"]: "mcp." + channel + ".assets.upload",
+    [channel + "_voice_transcribe"]: "mcp." + channel + ".transcribe",
+    ...(channel === "zalo" && { zalo_link_preview: "mcp.zalo.preview.link" }),
+    [channel + "_bot_info"]: "mcp." + channel + ".info",
+    [channel + "_chat_action"]: "mcp." + channel + ".typing",
+    [channel + "_send_voice"]: "mcp." + channel + ".voice.send",
+    [channel + "_send_file"]: "mcp." + channel + ".file.send",
+    [channel + "_send_sticker"]: "mcp." + channel + ".sticker.send"
   };
   const names = Object.keys(scopes);
   const legacy = names.slice(0, 4);
@@ -61,20 +60,19 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (priv?.readIncoming) result.push(channel + "_private_messages_list");
     if (priv?.ackIncoming) result.push(channel + "_private_messages_ack");
     if (priv?.allowReply) result.push(channel + "_private_reply_preview", channel + "_private_reply_send");
-    if (channel === "zalo") {
-      const policies = [...groups.map(g => g.policy), priv].filter(Boolean);
-      const has = fn => policies.some(fn);
-      if (has(p => p.readIncoming && p.incomingTypes?.some(t => t !== "link"))) result.push("zalo_attachment_read");
-      if (has(p => p.readIncoming && p.incomingTypes?.includes("link"))) result.push("zalo_link_preview");
-      if (has(p => p.transcribe)) result.push("zalo_voice_transcribe");
-      if (has(p => p.botInfo)) result.push("zalo_bot_info");
-      if (has(p => p.typing)) result.push("zalo_chat_action");
-      if (has(p => p.library)) result.push("zalo_asset_list");
-      if (has(p => p.upload)) result.push("zalo_asset_upload");
-      for (const kind of ["voice", "file", "sticker"])
-        if (has(p => (p.upload || p.library) && p.types.some(f => f !== "text" && media.family(f) === kind)))
-          result.push("zalo_send_" + kind);
-    }
+    const policies = [...groups.map(g => g.policy), priv].filter(Boolean);
+    const has = fn => policies.some(fn);
+    if (has(p => p.readIncoming && p.incomingTypes?.some(t => t !== "link"))) result.push(channel + "_attachment_read");
+    if (channel === "zalo" && has(p => p.readIncoming && p.incomingTypes?.includes("link")))
+      result.push(channel + "_link_preview");
+    if (has(p => p.transcribe)) result.push(channel + "_voice_transcribe");
+    if (has(p => p.botInfo)) result.push(channel + "_bot_info");
+    if (has(p => p.typing)) result.push(channel + "_chat_action");
+    if (has(p => p.library)) result.push(channel + "_asset_list");
+    if (has(p => p.upload)) result.push(channel + "_asset_upload");
+    for (const kind of ["voice", "file", "sticker"])
+      if (has(p => (p.upload || p.library) && p.types.some(f => f !== "text" && media.family(f, channel) === kind)))
+        result.push(channel + "_send_" + kind);
     return result;
   }
   function validate(user, bot, p, personal) {
@@ -88,9 +86,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       check(
         !p.allowInitiate &&
           (p.audience !== "off") === p.readIncoming &&
-          (channel === "zalo"
-            ? p.types.includes("text") && (p.types.length === 1 || p.allowReply)
-            : p.types.length === 1 && p.types[0] === "text")
+          p.types.includes("text") &&
+          (p.types.length === 1 || p.allowReply)
       );
       check(!p.allowReply || can(user, channel + ".private.reply"), "unavailable", 403);
     } else {

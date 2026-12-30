@@ -33,6 +33,9 @@ async function deliver(cfg) {
   });
 }
 async function drain() {
+  const stale = { assetUntil: { $lte: new Date() }, requestId: { $exists: false } };
+  if (await Message.exists(stale))
+    await writes.run(() => Message.updateMany(stale, { $unset: { assetRef: 1, assetUntil: 1, reply: 1 } }));
   await page();
   if (await Message.exists({ wakeAt: { $lte: new Date() }, expires: { $gt: new Date() } }))
     await writes.run(lease => dispatch(access, lease));

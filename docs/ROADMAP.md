@@ -1,6 +1,10 @@
-## [Nghiệm thu hội thoại Messenger · 1.194.0](FACEBOOK_MESSENGER.md)
+## [Nghiệm thu hội thoại Messenger · 1.195.0](FACEBOOK_MESSENGER.md)
 
 Trên tài khoản thử được cấp phép, xác minh kết nối thường và E2EE, tên hội thoại riêng và nhóm, chọn đích trước khi gửi. Đối chiếu dữ liệu MCP khi chỉ cấp quyền hộp thư, khi thêm quyền xem tên hội thoại gần đây và sau khi thu hồi. Kiểm tra lại danh sách UID khi chuyển về chế độ giới hạn.
+
+## [Nghiệm thu đa phương tiện và Trung tâm API · 1.194.0](CHANNEL_API.md)
+
+Dùng bot và hội thoại thử có sự đồng ý. Kiểm tra tệp trước và sau ACK, thu hồi OAuth khi đang chờ, quyền Fanpage khi chuyển sang tài khoản cá nhân, ảnh rồi chữ đúng chủ đề Telegram và hủy xem trước API. Đối chiếu nhật ký khi nhà cung cấp chưa xác nhận. Không thử gửi trên tài khoản thật nếu chưa được phép.
 
 ## [Nghiệm thu Bí mật / Thông tin xác thực · 1.193.0](CREDENTIALS.md)
 

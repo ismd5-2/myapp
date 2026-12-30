@@ -125,3 +125,60 @@ test("Admin reports why the send form was rejected before queueing", () => {
   ])
     assert.throws(() => parseSend(schema, input), { i18nKey: "zalo." + key });
 });
+
+test("Telegram Admin sends supported UTF-16 entities for text, captions and the second step", async () => {
+  const telegram = require("../../services/zaloBot/adminMessage").telegram;
+  const input = { text: "🥣 <b>Xin</b> <u><i>chào</i></u>", parse_mode: "html" };
+  const expected = [
+    { type: "bold", offset: 3, length: 3 },
+    { type: "italic", offset: 7, length: 4 },
+    { type: "underline", offset: 7, length: 4 }
+  ];
+  const text = telegram.content(input);
+  assert.deepEqual(text, format.html(input.text, "telegram"));
+  const direct = provider.telegram.packet("-100:12", text);
+  assert.equal(direct.method, "sendMessage");
+  assert.equal(direct.fields.message_thread_id, 12);
+  assert.equal(direct.fields.text, "🥣 Xin chào");
+  assert.deepEqual(direct.fields.entities, expected);
+  assert.equal(direct.fields.parse_mode, undefined);
+  const webp = await picture().withMetadata().webp().toBuffer();
+  const media = image(webp);
+  const prepared = await telegram.prepare(null, { ...input, media });
+  assert.equal(prepared.payload.media.format, "jpg");
+  const meta = await sharp(Buffer.from(prepared.payload.media.base64, "base64")).metadata();
+  assert.equal(meta.exif, undefined);
+  const caption = provider.telegram.packet("-100:12", prepared.payload);
+  assert.equal(caption.method, "sendPhoto");
+  assert.ok(caption.body.includes('name="caption_entities"\r\n\r\n' + JSON.stringify(expected)));
+  assert.ok(caption.body.includes('name="caption"\r\n\r\n🥣 Xin chào'));
+  assert.ok(!caption.body.includes('name="parse_mode"'));
+  const split = await telegram.prepare(null, { ...input, media, separate: true });
+  assert.equal(split.topic, "photoThenText");
+  assert.deepEqual(split.payload.followUp, text);
+  assert.ok(!provider.telegram.packet("-100:12", split.payload).body.includes('name="caption'));
+});
+
+test("Telegram composer rejects unsafe markup and ranges before queuing", async () => {
+  const telegram = require("../../services/zaloBot/adminMessage").telegram;
+  const media = { format: "png" };
+  const html = text => ({ text, parse_mode: "html" });
+  const styled = (start, len, st) => ({ text: "🥣 ok", text_styles: [{ start, len, st }] });
+  for (const [input, reason] of [
+    [html("<h1>Heading</h1>"), "htmlTag"],
+    [html('<b color="red">Hi</b>'), "htmlAttribute"],
+    [html("<b>pass</b>word"), "secretText"],
+    [html("exa<i>mple</i>.org"), "linkText"],
+    [{ text: "*hello*", parse_mode: "markdown" }, "badStyles"],
+    [{ media, text: "x".repeat(1025) }, "captionLimit"],
+    [styled(0, 1, ["b"]), "badStyles"],
+    [styled(1, 2, ["u"]), "badStyles"],
+    [styled(0, 2, ["b", "b"]), "badStyles"],
+    [styled(0, 2, ["f_18"]), "badStyles"]
+  ])
+    assert.throws(() => telegram.content(input), { i18nKey: "telegram." + reason });
+  assert.equal(telegram.content({ media, text: "x".repeat(1025), separate: true }).text.length, 1025);
+  await assert.rejects(telegram.prepare(null, { media: image(Buffer.from("no image here")) }), {
+    i18nKey: "telegram.photoFormat"
+  });
+});

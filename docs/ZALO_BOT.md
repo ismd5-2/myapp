@@ -1,5 +1,9 @@
 # Zalo Bot và MCP trong QuangIT
 
+## Trung tâm API
+
+Mở **Trung tâm API** trên bot cần kiểm tra. Xem [12 phương thức, quyền, mẫu và lịch sử](CHANNEL_API.md#zalo-bot). Kiểm tra trước khi gỡ webhook hoặc lấy một bản cập nhật vì có thể ảnh hưởng đến nhận tin.
+
 ## Soạn và gửi từ Admin
 
 Tại **Zalo Bot → Người nhận**, mở **Gửi từ Admin** ở đúng cuộc trò chuyện.

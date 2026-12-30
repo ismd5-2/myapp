@@ -281,6 +281,17 @@ test(
         await page.waitForSelector("[data-fb-result] pre");
         assert.equal(await page.$("[data-fb-result] b"), null);
         assert.ok(await page.$eval("[data-fb-result]", n => n.innerText.includes("connected")));
+        await page.select("#fb-operation", "upload");
+        await page.$eval("#fb-arg-file", async input => {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 15;
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([blob], "example.jpg", { type: "image/jpeg" }));
+          input.files = transfer.files;
+          input.dispatchEvent(new Event("change"));
+        });
+        await page.waitForSelector('img[src^="data:image/png;base64,"]', { visible: true });
         await click(actions("fbBack"));
         await click(slot("fbConversations", "personal"));
         let read;
@@ -346,11 +357,19 @@ test(
         ]);
         assert.equal(await page.$eval(channel, n => n.value), "page");
         assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), false);
+        assert.equal(await page.$eval("#mcp-facebookPhotos", n => n.disabled), true);
+        await click("#mcp-facebookAttachments");
+        await click("#mcp-facebookReply");
+        await click("#mcp-facebookPhotos");
+        await click("#mcp-facebookReply");
+        assert.equal(await page.$eval("#mcp-facebookPhotos", n => n.disabled && !n.checked), true);
         await click("#mcp-facebookNotify");
         await page.select(channel, "personal");
         assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), true);
         await click("#mcp-facebookConversations");
         await click("#mcp-facebookRecent");
+        for (const option of ["Attachments", "Photos"])
+          assert.ok(await page.$eval("#mcp-facebook" + option, n => n.disabled && !n.checked && !n.offsetWidth));
         await page.$eval("#mcp-facebookReply", n => n.click());
         await page.select(channel, "page");
         for (const width of [320, 390, 1280]) {
@@ -365,7 +384,7 @@ test(
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             text: n.closest("fieldset").innerText
           }));
-          assert.deepEqual(result.flags, [false, false, false, false, false]);
+          assert.deepEqual(result.flags, Array(7).fill(false));
           assert.ok(await page.$eval("#mcp-facebookRecent", n => n.disabled));
           assert.ok(result.overflow <= 1, JSON.stringify({ lang, width, result }));
           assert.ok(result.text.includes(labels.facebookReply));

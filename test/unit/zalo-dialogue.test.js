@@ -133,6 +133,13 @@ test("Application logs hide opaque client and bot route parameters", () => {
     "/api/admin/core/mcp/clients/[client]/zalo-webhook"
   );
   assert.equal(logger.clean("/api/integrations/zalo/webhook/" + botRef), "/api/integrations/zalo/webhook/[bot]");
+  for (const name of ["zalo", "telegram", "mcp/facebook"]) {
+    const base = "/api/admin/core/" + name + "/api/";
+    assert.equal(
+      logger.clean(base + (name === "mcp/facebook" ? "personal-" : "") + botRef + "/preview"),
+      base + "[account]/preview"
+    );
+  }
 });
 test("File grants validate actual image data, bounded workbooks, AAC frames and PDF structure before scanning", async () => {
   const { validate } = require("../../services/zaloBot/assets");

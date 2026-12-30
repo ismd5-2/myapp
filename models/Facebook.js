@@ -28,13 +28,16 @@ const message = new Schema(
     sentAt: Date,
     expires: Date,
     body: String,
+    attachmentRefs: { type: [String], default: undefined },
     target: String,
     acknowledged: Boolean,
     wakeAt: Date,
     attempts: Number,
     requestId: String,
     digest: String,
-    reply: String,
+    reply: { type: String, select: false },
+    assetRef: String,
+    assetUntil: Date,
     deadline: Date,
     claimedAt: Date,
     state: String
@@ -47,6 +50,8 @@ message.index({ requestId: 1 }, { unique: true, sparse: true });
 message.index({ client: 1, generation: 1, _id: 1 });
 message.index({ channel: 1, state: 1, deadline: 1 });
 message.index({ contact: 1, since: 1 });
+message.index({ attachmentRefs: 1 }, { sparse: true });
+message.index({ assetUntil: 1 }, { sparse: true });
 message.index({ wakeAt: 1 }, { sparse: true });
 message.index({ expires: 1 }, { expireAfterSeconds: 0 });
 const nonce = new Schema({ _id: String, expires: Date }, options);

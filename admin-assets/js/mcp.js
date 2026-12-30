@@ -467,11 +467,25 @@ window.renderMcp = (panel, active) => {
     const facebookRecent = option("facebookRecent");
     const facebookAck = option("facebookAck");
     const facebookReply = option("facebookReply");
+    const facebookAttachments = option("facebookAttachments");
+    const facebookPhotos = option("facebookPhotos");
+    const syncPhotos = () => {
+      facebookPhotos.disabled = facebookAttachments.disabled || !facebookReply.checked;
+      if (facebookPhotos.disabled) facebookPhotos.checked = false;
+    };
+    facebookReply.addEventListener("change", syncPhotos);
     const facebookNotify = data.facebookNotify && option("facebookNotify");
     const resetChannel = () => {
       facebookAck.checked = facebookReply.checked = facebookConversations.checked = facebookRecent.checked = false;
       facebookRecent.disabled = !data.facebookSetup?.channels.some(c => c.slot === channel.value && c.managed);
       facebookRecent.parentElement.classList.toggle("d-none", facebookRecent.disabled);
+      const page = /^page(?:-|$)/.test(channel.value);
+      for (const input of [facebookAttachments, facebookPhotos]) {
+        input.checked = false;
+        input.disabled = !page;
+        input.parentElement.classList.toggle("d-none", !page);
+      }
+      syncPhotos();
       if (facebookNotify) {
         facebookNotify.checked = false;
         const available = data.facebookSetup?.channels.some(c => c.slot === channel.value && c.notify);
@@ -614,6 +628,8 @@ window.renderMcp = (panel, active) => {
         values.facebookAck = facebookAck.checked;
         values.facebookReply = facebookReply.checked;
         values.facebookNotify = !!facebookNotify?.checked;
+        values.facebookAttachments = !facebookAttachments.disabled && facebookAttachments.checked;
+        values.facebookPhotos = !facebookPhotos.disabled && facebookPhotos.checked;
       }
       const destination = destinations.find(d => values.tool === d.channel + "_group_send");
       if (destination) {
@@ -708,6 +724,8 @@ window.renderMcp = (panel, active) => {
       if (client.tools.includes("facebook_recent_conversations")) fields.append(note("facebookRecent"));
       if (client.facebookNotify) fields.append(note("facebookNotify", "info"));
       if (client.tools.includes("facebook_reply_send")) fields.append(note("facebookReply"));
+      if (client.tools.includes("facebook_attachment_read")) fields.append(note("facebookAttachments"));
+      if (client.tools.includes("facebook_photo_upload")) fields.append(note("facebookPhotos"));
     }
     for (const { channel, api } of bots)
       if (client[channel]) {

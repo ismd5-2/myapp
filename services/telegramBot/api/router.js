@@ -73,7 +73,9 @@ function router() {
       );
     if (op === "list") {
       const data = parse(
-        z.strictObject({ kind, after: key.optional(), event: z.enum(schema.updates).optional() }),
+        z
+          .strictObject({ kind, after: z.union([key, ref]).optional(), event: z.enum(schema.updates).optional() })
+          .refine(input => !input.after || (input.kind === "log" ? ref : key).safeParse(input.after).success),
         req.body
       );
       return res.apiSuccess(await list(b, data.kind, data.after, data.event));

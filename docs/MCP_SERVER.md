@@ -1,4 +1,4 @@
-# MCP Server · 1.194.0
+# MCP Server · 1.195.0
 
 Xem [Telegram Bot và MCP](TELEGRAM_BOT.md#cấp-quyền-mcp-hai-chiều) để cấu hình ứng dụng Telegram, ghép chủ đề, cấp từng quyền đọc, ACK và trả lời gốc. Bộ 10 công cụ dùng phạm vi mcp.telegram riêng. Các công cụ này không thuộc gói chỉ đọc.
 

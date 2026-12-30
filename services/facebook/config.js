@@ -64,6 +64,8 @@ function available(user) {
 }
 function binding(client, cfg = fromEnv(client.facebookChannel)) {
   if (client.facebookRecent && (cfg?.channel !== "personal" || !cfg.session)) return null;
+  const media = client.facebookAttachments === true || client.facebookPhotos === true;
+  if (media && (cfg?.channel !== "page" || (client.facebookPhotos && !client.facebookReply))) return null;
   const destination = client.facebookNotify ? cfg?.notify?.url.href : null;
   if (destination && destination === client.redirectUri) return null;
   if (client.facebookNotify && !destination) return null;
@@ -78,6 +80,8 @@ function binding(client, cfg = fromEnv(client.facebookChannel)) {
       client.facebookAck === true,
       client.facebookReply === true,
       ...(cfg.version ? [cfg.version] : []),
+      // Keep the original hash for existing text-only grants.
+      ...(media ? ["media-v1", client.facebookAttachments === true, client.facebookPhotos === true] : []),
       ...(client.facebookConversations ? ["conversations"] : []),
       ...(client.facebookRecent ? ["recent"] : [])
     )

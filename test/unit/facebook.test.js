@@ -44,7 +44,7 @@ test("Messenger is opt-in, bound to one admin, account, channel and exact permis
   assert.equal(facebook.authorized(user, { ...client, facebookChannel: "personal" }), false);
   assert.equal(facebook.authorized(user, { ...client, operationsRevision: null }), false);
   const info = directory(user, false).entries.filter(e => e.name.startsWith("facebook_"));
-  assert.equal(info.length, 9);
+  assert.equal(info.length, 11);
   const recent = managed =>
     directory(user, true, {}, [{ managed }]).entries.find(e => e.name === "facebook_recent_conversations");
   assert.equal(recent(false).allowed, false);
@@ -289,4 +289,135 @@ test("Go bridge verifies executable bytes, partial overrides and replacement on 
   assert.equal(bridgeBinary({ ...env, FBCHAT_E2EE_SHA256: "0".repeat(64) }), null);
   fs.writeFileSync(file, "modified");
   assert.equal(bridgeBinary(env), null);
+});
+
+test("Page media permissions are independent, explicitly bound and absent from personal Messenger", t => {
+  configure(t);
+  const client = {
+    tool: facebook.tool,
+    owner: user._id,
+    operationsRevision: "revision",
+    facebookChannel: "page",
+    facebookReply: true,
+    facebookAttachments: true,
+    facebookPhotos: true
+  };
+  client.binding = facebook.binding(client);
+  assert.ok(facebook.authorized(user, client));
+  for (const key of ["facebookAttachments", "facebookPhotos"]) {
+    assert.ok(!facebook.authorized(user, { ...client, [key]: false }));
+  }
+  assert.equal(facebook.binding({ ...client, facebookChannel: "personal" }), null);
+  assert.equal(facebook.binding({ ...client, facebookReply: false }), null);
+  assert.ok(!facebook.granted({ ...client, facebookChannel: "personal" }).includes("facebook_attachment_read"));
+  const registry = {};
+  facebook.register(
+    {
+      registerTool: (name, definition) => {
+        registry[name] = definition;
+      }
+    },
+    user,
+    client
+  );
+  assert.equal(registry.facebook_attachment_read.annotations.readOnlyHint, true);
+  assert.equal(registry.facebook_photo_upload.annotations.readOnlyHint, false);
+  const args = { replyToMessageRef: "a".repeat(24), eventId: "send", assetRef: "b".repeat(24) };
+  const schema = registry.facebook_reply_send.inputSchema;
+  assert.ok(schema.safeParse(args).success);
+  for (const extra of [
+    { text: "unexpected caption" },
+    { assetRef: undefined },
+    { recipient: "222" },
+    { photo: { base64: "AAAA" } }
+  ]) {
+    assert.ok(!schema.safeParse({ ...args, ...extra }).success);
+  }
+});
+test("Page extraction accepts only bounded Meta CDN locators on signed inbound attachments", () => {
+  const media = require("../../services/facebook/media");
+  const image = { type: "image", payload: { url: "https://scontent.xx.fbcdn.net/photo.jpg?token=abc" } };
+  const accepted = media.extract([
+    image,
+    { type: "file", payload: { url: "https://cdn.fbsbx.com/v/document.pdf?download=1" } },
+    { type: "audio", payload: { url: "https://cdn.fbsbx.com/v/voice.mp4" } }
+  ]);
+  assert.deepEqual(
+    accepted.map(item => item.type),
+    ["image", "file", "audio"]
+  );
+  assert.equal(accepted[1].format, "pdf");
+  assert.equal(media.extract(Array(12).fill(image)).length, 10);
+  for (const url of [
+    "https://scontent.fbcdn.net.example.org/a",
+    "https://fbcdn.net@127.0.0.1/a",
+    "http://cdn.fbsbx.com/img",
+    "https://scontent.xx.fbcdn.net:444/a",
+    "https://cdn.fbsbx.com/a#fragment"
+  ]) {
+    assert.deepEqual(media.extract([{ type: "image", payload: { url } }]), []);
+  }
+  assert.deepEqual(
+    media.extract([
+      null,
+      { type: "video", payload: image.payload },
+      { type: "file", payload: { url: "https://cdn.fbsbx.com/script.exe" } }
+    ]),
+    []
+  );
+});
+test("Page images are normalized before multipart delivery, without leaking metadata, URLs or caption", async t => {
+  const media = require("../../services/facebook/media");
+  const sharp = require("sharp");
+  const source = await sharp({ create: { width: 2, height: 3, channels: 3, background: "red" } })
+    .withMetadata({ orientation: 6 })
+    .jpeg()
+    .toBuffer();
+  const camera = Buffer.concat([source, Buffer.from("secret trailer")]).toString("base64");
+  await assert.rejects(media.normalize({ base64: camera }));
+  const photo = await media.normalize({ base64: camera }, true);
+  const meta = await sharp(Buffer.from(photo.base64, "base64")).metadata();
+  assert.equal(meta.width, 3);
+  assert.equal(meta.height, 2);
+  assert.equal(meta.exif, undefined);
+  const mock = t.mock.method(transport, "fetchJSON", async () => ({
+    ok: true,
+    json: async () => ({ recipient_id: "222", message_id: "mid" })
+  }));
+  const cfg = facebook.config("page", env);
+  const state = await sendPage(
+    cfg,
+    { peer: "222", photo, deadline: Date.now() + 5000 },
+    null,
+    new AbortController().signal
+  );
+  assert.equal(state, "sent");
+  const { body, headers } = mock.mock.calls[0].arguments[1];
+  assert.match(headers["content-type"], /^multipart\/form-data; boundary=/);
+  assert.equal(headers["content-length"], body.length);
+  assert.ok(body.includes(Buffer.from(photo.base64, "base64")));
+  assert.ok(body.includes('{"id":"222"}'));
+  assert.ok(body.includes('name="filedata"'));
+  assert.ok(!body.includes("secret trailer"));
+  assert.ok(!body.includes(cfg.token));
+});
+
+test("Personal image operations normalize still images without converting generic files", async () => {
+  const { adminFile } = require("../../services/facebook/media");
+  const sharp = require("sharp");
+  const image = await sharp({ create: { width: 7, height: 3, channels: 3, background: "red" } })
+    .webp()
+    .toBuffer();
+  const file = { name: "misleading.txt", mime: "text/plain", data: image.toString("base64") };
+  for (const name of ["upload", "goImage", "secureImage"]) {
+    const normalized = await adminFile(name, file);
+    assert.equal(normalized.mime, "image/jpeg");
+    assert.equal(normalized.name, "photo.jpg");
+    assert.equal((await sharp(Buffer.from(normalized.data, "base64")).metadata()).format, "jpeg");
+  }
+  const text = { ...file, data: Buffer.from("example").toString("base64") };
+  assert.deepEqual(await adminFile("upload", text), text);
+  assert.deepEqual(await adminFile("goFile", file), file);
+  await assert.rejects(adminFile("secureImage", text));
+  await assert.rejects(adminFile("upload", { ...text, name: "file.png" }));
 });

@@ -5,6 +5,7 @@ const { setTimeout: sleep } = require("node:timers/promises");
 const { Operation, Setup } = require("../../models/Facebook");
 const accounts = require("./accounts");
 const { validate } = require("./catalog");
+const { adminFile } = require("./media");
 const { id, wrap, unwrap } = require("../zaloBot/common");
 const AppError = require("../appError");
 
@@ -38,6 +39,7 @@ async function dispatch(row, { slot, name, values, confirmed }, { audit, authori
   const cfg = accounts.resolve(row, slot);
   if (!cfg?.session) unavailable();
   const args = validate(name, values, confirmed, cfg.session, cfg.account);
+  if (args.file) args.file = await adminFile(name, args.file);
   const context = binding(cfg, saved.run, saved.lease);
   const ticket = id(),
     match = { ...context, ticket };

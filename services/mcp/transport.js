@@ -310,7 +310,13 @@ async function serve(req, res, origin) {
         "zalo_asset_upload",
         "zalo_voice_transcribe",
         "zalo_chat_action",
-        "facebook_recent_conversations"
+        "facebook_recent_conversations",
+        "telegram_attachment_read",
+        "telegram_asset_upload",
+        "telegram_voice_transcribe",
+        "telegram_chat_action",
+        "facebook_attachment_read",
+        "facebook_photo_upload"
       ].includes(req.body?.params?.name)
         ? 50000
         : 3000

@@ -8,7 +8,7 @@ const { validation, day, hash, wrap, unwrap, id } = require("./common");
 const signalsByChannel = require("./signals");
 const optional = require("../optionalTransaction");
 const queue = require("../jobQueue");
-const segments = require("./segments");
+const segmentsByChannel = require("./segments");
 const providerByChannel = require("./provider");
 const linksByChannel = require("./links");
 
@@ -16,6 +16,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   const controls = select(controlsByChannel);
   const meters = select(metersByChannel);
   const assets = select(assetsByChannel);
+  const segments = select(segmentsByChannel);
   const conversations = select(conversationsByChannel);
   const { Archive, Delivery, Target, Bot, Meter } = models;
   const { check, parse } = validation(channel);
@@ -290,7 +291,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         if (winner.delivery !== requestId) return await finish("cancelled", "duplicate");
       }
       const payload = unwrap(row.body);
-      if (channel === "zalo" && row.source === "admin" && payload.media?.collectionRef)
+      if (row.source === "admin" && payload.media?.collectionRef)
         payload.media = await segments.read(bot.owner, payload.media);
       if (row.policyVersion) {
         await meters.rollover(bot, row, match, Date.now());
@@ -351,7 +352,6 @@ module.exports = forChannels(({ channel, label, models, select }) => {
           : { error: "limit" };
       if (
         result.receipt &&
-        channel === "zalo" &&
         row.source === "admin" &&
         row.topic === "photoThenText" &&
         !row.photoAcceptedAt &&
