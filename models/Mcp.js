@@ -120,6 +120,8 @@ const client = new Schema(
     waitTimeoutSeconds: { type: Number, min: 2, max: 300, validate: Number.isInteger },
     downloadBudget: { type: [Schema.Types.Mixed], default: undefined, select: false },
     attachmentBudget: { type: [Schema.Types.Mixed], default: undefined, select: false },
+    inboxHeartbeat: { type: Date, select: false },
+    inboxIncident: { type: Schema.Types.Mixed, select: false },
     facebookWatchUntil: { type: Schema.Types.Mixed, select: false },
     telegramWatchUntil: { type: Schema.Types.Mixed, select: false },
     facebookAllWait: { type: String, select: false },

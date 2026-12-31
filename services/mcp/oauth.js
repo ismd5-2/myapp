@@ -6,6 +6,7 @@ const AppError = require("../appError");
 const catalog = require("./catalog");
 const access = require("./policy");
 const sessions = require("./sessions");
+const { channelFor } = require("../zaloBot/inboxHealth");
 const { view } = require("./management");
 const { hash, nonce } = access;
 const tokenSeconds = 300;
@@ -304,8 +305,16 @@ async function exchange(req, origin) {
   // A new code supersedes every pending code for this registration. A
   // simultaneous reuse of the same refresh token invalidates its family.
   const update = body.grant_type === "authorization_code" ? { grant, generation: nonce() } : { grant };
+  const channel = issuing && channelFor(client.tool);
+  const reset = channel && {
+    inboxHeartbeat: 1,
+    [channel + "WatchUntil"]: 1,
+    [channel + "Wait"]: 1,
+    [channel + "PrivateWait"]: 1,
+    [channel + "AllWait"]: 1
+  };
   const persisted = !managed
-    ? await Client.updateOne(match, { $set: update })
+    ? await Client.updateOne(match, { $set: update, ...(reset && { $unset: reset }) })
     : issuing
       ? await sessions.insert(match, grant, now)
       : await Client.updateOne(match, { $set: { "sessions.$": grant } });

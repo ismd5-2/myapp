@@ -108,9 +108,7 @@ Khi rỗng, hai trường đầu là false và null. Endpoint có hạn mức ri
 
 ### Theo dõi và quay lui
 
-Nhật ký JSON `zalo.inbox.completed` có requestId do máy chủ cấp, waitId (null với status), instanceId, action, kind, wakeReason, durationMs, httpStatus và eventCount. Các bộ đếm `http_401_total`, `http_503_total`, `wait_replaced_total`, `rescan_recovered_total` tính theo tiến trình, loại yêu cầu và chế độ. Cảnh báo khi có hai 401 trong 60 giây, ba 503 liên tiếp, 409 thay lượt chờ hoặc ba lượt quét bù có tin trong 60 giây. Không dùng các bộ đếm này để kết luận lỗi của một tài khoản cụ thể.
-
-Worker kiểm tra theo lô tối đa 20 đăng ký mỗi 30 giây khi bot hoạt động, lấy các đăng ký đã chờ trong 24 giờ gần nhất và còn hạn gia hạn OAuth. `zalo.inbox.health` có mã ứng dụng đã băm, `wait_active` và `oldest_unacked_seconds`. Cảnh báo nếu không có lượt chờ nào sau hạn cuối cộng 45 giây hoặc tin chưa ACK lâu nhất đạt 60 giây. Kiểm tra agent có đang xử lý trước khi khởi động lại. Mỗi loại cảnh báo có khoảng nghỉ 5 phút trên từng tiến trình.
+Đối chiếu `zalo.inbox.completed` và `zalo.inbox.health` theo `clientRef`. Mất liên lạc 2 phút hoặc tồn tin 3 phút khi Agent ngừng báo đang xử lý sẽ có cảnh báo nhẹ. Sau 5 phút hoặc khi OAuth bị thu hồi, kiểm tra email sự cố và mã `inboxEpisode`. Xem [cấu hình heartbeat, gia hạn OAuth và phục hồi](MCP_SERVER.md#tự-phục-hồi-hộp-thư).
 
 Khi chuyển đổi, cập nhật đồng bộ web và worker trước khi đổi listener. Để quay lui, dừng listener chung, chuyển lại hai lượt chờ riêng, đọc bù từng hộp thư và dùng bản phát hành đã xác minh. Không cần chuyển đổi dữ liệu.
 
@@ -162,7 +160,7 @@ Mẫu đọc tối đa 10 tin mỗi trang và gọi `zalo_attachment_read` cho t
 1. Khi khởi động, bắt đầu từ đầu hộp thư chưa ACK. Khi hết giờ và không có tin, tiếp tục chờ với cursor trả về. Đối soát từ đầu sau mỗi 30–60 phút hoặc khi nhận `reason: "cursor_expired"`.
 2. Khi nhận tín hiệu, gọi `zalo_group_messages_list` bằng **cursor trước lượt chờ**. Dùng ngay `nextCursor` của tín hiệu sẽ bỏ qua các tin vừa báo. Trang đọc có thể ngắn hơn do giới hạn dung lượng. Chỉ chuyển tới `nextCursor` của trang đã đọc sau khi xử lý thành công. Nếu còn trang, tiếp tục ngay.
 3. Kiểm tra trùng theo `messageRef`, lưu ý định gửi và kết quả trước khi ACK. Mẫu cần thêm scope `mcp.zalo.messages.ack`. Khi lỗi xử lý hoặc ACK, giữ tin chưa xác nhận để đối soát. Đăng ký chỉ đọc cần tự lưu vị trí đã xử lý và chống trùng thay cho ACK.
-4. Khi mạng lỗi hoặc HTTP 5xx, chờ vài giây rồi nối lại bằng cursor an toàn cuối. Khi 401, dùng cùng bộ quản lý OAuth để làm mới một lần, lưu cặp token mới và kết nối lại. Tránh hai tiến trình dùng cùng refresh token. Nếu vẫn lỗi, kiểm tra lại ủy quyền. HTTP 403 yêu cầu kiểm tra quyền và nguồn. HTTP 400 báo tham số sai hoặc cursor không đúng phạm vi.
+4. Khi mạng lỗi hoặc HTTP 5xx, nối lại từ cursor an toàn rồi đối soát tin chưa ACK từ đầu. Khi 401, dùng cùng bộ quản lý OAuth để làm mới một lần, lưu cặp token mới và kết nối lại. Tránh hai tiến trình dùng cùng refresh token. Nếu vẫn lỗi, kiểm tra lại ủy quyền. HTTP 403 yêu cầu kiểm tra quyền và nguồn. HTTP 400 báo tham số sai hoặc cursor không đúng phạm vi.
 5. Mỗi đăng ký có một lượt chờ cho mỗi chế độ. Yêu cầu hợp lệ mới thay lượt cũ cùng chế độ. Bỏ `kind` vẫn dùng lượt của nhóm. Lượt cũ nhận 409 `wait_replaced` và nên dừng để tránh tranh kết nối. Ngắt HTTP sẽ hủy chờ. Giới hạn riêng 30 lượt chờ trong 60 giây trên mỗi ứng dụng, ngoài giới hạn HTTP chung. Khi gặp 429, tôn trọng `Retry-After`. Lượt chờ không trừ hạn mức gọi công cụ MCP.
 
 Trước khi tắt lịch kiểm tra cũ, đóng màn hình Agent, gửi một tin thử vào nhóm được phép và kiểm tra một lượt xử lý, ACK thành công, không có lượt gọi mô hình trong lúc rảnh. Ngắt mạng rồi gửi thêm tin để kiểm tra phát lại. Nếu nền tảng chỉ có thể chạy công cụ trong một lượt hội thoại, cần chạy tiến trình này ở nơi có thể gọi tác vụ của Agent.

@@ -2,6 +2,7 @@
 // Node 22+. Inject the authenticated MCP SDK client and the owner's model.
 // The model receives data only. It cannot choose tools, destinations or credentials.
 const { setTimeout: sleep } = require("node:timers/promises");
+const { listener } = require("./inbox-listener");
 function api(callTool) {
   return async function call(name, args = {}, blocks = false) {
     const result = await callTool("facebook_" + name, args);
@@ -17,7 +18,10 @@ async function handleConversation({
   allowMedia = false,
   onResult = () => {}
 }) {
-  const call = api(callTool);
+  const call = api((name, args) => {
+    signal?.throwIfAborted();
+    return callTool(name, args);
+  });
   const caps = await call("capabilities_get"),
     has = name => caps.tools.includes("facebook_" + name);
   const chat = { conversationRef };
@@ -113,55 +117,71 @@ async function handleConversation({
   await onResult(receipt);
   if (receipt.state === "sent" && has("messages_ack")) {
     const ids = ctx.turns.filter(m => m.text !== undefined && !m.replied).map(m => m.messageRef);
-    while (ids.length) await call("messages_ack", { messageRefs: ids.splice(0, 10) });
+    while (ids.length) {
+      signal?.throwIfAborted();
+      const messageRefs = ids.splice(0, 10);
+      const ack = await call("messages_ack", { messageRefs });
+      if (messageRefs.some(ref => !ack.acknowledged.includes(ref))) throw Error("Incomplete Messenger ACK");
+    }
   }
   return receipt;
 }
 
 async function watchFacebook(options) {
-  const {
-    origin,
-    getAccessToken,
-    callTool,
-    signal,
-    loadCursor = async () => null,
-    saveCursor = async () => {},
-    onError = () => {}
-  } = options;
-  const url = new URL("/mcp/facebook/events/wait", origin);
-  if (url.protocol !== "https:" || url.username || url.password) throw Error("Expected trusted HTTPS origin");
-  let cursor = await loadCursor(),
-    retries = 0;
-  while (!signal?.aborted) {
+  const { loadCursor = async () => null, saveCursor = async () => {} } = options;
+  const agent = listener("facebook", "private", options);
+  const { url, signal } = agent;
+  let cursor = await loadCursor();
+  const processed = new Set();
+  while (!signal.aborted) {
     if (cursor) url.searchParams.set("cursor", cursor);
     else url.searchParams.delete("cursor");
+    const { status, page, stopped, interrupted } = await agent.wait(302000);
+    if (stopped || signal.aborted) return;
+    if (cursor && (status === 400 || page?.reason === "cursor_expired")) {
+      cursor = null;
+      await saveCursor(null);
+      continue;
+    }
+    if (status !== 200) return { stopped: status };
+    if (page.reason === "insufficient_scope") return { stopped: 403 };
+    // Re-read unacknowledged events after an interruption, with the same
+    // message/revision keys and the same provider eventId for every replay.
+    if (interrupted && cursor) {
+      cursor = null;
+      await saveCursor(null);
+      continue;
+    }
+    const chats = new Map();
+    for (const event of page.events) {
+      if (!["message", "edit"].includes(event.kind || "message")) continue;
+      const key = [event.messageRef, event.revision || event.eventRef || 1].join(".");
+      if (processed.has(key)) continue;
+      if (!chats.has(event.conversationRef)) chats.set(event.conversationRef, []);
+      chats.get(event.conversationRef).push(key);
+    }
     try {
-      const token = await getAccessToken();
-      const response = await fetch(url, { headers: { Authorization: "Bearer " + token }, redirect: "error", signal });
-      if ([401, 403, 409].includes(response.status)) return { stopped: response.status };
-      if (response.status === 400 && cursor) {
-        cursor = null;
-        await saveCursor(null);
-        continue;
-      }
-      if (!response.ok) throw Error("Wait failed");
-      const page = await response.json();
-      if (page.reason === "insufficient_scope") return { stopped: 403 };
-      const chats = new Set(
-        page.events.filter(e => ["message", "edit"].includes(e.kind || "message")).map(e => e.conversationRef)
-      );
-      for (const conversationRef of chats) {
-        await handleConversation({ ...options, callTool, conversationRef });
-      }
+      if (chats.size)
+        await agent.processPage(async stop => {
+          const callTool = (name, args) =>
+            name === "facebook_messages_ack"
+              ? agent.safeCall(() => options.callTool(name, args), stop)
+              : options.callTool(name, args);
+          for (const [conversationRef, keys] of chats) {
+            stop.throwIfAborted();
+            await handleConversation({ ...options, signal: stop, callTool, conversationRef });
+            stop.throwIfAborted();
+            for (const key of keys) processed.add(key);
+            while (processed.size > 1000) processed.delete(processed.values().next().value);
+          }
+        });
       if (page.nextCursor) {
         await saveCursor(page.nextCursor);
         cursor = page.nextCursor;
       }
-      retries = 0;
     } catch (error) {
-      if (signal?.aborted) break;
-      await onError(error);
-      await sleep(Math.min(60000, 1000 * 2 ** Math.min(6, retries++)), undefined, { signal });
+      if (signal.aborted) return;
+      await agent.retry(error, error.retryAfter);
     }
   }
 }

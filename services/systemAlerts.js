@@ -4,6 +4,8 @@
 const logger = require("./logger");
 const emailTemplates = require("./emailTemplates");
 const email = require("./email");
+const layout = require("./emailLayout");
+const outbox = require("./emailOutbox");
 const config = require("./config");
 const AppError = require("./appError");
 
@@ -31,6 +33,8 @@ async function update(input = {}) {
   return settings();
 }
 async function notify(entry) {
+  // Inbox transitions are delivered through the durable, keyed queue below.
+  if (entry.inboxEpisode) return;
   const { enabled, recipient } = settings();
   if (!enabled || !recipient || !email.smtpSettings().host) return;
   if (await require("./incidentWorkspace").alertMuted(entry)) return;
@@ -44,7 +48,32 @@ async function notify(entry) {
     incident: entry
   });
 }
+async function notifyInbox(entry, recovered) {
+  const { enabled, recipient } = settings();
+  if (!enabled || !recipient || !email.smtpSettings().host) return false;
+  if (await require("./incidentWorkspace").alertMuted(entry)) return false;
+  const requestKey = "inbox:" + entry.inboxEpisode + (recovered ? ":recovered" : ":critical");
+  if (!recovered) {
+    await emailTemplates.send(
+      "critical",
+      recipient,
+      { time: entry.time, incident: entry },
+      { queued: true, requestKey }
+    );
+    return true;
+  }
+  const language = config.get("site_language", "vi");
+  const title = language === "en" ? "Inbox recovered" : "Hộp thư đã phục hồi";
+  const subject = "[" + config.get("app_name", "ISMD5") + "] " + title;
+  const text = [title, entry.message, entry.clientRef, entry.time].join(" · ");
+  const html = layout.render({ subject, bodyHtml: layout.textHtml(text), language });
+  await outbox.enqueue(
+    { to: recipient, subject, text, html, preformatted: true },
+    { kind: "inbox_recovered", requestKey }
+  );
+  return true;
+}
 function start() {
   logger.setAlertHandler(notify);
 }
-module.exports = { settings, update, notify, start };
+module.exports = { settings, update, notify, notifyInbox, start };

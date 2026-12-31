@@ -887,6 +887,7 @@ test("Long-poll counters, alerts and redaction stay independent per channel", t 
   t.mock.method(logger, "error", (name, meta) => alerts.push({ name, meta }));
   for (const channel of ["telegram", "facebook"]) {
     const trace = {
+      clientRef: "abcd1234abcd1234",
       requestId: "generated",
       waitId: "generated",
       kind: "all",
@@ -901,13 +902,13 @@ test("Long-poll counters, alerts and redaction stay independent per channel", t 
     assert.equal(last.meta.rescan_recovered_total, 3);
     assert.equal(last.meta.wait_replaced_total, 1);
     assert.deepEqual(
-      alerts.slice(-4).map(a => a.name),
+      records.filter(a => a.name.startsWith(channel + ".wait_")).map(a => a.name),
       ["wait_repeated_401", "wait_consecutive_503", "wait_replaced", "wait_rescan_recovered"].map(
         n => channel + "." + n
       )
     );
   }
-  assert.equal(alerts.length, 8);
+  assert.equal(alerts.length, 0);
   assert.doesNotMatch(JSON.stringify({ records, alerts }), /never-log/);
 });
 

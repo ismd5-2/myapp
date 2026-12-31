@@ -522,12 +522,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       };
     };
   }
-  async function status(client, kind, signal) {
+  async function oldest(client, filters, signal) {
     const now = new Date();
-    const kinds = kind === "all" ? ["PRIVATE", "GROUP"] : [kind.toUpperCase()];
     const row = await Event.findOne({
       ...scope(client),
-      $or: kinds.map(k => ({ kind: k, ...allowed(client, k, false) })),
+      $or: filters,
       revokedAt: null,
       acknowledgedAt: null,
       expires: { $gt: now },
@@ -535,11 +534,29 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     })
       .sort({ createdAt: 1 })
       .select("createdAt -_id")
+      .maxTimeMS(1500)
       .setOptions({ signal })
       .lean();
+    return row?.createdAt ?? null;
+  }
+  async function oldestAckable(client) {
+    const { groups = [], privatePolicy } = client[channel];
+    const targets = groups.filter(g => readable(g.policy, "GROUP") && g.policy.ackIncoming).map(g => g.groupRef);
+    const filters = [];
+    if (targets.length) filters.push({ kind: "GROUP", target: { $in: targets } });
+    if (readable(privatePolicy, "PRIVATE") && privatePolicy.ackIncoming) filters.push({ kind: "PRIVATE" });
+    return filters.length ? oldest(client, filters) : null;
+  }
+  async function status(client, kind, signal) {
+    const kinds = kind === "all" ? ["PRIVATE", "GROUP"] : [kind.toUpperCase()];
+    const received = await oldest(
+      client,
+      kinds.map(k => ({ kind: k, ...allowed(client, k, false) })),
+      signal
+    );
     return {
-      hasUnacknowledged: !!row,
-      oldestReceivedAt: row?.createdAt.toISOString() ?? null,
+      hasUnacknowledged: !!received,
+      oldestReceivedAt: received?.toISOString() ?? null,
       serverTime: new Date().toISOString()
     };
   }
@@ -614,6 +631,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     attachment,
     groupEvents,
     allEvents,
+    oldestAckable,
     status,
     activeClient,
     policyFor,

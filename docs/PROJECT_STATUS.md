@@ -1,3 +1,7 @@
+## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
+
+Web nhận heartbeat qua status. Worker kiểm tra tuổi tin theo quyền ACK và lưu trạng thái sự cố trên đăng ký. Hàng đợi email chống trùng theo đợt. Mẫu Agent dùng chung bộ quản lý OAuth, thời gian chờ thử lại và giới hạn xử lý.
+
 ## [Zalo và Telegram · 1.204.0](ZALO_MCP_DIALOGUE.md#thông-báo-một-lần)
 
 Chat riêng tự tiếp nhận tin đủ điều kiện theo phạm vi ứng dụng. Lời chào tắt mặc định. Trạng thái dừng và dấu xếp lời chào độc lập với phiên OAuth.

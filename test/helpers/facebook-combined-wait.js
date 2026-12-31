@@ -273,20 +273,23 @@ module.exports = async function combined(t, { endpoint, q, connect, callback, ca
     const info = t.mock.method(log, "info", () => {}),
       error = t.mock.method(log, "error", () => {});
     try {
-      const past = new Date(Date.now() - 90000);
+      const past = new Date(Date.now() - 310000);
       await Client.updateOne(where, { $set: { facebookWatchUntil: { all: past } } });
       await Message.updateOne({ _id }, { $set: { receivedAt: past } });
       await require("../../services/zaloBot/waitTelemetry").facebook.monitor();
       const entry = info.mock.calls.find(c => c.arguments[0] === "facebook.inbox.health").arguments[1];
       assert.equal(entry.wait_active, 0);
-      assert.ok(entry.oldest_unacked_seconds >= 60);
+      assert.ok(entry.oldest_unacked_seconds >= 300);
       assert.deepEqual(
         error.mock.calls.map(c => c.arguments[0]),
-        ["facebook.wait_inactive", "facebook.oldest_unacked"]
+        ["facebook.oldest_unacked"]
       );
     } finally {
       info.mock.restore();
       error.mock.restore();
     }
   });
+  await t.test("authenticated heartbeat, shared incident delivery, outbox replay and revocation", subtest =>
+    require("./inbox-health")(subtest, "facebook", app.id, endpoint, headers)
+  );
 };

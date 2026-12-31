@@ -321,6 +321,8 @@ Cầu nối ngoài chỉ chuyển văn bản và các sự kiện được hỗ 
 
 ### Chờ chung trên Messenger
 
+Từ 1.205.0, cập nhật Agent cùng `examples/inbox-listener.js` để tự gia hạn OAuth, báo đang xử lý mỗi 30 giây và đối soát sau gián đoạn. Xem [các ngưỡng giám sát và quy trình phục hồi](MCP_SERVER.md#tự-phục-hồi-hộp-thư).
+
 Nâng web và worker cùng SHA. Kiểm tra cấu hình Nginx cho `/mcp/facebook/events/wait` có `proxy_read_timeout 315s`. Cấu hình lại proxy đang hoạt động theo mẫu nếu cần. Khi rollback, chuyển agent về lượt chờ cũ trước.
 
 ```bash
