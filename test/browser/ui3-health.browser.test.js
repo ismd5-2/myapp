@@ -12,6 +12,106 @@ const createApp = require("../../app"),
   health = require("../../services/systemHealth"),
   email = require("../../services/email");
 const { httpClient, socketClient, until } = require("../helpers/core-client");
+
+// Drive the same socket as the page, with a controlled clock for samples and gaps.
+async function checkHealthControls(page, snapshot) {
+  const socket = services.realtime.io.sockets.sockets.get(await page.evaluate(() => App.socket.id));
+  health.unsubscribe(socket);
+  const sample = structuredClone(snapshot);
+  const start = Date.now() + 60000;
+  const at = seconds => new Date(start + seconds * 1000).toISOString();
+  sample.checkedAt = at(0);
+  sample.cpu.usagePercent = 82;
+  sample.cpu.status = "warning";
+  sample.disk = { status: "unknown" };
+  sample.socket.connections = 43;
+  sample.recovery = { status: "stale", backupCount: 7, lastBackupAt: at(-60), drillFresh: false };
+  sample.urlBlocklist = { status: "up" };
+  sample.labDr = { status: "unchecked", enabled: false, reason: "ldr_observer_disabled" };
+  const warning = { level: "warn", message: "Đường truyền chậm", requestId: "req-81", time: at(0), code: "SLOW" };
+  sample.errors = {
+    source: "memory",
+    items: [warning, { ...snapshot.errors.items[0], requestId: "invalid&status=4xx" }]
+  };
+  socket.emit("system:health", sample);
+  await page.waitForFunction(() =>
+    document.querySelector('[data-health-component="socket"] small').textContent.includes("43")
+  );
+  assert.equal(await page.$eval('[data-health-component="disk"] strong', el => el.textContent), "—");
+  await page.waitForFunction(() => document.querySelector(".health-peaks").textContent.includes("82%"));
+  await page.click("[data-health-attention]");
+  const visible = () =>
+    page.$$eval(".health-services details:not([hidden])", rows => rows.map(row => row.dataset.healthComponent));
+  assert.deepEqual(await visible(), ["smtp", "recovery"]);
+  await page.click('[data-health-component="recovery"] summary');
+  assert.ok(
+    await page.$eval(
+      '[data-health-component="recovery"]',
+      (el, date) => el.innerText.includes(App.formatDateTime(date)),
+      at(-60)
+    )
+  );
+  await page.click('[data-health-component="smtp"] summary');
+  await page.click("[data-health-history]");
+  await page.waitForFunction(() =>
+    document.querySelector("[data-smtp-history]")?.innerText.includes(App.t("nc.history_empty"))
+  );
+  await page.click('[data-health-level="warn"]');
+  await page.type("[data-health-search]", "duong truyen");
+  assert.equal(await page.$$eval("[data-health-error]", rows => rows.length), 1);
+  assert.ok(
+    await page.$eval("[data-health-count]", el =>
+      el.textContent.includes(App.t("frontend.system_health.memory_source"))
+    )
+  );
+
+  sample.checkedAt = at(5);
+  sample.cpu.usagePercent = 20;
+  sample.recovery.status = "up";
+  socket.emit("system:health", sample);
+  socket.emit("system:health", sample);
+  socket.emit("system:log", { ...warning, time: at(6), requestId: "req-82" });
+  await page.waitForFunction(() => document.querySelector("[data-health-errors]").textContent.includes("req-82"));
+  assert.equal(await page.$eval("[data-health-trend]", el => el.dataset.healthTrend), "2");
+  assert.deepEqual(await visible(), ["smtp"]);
+  assert.ok(await page.$('[data-health-component="smtp"][open] [data-smtp-history]'));
+  assert.equal(await page.$eval("[data-health-search]", el => el.value), "duong truyen");
+  assert.match(await page.$eval("[data-health-errors]", el => el.textContent), /×2/);
+  await page.$eval("[data-health-search]", el => {
+    el.value = "req-82";
+    el.dispatchEvent(new Event("input"));
+  });
+  assert.equal(await page.$$eval("[data-health-error]", rows => rows.length), 1);
+  await page.click('[data-health-level="error"]');
+  await page.click("[data-health-errors] button");
+  assert.equal(await page.$$eval("[data-health-error]", rows => rows.length), 2);
+  assert.equal(await page.$$eval("[data-health-errors] img", rows => rows.length), 0);
+  sample.checkedAt = at(30);
+  sample.smtp.status = "up";
+  socket.emit("system:health", sample);
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-health-trend]").dataset.healthTrend === "1" &&
+      document.querySelector(".health-peaks").textContent.includes("20%")
+  );
+  assert.deepEqual(await visible(), []);
+  assert.ok(
+    await page.$eval(".health-services", el => el.innerText.includes(App.t("frontend.system_health.all_clear")))
+  );
+  // The fixed site header can cover the switch after the filtered rows collapse.
+  await page.$eval("[data-health-attention]", el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.click("[data-health-attention]");
+  assert.equal((await visible()).length, 6);
+  await page.click("[data-health-history]");
+  assert.equal(await page.$("[data-smtp-history]"), null);
+  const links = await page.$$eval("[data-health-errors] a", els => els.map(el => el.getAttribute("href")));
+  assert.deepEqual(links, ["/admin?tab=logs&requestId=req-81"]);
+  await page.click("[data-health-errors] a");
+  await page.waitForFunction(() => document.querySelector('input[name="requestId"]')?.value === "req-81");
+  assert.equal(await page.$("[data-health-trend]"), null);
+  assert.equal(await page.evaluate(() => App.socket.listeners("system:health").length), 0);
+}
+
 test(
   "UI3 Health bounded snapshots, scoped sockets, SMTP grants and read lifecycle matrix",
   { skip: !process.env.UI3_HEALTH_MONGO_URI && "requires disposable UI3_HEALTH_MONGO_URI", timeout: 240000 },
@@ -106,11 +206,27 @@ test(
             await page.goto(base + "/admin?tab=health", { waitUntil: "networkidle0" });
             await page.waitForSelector("[data-health-error]");
             await page.waitForFunction(() => App.socket?.connected);
+            await page.evaluate(() => document.fonts.ready);
+            await page.waitForFunction(() => {
+              const chart = document.querySelector("[data-health-trend]");
+              return (
+                chart?.clientWidth > 0 && Math.abs(chart.clientWidth - chart.querySelector("svg")?.clientWidth) < 2
+              );
+            });
+            assert.ok(
+              await page.$eval(".health-center", el => !/frontend\.system_health\.|undefined|NaN/.test(el.innerText))
+            );
             assert.equal(await page.$$eval("[data-health-error]", els => els.length), 8);
             assert.equal(await page.$$eval("[data-health-errors] img", els => els.length), 0);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
             await page.$eval("[data-health-errors]", el => el.scrollIntoView({ block: "start" }));
             await page.screenshot({ path: "/tmp/ui3-health39-" + lang + "-" + theme + "-" + width + ".png" });
+            if (
+              (lang === "vi" && theme === "dark" && width === 390) ||
+              (lang === "en" && theme === "light" && width === 1280)
+            ) {
+              await checkHealthControls(page, snapshot);
+            }
             if (lang === "vi" && theme === "light" && width === 1280) {
               await page.waitForNetworkIdle({ idleTime: 300 });
               const before = reads.length;
@@ -130,6 +246,12 @@ test(
                     ? Promise.reject(new Error("Fixture Retry"))
                     : healthOriginal(url, options);
               });
+              assert.ok(
+                await page.$eval(
+                  "[data-health-delayed]",
+                  el => el.textContent === App.t("frontend.system_health.offline")
+                )
+              );
               await press(page, "login_security.refresh");
               await page.waitForSelector("[data-health-retry]");
               await page.evaluate(() => {

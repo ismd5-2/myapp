@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Sức khỏe hệ thống 1.208.0](docs/ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống) hiển thị xu hướng và đỉnh CPU, RAM, ổ đĩa trong phiên xem. Admin có thể lọc dịch vụ cần kiểm tra, xem số kết nối, nhận biết dữ liệu gián đoạn và tìm trong các nhóm lỗi gần đây bằng tiếng Việt không dấu. Bấm mã yêu cầu để mở nhật ký tương ứng. Giữ nguyên phân quyền và ngưỡng cảnh báo.
+
 - [Proxy & VPN 1.207.0](docs/OUTBOUND_PROXY_VPN.md) tự thêm dịch vụ dùng bộ gửi HTTP/HTTPS chung và tiện ích đã cài có quyền mạng vào Định tuyến. Tuyến mới kế thừa cấu hình hiện có. Có thể tìm theo tên hoặc mã, đặt tuyến riêng cho Facebook & Messenger và Quản lý Package. Quy tắc tiện ích vẫn còn khi gỡ và cài lại.
 
 - [Admin → GitHub 1.206.0](docs/GITHUB_APP_MANAGEMENT.md#duyệt-repository) thêm lọc theo trạng thái, sao chép SHA, đảo chiều so sánh và xem diff có màu. Tab giữ bộ lọc khi làm mới. Danh sách phân biệt PR đã gộp và đã đóng, cho tải tiếp khi trang Issues chỉ chứa PR. Hủy hoặc chạy lại job lỗi cần khớp lần thử và SHA. Cập nhật cùng phiên bản trình quản lý trên máy chủ để có đủ thông tin này.

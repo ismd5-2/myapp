@@ -21,7 +21,7 @@ Phạm vi mã nguồn: `public/js/admin.js` (nhóm `system`), `public/js/admin/s
 | `docker` | Docker | `admin-docker*.js` | `docker.read` |
 | `updates` | Cập nhật / Full CI | `admin-updates.js` | `updates.read` |
 | `mobileApp` | Mobile App | `admin/mobile-app.js` | `settings.read` |
-| `health` | Health | `system-health.js` | `system.read` |
+| `health` | Sức khỏe hệ thống | `system-health.js`, `system-health-metrics.js` | `system.read` |
 | `capacity` | SLO & công suất | `slo-capacity.js` | `system.read` |
 | `release-smoke` | Release Smoke | `release-smoke.js` | `system.read` |
 | `operations` | Chẩn đoán / cảnh báo | `admin-operations.js` | `system.read` |
@@ -52,6 +52,17 @@ Phần Hệ Thống Nâng Cao (`/admin?tab=core`) có trang hướng dẫn **kh�
 - Settings chỉ lưu các mặc định retention/cooldown được allowlist; không chạy cleanup, auto-purge luôn OFF. Notification delivery vẫn OFF nếu chưa có provider được duyệt; preview là dữ liệu mẫu, không gửi/ghi receipt.
 - Archive chỉ chuyển bản ghi failed đã kết thúc đủ điều kiện vào Trash; không tác động công việc/tài nguyên nguồn. ZIP chẩn đoán chứa projection đã lọc, cap 512 KiB JSON/768 KiB ZIP, được audit, tạo trong RAM và không lưu trên server. File tải xuống do người nhận quản lý.
 - Xác minh kết quả sau thao tác tại module gốc (ví dụ Backups/cron/CoreJob), xem audit/Trash cho archive và kiểm lại settings đã lưu. Không coi trạng thái projected `success`, realtime online hay `queued` là xác nhận end-to-end.
+
+### 2.2. Sức khỏe hệ thống
+
+Mở `/admin?tab=health` với quyền `system.read`. Chấm cạnh giờ kiểm tra báo kết nối cập nhật của trình duyệt. Số kết nối trong danh sách dịch vụ thuộc tiến trình đang trả lời, một người có thể có nhiều kết nối.
+
+1. Xem CPU, RAM và ổ đĩa. Biểu đồ dùng tối đa 120 mẫu trong 5 phút gần nhất của lần mở trang này. Mỗi mốc thời gian chỉ tính một lần. Sau khoảng gián đoạn dài hơn ba chu kỳ, biểu đồ bắt đầu lại. Nếu quá ba chu kỳ chưa có mẫu, kiểm tra mạng và dùng **Thao tác → Làm mới**. Khi đọc thất bại, chọn **Thử lại**.
+2. Bật **Cần kiểm tra** để xem dịch vụ gặp lỗi, có cảnh báo, thiếu kết quả hoặc cấu hình. Bộ lọc loại mục CI Lab DR chưa bật. Mở từng dòng để đọc chi tiết. Khi khôi phục có kết quả cũ, đối chiếu lần sao lưu, lần diễn tập và trạng thái bộ điều phối. Xác minh trực tiếp bản sao trước khi khôi phục.
+3. Mở **SMTP → Lịch sử SMTP** và **Tải thêm** để xem các lượt trước. Kiểm tra kết nối và xác nhận cảnh báo người nhận cần `system.write`. Phép thử kết nối không gửi thư. Xác nhận chỉ áp dụng sau khi đã xử lý địa chỉ bị từ chối.
+4. Lọc **Lỗi** hoặc **Cảnh báo**, tìm theo nội dung, đường dẫn, mã HTTP, mã lỗi hoặc ID yêu cầu đang hiển thị. Có thể gõ tiếng Việt không dấu. Bấm ID yêu cầu có liên kết để mở Nhật ký đã lọc theo mã đó. Số đếm là số nhóm trong mẫu gần nhất, giới hạn 8 nhóm từ tối đa 50 bản ghi trong vòng 24 giờ. Nếu MongoDB không phản hồi, dữ liệu tạm chỉ phản ánh bộ nhớ tiến trình. Mở **Xem nhật ký hệ thống** để tra cứu thêm.
+
+Bộ lọc và các dòng đang mở được giữ trong lúc nhận dữ liệu. Rời trang hủy yêu cầu đọc, bỏ theo dõi và xóa mẫu trong bộ nhớ trình duyệt. Kiểm tra SMTP đã gửi vẫn có thể hoàn tất.
 
 ## 3. Cấu trúc và độ sâu của mỗi hướng dẫn
 
