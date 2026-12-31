@@ -13,6 +13,7 @@ const files = {
   "css/backup-center.css": { grants: ["backups.read"] },
   "css/database-explorer.css": { grants: ["database.read"] },
   "css/workflow-studio.css": { grants: ["updates.read"] },
+  "css/github-center.css": { grants: ["updates.read"] },
   "css/task-center-header.css": {
     grants: ["system.read", "tasks.read"]
   },

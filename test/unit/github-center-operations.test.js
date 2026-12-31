@@ -6,6 +6,53 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const php = spawnSync("php", ["-r", "exit(PHP_VERSION_ID >= 80100 ? 0 : 1);"]);
+test(
+  "GitHub lists keep run attempts, full SHAs and valid UTF-8 on mixed GitHub pages",
+  { skip: php.status !== 0 },
+  () => {
+    const script = String.raw`
+    require 'scripts/production-updates.php';
+    function check($ok,$label) { if (!$ok) throw new RuntimeException($label); }
+    $sha = str_repeat('e',40);
+    $long = 'a'.str_repeat('đ',150);
+    $repo = productionRepository();
+    $api = static function($step,$path) use ($sha,$long,$repo) {
+      return match ($path) {
+        '' => ['id'=>PRODUCTION_REPOSITORY_ID,'private'=>true,'full_name'=>$repo,'default_branch'=>'main'],
+        '/commits?per_page=15&page=1' => [['sha'=>$sha,'commit'=>['message'=>$long."\nbody"]]],
+        '/tags?per_page=15&page=1' => [['name'=>'v1','commit'=>['sha'=>$sha]]],
+        '/releases?per_page=15&page=1' => [['name'=>'','tag_name'=>'v1','prerelease'=>true]],
+        '/issues?per_page=15&page=1&state=all' => array_fill(0,15,['title'=>'PR','pull_request'=>[]]),
+        '/pulls?per_page=15&page=1&state=all' => [
+          ['title'=>'Merged','merged_at'=>'2026-12-01','state'=>'closed','head'=>['ref'=>'fix/ui','sha'=>$sha]],
+          ['title'=>'Closed','state'=>'closed'], ['title'=>'Draft','draft'=>true,'state'=>'open']
+        ],
+        '/actions/runs?per_page=15&page=1' => ['workflow_runs'=>[
+          ['id'=>21,'name'=>'Tests','head_sha'=>$sha,'run_attempt'=>3,'head_branch'=>'fix/ui','conclusion'=>'failure',
+            'event'=>'pull_request','path'=>'.github/workflows/ci.yml','html_url'=>'https://github.com/elsewhere/project/actions/runs/21']
+        ]],
+        default => throw new RuntimeException('unexpected path '.$path)
+      };
+    };
+    $runs = githubCenterPage('runs',1,$api);
+    $run = $runs['rows'][0];
+    check($runs['visibility']==='private' && $run['runId']===21 && $run['attempt']===3 && $run['sha']===$sha,'run identity');
+    check($run['ref']==='fix/ui' && $run['controllable'] && $run['url']==='','run controls and scoped link');
+    $commit = githubCenterPage('commits',1,$api)['rows'][0];
+    check(strlen($commit['title'])===259 && $commit['sha']===$sha && json_encode($commit)!==false,'UTF-8 truncation');
+    check(githubCenterPage('tags',1,$api)['rows'][0]['sha']===$sha,'full tag SHA');
+    $release=githubCenterPage('releases',1,$api)['rows'][0];
+    check($release['title']==='v1' && $release['status']==='prerelease','unnamed prerelease');
+    $issues = githubCenterPage('issues',1,$api);
+    check($issues['rows']===[] && $issues['next'],'mixed page can continue');
+    $pulls = githubCenterPage('pulls',1,$api)['rows'];
+    check(array_column($pulls,'status')===['merged','closed','draft'] && $pulls[0]['ref']==='fix/ui','pull states');
+  `;
+    const result = spawnSync("php", ["-r", script], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  }
+);
+
 test("GitHub Center writes are scoped to the verified repo and fence stale sources", { skip: php.status !== 0 }, () => {
   const script = String.raw`
     require 'scripts/production-updates.php';
@@ -277,6 +324,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   const calls = [];
   const App = {
     t: key => key,
+    actionMenu: () => new Element("div"),
     formatDateTime: value => String(value),
     toast() {},
     ensureRecentAuth: async () => true,

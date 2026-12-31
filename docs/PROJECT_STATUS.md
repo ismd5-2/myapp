@@ -1,3 +1,7 @@
+## [Admin → GitHub · 1.205.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
+
+Màn hình GitHub hiển thị repository, phạm vi truy cập, nhánh mặc định và trạng thái Full CI. Từng tab có tìm kiếm riêng trong dữ liệu đã tải. API hủy và chạy lại đối chiếu lần thử cùng SHA trên máy chủ. Kiểm thử Chromium dùng phiên Admin, quyền đọc giới hạn và phản hồi GitHub mô phỏng.
+
 ## [Zalo và Telegram · 1.204.0](ZALO_MCP_DIALOGUE.md#thông-báo-một-lần)
 
 Chat riêng tự tiếp nhận tin đủ điều kiện theo phạm vi ứng dụng. Lời chào tắt mặc định. Trạng thái dừng và dấu xếp lời chào độc lập với phiên OAuth.

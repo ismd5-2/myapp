@@ -1,3 +1,7 @@
+## [Nghiệm thu Admin → GitHub · 1.205.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
+
+Sau cập nhật, đối chiếu repository, nhánh, SHA, số lần thử và trạng thái PR với GitHub. Kiểm tra tài khoản chỉ đọc không có thao tác ghi. Xác minh việc từ chối lần thử cũ bằng fixture, tránh hủy lượt kiểm tra đang chạy trên production.
+
 ## [Nghiệm thu chat riêng · 1.204.0](TELEGRAM_BOT.md#thông-báo-một-lần)
 
 Với bot thử đã được phép, đối chiếu tin đầu, gửi trùng, thông báo tùy chỉnh và phản hồi. Thử dừng, kết nối lại rồi bật lại. Kiểm tra nhóm và tài khoản ngoài phạm vi vẫn bị cách ly.

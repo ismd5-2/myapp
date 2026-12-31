@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Admin → GitHub 1.205.0](docs/GITHUB_APP_MANAGEMENT.md#duyệt-repository) thêm lọc theo trạng thái, sao chép SHA, đảo chiều so sánh và xem diff có màu. Tab giữ bộ lọc khi làm mới. Danh sách phân biệt PR đã gộp và đã đóng, cho tải tiếp khi trang Issues chỉ chứa PR. Hủy hoặc chạy lại job lỗi cần khớp lần thử và SHA. Cập nhật cùng phiên bản trình quản lý trên máy chủ để có đủ thông tin này.
+
 - [Zalo](docs/ZALO_MCP_DIALOGUE.md#thông-báo-một-lần) và [Telegram](docs/TELEGRAM_BOT.md#thông-báo-một-lần) 1.204.0 nhận tin riêng đầu tiên qua MCP, bỏ tin nhắn yêu cầu kích hoạt và cho phép đặt lời chào một lần. Lệnh `/ai off` được ghi nhớ khi kết nối lại.
 
 - [MCP 1.203.1](docs/MCP_ATTACHMENTS.md) phân biệt thiếu cấu hình quét, lỗi clamd, tệp bị chặn, lỗi định dạng và quyền khi tải lên Zalo, Telegram. Zalo kiểm tra khung MP3 gửi đi. AWS hỗ trợ [gắn socket riêng cho Zalo](docs/ZALO_CLAMD.md) sau khi quản trị viên chuẩn bị máy quét. Không tự bật dịch vụ.

@@ -3173,10 +3173,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderPackages(host, active, tableShell, summary));
       } else if (id === "githubCenter") {
-        await Promise.all([
-          loadScript("/api/admin/assets/js/admin-github-center.js"),
-          loadScript("/api/admin/assets/js/admin-github-configuration.js")
-        ]);
+        await loadScript("/api/admin/assets/js/admin-github-center.js");
         if (destroyed || current !== id || !host.isConnected) return;
         own(id, window.renderGithubCenter(host, { vi, has, loadScript }));
       } else if (id === "codeEditor") {
