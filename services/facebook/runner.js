@@ -8,19 +8,25 @@ const { bridge } = require("./hooks");
 const { bridgeBinary } = require("./bridgeBinary");
 const { allowedPeer, numeric, connectionIssues } = require("./config");
 const { z } = require("zod");
-// Only on the signed private pipe. This packet can terminate a session, never authenticate it.
-const failure = z.strictObject({
+// Private signed pipe only. The external webhook cannot request extra startup time.
+const envelope = {
   account: z.string().refine(numeric),
-  action: z.literal("connectionError"),
   at: z.number().int(),
-  nonce: z.string().regex(/^[a-f0-9]{32}$/),
+  nonce: z.string().regex(/^[a-f0-9]{32}$/)
+};
+const failure = z.strictObject({
+  ...envelope,
+  action: z.literal("connectionError"),
   reason: z.enum(connectionIssues)
 });
+const startup = z.strictObject({
+  ...envelope,
+  action: z.literal("goStartup"),
+  seconds: z.number().int().min(1).max(420)
+});
 const result = z.strictObject({
-  account: z.string().refine(numeric),
+  ...envelope,
   action: z.literal("operationResult"),
-  at: z.number().int(),
-  nonce: z.string().regex(/^[a-f0-9]{32}$/),
   ticket: z.string().regex(/^[\w-]{24}$/),
   ok: z.boolean(),
   output: z.string().max(3000000)
@@ -43,7 +49,10 @@ function launch(cfg, run, probe, onPacket) {
     }
   );
   const socket = child.stdio[3];
-  let timer, outstanding, timeout;
+  let timer,
+    outstanding,
+    timeout,
+    cancelled = false;
   function stop() {
     clearTimeout(timer);
     socket?.destroy();
@@ -61,11 +70,13 @@ function launch(cfg, run, probe, onPacket) {
   }
   async function processPackets() {
     if (!socket) throw Error("missing_pipe");
-    watchdog(cfg.session.e2ee ? 120000 : 45000);
+    // Bound the session/ID check separately from the SDK's multi-phase Go handshake.
+    watchdog(45000);
     socket.setEncoding("utf8");
     socket.write(JSON.stringify({ account: cfg.account, run, probe, key: cfg.key, ...cfg.session }) + "\n");
     let buffer = "",
-      sequence = 0;
+      sequence = 0,
+      ready = false;
     for await (const bytes of socket) {
       buffer += bytes;
       if (buffer.length > (outstanding ? 3100000 : 65536)) throw Error("invalid_frame");
@@ -79,11 +90,15 @@ function launch(cfg, run, probe, onPacket) {
       if (!equal(buffer.slice(0, 64), mac)) throw Error("invalid_signature");
       buffer = "";
       const parsed = JSON.parse(raw);
-      if (parsed.action === "connectionError") {
-        const diagnostic = failure.parse(parsed);
-        if (diagnostic.account !== cfg.account || Math.abs(Date.now() - diagnostic.at) > 60000)
-          throw Error("invalid_packet");
-        return diagnostic.reason;
+      if (parsed.account !== cfg.account || Math.abs(Date.now() - parsed.at) > 60000) throw Error("invalid_packet");
+      if (parsed.action === "connectionError") return failure.parse(parsed).reason;
+      if (parsed.action === "goStartup") {
+        if (!cfg.session.e2ee || sequence !== 1) throw Error("invalid_startup");
+        const { seconds } = startup.parse(parsed);
+        // One bounded window, including five seconds for the final signed reply.
+        watchdog((seconds + 5) * 1000, "goTimeout");
+        socket.write("null\n");
+        continue;
       }
       const packet = parsed.action === "operationResult" ? result.parse(parsed) : bridge.parse(parsed);
       if (packet.action === "operationResult") {
@@ -91,16 +106,17 @@ function launch(cfg, run, probe, onPacket) {
         outstanding = null;
       } else if (raw.length > 65536) throw Error("invalid_frame");
       if (
-        packet.account !== cfg.account ||
-        Math.abs(Date.now() - packet.at) > 60000 ||
         (packet.mode &&
           packet.mode !== (cfg.session.e2ee ? "e2ee" : "standard") &&
           !(cfg.session.e2ee && packet.action === "receive" && packet.mode === "standard")) ||
         (packet.peer && !packet.group && !allowedPeer(cfg.session, packet.peer, cfg.account)) ||
-        ((sequence === 1 || probe) && packet.action !== "claim")
+        ((!ready || probe) && packet.action !== "claim")
       )
         throw Error("invalid_packet");
-      if (packet.action === "claim") watchdog(24000, "offline");
+      if (packet.action === "claim") {
+        ready = true;
+        watchdog(24000, "offline");
+      }
       const reply = await onPacket(packet);
       if (reply?.operation) {
         if (outstanding || probe) throw Error("unexpected_operation");
@@ -117,11 +133,18 @@ function launch(cfg, run, probe, onPacket) {
       return timeout || issue;
     } catch (error) {
       if (timeout) return timeout;
+      if (cancelled && error.code === "ERR_STREAM_PREMATURE_CLOSE") return;
       throw error;
     } finally {
       stop();
     }
   }
-  return { stop, done: runChild() };
+  return {
+    stop() {
+      cancelled = true;
+      stop();
+    },
+    done: runChild()
+  };
 }
 module.exports = { launch };

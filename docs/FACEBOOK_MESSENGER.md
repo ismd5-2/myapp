@@ -1,4 +1,4 @@
-# Facebook & Messenger · 1.196.0
+# Facebook & Messenger · 1.200.1
 
 Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI xử lý tin mới theo từng quyền OAuth. Cầu nối cá nhân tích hợp có thêm quyền tệp, nhóm và bản nháp. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Fanpage có thể nhận thêm ảnh, âm thanh, tài liệu và trả lời bằng ảnh khi cấp quyền riêng. Quyền đọc tên và loại hội thoại gần đây được cấp riêng. Mặc định không có kết nối.
 
@@ -76,7 +76,24 @@ Danh mục gồm 46 thao tác cơ bản và 19 thao tác khi chọn Go/E2EE. Gi�
 - API riêng `POST /api/admin/core/mcp/facebook/operations` kiểm tra phiên Admin, thiết bị, quyền, chủ sở hữu và phiên bản. Web và worker trao đổi yêu cầu và kết quả đã mã hóa qua MongoDB, gắn với đúng lượt chạy và quyền giữ kết nối. Lệnh được nhận một lần, không tự phát lại, hết hạn sau 40 giây. Nhật ký kiểm toán chỉ ghi tên thao tác và quyết định. Tệp tải lên Messenger thường dùng thư mục tạm riêng trong khi tải.
 - Chạy `python3 -B -m unittest discover -s integrations/facebook` ở thư mục gốc với Python đã cài gói và Node.js của dự án để đối chiếu danh mục và chữ ký hàm khi nâng phiên bản. Kiểm thử mô phỏng không xác nhận khả năng hoạt động của dịch vụ Facebook.
 
+## Khi Messenger thường chạy nhưng Go/E2EE chưa kết nối
+
+1. Mở đúng thẻ tài khoản, chọn **Tải lại** và đối chiếu bốn số cuối của ID. Kiểm tra mục **Kiểu kết nối**. Chỉ thực hiện phép thử sau trên thẻ đã cấu hình Go và E2EE.
+2. Chọn **Kiểm tra kết nối** một lần khi cầu nối đang dừng. Sau khi xác minh phiên và ID, Go cần kết nối Messenger và chờ kênh mã hóa. Chờ khoảng 7 phút nếu cần hoặc chọn **Dừng** để hủy. Các công cụ đọc và gửi vẫn khóa trong lúc kiểm tra.
+3. Nếu thấy **Kiểm tra đạt · Đã dừng**, chọn **Khởi động**. Chờ **Đã kết nối Messenger** trước khi mở cuộc trò chuyện. Chỉ khởi động khi muốn duy trì kết nối.
+4. Nếu thất bại, xem thời điểm và thông báo mới trên thẻ. Khi đã xác minh phiên và ID, kiểm tra bước gặp lỗi trước khi quyết định đổi cấu hình.
+
+| Thông báo | Hướng xử lý |
+|---|---|
+| Không khởi tạo được Go | Kiểm tra phiên bản SDK, quyền thực thi và SHA-256 trong dịch vụ chạy tác vụ. |
+| Go chưa kết nối được với Messenger | Kiểm tra mạng đi từ máy chủ và trạng thái Messenger. Bước mở E2EE chưa chạy. |
+| Xác minh thêm khi kết nối qua Go | Mở Facebook và Messenger chính thức để kiểm tra yêu cầu bảo mật. Dừng thử lại cho đến khi hoàn tất. |
+| E2EE chưa sẵn sàng hoặc mất trạng thái thiết bị | Kiểm tra thiết bị và thông báo trong Messenger. Không chia sẻ khóa thiết bị, mã xác minh hay dữ liệu phiên. |
+| Go hết thời gian chờ | Ghi lại thời điểm kiểm tra và thông báo trên thẻ. Kiểm tra mạng máy chủ và dịch vụ Messenger trước lần thử tiếp theo. |
+
 ## Vận hành cầu nối tích hợp
+
+Dùng cùng phiên bản cho web và worker. Bước xác minh phiên có giới hạn riêng. Sau đó cầu nối Go báo một lần thời gian khởi tạo của SDK qua kênh nội bộ đã xác thực. fbchat-v2 2.4.3 cho phép 395 giây cho một lượt. Worker dành thêm 5 giây nhận kết quả, chỉ công nhận kết nối khi cả Messenger và E2EE sẵn sàng. Sau khi kết nối, giới hạn mất liên lạc vẫn là 24 giây. Không tự chuyển sang tin thường khi E2EE lỗi.
 
 Ảnh Docker cài sẵn Python và các wheel đã khóa phiên bản, kiểm SHA-256 theo `integrations/facebook/requirements.lock`. Không mở cổng hoặc thay Compose. Với cài đặt native trên Linux, cài vào môi trường Python từ 3.10 và bảo đảm lệnh `python3` của web và worker dùng đúng môi trường này.
 

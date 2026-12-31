@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Messenger Go/E2EE 1.200.1](docs/FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối) sửa lỗi dừng cầu nối sau 120 giây khi SDK còn chờ kết nối. Thẻ tài khoản hướng dẫn thời gian chờ và phân biệt lỗi khởi tạo Go, kết nối Messenger, xác minh và E2EE.
+
 - [Messenger MCP 1.200.0](docs/FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) thêm `kind=all`, `kind=group` và trạng thái tin chưa ACK. Đối chiếu tin chưa xử lý, đồng thuận, nhóm và phiên kết nối. Giữ luồng cũ cho Fanpage.
 
 - [Telegram MCP 1.199.0](docs/TELEGRAM_BOT.md#chờ-chung-hai-hộp-thư) hỗ trợ `kind=all` với hai cursor độc lập và kiểm tra tin chưa ACK qua `inbox/status`. Mặc định vẫn chờ nhóm.
