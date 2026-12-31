@@ -1,3 +1,7 @@
+## [Nghiệm thu Admin → GitHub · 1.206.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
+
+Sau cập nhật, đối chiếu repository, nhánh, SHA, số lần thử và trạng thái PR với GitHub. Kiểm tra tài khoản chỉ đọc không có thao tác ghi. Xác minh việc từ chối lần thử cũ bằng fixture, tránh hủy lượt kiểm tra đang chạy trên production.
+
 ## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
 
 Trên tài khoản thử từng kênh, kiểm tra gia hạn OAuth, ngắt mạng giữa xử lý và ACK, đối chiếu một phản hồi và một cặp email khi khôi phục. Xác nhận tiến trình Agent bên ngoài đã cập nhật cùng bộ lắng nghe.
