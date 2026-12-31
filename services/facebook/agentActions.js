@@ -1,6 +1,6 @@
 "use strict";
 const AppError = require("../appError");
-const { Work, Agent, Message } = require("../../models/Facebook");
+const { Work, Agent, Message, Consent } = require("../../models/Facebook");
 const accounts = require("./accounts");
 const pipe = require("./mailbox");
 const inbox = require("./inbox");
@@ -230,6 +230,35 @@ async function readFile(cfg, client, { messageRef, attachmentRef }, speech, guar
   await inbox.one(client, messageRef);
   return result;
 }
+async function waiting(client) {
+  if (!client) return 0;
+  const [result] = await Consent.aggregate([
+    {
+      $match: {
+        ...inbox.live(client),
+        enabled: true,
+        latest: { $exists: true },
+        lastAt: { $lte: new Date(Date.now() - 15 * 60000) },
+        ...(!has(client, "groups") && { group: { $ne: true } })
+      }
+    },
+    {
+      $lookup: {
+        from: Message.collection.name,
+        localField: "latest",
+        foreignField: "messageRef",
+        pipeline: [
+          { $match: { ...inbox.live(client), acknowledged: false, removed: { $ne: true }, state: { $ne: "sent" } } },
+          { $project: { _id: 1 } }
+        ],
+        as: "pending"
+      }
+    },
+    { $match: { "pending.0": { $exists: true } } },
+    { $count: "count" }
+  ]).option({ maxTimeMS: 1800 });
+  return result?.count || 0;
+}
 async function health(cfg) {
   const row = await accounts.read();
   const slot = accounts.stored(row, cfg.slot || cfg.channel);
@@ -255,4 +284,4 @@ async function health(cfg) {
     })
   };
 }
-module.exports = { blocks, run, asset, assets, readFile, health, productRef, interact, info };
+module.exports = { waiting, blocks, run, asset, assets, readFile, health, productRef, interact, info };

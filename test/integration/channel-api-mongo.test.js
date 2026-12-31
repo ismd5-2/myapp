@@ -191,14 +191,14 @@ test(
       grant: { issuedAt: new Date(Date.now() - 30000) }
     };
     t.mock.method(inbox, "active", async (_access, cfg) => (cfg.channel === "page" ? client : null));
-    const cfg = { account: "4444", channel: "page" };
+    const cfg = await require("../../services/facebook/accounts").get("page");
     const incoming = (text, age) =>
       inbox.ingest(cfg, client, { peer: "5555", mid: id(), text, mode: "page", timestamp: Date.now() - age });
-    await incoming("/ai on", 20000);
     await incoming("Example", 10000);
     const read = { method: "messages", params: {} };
     const { messages } = await fb("execute", execute(read, (await fb("preview", read)).ticket));
     assert.equal(messages.length, 1);
+    assert.equal(messages[0].text, "Example");
     const photo = await require("sharp")({ create: { width: 2, height: 2, channels: 3, background: "red" } })
       .webp()
       .toBuffer();

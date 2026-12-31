@@ -90,6 +90,13 @@ async function participation(cfg, client, peer, mode, contact, text, timestamp) 
   const since = new Date(timestamp);
   if (on || off) {
     if (on && timestamp < Date.now() - 300000) return;
+    // A redundant resume command must not clear active messages or outstanding drafts.
+    if (
+      on &&
+      (await Consent.exists({ ...live(client), _id: contact, enabled: true })) &&
+      !(await Preference.exists({ _id: preference, off: true }))
+    )
+      return;
     try {
       await Preference.updateOne(
         { _id: preference, since: on ? { $lt: since } : { $lte: since } },
@@ -114,6 +121,7 @@ async function participation(cfg, client, peer, mode, contact, text, timestamp) 
               since,
               expires: new Date(timestamp + 30 * day)
             },
+            $unset: { firstAt: 1, firstReplyAt: 1, lastAt: 1, latest: 1 },
             $inc: { epoch: 1 }
           },
           { upsert: true }
@@ -144,6 +152,7 @@ async function participation(cfg, client, peer, mode, contact, text, timestamp) 
             since: new Date(floor),
             expires: new Date(Date.now() + 30 * day)
           },
+          $unset: { firstAt: 1, firstReplyAt: 1, lastAt: 1, latest: 1 },
           $inc: { epoch: 1 }
         },
         { upsert: true, returnDocument: "after" }
@@ -385,6 +394,7 @@ async function ingest(cfg, client, data) {
   await Consent.updateOne(
     { _id: contact, enabled: true, $or: [{ lastAt: { $lte: row.sentAt } }, { lastAt: { $exists: false } }] },
     {
+      $min: { firstAt: row.sentAt },
       $set: {
         preference: consent.preference,
         conversationRef: contact.slice(0, 24),

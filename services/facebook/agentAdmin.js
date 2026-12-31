@@ -42,7 +42,7 @@ async function view(cfg, client, p) {
   return {
     policy: p,
     connection,
-    summary: await policy.summary(cfg),
+    summary: { ...(await policy.summary(cfg)), waitingOver15Minutes: await actions.waiting(client) },
     assets: await actions.assets(cfg),
     wait: client?.waitTimeoutSeconds || 25,
     features: client?.facebookFeatures || [],

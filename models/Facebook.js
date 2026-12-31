@@ -11,6 +11,8 @@ const consent = new Schema(
     human: Boolean,
     conversationRef: String,
     lastAt: Date,
+    firstAt: Date,
+    firstReplyAt: Date,
     latest: String,
     epoch: Number,
     group: Boolean,

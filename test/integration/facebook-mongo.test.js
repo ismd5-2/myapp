@@ -508,7 +508,15 @@ for (const managed of [false, true, "multiple", "combined"])
         assert.ok((await call("delivery_status", { requestId: claimed.requestId })).readAt);
         await relay({ ...receive(""), mid: note.mid, kind: "unsend" });
         assert.equal(await call("message_get", { messageRef }), undefined);
-        assert.equal((await call("daily_summary")).sent, 1);
+        const summary = await call("daily_summary");
+        assert.equal(summary.sent, 1);
+        assert.equal(summary.auto, 0);
+        assert.equal(summary.firstReplies, 1);
+        assert.equal(typeof summary.meanFirstReplySeconds, "number");
+        assert.equal(summary.waitingOver15Minutes, 0);
+        await call("messages_ack", { messageRefs: [list.messages[0].messageRef] });
+        assert.equal((await call("daily_summary")).firstReplies, 1);
+        assert.equal((await relay(receive("After ACK"))).status, 204);
       }
       if (!managed) {
         await q("mcp/clients/" + personal.id + "/revoke", {});
@@ -901,6 +909,7 @@ async function multiple({ q, t, base, values, connect, call }) {
   const receive = (peer, text) =>
     one.packet({ action: "receive", mode: "standard", peer, mid: secret(), text, timestamp: ++timestamp });
   await receive("654321", "First message");
+  await receive("654321", "/ai on");
   await receive(first.account, "/ai on");
   await receive(first.account, "Self");
   assert.equal((await call("facebook_inbox_summary")).messages, 1);
