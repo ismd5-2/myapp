@@ -8,6 +8,7 @@ const createApp = require("../../app");
 const services = require("../../services");
 const User = require("../../models/User");
 const { httpClient, sessionCookies } = require("../helpers/core-client");
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 
 const repo = { repository: "sample-team/widget", repositoryId: 78102345, branch: "main", visibility: "private" };
 const github = "https://github.com/" + repo.repository;
@@ -224,7 +225,7 @@ test(
       failed = false;
       switched = false;
       const context = await browser.createBrowserContext();
-      const page = await context.newPage();
+      const page = modalEditorInteractions(await context.newPage());
       const errors = [];
       page.on("pageerror", err => errors.push(err.message));
       page.setDefaultTimeout(9000);
@@ -348,7 +349,6 @@ test(
         assert.deepEqual(await page.$$eval(".gh-title", items => items.map(item => item.textContent)), ["v2"]);
         assert.equal(await page.$(".gh-title a"), null, "a URL pointing to the previous repository cannot be opened");
       }
-      await page.$eval(".gh-tools", el => el.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.click(".gh-tools .dropdown-toggle");
       await page.waitForSelector(".gh-tools .dropdown-menu.show");
       await noOverflow();
