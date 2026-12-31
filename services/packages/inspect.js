@@ -32,7 +32,7 @@ async function releaseNotes(repo, version) {
   if (!repo) return "";
   const transport = require("../egress/transport");
   const signal = AbortSignal.timeout(6000);
-  const agent = await transport.agent("default", true, signal);
+  const agent = await transport.agent("packages", true, signal);
   const base = repo.replace("https://github.com/", "https://api.github.com/repos/");
   for (const tag of ["v" + version, version]) {
     const response = await transport.fetchJSON(

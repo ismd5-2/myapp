@@ -49,7 +49,10 @@ test("Page checks use fixed Graph API paths, reject revoked access and never exp
   const methods = ["getPage", "getSubscribedApps"];
   const cfg = { channel: "page", account: "2222", token: id() + id() };
   const requests = [];
-  t.mock.method(transport, "agent", async () => null);
+  t.mock.method(transport, "agent", async scope => {
+    assert.equal(scope, "facebook");
+    return null;
+  });
   t.mock.method(transport, "fetchJSON", async (url, options) => {
     requests.push(url.pathname);
     assert.equal(url.hostname, "graph.facebook.com");

@@ -48,7 +48,7 @@ async function read(client, { attachmentRef }, guard) {
   const item = await inbox.attachment(client, attachmentRef);
   const { type } = item;
   const limit = photoLimit;
-  const bytes = await files.download(item.url, domains, limit, "default");
+  const bytes = await files.download(item.url, domains, limit, "facebook");
   if (!bytes.length || bytes.length > limit) throw Error("unavailable");
   let block;
   if (type === "image") {

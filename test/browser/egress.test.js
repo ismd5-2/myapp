@@ -76,7 +76,17 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
             events: [{ at: Date.now(), id: "p", scope: "cron", code: 200, ok: true, ms: 35, up: 200, down: 1000 }],
             health: { p: { ok: true, at: Date.now(), ip: "203.0.113.2", ms: 13 } }
           };
+          const listeners = new Map();
+          window.installNetworkAddon = () => {
+            state.addon = { scope: "addon:forecast", label: "<img src=x> Weather" };
+            listeners.get("addons:registry-changed")();
+          };
           window.App = {
+            socket: {
+              on: (key, cb) => listeners.set(key, cb),
+              off: (key, cb) => listeners.get(key) === cb && listeners.delete(key),
+              listeners
+            },
             adminUI: { tableText: key => key },
             formatDateTime: () => new Date().toLocaleString(),
             confirm: async () => true,
@@ -109,10 +119,14 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
                 return { data: { items: rows.slice(first, first + limit), total: rows.length, revision: 1 } };
               }
               if (url.pathname.endsWith("/egress/groups")) return { data: { items: [], total: 0, revision: 1 } };
-              if (url.pathname.endsWith("/egress/rules"))
-                return {
-                  data: { items: [{ scope: "default", target: "inherit", mode: "strict" }], total: 1, revision: 1 }
-                };
+              if (url.pathname.endsWith("/egress/rules")) {
+                const items = [
+                  { scope: "facebook" },
+                  { scope: "weather-alerts", label: "Weather Alerts" },
+                  ...(state.addon ? [state.addon] : [])
+                ].map(item => ({ ...item, target: "inherit", mode: "strict" }));
+                return { data: { items, total: items.length, revision: 1 } };
+              }
               return { data: state };
             }
           };
@@ -129,7 +143,7 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
             return { wrap, body };
           };
         },
-        { egress: require(process.cwd() + "/locales/" + lang + ".json").egress }
+        { egress: require("../../locales")(lang).egress }
       );
       await page.addScriptTag({ path: "public/js/ui-components.js" });
       await page.addScriptTag({ path: "admin-assets/js/egress.js" });
@@ -176,8 +190,25 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
       await click("cancel");
       await click("rules");
       await page.waitForSelector('tbody [data-egress="edit"]');
+      await page.evaluate(() => {
+        const text = document.querySelector("tbody").textContent;
+        if (!text.includes("Facebook & Messenger") || !text.includes("Weather Alerts")) throw Error("service names");
+        installNetworkAddon();
+      });
+      await page.waitForFunction(() =>
+        document.querySelector("tbody")?.textContent.includes("<img src=x> Weather · forecast")
+      );
+      assert.equal(await page.$("tbody img"), null);
       await click("edit");
       await page.waitForSelector(".select2-selection");
+      assert.match(await page.$eval("form", form => form.textContent), /Facebook & Messenger.*Python\/Go/);
+      await page.select("form select", "direct");
+      await click("save");
+      await page.waitForFunction(
+        () => sent[2]?.row.scope === "facebook" && sent[2].row.target === "direct" && document.querySelector("tbody tr")
+      );
+      await page.click('tbody tr:last-child [data-egress="edit"]');
+      assert.match(await page.$eval("form strong", node => node.textContent), /forecast/);
       await click("cancel");
       for (const tab of ["overview", "profiles", "groups", "events", "rules", "profiles", "add"]) {
         await click(tab);
@@ -195,10 +226,11 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
         if (over > 1) errs.push(tab + " overflow " + over);
       }
       await click("save");
-      await page.waitForFunction(() => window.sent.length === 3);
+      await page.waitForFunction(() => window.sent.length === 4);
       await page.evaluate(() => {
-        if (!sent[2]?.row.conf || sent[2].row.enabled) throw Error("failed import");
+        if (!sent[3]?.row.conf || sent[3].row.enabled) throw Error("failed import");
         destroy();
+        if (App.socket.listeners.size) throw Error("leaked routing listener");
       });
       assert.deepEqual(errs, [], width + " px " + lang);
       await page.close();

@@ -2,6 +2,26 @@
 
 Bắt đầu ngày 27/12/2026 từ c2919488. Quản trị viên toàn quyền thiết lập đường ra cho các yêu cầu HTTP(S). Cài đặt mới và cập nhật giữ nguyên đường truyền trực tiếp cho tới khi có quy tắc. SSH, quản trị máy chủ, cơ sở dữ liệu, thanh toán và Deploy Production giữ nguyên đường mạng. Không thay tuyến mặc định trên VPS.
 
+## Tự nhận diện dịch vụ và tiện ích · 1.207.0
+
+Vào **Admin Dashboard → Hệ thống nâng cao → Proxy & VPN → Định tuyến**. Dùng tài khoản Admin toàn quyền trên thiết bị tin cậy. Bấm **Chỉnh sửa**, chọn kết nối hoặc nhóm, chọn cách xử lý lỗi và **Lưu**. Thao tác ghi cần xác thực gần đây. Chọn **Kế thừa** để bỏ ghi đè. Nếu cần bảo vệ IP ngay từ lần gọi đầu tiên, hãy đặt tuyến **Mặc định** và thử trước khi chạy dịch vụ mới.
+
+- **Dịch vụ** xuất hiện khi bộ gửi HTTP/HTTPS chung chọn tuyến lần đầu, kể cả khi đi trực tiếp hoặc tuyến nghiêm ngặt đang lỗi. Hệ thống giữ nguyên đường ra và quy tắc hiện hành. Tìm theo tên hiển thị, mã dịch vụ hoặc tên kết nối. Các dịch vụ tích hợp sẵn có thể được cấu hình trước lần gọi đầu.
+- **Tiện ích** có quyền `network:outbound` xuất hiện ngay sau khi cài, kể cả khi đang tắt. Dòng hiển thị tên và mã tiện ích. Quy tắc riêng được ưu tiên, sau đó đến **Tiện ích** rồi **Mặc định**. Dùng **Đặt trước theo mã tiện ích** nếu muốn cấu hình trước khi cài. Website Crawler tiếp tục dùng tuyến `crawler`. Gỡ tiện ích hoặc bỏ quyền mạng sẽ ẩn dòng kế thừa. Quy tắc riêng vẫn hiện theo mã để chỉnh sửa, gỡ bỏ hoặc dùng lại khi cài lại.
+- **Facebook & Messenger** dùng tuyến `facebook` cho Graph API của Fanpage, tải tệp CDN và phiên âm do máy chủ Node.js gửi. Thông báo webhook vẫn theo **Webhook**. Đăng nhập và cầu nối Messenger cá nhân Python/Go có kết nối riêng. Không dựa vào quy tắc này để ẩn IP của cầu nối.
+- **Quản lý Package** dùng tuyến `packages` khi đọc thông tin gói, bản phát hành và kiểm tra bảo mật. npm CLI dừng nếu tuyến hiệu lực cần proxy vì tiến trình riêng này không dùng được HTTP agent của ứng dụng.
+- Khi có thông báo thay đổi qua Socket.IO, trang đọc lại dữ liệu theo quyền và giữ biểu mẫu đang sửa. Nếu thiếu mục, xóa bộ lọc, bấm **Làm mới** và kiểm tra quyền mạng hoặc hoạt động của dịch vụ.
+
+### Phạm vi tự nhận diện cho lập trình viên
+
+Trong các mô-đun máy chủ, gọi `cronHttp.runHttp(request)` hoặc `transport.fetchJSON(url, options)` như bình thường. Khi chưa có mã dịch vụ riêng, hệ thống lấy tên tệp hoặc thư mục đầu tiên dưới `services/` hoặc `routers/` từ nơi gọi. Ví dụ, `services/weatherAlerts/client.js` tạo mã `weather-alerts`. Các tệp cùng thư mục dùng chung tuyến. Nếu nhiều mô-đun đã dùng cùng mã ổn định với `transport.agent`, mã đó được nhận diện tự động. Không lấy mã từ người dùng, URL, token hoặc tên tài khoản. Giữ mã ổn định khi đổi tên mô-đun có quy tắc riêng.
+
+Tiện ích JavaScript dùng API mạng của host. Tiện ích native dùng `host.services.outboundAgent`. Danh sách suy ra từ quyền trong manifest, không cấp quyền mới và không nạp mã tiện ích để dò. Các lệnh gọi `fetch`, socket hoặc SDK tự mở kết nối bên ngoài bộ gửi chung không tự đi qua tuyến này. Không thay cấu hình mạng toàn máy.
+
+Sao lưu MongoDB và kho khóa. Nâng cấp đồng bộ web và worker trên Node.js 22 của image hiện hành. Không cần migration hoặc biến môi trường mới. Trước khi hạ bản, tạm dừng dịch vụ bắt buộc đi VPN vì mã cũ có thể chỉ dùng tuyến mặc định.
+
+Web và worker lưu chung mã dịch vụ trong `outboundstate` theo khóa `service:<mã>`. Không lưu địa chỉ đích, tham số, nội dung hay thông tin xác thực. Danh sách này độc lập với 250 sự kiện gần nhất. Phát hiện dịch vụ không tăng phiên bản chính sách hoặc thêm quy tắc trực tiếp. Quy tắc do Admin lưu vẫn được mã hóa trong `outboundroutes`. Nếu không ghi được mã, lần gọi sau sẽ thử ghi lại. Nếu không đọc được chính sách, yêu cầu dừng.
+
 ## Quản lý số lượng và kiểm tra kết nối · 1.197.0 · 31/12/2026
 
 Vào **Admin Dashboard → Hệ thống nâng cao → Proxy & VPN** bằng tài khoản Admin toàn quyền. Thao tác ghi dùng cơ chế xác thực gần đây hiện có. Trang **Tổng quan** hiển thị số VPN đang bật, giới hạn, số hồ sơ tự tắt và tối đa năm kết nối đầu tiên. Bấm **Xem tất cả** để mở danh sách.
@@ -11,7 +31,7 @@ Vào **Admin Dashboard → Hệ thống nâng cao → Proxy & VPN** bằng tài 
 - Có thể lưu thêm Proxy, VPN, nhóm, thành viên hoặc quy tắc mà không có trần số lượng trong ứng dụng. Mỗi dịch vụ hoặc mã tiện ích vẫn chỉ có một quy tắc hiệu lực. Dung lượng lưu trữ, tài nguyên máy chủ, kích thước tối đa của một yêu cầu và kích thước tệp VPN 64 KiB vẫn áp dụng.
 - Vào **Tổng quan → Đặt giới hạn**. Nhập số nguyên từ 0 hoặc chọn **Không giới hạn**, rồi lưu. Khi bỏ giới hạn, xác nhận sau khi kiểm tra tài nguyên máy chủ. Giá trị ban đầu là 6. Mỗi WireGuard hoặc OpenVPN đang bật chiếm một chỗ kể cả trong lúc chờ kết nối. Proxy và VPN đã tắt không chiếm chỗ.
 - Khi hết chỗ, lưu hồ sơ ở trạng thái tắt hoặc tăng giới hạn. Hãy tắt bớt VPN trước khi giảm giới hạn xuống dưới số đang bật. Giá trị 0 chặn bật VPN. Khi hai Admin cùng bật hồ sơ cuối, thay đổi đến sau sẽ bị từ chối. Làm mới và kiểm tra lại số chỗ.
-- **Kết nối** tìm theo tên có dấu hoặc không dấu, loại, địa chỉ máy chủ, cổng, IP đầu ra hoặc ID. Lọc theo trạng thái để xem **Đã tự tắt**. **Nhóm** tìm theo tên, cách chọn hoặc thành viên. **Định tuyến** tìm theo dịch vụ, mã tiện ích hoặc đích. Chọn **Chỉnh sửa** ở dòng tương ứng hoặc **Thêm quy tắc tiện ích**. Chọn **Kế thừa** để bỏ ghi đè. Tìm đích và thành viên trên toàn bộ danh mục. Ba bảng dùng cấu hình phân trang hoặc tải thêm ở Website → Cài đặt bảng dữ liệu.
+- **Kết nối** tìm theo tên có dấu hoặc không dấu, loại, địa chỉ máy chủ, cổng, IP đầu ra hoặc ID. Lọc theo trạng thái để xem **Đã tự tắt**. **Nhóm** tìm theo tên, cách chọn hoặc thành viên. **Định tuyến** tìm theo dịch vụ, mã tiện ích hoặc đích. Chọn **Chỉnh sửa** ở dòng tương ứng hoặc **Đặt trước theo mã tiện ích**. Chọn **Kế thừa** để bỏ ghi đè. Tìm đích và thành viên trên toàn bộ danh mục. Ba bảng dùng cấu hình phân trang hoặc tải thêm ở Website → Cài đặt bảng dữ liệu.
 - Một trang mặc định có 50 dòng. API quản trị đọc các danh sách qua `GET /api/admin/egress/profiles`, `/groups`, `/rules` và `/choices` dưới cùng đường dẫn, với tham số `q`, `page` từ 1 và `limit` từ 1 đến 100. Trang kết nối nhận thêm `status`. Đường dẫn gốc trả tổng quan, hoạt động gần đây và mẫu hồ sơ. Dùng `/groups/<id>` để lấy đầy đủ thành viên một nhóm. Dữ liệu trả về không có khóa, tệp VPN, token hay mật khẩu.
 
 ### Kiểm tra theo lô và tự tắt

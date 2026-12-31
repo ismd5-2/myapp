@@ -67,6 +67,7 @@ async function bootstrap() {
   await services.sloCapacity.init();
   await services.permissionEngine.init();
   await require("./services/mcp/downloadCache").start();
+  require("./services/egress/monitor").setup(services.notification, services.realtime);
   require("./services/facebook/worker").start();
   require("./services/zaloBot/worker").start();
   require("./services/zaloBot/worker").telegram.start();
@@ -102,7 +103,6 @@ async function bootstrap() {
   await services.webhooks.init();
   await services.jobQueue.init();
   await services.languageTranslation.reconcile();
-  require("./services/egress/monitor").setup(services.notification, services.realtime);
   await services.cron.init();
   await services.androidAutomationTriggers.init();
   await services.androidAutomationBatches.init();

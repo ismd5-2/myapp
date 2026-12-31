@@ -183,7 +183,8 @@ async function transcribe(bytes, format, mime, guard) {
   const headers = { "content-type": "multipart/form-data; boundary=" + boundary, "content-length": body.length };
   if (process.env.FACEBOOK_TRANSCRIBE_KEY) headers.authorization = "Bearer " + process.env.FACEBOOK_TRANSCRIBE_KEY;
   const signal = AbortSignal.timeout(22000);
-  const agent = (await transport.agent("default", true, signal)) || transport.agentFor(true, [null], "default", signal);
+  const agent =
+    (await transport.agent("facebook", true, signal)) || transport.agentFor(true, [null], "facebook", signal);
   check(await guard());
   const response = await transport.fetchJSON(url, { method: "POST", signal, headers, body }, agent);
   check(response.ok);
@@ -207,7 +208,7 @@ async function fileSource(client, { messageRef, attachmentRef }) {
     fetch: async (cfg, guard) =>
       f.reference
         ? Buffer.from(await run(cfg, client, "download", { reference: f.reference }, false, row, guard), "base64")
-        : media.download(f.url, ["*.fbcdn.net", "*.fbsbx.com"], max, "default")
+        : media.download(f.url, ["*.fbcdn.net", "*.fbsbx.com"], max, "facebook")
   };
 }
 async function readFile(cfg, client, { messageRef, attachmentRef }, speech, guard) {

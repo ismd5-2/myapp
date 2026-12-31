@@ -1,6 +1,6 @@
-## [Proxy & VPN · 1.197.0](docs/OUTBOUND_PROXY_VPN.md)
+## [Proxy & VPN · 1.197.0–1.207.0](docs/OUTBOUND_PROXY_VPN.md)
 
-Sao lưu MongoDB và khóa. Nâng cấp cùng lúc web và worker.
+Sao lưu MongoDB và khóa. Cập nhật đồng bộ web/worker.
 
 ## [Sao lưu · 1.196.1](docs/BACKUP_LIBRARY.md)
 

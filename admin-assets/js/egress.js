@@ -86,8 +86,9 @@ window.renderEgress = (host, active, tableShell) => {
           : ["offline", "danger"];
     return el("span", t(key), "badge badge-light-" + cls);
   }
-  function scopeName(scope) {
-    return scope.startsWith("addon:") ? t("addon") + " · " + scope.slice(6) : t(scope);
+  function scopeName({ scope, label }) {
+    if (scope.startsWith("addon:")) return (label || t("addon")) + " · " + scope.slice(6);
+    return label || t(scope);
   }
   const filters = {};
   const cleanups = [];
@@ -119,7 +120,7 @@ window.renderEgress = (host, active, tableShell) => {
       pager = App.ui.snapshotTable({
         ...options,
         items: state.events,
-        searchText: e => [e.name, e.id, e.scope, e.code].join(" ")
+        searchText: e => [e.name, e.id, e.scope, scopeName(e), e.code].join(" ")
       });
       return;
     }
@@ -527,9 +528,11 @@ window.renderEgress = (host, active, tableShell) => {
   }
   function rules() {
     const section = card("rules", "routeHint");
-    section.append(button("addRule", () => editRule({}, state.revision), "primary"));
+    const manual = button("addRule", () => editRule({}, state.revision));
+    manual.classList.add("mb-4");
+    section.append(manual);
     table(section, "rules", ["service", "connection", "failure", "actions"], (item, revision) => [
-      scopeName(item.scope),
+      scopeName(item),
       item.name || (["direct", "inherit"].includes(item.target) ? t(item.target) : t("removed")),
       ["inherit", "direct"].includes(item.target) ? "—" : t(item.mode === "direct" ? "allowDirect" : item.mode),
       button("edit", () => editRule(item, revision))
@@ -545,7 +548,8 @@ window.renderEgress = (host, active, tableShell) => {
     if (id) {
       id.required = true;
       id.maxLength = 63;
-    } else form.append(el("strong", scopeName(item.scope), "col-12 text-break"));
+    } else form.append(el("strong", scopeName(item), "col-12 text-break"));
+    if (item.scope === "facebook") form.append(el("p", t("facebookHint"), "col-12 text-gray-600 fs-7 mb-0"));
     const target = pickTargets(form, [[item.target || "inherit", item.name || t("removed")]], false);
     const mode = field(
       form,
@@ -572,7 +576,7 @@ window.renderEgress = (host, active, tableShell) => {
     const section = card("events", "sample");
     table(section, "events", ["time", "service", "connection", "result", "traffic"], e => [
       date(e.at),
-      scopeName(e.scope),
+      scopeName(e),
       e.id === "direct" ? t("direct") : e.name || t("removed"),
       el(
         "span",
@@ -781,8 +785,12 @@ window.renderEgress = (host, active, tableShell) => {
   host.replaceChildren(nav, actions, panel);
   stamp.textContent = t("loading");
   const socket = App.socket;
+  const addonsChanged = () => {
+    if (tab === "rules") schedule();
+  };
   socket?.on("connect", schedule);
   socket?.on("egress:changed", schedule);
+  socket?.on("addons:registry-changed", addonsChanged);
   document.addEventListener("visibilitychange", schedule);
   void load();
   return () => {
@@ -790,6 +798,7 @@ window.renderEgress = (host, active, tableShell) => {
     clearTimeout(timer);
     socket?.off("connect", schedule);
     socket?.off("egress:changed", schedule);
+    socket?.off("addons:registry-changed", addonsChanged);
     document.removeEventListener("visibilitychange", schedule);
     clear();
   };

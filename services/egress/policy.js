@@ -3,8 +3,7 @@ const { randomUUID, randomBytes } = require("node:crypto");
 const { isIP } = require("node:net");
 const ip = require("ipaddr.js");
 const AppError = require("../appError");
-const scopes = ["default", "cron", "google", "lara", "mymemory", "webhook", "addon", "crawler", "zalo", "telegram"];
-const validId = value => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
+const scopes = require("./scopes");
 const vpn = p => ["wireguard", "openvpn"].includes(p.type);
 const invalid = () => {
   throw new AppError(400, "egress.invalid");
@@ -119,8 +118,7 @@ function change(state, action, row, original) {
     next.maxActiveVpn = row.maxActiveVpn === null ? null : number(row.maxActiveVpn, 0, Number.MAX_SAFE_INTEGER);
   } else if (action === "rule") {
     const { scope, target, mode } = row;
-    if (!scopes.includes(scope) && !(typeof scope === "string" && /^addon:[a-z][a-z0-9-]{0,62}$/.test(scope)))
-      invalid();
+    if (!scopes.service(scope) && !scopes.addon(scope)) invalid();
     if (target === "inherit") delete rules[scope];
     else {
       if (target !== "direct" && !exists(target)) invalid();
@@ -198,10 +196,10 @@ function select(state, scope, override, health = {}) {
 module.exports = {
   publicIp,
   hostName,
-  scopes,
+  scopes: scopes.presets,
   vpn,
   empty,
-  validId,
+  validId: scopes.validId,
   choices,
   change,
   routeFor,
