@@ -1,27 +1,22 @@
 "use strict";
 const mongoose = require("mongoose");
-const cipher = require("../secretCrypto");
 const AppError = require("../appError");
 const policy = require("./policy");
 const collection = () => mongoose.connection.db.collection("outboundstate");
-const confidential = () => mongoose.connection.db.collection("outboundpolicies");
-let cached;
-async function load() {
-  // Read the revision on the primary before opening a new route, including on workers.
-  if (!mongoose.connection.db) {
-    if (process.env.NODE_ENV === "test" && !cached) return policy.empty();
-    throw new AppError(503, "egress.unavailable");
-  }
-  const head = await confidential().findOne({ _id: "active" }, { projection: { version: 1 } });
-  if (!head) return policy.empty();
-  if (head.version && cached?.version === head.version) return cached.state;
-  const row = await confidential().findOne({ _id: "active" });
-  if (!row?.secretEncrypted) throw new AppError(503, "egress.unavailable");
-  const state = JSON.parse(cipher.decrypt(row.secretEncrypted));
-  if (state.revision !== row.revision || !state.rules || !Array.isArray(state.profiles))
-    throw new AppError(503, "egress.unavailable");
-  cached = { version: row.version, state };
-  return state;
+const catalog = require("./catalog");
+const { randomUUID } = require("node:crypto");
+const { profiles } = catalog;
+async function load(request) {
+  const { state, byId, byGroup } = await catalog.load();
+  if (!request) return state;
+  const { scope, override } = request;
+  const target = policy.routeFor(state, scope, override)?.target;
+  const group = byGroup.get(target);
+  const selected = group ? group.members.map(id => byId.get(id)) : [byId.get(target)];
+  // Decrypt credentials only for the member that is actually attempted.
+  // A strict route can refer to a large group but will only need one record.
+  const rows = selected.filter(p => p && (!group || p.enabled));
+  return { ...state, profiles: rows, groups: group ? [group] : [] };
 }
 async function validateVpn(p) {
   const path = require("node:path").join(__dirname, "../../scripts/vpn_gateway.py");
@@ -37,76 +32,109 @@ async function validateVpn(p) {
   });
 }
 async function write({ revision, action, row }) {
-  const state = await load();
-  if (revision !== state.revision) throw new AppError(409, "egress.conflict");
-  const next = policy.change(state, action, row);
-  if (
-    action === "delete" &&
-    (await mongoose.connection.db
-      .collection("cronjobs")
-      .findOne({ "request.outbound": row.id }, { projection: { _id: 1 } }))
-  )
-    throw new AppError(409, "egress.inUse");
+  const current = await catalog.load();
+  if (revision !== current.state.revision) throw catalog.conflict();
+  let original;
+  if (action === "profile" && row?.id && current.byId.has(row.id))
+    [original] = await catalog.hydrate([current.byId.get(row.id)]);
+  const next = policy.change(current.state, action, row, original);
   if (action === "profile") {
     const p = row.id ? next.profiles.find(p => p.id === row.id) : next.profiles.at(-1);
-    if (policy.vpn(p)) await validateVpn(p);
+    if (policy.vpn(p) && (!original || row.conf)) await validateVpn(p);
   }
-  const secretEncrypted = cipher.encrypt(JSON.stringify(next));
-  const version = require("node:crypto").randomUUID();
-  try {
-    const result = await confidential().updateOne(
-      { _id: "active", revision },
-      { $set: { secretEncrypted, revision: next.revision, version } },
-      { upsert: revision === 0 }
-    );
-    if (!result.modifiedCount && !result.upsertedCount) throw new AppError(409, "egress.conflict");
-  } catch (error) {
-    if (error.code === 11000) throw new AppError(409, "egress.conflict");
-    throw error;
-  }
-  cached = { version, state: next };
-  if (action === "delete") await collection().deleteOne({ _id: row.id });
-  return next;
+  return catalog.save(current, next, action, row);
 }
-async function statuses(profiles) {
-  if (!profiles.length) return {};
-  const rows = await collection()
-    .find({ _id: { $in: profiles.map(p => p.id) } }, { projection: { health: 1, generation: 1 } })
+async function statuses(items) {
+  const health = {};
+  for (let i = 0; i < items.length; i += 500) {
+    const generations = new Map(items.slice(i, i + 500).map(p => [p.id, p.generation]));
+    const rows = profiles().find(
+      { _id: { $in: [...generations.keys()] } },
+      { projection: { generation: 1, health: 1 } }
+    );
+    for await (const r of rows) if (r.health && generations.get(r._id) === r.generation) health[r._id] = r.health;
+  }
+  return health;
+}
+async function due(cutoff, limit) {
+  const { byId } = await catalog.load();
+  const rows = await profiles()
+    .find(
+      { enabled: true, next: { $lte: cutoff }, until: { $lte: Date.now() } },
+      { projection: { _id: 1, generation: 1 } }
+    )
+    .sort({ next: 1, _id: 1 })
+    .limit(limit)
     .toArray();
-  return Object.fromEntries(
-    rows
-      .filter(r => r.health && profiles.some(p => p.id === r._id && p.generation === r.generation))
-      .map(r => [r._id, r.health])
+  const batch = rows.filter(r => byId.get(r._id)?.generation === r.generation).map(r => byId.get(r._id));
+  return catalog.hydrate(batch);
+}
+async function queue(revision) {
+  const state = await load();
+  if (revision !== state.revision) throw catalog.conflict();
+  const now = Date.now();
+  const result = await profiles().updateMany(
+    { enabled: true, until: { $lte: now }, next: { $gt: now } },
+    { $set: { next: now, requested: true } }
   );
+  return { queued: result.modifiedCount };
 }
 async function claim(p, manual) {
   const now = Date.now();
-  try {
-    const row = await collection().findOneAndUpdate(
-      {
-        _id: p.id,
-        $and: [
-          { $or: [{ until: { $exists: false } }, { until: { $lte: now } }] },
-          ...(manual
-            ? []
-            : [{ $or: [{ next: { $exists: false } }, { next: { $lte: now } }, { generation: { $ne: p.generation } }] }])
-        ]
-      },
-      { $set: { until: now + 55000, generation: p.generation } },
-      { upsert: true, returnDocument: "after" }
-    );
-    return row;
-  } catch (error) {
-    if (error.code === 11000) return null;
-    throw error;
-  }
+  return profiles().findOneAndUpdate(
+    {
+      _id: p.id,
+      generation: p.generation,
+      enabled: true,
+      until: { $lte: now },
+      ...(manual ? {} : { next: { $lte: now } })
+    },
+    { $set: { until: now + 55000, claimId: randomUUID() } },
+    { returnDocument: "after", projection: { until: 1, generation: 1, health: 1, claimId: 1, requested: 1 } }
+  );
+}
+function fence(row) {
+  return {
+    _id: row._id,
+    generation: row.generation,
+    until: { $eq: row.until, $gt: Date.now() },
+    claimId: row.claimId,
+    enabled: true
+  };
 }
 async function report(row, health) {
-  const result = await collection().updateOne(
-    { _id: row._id, generation: row.generation, until: row.until },
-    { $set: { health, until: 0, next: Date.now() + 120000 } }
-  );
+  const result = await profiles().updateOne(fence(row), {
+    $set: { health, until: 0, next: Date.now() + 120000 },
+    $unset: { requested: "", claimId: "" }
+  });
   return result.modifiedCount === 1;
+}
+async function release(row) {
+  await profiles().updateOne(fence(row), { $set: { until: 0 }, $unset: { claimId: "" } });
+}
+async function disable(p, lease, health) {
+  // A re-enable or edit creates a new generation. A late check may never
+  // disable that replacement, even if another worker has claimed its lease.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await catalog.load();
+    const item = current.byId.get(p.id);
+    if (
+      !item?.enabled ||
+      item.generation !== lease.generation ||
+      lease._id !== p.id ||
+      p.generation !== lease.generation
+    )
+      return false;
+    const next = { ...current.state, revision: current.state.revision + 1, profiles: current.state.profiles.slice() };
+    next.profiles[next.profiles.indexOf(item)] = { ...p, enabled: false, generation: randomUUID() };
+    try {
+      await catalog.save(current, next, "profile", { id: p.id }, { lease, health });
+      return true;
+    } catch (error) {
+      if (error.i18nKey !== "egress.conflict") throw error;
+    }
+  }
+  return false;
 }
 const pending = [];
 let timer,
@@ -145,4 +173,20 @@ async function recent() {
   const row = await collection().findOne({ _id: "recent" });
   return row?.items?.slice().reverse() || [];
 }
-module.exports = { listen, load, write, claim, report, statuses, event, flush, recent };
+module.exports = {
+  listen,
+  load,
+  write,
+  claim,
+  release,
+  disable,
+  report,
+  statuses,
+  event,
+  flush,
+  recent,
+  due,
+  queue,
+  vpnProfiles: catalog.vpnProfiles,
+  hydrate: catalog.hydrate
+};

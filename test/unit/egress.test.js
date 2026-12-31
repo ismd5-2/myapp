@@ -213,6 +213,155 @@ test("a proxy rejecting CONNECT cannot silently send HTTPS via the VPS", async t
   t.mock.method(dns, "lookup", async () => [{ address: "8.8.8.8", family: 4 }]);
   const signal = AbortSignal.timeout(3000);
   const agent = transport.agentFor(true, [{ ...base, ip: "127.0.0.1", port }], null, signal);
-  await assert.rejects(transport.fetchJSON("https://target.example.org", { signal }, agent), /egress.auth/);
+  await assert.rejects(transport.fetchJSON("https://target.example.org", { signal }, agent), {
+    i18nKey: "egress.auth",
+    tunnelFailed: true
+  });
   assert.equal(calls, 1);
+});
+
+test("saved profiles, members, groups and scopes have no inventory quota, only enabled VPNs count", () => {
+  let state = policy.empty();
+  for (let i = 0; i < 64; i++) state = policy.change(state, "profile", { ...base, name: "Proxy-" + i });
+  const members = state.profiles.map(p => p.id);
+  for (let i = 0; i < 24; i++)
+    state = policy.change(state, "group", { name: "Pool-" + i, strategy: "priority", members });
+  for (let i = 0; i < 105; i++)
+    state = policy.change(state, "rule", {
+      scope: "addon:service-" + i,
+      target: state.groups.at(-1).id,
+      mode: "failover"
+    });
+  assert.equal(policy.select(state, "addon:service-104").length, 64);
+  assert.throws(() =>
+    policy.change(state, "group", { name: "Duplicate", strategy: "priority", members: [members[0], members[0]] })
+  );
+  const vpn = { type: "openvpn", conf: "remote vpn.example.org 1194", enabled: false };
+  for (let i = 0; i < 12; i++) state = policy.change(state, "profile", { ...vpn, name: "VPN-" + i });
+  assert.equal(policy.activeVpn(state), 0);
+  for (const limit of [-1, "6", 1.5, Number.MAX_SAFE_INTEGER + 1, undefined])
+    assert.throws(() => policy.change(state, "settings", { maxActiveVpn: limit }), /invalid/);
+  state = policy.change(state, "settings", { maxActiveVpn: 0 });
+  const activate = s => policy.change(s, "profile", { ...s.profiles.find(p => !p.enabled), enabled: true });
+  assert.throws(() => activate(state), /vpnLimit/);
+  state = policy.change(state, "settings", { maxActiveVpn: 1 });
+  state = activate(state);
+  assert.throws(() => activate(state), /vpnLimit/);
+  assert.throws(() => policy.change(state, "settings", { maxActiveVpn: 0 }), /vpnLimit/);
+  state = policy.change(state, "settings", { maxActiveVpn: null });
+  for (let i = 1; i < 12; i++) state = activate(state);
+  assert.equal(policy.activeVpn(state), 12);
+  assert.equal(state.groups.length, 24);
+  assert.equal(Object.keys(state.rules).length, 105);
+});
+
+test("host reconciler accepts more than six gateways and rejects duplicate identities before Docker mutations", () => {
+  const result = spawnSync(
+    "python3",
+    [
+      "-IB",
+      "-c",
+      `
+import json,runpy,uuid
+scope=runpy.run_path("standalone-installer/vpn_host.py")
+sync=scope["sync"]
+rows=[dict(type="wireguard",id=str(uuid.uuid4()),generation=str(uuid.uuid4()),token="0"*64) for _ in range(9)]
+launched=[]
+sync.__globals__.update(current=lambda p: ("app","image","network"),docker=lambda op,*args: json.dumps(rows) if op=="exec" else "",launch=lambda *args: launched.append(args[-1]))
+sync("fixture")
+assert launched==rows
+rows.append(rows[0])
+try:
+    sync("fixture")
+    raise AssertionError("duplicate accepted")
+except ValueError:
+    assert len(launched)==9
+`
+    ],
+    { encoding: "utf8" }
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("host refresh replaces only an installed helper owned by the healthy Compose project", () => {
+  const result = spawnSync(
+    "python3",
+    [
+      "-IB",
+      "-c",
+      `
+import runpy,tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+source=Path("standalone-installer/vpn_host.py")
+refresh=runpy.run_path(str(source))["refresh"]
+stat=Path.stat
+def owned(path,*args,**kwargs):
+    return SimpleNamespace(st_mode=stat(path,*args,**kwargs).st_mode,st_uid=0)
+def refuse(project):
+    try:
+        refresh(project)
+        raise AssertionError("unsafe refresh")
+    except ValueError:
+        pass
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder)
+    helper=root/"host.py"
+    (root/"owner").write_text("fixture")
+    checked=[]
+    refresh.__globals__.update(ROOT=root,current=checked.append)
+    with patch.object(Path,"stat",owned):
+        refuse("fixture")
+        assert not helper.exists()
+        helper.write_text("installed")
+        refuse("other")
+        root.chmod(0o755)
+        refuse("fixture")
+        root.chmod(0o700)
+        assert helper.read_text()=="installed" and not checked
+        refresh("fixture")
+        assert checked==["fixture"] and helper.read_text()==source.read_text()
+        assert (root/"owner").read_text()=="fixture"
+`
+    ],
+    { encoding: "utf8" }
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("monitor drains multiple bounded batches, counts concurrent work and survives one probe error", async t => {
+  const monitor = require("../../services/egress/monitor");
+  const requested = [];
+  const records = Array.from({ length: monitor.batchSize * 2 + 1 }, (_, index) => ({ id: String(index) }));
+  let active = 0,
+    peak = 0,
+    finished = 0;
+  t.mock.method(store, "due", async (_, limit) => {
+    requested.push(limit);
+    return records.splice(0, limit);
+  });
+  t.mock.method(store, "claim", async p => ({ _id: p.id }));
+  t.mock.method(transport, "fetchJSON", async () => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
+    return { ok: true, json: async () => ({ ip: "8.8.8.8" }) };
+  });
+  t.mock.method(store, "report", async () => {
+    finished++;
+    return true;
+  });
+  await monitor.run(new AbortController().signal);
+  assert.deepEqual(requested, [12, 12, 12]);
+  assert.equal(peak, 3);
+  assert.equal(finished, 25);
+  records.push({ id: "broken" }, { id: "next" });
+  t.mock.method(store, "claim", async p => {
+    if (p.id === "broken") throw Error("fixture");
+    return { _id: p.id };
+  });
+  await assert.rejects(monitor.run(new AbortController().signal), /monitor_failed/);
+  assert.equal(finished, 26);
 });

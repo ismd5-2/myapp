@@ -2,7 +2,11 @@
 const User = require("../../models/User");
 const AppError = require("../appError");
 const store = require("./store");
-const { agentFor, fetchJSON } = require("./transport");
+const transport = require("./transport");
+const audit = require("../audit");
+const batchSize = 12;
+const concurrency = 3;
+const failureLimit = 3;
 const tm = require("../tmproxy");
 const { publicIp } = require("./policy");
 let notify, changed, active, stop;
@@ -37,48 +41,84 @@ async function probe(p, action = "check", outer) {
   }
   let start = Date.now(),
     health;
+  const previous = lease.health;
+  const scheduled = action === "check" && !lease.requested;
   try {
     let meta = {};
     if (p.type === "tmproxy") {
-      const { expires, rotateAt } = await tm.resolve(p, action, signal);
+      const { expires, rotateAt } = await tm.resolve(
+        p,
+        lease.requested && action === "check" ? "test" : action,
+        signal
+      );
       meta = { expires, rotateAt };
     }
     start = Date.now();
-    const response = await fetchJSON(
+    const response = await transport.fetchJSON(
       "https://api.ipify.org?format=json",
       { signal },
-      agentFor(true, [p], null, signal)
+      transport.agentFor(true, [p], null, signal)
     );
     const ip = response.ok && (await response.json()).ip;
-    if (!publicIp(ip)) throw new AppError(502, "egress.connect");
+    if (!publicIp(ip)) throw new AppError(502, "egress.probeUnavailable");
     health = { ok: true, ip, ...meta };
   } catch (error) {
-    if (error.i18nKey === "egress.cooldown") {
-      await store.report(lease, lease.health || null);
+    if (outer?.aborted || error.i18nKey === "egress.cooldown") {
+      await store.release(lease);
+      if (outer?.aborted) return;
       throw error;
     }
-    health = { ok: false, code: error.i18nKey || (signal.aborted ? "egress.timeout" : "egress.connect") };
+    const code = error.i18nKey || (signal.aborted ? "egress.timeout" : "egress.probeUnavailable");
+    const connectionFailed = error.tunnelFailed === true || code === "tmproxy.invalid_proxy";
+    const failures = previous?.failures || 0;
+    health = { ok: false, code, failures: scheduled ? (connectionFailed ? failures + 1 : 0) : failures };
   }
+  if (outer?.aborted) return store.release(lease);
   health.at = Date.now();
   health.ms = health.at - start;
-  if (await store.report(lease, health)) {
-    const previous = lease.health;
+  if (scheduled && health.failures >= failureLimit && (await store.disable(p, lease, health))) {
+    health.autoDisabled = true;
+    changed?.();
+    await audit.record(null, {
+      action: "egress.autoDisable",
+      resource: "egress",
+      target: p.id,
+      metadata: { code: health.code, failures: health.failures }
+    });
+    await alert(p, "suspended");
+  } else if (await store.report(lease, health)) {
     if (!health.ok && previous?.ok !== false) await alert(p, "lost");
     if (health.ok && previous?.ok === false) await alert(p, "restored");
     if (health.ok && p.type === "tmproxy" && health.expires && health.expires - health.at < 300000 && !p.auto)
       await alert(p, "expiring");
-    if (health.ok !== previous?.ok || previous?.ip !== health.ip) changed?.();
+    if (action !== "check") changed?.();
   }
   return health;
 }
 async function run(signal) {
-  const state = await store.load();
-  const todo = state.profiles.filter(p => p.enabled);
-  async function worker() {
-    while (todo.length && !signal.aborted) await probe(todo.shift(), "check", signal);
+  const cutoff = Date.now();
+  let failed = false;
+  // A stable cutoff prevents a long sweep from wrapping around to the same
+  // entries. Leave unclaimed work in MongoDB for the next scheduler tick.
+  while (!signal.aborted && Date.now() - cutoff < 45000) {
+    const batch = await store.due(cutoff, batchSize);
+    if (!batch.length) break;
+    let cursor = 0;
+    async function worker() {
+      while (cursor < batch.length && !signal.aborted && Date.now() - cutoff < 45000) {
+        const profile = batch[cursor++];
+        try {
+          await probe(profile, "check", signal);
+        } catch {
+          failed = true;
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: concurrency }, worker));
+    if (!signal.aborted) changed?.();
+    if (failed || batch.length < batchSize) break;
   }
-  const results = await Promise.allSettled([worker(), worker()]);
-  if (results.some(result => result.status === "rejected")) throw new Error("egress.monitor_failed");
+  if (failed) throw new Error("egress.monitor_failed");
 }
 function schedule(logger) {
   if (!active) {
@@ -95,4 +135,4 @@ async function shutdown() {
   await active;
   await store.flush();
 }
-module.exports = { setup, probe, schedule, shutdown };
+module.exports = { setup, probe, run, schedule, shutdown, batchSize, concurrency, failureLimit };

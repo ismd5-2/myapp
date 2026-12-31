@@ -2,7 +2,8 @@
 const router = require("express").Router();
 const AppError = require("../services/appError");
 const store = require("../services/egress/store");
-const policy = require("../services/egress/policy");
+const admin = require("../services/egress/admin");
+const logger = require("../services/logger");
 const monitor = require("../services/egress/monitor");
 const audit = require("../services/audit");
 const realtime = require("../services/realtime");
@@ -13,11 +14,17 @@ router.use((req, res, next) => {
   next();
 });
 router.get("/", async (req, res) => {
-  const state = await store.load();
-  const [health, events] = await Promise.all([store.statuses(state.profiles), store.recent()]);
-  return res.apiSuccess({ ...policy.view(state), health, events, scopes: policy.scopes });
+  return res.apiSuccess(await admin.overview());
 });
+router.get("/groups/:id", async (req, res) => res.apiSuccess(await admin.group(req.params.id)));
+router.get("/:kind", async (req, res) => res.apiSuccess(await admin.page(req.params.kind, req.query)));
 router.use(recentAuth);
+router.post("/checks", async (req, res) => {
+  const result = await store.queue(req.body?.revision);
+  await audit.record(req, { action: "egress.checkBatch", resource: "egress", metadata: result });
+  monitor.schedule(logger);
+  return res.apiSuccess(result);
+});
 router.post("/", async (req, res) => {
   const { revision, action, row } = req.body || {};
   const next = await store.write({ revision, action, row });
@@ -25,7 +32,7 @@ router.post("/", async (req, res) => {
     action: "egress." + action,
     resource: "egress",
     target: String(row.id || row.scope || next.revision).slice(0, 80),
-    metadata: { revision: next.revision }
+    metadata: { revision: next.revision, ...(action === "settings" ? { maxActiveVpn: next.maxActiveVpn } : {}) }
   });
   realtime.emitLocalPermission("egress.admin", "egress:changed", {});
   return res.apiSuccess({ revision: next.revision });
@@ -37,7 +44,8 @@ router.post("/:id/:action", async (req, res) => {
   if (!p || !p.enabled || !["test", "rotate"].includes(action) || (action === "rotate" && p.type !== "tmproxy"))
     throw new AppError(400, "egress.invalid");
   if (req.body?.revision !== state.revision) throw new AppError(409, "egress.conflict");
-  const health = await monitor.probe(p, action);
+  const [profile] = await store.hydrate([p]);
+  const health = await monitor.probe(profile, action);
   await audit.record(req, { action: "egress." + action, resource: "egress", target: id, metadata: { ok: health.ok } });
   return res.apiSuccess(health);
 });

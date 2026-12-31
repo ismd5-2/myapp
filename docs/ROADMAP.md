@@ -1,3 +1,7 @@
+## [Nghiệm thu Proxy & VPN · 1.197.0](OUTBOUND_PROXY_VPN.md)
+
+Đối chiếu dữ liệu sau nâng cấp, xuất VPN theo giới hạn Admin, trạng thái timer và tài nguyên thực. Trên máy thử có cấu hình được phép sử dụng, kiểm tra WireGuard, OpenVPN, TMProxy và nhóm dự phòng. Ngắt một tuyến, đối chiếu ba lượt kiểm tra, thông báo, thu hồi container và tuyến nghiêm ngặt. Bật lại và xác nhận IP trước khi khôi phục tác vụ.
+
 ## [Nghiệm thu Sao lưu · 1.196.1](BACKUP_LIBRARY.md)
 
 Trên kho thử có nhiều trang, đối chiếu số bản ghim, bản trùng và số byte chưa đo khi lọc. Kiểm tra xem trước khôi phục, thử lại sau lỗi, giữ lựa chọn khi đổi thẻ và nhận cập nhật ở phiên khác. Thử quyền chỉ đọc và trường hợp không có quyền xem thùng rác. Kiểm tra tiếng Việt và tiếng Anh ở giao diện sáng, tối trên điện thoại và máy tính.
