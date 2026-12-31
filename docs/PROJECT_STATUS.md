@@ -1,3 +1,7 @@
+## [Zalo và Telegram · 1.204.0](ZALO_MCP_DIALOGUE.md#thông-báo-một-lần)
+
+Chat riêng tự tiếp nhận tin đủ điều kiện theo phạm vi ứng dụng. Lời chào tắt mặc định. Trạng thái dừng và dấu xếp lời chào độc lập với phiên OAuth.
+
 ## [Quét tệp Zalo · 1.203.1](ZALO_CLAMD.md)
 
 Upload nhị phân phân biệt lỗi cấu hình, kết nối, nội dung và quyền. Tin thoại Zalo dùng AAC/ADTS. MP3 đi dạng tệp. Dịch vụ quét và socket cần được quản trị viên bật trên máy chủ.

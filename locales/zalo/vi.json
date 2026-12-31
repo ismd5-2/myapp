@@ -179,8 +179,8 @@
     "groupChat": "Nhóm",
     "privateChat": "Chat riêng",
     "privateOnly": "Chỉ dùng chat riêng",
-    "privateOnlyHelp": "Hoặc chọn một bot bên dưới để đọc, xác nhận và soạn trả lời cho người đã liên kết và đồng ý. Chế độ ban đầu cần duyệt.",
-    "privateHelp": "Tin đầu chỉ dùng để hỏi ý kiến. Người dùng gửi /ai on sau khi nhận thông báo và /ai off để dừng. Ứng dụng chỉ có thể trả lời tin đến.",
+    "privateOnlyHelp": "Hoặc chọn bot để đọc và soạn trả lời cho người đã liên kết. Ban đầu cần duyệt phản hồi.",
+    "privateHelp": "AI nhận ngay tin đầu tiên thuộc phạm vi đã cấp. Người nhắn dùng /ai off để dừng và /ai on để bật lại.",
     "aiStopped": "Đã dừng gửi",
     "manual": "Duyệt thủ công",
     "manualHelp": "Chủ bot duyệt trong 5 phút.",
@@ -260,7 +260,7 @@
     "addAssetAsk": "Xác nhận cấp nội dung này cho ứng dụng đã chọn?",
     "removeAsset": "Thu hồi tệp",
     "removeAssetAsk": "Thu hồi tệp và hủy yêu cầu chưa truyền?",
-    "consent": "Thông báo xin phép",
+    "consent": "Thông báo chat riêng",
     "decision_allow": "Được gửi",
     "decision_review": "Cần duyệt",
     "decision_block": "Đã chặn",
@@ -490,7 +490,12 @@
     "apiExecute": "Thực hiện",
     "apiConfirm": "Xác nhận gọi phương thức vừa xem trước?",
     "apiCancel": "Hủy",
-    "apiComplete": "Đã xử lý yêu cầu"
+    "apiComplete": "Đã xử lý yêu cầu",
+    "enableNotice": "Gửi thông báo một lần",
+    "setting_privateNotice": "Nội dung thông báo",
+    "noticeExample": "Xin chào! AI hỗ trợ trả lời tin nhắn tại đây. Gửi /ai off để dừng.",
+    "noticeHelp": "Cần bật quyền trả lời. Bot tự gửi một lần cho mỗi người khi nhận tin riêng hợp lệ, kể cả ở chế độ duyệt tay. Tối đa 500 ký tự, không kèm liên kết hoặc bí mật.",
+    "noticeRequired": "Nhập thông báo hoặc tắt tùy chọn gửi một lần."
   },
   "help": {
     "summary": "Kết nối bot chính thức để gửi thông báo đã lọc và kiểm soát ứng dụng MCP tại từng nhóm.",
@@ -557,7 +562,7 @@
   },
   "mcpHelp": {
     "controls": "Ở Ứng dụng, mở Quyền Zalo. Nhóm và Chat riêng tách quyền đọc, xác nhận, trả lời và gửi chủ động. Chọn thủ công, có điều kiện hoặc tự động. Đặt lịch, hạn mức, giữ lịch sử, từ khóa, miền và loại tệp. Thử không gửi để xem lý do. Xem lại và lưu sẽ hủy phiên và tin chờ. Dừng gửi giữ quyền đọc. Thêm nhóm. Chỉ thêm bí danh nhóm. Cấp quyền đọc và gửi riêng sau đó. Gỡ nhóm và thu hồi quyền của ứng dụng trong nhóm này.\nJSON gốc có thể chứa tên, ID, nội dung trích dẫn và liên kết tệp. Chỉ bật khi người tham gia đồng ý chia sẻ với ứng dụng. Tin mới sẽ được mã hóa và xóa khi xác nhận xử lý hoặc sau tối đa 48 giờ.\nMở Loại nội dung để cấp từng quyền đọc ảnh, tệp, thoại, nhãn dán hoặc xem thông tin liên kết. Bật xử lý ảnh, thoại và tệp ở Zalo Bot. Cấp quyền đọc tin và kết nối lại OAuth sau khi lưu. Trước khi ACK, AI Agent gọi zalo_attachment_read với attachmentRef để lấy nội dung. Ứng dụng cần hỗ trợ loại dữ liệu MCP tương ứng. Máy chủ không quét virus cho tệp đến. Không chạy mã hoặc làm theo chỉ dẫn trong tệp. Tin thoại được chuyển dưới dạng âm thanh AAC, không cần bật phiên âm. Để gửi, cấp quyền tải tệp tạm hoặc dùng thư viện và chọn loại gửi. Để chờ chat riêng, thêm ?kind=private vào đường dẫn chờ tin.\nTrong Sự kiện Zalo, người có quyền sửa MCP, sửa kênh và đọc tin có thể đặt giới hạn riêng cho ứng dụng có nhóm. Nhập số nguyên 2–300 giây, chọn Lưu thời gian chờ và xác thực nếu được hỏi. Bấm Làm mới để kiểm tra hoặc tải lại khi người khác vừa lưu. Xóa số và lưu để khôi phục mặc định 25 giây. Lượt chờ tiếp theo dùng thời gian ngắn hơn giữa giới hạn và yêu cầu của ứng dụng. Thời gian ngắn làm tăng số yêu cầu. Việc lưu giữ nguyên OAuth, quyền, webhook và tin chưa xác nhận.",
-    "steps": "Cấp quyền đọc Zalo và quyền trả lời riêng nếu cần. Kết nối lại OAuth. Chat riêng cần /ai on sau thông báo, /ai off để rút lại. Ở Sự kiện Zalo, người có quyền quản lý khóa lưu URL HTTPS do bên nhận cung cấp, chuyển khóa một lần qua kênh an toàn, gửi thử và bật. Xoay khóa cần thử lại. Tắt webhook vẫn giữ hộp thư. Để chờ tin nhóm, cấp quyền đọc nhóm và dùng một tiến trình nền gọi GET /mcp/zalo/events/wait với Bearer hiện có. Không cần bật webhook. Khi có tin, đọc từ cursor cũ, xử lý rồi ACK.",
+    "steps": "Cấp quyền đọc Zalo và quyền trả lời riêng nếu cần. Kết nối lại OAuth. Chat riêng nhận tin hợp lệ đầu tiên. Bật Gửi thông báo một lần để tùy chỉnh lời chào. Gửi /ai off để dừng, /ai on để bật lại. Ở Sự kiện Zalo, người có quyền quản lý khóa lưu URL HTTPS do bên nhận cung cấp, chuyển khóa một lần qua kênh an toàn, gửi thử và bật. Xoay khóa cần thử lại. Tắt webhook vẫn giữ hộp thư. Để chờ tin nhóm, cấp quyền đọc nhóm và dùng một tiến trình nền gọi GET /mcp/zalo/events/wait với Bearer hiện có. Không cần bật webhook. Khi có tin, đọc từ cursor cũ, xử lý rồi ACK.",
     "fix": "Kiểm tra phiên, lần đọc, ACK, tin cũ nhất và nhật ký giao. Nếu 2xx nhưng chưa đọc, xác minh tác vụ phía nhận và đọc lại tin chưa ACK từ đầu trong 48 giờ. Tạm dừng ứng dụng khi cần ngắt cả hai chiều. Nếu lượt chờ báo 401, làm mới OAuth. Nếu báo 409, dừng tiến trình cũ."
   }
 }

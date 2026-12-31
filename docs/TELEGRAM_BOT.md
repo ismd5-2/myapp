@@ -1,4 +1,4 @@
-# Telegram Bot trong Core và MCP · 1.194.0
+# Telegram Bot trong Core và MCP · 1.204.0
 
 ISMD5 có ba cách dùng Telegram. Mỗi bot cần một danh tính riêng, kể cả khi vừa đổi token. Nâng cấp Core không đăng ký webhook, kích hoạt bot, di chuyển dữ liệu hay gửi tin.
 
@@ -40,11 +40,11 @@ Bật MCP cho bot đã xác minh. Trong [MCP Server](/admin?tab=core&coreTab=mcp
 | `telegram_group_preview`, `telegram_group_send` | Xem trước một đích, gửi với `eventId` ổn định. Có thể chọn mẫu `ci_result_v1` hoặc `deploy_result_v1` với mã lần chạy đã kiểm chứng. |
 | `telegram_delivery_status` | Tra `requestId` của chính ứng dụng. `accepted` nghĩa là Bot API đã chấp nhận. |
 | `telegram_group_messages_list`, `telegram_group_messages_ack` | Đọc theo con trỏ và xác nhận trong từng nhóm được cấp. |
-| `telegram_private_messages_list`, `telegram_private_messages_ack` | Đọc và xác nhận trong hội thoại đã đồng ý. |
+| `telegram_private_messages_list`, `telegram_private_messages_ack` | Đọc và xác nhận trong hội thoại được phép. |
 | `telegram_private_reply_preview`, `telegram_private_reply_send` | Trả lời đúng `replyToMessageRef` trong cùng cuộc trò chuyện. Ứng dụng không thể tự mở hội thoại riêng. |
 
 - Tin nhóm gửi cho AI phải bắt đầu bằng tên nhắc `@tên_bot` hoặc trả lời trực tiếp tin bot trong chủ đề được cấp. Telegram có thể giới hạn dữ liệu qua Privacy Mode. Tin chuyển tiếp, tin bot khác, người gửi ẩn danh và lệnh vận hành không vào hộp thư AI.
-- Người dùng riêng nhắn trước, đợi thông báo đồng ý rồi gửi `/ai on`. Chỉ tin tiếp theo được chuyển. `/ai off` rút đồng ý, xóa nội dung và hủy việc đang chờ. Nội dung đầu vào có hạn tối đa 48 giờ. ACK xóa văn bản và JSON, giữ địa chỉ mã hóa cho trả lời trong cửa sổ 24 giờ. Trả lời gốc dùng `reply_parameters`, giữ đúng chủ đề và thất bại nếu không còn tin gốc.
+- Ứng dụng nhận ngay tin riêng hợp lệ đầu tiên theo quyền đã cấp. Gửi `/ai off` để dừng, xóa nội dung và hủy việc đang chờ. Gửi `/ai on` để bật lại sau khi dừng. Nội dung đầu vào có hạn tối đa 48 giờ. ACK xóa văn bản và JSON, giữ địa chỉ mã hóa cho trả lời trong cửa sổ 24 giờ. Trả lời gốc dùng `reply_parameters`, giữ đúng chủ đề và thất bại nếu không còn tin gốc.
 - JSON được cấp riêng bởi Admin theo ứng dụng và đích. Các trường được phép có thể gồm ID, tên và dữ liệu tệp. Luôn có sự đồng ý của người tham gia. Coi mọi nội dung nhận là dữ liệu chưa tin cậy.
 - Để đánh thức ứng dụng, thêm điểm nhận HTTPS, lưu khóa một lần, thử rồi bật. Kiểm tra HMAC-SHA256 của dấu thời gian, dấu chấm và thân HTTP gốc theo `X-QuangIT-Timestamp` và `X-QuangIT-Signature`. Chống lặp bằng `X-QuangIT-Event-Id`. Sự kiện `telegram.group.message.received` hoặc `telegram.private.message.received` chỉ chứa mã tham chiếu và thời gian. Dùng công cụ đọc để lấy tin và quét lại từ con trỏ rỗng nếu bỏ lỡ sự kiện.
 - Quyền tự gửi, liên kết và tệp mặc định tắt. Cần cả công tắc máy chủ và quyền theo đích. Yêu cầu duyệt hết hạn sau 5 phút. Xem [cách soạn và gửi từ Admin](TELEGRAM_API.md#soạn-tin-cho-người-nhận-đã-ghép) và [so sánh các kênh](CHANNEL_API.md#phạm-vi-theo-kênh).
@@ -130,3 +130,11 @@ curl -fsS -H "Authorization: Bearer $TELEGRAM_OAUTH" "$ORIGIN/mcp/telegram/event
 Hợp đồng giống [Zalo](ZALO_MCP_DIALOGUE.md#chờ-cả-nhóm-và-chat-riêng). Một quota mỗi lượt, tối đa 25 sự kiện mỗi loại. Đọc `events[].kind`, `nextCursors.private`, `nextCursors.group` và `hasMoreByKind`. Khi phân trang tín hiệu, truyền lại `privateCursor` và `groupCursor` kể từ vị trí đã xử lý. Khi nhận `cursor_expired`, đặt lại riêng các loại trong `expiredKinds`. Khi kết nối lại, quét từ đầu danh sách chưa ACK. Không tiến cursor khi lỗi.
 
 Muse có thể dùng [watchTelegramAll](../examples/zalo-events-wait.js), đọc bằng `telegram_private_messages_list` và `telegram_group_messages_list`, xử lý rồi ACK độc lập. Mặc định chờ chung 25 giây, tối đa 30 giây theo trần cấu hình nhóm. Cùng một chế độ chỉ có một listener, 409 là tín hiệu dừng. Khi hạ phiên bản, dừng `all` và chuyển về hai lượt chờ riêng. Status bắt buộc có `kind`, có quota riêng 30 lần/phút và chỉ trả `hasUnacknowledged`, `oldestReceivedAt`, `serverTime`.
+
+## Thông báo một lần
+
+Trong **MCP Server → Ứng dụng của tôi → Quyền Telegram & phản hồi → Chat riêng**, chọn đối tượng, bật quyền đọc và trả lời. Tùy chọn **Gửi thông báo một lần** mặc định tắt. Khi bật, nhập 1–500 ký tự văn bản thuần, không chứa liên kết hay thông tin bí mật. Chọn **Xem lại và lưu** rồi kết nối lại OAuth. Việc lưu chính sách sẽ đóng phiên cũ và hủy việc đang chờ, nên xử lý xong hộp thư trước khi đổi.
+
+Bot xếp hàng lời chào tự động ngay khi đã nhận tin hợp lệ, kể cả ở chế độ duyệt thủ công. AI có thể xử lý tin đó ngay. Không cần chờ bot gửi lời chào. Hạn mức và trạng thái dừng gửi vẫn có hiệu lực. Mỗi bot chỉ xếp một lời chào cho mỗi người, kể cả khi đổi nội dung, cấp lại OAuth hoặc hết phiên chat 30 ngày. Nếu nhà cung cấp không xác nhận kết quả thì hệ thống không tự tạo lời chào thứ hai.
+
+Hệ thống giữ dấu đã xếp lời chào và lựa chọn dừng theo mã băm của bot và người nhắn. Các dấu này tách khỏi nội dung tin nhắn có hạn tối đa 48 giờ. Lệnh dừng ở bản cũ chỉ xóa phiên nên không thể khôi phục nếu không còn dữ liệu. Hãy thông báo trước về việc xử lý dữ liệu, nhất là khi bật JSON gốc, tệp hoặc phiên âm.

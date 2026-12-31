@@ -362,6 +362,23 @@ for (const channel of ["zalo", "telegram"]) {
                 ])
               );
               await page.$eval(selector, n => n.click());
+              if (tab === "privateChat") {
+                const pane = "#mcp-" + channel + "-pane-privateChat";
+                const field = k => pane + " [data-" + channel + "-field=" + k + "]";
+                const toggle = field("enableNotice");
+                const notice = field("privateNotice");
+                assert.equal(await page.$eval(toggle, n => n.checked), false);
+                if (await page.$eval(toggle, n => n.disabled)) await page.$eval(field("allowReply"), n => n.click());
+                await page.$eval(toggle, n => n.click());
+                assert.deepEqual(await page.$eval(notice, n => [n.disabled, n.maxLength, n.required]), [
+                  false,
+                  500,
+                  true
+                ]);
+                await page.$eval(notice, n => (n.value = "Hello /ai off"));
+                await page.$eval(toggle, n => n.click());
+                assert.ok(await page.$eval(notice, n => n.disabled));
+              }
               if (tab === "events") {
                 await page.waitForSelector("[data-" + channel + "-action=saveUrl]", { visible: true });
                 const field = "[data-" + channel + "-field=waitTimeout]";

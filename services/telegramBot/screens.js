@@ -191,8 +191,8 @@ async function render(ctx, cmd) {
     if (c.ai && bot.mcp) rows.push([btn("AI", "ai")]);
   } else if (action === "ai" && c.ai && bot.mcp) {
     text = t(
-      "Dùng /ai on để đồng ý gửi tin nhắn tiếp theo cho ứng dụng AI hỗ trợ. Dùng /ai off để dừng. Không gửi thông tin bí mật.",
-      "Use /ai on to consent to forwarding subsequent messages to the AI support app. Use /ai off to stop. Do not send secrets."
+      "Nhắn câu hỏi để được AI hỗ trợ. Dùng /ai off để dừng hoặc /ai on để bật lại sau khi đã dừng. Không gửi thông tin bí mật.",
+      "Send your question for AI assistance. Use /ai off to stop or /ai on to resume after stopping. Do not send secrets."
     );
   } else if (action === "compose" && c.tickets && target) {
     state.compose = true;

@@ -1,7 +1,7 @@
 "use strict";
 const { forChannels } = require("./channels");
 const controlsByChannel = require("./controls");
-const { z, text, ref, sensitive } = require("./common");
+const { z, text, ref, sensitive, message } = require("./common");
 const metersByChannel = require("./meters");
 const assetsByChannel = require("./assets");
 
@@ -37,6 +37,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       allowInitiate: bool,
       stopped: bool,
       audience: z.enum(["off", "linked", "guests"]),
+      privateNotice: message.refine(v => v.length <= 500 && v === v.trim()).optional(),
       perMinute: ints(1, 30),
       perDay: ints(1, 10000),
       maxPending: ints(1, 50),
@@ -84,6 +85,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     })
     .refine(
       p =>
+        (!p.privateNotice || (p.audience !== "off" && p.allowReply)) &&
         (p.readIncoming || (!p.ackIncoming && !p.allowReply && !p.rawWebhook && !p.incomingTypes?.length)) &&
         (!p.transcribe || p.incomingTypes?.includes("voice")) &&
         (!p.incomingTypes || new Set(p.incomingTypes).size === p.incomingTypes.length) &&

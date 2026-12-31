@@ -270,7 +270,7 @@ async function route(bot, body, accept, inbox) {
   if (kind === "PRIVATE" && value === "/ai off") return inbox.off(bot, m);
   if (bot.purpose === "storefront" && !/^\/link /.test(value)) {
     if (kind !== "PRIVATE" || !value) return;
-    if (value === "/stop" || value === "/support" || value === "/paysupport") await inbox.off(bot, m);
+    if (value === "/stop") await inbox.off(bot, m);
     const handled = await require("./runtime").message(bot, body, m, value);
     if (handled) return;
   }

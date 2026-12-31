@@ -48,7 +48,8 @@ const conversation = new Schema(
     ...fields,
     chat: secret,
     peer: String,
-    promptId: String,
+    startedAt: Date,
+    // Old, explicitly activated conversations remain usable until expiry.
     agreedAt: Date,
     linkedTarget: String
   },
@@ -56,6 +57,12 @@ const conversation = new Schema(
 );
 conversation.index({ client: 1, generation: 1, peer: 1 }, { unique: true });
 conversation.index({ bot: 1, peer: 1 });
+// No raw chat ID or message body. A stop and a claimed notice survive
+// OAuth rotation, unlinking and the 30-day conversation TTL.
+const privatePreference = new Schema(
+  { _id: String, off: Boolean, since: Date, sequence: Number, noticeId: String },
+  options
+);
 const callback = new Schema(
   {
     _id: String,
@@ -70,6 +77,7 @@ const callback = new Schema(
 );
 const offset = new Schema({ _id: String, position: Number, expires: ttl }, options);
 module.exports = {
+  PrivatePreference: model("ZaloPrivatePreference", privatePreference),
   Conversation: model("ZaloConversation", conversation),
   Event: model("ZaloEvent", event),
   Callback: model("ZaloCallback", callback),

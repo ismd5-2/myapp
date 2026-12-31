@@ -160,8 +160,12 @@ async function run(bot, body, chat, value, query) {
       ((cmd.action === "buy" || cmd.action === "confirmTicket") && now > state.confirmUntil)
     )
       cmd = { action: "home" };
-    if (["compose", "confirmTicket", "support", "paysupport"].includes(cmd.action))
-      await require("../zaloBot/inbox").telegram.off(bot, { chat: { id: String(chat) }, from: { id: String(chat) } });
+    if (["compose", "confirmTicket", "support", "paysupport"].includes(cmd.action)) {
+      const inbox = require("../zaloBot/inbox").telegram;
+      const peer = { chat: { id: String(chat) }, from: { id: String(chat) } };
+      if (cmd.action === "support" || cmd.action === "paysupport") await inbox.close(bot, peer);
+      else await inbox.off(bot, peer);
+    }
     if (cmd.action === "clear") {
       if (state.mid) await call(bot, "deleteMessage", { chat_id: chat, message_id: state.mid });
       delete state.mid;

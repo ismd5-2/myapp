@@ -16,6 +16,24 @@ const p = {
   keywords: ["hợp đồng"],
   domains: ["example.org", "*.example.org"]
 };
+test("Private notices are optional plain text and require private reply access on both channels", async () => {
+  for (const channel of ["zalo", "telegram"]) {
+    const schema = (channel === "zalo" ? rules : rules.telegram).schema;
+    const settings = { ...p, audience: "guests", readIncoming: true, allowReply: true, allowInitiate: false };
+    assert.equal(schema.parse(settings).privateNotice, undefined);
+    assert.ok(schema.safeParse({ ...settings, privateNotice: "Xin chào!\nGửi /ai off để dừng." }).success);
+    for (const privateNotice of ["", " ", "a".repeat(501), "https://example.org", "OTP 123456"])
+      assert.equal(schema.safeParse({ ...settings, privateNotice }).success, false);
+    for (const invalid of [{ audience: "off" }, { allowReply: false }])
+      assert.equal(schema.safeParse({ ...settings, privateNotice: "Hello", ...invalid }).success, false);
+    const instance = channel === "zalo" ? inbox : inbox.telegram;
+    assert.equal(
+      await instance.privateTarget({ source: "consent", topic: "consent", client: id(), generation: id() }),
+      null
+    );
+  }
+});
+
 test("Scopes are additive only within a signed registration and keep private replies separate", () => {
   assert.equal(profile.granted({ zalo: {} }).length, 4);
   const policy = { ...p, allowInitiate: false, readIncoming: true };

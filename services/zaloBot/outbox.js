@@ -128,7 +128,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       expires: new Date(now + 30 * day),
       shared
     };
-    if (source === "mcp") {
+    if (source === "mcp" || source === "consent") {
       const server = await controls.read();
       check(!server.stopped);
       data.controlEpoch = server.epoch;
@@ -182,6 +182,15 @@ module.exports = forChannels(({ channel, label, models, select }) => {
           }
           data.buckets = await meters.admit({ bot, target, policy, payload }, data, now, session);
         }
+        if (source === "consent") {
+          // Commit the one-time claim with the queued delivery. A failed
+          // enqueue on the replica set leaves the next incoming message eligible.
+          await models.PrivatePreference.updateOne(
+            { _id: target.peer, off: { $ne: true }, noticeId: null },
+            { $set: { noticeId: requestId } },
+            { upsert: true, session }
+          );
+        }
         const [row] = await Delivery.create([data], { session });
         if (!pending) await enqueue(row, session);
         return row;
@@ -189,6 +198,16 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     } catch (e) {
       if (e.code !== 11000) throw e;
       result = await Delivery.findById(requestId).lean();
+      // Concurrent first messages race on the per-bot peer preference.
+      if (
+        !result &&
+        source === "consent" &&
+        (await models.PrivatePreference.exists({
+          _id: target.peer,
+          $or: [{ noticeId: { $ne: null } }, { off: true }]
+        }))
+      )
+        return;
       check(result && result.hash === digest, "duplicate");
     }
     change(target.owner);
