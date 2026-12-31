@@ -245,11 +245,9 @@ image before code activation. See [Backup and recovery](docs/BACKUP_RECOVERY.md)
 
 ## GitHub Center and editor source apply — 2027-01-01
 
-With core 1.205.0, open Advanced System → GitHub → Tools → GitHub Configuration to check the active repository. Expand the system tests section for Full CI. Deploy Production stays in Update Management. The browser and application use the host identity checked by the existing update agent. GitHub credentials stay in the existing vault or host configuration.
+For [GitHub 1.205.0](docs/GITHUB_APP_MANAGEMENT.md#duyệt-repository), update the manager and app together. Keep credentials on the host. Reload Admin. Cancel and retry require both SHA and attempt. Refresh Actions on HTTP 409. Deploy stays in Update Management.
 
-Update the manager and application together through the existing pipeline. The manager's `scripts/production-updates.php` returns the full commit SHA and attempt number for each workflow run. Without both values, the dashboard hides cancellation and failed-job retry. Reload existing dashboard tabs after updating. Confirm the run ID, attempt and SHA against GitHub Actions. A changed attempt returns HTTP 409 and requires refreshing the list.
-
-The new editor **Apply** action is supported on the approved AWS source-build target. The action snapshots saved edits, records the optional editor test decision and builds an immutable local Docker image. It shares the AWS deployment lock and verifies backup, protected data services, image, health, readiness and provider smoke. The canonical checkout and external release proof remain bound to GitHub. If a direct release is active, the canonical pipeline requires its edited paths to match the tested incoming release. See [Code Editor publication](docs/CODE_EDITOR_PUBLISH.md).
+On approved AWS source builds, editor **Apply** snapshots saved edits, records the test choice and builds an immutable local image under the AWS deployment lock. It verifies backup, protected services, image, health, readiness and provider smoke. GitHub remains the source for checkout and release proof. During direct release, edited paths must match the tested incoming release. See [Code Editor publication](docs/CODE_EDITOR_PUBLISH.md).
 
 ## Update management and GitHub App credentials — 2026-11-20
 
