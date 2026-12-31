@@ -2,11 +2,44 @@
 const mongoose = require("mongoose");
 const AppError = require("../appError");
 const policy = require("./policy");
+const scopes = require("./scopes");
 const collection = () => mongoose.connection.db.collection("outboundstate");
 const catalog = require("./catalog");
 const { randomUUID } = require("node:crypto");
 const { profiles } = catalog;
+// Discovery is shared across app and worker processes, independent of both
+// the rolling activity log and the administrator's encrypted policy revision.
+const registrations = new WeakMap();
+async function observe(scope) {
+  const db = mongoose.connection.db;
+  if (!db || !scopes.dynamic(scope)) return;
+  let seen = registrations.get(db);
+  if (!seen) registrations.set(db, (seen = new Map()));
+  if (!seen.has(scope)) {
+    const write = collection()
+      .updateOne({ _id: "service:" + scope }, { $setOnInsert: { scope } }, { upsert: true })
+      .then(result => {
+        seen.set(scope, true);
+        if (result.upsertedCount) changed?.();
+      })
+      .catch(() => {
+        // A catalogue hint is optional. Retry next time without changing the
+        // route or repeating a delivery. Policy reads must still succeed.
+        seen.delete(scope);
+      });
+    seen.set(scope, write);
+  }
+  return seen.get(scope);
+}
+async function services() {
+  const rows = await collection()
+    .find({ _id: /^service:/ }, { projection: { scope: 1 } })
+    .sort({ _id: 1 })
+    .toArray();
+  return rows.filter(r => scopes.dynamic(r.scope) && r._id === "service:" + r.scope).map(r => r.scope);
+}
 async function load(request) {
+  if (request) await observe(request.scope);
   const { state, byId, byGroup } = await catalog.load();
   if (!request) return state;
   const { scope, override } = request;
@@ -34,6 +67,18 @@ async function validateVpn(p) {
 async function write({ revision, action, row }) {
   const current = await catalog.load();
   if (revision !== current.state.revision) throw catalog.conflict();
+  // Manual preconfiguration and the installed crawler use the same ID.
+  // Preserve any old alias so its owner can still remove it explicitly.
+  if (action === "rule" && scopes.addon(row?.scope) && !Object.hasOwn(current.state.rules, row.scope))
+    row = { ...row, scope: scopes.addonScope(row.scope.slice(6)) };
+  if (action === "rule" && scopes.dynamic(row?.scope) && !Object.hasOwn(current.state.rules, row.scope)) {
+    // Only the server transport can introduce a new service, never an API payload.
+    const known = await collection().findOne(
+      { _id: "service:" + row.scope, scope: row.scope },
+      { projection: { _id: 1 } }
+    );
+    if (!known) throw new AppError(400, "egress.invalid");
+  }
   let original;
   if (action === "profile" && row?.id && current.byId.has(row.id))
     [original] = await catalog.hydrate([current.byId.get(row.id)]);
@@ -175,6 +220,7 @@ async function recent() {
 }
 module.exports = {
   listen,
+  services,
   load,
   write,
   claim,

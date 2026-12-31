@@ -10,6 +10,7 @@ const addonI18n = require("./i18n");
 const navigation = require("../pageNavigation");
 const governance = require("./governance");
 const limitService = require("./limits");
+const { addonScope } = require("../egress/scopes");
 const sessions = new Map();
 
 // Mongo omits empty Mixed objects; hydrated documents restore defaults while lean rows do not.
@@ -130,12 +131,7 @@ function context(doc, directory) {
     services: {
       manager: require("./manager"),
       outboundAgent: permissions.has("network:outbound")
-        ? (secure, signal) =>
-            require("../egress/transport").agent(
-              doc._id === "website-crawler" ? "crawler" : "addon:" + doc._id,
-              secure,
-              signal
-            )
+        ? (secure, signal) => require("../egress/transport").agent(addonScope(doc._id), secure, signal)
         : undefined,
       backgroundWrites: require("../backgroundWrites"),
       publicShares: require("./publicShares"),

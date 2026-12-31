@@ -1,6 +1,10 @@
-## [Sức khỏe hệ thống · 1.207.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
+## [Sức khỏe hệ thống · 1.208.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
 
 Admin theo dõi tài nguyên trong tối đa 5 phút của phiên xem, lọc dịch vụ cần kiểm tra và tìm nhóm lỗi theo nội dung, mã hoặc ID yêu cầu. Trang giữ trạng thái đang xem khi nhận mẫu mới, báo khi cập nhật gián đoạn và cho biết khi nhật ký lấy từ bộ nhớ. Dùng các API và kết nối thời gian thực hiện có.
+
+## [Tự nhận diện dịch vụ và tiện ích trong Định tuyến · 1.207.0](OUTBOUND_PROXY_VPN.md)
+
+Proxy & VPN liệt kê tiện ích đã cài có quyền truy cập mạng và nhận diện dịch vụ ở lần gọi HTTP/HTTPS đầu qua bộ gửi chung. Các tuyến mới kế thừa cấu hình hiện có. Facebook & Messenger có tuyến cho Graph API, tải tệp từ CDN và phiên âm phía máy chủ. Cầu nối Python/Go dùng mạng riêng.
 
 ## [Admin → GitHub · 1.206.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
 

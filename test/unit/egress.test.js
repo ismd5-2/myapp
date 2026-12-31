@@ -365,3 +365,45 @@ test("monitor drains multiple bounded batches, counts concurrent work and surviv
   await assert.rejects(monitor.run(new AbortController().signal), /monitor_failed/);
   assert.equal(finished, 26);
 });
+
+test("shared HTTP rejects unsafe service keys and resolves a route before JSON or addon network calls", async t => {
+  const { state, p, q, g } = fixture();
+  for (const scope of [
+    "constructor",
+    "prototype",
+    "__proto__",
+    "toString",
+    "addon:",
+    "addon:/x",
+    g.id,
+    "x".repeat(64),
+    "https://secret.example/"
+  ]) {
+    assert.throws(() => policy.change(state, "rule", { scope, target: "direct", mode: "strict" }), /egress.invalid/);
+    await assert.rejects(transport.agent(scope, true), /egress.invalid/);
+  }
+  p.enabled = q.enabled = false;
+  const calls = [];
+  t.mock.method(store, "load", async request => {
+    calls.push(request);
+    return state;
+  });
+  const send = t.mock.method(require("node:https"), "request", () => {
+    throw Error("unexpected send");
+  });
+  await assert.rejects(transport.fetchJSON("https://example.org/"), /egress.unavailable/);
+  const runtime = require("../../services/addons/runtime");
+  const input = { url: "https://example.org/", scope: "default", outbound: "direct" };
+  for (const id of ["demo-client", "website-crawler"]) {
+    await assert.rejects(
+      runtime.hostCall({ id, permissions: ["network:outbound"] }, { id: "u" }, "networkRequest", [input]),
+      /egress.unavailable/
+    );
+  }
+  assert.deepEqual(
+    calls.map(c => c.scope),
+    ["default", "addon:demo-client", "crawler"]
+  );
+  assert.ok(calls.every(c => c.override === undefined));
+  assert.equal(send.mock.callCount(), 0);
+});

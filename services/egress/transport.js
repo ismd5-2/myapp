@@ -7,8 +7,9 @@ const https = require("node:https");
 const { once } = require("node:events");
 const { SocksClient } = require("socks");
 const AppError = require("../appError");
-const { publicIp, select, vpn } = require("./policy");
+const { publicIp, routeFor, select, vpn } = require("./policy");
 const store = require("./store");
+const scopes = require("./scopes");
 const tm = require("../tmproxy");
 const unavailable = () => new AppError(503, "egress.unavailable");
 function withSignal(work, signal) {
@@ -196,6 +197,8 @@ function agentFor(secure, candidates, scope, signal) {
   })({ keepAlive: false });
 }
 async function agent(scope, secure, signal, override) {
+  if (scope == null || scope === "default") scope = scopes.caller();
+  if (!scopes.service(scope) && !scopes.addon(scope)) throw new AppError(400, "egress.invalid");
   let state, health;
   try {
     state = await store.load({ scope, override });
@@ -209,7 +212,7 @@ async function agent(scope, secure, signal, override) {
   } catch (error) {
     store.event(
       scope,
-      override || state.rules[scope]?.target || state.rules.default?.target || "unavailable",
+      routeFor(state, scope, override)?.target || "unavailable",
       Date.now(),
       false,
       "egress.unavailable"
@@ -225,10 +228,13 @@ async function agent(scope, secure, signal, override) {
     return undefined;
   return agentFor(secure, candidates, scope, signal || AbortSignal.timeout(15000));
 }
-function fetchJSON(url, options, agent) {
+async function fetchJSON(url, options = {}, selected) {
+  // An explicit third argument (even undefined) means the caller already
+  // resolved the route, possibly before a non-replayable job was claimed.
+  if (arguments.length < 3) selected = await agent(undefined, true, options.signal);
   return new Promise((resolve, reject) => {
     const { body, ...opts } = options;
-    const req = https.request(url, { ...opts, agent }, res => {
+    const req = https.request(url, { ...opts, agent: selected }, res => {
       const chunks = [];
       let length = 0;
       res.on("data", data => {

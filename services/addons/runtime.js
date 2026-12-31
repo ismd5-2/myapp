@@ -8,6 +8,7 @@ const pkg = require("./package");
 const publicShares = require("./publicShares");
 const governance = require("./governance");
 const editorContent = require("./editorContent");
+const { addonScope } = require("../egress/scopes");
 let active = 0;
 const counts = new Map();
 const DEFAULT_STORAGE_BYTES = 64 * 1024;
@@ -96,7 +97,7 @@ async function hostCall(definition, user, method, args, state = {}) {
         timeoutSeconds: Math.max(1, Math.min(10, Number(input.timeoutSeconds) || 10)),
         saveResponse: input.saveResponse !== false
       },
-      { scope: "addon:" + definition.id }
+      { scope: addonScope(definition.id) }
     );
   }
   if (method === "log") {
