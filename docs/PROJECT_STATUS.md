@@ -1,3 +1,7 @@
+## [Khởi động Go/E2EE · 1.200.1](FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối)
+
+Cầu nối tích hợp chờ theo thời gian khởi tạo của SDK sau khi xác minh phiên và ID. Kiểm tra tin thường, hai kênh Go, thời gian chờ và hủy bằng đồng hồ mô phỏng. Đã chạy khởi tạo tiến trình Go và tạo client trong container cách ly. Các bước kết nối đến Meta được mô phỏng.
+
 ## [Proxy & VPN · 1.197.0](OUTBOUND_PROXY_VPN.md)
 
 Danh mục hồ sơ, nhóm và quy tắc được lưu tách riêng. Admin có thể điều chỉnh số VPN hoạt động đồng thời, tìm kiếm, lọc và yêu cầu đo IP theo lô. Hồ sơ tự tắt vẫn giữ thông tin xác thực và quy tắc. Kiểm thử dùng MongoDB replica set riêng, Chromium và bộ điều phối Docker mô phỏng.

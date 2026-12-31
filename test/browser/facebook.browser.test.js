@@ -179,6 +179,8 @@ test(
               const extra = "; datr=example-device; fr=example-fb";
               assert.ok(await page.$eval("#fb-session", (n, end) => n.value.endsWith(end), extra));
               await click("#fb-e2ee");
+              assert.ok(!(await page.$eval("#fb-session", (n, end) => n.value.endsWith(end), extra)));
+              await click("#fb-e2ee");
               assert.ok(!saves.some(value => value.includes(auth.value)));
             } else await enter("session", "c_user=3333; xs=" + settings.FB_PERSONAL_BRIDGE_SECRET);
             assert.ok(await page.$eval("#fb-allPeers", n => n.checked));
@@ -207,9 +209,12 @@ test(
             const values = JSON.parse(saves.at(-1)).values;
             assert.equal(
               values.session,
-              "c_user=3333; xs=" + settings.FB_PERSONAL_BRIDGE_SECRET + (lang === "vi" ? "%3A1" : "")
+              "c_user=3333; xs=" +
+                settings.FB_PERSONAL_BRIDGE_SECRET +
+                (lang === "vi" ? "%3A1; datr=example-device; fr=example-fb" : "")
             );
             assert.equal(saves.at(-1).includes("discardMe"), false);
+            assert.equal(!!values.e2ee, lang === "vi");
             assert.equal(!!values.allPeers, lang === "vi");
             assert.deepEqual(values.peers, lang === "vi" ? undefined : ["12345", "56789"]);
             assert.equal(await page.$eval(slot("fbTools", "personal"), n => n.disabled), true);
@@ -255,6 +260,10 @@ test(
         await click(actions("cancel"));
         await click(slot("fbCheck", "personal"));
         await page.waitForSelector('[data-fb-state="fbState_checking"]');
+        const checking = await page.$eval(profile("personal"), n => n.innerText);
+        assert.equal(checking.includes(labels.fbGoWait), lang === "vi");
+        assert.equal(await page.$eval(slot("fbCheck", "personal"), n => n.disabled), true);
+        assert.equal(await page.$eval(slot("fbTools", "personal"), n => n.disabled), true);
         assert.ok(!(await page.$eval('[data-fb-channel="personal"]', n => n.innerText)).includes(labels.fbIssue_auth));
         await click(slot("fbStop", "personal"));
         await click(".swal2-confirm");
@@ -275,7 +284,7 @@ test(
         await page.waitForSelector('[data-fb-state="fbState_online"]');
         await click(slot("fbTools", "personal"));
         await page.waitForSelector("#fb-operation");
-        assert.equal(await page.$eval("#fb-operation", n => n.options.length), 46);
+        assert.equal(await page.$eval("#fb-operation", n => n.options.length), lang === "vi" ? 65 : 46);
         const accounts = require("../../services/facebook/accounts");
         const operations = require("../../services/facebook/operations");
         const row = await accounts.read();
