@@ -10,6 +10,7 @@ const policyByChannel = require("./policy");
 const outboxByChannel = require("./outbox");
 const transport = require("../egress/transport");
 const { safeIncoming, blocks } = require("../mcp/chatText");
+const limits = require("../mcp/attachmentLimits");
 const reference = z.strictObject({ attachmentRef: ref });
 const dest = { groupRef: ref.optional(), replyToMessageRef: ref.optional() };
 const result = { assetRef: ref, alias: z.string(), format: z.string(), expiresAt: z.string() };
@@ -87,7 +88,7 @@ module.exports = forChannels(({ channel, models, select }) => {
           .optional()
       }),
       z.strictObject(result),
-      "Stage an asset for 30 minutes for one group or private reply. Supply one of base64 (12000 characters), approved public HTTPS URL, or sticker ID. Larger local files can use POST /mcp/" +
+      "Stage an asset for 30 minutes for one group or private reply. Supply one of base64 (12000 characters), approved public HTTPS URL, or sticker ID. For files up to 10 MiB, POST raw application/octet-stream with the same OAuth bearer and X-MCP-Meta (base64url of JSON arguments without base64, sticker or url) to /mcp/" +
         channel +
         "/assets. Preview and send using assetRef. Never use secrets or signed URLs."
     ]
@@ -140,7 +141,7 @@ module.exports = forChannels(({ channel, models, select }) => {
         : type === "voice"
           ? "aac"
           : item.name?.split(".").pop().toLowerCase();
-    check(formats.includes(format) && (!item.size || item.size <= media.limit(format)));
+    check(formats.includes(format) && (!item.size || item.size <= limits.maxBytes));
     let bytes;
     if (telegram) {
       const row = await Bot.findOne({
@@ -155,7 +156,8 @@ module.exports = forChannels(({ channel, models, select }) => {
         .lean();
       check(row);
       bytes = await telegramFiles.download(row, item, provider, recheck);
-    } else bytes = await media.download(url, media.cdn(), media.limit(format));
+    } else bytes = await media.download(url, media.cdn(), limits.maxBytes);
+    check(bytes.length && bytes.length <= limits.maxBytes);
     let block;
     if (image) {
       const clean = await media.normalize(bytes);
@@ -195,7 +197,7 @@ module.exports = forChannels(({ channel, models, select }) => {
     check(await recheck());
     return value;
   }
-  async function run(name, a, client, { bot, targets, snapshot }, guard) {
+  async function run(name, a, client, { bot, targets, snapshot }, guard, reserved = false) {
     const flags = await policy.flags();
     check(!flags.stopped);
     if (name === channel + "_bot_info") {
@@ -257,22 +259,30 @@ module.exports = forChannels(({ channel, models, select }) => {
     check(
       [a.base64, a.url, a.sticker].filter(v => v !== undefined).length === 1 && (a.format === "sticker") === !!a.sticker
     );
-    let base64 = a.base64;
-    if (a.url) {
-      check(flags.links && !sensitive.test(a.url) && !/[?#]/.test(a.url));
-      base64 = (await media.download(a.url, p.domains, media.limit(a.format), channel)).toString("base64");
+    const release = !reserved && a.url ? limits.acquire() : null;
+    check(!a.url || release);
+    try {
+      let base64 = a.base64;
+      if (a.url) {
+        check(flags.links && !sensitive.test(a.url) && !/[?#]/.test(a.url));
+        base64 = (await media.download(a.url, p.domains, limits.maxBytes, channel)).toString("base64");
+      }
+      const bytes = base64 ? Buffer.byteLength(base64, "base64") : 0;
+      check(bytes <= limits.maxBytes && (reserved || (await limits.reserve(client, bytes))));
+      return await assets.upload(
+        bot,
+        client,
+        target,
+        {
+          alias: a.alias,
+          sticker: a.sticker,
+          media: base64 ? { format: a.format, fileName: a.fileName, base64 } : undefined
+        },
+        fresh
+      );
+    } finally {
+      release?.();
     }
-    return assets.upload(
-      bot,
-      client,
-      target,
-      {
-        alias: a.alias,
-        sticker: a.sticker,
-        media: base64 ? { format: a.format, fileName: a.fileName, base64 } : undefined
-      },
-      fresh
-    );
   }
   return { specs, run, blocks };
 });

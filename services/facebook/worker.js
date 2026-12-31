@@ -25,7 +25,7 @@ async function page() {
 }
 async function deliver(cfg) {
   await writes.run(async lease => {
-    const signal = AbortSignal.any([lease.signal, AbortSignal.timeout(10000)]);
+    const signal = AbortSignal.any([lease.signal, AbortSignal.timeout(25000)]);
     const agent = await transport.agent("default", true, signal);
     lease.assertLease();
     const job = await claim(access, cfg);

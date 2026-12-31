@@ -537,7 +537,7 @@ window.renderFacebookAgent = ({ area, item, revision, close, signal, live, t, el
       tools.append(
         button("fbAddAsset", "light-primary", () => {
           const selected = file.files[0];
-          if (!selected || !selected.size || selected.size > 2097152) return App.toast(t("fbBadOperation"), true);
+          if (!selected || !selected.size || selected.size > 10485760) return App.toast(t("fbBadOperation"), true);
           const reader = new FileReader();
           reader.onload = () =>
             run(

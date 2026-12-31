@@ -2,6 +2,7 @@
 const { forChannels } = require("./channels");
 const controlsByChannel = require("./controls");
 const files = require("./media");
+const limits = require("../mcp/attachmentLimits");
 const segmentsByChannel = require("./segments");
 const net = require("node:net");
 const { fromBufferPromise } = require("yauzl");
@@ -171,6 +172,9 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       owner: bot.owner
     }).lean();
     check(app && target);
+    const bytes = input.media ? Buffer.byteLength(input.media.base64, "base64") : 0;
+    check(bytes <= limits.maxBytes, "fileLarge", 400);
+    check(await limits.reserve(app, bytes), "rateLimited", 429);
     const format = input.media?.format || "sticker";
     const content = input.media ? { media: input.media } : { sticker: input.sticker };
     if (input.media) content.media = await prepare(input.media);
@@ -242,7 +246,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   async function list(bot, target, client, policy, search) {
     check(policy.library && (await controls.read()).media);
-    const match = scope(bot, target, client);
+    const match = { ...scope(bot, target, client), bytes: { $not: { $gt: limits.maxBytes } } };
     if (search) match.alias = { $regex: search.replace(/[.*+?^$()|[\]\\]/g, "\\$&"), $options: "i" };
     const rows = await Asset.find({ ...match, format: { $in: policy.types } })
       .sort({ createdAt: -1 })
@@ -268,6 +272,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       .lean();
     if (
       !row ||
+      row.bytes > limits.maxBytes ||
       (expected && expected !== row.digest) ||
       (row.format !== "sticker" && !row.normalized && !process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"])
     )
@@ -278,6 +283,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       if (!expected) return null;
       if (content.media) {
         content.media = await segments.read(bot.owner, content.media);
+        check(Buffer.byteLength(content.media.base64, "base64") <= limits.maxBytes);
         await verify(content.media, row.normalized);
       }
       return content;

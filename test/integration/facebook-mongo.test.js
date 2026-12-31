@@ -404,7 +404,7 @@ for (const managed of [false, true, "multiple", "combined"])
       await worker.drain();
       assert.equal(sent.length, 1);
       assert.equal((await call("messages_list")).messages.length, 0);
-      if (managed) await pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePost, peer });
+      if (managed) await pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePost, peer, clientId: app.id });
       else {
         assert.equal((await call("inbox_summary")).messages, 0);
         assert.deepEqual((await call("conversations_list")).conversations, []);
@@ -713,7 +713,12 @@ async function multiple({ q, t, base, values, connect, call }) {
     );
   const primary = await register(a),
     other = await register(b);
-  const personalApp = await register(x, { facebookConversations: true, facebookRecent: true });
+  const personalApp = await register(x, {
+    facebookConversations: true,
+    facebookRecent: true,
+    facebookReply: true,
+    facebookFeatures: ["assets"]
+  });
   await register(y);
   const beforeRenew = await accounts.get(y);
   const linked = await require("../../models/Mcp").Client.findOne({ facebookChannel: y }).select("+binding").lean();
@@ -932,6 +937,15 @@ async function multiple({ q, t, base, values, connect, call }) {
       .messages.length,
     1
   );
+  await require("../helpers/mcp-attachments").personal({
+    call,
+    receive,
+    manage: async (action, values, ref, code) =>
+      q("mcp/facebook/agent", { action, values, ref, revision: (await setup()).revision, slot: x }, code),
+    claim: () => pulse(one),
+    receipt: requestId => one.packet({ action: "receipt", state: "sent", requestId }),
+    clientId: personalApp.id
+  });
   await receive("654321", "/ai off");
   await receive("654321", "Private after opt-out");
   assert.equal((await call("facebook_inbox_summary")).conversations, 1);
@@ -951,7 +965,7 @@ async function multiple({ q, t, base, values, connect, call }) {
   assert.equal(await Registration.countDocuments({ facebookChannel: x }), 1);
 }
 
-async function pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePost, peer }) {
+async function pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePost, peer, clientId }) {
   const files = require("../../services/zaloBot/media");
   const png = await require("sharp")({ create: { width: 3, height: 2, channels: 3, background: "red" } })
     .png()
@@ -1072,6 +1086,28 @@ async function pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePo
   assert.ok(sent[1].includes('name="filedata"'));
   assert.equal((await call("reply_send", send)).state, "sent");
   assert.equal((await Message.findOne({ messageRef: ref }).select("+reply")).reply, undefined);
+  const metadata = { replyToMessageRef: other };
+  await require("../helpers/mcp-attachments").attachments({
+    endpoint,
+    channel: "facebook",
+    clientId,
+    bearer,
+    metadata,
+    async deliver(assetRef, n) {
+      const args = { replyToMessageRef: metadata.replyToMessageRef, assetRef };
+      assert.equal((await call("reply_preview", args)).canSend, true);
+      const ticket = await call("reply_send", { ...args, eventId: "binary-" + n });
+      assert.equal(ticket.state, "queued");
+      await worker.drain();
+      assert.equal((await call("delivery_status", { requestId: ticket.requestId })).state, "sent");
+      if (n < 10) {
+        const text = "Another " + n;
+        await pagePost([message(text)]);
+        metadata.replyToMessageRef = (await call("messages_list")).messages.find(m => m.text === text).messageRef;
+      }
+      return sent.at(-1);
+    }
+  });
   mock.mock.mockImplementation(async () => {
     await pagePost([message("/ai off")]);
     return png;

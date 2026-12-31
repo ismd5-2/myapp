@@ -1,4 +1,5 @@
 "use strict";
+const AppError = require("../appError");
 const { Work, Agent, Message } = require("../../models/Facebook");
 const accounts = require("./accounts");
 const pipe = require("./mailbox");
@@ -9,7 +10,8 @@ const { hash } = require("./config");
 const media = require("../zaloBot/media");
 const transport = require("../egress/transport");
 const blocks = Symbol("facebook content");
-const max = 2 * 1024 * 1024;
+const { maxBytes: max, maxBase64, reserve } = require("../mcp/attachmentLimits");
+const segments = require("./segments");
 async function run(cfg, client, name, values, confirmed, row, guard, management = false) {
   const saved = await accounts.read(),
     p = await settings(cfg);
@@ -91,16 +93,19 @@ async function info(cfg, client, name, args, guard) {
 }
 function fileType(bytes, type) {
   if (bytes.subarray(0, 4).toString() === "OggS") return { format: "ogg", mime: "audio/ogg" };
-  const format = ["png", "jpg", "webp", "pdf", "wav", "mp3", "aac", "mp4"].find(f => media.signature(f, bytes));
+  const format = ["png", "jpg", "webp", "pdf", "wav", "aac", "mp3", "mp4"].find(f =>
+    f === "aac" ? bytes[0] === 255 && (bytes[1] & 0xf6) === 0xf0 : media.signature(f, bytes)
+  );
   check(format);
   if (format === "mp4" && ["voice", "audio"].includes(type)) return { format: "m4a", mime: "audio/mp4" };
   return { format, mime: media.mime[format] };
 }
-async function asset(cfg, input) {
+async function asset(cfg, input, client) {
   const { name, data, kind } = input;
-  check(/^[\p{L}\p{N} _().-]{1,100}$/u.test(name) && !name.startsWith(".") && data.length < 2800000);
+  check(/^[\p{L}\p{N} _().-]{1,100}$/u.test(name) && !name.startsWith(".") && data.length <= maxBase64);
   const bytes = Buffer.from(data, "base64");
   check(bytes.length && bytes.length <= max && bytes.toString("base64") === data);
+  if (client && !(await reserve(client, bytes.length))) throw new AppError(429, "mcp.fbAssetQuota");
   const { format, mime } = fileType(bytes, kind.toLowerCase());
   check(
     {
@@ -112,17 +117,38 @@ async function asset(cfg, input) {
     }[kind]?.includes(format)
   );
   check(name.toLowerCase().endsWith("." + format) || (format === "jpg" && name.toLowerCase().endsWith(".jpeg")));
-  if (media.pictures.includes(format) && kind === "Image") input.data = (await media.normalize(bytes, format)).base64;
+  if (media.pictures.includes(format)) input.data = (await media.normalize(bytes, format)).base64;
+  else if (format === "pdf" || format === "aac") await require("../zaloBot/assets").validate({ format, base64: data });
+  else if (format === "ogg") check(media.signature("ogg", bytes));
+  else if (format === "wav")
+    check(
+      bytes.length >= 44 &&
+        bytes.readUInt32LE(4) + 8 === bytes.length &&
+        bytes.includes("fmt ") &&
+        bytes.includes("data")
+    );
+  else if (format === "mp4" || format === "m4a")
+    check(
+      bytes.includes("moov") &&
+        bytes.includes("mdat") &&
+        (format === "mp4" ? bytes.includes("vide") : bytes.includes("soun") && !bytes.includes("vide"))
+    );
+  else if (format === "mp3")
+    check(bytes.length > 10 && bytes.some((b, i) => b === 255 && (bytes[i + 1] & 0xe6) === 0xe2));
   const match = { ...visible(cfg), kind: "asset" };
   check((await Work.countDocuments(match)) < 20);
   const ref = id();
+  const expires = new Date(Date.now() + 30 * day);
+  // Listing the library reads up to 20 entries. Keep their inline metadata small.
+  const { base64, ...stored } = await segments.persist(cfg.owner, expires, { base64: input.data }, 64 * 1024);
+  const file = { name, mime, ...(base64 ? { data: base64 } : stored) };
   await Work.create({
     _id: ref,
     ...match,
     stage: "ready",
     created: new Date(),
-    expires: new Date(Date.now() + 30 * day),
-    sealed: wrap({ kind, file: { name, mime, data: input.data } })
+    expires,
+    sealed: wrap({ kind, file })
   });
   return ref;
 }

@@ -57,6 +57,7 @@ router.post(
   requireAction,
   recent,
   require("../middleware/rateLimit")({ windowMs: 60000, max: 40, scope: "facebook-agent-admin" }),
+  require("express").json({ limit: "14mb", inflate: false }),
   async (req, res) => res.apiSuccess(await fbAgent.manage(req))
 );
 router.post(

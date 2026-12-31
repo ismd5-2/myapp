@@ -93,7 +93,7 @@ function scenario(mediaFlow, combined = false) {
       account: common.hash("example"),
       mcp: true,
       groupRate: 20,
-      daily: 10,
+      daily: mediaFlow ? 30 : 10,
       limit: 100
     });
     const webhook = (msg, key = "testhook") =>
@@ -374,6 +374,45 @@ function scenario(mediaFlow, combined = false) {
       const upload = await binary(meta, auth.bearer);
       assert.equal(upload.status, 201);
       assert.equal((await upload.json()).format, "png");
+      await require("../helpers/mcp-attachments").attachments({
+        endpoint,
+        channel: "zalo",
+        clientId: client.id,
+        bearer: auth.bearer,
+        metadata: meta,
+        async deliver(assetRef, n) {
+          const args = { groupRef, assetRef };
+          assert.equal((await invoke("group_preview", args)).decision, "review");
+          const ticket = await invoke("group_send", { ...args, eventId: "binary-" + n });
+          await send("approve", {
+            requestId: ticket.requestId,
+            digest: (await Delivery.findById(ticket.requestId)).hash
+          });
+          await worker.deliver(ticket);
+          assert.equal((await Delivery.findById(ticket.requestId)).state, "accepted");
+          assert.equal(requests.at(-1)[0], "sendPhoto");
+          return requests.at(-1)[1];
+        }
+      });
+      await require("../helpers/mcp-attachments").botFiles({
+        endpoint,
+        channel: "zalo",
+        clientId: client.id,
+        bearer: auth.bearer,
+        groupRef,
+        invoke,
+        async submit(ticket, method) {
+          await send("approve", {
+            requestId: ticket.requestId,
+            digest: (await Delivery.findById(ticket.requestId)).hash
+          });
+          await worker.deliver(ticket);
+          assert.equal((await Delivery.findById(ticket.requestId)).state, "accepted");
+          assert.equal(requests.at(-1)[0], method);
+          return requests.at(-1)[1];
+        }
+      });
+      await require("../helpers/mcp-attachments").quota(client.id);
       const staging = common.id();
       await send("stagePart", { upload: staging, position: 0, base64: bytes.toString("base64") });
       const packet = await send("send", {

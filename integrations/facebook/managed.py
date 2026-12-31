@@ -201,7 +201,8 @@ async def connect(settings, session, rpc):
                 elif job:
                     try:
                         state, provider = await asyncio.wait_for(
-                            bridge.deliver(job, mode, peers, listener, session, monitor.agent.groups), 12)
+                            bridge.deliver(job, mode, peers, listener, session, monitor.agent.groups),
+                            20 if job.get("asset") else 12)
                     except asyncio.TimeoutError:
                         state, provider = "unknown", {}
                     await rpc("receipt", requestId=job["requestId"], state=state, **provider)
@@ -235,7 +236,7 @@ async def connect(settings, session, rpc):
 
 
 async def main():
-    reader, writer = await asyncio.open_connection(sock=socket.socket(fileno=3), limit=4 * 1024 * 1024)
+    reader, writer = await asyncio.open_connection(sock=socket.socket(fileno=3), limit=14 * 1024 * 1024)
     try:
         await serve(reader, writer)
     finally:

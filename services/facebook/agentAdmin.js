@@ -1,5 +1,5 @@
 "use strict";
-const { Work, Consent, Message } = require("../../models/Facebook");
+const { Work, Consent, Message, Segment } = require("../../models/Facebook");
 const { Client } = require("../../models/Mcp");
 const { id, ref, z, unwrap, wrap } = require("../zaloBot/common");
 const { eligible, slotPattern, tool } = require("./config");
@@ -21,7 +21,7 @@ const command = z.strictObject({
 const upload = z.strictObject({
   kind: z.enum(["Image", "Video", "Audio", "Sticker", "Document"]),
   name: z.string().min(1).max(100),
-  data: z.string().base64().max(2800000)
+  data: z.string().max(require("../mcp/attachmentLimits").maxBase64)
 });
 async function view(cfg, client, p) {
   const match = client ? inbox.live(client) : null;
@@ -210,10 +210,14 @@ async function manage(req) {
         );
     } else if (action === "upload") {
       check(cfg.session);
-      await actions.asset(cfg, upload.parse(values));
+      await actions.asset(cfg, upload.parse(values), client);
     } else if (action === "removeAsset") {
       check(ref);
-      await Work.deleteOne({ ...policy.visible(cfg), _id: ref, kind: "asset" });
+      const deleted = await Work.findOneAndDelete({ ...policy.visible(cfg), _id: ref, kind: "asset" })
+        .select("+sealed")
+        .lean();
+      const collectionRef = deleted && unwrap(deleted.sealed).file.collectionRef;
+      if (collectionRef) await Segment.deleteMany({ owner: cfg.owner, collectionRef });
     } else if (action === "take" || action === "resume") {
       check(client && ref);
       const c = await inbox.history(client, ref);

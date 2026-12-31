@@ -2,6 +2,7 @@
 // A web request and the single child that owns this connection may be on different hosts.
 // Keep one short-lived, encrypted envelope per run. Never re-issue a claimed operation.
 const { setTimeout: sleep } = require("node:timers/promises");
+const segments = require("./segments");
 const { Operation, Setup } = require("../../models/Facebook");
 const accounts = require("./accounts");
 const { validate } = require("./catalog");
@@ -73,6 +74,12 @@ async function dispatch(row, { slot, name, values, confirmed }, { audit, authori
         )
           throw new AppError(403, "errors.forbidden");
         const result = decode(record, context, "response");
+        if (result.parts) {
+          const { base64 } = await segments.read(cfg.owner, result.parts);
+          if (!agent || name !== "download" || !(await authorize())) throw new AppError(403, "errors.forbidden");
+          result.output = base64;
+          delete result.parts;
+        }
         await audit?.(result.ok ? "allow" : "deny");
         if (!result.ok) uncertain();
         return result;
@@ -107,6 +114,11 @@ async function claim(cfg, run, lease, authorize) {
 async function finish(cfg, run, lease, message) {
   const match = { ...binding(cfg, run, lease), ticket: message.ticket };
   const content = message.ok ? { ok: true, output: message.output } : { ok: false };
+  if (message.ok && message.output?.length >= 4 * 1024 * 1024) {
+    const parts = await segments.persist(cfg.owner, new Date(Date.now() + 40000), { base64: message.output });
+    delete content.output;
+    content.parts = parts;
+  }
   const sealed = wrap({ ...match, phase: "response", content });
   await Operation.updateOne(
     { ...match, phase: "claimed", expires: { $gt: new Date() } },

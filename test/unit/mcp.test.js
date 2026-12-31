@@ -941,3 +941,68 @@ test("Combined Telegram wait and status require both grants before claiming quot
     }
   }
 });
+
+test("Muse streams exactly one file with the current OAuth bearer and channel-specific metadata", async t => {
+  const { uploadAsset } = require("../../examples/mcp-asset-upload");
+  const { metadata } = require("../../services/mcp/attachmentLimits");
+  const fs = require("node:fs/promises");
+  const path = __filename;
+  const data = await fs.readFile(path);
+  let expected;
+  const token = "only-for-this-fixture";
+  const getAccessToken = () => token;
+  const send = t.mock.method(globalThis, "fetch", async (url, opts) => {
+    assert.equal(url, "https://quangit.pro/mcp/" + expected.channel + "/assets");
+    assert.equal(opts.redirect, "error");
+    assert.equal(opts.method, "POST");
+    assert.equal(opts.headers.Authorization, "Bearer " + token);
+    assert.equal(opts.headers["Content-Length"], String(data.length));
+    assert.equal(opts.headers["Content-Type"], "application/octet-stream");
+    assert.deepEqual(metadata(opts.headers["X-MCP-Meta"]), expected.meta);
+    const chunks = [];
+    for await (const chunk of opts.body) chunks.push(chunk);
+    assert.ok(Buffer.concat(chunks).equals(data));
+    return Response.json(
+      { assetRef: "a".repeat(24), format: "png", expiresAt: new Date(Date.now() + 60000).toISOString() },
+      { status: 201 }
+    );
+  });
+  for (const channel of ["zalo", "telegram", "facebook"]) {
+    const meta = {
+      replyToMessageRef: "b".repeat(24),
+      format: "png",
+      ...(channel !== "facebook" && { alias: "Ảnh đã duyệt" })
+    };
+    expected = { channel, meta };
+    const result = await uploadAsset({ channel, path, meta, getAccessToken });
+    assert.equal(result.assetRef, "a".repeat(24));
+  }
+  await assert.rejects(uploadAsset({ channel: "arbitrary", path, meta: expected.meta, getAccessToken }));
+  await assert.rejects(uploadAsset({ ...expected, path, meta: { ...expected.meta, url: "unsafe" }, getAccessToken }));
+  assert.equal(send.mock.callCount(), 3);
+  assert.throws(() => metadata("e30="));
+  assert.throws(() => metadata("e30/"));
+  assert.throws(() => metadata("e30".repeat(601)));
+});
+
+test("Only exact OAuth asset routes ignore ambient sessions and MCP bounds concurrent buffers", () => {
+  const { CSRF_EXEMPT_PATHS: routes } = require("../../middleware/csrf");
+  const exempt = path => routes.some(pattern => pattern.test(path));
+  for (const channel of ["zalo", "telegram", "facebook"]) {
+    const path = "/mcp/" + channel + "/assets";
+    assert.equal(exempt(path), true);
+    assert.equal(exempt(path + "/"), false);
+    assert.equal(exempt("/api/admin/core" + path), false);
+  }
+  assert.equal(exempt("/api/admin/core/mcp/facebook/agent"), false);
+  assert.equal(exempt("/mcp/other/assets"), false);
+  const { acquire } = require("../../services/mcp/attachmentLimits");
+  const first = acquire(),
+    second = acquire();
+  assert.equal(acquire(), null);
+  first();
+  const next = acquire();
+  assert.equal(typeof next, "function");
+  next();
+  second();
+});

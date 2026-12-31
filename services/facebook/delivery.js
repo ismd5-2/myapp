@@ -28,20 +28,25 @@ async function status(client, requestId) {
   return result;
 }
 const media = require("./media");
+const limits = require("../mcp/attachmentLimits");
+const segments = require("./segments");
 const { id, message } = require("../zaloBot/common");
 function photos(client) {
   return kind(client.facebookChannel) === "page" && client.facebookPhotos === true && client.facebookReply === true;
 }
-async function stage(client, { replyToMessageRef, base64 }, guard) {
+async function stage(client, { replyToMessageRef, ...file }, guard, reserved = false) {
   if (!photos(client)) unavailable();
   const filter = { ...live(client), mode: "page", messageRef: replyToMessageRef, requestId: { $exists: false } };
   const row = await Message.findOne(filter).lean();
   if (!row || !(await consented(row))) unavailable();
-  const photo = await media.normalize({ base64 });
+  if (!reserved && !(await limits.reserve(client, Buffer.byteLength(file.base64, "base64")))) unavailable();
+  const clean = await media.normalize(file);
   if (!(await guard()) || !(await consented(row))) unavailable();
   const assetRef = id();
   const assetUntil = new Date(Math.min(Date.now() + 1800000, +row.expires));
   if (assetUntil <= new Date()) unavailable();
+  const photo = await segments.persist(client._id, assetUntil, clean);
+  if (!(await guard()) || !(await consented(row))) unavailable();
   const result = await Message.updateOne(
     { ...filter, _id: row._id },
     { $set: { assetRef, assetUntil, reply: wrap({ photo, replyToMessageRef, assetRef }) } }
@@ -65,9 +70,14 @@ async function assetFor(cfg, row, ref) {
     .select("+sealed")
     .lean();
   check(entry);
-  const file = unwrap(entry.sealed);
-  check(row.mode === "e2ee" || ["Image", "Document"].includes(file.kind));
-  return file;
+  const asset = unwrap(entry.sealed);
+  check(row.mode === "e2ee" || ["Image", "Document"].includes(asset.kind));
+  if (asset.file.collectionRef) {
+    const { base64, ...meta } = await segments.read(cfg.owner, asset.file);
+    asset.file = { ...meta, data: base64 };
+  }
+  check(Buffer.byteLength(asset.file.data, "base64") <= limits.maxBytes);
+  return asset;
 }
 async function validate(client, args, approved = false) {
   const page = kind(client.facebookChannel) === "page";
@@ -234,7 +244,7 @@ async function claim(access, cfg, mode) {
     if (row.group) check(p.groupIds.includes(target.peer) && has(client, "groups"));
     const payload = unwrap(row.reply);
     evidence(p, client, row, row.answerSource || payload.sourceRef);
-    const photo = payload.photo;
+    let photo = payload.photo;
     if (photo)
       check(
         photos(client) &&
@@ -242,6 +252,7 @@ async function claim(access, cfg, mode) {
           payload.replyToMessageRef === row.messageRef &&
           payload.assetRef === row.assetRef
       );
+    if (photo?.collectionRef) photo = await segments.read(client._id, photo);
     const text = typeof payload === "string" ? payload : payload.text;
     const asset = !photo && (await assetFor(cfg, row, payload.assetRef));
     check(

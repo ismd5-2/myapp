@@ -327,7 +327,12 @@ async function serve(req, res, origin) {
         ? 50000
         : req.body?.params?.name === "facebook_voice_transcribe"
           ? 70000
-          : 3000
+          : req.body?.params?.arguments?.assetRef &&
+              /^(?:facebook_(?:group_)?reply_|(?:zalo|telegram)_(?:private_reply_|group_|send_))/.test(
+                req.body.params.name
+              )
+            ? 25000
+            : 3000
     );
   });
   res.once("close", () => controller.abort());

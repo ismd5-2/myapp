@@ -191,7 +191,7 @@ function specifications(photos) {
     facebook_photo_upload: [
       z.strictObject({ replyToMessageRef: ref, base64: z.string().min(1).max(12000) }),
       z.strictObject({ assetRef: ref, format: z.enum(["jpg", "png"]), expiresAt: z.iso.datetime() }),
-      "Stage a JPEG, PNG or WebP for one Page reply for up to 30 minutes. Replaces the previous photo for this message. Larger images can use POST /mcp/facebook/assets.",
+      "Stage a JPEG, PNG or WebP for one Page reply for up to 30 minutes. Replaces the previous photo for this message. For up to 10 MiB POST application/octet-stream to /mcp/facebook/assets with the same OAuth bearer and X-MCP-Meta (base64url JSON of replyToMessageRef, format and optional fileName).",
       delivery.stage
     ],
     facebook_delivery_status: [

@@ -213,3 +213,18 @@ const agent = new Schema(
 );
 agent.index({ expires: 1 }, { expireAfterSeconds: 0 });
 module.exports.Agent = model("FacebookAgent", agent);
+
+const segment = new Schema(
+  {
+    _id: String,
+    owner: String,
+    collectionRef: String,
+    position: Number,
+    body: { type: String, select: false },
+    expires: Date
+  },
+  options
+);
+segment.index({ collectionRef: 1, position: 1 }, { unique: true });
+segment.index({ expires: 1 }, { expireAfterSeconds: 0 });
+module.exports.Segment = model("FacebookSegment", segment);

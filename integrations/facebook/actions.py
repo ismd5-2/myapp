@@ -54,7 +54,7 @@ ACTIONS = set(SIMPLE) | set(THREADS) | SEND | GO | {
     "upload", "react", "unreact", "unsend", "block", "unblock", "listing", "threads", "conversations",
     "health", "watch", "events", "stopWatch"
 }
-MAX_FILE = 2 * 1024 * 1024
+MAX_FILE = 10 * 1024 * 1024
 
 
 def file_bytes(file):

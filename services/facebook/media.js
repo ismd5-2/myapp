@@ -10,7 +10,7 @@ const AppError = require("../appError");
 const domains = ["*.fbcdn.net", "*.fbsbx.com"];
 const documents = ["pdf", "txt", "csv", "docx", "xlsx", "pptx"];
 const audio = ["aac", "wav", "m4a", "mp3"];
-const photoLimit = 5 * files.MiB;
+const { maxBytes: photoLimit, maxBase64 } = require("../mcp/attachmentLimits");
 
 function extract(attachments) {
   if (!Array.isArray(attachments)) return [];
@@ -45,7 +45,7 @@ function audioFormat(bytes) {
 async function read(client, { attachmentRef }, guard) {
   const item = await inbox.attachment(client, attachmentRef);
   const { type } = item;
-  const limit = (type === "image" ? 10 : 16) * files.MiB;
+  const limit = photoLimit;
   const bytes = await files.download(item.url, domains, limit, "default");
   if (!bytes.length || bytes.length > limit) throw Error("unavailable");
   let block;
@@ -77,11 +77,13 @@ async function read(client, { attachmentRef }, guard) {
   };
 }
 
-async function normalize({ base64 }, admin = false) {
-  if (typeof base64 !== "string" || base64.length > Math.ceil(photoLimit / 3) * 4) throw Error("unavailable");
+async function normalize({ base64, format, fileName }, admin = false) {
+  if (typeof base64 !== "string" || base64.length > maxBase64) throw Error("unavailable");
   const bytes = Buffer.from(base64, "base64");
   if (bytes.length > photoLimit || bytes.toString("base64") !== base64) throw Error("unavailable");
-  const photo = admin ? await files.adminPhoto({ base64 }) : await files.normalize(bytes);
+  if (fileName && !fileName.toLowerCase().endsWith("." + format) && !(format === "jpg" && /\.jpeg$/i.test(fileName)))
+    throw Error("unavailable");
+  const photo = admin ? await files.adminPhoto({ base64 }) : await files.normalize(bytes, format);
   // The Messenger Send API accepts JPEG/PNG. Never relay original bytes.
   if (photo.format === "webp") {
     const jpg = await require("sharp")(Buffer.from(photo.base64, "base64"))

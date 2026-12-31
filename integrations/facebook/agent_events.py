@@ -15,7 +15,7 @@ class AgentEvents:
     def remember(self, items):
         result = []
         for item in items[:8]:
-            if item.file_size > 2 * 1024 * 1024 or item.type not in (
+            if item.file_size > 10 * 1024 * 1024 or item.type not in (
                     "image", "sticker", "video", "voice", "audio", "file", "document"):
                 continue
             ref = secrets.token_urlsafe(12)

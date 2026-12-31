@@ -1,6 +1,7 @@
 "use strict";
 const { check, unwrap } = require("../zaloBot/common");
 const files = require("../zaloBot/media");
+const { maxBytes } = require("../mcp/attachmentLimits");
 const { safeIncoming } = require("../mcp/chatText");
 
 // Only file IDs delivered by the authenticated webhook enter the encrypted inbox.
@@ -43,14 +44,14 @@ function extract(message, caption) {
           ? "webp"
           : "jpg";
   if (!files.telegramFormats.includes(format)) return;
-  if (size !== undefined && (!Number.isSafeInteger(size) || size <= 0 || size > downloadLimit(format))) return;
+  if (size !== undefined && (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes)) return;
   return { type, format, fileId: item.file_id, name, size, caption: safeIncoming(caption) };
 }
-const downloadLimit = format => Math.min(files.limit(format), 20 * files.MiB);
+
 async function download(bot, item, provider, guard) {
   const token = unwrap(bot.token);
   const { result } = await provider.call(token, "getFile", { file_id: item.fileId }, undefined, guard);
-  const max = downloadLimit(item.format);
+  const max = maxBytes;
   check(
     result?.file_id === item.fileId &&
       typeof result.file_path === "string" &&

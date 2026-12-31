@@ -1,5 +1,6 @@
 "use strict";
 // A child has no listening port, inherited application secrets, writable credentials file or log stream.
+const { maxBase64 } = require("../mcp/attachmentLimits");
 const cp = require("node:child_process");
 const { createHmac } = require("node:crypto");
 const path = require("node:path");
@@ -30,7 +31,7 @@ const result = z.strictObject({
   action: z.literal("operationResult"),
   ticket: z.string().regex(/^[\w-]{24}$/),
   ok: z.boolean(),
-  output: z.string().max(3000000)
+  output: z.string().max(maxBase64)
 });
 
 function launch(cfg, run, probe, onPacket) {
@@ -53,6 +54,7 @@ function launch(cfg, run, probe, onPacket) {
   let timer,
     outstanding,
     timeout,
+    downloading,
     cancelled = false;
   function stop() {
     clearTimeout(timer);
@@ -80,7 +82,8 @@ function launch(cfg, run, probe, onPacket) {
       ready = false;
     for await (const bytes of socket) {
       buffer += bytes;
-      if (buffer.length > (outstanding ? 3100000 : 65536)) throw Error("invalid_frame");
+      if (buffer.length > (downloading ? maxBase64 + 65536 : outstanding ? 3100000 : 65536))
+        throw Error("invalid_frame");
       const end = buffer.indexOf("\n");
       if (end < 0) continue;
       if (end !== buffer.length - 1 || buffer[64] !== " ") throw Error("invalid_frame");
@@ -111,6 +114,7 @@ function launch(cfg, run, probe, onPacket) {
       if (packet.action === "operationResult") {
         if (packet.ticket !== outstanding) throw Error("unknown_operation");
         outstanding = null;
+        downloading = false;
       } else if (raw.length > 65536) throw Error("invalid_frame");
       if (
         (packet.mode &&
@@ -125,9 +129,11 @@ function launch(cfg, run, probe, onPacket) {
         watchdog(24000, "offline");
       }
       const reply = await onPacket(packet);
+      if (reply?.asset) watchdog(29000, "offline");
       if (reply?.operation) {
         if (outstanding || probe) throw Error("unexpected_operation");
         outstanding = reply.operation.ticket;
+        downloading = reply.operation.name === "download";
       }
       if (socket.destroyed) return;
       socket.write(JSON.stringify(reply || null) + "\n");

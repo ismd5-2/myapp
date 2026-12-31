@@ -1,3 +1,7 @@
+## [Nghiệm thu tệp MCP · 1.202.0](MCP_ATTACHMENTS.md)
+
+Kiểm thử tự động bao gồm HTTP, OAuth, hạn mức, lưu trữ, duyệt và chuyển tệp tới bộ gửi giả lập. Với tài khoản thử được phép trên từng kênh, đối chiếu mã yêu cầu và kết quả nhận ảnh 1, 5 và 10 MiB, tệp quá cỡ, sai định dạng, tệp hết hạn và thu hồi quyền. Kiểm tra máy quét tệp và sức chứa bộ nhớ, ổ đĩa của từng máy chủ.
+
 ## [Messenger Go/E2EE · 1.201.1](FACEBOOK_MESSENGER.md#chi-tiết-lỗi-go-và-e2ee)
 
 Dùng tài khoản thử được phép, đối chiếu bước và mã lỗi mới trên thẻ với nhật ký worker cùng thời điểm. Kiểm tra lại sau khi xử lý nguyên nhân và xác nhận thẻ không còn hiển thị kết quả cũ.
