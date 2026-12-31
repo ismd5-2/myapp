@@ -1,3 +1,7 @@
+## [Nghiệm thu tệp MCP · 1.202.0](MCP_ATTACHMENTS.md)
+
+Kiểm thử tự động bao gồm HTTP, OAuth, hạn mức, lưu trữ, duyệt và chuyển tệp tới bộ gửi giả lập. Với tài khoản thử được phép trên từng kênh, đối chiếu mã yêu cầu và kết quả nhận ảnh 1, 5 và 10 MiB, tệp quá cỡ, sai định dạng, tệp hết hạn và thu hồi quyền. Kiểm tra máy quét tệp và sức chứa bộ nhớ, ổ đĩa của từng máy chủ.
+
 ## [Nghiệm thu đăng nhập Facebook · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
 
 Với tài khoản thử được phép, kiểm tra đăng nhập, hủy và hết hạn 2FA, xác minh thiết bị qua ứng dụng chính thức, theo dõi khi dừng và cảnh báo một lần. Đối chiếu hai UID, quyền MCP, chế độ E2EE và trạng thái hộp thư trước và sau khi đổi phiên. Không ghi dữ liệu đăng nhập vào biên bản.

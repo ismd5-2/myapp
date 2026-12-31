@@ -1,3 +1,9 @@
+## [Tệp đính kèm MCP · 1.202.0](MCP_ATTACHMENTS.md)
+
+Zalo, Telegram và Fanpage nhận mỗi tệp qua OAuth tới 10 MiB với cùng header `X-MCP-Meta`. Messenger cá nhân dùng thư viện được chủ tài khoản duyệt. Hạn mức ứng dụng được tính trên MongoDB. Các kênh dùng chung cơ chế lưu tệp lớn theo phần mã hóa.
+
+Từ 1.198.1 đến 1.200.0, Telegram và Messenger đã bổ sung giám sát long-poll, chờ đồng thời hai loại tin và kiểm tra hộp thư như [Zalo](ZALO_MCP_DIALOGUE.md). Xem [Telegram](TELEGRAM_BOT.md#chờ-chung-hai-hộp-thư) và [Messenger](FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) để chọn cursor và quyền theo kênh.
+
 ## [Facebook & Messenger · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
 
 Admin có thể đăng nhập bằng email, số điện thoại hoặc UID, xác thực hai yếu tố và lưu phiên đã xác minh. Đăng nhập lại giữ nguyên quyền của đúng tài khoản. Tác vụ kiểm tra phiên tách khỏi kết nối hộp thư. Đã thử với SDK 2.4.3, phản hồi Facebook mô phỏng, MongoDB riêng và Chromium. Chưa nghiệm thu với tài khoản Facebook thật.
