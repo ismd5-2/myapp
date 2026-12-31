@@ -262,3 +262,9 @@ NODE_ENV=test MONGO_URI=mongodb://127.0.0.1:27017/app_ci PASSKEY_BROWSER_BIN=/us
 - Nếu phát hiện trả thừa dữ liệu, sai quyền hoặc không thu hồi được, ngắt toàn bộ ngay. Khi không vào được Admin, tạm chặn các đường MCP bên ngoài ở proxy theo quy trình sự cố. Quay lui bằng pipeline về bản tốt đã xác minh. Giữ dữ liệu và nhật ký để đối chiếu. Dừng từng lịch, xóa cấu hình ra ngoài và thu hồi token nhà cung cấp khi cô lập. Trước khi phục hồi bản sao lưu, cô lập cả đường vào và ra, ngăn bộ lập lịch chạy trên bản phục hồi. Sau phục hồi, vô hiệu hóa phiên cũ và tắt MCP trước khi mở lưu lượng. Chỉ gỡ chặn khi đã kiểm tra lại quyền và thử thu hồi thành công.
 
 Tham chiếu chuẩn [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), [ủy quyền](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) và [công cụ](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
+
+## Giám sát long-poll
+
+Khi thiếu quyền đọc ở chế độ cũ của `GET /mcp/{zalo,telegram,facebook}/events/wait`, ứng dụng đã xác thực nhận HTTP 200, `Retry-After: 60` và `{"events":[],"nextCursor":null,"hasMore":false,"reason":"insufficient_scope"}`. Dừng listener và kiểm tra lại quyền. Khi hết hạn OAuth, xử lý 401 bằng luồng làm mới. Với 409 `wait_replaced`, dừng listener cũ. Với 503, đợi theo `Retry-After` rồi thử lại bằng cursor đã xử lý xong.
+
+Web ghi `<kênh>.inbox.completed` theo lượt chờ, mã HTTP, thời gian, lý do kết thúc và số sự kiện. Worker ghi `<kênh>.inbox.health` với `wait_active` và `oldest_unacked_seconds` theo mã ứng dụng đã băm. Mỗi kênh có bộ đếm và thời gian nghỉ cảnh báo 5 phút riêng. Điều tra khi không còn lượt chờ sau hạn 45 giây, tin quá 60 giây chưa ACK, hai 401 trong một phút, ba 503 liên tiếp, 409 thay lượt hoặc ba lần quét bù có tin trong một phút. Xem [các trường log và cách kiểm tra](ZALO_MCP_DIALOGUE.md).

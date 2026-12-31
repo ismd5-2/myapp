@@ -1,6 +1,6 @@
 "use strict";
 const { randomUUID } = require("node:crypto");
-const telemetry = require("../zaloBot/waitTelemetry");
+const metrics = require("../zaloBot/waitTelemetry");
 const { z } = require("zod");
 const access = require("./policy");
 const transport = require("./transport");
@@ -32,6 +32,7 @@ function events(channel, inbox, waiters) {
   const messenger = channel === "facebook";
 
   const zalo = channel === "zalo";
+  const telemetry = zalo ? metrics : metrics[channel];
   async function poll(req, origin, input, signal, setDeadline, probe, trace) {
     const { client, challenge, digest } = await transport.bearer(req, origin, signal);
     signal.throwIfAborted();
@@ -66,7 +67,6 @@ function events(channel, inbox, waiters) {
       if (all || probe)
         return { status: 403, body: { error: reason, requiredScopes: lists.map(name => catalog.scopes[name]) } };
       const body = { events: [], nextCursor: null, hasMore: false };
-      if (!zalo) return { body };
       return { headers: { "Retry-After": "60" }, body: { ...body, reason } };
     }
     let page, reason;
@@ -85,10 +85,10 @@ function events(channel, inbox, waiters) {
       // Allow for final authorization before token expiry.
       const expires = Math.min(client.grant.accessUntil.getTime(), actor.until);
       const until = Math.min(deadline, expires - Date.now() > 2000 ? expires - 2000 : expires);
-      const result = await waiters.wait(client, until, signal, scan, kind, trace?.waitId);
+      const result = await waiters.wait(client, until, signal, scan, kind, trace.waitId);
       page = result.page;
       reason = result.reason;
-      if (trace) trace.wakeReason = result.wakeReason ?? reason;
+      trace.wakeReason = result.wakeReason ?? reason;
     }
     signal.throwIfAborted();
     if (reason === "drain") return unavailable;
@@ -112,7 +112,8 @@ function events(channel, inbox, waiters) {
     if (reason === "quota") return { status: 429, headers: { "Retry-After": "60" } };
     if (
       fresh.binding !== client.binding ||
-      (zalo && (fresh.zalo?.revision !== client.zalo?.revision || !permitted(fresh))) ||
+      (!messenger && fresh[channel]?.revision !== client[channel]?.revision) ||
+      !permitted(fresh) ||
       !(await access.principal(fresh, fresh.grant))
     ) {
       await record("deny", "revoked");
@@ -128,13 +129,11 @@ function events(channel, inbox, waiters) {
   async function serve(req, res, origin, probe) {
     const started = Date.now();
     const input = (probe ? statusQuery : zalo ? zaloQuery : query).safeParse(req.query);
-    const trace = zalo
-      ? {
-          requestId: (req.mcpRequestId = randomUUID()),
-          waitId: probe ? null : randomUUID(),
-          kind: input.success ? (input.data.kind ?? "group") : "invalid"
-        }
-      : null;
+    const trace = {
+      requestId: (req.mcpRequestId = randomUUID()),
+      waitId: probe ? null : randomUUID(),
+      kind: input.success ? (input.data.kind ?? (messenger ? "private" : "group")) : "invalid"
+    };
     let httpStatus = 503,
       count = 0;
     const controller = new AbortController();
@@ -166,21 +165,20 @@ function events(channel, inbox, waiters) {
       } = await Promise.race([stopped.promise, poll(req, origin, input, controller.signal, setDeadline, probe, trace)]);
       httpStatus = status;
       count = body?.events?.length ?? 0;
-      if (trace) trace.wakeReason = body?.reason || body?.error || trace.wakeReason;
+      trace.wakeReason = body?.reason || body?.error || trace.wakeReason;
 
       if (res.destroyed || res.headersSent) return;
       if (headers) res.set(headers);
       res.status(status);
       return body ? res.json(body) : res.end();
-    } catch (error) {
-      if (!zalo) throw error;
+    } catch {
       if (!res.destroyed && !res.headersSent)
         res.set(unavailable.headers).status(503).json({ error: "temporarily_unavailable" });
     } finally {
       clearTimeout(timer);
       res.off("close", abort);
       if (!controller.signal.aborted) controller.abort();
-      if (trace) telemetry.completed(trace, res.destroyed ? 499 : httpStatus, Date.now() - started, count);
+      telemetry.completed(trace, res.destroyed ? 499 : httpStatus, Date.now() - started, count);
     }
   }
   return {

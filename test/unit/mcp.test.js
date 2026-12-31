@@ -845,3 +845,68 @@ test("MCP scheduling skips missed occurrences and rejects unsupported AI decisio
   );
   assert.deepEqual(choice, { focus: "failures", mode: "fallback" });
 });
+
+test("Telegram and Messenger keep legacy empty pages with a scope reason and retry delay", async t => {
+  const { EventEmitter } = require("node:events");
+  const routes = require("../../services/mcp/zaloEvents");
+  const transport = require("../../services/mcp/transport");
+  const access = require("../../services/mcp/policy");
+  const client = { grant: {} };
+  t.mock.method(transport, "bearer", async () => ({ client, challenge: {} }));
+  t.mock.method(access, "principal", async () => ({ until: Infinity }));
+  t.mock.method(catalog, "names", () => []);
+  for (const channel of ["telegram", "facebook"]) {
+    client.tool = channel === "telegram" ? "telegram_group_send" : "facebook_messages_list";
+    for (const query of [{}, { kind: "private" }, ...(channel === "telegram" ? [{ kind: "group" }] : [])]) {
+      const res = Object.assign(new EventEmitter(), {
+        set(headers) {
+          this.headers = headers;
+        },
+        status(code) {
+          this.code = code;
+          return this;
+        },
+        json(body) {
+          this.body = body;
+        }
+      });
+      await routes[channel].wait({ query }, res, "https://example.invalid");
+      assert.equal(res.code, 200);
+      assert.deepEqual(res.headers, { "Retry-After": "60" });
+      assert.deepEqual(res.body, { events: [], nextCursor: null, hasMore: false, reason: "insufficient_scope" });
+    }
+  }
+});
+
+test("Long-poll counters, alerts and redaction stay independent per channel", t => {
+  const telemetry = require("../../services/zaloBot/waitTelemetry");
+  const logger = require("../../services/logger");
+  const records = [];
+  const alerts = [];
+  t.mock.method(logger, "info", (name, meta) => records.push({ name, meta }));
+  t.mock.method(logger, "error", (name, meta) => alerts.push({ name, meta }));
+  for (const channel of ["telegram", "facebook"]) {
+    const trace = {
+      requestId: "generated",
+      waitId: "generated",
+      kind: "all",
+      wakeReason: "rescan",
+      token: "never-log",
+      cursor: "never-log"
+    };
+    for (const status of [401, 401, 401, 503, 503, 503, 409, 200, 200, 200])
+      telemetry[channel].completed(trace, status, 10, status === 200 ? 1 : 0);
+    const last = records.at(-1);
+    assert.equal(last.name, channel + ".inbox.completed");
+    assert.equal(last.meta.rescan_recovered_total, 3);
+    assert.equal(last.meta.wait_replaced_total, 1);
+    assert.deepEqual(
+      alerts.slice(-4).map(a => a.name),
+      ["wait_repeated_401", "wait_consecutive_503", "wait_replaced", "wait_rescan_recovered"].map(
+        n => channel + "." + n
+      )
+    );
+  }
+  assert.equal(alerts.length, 8);
+  assert.doesNotMatch(JSON.stringify({ records, alerts }), /never-log/);
+});

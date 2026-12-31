@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [MCP 1.198.1](docs/MCP_SERVER.md#giám-sát-long-poll) báo rõ thiếu quyền đọc khi chờ tin Telegram và Messenger. Thêm nhật ký, cảnh báo và kiểm tra lại quyền trước khi trả tin.
+
 - [Zalo MCP 1.198.0](docs/ZALO_MCP_DIALOGUE.md#chờ-cả-nhóm-và-chat-riêng) cho phép chờ tin riêng và nhóm bằng một yêu cầu `kind=all`. Thêm API kiểm tra tin chưa ACK, lý do thiếu quyền và cảnh báo khi lượt chờ bị gián đoạn. Giữ mặc định chờ nhóm khi bỏ `kind`.
 
 - [Proxy & VPN 1.197.0](docs/OUTBOUND_PROXY_VPN.md) bỏ trần lưu hồ sơ, nhóm, thành viên và quy tắc. Admin chọn số VPN được bật đồng thời hoặc bỏ giới hạn. Thêm tìm kiếm, phân trang, kiểm tra theo lô và tự tắt sau ba lần kiểm tra định kỳ lỗi kết nối liên tiếp. MongoDB tách hồ sơ, nhóm và quy tắc thành các bản ghi mã hóa riêng. Deploy cập nhật bộ điều phối VPN đã cài.
