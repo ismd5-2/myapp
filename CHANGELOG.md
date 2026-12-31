@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Messenger MCP 1.200.0](docs/FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) thêm `kind=all`, `kind=group` và trạng thái tin chưa ACK. Đối chiếu tin chưa xử lý, đồng thuận, nhóm và phiên kết nối. Giữ luồng cũ cho Fanpage.
+
 - [Telegram MCP 1.199.0](docs/TELEGRAM_BOT.md#chờ-chung-hai-hộp-thư) hỗ trợ `kind=all` với hai cursor độc lập và kiểm tra tin chưa ACK qua `inbox/status`. Mặc định vẫn chờ nhóm.
 
 - [MCP 1.198.1](docs/MCP_SERVER.md#giám-sát-long-poll) báo rõ thiếu quyền đọc khi chờ tin Telegram và Messenger. Thêm nhật ký, cảnh báo và kiểm tra lại quyền trước khi trả tin.

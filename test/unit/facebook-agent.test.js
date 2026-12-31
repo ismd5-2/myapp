@@ -63,3 +63,35 @@ test("MCP agent combines consecutive questions and only drafts against the newes
   assert.equal(requests, 1);
   assert.equal(out.status, "pending");
 });
+
+test("Messenger requires independent group and private read permissions before claiming a combined listener", async t => {
+  const { EventEmitter } = require("node:events");
+  const routes = require("../../services/mcp/zaloEvents").facebook;
+  const catalog = require("../../services/mcp/catalog");
+  const transport = require("../../services/mcp/transport");
+  const access = require("../../services/mcp/policy");
+  const client = { tool: "facebook_messages_list", facebookChannel: "personal", grant: {} };
+  t.mock.method(transport, "bearer", async () => ({ client, challenge: {} }));
+  t.mock.method(access, "principal", async () => ({ until: Infinity }));
+  let grants;
+  t.mock.method(catalog, "names", () => grants);
+  for (grants of [[], ["facebook_messages_list"], ["facebook_group_messages_list"]]) {
+    for (const method of ["status", "wait"]) {
+      const res = Object.assign(new EventEmitter(), {
+        status(n) {
+          this.code = n;
+          return this;
+        },
+        json(body) {
+          this.body = body;
+        }
+      });
+      await routes[method]({ query: { kind: "all" } }, res, "https://example.invalid");
+      assert.equal(res.code, 403);
+      assert.deepEqual(res.body, {
+        error: "insufficient_scope",
+        requiredScopes: ["mcp.facebook.messages.read", "mcp.facebook.group.messages.list"]
+      });
+    }
+  }
+});

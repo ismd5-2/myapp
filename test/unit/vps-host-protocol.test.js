@@ -330,12 +330,12 @@ test(
         { encoding: "utf8" }
       );
       assert.ok(draining.includes(events + "return 503; " + route));
-      for (const channel of ["zalo", "telegram"]) {
+      for (const channel of ["zalo", "telegram", "facebook"]) {
         const waitPath = "location = /mcp/" + channel + "/events/wait { proxy_read_timeout 315s; ";
         assert.ok(output.includes(waitPath + route));
         assert.ok(draining.includes(waitPath + "return 503; " + route));
       }
-      assert.equal(output.split("proxy_read_timeout 315s;").length, 3);
+      assert.equal(output.split("proxy_read_timeout 315s;").length, 4);
       assert.ok(output.includes("proxy_read_timeout 75s;"));
       assert.ok(draining.includes("location / { return 503; " + route));
       assert.match(

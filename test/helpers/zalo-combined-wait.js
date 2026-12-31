@@ -49,10 +49,7 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
     ])
       assert.equal((await wait(params)).status, 400);
     for (const other of ["facebook", telegram ? "zalo" : "telegram"])
-      assert.equal(
-        (await fetch(endpoint + "/" + other + "/events/wait?kind=all", { headers: auth })).status,
-        other === "facebook" ? 400 : 403
-      );
+      assert.equal((await fetch(endpoint + "/" + other + "/events/wait?kind=all", { headers: auth })).status, 403);
     assert.equal((await status("bad")).status, 400);
     assert.equal((await fetch(endpoint + "/" + channel + "/inbox/status?kind=all")).status, 401);
     const before = await state();

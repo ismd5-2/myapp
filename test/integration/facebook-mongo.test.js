@@ -17,10 +17,16 @@ const transport = require("../../services/egress/transport");
 const uri = process.env.MONGO_URI || "";
 const secret = () => randomBytes(32).toString("base64url");
 const callback = "https://client.example.invalid/facebook";
-for (const managed of [false, true, "multiple"])
+for (const managed of [false, true, "multiple", "combined"])
   test(
     "Messenger Page + personal bridge with signed hooks, OAuth, consent, scoped replies and revocation · " +
-      (managed === "multiple" ? "isolated accounts and managed processes" : managed ? "Admin" : "host"),
+      (managed === "combined"
+        ? "combined listener"
+        : managed === "multiple"
+          ? "isolated accounts and managed processes"
+          : managed
+            ? "Admin"
+            : "host"),
     {
       timeout: 60000,
       skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
@@ -154,6 +160,15 @@ for (const managed of [false, true, "multiple"])
         notify: { url: settings.FB_MCP_EVENT_URL, key: settings.FB_MCP_EVENT_SECRET }
       };
       const pageSetup = { action: "save", channel: "page", revision: "new", values };
+      if (managed === "combined")
+        return require("../helpers/facebook-combined-wait")(t, {
+          endpoint,
+          q,
+          connect,
+          callback,
+          call: async (name, args = {}) =>
+            (await sdk.callTool({ name: "facebook_" + name, arguments: args })).structuredContent
+        });
       if (managed === "multiple") {
         const supervisor = require("../../services/facebook/supervisor");
         try {
@@ -815,6 +830,13 @@ async function pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePo
       headers: { Authorization: "Bearer " + bearer }
     });
   assert.equal((await wait({ kind: "group" })).status, 400);
+  assert.equal((await wait({ kind: "all" })).status, 403);
+  for (const kind of ["group", "all", "private"]) {
+    const probe = await fetch(endpoint + "/facebook/inbox/status?kind=" + kind, {
+      headers: { Authorization: "Bearer " + bearer }
+    });
+    assert.equal(probe.status, kind === "private" ? 200 : 403);
+  }
   assert.equal((await wait({ cursor: "bad" })).status, 400);
   const inbox = require("../../services/facebook/inbox");
   const scan = inbox.events;
