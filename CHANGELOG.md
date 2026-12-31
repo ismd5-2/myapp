@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [MCP 1.203.1](docs/MCP_ATTACHMENTS.md) phân biệt thiếu cấu hình quét, lỗi clamd, tệp bị chặn, lỗi định dạng và quyền khi tải lên Zalo, Telegram. Zalo kiểm tra khung MP3 gửi đi. AWS hỗ trợ [gắn socket riêng cho Zalo](docs/ZALO_CLAMD.md) sau khi quản trị viên chuẩn bị máy quét. Không tự bật dịch vụ.
+
 - [MCP 1.203.0](docs/MCP_ATTACHMENTS.md) thêm GET tải tệp gốc cho Zalo, Telegram, Fanpage và Messenger cá nhân bằng OAuth. Muse có thể tự phiên âm. Tệp tối đa 10 MiB, bản sao mã hóa dọn trong 24 giờ. Tải trước ACK. Ảnh gốc có thể chứa vị trí EXIF.
 
 - [Tệp MCP 1.202.0](docs/MCP_ATTACHMENTS.md) thống nhất tải nhị phân đến 10 MiB cho Zalo, Telegram và Fanpage bằng OAuth và `X-MCP-Meta`. Thư viện Messenger cá nhân nhận tệp đến 10 MiB. Áp dụng hạn mức lượt và dung lượng theo ứng dụng. Các tệp cũ vượt 10 MiB sẽ không dùng được qua MCP.

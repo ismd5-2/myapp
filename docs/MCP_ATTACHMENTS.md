@@ -111,6 +111,19 @@ HTTP 201 trả về JSON. Ví dụ cho Zalo hoặc Telegram, với `alias` chỉ
 
 Mã tạm gắn với ứng dụng và đích, tồn tại tối đa 30 phút. Kiểm tra `expiresAt` theo UTC. Mã ảnh Fanpage gắn với một tin, hết hạn cùng tin nếu sớm hơn, lần tải mới thay mã cũ. Tải lên thành công chưa gửi tin.
 
+### Trả lời tin riêng Zalo bằng thoại
+
+Ví dụ metadata trước khi mã hóa cho `POST /mcp/zalo/assets` với OAuth của Muse.
+
+```json
+{"alias":"Lời nhắn","format":"aac","fileName":"loi-nhan.aac","replyToMessageRef":"MESSAGE_REF"}
+```
+
+- Không kèm `groupRef`. Dùng tin của đúng cuộc trò chuyện đang đồng thuận, còn hạn và dưới 24 giờ, ưu tiên xử lý trước ACK. Phải có quyền đọc, trả lời riêng, tải lên và định dạng trong `privatePolicy.types`. Quyền nhận `voice` và cờ `media` không tự cấp quyền gửi. Nếu sửa chính sách, cấp lại OAuth khi được yêu cầu.
+- `alias` bắt buộc, sau khi cắt khoảng trắng dài 1–60, dùng chữ, dấu kết hợp, số 0–9, khoảng trắng hoặc `()._-`. Tên tệp tùy chọn, tối đa 128, phần trước dấu chấm chỉ gồm chữ, số, khoảng trắng, `()_-`. Đuôi phải khớp định dạng. Không chứa bí mật.
+- [sendVoice](https://bot.zaloplatforms.com/docs/apis/sendVoice/) chỉ nhận AAC. Dùng AAC/ADTS gồm các khung hoàn chỉnh, không kèm chữ. MP3 dùng [sendFile](https://bot.zaloplatforms.com/docs/apis/sendFile/) nếu được cấp `mp3`. Từ 1.203.1, Zalo kiểm tra chuỗi khung Layer III (có thể có ID3v2 ở đầu và ID3v1 cuối). MP3 free-format và thẻ khác ngoài khung có thể bị từ chối. Muốn phát dưới dạng thoại, chuyển bản MP3 tin cậy ở phía Muse trước khi tải. Ví dụ trong môi trường cách ly, dùng `ffmpeg -nostdin -i mau.mp3 -map 0:a:0 -vn -map_metadata -1 -ac 1 -ar 44100 -c:a aac -b:a 80k -f adts mau.aac`. Kiểm tra lại kích thước và quyền `aac`. Không đổi đuôi tệp để chuyển định dạng.
+- Gọi `zalo_private_reply_preview` với `{replyToMessageRef, assetRef, replyMode: "plain_allowed"}` nếu chấp nhận trả lời không trích dẫn. Khi được phép, gọi `zalo_private_reply_send` với cùng đối số và thêm `eventId`. Mỗi ứng dụng chỉ có một phản hồi cho mỗi tin gốc. Khi chưa rõ kết quả, tra `zalo_delivery_status` bằng `requestId`, không tạo lần gửi mới.
+
 ## Xem trước và gửi
 
 Dùng client MCP đã kết nối `https://quangit.pro/mcp`. Ví dụ dưới đây dùng `sdk.callTool` của SDK, `assetRef` lấy từ lần tải đúng kênh. `eventId` là mã ổn định của một lần gửi đã được người dùng cho phép. Khi thử lại, giữ nguyên mã và đối số. Dừng nếu xem trước lỗi, bị chặn hoặc người dùng chưa xác nhận.
@@ -152,9 +165,15 @@ Với Zalo trả lời tin cụ thể, chỉ đặt `replyMode: "plain_allowed"`
 
 ## Giới hạn và vận hành
 
+Các mã chi tiết cho lỗi tạo tệp áp dụng với POST nhị phân Zalo và Telegram từ 1.203.1. Hàm mẫu `uploadAsset` cung cấp `err.code` cho các mã đã biết. Không ghi toàn bộ phản hồi lỗi. Fanpage và lỗi gọi qua JSON-RPC vẫn dùng thông báo cũ.
+
 | HTTP | Cách xử lý |
 | --- | --- |
-| 400 hoặc 415 | Kiểm tra header duy nhất, loại thân, metadata, đuôi tệp, nội dung và máy quét. |
+| 400 | `invalid_metadata` khi sai trường, alias, tên hoặc đuôi tệp. `invalid_asset_format` khi nội dung không hợp lệ. Kiểm tra lại byte gốc với `invalid_body`. |
+| 415 | Kiểm tra đúng một header metadata và kiểu thân nhị phân. |
+| 403 | `asset_not_allowed` khi chính sách, loại tệp hoặc ngữ cảnh trả lời không cho phép. Không dò mã đích khác. |
+| 422 | `asset_rejected` khi máy quét chặn tệp. Dừng, không gửi lại dưới dạng khác. |
+| 503 | `scanner_not_configured` khi thiếu đường dẫn socket tuyệt đối. Dừng thử lại và báo quản trị viên. `scanner_unavailable` khi kết nối, quét hoặc phản hồi không hợp lệ. [Kiểm tra máy quét](ZALO_CLAMD.md) trước khi thử lại. `asset_unavailable` khi không thể hoàn tất tải lên. |
 | 401 hoặc 403 | Làm mới OAuth khi hết hạn. Kiểm tra quyền, kênh, đích và sự đồng ý trước khi thử lại. |
 | 411 | Cung cấp Content-Length. |
 | 413 | `{"error":"file_too_large","maxBytes":10485760}` tại ứng dụng. Proxy có thể tự trả 413 cho thân vượt trần riêng. |

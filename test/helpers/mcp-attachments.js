@@ -260,4 +260,4 @@ async function personal({ call, receive, manage, claim, receipt, clientId }) {
   assert.equal(await Segment.countDocuments(), before);
   await quota(clientId);
 }
-module.exports = { attachments, botFiles, personal, quota };
+module.exports = { attachments, botFiles, personal, quota, pdf };

@@ -29,6 +29,13 @@ up/restart/recreate for either database. Preserve the migration init-file path
 until a separate data-plane transition is reviewed. The eight named production
 volumes retain their names, mounts and contents.
 
+## Optional Zalo scanner
+
+After deploying 1.203.1 or later, follow [the host runbook](ZALO_CLAMD.md).
+Only the combined app may add the pair `ZALO_MCP_CLAMD_SOCKET=/run/clamav/clamd.ctl`
+and `/run/clamav:/run/clamav:ro`. The release preserves this pair when present.
+Remove the pair together before rolling back to an older controller.
+
 ## Single-device Mika pilot
 
 The default configuration keeps Mika off. The optional pilot applies to the app service only.

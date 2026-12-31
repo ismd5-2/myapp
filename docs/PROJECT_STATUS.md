@@ -1,3 +1,7 @@
+## [Quét tệp Zalo · 1.203.1](ZALO_CLAMD.md)
+
+Upload nhị phân phân biệt lỗi cấu hình, kết nối, nội dung và quyền. Tin thoại Zalo dùng AAC/ADTS. MP3 đi dạng tệp. Dịch vụ quét và socket cần được quản trị viên bật trên máy chủ.
+
 ## [Tải tệp gốc qua MCP · 1.203.0](MCP_ATTACHMENTS.md)
 
 GET dùng OAuth của ứng dụng đọc tệp đến, kiểm tra lại đồng thuận và quyền khi trả dữ liệu. Bộ nhớ đệm mã hóa có chỉ mục TTL và tác vụ dọn bù. Công cụ đọc nhúng và luồng gửi vẫn giữ giao diện cũ.

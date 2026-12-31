@@ -94,6 +94,35 @@ function opus(b) {
   }
   return false;
 }
+// An ID3 tag alone isn't audio, and ADTS also starts with an MPEG sync word.
+// Check Layer III frame boundaries without decoding untrusted audio.
+function mp3Frames(bytes) {
+  let pos = 0;
+  if (bytes.toString("latin1", 0, 3) === "ID3") {
+    if (bytes.length < 10 || bytes[3] < 2 || bytes[3] > 4) return false;
+    for (const part of bytes.subarray(6, 10)) {
+      if (part > 127) return false;
+      pos = pos * 128 + part;
+    }
+    pos += bytes[3] === 4 && bytes[5] & 16 ? 20 : 10;
+  }
+  const v1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+  const v2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+  let frames = 0;
+  while (pos + 4 <= bytes.length) {
+    if (frames && bytes.length - pos === 128 && bytes.toString("latin1", pos, pos + 3) === "TAG") return true;
+    const header = bytes[pos + 1];
+    const version = (header >> 3) & 3;
+    if (bytes[pos] !== 255 || (header & 0xe6) !== 0xe2 || version === 1) return false;
+    const rate = bytes[pos + 2];
+    const kbps = (version === 3 ? v1 : v2)[rate >> 4];
+    const hz = [44100, 48000, 32000][(rate >> 2) & 3] / (version === 3 ? 1 : version === 2 ? 2 : 4);
+    if (!kbps || !hz) return false;
+    pos += Math.floor(((version === 3 ? 144000 : 72000) * kbps) / hz) + ((rate >> 1) & 1);
+    frames++;
+  }
+  return frames > 0 && pos === bytes.length;
+}
 function signature(f, b) {
   if (f === "ogg") return opus(b);
   const magic = {
@@ -360,6 +389,7 @@ module.exports = {
   family,
   inboundTypes,
   signature,
+  mp3Frames,
   normalize,
   adminPhoto,
   checkedUrl,

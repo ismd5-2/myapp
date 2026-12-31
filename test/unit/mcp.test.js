@@ -980,6 +980,16 @@ test("Muse streams exactly one file with the current OAuth bearer and channel-sp
   await assert.rejects(uploadAsset({ channel: "arbitrary", path, meta: expected.meta, getAccessToken }));
   await assert.rejects(uploadAsset({ ...expected, path, meta: { ...expected.meta, url: "unsafe" }, getAccessToken }));
   assert.equal(send.mock.callCount(), 3);
+  for (const error of ["scanner_not_configured", "/private/clamd.ctl"]) {
+    send.mock.mockImplementation(async (_, options) => {
+      for await (const chunk of options.body) assert.ok(chunk.length);
+      return Response.json({ error }, { status: 503 });
+    });
+    await assert.rejects(
+      uploadAsset({ channel: "zalo", path, meta: { ...expected.meta, alias: "Test" }, getAccessToken }),
+      err => err.message === "Upload failed (HTTP 503)" && err.code === (error.startsWith("/") ? undefined : error)
+    );
+  }
   assert.throws(() => metadata("e30="));
   assert.throws(() => metadata("e30/"));
   assert.throws(() => metadata("e30".repeat(601)));

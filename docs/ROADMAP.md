@@ -1,3 +1,7 @@
+## [Quét tệp Zalo · 1.203.1](ZALO_CLAMD.md)
+
+Sau khi bật máy quét, kiểm tra PING và quét 10 MiB ngay trong app. Dùng từng tin riêng khác nhau để thử thoại AAC, tệp MP3 và PDF. Đối chiếu trạng thái với người nhận. Kiểm tra quá cỡ, sai định dạng và từ chối khi mất máy quét trong môi trường cô lập.
+
 ## [Tải tệp gốc qua MCP · 1.203.0](MCP_ATTACHMENTS.md)
 
 Trên tài khoản thử có đồng thuận, đối chiếu byte tải được với mẫu thoại, video và ảnh của từng kênh. Kiểm tra quyền sau ACK, hạn dùng và số byte dọn được. Phép thử dùng CDN mô phỏng không xác nhận kết nối thực tế với nhà cung cấp.
