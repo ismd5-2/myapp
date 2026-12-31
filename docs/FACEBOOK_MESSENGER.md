@@ -1,4 +1,4 @@
-# Facebook & Messenger · 1.200.1
+# Facebook & Messenger · 1.201.0
 
 Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI xử lý tin mới theo từng quyền OAuth. Cầu nối cá nhân tích hợp có thêm quyền tệp, nhóm và bản nháp. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Fanpage có thể nhận thêm ảnh, âm thanh, tài liệu và trả lời bằng ảnh khi cấp quyền riêng. Quyền đọc tên và loại hội thoại gần đây được cấp riêng. Mặc định không có kết nối.
 
@@ -10,11 +10,26 @@ Chọn **Trung tâm API** trên từng kết nối để kiểm tra Page, xem h�
 
 1. Quản trị viên cần quyền quản lý MCP và hệ thống, thiết bị tin cậy và xác thực lại theo [chính sách của phiên](ADMIN_REAUTH.md). Người lưu tài khoản đầu tiên sở hữu danh sách cho đến khi gỡ hết. Chỉ dùng HTTPS và phiên của chính mình. Không ghi truy vấn xác minh, cookie, mã, nội dung hay chữ ký vào log.
 2. Chọn **Thêm Fanpage**, đặt tên gợi nhớ, nhập ID Trang, Page Access Token, App Secret và Verify Token. Sao chép URL webhook để cấu hình Meta. Nhiều Trang trong cùng ứng dụng có thể dùng chung App Secret và Verify Token. Mỗi Trang có token truy cập riêng. Máy chủ kiểm tra chữ ký và ID Trang trước khi chuyển tin đến ứng dụng đã đăng ký.
-3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Dán JSON phiên của mình, kiểm tra UID của chính mình và tên gợi nhớ. Mặc định **Trò chuyện với mọi người** được bật. Không cần nhập danh sách UID. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Dùng cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
-4. Tùy chọn báo tin mới cần URL HTTPS công khai và khóa riêng của đầu nhận. Lưu cấu hình mã hóa trong MongoDB. Tên gợi nhớ hiển thị trong Admin, không đặt thông tin nhạy cảm trong tên. Lưu chưa xác thực phiên Facebook và chưa cấp quyền cho AI.
+3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Chọn **Tài khoản và mật khẩu** hoặc **Cookie phiên** rồi đặt tên gợi nhớ. Với cookie, kiểm tra UID của mình. Mặc định **Trò chuyện với mọi người** được bật. Không cần nhập danh sách UID. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
+4. Tùy chọn báo tin mới cần URL HTTPS công khai và khóa riêng của đầu nhận. Lưu cấu hình mã hóa trong MongoDB. Tên gợi nhớ hiển thị trong Admin, không đặt thông tin nhạy cảm trong tên. Lưu cookie thủ công kiểm tra cấu trúc trước. Đăng nhập bằng mật khẩu xác minh phiên và UID trước khi lưu. Cả hai đều cần cấp quyền AI riêng.
 5. **Kiểm tra kết nối** với cầu nối đã dừng xác thực phiên, ID và kết nối Messenger rồi tự thoát. Không nhận hoặc gửi tin trong lượt thử. Với cầu nối đang chạy, chờ xác nhận tiếp theo từ chính tiến trình đó. **Khởi động** duy trì kết nối tin thường. **Dừng** thu hồi quyền của tiến trình, không thu hồi tin đã truyền. Dùng **Tải lại** khi cần đồng bộ trạng thái. Nếu phiên bị yêu cầu xác minh, dừng và xử lý trong ứng dụng Facebook chính thức.
 6. Để dùng AI, bật MCP và chế độ vận hành, chọn **Đăng ký ứng dụng AI** ở đúng thẻ tài khoản. Kiểm tra tên và ID đã che trước khi cấp quyền OAuth. Cấp riêng quyền xác nhận, báo tin và gửi. Với Fanpage, chỉ chọn đọc tệp và trả lời bằng ảnh khi ứng dụng có thể xử lý dữ liệu không tin cậy. Thông báo việc dùng AI trước khi kết nối OAuth.
-7. Để đổi phiên hoặc khóa, dừng cầu nối, xóa đăng ký MCP cũ rồi chọn **Thay cấu hình**. **Gỡ kết nối** xóa thông tin, đăng ký MCP, sự đồng ý và hàng đợi của riêng tài khoản. Hủy đăng ký Trang, dừng cầu nối ngoài hoặc thu hồi phiên và khóa tại nơi cấp khi cần.
+7. Để đổi phiên của chính tài khoản đang dùng, dừng cầu nối và chọn **Thao tác → Đăng nhập lại**. Để thay khóa hoặc cấu hình khác, dừng cầu nối, xóa đăng ký MCP cũ rồi chọn **Thay cấu hình**. **Gỡ kết nối** xóa thông tin, đăng ký MCP, sự đồng ý và hàng đợi của riêng tài khoản. Hủy đăng ký Trang, dừng cầu nối ngoài hoặc thu hồi phiên và khóa tại nơi cấp khi cần.
+
+## Đăng nhập và theo dõi phiên
+
+Trong **Thêm tài khoản → Tài khoản và mật khẩu**, nhập email, số điện thoại hoặc UID và mật khẩu Facebook. Chọn **Đăng nhập và lưu**. Đây là thư viện bên thứ ba dành cho tài khoản cá nhân. Chỉ dùng tài khoản của mình và máy chủ tin cậy. Facebook có thể từ chối hoặc yêu cầu xác nhận thiết bị. Hoàn tất yêu cầu này trên ứng dụng chính thức. Có thể dùng **Cookie phiên** nếu phương thức mật khẩu chưa tương thích.
+
+Khi Facebook yêu cầu yếu tố thứ hai, nhập OTP 6–8 chữ số trong 90 giây. Ưu tiên OTP. Có thể chọn khóa TOTP Base32 để thư viện tạo mã bằng PyOTP trên máy chủ QuangIT. Không gửi khóa TOTP cho dịch vụ tạo mã bên ngoài. Mỗi quản trị viên có một lượt chờ trên tiến trình web. Mã tham chiếu chỉ dùng một lần và gắn với quản trị viên, phiên, thiết bị, thao tác, tài khoản đích và phiên bản cấu hình. Hủy hoặc hết thời gian sẽ kết thúc tiến trình chờ. Nếu web khởi động lại hoặc đổi máy chủ giữa hai bước, bắt đầu lại.
+
+QuangIT không lưu tên đăng nhập, mật khẩu, mã OTP, khóa TOTP hay access token của luồng này. Thông tin đăng nhập đi qua HTTPS tới web và qua kênh riêng tới Python. Sau xác minh, MongoDB lưu cookie tối thiểu trong cấu hình mã hóa. Phiên mới phải có cùng UID với tài khoản được thay. Không tự hạ E2EE khi thiếu cookie. **Đăng nhập lại** chỉ thay cookie, giữ đăng ký MCP, quyền, danh sách liên hệ và khóa. Cầu nối vẫn dừng tới khi chọn **Khởi động**.
+
+### Theo dõi và thông báo
+
+- Tài khoản mới trên giao diện mặc định bật kiểm tra phiên mỗi 6 giờ, kể cả khi cầu nối dừng. Có thể bỏ chọn lúc tạo hoặc bật, tắt trong **Thao tác** trên mỗi thẻ. Với cấu hình cũ chưa lưu tùy chọn, chỉ theo dõi khi cầu nối chạy. Không kiểm tra Fanpage hoặc cầu nối ngoài theo cách này.
+- Worker chọn tối đa một tài khoản đến hạn mỗi 30 giây. Tác vụ chỉ xác minh cookie và UID, không mở hộp thư hay gửi tin. Lỗi mạng, giới hạn tần suất hoặc phản hồi chưa xác định được thử lại sau một giờ. Thời điểm kiểm tra phiên và lần kiểm tra Messenger hiển thị riêng.
+- Nếu phiên bị từ chối, yêu cầu xác minh hoặc sai UID, cầu nối dừng và chủ cấu hình nhận một cảnh báo hệ thống theo tùy chọn thông báo. Không tự nhập lại mật khẩu. Xem **Phiên Facebook** trên thẻ, xác minh với Facebook rồi đăng nhập lại hoặc kiểm tra thủ công. Thông báo chỉ dùng UID đã che. Mỗi lượt kiểm tra gắn với phiên hiện hành, kết quả cũ không thể thu hồi phiên mới.
+- Giữ cùng tiến trình web cho hai bước đăng nhập khi cân bằng tải. API quản trị cần HTTPS, CSRF, thiết bị tin cậy, quyền và xác thực lại như các thay đổi Messenger. Mỗi quản trị viên có tối đa 10 yêu cầu tới đường dẫn đăng nhập trong cửa sổ 5 phút, gồm cả bước xác thực và hủy. Không bật ghi body ở proxy.
 
 ## Khi tài khoản báo không thể kết nối
 
@@ -23,7 +38,7 @@ Trên thẻ tài khoản cá nhân, chọn **Kiểm tra kết nối** một lầ
 | Kết quả trên thẻ | Việc cần làm |
 |---|---|
 | Lần cũ chưa có nguyên nhân | Chạy kiểm tra mới. Bản trước 1.195.1 chỉ lưu trạng thái thất bại. |
-| Cần xác minh hoặc phiên bị từ chối | Mở Facebook chính thức, chọn đúng hồ sơ và hoàn tất yêu cầu bảo mật. Nếu phiên đã hết hạn, thay cấu hình của đúng tài khoản trước khi kiểm tra lại. Không gửi thông tin phiên cho người hỗ trợ. |
+| Cần xác minh hoặc phiên bị từ chối | Mở Facebook chính thức, chọn đúng hồ sơ và hoàn tất yêu cầu bảo mật. Nếu phiên đã hết hạn, chọn **Đăng nhập lại** trên đúng thẻ trước khi kiểm tra lại. Không gửi thông tin phiên cho người hỗ trợ. |
 | ID khác tài khoản đã lưu | Kiểm tra bốn số cuối trên thẻ. Dừng thao tác nếu chọn nhầm tài khoản. |
 | Chưa xác minh được phiên hoặc phản hồi chưa dùng được | Kiểm tra thông báo trong Facebook. Nếu vẫn đăng nhập được, quản trị viên cần kiểm tra khả năng tương thích của fbchat-v2. |
 | Bị giới hạn, lỗi mạng hoặc hết thời gian chờ | Chờ trước khi thử lại. Quản trị viên kiểm tra DNS, TLS và mạng đi từ máy chạy tác vụ. |
@@ -39,7 +54,7 @@ Mỗi lần kiểm tra mới xóa mã lỗi trước. QuangIT chỉ nhận mã n
 1. Mở **Thêm tài khoản** trên trang Admin qua HTTPS. Dùng phiên của chính mình. Nếu phiên từng xuất hiện trong chat, ảnh hoặc nhật ký, đăng xuất phiên đó ở Trung tâm tài khoản Meta trước khi tạo phiên mới.
 2. Dán một lần vào ô **Phiên Facebook của bạn (JSON hoặc chuỗi cookie)**. Ô che nội dung chấp nhận mảng cookie hoặc đối tượng có mảng `cookies`. Mỗi phần tử cần `name`, `value` là chuỗi và `domain` thuộc Facebook. QuangIT không tự đọc dữ liệu của trình duyệt. JSON tối đa 128 Ki ký tự và 256 phần tử. Nếu có `expirationDate`, giá trị là số giây Unix.
 3. Trình duyệt điền UID và gợi ý tên khi các ô đang trống. Kiểm tra UID trước khi lưu. Nếu UID nhập tay khác phiên hoặc một trường cần dùng bị trùng, sai tên miền, hết hạn hay thiếu, hãy dán lại một bản xuất hợp lệ. Không trộn hai phiên. Khi thay cấu hình, hệ thống kiểm tra UID với tài khoản đã lưu.
-4. Với kết nối thường, QuangIT lấy `c_user` và `xs`. Khi chọn E2EE, thư viện còn yêu cầu `datr` và `fr`. Các trường khác như `presence` không được lấy từ JSON. Kiểm tra ngay trên máy chỉ xác nhận cấu trúc, **Kiểm tra kết nối** mới xác minh với Facebook. Đổi sang cầu nối ngoài hoặc hủy sẽ bỏ nội dung đã nhập.
+4. Với kết nối thường, QuangIT lấy `c_user` và `xs`. Khi chọn E2EE, thư viện còn yêu cầu `datr` và `fr`. Các trường khác như `presence` không được lấy từ JSON. Kiểm tra ngay trên máy chỉ xác nhận cấu trúc, lượt kiểm tra phiên hoặc **Kiểm tra kết nối** sẽ xác minh với Facebook. Đổi sang cầu nối ngoài hoặc hủy sẽ bỏ nội dung đã nhập.
 5. Nếu chỉ muốn trò chuyện với một số người, tắt **Trò chuyện với mọi người** rồi nhập tối đa 100 UID, cách nhau bằng dấu phẩy. Khi giới hạn đang bật, danh sách trống chặn gửi riêng và nhận tin cho AI. Thao tác nhóm, bài viết và Marketplace vẫn có thể ảnh hưởng tới người khác.
 
 ## Trò chuyện với mọi người và xem hộp thư
@@ -72,7 +87,7 @@ Danh mục gồm 46 thao tác cơ bản và 19 thao tác khi chọn Go/E2EE. Gi�
 Đối chiếu [mã nguồn bản 2.4.3](https://github.com/m008v/fbchat-v2/tree/v2.4.3) với gói Python đã khóa. Danh mục nằm trong `services/facebook/catalog.js`, các hàm tương ứng ở `integrations/facebook/actions.py`. Hỗ trợ các thao tác quản trị qua phiên tích hợp. Cầu nối ngoài và Fanpage giữ giao thức cũ. MCP giữ từng quyền riêng theo kênh.
 
 - Một số mục README không có hàm thực thi tương ứng trong gói đã kiểm tra, gồm tạo bình chọn, gắn thẻ trong tin thường và tìm toàn bộ lịch sử tin. Hàm tạo bài từ chối ảnh đính kèm. Tìm tin trong QuangIT chỉ lọc sự kiện đang theo dõi.
-- Các API lập trình bot như router tự viết, middleware, proxy, bộ lưu phiên tùy chỉnh, đăng nhập bằng mật khẩu và 2FA của CLI không được đưa lên trang quản trị. Không cho chạy mã Python hoặc chỉ định hàm, đường dẫn hay URL tùy ý.
+- Các API lập trình bot như router tự viết, middleware, proxy, bộ lưu phiên tùy chỉnh và CLI không được đưa lên trang quản trị. Không cho chạy mã Python hoặc chỉ định hàm, đường dẫn hay URL tùy ý.
 - API riêng `POST /api/admin/core/mcp/facebook/operations` kiểm tra phiên Admin, thiết bị, quyền, chủ sở hữu và phiên bản. Web và worker trao đổi yêu cầu và kết quả đã mã hóa qua MongoDB, gắn với đúng lượt chạy và quyền giữ kết nối. Lệnh được nhận một lần, không tự phát lại, hết hạn sau 40 giây. Nhật ký kiểm toán chỉ ghi tên thao tác và quyết định. Tệp tải lên Messenger thường dùng thư mục tạm riêng trong khi tải.
 - Chạy `python3 -B -m unittest discover -s integrations/facebook` ở thư mục gốc với Python đã cài gói và Node.js của dự án để đối chiếu danh mục và chữ ký hàm khi nâng phiên bản. Kiểm thử mô phỏng không xác nhận khả năng hoạt động của dịch vụ Facebook.
 
@@ -92,6 +107,8 @@ Danh mục gồm 46 thao tác cơ bản và 19 thao tác khi chọn Go/E2EE. Gi�
 | Go hết thời gian chờ | Ghi lại thời điểm kiểm tra và thông báo trên thẻ. Kiểm tra mạng máy chủ và dịch vụ Messenger trước lần thử tiếp theo. |
 
 ## Vận hành cầu nối tích hợp
+
+Với [đăng nhập Facebook](#đăng-nhập-và-theo-dõi-phiên), sao lưu MongoDB và khóa rồi nâng web và worker cùng ảnh. Dùng HTTPS, chỉ tin cậy thông tin giao thức từ proxy đã cấu hình. Giữ hai bước 2FA trên cùng tiến trình web. Không ghi nội dung yêu cầu vào log. Không cần thêm biến môi trường hoặc di chuyển dữ liệu.
 
 Dùng cùng phiên bản cho web và worker. Bước xác minh phiên có giới hạn riêng. Sau đó cầu nối Go báo một lần thời gian khởi tạo của SDK qua kênh nội bộ đã xác thực. fbchat-v2 2.4.3 cho phép 395 giây cho một lượt. Worker dành thêm 5 giây nhận kết quả, chỉ công nhận kết nối khi cả Messenger và E2EE sẵn sàng. Sau khi kết nối, giới hạn mất liên lạc vẫn là 24 giây. Không tự chuyển sang tin thường khi E2EE lỗi.
 
@@ -238,7 +255,9 @@ Sau khi chủ tài khoản quyết định kích hoạt, xác minh webhook và p
 
 ## Dừng và quay lui
 
-Tạm dừng hoặc thu hồi ứng dụng trong MCP để ngắt quyền và dọn dữ liệu của phiên. Dừng các tiến trình, đối soát tin chờ và sao lưu MongoDB cùng kho khóa. Gỡ từng tài khoản mới trước khi hạ phiên bản vì mã cũ chỉ đọc hai vị trí ban đầu. Hai cấu hình cũ vẫn giữ nguyên khi nâng cấp. Với cấu hình máy chủ, thực hiện các bước dưới đây.
+Để quay lui riêng 1.201.0, dừng cầu nối, tắt theo dõi từng tài khoản, hủy hoặc chờ hết lượt xác thực rồi khôi phục cùng phiên bản cho web và worker. Kiểm tra phiên và quyền trước khi khởi động lại. Các bản đã hỗ trợ nhiều tài khoản không cần gỡ tài khoản khi quay lui thay đổi này.
+
+Tạm dừng hoặc thu hồi ứng dụng trong MCP để ngắt quyền và dọn dữ liệu của phiên. Dừng các tiến trình, đối soát tin chờ và sao lưu MongoDB cùng kho khóa. Chỉ khi quay về bản chưa hỗ trợ nhiều tài khoản, gỡ từng tài khoản bổ sung sau khi sao lưu vì mã cũ chỉ đọc hai vị trí ban đầu. Hai cấu hình cũ vẫn giữ nguyên khi nâng cấp. Với cấu hình máy chủ, thực hiện các bước dưới đây.
 
 Ngừng cầu nối, hủy đăng ký Trang nếu cần, thu hồi khóa có liên quan, xóa các biến tương ứng và khởi động lại web cùng worker. Trước khi hạ phiên bản, xóa đăng ký Messenger và đối soát các yêu cầu đang truyền. Không xóa dữ liệu MCP/Zalo khác. Sau khi khôi phục sao lưu, kiểm tra lại quyền và phiên trước khi bật mạng ra ngoài.
 

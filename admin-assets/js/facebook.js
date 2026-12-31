@@ -61,11 +61,14 @@ window.renderFacebook = (panel, active) => {
   root.append(area);
   panel.replaceChildren(root);
   let data,
+    leaveChallenge,
     editing,
     busy = false,
     reading = false,
     queued = false;
   function clear() {
+    leaveChallenge?.();
+    leaveChallenge = null;
     App.ui.unmount(area);
     area.querySelector("form")?.reset();
     area.replaceChildren();
@@ -78,8 +81,8 @@ window.renderFacebook = (panel, active) => {
     try {
       if (confirm && (!(await App.confirm(t(confirm))) || !live())) return;
       if (!(await App.ensureRecentAuth({ sensitive: true, strict: true, signal })) || !live()) return;
-      await perform();
-      if (live()) App.toast(t(success));
+      const done = await perform();
+      if (done !== false && live()) App.toast(t(success));
     } catch (error) {
       if (live()) App.toast(error.message || t("failed"), true);
     } finally {
@@ -171,6 +174,15 @@ window.renderFacebook = (panel, active) => {
     input.addEventListener("input", () => {
       if (/^\s*[\[{]/.test(input.value)) return importSession(input.value);
       clearId();
+      const ids = input.value
+        .split(";")
+        .map(v => v.trim())
+        .filter(v => v.startsWith("c_user="));
+      const uid = ids.length === 1 && ids[0].slice(7);
+      if (uid && /^[1-9]\d{0,24}$/.test(uid) && !account.value) {
+        autoId = account.value = uid;
+        if (!label.value) autoLabel = label.value = "Facebook " + uid.slice(-4);
+      }
       hint.textContent = t("fbJsonHint");
     });
     return () => {
@@ -179,7 +191,115 @@ window.renderFacebook = (panel, active) => {
       hint.textContent = t("fbJsonHint");
     };
   }
-  function edit(slot) {
+  function field(parent, name, title, type = "password") {
+    const wrap = box("min-w-0");
+    const label = el("label", t(title), "form-label required text-break");
+    const input = el("input", "", "form-control form-control-solid");
+    input.type = type;
+    input.id = label.htmlFor = "fb-" + name;
+    input.name = name;
+    input.autocomplete = type === "password" ? "new-password" : "off";
+    input.required = true;
+    input.spellcheck = false;
+    input.maxLength = type === "url" ? 1024 : type === "text" ? 25 : 4096;
+    if (type === "password") input.minLength = 32;
+    wrap.append(label, input);
+    parent.append(wrap);
+    return input;
+  }
+  function option(parent, name, key, checked, group) {
+    const label = el("label", "", "channel-switch form-check form-check-custom" + (group ? "" : " form-switch"));
+    const control = el("input", "", "form-check-input flex-shrink-0");
+    control.type = group ? "radio" : "checkbox";
+    control.id = "fb-" + name;
+    if (group) control.name = group;
+    control.checked = checked;
+    label.append(control, el("span", t(key), "form-check-label text-break"));
+    parent.append(label);
+    return control;
+  }
+  function hide(node, hidden) {
+    node.hidden = hidden;
+    node.classList.toggle("d-none", hidden);
+  }
+  function enable(input, enabled) {
+    input.disabled = !enabled;
+    hide(input.parentElement, !enabled);
+    if (!enabled) input.value = "";
+  }
+  const loginUrl = "/api/admin/core/mcp/facebook/login";
+  const login = async body => (await App.request(loginUrl, { method: "POST", body, signal })).data;
+
+  function secondFactor(command, challenge) {
+    clear();
+    editing = command.revision;
+    const form = el("form", "", "card card-flush channel-card channel-editor");
+    form.autocomplete = "off";
+    const choices = box("channel-choices");
+    const otp = option(choices, "byOtp", "fbOtp", true, "secondFactor");
+    const totp = option(choices, "byTotp", "fbTotp", false, "secondFactor");
+    form.append(el("h4", t("fbSecondFactor")), note("fbPromptHelp", "info"), choices);
+    const code = field(form, "code", "fbOtp");
+    function sync() {
+      code.value = "";
+      code.inputMode = otp.checked ? "numeric" : "text";
+      code.autocomplete = otp.checked ? "one-time-code" : "off";
+      code.removeAttribute("maxlength");
+      code.minLength = otp.checked ? 6 : 16;
+      code.maxLength = otp.checked ? 8 : 128;
+      code.pattern = otp.checked ? "[0-9]{6,8}" : "[A-Za-z2-7]{16,128}";
+      code.parentElement.querySelector("label").textContent = t(otp.checked ? "fbOtp" : "fbTotp");
+      code.focus({ preventScroll: true });
+    }
+    choices.addEventListener("change", sync);
+    const actions = box("channel-footer d-flex flex-wrap justify-content-end gap-3");
+    const submit = button("fbConfirmLogin", "primary");
+    submit.type = "submit";
+    const cancel = button("cancel", "light", () => {
+      if (!busy) render();
+    });
+    actions.append(cancel, submit);
+    form.append(actions);
+    area.append(form);
+    sync();
+    form.scrollIntoView({ block: "start" });
+    let sent = false;
+    const timer = setTimeout(() => {
+      if (sent || !live() || !form.isConnected) return;
+      render();
+      App.toast(t("fbChallengeExpired"), true);
+    }, 90000);
+    leaveChallenge = () => {
+      clearTimeout(timer);
+      code.value = "";
+      if (!sent)
+        App.request(loginUrl, {
+          method: "POST",
+          body: { ...command, values: { challenge, method: "cancel" } }
+        }).catch(() => {});
+    };
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      if (busy || !form.reportValidity()) return;
+      act({
+        success: "fbLoginSaved",
+        perform: async () => {
+          if (!form.isConnected || editing !== command.revision) throw new Error(t("stale"));
+          const values = { challenge, method: totp.checked ? "totp" : "otp", code: code.value.toUpperCase() };
+          sent = true;
+          submit.disabled = cancel.disabled = true;
+          code.value = "";
+          try {
+            await login({ ...command, values });
+          } finally {
+            if (form.isConnected) clear();
+          }
+        }
+      });
+    });
+  }
+
+  function edit(slot, renewing = false) {
     const { channel } = slot;
     clear();
     editing = data.setup.revision;
@@ -187,142 +307,153 @@ window.renderFacebook = (panel, active) => {
     form.autocomplete = "off";
     const page = channel === "page";
     form.append(channelTitle(channel), note(page ? "fbPageHelp" : "fbBridgeHelp", "info"));
-    if (slot.configured) form.append(note("fbReplaceHelp"));
+    if (renewing) {
+      form.append(line("fbRenew", [slot.label, slot.account].filter(Boolean).join(" · ")), note("fbRenewHelp", "info"));
+    } else if (slot.configured) form.append(note("fbReplaceHelp"));
     const identity = box("channel-fields");
     const inputs = box("channel-fields");
-    form.append(identity);
-    function field(parent, name, title, type = "password") {
-      const wrap = box("min-w-0");
-      const label = el("label", t(title), "form-label required text-break");
-      const input = el("input", "", "form-control form-control-solid");
-      input.type = type;
-      input.id = label.htmlFor = "fb-" + name;
-      input.name = name;
-      input.autocomplete = type === "password" ? "new-password" : "off";
-      input.required = true;
-      input.spellcheck = false;
-      input.maxLength = type === "url" ? 1024 : type === "text" ? 25 : 4096;
-      if (type === "password") input.minLength = 32;
-      if (type === "text") {
-        input.inputMode = "numeric";
-        input.pattern = "[1-9][0-9]{0,24}";
-      }
-      wrap.append(label, input);
-      parent.append(wrap);
-      return input;
-    }
     const label = field(identity, "label", "fbLabel", "text");
-    label.removeAttribute("inputmode");
     label.maxLength = 60;
-    label.removeAttribute("pattern");
     label.value = slot.label || "";
+    if (renewing) enable(label, false);
     const account = field(identity, "account", page ? "fbPageId" : "fbPersonalId", "text");
+    account.inputMode = "numeric";
+    account.pattern = "[1-9][0-9]{0,24}";
+    const actions = box("channel-footer d-flex flex-wrap justify-content-end gap-3");
+    const submit = button("fbSave", "primary");
+    submit.type = "submit";
+    const cancel = button("cancel", "light", () => {
+      if (!busy) render();
+    });
+    actions.append(cancel, submit);
+    let monitor, resetSession;
     if (page) {
       field(inputs, "token", "fbPageToken");
       field(inputs, "appSecret", "fbAppSecret");
       field(inputs, "verify", "fbVerify");
+      form.append(identity, inputs);
     } else {
+      const choices = box("channel-choices");
+      choices.setAttribute("role", "radiogroup");
+      choices.setAttribute("aria-label", t("fbMethod"));
+      const manual = slot.configured && !slot.managed;
+      const byCookie = option(choices, "byCookie", "fbCookie", !manual, "method");
+      const byPassword = option(choices, "byPassword", "fbPasswordMethod", false, "method");
+      const external = !renewing && option(choices, "external", "fbManual", manual, "method");
+      form.append(choices, identity);
+      const username = field(inputs, "username", "fbUsername", "text");
+      username.maxLength = 254;
+      username.autocapitalize = "none";
+      const password = field(inputs, "password", "fbPassword");
+      password.minLength = 1;
+      password.maxLength = 1024;
       const cookie = field(inputs, "session", "fbSession");
       cookie.maxLength = 8192;
       cookie.minLength = 8;
-      const peers = field(inputs, "peers", "fbPeers", "text");
-      peers.removeAttribute("pattern");
-      peers.removeAttribute("inputmode");
+      const bridgeSecret = field(inputs, "bridgeSecret", "fbBridgeKey");
+      const help = note("fbPasswordHelp", "info");
+      form.append(inputs, help);
+      const settings = box("d-flex flex-column gap-3");
+      const encrypted = option(settings, "e2ee", "fbE2ee", !!slot.e2ee);
+      encrypted.name = "e2ee";
+      encrypted.parentElement.append(el("span", t(data.e2eeAvailable ? "fbE2eeReady" : "fbE2eeMissing"), "form-text"));
+      monitor = option(settings, "monitor", "fbMonitor", !slot.configured || !!slot.monitor);
+      const everyone = option(settings, "allPeers", "fbAllPeers", !slot.configured || !!slot.allPeers);
+      everyone.name = "allPeers";
+      settings.append(el("div", t("fbAudienceHint"), "form-text text-break"));
+      const peers = field(settings, "peers", "fbPeers", "text");
       peers.maxLength = 2700;
       peers.required = false;
       peers.parentElement.querySelector("label").classList.remove("required");
       peers.parentElement.append(el("div", t("fbPeersHint"), "form-text"));
-      const everyone = el("input", "", "form-check-input flex-shrink-0");
-      everyone.type = "checkbox";
-      everyone.id = "fb-allPeers";
-      everyone.name = "allPeers";
-      everyone.checked = !slot.configured || !!slot.allPeers;
-      const audience = el("label", "", "channel-switch form-check form-check-custom form-switch");
-      audience.append(everyone, el("span", t("fbAllPeers"), "form-check-label text-break"));
-      const audienceHint = el("div", t("fbAudienceHint"), "form-text text-break");
-      const manual = field(inputs, "bridgeSecret", "fbBridgeKey");
-      const external = el("input", "", "form-check-input flex-shrink-0");
-      external.type = "checkbox";
-      external.id = "fb-external";
-      external.checked = slot.configured && !slot.managed;
-      const choice = el("label", "", "channel-switch form-check form-check-custom form-switch");
-      choice.append(external, el("span", t("fbManual"), "form-check-label text-break"));
-      const encrypted = el("input", "", "form-check-input flex-shrink-0");
-      encrypted.id = "fb-e2ee";
-      encrypted.type = "checkbox";
-      encrypted.name = "e2ee";
-      encrypted.checked = !!slot.e2ee;
-      const resetSession = bindSession(cookie, account, label, encrypted);
-      const mode = el("label", "", "channel-switch form-check form-check-custom form-switch");
-      mode.append(encrypted, el("span", t("fbE2ee"), "form-check-label text-break"));
-      form.append(choice, mode, audience, audienceHint);
-      mode.append(el("span", t(data.e2eeAvailable ? "fbE2eeReady" : "fbE2eeMissing"), "form-text"));
+      form.append(settings);
+      resetSession = bindSession(cookie, account, label, encrypted);
       const toggle = () => {
-        if (external.checked) resetSession();
-        encrypted.disabled = external.checked || !data.e2eeAvailable;
-        mode.classList.toggle("d-none", external.checked);
-        everyone.disabled = external.checked;
-        audience.classList.toggle("d-none", external.checked);
-        audienceHint.hidden = external.checked;
-        peers.disabled = peers.parentElement.hidden = external.checked || everyone.checked;
-        if (external.checked) peers.value = "";
-        for (const n of [manual, cookie]) {
-          n.disabled = n === manual ? !external.checked : external.checked;
-          n.parentElement.hidden = n.disabled;
-          if (n.disabled) n.value = "";
-        }
+        const remote = !!external?.checked;
+        if (!byCookie.checked) resetSession();
+        enable(account, !byPassword.checked && !renewing);
+        hide(identity, renewing);
+        enable(cookie, byCookie.checked);
+        enable(bridgeSecret, remote);
+        enable(username, byPassword.checked);
+        enable(password, byPassword.checked);
+        hide(help, !byPassword.checked);
+        hide(settings, remote || renewing);
+        encrypted.disabled = remote || !data.e2eeAvailable;
+        everyone.disabled = monitor.disabled = remote || renewing;
+        enable(peers, !everyone.disabled && !everyone.checked);
+        const key = renewing ? "fbRenew" : byPassword.checked ? "fbLoginSave" : "fbSave";
+        submit.textContent = t(key);
+        submit.dataset.fbAction = key;
       };
-      everyone.addEventListener("change", toggle);
-      external.addEventListener("change", toggle);
+      choices.addEventListener("change", toggle);
+      everyone.addEventListener("change", () => enable(peers, !everyone.checked));
       toggle();
     }
-    const notifyLabel = el("label", "", "channel-switch form-check form-check-custom form-switch");
-    const notify = el("input", "", "form-check-input flex-shrink-0");
-    notify.type = "checkbox";
-    notify.id = "fb-notifications";
-    notifyLabel.append(notify, el("span", t("fbEvents"), "form-check-label text-break"));
+    const notify = option(form, "notifications", "fbEvents", !!slot.notify && !renewing);
+    if (renewing) hide(notify.parentElement, true);
     const events = el("fieldset", "", "channel-fields");
     const url = field(events, "url", "fbEventUrl", "url");
     const key = field(events, "key", "fbEventKey");
-    notify.checked = !!slot.notify;
+    const secrets = el("div", t("fbSecrets"), "fs-7 text-gray-600 text-break");
     const sync = () => {
-      events.hidden = events.disabled = !notify.checked;
-      events.classList.toggle("d-none", !notify.checked);
+      hide(secrets, !page && !notify.checked && !form.querySelector("#fb-external")?.checked);
+      hide(events, !notify.checked);
+      events.disabled = !notify.checked;
       if (!notify.checked) url.value = key.value = "";
     };
     notify.addEventListener("change", sync);
+    form.querySelector(".channel-choices")?.addEventListener("change", sync);
     sync();
-    const actions = box("channel-footer d-flex flex-wrap justify-content-end gap-3");
-    const submit = button("fbSave", "primary");
-    submit.type = "submit";
-    actions.append(button("cancel", "light", render), submit);
-    form.append(inputs, el("div", t("fbSecrets"), "fs-7 text-gray-600 text-break"), notifyLabel, events, actions);
-    const expected = editing;
+    if (!renewing) form.append(events, secrets);
+    form.append(actions);
+    const command = {
+      channel,
+      slot: slot.slot,
+      action: renewing ? "renew" : slot.slot ? "save" : "add",
+      revision: editing
+    };
     form.addEventListener("submit", e => {
       e.preventDefault();
-      if (!form.reportValidity()) return;
+      if (busy || !form.reportValidity()) return;
+      const signingIn = renewing || form.querySelector("#fb-byPassword")?.checked;
       act({
-        success: "fbSaved",
+        success: signingIn ? "fbLoginSaved" : "fbSaved",
         perform: async () => {
-          if (!form.isConnected || expected !== data?.setup?.revision) throw new Error(t("stale"));
+          if (!form.isConnected || editing !== data?.setup?.revision) throw new Error(t("stale"));
+          if (signingIn !== (renewing || form.querySelector("#fb-byPassword")?.checked) || !form.reportValidity())
+            return false;
           const values = Object.fromEntries(new FormData(form));
+          delete values.method;
           if (notify.checked) values.notify = { url: values.url, key: values.key };
           delete values.url;
           delete values.key;
+          if (monitor && !monitor.disabled) values.monitor = monitor.checked;
           if (values.allPeers) values.allPeers = true;
           if (values.e2ee) values.e2ee = true;
+          if (renewing) delete values.e2ee;
           if (values.peers !== undefined)
             values.peers = values.peers
               .trim()
               .split(/[,\s]+/)
               .filter(Boolean);
-          await request("POST", {
-            channel,
-            slot: slot.slot,
-            action: slot.slot ? "save" : "add",
-            revision: expected,
-            values
-          });
+          if (signingIn) {
+            for (const n of form.querySelectorAll("input[type=password]")) n.value = "";
+            resetSession();
+            submit.disabled = cancel.disabled = true;
+            submit.textContent = t("loading");
+            try {
+              const result = await login({ ...command, values });
+              if (!live() || !form.isConnected) return false;
+              if (result.challenge) {
+                secondFactor(command, result.challenge);
+                return false;
+              }
+            } finally {
+              submit.disabled = cancel.disabled = false;
+              submit.textContent = t(submit.dataset.fbAction);
+            }
+          } else await request("POST", { ...command, values });
           clear();
         }
       });
@@ -367,6 +498,20 @@ window.renderFacebook = (panel, active) => {
       if (!external) {
         if (page) detail("fbVerified", date(item.verifiedAt));
         if (managed) {
+          detail(
+            "fbSessionState",
+            t(
+              item.sessionIssue
+                ? ["identity", "auth"].includes(item.sessionIssue)
+                  ? "fbSessionRejected"
+                  : "fbSessionUnknown"
+                : item.sessionCheckedAt
+                  ? "fbSessionValid"
+                  : "fbSessionPending"
+            )
+          );
+          detail("fbSessionCheckedAt", date(item.sessionCheckedAt));
+          detail("fbSessionWatch", t(item.monitor ? "fbWatchOn" : "fbWatchOff"));
           detail("fbCheckedAt", date(item.checkedAt));
           detail("fbAudience", t(item.allPeers ? "fbAllPeers" : "fbSelectedPeers"));
           detail("fbMode", t(item.e2ee ? "fbEncrypted" : "fbStandard"));
@@ -375,6 +520,13 @@ window.renderFacebook = (panel, active) => {
       }
       body.append(details);
       if (!page && !managed) body.append(note("fbRemote", "info"));
+      if (
+        managed &&
+        item.sessionIssue &&
+        item.sessionIssue !== item.connectionIssue &&
+        !(running && state === "checking")
+      )
+        body.append(note("fbIssue_" + item.sessionIssue));
       if (managed && item.e2ee && (state === "starting" || state === "checking")) body.append(note("fbGoWait", "info"));
       if (state === "failed")
         body.append(note(item.connectionIssue ? "fbIssue_" + item.connectionIssue : "fbRetry", "danger"));
@@ -392,6 +544,8 @@ window.renderFacebook = (panel, active) => {
       const check = button("fbCheck", "light-primary", () => post("check", "fbCheckSent"), "verify");
       check.disabled = state === "checking" || state === "starting";
       actions.append(check);
+      if (!running && ["auth", "identity"].includes(item.sessionIssue || item.connectionIssue))
+        actions.append(button("fbRenew", "light-primary", () => edit(item, true), "key"));
       if (!client && !running && state === "failed" && item.connectionIssue === "auth")
         actions.append(button("fbReplace", "light-primary", () => edit(item), "pencil"));
       const openTools = (initial = "health") => {
@@ -483,6 +637,16 @@ window.renderFacebook = (panel, active) => {
       );
     if (!external) {
       const items = [];
+      if (managed && !running) items.push({ label: t("fbRenew"), action: () => edit(item, true) });
+      if (managed)
+        items.push({
+          label: t(item.monitor ? "fbDisableMonitor" : "fbEnableMonitor"),
+          action: () =>
+            act({
+              success: "fbMonitorSaved",
+              perform: () => request("POST", { action: "monitor", channel, slot, revision, values: !item.monitor })
+            })
+        });
       if (managed && !client && !running)
         items.push({
           label: t(item.allPeers ? "fbRestorePeers" : "fbAllowAll"),

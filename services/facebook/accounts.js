@@ -52,7 +52,14 @@ function audience(saved, allPeers) {
   const payload = unwrap(saved.sealed);
   payload.session.allPeers = allPeers;
   payload.version = id();
-  return { version: payload.version, savedAt: new Date(), sealed: wrap(payload) };
+  return { version: payload.version, savedAt: new Date(), monitor: saved.monitor, sealed: wrap(payload) };
+}
+// Only after re-verifying the same UID on a stopped slot. The OAuth binding,
+// signing key, audience, webhook and encryption mode stay unchanged.
+function renew(saved, cookie) {
+  const payload = unwrap(saved.sealed);
+  payload.session.cookie = cookie;
+  return { version: saved.version, savedAt: new Date(), monitor: saved.monitor, sealed: wrap(payload) };
 }
 function valid(row, channel) {
   const result = [];
@@ -97,6 +104,9 @@ async function overview(user) {
         e2ee: !!cfg?.session?.e2ee,
         allPeers: cfg?.session?.allPeers === true,
         running: !!saved?.run,
+        monitor: !!cfg?.session && (saved?.monitor ?? (!!saved?.run && !saved?.probe)),
+        sessionCheckedAt: saved?.sessionCheckedAt || null,
+        sessionIssue: connectionIssues.includes(saved?.sessionIssue) ? saved.sessionIssue : null,
         state:
           saved?.run && saved.state === "online" && +saved.until <= Date.now() ? "starting" : saved?.state || "stopped",
         connectionIssue:
@@ -144,6 +154,7 @@ module.exports = {
   get,
   overview,
   audience,
+  renew,
   observe,
   shouldPoll,
   wake

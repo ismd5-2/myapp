@@ -1,3 +1,7 @@
+## [Facebook & Messenger · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
+
+Admin có thể đăng nhập bằng email, số điện thoại hoặc UID, xác thực hai yếu tố và lưu phiên đã xác minh. Đăng nhập lại giữ nguyên quyền của đúng tài khoản. Tác vụ kiểm tra phiên tách khỏi kết nối hộp thư. Đã thử với SDK 2.4.3, phản hồi Facebook mô phỏng, MongoDB riêng và Chromium. Chưa nghiệm thu với tài khoản Facebook thật.
+
 ## [Khởi động Go/E2EE · 1.200.1](FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối)
 
 Cầu nối tích hợp chờ theo thời gian khởi tạo của SDK sau khi xác minh phiên và ID. Kiểm tra tin thường, hai kênh Go, thời gian chờ và hủy bằng đồng hồ mô phỏng. Đã chạy khởi tạo tiến trình Go và tạo client trong container cách ly. Các bước kết nối đến Meta được mô phỏng.

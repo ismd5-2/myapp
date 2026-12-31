@@ -4,9 +4,9 @@ Sao lưu MongoDB và khóa. Nâng cấp cùng lúc web và worker.
 
 ## [Sao lưu · 1.196.1](docs/BACKUP_LIBRARY.md)
 
-## [Facebook & Messenger · 1.200.1](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
+## [Facebook & Messenger · 1.201.0](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
 
-Dùng cùng ảnh Docker cho web và worker. Ảnh đã có Go 2.4.3 và SHA-256. Dừng E2EE trước khi hạ phiên bản.
+Web và worker dùng cùng ảnh Docker với Go 2.4.3. Dừng E2EE và tắt theo dõi trước khi hạ bản.
 
 ## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
 

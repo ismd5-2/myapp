@@ -19,6 +19,7 @@ test(
     skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci(?:\?directConnection=true)?$/.test(uri) && "requires local app_ci"
   },
   async t => {
+    require("../helpers/facebook-signin")(t);
     await mongoose.connect(uri, { dbName: "app_ci_facebook_ui_" + randomBytes(8).toString("hex") });
     globalThis.configs = Object.freeze({
       setup_completed: true,
@@ -448,6 +449,61 @@ test(
         }
         assert.equal(await require("../../models/Mcp").Client.exists({ _id: client._id }), null);
         assert.equal(await require("../../models/Facebook").Setup.exists({ owner: String(user._id) }), null);
+        await click(actions("fbAddPersonal"));
+        await click("#fb-byPassword");
+        await enter("label", "Account");
+        await enter("username", "7891011@example.invalid");
+        await enter("password", id());
+        await click("#fb-byCookie");
+        assert.ok(await page.$eval("#fb-password", input => input.disabled && !input.value));
+        await click("#fb-byPassword");
+        assert.ok(await page.$eval("#fb-account", input => input.disabled));
+        assert.ok(await page.$eval("#fb-monitor", input => input.checked));
+        const pass = id();
+        await enter("username", "7891011@example.invalid");
+        await enter("password", pass);
+        await page.evaluate(
+          theme => document.documentElement.setAttribute("data-bs-theme", theme),
+          lang === "vi" ? "dark" : "light"
+        );
+        const fits = async () => {
+          for (const width of [320, 390, 1280]) {
+            await page.setViewport({ width, height: 880, isMobile: lang === "vi", hasTouch: lang === "vi" });
+            await page.waitForFunction(
+              () => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1,
+              { timeout: 2500 }
+            );
+          }
+        };
+        await fits();
+        await click(actions("fbLoginSave"));
+        await page.waitForSelector("#fb-code", { visible: true });
+        assert.equal(await page.$("#fb-password"), null);
+        await fits();
+        if (lang === "en") await click("#fb-byTotp");
+        await enter("code", lang === "en" ? "A".repeat(32) : "012345");
+        await click(actions("fbConfirmLogin"));
+        await page.waitForSelector(profile("personal"), { visible: true });
+        const info = await page.$eval(profile("personal"), n => n.innerText);
+        assert.ok(info.includes(labels.fbSessionValid));
+        assert.ok(info.includes(labels.fbWatchOn));
+        assert.ok(!info.includes("7891011"));
+        assert.ok(!(await page.content()).includes(pass));
+        await require("../../models/Facebook").Setup.updateOne(
+          { owner: String(user._id) },
+          { $set: { "personal.sessionIssue": "auth", "personal.connectionIssue": "auth", "personal.state": "failed" } }
+        );
+        await click(actions("reload"));
+        await click(slot("fbRenew", "personal"));
+        assert.equal(await page.$eval("#fb-session", n => n.value), "");
+        await enter("session", "c_user=7891011; xs=synthetic");
+        await click(actions("fbRenew"));
+        await page.waitForSelector(profile("personal"), { visible: true });
+        assert.ok((await page.$eval(profile("personal"), n => n.innerText)).includes(labels.fbSessionValid));
+        await click(profile("personal") + " .dropdown-toggle");
+        await click(profile("personal") + " .dropdown-item.text-danger");
+        await click(".swal2-confirm");
+        await page.waitForSelector(profile("personal"), { hidden: true });
         await context.close();
       }
       assert.deepEqual(errors, []);

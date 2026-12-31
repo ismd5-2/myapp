@@ -11,6 +11,7 @@ const logger = require("../logger");
 
 const telemetry = require("../zaloBot/waitTelemetry").facebook;
 const supervisor = require("./supervisor");
+const sessionHealth = require("./sessionHealth");
 async function page() {
   const pending = await Message.distinct("channel", {
     channel: /^page(?:-|$)/,
@@ -35,6 +36,7 @@ async function deliver(cfg) {
   });
 }
 async function drain() {
+  sessionHealth.tick();
   const stale = { assetUntil: { $lte: new Date() }, requestId: { $exists: false } };
   if (await Message.exists(stale))
     await writes.run(() => Message.updateMany(stale, { $unset: { assetRef: 1, assetUntil: 1, reply: 1 } }));
@@ -64,5 +66,6 @@ async function stop() {
   clearInterval(timer);
   timer = null;
   await Promise.all([pending, supervisor.stop()]);
+  await sessionHealth.drain();
 }
 module.exports = { start, stop, drain };

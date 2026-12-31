@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Facebook & Messenger 1.201.0](docs/FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên) hỗ trợ đăng nhập bằng mật khẩu và OTP hoặc TOTP, giữ tùy chọn cookie. Từng tài khoản có kiểm tra phiên, cảnh báo cần xác minh và đăng nhập lại cùng UID mà vẫn giữ đăng ký MCP.
+
 - [Messenger Go/E2EE 1.200.1](docs/FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối) sửa lỗi dừng cầu nối sau 120 giây khi SDK còn chờ kết nối. Thẻ tài khoản hướng dẫn thời gian chờ và phân biệt lỗi khởi tạo Go, kết nối Messenger, xác minh và E2EE.
 
 - [Messenger MCP 1.200.0](docs/FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) thêm `kind=all`, `kind=group` và trạng thái tin chưa ACK. Đối chiếu tin chưa xử lý, đồng thuận, nhóm và phiên kết nối. Giữ luồng cũ cho Fanpage.
