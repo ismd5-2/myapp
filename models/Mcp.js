@@ -118,6 +118,8 @@ const client = new Schema(
     facebookPhotos: Boolean,
     zaloVersion: Number,
     waitTimeoutSeconds: { type: Number, min: 2, max: 300, validate: Number.isInteger },
+    facebookWatchUntil: { type: Schema.Types.Mixed, select: false },
+    telegramWatchUntil: { type: Schema.Types.Mixed, select: false },
     facebookPrivateWait: { type: String, select: false },
     facebookWaitRequests: { type: [Date], default: undefined, select: false },
     telegramPrivateWait: { type: String, select: false },

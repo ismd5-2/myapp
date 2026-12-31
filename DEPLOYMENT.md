@@ -14,13 +14,13 @@ Kiểm tra SHA, CI và khóa trước khi xác nhận cập nhật. Sau đó đ�
 
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
-## [MCP · 1.198.0](docs/CHANNEL_API.md#vận-hành-và-quay-lui)
+## [MCP · 1.198.1](docs/CHANNEL_API.md#vận-hành-và-quay-lui)
 
 Tắt mặc định. Tệp đến chưa quét. Giữ clamd chiều gửi. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
-Giữ app, MongoDB, lockfile. Nâng web và worker cùng lúc trước khi dùng Zalo `kind=all`. Kiểm tra HTTPS, proxy, OAuth. Chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
+Giữ app, MongoDB, lockfile. Nâng web và worker cùng SHA trước khi dùng `kind=all`. Kiểm tra HTTPS, proxy, OAuth. Chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
 
-Mọi lớp Nginx đặt `proxy_read_timeout 315s` cho `/mcp/zalo/events/wait` và `/mcp/telegram/events/wait`. Chạy `nginx -t` trước reload. Dừng listener, ngắt phiên trước khi khôi phục hoặc hạ bản. Kiểm tra trước khi mở truy cập ngoài.
+Mọi lớp Nginx đặt `proxy_read_timeout 315s` cho `/mcp/{zalo,telegram,facebook}/events/wait`. Chạy `nginx -t` trước reload. Dừng listener, ngắt phiên trước khi khôi phục hoặc hạ bản. Kiểm tra trước khi mở truy cập ngoài.
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 

@@ -9,6 +9,7 @@ const writes = require("../backgroundWrites");
 const transport = require("../egress/transport");
 const logger = require("../logger");
 
+const telemetry = require("../zaloBot/waitTelemetry").facebook;
 const supervisor = require("./supervisor");
 async function page() {
   const pending = await Message.distinct("channel", {
@@ -51,7 +52,7 @@ function start() {
     if (!pending)
       pending = accounts
         .shouldPoll()
-        .then(enabled => enabled && drain())
+        .then(enabled => enabled && Promise.all([drain(), telemetry.monitor()]))
         .catch(() => logger.warn("facebook.delivery_failed"))
         .finally(() => {
           pending = null;

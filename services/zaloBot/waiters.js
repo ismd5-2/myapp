@@ -37,7 +37,7 @@ function createWaiters(channel) {
     const update = { [bucket]: { $concatArrays: [recent, ["$$NOW"]] } };
     if (field) {
       update[field] = id;
-      if (channel === "zalo") update["zaloWatchUntil." + kind] = new Date(deadline + 1000);
+      update[channel + "WatchUntil." + kind] = new Date(deadline + 1000);
     }
     return Client.findOneAndUpdate(
       {
