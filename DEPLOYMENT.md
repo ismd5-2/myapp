@@ -1,4 +1,4 @@
-## [Proxy & VPN · 1.197.0–1.206.0](docs/OUTBOUND_PROXY_VPN.md)
+## [Proxy & VPN · 1.197.0–1.207.0](docs/OUTBOUND_PROXY_VPN.md)
 
 Sao lưu MongoDB và khóa. Cập nhật đồng bộ web/worker.
 
@@ -168,7 +168,7 @@ Giữ tên job `Verify main CI, VPS3 and production release scope` và step `Ver
 
 **URL Blocklist** · Khi tích hợp lọc access log cho phản hồi Hệ thống, kiểm tra proxy socket peer, ẩn header ở ingress công khai và đối chiếu log tại location cuối cùng theo [hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md).
 
-Admin → Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App cho phép Lưu nháp, Kiểm tra, Áp dụng và Khôi phục. Đọc cần `updates.read`/`secrets.read`; ghi cần `updates.write`/`secrets.write`, CSRF và xác thực gần đây. Không cần sửa tệp bằng SSH. Xem [quy trình và phục hồi](docs/GITHUB_APP_MANAGEMENT.md).
+Admin → Hệ thống nâng cao → GitHub → Công cụ → Cấu hình GitHub → GitHub App cho phép Lưu nháp, Kiểm tra, Áp dụng và Khôi phục. Đọc cần `updates.read`/`secrets.read`; ghi cần `updates.write`/`secrets.write`, CSRF và xác thực gần đây. Không cần sửa tệp bằng SSH. Xem [quy trình và phục hồi](docs/GITHUB_APP_MANAGEMENT.md).
 
 Host tự tạo `/www/server/app-update/production-vault` ở lần lưu đầu, root:root 0700. Bộ App ID, Installation ID, PEM và metadata được lưu nguyên tử trong `github-app-state.json` 0600, có revision, draft và previous. Không sửa hoặc sao chép record này vào container, Git, log hay bản sao lưu công khai. Backup host được bảo vệ cần giữ record và các khóa hiện có. Nếu chưa có record mới, reader vẫn dùng `github-app.json` và `github-app.pem`; hai tệp legacy được giữ để tương thích phục hồi. Sai owner/permission/symlink bị từ chối.
 
@@ -243,11 +243,11 @@ only against the installed running release; it is not a deploy, provenance proof
 or historical-source selector. The host independently verifies Git, CI and the actual
 image before code activation. See [Backup and recovery](docs/BACKUP_RECOVERY.md).
 
-## GitHub Center and editor source apply — 2026-11-22
+## GitHub Center and editor source apply — 2027-01-01
 
-Advanced System → GitHub browses the verified production repository and opens the existing Update Management connection, CI and Deploy Production controls. The browser and application continue to use the host identity checked by the existing update agent. GitHub credentials stay in the existing vault or host configuration.
+For [GitHub 1.206.0](docs/GITHUB_APP_MANAGEMENT.md#duyệt-repository), update the manager and app together. Keep credentials on the host. Reload Admin. Cancel and retry require both SHA and attempt. Refresh Actions on HTTP 409. Deploy stays in Update Management.
 
-The new editor **Apply** action is supported on the approved AWS source-build target. The action snapshots saved edits, records the optional editor test decision and builds an immutable local Docker image. It shares the AWS deployment lock and verifies backup, protected data services, image, health, readiness and provider smoke. The canonical checkout and external release proof remain bound to GitHub. If a direct release is active, the canonical pipeline requires its edited paths to match the tested incoming release. See [Code Editor publication](docs/CODE_EDITOR_PUBLISH.md).
+On approved AWS source builds, editor **Apply** snapshots saved edits, records the test choice and builds an immutable local image under the AWS deployment lock. It verifies backup, protected services, image, health, readiness and provider smoke. GitHub remains the source for checkout and release proof. During direct release, edited paths must match the tested incoming release. See [Code Editor publication](docs/CODE_EDITOR_PUBLISH.md).
 
 ## Update management and GitHub App credentials — 2026-11-20
 
@@ -2382,7 +2382,7 @@ phát hành tương ứng. Gói cục bộ có quy trình xác minh riêng trư�
 image; Fleet vẫn phát hành theo quy trình đã cấp quyền cho cụm.
 ## GitHub App và danh tính CI — 01/12/2026
 
-Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App áp dụng cấu hình vault và đồng bộ biến repository `ISMD5_EDITOR_APP_IDENTITY` chứa App ID, bot ID/login, repository ID và revision công khai. Workflows lấy biến từ `vars`; không đặt nó từ PR input. Không có biến thì dùng bot legacy đã ghim, biến không hợp lệ chặn App PR. Không sửa biến để bỏ qua xác minh. Mất phản hồi khi áp dụng/khôi phục giữ dấu tác vụ trong vault và chặn dùng credential cho tới khi form tiếp tục đúng operation ID và xác minh lại biến. Giữ nguyên các gate CI, Lab, Fleet và Production. Chi tiết: `docs/GITHUB_APP_MANAGEMENT.md`.
+Hệ thống nâng cao → GitHub → Công cụ → Cấu hình GitHub → GitHub App áp dụng cấu hình vault và đồng bộ biến repository `ISMD5_EDITOR_APP_IDENTITY` chứa App ID, bot ID/login, repository ID và revision công khai. Workflows lấy biến từ `vars`; không đặt nó từ PR input. Không có biến thì dùng bot legacy đã ghim, biến không hợp lệ chặn App PR. Không sửa biến để bỏ qua xác minh. Mất phản hồi khi áp dụng/khôi phục giữ dấu tác vụ trong vault và chặn dùng credential cho tới khi form tiếp tục đúng operation ID và xác minh lại biến. Giữ nguyên các gate CI, Lab, Fleet và Production. Chi tiết: `docs/GITHUB_APP_MANAGEMENT.md`.
 
 ## Nhật ký bổ sung của Trung tâm tác vụ
 

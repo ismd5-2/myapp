@@ -2,7 +2,7 @@
 
 Bắt đầu ngày 27/12/2026 từ c2919488. Quản trị viên toàn quyền thiết lập đường ra cho các yêu cầu HTTP(S). Cài đặt mới và cập nhật giữ nguyên đường truyền trực tiếp cho tới khi có quy tắc. SSH, quản trị máy chủ, cơ sở dữ liệu, thanh toán và Deploy Production giữ nguyên đường mạng. Không thay tuyến mặc định trên VPS.
 
-## Tự nhận diện dịch vụ và tiện ích · 1.206.0
+## Tự nhận diện dịch vụ và tiện ích · 1.207.0
 
 Vào **Admin Dashboard → Hệ thống nâng cao → Proxy & VPN → Định tuyến**. Dùng tài khoản Admin toàn quyền trên thiết bị tin cậy. Bấm **Chỉnh sửa**, chọn kết nối hoặc nhóm, chọn cách xử lý lỗi và **Lưu**. Thao tác ghi cần xác thực gần đây. Chọn **Kế thừa** để bỏ ghi đè. Nếu cần bảo vệ IP ngay từ lần gọi đầu tiên, hãy đặt tuyến **Mặc định** và thử trước khi chạy dịch vụ mới.
 

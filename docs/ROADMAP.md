@@ -1,6 +1,10 @@
-## [Nghiệm thu tự động thêm tuyến · 1.206.0](OUTBOUND_PROXY_VPN.md)
+## [Nghiệm thu tự động thêm tuyến · 1.207.0](OUTBOUND_PROXY_VPN.md)
 
 Trên máy thử, mở Định tuyến rồi cài tiện ích có quyền mạng. Kiểm tra mỗi mã có một dòng, đặt quy tắc, gỡ và cài lại. Thử dịch vụ mới ở worker khi chưa có quy tắc, xác nhận tìm được sau khi khởi động lại. Chọn VPN thử, kiểm tra IP đích nhận và chặn gửi khi ngắt tuyến nghiêm ngặt. Kiểm tra riêng Graph API và Webhook với Fanpage thử được phép.
+
+## [Nghiệm thu Admin → GitHub · 1.206.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
+
+Sau cập nhật, đối chiếu repository, nhánh, SHA, số lần thử và trạng thái PR với GitHub. Kiểm tra tài khoản chỉ đọc không có thao tác ghi. Xác minh việc từ chối lần thử cũ bằng fixture, tránh hủy lượt kiểm tra đang chạy trên production.
 
 ## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
 

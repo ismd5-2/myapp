@@ -1,6 +1,10 @@
-## [Tự nhận diện dịch vụ và tiện ích trong Định tuyến · 1.206.0](OUTBOUND_PROXY_VPN.md)
+## [Tự nhận diện dịch vụ và tiện ích trong Định tuyến · 1.207.0](OUTBOUND_PROXY_VPN.md)
 
 Proxy & VPN liệt kê tiện ích đã cài có quyền truy cập mạng và nhận diện dịch vụ ở lần gọi HTTP/HTTPS đầu qua bộ gửi chung. Các tuyến mới kế thừa cấu hình hiện có. Facebook & Messenger có tuyến cho Graph API, tải tệp từ CDN và phiên âm phía máy chủ. Cầu nối Python/Go dùng mạng riêng.
+
+## [Admin → GitHub · 1.206.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
+
+Màn hình GitHub hiển thị repository, phạm vi truy cập, nhánh mặc định và trạng thái Full CI. Từng tab có tìm kiếm riêng trong dữ liệu đã tải. API hủy và chạy lại đối chiếu lần thử cùng SHA trên máy chủ. Kiểm thử Chromium dùng phiên Admin, quyền đọc giới hạn và phản hồi GitHub mô phỏng.
 
 ## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
 

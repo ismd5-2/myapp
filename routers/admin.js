@@ -1853,7 +1853,7 @@ router.post(
   async (req, res) => {
     if (!require("../services/adminPermissions").can(req.user, "updates.write"))
       throw new AppError(403, "errors.forbidden");
-    const { action, branch, base, sha, head, title, number, body, runId } = req.body || {};
+    const { action, branch, base, sha, head, title, number, body, runId, runAttempt, runSha } = req.body || {};
     if (
       ![
         "branch_create",
@@ -1866,7 +1866,21 @@ router.post(
       ].includes(action)
     )
       throw new AppError(400, "errors.validation");
-    const input = JSON.stringify({ action, branch, base, sha, head, title, number, body, runId });
+    const run = action === "run_rerun_failed" || action === "run_cancel";
+    if (
+      run &&
+      (!Number.isSafeInteger(runId) ||
+        runId < 1 ||
+        !Number.isInteger(runAttempt) ||
+        runAttempt < 1 ||
+        runAttempt > 9999 ||
+        typeof runSha !== "string" ||
+        !/^[a-f0-9]{40}$/.test(runSha))
+    )
+      throw new AppError(400, "errors.validation");
+    const input = JSON.stringify(
+      run ? { action, runId, runAttempt, runSha } : { action, branch, base, sha, head, title, number, body }
+    );
     if (Buffer.byteLength(input) > 8192) throw new AppError(400, "errors.validation");
     const recorded = await services.audit.record(req, {
       action: "system.github_action_requested",
@@ -1875,7 +1889,13 @@ router.post(
       metadata: { operation: action }
     });
     if (!recorded) throw new AppError(503, "errors.service_unavailable");
-    return res.apiSuccess(await services.systemUpdates.run("github-center-action", input));
+    try {
+      return res.apiSuccess(await services.systemUpdates.run("github-center-action", input));
+    } catch (error) {
+      if (run && error.message === "github_workflow_state_changed")
+        throw new AppError(409, "github_center.run_changed");
+      throw error;
+    }
   }
 );
 router.post(

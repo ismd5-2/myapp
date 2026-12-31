@@ -163,7 +163,7 @@ function productionCenterApi(array $source): Closure
         productionApi($step, $path, $body, $method, $source);
 }
 
-function githubCenterPage(string $kind, int $page): array
+function githubCenterPage(string $kind, int $page, ?callable $api = null): array
 {
     $paths = [
         'branches' => '/branches',
@@ -178,9 +178,9 @@ function githubCenterPage(string $kind, int $page): array
     if (!isset($paths[$kind]) || $page < 1 || $page > 100) throw new RuntimeException('github_request_invalid');
     $source = releaseEvidenceSource();
     $repo = $source['repository'];
-    $api = productionCenterApi($source);
+    $api ??= productionCenterApi($source);
     $info = $api('verify_repository', '');
-    productionRequireRepository($info, $repo, source: $source);
+    $public = productionRequireRepository($info, $repo, source: $source);
     $items = $api('read_repository', $paths[$kind] . '?per_page=15&page=' . $page
         . (in_array($kind, ['issues', 'pulls'], true) ? '&state=all' : ''));
     if ($kind === 'runs') $items = $items['workflow_runs'] ?? [];
@@ -192,25 +192,46 @@ function githubCenterPage(string $kind, int $page): array
         $status = (string) ($row['conclusion'] ?? $row['state'] ?? $row['status'] ?? '');
         $link = (string) ($row['html_url'] ?? '');
         if ($kind === 'issues' && isset($row['pull_request'])) continue;
+        $sha = match ($kind) {
+            'branches', 'tags' => $row['commit']['sha'] ?? null,
+            'commits' => $row['sha'] ?? null,
+            'runs' => $row['head_sha'] ?? null,
+            'pulls' => $row['head']['sha'] ?? null,
+            default => null
+        };
+        if (!is_string($sha) || !productionSha($sha)) $sha = null;
+        $ref = match ($kind) {
+            'runs' => $row['head_branch'] ?? '',
+            'pulls' => $row['head']['ref'] ?? '',
+            'releases' => $row['tag_name'] ?? '',
+            default => ''
+        };
         if ($kind === 'commits') {
-            $title = strtok((string) ($row['commit']['message'] ?? ''), "\n") ?: '';
-            $status = substr((string) ($row['sha'] ?? ''), 0, 12);
+            $title = explode("\n", (string) ($row['commit']['message'] ?? ''), 2)[0];
+            if ($title === '') $title = substr($sha ?? '', 0, 12);
         }
-        if ($kind === 'branches') {
-            $status = substr((string) ($row['commit']['sha'] ?? ''), 0, 12);
+        if (in_array($kind, ['branches', 'tags', 'commits'], true)) $status = substr($sha ?? '', 0, 12);
+        if (in_array($kind, ['branches', 'tags'], true)) {
             $link = 'https://github.com/' . $repo . '/tree/' . rawurlencode($title);
         }
-        if ($kind === 'pulls' && ($row['draft'] ?? false) && ($row['state'] ?? '') === 'open') $status = 'draft';
-        if ($kind === 'tags' && productionSha($row['commit']['sha'] ?? '')) {
-            $status = substr($row['commit']['sha'], 0, 12);
-            $link = 'https://github.com/' . $repo . '/tree/' . rawurlencode($title);
+        if ($kind === 'pulls') {
+            if (!empty($row['merged_at'])) $status = 'merged';
+            elseif (($row['draft'] ?? false) && $status === 'open') $status = 'draft';
+        }
+        if ($kind === 'releases') {
+            if ($title === '') $title = (string) $ref;
+            $status = !empty($row['draft']) ? 'draft' : (!empty($row['prerelease']) ? 'prerelease' : 'published');
         }
         if ($title === '') continue;
+        $date = $kind === 'commits' ? ($row['commit']['committer']['date'] ?? '')
+            : ($row['updated_at'] ?? $row['published_at'] ?? $row['created_at'] ?? '');
         $rows[] = [
-            'title' => substr($title, 0, 260), 'status' => substr($status, 0, 40),
+            'title' => githubCenterText($title, 260), 'status' => githubCenterText($status, 40),
             'url' => str_starts_with($link, 'https://github.com/' . $repo . '/') ? $link : '',
             'number' => isset($row['number']) ? (int) $row['number'] : null,
-            'sha' => $kind === 'branches' && productionSha($row['commit']['sha'] ?? '') ? $row['commit']['sha'] : null,
+            'sha' => $sha, 'ref' => githubCenterText((string) $ref, 260),
+            'updatedAt' => githubCenterText((string) $date, 40),
+            'attempt' => $kind === 'runs' && is_int($row['run_attempt'] ?? null) ? $row['run_attempt'] : null,
             'runId' => $kind === 'runs' && is_int($row['id'] ?? null) ? $row['id'] : null,
             'controllable' => $kind === 'runs' && githubCenterControllableRun($row),
             'workflowPath' => $kind === 'workflows' && is_string($row['path'] ?? null)
@@ -219,6 +240,7 @@ function githubCenterPage(string $kind, int $page): array
         ];
     }
     return ['repository' => $repo, 'repositoryId' => $info['id'], 'branch' => $info['default_branch'],
+        'visibility' => $public ? 'public' : 'private',
         'rows' => $rows, 'next' => count($items) === 15 && $page < 100];
 }
 
@@ -296,7 +318,7 @@ function githubCenterDetail(array $input, ?callable $api = null): array
                 'url' => 'https://github.com/' . $repo . '/commit/' . $entry['sha']];
         }
         $files = $result['files'] ?? [];
-        return ['status' => githubCenterText((string) ($result['status'] ?? ''), 24),
+        return ['repositoryId' => $source['repositoryId'], 'status' => githubCenterText((string) ($result['status'] ?? ''), 24),
             'ahead' => (int) ($result['ahead_by'] ?? 0), 'behind' => (int) ($result['behind_by'] ?? 0),
             'files' => githubCenterFiles($files), 'commits' => $commits,
             'limited' => count($files) > 20 || (int) ($result['total_commits'] ?? 0) > count($commits),
@@ -361,10 +383,10 @@ function githubCenterRun(int $runId, ?callable $api = null): array
         if (!is_int($job['id'] ?? null) || ($job['run_id'] ?? null) !== $runId) continue;
         $steps = [];
         foreach (array_slice($job['steps'] ?? [], 0, 25) as $step)
-            $steps[] = ['name' => substr((string) ($step['name'] ?? ''), 0, 160),
-                'status' => substr((string) ($step['conclusion'] ?? $step['status'] ?? ''), 0, 35)];
-        $jobs[] = ['name' => substr((string) ($job['name'] ?? ''), 0, 160),
-            'status' => substr((string) ($job['conclusion'] ?? $job['status'] ?? ''), 0, 35),
+            $steps[] = ['name' => githubCenterText((string) ($step['name'] ?? ''), 160),
+                'status' => githubCenterText((string) ($step['conclusion'] ?? $step['status'] ?? ''), 35)];
+        $jobs[] = ['name' => githubCenterText((string) ($job['name'] ?? ''), 160),
+            'status' => githubCenterText((string) ($job['conclusion'] ?? $job['status'] ?? ''), 35),
             'url' => $url . '/job/' . $job['id'], 'steps' => $steps];
     }
     return ['url' => $url, 'jobs' => $jobs, 'total' => (int) ($response['total_count'] ?? 0),

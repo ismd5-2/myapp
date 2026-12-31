@@ -1,6 +1,16 @@
 # GitHub App và vòng đời hồ sơ production
 
-Từ core 1.86.0, vào Admin → Hệ thống nâng cao → GitHub → Cấu hình GitHub để quản lý Repository production, GitHub App và hồ sơ. Cập nhật, Push GitHub và Deploy production dùng cấu hình đang kích hoạt.
+Từ core 1.86.0, vào Admin → Hệ thống nâng cao → GitHub → Công cụ → Cấu hình GitHub để quản lý Repository production, GitHub App và hồ sơ. Cập nhật, Push GitHub và Deploy production dùng cấu hình đang kích hoạt.
+
+## Duyệt repository
+
+Trong Admin → Hệ thống nâng cao → GitHub, đối chiếu tên repository và nhánh mặc định trước khi thao tác. Mở **Kiểm thử toàn hệ thống** để xem kết quả, job và nhật ký. Mở bảng này không chạy kiểm thử. Cập nhật và triển khai vẫn ở **Quản lý cập nhật**.
+
+- Chọn một trong tám tab. Tìm theo tên, số, nhánh, tên workflow hoặc SHA. Chọn trạng thái để lọc thêm. Số đếm tính trên các mục đã tải. **Xóa bộ lọc** đặt lại cả hai điều kiện.
+- **Tải trang tiếp** đọc tối đa 15 mục từ GitHub. API Issues cũng trả về PR nên một trang có thể không có issue. Chọn **Thử lại** nếu tải lỗi. **Làm mới** lấy lại trang đầu và giữ bộ lọc.
+- Mỗi tab giữ tối đa 75 mục trong 30 giây khi chuyển tab. Việc ghi dữ liệu làm mất hiệu lực các danh sách đã lưu. Đổi repository hoặc rời trang xóa dữ liệu trong bộ nhớ. Chi tiết job và diff được đọc khi mở.
+- Bấm mã commit để sao chép đủ 40 ký tự. Mở **So sánh nhánh** hoặc dùng **So sánh** trên dòng nhánh, tag hay commit. Đổi chiều sẽ xóa kết quả cũ. Chọn **So sánh** để đọc lại. Mở từng tệp để xem dòng thêm, dòng xóa và cảnh báo rút gọn nếu có.
+- Trong **Actions**, đối chiếu mã lượt chạy, nhánh, SHA và lần thử. Chỉ lượt PR thuộc workflow cho phép mới có nút hủy hoặc chạy lại job lỗi. Cần `updates.write`, xác nhận và xác thực gần đây. Nếu GitHub đã chuyển lần thử, làm mới danh sách trước khi quyết định lại.
 
 ## Cấu hình App
 
