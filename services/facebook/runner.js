@@ -6,7 +6,7 @@ const path = require("node:path");
 const { equal } = require("../zaloBot/common");
 const { bridge } = require("./hooks");
 const { bridgeBinary } = require("./bridgeBinary");
-const { allowedPeer, numeric, connectionIssues } = require("./config");
+const { allowedPeer, numeric, connectionIssues, goDiagnostic } = require("./config");
 const { z } = require("zod");
 // Private signed pipe only. The external webhook cannot request extra startup time.
 const envelope = {
@@ -17,7 +17,8 @@ const envelope = {
 const failure = z.strictObject({
   ...envelope,
   action: z.literal("connectionError"),
-  reason: z.enum(connectionIssues)
+  reason: z.enum(connectionIssues),
+  goDiagnostic: goDiagnostic.optional()
 });
 const startup = z.strictObject({
   ...envelope,
@@ -91,7 +92,13 @@ function launch(cfg, run, probe, onPacket) {
       buffer = "";
       const parsed = JSON.parse(raw);
       if (parsed.account !== cfg.account || Math.abs(Date.now() - parsed.at) > 60000) throw Error("invalid_packet");
-      if (parsed.action === "connectionError") return failure.parse(parsed).reason;
+      if (parsed.action === "connectionError") {
+        const { reason, goDiagnostic } = failure.parse(parsed);
+        if (!goDiagnostic) return reason;
+        if (!cfg.session.e2ee || !["goInit", "goAuth", "goMessenger", "network", "device", "e2ee"].includes(reason))
+          throw Error("invalid_packet");
+        return { reason, goDiagnostic };
+      }
       if (parsed.action === "goStartup") {
         if (!cfg.session.e2ee || sequence !== 1) throw Error("invalid_startup");
         const { seconds } = startup.parse(parsed);

@@ -2,7 +2,7 @@
 const { Setup } = require("../../models/Facebook");
 const { current } = require("../releaseIdentity");
 const { wrap, unwrap, id } = require("../zaloBot/common");
-const { eligible, channels, fromEnv, kind, connectionIssues } = require("./config");
+const { eligible, channels, fromEnv, kind, connectionIssues, goDiagnostic } = require("./config");
 
 const keys = [
   "FB_MESSENGER_OWNER_ID",
@@ -111,6 +111,10 @@ async function overview(user) {
           saved?.run && saved.state === "online" && +saved.until <= Date.now() ? "starting" : saved?.state || "stopped",
         connectionIssue:
           saved?.state === "failed" && connectionIssues.includes(saved.connectionIssue) ? saved.connectionIssue : null,
+        goDiagnostic:
+          cfg?.session?.e2ee && saved?.state === "failed" && saved.goDiagnostic
+            ? (goDiagnostic.safeParse(saved.goDiagnostic).data ?? null)
+            : null,
         checkedAt: saved?.checkedAt || null,
         savedAt: saved?.savedAt || null,
         verifiedAt: saved?.verifiedAt || null,

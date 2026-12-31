@@ -2,7 +2,7 @@
 const { Setup } = require("../../models/Facebook");
 const sessionHealth = require("./sessionHealth");
 const { id } = require("../zaloBot/common");
-const { kind, connectionIssues } = require("./config");
+const { kind, connectionIssues, goDiagnostic } = require("./config");
 const accounts = require("./accounts");
 const access = require("../mcp/policy");
 const writes = require("../backgroundWrites");
@@ -28,15 +28,21 @@ async function claim(row, slot, saved, role) {
   const free = { $or: [{ [prefix + ".until"]: { $exists: false } }, { [prefix + ".until"]: { $lte: new Date() } }] };
   if (!(await update({ ...base, ...free }, { lease, until: expiry(), state: probe ? "checking" : "starting" }))) return;
   let connected = false;
-  const release = async (state, issue) => {
+  const release = async (state, failure) => {
+    const issue = failure?.reason ?? failure;
     const set = { state, checkedAt: new Date() };
     const unset = { lease: 1, until: 1, run: 1, probe: 1 };
     if (state === "failed") set.connectionIssue = connectionIssues.includes(issue) ? issue : "worker";
     else unset.connectionIssue = 1;
+    if (state === "failed" && failure?.goDiagnostic) set.goDiagnostic = goDiagnostic.parse(failure.goDiagnostic);
+    else unset.goDiagnostic = 1;
     if (state === "checked" || sessionHealth.needsLogin(issue))
       sessionHealth.health(connected ? null : saved.sessionIssue, issue, set, unset);
     const done = await update(match, set, unset);
-    if (done) access.changed(row.owner);
+    if (done) {
+      if (set.goDiagnostic) logger.info("facebook.go_connection_failed", set.goDiagnostic);
+      access.changed(row.owner);
+    }
   };
   if (!role) return release("failed", "permission");
   let child,

@@ -1,4 +1,4 @@
-# Facebook & Messenger · 1.201.0
+# Facebook & Messenger · 1.201.1
 
 Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI xử lý tin mới theo từng quyền OAuth. Cầu nối cá nhân tích hợp có thêm quyền tệp, nhóm và bản nháp. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Fanpage có thể nhận thêm ảnh, âm thanh, tài liệu và trả lời bằng ảnh khi cấp quyền riêng. Quyền đọc tên và loại hội thoại gần đây được cấp riêng. Mặc định không có kết nối.
 
@@ -105,6 +105,21 @@ Danh mục gồm 46 thao tác cơ bản và 19 thao tác khi chọn Go/E2EE. Gi�
 | Xác minh thêm khi kết nối qua Go | Mở Facebook và Messenger chính thức để kiểm tra yêu cầu bảo mật. Dừng thử lại cho đến khi hoàn tất. |
 | E2EE chưa sẵn sàng hoặc mất trạng thái thiết bị | Kiểm tra thiết bị và thông báo trong Messenger. Không chia sẻ khóa thiết bị, mã xác minh hay dữ liệu phiên. |
 | Go hết thời gian chờ | Ghi lại thời điểm kiểm tra và thông báo trên thẻ. Kiểm tra mạng máy chủ và dịch vụ Messenger trước lần thử tiếp theo. |
+
+### Chi tiết lỗi Go và E2EE
+
+Từ 1.201.1, thẻ tài khoản hiển thị bước thất bại, hướng xử lý và mã lỗi khi SDK trả về thông tin chẩn đoán. Hai bước mở kênh E2EE và chờ kênh sẵn sàng diễn ra sau khi Go đã kết nối Messenger. Lần kiểm tra phiên Facebook riêng không xác nhận hai bước này. Với kết quả cũ, chọn **Kiểm tra kết nối** một lần để lấy thông tin mới.
+
+| Mã trên thẻ | Cách đọc kết quả |
+|---|---|
+| `device_state_invalid` / `device_state_lost` | Trạng thái thiết bị không hợp lệ hoặc đã mất. Xem danh sách thiết bị trong Messenger. |
+| `checkpoint_required` / `auth_failed` | Facebook yêu cầu xác minh hoặc Messenger từ chối xác thực qua Go. Kiểm tra ứng dụng chính thức. |
+| `config_invalid` / `protocol_error` | Kiểm tra cấu hình hoặc khả năng tương thích giữa Go, SDK và Messenger theo bước lỗi. |
+| `network_disconnected` / `connection_failed` | Máy chủ bị ngắt mạng hoặc không lập được kết nối. |
+| `retry_exhausted` / `retry_disabled` | SDK đã hết lượt thử hoặc đang tắt tự thử lại. |
+| `unknown` | Không có mã nguyên nhân nhận biết được. Chỉ kết luận theo bước đã ghi nhận. |
+
+Worker chỉ nhận hai trường đã đối chiếu với danh sách cho phép, `goDiagnostic.phase` và `goDiagnostic.code`. Khi đã lưu kết quả cho đúng lượt chạy, worker ghi sự kiện `facebook.go_connection_failed` ở mức `info` ra nhật ký tiến trình với hai trường `phase` và `code`. Đối chiếu theo giờ kiểm tra, lưu ý múi giờ UTC của nhật ký. Sự kiện không ghi ID tài khoản, dữ liệu phiên, nội dung ngoại lệ hay phản hồi của Meta. Nhiều lỗi cùng lúc có thể trùng thời điểm. Xem thẻ của từng tài khoản để phân biệt. Chạy lại hoặc dừng sẽ xóa chi tiết cũ trên thẻ.
 
 ## Vận hành cầu nối tích hợp
 

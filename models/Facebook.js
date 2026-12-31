@@ -110,6 +110,7 @@ const properties = {
   until: Date,
   checkedAt: Date,
   connectionIssue: String,
+  goDiagnostic: new Schema({ phase: String, code: String }, { _id: false }),
   monitor: Boolean,
   sessionCheckedAt: Date,
   sessionNextAt: Date,
