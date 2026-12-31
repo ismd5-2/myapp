@@ -2,12 +2,27 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const chromium = require("puppeteer-core");
+const http = require("node:http");
+const fs = require("node:fs");
 
 test("Proxy and VPN tabs, file selection and mobile layout", async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
     args: ["--no-sandbox"]
   });
+  const server = http.createServer((req, res) => {
+    if (
+      !["/plugins/custom/datatables/datatables.bundle.js", "/plugins/custom/datatables/datatables.bundle.css"].includes(
+        req.url
+      )
+    ) {
+      res.setHeader("Content-Type", "text/html");
+      return res.end("<!doctype html>");
+    }
+    res.setHeader("Content-Type", req.url.endsWith(".css") ? "text/css" : "text/javascript");
+    fs.createReadStream("public" + req.url).pipe(res);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   try {
     for (const [width, lang] of [
       [320, "vi"],
@@ -19,6 +34,7 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
       page.setDefaultTimeout(6000);
       let errs = [];
       page.on("pageerror", e => errs.push(e.message));
+      await page.goto("http://127.0.0.1:" + server.address().port);
       await page.setContent(
         '<!doctype html><html data-bs-theme="' +
           (width === 390 ? "dark" : "light") +
@@ -26,6 +42,7 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
       );
       await page.addStyleTag({ path: "public/plugins/global/plugins.bundle.css" });
       await page.addStyleTag({ path: "public/css/style.bundle.css" });
+      await page.addScriptTag({ path: "public/plugins/global/plugins.bundle.js" });
       await page.evaluate(
         dict => {
           const el = (tag, text, cls) => {
@@ -37,6 +54,12 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
           window.sent = [];
           const state = {
             revision: 1,
+            activeVpn: 2,
+            maxActiveVpn: 6,
+            enabled: 31,
+            total: 31,
+            online: 1,
+            autoDisabled: 1,
             profiles: [
               {
                 id: "p",
@@ -54,27 +77,42 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
             health: { p: { ok: true, at: Date.now(), ip: "203.0.113.2", ms: 13 } }
           };
           window.App = {
-            ui: {
-              unmount() {},
-              mount() {},
-              snapshotTable(opts) {
-                opts.append(opts.items, { target: opts.target });
-                return { destroy() {} };
-              }
-            },
+            adminUI: { tableText: key => key },
             formatDateTime: () => new Date().toLocaleString(),
             confirm: async () => true,
             toast(m, err) {
               if (err) throw Error(m);
             },
-            t: key => {
+            t: (key, vars = {}) => {
               const val = key.split(".").reduce((a, k) => a?.[k], dict);
               if (!val) throw Error(key);
-              return val;
+              return val.replace(/{{(\w+)}}/g, (_, k) => vars[k]);
             },
             actionMenu: (items, opts) => el("button", opts.label, "btn btn-sm btn-light"),
             request: async (path, init) => {
-              if (init.body) window.sent.push(init.body);
+              const url = new URL(path, location.origin);
+              if (init.body) {
+                window.sent.push(init.body);
+                if (init.body.action === "settings") state.maxActiveVpn = init.body.row.maxActiveVpn;
+              }
+              if (path.startsWith("/api/admin/table-presentation"))
+                return { data: { mode: "page", pageSize: 10, userSize: true, sizes: [10, 25, 50] } };
+              if (url.pathname.endsWith("/egress/profiles") || url.pathname.endsWith("/egress/choices")) {
+                const term = url.searchParams.get("q") || "";
+                const limit = Number(url.searchParams.get("limit"));
+                const first = (Number(url.searchParams.get("page")) - 1) * limit;
+                const rows = Array.from({ length: 31 }, (_, i) => ({
+                  ...state.profiles[0],
+                  id: "p" + i,
+                  name: "East-" + (i + 1)
+                })).filter(p => p.name.includes(term));
+                return { data: { items: rows.slice(first, first + limit), total: rows.length, revision: 1 } };
+              }
+              if (url.pathname.endsWith("/egress/groups")) return { data: { items: [], total: 0, revision: 1 } };
+              if (url.pathname.endsWith("/egress/rules"))
+                return {
+                  data: { items: [{ scope: "default", target: "inherit", mode: "strict" }], total: 1, revision: 1 }
+                };
               return { data: state };
             }
           };
@@ -84,18 +122,63 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
               tr = el("tr"),
               body = el("tbody");
             labels.forEach(label => tr.append(el("th", label)));
-            table.append(tr, body);
+            const head = el("thead");
+            head.append(tr);
+            table.append(head, body);
             wrap.append(table);
             return { wrap, body };
           };
         },
         { egress: require(process.cwd() + "/locales/" + lang + ".json").egress }
       );
+      await page.addScriptTag({ path: "public/js/ui-components.js" });
       await page.addScriptTag({ path: "admin-assets/js/egress.js" });
       await page.evaluate(() => {
         window.destroy = window.renderEgress(document.querySelector("#root"), () => true, window.tableShell);
       });
       const click = async action => page.click('[data-egress="' + action + '"]');
+      await page.waitForSelector('[data-egress="setLimit"]');
+      await click("setLimit");
+      await page.click('form input[type="checkbox"]');
+      await click("save");
+      await page.waitForFunction(
+        () =>
+          sent[0]?.action === "settings" &&
+          sent[0].row.maxActiveVpn === null &&
+          document.querySelector('[data-egress="setLimit"]')
+      );
+      await click("profiles");
+      await page.waitForSelector('[data-table-page="last"]');
+      await page.click('[data-table-page="last"]');
+      await page.waitForFunction(() => document.querySelector("tbody")?.textContent.includes("East-31"));
+      await page.type('input[type="search"]', "East-27");
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(
+        () =>
+          document.querySelector("tbody")?.textContent.includes("East-27") &&
+          document.querySelectorAll("tbody tr").length === 1
+      );
+      await click("checkBatch");
+      await page.waitForFunction(
+        () => sent[1]?.action === "checks" && document.querySelector('input[type="search"]')?.value === "East-27"
+      );
+      await click("overview");
+      await click("viewAll");
+      await page.waitForFunction(
+        () =>
+          document.querySelector('input[type="search"]')?.value === "" &&
+          document.querySelectorAll("tbody tr").length === 10
+      );
+      await click("groups");
+      await click("addGroup");
+      await page.click(".select2-selection");
+      await page.waitForSelector(".select2-results__option");
+      await click("cancel");
+      await click("rules");
+      await page.waitForSelector('tbody [data-egress="edit"]');
+      await click("edit");
+      await page.waitForSelector(".select2-selection");
+      await click("cancel");
       for (const tab of ["overview", "profiles", "groups", "events", "rules", "profiles", "add"]) {
         await click(tab);
         if (tab === "add") {
@@ -107,13 +190,14 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
             document.querySelector("form input[type=file]").files = dt.files;
           });
         }
+        if (!["overview", "add"].includes(tab)) await page.waitForSelector("tbody tr");
         const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (over > 1) errs.push(tab + " overflow " + over);
       }
       await click("save");
-      await page.waitForFunction(() => window.sent.length === 1);
+      await page.waitForFunction(() => window.sent.length === 3);
       await page.evaluate(() => {
-        if (!sent[0]?.row.conf || sent[0].row.enabled) throw Error("failed import");
+        if (!sent[2]?.row.conf || sent[2].row.enabled) throw Error("failed import");
         destroy();
       });
       assert.deepEqual(errs, [], width + " px " + lang);
@@ -121,5 +205,6 @@ test("Proxy and VPN tabs, file selection and mobile layout", async () => {
     }
   } finally {
     await browser.close();
+    await new Promise(resolve => server.close(resolve));
   }
 });

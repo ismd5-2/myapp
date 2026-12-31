@@ -101,8 +101,19 @@ async function open(options, secure, candidates, scope, signal, request) {
   const host = options.hostname || options.host;
   const target = { host: await pin(host, signal), port: Number(options.port) || (secure ? 443 : 80) };
   let failure = unavailable();
-  for (const p of candidates) {
+  for (const candidate of candidates) {
     signal.throwIfAborted();
+    // Read failures and stale generations must stop routing even when the
+    // policy allows falling back to direct after a network failure.
+    let p = candidate;
+    if (candidate?.configured) {
+      try {
+        [p] = await store.hydrate([candidate]);
+      } catch {
+        throw unavailable();
+      }
+      signal.throwIfAborted();
+    }
     const start = Date.now();
     const timer = new AbortController();
     const timeout = setTimeout(() => timer.abort(), 8000);
@@ -150,6 +161,9 @@ async function open(options, secure, candidates, scope, signal, request) {
       if (signal.aborted) throw signal.reason;
       failure =
         error instanceof AppError ? error : new AppError(502, attempt.aborted ? "egress.timeout" : "egress.connect");
+      // Only errors while opening the proxy tunnel count towards suspension.
+      // DNS for the IP service, TLS and errors after CONNECT are inconclusive.
+      if (!socket && p) failure.tunnelFailed = true;
       if (scope) store.event(scope, p?.id, start, false, failure.i18nKey);
     } finally {
       clearTimeout(timeout);
@@ -184,7 +198,7 @@ function agentFor(secure, candidates, scope, signal) {
 async function agent(scope, secure, signal, override) {
   let state, health;
   try {
-    state = await store.load();
+    state = await store.load({ scope, override });
     health = state.groups.length ? await store.statuses(state.profiles) : {};
   } catch {
     throw unavailable();

@@ -74,10 +74,11 @@ window.renderEgress = (host, active, tableShell) => {
     panel.append(block);
     return body;
   }
-  function status(p) {
-    const h = state.health[p.id];
+  function status(p, h) {
     const [key, cls] = !p.enabled
-      ? ["disabled", "secondary"]
+      ? h?.autoDisabled
+        ? ["autoDisabled", "warning"]
+        : ["disabled", "secondary"]
       : !h
         ? ["pending", "warning"]
         : h.ok
@@ -85,42 +86,26 @@ window.renderEgress = (host, active, tableShell) => {
           : ["offline", "danger"];
     return el("span", t(key), "badge badge-light-" + cls);
   }
-  function targetName(id) {
-    return id === "direct"
-      ? t("direct")
-      : [...state.profiles, ...state.groups].find(p => p.id === id)?.name || t("removed");
-  }
   function scopeName(scope) {
     return scope.startsWith("addon:") ? t("addon") + " · " + scope.slice(6) : t(scope);
   }
-  function table(parent, kind, labels, items, render) {
+  const filters = {};
+  const cleanups = [];
+  function table(parent, kind, labels, render) {
     const shell = tableShell(labels.map(k => t(k)));
     parent.append(shell.wrap);
-    pager = App.ui.snapshotTable({
+    const options = {
       tableId: "admin.egress-" + kind,
       target: shell.body,
-      items,
+      search: true,
+      query: filters[kind],
       isActive: () => alive() && shell.body.isConnected,
-      searchText: item =>
-        [
-          item.name,
-          item.type,
-          item.ip,
-          state.health[item.id]?.ip,
-          item.host,
-          item.scope,
-          item.code,
-          item.id && targetName(item.id),
-          item.strategy
-        ]
-          .filter(Boolean)
-          .join(" "),
       emptyLabel: t("empty"),
       onError: error,
-      append: (rows, { target }) => {
+      append: (rows, { target, result }) => {
         for (const item of rows) {
           const tr = el("tr");
-          for (const value of render(item)) {
+          for (const value of render(item, result?.revision)) {
             const td = el("td", "", "text-break");
             if (value instanceof Node) td.append(value);
             else td.textContent = value ?? "—";
@@ -129,9 +114,112 @@ window.renderEgress = (host, active, tableShell) => {
           target.append(tr);
         }
       }
+    };
+    if (kind === "events") {
+      pager = App.ui.snapshotTable({
+        ...options,
+        items: state.events,
+        searchText: e => [e.name, e.id, e.scope, e.code].join(" ")
+      });
+      return;
+    }
+    pager = App.ui.dataTable({
+      ...options,
+      mode: "page",
+      searchLabel: t(kind + "Search"),
+      fetchPage: async ({ page, limit, query, signal }) => {
+        const params = new URLSearchParams({ ...query, page, limit });
+        const result = await api("/" + kind + "?" + params, null, signal);
+        if (!signal.aborted) filters[kind] = query;
+        return result;
+      }
     });
   }
+  function pickTargets(container, selected, multiple) {
+    const fixed = multiple
+      ? []
+      : [
+          ["inherit", t("inherit")],
+          ["direct", t("direct")]
+        ];
+    const entries = selected.filter(([id]) => !fixed.some(([v]) => id === v));
+    const fieldNode = field(
+      container,
+      multiple ? "members" : "connection",
+      select([...fixed, ...entries], multiple ? entries.map(([id]) => id) : selected[0][0], multiple),
+      "col-12"
+    );
+    fieldNode.required = true;
+    const $ = window.jQuery;
+    const lifetime = new AbortController();
+    cleanups.push(() => lifetime.abort());
+    const lookup = (q, page, signal) =>
+      api(
+        "/choices?" + new URLSearchParams({ q, page, limit: 25, members: multiple ? "1" : "0" }),
+        null,
+        AbortSignal.any([lifetime.signal, signal])
+      );
+    if ($?.fn?.select2) {
+      delete fieldNode.dataset.control;
+      fieldNode.dataset.uiNative = "";
+      $(fieldNode).select2({
+        width: "100%",
+        selectionCssClass: "form-select",
+        ajax: {
+          delay: 250,
+          transport(params, success, failure) {
+            const ctrl = new AbortController();
+            const page = params.data.page || 1;
+            const q = (params.data.term || "").trim();
+            lookup(q, page, ctrl.signal)
+              .then(data => {
+                if (ctrl.signal.aborted || lifetime.signal.aborted) return;
+                const results = data.items.map(({ id, name }) => ({ id, text: name }));
+                if (!q && page === 1) results.unshift(...fixed.map(([id, text]) => ({ id, text })));
+                success({ results, pagination: { more: page * 25 < data.total } });
+              })
+              .catch(err => {
+                if (!ctrl.signal.aborted && !lifetime.signal.aborted) failure(err);
+              });
+            return { abort: () => ctrl.abort() };
+          }
+        }
+      });
+      cleanups.push(() => $(fieldNode).select2("destroy"));
+    } else {
+      const search = input("", "search");
+      search.placeholder = t("profilesSearch");
+      search.setAttribute("aria-label", search.placeholder);
+      let page = 0,
+        pending;
+      const more = button("more", () => void refill(false));
+      async function refill(reset) {
+        pending?.abort();
+        const ctrl = (pending = new AbortController());
+        const next = reset ? 1 : page + 1;
+        try {
+          const data = await lookup(search.value.trim(), next, ctrl.signal);
+          if (lifetime.signal.aborted || ctrl.signal.aborted) return;
+          if (reset)
+            for (const option of Array.from(fieldNode.options))
+              if (!option.selected && !fixed.some(([id]) => id === option.value)) option.remove();
+          const seen = new Set(Array.from(fieldNode.options, o => o.value));
+          for (const item of data.items) if (!seen.has(item.id)) fieldNode.append(new Option(item.name, item.id));
+          page = next;
+          more.hidden = page * 25 >= data.total;
+        } catch (err) {
+          if (!ctrl.signal.aborted && !lifetime.signal.aborted) error(err);
+        }
+      }
+      search.onchange = () => void refill(true);
+      fieldNode.before(search);
+      fieldNode.after(more);
+      void refill(true);
+    }
+    return fieldNode;
+  }
   function clear() {
+    for (const cleanup of cleanups.splice(0)) cleanup();
     pager?.destroy();
     pager = null;
     chart?.destroy();
@@ -139,10 +227,10 @@ window.renderEgress = (host, active, tableShell) => {
     App.ui.unmount(panel);
     panel.replaceChildren();
   }
-  async function api(path = "", body) {
+  async function api(path = "", body, signal = controller.signal) {
     return (
       await App.request("/api/admin/egress" + path, {
-        signal: controller.signal,
+        signal,
         ...(body ? { method: "POST", body } : {})
       })
     ).data;
@@ -160,7 +248,10 @@ window.renderEgress = (host, active, tableShell) => {
       if (!alive() || editing) return;
       state = response;
       stamp.textContent = t("updated") + " · " + date(Date.now());
-      paint();
+      const checks = panel.querySelector('[data-egress="checkBatch"]');
+      if (checks) checks.disabled = !state.enabled;
+      if (pager && tab !== "events") await pager.refresh();
+      else paint();
     } catch (e) {
       if (!state && alive()) {
         clear();
@@ -176,14 +267,15 @@ window.renderEgress = (host, active, tableShell) => {
       }
     }
   }
-  async function mutate(action, values, path = "") {
+  async function mutate(action, values, path = "", revision = state.revision) {
     if (busy || !alive()) return;
     busy = true;
     refresh.disabled = true;
     try {
-      const result = await api(path, { action, row: values, revision: state.revision });
+      const result = await api(path, { action, row: values, revision });
       if (!alive()) return;
-      if (path && !result.ok) App.toast(App.t(result.code), true);
+      if (action === "checks") App.toast(t("queued"));
+      else if (path && !result.ok) App.toast(App.t(result.code), true);
       else App.toast(path ? t("tested") + " · " + result.ip + " · " + result.ms + " ms" : t("saved"));
       editing = false;
       again = true;
@@ -198,19 +290,53 @@ window.renderEgress = (host, active, tableShell) => {
       }
     }
   }
-  function remove(item) {
+  function remove(item, revision) {
     return async () => {
-      if (await App.confirm(t("confirmDelete", { name: item.name }))) await mutate("delete", { id: item.id });
+      if (await App.confirm(t("confirmDelete", { name: item.name })))
+        await mutate("delete", { id: item.id }, "", revision);
     };
+  }
+  function closeEditor() {
+    editing = false;
+    paint();
+  }
+  function settings() {
+    editing = true;
+    clear();
+    const body = card("capacity", "capacityHint");
+    const form = el("form", "", "row g-4");
+    const maximum = field(form, "maximum", input(state.maxActiveVpn ?? state.activeVpn, "number"));
+    maximum.min = String(state.activeVpn);
+    maximum.required = true;
+    const unlimited = input("", "checkbox");
+    unlimited.className = "form-check-input";
+    unlimited.checked = state.maxActiveVpn === null;
+    unlimited.onchange = () => {
+      maximum.disabled = unlimited.checked;
+    };
+    unlimited.onchange();
+    field(form, "unlimited", unlimited);
+    const footer = box(row + " col-12");
+    const save = button("save", null, "primary");
+    save.type = "submit";
+    footer.append(save, button("cancel", closeEditor));
+    form.append(footer);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (unlimited.checked && state.maxActiveVpn !== null && !(await App.confirm(t("confirmUnlimited")))) return;
+      await mutate("settings", { maxActiveVpn: unlimited.checked ? null : maximum.valueAsNumber });
+    };
+    body.append(form);
+    App.ui.mount(panel);
   }
   function overview() {
     const events = state.events;
     const total = key => events.reduce((sum, event) => sum + (event[key] || 0), 0);
-    const online = state.profiles.filter(p => p.enabled && state.health[p.id]?.ok).length;
+    const online = state.online;
     const grid = box("row g-4");
     panel.append(grid);
     for (const [key, value, color] of [
-      ["online", online + " / " + state.profiles.length, "success"],
+      ["online", online + " / " + state.total, "success"],
       [
         "success",
         events.length ? Math.round((events.filter(e => e.ok).length * 100) / events.length) + "%" : "—",
@@ -228,6 +354,28 @@ window.renderEgress = (host, active, tableShell) => {
       col.append(tile);
       grid.append(col);
     }
+    const capacity = card("capacity", "capacityHint");
+    const line = box(row);
+    line.append(
+      el(
+        "strong",
+        t("vpnUsage", { active: state.activeVpn, limit: state.maxActiveVpn ?? t("unlimited") }),
+        "fs-4 text-break me-auto"
+      ),
+      button("setLimit", settings)
+    );
+    capacity.append(line);
+    const suspended = button(
+      "viewDisabled",
+      () => {
+        tab = "profiles";
+        filters.profiles = { status: "suspended" };
+        paint();
+      },
+      "light-warning"
+    );
+    suspended.textContent = t("suspendedCount", { count: state.autoDisabled });
+    if (state.autoDisabled) capacity.append(suspended);
     const graph = card("traffic", "sample");
     if (events.length && window.ApexCharts) {
       const plot = box("min-w-0");
@@ -263,7 +411,7 @@ window.renderEgress = (host, active, tableShell) => {
         line = box(row + " border-bottom py-3");
       line.append(
         el("span", p.name, "fw-bold me-auto text-break"),
-        status(p),
+        status(p, h),
         el(
           "span",
           p.enabled && h ? (h.ok ? h.ip + " · " + h.ms + " ms" : App.t(h.code)) : "—",
@@ -272,6 +420,14 @@ window.renderEgress = (host, active, tableShell) => {
       );
       health.append(line);
     }
+    if (state.total > state.profiles.length)
+      health.append(
+        button("viewAll", () => {
+          tab = "profiles";
+          delete filters.profiles;
+          paint();
+        })
+      );
     health.append(
       button(
         "add",
@@ -285,9 +441,31 @@ window.renderEgress = (host, active, tableShell) => {
   }
   function listProfiles() {
     const section = card("profiles", "probeNotice");
-    section.append(button("add", () => edit("profile"), "primary"));
-    table(section, "profiles", ["name", "state", "exit", "lastCheck", "actions"], state.profiles, p => {
-      const h = state.health[p.id],
+    const controls = box(row + " mb-4");
+    const filter = select(
+      ["all", "enabled", "disabled", "suspended", "pending", "online", "offline"].map(key => [
+        key,
+        t(key === "suspended" ? "autoDisabled" : key)
+      ]),
+      filters.profiles?.status || "all"
+    );
+    filter.setAttribute("aria-label", t("state"));
+    filter.className += " w-auto mw-100";
+    filter.onchange = () => {
+      if (pager) void pager.reload({ status: filter.value });
+    };
+    const checks = button("checkBatch", async () => {
+      if (await App.confirm(t("confirmBatch", { count: state.enabled }))) await mutate("checks", {}, "/checks");
+    });
+    checks.disabled = !state.enabled;
+    controls.append(
+      button("add", () => edit("profile"), "primary"),
+      checks,
+      filter
+    );
+    section.append(controls);
+    table(section, "profiles", ["name", "state", "exit", "lastCheck", "actions"], (p, revision) => {
+      const h = p.health,
         a = box("d-flex flex-column gap-1"),
         info = box("d-flex flex-column gap-1");
       a.append(
@@ -297,88 +475,105 @@ window.renderEgress = (host, active, tableShell) => {
       info.append(el("span", h?.ip || "—"));
       if (h?.ok) info.append(el("small", h.ms + " ms", "text-muted"));
       if (h?.code) info.append(el("small", App.t(h.code), "text-danger"));
+      if (h?.failures) info.append(el("small", t("failureCount", { count: h.failures }), "text-muted"));
       if (h?.expires) info.append(el("small", t("expires") + " " + date(h.expires)));
       if (h?.rotateAt) info.append(el("small", t("rotateAt") + " " + date(h.rotateAt)));
-      const menu = [{ label: t("edit"), action: () => edit("profile", p) }];
+      const menu = [{ label: t("edit"), action: () => edit("profile", p, revision) }];
       if (p.enabled) {
-        menu.push({ label: t("test"), action: () => mutate("test", {}, "/" + p.id + "/test") });
+        menu.push({ label: t("test"), action: () => mutate("test", {}, "/" + p.id + "/test", revision) });
         if (p.type === "tmproxy")
           menu.push({
             label: t("rotate"),
             action: async () => {
-              if (await App.confirm(t("confirmRotate"))) await mutate("rotate", {}, "/" + p.id + "/rotate");
+              if (await App.confirm(t("confirmRotate"))) await mutate("rotate", {}, "/" + p.id + "/rotate", revision);
             }
           });
       }
       menu.push(
-        { label: t(p.enabled ? "disable" : "enable"), action: () => mutate("profile", { ...p, enabled: !p.enabled }) },
+        {
+          label: t(p.enabled ? "disable" : "enable"),
+          action: () => mutate("profile", { ...p, health: undefined, enabled: !p.enabled }, "", revision)
+        },
         { divider: true },
-        { label: t("delete"), danger: true, action: remove(p) }
+        { label: t("delete"), danger: true, action: remove(p, revision) }
       );
-      return [a, status(p), info, date(h?.at), App.actionMenu(menu, { label: t("actions") })];
+      return [a, status(p, h), info, date(h?.at), App.actionMenu(menu, { label: t("actions") })];
     });
   }
   function groups() {
     const section = card("groups", "groupHint");
     section.append(button("addGroup", () => edit("group"), "primary"));
-    table(section, "groups", ["name", "strategy", "members", "actions"], state.groups, g => {
+    table(section, "groups", ["name", "strategy", "members", "actions"], (g, revision) => {
       const menu = box(row);
       menu.append(
-        button("edit", () => edit("group", g)),
-        button("delete", remove(g), "light-danger")
+        button("edit", async () => {
+          try {
+            const details = await api("/groups/" + g.id);
+            if (alive() && menu.isConnected && !editing) edit("group", details.item, details.revision);
+          } catch (err) {
+            error(err);
+          }
+        }),
+        button("delete", remove(g, revision), "light-danger")
       );
-      return [g.name, t(g.strategy), g.members.map(targetName).join(" → "), menu];
+      const names = g.memberNames.join(" → ");
+      return [
+        g.name,
+        t(g.strategy),
+        g.memberCount > g.memberNames.length ? names + " … (" + g.memberCount + ")" : names,
+        menu
+      ];
     });
   }
   function rules() {
     const section = card("rules", "routeHint");
-    const selected = [...state.scopes, ...Object.keys(state.rules).filter(k => k.startsWith("addon:"))];
-    const choose = [
-      ["inherit", t("inherit")],
-      ["direct", t("direct")],
-      ...[...state.profiles, ...state.groups].map(p => [p.id, p.name])
-    ];
-    for (const key of [...selected, "custom"]) {
-      const current = state.rules[key];
-      const grid = box("row align-items-end g-3 py-4 border-bottom");
-      const id = key === "custom" ? input() : null;
-      if (id) field(grid, "addonId", id, "col-lg-3");
-      else grid.append(el("div", scopeName(key), "col-lg-3 fw-bold text-break pb-3"));
-      const target = field(grid, "connection", select(choose, current?.target || "inherit"), "col-lg-4");
-      const mode = field(
-        grid,
-        "failure",
-        select(
-          ["strict", "failover", "direct"].map(k => [k, t(k === "direct" ? "allowDirect" : k)]),
-          current?.mode || "strict"
-        ),
-        "col-lg-3"
-      );
-      const end = box("col-lg-2");
-      end.append(
-        button("save", async () => {
-          const scope = id ? "addon:" + id.value.trim() : key;
-          if ((mode.value === "direct" || target.value === "direct") && !(await App.confirm(t("confirmDirect"))))
-            return;
-          await mutate("rule", { scope, target: target.value, mode: mode.value });
-        })
-      );
-      grid.append(end);
-      section.append(grid);
-    }
-    section.addEventListener("change", () => {
-      editing = true;
-    });
-    section.addEventListener("input", () => {
-      editing = true;
-    });
+    section.append(button("addRule", () => editRule({}, state.revision), "primary"));
+    table(section, "rules", ["service", "connection", "failure", "actions"], (item, revision) => [
+      scopeName(item.scope),
+      item.name || (["direct", "inherit"].includes(item.target) ? t(item.target) : t("removed")),
+      ["inherit", "direct"].includes(item.target) ? "—" : t(item.mode === "direct" ? "allowDirect" : item.mode),
+      button("edit", () => editRule(item, revision))
+    ]);
+  }
+  function editRule(item, revision) {
+    editing = true;
+    clear();
+    const body = card(item.scope ? "edit" : "addRule", "routeHint");
+    const form = el("form", "", "row g-4");
+    body.append(form);
+    const id = item.scope ? null : field(form, "addonId", input());
+    if (id) {
+      id.required = true;
+      id.maxLength = 63;
+    } else form.append(el("strong", scopeName(item.scope), "col-12 text-break"));
+    const target = pickTargets(form, [[item.target || "inherit", item.name || t("removed")]], false);
+    const mode = field(
+      form,
+      "failure",
+      select(
+        ["strict", "failover", "direct"].map(k => [k, t(k === "direct" ? "allowDirect" : k)]),
+        item.mode || "strict"
+      )
+    );
+    const footer = box(row + " col-12");
+    const save = button("save", null, "primary");
+    save.type = "submit";
+    footer.append(save, button("cancel", closeEditor));
+    form.append(footer);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const scope = id ? "addon:" + id.value.trim() : item.scope;
+      if ((mode.value === "direct" || target.value === "direct") && !(await App.confirm(t("confirmDirect")))) return;
+      await mutate("rule", { scope, target: target.value, mode: mode.value }, "", revision);
+    };
+    App.ui.mount(panel);
   }
   function events() {
     const section = card("events", "sample");
-    table(section, "events", ["time", "service", "connection", "result", "traffic"], state.events, e => [
+    table(section, "events", ["time", "service", "connection", "result", "traffic"], e => [
       date(e.at),
       scopeName(e.scope),
-      targetName(e.id),
+      e.id === "direct" ? t("direct") : e.name || t("removed"),
       el(
         "span",
         (typeof e.code === "string" ? App.t(e.code) : e.code || "—") + " · " + e.ms + " ms",
@@ -387,7 +582,7 @@ window.renderEgress = (host, active, tableShell) => {
       "↑ " + size(e.up) + " ↓ " + size(e.down)
     ]);
   }
-  function edit(kind, item = {}) {
+  function edit(kind, item = {}, revision = state.revision) {
     editing = true;
     clear();
     const group = kind === "group";
@@ -408,18 +603,11 @@ window.renderEgress = (host, active, tableShell) => {
         )
       );
       const members = item.members || [];
-      const ordered = [...members, ...state.profiles.map(p => p.id).filter(id => !members.includes(id))];
-      const selected = field(
+      const selected = pickTargets(
         form,
-        "members",
-        select(
-          ordered.map(id => [id, targetName(id)]),
-          members,
-          true
-        ),
-        "col-12"
+        members.map((id, i) => [id, item.memberNames[i]]),
+        true
       );
-      selected.required = true;
       read = async () => ({ strategy: strategy.value, members: Array.from(selected.selectedOptions, o => o.value) });
     } else {
       const type = field(
@@ -541,7 +729,7 @@ window.renderEgress = (host, active, tableShell) => {
       e.preventDefault();
       save.disabled = true;
       try {
-        await mutate(kind, { ...(await read()), id: item.id, name: name.value.trim() });
+        await mutate(kind, { ...(await read()), id: item.id, name: name.value.trim() }, "", revision);
       } catch (e) {
         error(e);
       } finally {

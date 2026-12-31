@@ -1304,6 +1304,9 @@ class Production:
                              timeout=660, visible=True)
             except Blocked as error:
                 raise Blocked("nginx_update_provision_failed") from error
+            if Path("/var/lib/quangit-vpn/owner").is_file():
+                self.command("/usr/bin/python3", "-I", str(APP / "standalone-installer/vpn_host.py"),
+                             "refresh", PROJECT, timeout=90)
         docker_sources = self.docker_helper_sources()
         for name in HELPERS:
             content = docker_sources[name] if name in docker_sources else (APP / "scripts" / name).read_bytes()

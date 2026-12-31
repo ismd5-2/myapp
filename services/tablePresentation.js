@@ -30,6 +30,7 @@ const definitions = {
   "admin.egress-profiles": ["operations", "secrets.read"],
   "admin.egress-events": ["operations", "secrets.read"],
   "admin.egress-groups": ["operations", "secrets.read"],
+  "admin.egress-rules": ["operations", "secrets.read"],
   "admin.credentials": ["operations", "secrets.read"],
   "admin.local-backups": ["operations", "backups.read"],
   "admin.backup-recovery": ["operations", "backups.read"],

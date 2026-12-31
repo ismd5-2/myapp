@@ -1,3 +1,7 @@
+## [Proxy & VPN · 1.197.0](OUTBOUND_PROXY_VPN.md)
+
+Danh mục hồ sơ, nhóm và quy tắc được lưu tách riêng. Admin có thể điều chỉnh số VPN hoạt động đồng thời, tìm kiếm, lọc và yêu cầu đo IP theo lô. Hồ sơ tự tắt vẫn giữ thông tin xác thực và quy tắc. Kiểm thử dùng MongoDB replica set riêng, Chromium và bộ điều phối Docker mô phỏng.
+
 ## [Sao lưu · 1.196.1](BACKUP_LIBRARY.md)
 
 Trang Sao lưu tách danh sách tại máy, quản lý kho, khôi phục, diễn tập, ngoài máy và thùng rác theo quyền. Tổng quan và phần diễn tập dùng chung dữ liệu xác minh. Bộ lọc bản trùng đọc thông tin tóm tắt trên toàn kho và bộ lọc xác minh loại các bản sai điều kiện trước khi kiểm tra tệp. Khi nhận cập nhật qua Socket.IO, trang giữ lựa chọn, bản nháp và kết quả thao tác theo nhóm. Định dạng gói, quyền và chính sách lưu hiện hành được giữ nguyên.

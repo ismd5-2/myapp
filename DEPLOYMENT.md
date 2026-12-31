@@ -1,3 +1,7 @@
+## [Proxy & VPN · 1.197.0](docs/OUTBOUND_PROXY_VPN.md)
+
+Sao lưu MongoDB và khóa. Nâng cấp cùng lúc web và worker.
+
 ## [Sao lưu · 1.196.1](docs/BACKUP_LIBRARY.md)
 
 ## [Facebook & Messenger · 1.196.0](docs/FACEBOOK_MESSENGER.md#vận-hành-cầu-nối-tích-hợp)
@@ -23,8 +27,6 @@ Giữ app, MongoDB, lockfile. Cập nhật web và worker cùng lúc. Kiểm tra
 ## [Ngôn ngữ · 1.164.0](docs/FRONTEND_I18N.md#triển-khai-và-quay-lui)
 
 Trước khi quay lui, xuất tệp Lara và giảm danh sách xuống tối đa 50 cặp nếu cần.
-
-## [Proxy & VPN · Standalone tự cài · 1.166.1](docs/OUTBOUND_PROXY_VPN.md)
 
 ## [Giờ và CSV · 1.162.0](docs/ANALYTICS_REPORTS.md)
 
