@@ -110,6 +110,12 @@ const properties = {
   until: Date,
   checkedAt: Date,
   connectionIssue: String,
+  monitor: Boolean,
+  sessionCheckedAt: Date,
+  sessionNextAt: Date,
+  sessionIssue: String,
+  sessionTicket: String,
+  sessionAlert: String,
   probe: Boolean
 };
 const slot = new Schema({ ...properties, sealed: { type: String, select: false } }, { _id: false });

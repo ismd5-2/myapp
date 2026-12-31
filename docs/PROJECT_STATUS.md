@@ -1,3 +1,7 @@
+## [Facebook & Messenger · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
+
+Admin có thể đăng nhập bằng email, số điện thoại hoặc UID, xác thực hai yếu tố và lưu phiên đã xác minh. Đăng nhập lại giữ nguyên quyền của đúng tài khoản. Tác vụ kiểm tra phiên tách khỏi kết nối hộp thư. Đã thử với SDK 2.4.3, phản hồi Facebook mô phỏng, MongoDB riêng và Chromium. Chưa nghiệm thu với tài khoản Facebook thật.
+
 ## [Proxy & VPN · 1.197.0](OUTBOUND_PROXY_VPN.md)
 
 Danh mục hồ sơ, nhóm và quy tắc được lưu tách riêng. Admin có thể điều chỉnh số VPN hoạt động đồng thời, tìm kiếm, lọc và yêu cầu đo IP theo lô. Hồ sơ tự tắt vẫn giữ thông tin xác thực và quy tắc. Kiểm thử dùng MongoDB replica set riêng, Chromium và bộ điều phối Docker mô phỏng.

@@ -434,3 +434,55 @@ test("Personal image operations normalize still images without converting generi
   await assert.rejects(adminFile("secureImage", text));
   await assert.rejects(adminFile("upload", { ...text, name: "file.png" }));
 });
+
+test("Sign-in challenges are single use, bound to the admin, device, slot and revision", async t => {
+  require("../helpers/facebook-signin")(t);
+  const { login, check } = require("../../services/facebook/signIn");
+  const args = {
+    owner: secret(),
+    session: secret(),
+    device: secret(),
+    revision: secret(),
+    action: "renew",
+    slot: "personal",
+    account: "12345",
+    options: {}
+  };
+  const start = username => login({ ...args, values: { username, password: secret() } });
+  const { challenge } = await start("12345@example.invalid");
+  assert.match(challenge, /^[\w-]{24}$/);
+  await assert.rejects(start("12345"), { i18nKey: "mcp.fbLoginBusy" });
+  const answer = (values = {}, extra = {}) =>
+    login({ ...args, ...extra, values: { challenge, code: "012345", method: "otp", ...values } });
+  for (const key of ["owner", "device", "session", "revision", "slot", "action"])
+    await assert.rejects(answer({}, { [key]: secret() }), { i18nKey: "mcp.fbChallengeExpired" });
+  await assert.rejects(answer({ code: "12345" }), { i18nKey: "mcp.fbLoginInvalid" });
+  await assert.rejects(answer({ label: "injected" }), { i18nKey: "mcp.fbLoginInvalid" });
+  const result = await answer();
+  assert.deepEqual(result.values, { account: "12345", session: "c_user=12345; xs=synthetic-session-12345" });
+  await assert.rejects(answer(), { i18nKey: "mcp.fbChallengeExpired" });
+  const cancel = await start("12345@example.invalid");
+  assert.deepEqual(await login({ ...args, values: { ...cancel, method: "cancel" } }), { cancelled: true });
+  await assert.rejects(answer(cancel), { i18nKey: "mcp.fbChallengeExpired" });
+  await assert.rejects(start("reject"), { i18nKey: "mcp.fbLoginRejected" });
+  await assert.rejects(start("67890"), { i18nKey: "mcp.fbIssue_identity" });
+  assert.deepEqual(await start("+12345"), result);
+  assert.deepEqual(
+    await answer({ ...(await start("12345@example.invalid")), code: "A".repeat(32), method: "totp" }),
+    result
+  );
+  assert.equal(await check("12345", result.values.session), null);
+  assert.equal(await check("12345", "c_user=12345; xs=rejected"), "auth");
+});
+
+test("A missing login helper or a forged frame fails closed without disclosing input", async t => {
+  const cp = require("node:child_process");
+  const real = cp.spawn;
+  const { login } = require("../../services/facebook/signIn");
+  const values = { username: "example", password: secret() };
+  for (const script of ["raise SystemExit(1)", "import os; os.write(3, b'0'*64 + b' {}' + bytes([10]))"]) {
+    const child = t.mock.method(cp, "spawn", (binary, args, options) => real(binary, ["-I", "-c", script], options));
+    await assert.rejects(login({ owner: secret(), values, options: {} }), { i18nKey: "mcp.fbIssue_worker" });
+    child.mock.restore();
+  }
+});

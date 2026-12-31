@@ -1,3 +1,7 @@
+## [Nghiệm thu đăng nhập Facebook · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
+
+Với tài khoản thử được phép, kiểm tra đăng nhập, hủy và hết hạn 2FA, xác minh thiết bị qua ứng dụng chính thức, theo dõi khi dừng và cảnh báo một lần. Đối chiếu hai UID, quyền MCP, chế độ E2EE và trạng thái hộp thư trước và sau khi đổi phiên. Không ghi dữ liệu đăng nhập vào biên bản.
+
 ## [Nghiệm thu Proxy & VPN · 1.197.0](OUTBOUND_PROXY_VPN.md)
 
 Đối chiếu dữ liệu sau nâng cấp, xuất VPN theo giới hạn Admin, trạng thái timer và tài nguyên thực. Trên máy thử có cấu hình được phép sử dụng, kiểm tra WireGuard, OpenVPN, TMProxy và nhóm dự phòng. Ngắt một tuyến, đối chiếu ba lượt kiểm tra, thông báo, thu hồi container và tuyến nghiêm ngặt. Bật lại và xác nhận IP trước khi khôi phục tác vụ.

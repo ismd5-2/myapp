@@ -1,3 +1,7 @@
+## [Đăng nhập Facebook · 1.201.0](docs/FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
+
+Dùng cùng ảnh web và worker, HTTPS và cấu hình chuyển tiếp giao thức tin cậy. Giữ hai bước 2FA trên cùng tiến trình web. Không ghi body vào log. Không cần mở cổng, thêm biến môi trường hoặc di chuyển dữ liệu. Sao lưu MongoDB và khóa trước khi nâng cấp. Khi quay lui, dừng cầu nối, tắt theo dõi, chờ hết lượt xác thực và khôi phục đồng bộ web, worker. Kiểm tra lại phiên trước khi khởi động cầu nối.
+
 ## [Proxy & VPN · 1.197.0](docs/OUTBOUND_PROXY_VPN.md)
 
 Sao lưu MongoDB và khóa. Nâng cấp cùng lúc web và worker.

@@ -27,6 +27,29 @@ router.post(
   require("../middleware/rateLimit")({ windowMs: 60000, max: 15, scope: "mcp-facebook-admin" }),
   async (req, res) => res.apiSuccess(await facebookAdmin.manage(req))
 );
+router.post(
+  "/facebook/login",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({
+    windowMs: 300000,
+    max: 10,
+    scope: "facebook-sign-in",
+    keyBy: req => String(req.user._id),
+    store: "mongo",
+    failClosed: true,
+    exemptAdmin: false
+  }),
+  async (req, res) => {
+    if (!req.is("application/json") || (process.env.NODE_ENV === "production" && !req.secure))
+      return res.status(403).end();
+    const controller = new AbortController();
+    res.once("close", () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    res.apiSuccess(await facebookAdmin.manage(req, controller.signal));
+  }
+);
 const operations = require("../services/facebook/operations");
 const fbAgent = require("../services/facebook/agentAdmin");
 router.post(

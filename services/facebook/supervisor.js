@@ -1,9 +1,8 @@
 "use strict";
 const { Setup } = require("../../models/Facebook");
-const User = require("../../models/User");
-const { assertAccess } = require("../accountControl");
+const sessionHealth = require("./sessionHealth");
 const { id } = require("../zaloBot/common");
-const { eligible, kind, connectionIssues } = require("./config");
+const { kind, connectionIssues } = require("./config");
 const accounts = require("./accounts");
 const access = require("../mcp/policy");
 const writes = require("../backgroundWrites");
@@ -28,11 +27,14 @@ async function claim(row, slot, saved, role) {
     (await Setup.updateOne(filter, { $set: fields(prefix, set), $unset: fields(prefix, unset) })).matchedCount;
   const free = { $or: [{ [prefix + ".until"]: { $exists: false } }, { [prefix + ".until"]: { $lte: new Date() } }] };
   if (!(await update({ ...base, ...free }, { lease, until: expiry(), state: probe ? "checking" : "starting" }))) return;
+  let connected = false;
   const release = async (state, issue) => {
     const set = { state, checkedAt: new Date() };
     const unset = { lease: 1, until: 1, run: 1, probe: 1 };
     if (state === "failed") set.connectionIssue = connectionIssues.includes(issue) ? issue : "worker";
     else unset.connectionIssue = 1;
+    if (state === "checked" || sessionHealth.needsLogin(issue))
+      sessionHealth.health(connected ? null : saved.sessionIssue, issue, set, unset);
     const done = await update(match, set, unset);
     if (done) access.changed(row.owner);
   };
@@ -55,8 +57,11 @@ async function claim(row, slot, saved, role) {
             await release("checked");
             return null;
           }
-          if (!(await update(live, { state: "online", checkedAt: new Date(), lastSeenAt: new Date() })))
-            throw Error("lost_lease");
+          const set = { state: "online", checkedAt: new Date(), lastSeenAt: new Date() },
+            unset = {};
+          if (!connected) sessionHealth.health(saved.sessionIssue, null, set, unset);
+          connected = true;
+          if (!(await update(live, set, unset))) throw Error("lost_lease");
           access.changed(row.owner);
           return null;
         }
@@ -118,20 +123,7 @@ async function reconcile() {
   const previous = new Map(children);
   const row = await accounts.read();
   const wanted = accounts.slots(row).filter(slot => kind(slot) === "personal" && accounts.stored(row, slot)?.run);
-  let role = false;
-  if (wanted.length) {
-    const owner = await User.findById(row.owner)
-      .select("role permissions active status archivedAt accountControl emailVerification")
-      .lean();
-    if (eligible(owner)) {
-      try {
-        assertAccess(owner);
-        role = true;
-      } catch {
-        /* Revoked owner cannot keep a session open. */
-      }
-    }
-  }
+  const role = wanted.length && (await sessionHealth.allowed(row.owner));
   for (const [slot, child] of previous) {
     if (children.get(slot) !== child) continue;
     const current = accounts.stored(row, slot);

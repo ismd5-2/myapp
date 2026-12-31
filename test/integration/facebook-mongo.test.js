@@ -172,6 +172,7 @@ for (const managed of [false, true, "multiple", "combined"])
       if (managed === "multiple") {
         const supervisor = require("../../services/facebook/supervisor");
         try {
+          await signInCoverage(q, t);
           await multiple({
             q,
             t,
@@ -541,6 +542,105 @@ for (const managed of [false, true, "multiple", "combined"])
     }
   );
 
+async function signInCoverage(q, t) {
+  require("../helpers/facebook-signin")(t);
+  const accounts = require("../../services/facebook/accounts");
+  const health = require("../../services/facebook/sessionHealth");
+  const signIn = require("../../services/facebook/signIn");
+  const { Setup } = require("../../models/Facebook");
+  const notices = require("../../models/Notification");
+  const admin = "mcp/facebook/accounts";
+  const read = () => q(admin).then(r => r.setup);
+  const post = async (action, values, slot, status, endpoint = "mcp/facebook/login") =>
+    q(endpoint, { revision: (await read()).revision, channel: "personal", slot, action, values }, status);
+  const account = "99881122";
+  const values = {
+    username: account + "@example.invalid",
+    password: secret(),
+    label: "Test",
+    monitor: true,
+    peers: ["111"]
+  };
+  await post("add", values, undefined, 400, admin);
+  const first = await post("add", values);
+  assert.deepEqual(Object.keys(first), ["challenge"]);
+  assert.equal((await read()).revision, "new");
+  const proof = { ...first, code: "012345", method: "otp" };
+  const added = await post("add", proof);
+  assert.deepEqual(added, { channel: "personal", slot: "personal", configured: true });
+  await post("add", proof, undefined, 409);
+  await post("add", { ...values, username: account }, undefined, 409);
+  const slot = added.slot;
+  const initial = await accounts.get(slot);
+  assert.equal(initial.session.cookie, "c_user=" + account + "; xs=synthetic-session-" + account);
+  assert.equal((await read()).channels[1].monitor, true);
+  const raw = JSON.stringify([
+    await Setup.collection.findOne({}),
+    await read(),
+    await require("../../models/AuditLog").find().lean()
+  ]);
+  for (const s of [values.password, values.username, proof.code, first.challenge, initial.session.cookie, initial.key])
+    assert.ok(!raw.includes(s));
+  const payload = require("../../services/zaloBot/common").unwrap((await accounts.read()).personal.sealed);
+  assert.deepEqual(Object.keys(payload.session).sort(), ["allPeers", "cookie", "e2ee", "peers"]);
+  for (const s of [values.password, values.username, proof.code, "discard"])
+    assert.ok(!JSON.stringify(payload).includes(s));
+
+  const due = () => Setup.updateOne({}, { $set: { "personal.sessionNextAt": new Date(0) } });
+  const scan = () => health.scan();
+  const probe = t.mock.method(signIn, "check", async () => "network");
+  await scan();
+  assert.equal(probe.mock.callCount(), 0);
+  await due();
+  await Promise.all([scan(), scan()]);
+  assert.equal(probe.mock.callCount(), 1);
+  assert.equal((await read()).channels[1].sessionIssue, "network");
+  assert.equal(await notices.countDocuments({ messageKey: "mcp.fbSessionAlert" }), 0);
+  await due();
+  probe.mock.mockImplementation(async () => "auth");
+  await scan();
+  const item = (await read()).channels[1];
+  assert.equal(item.connectionIssue, "auth");
+  assert.equal(item.state, "failed");
+  await Promise.all([scan(), scan()]);
+  await due();
+  await scan();
+  assert.equal(probe.mock.callCount(), 2);
+  const alerts = await notices.find({ messageKey: "mcp.fbSessionAlert" }).lean();
+  assert.equal(alerts.length, 1);
+  assert.equal(String(alerts[0].user), initial.owner);
+  assert.equal(alerts[0].params.account, "••••1122");
+  assert.ok(!JSON.stringify(alerts).includes(account));
+  probe.mock.restore();
+  await post("renew", { username: "12345", password: secret() }, slot, 400);
+  await post("renew", { session: "c_user=" + account + "; xs=rejected" }, slot, 400);
+  assert.equal((await accounts.get(slot)).session.cookie, initial.session.cookie);
+  const renew = value => post("renew", { session: "c_user=" + account + "; xs=" + value }, slot);
+  await renew("first");
+  const entered = Promise.withResolvers(),
+    finish = Promise.withResolvers();
+  const original = signIn.check;
+  const late = t.mock.method(signIn, "check", async (uid, cookie, signal) => {
+    if (!cookie.endsWith("=first")) return original(uid, cookie, signal);
+    entered.resolve();
+    return finish.promise;
+  });
+  await due();
+  const check = scan();
+  await Promise.race([entered.promise, check.then(() => assert.fail("probe did not start"))]);
+  await renew("second");
+  finish.resolve("auth");
+  await check;
+  late.mock.restore();
+  assert.equal((await read()).channels[1].sessionIssue, null);
+  assert.ok((await accounts.get(slot)).session.cookie.endsWith("=second"));
+  await post("monitor", false, slot, 200, admin);
+  await due();
+  await scan();
+  assert.equal((await read()).channels[1].monitor, false);
+  await post("remove", undefined, slot, 200, admin);
+}
+
 async function multiple({ q, t, base, values, connect, call }) {
   const accounts = require("../../services/facebook/accounts");
   const supervisor = require("../../services/facebook/supervisor");
@@ -615,6 +715,22 @@ async function multiple({ q, t, base, values, connect, call }) {
     other = await register(b);
   const personalApp = await register(x, { facebookConversations: true, facebookRecent: true });
   await register(y);
+  const beforeRenew = await accounts.get(y);
+  const linked = await require("../../models/Mcp").Client.findOne({ facebookChannel: y }).select("+binding").lean();
+  await q("mcp/facebook/login", {
+    channel: "personal",
+    action: "renew",
+    slot: y,
+    revision: (await setup()).revision,
+    values: { username: beforeRenew.account, password: secret() }
+  });
+  const afterRenew = await accounts.get(y);
+  assert.notEqual(afterRenew.session.cookie, beforeRenew.session.cookie);
+  assert.deepEqual(
+    { ...afterRenew, session: { ...afterRenew.session, cookie: beforeRenew.session.cookie } },
+    beforeRenew
+  );
+  assert.equal(require("../../services/facebook/config").binding(linked, afterRenew), linked.binding);
   await change({ ...audience, values: true }, 409);
   await connect(other);
   const url = base + "/api/integrations/facebook/webhook";
