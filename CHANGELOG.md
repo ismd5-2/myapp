@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Telegram MCP 1.199.0](docs/TELEGRAM_BOT.md#chờ-chung-hai-hộp-thư) hỗ trợ `kind=all` với hai cursor độc lập và kiểm tra tin chưa ACK qua `inbox/status`. Mặc định vẫn chờ nhóm.
+
 - [MCP 1.198.1](docs/MCP_SERVER.md#giám-sát-long-poll) báo rõ thiếu quyền đọc khi chờ tin Telegram và Messenger. Thêm nhật ký, cảnh báo và kiểm tra lại quyền trước khi trả tin.
 
 - [Zalo MCP 1.198.0](docs/ZALO_MCP_DIALOGUE.md#chờ-cả-nhóm-và-chat-riêng) cho phép chờ tin riêng và nhóm bằng một yêu cầu `kind=all`. Thêm API kiểm tra tin chưa ACK, lý do thiếu quyền và cảnh báo khi lượt chờ bị gián đoạn. Giữ mặc định chờ nhóm khi bỏ `kind`.

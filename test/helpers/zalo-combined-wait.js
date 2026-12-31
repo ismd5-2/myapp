@@ -2,19 +2,28 @@
 const assert = require("node:assert/strict");
 const { until } = require("./core-client");
 const { Client } = require("../../models/Mcp");
-const { Event } = require("../../models/ZaloInbox");
 const { id, wrap, unwrap } = require("../../services/zaloBot/common");
-const waiters = require("../../services/zaloBot/waiters");
+const waits = require("../../services/zaloBot/waiters");
+const metrics = require("../../services/zaloBot/waitTelemetry");
 
-module.exports = async function combined(t, { endpoint, bearer, clientId, sendInbound, invoke }) {
+module.exports = async function combined(t, { endpoint, bearer, clientId, sendInbound, invoke, channel = "zalo" }) {
+  const telegram = channel === "telegram";
+  const waiters = telegram ? waits.telegram : waits;
+  const telemetry = telegram ? metrics.telegram : metrics;
+  const { Event } = telegram ? require("../../models/TelegramBot") : require("../../models/ZaloInbox");
+  const combinedField = channel + "AllWait",
+    privateField = channel + "PrivateWait",
+    groupField = channel + "Wait",
+    requests = channel + "WaitRequests",
+    watch = channel + "WatchUntil";
   const auth = { Authorization: "Bearer " + bearer };
   const match = { _id: clientId };
   const wait = (params = {}, signal = AbortSignal.timeout(9000)) =>
-    fetch(endpoint + "/zalo/events/wait?" + new URLSearchParams({ kind: "all", timeout: 7, ...params }), {
+    fetch(endpoint + "/" + channel + "/events/wait?" + new URLSearchParams({ kind: "all", timeout: 7, ...params }), {
       headers: auth,
       signal
     });
-  const status = (kind = "all") => fetch(endpoint + "/zalo/inbox/status?kind=" + kind, { headers: auth });
+  const status = (kind = "all") => fetch(endpoint + "/" + channel + "/inbox/status?kind=" + kind, { headers: auth });
   const ok = async request => {
     const r = await request;
     assert.equal(r.status, 200);
@@ -22,10 +31,8 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
     return r.json();
   };
   const state = () =>
-    Client.findById(clientId)
-      .select("zaloAllWait zaloPrivateWait zaloWait zaloWaitRequests zaloWatchUntil calls")
-      .lean();
-  const active = () => Client.exists({ ...match, zaloAllWait: { $type: "string" } });
+    Client.findById(clientId).select([combinedField, privateField, groupField, requests, watch, "calls"]).lean();
+  const active = () => Client.exists({ ...match, [combinedField]: { $type: "string" } });
   const ack = async (kind, ref) => {
     const result = await invoke(kind + "_messages_ack", { messageRefs: [ref] });
     assert.deepEqual(result.acknowledged, [ref]);
@@ -41,23 +48,26 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
       { groupCursor: "bad" }
     ])
       assert.equal((await wait(params)).status, 400);
-    for (const channel of ["facebook", "telegram"])
-      assert.equal((await fetch(endpoint + "/" + channel + "/events/wait?kind=all", { headers: auth })).status, 400);
+    for (const other of ["facebook", telegram ? "zalo" : "telegram"])
+      assert.equal(
+        (await fetch(endpoint + "/" + other + "/events/wait?kind=all", { headers: auth })).status,
+        other === "facebook" ? 400 : 403
+      );
     assert.equal((await status("bad")).status, 400);
-    assert.equal((await fetch(endpoint + "/zalo/inbox/status?kind=all")).status, 401);
+    assert.equal((await fetch(endpoint + "/" + channel + "/inbox/status?kind=all")).status, 401);
     const before = await state();
     const original = wait();
     await until(active);
     const first = await state();
-    assert.equal(first.zaloWaitRequests.length, (before.zaloWaitRequests?.length ?? 0) + 1);
-    assert.equal(first.zaloPrivateWait, undefined);
-    assert.equal(first.zaloWait, undefined);
-    assert.ok(first.zaloWatchUntil.all instanceof Date);
+    assert.equal(first[requests].length, (before[requests]?.length ?? 0) + 1);
+    assert.equal(first[privateField], undefined);
+    assert.equal(first[groupField], undefined);
+    assert.ok(first[watch].all instanceof Date);
     const controller = new AbortController();
     const second = wait({}, controller.signal);
     assert.equal((await original).status, 409);
     const replaced = await state();
-    assert.ok(replaced.zaloAllWait && replaced.zaloAllWait !== first.zaloAllWait);
+    assert.ok(replaced[combinedField] && replaced[combinedField] !== first[combinedField]);
     controller.abort();
     await assert.rejects(second, { name: "AbortError" });
     await until(async () => !(await active()));
@@ -66,7 +76,7 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
     assert.equal(empty.oldestReceivedAt, null);
     assert.ok(Date.parse(empty.serverTime));
     assert.equal((await state()).calls, before.calls);
-    assert.equal((await state()).zaloWaitRequests.length, replaced.zaloWaitRequests.length);
+    assert.equal((await state())[requests].length, replaced[requests].length);
   });
   await t.test("both legacy waits coexist with all and each committed message wakes both addresses", async () => {
     const personal = wait({ kind: "private" }),
@@ -75,9 +85,9 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
     await until(() =>
       Client.exists({
         ...match,
-        zaloPrivateWait: { $type: "string" },
-        zaloWait: { $type: "string" },
-        zaloAllWait: { $type: "string" }
+        [privateField]: { $type: "string" },
+        [groupField]: { $type: "string" },
+        [combinedField]: { $type: "string" }
       })
     );
     const first = await state();
@@ -88,7 +98,7 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
         a = await ok(all);
       assert.deepEqual(a.events, [{ kind: "private", ...p.events[0] }]);
       assert.ok(p.events[0].conversationRef && !p.events[0].groupRef && !p.events[0].kind);
-      assert.equal((await state()).zaloWait, first.zaloWait);
+      assert.equal((await state())[groupField], first[groupField]);
       const both = wait(cursors(a));
       await until(active);
       const second = await state();
@@ -98,7 +108,7 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
       assert.deepEqual(b.events, [{ kind: "group", ...g.events[0] }]);
       assert.ok(g.events[0].groupRef && !g.events[0].conversationRef && !g.events[0].kind);
       const addresses = notify.mock.calls.map(c => c.arguments[0]);
-      for (const addr of [first.zaloPrivateWait, first.zaloAllWait, first.zaloWait, second.zaloAllWait])
+      for (const addr of [first[privateField], first[combinedField], first[groupField], second[combinedField]])
         assert.ok(addresses.includes(addr));
     } finally {
       notify.mock.restore();
@@ -160,17 +170,17 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
     const grant = (await Client.findById(clientId).select("+grant").lean()).grant;
     for (const [key, value, restore, code] of [
       ["grant.accessUntil", new Date(Date.now() - 1000), grant.accessUntil, 401],
-      ["zalo.privatePolicy.readIncoming", false, true, 403]
+      [channel + ".privatePolicy.readIncoming", false, true, 403]
     ]) {
       const pending = wait();
       await until(active);
-      const { zaloAllWait } = await state();
+      const address = (await state())[combinedField];
       await Client.updateOne(match, { $set: { [key]: value } });
       const doc = await Event.findOneAndUpdate(
         { client: clientId, kind: "PRIVATE" },
         { $unset: { acknowledgedAt: 1 } }
       );
-      waiters.notify(zaloAllWait);
+      waiters.notify(address);
       const result = await pending;
       assert.equal(result.status, code);
       assert.doesNotMatch(await result.text(), /messageRef/);
@@ -220,7 +230,7 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
       groups.slice(25, 50).map(r => r._id)
     );
     assert.equal(await active(), null);
-    await Client.updateOne(match, { $set: { zaloStatusRequests: Array(30).fill(new Date()) } });
+    await Client.updateOne(match, { $set: { [channel + "StatusRequests"]: Array(30).fill(new Date()) } });
     const throttled = await status();
     assert.equal(throttled.status, 429);
     assert.equal(throttled.headers.get("retry-after"), "60");
@@ -229,19 +239,19 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
       error = t.mock.method(log, "error", () => {});
     try {
       const past = new Date(Date.now() - 90000);
-      await Client.updateOne(match, { $set: { zaloWatchUntil: { all: past } } });
+      await Client.updateOne(match, { $set: { [watch]: { all: past } } });
       await Event.updateOne(
         { _id: dm._id },
         { $set: { createdAt: past } },
         { timestamps: false, overwriteImmutable: true }
       );
-      await require("../../services/zaloBot/waitTelemetry").monitor();
-      const entry = info.mock.calls.find(c => c.arguments[0] === "zalo.inbox.health")?.arguments[1];
+      await telemetry.monitor();
+      const entry = info.mock.calls.find(c => c.arguments[0] === channel + ".inbox.health")?.arguments[1];
       assert.equal(entry.wait_active, 0);
       assert.ok(entry.oldest_unacked_seconds >= 60);
       assert.deepEqual(
         error.mock.calls.map(c => c.arguments[0]),
-        ["zalo.wait_inactive", "zalo.oldest_unacked"]
+        [channel + ".wait_inactive", channel + ".oldest_unacked"]
       );
     } finally {
       info.mock.restore();

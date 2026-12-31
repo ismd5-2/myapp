@@ -16,13 +16,18 @@ const transport = require("../../services/egress/transport");
 const uri = process.env.TELEGRAM_TEST_MONGO_URI || process.env.MONGO_URI || "";
 const secret = () => randomBytes(32).toString("base64url");
 const callback = "https://client.example.invalid/telegram";
+const options = {
+  timeout: 60000,
+  skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
+};
+test("Telegram combined poll and read-only status over real OAuth", options, scenario(true));
 test(
   "Telegram pairing and an isolated MCP client with real PKCE, manual consent, deduplication and revocation",
-  {
-    timeout: 60000,
-    skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
-  },
-  async t => {
+  options,
+  scenario(false)
+);
+function scenario(combined) {
+  return async t => {
     await mongoose.connect(uri, { dbName: "app_ci_telegram_" + randomBytes(8).toString("hex") });
     globalThis.configs = Object.freeze({
       setup_completed: true,
@@ -393,6 +398,20 @@ test(
       assert.ok(result.structuredContent, name + " failed");
       return result.structuredContent;
     };
+    if (combined) {
+      await post(update("Xin"));
+      const prompt = await Delivery.findOne({ source: "consent" });
+      await worker.deliver({ requestId: prompt._id });
+      await post(update("/ai on"));
+      return require("../helpers/zalo-combined-wait")(t, {
+        channel: "telegram",
+        endpoint,
+        bearer: connection.bearer,
+        clientId: client.id,
+        invoke,
+        sendInbound: (kind, text) => post(kind === "GROUP" ? update("@fixture_bot " + text, true) : update(text))
+      });
+    }
     assert.equal((await invoke("group_list")).groups[0].quoteSupported, true);
     const callbackPath = "mcp/clients/" + client.id + "/telegram-webhook";
     const hookConfig = await q(callbackPath, { action: "save", revision: "new", url: eventUrl, enabled: false });
@@ -618,5 +637,5 @@ test(
     assert.equal((await Delivery.findById(pending.requestId)).state, "cancelled");
     assert.equal((await Target.findById(groupRef)).state, "blocked");
     assert.doesNotMatch(JSON.stringify(await q("telegram")), /dummyForTests|-100123|\/verify /);
-  }
-);
+  };
+}

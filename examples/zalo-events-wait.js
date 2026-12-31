@@ -27,7 +27,7 @@ async function watchBot(
 ) {
   const url = new URL("/mcp/" + channel + "/events/wait", origin);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Expected a trusted HTTPS origin");
-  const combined = channel === "zalo" && kind === "all";
+  const combined = kind === "all";
   if (!combined && !["group", "private"].includes(kind)) throw new Error("Invalid conversation kind");
   if (kind !== "group") url.searchParams.set("kind", kind);
   const maximum = kind === "group" ? 300 : 30;
@@ -136,5 +136,6 @@ async function watchBot(
 module.exports = {
   watchZaloAll: options => watchBot("zalo", { ...options, kind: "all" }),
   watchZaloGroups: options => watchBot("zalo", options),
+  watchTelegramAll: options => watchBot("telegram", { ...options, kind: "all" }),
   watchTelegramGroups: options => watchBot("telegram", options)
 };

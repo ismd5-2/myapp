@@ -26,7 +26,7 @@ function createWaiters(channel) {
   async function claim(client, id, field, signal, kind, deadline) {
     // Long polls have a separate sliding window so idle waits never spend
     // the tool budget needed to list, reply and acknowledge.
-    const bucket = field ? requests : "zaloStatusRequests";
+    const bucket = field ? requests : channel + "StatusRequests";
     const recent = {
       $filter: {
         input: { $ifNull: ["$" + bucket, []] },
@@ -57,11 +57,7 @@ function createWaiters(channel) {
 
   async function wait(client, deadline, signal, scan, kind = "group", waitId) {
     const field =
-      channel === "zalo" && kind === "all"
-        ? "zaloAllWait"
-        : kind === "private"
-          ? channel + "PrivateWait"
-          : channel + "Wait";
+      kind === "all" ? channel + "AllWait" : kind === "private" ? channel + "PrivateWait" : channel + "Wait";
     if (signal.aborted) return { reason: "closed" };
     const id = waitId ?? randomUUID();
     let timer, previous, page, reason, released;
@@ -118,7 +114,7 @@ function createWaiters(channel) {
     notify,
     receive,
     close,
-    ...(channel === "zalo" && { reserveStatus: (client, signal) => claim(client, null, null, signal) })
+    reserveStatus: (client, signal) => claim(client, null, null, signal)
   };
 }
 module.exports = {

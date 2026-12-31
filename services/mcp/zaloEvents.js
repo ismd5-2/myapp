@@ -25,7 +25,7 @@ const allQuery = z.strictObject({
   timeout: query.shape.timeout
 });
 const statusQuery = z.strictObject({ kind: z.enum(["group", "private", "all"]) });
-const zaloQuery = z.union([query, allQuery]);
+const botQuery = z.union([query, allQuery]);
 const unavailable = { status: 503, headers: { "Retry-After": "2" } };
 
 function events(channel, inbox, waiters) {
@@ -97,7 +97,7 @@ function events(channel, inbox, waiters) {
     const record = async (decision, reason) => {
       if (page?.events?.length || page?.hasUnacknowledged)
         await access.receipt(req, "request", client, decision, reason, {
-          method: probe ? "zalo.inbox.status" : channel + ".events.wait"
+          method: channel + (probe ? ".inbox.status" : ".events.wait")
         });
     };
     await record("allow", "ok");
@@ -128,7 +128,7 @@ function events(channel, inbox, waiters) {
 
   async function serve(req, res, origin, probe) {
     const started = Date.now();
-    const input = (probe ? statusQuery : zalo ? zaloQuery : query).safeParse(req.query);
+    const input = (probe ? statusQuery : messenger ? query : botQuery).safeParse(req.query);
     const trace = {
       requestId: (req.mcpRequestId = randomUUID()),
       waitId: probe ? null : randomUUID(),
@@ -183,7 +183,7 @@ function events(channel, inbox, waiters) {
   }
   return {
     wait: (req, res, origin) => serve(req, res, origin, false),
-    ...(zalo && { status: (req, res, origin) => serve(req, res, origin, true) })
+    ...(!messenger && { status: (req, res, origin) => serve(req, res, origin, true) })
   };
 }
 module.exports = {
