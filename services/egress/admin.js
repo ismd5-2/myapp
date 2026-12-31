@@ -1,5 +1,8 @@
 "use strict";
 const policy = require("./policy");
+const scopes = require("./scopes");
+const Addon = require("../../models/Addon");
+const i18n = require("../i18n");
 const store = require("./store");
 const catalog = require("./catalog");
 const AppError = require("../appError");
@@ -23,14 +26,43 @@ function pagination({ page = "1", limit = "50", q = "" }) {
     invalid();
   return { term: fold(q.trim()), start: (Number(page) - 1) * Number(limit), size: Number(limit) };
 }
+async function serviceScopes(state) {
+  const saved = Object.keys(state.rules).filter(scopes.service);
+  return [...new Set([...policy.scopes, ...(await store.services()), ...saved])];
+}
+async function ruleRows(state, name) {
+  const [services, addons] = await Promise.all([
+    serviceScopes(state),
+    Addon.find({ "manifest.permissions": "network:outbound" })
+      .select("_id manifest.name presentation.name")
+      .sort({ _id: 1 })
+      .lean()
+  ]);
+  const labels = new Map(services.map(scope => [scope, scopes.label(scope)]));
+  for (const doc of addons) {
+    const scope = scopes.addonScope(doc._id);
+    if (!scopes.addon(scope)) continue; // Website Crawler already has its own route.
+    const title = doc.presentation?.name || doc.manifest?.name;
+    labels.set(scope, typeof title === "string" ? title.trim().slice(0, 100) : undefined);
+  }
+  // Keep manual rules editable after an uninstall or permission change.
+  for (const scope of Object.keys(state.rules).filter(scopes.addon).sort()) {
+    if (!labels.has(scope)) labels.set(scope, undefined);
+  }
+  return Array.from(labels, ([scope, label]) => {
+    const rule = state.rules[scope] || { target: "inherit", mode: "strict" };
+    return { scope, label, ...rule, name: name(rule.target) };
+  });
+}
 async function overview() {
   const { state, byId, byGroup } = await catalog.load();
   const preview = state.profiles.slice(0, 5);
-  const [health, events, online, autoDisabled] = await Promise.all([
+  const [health, events, online, autoDisabled, services] = await Promise.all([
     store.statuses(preview),
     store.recent(),
     catalog.profiles().countDocuments({ enabled: true, "health.ok": true }),
-    catalog.profiles().countDocuments({ enabled: false, "health.autoDisabled": true })
+    catalog.profiles().countDocuments({ enabled: false, "health.autoDisabled": true }),
+    serviceScopes(state)
   ]);
   return {
     revision: state.revision,
@@ -42,8 +74,12 @@ async function overview() {
     autoDisabled,
     profiles: preview.map(policy.publicProfile),
     health,
-    events: events.map(e => ({ ...e, name: (byId.get(e.id) || byGroup.get(e.id))?.name })),
-    scopes: policy.scopes
+    events: events.map(e => ({
+      ...e,
+      label: scopes.label(e.scope),
+      name: (byId.get(e.id) || byGroup.get(e.id))?.name
+    })),
+    scopes: services
   };
 }
 async function matchingHealth(term, status) {
@@ -114,13 +150,15 @@ async function page(kind, query) {
     }));
   }
   if (kind === "rules") {
-    const scopes = [...policy.scopes, ...Object.keys(state.rules).filter(scope => scope.startsWith("addon:"))];
-    const rules = scopes.map(scope => {
-      const rule = state.rules[scope] || { target: "inherit", mode: "strict" };
-      return { scope, ...rule, name: name(rule.target) };
-    });
+    const rules = await ruleRows(state, name);
+    const vi = i18n.baseDictionary("vi").egress;
+    const en = i18n.baseDictionary("en").egress;
     return result(
-      rules.filter(r => matches(term, r.scope, r.name, r.mode, r.target)),
+      rules.filter(
+        r =>
+          matches(term, r.scope, r.label, r.name, r.mode, r.target) ||
+          (policy.scopes.includes(r.scope) && matches(term, vi[r.scope], en[r.scope]))
+      ),
       r => r
     );
   }

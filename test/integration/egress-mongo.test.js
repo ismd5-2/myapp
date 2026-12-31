@@ -406,3 +406,139 @@ test("migration rollback leaves the original encrypted document intact on a writ
   await db.collection("outboundprofiles").deleteMany({});
   assert.equal((await store.load()).revision, 1);
 });
+
+test(
+  "new outbound services survive direct mode, worker restarts and log rotation without changing the policy",
+  isolated,
+  async t => {
+    const db = await database(t, "discovery");
+    const scope = "weather-alerts";
+    const rules = q => admin.page("rules", { q });
+    const change = (revision, target) =>
+      store.write({ revision, action: "rule", row: { scope, target, mode: "strict" } });
+    const events = [];
+    store.listen(() => events.push("changed"));
+    t.after(() => store.listen(null));
+    await assert.rejects(change(0, "direct"), /egress.invalid/);
+    assert.equal((await rules("messenger")).items[0].scope, "facebook");
+    assert.equal((await rules("weather")).total, 0);
+    const first = await Promise.all(Array.from({ length: 10 }, () => transport.agent(scope, true)));
+    assert.ok(first.every(a => a === undefined));
+    assert.equal(events.length, 1);
+    assert.equal(await db.collection("outboundroutes").countDocuments(), 0);
+    assert.equal(await db.collection("outboundpolicies").countDocuments(), 0);
+    assert.equal((await rules("weather alerts")).items[0].target, "inherit");
+
+    // An existing caller that supplies no scope uses its own module, not the
+    // target host or any of the URL's personal data.
+    const request = t.mock.method(require("node:https"), "request", () => {
+      throw Error("fixture");
+    });
+    await assert.rejects(require("../../services/analyticsIpInfo").lookup("8.8.8.8"), /ip_unavailable/);
+    assert.equal(request.mock.callCount(), 1);
+    const inventory = await db.collection("outboundstate").find({}).toArray();
+    assert.deepEqual(inventory.map(v => v.scope).sort(), ["analytics-ip-info", scope]);
+    assert.doesNotMatch(JSON.stringify(inventory), /ipinfo\.io|8\.8\.8\.8|https|\/services\//);
+    for (let i = 0; i < 260; i++) store.event("cron", null, Date.now(), true, 200);
+    await store.flush();
+    const worker = require("node:child_process").execFileSync(
+      process.execPath,
+      [
+        "-e",
+        `const mongoose = require("mongoose");
+    mongoose.connect(process.env.MONGO_URI)
+      .then(() => require("./services/egress/store").services())
+      .then(rows => process.stdout.write(JSON.stringify(rows)))
+      .finally(() => mongoose.disconnect());`
+      ],
+      {
+        encoding: "utf8",
+        timeout: 15000,
+        env: { ...process.env, MONGO_URI: uri.replace(/app_ci$/, "app_ci_outbound_discovery") }
+      }
+    );
+    assert.deepEqual(JSON.parse(worker), ["analytics-ip-info", scope]);
+    const overview = await admin.overview();
+    assert.ok(overview.scopes.includes(scope));
+    assert.equal(overview.revision, 0);
+    assert.equal((await rules(scope)).total, 1);
+    assert.equal((await rules("analytics ip info")).items[0].scope, "analytics-ip-info");
+
+    const saved = await store.write({ revision: 0, action: "profile", row: { ...fixture, enabled: false } });
+    const id = saved.profiles[0].id;
+    await change(1, id);
+    await assert.rejects(transport.agent(scope, true), /egress.unavailable/);
+    assert.equal((await rules(scope)).items[0].name, fixture.name);
+    await change(2, "inherit");
+    assert.equal((await rules(scope)).items[0].target, "inherit");
+    assert.equal(await transport.agent(scope, true), undefined);
+    await store.write({ revision: 3, action: "rule", row: { scope: "analytics-ip-info", target: id, mode: "strict" } });
+    await assert.rejects(require("../../services/analyticsIpInfo").lookup("1.1.1.1"), /ip_unavailable/);
+    assert.equal(request.mock.callCount(), 1);
+    await store.flush();
+  }
+);
+
+test(
+  "installed network addons appear once, inherit, retain overrides and share the crawler route",
+  isolated,
+  async t => {
+    const db = await database(t, "addons");
+    const addons = db.collection("addons");
+    const entry = (_id, name, permissions = ["network:outbound"]) => ({
+      _id,
+      manifest: { name, permissions },
+      enabled: false,
+      settings: { secret: "never-return" }
+    });
+    await addons.insertMany([
+      entry("demo-client", "Original"),
+      entry("other-client", "Đọc thời tiết"),
+      entry("offline-tools", "Offline", ["storage:own"]),
+      entry("website-crawler", "Website Crawler"),
+      entry("bad.scope", "Invalid")
+    ]);
+    await addons.updateOne({ _id: "demo-client" }, { $set: { "presentation.name": "Bản tin" } });
+    const page = q => admin.page("rules", { q });
+    const first = await page("ban tin");
+    const scope = "addon:demo-client";
+    assert.equal(first.revision, 0);
+    assert.equal(first.total, 1);
+    assert.equal(first.items[0].scope, scope);
+    assert.equal(first.items[0].target, "inherit");
+    const all = await page("");
+    assert.doesNotMatch(JSON.stringify(all), /offline-tools|never-return|bad.scope|addon:website-crawler/);
+    assert.equal(all.items.filter(r => r.scope === "crawler").length, 1);
+    assert.equal((await admin.page("rules", { q: "client", page: "2", limit: "1" })).items[0].label, "Đọc thời tiết");
+
+    const saved = await store.write({ revision: 0, action: "profile", row: { ...fixture, enabled: false } });
+    const id = saved.profiles[0].id;
+    const rule = (revision, scope, target) =>
+      store.write({ revision, action: "rule", row: { scope, target, mode: "strict" } });
+    await rule(1, "addon", id);
+    await assert.rejects(transport.agent(scope, true), /unavailable/);
+    await assert.rejects(transport.agent("crawler", true), /unavailable/);
+    await rule(2, scope, "direct");
+    assert.ok(await transport.agent(scope, true));
+    await assert.rejects(transport.agent("addon:other-client", true), /unavailable/);
+    assert.equal((await page("demo-client")).total, 1);
+    await addons.deleteMany({});
+    assert.equal((await page("demo-client")).items[0].target, "direct");
+    assert.equal((await page("other-client")).total, 0);
+    await addons.insertOne(entry("demo-client", "Updated client"));
+    assert.equal((await page("demo-client")).items[0].label, "Updated client");
+    await rule(3, scope, "inherit");
+    assert.equal((await page("demo-client")).items[0].target, "inherit");
+    await assert.rejects(transport.agent(scope, true), /unavailable/);
+    await rule(4, "addon:website-crawler", "direct");
+    const crawler = await page("crawler");
+    assert.equal(crawler.total, 1);
+    assert.equal(crawler.items[0].scope, "crawler");
+    assert.equal(crawler.items[0].target, "direct");
+    assert.ok(await transport.agent("crawler", true));
+    await rule(5, "default", id);
+    await assert.rejects(transport.agent("new-provider", true), /unavailable/);
+    assert.equal((await page("new provider")).items[0].target, "inherit");
+    await store.flush();
+  }
+);

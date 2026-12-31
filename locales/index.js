@@ -59,6 +59,8 @@ function loadDictionary(lang) {
   for (const [field, value] of Object.entries(telegram.mcpHelp)) dictionary.core_help.mcp[field] += "\n" + value;
   const facebook = read("facebook/" + lang + ".json");
   Object.assign(dictionary.mcp, facebook.mcp);
+  dictionary.egress.facebook = facebook.mcp.fbTitle;
+  dictionary.egress.packages = dictionary.packages.title;
   dictionary.core_help.facebook = facebook.guide;
   for (const [field, value] of Object.entries(facebook.help)) dictionary.core_help.mcp[field] += "\n" + value;
   const redis = read("redis-manager/" + lang + ".json");

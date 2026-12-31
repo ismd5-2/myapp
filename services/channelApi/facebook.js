@@ -52,7 +52,7 @@ async function graph(cfg, method, guard) {
     ? "/me?fields=id,name"
     : "/" + cfg.account + "/subscribed_apps?fields=subscribed_fields&limit=50";
   const signal = AbortSignal.timeout(10000);
-  const agent = await transport.agent("default", true, signal);
+  const agent = await transport.agent("facebook", true, signal);
   check(await guard(), "stale");
   const response = await transport.fetchJSON(
     new URL("https://graph.facebook.com/v27.0" + path),

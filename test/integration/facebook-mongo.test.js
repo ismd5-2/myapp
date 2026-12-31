@@ -248,9 +248,10 @@ for (const managed of [false, true, "multiple", "combined"])
       assert.equal(await (await fetch(verify + settings.FB_PAGE_VERIFY_TOKEN)).text(), "0012");
       const sent = [],
         notices = [];
-      t.mock.method(transport, "agent", async () => null);
-      t.mock.method(transport, "fetchJSON", async (url, opts) => {
+      t.mock.method(transport, "agent", async scope => ({ scope }));
+      t.mock.method(transport, "fetchJSON", async (url, opts, agent) => {
         if (String(url) === settings.FB_MCP_EVENT_URL) {
+          assert.equal(agent.scope, "webhook");
           const headers = opts.headers;
           const digest = createHmac("sha256", settings.FB_MCP_EVENT_SECRET)
             .update(headers["X-QuangIT-Timestamp"] + ".")
@@ -260,6 +261,7 @@ for (const managed of [false, true, "multiple", "combined"])
           notices.push(JSON.parse(opts.body));
           return { status: 204 };
         }
+        assert.equal(agent.scope, "facebook");
         assert.equal(String(url), "https://graph.facebook.com/v27.0/44445555/messages");
         assert.equal(opts.headers.Authorization, "Bearer " + settings.FB_PAGE_ACCESS_TOKEN);
         if (opts.headers["content-type"].startsWith("multipart/form-data;")) {
@@ -982,7 +984,7 @@ async function pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePo
   const audio = Buffer.from([255, 241, 80, 128, 1, 31, 252, 0]);
   const data = Buffer.from("Document for test");
   const mock = t.mock.method(files, "download", async (url, domains, max, service) => {
-    assert.equal(service, "default");
+    assert.equal(service, "facebook");
     assert.deepEqual(domains, ["*.fbcdn.net", "*.fbsbx.com"]);
     if (url.includes("voice")) return audio;
     if (url.includes("file.txt")) return data;

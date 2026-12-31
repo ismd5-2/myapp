@@ -1,3 +1,7 @@
+## [Tự nhận diện dịch vụ và tiện ích trong Định tuyến · 1.206.0](OUTBOUND_PROXY_VPN.md)
+
+Proxy & VPN liệt kê tiện ích đã cài có quyền truy cập mạng và nhận diện dịch vụ ở lần gọi HTTP/HTTPS đầu qua bộ gửi chung. Các tuyến mới kế thừa cấu hình hiện có. Facebook & Messenger có tuyến cho Graph API, tải tệp từ CDN và phiên âm phía máy chủ. Cầu nối Python/Go dùng mạng riêng.
+
 ## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
 
 Web nhận heartbeat qua status. Worker kiểm tra tuổi tin theo quyền ACK và lưu trạng thái sự cố trên đăng ký. Hàng đợi email chống trùng theo đợt. Mẫu Agent dùng chung bộ quản lý OAuth, thời gian chờ thử lại và giới hạn xử lý.

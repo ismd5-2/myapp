@@ -8,7 +8,7 @@ const pending = new Map();
 const cache = new Map();
 async function request(name) {
   const signal = AbortSignal.timeout(10000);
-  const agent = await transport.agent("default", true, signal);
+  const agent = await transport.agent("packages", true, signal);
   return new Promise((resolve, reject) => {
     const req = https.get(
       "https://registry.npmjs.org/" + encodeURIComponent(name),

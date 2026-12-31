@@ -143,14 +143,12 @@ async function runHttp(source, { signal, scope } = {}) {
     AbortSignal.timeout(settings.timeoutSeconds * 1000),
     ...(signal ? [signal] : [])
   ]);
-  const agent = scope
-    ? await transport.agent(
-        scope,
-        url.protocol === "https:",
-        deadlineSignal,
-        scope === "cron" ? settings.outbound : undefined
-      )
-    : undefined;
+  const agent = await transport.agent(
+    scope,
+    url.protocol === "https:",
+    deadlineSignal,
+    scope === "cron" ? settings.outbound : undefined
+  );
   const result = await new Promise((resolve, reject) => {
     const request = client.request(
       url,

@@ -1,3 +1,7 @@
+## [Nghiệm thu tự động thêm tuyến · 1.206.0](OUTBOUND_PROXY_VPN.md)
+
+Trên máy thử, mở Định tuyến rồi cài tiện ích có quyền mạng. Kiểm tra mỗi mã có một dòng, đặt quy tắc, gỡ và cài lại. Thử dịch vụ mới ở worker khi chưa có quy tắc, xác nhận tìm được sau khi khởi động lại. Chọn VPN thử, kiểm tra IP đích nhận và chặn gửi khi ngắt tuyến nghiêm ngặt. Kiểm tra riêng Graph API và Webhook với Fanpage thử được phép.
+
 ## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
 
 Trên tài khoản thử từng kênh, kiểm tra gia hạn OAuth, ngắt mạng giữa xử lý và ACK, đối chiếu một phản hồi và một cặp email khi khôi phục. Xác nhận tiến trình Agent bên ngoài đã cập nhật cùng bộ lắng nghe.

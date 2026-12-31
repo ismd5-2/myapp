@@ -8,6 +8,7 @@ const semver = require("semver");
 const { valid, stable, kind, fail, hash, references } = require("./catalog");
 const { metadata } = require("./registry");
 const transport = require("../egress/transport");
+const { routeFor } = require("../egress/policy");
 const exec = promisify(execFile);
 const registry = "https://registry.npmjs.org/";
 function checkLock(lock) {
@@ -25,7 +26,7 @@ function checkLock(lock) {
 }
 async function temp(src, work) {
   // npm cannot inherit the application's per-request egress agent. Never bypass a forced route.
-  const rule = (await require("../egress/store").load()).rules.default;
+  const rule = routeFor(await require("../egress/store").load(), "packages");
   if (rule && rule.target !== "direct") fail("route", 409);
   checkLock(src.lock);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "package-preview-"));
@@ -109,7 +110,7 @@ async function audit({ lock }) {
     if (!list.includes(item.version)) list.push(item.version);
   }
   const signal = AbortSignal.timeout(12000);
-  const agent = await transport.agent("default", true, signal);
+  const agent = await transport.agent("packages", true, signal);
   const body = JSON.stringify(versions);
   try {
     const response = await transport.fetchJSON(

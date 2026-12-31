@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Proxy & VPN 1.206.0](docs/OUTBOUND_PROXY_VPN.md) tự thêm dịch vụ dùng bộ gửi HTTP/HTTPS chung và tiện ích đã cài có quyền mạng vào Định tuyến. Tuyến mới kế thừa cấu hình hiện có. Có thể tìm theo tên hoặc mã, đặt tuyến riêng cho Facebook & Messenger và Quản lý Package. Quy tắc tiện ích vẫn còn khi gỡ và cài lại.
+
 - [MCP 1.205.0](docs/MCP_SERVER.md#tự-phục-hồi-hộp-thư) theo dõi riêng từng ứng dụng Zalo, Telegram và Messenger. Mẫu Agent tự nối lại, gia hạn OAuth và báo đang xử lý. Worker chỉ kiểm tra tin có quyền ACK, gộp sự cố giữa các máy và gửi thư phục hồi.
 
 - [Zalo](docs/ZALO_MCP_DIALOGUE.md#thông-báo-một-lần) và [Telegram](docs/TELEGRAM_BOT.md#thông-báo-một-lần) 1.204.0 nhận tin riêng đầu tiên qua MCP, bỏ tin nhắn yêu cầu kích hoạt và cho phép đặt lời chào một lần. Lệnh `/ai off` được ghi nhớ khi kết nối lại.
