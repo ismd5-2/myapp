@@ -253,7 +253,35 @@ test(
         assert.ok(failed.includes(labels.fbIssue_network));
         assert.ok(!failed.includes(labels.fbRetry));
         assert.equal(await page.$(slot("fbReplace", "personal")), null);
-        await Setup.updateOne({ owner: String(user._id) }, { $set: { "personal.connectionIssue": "auth" } });
+        if (lang === "vi") {
+          const goDiagnostic = { phase: "e2eeReady", code: "device_state_invalid" };
+          await Setup.updateOne(
+            { owner: String(user._id) },
+            { $set: { "personal.connectionIssue": "e2ee", "personal.goDiagnostic": goDiagnostic } }
+          );
+          await click(actions("reload"));
+          await page.waitForFunction(
+            (sel, code) => document.querySelector(sel)?.innerText.includes(code),
+            {},
+            profile("personal"),
+            goDiagnostic.code
+          );
+          for (const width of [320, 390, 1280]) {
+            await page.setViewport({ width, height: 880, isMobile: true, hasTouch: true });
+            const card = await page.$eval(profile("personal"), n => ({
+              text: n.innerText,
+              overflow: n.scrollWidth - n.clientWidth
+            }));
+            assert.ok(card.text.includes(labels.fbGoPhase_e2eeReady));
+            assert.ok(card.text.includes(labels.fbGoCode_device_state_invalid));
+            assert.ok(!card.text.includes(labels.fbIssue_e2ee));
+            assert.ok(card.overflow <= 1, String(width));
+          }
+        }
+        await Setup.updateOne(
+          { owner: String(user._id) },
+          { $set: { "personal.connectionIssue": "auth" }, $unset: { "personal.goDiagnostic": 1 } }
+        );
         await click(actions("reload"));
         await click(slot("fbReplace", "personal"));
         await page.waitForSelector("#fb-session");

@@ -794,6 +794,46 @@ async function multiple({ q, t, base, values, connect, call }) {
   const action = (slot, action) => change({ channel: "personal", slot, action });
   const pulse = c => c.packet({ action: "claim", mode: "standard" });
   const info = async slot => (await setup()).channels.find(c => c.slot === slot);
+  const env = {
+    FBCHAT_E2EE_BIN: "/bin/true",
+    FBCHAT_E2EE_SHA256: createHash("sha256").update(require("node:fs").readFileSync("/bin/true")).digest("hex")
+  };
+  for (const [key, value] of Object.entries(env)) {
+    const old = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (old === undefined) delete process.env[key];
+      else process.env[key] = old;
+    });
+  }
+  const testAccount = personal("765433");
+  const encrypted = await add("personal", {
+    ...testAccount,
+    e2ee: true,
+    session: testAccount.session + "; fr=fixture; datr=fixture"
+  });
+  const diagnostic = { phase: "e2eeConnect", code: "protocol_error" };
+  const log = t.mock.method(require("../../services/logger"), "info", () => {});
+  await action(encrypted, "check");
+  await supervisor.reconcile();
+  children.pop().fail({ reason: "e2ee", goDiagnostic: diagnostic });
+  await t.waitFor(async () => assert.deepEqual((await info(encrypted)).goDiagnostic, diagnostic), { timeout: 4000 });
+  assert.deepEqual(
+    log.mock.calls.filter(c => c.arguments[0] === "facebook.go_connection_failed").map(c => c.arguments),
+    [["facebook.go_connection_failed", diagnostic]]
+  );
+  log.mock.restore();
+  assert.equal((await info(y)).goDiagnostic, null);
+  await Setup.collection.updateOne(
+    { _id: hidden._id },
+    { $set: { [accounts.path(encrypted) + ".goDiagnostic.code"]: "untrusted" } }
+  );
+  assert.equal((await info(encrypted)).goDiagnostic, null);
+  await action(encrypted, "check");
+  assert.equal(accounts.stored(await accounts.read(), encrypted).goDiagnostic, undefined);
+  await action(encrypted, "stop");
+  await action(encrypted, "remove");
+
   await action(y, "check");
   await supervisor.reconcile();
   const failed = children.pop();

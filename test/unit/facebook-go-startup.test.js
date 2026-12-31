@@ -134,3 +134,34 @@ test("Go startup cannot be replayed, extend a normal session or bypass the initi
     assert.deepEqual(run.packets, []);
   }
 });
+
+test("Only allowlisted Go phase and cause reach the owner over the signed private pipe", async t => {
+  const worker = harness(t);
+  const { goDiagnostic } = require("../../services/facebook/config");
+  for (const lang of ["vi", "en"]) {
+    const labels = require("../../locales")(lang).mcp;
+    for (const phase of goDiagnostic.shape.phase.options) assert.ok(labels["fbGoPhase_" + phase], phase);
+    for (const code of goDiagnostic.shape.code.options) assert.ok(labels["fbGoCode_" + code], code);
+  }
+  const detail = { phase: "e2eeReady", code: "device_state_invalid" };
+  const failure = { reason: "e2ee", goDiagnostic: detail };
+  for (const probe of [true, false]) {
+    const run = worker(true, probe);
+    run.send("goStartup", { seconds: 395 });
+    await run.started;
+    run.send("connectionError", failure);
+    assert.deepEqual(await run.task.done, failure);
+    assert.deepEqual(run.packets, []);
+  }
+  for (const bad of [{ code: "private" }, { phase: "private" }, { message: "private" }]) {
+    const run = worker();
+    run.send("connectionError", { reason: "e2ee", goDiagnostic: { ...detail, ...bad } });
+    await assert.rejects(run.task.done, { name: "ZodError" });
+  }
+  const plain = worker(false);
+  plain.send("connectionError", failure);
+  await assert.rejects(plain.task.done, /invalid_packet/);
+  const rejected = worker();
+  rejected.send("connectionError", { ...failure, reason: "auth" });
+  await assert.rejects(rejected.task.done, /invalid_packet/);
+});

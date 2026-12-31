@@ -45,19 +45,41 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(bridge, "listeningEvent", return_value=fake):
             rpc = AsyncMock()
             issue = await managed.connect({"account": "555", "peers": []}, {}, rpc)
-            self.assertEqual(issue, "messenger")
+            self.assertEqual(issue, {"reason": "messenger"})
             rpc.assert_not_called()
-        self.assertEqual(managed.listener_issue(fake, True), "e2ee")
+        self.assertEqual(managed.listener_issue(fake, True)["goDiagnostic"], {"phase": "listener", "code": "unknown"})
         for reason, code in (("auth_required", "goAuth"), ("device_state_lost", "device"), ("network", "network")):
             fake.connection_status["reason"] = reason
-            self.assertEqual(managed.listener_issue(fake, True), code)
+            self.assertEqual(managed.listener_issue(fake, True)["reason"], code)
+            self.assertEqual(managed.listener_issue(fake, True)["goDiagnostic"]["code"], reason)
+
+    def test_go_diagnostics_use_only_typed_causes_and_known_codes(self):
+        from fbchat_v2._messaging._bridge_errors import BridgeStartupError, _BridgeConnectionError
+
+        for code in ("device_state_invalid", "config_invalid", "protocol_error", "checkpoint_required",
+                     "network_disconnected", "connection_failed", "device_state_lost", "auth_failed"):
+            with self.subTest(code=code):
+                failure = BridgeStartupError("E2EE connect", _BridgeConnectionError(code))
+                diagnostic = managed.go_failure({"reason": "unknown"}, failure)["goDiagnostic"]
+                self.assertEqual(diagnostic, {"phase": "e2eeConnect", "code": code})
+        for error, expected in ((PermissionError(), "access_denied"), (FileNotFoundError(), "file_missing"),
+                                (asyncio.TimeoutError(), "timeout"), (RuntimeError("private"), "unknown")):
+            failure = BridgeStartupError("E2EE ready", error)
+            self.assertEqual(managed.go_failure({}, failure)["goDiagnostic"],
+                             {"phase": "e2eeReady", "code": expected})
+        for code in ("retry_disabled", "retry_exhausted", "configuration", "protocol"):
+            self.assertEqual(managed.go_failure({"reason": code})["goDiagnostic"]["code"], code)
+        failure = BridgeStartupError("private", _BridgeConnectionError("private"))
+        failure.__cause__ = failure
+        self.assertEqual(managed.go_failure({"reason": "private"}, failure),
+                         {"reason": "e2ee", "goDiagnostic": {"phase": "listener", "code": "unknown"}})
 
     async def test_go_probe_uses_pinned_budget_and_never_claims_on_failed_handshake(self):
         import os
         import sys
         import threading
         from fbchat_v2._messaging import _listening_e2ee as sdk
-        from fbchat_v2._messaging._bridge_errors import BridgeStartupError
+        from fbchat_v2._messaging._bridge_errors import BridgeStartupError, _BridgeConnectionError
 
         # Run the SDK's actual listener and readiness logic. Only the transport is offline.
         class OfflineGo:
@@ -70,7 +92,9 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                 if not enable_e2ee or not cfg["e2eeMemoryOnly"]:
                     raise AssertionError("wrong listener mode")
                 if phase:
-                    raise BridgeStartupError(phase, RuntimeError("private"))
+                    cause = (_BridgeConnectionError("device_state_invalid") if phase == "E2EE ready"
+                             else RuntimeError("private"))
+                    raise BridgeStartupError(phase, cause)
 
             def start_watchdog(self, **kwargs):
                 pass
@@ -86,12 +110,20 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         env = {"FBCHAT_E2EE_BIN": sys.executable, "FBCHAT_E2EE_SHA256": "0" * 64}
         with patch.dict(os.environ, env), patch.object(sdk, "_BridgeProcess", OfflineGo), \
                 patch.object(sdk.listeningE2EEEvent, "_poll_loop", poll):
-            for phase, expected in [(None, None), ("new client", "goInit"), ("regular connect", "goMessenger"),
-                                    ("regular ready", "goMessenger"), ("E2EE connect", "e2ee"), ("E2EE ready", "e2ee")]:
+            for phase, expected, label in [
+                (None, None, None), ("contract", "goInit", "contract"), ("new client", "goInit", "client"),
+                ("regular connect", "goMessenger", "messengerConnect"),
+                ("regular ready", "goMessenger", "messengerReady"),
+                ("E2EE connect", "e2ee", "e2eeConnect"), ("E2EE ready", "e2ee", "e2eeReady")
+            ]:
                 with self.subTest(phase=phase):
                     rpc = AsyncMock(return_value=None)
                     result = await asyncio.wait_for(managed.connect(settings, session, rpc), 4)
-                    self.assertEqual(result, expected)
+                    if phase:
+                        code = "device_state_invalid" if phase == "E2EE ready" else "unknown"
+                        self.assertEqual(result, {"reason": expected, "goDiagnostic": {"phase": label, "code": code}})
+                    else:
+                        self.assertIsNone(result)
                     calls = rpc.await_args_list
                     self.assertEqual(calls[0].args, ("goStartup",))
                     self.assertEqual(calls[0].kwargs, {"seconds": 395})

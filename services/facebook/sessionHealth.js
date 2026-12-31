@@ -41,6 +41,7 @@ function health(previousIssue, issue, set, unset) {
   if (!needsLogin(previousIssue)) set.sessionAlert = id();
   set.state = "failed";
   set.connectionIssue = issue;
+  unset.goDiagnostic = 1;
   for (const name of ["run", "probe", "lease", "until"]) unset[name] = 1;
 }
 

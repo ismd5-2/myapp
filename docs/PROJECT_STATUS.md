@@ -1,3 +1,7 @@
+## [Messenger Go/E2EE · 1.201.1](FACEBOOK_MESSENGER.md#chi-tiết-lỗi-go-và-e2ee)
+
+Thẻ tài khoản hiển thị bước lỗi và mã an toàn từ fbchat-v2. Kết quả cũ vẫn đọc được. Các kiểm thử dùng phản hồi mô phỏng, chưa xác nhận lỗi trên tài khoản Meta thật.
+
 ## [Facebook & Messenger · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
 
 Admin có thể đăng nhập bằng email, số điện thoại hoặc UID, xác thực hai yếu tố và lưu phiên đã xác minh. Đăng nhập lại giữ nguyên quyền của đúng tài khoản. Tác vụ kiểm tra phiên tách khỏi kết nối hộp thư. Đã thử với SDK 2.4.3, phản hồi Facebook mô phỏng, MongoDB riêng và Chromium. Chưa nghiệm thu với tài khoản Facebook thật.

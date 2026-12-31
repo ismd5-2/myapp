@@ -46,6 +46,19 @@ window.renderFacebook = (panel, active) => {
     n.append(icon("information-2"), el("span", t(key)));
     return n;
   }
+  function connectionError(item) {
+    if (!item.goDiagnostic) return note(item.connectionIssue ? "fbIssue_" + item.connectionIssue : "fbRetry", "danger");
+    const { phase, code } = item.goDiagnostic;
+    const n = box("channel-note channel-note-danger");
+    const detail = box("min-w-0 " + wrap);
+    detail.append(
+      el("strong", t("fbGoPhase_" + phase), "d-block mb-1"),
+      el("div", t("fbGoCode_" + code)),
+      el("div", code, "font-monospace fs-7 mt-1 text-break")
+    );
+    n.append(icon("information-2"), detail);
+    return n;
+  }
   function channelTitle(channel) {
     const title = box("channel-profile");
     const labels = box("min-w-0");
@@ -528,8 +541,7 @@ window.renderFacebook = (panel, active) => {
       )
         body.append(note("fbIssue_" + item.sessionIssue));
       if (managed && item.e2ee && (state === "starting" || state === "checking")) body.append(note("fbGoWait", "info"));
-      if (state === "failed")
-        body.append(note(item.connectionIssue ? "fbIssue_" + item.connectionIssue : "fbRetry", "danger"));
+      if (state === "failed") body.append(connectionError(item));
       if (client) body.append(el("div", t("fbPermissions"), "fs-7 text-gray-600 text-break"));
     }
     const actions = box("channel-footer d-flex flex-wrap align-items-center gap-2 mt-auto");

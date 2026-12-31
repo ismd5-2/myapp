@@ -34,27 +34,83 @@ async def serve(reader, writer):
         return json.loads(await asyncio.wait_for(reader.readline(), 12))
 
     session, issue = await bridge.identify(account, settings.pop("cookie"))
-    if not issue:
-        issue = await connect(settings, session, rpc)
     if issue:
         await rpc("connectionError", reason=issue)
+        return
+    failure = await connect(settings, session, rpc)
+    if failure:
+        await rpc("connectionError", **failure)
+
+
+GO_PHASES = {
+    "contract": "contract", "new client": "client",
+    "regular connect": "messengerConnect", "regular ready": "messengerReady",
+    "E2EE connect": "e2eeConnect", "E2EE ready": "e2eeReady",
+}
+GO_CODES = frozenset({
+    "auth_failed", "checkpoint_required", "config_invalid", "device_state_invalid",
+    "device_state_lost", "network_disconnected", "connection_failed", "protocol_error",
+    "auth_required", "configuration", "network", "protocol", "retry_disabled",
+    "retry_exhausted", "cancelled", "stopped",
+})
+
+
+def go_failure(status, exc=None, phase="listener"):
+    # fbchat-v2 wraps the structured failure_code in BridgeStartupError. Never
+    # forward exception text, arbitrary SDK codes or unrecognized phase names.
+    code = None
+    for _ in range(8):
+        if not isinstance(exc, BaseException):
+            break
+        step = getattr(exc, "phase", None)
+        if isinstance(step, str) and phase == "listener":
+            phase = GO_PHASES.get(step, phase)
+        value = getattr(exc, "failure_code", None)
+        if isinstance(value, str) and value in GO_CODES:
+            code = value
+            break
+        if isinstance(exc, FileNotFoundError):
+            code = "file_missing"
+        elif isinstance(exc, PermissionError):
+            code = "access_denied"
+        elif isinstance(exc, asyncio.TimeoutError):
+            code = "timeout"
+        elif isinstance(exc, OSError) and not code:
+            code = "io_error"
+        exc = exc.__cause__ or getattr(exc, "cause", None) or exc.__context__
+    reason = status.get("reason")
+    if status.get("state") == "auth_required" and code not in ("auth_failed", "checkpoint_required"):
+        code = "auth_required"
+    elif not code or code == "io_error":
+        if isinstance(reason, str) and reason in GO_CODES:
+            code = reason
+    code = code or "unknown"
+
+    # Keep the coarse result for older clients and session health handling.
+    if code in ("auth_required", "auth_failed", "checkpoint_required"):
+        issue = "goAuth"
+    elif code == "device_state_lost":
+        issue = "device"
+    elif phase in ("init", "contract", "client") or code in ("file_missing", "access_denied"):
+        issue = "goInit"
+    elif code in ("network", "network_disconnected", "connection_failed", "timeout"):
+        issue = "network"
+    elif phase in ("messengerConnect", "messengerReady"):
+        issue = "goMessenger"
+    else:
+        issue = "e2ee"
+    return dict(reason=issue, goDiagnostic=dict(phase=phase, code=code))
 
 
 def listener_issue(listener, encrypted, exc=None):
     status = getattr(listener, "connection_status", {})
-    reason = status.get("reason")
-    if status.get("state") == "auth_required" or reason == "auth_required":
-        return "goAuth" if encrypted else "auth"
-    if encrypted and (isinstance(exc, (FileNotFoundError, PermissionError)) or
-                      getattr(exc, "phase", None) in ("contract", "new client")):
-        return "goInit"
-    if reason == "network" or isinstance(exc, (OSError, asyncio.TimeoutError)):
-        return "network"
-    if reason == "device_state_lost":
-        return "device"
-    if encrypted and getattr(exc, "phase", None) in ("regular connect", "regular ready"):
-        return "goMessenger"
-    return "e2ee" if encrypted else "messenger"
+    if encrypted:
+        return go_failure(status, exc)
+    if status.get("state") == "auth_required" or status.get("reason") == "auth_required":
+        return dict(reason="auth")
+    if status.get("reason") == "network" or isinstance(exc, (OSError, asyncio.TimeoutError)):
+        return dict(reason="network")
+    return dict(reason="messenger")
 
 
 async def connect(settings, session, rpc):
@@ -68,11 +124,11 @@ async def connect(settings, session, rpc):
     if encrypted:
         binary = Path(os.environ["FBCHAT_E2EE_BIN"])
         if not binary.is_absolute() or not binary.is_file() or not os.environ.get("FBCHAT_E2EE_SHA256"):
-            return "binary"
+            return dict(reason="binary")
         try:
             listener = bridge.listeningE2EEEvent(session, binary_path=str(binary))
-        except (ValueError, OSError, RuntimeError):
-            return "goInit"
+        except (ValueError, OSError, RuntimeError) as exc:
+            return go_failure({}, exc, "init")
         # The pinned SDK allows 395 seconds across contract, client, MQTT and E2EE.
         # This is not a claim. The parent cannot mark this account ready or dispatch work yet.
         await rpc("goStartup", seconds=math.ceil(listener.startup_timeout))
@@ -111,19 +167,20 @@ async def connect(settings, session, rpc):
         nonlocal operation
         next_claim = 0
         while True:
-            if listener.connection_state in ("auth_required", "fatal"):
-                if encrypted:
-                    # The listener records the failed startup phase before finishing its worker.
-                    try:
-                        listener.wait_until_connected(0, require_e2ee=True)
-                    except Exception as exc:
-                        return listener_issue(listener, encrypted, exc)
+            state = listener.connection_state
+            ready = state == "connected"
+            if encrypted and state in ("auth_required", "fatal", "connected"):
+                # The SDK can publish a terminal state before connect_mqtt exits.
+                try:
+                    ready = listener.wait_until_connected(0, require_e2ee=True)
+                except Exception as exc:
+                    return listener_issue(listener, encrypted, exc)
+            if state in ("auth_required", "fatal"):
                 return listener_issue(listener, encrypted)
             if operation and operation.done():
                 await rpc("operationResult", **operation.result())
                 operation = None
-            if listener.connection_state != "connected" or (
-                    encrypted and not listener.wait_until_connected(0, require_e2ee=True)):
+            if not ready:
                 await asyncio.sleep(0.3)
                 continue
             if loop.time() >= next_claim:
