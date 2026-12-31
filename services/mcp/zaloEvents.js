@@ -62,10 +62,13 @@ function events(channel, inbox, waiters) {
       const names = catalog.names(current);
       return lists.every(name => names.includes(name));
     };
+    const insufficient = () => ({
+      status: 403,
+      body: { error: "insufficient_scope", requiredScopes: lists.map(name => catalog.scopes[name]) }
+    });
     if (!permitted(client)) {
       const reason = "insufficient_scope";
-      if (all || probe)
-        return { status: 403, body: { error: reason, requiredScopes: lists.map(name => catalog.scopes[name]) } };
+      if (all || probe) return insufficient();
       const body = { events: [], nextCursor: null, hasMore: false };
       return { headers: { "Retry-After": "60" }, body: { ...body, reason } };
     }
@@ -110,10 +113,14 @@ function events(channel, inbox, waiters) {
     }
     if (reason === "replaced") return { status: 409, body: { error: "wait_replaced" } };
     if (reason === "quota") return { status: 429, headers: { "Retry-After": "60" } };
+    if (!zalo && !permitted(fresh)) {
+      await record("deny", "revoked");
+      return insufficient();
+    }
     if (
       fresh.binding !== client.binding ||
       (!messenger && fresh[channel]?.revision !== client[channel]?.revision) ||
-      !permitted(fresh) ||
+      (zalo && !permitted(fresh)) ||
       !(await access.principal(fresh, fresh.grant))
     ) {
       await record("deny", "revoked");
