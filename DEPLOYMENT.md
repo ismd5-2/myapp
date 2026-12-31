@@ -1,7 +1,3 @@
-## [Zalo và Telegram · 1.204.0](docs/ZALO_MCP_DIALOGUE.md#thông-báo-một-lần)
-
-Đồng bộ web và worker. Giữ nguyên webhook và token. Sao lưu cả hai bộ sưu tập `ZaloPrivatePreference` và `TelegramPrivatePreference` sau nâng cấp. Không cần cấp lại quyền nếu giữ nguyên chính sách. Nếu hạ bản, tạm dừng ứng dụng đã thiết lập lời chào trước khi gỡ trường mới và cấp lại OAuth. Bản cũ sẽ yêu cầu kích hoạt lại.
-
 ## [Proxy & VPN · 1.197.0](docs/OUTBOUND_PROXY_VPN.md)
 
 Sao lưu MongoDB và khóa. Nâng cấp cùng lúc web và worker.
