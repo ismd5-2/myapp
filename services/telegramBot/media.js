@@ -28,6 +28,18 @@ function extract(message, caption) {
   } else if (message.voice) {
     type = "voice";
     item = message.voice;
+  } else if (message.video || message.audio) {
+    type = "file";
+    const audio = {
+      "audio/mpeg": "mp3",
+      "audio/mp4": "m4a",
+      "audio/aac": "aac",
+      "audio/ogg": "ogg",
+      "audio/wav": "wav"
+    };
+    const format = message.video ? "mp4" : audio[message.audio.mime_type];
+    if (!files.telegramFormats.includes(format)) return;
+    item = { ...(message.video || message.audio), file_name: "media." + format };
   } else if (message.document) {
     type = "file";
     item = message.document;
@@ -52,6 +64,7 @@ async function download(bot, item, provider, guard) {
   const token = unwrap(bot.token);
   const { result } = await provider.call(token, "getFile", { file_id: item.fileId }, undefined, guard);
   const max = maxBytes;
+  if (result?.file_size > max) throw Error("file_too_large");
   check(
     result?.file_id === item.fileId &&
       typeof result.file_path === "string" &&

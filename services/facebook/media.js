@@ -16,16 +16,18 @@ function extract(attachments) {
   if (!Array.isArray(attachments)) return [];
   const items = [];
   for (const item of attachments.slice(0, 10)) {
-    if (!["image", "audio", "file"].includes(item?.type)) continue;
+    if (!["image", "audio", "file", "video"].includes(item?.type)) continue;
     try {
       const url = files.checkedUrl(item.payload?.url, domains);
       const extension = /\.([a-z0-9]+)$/i.exec(url.pathname)?.[1].toLowerCase();
+      if (item.type === "video" && extension && !["mp4", "mov"].includes(extension)) continue;
       if (item.type === "file" && !documents.includes(extension)) continue;
       items.push({
         attachmentRef: id(),
         type: item.type,
         url: url.href,
-        ...(item.type === "file" && { format: extension })
+        ...(item.type === "file" && { format: extension }),
+        ...(item.type === "video" && { format: extension || "mp4" })
       });
     } catch {
       // Omit unknown providers without exposing their URLs or dropping valid text.
@@ -54,7 +56,8 @@ async function read(client, { attachmentRef }, guard) {
     block = { type: "image", mimeType: files.mime[photo.format], data: photo.base64 };
   } else {
     const format = type === "audio" ? audioFormat(bytes) : item.format;
-    if (!(type === "audio" ? audio : documents).includes(format)) throw Error("unavailable");
+    if (!(type === "audio" ? audio : type === "video" ? ["mp4", "mov"] : documents).includes(format))
+      throw Error("unavailable");
     const base64 = bytes.toString("base64");
     // Incoming files stay untrusted. This validates content without scanning or transcription.
     await assets.validate({ format, base64 });
@@ -136,4 +139,4 @@ function multipart(peer, { format, base64 }) {
     ])
   };
 }
-module.exports = { extract, read, normalize, multipart, photoLimit, adminFile };
+module.exports = { domains, audioFormat, extract, read, normalize, multipart, photoLimit, adminFile };

@@ -20,7 +20,7 @@ const options = {
   timeout: 60000,
   skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
 };
-test("Zalo media over OAuth with separate group and private grants", options, scenario(true));
+test("Zalo media over OAuth with separate group and private grants", { ...options, timeout: 180000 }, scenario(true));
 test(
   "Zalo pairing and an isolated MCP client with real PKCE, manual consent, deduplication and revocation",
   options,
@@ -264,6 +264,11 @@ function scenario(mediaFlow, combined = false) {
         const read = await call("attachment_read", reference);
         assert.equal(read.content[1]?.type, "image");
         assert.equal((await require("sharp")(Buffer.from(read.content[1].data, "base64")).metadata()).width, 16);
+        const binary = await require("../helpers/mcp-download").reader(endpoint, "zalo", auth.bearer)(
+          photo,
+          bytes,
+          "image/png"
+        );
         const dest = { ...(group && { groupRef }), replyToMessageRef: photo.messageRef };
         const asset = await invoke("asset_upload", {
           ...dest,
@@ -291,6 +296,7 @@ function scenario(mediaFlow, combined = false) {
         assert.ok(requests.at(-1)[1].includes(Buffer.from(args.text)));
         await invoke(prefix + "_messages_ack", { messageRefs: [photo.messageRef] });
         assert.equal((await call("attachment_read", reference)).isError, true);
+        assert.equal((await binary.get()).status, 403);
       }
       assert.equal(requests.length, 2);
       // Exercise more than one minute's tools without changing the registration limit.
@@ -322,6 +328,7 @@ function scenario(mediaFlow, combined = false) {
         }
       });
       assert.doesNotMatch(JSON.stringify(document), /cdn\.zdn/);
+      await require("../helpers/mcp-download").reader(endpoint, "zalo", auth.bearer)(file, csv, "text/csv");
       await invoke("group_messages_ack", { messageRefs: [file.messageRef] });
       assert.equal((await call("attachment_read", fileArgs)).isError, true);
       const audio = Buffer.from("fff15080011ffc00", "hex");
@@ -335,6 +342,16 @@ function scenario(mediaFlow, combined = false) {
       try {
         delete process.env[key];
         assert.equal((await call("voice_transcribe", voiceArgs)).isError, true);
+        await require("../helpers/mcp-download").voice({
+          t,
+          clientId: client.id,
+          post,
+          invoke,
+          endpoint,
+          bearer: auth.bearer,
+          download: media.download
+        });
+        media.download.mock.mockImplementation(async () => audio);
         process.env[key] = "https://speech.example.invalid/transcribe";
         transport.fetchJSON.mock.mockImplementation(async (url, opts) => {
           if (url.hostname === "speech.example.invalid") {

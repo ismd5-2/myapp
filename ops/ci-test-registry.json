@@ -755,6 +755,7 @@
     "test/unit/mcp-desk.test.js",
     "test/unit/mcp-directory.test.js",
     "test/unit/mcp-doctor.test.js",
+    "test/unit/mcp-download.test.js",
     "test/unit/mcp-evidence.test.js",
     "test/unit/mcp-flows.test.js",
     "test/unit/mcp-limits.test.js",

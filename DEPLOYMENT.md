@@ -1,3 +1,7 @@
+## [Tải tệp gốc qua MCP · 1.203.0](docs/MCP_ATTACHMENTS.md)
+
+Triển khai web và worker cùng phiên bản. Chuyển tiếp GET /mcp/{zalo,telegram,facebook}/attachments qua HTTPS, giữ Authorization và X-MCP-Meta, tắt cache, đệm phản hồi, ghi header và nội dung. Kiểm tra quyền tạo chỉ mục TTL expires (0 giây) trên mcpdownloadcache và dung lượng MongoDB. Tác vụ mỗi phút dọn trước hạn 24 giờ và dọn bù. Theo dõi mcp.download_cache_cleaned (files, bytes) và mcp.download_cleanup_failed. Loại bộ đệm này khỏi sao lưu ngoài ứng dụng. Nếu quay lui, chặn GET trước, giữ TTL và chờ bộ đệm hết hạn.
+
 ## [Proxy & VPN · 1.197.0](docs/OUTBOUND_PROXY_VPN.md)
 
 Sao lưu MongoDB và khóa. Nâng cấp cùng lúc web và worker.

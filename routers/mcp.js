@@ -6,6 +6,7 @@ const transport = require("../services/mcp/transport");
 const zaloUpload = require("../services/mcp/zaloUpload");
 const facebookUpload = require("../services/facebook/upload");
 const zaloEvents = require("../services/mcp/zaloEvents");
+const download = require("../services/mcp/attachmentDownload");
 const router = express.Router({ strict: true, caseSensitive: true });
 
 function endpoint(handle) {
@@ -72,6 +73,8 @@ for (const [path, handler] of [
     })
   );
 }
+for (const channel of ["zalo", "telegram", "facebook"])
+  router.all("/mcp/" + channel + "/attachments", endpoint(download(channel)));
 router.post("/mcp/zalo/assets", endpoint(zaloUpload.upload));
 router.post("/mcp/telegram/assets", endpoint(zaloUpload.telegram.upload));
 router.post("/mcp/facebook/assets", endpoint(facebookUpload.upload));

@@ -335,7 +335,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
           state: "active"
         })
       );
-    return { item, policy: p };
+    return { item, policy: p, receivedAt: row.createdAt, expires: row.expires };
   }
   async function lookup(client, reference, kind, groupRef) {
     check(ref.safeParse(reference).success);

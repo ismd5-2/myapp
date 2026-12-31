@@ -122,9 +122,24 @@ module.exports = forChannels(({ channel, models, select }) => {
     check(transcript);
     return { transcript };
   }
+  async function fetchBytes(client, bot, item, guard) {
+    if (!telegram) return media.download(item.url, media.cdn(), limits.maxBytes);
+    const row = await Bot.findOne({
+      _id: bot._id,
+      owner: client.owner,
+      revision: bot.revision,
+      active: true,
+      verified: true,
+      mcp: true
+    })
+      .select("+token")
+      .lean();
+    check(row);
+    return telegramFiles.download(row, item, provider, guard);
+  }
   async function read(client, name, ref, guard, bot) {
     const { item, policy: p } = await inbox.attachment(client, ref);
-    const { type, url } = item;
+    const { type } = item;
     check(!p.stopped);
     if (name === channel + "_link_preview") {
       check(type === "link");
@@ -142,21 +157,7 @@ module.exports = forChannels(({ channel, models, select }) => {
           ? "aac"
           : item.name?.split(".").pop().toLowerCase();
     check(formats.includes(format) && (!item.size || item.size <= limits.maxBytes));
-    let bytes;
-    if (telegram) {
-      const row = await Bot.findOne({
-        _id: bot._id,
-        owner: client.owner,
-        revision: bot.revision,
-        active: true,
-        verified: true,
-        mcp: true
-      })
-        .select("+token")
-        .lean();
-      check(row);
-      bytes = await telegramFiles.download(row, item, provider, recheck);
-    } else bytes = await media.download(url, media.cdn(), limits.maxBytes);
+    const bytes = await fetchBytes(client, bot, item, recheck);
     check(bytes.length && bytes.length <= limits.maxBytes);
     let block;
     if (image) {
@@ -284,5 +285,5 @@ module.exports = forChannels(({ channel, models, select }) => {
       release?.();
     }
   }
-  return { specs, run, blocks };
+  return { specs, run, blocks, fetchBytes };
 });

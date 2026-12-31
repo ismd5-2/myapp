@@ -66,6 +66,7 @@ async function bootstrap() {
   await services.retention.init();
   await services.sloCapacity.init();
   await services.permissionEngine.init();
+  await require("./services/mcp/downloadCache").start();
   require("./services/facebook/worker").start();
   require("./services/zaloBot/worker").start();
   require("./services/zaloBot/worker").telegram.start();
@@ -193,6 +194,7 @@ function beginDrain() {
   require("./services/zaloBot/worker")
     .telegram.stop()
     .catch(() => logger.warn("telegram.stop_failed"));
+  require("./services/mcp/downloadCache").stop();
   mcpAgents.stop().catch(() => logger.warn("mcp.agent_stop_failed"));
   keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
   let outboxPending = true;
