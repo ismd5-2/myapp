@@ -66,6 +66,10 @@ HTTP 200 trả byte nhị phân, `Content-Type` theo định dạng đã kiểm 
 | 429 | Hết lượt hoặc dung lượng. Tôn trọng `Retry-After`. |
 | 502 / 503 | Nguồn không tải được, máy chủ bận hoặc tạm thời không khả dụng. Chỉ thử lại khi còn quyền và chưa hết hạn. |
 
+### Vận hành tải xuống
+
+Triển khai web và worker cùng phiên bản. Giữ Host, giao thức gốc, Authorization và X-MCP-Meta qua HTTPS cho cả ba đường GET. Tắt cache và đệm phản hồi trên proxy. Không ghi header, query hay nội dung vào log. Kiểm tra quyền tạo chỉ mục TTL, dung lượng MongoDB và loại `mcpdownloadcache` khỏi sao lưu bên ngoài ứng dụng. Khi quay lui, chặn các đường GET này trước, giữ TTL và chờ bộ đệm hết hạn.
+
 Bản sao mã hóa nằm cùng metadata trong một bản ghi MongoDB `mcpdownloadcache`, không ghi tệp riêng ra đĩa, không đưa vào bản sao lưu của ứng dụng. Web và worker dọn khi khởi động và mỗi phút, quét cả bản ghi quá hạn từ lần lỗi trước, dọn trước hạn 5 phút. MongoDB có chỉ mục TTL `expires` làm dự phòng. Kiểm tra log `mcp.download_cache_cleaned` với `files`, `bytes` của lượt dọn và cảnh báo `mcp.download_cleanup_failed`. TTL chạy bất đồng bộ. Nếu cả MongoDB và job ngừng hoạt động kéo dài, dữ liệu vật lý sẽ được dọn khi dịch vụ chạy lại. Kiểm tra hạn tại ứng dụng vẫn chặn tải quá 24 giờ.
 
 ## Gửi tệp

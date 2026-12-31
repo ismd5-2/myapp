@@ -1,7 +1,3 @@
-## [Tải tệp gốc qua MCP · 1.203.0](docs/MCP_ATTACHMENTS.md)
-
-Triển khai web và worker cùng phiên bản. Chuyển tiếp GET /mcp/{zalo,telegram,facebook}/attachments qua HTTPS, giữ Authorization và X-MCP-Meta, tắt cache, đệm phản hồi, ghi header và nội dung. Kiểm tra quyền tạo chỉ mục TTL expires (0 giây) trên mcpdownloadcache và dung lượng MongoDB. Tác vụ mỗi phút dọn trước hạn 24 giờ và dọn bù. Theo dõi mcp.download_cache_cleaned (files, bytes) và mcp.download_cleanup_failed. Loại bộ đệm này khỏi sao lưu ngoài ứng dụng. Nếu quay lui, chặn GET trước, giữ TTL và chờ bộ đệm hết hạn.
-
 ## [Proxy & VPN · 1.197.0](docs/OUTBOUND_PROXY_VPN.md)
 
 Sao lưu MongoDB và khóa. Nâng cấp cùng lúc web và worker.
@@ -18,13 +14,13 @@ Kiểm tra SHA, CI và khóa trước khi xác nhận cập nhật. Sau đó đ�
 
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
-## [MCP · 1.200.0](docs/CHANNEL_API.md#vận-hành-và-quay-lui)
+## [MCP](docs/CHANNEL_API.md#vận-hành-và-quay-lui) · [Tệp 1.203.0](docs/MCP_ATTACHMENTS.md)
 
-Tắt mặc định. Tệp đến chưa quét. Giữ clamd chiều gửi. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
+Mặc định tắt. Tệp đến chưa quét. Giữ clamd khi gửi. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
-Giữ app, MongoDB, lockfile. Nâng web và worker cùng SHA trước khi dùng `kind=all`. Kiểm tra HTTPS, proxy, OAuth. Chuyển Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
+Giữ app, MongoDB, lockfile. Nâng web và worker cùng SHA trước `kind=all`. Kiểm HTTPS, proxy, OAuth. Giữ Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
 
-Mọi lớp Nginx đặt `proxy_read_timeout 315s` cho `/mcp/{zalo,telegram,facebook}/events/wait`. Chạy `nginx -t` trước reload. Dừng listener, ngắt phiên trước khi khôi phục hoặc hạ bản. Kiểm tra trước khi mở truy cập ngoài.
+Mọi lớp Nginx đặt `proxy_read_timeout 315s` cho `/mcp/{zalo,telegram,facebook}/events/wait`. Chạy `nginx -t` trước reload. Dừng listener và phiên trước khi khôi phục hoặc hạ bản. Kiểm tra trước khi mở.
 
 ## [Tự tạo tệp lỗi Nginx còn thiếu · 1.168.1 · 27/12/2026](docs/EP3_ERROR_PAGE_MANAGER.md)
 
