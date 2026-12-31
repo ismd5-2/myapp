@@ -4,6 +4,7 @@ const profiles = require("../zaloBot/profiles");
 const limits = require("./attachmentLimits");
 const mediaTools = require("../zaloBot/mediaTools");
 const { forChannels } = require("../zaloBot/channels");
+const { sensitive } = require("../zaloBot/common");
 module.exports = forChannels(({ channel, select }) => {
   const profile = select(profiles),
     tools = select(mediaTools);
@@ -11,7 +12,8 @@ module.exports = forChannels(({ channel, select }) => {
   const headerName = "x-" + channel + "-meta";
   const metadata = tools.specs[tool][0]
     .omit({ url: true, base64: true, sticker: true })
-    .refine(input => input.format !== "sticker");
+    .refine(input => input.format !== "sticker" && !sensitive.test(input.alias))
+    .refine(input => !input.fileName || input.fileName.toLowerCase().endsWith("." + input.format));
   const upload = assetUpload({
     channel,
     profile,

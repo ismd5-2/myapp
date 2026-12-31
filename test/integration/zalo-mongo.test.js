@@ -26,8 +26,9 @@ test(
   options,
   scenario(false)
 );
-test("Zalo combined poll and read-only status over real OAuth", options, scenario(true, true));
-function scenario(mediaFlow, combined = false) {
+test("Zalo combined poll and read-only status over real OAuth", options, scenario(true, "combined"));
+test("Zalo private audio and document uploads check scanner and delivery method", options, scenario(true, "files"));
+function scenario(mediaFlow, mode) {
   return async t => {
     await mongoose.connect(uri, { dbName: "app_ci_zalo_" + randomBytes(8).toString("hex") });
     globalThis.configs = Object.freeze({
@@ -175,7 +176,7 @@ function scenario(mediaFlow, combined = false) {
       await q(path, { revision: client.zalo.revision, policy, groupRef, action: "save", automatic: true });
       await q(path, {
         revision: client.zalo.revision + 1,
-        policy: { ...policy, audience: "linked", allowInitiate: false },
+        policy: { ...policy, types: [...policy.types, "mp3"], audience: "linked", allowInitiate: false },
         action: "save"
       });
       await send("aiSettings", { revision: 0, media: true, links: false, auto: false });
@@ -195,7 +196,7 @@ function scenario(mediaFlow, combined = false) {
         assert.ok(!result.isError, name);
         return result.structuredContent;
       };
-      if (combined) {
+      if (mode === "combined") {
         const sendInbound = (kind, text) => webhook({ ...message(kind, text), date: Date.now() });
         await sendInbound("PRIVATE", "Xin");
         await worker.deliver({ requestId: (await Delivery.findOne({ source: "consent" }))._id });
@@ -245,6 +246,25 @@ function scenario(mediaFlow, combined = false) {
         requests.push([url.pathname.split("/").pop(), opts.body]);
         return { ok: true, json: async () => ({ ok: true, result: { message_id: secret() } }) };
       });
+      if (mode === "files") {
+        for (const format of ["aac", "mp3", "pdf"])
+          await webhook({ ...message("PRIVATE", "Test " + format), date: Date.now() });
+        const { messages } = await invoke("private_messages_list");
+        await Registration.updateOne({ _id: client.id }, { $set: { requests: [] } });
+        return require("../helpers/zalo-private-files")(t, {
+          endpoint,
+          bearer: auth.bearer,
+          messages,
+          invoke,
+          requests,
+          async submit(ticket) {
+            const { requestId } = ticket;
+            await send("approve", { requestId, digest: (await Delivery.findById(requestId)).hash });
+            await worker.deliver(ticket);
+            return (await Delivery.findById(requestId)).state;
+          }
+        });
+      }
       let savedGroup;
       for (const kind of ["GROUP", "PRIVATE"]) {
         const group = kind === "GROUP";

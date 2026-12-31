@@ -7,6 +7,7 @@ const segmentsByChannel = require("./segments");
 const net = require("node:net");
 const { fromBufferPromise } = require("yauzl");
 const { Client } = require("../../models/Mcp");
+const AppError = require("../appError");
 const { validation, id, day, wrap, unwrap, hash, sensitive } = require("./common");
 const providerByChannel = require("./provider");
 
@@ -16,14 +17,17 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   const { Asset, Target } = models;
   const { check, parse } = validation(channel);
   const provider = select(providerByChannel);
-  function scan(bytes) {
+  // Keep the existing localized error for Admin. Only the binary route
+  // translates explicitly allowed diagnostic codes into public responses.
+  const invalid = diagnosticCode => new AppError(400, channel + ".invalid", {}, { diagnosticCode });
+  async function scan(bytes) {
     const path = process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"];
-    check(path?.startsWith("/"), "unavailable", 503);
+    if (!path?.startsWith("/")) throw invalid("scanner_not_configured");
     return new Promise((resolve, reject) => {
       const socket = net.createConnection({ path });
       const fail = () => {
         socket.destroy();
-        reject(new Error("scan_unavailable"));
+        reject(invalid("scanner_unavailable"));
       };
       const deadline = setTimeout(fail, bytes ? 10000 : 1000);
       socket.once("close", () => clearTimeout(deadline));
@@ -36,15 +40,19 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       });
       let answer = "";
       socket.on("data", chunk => {
-        answer += chunk.toString("ascii");
+        answer += chunk.toString("latin1");
         if (answer.length > 128) return fail();
         if (answer.includes("\0")) {
+          if (bytes && /^stream: [^\0]+ FOUND\0$/.test(answer)) {
+            socket.destroy();
+            return reject(invalid("asset_rejected"));
+          }
           if (answer !== (bytes ? "stream: OK\0" : "PONG\0")) return fail();
           resolve();
           socket.destroy();
         }
       });
-      socket.once("close", () => reject(new Error("scan_unavailable")));
+      socket.once("close", () => reject(invalid("scanner_unavailable")));
     });
   }
   async function workbook(bytes) {
@@ -117,23 +125,35 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     return bytes;
   }
   async function verify(media, normalized = false) {
+    let bytes;
     try {
-      const bytes = await validate(media);
-      if (
-        normalized &&
-        files.pictures.includes(media.format) &&
-        !process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"]
-      )
-        return;
-      await scan(bytes);
+      bytes = await validate(media);
+      if (channel === "zalo" && media.format === "mp3") check(files.mp3Frames(bytes));
     } catch {
-      check(false, "invalid", 400);
+      throw invalid("invalid_asset_format");
+    }
+    if (
+      normalized &&
+      files.pictures.includes(media.format) &&
+      !process.env[channel.toUpperCase() + "_MCP_CLAMD_SOCKET"]
+    )
+      return;
+    try {
+      await scan(bytes);
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw invalid("scanner_unavailable");
     }
   }
   async function prepare(media, clean = false) {
-    provider.media(media);
-    if (files.pictures.includes(media.format))
-      media = await files.normalize(Buffer.from(media.base64, "base64"), media.format, channel);
+    if (files.pictures.includes(media.format)) {
+      try {
+        provider.media(media);
+        media = await files.normalize(Buffer.from(media.base64, "base64"), media.format, channel);
+      } catch {
+        throw invalid("invalid_asset_format");
+      }
+    }
     await verify(media, clean);
     return media;
   }
@@ -201,7 +221,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   async function upload(bot, client, target, { alias, media, sticker }, guard) {
     const settings = await controls.read();
     check(settings.media && !settings.stopped && !sensitive.test(alias));
-    check((await Asset.countDocuments({ client: client._id, generated: true, expires: { $gt: new Date() } })) < 20);
+    if ((await Asset.countDocuments({ client: client._id, generated: true, expires: { $gt: new Date() } })) >= 20)
+      throw invalid("asset_quota");
     const normalized = Boolean(media && files.pictures.includes(media.format));
     const content = media ? { media: await prepare(media, normalized) } : { sticker };
     const row = {

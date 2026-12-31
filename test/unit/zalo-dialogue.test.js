@@ -178,6 +178,19 @@ test("File grants validate actual image data, bounded workbooks, AAC frames and 
   }
 });
 
+test("Zalo outgoing MP3 accepts complete Layer III frames, not ID3 alone, ADTS or truncated audio", () => {
+  const header = Buffer.from("49443304000000000000", "hex");
+  const frame = Buffer.alloc(417);
+  frame.writeUInt32BE(0xfffb9000);
+  const frames = Buffer.concat([header, frame, frame]);
+  assert.ok(media.mp3Frames(frames));
+  assert.ok(media.mp3Frames(frame));
+  assert.ok(!media.mp3Frames(header));
+  assert.ok(!media.mp3Frames(frames.subarray(0, -1)));
+  assert.ok(!media.mp3Frames(Buffer.from("fff15080011ffc00", "hex")));
+  assert.ok(!media.mp3Frames(Buffer.concat([frames, Buffer.from("trailing")])));
+});
+
 test("Zalo agents can read approved files, photos and voice without a scanner or speech service", async t => {
   const assets = require("../../services/zaloBot/assets");
   for (const key of ["ZALO_MCP_CLAMD_SOCKET", "ZALO_TRANSCRIBE_URL"]) {

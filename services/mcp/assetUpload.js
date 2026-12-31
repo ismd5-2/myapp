@@ -1,9 +1,32 @@
 "use strict";
 const express = require("express");
+const AppError = require("../appError");
 const access = require("./policy");
 const transport = require("./transport");
 const limits = require("./attachmentLimits");
 const raw = express.raw({ limit: limits.maxBytes, inflate: false });
+const publicErrors = new Map([
+  ["scanner_not_configured", 503],
+  ["scanner_unavailable", 503],
+  ["asset_rejected", 422],
+  ["invalid_asset_format", 400],
+  ["asset_quota", 429]
+]);
+
+function rejectAsset(res, channel, err) {
+  if (channel === "facebook") return res.status(400).json({ error: "invalid_or_unavailable_asset" });
+  const code = err instanceof AppError && err.diagnosticCode;
+  const status = publicErrors.get(code);
+  if (status) {
+    if (code === "asset_quota") res.set("Retry-After", "1800");
+    return res.status(status).json({ error: code });
+  }
+  // Never distinguish a missing, expired or inaccessible conversation.
+  if (err instanceof AppError && err.i18nKey === channel + ".unavailable")
+    return res.status(403).json({ error: "asset_not_allowed" });
+  return res.status(503).json({ error: "asset_unavailable" });
+}
+
 module.exports = function assetUpload({ channel, profile, tool, headerName, parse, prepare }) {
   return async function upload(req, res, origin) {
     res.locals.mcpPrivate = true;
@@ -31,7 +54,7 @@ module.exports = function assetUpload({ channel, profile, tool, headerName, pars
     if (length > limits.maxBytes) return res.status(413).json({ error: "file_too_large", maxBytes: limits.maxBytes });
     const actor = await access.principal(client, client.grant);
     const plan = actor && (await prepare(input, actor.user, client));
-    if (!plan) return res.status(403).end();
+    if (!plan) return res.status(403).json({ error: "asset_not_allowed" });
     const release = limits.acquire();
     if (!release) return res.set("Retry-After", "2").status(503).json({ error: "upload_busy" });
     try {
@@ -55,7 +78,14 @@ module.exports = function assetUpload({ channel, profile, tool, headerName, pars
       await record("admit");
       try {
         await new Promise((ok, fail) => raw(req, res, err => (err ? fail(err) : ok())));
-        if (!Buffer.isBuffer(req.body) || req.body.length !== length || !(await guard())) throw Error();
+        if (!Buffer.isBuffer(req.body) || req.body.length !== length) {
+          await record("deny");
+          return res.status(400).json({ error: "invalid_body" });
+        }
+        if (!(await guard())) {
+          await record("deny");
+          return res.status(403).end();
+        }
         const base64 = req.body.toString("base64");
         req.body = undefined;
         const result = await plan.stage(base64, guard);
@@ -69,9 +99,9 @@ module.exports = function assetUpload({ channel, profile, tool, headerName, pars
           return res.status(403).end();
         }
         res.status(201).json(result);
-      } catch {
+      } catch (err) {
         await record("deny");
-        if (!res.destroyed && !res.headersSent) res.status(400).json({ error: "invalid_or_unavailable_asset" });
+        if (!res.destroyed && !res.headersSent) rejectAsset(res, channel, err);
       } finally {
         req.body = undefined;
       }

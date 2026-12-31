@@ -2,6 +2,20 @@
 // Node.js 22+. Use a trusted server origin and the token manager for the selected channel.
 // Stream bytes from the same descriptor used to check Content-Length. Do not follow redirects.
 const { open } = require("node:fs/promises");
+const publicCodes = new Set([
+  "scanner_not_configured",
+  "scanner_unavailable",
+  "asset_rejected",
+  "invalid_asset_format",
+  "asset_not_allowed",
+  "asset_unavailable",
+  "invalid_metadata",
+  "invalid_body",
+  "file_too_large",
+  "asset_quota",
+  "upload_busy",
+  "rate_limited"
+]);
 const maxBytes = 10 * 1024 * 1024;
 
 async function uploadAsset({ channel, path, meta, getAccessToken, signal }) {
@@ -39,8 +53,12 @@ async function uploadAsset({ channel, path, meta, getAccessToken, signal }) {
       body: file.createReadStream({ autoClose: false, end: info.size - 1 })
     });
     if (response.status !== 201) {
-      await response.body?.cancel();
-      throw Error("Upload failed (HTTP " + response.status + ")");
+      const error = Error("Upload failed (HTTP " + response.status + ")");
+      if (response.headers.get("content-type")?.startsWith("application/json")) {
+        const body = await response.json().catch(() => null);
+        if (publicCodes.has(body?.error)) error.code = body.error;
+      } else await response.body?.cancel();
+      throw error;
     }
     const result = await response.json();
     if (!/^[\w-]{24}$/.test(result.assetRef) || !(Date.parse(result.expiresAt) > Date.now()))
@@ -64,7 +82,11 @@ if (require.main === module) {
     .catch(err => {
       // Do not print file names, response bodies, headers or credentials.
       console.error(
-        /^Upload failed \(HTTP \d{3}\)$/.test(err.message) ? err.message : "Check the file, metadata and OAuth access"
+        publicCodes.has(err.code)
+          ? err.code
+          : /^Upload failed \(HTTP \d{3}\)$/.test(err.message)
+            ? err.message
+            : "Check the file, metadata and OAuth access"
       );
       process.exitCode = 1;
     });

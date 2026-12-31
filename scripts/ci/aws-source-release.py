@@ -305,7 +305,8 @@ def contract(raw, blueprint):
     require(template.transform(normalized) == blueprint, "active_compose_contract_drift")
     for name, service in template.canonical_overlays(raw["services"]).items():
         for mount in service.get("volumes", []):
-            if name == "app" and mount in (template.OBSERVATION_MOUNT, template.CRAWLER_CONTROL_MOUNT):
+            if name == "app" and mount in (template.OBSERVATION_MOUNT, template.CRAWLER_CONTROL_MOUNT,
+                                            template.ZALO_SCAN_MOUNT):
                 continue
             if name == "app" and mount in template.REALTIME_MOUNTS:
                 continue
@@ -317,11 +318,16 @@ def contract(raw, blueprint):
 
 
 def runtime_semantics(resolved, states):
+    template = module("production-compose-template")
     for name, state in states.items():
         expected = resolved["services"][name]
         config = state["Config"]
         host = state["HostConfig"]
         env = dict(value.split("=", 1) for value in config.get("Env", []))
+        scanner = env.get(template.ZALO_SCAN_KEY)
+        require(scanner == expected.get("environment", {}).get(template.ZALO_SCAN_KEY)
+                and (scanner is None or (name == "app" and scanner == template.ZALO_SCAN_SOCKET)),
+                "zalo_scanner_environment_drift:" + name)
         require(all(env.get(key) == str(value) for key, value in expected.get("environment", {}).items()),
                 "actual_environment_drift:" + name)
         require(config.get("Cmd") == expected.get("command"), "actual_command_drift:" + name)

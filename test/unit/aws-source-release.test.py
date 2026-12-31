@@ -9,7 +9,7 @@ import tempfile
 import subprocess
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("aws_release", ROOT / "scripts/ci/aws-source-release.py")
@@ -722,6 +722,71 @@ class SourceReleaseTests(unittest.TestCase):
         candidate["services"]["app"]["environment"]["MIKA_ENDPOINTS"] = endpoint.replace("a" * 24, "b" * 24)
         with self.assertRaisesRegex(Exception, "non_application_image_change"):
             release.scope(raw, candidate, IMAGE)
+
+    def test_zalo_activation_only_recreates_app_and_restores_on_probe_failure(self):
+        spec = importlib.util.spec_from_file_location("enable", ROOT / "ops/production/enable-zalo-clamd.py")
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        base, blueprint = fixture()
+        target = tool.plan(base, blueprint)
+        release.contract(target, blueprint)
+        self.assertEqual(release.module("production-compose-template").without_zalo_scanner(
+            target["services"]["app"]), base["services"]["app"])
+        with self.assertRaisesRegex(tool.release.Blocked, "already_configured"):
+            tool.plan(target, blueprint)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "compose.json"
+            before, candidate = json.dumps(base).encode(), json.dumps(target).encode()
+            for fail in (True, False):
+                path.write_bytes(before)
+                runtime = Mock(sha=OLD, states={name: {"Id": name, "Image": OLD_IMAGE}
+                                                for name in release.APPLICATION + release.DATA})
+                with patch.object(tool.release, "COMPOSE", path), patch.object(
+                        tool.release, "production_update", return_value=ExitStack()):
+                    if fail:
+                        runtime.compose.side_effect = [None, RuntimeError("scan"), None]
+                        with self.assertRaisesRegex(RuntimeError, "scan"):
+                            tool.activate(runtime, before, candidate)
+                    else:
+                        tool.activate(runtime, before, candidate)
+                    self.assertEqual(path.read_bytes(), before if fail else candidate)
+                    self.assertEqual(runtime.start.call_args_list, [call("app")] * (2 if fail else 1))
+                    runtime.smoke.assert_called_once_with(OLD)
+
+    def test_zalo_scanner_requires_exact_app_only_socket_and_readonly_mount(self):
+        raw, blueprint = fixture()
+        key, path = "ZALO_MCP_CLAMD_SOCKET", "/run/clamav/clamd.ctl"
+        mount = "/run/clamav:/run/clamav:ro"
+        app = raw["services"]["app"]
+        app["environment"][key] = path
+        app["volumes"].append(mount)
+        release.contract(raw, blueprint)
+        proposed = release.candidate(raw, IMAGE, True)
+        release.scope(raw, proposed, IMAGE, True)
+        release.contract(proposed, blueprint)
+        self.assertIn(mount, proposed["services"]["app"]["volumes"])
+        self.assertEqual(proposed["services"]["app"]["environment"][key], path)
+        for value, mounts in [(None, [mount]), (path, []), ("tcp://localhost", [mount]),
+                              (path, [mount, mount]), (path, [mount[:-2] + "rw"]),
+                              (path, ["/tmp:/run/clamav:ro"])]:
+            invalid = copy.deepcopy(raw)
+            section = invalid["services"]["app"]
+            section["volumes"][-1:] = mounts
+            if value is None:
+                del section["environment"][key]
+            else:
+                section["environment"][key] = value
+            with self.assertRaisesRegex(Exception, "invalid Zalo scanner overlay"):
+                release.contract(invalid, blueprint)
+        raw["services"]["vps-manager"]["volumes"].append(mount)
+        with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
+            release.contract(raw, blueprint)
+        resolved, states = self.semantics_fixture()
+        states["app"]["Config"]["Env"].append(key + "=" + path)
+        with self.assertRaisesRegex(release.Blocked, "zalo_scanner_environment_drift"):
+            release.runtime_semantics(resolved, states)
+        resolved["services"]["app"]["environment"][key] = path
+        release.runtime_semantics(resolved, states)
 
     def test_realtime_pilot_preserves_only_the_dedicated_host_and_exact_app_sockets(self):
         raw, blueprint = fixture()

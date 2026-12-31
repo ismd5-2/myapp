@@ -54,6 +54,9 @@ CRAWLER_ENV_PREFIX = "WEBSITE_CRAWLER_CHROMIUM_"
 CRAWLER_SOCKET_KEY = CRAWLER_ENV_PREFIX + "SOCKET"
 CRAWLER_SOCKET = CRAWLER_CONTROL_TARGET + "/chromium.sock"
 CRAWLER_USERS_KEY = CRAWLER_ENV_PREFIX + "USERS"
+ZALO_SCAN_KEY = "ZALO_MCP_CLAMD_SOCKET"
+ZALO_SCAN_SOCKET = "/run/clamav/clamd.ctl"
+ZALO_SCAN_MOUNT = "/run/clamav:/run/clamav:ro"
 REALTIME_ENV = {"REALTIME_APPS_HOST": "rt.quangit.pro"}
 REALTIME_MOUNTS = (
     "/var/lib/quangit-realtime/core:/run/realtime:rw",
@@ -166,6 +169,20 @@ def without_crawler_pilot(app: dict) -> dict:
     }
 
 
+def without_zalo_scanner(app: dict) -> dict:
+    """The combined app runs both HTTP staging and Zalo delivery."""
+    variables, mounts = app["environment"], app["volumes"]
+    if ZALO_SCAN_KEY not in variables and ZALO_SCAN_MOUNT not in mounts:
+        return app
+    if variables.get(ZALO_SCAN_KEY) != ZALO_SCAN_SOCKET or mounts.count(ZALO_SCAN_MOUNT) != 1:
+        raise TemplateError("invalid Zalo scanner overlay")
+    return {
+        **app,
+        "environment": {k: v for k, v in variables.items() if k != ZALO_SCAN_KEY},
+        "volumes": [m for m in mounts if m != ZALO_SCAN_MOUNT],
+    }
+
+
 def without_realtime_pilot(app: dict) -> dict:
     """Validate the exact single-host app sockets before comparing the base blueprint."""
     variables, mounts = app["environment"], app["volumes"]
@@ -225,6 +242,7 @@ def transform(source: dict) -> dict:
     services = {**services, "app": without_crawler_pilot(without_ci_observation(services["app"]))}
     services["app"] = without_mika_pilot(services["app"])
     services["app"] = without_realtime_pilot(services["app"])
+    services["app"] = without_zalo_scanner(services["app"])
     source = {**source, "services": services}
     defs = source.get("volumes")
     if not isinstance(defs, dict) or not defs:

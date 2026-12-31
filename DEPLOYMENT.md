@@ -14,11 +14,11 @@ Kiểm tra SHA, CI và khóa trước khi xác nhận cập nhật. Sau đó đ�
 
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
-## [MCP](docs/CHANNEL_API.md#vận-hành-và-quay-lui) · [Tệp 1.203.0](docs/MCP_ATTACHMENTS.md)
+## [MCP](docs/CHANNEL_API.md#vận-hành-và-quay-lui) · [Tệp 1.203.1](docs/MCP_ATTACHMENTS.md)
 
-Mặc định tắt. Tệp đến chưa quét. Giữ clamd khi gửi. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
+Mặc định tắt. Chỉ quét tệp đi. [clamd](docs/ZALO_CLAMD.md). [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 
-Giữ app, MongoDB, lockfile. Nâng web và worker cùng SHA trước `kind=all`. Kiểm HTTPS, proxy, OAuth. Giữ Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
+Giữ app, MongoDB, lockfile. Đồng bộ SHA web/worker trước `kind=all`. Kiểm HTTPS, proxy, OAuth. Giữ Host, giao thức gốc, Authorization và header MCP cho `/mcp`, `/mcp/*` và [metadata](docs/MCP_SERVER.md). Tắt cache, không log body, token, query.
 
 Mọi lớp Nginx đặt `proxy_read_timeout 315s` cho `/mcp/{zalo,telegram,facebook}/events/wait`. Chạy `nginx -t` trước reload. Dừng listener và phiên trước khi khôi phục hoặc hạ bản. Kiểm tra trước khi mở.
 
