@@ -4,6 +4,10 @@ Zalo, Telegram và Fanpage nhận mỗi tệp qua OAuth tới 10 MiB với cùng
 
 Từ 1.198.1 đến 1.200.0, Telegram và Messenger đã bổ sung giám sát long-poll, chờ đồng thời hai loại tin và kiểm tra hộp thư như [Zalo](ZALO_MCP_DIALOGUE.md). Xem [Telegram](TELEGRAM_BOT.md#chờ-chung-hai-hộp-thư) và [Messenger](FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) để chọn cursor và quyền theo kênh.
 
+## [Messenger Go/E2EE · 1.201.1](FACEBOOK_MESSENGER.md#chi-tiết-lỗi-go-và-e2ee)
+
+Thẻ tài khoản hiển thị bước lỗi và mã an toàn từ fbchat-v2. Kết quả cũ vẫn đọc được. Các kiểm thử dùng phản hồi mô phỏng, chưa xác nhận lỗi trên tài khoản Meta thật.
+
 ## [Facebook & Messenger · 1.201.0](FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên)
 
 Admin có thể đăng nhập bằng email, số điện thoại hoặc UID, xác thực hai yếu tố và lưu phiên đã xác minh. Đăng nhập lại giữ nguyên quyền của đúng tài khoản. Tác vụ kiểm tra phiên tách khỏi kết nối hộp thư. Đã thử với SDK 2.4.3, phản hồi Facebook mô phỏng, MongoDB riêng và Chromium. Chưa nghiệm thu với tài khoản Facebook thật.

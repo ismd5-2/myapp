@@ -1,9 +1,45 @@
 "use strict";
 const { createHash } = require("node:crypto");
+const { z } = require("zod");
 const { bridgeBinary } = require("./bridgeBinary");
 const permissions = require("../adminPermissions");
 const tool = "facebook_messages_list";
 const channels = ["page", "personal"];
+const goDiagnostic = z.strictObject({
+  phase: z.enum([
+    "init",
+    "contract",
+    "client",
+    "messengerConnect",
+    "messengerReady",
+    "e2eeConnect",
+    "e2eeReady",
+    "listener"
+  ]),
+  code: z.enum([
+    "auth_failed",
+    "checkpoint_required",
+    "config_invalid",
+    "device_state_invalid",
+    "device_state_lost",
+    "network_disconnected",
+    "connection_failed",
+    "protocol_error",
+    "auth_required",
+    "configuration",
+    "network",
+    "protocol",
+    "retry_disabled",
+    "retry_exhausted",
+    "cancelled",
+    "stopped",
+    "file_missing",
+    "access_denied",
+    "timeout",
+    "io_error",
+    "unknown"
+  ])
+});
 // Admin receives a closed set of diagnostic codes, never SDK exceptions or provider responses.
 const connectionIssues = Object.freeze([
   "auth",
@@ -129,6 +165,7 @@ const allowedPeer = (session, peer, account) =>
   numeric(peer) && peer !== account && (session.allPeers === true || session.peers.includes(peer));
 module.exports = {
   connectionIssues,
+  goDiagnostic,
   e2eeAvailable,
   allowedPeer,
   eligible,

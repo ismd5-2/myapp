@@ -232,6 +232,7 @@ async function manage(req, loginSignal) {
       $set[prefix + "." + name] = value;
     };
     $unset[prefix + ".connectionIssue"] = 1;
+    $unset[prefix + ".goDiagnostic"] = 1;
     $unset[prefix + ".sessionTicket"] = 1;
     if (action === "stop") {
       change("state", "stopped");
