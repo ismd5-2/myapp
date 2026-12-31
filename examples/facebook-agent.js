@@ -146,6 +146,7 @@ async function watchFacebook(options) {
       }
       if (!response.ok) throw Error("Wait failed");
       const page = await response.json();
+      if (page.reason === "insufficient_scope") return { stopped: 403 };
       const chats = new Set(
         page.events.filter(e => ["message", "edit"].includes(e.kind || "message")).map(e => e.conversationRef)
       );

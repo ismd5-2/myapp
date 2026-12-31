@@ -202,6 +202,8 @@ Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và
 | `GET /mcp/zalo/events/wait` | [Chờ sự kiện theo từng kênh](ZALO_MCP_DIALOGUE.md#chờ-tin-nhóm-bằng-long-polling) bằng Bearer. Mặc định chờ tin nhóm. Dùng `kind=private` và scope đọc tin riêng để chờ chat riêng. Thời gian chờ nhóm mặc định 25 giây, tối đa 300 giây theo cấu hình ứng dụng. Chat riêng tối đa 30 giây. [Chờ cả hai](ZALO_MCP_DIALOGUE.md#chờ-cả-nhóm-và-chat-riêng) bằng `kind=all` với đủ hai quyền đọc và hai cursor riêng. |
 | `GET /mcp/zalo/inbox/status` | [Kiểm tra tin chưa ACK](ZALO_MCP_DIALOGUE.md#kiểm-tra-hộp-thư-tức-thời) bằng Bearer với `kind=private`, `group` hoặc `all`. Chỉ trả trạng thái và mốc thời gian. |
 | `GET /mcp/telegram/events/wait` | [Chờ tin nhóm Telegram](TELEGRAM_BOT.md#chờ-tin-nhóm-qua-oauth) với scope `mcp.telegram.messages.read`. Cùng cách tính thời gian chờ nhóm. Dùng [`kind=all`](TELEGRAM_BOT.md#chờ-chung-hai-hộp-thư) với cả hai quyền đọc. |
+| `GET /mcp/facebook/events/wait` | [Chờ Messenger](FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) qua OAuth. Ứng dụng cá nhân được cấp quyền nhóm có thể chọn `group` hoặc `all`. |
+| `GET /mcp/facebook/inbox/status` | Kiểm tra tin chưa ACK theo `kind`. Fanpage chỉ đọc `private`. |
 | `GET /mcp/telegram/inbox/status` | Kiểm tra tin chưa ACK cho `kind=private`, `group` hoặc `all`. |
 | `POST /mcp/zalo/assets` | [Tải nhị phân](ZALO_MCP_DIALOGUE.md#ảnh-và-tệp-cho-mọi-ứng-dụng-mcp) với Bearer và scope `mcp.zalo.assets.upload`. Nhận mã tệp tạm trong đúng cuộc trò chuyện. |
 | `POST /mcp` | Streamable HTTP, một JSON-RPC cho mỗi POST, phản hồi JSON. Không mở kênh SSE thường trực. Gửi Bearer trong header và Accept gồm application/json, text/event-stream |

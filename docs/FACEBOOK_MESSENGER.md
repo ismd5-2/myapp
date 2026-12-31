@@ -207,7 +207,7 @@ Mỗi mã ảnh dùng cho đúng một tin trong tối đa 30 phút. Tải lại
 
 ## Chờ tin qua OAuth
 
-Khi không có điểm nhận sự kiện, dùng Bearer của ứng dụng với `GET /mcp/facebook/events/wait?kind=private&timeout=25`. Áp dụng cho Fanpage và kết nối cá nhân. Chỉ giữ một lượt chờ cho mỗi ứng dụng, mặc định 25 giây và tối đa 300 giây. Phản hồi chỉ có tham chiếu và thời gian. Dùng `facebook_messages_list` từ con trỏ đã xử lý, đọc tệp trước ACK. Khi con trỏ hết hạn, quét lại từ đầu. Ứng dụng có quyền sự kiện và nhóm nhận thông báo nhóm đủ điều kiện trên cùng luồng chờ.
+Khi không có điểm nhận sự kiện, dùng Bearer của ứng dụng với `GET /mcp/facebook/events/wait?kind=private&timeout=25`. Áp dụng cho Fanpage và kết nối cá nhân. Chỉ giữ một lượt chờ cũ cho mỗi ứng dụng, mặc định 25 giây và tối đa 300 giây. Phản hồi chỉ có tham chiếu và thời gian. Dùng `facebook_messages_list` từ con trỏ đã xử lý, đọc tệp trước ACK. Khi con trỏ hết hạn, quét lại từ đầu. Ứng dụng có quyền sự kiện và nhóm nhận thông báo nhóm đủ điều kiện trên cùng luồng chờ.
 
 ## Báo có tin mới cho AI
 
@@ -248,7 +248,7 @@ await watchFacebook({
 
 Ứng dụng cung cấp SDK đã kết nối, bộ quản lý OAuth tự xoay token cho cả SDK và yêu cầu chờ, kho vị trí đọc riêng từng đăng ký, và hàm AI `compose(input, signal)`. Hàm này trả `{ text, sourceRef?, assetRef?, review? }` hoặc `{ handoff: true }`. Không giao quyền gọi công cụ cho nội dung do khách gửi. Lưu kết quả theo mã yêu cầu để đối chiếu, không ghi văn bản, token hay tệp vào nhật ký. Chỉ bật `allowMedia` khi được phép chuyển tệp tới mô hình.
 
-Gọi `GET /mcp/facebook/events/wait?timeout=25` với Bearer của chính ứng dụng. Tiếp tục theo `nextCursor` trong tham số `cursor`. Mỗi đăng ký chỉ có một lượt chờ đồng thời. Lượt cũ trả 409 khi bị thay thế. Kiểm tra lại quyền nếu nhận 401 hoặc 403. Tôn trọng Retry-After khi nhận 429 hoặc 503. Không nhận sự kiện cũ hơn phiên cấp quyền. Khi cần đối chiếu, đọc lại tin chưa ACK. Dùng cùng `eventId` cho cùng tin và phiên bản dù nhận qua hai đường. Gửi lại sau lỗi mạng chỉ với cùng nội dung và cùng mã. Không tự gửi lại khi trạng thái là `unknown`.
+Gọi `GET /mcp/facebook/events/wait?timeout=25` với Bearer của chính ứng dụng. Tiếp tục theo `nextCursor` trong tham số `cursor`. Mỗi đăng ký chỉ có một lượt chờ đồng thời cho mỗi chế độ. Lượt cũ trả 409 khi bị thay thế. Kiểm tra lại quyền nếu nhận 401 hoặc 403. Tôn trọng Retry-After khi nhận 429 hoặc 503. Không nhận sự kiện cũ hơn phiên cấp quyền. Khi cần đối chiếu, đọc lại tin chưa ACK. Dùng cùng `eventId` cho cùng tin và phiên bản dù nhận qua hai đường. Gửi lại sau lỗi mạng chỉ với cùng nội dung và cùng mã. Không tự gửi lại khi trạng thái là `unknown`.
 
 ### Công cụ mở rộng
 
@@ -267,3 +267,19 @@ Tất cả tên sau có tiền tố `facebook_`. Chỉ cấp từng quyền cầ
 Go có thể nhận tin thường và E2EE trong cùng tiến trình. Tin được trả lời đúng luồng, không hạ cấp E2EE. Biên nhận phụ thuộc dữ liệu thực từ nhà cung cấp. `readThrough` là mốc đọc của cuộc trò chuyện, khác với `readAt` của tin cụ thể. Không suy diễn đã đọc từ trạng thái đã gửi. Không thể đảm bảo phục hồi các sự kiện bị mất khi ngắt mạng.
 
 Cầu nối ngoài chỉ chuyển văn bản và các sự kiện được hỗ trợ. Tệp gửi, nhóm, thao tác Facebook và tương tác cần cầu nối tích hợp. Fanpage dùng webhook và API chính thức, trả lời văn bản hoặc một ảnh và có thể đọc tệp từ CDN đã cho phép. Dịch vụ chép lời tùy chọn dùng `FACEBOOK_TRANSCRIBE_URL` HTTPS và `FACEBOOK_TRANSCRIBE_KEY` nếu cần trên máy chủ MCP. API nhận multipart trường file và trả JSON có trường text. Hãy xác minh bên nhận và chính sách lưu dữ liệu trước khi cấp quyền. Không có dịch vụ thì chỉ đọc âm thanh qua quyền tệp.
+
+### Chờ chung trên Messenger
+
+Nâng web và worker cùng SHA. Kiểm tra cấu hình Nginx cho `/mcp/facebook/events/wait` có `proxy_read_timeout 315s`. Cấu hình lại proxy đang hoạt động theo mẫu nếu cần. Khi rollback, chuyển agent về lượt chờ cũ trước.
+
+```bash
+curl -fsS -H "Authorization: Bearer $FB_OAUTH" "$ORIGIN/mcp/facebook/inbox/status?kind=all"
+curl -fsS -H "Authorization: Bearer $FB_OAUTH" "$ORIGIN/mcp/facebook/events/wait?kind=all&timeout=25"
+curl -fsS -H "Authorization: Bearer $FB_OAUTH" "$ORIGIN/mcp/facebook/events/wait?kind=group&timeout=25"
+```
+
+- Fanpage chỉ dùng chờ cũ và trạng thái `private`. `group` trên đường chờ Fanpage vẫn trả 400. `all` hoặc trạng thái nhóm trả 403. Với Messenger cá nhân tích hợp, `group` cần `mcp.facebook.group.messages.list` và danh sách nhóm được phép. `all` cần thêm `mcp.facebook.messages.read`. Thiếu quyền trả 403 `insufficient_scope`. Phải có kết nối đang hoạt động.
+- Bỏ `kind` hoặc chọn `private` tiếp tục dùng luồng và cursor cũ, có thể chứa sự kiện nhóm đã được cấp quyền. `group` mới chỉ trả nhóm, dùng `cursor` và `nextCursor` riêng. `all` có hai tham số `privateCursor`, `groupCursor` và trả `nextCursors`, `hasMoreByKind`, `hasMore` giống [Zalo](ZALO_MCP_DIALOGUE.md#chờ-cả-nhóm-và-chat-riêng). Tối đa 25 tín hiệu mỗi loại, chờ chung mặc định 25 giây, tối đa 30 giây và theo trần đã cấu hình. Một lượt chờ tốn một quota trong 30 lượt/phút. Listener mới cùng chế độ thay listener cũ (409).
+- Sự kiện mới có `chatType` là `private` hoặc `group`, `kind` vẫn là `message`, `edit`, `reaction`, `unsend`… theo quyền. Mỗi tin có `messageRef`, `conversationRef`, `receivedAt`. Tin chưa ACK lấy từ Message kể cả khi thiếu Event. Khi có quyền sự kiện, thay đổi ngoài tin mới lấy từ lịch sử Event với `eventRef`. Khử trùng lặp bằng tham chiếu và phiên bản. Đọc bằng `facebook_messages_list` và `facebook_group_messages_list`. Gọi `facebook_messages_ack` riêng cho các mã đã xử lý từng loại.
+- Khi kết nối lại, gọi status, bỏ cả hai cursor để đối chiếu từ đầu các tin chưa ACK. Đừng dùng cursor tín hiệu làm cursor đọc nội dung. Cursor chờ mới có hạn 24 giờ. Nếu `reason` là `cursor_expired`, xóa cursor trong `expiredKinds` và giữ vị trí còn lại. Nếu 503, giữ cả hai, đợi theo Retry-After rồi thử lại. Nếu 401, làm mới OAuth một lần. Nếu 403, dừng và kiểm tra quyền, đồng thuận và kết nối.
+- Trạng thái yêu cầu `kind=private`, `group` hoặc `all`. Quyền áp dụng riêng cho từng loại. Trả `hasUnacknowledged`, `oldestReceivedAt`, `serverTime`. Không đọc nội dung, không ACK. Hạn mức riêng 30 lần/phút.

@@ -73,6 +73,7 @@ function lbConfig($c, $ready) {
         "location /socket.io/ { proxy_pass http://ismd5_socket; }\n".
         "location = /mcp/zalo/events/wait { proxy_read_timeout 315s; proxy_pass http://ismd5_http; }\n".
         "location = /mcp/telegram/events/wait { proxy_read_timeout 315s; proxy_pass http://ismd5_http; }\n".
+        "location = /mcp/facebook/events/wait { proxy_read_timeout 315s; proxy_pass http://ismd5_http; }\n".
         "location = /api/core/v1/notifyvn/events { proxy_pass_header X-Accel-Buffering; proxy_pass http://ismd5_http; }\n".
         "location / { proxy_pass http://ismd5_http; }\n}}\n";
 }

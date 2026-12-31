@@ -61,7 +61,8 @@ for (const [path, handler] of [
   ["/mcp/telegram/events/wait", zaloEvents.telegram.wait],
   ["/mcp/facebook/events/wait", zaloEvents.facebook.wait],
   ["/mcp/zalo/inbox/status", zaloEvents.status],
-  ["/mcp/telegram/inbox/status", zaloEvents.telegram.status]
+  ["/mcp/telegram/inbox/status", zaloEvents.telegram.status],
+  ["/mcp/facebook/inbox/status", zaloEvents.facebook.status]
 ]) {
   router.all(
     path,

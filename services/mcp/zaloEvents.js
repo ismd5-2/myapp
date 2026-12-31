@@ -8,6 +8,7 @@ const catalog = require("./catalog");
 const inboxByChannel = require("../zaloBot/inbox");
 const waitersByChannel = require("../zaloBot/waiters");
 const facebookInbox = require("../facebook/inbox");
+const messengerWait = require("../facebook/inboxWait");
 
 const query = z.strictObject({
   kind: z.enum(["group", "private"]).optional(),
@@ -40,15 +41,17 @@ function events(channel, inbox, waiters) {
     if (!client) return unauthorized;
     if (!input.success) return { status: 400, body: { error: "invalid_request" } };
     if (client.tool !== (messenger ? "facebook_messages_list" : channel + "_group_send")) return { status: 403 };
-    if (messenger && input.data.kind === "group") return { status: 400, body: { error: "invalid_request" } };
-    const kind = messenger ? "private" : (input.data.kind ?? "group");
+    const kind = input.data.kind ?? (messenger ? "private" : "group");
+    // Fanpages have never supported group waits. Keep their old rejection.
+    if (messenger && kind === "group" && !probe && messengerWait.isPage(client))
+      return { status: 400, body: { error: "invalid_request" } };
     const all = kind === "all";
     const personal = kind === "private";
     const cap = personal && !messenger ? undefined : client.waitTimeoutSeconds;
     const seconds = Math.min(
       input.data.timeout ?? (all ? 25 : (cap ?? 25)),
       cap ?? 300,
-      (all || personal) && !messenger ? 30 : 300
+      all || (personal && !messenger) ? 30 : 300
     );
     const deadline = setDeadline(probe ? 3 : seconds);
     signal.throwIfAborted();
@@ -56,11 +59,13 @@ function events(channel, inbox, waiters) {
     signal.throwIfAborted();
     if (!actor) return { status: 403 };
     const lists = messenger
-      ? ["facebook_messages_list"]
+      ? all
+        ? ["facebook_messages_list", "facebook_group_messages_list"]
+        : [personal ? "facebook_messages_list" : "facebook_group_messages_list"]
       : (all ? ["private", "group"] : [kind]).map(k => channel + "_" + k + "_messages_list");
     const permitted = current => {
       const names = catalog.names(current);
-      return lists.every(name => names.includes(name));
+      return !(messenger && !personal && messengerWait.isPage(current)) && lists.every(name => names.includes(name));
     };
     const insufficient = () => ({
       status: 403,
@@ -68,18 +73,23 @@ function events(channel, inbox, waiters) {
     });
     if (!permitted(client)) {
       const reason = "insufficient_scope";
-      if (all || probe) return insufficient();
+      if (all || probe || (messenger && !personal)) return insufficient();
       const body = { events: [], nextCursor: null, hasMore: false };
       return { headers: { "Retry-After": "60" }, body: { ...body, reason } };
     }
+    const initial = messenger && (await messengerWait.context(client));
+    if (messenger && !initial) return unavailable;
     let page, reason;
     if (probe) {
       if (!(await waiters.reserveStatus(client, signal))) reason = "quota";
-      else page = await inbox.status(client, kind, signal);
+      else page = await (messenger ? messengerWait : inbox).status(client, kind, signal);
     } else {
       let scan;
       try {
-        if (messenger) scan = inbox.events(client, input.data.cursor, signal);
+        if (messenger)
+          scan = personal
+            ? inbox.events(client, input.data.cursor, signal)
+            : messengerWait.events(client, input.data, signal);
         else if (all) scan = inbox.allEvents(client, input.data, signal);
         else scan = inbox.groupEvents(client, input.data.cursor, personal, signal);
       } catch {
@@ -126,6 +136,13 @@ function events(channel, inbox, waiters) {
       await record("deny", "revoked");
       return { status: 403 };
     }
+    if (messenger) {
+      if (probe && page.hasUnacknowledged) page = await messengerWait.status(fresh, kind, signal);
+      if (!(await messengerWait.allowed(fresh, initial, page, signal))) {
+        await record("deny", "revoked");
+        return { status: 403 };
+      }
+    }
     if (fresh.grant.accessUntil <= new Date()) {
       await record("deny", "revoked");
       return unauthorized;
@@ -135,7 +152,7 @@ function events(channel, inbox, waiters) {
 
   async function serve(req, res, origin, probe) {
     const started = Date.now();
-    const input = (probe ? statusQuery : messenger ? query : botQuery).safeParse(req.query);
+    const input = (probe ? statusQuery : botQuery).safeParse(req.query);
     const trace = {
       requestId: (req.mcpRequestId = randomUUID()),
       waitId: probe ? null : randomUUID(),
@@ -190,7 +207,7 @@ function events(channel, inbox, waiters) {
   }
   return {
     wait: (req, res, origin) => serve(req, res, origin, false),
-    ...(!messenger && { status: (req, res, origin) => serve(req, res, origin, true) })
+    status: (req, res, origin) => serve(req, res, origin, true)
   };
 }
 module.exports = {

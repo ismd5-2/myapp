@@ -14,7 +14,7 @@ Kiểm tra SHA, CI và khóa trước khi xác nhận cập nhật. Sau đó đ�
 
 ## [Redis 1.183.0 · Compose](docs/REDIS_MANAGER.md#compose)
 
-## [MCP · 1.198.1](docs/CHANNEL_API.md#vận-hành-và-quay-lui)
+## [MCP · 1.200.0](docs/CHANNEL_API.md#vận-hành-và-quay-lui)
 
 Tắt mặc định. Tệp đến chưa quét. Giữ clamd chiều gửi. [Zalo](docs/ZALO_MCP_DIALOGUE.md) · [Telegram](docs/TELEGRAM_BOT.md) · [Messenger](docs/FACEBOOK_MESSENGER.md) · [Cửa hàng](docs/TELEGRAM_STOREFRONT.md).
 

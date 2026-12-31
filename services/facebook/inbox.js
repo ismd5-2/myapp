@@ -69,8 +69,13 @@ async function publish(client, row, kind, detail) {
     revision: row.revision || 1,
     detail: detail ? wrap(detail) : undefined
   });
-  const waiter = await Client.findById(client._id).select("+facebookPrivateWait").lean();
+  // The legacy private listener also receives permitted group activity.
+  const waiter = await Client.findOne({ _id: client._id, generation: client.generation })
+    .select("_id facebookPrivateWait facebookAllWait facebookWait")
+    .lean();
   waiters.notify(waiter?.facebookPrivateWait);
+  waiters.notify(waiter?.facebookAllWait);
+  if (row.group) waiters.notify(waiter?.facebookWait);
 }
 async function stop(filter) {
   await Promise.all([Message.deleteMany(filter), Event.deleteMany(filter), Work.deleteMany(filter)]);
