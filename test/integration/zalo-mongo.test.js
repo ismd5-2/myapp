@@ -26,7 +26,8 @@ test(
   options,
   scenario(false)
 );
-function scenario(mediaFlow) {
+test("Zalo combined poll and read-only status over real OAuth", options, scenario(true, true));
+function scenario(mediaFlow, combined = false) {
   return async t => {
     await mongoose.connect(uri, { dbName: "app_ci_zalo_" + randomBytes(8).toString("hex") });
     globalThis.configs = Object.freeze({
@@ -194,6 +195,19 @@ function scenario(mediaFlow) {
         assert.ok(!result.isError, name);
         return result.structuredContent;
       };
+      if (combined) {
+        const sendInbound = (kind, text) => webhook({ ...message(kind, text), date: Date.now() });
+        await sendInbound("PRIVATE", "Xin");
+        await worker.deliver({ requestId: (await Delivery.findOne({ source: "consent" }))._id });
+        await sendInbound("PRIVATE", "/ai on");
+        return require("../helpers/zalo-combined-wait")(t, {
+          endpoint,
+          bearer: auth.bearer,
+          clientId: client.id,
+          sendInbound,
+          invoke
+        });
+      }
       const bytes = await require("sharp")({ create: { width: 16, height: 16, channels: 3, background: "red" } })
         .png()
         .toBuffer();
@@ -440,7 +454,12 @@ function scenario(mediaFlow) {
     assert.equal(invalid.status, 401);
     assert.match(invalid.headers.get("www-authenticate"), /oauth-protected-resource/);
     const legacyToken = await connect(client);
-    assert.deepEqual(await (await wait(legacyToken)).json(), { events: [], nextCursor: null, hasMore: false });
+    assert.deepEqual(await (await wait(legacyToken)).json(), {
+      events: [],
+      nextCursor: null,
+      hasMore: false,
+      reason: "insufficient_scope"
+    });
     assert.deepEqual((await sdk.listTools()).tools.map(x => x.name).sort(), [
       "zalo_delivery_status",
       "zalo_group_list",

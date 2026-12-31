@@ -23,16 +23,22 @@ function createWaiters(channel) {
     for (const wake of active.values()) wake("drain");
   }
 
-  async function claim(client, id, field, signal) {
+  async function claim(client, id, field, signal, kind, deadline) {
     // Long polls have a separate sliding window so idle waits never spend
     // the tool budget needed to list, reply and acknowledge.
+    const bucket = field ? requests : "zaloStatusRequests";
     const recent = {
       $filter: {
-        input: { $ifNull: ["$" + requests, []] },
+        input: { $ifNull: ["$" + bucket, []] },
         as: "at",
         cond: { $gt: ["$$at", { $subtract: ["$$NOW", 60000] }] }
       }
     };
+    const update = { [bucket]: { $concatArrays: [recent, ["$$NOW"]] } };
+    if (field) {
+      update[field] = id;
+      if (channel === "zalo") update["zaloWatchUntil." + kind] = new Date(deadline + 1000);
+    }
     return Client.findOneAndUpdate(
       {
         _id: client._id,
@@ -42,17 +48,22 @@ function createWaiters(channel) {
         paused: { $ne: true },
         $expr: { $lt: [{ $size: recent }, 30] }
       },
-      [{ $set: { [field]: id, [requests]: { $concatArrays: [recent, ["$$NOW"]] } } }],
+      [{ $set: update }],
       { returnDocument: "before", updatePipeline: true, timestamps: false, signal }
     )
-      .select("_id " + field)
+      .select(field ? "_id " + field : "_id")
       .lean();
   }
 
-  async function wait(client, deadline, signal, scan, personal = false) {
-    const field = personal ? channel + "PrivateWait" : channel + "Wait";
+  async function wait(client, deadline, signal, scan, kind = "group", waitId) {
+    const field =
+      channel === "zalo" && kind === "all"
+        ? "zaloAllWait"
+        : kind === "private"
+          ? channel + "PrivateWait"
+          : channel + "Wait";
     if (signal.aborted) return { reason: "closed" };
-    const id = randomUUID();
+    const id = waitId ?? randomUUID();
     let timer, previous, page, reason, released;
     let pending = Promise.withResolvers();
     const wake = reason => pending.resolve(reason);
@@ -66,7 +77,7 @@ function createWaiters(channel) {
     active.set(id, wake);
     signal.addEventListener("abort", abort, { once: true });
     try {
-      previous = await claim(client, id, field, signal);
+      previous = await claim(client, id, field, signal, kind, deadline);
       if (!previous) return { reason: "quota" };
       notify(previous[field], true);
       if (signal.aborted) return { reason: "closed" };
@@ -99,9 +110,16 @@ function createWaiters(channel) {
       }
     }
     if (!released) return { reason: "replaced" };
-    return reason === "drain" ? { reason } : { page };
+    if (reason === "drain") return { reason };
+    return { page, wakeReason: page.reason || (page.events.length ? reason || "backlog" : "timeout") };
   }
-  return { wait, notify, receive, close };
+  return {
+    wait,
+    notify,
+    receive,
+    close,
+    ...(channel === "zalo" && { reserveStatus: (client, signal) => claim(client, null, null, signal) })
+  };
 }
 module.exports = {
   ...createWaiters("zalo"),

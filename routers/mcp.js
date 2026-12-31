@@ -69,6 +69,13 @@ for (const [path, events] of [
     })
   );
 }
+router.all(
+  "/mcp/zalo/inbox/status",
+  endpoint((req, res, origin) => {
+    if (req.method !== "GET") return res.set("Allow", "GET").status(405).end();
+    return zaloEvents.status(req, res, origin);
+  })
+);
 router.post("/mcp/zalo/assets", endpoint(zaloUpload.upload));
 router.post("/mcp/telegram/assets", endpoint(zaloUpload.telegram.upload));
 router.post("/mcp/facebook/assets", endpoint(facebookUpload.upload));

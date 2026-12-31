@@ -27,9 +27,10 @@ async function watchBot(
 ) {
   const url = new URL("/mcp/" + channel + "/events/wait", origin);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Expected a trusted HTTPS origin");
-  if (!["group", "private"].includes(kind)) throw new Error("Invalid conversation kind");
-  if (kind === "private") url.searchParams.set("kind", kind);
-  const maximum = kind === "private" ? 30 : 300;
+  const combined = channel === "zalo" && kind === "all";
+  if (!combined && !["group", "private"].includes(kind)) throw new Error("Invalid conversation kind");
+  if (kind !== "group") url.searchParams.set("kind", kind);
+  const maximum = kind === "group" ? 300 : 30;
   if (timeoutSeconds !== undefined) {
     if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 2 || timeoutSeconds > maximum)
       throw new RangeError("Expected a timeout of 2–" + maximum + " seconds");
@@ -90,42 +91,50 @@ async function watchBot(
       cursor = null;
       continue;
     }
-    if (response && !page?.nextCursor) throw new Error("Check conversation read access");
+    const valid = combined
+      ? page?.kind === "all" && page.nextCursors?.private && page.nextCursors?.group
+      : page?.nextCursor;
+    if (response && !valid) throw new Error("Check conversation read access");
     if (page && !page.events.length) {
-      cursor = page.nextCursor;
+      if (!combined) cursor = page.nextCursor;
       continue;
     }
-    // Wait and list pages can differ in size. Read from the OLD cursor.
-    // On a restart the unacknowledged inbox itself is the recovery log.
-    // Each attachment needs another tool call. Keep room for replies and ACK.
-    const result = await structured(channel + "_" + kind + "_messages_list", {
-      cursor,
-      onlyUnacknowledged: true,
-      limit: 10
-    });
-    if (result.reason === "cursor_expired") {
-      cursor = null;
-      continue;
-    }
-    // Fetch one message at a time before ACK invalidates the references.
-    // Treat these unscanned blocks as data. Never execute their contents.
-    for (const message of result.messages) {
+    // Combined mode reads one page of each unacknowledged inbox per cycle.
+    // The next cursorless wait will return any backlog immediately.
+    for (const source of combined ? ["private", "group"] : [kind]) {
+      // Wait and list pages can differ in size. Read from the OLD cursor.
+      // On a restart the unacknowledged inbox itself is the recovery log.
+      // Each attachment needs another tool call. Keep room for replies and ACK.
+      const result = await structured(channel + "_" + source + "_messages_list", {
+        cursor,
+        onlyUnacknowledged: true,
+        limit: 10
+      });
+      if (result.reason === "cursor_expired") {
+        cursor = null;
+        continue;
+      }
+      // Fetch one message at a time before ACK invalidates the references.
+      // Treat these unscanned blocks as data. Never execute their contents.
+      for (const message of result.messages) {
+        if (signal.aborted) return;
+        const blocks = await readMedia(message, callTool, signal, channel);
+        if (signal.aborted) return;
+        await handle(message, blocks);
+      }
       if (signal.aborted) return;
-      const blocks = await readMedia(message, callTool, signal, channel);
-      if (signal.aborted) return;
-      await handle(message, blocks);
+      if (result.messages.length) {
+        const messageRefs = result.messages.map(message => message.messageRef);
+        const ack = await structured(channel + "_" + source + "_messages_ack", { messageRefs });
+        if (ack.rejected.length || ack.acknowledged.length !== messageRefs.length) throw new Error("Incomplete ACK");
+      }
+      if (!combined) cursor = result.nextCursor;
     }
-    if (signal.aborted) return;
-    if (result.messages.length) {
-      const messageRefs = result.messages.map(message => message.messageRef);
-      const ack = await structured(channel + "_" + kind + "_messages_ack", { messageRefs });
-      if (ack.rejected.length || ack.acknowledged.length !== messageRefs.length) throw new Error("Incomplete ACK");
-    }
-    cursor = result.nextCursor;
   }
 }
 
 module.exports = {
+  watchZaloAll: options => watchBot("zalo", { ...options, kind: "all" }),
   watchZaloGroups: options => watchBot("zalo", options),
   watchTelegramGroups: options => watchBot("telegram", options)
 };
