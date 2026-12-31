@@ -77,6 +77,7 @@ function events(channel, inbox, waiters) {
       const body = { events: [], nextCursor: null, hasMore: false };
       return { headers: { "Retry-After": "60" }, body: { ...body, reason } };
     }
+    trace.clientRef = access.clientRef(client._id);
     const initial = messenger && (await messengerWait.context(client));
     if (messenger && !initial) return unavailable;
     let page, reason;
@@ -147,6 +148,7 @@ function events(channel, inbox, waiters) {
       await record("deny", "revoked");
       return unauthorized;
     }
+    if (probe && req.get("X-MCP-Processing") === "1") await waiters.heartbeat(fresh, signal);
     return { body: page };
   }
 

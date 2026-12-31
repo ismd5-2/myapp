@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [MCP 1.205.0](docs/MCP_SERVER.md#tự-phục-hồi-hộp-thư) theo dõi riêng từng ứng dụng Zalo, Telegram và Messenger. Mẫu Agent tự nối lại, gia hạn OAuth và báo đang xử lý. Worker chỉ kiểm tra tin có quyền ACK, gộp sự cố giữa các máy và gửi thư phục hồi.
+
 - [Zalo](docs/ZALO_MCP_DIALOGUE.md#thông-báo-một-lần) và [Telegram](docs/TELEGRAM_BOT.md#thông-báo-một-lần) 1.204.0 nhận tin riêng đầu tiên qua MCP, bỏ tin nhắn yêu cầu kích hoạt và cho phép đặt lời chào một lần. Lệnh `/ai off` được ghi nhớ khi kết nối lại.
 
 - [MCP 1.203.1](docs/MCP_ATTACHMENTS.md) phân biệt thiếu cấu hình quét, lỗi clamd, tệp bị chặn, lỗi định dạng và quyền khi tải lên Zalo, Telegram. Zalo kiểm tra khung MP3 gửi đi. AWS hỗ trợ [gắn socket riêng cho Zalo](docs/ZALO_CLAMD.md) sau khi quản trị viên chuẩn bị máy quét. Không tự bật dịch vụ.

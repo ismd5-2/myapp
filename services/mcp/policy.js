@@ -9,6 +9,8 @@ const permissions = require("../adminPermissions");
 const audit = require("../audit");
 const catalog = require("./catalog");
 const sessions = require("./sessions");
+const inboxHealth = require("../zaloBot/inboxHealth");
+const logger = require("../logger");
 const AppError = require("../appError");
 const nonce = () => randomBytes(32).toString("base64url");
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -170,11 +172,17 @@ async function current(client, revision) {
   );
 }
 async function disconnect(filter) {
+  const generation = nonce();
   const previous = await Client.findOneAndUpdate(
     filter,
-    { $unset: { grant: 1, sessions: 1 }, $set: { generation: nonce() } },
+    { $unset: { grant: 1, sessions: 1 }, $set: { generation } },
     { returnDocument: "before" }
   ).lean();
+  const channel = inboxHealth.channelFor(previous?.tool);
+  if (channel)
+    await inboxHealth
+      .revoked(previous._id, generation, channel)
+      .catch(() => logger.warn(channel + ".inbox.alert_failed"));
   if (previous?.tool === "facebook_messages_list")
     await require("../facebook/inbox").cancel({ client: previous._id, generation: previous.generation });
   if (previous?.tool === "zalo_group_send") {

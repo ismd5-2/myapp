@@ -38,6 +38,7 @@ function createWaiters(channel) {
     if (field) {
       update[field] = id;
       update[channel + "WatchUntil." + kind] = new Date(deadline + 1000);
+      update.inboxHeartbeat = "$$REMOVE";
     }
     return Client.findOneAndUpdate(
       {
@@ -114,7 +115,20 @@ function createWaiters(channel) {
     notify,
     receive,
     close,
-    reserveStatus: (client, signal) => claim(client, null, null, signal)
+    reserveStatus: (client, signal) => claim(client, null, null, signal),
+    heartbeat: (client, signal) =>
+      Client.updateOne(
+        {
+          _id: client._id,
+          generation: client.generation,
+          paused: { $ne: true },
+          "grant.accessHash": client.grant.accessHash,
+          "grant.accessUntil": { $gt: new Date() },
+          [requests]: { $gt: new Date(Date.now() - 300000) }
+        },
+        { $currentDate: { inboxHeartbeat: true } },
+        { timestamps: false, signal }
+      )
   };
 }
 module.exports = {

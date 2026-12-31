@@ -1,3 +1,7 @@
+## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
+
+Trên tài khoản thử từng kênh, kiểm tra gia hạn OAuth, ngắt mạng giữa xử lý và ACK, đối chiếu một phản hồi và một cặp email khi khôi phục. Xác nhận tiến trình Agent bên ngoài đã cập nhật cùng bộ lắng nghe.
+
 ## [Nghiệm thu chat riêng · 1.204.0](TELEGRAM_BOT.md#thông-báo-một-lần)
 
 Với bot thử đã được phép, đối chiếu tin đầu, gửi trùng, thông báo tùy chỉnh và phản hồi. Thử dừng, kết nối lại rồi bật lại. Kiểm tra nhóm và tài khoản ngoài phạm vi vẫn bị cách ly.

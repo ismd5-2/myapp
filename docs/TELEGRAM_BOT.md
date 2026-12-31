@@ -120,6 +120,8 @@ Tài liệu API: [Telegram Bot API](https://core.telegram.org/bots/api).
 
 ### Chờ chung hai hộp thư
 
+Từ 1.205.0, cập nhật Agent cùng `examples/inbox-listener.js` để tự gia hạn OAuth, báo đang xử lý mỗi 30 giây và đối soát sau gián đoạn. Xem [các ngưỡng giám sát và quy trình phục hồi](MCP_SERVER.md#tự-phục-hồi-hộp-thư).
+
 Nâng web và worker cùng phiên bản. Cần cả `mcp.telegram.private.messages.read` và `mcp.telegram.messages.read`. Dùng OAuth của đúng đăng ký Telegram. Thiếu quyền cho `all` hay kiểm tra trạng thái trả 403 `insufficient_scope`.
 
 ```bash
