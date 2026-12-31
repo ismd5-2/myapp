@@ -56,26 +56,21 @@ for (const route of ["token", "revoke"]) {
     })
   );
 }
-for (const [path, events] of [
-  ["/mcp/zalo/events/wait", zaloEvents],
-  ["/mcp/telegram/events/wait", zaloEvents.telegram],
-  ["/mcp/facebook/events/wait", zaloEvents.facebook]
+for (const [path, handler] of [
+  ["/mcp/zalo/events/wait", zaloEvents.wait],
+  ["/mcp/telegram/events/wait", zaloEvents.telegram.wait],
+  ["/mcp/facebook/events/wait", zaloEvents.facebook.wait],
+  ["/mcp/zalo/inbox/status", zaloEvents.status],
+  ["/mcp/telegram/inbox/status", zaloEvents.telegram.status]
 ]) {
   router.all(
     path,
     endpoint((req, res, origin) => {
       if (req.method !== "GET") return res.set("Allow", "GET").status(405).end();
-      return events.wait(req, res, origin);
+      return handler(req, res, origin);
     })
   );
 }
-router.all(
-  "/mcp/zalo/inbox/status",
-  endpoint((req, res, origin) => {
-    if (req.method !== "GET") return res.set("Allow", "GET").status(405).end();
-    return zaloEvents.status(req, res, origin);
-  })
-);
 router.post("/mcp/zalo/assets", endpoint(zaloUpload.upload));
 router.post("/mcp/telegram/assets", endpoint(zaloUpload.telegram.upload));
 router.post("/mcp/facebook/assets", endpoint(facebookUpload.upload));

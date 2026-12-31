@@ -25,7 +25,7 @@ const allQuery = z.strictObject({
   timeout: query.shape.timeout
 });
 const statusQuery = z.strictObject({ kind: z.enum(["group", "private", "all"]) });
-const zaloQuery = z.union([query, allQuery]);
+const botQuery = z.union([query, allQuery]);
 const unavailable = { status: 503, headers: { "Retry-After": "2" } };
 
 function events(channel, inbox, waiters) {
@@ -62,10 +62,13 @@ function events(channel, inbox, waiters) {
       const names = catalog.names(current);
       return lists.every(name => names.includes(name));
     };
+    const insufficient = () => ({
+      status: 403,
+      body: { error: "insufficient_scope", requiredScopes: lists.map(name => catalog.scopes[name]) }
+    });
     if (!permitted(client)) {
       const reason = "insufficient_scope";
-      if (all || probe)
-        return { status: 403, body: { error: reason, requiredScopes: lists.map(name => catalog.scopes[name]) } };
+      if (all || probe) return insufficient();
       const body = { events: [], nextCursor: null, hasMore: false };
       return { headers: { "Retry-After": "60" }, body: { ...body, reason } };
     }
@@ -97,7 +100,7 @@ function events(channel, inbox, waiters) {
     const record = async (decision, reason) => {
       if (page?.events?.length || page?.hasUnacknowledged)
         await access.receipt(req, "request", client, decision, reason, {
-          method: probe ? "zalo.inbox.status" : channel + ".events.wait"
+          method: channel + (probe ? ".inbox.status" : ".events.wait")
         });
     };
     await record("allow", "ok");
@@ -110,10 +113,14 @@ function events(channel, inbox, waiters) {
     }
     if (reason === "replaced") return { status: 409, body: { error: "wait_replaced" } };
     if (reason === "quota") return { status: 429, headers: { "Retry-After": "60" } };
+    if (!zalo && !permitted(fresh)) {
+      await record("deny", "revoked");
+      return insufficient();
+    }
     if (
       fresh.binding !== client.binding ||
       (!messenger && fresh[channel]?.revision !== client[channel]?.revision) ||
-      !permitted(fresh) ||
+      (zalo && !permitted(fresh)) ||
       !(await access.principal(fresh, fresh.grant))
     ) {
       await record("deny", "revoked");
@@ -128,7 +135,7 @@ function events(channel, inbox, waiters) {
 
   async function serve(req, res, origin, probe) {
     const started = Date.now();
-    const input = (probe ? statusQuery : zalo ? zaloQuery : query).safeParse(req.query);
+    const input = (probe ? statusQuery : messenger ? query : botQuery).safeParse(req.query);
     const trace = {
       requestId: (req.mcpRequestId = randomUUID()),
       waitId: probe ? null : randomUUID(),
@@ -183,7 +190,7 @@ function events(channel, inbox, waiters) {
   }
   return {
     wait: (req, res, origin) => serve(req, res, origin, false),
-    ...(zalo && { status: (req, res, origin) => serve(req, res, origin, true) })
+    ...(!messenger && { status: (req, res, origin) => serve(req, res, origin, true) })
   };
 }
 module.exports = {

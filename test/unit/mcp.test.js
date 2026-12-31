@@ -910,3 +910,34 @@ test("Long-poll counters, alerts and redaction stay independent per channel", t 
   assert.equal(alerts.length, 8);
   assert.doesNotMatch(JSON.stringify({ records, alerts }), /never-log/);
 });
+
+test("Combined Telegram wait and status require both grants before claiming quota", async t => {
+  const { EventEmitter } = require("node:events");
+  const routes = require("../../services/mcp/zaloEvents").telegram;
+  const transport = require("../../services/mcp/transport");
+  const access = require("../../services/mcp/policy");
+  const client = { tool: "telegram_group_send", grant: {} };
+  t.mock.method(transport, "bearer", async () => ({ client, challenge: {} }));
+  t.mock.method(access, "principal", async () => ({ until: Infinity }));
+  let grants;
+  t.mock.method(catalog, "names", () => grants);
+  for (grants of [[], ["telegram_group_messages_list"], ["telegram_private_messages_list"]]) {
+    for (const method of ["wait", "status"]) {
+      const res = Object.assign(new EventEmitter(), {
+        status(n) {
+          this.code = n;
+          return this;
+        },
+        json(body) {
+          this.body = body;
+        }
+      });
+      await routes[method]({ query: { kind: "all" } }, res, "https://example.invalid");
+      assert.equal(res.code, 403);
+      assert.deepEqual(res.body, {
+        error: "insufficient_scope",
+        requiredScopes: ["mcp.telegram.private.messages.read", "mcp.telegram.messages.read"]
+      });
+    }
+  }
+});

@@ -122,6 +122,8 @@ const client = new Schema(
     telegramWatchUntil: { type: Schema.Types.Mixed, select: false },
     facebookPrivateWait: { type: String, select: false },
     facebookWaitRequests: { type: [Date], default: undefined, select: false },
+    telegramAllWait: { type: String, select: false },
+    telegramStatusRequests: { type: [Date], default: undefined, select: false },
     telegramPrivateWait: { type: String, select: false },
     telegramWait: { type: String, select: false },
     telegramWaitRequests: { type: [Date], default: undefined, select: false },

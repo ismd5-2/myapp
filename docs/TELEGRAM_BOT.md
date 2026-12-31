@@ -117,3 +117,16 @@ Giữ database MongoDB và volume `addons_data` khi sao lưu/chuyển VPS. Khôn
 `test/unit/telegram-addon.test.js` chạy router HTTP thật với model trong bộ nhớ và Bot API giả lập: phân quyền, kiểm tra dữ liệu, gửi nội dung, lỗi một phần, quyền quản trị, webhook, nút callback và lệnh chủ bot. Không gửi tin hoặc sửa bot thật trong kiểm thử tự động.
 
 Tài liệu API: [Telegram Bot API](https://core.telegram.org/bots/api).
+
+### Chờ chung hai hộp thư
+
+Nâng web và worker cùng phiên bản. Cần cả `mcp.telegram.private.messages.read` và `mcp.telegram.messages.read`. Dùng OAuth của đúng đăng ký Telegram. Thiếu quyền cho `all` hay kiểm tra trạng thái trả 403 `insufficient_scope`.
+
+```bash
+curl -fsS -H "Authorization: Bearer $TELEGRAM_OAUTH" "$ORIGIN/mcp/telegram/inbox/status?kind=all"
+curl -fsS -H "Authorization: Bearer $TELEGRAM_OAUTH" "$ORIGIN/mcp/telegram/events/wait?kind=all&timeout=25"
+```
+
+Hợp đồng giống [Zalo](ZALO_MCP_DIALOGUE.md#chờ-cả-nhóm-và-chat-riêng). Một quota mỗi lượt, tối đa 25 sự kiện mỗi loại. Đọc `events[].kind`, `nextCursors.private`, `nextCursors.group` và `hasMoreByKind`. Khi phân trang tín hiệu, truyền lại `privateCursor` và `groupCursor` kể từ vị trí đã xử lý. Khi nhận `cursor_expired`, đặt lại riêng các loại trong `expiredKinds`. Khi kết nối lại, quét từ đầu danh sách chưa ACK. Không tiến cursor khi lỗi.
+
+Muse có thể dùng [watchTelegramAll](../examples/zalo-events-wait.js), đọc bằng `telegram_private_messages_list` và `telegram_group_messages_list`, xử lý rồi ACK độc lập. Mặc định chờ chung 25 giây, tối đa 30 giây theo trần cấu hình nhóm. Cùng một chế độ chỉ có một listener, 409 là tín hiệu dừng. Khi hạ phiên bản, dừng `all` và chuyển về hai lượt chờ riêng. Status bắt buộc có `kind`, có quota riêng 30 lần/phút và chỉ trả `hasUnacknowledged`, `oldestReceivedAt`, `serverTime`.

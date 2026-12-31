@@ -115,7 +115,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     };
     // Keep the offset alive while a background grant is still receiving messages.
     const waitField = target.kind === "PRIVATE" ? channel + "PrivateWait" : channel + "Wait";
-    const waitFields = channel === "zalo" ? [waitField, "zaloAllWait"] : [waitField];
+    const waitFields = [waitField, channel + "AllWait"];
     const counter = hash(client._id, client.generation, target.kind);
     // Sequence and payload commit together on replica sets. On a standalone
     // the single embedded event also survives a crash before wakeup. A scan
@@ -611,7 +611,8 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     ingest,
     attachment,
     groupEvents,
-    ...(channel === "zalo" && { allEvents, status }),
+    allEvents,
+    status,
     activeClient,
     policyFor,
     readable,
