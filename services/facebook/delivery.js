@@ -204,7 +204,24 @@ async function finish(cfg, requestId, state, provider = {}) {
   );
   if (!saved.modifiedCount) return;
   await meter(cfg, state);
-  if (set.replyAt) await meter(cfg, "latency", Math.max(0, +set.replyAt - row.sentAt));
+  if (set.replyAt) {
+    await meter(cfg, "latency", Math.max(0, +set.replyAt - row.sentAt));
+    if (!row.approved) await meter(cfg, "autoSent");
+    const first = await Consent.findOneAndUpdate(
+      {
+        _id: row.contact,
+        enabled: true,
+        since: row.since,
+        firstAt: { $exists: true },
+        firstReplyAt: { $exists: false }
+      },
+      { $set: { firstReplyAt: set.replyAt } }
+    ).lean();
+    if (first) {
+      await meter(cfg, "firstReplies");
+      await meter(cfg, "firstLatency", Math.max(0, +set.replyAt - first.firstAt));
+    }
+  }
   if (row.client)
     await publish({ _id: row.client, facebookChannel: row.channel, generation: row.generation }, row, state);
 }

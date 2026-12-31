@@ -124,7 +124,9 @@ async function summary(cfg, at) {
     failed: m.failed || 0,
     handoffs: m.handoffs || 0,
     drafts: m.drafts || 0,
-    auto: m.auto || 0,
+    auto: m.autoSent || 0,
+    firstReplies: m.firstReplies || 0,
+    meanFirstReplySeconds: m.firstReplies ? Math.round((m.firstLatency || 0) / m.firstReplies) : null,
     meanResponseSeconds: m.sent ? Math.round((m.latency || 0) / m.sent) : null
   };
 }

@@ -365,6 +365,7 @@ async function run(name, client, args, guard) {
     case "daily_summary":
       return {
         ...(await policy.summary(cfg, Date.now() - args.daysAgo * day)),
+        waitingOver15Minutes: await actions.waiting(client),
         waitingForHuman: await require("../../models/Facebook").Consent.countDocuments({
           ...inbox.live(client),
           enabled: true,
