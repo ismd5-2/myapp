@@ -10,13 +10,18 @@ const MiB = 1024 * 1024;
 async function png(size) {
   const width = size < MiB ? 16 : Math.floor(Math.sqrt(size / 3));
   const height = size < MiB ? 16 : Math.floor((size * 0.995) / (3 * width + 1));
-  const bytes = await sharp({ create: { width, height, channels: 3, background: "#593588" } })
-    .png({ compressionLevel: 0 })
-    .toBuffer();
+  // Incompressible samples also exercise the segmented storage and large
+  // multipart request paths after removing the ancillary data.
+  const pixels = { width, height, channels: 3 };
+  const image =
+    size >= 5 * MiB
+      ? sharp(require("node:crypto").randomBytes(width * height * 3), { raw: pixels })
+      : sharp({ create: { ...pixels, background: "#593588" } });
+  const bytes = await image.png({ compressionLevel: 0 }).toBuffer();
   if (size >= MiB) assert.ok(bytes.length > 0.99 * size);
   const chunk = Buffer.alloc(size - bytes.length, 65);
   chunk.writeUInt32BE(chunk.length - 12);
-  chunk.write("qaIt", 4);
+  chunk.write("qaItMCP-test-ancillary", 4);
   chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
   return Buffer.concat([bytes.subarray(0, -12), chunk, bytes.subarray(-12)]);
 }
@@ -68,7 +73,8 @@ async function attachments({ channel, clientId, endpoint, bearer, metadata, deli
     assert.ok(Date.parse(result.expiresAt) > Date.now() && Date.parse(result.expiresAt) <= Date.now() + 1800000);
     const packet = await deliver(result.assetRef, n);
     assert.ok(packet.includes("image/png"));
-    assert.ok(!packet.includes("qaIt") && packet.length < MiB);
+    assert.ok(!packet.includes("qaItMCP-test-ancillary"));
+    assert.ok(n === 1 ? packet.length < MiB : packet.length > 4 * MiB && packet.length < 10 * MiB);
   }
   const row = await Client.findById(clientId).select("+attachmentBudget").lean();
   assert.equal(row.attachmentBudget.length, prior.attachmentBudget.length + 3);
@@ -233,7 +239,9 @@ async function personal({ call, receive, manage, claim, receipt, clientId }) {
     const job = await claim();
     assert.equal(job.requestId, ticket.requestId);
     assert.equal(job.asset.file.mime, "image/png");
-    assert.ok(Buffer.byteLength(job.asset.file.data, "base64") < MiB);
+    const clean = Buffer.from(job.asset.file.data, "base64");
+    assert.ok(n === 1 ? clean.length < MiB : clean.length > 4 * MiB && clean.length <= 10000000);
+    assert.ok(!clean.includes("qaItMCP-test-ancillary"));
     await receipt(ticket.requestId);
     await manage("removeAsset", undefined, item.assetRef);
   }

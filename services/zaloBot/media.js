@@ -188,9 +188,19 @@ async function encodePhoto(bytes, format, admin, channel = "zalo") {
     if (detected === "webp") image.flatten({ background: "white" });
   }
   const output = channel === "telegram" && detected === "webp" ? "jpg" : detected;
-  const clean = await image
-    .rotate()
-    .resize({ width: 2560, height: 2560, fit: "inside", withoutEnlargement: true })
+  const resize = (input, size) =>
+    input.rotate().resize({ width: size, height: size, fit: "inside", withoutEnlargement: true });
+  if (!admin && output === "png") {
+    // PNG quality enables palette quantization in sharp. It can take longer than
+    // the upload deadline for detailed photos. Strip metadata without quantizing.
+    const encode = size => resize(image.clone(), size).png({ compressionLevel: 4 }).toBuffer();
+    let png = await encode(2560);
+    // Allow for providers that use decimal MB. At 1500² even raw RGBA fits.
+    if (png.length > 10000000) png = await encode(1500);
+    check(png.length <= 10000000, "invalid", 400);
+    return { format: output, base64: png.toString("base64") };
+  }
+  const clean = await resize(image, 2560)
     .toFormat(output === "jpg" ? "jpeg" : output, { quality: 86 })
     .toBuffer();
   if (admin && clean.length > limit(detected)) {

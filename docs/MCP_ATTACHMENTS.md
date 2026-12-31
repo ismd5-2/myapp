@@ -68,7 +68,7 @@ Với Zalo trả lời tin cụ thể, chỉ đặt `replyMode: "plain_allowed"`
 
 ### Tài liệu, thoại và sticker
 
-- Zalo và Telegram nhận ảnh tĩnh `jpg png webp`, tối đa 24 triệu điểm ảnh, bỏ siêu dữ liệu và thu về cạnh tối đa 2.560 px. Telegram yêu cầu tỷ lệ tối đa 20:1 và chuyển WebP sang JPEG.
+- Zalo và Telegram nhận ảnh tĩnh `jpg png webp`, tối đa 24 triệu điểm ảnh, bỏ siêu dữ liệu và thu về cạnh tối đa 2.560 px. Nếu PNG sau xử lý vẫn trên 10.000.000 byte, máy chủ giảm cạnh tối đa về 1.500 px để đáp ứng cả cách tính MB thập phân. Telegram yêu cầu tỷ lệ tối đa 20:1 và chuyển WebP sang JPEG.
 - Danh sách định dạng khác của hai bot gồm `aac pdf doc xls ppt docx xlsx pptx odt ods odp rtf txt csv zip rar 7z gz mp3 m4a wav mp4 mov gif`. Telegram nhận thêm `ogg` Opus. Chỉ dùng tập con đã cấp cho đích. Định dạng không được phép, tệp sai chữ ký hoặc tệp nén vượt ngưỡng an toàn bị chặn. Máy quét clamd phải hoạt động cho tài liệu và thoại. Tệp XLSX giới hạn 300 mục và 8 MiB sau giải nén để chống bom nén.
 - Tải theo bảng trên với `format: "pdf"`, `"aac"` (thoại Zalo) hoặc `"ogg"` (thoại Telegram). Xem trước bằng công cụ của đích. Ví dụ đối số của `zalo_send_file`, `telegram_send_file`, `zalo_send_voice` hoặc `telegram_send_voice` là `{"groupRef":"GROUP_REF","assetRef":"ASSET_REF","eventId":"order-418-doc"}`. Dùng mã sự kiện riêng cho từng nội dung. Telegram gửi AAC như tài liệu.
 - Sticker của hai bot dùng ID ở nhà cung cấp. Gọi `zalo_asset_upload` hoặc `telegram_asset_upload` với `{"groupRef":"GROUP_REF","format":"sticker","alias":"Chào","sticker":"PROVIDER_ID"}`, sau đó gọi `zalo_send_sticker` hoặc `telegram_send_sticker` bằng mã nhận được. Không tải nhị phân vào trường sticker.
