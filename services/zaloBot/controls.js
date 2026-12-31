@@ -59,7 +59,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         check(result.matchedCount || result.upsertedCount, "stale");
         if (action === "aiStop") {
           await Delivery.updateMany(
-            { source: "mcp", state: { $in: ["pending_approval", "queued"] } },
+            { source: { $in: ["mcp", "consent"] }, state: { $in: ["pending_approval", "queued"] } },
             { $set: { state: "cancelled", reason: "stopped", finishedAt: entry.at }, $unset: { body: 1, proof: 1 } },
             { session }
           );

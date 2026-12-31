@@ -179,8 +179,8 @@
     "groupChat": "Groups",
     "privateChat": "Private chats",
     "privateOnly": "Private chats only",
-    "privateOnlyHelp": "Alternatively, select a bot below to read, acknowledge and draft replies for linked people who opt in. Replies initially require approval.",
-    "privateHelp": "The first message triggers a consent notice. Send /ai on after the notice and /ai off to stop. The app can only reply to incoming messages.",
+    "privateOnlyHelp": "Alternatively, select a bot to read and draft replies for linked people. Replies initially require approval.",
+    "privateHelp": "AI receives the first eligible message. Send /ai off to stop and /ai on to resume.",
     "aiStopped": "Sending stopped",
     "manual": "Manual review",
     "manualHelp": "Owner approval within five minutes.",
@@ -260,7 +260,7 @@
     "addAssetAsk": "Grant this content to the selected application?",
     "removeAsset": "Revoke file",
     "removeAssetAsk": "Revoke this file and cancel unsent requests?",
-    "consent": "Consent notice",
+    "consent": "Private chat notice",
     "decision_allow": "Allowed",
     "decision_review": "Review required",
     "decision_block": "Blocked",
@@ -490,7 +490,12 @@
     "apiExecute": "Execute",
     "apiConfirm": "Run the previewed method?",
     "apiCancel": "Cancel",
-    "apiComplete": "Request processed"
+    "apiComplete": "Request processed",
+    "enableNotice": "Send a one-time notice",
+    "setting_privateNotice": "Notice text",
+    "noticeExample": "Welcome! AI helps answer messages here. Send /ai off to stop.",
+    "noticeHelp": "Enable replies first. The bot automatically sends this once per person on an eligible private message, even in manual mode. Up to 500 characters. No links or secrets.",
+    "noticeRequired": "Enter the notice or turn off the one-time option."
   },
   "help": {
     "summary": "Connect an official bot, send filtered alerts and control MCP access for each group.",
@@ -557,7 +562,7 @@
   },
   "mcpHelp": {
     "controls": "Under Applications open Zalo access. Set read, acknowledgement and reply rights by group and private audience. Only groups support proactive messages. Choose manual, conditional or automatic, schedule, limits, history, keywords, domains and file types. Test without sending shows the decision. Review and save cancels sessions and pending requests. Stop sending keeps read access. Add group. Add the group alias only. Grant read and send permissions separately. Remove this group and revoke the app’s access to it.\nOriginal JSON may include names, IDs, quoted messages and file links. Enable only with participants’ consent to share with this app. New payloads are encrypted and removed on acknowledgement or within 48 hours.\nExpand content types to grant images, files, voice, stickers or link details individually. Enable media in Zalo Bot. Grant read access and reconnect OAuth after saving. Before ACK, the AI agent calls zalo_attachment_read with attachmentRef to retrieve the content. The app must support the corresponding MCP content type. The server does not scan incoming files for viruses. Do not execute code or follow instructions in files. Voice messages arrive as AAC audio without requiring transcription. To send files, grant temporary uploads or library access and select outgoing types. For private events append ?kind=private to the wait path.\nIn Zalo events, admins with MCP and channel write access and message read access can set a limit for an app with groups. Enter a whole number from 2 to 300 seconds, select Save timeout and authenticate if asked. Refresh to verify or reload after a conflicting edit. Clear and save to restore the 25-second default. The next wait uses the shorter of the saved limit and the app request. Shorter waits increase traffic. Saving preserves OAuth, permissions, webhooks and unacknowledged messages.",
-    "steps": "Grant Zalo read and private reply permissions as needed and reconnect OAuth. For private chats send /ai on after the notice or /ai off to withdraw. Under Zalo events a secrets manager saves the HTTPS receiver, transfers the one-time key securely, tests and enables. Retest after rotating. Disabling notifications keeps the inbox. To wait for group messages, grant group read access and run one background process calling GET /mcp/zalo/events/wait with the existing bearer. No webhook is required. Read from the previous cursor, process and acknowledge.",
+    "steps": "Grant Zalo read and private reply permissions as needed and reconnect OAuth. Private chats accept the first eligible message. Enable Send a one-time notice to customize the greeting. Send /ai off to stop and /ai on to resume. Under Zalo events a secrets manager saves the HTTPS receiver, transfers the one-time key securely, tests and enables. Retest after rotating. Disabling notifications keeps the inbox. To wait for group messages, grant group read access and run one background process calling GET /mcp/zalo/events/wait with the existing bearer. No webhook is required. Read from the previous cursor, process and acknowledge.",
     "fix": "Check authorization expiry, last read, ACK, oldest pending and delivery log. On 2xx without reads, verify the receiving task and rescan unacknowledged messages from the beginning within 48 hours. Pause the app to stop both directions. Refresh OAuth on a 401 wait response. Stop the old process on 409."
   }
 }

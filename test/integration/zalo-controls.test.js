@@ -165,30 +165,49 @@ test(
     full.markModified("zalo");
     await full.save();
     const privateList = async () => inbox.call(admin, full, "zalo_private_messages_list", {});
-    const direct = async text => {
-      const m = { ...message, chat: { chat_type: "PRIVATE", id: "direct" }, message_id: id(), date: Date.now(), text };
+    const notices = [];
+    const deliveries = require("../../services/zaloBot/outbox");
+    t.mock.method(require("../../services/jobQueue"), "enqueueDurable", async () => true);
+    const direct = async (text, date = Date.now()) => {
+      const m = { ...message, chat: { chat_type: "PRIVATE", id: "direct" }, message_id: id(), date, text };
       const outbox = {
         count: async () => true,
         record: async row => {
-          assert.match(row.payload.text, /JSON/);
-          await Delivery.create({
-            _id: hash("consent", row.target._id, row.eventId),
-            owner,
-            target: row.target._id,
-            source: "consent",
-            state: "accepted",
-            finishedAt: new Date()
-          });
+          if (await deliveries.record(row)) notices.push(row.payload.text);
         }
       };
       await inbox.ingest(bot, m, text, access, outbox, { event_name: "message.text.received", message: m });
     };
     await direct("First");
+    assert.equal((await privateList()).messages[0].rawWebhook.message.text, "First");
+    assert.deepEqual(notices, []);
+    const now = Date.now();
+    await direct("/ai off", now);
+    full.generation = id();
+    full.zalo.privatePolicy.allowReply = true;
+    full.zalo.privatePolicy.privateNotice = "Hello";
+    full.markModified("zalo");
+    await full.save();
+    await direct("/ai on", now - 1);
+    await direct("Blocked", now + 1);
     assert.equal((await privateList()).messages.length, 0);
-    await direct("/ai on");
-    await direct("Second");
-    assert.equal((await privateList()).messages[0].rawWebhook.message.text, "Second");
-    await direct("/ai off");
+    assert.deepEqual(notices, []);
+    await direct("/ai on", now + 2);
+    await direct("Old", now + 1);
+    await Promise.all([direct("A", now + 3), direct("B", now + 4)]);
+    assert.equal((await privateList()).messages.length, 2);
+    assert.deepEqual(notices, ["Hello"]);
+    await direct("/ai off", now + 5);
+    await direct("/ai on", now + 6);
+    await direct("C", now + 7);
+    assert.equal((await privateList()).messages.length, 1);
+    assert.deepEqual(notices, ["Hello"]);
+    await inbox.close(bot, { chat: { id: "direct" }, from: message.from });
+    assert.equal((await privateList()).messages.length, 0);
+    await direct("D", now + 8);
+    assert.equal((await privateList()).messages.length, 1);
+    assert.deepEqual(notices, ["Hello"]);
+    await direct("/ai off", now + 9);
     assert.equal((await privateList()).messages.length, 0);
     assert.equal(await Event.countDocuments({ kind: "PRIVATE", body: { $exists: true } }), 0);
     await t.test("group signals are scoped, paged and independent of webhook configuration", async () => {

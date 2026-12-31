@@ -22,7 +22,7 @@ const options = {
 };
 test("Zalo media over OAuth with separate group and private grants", { ...options, timeout: 180000 }, scenario(true));
 test(
-  "Zalo pairing and an isolated MCP client with real PKCE, manual consent, deduplication and revocation",
+  "Zalo pairing and an isolated MCP client with real PKCE, first-message delivery, one-time notice and revocation",
   options,
   scenario(false)
 );
@@ -198,9 +198,6 @@ function scenario(mediaFlow, mode) {
       };
       if (mode === "combined") {
         const sendInbound = (kind, text) => webhook({ ...message(kind, text), date: Date.now() });
-        await sendInbound("PRIVATE", "Xin");
-        await worker.deliver({ requestId: (await Delivery.findOne({ source: "consent" }))._id });
-        await sendInbound("PRIVATE", "/ai on");
         return require("../helpers/zalo-combined-wait")(t, {
           endpoint,
           bearer: auth.bearer,
@@ -238,9 +235,6 @@ function scenario(mediaFlow, mode) {
         (await invoke("group_preview", { groupRef, text: "**Chào**", parse_mode: "markdown" })).decision,
         "review"
       );
-      await webhook({ ...message("PRIVATE", "Xin"), date: Date.now() });
-      await worker.deliver({ requestId: (await Delivery.findOne({ source: "consent" }))._id });
-      await webhook({ ...message("PRIVATE", "/ai on"), date: Date.now() });
       const requests = [];
       transport.fetchJSON.mock.mockImplementation(async (url, opts) => {
         requests.push([url.pathname.split("/").pop(), opts.body]);
@@ -631,7 +625,13 @@ function scenario(mediaFlow, mode) {
     );
     assert.ok((await q(path + "/zalo-policy", { ...groupSettings, action: "save" })).reconnect);
     await q(path + "/zalo-policy", { ...groupSettings, action: "save" }, 409);
-    const personal = { ...policy, rawWebhook: false, allowInitiate: false, audience: "linked" };
+    const personal = {
+      ...policy,
+      rawWebhook: false,
+      allowInitiate: false,
+      audience: "linked",
+      privateNotice: "Xin chào! Gửi /ai off để dừng."
+    };
     await q(path + "/zalo-policy", { revision: 1, policy: personal, action: "save" });
     const app = await adminClient();
     assert.equal(app.tools.length, 10);
@@ -699,12 +699,16 @@ function scenario(mediaFlow, mode) {
     assert.deepEqual(idle.events, []);
     assert.equal(idle.hasMore, false);
     await t.test("a token expiring during a wait returns the OAuth challenge", async () => {
-      const expires = new Date(Date.now() + 1000);
-      await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": expires } });
-      const expiring = wait(bearer);
-      await until(waiting);
-      assert.equal((await expiring).status, 401);
-      await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": saved.grant.accessUntil } });
+      // Expire the fixture only after the server has claimed the wait.
+      // A slow machine may otherwise reject the token before admission.
+      const expiring = wait(bearer, { timeout: 2 });
+      try {
+        await until(waiting);
+        await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": new Date(Date.now() - 1) } });
+        assert.equal((await expiring).status, 401);
+      } finally {
+        await Registration.updateOne({ _id: client.id }, { $set: { "grant.accessUntil": saved.grant.accessUntil } });
+      }
     });
     const events = [];
     const original = transport.fetchJSON;
@@ -863,13 +867,17 @@ function scenario(mediaFlow, mode) {
     assert.equal((await Delivery.findById(ticket.requestId)).state, "accepted");
     assert.equal(sent.at(-1).chat_id, "raw-GROUP");
     assert.equal((await send("archive", { requestId: ticket.requestId })).text, reply.text);
-    await inbound("PRIVATE", "Lời đầu tiên");
-    const prompt = await Delivery.findOne({ source: "consent" });
-    assert.ok(prompt);
+    await inbound("PRIVATE", "Not linked", { from: { id: "other", is_bot: false } });
     assert.equal(await Event.countDocuments({ kind: "PRIVATE" }), 0);
-    await worker.deliver({ requestId: prompt._id });
-    await inbound("PRIVATE", "/ai on");
-    await inbound("PRIVATE", "Hỏi riêng");
+    const first = { ...message("PRIVATE", "Hỏi riêng"), date: Date.now() };
+    await webhook(first);
+    await webhook(first);
+    assert.equal(await Event.countDocuments({ kind: "PRIVATE" }), 1);
+    const notice = await Delivery.findOne({ topic: "privateNotice" });
+    await worker.deliver({ requestId: notice._id });
+    assert.equal(sent.at(-1).text, personal.privateNotice);
+    await inbound("PRIVATE", "Tin khác");
+    assert.equal(await Delivery.countDocuments({ source: "consent" }), 1);
     const dm = (await invoke("private_messages_list")).messages[0];
     assert.equal(dm?.text, "Hỏi riêng");
     assert.equal(dm.rawWebhook, undefined);
@@ -894,6 +902,7 @@ function scenario(mediaFlow, mode) {
     assert.equal((await Delivery.findById(privateTicket.requestId)).state, "accepted");
     assert.equal(sent.at(-1).chat_id, "raw-PRIVATE");
     await inbound("PRIVATE", "/ai off");
+    await inbound("PRIVATE", "Không xử lý");
     assert.equal((await invoke("private_messages_list")).messages.length, 0);
     const queued = await invoke("group_send", { groupRef, text: "Chào nhóm", eventId: "stopped" });
     assert.equal(queued.state, "queued");

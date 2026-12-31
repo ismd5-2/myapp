@@ -124,12 +124,23 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       )
         return false;
     }
-    if (row.source === "consent")
-      return !!(await inbox.activeClient(access, {
+    if (row.source === "consent") {
+      const server = await controls.read();
+      if (server.stopped || row.controlEpoch !== server.epoch) return false;
+      const client = await inbox.activeClient(access, {
         _id: target.client,
         generation: target.generation,
         owner: target.owner
-      }));
+      });
+      const policy = client?.[channel]?.privatePolicy;
+      return !!(
+        policy?.readIncoming &&
+        policy.allowReply &&
+        !policy.stopped &&
+        policy.privateNotice &&
+        policy.privateNotice === unwrap(row.body).text
+      );
+    }
     if (row.source === "mcp") return authorizedClient(row, bot, target);
     const user = await actor(row.owner);
     if (row.source === "proof") return target.kind === "PRIVATE" || permitted(user, "groups.manage");

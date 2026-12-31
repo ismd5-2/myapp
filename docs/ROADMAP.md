@@ -1,3 +1,7 @@
+## [Nghiệm thu chat riêng · 1.204.0](TELEGRAM_BOT.md#thông-báo-một-lần)
+
+Với bot thử đã được phép, đối chiếu tin đầu, gửi trùng, thông báo tùy chỉnh và phản hồi. Thử dừng, kết nối lại rồi bật lại. Kiểm tra nhóm và tài khoản ngoài phạm vi vẫn bị cách ly.
+
 ## [Quét tệp Zalo · 1.203.1](ZALO_CLAMD.md)
 
 Sau khi bật máy quét, kiểm tra PING và quét 10 MiB ngay trong app. Dùng từng tin riêng khác nhau để thử thoại AAC, tệp MP3 và PDF. Đối chiếu trạng thái với người nhận. Kiểm tra quá cỡ, sai định dạng và từ chối khi mất máy quét trong môi trường cô lập.

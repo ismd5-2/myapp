@@ -61,6 +61,7 @@ window.mcpZalo = ({
       const rights = [p?.stopped ? t("aiStopped") : t(p?.mode || "manual")];
       if (p) {
         if (p.audience !== "off") rights.push(t("audience_" + p.audience));
+        if (p.privateNotice) rights.push(t("enableNotice"));
         if (p.incomingTypes?.length)
           rights.push(labelFor("incomingTypes") + " · " + p.incomingTypes.map(v => t("receive_" + v)).join(", "));
         rights.push(...[...grants, ...extras].filter(k => p[k]).map(labelFor));
@@ -265,7 +266,31 @@ window.mcpZalo = ({
         fields[k].addEventListener("change", () => {
           if (fields[k].checked) fields.readIncoming.checked = true;
         });
-      form.append(controls, cap(t("sendMode")));
+      form.append(controls);
+      if (!group && data[channel + "PrivateReply"]) {
+        const section = box("d-flex flex-column gap-2");
+        const toggle = input(section, "enableNotice", !!p.privateNotice, "checkbox", t("enableNotice"));
+        delete readers.enableNotice;
+        const label = el("label", labelFor("privateNotice"), "fw-semibold text-break");
+        const notice = el("textarea", "", "form-control form-control-sm mt-2");
+        notice.dataset[channel + "Field"] = "privateNotice";
+        notice.maxLength = 500;
+        notice.rows = 3;
+        notice.value = p.privateNotice || "";
+        notice.placeholder = t("noticeExample");
+        label.append(notice);
+        section.append(label, hint("noticeHelp"));
+        const refreshNotice = () => {
+          toggle.disabled = !fields.allowReply.checked;
+          label.hidden = notice.disabled = toggle.disabled || !toggle.checked;
+          notice.required = !notice.disabled;
+        };
+        for (const n of [toggle, fields.allowReply, fields.readIncoming]) n.addEventListener("change", refreshNotice);
+        refreshNotice();
+        readers.privateNotice = () => (notice.disabled ? undefined : notice.value.trim().normalize("NFC"));
+        form.append(section);
+      }
+      form.append(cap(t("sendMode")));
       const modes = box("row g-3 mx-0");
       for (const mode of ["manual", "conditional", "auto"]) {
         const col = box("col-12 col-lg-4 px-1 min-w-0");
@@ -423,13 +448,14 @@ window.mcpZalo = ({
               if (!(await App.confirm(scope + "\n" + t("stopAIConfirm"))) || !current()) return;
               await submit({ action });
             } else {
-              for (const n of form.querySelectorAll("input"))
+              for (const n of form.querySelectorAll("input, textarea"))
                 if (!n.checkValidity()) {
                   const parent = n.closest("details");
                   if (parent) parent.open = true;
                   n.reportValidity();
                   return;
                 }
+              if (readers.privateNotice?.() === "") return App.toast(t("noticeRequired"), true);
               const policy = { ...p };
               for (const [k, get] of Object.entries(readers)) policy[k] = get();
               for (const k of extras) if (!policy[k] && !Object.hasOwn(p, k)) delete policy[k];

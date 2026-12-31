@@ -22,7 +22,7 @@ const options = {
 };
 test("Telegram combined poll and read-only status over real OAuth", options, scenario(true));
 test(
-  "Telegram pairing and an isolated MCP client with real PKCE, manual consent, deduplication and revocation",
+  "Telegram pairing and an isolated MCP client with real PKCE, first-message delivery, one-time notice and revocation",
   { ...options, timeout: 180000 },
   scenario(false)
 );
@@ -374,7 +374,13 @@ function scenario(combined) {
         name: "Telegram fixture",
         durationHours: 0,
         telegramGroups: [{ groupRef, automatic: true, policy }],
-        privatePolicy: { ...policy, rawWebhook: false, allowInitiate: false, audience: "linked" }
+        privatePolicy: {
+          ...policy,
+          rawWebhook: false,
+          allowInitiate: false,
+          audience: "linked",
+          privateNotice: "Xin chào! Gửi /ai off để dừng."
+        }
       },
       201
     );
@@ -404,10 +410,6 @@ function scenario(combined) {
       return result.structuredContent;
     };
     if (combined) {
-      await post(update("Xin"));
-      const prompt = await Delivery.findOne({ source: "consent" });
-      await worker.deliver({ requestId: prompt._id });
-      await post(update("/ai on"));
       return require("../helpers/zalo-combined-wait")(t, {
         channel: "telegram",
         endpoint,
@@ -479,14 +481,13 @@ function scenario(combined) {
     });
     assert.equal(sent.at(-1).message_thread_id, 88);
     assert.equal(sent.at(-1).chat_id, "-100123");
-    await post(update("Xin chào"));
-    const prompt = await Delivery.findOne({ source: "consent" });
-    assert.ok(prompt);
-    await worker.deliver({ requestId: prompt._id });
-    assert.equal(await Event.countDocuments({ kind: "PRIVATE" }), 0);
-    await post(update("/ai on"));
     const dm = update("Hỏi riêng");
     await post(dm);
+    await post(dm);
+    assert.equal(await Event.countDocuments({ kind: "PRIVATE" }), 1);
+    const notice = await Delivery.findOne({ topic: "privateNotice" });
+    await worker.deliver({ requestId: notice._id });
+    assert.equal(sent.at(-1).text, client.telegram.privatePolicy.privateNotice);
     const personal = (await invoke("private_messages_list")).messages[0];
     assert.equal(personal?.text, "Hỏi riêng");
     assert.equal(personal.rawWebhook, undefined);
@@ -558,7 +559,9 @@ function scenario(combined) {
     assert.equal(photos.length, 1);
     assert.ok(photos[0].includes('name="caption_entities"\r\n\r\n[{"type":"bold","offset":0,"length":2}]'));
     assert.ok(photos[0].includes('"message_id":' + incoming.message.message_id));
+    assert.equal(await Delivery.countDocuments({ source: "consent" }), 1);
     await post(update("/ai off"));
+    await post(update("Không xử lý"));
     assert.equal((await invoke("private_messages_list", { onlyUnacknowledged: false })).messages.length, 0);
     await require("../helpers/mcp-attachments").attachments({
       endpoint,

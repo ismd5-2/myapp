@@ -1,11 +1,12 @@
 "use strict";
 const { forChannels } = require("./channels");
-const { hash, id, day, wrap, message } = require("./common");
+const { hash, id, day, wrap } = require("./common");
+const controlsByChannel = require("./controls");
 const signalsByChannel = require("./signals");
 
-module.exports = forChannels(({ channel, label, models, select }) => {
+module.exports = forChannels(({ channel, models, select }) => {
   const { Target, Delivery } = models;
-  const { Conversation, Event } = models;
+  const { Conversation, Event, PrivatePreference } = models;
   const { change } = select(signalsByChannel);
   const asTarget = c => ({
     _id: c._id,
@@ -54,11 +55,45 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     });
     if (groups.length) await cancel({ bot: target.bot, target: { $in: groups } });
   }
+  const active = { $or: [{ startedAt: { $type: "date" } }, { agreedAt: { $type: "date" } }] };
+  // Telegram timestamps have second precision. Order commands sharing a
+  // second by the message number in this private chat. On a tie, stop wins.
+  function position(m) {
+    const sequence = channel === "telegram" && m.message_id ? Number(m.message_id) : 0;
+    return { since: new Date(m.date || Date.now()), sequence };
+  }
+  async function preference(peer, m, off) {
+    const { since, sequence } = position(m);
+    if (!off && +since < Date.now() - 300000) return false;
+    try {
+      await PrivatePreference.updateOne(
+        {
+          _id: peer,
+          $or: [
+            { since: null },
+            { since: { $lt: since } },
+            { since, sequence: off ? { $lte: sequence } : { $lt: sequence } }
+          ]
+        },
+        { $set: { since, sequence, off } },
+        { upsert: true }
+      );
+      return true;
+    } catch (e) {
+      if (e.code === 11000) return false;
+      throw e;
+    }
+  }
+  // Opening the store help menu closes outstanding work. Only a stop or
+  // actual handoff to staff should persistently disable future messages.
+  async function close(bot, m) {
+    await withdraw(await Conversation.find({ bot: bot._id, peer: peerKey(bot, m) }).lean());
+  }
   async function off(bot, m) {
     const peer = peerKey(bot, m);
-    await withdraw(await Conversation.find({ bot: bot._id, peer }).lean());
+    if (await preference(peer, m, true)) await close(bot, m);
   }
-  async function consent(bot, client, m, value, outbox) {
+  async function open(bot, client, m, value) {
     const peer = peerKey(bot, m);
     const filter = { client: client._id, generation: client.generation, peer };
     const linked = await Target.findOne({
@@ -73,38 +108,63 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       (!linked || (!bot.privateLink && String(linked.owner) !== String(bot.owner)))
     )
       return;
-    const prev = await Conversation.findOne(filter).select("+chat").lean();
-    if (prev && prev.expires <= new Date()) {
-      await withdraw([prev]);
+    if (value === "/ai on") {
+      await preference(peer, m, false);
       return;
     }
-    if (prev?.agreedAt) {
-      if (value === "/ai on" || m.date < prev.agreedAt.getTime()) return;
-      return asTarget(prev);
+    const state = await PrivatePreference.findById(peer).lean();
+    if (state?.off || +state?.since > m.date || (+state?.since === m.date && position(m).sequence <= state.sequence))
+      return;
+    let row = await Conversation.findOne(filter).select("+chat").lean();
+    if (row && (row.expires <= new Date() || !(row.startedAt || row.agreedAt))) {
+      // Retire a pending legacy prompt without losing this incoming message.
+      await withdraw([row]);
+      row = null;
     }
-    if (prev && value === "/ai on") {
-      // A user cannot accidentally opt in before the notice is delivered.
-      const accepted = await Delivery.exists({
-        _id: prev.promptId,
-        target: prev._id,
-        source: "consent",
-        state: "accepted",
-        finishedAt: { $lte: new Date(m.date) }
-      });
-      if (accepted)
-        await Conversation.updateOne(
-          { ...filter, _id: prev._id, agreedAt: null },
+    if (!row) {
+      const target = id();
+      try {
+        row = await Conversation.findOneAndUpdate(
+          filter,
           {
-            $set: { agreedAt: new Date(), expires: new Date(Date.now() + 30 * day) }
-          }
-        );
-      return;
+            $setOnInsert: {
+              ...filter,
+              _id: target,
+              target,
+              bot: bot._id,
+              owner: bot.owner,
+              kind: "PRIVATE",
+              revision: id(),
+              linkedTarget: linked?._id,
+              chat: wrap(m.chat.id),
+              startedAt: new Date(),
+              expires: new Date(Date.now() + 30 * day)
+            }
+          },
+          { upsert: true, returnDocument: "after" }
+        )
+          .select("+chat")
+          .lean();
+      } catch (e) {
+        if (e.code !== 11000) throw e;
+        row = await Conversation.findOne(filter).select("+chat").lean();
+      }
+      if (!row) return;
+      // Close the race with /ai off while the handle was being allocated.
+      const current = await PrivatePreference.findById(peer).lean();
+      if (current?.off || (current?.since && +current.since !== +state?.since)) {
+        if (current?.off) await withdraw([row]);
+        return;
+      }
     }
-    if (prev) return;
-    const name = client.name;
-    if (!message.safeParse(name).success || /[\d]{6}|\/ai\b|@/iu.test(name)) return;
-    // One prompt per chat per day and a global cap against budget exhaustion.
-    if (!(await outbox.count("ai-prompt." + peer, 1, new Date(Date.now() + day)))) return;
+    return { ...asTarget(row), peer, notified: !!state?.noticeId };
+  }
+
+  async function notice(bot, client, target, outbox) {
+    const policy = client[channel].privatePolicy;
+    if (!policy.privateNotice || target.notified || policy.stopped || !policy.allowReply) return;
+    if ((await select(controlsByChannel).read()).stopped) return;
+    const eventId = id();
     if (
       !(await outbox.count(
         "ai-prompts." + bot._id + "." + Math.floor(Date.now() / day),
@@ -113,56 +173,14 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       ))
     )
       return;
-    const target = id(),
-      eventId = id();
-    const promptId = hash("consent", target, eventId);
-    const row = await Conversation.create({
-      ...filter,
-      _id: target,
-      target,
-      bot: bot._id,
-      owner: bot.owner,
-      kind: "PRIVATE",
-      revision: id(),
-      promptId,
-      linkedTarget: linked?._id,
-      chat: wrap(m.chat.id),
-      expires: new Date(Date.now() + day)
-    });
-    const text =
-      bot.language === "en"
-        ? "Send /ai on to share your next messages with " +
-          name +
-          " and the bot owner for replies. The service keeps incoming text for up to 48 hours. Avoid sharing secrets. Send /ai off to stop."
-        : "Gửi /ai on để chia sẻ tin nhắn tiếp theo với " +
-          name +
-          " và chủ bot để trả lời. Hệ thống giữ nội dung tin đến tối đa 48 giờ. Không gửi thông tin bí mật. Gửi /ai off để dừng.";
     await outbox.record({
       bot,
-      target: asTarget(row),
+      target,
       source: "consent",
-      topic: "consent",
+      topic: "privateNotice",
       eventId,
       client,
-      payload: {
-        text:
-          text +
-          (client[channel].privatePolicy.incomingTypes?.length
-            ? bot.language === "en"
-              ? " Includes selected attachments and links."
-              : " Bao gồm các tệp và liên kết được phép."
-            : "") +
-          (client[channel].privatePolicy.transcribe
-            ? bot.language === "en"
-              ? " Voice can be shared with a transcription service."
-              : " Tin thoại có thể được chuyển đến dịch vụ chuyển giọng nói thành chữ."
-            : "") +
-          (client[channel].privatePolicy.rawWebhook
-            ? bot.language === "en"
-              ? " This includes " + label + " message JSON with your name, IDs and file metadata."
-              : " Chia sẻ cả dữ liệu JSON của tin " + label + ", gồm tên, mã định danh và thông tin tệp."
-            : "")
-      }
+      payload: { text: policy.privateNotice }
     });
   }
 
@@ -176,11 +194,12 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       expires: { $gt: new Date() }
     };
     if (row.source === "consent") {
-      filter.promptId = row._id;
-      filter.agreedAt = null;
+      // Never dispatch queued legacy /ai on prompts after upgrade.
+      if (row.topic !== "privateNotice" || !row.client || !row.generation) return null;
+      Object.assign(filter, { client: row.client, generation: row.generation, ...active });
     } else {
       if (!row.replyToMessageRef || !row.client || !row.generation) return null;
-      Object.assign(filter, { client: row.client, generation: row.generation, agreedAt: { $type: "date" } });
+      Object.assign(filter, { client: row.client, generation: row.generation, ...active });
       if (
         !(await Event.exists({
           _id: row.replyToMessageRef,
@@ -199,6 +218,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     const c = await Conversation.findOne(filter).select("+chat").lean();
     if (!c?.chat) return null;
     if (
+      row.source === "consent" &&
+      !(await PrivatePreference.exists({ _id: c.peer, noticeId: row._id, off: { $ne: true } }))
+    )
+      return null;
+    if (
       c.linkedTarget &&
       !(await Target.exists({ _id: c.linkedTarget, kind: "PRIVATE", state: "active", bot: row.bot }))
     )
@@ -206,5 +230,5 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     return asTarget(c);
   }
 
-  return { consent, cancel, unlink, off, privateTarget, asTarget };
+  return { active, open, close, notice, cancel, unlink, off, privateTarget, asTarget };
 });

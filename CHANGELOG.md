@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Zalo](docs/ZALO_MCP_DIALOGUE.md#thông-báo-một-lần) và [Telegram](docs/TELEGRAM_BOT.md#thông-báo-một-lần) 1.204.0 nhận tin riêng đầu tiên qua MCP, bỏ tin nhắn yêu cầu kích hoạt và cho phép đặt lời chào một lần. Lệnh `/ai off` được ghi nhớ khi kết nối lại.
+
 - [MCP 1.203.1](docs/MCP_ATTACHMENTS.md) phân biệt thiếu cấu hình quét, lỗi clamd, tệp bị chặn, lỗi định dạng và quyền khi tải lên Zalo, Telegram. Zalo kiểm tra khung MP3 gửi đi. AWS hỗ trợ [gắn socket riêng cho Zalo](docs/ZALO_CLAMD.md) sau khi quản trị viên chuẩn bị máy quét. Không tự bật dịch vụ.
 
 - [MCP 1.203.0](docs/MCP_ATTACHMENTS.md) thêm GET tải tệp gốc cho Zalo, Telegram, Fanpage và Messenger cá nhân bằng OAuth. Muse có thể tự phiên âm. Tệp tối đa 10 MiB, bản sao mã hóa dọn trong 24 giờ. Tải trước ACK. Ảnh gốc có thể chứa vị trí EXIF.

@@ -146,7 +146,7 @@
     "store_wallet_view": "Wallet view",
     "store_support_tickets": "Support tickets",
     "store_campaigns": "Campaigns",
-    "store_ai_consent_via_mcp": "AI consent via MCP",
+    "store_ai_consent_via_mcp": "AI support via MCP",
     "store_stock_alerts": "Stock alerts",
     "store_stars_checkout": "Stars checkout",
     "store_save_draft": "Save draft",
@@ -1046,7 +1046,7 @@
   },
   "mcpHelp": {
     "controls": "Under Applications open Telegram access. Set read, acknowledgement and reply rights by group and private audience. Only groups support proactive messages. Choose manual, conditional or automatic, schedule, limits, history, keywords, domains and file types. Test without sending shows the decision. Review and save cancels sessions and pending requests. Stop sending keeps read access. Add group. Add the group alias only. Grant read and send permissions separately. Remove this group and revoke the app’s access to it.\nOriginal JSON may include names, IDs, quoted messages and file links. Enable only with participants’ consent to share with this app. New payloads are encrypted and removed on acknowledgement or within 48 hours.\nIn Telegram events, admins with MCP and channel write access and message read access can set a limit for an app with groups. Enter a whole number from 2 to 300 seconds, select Save timeout and authenticate if asked. Refresh to verify or reload after a conflicting edit. Clear and save to restore the 25-second default. The next wait uses the shorter of the saved limit and the app request. Shorter waits increase traffic. Saving preserves OAuth, permissions, webhooks and unacknowledged messages.\nUnder Content types, grant access to photos, static stickers, documents and Ogg Opus voice messages. Enable media under Telegram Bot settings and reconnect OAuth after changing permissions. Call telegram_attachment_read before ACK. Raw JSON and transcription are optional. Open unscanned incoming files in isolation. Append ?kind=private to wait for private messages.",
-    "steps": "Grant Telegram read and private reply permissions as needed and reconnect OAuth. For private chats send /ai on after the notice or /ai off to withdraw. Under Telegram events a secrets manager saves the HTTPS receiver, transfers the one-time key securely, tests and enables. Retest after rotating. Disabling notifications keeps the inbox.",
+    "steps": "Grant Telegram read and private reply permissions as needed and reconnect OAuth. Private chats accept the first eligible message. Enable Send a one-time notice to customize the greeting. Send /ai off to stop and /ai on to resume. Under Telegram events a secrets manager saves the HTTPS receiver, transfers the one-time key securely, tests and enables. Retest after rotating. Disabling notifications keeps the inbox.",
     "fix": "Check authorization expiry, last read, ACK, oldest pending and delivery log. On 2xx without reads, verify the receiving task and rescan unacknowledged messages from the beginning within 48 hours. Pause the app to stop both directions."
   }
 }

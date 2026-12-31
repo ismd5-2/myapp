@@ -144,7 +144,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
                 {
                   _id: target._id,
                   revision: target.revision,
-                  agreedAt: { $type: "date" },
+                  ...conversations.active,
                   expires: { $gt: new Date() }
                 },
                 { $set: { updatedAt: new Date() } },
@@ -170,7 +170,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         if (!waiting) return;
         for (const address of new Set(waiting)) waiters.notify(address);
         change(client.owner);
-        return;
+        return true;
       } catch (e) {
         if (e.code !== 11000) throw e;
         if (await Event.exists(key)) return;
@@ -185,7 +185,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       return;
     const text = safeIncoming(value);
     const media = value === null && webhook && webhook.event_name !== "message.text.received";
-    const consent = kind === "PRIVATE" && value === "/ai on";
+    const resume = kind === "PRIVATE" && value === "/ai on";
     // A granted app can read complete messages including URLs. The default
     // projection still rejects links. Never fetch or follow a supplied URL.
     const linkedText =
@@ -210,7 +210,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
         : media && webhook.message === m
           ? files.extract(webhook)
           : undefined;
-    if (!text && !raw && !consent && !item) return;
+    if (!text && !raw && !resume && !item) return;
     const filter = {
       owner: bot.owner,
       tool: channel + "_group_send",
@@ -261,9 +261,11 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       const full = policyFor(client, kind, group?._id).rawWebhook === true && raw;
       const attachment =
         item && policyFor(client, kind, group?._id).incomingTypes?.includes(item.type) ? item : undefined;
-      if (!text && !full && !consent && !attachment) continue;
-      const target = group || (await conversations.consent(bot, client, m, value, outbox));
-      if (target && (text || full || attachment)) await store(client, target, m, text, full || undefined, attachment);
+      if (!text && !full && !resume && !attachment) continue;
+      const target = group || (await conversations.open(bot, client, m, value));
+      if (!target || !(text || full || attachment)) continue;
+      const stored = await store(client, target, m, text, full || undefined, attachment);
+      if (stored && !group) await conversations.notice(bot, client, target, outbox);
     }
   }
   async function cancel(filter) {
@@ -320,7 +322,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
           ...scope(client),
           _id: row.target,
           revision: row.revision,
-          agreedAt: { $type: "date" },
+          ...conversations.active,
           expires: { $gt: new Date() }
         })
       );
@@ -624,6 +626,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     incomingBody,
     privateTarget: conversations.privateTarget,
     off: conversations.off,
+    close: conversations.close,
     unlink: conversations.unlink
   };
 });

@@ -56,10 +56,11 @@ async function voice({ t, clientId, post, invoke, endpoint, bearer, download }) 
   assert.equal((await get(refs, path + "?x=y")).status, 400);
   assert.equal((await get(refs, endpoint + "/telegram/attachments")).status, 403);
   assert.equal((await get({ ...refs, messageRef: id() })).status, 403);
-  const consent = await Conversation.findById(msg.conversationRef);
-  await Conversation.updateOne({ _id: msg.conversationRef }, { $unset: { agreedAt: 1 } });
+  const conversation = await Conversation.findById(msg.conversationRef);
+  assert.ok(conversation.startedAt);
+  await Conversation.updateOne({ _id: msg.conversationRef }, { $unset: { startedAt: 1 } });
   assert.equal((await get()).status, 403);
-  await Conversation.updateOne({ _id: msg.conversationRef }, { $set: { agreedAt: consent.agreedAt } });
+  await Conversation.updateOne({ _id: msg.conversationRef }, { $set: { startedAt: conversation.startedAt } });
   assert.equal(download.mock.callCount(), before);
   // Simulate the next day without advancing the OAuth session clock.
   await Event.collection.updateOne({ _id: msg.messageRef }, { $set: { createdAt: new Date(Date.now() - day) } });
