@@ -150,6 +150,10 @@ function createApp() {
         error ? res.status(error.status === 413 ? 413 : 400).end() : next()
       );
     }
+    // Raw upload endpoints perform OAuth admission before reading any bytes, including for wrong media types.
+    if (req.method === "POST" && /^\/mcp\/(?:zalo|telegram|facebook)\/assets$/.test(req.path)) return next();
+    // Parse the larger personal Messenger library request behind the Admin gates.
+    if (req.method === "POST" && req.path === "/api/admin/core/mcp/facebook/agent") return next();
     const parser =
       req.method === "POST" && /^\/api\/integrations\/github\/webhook\/?$/i.test(req.path)
         ? githubHookJson

@@ -79,7 +79,7 @@ class Monitor:
         f = next((files[reference] for _, files in self.rows if reference in files), None)
         if not f and hasattr(self,"agent"):
             f = self.agent.lookup(reference)
-        if not f or f.file_size > 2 * 1024 * 1024:
+        if not f or f.file_size > 10 * 1024 * 1024:
             raise ValueError()
         if f.is_e2ee_downloadable:
             if not f.direct_path.startswith("/") or f.direct_path.startswith("//") or "\\" in f.direct_path:

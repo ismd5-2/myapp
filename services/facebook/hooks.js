@@ -114,7 +114,7 @@ const bridge = z.discriminatedUnion("action", [
             .optional(),
           url: z.string().max(4096).optional(),
           type: z.enum(["image", "file", "voice", "audio", "sticker", "video", "document"]),
-          bytes: z.number().int().nonnegative().max(2097152)
+          bytes: z.number().int().nonnegative().max(require("../mcp/attachmentLimits").maxBytes)
         })
       )
       .max(8)

@@ -13,7 +13,7 @@ module.exports = async (req, res, next) => {
   // An MCP bearer is not a web session. Never inherit or clear an ambient
   // Admin session when an independent OAuth client contacts these endpoints.
   if (
-    /^\/mcp(?:\/oauth\/(?:authorize|token|revoke)|\/(?:zalo|telegram|facebook)\/(?:inbox\/status|events\/wait))?$/.test(
+    /^\/mcp(?:\/oauth\/(?:authorize|token|revoke)|\/(?:zalo|telegram|facebook)\/(?:assets|inbox\/status|events\/wait))?$/.test(
       req.path
     )
   )

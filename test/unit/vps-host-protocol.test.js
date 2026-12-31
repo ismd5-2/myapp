@@ -336,6 +336,8 @@ test(
         assert.ok(draining.includes(waitPath + "return 503; " + route));
       }
       assert.equal(output.split("proxy_read_timeout 315s;").length, 4);
+      assert.ok(output.includes("mcp/(?:zalo|telegram|facebook)/assets|api/admin/core/mcp/facebook/agent"));
+      assert.ok(output.includes("client_max_body_size 14m; client_body_timeout 120s; proxy_request_buffering off;"));
       assert.ok(output.includes("proxy_read_timeout 75s;"));
       assert.ok(draining.includes("location / { return 503; " + route));
       assert.match(

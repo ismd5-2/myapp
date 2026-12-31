@@ -89,6 +89,7 @@ function scenario(combined) {
       }
     );
     const photos = [];
+    let mediaRequest;
     const fixture = "18713:dummyForTests";
     const botUser = { id: 18713, is_bot: true, username: "fixture_bot", can_join_groups: true };
     let registered = { url: "https://elsewhere.invalid/webhook" };
@@ -118,6 +119,10 @@ function scenario(combined) {
       if (url.pathname.endsWith("/sendPhoto")) {
         photos.push(options.body);
         return response({ message_id: 800 + photos.length });
+      }
+      if (["sendDocument", "sendVoice", "sendSticker"].includes(url.pathname.split("/").at(-1))) {
+        mediaRequest = { method: url.pathname.split("/").at(-1), body: options.body };
+        return response({ message_id: 900 });
       }
       const data = JSON.parse(options.body);
       switch (url.pathname.split("/").at(-1)) {
@@ -548,6 +553,40 @@ function scenario(combined) {
     assert.ok(photos[0].includes('"message_id":' + incoming.message.message_id));
     await post(update("/ai off"));
     assert.equal((await invoke("private_messages_list", { onlyUnacknowledged: false })).messages.length, 0);
+    await require("../helpers/mcp-attachments").attachments({
+      endpoint,
+      channel: "telegram",
+      clientId: client.id,
+      bearer: connection.bearer,
+      metadata: { groupRef, alias: "Receipt" },
+      async deliver(assetRef, n) {
+        const args = { groupRef, assetRef };
+        assert.equal((await invoke("group_preview", args)).decision, "review");
+        const ticket = await invoke("group_send", { ...args, eventId: "binary-" + n });
+        await approveTicket(ticket);
+        await worker.deliver(ticket);
+        assert.equal((await Delivery.findById(ticket.requestId)).state, "accepted");
+        assert.equal(photos.length, 1 + [1, 5, 10].indexOf(n) + 1);
+        return photos.at(-1);
+      }
+    });
+    await require("../helpers/mcp-attachments").botFiles({
+      endpoint,
+      channel: "telegram",
+      clientId: client.id,
+      bearer: connection.bearer,
+      groupRef,
+      invoke,
+      async submit(ticket, method) {
+        await approveTicket(ticket);
+        mediaRequest = null;
+        await worker.deliver(ticket);
+        assert.equal((await Delivery.findById(ticket.requestId)).state, "accepted");
+        assert.equal(mediaRequest.method, method);
+        return mediaRequest.body;
+      }
+    });
+    await require("../helpers/mcp-attachments").quota(client.id);
     const cancelled = await invoke("group_send", { groupRef, text: "Thu hồi", eventId: "cancel" });
     await approveTicket(cancelled);
     await q("mcp/clients/" + client.id + "/revoke", {});

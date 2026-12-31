@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Tệp MCP 1.202.0](docs/MCP_ATTACHMENTS.md) thống nhất tải nhị phân đến 10 MiB cho Zalo, Telegram và Fanpage bằng OAuth và `X-MCP-Meta`. Thư viện Messenger cá nhân nhận tệp đến 10 MiB. Áp dụng hạn mức lượt và dung lượng theo ứng dụng. Các tệp cũ vượt 10 MiB sẽ không dùng được qua MCP.
+
 - [Facebook & Messenger 1.201.0](docs/FACEBOOK_MESSENGER.md#đăng-nhập-và-theo-dõi-phiên) hỗ trợ đăng nhập bằng mật khẩu và OTP hoặc TOTP, giữ tùy chọn cookie. Từng tài khoản có kiểm tra phiên, cảnh báo cần xác minh và đăng nhập lại cùng UID mà vẫn giữ đăng ký MCP.
 
 - [Messenger Go/E2EE 1.200.1](docs/FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối) sửa lỗi dừng cầu nối sau 120 giây khi SDK còn chờ kết nối. Thẻ tài khoản hướng dẫn thời gian chờ và phân biệt lỗi khởi tạo Go, kết nối Messenger, xác minh và E2EE.

@@ -71,6 +71,7 @@ function lbConfig($c, $ready) {
         "proxy_set_header Connection \$connection_upgrade; proxy_read_timeout 75s; proxy_send_timeout 75s;\n".
         "proxy_next_upstream off;\n".
         "location /socket.io/ { proxy_pass http://ismd5_socket; }\n".
+        "location ~ ^/(?:mcp/(?:zalo|telegram|facebook)/assets|api/admin/core/mcp/facebook/agent)$ { client_max_body_size 14m; client_body_timeout 120s; proxy_request_buffering off; proxy_read_timeout 120s; proxy_send_timeout 120s; proxy_pass http://ismd5_http; }\n".
         "location = /mcp/zalo/events/wait { proxy_read_timeout 315s; proxy_pass http://ismd5_http; }\n".
         "location = /mcp/telegram/events/wait { proxy_read_timeout 315s; proxy_pass http://ismd5_http; }\n".
         "location = /mcp/facebook/events/wait { proxy_read_timeout 315s; proxy_pass http://ismd5_http; }\n".

@@ -157,5 +157,17 @@ class OwnerOperations(unittest.IsolatedAsyncioTestCase):
                 actions.public_output(failed, {})
 
 
+class AttachmentLimit(unittest.TestCase):
+    def test_managed_file_decoding_at_ten_mib(self):
+        import base64
+        for size in (1, 5, 10):
+            data = b"x" * (size * 1024 * 1024)
+            self.assertTrue(actions.file_bytes(dict(name="test.pdf", data=base64.b64encode(data))) == data)
+        with self.assertRaises(ValueError):
+            actions.file_bytes(dict(name="test.pdf", data=base64.b64encode(data + b"x")))
+        with self.assertRaises(ValueError):
+            actions.file_bytes(dict(name="test.pdf", data="***"))
+
+
 if __name__ == "__main__":
     unittest.main()

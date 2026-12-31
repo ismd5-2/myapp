@@ -17,7 +17,7 @@ test("Only Telegram accepts captions on AAC documents while stickers stay standa
   for (const adapter of [policy, policy.telegram]) assert.equal(classify(adapter, "sticker"), "block");
 });
 
-test("Telegram accepts only supported, unprotected webhook attachments within the Bot API limits", () => {
+test("Telegram accepts only supported, unprotected webhook attachments within the MCP and Bot API limits", () => {
   const small = { file_id: id(), width: 80, height: 50 };
   const large = { file_id: id(), width: 1280, height: 960 };
   const photo = [small, large, { ...large, width: 99999 }, { ...large, width: 1500, file_size: 11 * files.MiB }];
@@ -27,7 +27,7 @@ test("Telegram accepts only supported, unprotected webhook attachments within th
   assert.equal(extract({ sticker: { ...small, is_video: true } }), undefined);
   assert.equal(extract({ sticker: small }).format, "webp");
   assert.equal(extract({ voice: small }).format, "ogg");
-  const document = { file_id: id(), file_size: 20 * files.MiB, file_name: "Guide.pdf" };
+  const document = { file_id: id(), file_size: 10 * files.MiB, file_name: "Guide.pdf" };
   assert.equal(extract({ document }).format, "pdf");
   for (const change of [
     { file_id: "../../bad" },
@@ -58,7 +58,7 @@ test("Telegram getFile pins provider file, host, size and authorization before d
     assert.deepEqual(hosts, ["api.telegram.org"]);
     assert.equal(channel, "telegram");
     assert.equal(url, "https://api.telegram.org/file/bot" + token + "/" + info.file_path);
-    assert.equal(limit, 20 * files.MiB);
+    assert.equal(limit, 10 * files.MiB);
     return Buffer.from("abc");
   });
   assert.equal((await download(bot, item, api, () => true)).toString(), "abc");
@@ -66,7 +66,7 @@ test("Telegram getFile pins provider file, host, size and authorization before d
   for (const change of [
     { file_id: id() },
     { file_size: 4 },
-    { file_size: 21 * files.MiB },
+    { file_size: 10 * files.MiB + 1 },
     ...["https://example.invalid/f.txt", "../f.txt", "a/%2f/f.txt", "a/f.txt?token=a", "a\\f.txt"].map(file_path => ({
       file_path
     }))

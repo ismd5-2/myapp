@@ -33,6 +33,7 @@ const CSRF_EXEMPT_PATHS = [
   // Exact machine endpoints authenticate exclusively by OAuth credentials.
   // Registration, consent and switch operations remain on the protected Admin API.
   /^\/mcp(?:\/oauth\/(?:token|revoke))?$/,
+  /^\/mcp\/(?:zalo|telegram|facebook)\/assets$/,
   /^\/api\/integrations\/github\/webhook\/?$/i,
   /^\/api\/android-automation\/hooks\/[a-f0-9]{24}\/?$/i,
   /^\/share\/telegram-bot\/webhook\/?$/,

@@ -205,7 +205,9 @@ Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và
 | `GET /mcp/facebook/events/wait` | [Chờ Messenger](FACEBOOK_MESSENGER.md#chờ-chung-trên-messenger) qua OAuth. Ứng dụng cá nhân được cấp quyền nhóm có thể chọn `group` hoặc `all`. |
 | `GET /mcp/facebook/inbox/status` | Kiểm tra tin chưa ACK theo `kind`. Fanpage chỉ đọc `private`. |
 | `GET /mcp/telegram/inbox/status` | Kiểm tra tin chưa ACK cho `kind=private`, `group` hoặc `all`. |
-| `POST /mcp/zalo/assets` | [Tải nhị phân](ZALO_MCP_DIALOGUE.md#ảnh-và-tệp-cho-mọi-ứng-dụng-mcp) với Bearer và scope `mcp.zalo.assets.upload`. Nhận mã tệp tạm trong đúng cuộc trò chuyện. |
+| `POST /mcp/zalo/assets` | [Tải nhị phân đến 10 MiB](MCP_ATTACHMENTS.md) với Bearer và scope `mcp.zalo.assets.upload`. Nhận mã tệp tạm trong đúng cuộc trò chuyện. |
+| `POST /mcp/telegram/assets` | [Tải nhị phân đến 10 MiB](MCP_ATTACHMENTS.md) với Bearer và scope `mcp.telegram.assets.upload`. |
+| `POST /mcp/facebook/assets` | [Tải ảnh đến 10 MiB](MCP_ATTACHMENTS.md) để trả lời một tin Fanpage với Bearer và scope `mcp.facebook.photo.upload`. |
 | `POST /mcp` | Streamable HTTP, một JSON-RPC cho mỗi POST, phản hồi JSON. Không mở kênh SSE thường trực. Gửi Bearer trong header và Accept gồm application/json, text/event-stream |
 
 SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời `POST /mcp` mặc định là 3 giây. Các công cụ Zalo đọc tệp, tải tạm, phiên âm và báo đang nhập có tối đa 50 giây.
@@ -247,7 +249,7 @@ Lịch báo cáo chạy ở tiến trình web, độc lập với máy chủ MCP
 
 ## Vận hành và nghiệm thu
 
-- Giữ Host, giao thức HTTPS ban đầu, Authorization, Origin khi có, Accept, Content-Type và header `MCP-*`. Chỉ tin proxy đã cấu hình. Không thay Host bằng địa chỉ upstream. Cho phép hai đường dẫn metadata qua quy tắc chặn tệp ẩn. Tắt caching và không ghi header, query hay body OAuth/MCP tại CDN và proxy.
+- Giữ Host, giao thức HTTPS ban đầu, Authorization, Origin khi có, Accept, Content-Type, Content-Length, X-MCP-Meta và header `MCP-*`. Chỉ tin proxy đã cấu hình. Không thay Host bằng địa chỉ upstream. Cho phép hai đường dẫn metadata qua quy tắc chặn tệp ẩn. Tắt caching và không ghi header, query hay body OAuth/MCP tại CDN và proxy.
 - Nhật ký `mcp.*` ghi người thao tác, định danh ứng dụng đã băm, quyết định, loại công cụ và mã lý do. Bản ghi `admit` mô tả quyết định trước khi thay đổi, kiểm tra lại trạng thái thực nếu có lỗi. Nội dung trả về của API quản lý được loại khỏi bản xem trước trong API Monitor. Không lưu token, mã cấp quyền hoặc PKCE verifier dạng rõ trong MongoDB. Dữ liệu xin quyền tạm có TTL. Loại các collection MCP khỏi trình tra cứu và chuyển dữ liệu thông thường. Bảo vệ bản sao lưu như dữ liệu xác thực.
 - Nếu 401, kiểm tra Bearer, thời hạn, cấp lại hoặc kết nối lại. Nếu 403, kiểm tra nguồn, Host, Origin, phiên, thiết bị và quyền nguồn. Nếu 409, tải cấu hình mới nhất. Nếu 429, đợi 5 giây với xem thử hoặc ít nhất 60 giây với lượt gọi công cụ rồi giảm tần suất. Nếu 503, kiểm tra URL, MongoDB, nhật ký và thời gian đáp ứng. Nếu không chắc thao tác đã hoàn tất, tải lại trước khi thử lại.
 - Trước phát hành, chạy Fast CI và các bộ bắt buộc theo phạm vi trên đúng SHA qua GitHub Actions. Các tệp kiểm thử tích hợp và trình duyệt bên dưới chỉ dùng MongoDB thử nghiệm trên loopback, tự xóa cơ sở dữ liệu riêng `app_ci_mcp`, `app_ci_mcp_platform`, `app_ci_mcp_reports`, `app_ci_mcp_browser`, `app_ci_mcp_panels` và `app_ci_mcp_bundle`. Dùng biến bí mật ngẫu nhiên cho môi trường test. Kiểm tra số bài thực chạy và số bị bỏ qua.
