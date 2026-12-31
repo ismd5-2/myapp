@@ -1,3 +1,7 @@
+## [Tải tệp gốc qua MCP · 1.203.0](MCP_ATTACHMENTS.md)
+
+Trên tài khoản thử có đồng thuận, đối chiếu byte tải được với mẫu thoại, video và ảnh của từng kênh. Kiểm tra quyền sau ACK, hạn dùng và số byte dọn được. Phép thử dùng CDN mô phỏng không xác nhận kết nối thực tế với nhà cung cấp.
+
 ## [Nghiệm thu tệp MCP · 1.202.0](MCP_ATTACHMENTS.md)
 
 Kiểm thử tự động bao gồm HTTP, OAuth, hạn mức, lưu trữ, duyệt và chuyển tệp tới bộ gửi giả lập. Với tài khoản thử được phép trên từng kênh, đối chiếu mã yêu cầu và kết quả nhận ảnh 1, 5 và 10 MiB, tệp quá cỡ, sai định dạng, tệp hết hạn và thu hồi quyền. Kiểm tra máy quét tệp và sức chứa bộ nhớ, ổ đĩa của từng máy chủ.

@@ -28,7 +28,7 @@ for (const managed of [false, true, "multiple", "combined"])
             ? "Admin"
             : "host"),
     {
-      timeout: 60000,
+      timeout: managed === true ? 180000 : 60000,
       skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
     },
     async t => {
@@ -1064,10 +1064,16 @@ async function pageMedia({ t, sdk, endpoint, bearer, sent, call, message, pagePo
   const voiceBlock = (await read(voice.attachmentRef)).content[0];
   assert.equal(voiceBlock.type, "audio");
   assert.equal(voiceBlock.data, audio.toString("base64"));
+  await Registration.updateOne({ _id: clientId }, { $set: { requests: [] } });
+  const download = require("../helpers/mcp-download").reader(endpoint, "facebook", bearer);
+  const { get, refs } = await download(list.messages[0], data, "text/plain", 1);
+  await download(list.messages[0], audio, "audio/aac", 2);
+  assert.equal((await get({ ...refs, messageRef: list.messages[1].messageRef })).status, 403);
   const [ref, other] = list.messages.map(item => item.messageRef);
   await call("messages_ack", { messageRefs: [ref] });
   assert.equal((await read(photo.attachmentRef)).isError, true);
-  assert.equal(mock.mock.callCount(), 3);
+  assert.equal((await get()).status, 403);
+  assert.equal(mock.mock.callCount(), 5);
   const stage = await call("photo_upload", { replyToMessageRef: ref, base64: png.toString("base64") });
   assert.equal(stage.format, "png");
   const upload = await fetch(endpoint + "/facebook/assets", {

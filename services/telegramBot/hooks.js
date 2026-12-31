@@ -182,7 +182,7 @@ function normalize(bot, message) {
     message_id: String(message.message_id),
     date: message.date * 1000
   };
-  const media = ["photo", "document", "voice", "video", "sticker"].some(k => message[k]);
+  const media = ["photo", "document", "audio", "voice", "video", "sticker"].some(k => message[k]);
   if (typeof message.text !== "string" && !media) return;
   let value = media ? message.caption || "" : message.text;
   if (typeof value !== "string" || value.length > 2000) return;
@@ -219,6 +219,7 @@ function envelope(body) {
     "caption",
     "photo",
     "video",
+    "audio",
     "document",
     "sticker",
     "voice"

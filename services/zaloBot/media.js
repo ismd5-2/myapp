@@ -246,20 +246,16 @@ async function download(input, domains, max, service = "zalo") {
     const req = https.get(url, { agent, signal, maxHeaderSize: 16384 }, response => {
       let length = 0;
       const chunks = [];
-      const fail = () => {
+      const fail = (reason = "invalid_media") => {
+        reject(new Error(reason));
         response.destroy();
-        reject(new Error("invalid_media"));
       };
-      if (
-        response.statusCode !== 200 ||
-        Number(response.headers["content-length"]) > max ||
-        response.headers["content-encoding"]
-      )
-        return fail();
+      if (response.statusCode !== 200 || response.headers["content-encoding"]) return fail();
+      if (Number(response.headers["content-length"]) > max) return fail("file_too_large");
       response.on("error", reject);
       response.on("data", part => {
         length += part.length;
-        if (length > max) return fail();
+        if (length > max) return fail("file_too_large");
         chunks.push(part);
       });
       response.on("end", () => (length && response.complete ? resolve(Buffer.concat(chunks)) : fail()));
@@ -270,7 +266,8 @@ async function download(input, domains, max, service = "zalo") {
 function extract(hook) {
   const m = hook?.message;
   if (!m) return;
-  const type = hook.event_name.split(".")[1].replace(/^photo$/, "image");
+  const kind = hook.event_name.split(".")[1];
+  const type = kind === "photo" ? "image" : kind === "video" ? "file" : kind;
   if (!inboundTypes.includes(type)) return;
   const caption = safeIncoming(m.caption);
   if (type === "link") {
@@ -288,9 +285,12 @@ function extract(hook) {
       return;
     }
   }
-  const url = m[{ image: "photo_url", voice: "voice_url", file: "file_url", sticker: "sticker_url" }[type]];
+  const url =
+    kind === "video"
+      ? m.video_url
+      : m[{ image: "photo_url", voice: "voice_url", file: "file_url", sticker: "sticker_url" }[type]];
   if (typeof url !== "string" || url.length > 4096 || !url.startsWith("https://")) return;
-  const name = fileName.safeParse(m.file_name);
+  const name = fileName.safeParse(kind === "video" ? "video.mp4" : m.file_name);
   const size = Number.isSafeInteger(m.file_size) && m.file_size >= 0 ? m.file_size : undefined;
   return { type, caption, url, ...(type === "file" && { name: name.success ? name.data : undefined, size }) };
 }

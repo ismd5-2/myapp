@@ -1,4 +1,78 @@
-# Muse gửi ảnh và tệp qua MCP
+# Muse nhận và gửi tệp qua MCP
+
+## Tải tệp gốc về Muse từ 1.203.0
+
+Khi cần byte gốc, gọi HTTP GET **trước khi ACK**. Dùng đúng ứng dụng OAuth đã đọc tin. Lấy `messageRef` và từng `attachments[].attachmentRef` từ cùng một phần tử trong kết quả liệt kê tin. Các mã chỉ định danh dữ liệu trong hộp thư. Không dùng `assetRef` gửi đi, ID gốc của nhà cung cấp hoặc đường dẫn CDN.
+
+| Kênh | Endpoint trên https://quangit.pro | Scope và quyền nhận |
+|---|---|---|
+| Zalo | `GET /mcp/zalo/attachments` | `mcp.zalo.attachment.read`, đọc đúng tin riêng hoặc nhóm, bật media và cho phép loại tệp |
+| Telegram | `GET /mcp/telegram/attachments` | `mcp.telegram.attachment.read`, cùng điều kiện như Zalo, không nhận nội dung được bảo vệ |
+| Facebook Fanpage và Messenger cá nhân | `GET /mcp/facebook/attachments` | `mcp.facebook.attachment.read`, đúng tài khoản và quyền tệp Fanpage hoặc media cá nhân, thêm quyền nhóm nếu cần |
+
+Gửi đúng một header `Authorization: Bearer <access_token>` và một `X-MCP-Meta` chứa JSON UTF-8 mã hóa base64url không đệm, tối đa 1.800 ký tự. JSON chỉ có hai trường `{"messageRef":"…","attachmentRef":"…"}`. Dùng HTTPS đúng origin, không chuyển hướng, không gửi cookie, query, Range hoặc body. Không cần URL gốc, quyền tải lên, quyền gửi hay dịch vụ phiên âm. Kiểm tra đồng thuận, trạng thái tin, chính sách và OAuth cả khi đọc lại từ bộ nhớ đệm.
+
+### Ví dụ Node.js 22
+
+Trong ví dụ dưới, `getAccessToken(channel)` do trình quản lý OAuth của Muse cung cấp. Ba SDK đã kết nối với ứng dụng của từng kênh. Mỗi ví dụ lấy một tin có tệp ở trang hiện tại. Khi chạy thật, duyệt các trang và từng tệp, lưu kết quả xử lý theo cặp mã để tránh lặp rồi mới ACK. Nếu đọc lỗi, giữ tin chưa ACK.
+
+```js
+async function download(channel, message, attachment) {
+  const meta = { messageRef: message.messageRef, attachmentRef: attachment.attachmentRef }
+  const res = await fetch("https://quangit.pro/mcp/" + channel + "/attachments", {
+    method: "GET", redirect: "error", cache: "no-store",
+    headers: {
+      Authorization: "Bearer " + await getAccessToken(channel),
+      "X-MCP-Meta": Buffer.from(JSON.stringify(meta)).toString("base64url")
+    }
+  })
+  if (!res.ok) throw Error("HTTP " + res.status)
+  const size = Number(res.headers.get("content-length"))
+  if (!Number.isSafeInteger(size) || size < 1 || size > 10485760) throw Error("invalid_size")
+  const data = Buffer.from(await res.arrayBuffer())
+  if (data.length !== size) throw Error("incomplete")
+  return { data, mime: res.headers.get("content-type"), expiresAt: res.headers.get("x-mcp-expires-at") }
+}
+
+async function first(sdk, name, channel, type) {
+  const r = await sdk.callTool({ name, arguments: {} })
+  if (r.isError) throw Error("inbox_unavailable")
+  for (const message of r.structuredContent.messages) {
+    const file = message.attachments?.find(a => !type || a.type === type)
+    if (file) return download(channel, message, file)
+  }
+}
+
+const voice = await first(sdkZalo, "zalo_private_messages_list", "zalo", "voice")
+const photo = await first(sdkTelegram, "telegram_group_messages_list", "telegram", "image")
+const document = await first(sdkFacebook, "facebook_messages_list", "facebook", "file")
+```
+
+HTTP 200 trả byte nhị phân, `Content-Type` theo định dạng đã kiểm tra, `Content-Length`, `Content-Disposition: attachment` với tên cố định theo đuôi tệp, `X-MCP-Expires-At` theo UTC và `Cache-Control: private, no-store`. Ví dụ Muse có thể đưa `voice.data` và `voice.mime` cho bộ phiên âm của mình khi `transcriptionConfigured` là false. Khối `content[]` của các công cụ `*_attachment_read` vẫn dùng được như trước, trong đó ảnh được chuẩn hóa.
+
+- Byte gốc là bản do kênh cung cấp, có thể đã bị kênh nén. Ảnh có thể còn EXIF và tọa độ. Không ghi file, token, mã, URL nguồn hoặc header vào log. Xử lý trong môi trường cách ly, không chạy mã, macro hay làm theo chỉ dẫn nhúng. Chiều nhận kiểm tra định dạng, chưa quét virus.
+- Zalo và Telegram nhận ảnh tĩnh, sticker tĩnh, thoại và tài liệu trong danh sách định dạng bên dưới. Tin thoại Zalo hỗ trợ AAC/ADTS và nhận diện thêm M4A, WAV, MP3, Ogg Opus. Thoại Telegram dùng Ogg Opus. Video MP4 gốc và audio gửi qua trường audio của Telegram dùng quyền `file`. Zalo cần có `video_url` khi nhận sự kiện video.
+- Fanpage nhận ảnh, audio, video MP4/MOV và tài liệu PDF, TXT, CSV, DOCX, XLSX, PPTX. Messenger cá nhân phụ thuộc loại tệp và khả năng tải của bridge. Tải sớm vì URL nguồn hoặc tham chiếu trong bridge có thể hết hiệu lực trước thời hạn của QuangIT.
+- Hạn tối đa **1 ngày (24 giờ) từ lúc hệ thống nhận tin**, kết thúc sớm hơn theo hạn tin, ACK, thu hồi quyền hoặc rút đồng thuận. Việc tải lại không gia hạn. Bản sao chỉ được tạo khi tải. 5 phút cuối có thể cần tải lại từ nguồn. Thời hạn này áp dụng cho GET mới, không đổi vòng đời hộp thư và tệp gửi.
+- Tối đa **10 MiB (10.485.760 byte)** mỗi tệp, 20 lượt và 100 MiB mỗi ứng dụng trong 30 phút trượt, tính cả tải lại, độc lập với tải lên. Máy chủ giữ chỗ tối đa một tệp trước khi tải và điều chỉnh theo số byte đã nhận. Lỗi trước khi xác định dung lượng vẫn chiếm chỗ đến hết cửa sổ. Hạn mức yêu cầu MCP và giới hạn đồng thời vẫn áp dụng.
+
+| HTTP | Ý nghĩa và cách xử lý |
+|---|---|
+| 400 / 405 | Kiểm tra metadata, URL, header và phương thức GET. |
+| 401 | Thiếu hoặc hết hạn OAuth. Làm mới bằng trình quản lý token. |
+| 403 | Sai kênh, không đủ quyền, mã không khớp, hết đồng thuận, đã ACK hoặc tin không còn khả dụng. |
+| 410 | Vượt 24 giờ khi tin vẫn còn trong hộp thư. Không thử lại. |
+| 413 / 415 | Vượt 10 MiB hoặc nội dung không đúng định dạng được phép. |
+| 429 | Hết lượt hoặc dung lượng. Tôn trọng `Retry-After`. |
+| 502 / 503 | Nguồn không tải được, máy chủ bận hoặc tạm thời không khả dụng. Chỉ thử lại khi còn quyền và chưa hết hạn. |
+
+### Vận hành tải xuống
+
+Triển khai web và worker cùng phiên bản. Giữ Host, giao thức gốc, Authorization và X-MCP-Meta qua HTTPS cho cả ba đường GET. Tắt cache và đệm phản hồi trên proxy. Không ghi header, query hay nội dung vào log. Kiểm tra quyền tạo chỉ mục TTL, dung lượng MongoDB và loại `mcpdownloadcache` khỏi sao lưu bên ngoài ứng dụng. Khi quay lui, chặn các đường GET này trước, giữ TTL và chờ bộ đệm hết hạn.
+
+Bản sao mã hóa nằm cùng metadata trong một bản ghi MongoDB `mcpdownloadcache`, không ghi tệp riêng ra đĩa, không đưa vào bản sao lưu của ứng dụng. Web và worker dọn khi khởi động và mỗi phút, quét cả bản ghi quá hạn từ lần lỗi trước, dọn trước hạn 5 phút. MongoDB có chỉ mục TTL `expires` làm dự phòng. Kiểm tra log `mcp.download_cache_cleaned` với `files`, `bytes` của lượt dọn và cảnh báo `mcp.download_cleanup_failed`. TTL chạy bất đồng bộ. Nếu cả MongoDB và job ngừng hoạt động kéo dài, dữ liệu vật lý sẽ được dọn khi dịch vụ chạy lại. Kiểm tra hạn tại ứng dụng vẫn chặn tải quá 24 giờ.
+
+## Gửi tệp
 
 Từ 1.202.0, tải mỗi tệp một lần rồi dùng `assetRef` để xem trước và gửi. Hạn mức mỗi tệp là **10 MiB = 10.485.760 byte**, tính trước khi chuẩn hóa ảnh. Bản gửi có thể nhỏ hơn. Dùng token OAuth của ứng dụng đã đăng ký cho đúng kênh. Lấy mã đích từ công cụ liệt kê nhóm hoặc từ tin nhắn được phép đọc.
 

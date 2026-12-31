@@ -1,3 +1,7 @@
+## [Tải tệp gốc qua MCP · 1.203.0](MCP_ATTACHMENTS.md)
+
+GET dùng OAuth của ứng dụng đọc tệp đến, kiểm tra lại đồng thuận và quyền khi trả dữ liệu. Bộ nhớ đệm mã hóa có chỉ mục TTL và tác vụ dọn bù. Công cụ đọc nhúng và luồng gửi vẫn giữ giao diện cũ.
+
 ## [Tệp đính kèm MCP · 1.202.0](MCP_ATTACHMENTS.md)
 
 Zalo, Telegram và Fanpage nhận mỗi tệp qua OAuth tới 10 MiB với cùng header `X-MCP-Meta`. Messenger cá nhân dùng thư viện được chủ tài khoản duyệt. Hạn mức ứng dụng được tính trên MongoDB. Các kênh dùng chung cơ chế lưu tệp lớn theo phần mã hóa.

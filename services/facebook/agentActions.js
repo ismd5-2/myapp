@@ -191,7 +191,7 @@ async function transcribe(bytes, format, mime, guard) {
   check(transcript);
   return { transcript };
 }
-async function readFile(cfg, client, { messageRef, attachmentRef }, speech, guard) {
+async function fileSource(client, { messageRef, attachmentRef }) {
   check(has(client, "media") || client.facebookAttachments);
   const row = await inbox.one(client, messageRef);
   const idx = row.attachments?.findIndex(f => f.attachmentRef === attachmentRef);
@@ -200,9 +200,20 @@ async function readFile(cfg, client, { messageRef, attachmentRef }, speech, guar
       ? await inbox.attachment(client, attachmentRef, messageRef)
       : idx >= 0 && unwrap(row.media)[idx];
   check(f);
-  const bytes = f.reference
-    ? Buffer.from(await run(cfg, client, "download", { reference: f.reference }, false, row, guard), "base64")
-    : await media.download(f.url, ["*.fbcdn.net", "*.fbsbx.com"], max, "default");
+  return {
+    item: f,
+    receivedAt: row.receivedAt,
+    expires: row.expires,
+    fetch: async (cfg, guard) =>
+      f.reference
+        ? Buffer.from(await run(cfg, client, "download", { reference: f.reference }, false, row, guard), "base64")
+        : media.download(f.url, ["*.fbcdn.net", "*.fbsbx.com"], max, "default")
+  };
+}
+async function readFile(cfg, client, { messageRef, attachmentRef }, speech, guard) {
+  const source = await fileSource(client, { messageRef, attachmentRef });
+  const f = source.item,
+    bytes = await source.fetch(cfg, guard);
   check(bytes.length && bytes.length <= max);
   const { format, mime } = fileType(bytes, f.type);
   const recheck = async () => !!(await inbox.one(client, messageRef)) && (await guard());
@@ -284,4 +295,17 @@ async function health(cfg) {
     })
   };
 }
-module.exports = { waiting, blocks, run, asset, assets, readFile, health, productRef, interact, info };
+module.exports = {
+  fileSource,
+  fileType,
+  waiting,
+  blocks,
+  run,
+  asset,
+  assets,
+  readFile,
+  health,
+  productRef,
+  interact,
+  info
+};

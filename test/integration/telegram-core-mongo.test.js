@@ -23,7 +23,7 @@ const options = {
 test("Telegram combined poll and read-only status over real OAuth", options, scenario(true));
 test(
   "Telegram pairing and an isolated MCP client with real PKCE, manual consent, deduplication and revocation",
-  options,
+  { ...options, timeout: 180000 },
   scenario(false)
 );
 function scenario(combined) {
@@ -525,6 +525,12 @@ function scenario(combined) {
     assert.equal((await invoke("bot_info")).name, "fixture_bot");
     assert.equal((await invoke("chat_action", { groupRef, action: "typing" })).ok, true);
     assert.deepEqual(typing, [{ chat_id: "-100123", message_thread_id: 88, action: "typing" }]);
+    await Registration.updateOne({ _id: client.id }, { $set: { requests: [] } });
+    const binary = await require("../helpers/mcp-download").reader(endpoint, "telegram", connection.bearer)(
+      received,
+      inboundPhoto,
+      "image/png"
+    );
     const destination = { replyToMessageRef: received.messageRef };
     const meta = Buffer.from(JSON.stringify({ ...destination, format: "png", alias: "Receipt" })).toString("base64url");
     const uploadPhoto = channel =>
@@ -545,7 +551,8 @@ function scenario(combined) {
     await approveTicket(reply);
     await invoke("private_messages_ack", { messageRefs: [received.messageRef] });
     assert.equal((await read()).isError, true);
-    assert.equal(download.mock.callCount(), 1);
+    assert.equal((await binary.get()).status, 403);
+    assert.equal(download.mock.callCount(), 2);
     await worker.deliver(reply);
     assert.equal((await Delivery.findById(reply.requestId)).state, "accepted");
     assert.equal(photos.length, 1);

@@ -175,7 +175,8 @@ async function exportMongo(target, assert = () => {}, progress = null) {
   try {
     for (const item of ordered) {
       assert();
-      if (preservesCollection(item.name) || item.name === "studiotransfers") continue;
+      if (preservesCollection(item.name) || item.name === "studiotransfers" || item.name === "mcpdownloadcache")
+        continue;
       const metadata = collections.find(value => value.name === item.name);
       const indexes = await mongoose.connection.db.collection(item.name).indexes();
       const data = await exportCollection(
