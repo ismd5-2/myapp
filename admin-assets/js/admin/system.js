@@ -2823,7 +2823,8 @@
           });
         },
         health: async () => {
-          await loadScript("/api/admin/assets/js/system-health.js");
+          await loadScripts(["/api/admin/assets/js/system-health-metrics.js", "/api/admin/assets/js/system-health.js"]);
+          if (!ctx.isActive("health")) return;
           healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"), {
             canWrite: hasGrant("system.write")
           });

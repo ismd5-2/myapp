@@ -1,3 +1,7 @@
+## [Sức khỏe hệ thống · 1.207.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
+
+Admin theo dõi tài nguyên trong tối đa 5 phút của phiên xem, lọc dịch vụ cần kiểm tra và tìm nhóm lỗi theo nội dung, mã hoặc ID yêu cầu. Trang giữ trạng thái đang xem khi nhận mẫu mới, báo khi cập nhật gián đoạn và cho biết khi nhật ký lấy từ bộ nhớ. Dùng các API và kết nối thời gian thực hiện có.
+
 ## [Admin → GitHub · 1.206.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
 
 Màn hình GitHub hiển thị repository, phạm vi truy cập, nhánh mặc định và trạng thái Full CI. Từng tab có tìm kiếm riêng trong dữ liệu đã tải. API hủy và chạy lại đối chiếu lần thử cùng SHA trên máy chủ. Kiểm thử Chromium dùng phiên Admin, quyền đọc giới hạn và phản hồi GitHub mô phỏng.

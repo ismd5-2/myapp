@@ -299,6 +299,8 @@ const files = {
     grants: ["layout.read"]
   },
   "js/system-guide.js": {},
+  "css/system-health.css": { grants: ["system.read"] },
+  "js/system-health-metrics.js": { grants: ["system.read"] },
   "js/system-health.js": {
     grants: ["system.read"]
   },
