@@ -167,6 +167,14 @@ function events(client, input, signal) {
   };
 }
 
+async function oldestAckable(client) {
+  if (!client.facebookAck) return null;
+  const current = await context(client);
+  if (!current) return undefined;
+  const [oldest] = await rows(client, current.groups, "all", undefined, { probe: true, limit: 1 });
+  return oldest?.receivedAt ?? null;
+}
+
 async function status(client, chatType, signal) {
   const current = await context(client);
   if (!current) throw Error("offline");
@@ -218,4 +226,11 @@ async function allowed(client, initial, result, signal) {
     );
   });
 }
-module.exports = { events, status, allowed, context, isPage: client => kind(client.facebookChannel) === "page" };
+module.exports = {
+  events,
+  status,
+  oldestAckable,
+  allowed,
+  context,
+  isPage: client => kind(client.facebookChannel) === "page"
+};

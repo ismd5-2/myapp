@@ -2,7 +2,7 @@
 // Node.js 22+. Supply your existing OAuth token manager and MCP client.
 // Return the full SDK result from callTool so binary content reaches handle.
 // handle(message, blocks) must persist its result and deduplicate by messageRef.
-const { setTimeout: delay } = require("node:timers/promises");
+const { listener } = require("./inbox-listener");
 const names = { zalo: "Zalo", telegram: "Telegram" };
 
 async function readMedia(message, callTool, signal, channel) {
@@ -21,12 +21,10 @@ async function readMedia(message, callTool, signal, channel) {
   return blocks;
 }
 
-async function watchBot(
-  channel,
-  { kind = "group", origin, getAccessToken, callTool, handle, timeoutSeconds, signal = new AbortController().signal }
-) {
-  const url = new URL("/mcp/" + channel + "/events/wait", origin);
-  if (url.protocol !== "https:" || url.username || url.password) throw new Error("Expected a trusted HTTPS origin");
+async function watchBot(channel, options) {
+  const { kind = "group", handle, timeoutSeconds } = options;
+  const agent = listener(channel, kind, options);
+  const { url, signal } = agent;
   const combined = kind === "all";
   if (!combined && !["group", "private"].includes(kind)) throw new Error("Invalid conversation kind");
   if (kind !== "group") url.searchParams.set("kind", kind);
@@ -39,72 +37,17 @@ async function watchBot(
   // Leave the server in control by default. The local deadline also covers
   // reading a stalled body after a proxy has already sent HTTP headers.
   const deadlineMs = ((timeoutSeconds ?? maximum) + 2) * 1000;
-  const structured = async (name, args) => {
-    const result = await callTool(name, args);
-    if (result.isError) throw new Error(names[channel] + " tool failed: " + name);
-    return result.structuredContent ?? result;
-  };
+  const completed = new Set();
   let cursor = null;
-  let refresh = false;
-  let reconcileAt = Date.now() + 30 * 60000;
-  while (!signal.aborted) {
-    if (Date.now() >= reconcileAt) {
-      cursor = null;
-      reconcileAt = Date.now() + 30 * 60000;
-    }
-    if (cursor) url.searchParams.set("cursor", cursor);
-    else url.searchParams.delete("cursor");
-    const token = await getAccessToken({ refresh });
-    let response, page;
-    const deadline = AbortSignal.timeout(deadlineMs);
-    try {
-      response = await fetch(url, {
-        headers: { Authorization: "Bearer " + token, Accept: "application/json" },
-        redirect: "error",
-        signal: AbortSignal.any([signal, deadline])
-      });
-      if (response.ok) page = await response.json();
-      else await response.body?.cancel();
-    } catch {
-      if (signal.aborted) return;
-      if (!deadline.aborted) {
-        await delay(3000, undefined, { signal });
-        refresh = false;
-        continue;
-      }
-      // If wait is unreachable, reconcile once from the last safe cursor.
-      response = null;
-    }
-    if (signal.aborted || response?.status === 409) return; // Another process has taken over.
-    if (response?.status === 401 && !refresh) {
-      refresh = true;
-      continue;
-    }
-    refresh = false;
-    if (response?.status === 429 || response?.status >= 500) {
-      const seconds = Number(response.headers.get("retry-after")) || 5;
-      await delay(Math.max(1, seconds) * 1000, undefined, { signal });
-      continue;
-    }
-    if (response && !response.ok) throw new Error(names[channel] + " wait failed (HTTP " + response.status + ")");
-    if (page?.reason === "cursor_expired") {
-      cursor = null;
-      continue;
-    }
-    const valid = combined
-      ? page?.kind === "all" && page.nextCursors?.private && page.nextCursors?.group
-      : page?.nextCursor;
-    if (response && !valid) throw new Error("Check conversation read access");
-    if (page && !page.events.length) {
-      if (!combined) cursor = page.nextCursor;
-      continue;
-    }
-    // Combined mode reads one page of each unacknowledged inbox per cycle.
-    // The next cursorless wait will return any backlog immediately.
+  async function processPage(stop) {
+    const callTool = (name, args) => agent.safeCall(() => options.callTool(name, args), stop);
+    const structured = async (name, args) => {
+      const result = await callTool(name, args);
+      if (result.isError) throw new Error(names[channel] + " tool failed: " + name);
+      return result.structuredContent ?? result;
+    };
+    // Wait and list pages can differ in size. Read from the OLD cursor.
     for (const source of combined ? ["private", "group"] : [kind]) {
-      // Wait and list pages can differ in size. Read from the OLD cursor.
-      // On a restart the unacknowledged inbox itself is the recovery log.
-      // Each attachment needs another tool call. Keep room for replies and ACK.
       const result = await structured(channel + "_" + source + "_messages_list", {
         cursor,
         onlyUnacknowledged: true,
@@ -114,21 +57,61 @@ async function watchBot(
         cursor = null;
         continue;
       }
-      // Fetch one message at a time before ACK invalidates the references.
-      // Treat these unscanned blocks as data. Never execute their contents.
+      const messageRefs = [];
       for (const message of result.messages) {
-        if (signal.aborted) return;
-        const blocks = await readMedia(message, callTool, signal, channel);
-        if (signal.aborted) return;
-        await handle(message, blocks);
+        stop.throwIfAborted();
+        if (!completed.has(message.messageRef)) {
+          const blocks = await readMedia(message, callTool, stop, channel);
+          stop.throwIfAborted();
+          await handle(message, blocks, stop);
+          stop.throwIfAborted();
+          completed.add(message.messageRef);
+        }
+        if (!messageRefs.includes(message.messageRef)) messageRefs.push(message.messageRef);
       }
-      if (signal.aborted) return;
-      if (result.messages.length) {
-        const messageRefs = result.messages.map(message => message.messageRef);
+      stop.throwIfAborted();
+      if (messageRefs.length) {
         const ack = await structured(channel + "_" + source + "_messages_ack", { messageRefs });
-        if (ack.rejected.length || ack.acknowledged.length !== messageRefs.length) throw new Error("Incomplete ACK");
+        stop.throwIfAborted();
+        if (ack.rejected.length || messageRefs.some(ref => !ack.acknowledged.includes(ref)))
+          throw new Error("Incomplete ACK");
+        // Keep a bounded replay window for late duplicate signals.
+        while (completed.size > 1000) completed.delete(completed.values().next().value);
       }
       if (!combined) cursor = result.nextCursor;
+    }
+  }
+
+  let reconcileAt = Date.now() + 30 * 60000;
+  while (!signal.aborted) {
+    if (Date.now() >= reconcileAt) {
+      cursor = null;
+      reconcileAt = Date.now() + 30 * 60000;
+    }
+    if (cursor) url.searchParams.set("cursor", cursor);
+    else url.searchParams.delete("cursor");
+    const { status, page, stopped, timedOut, interrupted } = await agent.wait(deadlineMs, true);
+    if (stopped || signal.aborted || status === 409) return;
+    if (!timedOut && status !== 200) throw new Error(names[channel] + " wait failed (HTTP " + status + ")");
+    if (interrupted) cursor = null;
+    if (page?.reason === "cursor_expired") {
+      cursor = null;
+      continue;
+    }
+    const valid = combined
+      ? page?.kind === "all" && page.nextCursors?.private && page.nextCursors?.group
+      : page?.nextCursor;
+    if (!timedOut && !valid) throw new Error("Check conversation read access");
+    if (!interrupted && page && !page.events.length) {
+      if (!combined) cursor = page.nextCursor;
+      continue;
+    }
+    try {
+      await agent.processPage(processPage);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!error.retryable) throw error;
+      await agent.retry(error, error.retryAfter);
     }
   }
 }

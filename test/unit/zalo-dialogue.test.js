@@ -614,19 +614,28 @@ test("Zalo all and status require both read scopes before any claim or query", a
   }
 });
 
-test("Zalo telemetry uses a fixed safe schema and throttles incident alerts", t => {
+test("Zalo telemetry records transient errors once per registration without critical email", t => {
   const logger = require("../../services/logger");
   const telemetry = require("../../services/zaloBot/waitTelemetry");
   const info = t.mock.method(logger, "info", () => {}),
     error = t.mock.method(logger, "error", () => {});
   const secret = id();
-  const route = { requestId: id(), waitId: id(), kind: "all", cursor: secret, token: secret, body: secret };
+  const route = {
+    clientRef: "abcd1234abcd1234",
+    requestId: id(),
+    waitId: id(),
+    kind: "all",
+    cursor: secret,
+    token: secret,
+    body: secret
+  };
   for (const http of [401, 401, 401, 503, 503, 503, 503, 409, 200, 200, 200])
     telemetry.completed({ ...route, wakeReason: "rescan" }, http, 45, http === 200 ? 1 : 0);
   assert.deepEqual(
-    error.mock.calls.map(c => c.arguments[0]),
+    info.mock.calls.map(c => c.arguments[0]).filter(name => name.startsWith("zalo.wait_")),
     ["zalo.wait_repeated_401", "zalo.wait_consecutive_503", "zalo.wait_replaced", "zalo.wait_rescan_recovered"]
   );
+  assert.equal(error.mock.callCount(), 0);
   const last = info.mock.calls.at(-1).arguments[1];
   assert.equal(last.rescan_recovered_total, 3);
   assert.equal(last.wait_replaced_total, 1);

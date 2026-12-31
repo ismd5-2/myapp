@@ -235,7 +235,7 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
     const info = t.mock.method(log, "info", () => {}),
       error = t.mock.method(log, "error", () => {});
     try {
-      const past = new Date(Date.now() - 90000);
+      const past = new Date(Date.now() - 310000);
       await Client.updateOne(match, { $set: { [watch]: { all: past } } });
       await Event.updateOne(
         { _id: dm._id },
@@ -245,14 +245,17 @@ module.exports = async function combined(t, { endpoint, bearer, clientId, sendIn
       await telemetry.monitor();
       const entry = info.mock.calls.find(c => c.arguments[0] === channel + ".inbox.health")?.arguments[1];
       assert.equal(entry.wait_active, 0);
-      assert.ok(entry.oldest_unacked_seconds >= 60);
+      assert.ok(entry.oldest_unacked_seconds >= 300);
       assert.deepEqual(
         error.mock.calls.map(c => c.arguments[0]),
-        [channel + ".wait_inactive", channel + ".oldest_unacked"]
+        [channel + ".oldest_unacked"]
       );
     } finally {
       info.mock.restore();
       error.mock.restore();
     }
   });
+  await t.test("authenticated heartbeat, shared incident delivery, outbox replay and revocation", subtest =>
+    require("./inbox-health")(subtest, channel, clientId, endpoint, auth)
+  );
 };

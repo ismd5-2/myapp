@@ -245,7 +245,7 @@ image before code activation. See [Backup and recovery](docs/BACKUP_RECOVERY.md)
 
 ## GitHub Center and editor source apply — 2027-01-01
 
-For [GitHub 1.205.0](docs/GITHUB_APP_MANAGEMENT.md#duyệt-repository), update the manager and app together. Keep credentials on the host. Reload Admin. Cancel and retry require both SHA and attempt. Refresh Actions on HTTP 409. Deploy stays in Update Management.
+For [GitHub 1.206.0](docs/GITHUB_APP_MANAGEMENT.md#duyệt-repository), update the manager and app together. Keep credentials on the host. Reload Admin. Cancel and retry require both SHA and attempt. Refresh Actions on HTTP 409. Deploy stays in Update Management.
 
 On approved AWS source builds, editor **Apply** snapshots saved edits, records the test choice and builds an immutable local image under the AWS deployment lock. It verifies backup, protected services, image, health, readiness and provider smoke. GitHub remains the source for checkout and release proof. During direct release, edited paths must match the tested incoming release. See [Code Editor publication](docs/CODE_EDITOR_PUBLISH.md).
 

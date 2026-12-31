@@ -1,6 +1,10 @@
-## [Admin → GitHub · 1.205.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
+## [Admin → GitHub · 1.206.0](GITHUB_APP_MANAGEMENT.md#duyệt-repository)
 
 Màn hình GitHub hiển thị repository, phạm vi truy cập, nhánh mặc định và trạng thái Full CI. Từng tab có tìm kiếm riêng trong dữ liệu đã tải. API hủy và chạy lại đối chiếu lần thử cùng SHA trên máy chủ. Kiểm thử Chromium dùng phiên Admin, quyền đọc giới hạn và phản hồi GitHub mô phỏng.
+
+## [Tự phục hồi hộp thư MCP · 1.205.0](MCP_SERVER.md#tự-phục-hồi-hộp-thư)
+
+Web nhận heartbeat qua status. Worker kiểm tra tuổi tin theo quyền ACK và lưu trạng thái sự cố trên đăng ký. Hàng đợi email chống trùng theo đợt. Mẫu Agent dùng chung bộ quản lý OAuth, thời gian chờ thử lại và giới hạn xử lý.
 
 ## [Zalo và Telegram · 1.204.0](ZALO_MCP_DIALOGUE.md#thông-báo-một-lần)
 
