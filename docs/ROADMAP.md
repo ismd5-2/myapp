@@ -2,6 +2,10 @@
 
 Với tài khoản thử được phép, kiểm tra đăng nhập, hủy và hết hạn 2FA, xác minh thiết bị qua ứng dụng chính thức, theo dõi khi dừng và cảnh báo một lần. Đối chiếu hai UID, quyền MCP, chế độ E2EE và trạng thái hộp thư trước và sau khi đổi phiên. Không ghi dữ liệu đăng nhập vào biên bản.
 
+## [Nghiệm thu Go/E2EE · 1.200.1](FACEBOOK_MESSENGER.md#khi-messenger-thường-chạy-nhưng-goe2ee-chưa-kết-nối)
+
+Xác nhận bằng tài khoản thử được phép dùng E2EE. Chọn Kiểm tra kết nối một lần, đối chiếu thời gian và kết quả hai kênh. Kiểm tra đạt vẫn dừng. Nếu có lỗi, chỉ ghi nhận thời gian và bước gặp lỗi trên thẻ.
+
 ## [Nghiệm thu Proxy & VPN · 1.197.0](OUTBOUND_PROXY_VPN.md)
 
 Đối chiếu dữ liệu sau nâng cấp, xuất VPN theo giới hạn Admin, trạng thái timer và tài nguyên thực. Trên máy thử có cấu hình được phép sử dụng, kiểm tra WireGuard, OpenVPN, TMProxy và nhóm dự phòng. Ngắt một tuyến, đối chiếu ba lượt kiểm tra, thông báo, thu hồi container và tuyến nghiêm ngặt. Bật lại và xác nhận IP trước khi khôi phục tác vụ.

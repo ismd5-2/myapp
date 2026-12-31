@@ -527,6 +527,7 @@ window.renderFacebook = (panel, active) => {
         !(running && state === "checking")
       )
         body.append(note("fbIssue_" + item.sessionIssue));
+      if (managed && item.e2ee && (state === "starting" || state === "checking")) body.append(note("fbGoWait", "info"));
       if (state === "failed")
         body.append(note(item.connectionIssue ? "fbIssue_" + item.connectionIssue : "fbRetry", "danger"));
       if (client) body.append(el("div", t("fbPermissions"), "fs-7 text-gray-600 text-break"));

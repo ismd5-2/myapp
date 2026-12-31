@@ -2,6 +2,7 @@
 import asyncio
 import hmac
 import json
+import math
 import os
 import secrets
 import socket
@@ -43,11 +44,16 @@ def listener_issue(listener, encrypted, exc=None):
     status = getattr(listener, "connection_status", {})
     reason = status.get("reason")
     if status.get("state") == "auth_required" or reason == "auth_required":
-        return "auth"
+        return "goAuth" if encrypted else "auth"
+    if encrypted and (isinstance(exc, (FileNotFoundError, PermissionError)) or
+                      getattr(exc, "phase", None) in ("contract", "new client")):
+        return "goInit"
     if reason == "network" or isinstance(exc, (OSError, asyncio.TimeoutError)):
         return "network"
     if reason == "device_state_lost":
         return "device"
+    if encrypted and getattr(exc, "phase", None) in ("regular connect", "regular ready"):
+        return "goMessenger"
     return "e2ee" if encrypted else "messenger"
 
 
@@ -63,7 +69,13 @@ async def connect(settings, session, rpc):
         binary = Path(os.environ["FBCHAT_E2EE_BIN"])
         if not binary.is_absolute() or not binary.is_file() or not os.environ.get("FBCHAT_E2EE_SHA256"):
             return "binary"
-        listener = bridge.listeningE2EEEvent(session, binary_path=str(binary))
+        try:
+            listener = bridge.listeningE2EEEvent(session, binary_path=str(binary))
+        except (ValueError, OSError, RuntimeError):
+            return "goInit"
+        # The pinned SDK allows 395 seconds across contract, client, MQTT and E2EE.
+        # This is not a claim. The parent cannot mark this account ready or dispatch work yet.
+        await rpc("goStartup", seconds=math.ceil(listener.startup_timeout))
         queue = asyncio.Queue(maxsize=256)
 
         def enqueue(event):
@@ -100,6 +112,12 @@ async def connect(settings, session, rpc):
         next_claim = 0
         while True:
             if listener.connection_state in ("auth_required", "fatal"):
+                if encrypted:
+                    # The listener records the failed startup phase before finishing its worker.
+                    try:
+                        listener.wait_until_connected(0, require_e2ee=True)
+                    except Exception as exc:
+                        return listener_issue(listener, encrypted, exc)
                 return listener_issue(listener, encrypted)
             if operation and operation.done():
                 await rpc("operationResult", **operation.result())
