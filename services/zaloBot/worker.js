@@ -12,6 +12,7 @@ const signalsByChannel = require("./signals");
 const queue = require("../jobQueue");
 const logger = require("../logger");
 const writes = require("../backgroundWrites");
+const telemetry = require("./waitTelemetry");
 
 module.exports = forChannels(({ channel, label, models, select }) => {
   const { Bot, Target, Inbox, Meter } = models;
@@ -253,7 +254,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (!enabled && !(await models.Delivery.exists({ state: { $in: ["queued", "pending_approval", "sending"] } })))
       return;
     await writes.run(async () => {
-      if (enabled) await Promise.all([drain(), webhook.drain()]);
+      if (enabled) await Promise.all([drain(), webhook.drain(), channel === "zalo" && telemetry.monitor()]);
       if (channel === "telegram" && enabled) await require("../telegramBot/dispatch").tick();
       if (Date.now() - lastRecovery >= (enabled ? 10000 : 60000)) {
         await outbox.recover();

@@ -374,7 +374,7 @@ test("The HTTP deadline includes authentication, inbox I/O and final checks with
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
   const client = { _id: id(), tool: "zalo_group_send", grant: { accessUntil: new Date(now + 300000) } };
   const auth = { client, challenge: {} };
-  let stage, blocked, resume, signal, expectedWait, privateWait;
+  let stage, blocked, resume, signal, expectedWait, expectedKind;
   const step = async (key, result) => {
     if (stage === key) {
       blocked.resolve();
@@ -389,8 +389,8 @@ test("The HTTP deadline includes authentication, inbox I/O and final checks with
     "zalo_private_messages_list"
   ]);
   t.mock.method(inbox, "groupEvents", () => async () => ({ events: [] }));
-  t.mock.method(waiters, "wait", (_, deadline, current, scan, personal) => {
-    assert.equal(personal, privateWait);
+  t.mock.method(waiters, "wait", (_, deadline, current, scan, kind) => {
+    assert.equal(kind, expectedKind);
     assert.equal(deadline - Date.now(), expectedWait * 1000);
     signal = current;
     return step("wait", { page: { events: [{ messageRef: id() }] } });
@@ -416,7 +416,7 @@ test("The HTTP deadline includes authentication, inbox I/O and final checks with
     ["recheck", undefined, 30, 30]
   ]) {
     stage = key;
-    privateWait = kind === "private";
+    expectedKind = kind ?? "group";
     expectedWait = seconds;
     client.grant.accessUntil = new Date(Date.now() + 360000);
     client.waitTimeoutSeconds = cap;
@@ -549,4 +549,96 @@ test("Agent does not acknowledge a missing or unsuccessful attachment", async t 
       /Missing Zalo attachment content/
     );
   }
+});
+
+test("Zalo all and status require both read scopes before any claim or query", async t => {
+  const { EventEmitter } = require("node:events");
+  const events = require("../../services/mcp/zaloEvents");
+  const catalog = require("../../services/mcp/catalog");
+  const transport = require("../../services/mcp/transport");
+  const access = require("../../services/mcp/policy");
+  const client = { _id: id(), tool: "zalo_group_send", grant: {} };
+  t.mock.method(transport, "bearer", async () => ({ client, challenge: {} }));
+  t.mock.method(access, "principal", async () => ({ until: Infinity }));
+  let granted;
+  t.mock.method(catalog, "names", () => [granted]);
+  for (const kind of ["group", "private"]) {
+    granted = "zalo_" + kind + "_messages_list";
+    for (const action of ["wait", "status"]) {
+      const res = Object.assign(new EventEmitter(), {
+        status(n) {
+          this.code = n;
+        },
+        json(body) {
+          this.body = body;
+        }
+      });
+      await events[action]({ query: { kind: "all" } }, res, "https://example.invalid");
+      assert.equal(res.code, 403);
+      assert.deepEqual(res.body, {
+        error: "insufficient_scope",
+        requiredScopes: ["mcp.zalo.private.messages.read", "mcp.zalo.messages.read"]
+      });
+    }
+  }
+});
+
+test("Zalo telemetry uses a fixed safe schema and throttles incident alerts", t => {
+  const logger = require("../../services/logger");
+  const telemetry = require("../../services/zaloBot/waitTelemetry");
+  const info = t.mock.method(logger, "info", () => {}),
+    error = t.mock.method(logger, "error", () => {});
+  const secret = id();
+  const route = { requestId: id(), waitId: id(), kind: "all", cursor: secret, token: secret, body: secret };
+  for (const http of [401, 401, 401, 503, 503, 503, 503, 409, 200, 200, 200])
+    telemetry.completed({ ...route, wakeReason: "rescan" }, http, 45, http === 200 ? 1 : 0);
+  assert.deepEqual(
+    error.mock.calls.map(c => c.arguments[0]),
+    ["zalo.wait_repeated_401", "zalo.wait_consecutive_503", "zalo.wait_replaced", "zalo.wait_rescan_recovered"]
+  );
+  const last = info.mock.calls.at(-1).arguments[1];
+  assert.equal(last.rescan_recovered_total, 3);
+  assert.equal(last.wait_replaced_total, 1);
+  assert.equal(last.consecutive_503, 0);
+  assert.ok(!JSON.stringify(info.mock.calls.map(c => c.arguments)).includes(secret));
+});
+
+test("Combined agent polls once per cycle and ACKs the two source lists independently", async t => {
+  const { watchZaloAll } = require("../../examples/zalo-events-wait");
+  const calls = [],
+    handled = [];
+  const replies = [
+    Response.json({ kind: "all", events: [], nextCursors: { private: "a", group: "b" } }),
+    Response.json({
+      kind: "all",
+      events: [{ kind: "private", messageRef: "dm" }],
+      nextCursors: { private: "c", group: "b" }
+    }),
+    new Response(null, { status: 409 })
+  ];
+  t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(url.search, "?kind=all&timeout=20");
+    return replies.shift();
+  });
+  await watchZaloAll({
+    origin: "https://example.invalid",
+    timeoutSeconds: 20,
+    getAccessToken: async () => id(),
+    callTool: async (name, args) => {
+      calls.push(name);
+      if (name.endsWith("_list")) {
+        assert.equal(args.cursor, null);
+        return { messages: [{ messageRef: name.includes("private") ? "dm" : "room" }] };
+      }
+      return { acknowledged: args.messageRefs, rejected: [] };
+    },
+    handle: async m => handled.push(m.messageRef)
+  });
+  assert.deepEqual(handled, ["dm", "room"]);
+  assert.deepEqual(calls, [
+    "zalo_private_messages_list",
+    "zalo_private_messages_ack",
+    "zalo_group_messages_list",
+    "zalo_group_messages_ack"
+  ]);
 });

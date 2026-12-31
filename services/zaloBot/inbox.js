@@ -115,6 +115,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     };
     // Keep the offset alive while a background grant is still receiving messages.
     const waitField = target.kind === "PRIVATE" ? channel + "PrivateWait" : channel + "Wait";
+    const waitFields = channel === "zalo" ? [waitField, "zaloAllWait"] : [waitField];
     const counter = hash(client._id, client.generation, target.kind);
     // Sequence and payload commit together on replica sets. On a standalone
     // the single embedded event also survives a crash before wakeup. A scan
@@ -135,7 +136,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
               { $set: { updatedAt: new Date() } },
               { session }
             )
-              .select("_id " + waitField)
+              .select("_id " + waitFields.join(" "))
               .lean();
             if (!live) return;
             if (target.kind === "PRIVATE") {
@@ -160,11 +161,14 @@ module.exports = forChannels(({ channel, label, models, select }) => {
           await Event.create([{ ...row, position: next.position }], { session });
           if (!session)
             live = await Client.findById(client._id)
-              .select("_id " + waitField)
+              .select("_id " + waitFields.join(" "))
               .lean();
-          return live?.[waitField];
+          return waitFields.map(field => live?.[field]).filter(Boolean);
         });
-        waiters.notify(waiting);
+        // Returning from optional() commits the transaction, including any retry.
+        // An early return for stale consent must never publish a wake.
+        if (!waiting) return;
+        for (const address of new Set(waiting)) waiters.notify(address);
         change(client.owner);
         return;
       } catch (e) {
@@ -472,12 +476,12 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   }
   // Use exactly the unfiltered, unacknowledged group list's cursor and scope.
   // Never fetch the encrypted body, mark messages read or change webhook state.
-  function groupEvents(client, cursor, personal = false, signal) {
+  function groupEvents(client, cursor, personal = false, signal, limit = 50) {
     const page = openPage(client, messageFilter(client, personal ? "PRIVATE" : "GROUP", false), { cursor });
     return async () => {
       if (page.expired()) return { events: [], nextCursor: cursor, hasMore: false, reason: "cursor_expired" };
-      const rows = await page.rows(50).setOptions({ signal }).select("_id target createdAt position").lean();
-      const events = rows.slice(0, 50).map(row => ({
+      const rows = await page.rows(limit).setOptions({ signal }).select("_id target createdAt position").lean();
+      const events = rows.slice(0, limit).map(row => ({
         messageRef: row._id,
         [personal ? "conversationRef" : "groupRef"]: row.target,
         receivedAt: row.createdAt.toISOString()
@@ -485,6 +489,56 @@ module.exports = forChannels(({ channel, label, models, select }) => {
       // An idle connection must not renew a stale offset indefinitely.
       const nextCursor = events.length ? page.next(rows[events.length - 1].position) : (cursor ?? page.next());
       return { events, nextCursor, hasMore: rows.length > events.length };
+    };
+  }
+  function allEvents(client, { privateCursor, groupCursor }, signal) {
+    // A single wait, two independent sequence spaces. Limit before computing
+    // each continuation so no event is skipped when the other inbox is busy.
+    const personal = groupEvents(client, privateCursor, true, signal, 25);
+    const group = groupEvents(client, groupCursor, false, signal, 25);
+    return async () => {
+      const [p, g] = await Promise.all([personal(), group()]);
+      const expiredKinds = [];
+      if (p.reason) expiredKinds.push("private");
+      if (g.reason) expiredKinds.push("group");
+      if (expiredKinds.length)
+        return {
+          kind: "all",
+          events: [],
+          reason: "cursor_expired",
+          expiredKinds,
+          nextCursors: { private: privateCursor ?? null, group: groupCursor ?? null },
+          hasMore: false,
+          hasMoreByKind: { private: false, group: false }
+        };
+      return {
+        kind: "all",
+        events: [...p.events.map(e => ({ kind: "private", ...e })), ...g.events.map(e => ({ kind: "group", ...e }))],
+        nextCursors: { private: p.nextCursor, group: g.nextCursor },
+        hasMore: p.hasMore || g.hasMore,
+        hasMoreByKind: { private: p.hasMore, group: g.hasMore }
+      };
+    };
+  }
+  async function status(client, kind, signal) {
+    const now = new Date();
+    const kinds = kind === "all" ? ["PRIVATE", "GROUP"] : [kind.toUpperCase()];
+    const row = await Event.findOne({
+      ...scope(client),
+      $or: kinds.map(k => ({ kind: k, ...allowed(client, k, false) })),
+      revokedAt: null,
+      acknowledgedAt: null,
+      expires: { $gt: now },
+      createdAt: { $gt: new Date(now.getTime() - 2 * day) }
+    })
+      .sort({ createdAt: 1 })
+      .select("createdAt -_id")
+      .setOptions({ signal })
+      .lean();
+    return {
+      hasUnacknowledged: !!row,
+      oldestReceivedAt: row?.createdAt.toISOString() ?? null,
+      serverTime: new Date().toISOString()
     };
   }
   async function list(client, args, filter) {
@@ -557,6 +611,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     ingest,
     attachment,
     groupEvents,
+    ...(channel === "zalo" && { allEvents, status }),
     activeClient,
     policyFor,
     readable,

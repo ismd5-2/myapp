@@ -1,4 +1,6 @@
 "use strict";
+const { randomUUID } = require("node:crypto");
+const telemetry = require("../zaloBot/waitTelemetry");
 const { z } = require("zod");
 const access = require("./policy");
 const transport = require("./transport");
@@ -16,12 +18,21 @@ const query = z.strictObject({
     .transform(value => Math.min(300, Number(value)))
     .optional()
 });
+const allQuery = z.strictObject({
+  kind: z.literal("all"),
+  privateCursor: query.shape.cursor,
+  groupCursor: query.shape.cursor,
+  timeout: query.shape.timeout
+});
+const statusQuery = z.strictObject({ kind: z.enum(["group", "private", "all"]) });
+const zaloQuery = z.union([query, allQuery]);
 const unavailable = { status: 503, headers: { "Retry-After": "2" } };
 
 function events(channel, inbox, waiters) {
   const messenger = channel === "facebook";
 
-  async function poll(req, origin, input, signal, setDeadline) {
+  const zalo = channel === "zalo";
+  async function poll(req, origin, input, signal, setDeadline, probe, trace) {
     const { client, challenge, digest } = await transport.bearer(req, origin, signal);
     signal.throwIfAborted();
     const unauthorized = { status: 401, headers: challenge.headers };
@@ -29,41 +40,65 @@ function events(channel, inbox, waiters) {
     if (!input.success) return { status: 400, body: { error: "invalid_request" } };
     if (client.tool !== (messenger ? "facebook_messages_list" : channel + "_group_send")) return { status: 403 };
     if (messenger && input.data.kind === "group") return { status: 400, body: { error: "invalid_request" } };
-    // A group setting must never affect private messages.
-    const personal = messenger || input.data.kind === "private";
+    const kind = messenger ? "private" : (input.data.kind ?? "group");
+    const all = kind === "all";
+    const personal = kind === "private";
     const cap = personal && !messenger ? undefined : client.waitTimeoutSeconds;
-    const deadline = setDeadline(
-      Math.min(input.data.timeout ?? cap ?? 25, cap ?? 300, personal && !messenger ? 30 : 300)
+    const seconds = Math.min(
+      input.data.timeout ?? (all ? 25 : (cap ?? 25)),
+      cap ?? 300,
+      (all || personal) && !messenger ? 30 : 300
     );
+    const deadline = setDeadline(probe ? 3 : seconds);
     signal.throwIfAborted();
     const actor = await access.principal(client, client.grant);
     signal.throwIfAborted();
     if (!actor) return { status: 403 };
-    const list = messenger
-      ? "facebook_messages_list"
-      : channel + (personal ? "_private_messages_list" : "_group_messages_list");
-    if (!catalog.names(client).includes(list)) return { body: { events: [], nextCursor: null, hasMore: false } };
-    let scan;
-    try {
-      scan = messenger
-        ? inbox.events(client, input.data.cursor, signal)
-        : inbox.groupEvents(client, input.data.cursor, personal, signal);
-    } catch {
-      return { status: 400, body: { error: "invalid_cursor" } };
+    const lists = messenger
+      ? ["facebook_messages_list"]
+      : (all ? ["private", "group"] : [kind]).map(k => channel + "_" + k + "_messages_list");
+    const permitted = current => {
+      const names = catalog.names(current);
+      return lists.every(name => names.includes(name));
+    };
+    if (!permitted(client)) {
+      const reason = "insufficient_scope";
+      if (all || probe)
+        return { status: 403, body: { error: reason, requiredScopes: lists.map(name => catalog.scopes[name]) } };
+      const body = { events: [], nextCursor: null, hasMore: false };
+      if (!zalo) return { body };
+      return { headers: { "Retry-After": "60" }, body: { ...body, reason } };
     }
-    // OAuth access tokens live for 300 s. Finish a long idle poll while
-    // the grant is still valid for the final authorization check. Never
-    // extend the grant or keep returning empty pages at the expiry boundary.
-    const expires = Math.min(client.grant.accessUntil.getTime(), actor.until);
-    const until = Math.min(deadline, expires - Date.now() > 2000 ? expires - 2000 : expires);
-    const { page, reason } = await waiters.wait(client, until, signal, scan, personal);
+    let page, reason;
+    if (probe) {
+      if (!(await waiters.reserveStatus(client, signal))) reason = "quota";
+      else page = await inbox.status(client, kind, signal);
+    } else {
+      let scan;
+      try {
+        if (messenger) scan = inbox.events(client, input.data.cursor, signal);
+        else if (all) scan = inbox.allEvents(client, input.data, signal);
+        else scan = inbox.groupEvents(client, input.data.cursor, personal, signal);
+      } catch {
+        return { status: 400, body: { error: "invalid_cursor" } };
+      }
+      // Allow for final authorization before token expiry.
+      const expires = Math.min(client.grant.accessUntil.getTime(), actor.until);
+      const until = Math.min(deadline, expires - Date.now() > 2000 ? expires - 2000 : expires);
+      const result = await waiters.wait(client, until, signal, scan, kind, trace?.waitId);
+      page = result.page;
+      reason = result.reason;
+      if (trace) trace.wakeReason = result.wakeReason ?? reason;
+    }
     signal.throwIfAborted();
     if (reason === "drain") return unavailable;
     // Keep idle timeouts out of tool activity. Audit disclosure before the
     // final authorization check, without logging query strings or event IDs.
     const record = async (decision, reason) => {
-      if (page?.events.length)
-        await access.receipt(req, "request", client, decision, reason, { method: channel + ".events.wait" });
+      if (page?.events?.length || page?.hasUnacknowledged)
+        await access.receipt(req, "request", client, decision, reason, {
+          method: probe ? "zalo.inbox.status" : channel + ".events.wait"
+        });
     };
     await record("allow", "ok");
     signal.throwIfAborted();
@@ -75,7 +110,11 @@ function events(channel, inbox, waiters) {
     }
     if (reason === "replaced") return { status: 409, body: { error: "wait_replaced" } };
     if (reason === "quota") return { status: 429, headers: { "Retry-After": "60" } };
-    if (fresh.binding !== client.binding || !(await access.principal(fresh, fresh.grant))) {
+    if (
+      fresh.binding !== client.binding ||
+      (zalo && (fresh.zalo?.revision !== client.zalo?.revision || !permitted(fresh))) ||
+      !(await access.principal(fresh, fresh.grant))
+    ) {
       await record("deny", "revoked");
       return { status: 403 };
     }
@@ -86,9 +125,18 @@ function events(channel, inbox, waiters) {
     return { body: page };
   }
 
-  async function wait(req, res, origin) {
+  async function serve(req, res, origin, probe) {
     const started = Date.now();
-    const input = query.safeParse(req.query);
+    const input = (probe ? statusQuery : zalo ? zaloQuery : query).safeParse(req.query);
+    const trace = zalo
+      ? {
+          requestId: (req.mcpRequestId = randomUUID()),
+          waitId: probe ? null : randomUUID(),
+          kind: input.success ? (input.data.kind ?? "group") : "invalid"
+        }
+      : null;
+    let httpStatus = 503,
+      count = 0;
     const controller = new AbortController();
     const stopped = Promise.withResolvers();
     const abort = () => {
@@ -115,17 +163,30 @@ function events(channel, inbox, waiters) {
         status = 200,
         headers,
         body
-      } = await Promise.race([stopped.promise, poll(req, origin, input, controller.signal, setDeadline)]);
+      } = await Promise.race([stopped.promise, poll(req, origin, input, controller.signal, setDeadline, probe, trace)]);
+      httpStatus = status;
+      count = body?.events?.length ?? 0;
+      if (trace) trace.wakeReason = body?.reason || body?.error || trace.wakeReason;
+
       if (res.destroyed || res.headersSent) return;
       if (headers) res.set(headers);
       res.status(status);
       return body ? res.json(body) : res.end();
+    } catch (error) {
+      if (!zalo) throw error;
+      if (!res.destroyed && !res.headersSent)
+        res.set(unavailable.headers).status(503).json({ error: "temporarily_unavailable" });
     } finally {
       clearTimeout(timer);
       res.off("close", abort);
+      if (!controller.signal.aborted) controller.abort();
+      if (trace) telemetry.completed(trace, res.destroyed ? 499 : httpStatus, Date.now() - started, count);
     }
   }
-  return { wait };
+  return {
+    wait: (req, res, origin) => serve(req, res, origin, false),
+    ...(zalo && { status: (req, res, origin) => serve(req, res, origin, true) })
+  };
 }
 module.exports = {
   ...events("zalo", inboxByChannel, waitersByChannel),

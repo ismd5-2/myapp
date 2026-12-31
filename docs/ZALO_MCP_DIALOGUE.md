@@ -64,6 +64,56 @@ Tin chữ có thể dùng `parse_mode` là markdown hoặc html giới hạn th�
 
 Tải tệp bằng alias, format, fileName tùy chọn, đích và đúng một trong base64 tối đa 12.000 ký tự, url HTTPS công khai thuộc miền đã cấp khi bật liên kết, hoặc sticker. Tệp cục bộ lớn có thể gửi trực tiếp qua `POST /mcp/zalo/assets` với Bearer OAuth, Content-Type application/octet-stream và Content-Length. Header X-Zalo-Meta là base64url của JSON gồm alias, format, fileName tùy chọn và đích. Kết quả 201 gồm assetRef và expiresAt. Giới hạn ảnh 10 MiB, thoại 16 MiB và tệp khác 50 MiB. Ảnh tạm JPG, PNG, WebP được giải mã và mã hóa lại, bỏ siêu dữ liệu và thu về cạnh tối đa 2560 px. Với tệp tải lên để gửi, chỉ ảnh tạm đã xử lý lại có thể dùng khi chưa cấu hình clamd. Khi đã cấu hình, quét lỗi sẽ chặn gửi. Xem [triển khai](../DEPLOYMENT.md) và [Zalo Bot API](https://bot.zaloplatforms.com/docs/).
 
+## Chờ cả nhóm và chat riêng
+
+Từ 1.198.0, ứng dụng có cả hai quyền `mcp.zalo.messages.read` và `mcp.zalo.private.messages.read` có thể dùng một kết nối cho Zalo.
+
+```http
+GET /mcp/zalo/events/wait?kind=all&timeout=20 HTTP/1.1
+Host: app.example.com
+Authorization: Bearer <access_token>
+Accept: application/json
+```
+
+```json
+{
+  "kind": "all",
+  "events": [
+    {"kind": "private", "messageRef": "p1", "conversationRef": "c1", "receivedAt": "2026-12-31T04:04:28.000Z"},
+    {"kind": "group", "messageRef": "g1", "groupRef": "r1", "receivedAt": "2026-12-31T04:04:29.000Z"}
+  ],
+  "nextCursors": {"private": "...", "group": "..."},
+  "hasMore": false,
+  "hasMoreByKind": {"private": false, "group": false}
+}
+```
+
+Mã trong ví dụ được rút gọn. Máy chủ trả ngay khi một trong hai hộp thư có tin, tối đa 25 tin mỗi loại, chat riêng trước rồi nhóm theo thứ tự lưu trong từng loại. Không suy ra thứ tự chung từ vị trí trong mảng. Hết giờ trả cùng cấu trúc với `events: []`. Mặc định 25 giây, tối đa 30 giây và chịu giới hạn chờ nhóm của ứng dụng nếu thấp hơn. Lượt chờ có thể kết thúc sớm trước khi access token hết hạn.
+
+- Dành cho agent chỉ cần đánh thức như Muse, có thể bỏ cả hai cursor. Sau mỗi lần thức dậy, đọc các trang chưa ACK của cả hai loại bằng `zalo_private_messages_list` và `zalo_group_messages_list`. Lưu kết quả rồi ACK theo từng loại. [Ví dụ Node.js](../examples/zalo-events-wait.js) có hàm `watchZaloAll`.
+- Khi cần phân trang tín hiệu, dùng `privateCursor` và `groupCursor` riêng. Bỏ tham số chưa có giá trị. Không truyền `cursor` đơn với `all`. Không trao đổi cursor giữa hai loại. `hasMore` đúng khi ít nhất một loại còn trang. Mỗi cursor chỉ tiến đến tin cuối được trả của loại đó. Đọc nội dung từ vị trí an toàn **trước** lượt chờ hoặc từ đầu hộp thư chưa ACK.
+- Nếu một cursor hết hạn, phản hồi 200 có `reason: "cursor_expired"`, `expiredKinds`, mảng sự kiện trống và hai cursor đầu vào giữ nguyên (null nếu thiếu). Bỏ cursor hết hạn, đọc bù tin chưa ACK. Nếu truy vấn lỗi, thử lại với vị trí an toàn cũ. Sai phạm vi hoặc trộn tham số trả 400.
+- Thiếu một trong hai quyền trả 403 với `error: "insufficient_scope"` và `requiredScopes`. Từng nhóm vẫn bị giới hạn theo quyền đã cấp. GET không ACK hay đổi trạng thái đã đọc. Telegram và Facebook không hỗ trợ `all`.
+- Mỗi lượt `all` tính một yêu cầu trong hạn mức chung 30 lượt chờ mỗi 60 giây, không trừ lượt gọi tool. Mỗi ứng dụng có tối đa một lượt chờ cho từng chế độ. Hai lượt `all` chồng nhau khiến lượt trước nhận 409. `all` có thể cùng nhận một tin với `private` hoặc `group`. Chỉ chạy một tiến trình xử lý cho cùng đăng ký và chống trùng bằng `messageRef`.
+
+### Kiểm tra hộp thư tức thời
+
+Gọi `GET /mcp/zalo/inbox/status?kind=all` với cùng Bearer. Bắt buộc chọn `kind=private`, `group` hoặc `all`. Mỗi lựa chọn cần quyền đọc tương ứng như trên, thiếu quyền trả 403. Chỉ truy vấn mốc nhận sớm nhất của tin chưa ACK còn hiệu lực trong phạm vi được phép. Không tải nội dung, không ghi `readAt`, không chiếm lượt chờ, không trừ quota tool.
+
+```json
+{"hasUnacknowledged":true,"oldestReceivedAt":"2026-12-31T04:04:28.000Z","serverTime":"2026-12-31T04:04:29.000Z"}
+```
+
+Khi rỗng, hai trường đầu là false và null. Endpoint có hạn mức riêng 30 lần trong 60 giây trên một đăng ký. Kiểm tra sau khi kết nối lại hoặc mỗi 5 giây khi kênh chờ gặp lỗi. Với 401, làm mới một lần qua cùng bộ quản lý OAuth. Tôn trọng `Retry-After` với 429 và 503. Không ghi Bearer, query hoặc phản hồi đầy đủ vào log.
+
+### Theo dõi và quay lui
+
+Nhật ký JSON `zalo.inbox.completed` có requestId do máy chủ cấp, waitId (null với status), instanceId, action, kind, wakeReason, durationMs, httpStatus và eventCount. Các bộ đếm `http_401_total`, `http_503_total`, `wait_replaced_total`, `rescan_recovered_total` tính theo tiến trình, loại yêu cầu và chế độ. Cảnh báo khi có hai 401 trong 60 giây, ba 503 liên tiếp, 409 thay lượt chờ hoặc ba lượt quét bù có tin trong 60 giây. Không dùng các bộ đếm này để kết luận lỗi của một tài khoản cụ thể.
+
+Worker kiểm tra theo lô tối đa 20 đăng ký mỗi 30 giây khi bot hoạt động, lấy các đăng ký đã chờ trong 24 giờ gần nhất và còn hạn gia hạn OAuth. `zalo.inbox.health` có mã ứng dụng đã băm, `wait_active` và `oldest_unacked_seconds`. Cảnh báo nếu không có lượt chờ nào sau hạn cuối cộng 45 giây hoặc tin chưa ACK lâu nhất đạt 60 giây. Kiểm tra agent có đang xử lý trước khi khởi động lại. Mỗi loại cảnh báo có khoảng nghỉ 5 phút trên từng tiến trình.
+
+Khi chuyển đổi, cập nhật đồng bộ web và worker trước khi đổi listener. Để quay lui, dừng listener chung, chuyển lại hai lượt chờ riêng, đọc bù từng hộp thư và dùng bản phát hành đã xác minh. Không cần chuyển đổi dữ liệu.
+
 ## Chờ tin nhóm bằng long polling
 
 Để chờ tin riêng, dùng `?kind=private` cùng quyền `mcp.zalo.private.messages.read`, đọc và ACK bằng công cụ private. Mỗi loại có cursor và lượt chờ riêng. Tín hiệu riêng dùng conversationRef thay cho groupRef. Mặc định chờ nhóm như dưới đây.
@@ -97,7 +147,7 @@ Giá trị đã lưu vừa là mặc định vừa là mức tối đa từ lư�
 }
 ```
 
-Tối đa 50 tin mỗi trang, theo thứ tự lưu. Tin chưa ACK sau cursor có sẵn sẽ trả ngay. Khi chưa có tin, máy chủ chờ tín hiệu và kiểm tra lại hộp thư sau mỗi 5 giây và khi hết thời gian. Kết quả trống có `events: []` và `hasMore: false`. Tín hiệu không đánh dấu đã đọc, không ACK, không chứa tên người gửi, nội dung, tệp, JSON gốc hoặc nội dung tin riêng. Ứng dụng Zalo hợp lệ chưa được cấp đọc nhóm nhận danh sách rỗng với `nextCursor: null`. Dừng vòng lặp và kiểm tra quyền nếu gặp trường hợp này.
+Tối đa 50 tin mỗi trang, theo thứ tự lưu. Tin chưa ACK sau cursor có sẵn sẽ trả ngay. Khi chưa có tin, máy chủ chờ tín hiệu và kiểm tra lại hộp thư sau mỗi 5 giây và khi hết thời gian. Kết quả trống có `events: []` và `hasMore: false`. Tín hiệu không đánh dấu đã đọc, không ACK, không chứa tên người gửi, nội dung, tệp, JSON gốc hoặc nội dung tin riêng. Ở chế độ cũ, ứng dụng Zalo hợp lệ chưa được cấp quyền đọc tương ứng nhận HTTP 200 với danh sách rỗng, `nextCursor: null`, `reason: "insufficient_scope"` và `Retry-After: 60`. Dừng vòng lặp và kiểm tra quyền nếu gặp trường hợp này.
 
 ### Cấu hình máy chủ
 
@@ -113,7 +163,7 @@ Mẫu đọc tối đa 10 tin mỗi trang và gọi `zalo_attachment_read` cho t
 2. Khi nhận tín hiệu, gọi `zalo_group_messages_list` bằng **cursor trước lượt chờ**. Dùng ngay `nextCursor` của tín hiệu sẽ bỏ qua các tin vừa báo. Trang đọc có thể ngắn hơn do giới hạn dung lượng. Chỉ chuyển tới `nextCursor` của trang đã đọc sau khi xử lý thành công. Nếu còn trang, tiếp tục ngay.
 3. Kiểm tra trùng theo `messageRef`, lưu ý định gửi và kết quả trước khi ACK. Mẫu cần thêm scope `mcp.zalo.messages.ack`. Khi lỗi xử lý hoặc ACK, giữ tin chưa xác nhận để đối soát. Đăng ký chỉ đọc cần tự lưu vị trí đã xử lý và chống trùng thay cho ACK.
 4. Khi mạng lỗi hoặc HTTP 5xx, chờ vài giây rồi nối lại bằng cursor an toàn cuối. Khi 401, dùng cùng bộ quản lý OAuth để làm mới một lần, lưu cặp token mới và kết nối lại. Tránh hai tiến trình dùng cùng refresh token. Nếu vẫn lỗi, kiểm tra lại ủy quyền. HTTP 403 yêu cầu kiểm tra quyền và nguồn. HTTP 400 báo tham số sai hoặc cursor không đúng phạm vi.
-5. Mỗi đăng ký chỉ có một lượt chờ. Yêu cầu hợp lệ mới thay lượt cũ. Lượt cũ nhận 409 `wait_replaced` và nên dừng để tránh tranh kết nối. Ngắt HTTP sẽ hủy chờ. Giới hạn riêng 30 lượt chờ trong 60 giây trên mỗi ứng dụng, ngoài giới hạn HTTP chung. Khi gặp 429, tôn trọng `Retry-After`. Lượt chờ không trừ hạn mức gọi công cụ MCP.
+5. Mỗi đăng ký có một lượt chờ cho mỗi chế độ. Yêu cầu hợp lệ mới thay lượt cũ cùng chế độ. Bỏ `kind` vẫn dùng lượt của nhóm. Lượt cũ nhận 409 `wait_replaced` và nên dừng để tránh tranh kết nối. Ngắt HTTP sẽ hủy chờ. Giới hạn riêng 30 lượt chờ trong 60 giây trên mỗi ứng dụng, ngoài giới hạn HTTP chung. Khi gặp 429, tôn trọng `Retry-After`. Lượt chờ không trừ hạn mức gọi công cụ MCP.
 
 Trước khi tắt lịch kiểm tra cũ, đóng màn hình Agent, gửi một tin thử vào nhóm được phép và kiểm tra một lượt xử lý, ACK thành công, không có lượt gọi mô hình trong lúc rảnh. Ngắt mạng rồi gửi thêm tin để kiểm tra phát lại. Nếu nền tảng chỉ có thể chạy công cụ trong một lượt hội thoại, cần chạy tiến trình này ở nơi có thể gọi tác vụ của Agent.
 

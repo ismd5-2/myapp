@@ -1,3 +1,7 @@
+## [Zalo MCP · 1.198.0 · 31/12/2026](docs/ZALO_MCP_DIALOGUE.md#theo-dõi-và-quay-lui)
+
+Cập nhật web và worker cùng phiên bản. Giữ proxy chuyển tiếp Bearer, tắt cache và không ghi query cho `/mcp/zalo/events/wait` và `/mcp/zalo/inbox/status`. Chỉ đổi listener sang `kind=all` sau khi các máy đều đã cập nhật. Theo dõi `zalo.inbox.health` và `zalo.inbox.completed`. Có thể chuyển lại hai lượt chờ riêng mà không sửa dữ liệu.
+
 ## [Proxy & VPN · 1.197.0](docs/OUTBOUND_PROXY_VPN.md)
 
 Sao lưu MongoDB và khóa. Nâng cấp cùng lúc web và worker.
