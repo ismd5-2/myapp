@@ -37,6 +37,13 @@ private fun revisionField(key: String) = when (key) {
         "page" -> R.string.ws_page
         "scroll" -> R.string.ws_scroll
         "override" -> R.string.ws_override
+        "disabled" -> R.string.ac_disabled
+        "missing" -> R.string.cfg_missing
+        "review" -> R.string.cfg_review
+        "stored" -> R.string.cfg_stored
+        "defaults" -> R.string.cfg_defaults
+        "sensitive" -> R.string.cfg_sensitive
+        "public" -> R.string.cfg_public
         "", "completed", "failed", "cancelled" -> deskLabel(key)
         else -> R.string.mon_unknown
     })
