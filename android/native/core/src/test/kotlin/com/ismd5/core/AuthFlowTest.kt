@@ -1988,4 +1988,58 @@ class AuthFlowTest {
         assertEquals("POST",post.method)
         assertEquals("csrf-one",post.getHeader("X-CSRF-Token"))
     }
+
+    @Test fun unconfiguredRealtimeSkipsAppLookupAndOfflineMetricsStayUnknown() {
+        val section = AdminSection.STREAMS
+        server.enqueue(response(data="""{"realtimeConfigured":false}"""))
+        assertEquals("unconfigured",api.adminContent(section).streamState)
+        assertEquals("/api/admin/core/api-management/scopes",server.takeRequest().path)
+        server.enqueue(response(data="""{"realtimeConfigured":true}"""))
+        server.enqueue(response(data="""{"online":false,"total":1,"items":[{"name":"demo","revision":1,"paused":false,
+            "blocked":false,"appId":"111111111111","connections":25,"rate":10,"reads":5,"payload":10,"channels":5,
+            "key":"private_value","reason":"private_value","metrics":{"connected":10}}]}"""))
+        val data = api.adminPage(section,1,"",null,desk=DeskFilter("demo"))
+        assertNull(data.rows.single().stream!!.connected)
+        assertFalse(data.toString().contains("private_value"))
+        server.takeRequest()
+        assertEquals("demo",server.takeRequest().requestUrl!!.queryParameter("q"))
+    }
+
+    @Test fun realtimeHistoryRestrictsAppAndWindow() {
+        val app = StreamApp("1".repeat(12),"demo",1,false,false,StreamLimits(25,10,5,10,5))
+        val data = AdminContent(emptyList(),listOf(AdminRow("","",stream=StreamUsage(app,null,null,null,false))))
+        val grant = AdminAccess(true,setOf("api.read"))
+        fun history(query: AdminDrill.StreamHistory) = api.drill(AdminSection.STREAMS,grant,"b".repeat(24),data,query)
+        assertThrows(IllegalArgumentException::class.java) { history(AdminDrill.StreamHistory(app,2)) }
+        assertThrows(IllegalArgumentException::class.java) { history(AdminDrill.StreamHistory(app.copy(id="../x"))) }
+        server.enqueue(response(data="""[{"_id":"2027-01-01T00:00:00Z","peak":12,"events":17,"deliveries":90,
+            "rejections":4,"quota":1}]"""))
+        val result = history(AdminDrill.StreamHistory(app,168)) as DrillResult.StreamReport
+        assertEquals(12L,result.samples.single().peak)
+        assertEquals("/api/admin/realtime/apps/111111111111/history?hours=168",server.takeRequest().path)
+    }
+
+    @Test fun realtimeWritesRequireGrantReasonBoundsAndMatchingRevisionReceipt() {
+        guest()
+        val app = StreamApp("1".repeat(12),"demo",1,false,false,StreamLimits(25,10,5,10,5))
+        val page = AdminContent(emptyList(),listOf(AdminRow("","",stream=StreamUsage(app,null,null,null,false))))
+        val grant = AdminAccess(true,setOf("api.write"))
+        fun save(change: StreamChange, access: AdminAccess = grant) =
+            api.drill(AdminSection.STREAMS,access,"a".repeat(24),page,AdminDrill.EditStream(change))
+        val block = StreamChange(app,null,"maintenance")
+        assertThrows(IllegalArgumentException::class.java) { save(block,AdminAccess(true,setOf("api.read"))) }
+        assertThrows(IllegalArgumentException::class.java) { save(block.copy(reason=" ")) }
+        assertThrows(IllegalArgumentException::class.java) { save(block.copy(limits=app.limits.copy(payload=17))) }
+        val receipt = """{"appId":"111111111111","name":"demo","revision":2,"paused":false,
+            "blocked":true,"connections":25,"rate":10,"reads":5,"payload":10,"channels":5}"""
+        server.enqueue(response(data=receipt))
+        assertEquals(DrillResult.Updated,save(block))
+        val post = server.takeRequest()
+        assertEquals("POST",post.method)
+        assertEquals("csrf-one",post.getHeader("X-CSRF-Token"))
+        assertEquals("""{"revision":1,"reason":"maintenance","action":"block"}""",post.body.readUtf8())
+        server.enqueue(response(data=receipt))
+        assertThrows(DeskChanged::class.java) { save(block.copy(limits=app.limits.copy(connections=50))) }
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"connections\":50"))
+    }
 }

@@ -65,7 +65,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
-            if (data == null && path in setOf(AdminSection.POINTS.path, AdminSection.SITE_HISTORY.path, AdminSection.DELIVERIES.path, "/api/addons", "/api/support/categories", AdminSection.MIGRATIONS.path, AdminSection.RETENTION.path)) {
+            if (data == null && (realtimeHistoryPath.matches(path) || path in setOf(AdminSection.POINTS.path, AdminSection.SITE_HISTORY.path, AdminSection.DELIVERIES.path, "/api/addons", "/api/support/categories", AdminSection.MIGRATIONS.path, AdminSection.RETENTION.path))) {
                 val entries = envelopeAny(response.code, text) as? JsonArray ?: throw ProtocolFailure()
                 return buildJsonObject { put("items", entries) }
             }
@@ -374,6 +374,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
         if (section in settingsScreens) return settingsPage(section, page, desk)
+        if (section == AdminSection.STREAMS) return streamPage(page,desk)
         if (section in apiScreens) return apiConsole(section, page, desk)
         if (section in recoverySections) return recoveryPage(section, page, desk)
         if (section in websiteSections) return websitePage(section, page, desk)

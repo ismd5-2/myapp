@@ -76,6 +76,7 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.CONFIG_CHANGES -> R.string.cfg_changes
     AdminSection.LANGUAGES -> R.string.cfg_languages
     AdminSection.MAIL_SERVER -> R.string.cfg_mail
+    AdminSection.STREAMS -> R.string.rt_apps
     AdminSection.FCM -> R.string.channel_fcm
     AdminSection.STUCK -> R.string.tr_stuck
     AdminSection.LOCKS -> R.string.tr_locks
@@ -504,6 +505,7 @@ internal fun metricLabel(key: String) = when (key) {
     val seoDraft = data?.seoDraft
     val announcement = data?.announcement
     val editable = (section == AdminSection.SITE && access.can("settings.write")) ||
+        (section == AdminSection.STREAMS && access.can("api.write") && data?.rows?.isNotEmpty() == true) ||
         (data?.apiSummary != null && access.can("api.write")) ||
         (section == AdminSection.DELIVERIES && access.can("notifications.write") && data?.rows?.any {
             (it.website as? com.ismd5.core.WebsiteRecord.Delivery)?.cancellable == true
@@ -591,6 +593,7 @@ internal fun metricLabel(key: String) = when (key) {
                 } else if (data != null) {
                     data.apiSummary?.let { MorphePanel { ApiSummaryCard(it,access,busy,drill) } }
                     data.clock?.let { MorphePanel { SiteClockEditor(it,access,busy,drill) } }
+                    data.streamState?.let { Caption(stringResource(streamStatus(it))) }
                     data.report?.let { MorphePanel { TaskReportCard(it) } }
                     data.database?.let { MorphePanel { DatabaseCard(it, section) } }
                     data.releaseStatus?.let { MorphePanel { ReleaseStatusCard(it,access,busy,drill) } }
@@ -647,6 +650,7 @@ internal fun metricLabel(key: String) = when (key) {
                                 row.recovery != null -> RecoveryCard(requireNotNull(row.recovery))
                                 row.apiEntry != null -> ApiEntryCard(requireNotNull(row.apiEntry))
                                 row.setting != null -> SettingsCard(requireNotNull(row.setting))
+                                row.stream != null -> StreamCard(requireNotNull(row.stream),access,busy,drill)
                                 row.website != null -> key(row.website, access, currentUserId) {
                                     WebsiteCard(row, requireNotNull(row.website), access, busy, drill)
                                 }
