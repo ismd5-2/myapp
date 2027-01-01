@@ -7,7 +7,10 @@ const policy = require("../../services/facebook/agentPolicy");
 const accounts = require("../../services/facebook/accounts");
 const { handleConversation } = require("../../examples/facebook-agent");
 
-module.exports = async function history(t, { base, q, connect, callback, pageSetup, listTools, callTool }) {
+module.exports = async function history(
+  t,
+  { base, q, connect, callback, pageSetup, listTools, callTool, pageInbox = false }
+) {
   const page = pageSetup.values.account,
     peer = "55556666";
   const setup = appId =>
@@ -29,7 +32,18 @@ module.exports = async function history(t, { base, q, connect, callback, pageSet
   await q("mcp/clients", { ...register, facebookFeatures: ["pageHistory"] }, 400);
   const app = await q(
     "mcp/clients",
-    { ...register, facebookFeatures: ["context", "pageHistory", "draft", "handoff", "events"] },
+    {
+      ...register,
+      facebookPhotos: pageInbox,
+      facebookFeatures: [
+        "context",
+        "pageHistory",
+        "draft",
+        "handoff",
+        "events",
+        ...(pageInbox ? ["sources", "pageInbox", "pageFaq", "pageTyping"] : [])
+      ]
+    },
     201
   );
   const revision = await policy.save(cfg, "new", { ...policy.defaults, delay: 0, mode: "read" });
@@ -46,8 +60,8 @@ module.exports = async function history(t, { base, q, connect, callback, pageSet
     to: { data: [{ id: n % 2 ? peer : page }] },
     message: "Message " + n
   });
-  const hook = async (events, expected = 200) => {
-    const body = JSON.stringify({ object: "page", entry: [{ id: page, messaging: events }] });
+  const hook = async (events, expected = 200, field = "messaging") => {
+    const body = JSON.stringify({ object: "page", entry: [{ id: page, [field]: events }] });
     const digest = createHmac("sha256", cfg.key).update(body).digest("hex");
     const response = await fetch(base + "/api/integrations/facebook/webhook", {
       method: "POST",
@@ -62,6 +76,20 @@ module.exports = async function history(t, { base, q, connect, callback, pageSet
     timestamp: start + n,
     message: { mid: sample(n).id, text: sample(n).message }
   });
+  if (pageInbox)
+    return require("./facebook-page-inbox")(t, {
+      page,
+      peer,
+      app,
+      hook,
+      cfg,
+      start,
+      sample,
+      incoming,
+      q,
+      call,
+      revision
+    });
   const photo = incoming(28);
   delete photo.message.text;
   photo.message.attachments = [{ type: "image", payload: { url: "https://example.fbcdn.net/image.jpg" } }];

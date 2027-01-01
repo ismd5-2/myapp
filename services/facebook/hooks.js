@@ -8,6 +8,7 @@ const { numeric } = require("./config");
 const inbox = require("./inbox");
 const { extract } = require("./media");
 const delivery = require("./delivery");
+const pageEvents = require("./pageEvents");
 const access = require("../mcp/policy");
 
 async function verify(req, res) {
@@ -38,8 +39,26 @@ function events(data, account) {
   if (data?.object !== "page" || !Array.isArray(data.entry)) return [];
   const rows = [];
   for (const entry of data.entry) {
-    if (entry?.id !== account || !Array.isArray(entry.messaging)) continue;
+    if (entry?.id !== account) continue;
+    // A standby delivery is a routing signal, never a new customer turn.
+    if (Array.isArray(entry.standby))
+      for (const item of entry.standby) {
+        const peer = item?.sender?.id,
+          timestamp = item?.timestamp;
+        if (item?.recipient?.id !== account || !numeric(peer) || peer === account || !Number.isSafeInteger(timestamp))
+          continue;
+        const m = item.message;
+        if (typeof m?.text === "string" && m.text.trim().toLowerCase() === "/ai off")
+          rows.push({ mode: "page", peer, mid: m.mid, text: "/ai off", timestamp });
+        else rows.push({ kind: "standby", peer, timestamp });
+      }
+    if (!Array.isArray(entry.messaging)) continue;
     for (const item of entry.messaging) {
+      const event = pageEvents.parse(item, account);
+      if (event) {
+        rows.push(event);
+        continue;
+      }
       const m = item?.message;
       if (
         item?.recipient?.id === account &&
@@ -175,7 +194,7 @@ function receive(channel) {
         if (!rows.length) continue;
         await accounts.observe(cfg);
         const client = await inbox.active(access, cfg);
-        if (client) for (const row of rows) await inbox.ingest(cfg, client, row);
+        if (client) for (const row of rows) await pageEvents.apply(cfg, client, row);
       }
       return res.status(200).end();
     } catch {

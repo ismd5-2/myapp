@@ -44,7 +44,7 @@ test("Messenger is opt-in, bound to one admin, account, channel and exact permis
   assert.equal(facebook.authorized(user, { ...client, facebookChannel: "personal" }), false);
   assert.equal(facebook.authorized(user, { ...client, operationsRevision: null }), false);
   const info = directory(user, false).entries.filter(e => e.name.startsWith("facebook_"));
-  assert.equal(info.length, 37);
+  assert.equal(info.length, 41);
   const recent = managed =>
     directory(user, true, {}, [{ managed }]).entries.find(e => e.name === "facebook_recent_conversations");
   assert.equal(recent(false).allowed, false);

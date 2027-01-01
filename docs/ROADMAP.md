@@ -1,8 +1,8 @@
-## [Muse và Messenger Fanpage · 1.209.0](FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse)
+## [Muse và Messenger Fanpage · 1.210.0](FACEBOOK_MESSENGER.md#hộp-thư-fanpage-cho-muse)
 
 - **P0 · Q01–Q04.** Nghiệm thu T01–T05 bằng một Trang thử và một ứng dụng Muse được phép. Xác minh webhook, OAuth, chạy nền, số mã và nội dung thực đọc được khi yêu cầu 5, 15, 25 tin, dấu đã xem và nháp có duyệt. Đã có luồng thử phía máy chủ và phần lấy N tin của Q06A, Q09A.
-- **P1 · Q05–Q12.** Sau P0, bổ sung đối chiếu sự kiện gửi, sửa, giao và đọc, đồng bộ bù, hủy nháp khi nhân viên trả lời, tách bộ lọc chưa đọc và chưa trả lời, đối soát gửi chữ và ảnh. Kiểm tra lấy N tin với dữ liệu đồng bộ, khôi phục sau gián đoạn và thử có giám sát.
-- **P2 · Q13–Q14.** Chỉ xem xét tự gửi cho câu hỏi đã duyệt khi P1 đạt và Muse có quyền. Thử riêng thao tác mở rộng và khả năng dừng từng Trang.
+- **P1 · Q05–Q12.** Đã có xử lý sự kiện, đồng bộ bù, bộ lọc Admin và MCP, bảo vệ lệnh gửi và duyệt ảnh. Nghiệm thu T06–T17, T20–T29 trên Trang thử. Đối chiếu số tin, dấu đọc, echo nhân viên và biên nhận với Business Suite. Thử mất kết nối, chuyển người, dừng riêng Trang và gửi chữ, ảnh có duyệt.
+- **P2 · Q13–Q14.** Đã có quyền riêng cho FAQ khớp chính xác và báo đang nhập. Giữ tắt đến khi P1 đạt và Muse cho phép. Nghiệm thu T18–T19 với nguồn hết hạn, thiếu quyền, tắt tự gửi và lỗi đang soạn. Các tùy chọn trích dẫn, đánh dấu đã xem trên Meta, album và chuỗi chữ kèm ảnh cần xét riêng.
 
 ## [Nghiệm thu Sức khỏe hệ thống · 1.208.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
 
