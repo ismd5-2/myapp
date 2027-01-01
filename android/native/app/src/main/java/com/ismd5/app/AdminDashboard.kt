@@ -65,6 +65,11 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.FACEBOOK -> R.string.channel_facebook
     AdminSection.MCP -> R.string.channel_mcp
     AdminSection.FCM -> R.string.channel_fcm
+    AdminSection.STUCK -> R.string.tr_stuck
+    AdminSection.LOCKS -> R.string.tr_locks
+    AdminSection.TASK_STATS -> R.string.tr_stats
+    AdminSection.COVERAGE -> R.string.tr_coverage
+    AdminSection.CSP -> R.string.tr_csp
     AdminSection.DB_HEALTH -> R.string.db_health
     AdminSection.DB_QUERIES -> R.string.db_queries
     AdminSection.REDIS_HISTORY -> R.string.db_redis
@@ -556,6 +561,7 @@ internal fun metricLabel(key: String) = when (key) {
                         OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
                     }
                 } else if (data != null) {
+                    data.report?.let { MorphePanel { TaskReportCard(it) } }
                     data.database?.let { MorphePanel { DatabaseCard(it, section) } }
                     data.releaseStatus?.let { MorphePanel { ReleaseStatusCard(it,access,busy,drill) } }
                     data.fcm?.let { config -> MorphePanel { PushConfigCard(config,access,busy,drill) } }
@@ -604,6 +610,7 @@ internal fun metricLabel(key: String) = when (key) {
                                     if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
                                         IncidentTransition(item, busy, drill)
                                 }
+                                row.diagnostic != null -> TaskReportRow(row, requireNotNull(row.diagnostic))
                                 row.record != null -> DataCard(row, requireNotNull(row.record))
                                 row.release != null -> key(row,access,currentUserId) {
                                     ReleaseRow(row,access,busy,data.releaseStatus?.commit.orEmpty(),drill)

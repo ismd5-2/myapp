@@ -62,6 +62,11 @@ enum class AdminSection(
     CAPACITY(AdminGroup.INFRA, "capacity.read", "/api/admin/core/operations/capacity", true),
     WORKERS(AdminGroup.INFRA, "jobs.read", "/api/admin/core/operations/workers", true),
     PACKAGES(AdminGroup.INFRA, "updates.read", "/api/admin/core/packages", true),
+    STUCK(AdminGroup.INFRA, "tasks.read", "/api/admin/system/tasks/stuck", true),
+    LOCKS(AdminGroup.INFRA, "system.read", "/api/admin/system/tasks/locks", true),
+    TASK_STATS(AdminGroup.INFRA, "tasks.read", "/api/admin/system/tasks/analytics", true),
+    COVERAGE(AdminGroup.INFRA, "tasks.coverage.read", "/api/admin/system/tasks/coverage", true),
+    CSP(AdminGroup.INFRA, "system.read", "/api/admin/system/csp-reports", true),
     TASKS(AdminGroup.INFRA, "tasks.read", "/api/admin/system/tasks/list", true),
     DOCKER(AdminGroup.INFRA, "docker.read", "/api/admin/core/docker/inventory", true),
     CACHE(AdminGroup.INFRA, "cache.read", "/api/admin/core/cache", true),
@@ -71,7 +76,9 @@ enum class AdminSection(
 
     fun permitted(access: AdminAccess): Boolean =
         access.available && (this != FACEBOOK || access.can("mcp.write") && access.can("system.write")) &&
-            (grant == null || access.can(grant) || this == TASKS && access.can("system.read"))
+            (grant == null || access.can(grant) ||
+                this in setOf(TASKS, STUCK, TASK_STATS, COVERAGE) && access.can("system.read") ||
+                this == COVERAGE && access.can("tasks.read"))
 }
 
 data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null,
@@ -79,7 +86,8 @@ data class AdminRow(val title: String, val detail: String, val id: String? = nul
                     val insight: Insight? = null, val monitor: MonitorRecord? = null,
                     val activity: ActivityEntry? = null,
                     val infra: Infrastructure? = null, val connection: AdminConnection? = null,
-                    val release: ReleaseEntry? = null, val record: DataRecord? = null)
+                    val release: ReleaseEntry? = null, val record: DataRecord? = null,
+                    val diagnostic: TaskRecord? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -213,7 +221,8 @@ data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, v
     val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(), val nextCursor: String? = null,
     val drill: DrillResult? = null, val partial: Boolean = false, val recording: Boolean? = null,
     val snapshotState: String? = null, val fcm: PushConfig? = null,
-    val releaseStatus: ReleaseStatus? = null, val database: DatabaseSummary? = null)
+    val releaseStatus: ReleaseStatus? = null, val database: DatabaseSummary? = null,
+    val report: TaskReport? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject

@@ -61,6 +61,16 @@ Trong Quản trị → Vận hành, các mục xuất hiện theo quyền hiện
 - **Nhật ký hệ thống** lọc theo cảnh báo, lỗi và nhóm mã HTTP. Dùng mã yêu cầu để đối chiếu với mục **Sự kiện nền**, nơi có thể tra mã liên kết, tên và nguồn. Màn hình ẩn nội dung thô, đường dẫn và dữ liệu gửi đi.
 - **Thùng rác** hỗ trợ khôi phục từng sản phẩm, lịch Cron, webhook hoặc sự cố khi máy chủ xác nhận có thể ghi và người dùng có cả hai quyền. Sản phẩm, lịch và webhook được khôi phục ở trạng thái tắt. Không có lệnh xóa vĩnh viễn trong ứng dụng.
 
+## Chẩn đoán tác vụ và báo cáo CSP trong Quản trị → Hạ tầng
+
+- **Tác vụ nghi bị kẹt** cần `tasks.read` hoặc `system.read`. Lọc theo tình trạng hết hạn giữ khóa hoặc thiếu tín hiệu. Máy chủ xét tối đa 100 ứng viên trước khi kiểm tra quyền từng tác vụ. Đối chiếu mã và thời điểm cập nhật trên máy chạy trước khi can thiệp. Tín hiệu trễ không chứng minh tác vụ đã dừng.
+- **Khóa tác vụ** cần `system.read`. Xem tối đa 100 khóa thao tác và 100 công việc nền đang chạy. Có thể lọc khóa còn hiệu lực hoặc đã hết hạn. Máy chủ xác định trạng thái theo hạn muộn nhất. Không có chức năng mở khóa trong app.
+- **Thống kê tác vụ** cần `tasks.read` hoặc `system.read`. Xem tổng số tác vụ tạo trong bảy ngày và số tác vụ con nằm trong tổng đó. Tìm theo nhóm hoặc trạng thái. P50 và P95 dựa trên tối đa 10.000 tác vụ có thời gian bắt đầu và kết thúc.
+- **Phạm vi theo dõi tác vụ** cần `tasks.coverage.read`, `tasks.read` hoặc `system.read`. Tìm theo mã nhóm. Bộ lọc chưa theo dõi đủ gồm các mục một phần, thiếu, bị chặn hoặc chưa triển khai. Danh mục hợp lệ vẫn cần bằng chứng hoạt động thực tế.
+- **Báo cáo CSP** cần `system.read`. Chọn chế độ áp dụng hoặc chỉ báo cáo, tìm theo tên chỉ thị. Máy chủ trả tối đa 50 nhóm có nhiều vi phạm nhất trong bộ nhớ tiến trình. App không hiển thị địa chỉ trang và tài nguyên bị chặn.
+
+Bộ lọc chỉ áp dụng cho danh sách máy chủ vừa gửi. Số liệu tổng hợp ở đầu trang giữ nguyên. Làm mới để kiểm tra lại. Không có thao tác ghi trong năm màn hình này.
+
 ## Theo dõi dữ liệu trong Quản trị → Hạ tầng
 
 - **Sức khỏe MongoDB** cần `database.read`. Tìm theo tên bộ sưu tập, lọc mục thiếu số liệu hoặc mục có chỉ mục lớn hơn dung lượng lưu. Kiểm tra thời điểm đo, độ trễ, số tài liệu và cảnh báo chỉ mục trước khi xử lý trên web.
@@ -117,7 +127,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Sáu nhóm điều hướng và 54 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 59 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.

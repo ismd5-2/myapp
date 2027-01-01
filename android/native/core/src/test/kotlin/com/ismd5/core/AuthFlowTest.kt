@@ -1577,4 +1577,77 @@ class AuthFlowTest {
         server.enqueue(response(403))
         assertThrows(HttpFailure::class.java) { api.adminContent(AdminSection.IMPORTS) }
     }
+
+    @Test fun taskReportsRespectIndividualPermissions() {
+        val scoped = AdminAccess(true, setOf("tasks.read"))
+        val inventory = AdminAccess(true, setOf("tasks.coverage.read"))
+        val system = AdminAccess(true, setOf("system.read"))
+        assertEquals(setOf(AdminSection.COVERAGE), taskReports.filter { it.permitted(inventory) }.toSet())
+        assertEquals(setOf(AdminSection.STUCK, AdminSection.TASK_STATS, AdminSection.COVERAGE),
+            taskReports.filter { it.permitted(scoped) }.toSet())
+        assertTrue(taskReports.all { it.permitted(system) })
+        assertFalse(taskReports.any { it.permitted(AdminAccess(false, setOf("*"))) })
+    }
+
+    @Test fun stalledTasksAreOnlyCandidatesAndDoNotTriggerAnAction() {
+        val id = "0123456789abcdef01234567"
+        val scan = """{"checkedAt":"2027-01-01T00:00:00.000Z","actionTaken":false,"items":[
+            {"id":"$id","kind":"backup.restore","stale":true,"status":"waiting","stage":"private_value",
+            "reason":"lease_expired_needs_native_verification"}]}"""
+        server.enqueue(response(data = scan))
+        val result = api.adminPage(AdminSection.STUCK,1,"",null,desk=DeskFilter("backup","expired"))
+        assertTrue((result.rows.single().diagnostic as TaskRecord.Stalled).expired)
+        assertFalse(result.toString().contains("private_value"))
+        val call = server.takeRequest()
+        assertEquals("/api/admin/system/tasks/stuck?limit=100",call.path)
+        assertEquals("GET",call.method)
+        server.enqueue(response(data = scan.replace("false","true")))
+        assertThrows(ProtocolFailure::class.java) { api.adminContent(AdminSection.STUCK) }
+        assertEquals(2,server.requestCount)
+    }
+
+    @Test fun expiredJobLeasesAreSeparateFromActiveLocks() {
+        server.enqueue(response(data = """{"checkedAt":"2027-01-01T00:00:00.000Z","truncated":true,
+            "locks":[{"kind":"deploy","active":true,"leaseState":"active"}],
+            "jobs":[{"kind":"cron","active":false,"leaseState":"expired","owner":"private_value"}]}"""))
+        val result = api.adminPage(AdminSection.LOCKS,1,"",null,desk=DeskFilter(state="expired"))
+        assertTrue((result.report as TaskReport.Scan).limited)
+        assertTrue((result.rows.single().diagnostic as TaskRecord.Lease).job)
+        assertFalse(result.toString().contains("private_value"))
+        assertEquals("/api/admin/system/tasks/locks?limit=100&activeOnly=false",server.takeRequest().path)
+    }
+
+    @Test fun taskStatisticsDoNotInventLatencyWhenThereAreNoCompletedTasks() {
+        server.enqueue(response(data = """{"from":"2026-12-25","to":"2027-01-01","durationSampleCount":0,
+            "durationMs":{"p50":0,"p95":0},"total":4,"children":2,"countsByCategoryAndStatus":{
+            "backup":{"running":2,"failed":1},"legacy":{"waiting":1}}}"""))
+        val result = api.adminPage(AdminSection.TASK_STATS,1,"",null,desk=DeskFilter(state="running"))
+        assertNull((result.report as TaskReport.Stats).p95)
+        assertEquals(TaskRecord.Count("running",2),result.rows.single().diagnostic)
+        assertEquals("/api/admin/system/tasks/analytics",server.takeRequest().path)
+    }
+
+    @Test fun staticCoverageNeverImpliesRuntimeVerification() {
+        server.enqueue(response(data = """{"total":5,"runtimeVerified":false,"validation":{"valid":true},
+            "byGroup":{"BK":{"total":5,"full":1,"partial":1,"missing":0,"blocked":2,"excluded":1,"notImplemented":0}}}"""))
+        val result = api.adminPage(AdminSection.COVERAGE,1,"",null,desk=DeskFilter(state="gaps"))
+        assertEquals(TaskReport.Coverage(true,false,5),result.report)
+        assertEquals(2L,(result.rows.single().diagnostic as TaskRecord.Group).blocked)
+        assertEquals("/api/admin/system/tasks/coverage",server.takeRequest().path)
+    }
+
+    @Test fun browserReportsExcludePolicyDetailsAndAllLocations() {
+        val item = """{"directive":"script-src private_value","disposition":"report","blocked":"private_value",
+            "source":"private_value","document":"private_value","count":2}"""
+        val items = List(21) { item }.joinToString(",")
+        server.enqueue(response(data = """{"violations":42,"fingerprints":21,"items":[$items]}"""))
+        val result = api.adminPage(AdminSection.CSP,2,"",null,desk=DeskFilter("script","report"))
+        assertEquals("script-src",result.rows.single().title)
+        assertFalse(result.hasNext)
+        assertFalse(result.toString().contains("private_value"))
+        assertEquals("/api/admin/system/csp-reports",server.takeRequest().path)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.CSP,1,"",null,desk=DeskFilter(state="expired"))
+        }
+    }
 }
