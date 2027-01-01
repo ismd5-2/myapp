@@ -69,6 +69,7 @@ const scopes = [
   ["adminassistantprofiles", "apiKey"],
   ["mcpremotes", "encrypted"],
   ["mcpdeskrecords", "secret"],
+  ["mcpchatgpts", "secret"],
   ["adminoperationhosts", "keyEncrypted"],
   ["vpsnodes", "connectionEncrypted"],
   ["vpsnodes", "desiredEncrypted"],

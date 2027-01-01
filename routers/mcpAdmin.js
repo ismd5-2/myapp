@@ -15,6 +15,32 @@ router.use((_req, res, next) => {
 });
 const remotes = require("../services/mcp/remotes");
 const recent = require("../middleware/recentAuth");
+const chatgpt = require("../services/mcp/chatgpt/controller");
+router.get("/chatgpt/relay", async (req, res) => {
+  require("../services/mcp/chatgpt/store").permit(req.user);
+  const origin = require("../services/mcp/policy").origin();
+  if (!origin.startsWith("https://")) return res.status(403).end();
+  const script = await require("node:fs/promises").readFile(require.resolve("../scripts/chatgpt-login.cjs"), "utf8");
+  res
+    .attachment("chatgpt-login.cjs")
+    .type("text/plain")
+    .send(script.replace('"__SITE_ORIGIN__"', JSON.stringify(origin)));
+});
+router.post(
+  "/chatgpt/:operation",
+  requireAction,
+  recent,
+  require("../middleware/rateLimit")({
+    windowMs: 60000,
+    max: 45,
+    scope: "chatgpt-agent",
+    keyBy: req => String(req.user._id),
+    store: "mongo",
+    failClosed: true,
+    exemptAdmin: false
+  }),
+  async (req, res) => res.apiSuccess(await chatgpt.run(req))
+);
 const facebookApi = require("../services/channelApi/router")(require("../services/channelApi/facebook"));
 router.use("/facebook/api", facebookApi);
 require("../services/apiMonitor").addMount("/api/admin/core/mcp/facebook/api", [facebookApi]);

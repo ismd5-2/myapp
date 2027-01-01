@@ -79,6 +79,8 @@ test("MCP checks the canonical site and advertises only pre-registered S256 clie
 });
 test("MCP grants require a source permission and expose no generic tools", () => {
   const known = [
+    "chatgpt_status",
+    "chatgpt_exchange",
     "task_reconciliation_request",
     "support_triage_request",
     "task_reconciliation",
@@ -712,6 +714,8 @@ test("MCP version describes only the release, including an unknown SHA or editor
       "mcp.telegram.file.send",
       "mcp.telegram.sticker.send",
       "mcp.notifyvn.send",
+      "mcp.chatgpt.status.read",
+      "mcp.chatgpt.exchange",
       "mcp.tasks.retry.request",
       "mcp.system.health.read",
       "mcp.system.version.read",

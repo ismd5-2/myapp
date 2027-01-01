@@ -63,6 +63,7 @@ const client = new Schema(
         "task_watchlist",
         "system_version",
         "notifyvn_send",
+        "chatgpt_exchange",
         "zalo_group_send",
         "telegram_group_send",
         "facebook_messages_list",

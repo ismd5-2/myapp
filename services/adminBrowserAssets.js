@@ -269,6 +269,7 @@ const files = {
   "js/zalo-format.js": { grants: ["zalo.read", "telegram.read"] },
   "js/zalo-composer.js": { grants: ["zalo.read", "telegram.read"] },
   "js/zalo.js": { grants: ["zalo.read", "telegram.read"] },
+  "js/mcp-chatgpt.js": { grants: ["mcp.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
   "js/mcp-zalo.js": { grants: ["mcp.read"] },
   "js/facebook-tools.js": { grants: ["mcp.write"] },
