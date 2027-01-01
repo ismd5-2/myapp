@@ -2,6 +2,7 @@
 const { Message, Consent, Work } = require("../../models/Facebook");
 const { settings, has, visible, check, hours, meter, evidence } = require("./agentPolicy");
 const accounts = require("./accounts");
+const pilot = require("./pagePilot");
 const { hash, kind } = require("./config");
 const { live, active, consented, one, sourceKey, publish } = require("./inbox");
 const { wrap, unwrap } = require("../zaloBot/common");
@@ -24,6 +25,12 @@ async function status(client, requestId) {
     const chat = await Consent.findById(row.contact).lean();
     for (const key of ["deliveredAt", "readAt", "playedAt"]) if (row[key]) result[key] = row[key].toISOString();
     if (chat?.readThrough) result.readThrough = chat.readThrough.toISOString();
+    if (row.mode === "page" && row.state === "sent" && row.providerAt) {
+      if (chat?.deliveredThrough) result.deliveredThrough = chat.deliveredThrough.toISOString();
+      if (!result.deliveredAt && +chat?.deliveredThrough >= +row.providerAt)
+        result.deliveredAt = result.deliveredThrough;
+      if (!result.readAt && +chat?.readThrough >= +row.providerAt) result.readAt = result.readThrough;
+    }
   }
   return result;
 }
@@ -95,7 +102,13 @@ async function validate(client, args, approved = false) {
   const asset = !page && (await assetFor(cfg, row, args.assetRef));
   check(content || args.text || asset);
   if (asset && row.mode === "e2ee" && !["Image", "Video"].includes(asset.kind)) check(!args.text);
+  const history = page && has(client, "pageHistory");
   const canSend =
+    (!history ||
+      (!row.acknowledged &&
+        !(chat.answeredThrough >= row.sentAt) &&
+        !(chat.pageOutgoingAt >= row.sentAt) &&
+        (approved || args.faq === true))) &&
     (row.group ? has(client, "groupSend") : client.facebookReply === true) &&
     !chat.human &&
     p.mode !== "read" &&
@@ -146,13 +159,22 @@ async function enqueue(client, args, beforeSend, approved = false) {
   }
   const { cfg, chat, row, canSend, p, content } = validated;
   check(canSend && (await beforeSend()));
+  let historyLimit;
+  if (page && has(client, "pageHistory")) {
+    if (!approved) {
+      check(args.faq === true && args.expectedRevision === row.revision && !assetRef);
+      await pilot.allowed(cfg, client, p, chat, row, args.sourceRef, text);
+    }
+    historyLimit = await pilot.current(cfg, client, row, beforeSend, args.limit, !approved);
+    check(await beforeSend());
+  }
   const deadline = new Date(Math.min(Date.now() + 300000, +(staged ? row.assetUntil : row.expires)));
   const saved = await Message.findOneAndUpdate(
     {
       ...filter,
       revision: row.revision,
       removed: { $ne: true },
-      ...(!page && { acknowledged: false }),
+      ...((!page || has(client, "pageHistory")) && { acknowledged: false }),
       ...(staged && { assetRef, assetUntil: { $gt: new Date() } }),
       requestId: { $exists: false }
     },
@@ -171,6 +193,7 @@ async function enqueue(client, args, beforeSend, approved = false) {
         approved,
         epoch: chat.epoch || 0,
         policyRevision: p.revision,
+        ...(historyLimit && { historyLimit }),
         state: "queued",
         deadline
       },
@@ -203,9 +226,17 @@ async function finish(cfg, requestId, state, provider = {}) {
     { $set: set, $unset: { reply: 1, target: 1, assetRef: 1, assetUntil: 1 } }
   );
   if (!saved.modifiedCount) return;
+  await recordOutcome(cfg, row, state, set.replyAt);
+}
+async function recordOutcome(cfg, row, state, replyAt) {
   await meter(cfg, state);
-  if (set.replyAt) {
-    await meter(cfg, "latency", Math.max(0, +set.replyAt - row.sentAt));
+  if (replyAt) {
+    if (row.mode === "page")
+      await Consent.updateOne(
+        { _id: row.contact, enabled: true, since: row.since },
+        { $max: { answeredThrough: row.sentAt } }
+      );
+    await meter(cfg, "latency", Math.max(0, +replyAt - row.sentAt));
     if (!row.approved) await meter(cfg, "autoSent");
     const first = await Consent.findOneAndUpdate(
       {
@@ -215,11 +246,11 @@ async function finish(cfg, requestId, state, provider = {}) {
         firstAt: { $exists: true },
         firstReplyAt: { $exists: false }
       },
-      { $set: { firstReplyAt: set.replyAt } }
+      { $set: { firstReplyAt: replyAt } }
     ).lean();
     if (first) {
       await meter(cfg, "firstReplies");
-      await meter(cfg, "firstLatency", Math.max(0, +set.replyAt - first.firstAt));
+      await meter(cfg, "firstLatency", Math.max(0, +replyAt - first.firstAt));
     }
   }
   if (row.client)
@@ -272,10 +303,46 @@ async function claim(access, cfg, mode) {
     if (photo?.collectionRef) photo = await segments.read(client._id, photo);
     const text = typeof payload === "string" ? payload : payload.text;
     const asset = !photo && (await assetFor(cfg, row, payload.assetRef));
+    if (row.mode === "page" && has(client, "pageHistory")) {
+      if (!row.approved) {
+        check(row.historyLimit && !photo);
+        await pilot.allowed(cfg, client, p, chat, row, row.answerSource, text);
+      }
+      const guard = async () => {
+        const latest = await accounts.get(client.facebookChannel);
+        const current = latest && (await active(access, latest));
+        return (
+          current?._id === client._id &&
+          current.generation === client.generation &&
+          (await settings(latest, current)).revision === row.policyRevision
+        );
+      };
+      await pilot.current(cfg, client, row, guard, row.historyLimit, !row.approved);
+      check(await guard());
+    }
     check(
       row.deadline > new Date() &&
-        (await Message.exists({ _id: row._id, state: "sending", revision: row.revision, removed: { $ne: true } }))
+        (await Message.exists({
+          _id: row._id,
+          state: "sending",
+          revision: row.revision,
+          removed: { $ne: true },
+          ...(has(client, "pageHistory") && { acknowledged: false })
+        }))
     );
+    if (row.mode === "page" && has(client, "pageHistory")) {
+      const latest = await Consent.findOne({
+        _id: row.contact,
+        enabled: true,
+        since: row.since,
+        epoch: row.epoch,
+        latest: row.messageRef,
+        human: { $ne: true }
+      }).lean();
+      check(
+        latest && !row.acknowledged && !(latest.answeredThrough >= row.sentAt) && !(latest.pageOutgoingAt >= row.sentAt)
+      );
+    }
     if (!row.approved) await meter(cfg, "auto", 1, p.daily);
     return {
       requestId: row.requestId,
@@ -291,11 +358,16 @@ async function claim(access, cfg, mode) {
 }
 async function sendPage(cfg, job, agent, signal) {
   if (signal.aborted || job.deadline <= Date.now()) return "expired";
+  const metadata = cfg.appId && job.requestId ? "qit." + job.requestId : undefined;
   const { body, contentType } = job.photo
-    ? media.multipart(job.peer, job.photo)
+    ? media.multipart(job.peer, job.photo, metadata)
     : {
         body: Buffer.from(
-          JSON.stringify({ recipient: { id: job.peer }, messaging_type: "RESPONSE", message: { text: job.text } })
+          JSON.stringify({
+            recipient: { id: job.peer },
+            messaging_type: "RESPONSE",
+            message: { text: job.text, metadata }
+          })
         ),
         contentType: "application/json"
       };
@@ -330,4 +402,4 @@ async function sendPage(cfg, job, agent, signal) {
   }
   return "unknown";
 }
-module.exports = { stage, assetFor, validate, status, preview, enqueue, claim, finish, sendPage };
+module.exports = { recordOutcome, stage, assetFor, validate, status, preview, enqueue, claim, finish, sendPage };

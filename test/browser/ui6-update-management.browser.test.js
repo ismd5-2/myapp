@@ -71,7 +71,7 @@ function projection(revision, status, options = {}) {
 
 const fixturePage = lang => `<!doctype html>
 <html lang="${lang}" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/plugins.css"><link rel="stylesheet" href="/metronic.css"><link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/web-ui.css"><script src="/socket.io/socket.io.js"></script><script src="/release-progress.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
+<link rel="stylesheet" href="/plugins.css"><link rel="stylesheet" href="/metronic.css"><link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/web-ui.css"><script src="/socket.io/socket.io.js"></script><script src="/release-progress.js"></script><script src="/updates-ci.js"></script><script src="/updates-center.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
 <body><main class="container-fluid p-3" data-admin-root><section id="github-configuration"></section><section id="updates" data-admin-panel></section></main></body></html>`;
 
 async function fixture() {
@@ -155,8 +155,8 @@ async function fixture() {
       return fs
         .createReadStream(path.join(root, "public/css/style.bundle.css"))
         .pipe(res.writeHead(200, { "content-type": "text/css" }));
-    if (url.pathname === "/updates.js")
-      return fs.createReadStream(path.join(root, "admin-assets/js/admin-updates.js")).pipe(
+    if (["/updates.js", "/updates-ci.js", "/updates-center.js"].includes(url.pathname))
+      return fs.createReadStream(path.join(root, "admin-assets/js", "admin-" + url.pathname.slice(1))).pipe(
         res.writeHead(200, {
           "content-type": "text/javascript"
         })
@@ -390,6 +390,8 @@ async function mount(page, base, lang, theme, width, writable = true) {
     lang,
     select([
       "/api/admin/assets/js/admin-updates.js",
+      "/api/admin/assets/js/admin-updates-ci.js",
+      "/api/admin/assets/js/admin-updates-center.js",
       "/api/admin/assets/js/admin-release-progress.js",
       "/api/admin/assets/js/admin-github-configuration.js",
       "/js/ui-components.js"

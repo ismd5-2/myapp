@@ -28,7 +28,7 @@ test("Admin registers system log routes after both access checks, with fixed pat
 
 test("system log history pages coexist with the legacy reconnect cursor", () => {
   const router = read("routers/adminSystemLogs.js");
-  const system = read("admin-assets/js/admin/system.js");
+  const system = read("admin-assets/js/admin/system-journals.js");
 
   assert.match(router, /req\.query\.after/);
   assert.match(router, /filter\._id = \{ \$gt: after \}/);
@@ -45,7 +45,7 @@ test("system log socket handlers are singleton across tab and AJAX reloads", () 
     read("admin-assets/js/admin/analytics.js") +
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
-    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-journals.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
 

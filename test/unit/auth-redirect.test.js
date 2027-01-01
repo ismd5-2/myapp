@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "../../public/js/scripts.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../public/js/auth-forms.js"), "utf8");
 const passkeySource = fs.readFileSync(path.join(__dirname, "../../public/js/passkeys.js"), "utf8");
 const authRouterSource = fs.readFileSync(path.join(__dirname, "../../routers/auth.js"), "utf8");
 const start = source.indexOf("function safeAuthRedirect(");

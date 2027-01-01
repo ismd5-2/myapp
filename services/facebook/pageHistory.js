@@ -33,17 +33,18 @@ function resume(cursor, scope) {
   return state;
 }
 
-async function findThread(get, account, peer) {
+async function findThread(get, account, peer, owner) {
+  const threadFields = owner ? "id,participants,is_owner" : "id,participants";
   const result = await get(account + "/conversations", {
     platform: "messenger",
     user_id: peer,
-    fields: "id,participants"
+    fields: threadFields
   });
   if (!Array.isArray(result.data)) failure();
   if (!result.data.length && !result.paging?.next) return null;
   const [only] = result.data;
   if (result.data.length === 1 && graphId(only?.id) && !only.participants) {
-    const details = await get(only.id, { fields: "id,participants" });
+    const details = await get(only.id, { fields: threadFields });
     if (details.id !== only.id) failure();
     result.data = [details];
   }
@@ -57,6 +58,7 @@ async function findThread(get, account, peer) {
     );
   });
   if (!graphId(thread?.id)) failure();
+  if (owner) check(thread.is_owner === true, "unavailable", 403);
   return thread.id;
 }
 
@@ -165,7 +167,7 @@ async function detail(get, entry) {
 
 // Cursor state is private to this Page, grant and consent period. Keep only the
 // position in Meta's stream. Never store messages or turn a history row into a job.
-async function read(cfg, client, args, guard) {
+async function read(cfg, client, args, guard, verify) {
   check(cfg.channel === "page" && has(client, "pageHistory") && client.grant?.issuedAt, "unavailable", 403);
   const { conversationRef, limit, includeAttachments, cursor } = input.parse(args);
   const { scope, peer, context, state, floor, admitted, get } = await session(
@@ -175,8 +177,9 @@ async function read(cfg, client, args, guard) {
     cursor,
     guard
   );
-  const thread = state.thread || (await findThread(get, cfg.account, peer));
+  const thread = state.thread || (await findThread(get, cfg.account, peer, !!verify));
   const messages = [];
+  let first = true;
   const sources = new Map();
   const visited = new Set(state.after ? [state.after] : []);
   const seen = new Set();
@@ -222,6 +225,9 @@ async function read(cfg, client, args, guard) {
       seen.add(entry.id);
       if (timestamp(entry.created_time) < floor) break pages;
       const row = bySource.get(keys[i]);
+      const newest = first;
+      first = false;
+      if (newest && verify) check(row?.messageRef === verify.messageRef && row.revision === verify.revision, "stale");
       if (row && (row.acknowledged || row.removed || +row.expires <= Date.now())) continue;
       const item = await detail(get, entry);
       if (!item) {
@@ -238,6 +244,11 @@ async function read(cfg, client, args, guard) {
         break pages;
       }
       const msg = project(item, row, peer, cfg, client, includeAttachments);
+      if (newest && verify) {
+        check(msg?.direction === "inbound" && msg.text === (classify(text)?.text || ""), "stale");
+        if (verify.faq)
+          check(!item.attachments?.data?.length && msg.text && msg.text === text && !row.recovered, "stale");
+      }
       if (!msg) continue;
       if (msg.direction === "inbound") sources.set(keys[i], row?.revision);
       messages.push(msg);
@@ -283,4 +294,4 @@ async function read(cfg, client, args, guard) {
   };
 }
 
-module.exports = { input, read };
+module.exports = { input, read, findThread, graphId, timestamp, fields, shape, detail };

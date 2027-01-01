@@ -244,6 +244,7 @@ async function readFile(cfg, client, { messageRef, attachmentRef }, speech, guar
 }
 async function waiting(client) {
   if (!client) return 0;
+  const page = has(client, "pageHistory");
   const [result] = await Consent.aggregate([
     {
       $match: {
@@ -260,13 +261,25 @@ async function waiting(client) {
         localField: "latest",
         foreignField: "messageRef",
         pipeline: [
-          { $match: { ...inbox.live(client), acknowledged: false, removed: { $ne: true }, state: { $ne: "sent" } } },
-          { $project: { _id: 1 } }
+          {
+            $match: {
+              ...inbox.live(client),
+              ...(!page && { acknowledged: false }),
+              removed: { $ne: true },
+              state: { $ne: "sent" }
+            }
+          },
+          { $project: { _id: 1, sentAt: 1 } }
         ],
         as: "pending"
       }
     },
-    { $match: { "pending.0": { $exists: true } } },
+    {
+      $match: {
+        "pending.0": { $exists: true },
+        ...(page && { $expr: { $lt: ["$answeredThrough", { $first: "$pending.sentAt" }] } })
+      }
+    },
     { $count: "count" }
   ]).option({ maxTimeMS: 1800 });
   return result?.count || 0;

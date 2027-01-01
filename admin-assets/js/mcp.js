@@ -477,7 +477,7 @@ window.renderMcp = (panel, active) => {
     const facebookNotify = data.facebookNotify && option("facebookNotify");
     facebook.append(note("fbAgentHelp", "info"));
     const flags = Object.fromEntries(
-      "context pageHistory events handoff draft sources health media transcribe assets typing react read manage groups groupSend requests market notifications posts reports"
+      "context pageHistory pageInbox pageFaq pageTyping events handoff draft sources health media transcribe assets typing react read manage groups groupSend requests market notifications posts reports"
         .split(" ")
         .map(key => [key, option("fbGrant_" + key)])
     );
@@ -486,6 +486,9 @@ window.renderMcp = (panel, active) => {
       draft: "context",
       handoff: "context",
       pageHistory: "context",
+      pageInbox: "pageHistory",
+      pageTyping: "pageHistory",
+      pageFaq: "pageInbox",
       transcribe: "media"
     };
     const commerce = ["posts", "market", "notifications", "reports", "health"];
@@ -507,7 +510,7 @@ window.renderMcp = (panel, active) => {
       for (const [key, field] of Object.entries(flags)) {
         const visible =
           slot &&
-          (key !== "pageHistory" || slot.channel === "page") &&
+          (!key.startsWith("page") || slot.channel === "page") &&
           (key !== "media" || slot.managed) &&
           (key !== "transcribe" || slot.managed || slot.channel === "page") &&
           (!managedOnly.includes(key) || slot.managed) &&
@@ -516,7 +519,7 @@ window.renderMcp = (panel, active) => {
         field.disabled =
           !visible ||
           (flags.posts.checked && !commerce.includes(key)) ||
-          (["draft", "manage"].includes(key) && !facebookReply.checked);
+          (["draft", "manage", "pageTyping", "pageFaq"].includes(key) && !facebookReply.checked);
         if (field.disabled) field.checked = false;
       }
       for (const input of [facebookReply, facebookAck, facebookNotify, facebookRecent, facebookConversations].filter(
@@ -537,9 +540,17 @@ window.renderMcp = (panel, active) => {
       input.addEventListener("change", () => {
         if (input.checked) {
           if (key === "transcribe" && /^page(?:-|$)/.test(channel.value)) facebookAttachments.checked = true;
-          else if (dependencies[key]) flags[dependencies[key]].checked = true;
-        } else
-          for (const [child, parent] of Object.entries(dependencies)) if (key === parent) flags[child].checked = false;
+          else {
+            for (let parent = dependencies[key]; parent; parent = dependencies[parent]) flags[parent].checked = true;
+            if (key === "pageFaq")
+              for (const needed of ["events", "handoff", "draft", "sources"]) flags[needed].checked = true;
+          }
+        } else {
+          for (const child of Object.keys(dependencies))
+            for (let parent = dependencies[child]; parent; parent = dependencies[parent])
+              if (key === parent) flags[child].checked = false;
+          if (["events", "handoff", "draft", "sources"].includes(key)) flags.pageFaq.checked = false;
+        }
         updateGrants();
       });
     const resetChannel = () => {
