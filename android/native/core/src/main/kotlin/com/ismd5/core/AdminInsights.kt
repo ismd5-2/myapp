@@ -31,6 +31,7 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    data class Change(val item: ActivityEntry, val action: ActivityChange) : AdminDrill
     data class Files(val space: String, val page: Int = 1, val search: String = "") : AdminDrill
     data class Runs(val job: String, val page: Int = 1, val status: String = "") : AdminDrill
     data class Preview(val key: String, val user: String = "") : AdminDrill
@@ -54,6 +55,7 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
                     content: AdminContent, command: AdminDrill): DrillResult {
     require(section.permitted(access) && objectId.matches(viewer))
     return when (command) {
+        is AdminDrill.Change -> applyActivity(section, access, content, command)
         is AdminDrill.Files -> {
             require(section == AdminSection.STORAGE)
             files(content, command)

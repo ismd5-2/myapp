@@ -1,0 +1,28 @@
+<resources>
+    <string name="act_outbox">Outbox</string>
+    <string name="act_hooks">Webhook deliveries</string>
+    <string name="act_logs">System logs</string>
+    <string name="act_events">Background events</string>
+    <string name="act_trash">Trash</string>
+    <string name="act_none">No HTTP code</string>
+    <string name="act_source">Source</string>
+    <string name="act_name">Event</string>
+    <string name="act_link">Correlation ID</string>
+    <string name="act_again">Retry email</string>
+    <string name="act_cancel">Cancel delivery</string>
+    <string name="act_hook_retry">Retry webhook</string>
+    <string name="act_duplicate">The recipient may have already processed this delivery. Check before retrying to avoid duplicates.</string>
+    <string name="act_restore">Restore item</string>
+    <string name="act_off">Restored in the disabled state. Enable separately after review.</string>
+    <string name="act_batch">Batch · Review on website</string>
+    <string name="act_cancel_warning">Cancelling removes the queued message. You cannot undo this here.</string>
+    <string name="act_expired">Expired</string>
+    <string name="act_queued">Waiting for delivery</string>
+    <string name="act_kind">Type</string>
+    <string name="act_endpoint">Endpoint ID</string>
+    <string name="act_attempts">Attempts · %1$d</string>
+    <string name="act_delivery">Delivery ID</string>
+    <string name="act_pending">Pending</string>
+    <string name="act_trace">Trace ID</string>
+    <string name="act_event_id">Event ID</string>
+</resources>

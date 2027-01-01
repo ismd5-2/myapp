@@ -61,6 +61,20 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.OUTBOX, AdminSection.WEBHOOKS, AdminSection.TRASH, AdminSection.EVENTS, AdminSection.LOGS -> {
+                    val sample = ActivityEntry(section, "b".repeat(24), "failed", "2027-01-01T04:00:00.000Z", "order.created",
+                        "c".repeat(24), correlation = "a".repeat(24), attempts = 2, actionable = true)
+                    val row = when (section) {
+                        AdminSection.TRASH -> sample.copy(id="003d3949-872c-45b7-8705-f6945cb059d4",source="core.products",
+                            name="Báo cáo tháng",correlation="",attempts=null)
+                        AdminSection.WEBHOOKS -> sample.copy(http=503)
+                        AdminSection.LOGS -> sample.copy(name="GET",source="web",state="error",http=500,
+                            requestId="req.8354",correlation="",attempts=null)
+                        AdminSection.OUTBOX -> sample.copy(name="order",source="",correlation="")
+                        else -> sample.copy(state="",source="core",requestId="req.8354",attempts=null)
+                    }
+                    AdminContent(emptyList(), listOf(AdminRow(row.id,"",activity=row)))
+                }
                 AdminSection.SYSTEM -> AdminContent(emptyList(), listOf(
                     AdminRow("", "", monitor = MonitorRecord.Health("warning", "2027-01-01T01:00:00.000Z", listOf(
                         HealthReading("disk","warning",91.2,90.0), HealthReading("memory","ok",48.0,85.0))))))
@@ -168,6 +182,7 @@ class MorpheComposeTest {
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
                     "admin_security" -> DashboardFixture(section = AdminSection.SECURITY)
+                    "outbox", "webhooks", "logs", "events", "trash" -> DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "users", "site", "seo", "orders", "jobs", "incidents", "system", "emails", "migrations", "storage" ->
                         DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "settings" -> CompositionLocalProvider(LocalNativeUpdates provides controller) {
@@ -220,7 +235,8 @@ class MorpheComposeTest {
             "installing", "available", "settings", "site", "seo", "orders", "jobs", "incidents", "email_required", "device", "action",
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
-            "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage")) {
+            "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage",
+            "outbox", "webhooks", "logs", "events", "trash")) {
             compose.runOnIdle {screen=name}
             compose.waitForIdle()
             if (name == "login") compose.onNodeWithText(activity.getString(R.string.forgot)).assertIsDisplayed()
@@ -533,5 +549,23 @@ class MorpheComposeTest {
         compose.onNode(hasSetTextAction()).performTextInput("product")
         compose.onNodeWithText(activity.getString(R.string.find_now)).performClick()
         compose.runOnIdle { Assert.assertEquals(query.copy(search = "product"), next) }
+    }
+
+    @Test fun outboxRetryNeedsGrantAndSeparateConfirmation() {
+        var allowed by mutableStateOf(false)
+        val mail = ActivityEntry(AdminSection.OUTBOX, "b".repeat(24),"failed","",actionable=true)
+        var command: AdminDrill? = null
+        activity.setContent { NativeTheme { MorphePanel {
+            val grant = if (allowed) "email.write" else "email.read"
+            ActivityCard(mail,AdminAccess(true,setOf(grant)),false) { command = it }
+        } } }
+        val retry = compose.onNodeWithText(activity.getString(R.string.act_again))
+        retry.assertDoesNotExist()
+        compose.runOnIdle { allowed = true }
+        retry.performClick()
+        compose.onNodeWithText(activity.getString(R.string.act_duplicate)).assertIsDisplayed()
+        compose.runOnIdle { Assert.assertNull(command) }
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.Change(mail,ActivityChange.RETRY_MAIL),command) }
     }
 }

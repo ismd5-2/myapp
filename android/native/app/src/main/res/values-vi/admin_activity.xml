@@ -1,0 +1,28 @@
+<resources>
+    <string name="act_outbox">Thư chờ gửi</string>
+    <string name="act_hooks">Lịch sử webhook</string>
+    <string name="act_logs">Nhật ký hệ thống</string>
+    <string name="act_events">Sự kiện nền</string>
+    <string name="act_trash">Thùng rác</string>
+    <string name="act_none">Không có mã HTTP</string>
+    <string name="act_source">Nguồn</string>
+    <string name="act_name">Sự kiện</string>
+    <string name="act_link">Mã liên kết</string>
+    <string name="act_again">Gửi lại thư</string>
+    <string name="act_cancel">Hủy gửi thư</string>
+    <string name="act_hook_retry">Gửi lại webhook</string>
+    <string name="act_duplicate">Bên nhận có thể đã xử lý lần gửi trước. Kiểm tra kỹ để tránh gửi hoặc xử lý trùng.</string>
+    <string name="act_restore">Khôi phục mục</string>
+    <string name="act_off">Mục sẽ được khôi phục ở trạng thái tắt. Kiểm tra trước khi bật lại.</string>
+    <string name="act_batch">Thư hàng loạt · Xem trên website</string>
+    <string name="act_cancel_warning">Hủy gửi sẽ xóa nội dung thư trong hàng đợi. Không thể hoàn tác tại đây.</string>
+    <string name="act_expired">Đã hết hạn</string>
+    <string name="act_queued">Chờ gửi</string>
+    <string name="act_kind">Loại</string>
+    <string name="act_endpoint">Mã điểm nhận</string>
+    <string name="act_attempts">Số lần thử · %1$d</string>
+    <string name="act_delivery">Mã lần gửi</string>
+    <string name="act_pending">Đang chờ</string>
+    <string name="act_trace">Mã truy vết</string>
+    <string name="act_event_id">Mã sự kiện</string>
+</resources>

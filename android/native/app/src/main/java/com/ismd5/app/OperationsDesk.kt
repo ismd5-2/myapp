@@ -52,7 +52,11 @@ internal fun deskLabel(value: String) = when (value) {
     val states = when {
         section == AdminSection.STORAGE -> listOf("", "files")
         section == AdminSection.SECURITY -> listOf("", "quarantines")
-        section == AdminSection.EMAILS -> emptyList()
+        section == AdminSection.TRASH -> DeskFilter.resources
+        section == AdminSection.WEBHOOKS -> DeskFilter.webhookStates
+        section == AdminSection.LOGS -> DeskFilter.logLevels
+        section == AdminSection.EVENTS -> DeskFilter.eventFields
+        section == AdminSection.OUTBOX || section == AdminSection.EMAILS -> emptyList()
         section == AdminSection.MIGRATIONS -> DeskFilter.migrations
         section == AdminSection.CRON -> DeskFilter.cronStates
         section == AdminSection.BACKUPS -> DeskFilter.origins
@@ -77,6 +81,7 @@ internal fun deskLabel(value: String) = when (value) {
             for (state in states)
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
                     { Text(when {
+                        section in setOf(AdminSection.TRASH, AdminSection.LOGS, AdminSection.EVENTS, AdminSection.WEBHOOKS) -> activityLabel(state)
                         support -> stateName(state)
                         section == AdminSection.SECURITY -> stringResource(if (state.isEmpty()) R.string.mon_events else R.string.mon_quarantines)
                         section == AdminSection.STORAGE -> stringResource(if (state.isEmpty()) R.string.mon_size else R.string.mon_files)
@@ -84,6 +89,13 @@ internal fun deskLabel(value: String) = when (value) {
                         else -> stringResource(deskLabel(state))
                     }) },
                     enabled = !busy && (state != "resource" || text.length <= 80))
+        }
+        if (section == AdminSection.LOGS) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (band in DeskFilter.httpGroups)
+                    FilterChip(value.assignment == band, { apply(value.copy(assignment = band)) },
+                        { Text(activityLabel(band)) }, enabled = !busy)
+            }
         }
         if (incidents || support) {
             if (incidents) Caption(stringResource(R.string.desk_filter_owner))
