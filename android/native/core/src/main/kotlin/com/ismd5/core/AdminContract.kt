@@ -32,6 +32,11 @@ enum class AdminSection(
     SYSTEM(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/monitor", true),
     CRON(AdminGroup.OPERATIONS, "cron.read", "/api/admin/cron", true),
     BACKUPS(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups", true),
+    BACKUP_SPACE(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups/library/dashboard"),
+    POINTS(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups/library/points", true),
+    RECOVERY(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups/recovery", true),
+    CONTINUITY(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups/overview"),
+    DR_STATUS(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups/disaster-recovery/status"),
     EMAILS(AdminGroup.OPERATIONS, "email.read", "/api/admin/emails", true),
     JOBS(AdminGroup.OPERATIONS, "jobs.read", "/api/admin/core/jobs", true),
     INCIDENTS(AdminGroup.OPERATIONS, "incidents.read", "/api/admin/core/incidents", true),
@@ -94,7 +99,8 @@ data class AdminRow(val title: String, val detail: String, val id: String? = nul
                     val activity: ActivityEntry? = null,
                     val infra: Infrastructure? = null, val connection: AdminConnection? = null,
                     val release: ReleaseEntry? = null, val record: DataRecord? = null,
-                    val diagnostic: TaskRecord? = null, val website: WebsiteRecord? = null)
+                    val diagnostic: TaskRecord? = null, val website: WebsiteRecord? = null,
+                    val recovery: RecoveryRecord? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(

@@ -48,6 +48,11 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.AFFILIATE -> R.string.admin_affiliate
     AdminSection.SYSTEM -> R.string.admin_system
     AdminSection.CRON -> R.string.admin_cron
+    AdminSection.BACKUP_SPACE -> R.string.rc_backup_space
+    AdminSection.POINTS -> R.string.rc_points
+    AdminSection.RECOVERY -> R.string.rc_recovery
+    AdminSection.CONTINUITY -> R.string.rc_continuity
+    AdminSection.DR_STATUS -> R.string.rc_dr_status
     AdminSection.BACKUPS -> R.string.admin_backups
     AdminSection.EMAILS -> R.string.admin_emails
     AdminSection.JOBS -> R.string.admin_jobs
@@ -620,6 +625,7 @@ internal fun metricLabel(key: String) = when (key) {
                                     if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
                                         IncidentTransition(item, busy, drill)
                                 }
+                                row.recovery != null -> RecoveryCard(requireNotNull(row.recovery))
                                 row.website != null -> key(row.website, access, currentUserId) {
                                     WebsiteCard(row, requireNotNull(row.website), access, busy, drill)
                                 }
