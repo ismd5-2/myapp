@@ -1503,4 +1503,78 @@ class AuthFlowTest {
         val missing = api.adminContent(AdminSection.MOBILE)
         assertNull((missing.rows.single().release as ReleaseEntry.Mobile).links)
     }
+
+    @Test fun databaseAndQueryMonitoringAreSeparateGrantsAndNeverRetainQueryBodies() {
+        val db = AdminAccess(true, setOf("database.read"))
+        assertTrue(AdminSection.DB_HEALTH.permitted(db))
+        assertFalse(AdminSection.DB_QUERIES.permitted(db))
+        assertFalse(AdminSection.IMPORTS.permitted(db))
+        assertFalse(AdminSection.REPAIRS.permitted(db))
+        assertFalse(AdminSection.REDIS_HISTORY.permitted(db))
+        server.enqueue(response(data = """{"status":"healthy","totals":{"documents":77},"connection":{"connected":true,"pingMs":5},
+            "warnings":[],"indexes":{"candidateCount":2,"conflictCount":0},"collections":[
+            {"name":"Events","storageBytes":70,"indexBytes":100,"indexes":[{"name":"private_value"}]},
+            {"name":"Users","available":false}]}"""))
+        val result = api.adminPage(AdminSection.DB_HEALTH, 1, "", null, desk=DeskFilter("event", "largeIndex"))
+        assertEquals("degraded", result.database?.state)
+        assertEquals("Events", result.rows.single().title)
+        assertFalse(result.toString().contains("private_value"))
+        assertEquals("/api/admin/core/database-health", server.takeRequest().path)
+        val query = """{"commandMonitoring":"available","pool":{"checkedOut":5,"failed":3},"shapes":[
+            {"command":"find","collection":"orders","count":6,"errors":1,"maxMs":1000.25,"shape":{"private_value":1}},
+            {"command":"count","collection":"orders","count":8,"errors":0,"maxMs":50}]}"""
+        for (filter in listOf("slow","error")) {
+            server.enqueue(response(data = query))
+            val page = api.adminPage(AdminSection.DB_QUERIES, 1, "", null, desk=DeskFilter("ORDERS", filter))
+            assertEquals(5L, page.database?.poolUsed)
+            assertEquals("find", (page.rows.single().record as DataRecord.Query).command)
+            assertFalse(page.toString().contains("private_value"))
+            assertEquals("/api/admin/core/operations/database/performance", server.takeRequest().path)
+        }
+    }
+
+    @Test fun redisHistoryPreservesMissingSamplesAndSeparatesHourlyPages() {
+        server.enqueue(response(data = """{"total":21,"state":"available","items":[{"at":"2027-01-01T00:00:00.000Z",
+            "identity":"private_value","values":{"redisMemoryBytes":null,"redisLatencyMs":0.25,"redisErrorsInSample":0}}]}"""))
+        val page = api.adminPage(AdminSection.REDIS_HISTORY, 2, "", null, desk=DeskFilter(state="1h"))
+        assertFalse(page.hasNext)
+        assertEquals(DataRecord.Redis(null,null,0.25,0,null), page.rows.single().record)
+        assertFalse(page.toString().contains("private_value"))
+        assertEquals("/api/admin/core/operations/redis/history?page=2&limit=20&resolution=1h", server.takeRequest().path)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.REDIS_HISTORY, 1, "", null, desk=DeskFilter(state="1m"))
+        }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun repairHistoryIsReadOnlyAndRejectsPreviewSelection() {
+        server.enqueue(response(data = """{"items":[{"id":"0123456789abcdef01234567","tool":"cache_rebuild",
+            "status":"running","progress":30,"actorName":"private_value","error":"private_value"}],"total":40}"""))
+        val page = api.adminPage(AdminSection.REPAIRS, 1, "", null, desk=DeskFilter("A & B", "running"))
+        assertTrue(page.hasNext)
+        assertEquals(30L, (page.rows.single().record as DataRecord.Repair).progress)
+        assertFalse(page.toString().contains("private_value"))
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("A & B", request.requestUrl?.queryParameter("q"))
+        assertEquals("running", request.requestUrl?.queryParameter("status"))
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.REPAIRS, 1, "", null, desk=DeskFilter(state="preview"))
+        }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun failedImportCanHavePartialWritesAndInvalidCountsAreRejected() {
+        val history = """{"items":[{"_id":"0123456789abcdef01234567","state":"failed","entries":["private_value"],
+            "summary":{"total":4,"create":1,"update":2,"unchanged":1,"applied":1}}],"total":1,"page":1,"limit":20}"""
+        server.enqueue(response(data = history))
+        val result = api.adminPage(AdminSection.IMPORTS, 1, "", null, desk=DeskFilter("failed"))
+        assertEquals(1L, (result.rows.single().record as DataRecord.Import).applied)
+        assertFalse(result.toString().contains("private_value"))
+        assertEquals("/api/admin/core/data-transfer/history?page=1&limit=20&q=failed", server.takeRequest().path)
+        server.enqueue(response(data = history.replace("\"applied\":1", "\"applied\":4")))
+        assertThrows(ProtocolFailure::class.java) { api.adminContent(AdminSection.IMPORTS) }
+        server.enqueue(response(403))
+        assertThrows(HttpFailure::class.java) { api.adminContent(AdminSection.IMPORTS) }
+    }
 }

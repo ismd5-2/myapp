@@ -76,18 +76,19 @@ internal fun deskLabel(value: String) = when (value) {
         submit(filter.copy(query = text.trim()))
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(text, { if (it.length <= (if (section == AdminSection.TASKS || section == AdminSection.AUDIT && value.state == "resource") 80 else 100) && it.none(Char::isISOControl)) text = it },
+        if (section != AdminSection.REDIS_HISTORY) OutlinedTextField(text, { if (it.length <= (if (section == AdminSection.TASKS || section == AdminSection.AUDIT && value.state == "resource") 80 else 100) && it.none(Char::isISOControl)) text = it },
             Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.desk_search)) },
             isError = tooShort, supportingText = if (tooShort) ({ Text(stringResource(R.string.inf_short)) }) else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { apply(value) }),
             trailingIcon = { TextButton({ apply(value) }, enabled = !busy && !tooShort) { Text(stringResource(R.string.find_now)) } })
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (states.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (state in states)
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
                     { Text(when {
                         section in setOf(AdminSection.TRASH, AdminSection.LOGS, AdminSection.EVENTS, AdminSection.WEBHOOKS) -> activityLabel(state)
                         section.group == AdminGroup.CONNECTIONS -> channelLabel(section,state)
+                        section == AdminSection.REDIS_HISTORY -> stringResource(if (state.isEmpty()) R.string.db_5min else R.string.db_hour)
                         section.group == AdminGroup.INFRA -> infraLabel(state)
                         support -> stateName(state)
                         section == AdminSection.SECURITY -> stringResource(if (state.isEmpty()) R.string.mon_events else R.string.mon_quarantines)

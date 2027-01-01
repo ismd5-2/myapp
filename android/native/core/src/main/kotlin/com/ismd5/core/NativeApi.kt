@@ -42,6 +42,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         if (nativePasskey) builder.header("X-Native-Passkey", "native")
         builder.header("User-Agent", NATIVE_AGENT)
         val byteLimit = if (path == AdminSection.MCP.path || path == AdminSection.PACKAGES.path || path == "/api/shop/checkout" || path == AccountList.ORDERS.path ||
+            path == AdminSection.DB_HEALTH.path || path == AdminSection.DB_QUERIES.path ||
             path.startsWith("/api/shop/orders/") || path == AdminSection.ORDERS.path ||
             path.startsWith("/api/admin/commerce/orders/")) MAX_ORDER_BYTES else MAX_BYTES
         client.newCall(builder.build()).execute().use { response ->
@@ -372,6 +373,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
         require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
+        if (section in dataSections) return dataPage(section, page, desk)
         if (section in releaseSections) return releasePage(section,page,cursor,desk)
         if (section.group == AdminGroup.CONNECTIONS) return connections(section,page,desk)
         if (section in diagnostics) return diagnosticsPage(section,page,desk)

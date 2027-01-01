@@ -61,6 +61,16 @@ Trong Quản trị → Vận hành, các mục xuất hiện theo quyền hiện
 - **Nhật ký hệ thống** lọc theo cảnh báo, lỗi và nhóm mã HTTP. Dùng mã yêu cầu để đối chiếu với mục **Sự kiện nền**, nơi có thể tra mã liên kết, tên và nguồn. Màn hình ẩn nội dung thô, đường dẫn và dữ liệu gửi đi.
 - **Thùng rác** hỗ trợ khôi phục từng sản phẩm, lịch Cron, webhook hoặc sự cố khi máy chủ xác nhận có thể ghi và người dùng có cả hai quyền. Sản phẩm, lịch và webhook được khôi phục ở trạng thái tắt. Không có lệnh xóa vĩnh viễn trong ứng dụng.
 
+## Theo dõi dữ liệu trong Quản trị → Hạ tầng
+
+- **Sức khỏe MongoDB** cần `database.read`. Tìm theo tên bộ sưu tập, lọc mục thiếu số liệu hoặc mục có chỉ mục lớn hơn dung lượng lưu. Kiểm tra thời điểm đo, độ trễ, số tài liệu và cảnh báo chỉ mục trước khi xử lý trên web.
+- **Hiệu năng truy vấn** cần `database.performance.read`. Máy chủ trả tối đa 50 nhóm truy vấn trong 15 phút. Tìm theo lệnh hoặc bộ sưu tập. Lọc lỗi hoặc thời gian cao nhất từ một giây trở lên. P95 là ước lượng từ các khoảng đo. Số lỗi lấy kết nối cộng dồn từ lúc tiến trình khởi động.
+- **Lịch sử Redis** cần `cache.read`. Chọn mẫu theo 5 phút hoặc 1 giờ và chuyển trang để so sánh bộ nhớ, số máy khách, độ trễ, lỗi và số khóa bị loại. Dấu gạch ngang chỉ số liệu chưa có.
+- **Lịch sử sửa chữa** cần `repair.read`. Tìm theo công cụ, trạng thái hoặc người thực hiện, rồi lọc theo trạng thái. Xem tiến độ khi đang chạy và thời điểm kết thúc. Lịch sử không gồm bản xem trước.
+- **Lịch sử nhập của tôi** cần `transfer.read`. Tìm theo trạng thái hoặc mã tác vụ trong các kế hoạch chưa hết hạn của tài khoản. Khi thất bại, đối chiếu số thay đổi đã áp dụng trước khi quyết định xử lý tiếp trên web. Số dự kiến không xác nhận đã ghi dữ liệu.
+
+Cả năm màn hình chỉ đọc. Làm mới để lấy dữ liệu mới nhất mà máy chủ cung cấp. App không thực thi truy vấn, sửa chỉ mục hoặc tự chạy lại tác vụ.
+
 ## Kiểm tra phát hành và kết nối dịch vụ
 
 - **Hạ tầng → Hồ sơ phát hành** hiển thị phiên bản và commit đang chạy. Lọc lịch sử và lượt CI theo commit đầy đủ. Mã trống hoặc chỉ trùng tiền tố không được coi là cùng bản.
@@ -107,7 +117,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Sáu nhóm điều hướng và 49 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 54 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.

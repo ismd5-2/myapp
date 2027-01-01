@@ -10,6 +10,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.ismd5.core.*
 
 @Composable internal fun infraLabel(state: String) = stringResource(when (state) {
+    "largeIndex" -> R.string.db_large_index
+    "slow" -> R.string.db_slow
+    "partial" -> R.string.db_partial
+    "preview" -> R.string.db_preview
+    "applying" -> R.string.db_applying
     "error" -> R.string.obs_error
     "available" -> R.string.obs_available
     "unavailable" -> R.string.obs_unavailable
