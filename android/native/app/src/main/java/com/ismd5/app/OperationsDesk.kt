@@ -50,6 +50,7 @@ internal fun deskLabel(value: String) = when (value) {
     val incidents = section == AdminSection.INCIDENTS
     val support = section == AdminSection.SUPPORT
     val states = when {
+        section.group == AdminGroup.INFRA -> DeskFilter.infraStates(section)
         section == AdminSection.STORAGE -> listOf("", "files")
         section == AdminSection.SECURITY -> listOf("", "quarantines")
         section == AdminSection.TRASH -> DeskFilter.resources
@@ -67,28 +68,32 @@ internal fun deskLabel(value: String) = when (value) {
     }
     var text by remember(section, value.query) { mutableStateOf(value.query) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val tooShort = section == AdminSection.TASKS && text.trim().length == 1
     fun apply(filter: DeskFilter) {
+        if (tooShort) return
         keyboard?.hide()
         submit(filter.copy(query = text.trim()))
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(text, { if (it.length <= (if (section == AdminSection.AUDIT && value.state == "resource") 80 else 100) && it.none(Char::isISOControl)) text = it },
+        OutlinedTextField(text, { if (it.length <= (if (section == AdminSection.TASKS || section == AdminSection.AUDIT && value.state == "resource") 80 else 100) && it.none(Char::isISOControl)) text = it },
             Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.desk_search)) },
+            isError = tooShort, supportingText = if (tooShort) ({ Text(stringResource(R.string.inf_short)) }) else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { apply(value) }),
-            trailingIcon = { TextButton({ apply(value) }, enabled = !busy) { Text(stringResource(R.string.find_now)) } })
+            trailingIcon = { TextButton({ apply(value) }, enabled = !busy && !tooShort) { Text(stringResource(R.string.find_now)) } })
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (state in states)
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
                     { Text(when {
                         section in setOf(AdminSection.TRASH, AdminSection.LOGS, AdminSection.EVENTS, AdminSection.WEBHOOKS) -> activityLabel(state)
+                        section.group == AdminGroup.INFRA -> infraLabel(state)
                         support -> stateName(state)
                         section == AdminSection.SECURITY -> stringResource(if (state.isEmpty()) R.string.mon_events else R.string.mon_quarantines)
                         section == AdminSection.STORAGE -> stringResource(if (state.isEmpty()) R.string.mon_size else R.string.mon_files)
                         section == AdminSection.MIGRATIONS && state.isNotEmpty() -> monitoringLabel(state)
                         else -> stringResource(deskLabel(state))
                     }) },
-                    enabled = !busy && (state != "resource" || text.length <= 80))
+                    enabled = !busy && !tooShort && (state != "resource" || text.length <= 80))
         }
         if (section == AdminSection.LOGS) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

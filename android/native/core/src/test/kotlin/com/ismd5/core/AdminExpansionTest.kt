@@ -7,7 +7,7 @@ import org.junit.Test
 class AdminExpansionTest {
     @Test fun sectionsUseFixedHttpsApiPathsAndGatedAccess() {
         val all = AdminAccess(true, setOf("*"))
-        assertEquals(29, AdminSection.entries.size)
+        assertEquals(34, AdminSection.entries.size)
         assertTrue(AdminSection.entries.all { it.path.startsWith("/api/admin/") || it.path == "/api/admin" })
         assertTrue(AdminSection.entries.all { it.path.matches(Regex("/api/admin(?:/[a-z0-9-]+)*")) })
         assertTrue(AdminSection.entries.all { it.permitted(all) })

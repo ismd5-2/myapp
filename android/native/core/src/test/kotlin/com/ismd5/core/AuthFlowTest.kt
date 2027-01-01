@@ -1141,4 +1141,82 @@ class AuthFlowTest {
             assertThrows(IllegalArgumentException::class.java) { api.adminPage(section,1,"",null,desk=DeskFilter("","unauthorized")) }
         }
     }
+
+    @Test fun dockerRequiresLiveInventoryAndExposesOnlySafeFields() {
+        val section = AdminSection.DOCKER
+        val filter = DeskFilter("app","attention")
+        val body = """{"status":"online","filteredTotal":21,"hasMore":true,"items":[{"state":"running","health":"unhealthy","name":"worker","image":"hidden","labels":"hidden","service":"app"}]}"""
+        server.enqueue(response(data=body))
+        val page = api.adminPage(section,1,"",null,desk=filter)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/admin/core/docker/inventory",url.encodedPath)
+        assertEquals("attention",url.queryParameter("state"))
+        assertEquals("1",url.queryParameter("page"))
+        assertTrue(page.hasNext && page.partial)
+        assertFalse(page.toString().contains("hidden"))
+        assertEquals("unhealthy",(page.rows.single().infra as Infrastructure.Container).health)
+        server.enqueue(response(data=body.replace("online","offline")))
+        assertThrows(ProtocolFailure::class.java) { api.adminContent(section) }
+    }
+
+    @Test fun taskCursorsAreOpaqueAndBoundToTaskListAndUnknownProgressRemainsUnknown() {
+        val section = AdminSection.TASKS
+        assertTrue(section.permitted(AdminAccess(true,setOf("tasks.read"))))
+        assertTrue(section.permitted(AdminAccess(true,setOf("system.read"))))
+        assertFalse(section.permitted(AdminAccess(true,setOf("docker.read"))))
+        val filter = DeskFilter("backup","running")
+        val body = """{"items":[{"id":"$sku","kind":"backup","progressMode":"indeterminate","progress":0,"metadata":"hidden","title":"hidden","status":"running"}],"nextCursor":"partA.partB"}"""
+        server.enqueue(response(data=body))
+        val first = api.adminPage(section,1,"",null,desk=filter)
+        assertFalse(first.toString().contains("hidden"))
+        assertNull((first.rows.single().infra as Infrastructure.Task).progress)
+        assertNull(server.takeRequest().requestUrl!!.queryParameter("page"))
+        assertThrows(IllegalArgumentException::class.java) { api.adminPage(section,2,"","invalid") }
+        assertThrows(IllegalArgumentException::class.java) { api.adminPage(AdminSection.OUTBOX,2,"",first.nextCursor) }
+        assertThrows(IllegalArgumentException::class.java) { api.adminPage(section,1,"",null,desk=DeskFilter("a")) }
+        server.enqueue(response(data=body.replace(""""partA.partB"""","null")))
+        assertFalse(api.adminPage(section,2,"",first.nextCursor,desk=filter).hasNext)
+        assertEquals("partA.partB",server.takeRequest().requestUrl!!.queryParameter("cursor"))
+    }
+
+    @Test fun moduleDependenciesAndCacheCountersDoNotRetainDetailsOrKeys() {
+        val modules = """{"items":[{"id":"db","name":"Database","critical":true,"details":"hidden","status":"degraded","dependents":["core","bad/url"]}]}"""
+        server.enqueue(response(data=modules))
+        val result = api.adminPage(AdminSection.MODULES,1,"",null,desk=DeskFilter("db","critical"))
+        assertFalse(result.toString().contains("hidden"))
+        assertEquals(listOf("core"),(result.rows.single().infra as Infrastructure.Module).dependents)
+        val cache = """{"fallback":true,"distributed":"hidden","items":[{"namespace":"demo","entries":5,"maxEntries":10,"hits":1,"misses":3,"value":"hidden"}]}"""
+        server.enqueue(response(data=cache))
+        val stats = api.adminPage(AdminSection.CACHE,1,"",null,desk=DeskFilter("","misses"))
+        assertFalse(stats.toString().contains("hidden"))
+        assertEquals(Infrastructure.Cache(5,10,1,3,true),stats.rows.single().infra)
+    }
+
+    @Test fun retentionUsesExpectedRevisionAndNeverRunsCleanupOrRetriesAConflict() {
+        guest()
+        val section = AdminSection.RETENTION
+        val grant = AdminAccess(true,setOf("retention.write"))
+        val policy = """{"key":"audit","days":90,"revision":"default","candidateCount":42,"estimatedBytes":200,"lastCleanup":{"result":"hidden"}}"""
+        server.enqueue(response(data="[$policy]"))
+        val page = api.adminContent(section)
+        server.takeRequest()
+        assertFalse(page.toString().contains("hidden"))
+        val old = page.rows.single().infra as Infrastructure.Policy
+        val command = AdminDrill.Retention(old,180)
+        for (days in listOf(0,90,3651)) assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,grant,customer,page,command.copy(days=days))
+        }
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,AdminAccess(true,setOf("retention.read")),customer,page,command) }
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,grant,customer,page,command.copy(policy=old.copy(key="../trash"))) }
+        server.enqueue(response(409))
+        assertThrows(HttpFailure::class.java) { api.drill(section,grant,customer,page,command) }
+        val put = server.takeRequest()
+        assertEquals("PUT",put.method)
+        assertEquals("csrf-one",put.getHeader("X-CSRF-Token"))
+        assertEquals("/api/admin/core/retention/audit",put.path)
+        assertEquals("""{"days":180,"expectedDays":90,"expectedRevision":"default"}""",put.body.readUtf8())
+        server.enqueue(response(data=policy.replace("90","180")))
+        assertEquals(DrillResult.Updated,api.drill(section,grant,customer,page,command))
+        assertEquals(put.path,server.takeRequest().path)
+    }
 }
