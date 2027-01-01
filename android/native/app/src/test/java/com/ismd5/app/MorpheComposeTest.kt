@@ -61,6 +61,18 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.ZALO, AdminSection.TELEGRAM -> AdminContent(emptyList(),listOf(
+                    AdminRow("Alerts","",connection = AdminConnection.Bot("Thông báo vận hành",section,
+                        "a".repeat(24),true,true,true,87,200,4,"2027-01-01T04:00:00.000Z"))))
+                AdminSection.MCP -> AdminContent(emptyList(),listOf(AdminRow("Statistics","",
+                    connection = AdminConnection.Client("Thống kê","mcpc_"+"b".repeat(43),"reports",
+                        true,true,false,"",false,40,80,320,"2027-01-01T04:00:00.000Z",""))))
+                AdminSection.FACEBOOK -> AdminContent(emptyList(),listOf(AdminRow("Messenger","",
+                    connection = AdminConnection.Facebook("Messenger","personal","personal","a".repeat(24),
+                        true,true,true,"online",false,true,"2027-01-01T04:00:00.000Z"))))
+                AdminSection.FCM -> AdminContent(emptyList(),listOf(AdminRow("Phone","",
+                    connection = AdminConnection.Device("Android",false,true,"2027-01-01T04:00:00.000Z"))),
+                    fcm = PushConfig(true,false,true,"2027-01-01T04:00:00.000Z",2,"rev1",true))
                 AdminSection.API_HISTORY, AdminSection.TRACING -> AdminContent(emptyList(),listOf(
                     AdminRow("GET /api/shop/products","",infra = Diagnostic.Request(200,3180.2,
                         "2027-01-01T04:00:00.000Z","a".repeat(32),section == AdminSection.TRACING))))
@@ -200,6 +212,7 @@ class MorpheComposeTest {
                     "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
+                    "zalo", "telegram", "facebook", "mcp", "fcm",
                     "api_history", "tracing", "workers", "capacity", "packages",
                     "tasks", "docker", "modules", "cache", "retention" -> DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "admin_security" -> DashboardFixture(section = AdminSection.SECURITY)
@@ -257,6 +270,7 @@ class MorpheComposeTest {
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
             "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage",
+            "zalo", "telegram", "facebook", "mcp", "fcm",
             "api_history", "tracing", "workers", "capacity", "packages",
             "outbox", "webhooks", "logs", "events", "trash", "docker", "modules", "tasks", "retention", "cache")) {
             compose.runOnIdle {screen=name}
@@ -623,5 +637,24 @@ class MorpheComposeTest {
         compose.runOnIdle { access = AdminAccess(true,setOf("system.read","api.read")) }
         compose.onNodeWithText(button).performClick()
         compose.runOnIdle { Assert.assertEquals(request.trace,selected) }
+    }
+
+    @Test fun connectionConfirmationClosesOnCancelAndDoesNotSurvivePermissionLoss() {
+        val client = AdminConnection.Client("Example","mcpc_"+"a".repeat(43),"report",true,true,false,"",false,1,4,19,"","")
+        var access by mutableStateOf(AdminAccess(true,setOf("mcp.write")))
+        var sent: AdminDrill? = null
+        activity.setContent { NativeTheme { MorphePanel { ChannelCard(client,access,false) { sent = it } } } }
+        val pause = activity.getString(R.string.channel_pause)
+        compose.onNodeWithText(pause).performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_cancel)).performClick()
+        compose.runOnIdle { Assert.assertNull(sent) }
+        compose.onNodeWithText(pause).performClick()
+        compose.runOnIdle { access = AdminAccess(true,setOf("mcp.read")) }
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).assertDoesNotExist()
+        compose.onNodeWithText(pause).assertDoesNotExist()
+        compose.runOnIdle { access = AdminAccess(true,setOf("mcp.write")) }
+        compose.onNodeWithText(pause).performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.Connection(client,ChannelAction.PAUSE),sent) }
     }
 }

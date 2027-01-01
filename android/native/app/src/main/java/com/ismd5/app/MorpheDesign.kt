@@ -209,6 +209,7 @@ internal fun nativePalette(dark: Boolean, hex: String): ColorScheme {
                     AdminGroup.HOME -> R.drawable.ic_morphe_home
                     AdminGroup.WEBSITE -> R.drawable.ic_morphe_web
                     AdminGroup.BUSINESS -> R.drawable.ic_morphe_store
+                    AdminGroup.CONNECTIONS -> R.drawable.ic_connections
                     AdminGroup.INFRA -> R.drawable.ic_storage
                     AdminGroup.OPERATIONS -> R.drawable.ic_layers
                 }
