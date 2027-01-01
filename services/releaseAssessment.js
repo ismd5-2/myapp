@@ -91,7 +91,34 @@ function assess(run, source) {
 
 function describe(snapshot) {
   if (!Array.isArray(snapshot?.runs)) return snapshot;
-  return { ...snapshot, runs: snapshot.runs.map(run => ({ ...run, assessment: assess(run, snapshot) })) };
+  const { recovery: event, ...base } = snapshot;
+  const runs = snapshot.runs.map(run => ({ ...run, assessment: assess(run, snapshot) }));
+  const result = { ...base, runs };
+  if (
+    !event ||
+    event.repository !== base.repository ||
+    event.repositoryId !== base.repositoryId ||
+    !Number.isSafeInteger(event.runId) ||
+    !Number.isSafeInteger(event.attempt) ||
+    !sha.test(event.targetSha) ||
+    !sha.test(event.baselineSha) ||
+    event.targetSha === event.baselineSha ||
+    !Number.isFinite(Date.parse(event.observedAt)) ||
+    !/^[a-f0-9]{32}$/.test(event.transaction)
+  )
+    return result;
+  const matching = runs.find(run => run.runId === event.runId && run.attempt === event.attempt);
+  if (
+    matching &&
+    (matching.sha !== event.targetSha ||
+      matching.repositoryId !== event.repositoryId ||
+      matching.repository !== event.repository)
+  )
+    return result;
+  const busy = runs.some(run => run.assessment.status === "running");
+  const stale = !busy && Date.now() - Date.parse(event.observedAt) > 180000;
+  result.recovery = { ...event, stale, alert: stale || event.alert === true };
+  return result;
 }
 
 async function rollback(check, db) {

@@ -47,6 +47,21 @@ must($status['sha'] === $sha && $status['correlation'] === $request && $status['
 must($status['startedAt'] === $run['run_started_at']);
 must(productionRun(array_replace($run, ['repository' => ['id' => 9]]), 'deploy', 'sample-team/widget') === null);
 must(productionRun(array_replace($run, ['head_branch' => 'test']), 'deploy', 'sample-team/widget') === null);
+$recovery = [
+    'repository' => 'sample-team/widget', 'repositoryId' => 982, 'environment' => 'production',
+    'runId' => '124', 'attempt' => '2', 'transaction' => str_repeat('1', 32),
+    'phase' => 'waiting_ci', 'mode' => 'queue', 'attempts' => 1, 'observedAt' => '2027-01-02T02:00:00Z',
+    'targetSha' => $sha, 'baselineSha' => str_repeat('c', 40), 'secret' => 'private fixture',
+    'failure' => ['reason' => 'main_sha_changed'], 'reason' => 'raw http://private'
+];
+$ticket = ['sha' => str_repeat('e', 40), 'state' => 'waiting', 'created' => time()] + $recovery;
+$view = productionRecoveryView($recovery, $recovery, $ticket);
+must($view['pendingSha'] === $ticket['sha'] && $view['attempt'] === 2 && $view['failure'] === 'main_sha_changed');
+must(!str_contains(json_encode($view), 'private'));
+must(!isset(productionRecoveryView($recovery, $recovery, ['transaction' => 'other'] + $ticket)['pendingSha']));
+foreach ([['repositoryId' => 7], ['attempts' => 3], ['mode' => 'force'], ['environment' => 'test']] as $invalid) {
+    must(productionRecoveryView($invalid + $recovery, $recovery, $ticket) === null);
+}
 $failure = ['phase' => 'deployment_failed', 'reason' => 'command_failed:docker'];
 $failed = productionRunResult(array_replace($status, ['status' => 'completed', 'conclusion' => 'failure']),
     $failure + ['sha' => $sha]);

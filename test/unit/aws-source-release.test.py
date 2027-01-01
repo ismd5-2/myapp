@@ -98,6 +98,30 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_main_advances_and_recovery_fleet_fails_independently(self):
+        runtime = FakeRuntime()
+        journal = runtime.prepare_journal(IMAGE, NEW)
+        runtime.prepare_journal = lambda *_: journal
+        def hook(action):
+            if action == "end":
+                raise release.Blocked("fleet_release_end_blocked:main_sha_changed")
+        runtime.fleet = hook
+        runtime.restore = Mock(side_effect=release.Blocked("fleet_release_end_timeout"))
+        with self.assertRaisesRegex(release.Blocked, "fleet_release_end_timeout"):
+            release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(journal["failure"], {"step": "fleet_end", "reason": "fleet_release_end_blocked:main_sha_changed"})
+        self.assertEqual(journal["recoveryFailure"], "fleet_release_end_timeout")
+        self.assertEqual(runtime.state, "recovery_required")
+        self.assertEqual(journal["sha"], NEW)
+
+    def test_fleet_end_retains_only_allowlisted_ci_reasons(self):
+        args = ("php", str(release.FLEET), "--release", "end")
+        for code in ("main_sha_changed", "github_ci_unavailable", "ci_not_passed", "github_app_permissions_missing"):
+            error = subprocess.CalledProcessError(1, args, output=json.dumps({"error": {"code": code}}))
+            self.assertEqual(release.command_error(args, error), "fleet_release_end_blocked:" + code)
+        err = subprocess.CalledProcessError(1, args, output='{"error":{"code":"untrusted token"}}')
+        self.assertEqual(release.command_error(args, err), "fleet_release_end_command_failed")
+
     def test_production_update_lifetime_includes_recovery_and_build_failure(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(release, "APP", Path(tmp)):
             directory = Path(tmp) / "locales/runtime"

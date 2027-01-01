@@ -210,6 +210,57 @@
     }
     return { productionProgress, productionJournal, hostStage };
   }
+  function sourceRecovery(panel, recovery, currentSha, date) {
+    panel.replaceChildren();
+    panel.hidden = !recovery;
+    if (!recovery) return;
+    const label = key => App.t(["source_recovery", key].join("."));
+    const state = recovery.stale ? "stale" : recovery.phase;
+    const resolved = ["active", "rolled_back"].includes(state);
+    const color = recovery.alert ? "danger" : resolved ? "success" : "warning";
+    panel.className = "border rounded p-4 mb-4 bg-light-" + color;
+    panel.setAttribute("role", recovery.alert ? "alert" : "status");
+    const head = node("div", "d-flex flex-wrap align-items-center gap-3 mb-2");
+    head.append(
+      node("strong", "text-gray-900", label(state)),
+      node("span", "badge badge-light-" + color, label("mode_" + recovery.mode)),
+      node("span", "fs-8 text-muted", "#" + recovery.runId + " · " + recovery.attempt)
+    );
+    const fields = node("dl", "row g-3 mb-2");
+    const shortSha = value => value?.slice(0, 8) || "—";
+    const items = [
+      ["serving", shortSha(currentSha)],
+      [recovery.failure ? "failed" : "target", shortSha(recovery.targetSha)],
+      ["baseline", shortSha(recovery.baselineSha)],
+      ["attempts", recovery.attempts + " / 2"],
+      ["observed", date(recovery.observedAt)]
+    ];
+    if (recovery.pendingSha) items.push(["pending", shortSha(recovery.pendingSha)]);
+    if (recovery.nextCheck) items.push(["next_check", date(recovery.nextCheck)]);
+    if (recovery.failure) items.push(["original", [recovery.step, recovery.failure].filter(Boolean).join(" · ")]);
+    if (recovery.reason) items.push(["reason", recovery.reason]);
+    for (const [key, value] of items) {
+      const col = node("div", "col-6 col-lg-4");
+      col.append(node("dt", "fs-8 text-muted", label(key)), node("dd", "fw-semibold text-break mb-0", value));
+      fields.append(col);
+    }
+    panel.append(head, fields);
+    if (!resolved)
+      panel.append(
+        node(
+          "p",
+          "mb-0 fs-7",
+          label(
+            recovery.alert || state === "needs_restore"
+              ? "review"
+              : recovery.mode === "observe"
+                ? "observation"
+                : "wait"
+          )
+        )
+      );
+  }
+
   function addToggleLabel(details, parent) {
     const label = node("span", "text-primary fs-7 fw-semibold");
     const update = () => (label.textContent = t(details.open ? "collapse" : "view"));
@@ -592,6 +643,7 @@
   window.AdminReleaseProgress = {
     productionActive,
     productionReadiness,
+    sourceRecovery,
     createTimeline,
     createProductionView,
     createLog,
