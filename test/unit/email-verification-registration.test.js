@@ -31,11 +31,11 @@ test("registration UI explains verification and redirects to the verification no
     read("admin-assets/js/admin.js") +
     read("admin-assets/js/admin/analytics.js") +
     read("admin-assets/js/admin/users.js") +
-    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/website-settings.js") +
     read("admin-assets/js/admin/system.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
-  const scripts = read("public/js/scripts.js");
+  const scripts = read("public/js/auth-forms.js");
   const pages = read("routers/pages.js");
   const verify = read("views/themes/default/emails/verify.ejs");
 

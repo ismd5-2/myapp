@@ -184,12 +184,12 @@ test("exporter reads private fixture journal and SQLite without exporting raw pa
 test("admin endpoint uses updates.read and UI is separate from cost sampling", () => {
   const root = path.join(__dirname, "../..");
   const route = fs
-    .readFileSync(path.join(root, "routers/admin.js"), "utf8")
+    .readFileSync(path.join(root, "routers/adminUpdates.js"), "utf8")
     .split('"/system/updates/ci/coordinator"')[1]
     .split("router.get(")[0];
   assert.match(route, /updates\.read/);
   assert.match(route, /no-store/);
-  const ui = fs.readFileSync(path.join(root, "admin-assets/js/admin-updates.js"), "utf8");
+  const ui = fs.readFileSync(path.join(root, "admin-assets/js/admin-updates-ci.js"), "utf8");
   assert.match(ui, /request\("\/ci\/coordinator"\)/);
   assert.match(ui, /request\("\/ci\/cost\?budget=/);
 });

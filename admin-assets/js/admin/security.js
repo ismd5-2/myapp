@@ -24,6 +24,15 @@
         core: async () => {
           const selected = new URLSearchParams(location.search).get("coreTab");
           const scripts = {
+            loadbalancer: ["/api/admin/assets/js/core-platform-loadbalancer.js"],
+            database: ["/api/admin/assets/js/core-platform-database.js"],
+            permissions: ["/api/admin/assets/js/core-platform-permissions.js"],
+            modules: ["/api/admin/assets/js/core-platform-modules.js"],
+            cache: ["/api/admin/assets/js/core-platform-cache.js"],
+            storage: ["/api/admin/assets/js/core-platform-storage.js"],
+            migrations: ["/api/admin/assets/js/core-platform-migrations.js"],
+            features: ["/api/admin/assets/js/core-platform-features.js"],
+            incidents: ["/api/admin/assets/js/core-platform-incidents.js"],
             assistant: ["/api/admin/assets/js/admin-assistant.js"],
             credentials: ["/api/admin/assets/js/credentials.js"],
             transfer: ["/api/admin/assets/js/data-transfer.js"],
@@ -47,9 +56,9 @@
             guide: ["/api/admin/assets/js/core-platform-guide.js"]
           };
           const available = window.AdminNavigation.available(ctx.hasGrant, ctx.root.dataset.adminRole);
-          if (selected === "guide" || available.some(item => item.id === selected))
-            await ctx.loadScripts(scripts[selected] || []);
-          await ctx.loadScript("/api/admin/assets/js/core-platform.js");
+          const allowed = selected === "guide" || available.some(item => item.id === selected);
+          const dependencies = allowed && Object.hasOwn(scripts, selected) ? scripts[selected] : [];
+          await ctx.loadScripts(["/api/admin/assets/js/core-platform.js", ...dependencies]);
           if (disposed || !ctx.isActive("core")) return;
           own(await window.renderCorePlatform(ctx.panel, ctx.vi, ctx.loadScript, ctx));
         }

@@ -22,7 +22,9 @@ const mika = require("../mika/delegation");
 const requests = require("./requests");
 const facebook = require("../facebook/delegation");
 const zalo = require("../zaloBot/delegation");
+const peer = require("./chatgpt/peer");
 const scopes = Object.freeze({
+  chatgpt_exchange: "mcp.chatgpt.exchange",
   ...facebook.scopes,
   ...zalo.scopes,
   ...zalo.telegram.scopes,
@@ -127,6 +129,8 @@ const annotations = Object.freeze({
 });
 function permitted(user, tool, facebookChannels) {
   if (!permissions.can(user, "mcp.write")) return false;
+  if (tool === peer.tool)
+    return user.role === "admin" && permissions.can(user, "system.write") && permissions.can(user, "secrets.write");
   if (tool === facebook.tool)
     return facebook.eligible(user) && (facebookChannels || facebook.available(user)).length > 0;
   if (tool === zalo.tool) return zalo.permit(user);
@@ -236,6 +240,7 @@ async function authorized(user, client) {
     );
   if (Object.hasOwn(observations.tools, client.tool))
     return !!client.owner && String(client.owner) === String(user._id);
+  if (client.tool === peer.tool) return !!client.operationsRevision && String(client.owner) === String(user._id);
   if (client.tool === send) return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === "system_health" || client.tool === "system_version") return true;
   const picked = await selection(user, client);
@@ -304,6 +309,7 @@ function register(server, user, client, beforeSend) {
   if (!permitted(user, client.tool)) throw new Error("unavailable");
   if (client.tool === zalo.tool) return zalo.register(server, user, client, beforeSend);
   if (client.tool === zalo.telegram.tool) return zalo.telegram.register(server, user, client, beforeSend);
+  if (client.tool === peer.tool) return peer.register(server, user, client, beforeSend);
   if (client.tool === "mika_task_propose") return mika.register(server, user, client, beforeSend);
   if (client.tool === "task_retry_request" || requests.has(client.tool)) {
     server.registerTool(

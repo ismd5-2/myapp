@@ -312,6 +312,7 @@ async function run(req) {
 }
 let timer,
   pending,
+  planPending,
   stopping = false;
 async function tick() {
   const now = new Date();
@@ -337,7 +338,15 @@ function start() {
   if (timer) return;
   stopping = false;
   timer = setInterval(() => {
-    if (pending || stopping) return;
+    if (stopping) return;
+    if (!planPending)
+      planPending = require("./chatgpt/worker")
+        .tick()
+        .catch(() => require("../logger").warn("mcp.chatgpt_tick_failed"))
+        .finally(() => {
+          planPending = null;
+        });
+    if (pending) return;
     pending = tick()
       .catch(() => require("../logger").warn("mcp.agent_tick_failed"))
       .finally(() => {
@@ -350,6 +359,6 @@ async function stop() {
   stopping = true;
   clearInterval(timer);
   timer = null;
-  await pending;
+  await Promise.all([pending, planPending]);
 }
 module.exports = { actor, list, save, disable, run, tick, start, stop, next };

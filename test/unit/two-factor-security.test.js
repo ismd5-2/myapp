@@ -34,7 +34,7 @@ test("2FA service encrypts stored secrets and hashes recovery codes", () => {
 test("settings and login expose the complete 2FA browser flow", () => {
   const settings = read("views/themes/default/account/settings.ejs");
   const login = read("views/themes/default/auth/login.ejs");
-  const scripts = read("public/js/scripts.js");
+  const scripts = read("public/js/auth-forms.js");
   assert.match(settings, /\/api\/auth\/2fa\/setup/);
   assert.match(settings, /\/api\/auth\/2fa\/confirm/);
   assert.match(settings, /\/api\/auth\/2fa\/disable/);

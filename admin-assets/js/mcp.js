@@ -58,7 +58,10 @@ window.renderMcp = (panel, active) => {
   root.append(review, message, summary, workspace);
   panel.replaceChildren(root);
   const handle = /^#mcp-request=([\w-]{43})$/.exec(location.hash)?.[1];
-  if (handle) history.replaceState(history.state, "", location.pathname + location.search);
+  const planCallback = location.hash.startsWith("#chatgpt=")
+    ? Object.fromEntries(new URLSearchParams(location.hash.slice(9)))
+    : null;
+  if (handle || planCallback) history.replaceState(history.state, "", location.pathname + location.search);
   let timer,
     expires,
     clearPreview,
@@ -274,6 +277,13 @@ window.renderMcp = (panel, active) => {
     const redirect = input("redirectUri", 512, "url");
     redirect.placeholder = "https://app.example.com/callback";
     hint(redirect, "redirectHint");
+    if (data.canChatgpt && data.endpoint)
+      redirect.parentElement.append(
+        button("cg_preset", "light-primary", () => {
+          redirect.value = new URL(data.endpoint).origin + "/mcp/chatgpt/local";
+          if (!name.value) name.value = t("chatgpt");
+        })
+      );
     const choices = el("fieldset", "", "col-12");
     choices.append(el("legend", t("choose"), "form-label required"));
     const options = box("row g-3");
@@ -477,7 +487,7 @@ window.renderMcp = (panel, active) => {
     const facebookNotify = data.facebookNotify && option("facebookNotify");
     facebook.append(note("fbAgentHelp", "info"));
     const flags = Object.fromEntries(
-      "context pageHistory events handoff draft sources health media transcribe assets typing react read manage groups groupSend requests market notifications posts reports"
+      "context pageHistory pageInbox pageFaq pageTyping events handoff draft sources health media transcribe assets typing react read manage groups groupSend requests market notifications posts reports"
         .split(" ")
         .map(key => [key, option("fbGrant_" + key)])
     );
@@ -486,6 +496,9 @@ window.renderMcp = (panel, active) => {
       draft: "context",
       handoff: "context",
       pageHistory: "context",
+      pageInbox: "pageHistory",
+      pageTyping: "pageHistory",
+      pageFaq: "pageInbox",
       transcribe: "media"
     };
     const commerce = ["posts", "market", "notifications", "reports", "health"];
@@ -507,7 +520,7 @@ window.renderMcp = (panel, active) => {
       for (const [key, field] of Object.entries(flags)) {
         const visible =
           slot &&
-          (key !== "pageHistory" || slot.channel === "page") &&
+          (!key.startsWith("page") || slot.channel === "page") &&
           (key !== "media" || slot.managed) &&
           (key !== "transcribe" || slot.managed || slot.channel === "page") &&
           (!managedOnly.includes(key) || slot.managed) &&
@@ -516,7 +529,7 @@ window.renderMcp = (panel, active) => {
         field.disabled =
           !visible ||
           (flags.posts.checked && !commerce.includes(key)) ||
-          (["draft", "manage"].includes(key) && !facebookReply.checked);
+          (["draft", "manage", "pageTyping", "pageFaq"].includes(key) && !facebookReply.checked);
         if (field.disabled) field.checked = false;
       }
       for (const input of [facebookReply, facebookAck, facebookNotify, facebookRecent, facebookConversations].filter(
@@ -537,9 +550,17 @@ window.renderMcp = (panel, active) => {
       input.addEventListener("change", () => {
         if (input.checked) {
           if (key === "transcribe" && /^page(?:-|$)/.test(channel.value)) facebookAttachments.checked = true;
-          else if (dependencies[key]) flags[dependencies[key]].checked = true;
-        } else
-          for (const [child, parent] of Object.entries(dependencies)) if (key === parent) flags[child].checked = false;
+          else {
+            for (let parent = dependencies[key]; parent; parent = dependencies[parent]) flags[parent].checked = true;
+            if (key === "pageFaq")
+              for (const needed of ["events", "handoff", "draft", "sources"]) flags[needed].checked = true;
+          }
+        } else {
+          for (const child of Object.keys(dependencies))
+            for (let parent = dependencies[child]; parent; parent = dependencies[parent])
+              if (key === parent) flags[child].checked = false;
+          if (["events", "handoff", "draft", "sources"].includes(key)) flags.pageFaq.checked = false;
+        }
         updateGrants();
       });
     const resetChannel = () => {
@@ -1082,7 +1103,13 @@ window.renderMcp = (panel, active) => {
         pane.append(container);
       }
     }
-    if (data.canManage && !sending && !client.parameters && client.tool !== "task_retry_request") {
+    if (
+      data.canManage &&
+      !sending &&
+      !client.parameters &&
+      client.tool !== "task_retry_request" &&
+      client.tool !== "chatgpt_exchange"
+    ) {
       const preview = tab("preview");
       if (canPreview(client)) {
         const result = box("mt-4");
@@ -1523,6 +1550,7 @@ window.renderMcp = (panel, active) => {
       if (client.parameters) card.append(note(client.tool + "Hint", "warning"));
       if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
+      if (client.tool === "chatgpt_exchange") card.append(note("chatgpt_exchangeHint"));
       const background = (client.durationHours ?? 8) !== 8;
       card.append(note(background ? "longWarning" : "loginWarning", background ? "warning" : "info"));
       const decide = accept =>
@@ -1591,7 +1619,19 @@ window.renderMcp = (panel, active) => {
   socket?.on("permissions:changed", permissionsChanged);
   for (const event of ["mcp:changed", "connect"]) socket?.on(event, changed);
   loading();
-  refresh().then(inspect);
+  refresh().then(async () => {
+    if (planCallback && data?.canChatgpt && live()) {
+      const pane = root.querySelector("#mcp-nav-chatgpt");
+      await act({
+        perform: async () => {
+          const state = await request("/chatgpt/view", "POST", {});
+          const res = await request("/chatgpt/finish", "POST", { ...planCallback, revision: state.revision });
+          App.toast(t(res.error ? "cg_" + res.error : "cg_connected"), !!res.error);
+        }
+      });
+      if (live() && pane) window.bootstrap.Tab.getOrCreateInstance(pane).show();
+    } else await inspect();
+  });
   return () => {
     controller.abort();
     closeForm();

@@ -400,10 +400,82 @@ test(
         await click(slot("fbStop", "personal"));
         await click(".swal2-confirm");
         await page.waitForSelector('[data-fb-state="fbState_stopped"]');
+        await page.evaluate(() => {
+          const request = App.request;
+          window.pageActions = [];
+          window.restorePageRequest = () => {
+            App.request = request;
+          };
+          App.request = async (url, options) => {
+            if (!url.endsWith("/facebook/agent")) return request(url, options);
+            const { action } = options.body;
+            if (action === "view") {
+              const result = await request(url, options);
+              result.data.features = ["context", "pageHistory", "pageInbox", "pageFaq", "handoff", "draft"];
+              result.data.drafts = [
+                { stage: "pending", kind: "reply", assetRef: "photo-1", ref: "draft-1", at: new Date().toISOString() }
+              ];
+              return result;
+            }
+            window.pageActions.push(options.body);
+            if (action === "pagePhoto") {
+              const canvas = document.createElement("canvas");
+              return { data: { proof: "preview", image: canvas.toDataURL().split(",")[1] } };
+            }
+            if (action === "pageSync")
+              return {
+                data: {
+                  scanned: 1,
+                  recovered: 0,
+                  skipped: 0,
+                  incomplete: 0,
+                  effectiveLimit: options.body.values.limit || 10
+                }
+              };
+            if (action === "pageList")
+              return {
+                data: {
+                  conversations: [
+                    {
+                      conversationRef: "chat-1",
+                      latestMessageRef: "ref-1",
+                      updatedAt: new Date().toISOString(),
+                      unread: true,
+                      unanswered: true
+                    }
+                  ]
+                }
+              };
+            if (action === "pageSeen") return { data: { seen: true } };
+            throw Error(action);
+          };
+        });
         await click(slot("fbAgent", "page"));
         await page.waitForSelector("#fb-agent-mode");
         assert.equal(await page.$eval("#fb-agent-mode", node => node.value), "review");
         assert.equal(await page.$eval("#fb-agent-wait", node => node.value), "25");
+        assert.ok(await page.$eval(actions("fbApprove"), node => node.disabled));
+        await click(actions("fbPagePhoto"));
+        await page.waitForSelector(actions("fbApprove") + ":enabled");
+        assert.equal(await page.$eval("#fb-agent-pilotConfirmed", node => node.checked), false);
+        await click(actions("fbPageSync"));
+        await page.waitForSelector(actions("fbPageSeen"));
+        await page.$eval("#fb-page-count", node => {
+          node.value = "25";
+        });
+        await click(actions("fbPageSync"));
+        await page.waitForFunction(() => window.pageActions.filter(r => r.action === "pageList").length === 2);
+        await click(actions("fbPageSeen"));
+        await page.waitForFunction(() => window.pageActions.some(r => r.action === "pageSeen"));
+        const calls = await page.evaluate(() => {
+          window.restorePageRequest();
+          return window.pageActions;
+        });
+        assert.deepEqual(
+          calls.filter(c => c.action === "pageSync").map(c => c.values.limit),
+          [undefined, 25]
+        );
+        assert.equal(calls.find(c => c.action === "pageSeen").values.messageRef, "ref-1");
         await click(actions("cancel"));
         await click(slot("fbRegister", "page"));
 
@@ -427,12 +499,19 @@ test(
         await click("#mcp-facebookAttachments");
         await click("#mcp-facebookReply");
         await click("#mcp-facebookPhotos");
+        await click("#mcp-fbGrant_pageFaq");
+        for (const key of ["context", "pageHistory", "pageInbox", "events", "draft", "handoff", "sources"])
+          assert.equal(await page.$eval("#mcp-fbGrant_" + key, n => n.checked), true, key);
+        await click("#mcp-fbGrant_pageTyping");
         await click("#mcp-facebookReply");
+        for (const key of ["pageFaq", "pageTyping"])
+          assert.equal(await page.$eval("#mcp-fbGrant_" + key, n => n.disabled && !n.checked), true, key);
         assert.equal(await page.$eval("#mcp-facebookPhotos", n => n.disabled && !n.checked), true);
         await click("#mcp-facebookNotify");
         await page.select(channel, "personal");
         assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), true);
-        assert.ok(await page.$eval("#mcp-fbGrant_pageHistory", n => n.disabled && !n.offsetWidth));
+        for (const key of ["pageHistory", "pageInbox", "pageFaq", "pageTyping"])
+          assert.ok(await page.$eval("#mcp-fbGrant_" + key, n => n.disabled && !n.offsetWidth));
         await click("#mcp-facebookConversations");
         await click("#mcp-facebookRecent");
         for (const option of ["Attachments", "Photos"])

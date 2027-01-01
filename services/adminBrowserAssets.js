@@ -77,6 +77,8 @@ const files = {
   "js/admin-github-center.js": { grants: ["updates.read"] },
   "js/admin-github-configuration.js": { grants: ["updates.read"] },
   "js/admin-release-progress.js": { grants: ["layout.code", "updates.read", "backups.read"] },
+  "js/admin-updates-ci.js": { grants: ["updates.read"] },
+  "js/admin-updates-center.js": { grants: ["updates.read"] },
   "js/admin-updates.js": {
     grants: ["updates.read"]
   },
@@ -122,6 +124,7 @@ const files = {
   "js/admin/code-editor-session.js": {
     grants: ["layout.code"]
   },
+  "js/admin/code-editor-publication.js": { grants: ["layout.code"] },
   "js/admin/code-editor.js": {
     grants: ["layout.code"]
   },
@@ -153,6 +156,9 @@ const files = {
   "js/admin/seo.js": {
     grants: ["seo.read"]
   },
+  "js/admin/system-cron.js": { grants: ["cron.read"] },
+  "js/admin/system-backups.js": { grants: ["backups.read"] },
+  "js/admin/system-journals.js": { grants: ["system.read", "audit.read"] },
   "js/admin/system.js": {},
   "js/admin-backup-center.js": { grants: ["backups.read"] },
   "js/admin-backup-library.js": { grants: ["backups.read"] },
@@ -162,6 +168,8 @@ const files = {
   "js/admin/wallets.js": {
     grants: ["wallets.read"]
   },
+  "js/admin/website-settings.js": { grants: ["settings.read"] },
+  "js/admin/website-notifications.js": { grants: ["notifications.write"] },
   "js/admin/website.js": {},
   "js/api-management.js": {
     grants: ["api.read"]
@@ -177,6 +185,15 @@ const files = {
   },
   "js/core-platform-guide.js": {},
   "js/core-storage-view.js": { grants: ["storage.read"] },
+  "js/core-platform-loadbalancer.js": { grants: ["loadbalancer.read"] },
+  "js/core-platform-database.js": { grants: ["database.read"] },
+  "js/core-platform-permissions.js": { grants: ["permissions.read"] },
+  "js/core-platform-modules.js": { grants: ["modules.read"] },
+  "js/core-platform-cache.js": { grants: ["cache.read"] },
+  "js/core-platform-storage.js": { grants: ["storage.read"] },
+  "js/core-platform-migrations.js": { grants: ["migrations.read"] },
+  "js/core-platform-features.js": { grants: ["features.read"] },
+  "js/core-platform-incidents.js": { grants: ["incidents.read"] },
   "js/core-platform.js": {},
   "css/credentials.css": { grants: ["secrets.read"] },
   "js/credentials.js": {
@@ -252,6 +269,7 @@ const files = {
   "js/zalo-format.js": { grants: ["zalo.read", "telegram.read"] },
   "js/zalo-composer.js": { grants: ["zalo.read", "telegram.read"] },
   "js/zalo.js": { grants: ["zalo.read", "telegram.read"] },
+  "js/mcp-chatgpt.js": { grants: ["mcp.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
   "js/mcp-zalo.js": { grants: ["mcp.read"] },
   "js/facebook-tools.js": { grants: ["mcp.write"] },
@@ -285,6 +303,12 @@ const files = {
   "js/slo-capacity.js": {
     grants: ["system.read"]
   },
+  "js/studio-assets.js": { grants: ["layout.read"] },
+  "js/studio-history.js": { grants: ["layout.read"] },
+  "js/studio-pages.js": { grants: ["layout.read"] },
+  "js/studio-publication.js": { grants: ["layout.read"] },
+  "js/studio-source.js": { grants: ["layout.read"] },
+  "js/studio-system-pages.js": { grants: ["layout.read"] },
   "js/studio-blocks.js": { grants: ["layout.read"] },
   "js/studio-builder.js": { grants: ["layout.read"] },
   "js/studio-conflicts.js": { grants: ["layout.read"] },

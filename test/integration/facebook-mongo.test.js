@@ -17,18 +17,20 @@ const transport = require("../../services/egress/transport");
 const uri = process.env.MONGO_URI || "";
 const secret = () => randomBytes(32).toString("base64url");
 const callback = "https://client.example.invalid/facebook";
-for (const managed of [false, true, "multiple", "combined", "history"])
+for (const managed of [false, true, "multiple", "combined", "history", "pageInbox"])
   test(
     "Messenger Page + personal bridge with signed hooks, OAuth, consent, scoped replies and revocation · " +
-      (managed === "history"
-        ? "Page history and draft review"
-        : managed === "combined"
-          ? "combined listener"
-          : managed === "multiple"
-            ? "isolated accounts and managed processes"
-            : managed
-              ? "Admin"
-              : "host"),
+      (managed === "pageInbox"
+        ? "Page inbox, staff handoff, photo approval and FAQ"
+        : managed === "history"
+          ? "Page history and draft review"
+          : managed === "combined"
+            ? "combined listener"
+            : managed === "multiple"
+              ? "isolated accounts and managed processes"
+              : managed
+                ? "Admin"
+                : "host"),
     {
       timeout: managed === true ? 180000 : 60000,
       skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
@@ -162,8 +164,9 @@ for (const managed of [false, true, "multiple", "combined", "history"])
         notify: { url: settings.FB_MCP_EVENT_URL, key: settings.FB_MCP_EVENT_SECRET }
       };
       const pageSetup = { action: "save", channel: "page", revision: "new", values };
-      if (managed === "history")
+      if (managed === "history" || managed === "pageInbox")
         return require("../helpers/facebook-page-history")(t, {
+          pageInbox: managed === "pageInbox",
           base,
           q,
           connect,

@@ -8,7 +8,7 @@ Sao lưu MongoDB và khóa. Cập nhật đồng bộ web/worker.
 
 Web và worker dùng cùng ảnh Docker với Go 2.4.3. Log `facebook.go_connection_failed` (info). Dừng E2EE và tắt theo dõi trước khi hạ bản.
 
-[Fanpage 1.209.0 · 01/01/2027](docs/FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse) thêm App ID trong Admin hoặc `FB_PAGE_APP_ID` để kiểm tra webhook.
+[Fanpage 1.210.0 · 01/01/2027](docs/FACEBOOK_MESSENGER.md) dùng App ID hoặc `FB_PAGE_APP_ID`. Cập nhật cả web và worker. FAQ mặc định tắt.
 
 ## [Triển khai Production · 1.188.0](docs/PRODUCTION_UPDATE.md)
 

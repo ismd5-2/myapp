@@ -4,6 +4,7 @@ const { escapeXML } = require("ejs");
 const { displayName } = require("../brand");
 const mimeType = "text/html;profile=mcp-app";
 const views = {
+  chatgpt_status: ["measuredAt", "enabled", "state", "total", "pending", "unacknowledged", "nearLimit"],
   system_metrics: ["ref", "measuredAt", "stale", "cpuPct", "memoryUsedPct", "rssMb"],
   release_assessment: [
     "state",
@@ -54,7 +55,10 @@ const metadata = name => (has(name) ? { _meta: { ui: { resourceUri: uri(name) } 
 function labels(name, lang) {
   const t = (lang === "en" ? require("../../locales/en.json") : require("../../locales/vi.json")).mcp;
   const keys = ["search", "empty", "unknown", "no", "yes", "metrics", "partial", ...views[name]];
-  return { title: t[name], ...Object.fromEntries(keys.map(k => [k, t["view_" + k] || t["metric_" + k] || k])) };
+  return {
+    title: t[name] || require("../../locales/chatgpt/" + lang + ".json").mcp[name],
+    ...Object.fromEntries(keys.map(k => [k, t["view_" + k] || t["metric_" + k] || k]))
+  };
 }
 function html(name) {
   if (!has(name)) throw Error("resource");

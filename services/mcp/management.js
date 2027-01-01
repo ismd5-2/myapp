@@ -85,6 +85,7 @@ const registration = z.discriminatedUnion("tool", [
     taskId: z.string().regex(/^[0-9a-f]{24}$/),
     alertRequests: z.boolean().default(false)
   }),
+  z.strictObject({ ...base, tool: z.literal("chatgpt_exchange") }),
   z.strictObject({ ...base, tool: z.literal("notifyvn_send") })
 ]);
 function parse(schema, input) {
@@ -216,6 +217,7 @@ async function overview(req) {
       .filter(name => server.operations && catalog.permitted(req.user, name))
       .map(name => ({ name, sample: proposals.actions[name].sample, revision: server.actions[name] || null })),
     endpoint: origin ? origin + "/mcp" : null,
+    canChatgpt: catalog.permitted(req.user, "chatgpt_exchange"),
     canManage: access.scoped(req.user),
     canAudit: access.scoped(req.user, "audit.read"),
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
@@ -234,6 +236,7 @@ async function overview(req) {
     ...options,
     tools: Object.keys(catalog.scopes).filter(
       name =>
+        (name !== "chatgpt_exchange" || server.operations) &&
         (!botFor(name) || server.operations) &&
         (name !== facebook.tool || server.operations) &&
         (!proposals.has(name) || server.actions[name]) &&
@@ -311,6 +314,11 @@ async function register(req) {
     throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
+  if (data.tool === "chatgpt_exchange") {
+    const p = await access.policy();
+    if (!p.operations) throw new AppError(403, "errors.forbidden");
+    data.operationsRevision = p.operationsRevision;
+  }
   if (data.tool === facebook.tool) {
     const p = await access.policy();
     const cfg = await facebookAccounts.get(data.facebookChannel);

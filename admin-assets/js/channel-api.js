@@ -208,7 +208,9 @@ window.renderChannelApi = (host, { channel, account, label, targets = [], signal
       requestId.value = currentRequest;
     }
     if (send || reply) {
-      const choices = reply ? available.filter(m => !m.replied) : targets.filter(m => m.state === "active");
+      const choices = reply
+        ? available.filter(m => !m.replied && !m.replyReserved)
+        : targets.filter(m => m.state === "active");
       if (!choices.length) {
         note(fields, reply ? "apiLoadMessages" : "emptyRecipients");
         if (reply) button(fields, "apiMethod_messages", () => choose("messages"));

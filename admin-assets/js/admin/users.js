@@ -2,7 +2,6 @@
 (() => {
   window.AdminModuleRegistry.define("users", ctx => {
     const App = ctx.App;
-    const vi = ctx.vi;
     const words = ctx.words;
     const root = ctx.root;
     const panel = ctx.panel;
@@ -11,8 +10,6 @@
     const input = ctx.input;
     const select = ctx.select;
     const cell = ctx.cell;
-    const table = ctx.table;
-    const field = ctx.field;
     const request = ctx.request;
     const credentialRequest = async (url, options) => {
       if (!(await App.ensureRecentAuth()) || !ctx.isActive("users"))
@@ -21,16 +18,11 @@
     };
     const note = ctx.note;
     const perform = ctx.perform;
-    const heading = ctx.heading;
     const empty = ctx.empty;
     const formatted = ctx.formatted;
-    const valueText = ctx.valueText;
-    const parseValue = ctx.parseValue;
     const durationText = ctx.durationText;
     const hasGrant = ctx.hasGrant;
-    const show = ctx.show;
     const loadScript = ctx.loadScript;
-    const loadScripts = ctx.loadScripts;
     const canEditUser = user =>
       hasGrant("users.write") && (user.role !== "admin" || root.dataset.adminRole === "admin");
     const remembered = history.state?.adminUsersFilters;

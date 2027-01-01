@@ -1,6 +1,14 @@
 ## Chưa phát hành
 
+- **Đăng nhập 1.211.1** giữ đích nội bộ trong `redirect` cho cả người dùng và quản trị viên khi đăng nhập bằng mật khẩu hoặc mã Telegram, kể cả qua 2FA và duyệt thiết bị. Mở lại liên kết khi đã đăng nhập cũng về đúng trang. Các bước xác minh email và đổi mật khẩu bắt buộc vẫn được ưu tiên.
+
+- [Messenger Fanpage 1.210.0](docs/FACEBOOK_MESSENGER.md#hộp-thư-fanpage-cho-muse) tách trạng thái mở, trả lời, giao và đọc. Admin và MCP hỗ trợ lọc, đồng bộ bù theo `limit` (mặc định 10 tin mỗi cuộc), dừng khi nhân viên tiếp nhận và đối soát gửi chưa rõ kết quả. Admin cần xem ảnh trước khi duyệt nháp ảnh Trang. Có thể cấp riêng quyền báo đang nhập và thí điểm trả lời nguyên văn FAQ sau khi thử có giám sát. Cập nhật web và worker cùng phiên bản. Giữ nguyên biến môi trường.
+
 - [Messenger Fanpage 1.209.0](docs/FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse) thêm đối chiếu đăng ký qua Meta App ID, số liệu hộp thư Trang và đọc lịch sử hai chiều theo quyền riêng từ Admin hoặc MCP. Bỏ `limit` lấy tối đa 10 tin, truyền N lấy tối đa N tin và báo khi dữ liệu thiếu. Ứng dụng có quyền lịch sử cần duyệt trước khi gửi. Bản standalone có thêm biến tùy chọn `FB_PAGE_APP_ID`.
+
+- [Mẫu Agent MCP](docs/MCP_SERVER.md#tự-phục-hồi-hộp-thư) giữ trạng thái đọc bù qua lượt chờ hết hạn, nhận diện lỗi HTTP của SDK khi thử lại ACK và dừng khi mất quyền. Mẫu Messenger hỗ trợ chờ nhóm hoặc chờ cả chat riêng và nhóm với hai cursor độc lập.
+
+- [Tối ưu tải mã](docs/LARGE_FILES.md) cho Admin và Studio theo tab. Các trang dùng chung chỉ nạp biểu mẫu xác thực khi cần. Máy chủ tái sử dụng kết quả phân tích mã tĩnh khi chọn bản dịch.
 
 - [Sức khỏe hệ thống 1.208.0](docs/ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống) hiển thị xu hướng và đỉnh CPU, RAM, ổ đĩa trong phiên xem. Admin có thể lọc dịch vụ cần kiểm tra, xem số kết nối, nhận biết dữ liệu gián đoạn và tìm trong các nhóm lỗi gần đây bằng tiếng Việt không dấu. Bấm mã yêu cầu để mở nhật ký tương ứng. Giữ nguyên phân quyền và ngưỡng cảnh báo.
 

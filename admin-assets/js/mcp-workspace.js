@@ -1092,6 +1092,7 @@ window.mcpWorkspace = context => {
     draw();
   }
   const panels = {
+    chatgpt: (host, current, open) => window.renderMcpChatgpt(context, host, current, open),
     desk: (host, current) => window.renderMcpDesk(context, host, current),
     monitor,
     releaseFlow,
@@ -1108,6 +1109,7 @@ window.mcpWorkspace = context => {
     const data = snapshot();
     const keys = [
       "clients",
+      ...(data.canChatgpt ? ["chatgpt"] : []),
       ...(data.canSwitch && data.operations ? ["desk"] : []),
       "directory",
       ...(data.canAudit ? ["traffic", "monitor"] : []),

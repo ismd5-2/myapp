@@ -70,7 +70,7 @@ test("UI3 Admin Users and Analytics retain server paging and lifecycle cleanup",
 });
 
 test("UI3 System Cron and Email use managed tables and Docker history use managed paging", () => {
-  const system = source("admin-assets/js/admin/system.js");
+  const system = source("admin-assets/js/admin/system.js") + source("admin-assets/js/admin/system-cron.js");
   const operation = source("admin-assets/js/admin-docker-operations.js");
   const build = source("admin-assets/js/admin-docker-build.js");
   const dockerOps = source("services/dockerOperations.js");
@@ -138,7 +138,7 @@ test("UI3 Outbox and Audit use one remote cursor owner and clean up their live l
 test("UI3 System Tasks separates realtime snapshot from server cursor history", () => {
   const system = source("admin-assets/js/system-tasks.js");
   const service = source("services/systemTasks.js");
-  const router = source("routers/admin.js");
+  const router = source("routers/adminTasks.js");
   assert.match(system, /App\.ui\.remoteTable\(/);
   assert.match(system, /\/api\/admin\/system\/tasks\/history\?/);
   assert.match(system, /fetchPage: (?:async )?\(\{ cursor, limit, signal \}\)/);
@@ -296,9 +296,8 @@ test("UI3 Admin Tracing uses a cursor owner with signal, realtime reload and tea
 });
 
 test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () => {
-  const src = source("admin-assets/js/core-platform.js");
   const jobs = source("admin-assets/js/task-center-operations.js");
-  const incidents = src.split("async function renderIncidents()")[1].split("async function show(id)")[0];
+  const incidents = source("admin-assets/js/core-platform-incidents.js");
   assert.match(jobs, /jobInfinite = App\.ui\.dataTable\(/);
   assert.match(jobs, /eventInfinite = App\.ui\.dataTable\(/);
   assert.match(jobs, /mode: "page"/);
@@ -321,7 +320,7 @@ test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () =
   assert.match(incidents, /pager\.reload\(filters\(\)\)/);
   assert.match(
     incidents,
-    /own\("incidents", \(\) => \{\s*clearTimeout\(searchTimer\);\s*center\.destroy\(\);\s*pager\.destroy\(\)/
+    /onCleanup\(\(\) => \{\s*clearTimeout\(searchTimer\);\s*center\.destroy\(\);\s*pager\.destroy\(\)/
   );
   assert.doesNotMatch(incidents, /App\.infiniteTable\(/);
 });

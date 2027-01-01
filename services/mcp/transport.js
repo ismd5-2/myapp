@@ -251,6 +251,7 @@ async function dispatch(req, origin, signal) {
             "facebook_messages_list",
             "zalo_group_send",
             "notifyvn_send",
+            "chatgpt_exchange",
             "task_retry_request",
             "mika_task_propose"
           ].includes(client.tool))
@@ -318,6 +319,9 @@ async function serve(req, res, origin) {
         "zalo_chat_action",
         "facebook_recent_conversations",
         "facebook_page_conversation_messages",
+        "facebook_page_inbox_sync",
+        "facebook_page_faq_reply",
+        "facebook_page_typing",
         "telegram_attachment_read",
         "telegram_asset_upload",
         "telegram_voice_transcribe",

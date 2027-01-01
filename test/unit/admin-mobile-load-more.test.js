@@ -19,7 +19,7 @@ test("Admin remote lists use one shared 80% infiniteTable pagination with proper
   const users = read("admin-assets/js/admin/users.js");
   assert.match(users, /App\.ui\.dataTable\(/);
   assert.match(users, /tableId: "admin.users"/);
-  const system = read("admin-assets/js/admin/system.js");
+  const system = read("admin-assets/js/admin/system.js") + read("admin-assets/js/admin/system-cron.js");
   assert.match(system, /cronInfinite = App\.ui\.dataTable\(/);
   assert.match(system, /emailInfinite = App\.ui\.dataTable\(/);
   assert.match(system, /cronInfinite\?\.destroy\(\)/);

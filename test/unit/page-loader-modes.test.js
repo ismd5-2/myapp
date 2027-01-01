@@ -41,7 +41,7 @@ test("website loading mode is a persisted validated global choice", async () => 
 });
 
 test("Admin website Basic tab stores selected loader; render model reads live config", () => {
-  const ui = read("admin-assets/js/admin/website.js");
+  const ui = read("admin-assets/js/admin/website-settings.js");
   const view = read("services/view.js");
   const router = read("routers/admin.js");
   assert.match(ui, /name = "sitePageLoaderMode"/);

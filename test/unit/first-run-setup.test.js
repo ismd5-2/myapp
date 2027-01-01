@@ -17,7 +17,7 @@ function maskProtocolIdentifiers(file, source) {
     "services/ciCoordinator.js": /^const LEGACY_SNAPSHOT_SOURCE = "quangit-ci-coordinator";$/m,
     "services/mcp/apps.js": /^const uiRoot = "ui:\/\/quangit\/";$/m,
     "services/systemUpdates.js": /(?:\(\?:ISMD5\|QUANGIT\)|QUANGIT)_PROD_(?:\(\?:PUBLIC_\)\?)?\[A-F0-9\]\{16\}_/g,
-    "routers/admin.js": /(?:\(\?:ISMD5\|QUANGIT\)|QUANGIT)_PROD_(?:\(\?:PUBLIC_\)\?)?\[A-F0-9\]\{16\}_/g
+    "routers/adminUpdates.js": /(?:\(\?:ISMD5\|QUANGIT\)|QUANGIT)_PROD_(?:\(\?:PUBLIC_\)\?)?\[A-F0-9\]\{16\}_/g
   };
   return paths[file] ? source.replace(paths[file], '""') : source;
 }
@@ -32,7 +32,7 @@ test("branding scan exempts only fixed protocol identifiers in their owner files
     ["services/mcp/apps.js", 'const uiRoot = "ui://quangit/";'],
     ["services/systemUpdates.js", "/^QUANGIT_PROD_[A-F0-9]{16}_$/"],
     ["services/systemUpdates.js", "/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/"],
-    ["routers/admin.js", "/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/"]
+    ["routers/adminUpdates.js", "/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/"]
   ])
     assert.doesNotMatch(maskProtocolIdentifiers(file, value), /quangit/i);
   for (const [file, value] of [

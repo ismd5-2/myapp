@@ -7,6 +7,9 @@ const has = (c, key) => c.facebookFeatures?.includes(key) === true;
 const features = [
   "context",
   "pageHistory",
+  "pageInbox",
+  "pageFaq",
+  "pageTyping",
   "events",
   "handoff",
   "draft",
@@ -69,6 +72,10 @@ const schema = z.strictObject({
     .max(40)
 });
 const key = cfg => hash("agent", cfg.owner, cfg.channel, cfg.account, cfg.version || "host");
+const pilotKey = (cfg, c) =>
+  c && has(c, "pageFaq") && cfg.appId && c.generation && c.grant?.issuedAt
+    ? hash("page-pilot", key(cfg), cfg.appId, c._id, c.generation, c.grant.issuedAt)
+    : null;
 async function settings(cfg, client) {
   check(cfg);
   const row = await Agent.findById(key(cfg)).select("+sealed").lean();
@@ -77,15 +84,26 @@ async function settings(cfg, client) {
   const doc = unwrap(row.sealed);
   check(row.owner === cfg.owner && doc.key === row._id && row.revision === doc.revision);
   const values = schema.parse(doc.values);
-  // A new Page history grant must not inherit automatic sending from a prior client.
-  if (client && has(client, "pageHistory") && values.mode === "auto") values.mode = "review";
+  // Automatic replies must be explicitly authorized for this exact Page and registration.
+  if (
+    values.mode === "auto" &&
+    (doc.pilot || (client && has(client, "pageHistory"))) &&
+    (!doc.pilot || doc.pilot !== pilotKey(cfg, client))
+  )
+    values.mode = "review";
   return { ...values, revision: row.revision };
 }
-async function save(cfg, previous, values) {
+async function save(cfg, previous, values, pilot) {
   const _id = key(cfg),
     revision = id(),
     owner = cfg.owner;
-  const sealed = wrap({ key: _id, revision, values: schema.parse(values) });
+  if (pilot) check(pilotKey(cfg, pilot));
+  const sealed = wrap({
+    key: _id,
+    revision,
+    values: schema.parse(values),
+    ...(pilot && { pilot: pilotKey(cfg, pilot) })
+  });
   const r = await Agent.updateOne(
     { _id, owner, revision: previous },
     { $set: { revision, sealed } },

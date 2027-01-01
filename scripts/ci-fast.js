@@ -163,7 +163,7 @@ if (
 
 if (
   changed.some(file =>
-    /^(?:services\/ciEconomy\.js|services\/tasks\/adapters\/githubActions\.js|scripts\/(?:production-updates|update-agent)\.php|admin-assets\/js\/admin-updates\.js|routers\/admin\.js|config\/task-coverage\.json)$/.test(
+    /^(?:services\/ciEconomy\.js|services\/tasks\/adapters\/githubActions\.js|scripts\/(?:production-updates|update-agent)\.php|admin-assets\/js\/admin-updates(?:-[a-z]+)?\.js|routers\/admin(?:Updates)?\.js|config\/task-coverage\.json)$/.test(
       file
     )
   )
@@ -242,11 +242,22 @@ if (
       "middleware/response.js",
       "routers/system.js",
       "public/js/i18n.js",
-      "public/js/scripts.js"
+      "public/js/scripts.js",
+      "public/js/auth-forms.js"
     ].includes(file)
   )
 )
   add("test/unit/page-i18n.test.js", "test/unit/frontend-i18n.test.js", "test/unit/i18n.test.js");
+
+if (changed.some(file => file.startsWith("admin-assets/js/") || file === "services/adminBrowserAssets.js"))
+  add("test/unit/admin-browser-assets.test.js", "test/unit/admin-modularization.test.js");
+
+if (changed.some(file => file.startsWith("services/urlBlocklist")))
+  add(
+    "test/unit/url-blocklist.test.js",
+    "test/unit/url-blocklist-v2.test.js",
+    "test/unit/url-blocklist-delivery.test.js"
+  );
 
 if (changed.includes("services/announcementTemplateWorker.js")) add("test/unit/announcement-i18n.test.js");
 

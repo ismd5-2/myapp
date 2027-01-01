@@ -18,6 +18,16 @@ const consent = new Schema(
     group: Boolean,
     typingUntil: Date,
     readThrough: Date,
+    deliveredThrough: Date,
+    answeredThrough: Date,
+    pageStaffAt: Date,
+    pageControlAt: Date,
+    pageOutgoingAt: Date,
+    pageSeen: String,
+    pageRead: String,
+    pageReadRef: String,
+    pageSyncedAt: Date,
+    pagePartial: Boolean,
     preference: String,
     expires: Date
   },
@@ -25,6 +35,7 @@ const consent = new Schema(
 );
 consent.index({ expires: 1 }, { expireAfterSeconds: 0 });
 consent.index({ client: 1, generation: 1 });
+consent.index({ client: 1, generation: 1, channel: 1, lastAt: -1, _id: -1 });
 
 // One document per inbound message also reserves its only possible reply.
 // Never re-lease a claimed send, even if the provider did not return a receipt.
@@ -40,6 +51,9 @@ const message = new Schema(
     expires: Date,
     revision: { type: Number, default: 1 },
     editedAt: Date,
+    editNumber: Number,
+    recovered: Boolean,
+    historyLimit: Number,
     receivedAt: Date,
     group: Boolean,
     authorRef: String,
@@ -189,6 +203,7 @@ const work = new Schema(
     messageRef: String,
     requestId: String,
     revision: Number,
+    draftKey: String,
     stage: String,
     created: Date,
     due: Date,
@@ -198,6 +213,7 @@ const work = new Schema(
   options
 );
 work.index({ expires: 1 }, { expireAfterSeconds: 0 });
+work.index({ draftKey: 1 }, { unique: true, sparse: true });
 work.index({ channel: 1, stage: 1, due: 1 });
 work.index({ client: 1, generation: 1, kind: 1 });
 module.exports.Work = model("FacebookWork", work);

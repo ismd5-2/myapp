@@ -2,17 +2,12 @@
 (() => {
   window.AdminModuleRegistry.define("analytics", ctx => {
     const App = ctx.App;
-    const vi = ctx.vi;
     const words = ctx.words;
-    const root = ctx.root;
     const panel = ctx.panel;
     const node = ctx.node;
     const button = ctx.button;
     const input = ctx.input;
-    const select = ctx.select;
     const cell = ctx.cell;
-    const table = ctx.table;
-    const field = ctx.field;
     let generation = 0,
       detailGeneration = 0,
       detailInfinite = null;
@@ -43,18 +38,9 @@
       reads.clear();
     };
     const note = ctx.note;
-    const perform = ctx.perform;
-    const heading = ctx.heading;
-    const empty = ctx.empty;
     const formatted = ctx.formatted;
-    const valueText = ctx.valueText;
-    const parseValue = ctx.parseValue;
     const durationText = ctx.durationText;
     const hasGrant = ctx.hasGrant;
-    const show = ctx.show;
-    const loadScript = ctx.loadScript;
-    const loadScripts = ctx.loadScripts;
-    const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
     const at = (key, vars) => App.t(["analytics_v2", key].join("."), vars);
     const accountName = u => (u ? u.name || u.username || u.email || String(u._id || "") : at("guest"));
     const deviceField = (item, key) => item.deviceInfo?.[key] || (item[key] === "Other" ? "" : item[key]);
