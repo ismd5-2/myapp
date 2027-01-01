@@ -42,6 +42,11 @@ enum class AdminSection(
     LOGS(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/logs", true),
     EVENTS(AdminGroup.OPERATIONS, "jobs.read", "/api/admin/core/events", true),
     TRASH(AdminGroup.OPERATIONS, "trash.read", "/api/admin/core/trash", true),
+    API_HISTORY(AdminGroup.INFRA, "api.read", "/api/admin/core/api-monitor/history", true),
+    TRACING(AdminGroup.INFRA, "system.read", "/api/admin/core/tracing/alerts", true),
+    CAPACITY(AdminGroup.INFRA, "capacity.read", "/api/admin/core/operations/capacity", true),
+    WORKERS(AdminGroup.INFRA, "jobs.read", "/api/admin/core/operations/workers", true),
+    PACKAGES(AdminGroup.INFRA, "updates.read", "/api/admin/core/packages", true),
     TASKS(AdminGroup.INFRA, "tasks.read", "/api/admin/system/tasks/list", true),
     DOCKER(AdminGroup.INFRA, "docker.read", "/api/admin/core/docker/inventory", true),
     CACHE(AdminGroup.INFRA, "cache.read", "/api/admin/core/cache", true),
@@ -189,7 +194,8 @@ data class AdminUserActivity(val lastLoginAt: String, val lastSeenAt: String,
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
     val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null,
     val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(), val nextCursor: String? = null,
-    val drill: DrillResult? = null, val partial: Boolean = false)
+    val drill: DrillResult? = null, val partial: Boolean = false, val recording: Boolean? = null,
+    val snapshotState: String? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject

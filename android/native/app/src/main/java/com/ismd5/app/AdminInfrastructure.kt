@@ -10,6 +10,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.ismd5.core.*
 
 @Composable internal fun infraLabel(state: String) = stringResource(when (state) {
+    "error" -> R.string.obs_error
+    "available" -> R.string.obs_available
+    "unavailable" -> R.string.obs_unavailable
+    "not_configured" -> R.string.obs_unconfigured
+    "stale" -> R.string.obs_stale
+    "busy" -> R.string.obs_busy
+    "idle" -> R.string.obs_idle
+    "offline" -> R.string.obs_offline
+    "draining" -> R.string.obs_draining
+    "different" -> R.string.obs_different
+    "direct" -> R.string.obs_direct
+    "upgrade" -> R.string.obs_upgrade
+    "advisory" -> R.string.obs_advisory
+    "incompatible" -> R.string.obs_incompatible
+    "deprecated" -> R.string.obs_deprecated
     "attention" -> R.string.inf_attention
     "exited" -> R.string.inf_exited
     "misses" -> R.string.inf_misses
@@ -137,6 +152,6 @@ private fun policyName(key: String) = when (key) {
                 Caption(java.text.NumberFormat.getPercentInstance().format(ratio))
             }
         }
-        is Infrastructure.Policy -> Unit
+        is Infrastructure.Policy, is Diagnostic -> Unit
     }
 }
