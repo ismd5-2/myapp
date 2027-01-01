@@ -43,6 +43,7 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.FEATURES -> R.string.admin_features
     AdminSection.WALLETS -> R.string.admin_wallets
     AdminSection.DEPOSITS -> R.string.admin_deposits
+    AdminSection.CATEGORIES -> R.string.cat_title
     AdminSection.PRODUCTS -> R.string.admin_products
     AdminSection.ORDERS -> R.string.admin_orders
     AdminSection.AFFILIATE -> R.string.admin_affiliate
@@ -514,7 +515,7 @@ internal fun metricLabel(key: String) = when (key) {
             (it.website as? com.ismd5.core.WebsiteRecord.Delivery)?.cancellable == true
         } == true) ||
         (section == AdminSection.SEO && access.can("seo.write")) ||
-        (section in setOf(AdminSection.PRODUCTS, AdminSection.ORDERS) && access.can("commerce.write")) ||
+        (section in setOf(AdminSection.PRODUCTS, AdminSection.ORDERS, AdminSection.CATEGORIES) && access.can("commerce.write")) ||
         (section == AdminSection.INCIDENTS && access.can("incidents.write")) ||
         (section == AdminSection.JOBS && access.can("jobs.write")) ||
         (section.group == AdminGroup.CONNECTIONS && (data?.rows?.any {
@@ -595,6 +596,8 @@ internal fun metricLabel(key: String) = when (key) {
                     }
                 } else if (data != null) {
                     data.apiSummary?.let { MorphePanel { ApiSummaryCard(it,access,busy,drill) } }
+                    if (section == AdminSection.CATEGORIES && access.can("commerce.write"))
+                        MorphePanel { CategoryCard(null,access,busy,drill) }
                     data.clock?.let { MorphePanel { SiteClockEditor(it,access,busy,drill) } }
                     data.streamState?.let { Caption(stringResource(streamStatus(it))) }
                     data.report?.let { MorphePanel { TaskReportCard(it) } }
@@ -687,8 +690,14 @@ internal fun metricLabel(key: String) = when (key) {
                                 row.order != null -> key(row.order, currentUserId) {
                                     OrderReview(requireNotNull(row.order), access, busy, refund)
                                 }
+                                row.category != null -> CategoryCard(requireNotNull(row.category),access,busy,drill)
                                 row.product != null -> key(row.product, currentUserId) {
-                                    ProductReview(requireNotNull(row.product), access, busy, saveItem)
+                                    val product = requireNotNull(row.product)
+                                    ProductReview(product, access, busy, saveItem)
+                                    if (access.can("commerce.write"))
+                                        OutlinedButton({ drill(AdminDrill.PickCategory(product)) },enabled=!busy) {
+                                            Text(stringResource(if (product.category == null) R.string.cat_select else R.string.cat_change))
+                                        }
                                 }
                                 else -> {
                                     Text(row.title, style = MaterialTheme.typography.titleMedium)

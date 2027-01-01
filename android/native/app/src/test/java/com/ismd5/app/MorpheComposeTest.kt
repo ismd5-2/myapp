@@ -61,6 +61,8 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.CATEGORIES -> AdminContent(emptyList(),listOf(AdminRow("Tools","tools",
+                    category=ShopCategory("a".repeat(24),"tools","Tools","Demo",1))))
                 AdminSection.NGINX_HOSTS -> AdminContent(emptyList(),listOf(AdminRow("","",hosting=
                     HostingItem.Host("Primary","production",true))))
                 AdminSection.NGINX_RUNS -> AdminContent(emptyList(),listOf(AdminRow("","",hosting=

@@ -31,6 +31,10 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    data class SaveCategory(val draft: CategoryDraft) : AdminDrill
+    data class CategoryProducts(val category: ShopCategory,val page: Int = 1,val term: String = "") : AdminDrill
+    data class PickCategory(val product: CatalogItem,val delta: Int = 0) : AdminDrill
+    data class AssignCategory(val product: CatalogItem,val category: ShopCategory?) : AdminDrill
     data class Zone(val query: ZoneQuery) : AdminDrill
     data class StreamHistory(val app: StreamApp, val hours: Int = 24) : AdminDrill
     data class EditStream(val change: StreamChange) : AdminDrill
@@ -56,6 +60,8 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class CategoryItems(val query: AdminDrill.CategoryProducts,val items: List<CatalogItem>,val total: Long): DrillResult
+    data class CategoryPicker(val product: CatalogItem,val categories: List<ShopCategory>,val cursors: List<String>,val next: String?): DrillResult
     data class ZonePage(val query: ZoneQuery, val rows: List<ZoneRow>, val more: Boolean) : DrillResult
     data class StreamReport(val query: AdminDrill.StreamHistory, val samples: List<StreamSample>) : DrillResult
     data class Account(val report: AccountReport) : DrillResult
@@ -74,6 +80,10 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
         is AdminDrill.UserReview -> reviewUser(section, access, viewer, content, command)
         is AdminDrill.StreamHistory -> streamHistory(section,content,command)
         is AdminDrill.EditStream -> updateStream(section,access,content,command.change)
+        is AdminDrill.SaveCategory -> saveCategory(section,access,content,command.draft)
+        is AdminDrill.CategoryProducts -> browseCategory(section,content,command)
+        is AdminDrill.PickCategory -> pickCategory(section,access,content,command)
+        is AdminDrill.AssignCategory -> assignCategory(section,access,content,command)
         is AdminDrill.Zone -> zonePage(section,content,command.query)
         is AdminDrill.Clock -> saveClock(section, access, content, command)
         is AdminDrill.CancelDelivery -> cancelDelivery(section, content, command.item)

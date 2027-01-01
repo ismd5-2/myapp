@@ -1,0 +1,16 @@
+<resources>
+    <string name="cat_title">Danh mục sản phẩm</string>
+    <string name="cat_list">Xem sản phẩm</string>
+    <string name="cat_new">Tạo danh mục</string>
+    <string name="cat_edit">Sửa danh mục</string>
+    <string name="cat_name">Tên danh mục</string>
+    <string name="cat_slug">Mã đường dẫn</string>
+    <string name="cat_help">2–60 chữ thường không dấu, số, gạch dưới hoặc gạch nối. Bắt đầu bằng chữ hoặc số.</string>
+    <string name="cat_desc">Mô tả</string>
+    <string name="cat_note">Thay đổi áp dụng cho cửa hàng và cần xác thực gần đây.</string>
+    <string name="cat_count">Số sản phẩm · %1$d</string>
+    <string name="cat_select">Chọn danh mục</string>
+    <string name="cat_clear">Bỏ gán danh mục</string>
+    <string name="cat_change">Đổi danh mục</string>
+    <string name="cat_confirm">Cập nhật danh mục sản phẩm?</string>
+</resources>
