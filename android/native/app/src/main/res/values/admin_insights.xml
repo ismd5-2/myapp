@@ -27,4 +27,5 @@
     <string name="ops_transition">Change incident status</string>
     <string name="ops_note">Note for the incident timeline</string>
     <string name="ops_unknown_state">Unknown</string>
+    <string name="ops_review">Review change</string>
 </resources>

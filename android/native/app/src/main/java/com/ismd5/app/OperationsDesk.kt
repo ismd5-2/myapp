@@ -61,10 +61,10 @@ internal fun deskLabel(value: String) = when (value) {
     val keyboard = LocalSoftwareKeyboardController.current
     fun apply(filter: DeskFilter) {
         keyboard?.hide()
-        submit(filter.copy(query = text.trim().take(if (section == AdminSection.AUDIT && filter.state == "resource") 80 else 100)))
+        submit(filter.copy(query = text.trim()))
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(text, { if (it.length <= 100 && it.none(Char::isISOControl)) text = it },
+        OutlinedTextField(text, { if (it.length <= (if (section == AdminSection.AUDIT && value.state == "resource") 80 else 100) && it.none(Char::isISOControl)) text = it },
             Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.desk_search)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { apply(value) }),
@@ -72,7 +72,8 @@ internal fun deskLabel(value: String) = when (value) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (state in states)
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
-                    { Text(if (support) stateName(state) else stringResource(deskLabel(state))) }, enabled = !busy)
+                    { Text(if (support) stateName(state) else stringResource(deskLabel(state))) },
+                    enabled = !busy && (state != "resource" || text.length <= 80))
         }
         if (incidents || support) {
             if (incidents) Caption(stringResource(R.string.desk_filter_owner))

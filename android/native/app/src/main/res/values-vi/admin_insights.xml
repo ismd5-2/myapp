@@ -27,4 +27,5 @@
     <string name="ops_transition">Đổi trạng thái sự cố</string>
     <string name="ops_note">Ghi chú trong lịch sử sự cố</string>
     <string name="ops_unknown_state">Chưa xác định</string>
+    <string name="ops_review">Xem lại thay đổi</string>
 </resources>

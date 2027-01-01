@@ -491,13 +491,16 @@ class MorpheComposeTest {
 
     @Test fun statusChangeRequiresExplicitSelectionAndConfirmation() {
         var change: AdminDrill? = null
-        activity.setContent { NativeTheme { IncidentTransition(sampleIncident, false) { change = it } } }
+        activity.setContent { NativeTheme { Column { IncidentTransition(sampleIncident, false) { change = it } } } }
         compose.onNodeWithText(activity.getString(R.string.ops_transition)).performClick()
-        val confirm = compose.onNodeWithText(activity.getString(R.string.admin_confirm))
-        confirm.assertIsNotEnabled()
+        val review = compose.onNodeWithText(activity.getString(R.string.ops_review))
+        review.assertIsNotEnabled()
         compose.onNodeWithText(activity.getString(R.string.desk_investigating)).performClick()
+        review.performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_cancel)).performClick()
         compose.runOnIdle { Assert.assertNull(change) }
-        confirm.performClick()
+        review.performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
         compose.runOnIdle { Assert.assertEquals("investigating", (change as AdminDrill.Transition).state) }
     }
 }

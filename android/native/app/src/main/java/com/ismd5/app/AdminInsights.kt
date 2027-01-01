@@ -1,7 +1,6 @@
 package com.ismd5.app
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -61,29 +60,33 @@ import com.ismd5.core.*
 
 @Composable internal fun IncidentTransition(item: DeskItem, busy: Boolean, drill: (AdminDrill?) -> Unit) {
     var open by remember(item) { mutableStateOf(false) }
-    OutlinedButton({ open = true }, enabled = !busy) { Text(stringResource(R.string.ops_transition)) }
+    OutlinedButton({ open = !open }, enabled = !busy) {
+        Text(stringResource(if (open) R.string.update_close else R.string.ops_transition))
+    }
     if (!open) return
     var note by remember(item) { mutableStateOf("") }
     var selected by remember(item) { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(R.string.ops_transition)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(item.title)
-                Caption(item.id)
-                Text(stringResource(deskLabel(item.status)) + if (selected.isBlank()) "" else " → " + stringResource(deskLabel(selected)))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (state in AdminDrill.transitions.filterNot { it == item.status })
-                        FilterChip(selected == state, { selected = state }, { Text(stringResource(deskLabel(state))) })
-                }
-                OutlinedTextField(note, { if (it.length <= 500 && it.none(Char::isISOControl)) note = it },
-                    singleLine = true, label = { Text(stringResource(R.string.ops_note)) })
-            }
-        },
-        confirmButton = { Button({
+    var review by remember(item) { mutableStateOf<AdminDrill.Transition?>(null) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (state in AdminDrill.transitions.filterNot { it == item.status })
+            FilterChip(selected == state, { selected = state }, { Text(stringResource(deskLabel(state))) }, enabled = !busy)
+    }
+    OutlinedTextField(note, { if (it.length <= 500 && it.none(Char::isISOControl)) note = it },
+        Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text(stringResource(R.string.ops_note)) })
+    FilledTonalButton({ review = AdminDrill.Transition(item, selected, note.trim()) },
+        enabled = !busy && selected.isNotEmpty()) { Text(stringResource(R.string.ops_review)) }
+    review?.let { command ->
+        ConfirmAction(R.string.ops_transition, busy, { review = null }, {
+            review = null
             open = false
-            drill(AdminDrill.Transition(item, selected, note))
-        }, enabled = !busy && selected.isNotEmpty()) { Text(stringResource(R.string.admin_confirm)) } },
-        dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.admin_cancel)) } })
+            drill(command)
+        }) {
+            Text(item.title)
+            Caption(item.id)
+            Text(stringResource(deskLabel(item.status)) + " → " + stringResource(deskLabel(command.state)))
+            if (command.note.isNotEmpty()) Text(command.note)
+        }
+    }
 }
 
 @Composable internal fun InsightDialog(result: DrillResult, busy: Boolean, drill: (AdminDrill?) -> Unit) {
