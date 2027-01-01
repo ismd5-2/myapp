@@ -41,7 +41,9 @@ test("Admin loads shared and page-specific helpers only once per release", async
     "/api/admin/assets/js/admin-updates.js",
     "/api/admin/assets/js/admin-email.js",
     "/api/admin/assets/js/core-storage-view.js",
-    "/api/admin/assets/js/admin/code-editor-preview.js"
+    "/api/admin/assets/js/admin/code-editor-preview.js",
+    "/api/admin/assets/js/core-platform-incidents.js",
+    "/api/admin/assets/js/studio-pages.js"
   ];
   await load([scripts[0]]);
   await load(scripts);
@@ -195,4 +197,62 @@ test("verified Admin entries share a factory per release and can retry a failed 
     scripts.map(script => script.src),
     ["abc", "def", "def", "def"].map(sha => "/api/admin/assets/js/admin.js?v=" + sha)
   );
+});
+
+test("core tabs request only their permitted module and ignore a view disposed during loading", async () => {
+  const assets = require("../../services/adminBrowserAssets");
+  const location = { search: "" };
+  let factory,
+    rendered = 0;
+  const window = {
+    AdminModuleRegistry: {
+      define: (name, create) => {
+        assert.equal(name, "security");
+        factory = create;
+      }
+    },
+    AdminNavigation: {
+      available: has => (has("allowed") ? [{ id: new URLSearchParams(location.search).get("coreTab") }] : [])
+    },
+    renderCorePlatform: () => {
+      rendered++;
+    }
+  };
+  require("node:vm").runInNewContext(read("admin-assets/js/admin/security.js"), { window, location, URLSearchParams });
+  const base = "/api/admin/assets/js/core-platform";
+  const requests = [];
+  const open = (tab, granted = true) => {
+    location.search = "?coreTab=" + tab;
+    return factory({
+      root: { dataset: { adminRole: "admin" } },
+      hasGrant: () => granted,
+      isActive: () => true,
+      loadScripts: scripts => requests.push([...scripts])
+    });
+  };
+  for (const id of [
+    "modules",
+    "permissions",
+    "loadbalancer",
+    "database",
+    "cache",
+    "storage",
+    "migrations",
+    "features",
+    "incidents"
+  ]) {
+    await open(id).views.core();
+    assert.deepEqual(requests.pop(), [base + ".js", base + "-" + id + ".js"]);
+    assert.deepEqual(assets.lookup("js/core-platform-" + id + ".js").grants, [id + ".read"]);
+  }
+  for (const id of ["cache", "constructor", "__proto__"]) {
+    await open(id, id !== "cache").views.core();
+    assert.deepEqual(requests.pop(), [base + ".js"]);
+  }
+  const instance = open("modules");
+  const before = rendered;
+  const loading = instance.views.core();
+  instance.cleanup();
+  await loading;
+  assert.equal(rendered, before);
 });

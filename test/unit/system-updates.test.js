@@ -309,7 +309,7 @@ test("frontend patches progress/log and keeps a sorted bounded history", () => {
 });
 
 test("admin update API requires explicit deploy and rollback confirmations", () => {
-  const router = read("routers/admin.js");
+  const router = read("routers/adminUpdates.js");
   for (const route of [
     "/system/updates",
     "/system/updates/check",

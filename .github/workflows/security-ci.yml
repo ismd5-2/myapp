@@ -16,10 +16,14 @@ on:
     - admin-assets/css/admin-navigation.css
     - admin-assets/js/admin*.js
     - admin-assets/js/admin-updates.js
+    - admin-assets/js/admin-updates-*.js
     - admin-assets/js/admin.js
     - admin-assets/js/admin/system.js
+    - admin-assets/js/admin/system-*.js
     - admin-assets/js/admin/website.js
+    - admin-assets/js/admin/website-*.js
     - admin-assets/js/core-platform.js
+    - admin-assets/js/core-platform-*.js
     - admin-assets/js/credentials.js
     - locales/en.json
     - locales/vi.json
@@ -42,10 +46,13 @@ on:
     - public/js/profile-login-methods.js
     - public/js/recent-auth.js
     - public/js/scripts.js
+    - public/js/auth-forms.js
     - public/js/ui-clipboard.js
     - public/js/ui-feedback.js
     - public/js/ui-forms.js
     - routers/admin.js
+    - routers/adminUpdates.js
+    - routers/adminUsers.js
     - routers/adminAccess.js
     - routers/auth.js
     - routers/coreAdmin.js

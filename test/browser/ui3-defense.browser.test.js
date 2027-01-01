@@ -601,6 +601,7 @@ test(
         await page.addStyleTag({ path: path.resolve(__dirname, "../..", file) });
       for (const file of [
         "public/plugins/global/plugins.bundle.js",
+        "public/js/ui-feedback.js",
         "public/js/scripts.js",
         "public/js/table-scroll.js",
         "public/js/ui-components.js",

@@ -44,6 +44,16 @@ function retryDelay(attempt, header) {
   return Math.max(backoff[Math.min(attempt, backoff.length - 1)] * 1000, requested || 0);
 }
 
+function invalidGrant(error) {
+  return error?.code === "invalid_grant" || error?.message === "invalid_grant";
+}
+
+function httpStatus(error) {
+  if (invalidGrant(error) || error?.name === "UnauthorizedError") return 401;
+  const status = error?.status ?? error?.statusCode ?? error?.response?.status ?? error?.code;
+  if (Number.isInteger(status) && status >= 400 && status <= 599) return status;
+}
+
 function listener(
   channel,
   kind,
@@ -92,8 +102,8 @@ function listener(
         result = await request(url, AbortSignal.any([signal, deadline]));
       } catch (error) {
         if (signal.aborted) return { stopped: true };
-        if (deadline.aborted && reconcileOnTimeout) return { timedOut: true };
-        if (error.code === "invalid_grant" || error.message === "invalid_grant") return { status: 401 };
+        if (httpStatus(error) === 401) return { status: 401 };
+        if (deadline.aborted && reconcileOnTimeout) return { timedOut: true, interrupted };
         interrupted = true;
         await retry(error);
         continue;
@@ -115,10 +125,11 @@ function listener(
       let next = 30000;
       try {
         const result = await request(heartbeat, AbortSignal.any([stop, AbortSignal.timeout(5000)]), true);
-        if ([401, 403].includes(result.status)) controller.abort(Error("Inbox authorization lost"));
+        if ([401, 403].includes(result.status))
+          controller.abort(Object.assign(Error("Inbox authorization lost"), { status: result.status }));
         if (result.retryAfter) next = Math.max(next, retryDelay(0, result.retryAfter));
       } catch (error) {
-        if (error.code === "invalid_grant" || error.message === "invalid_grant") controller.abort(error);
+        if ([401, 403].includes(httpStatus(error))) controller.abort(error);
         else if (!stop.aborted) await onError(error);
       } finally {
         if (!stop.aborted) timer = setTimeout(beat, next);
@@ -154,22 +165,24 @@ function listener(
       try {
         return await operation();
       } catch (error) {
-        const status = error.status ?? error.statusCode;
-        if (status === 401 && !renewed && rejected) {
+        const status = httpStatus(error);
+        if (status === 401 && !invalidGrant(error) && !renewed && rejected) {
           renewed = true;
           lastBearer = await token(rejected);
           continue;
         }
+        if (status === 401 || status === 403) throw error;
         const network = ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "UND_ERR_SOCKET"].includes(
           error.cause?.code || error.code
         );
         if (!network && !error.retryable && status !== 429 && !(status >= 500)) throw error;
         await onError(error);
-        await timers.setTimeout(retryDelay(attempt, error.retryAfter), undefined, { signal: stop });
+        const retryAfter = error.retryAfter ?? (error.headers ?? error.response?.headers)?.get?.("retry-after");
+        await timers.setTimeout(retryDelay(attempt, retryAfter), undefined, { signal: stop });
       }
     }
   }
   return { url, wait, retry, processPage, safeCall, signal };
 }
 
-module.exports = { listener, tokenManager, retryDelay };
+module.exports = { listener, tokenManager, retryDelay, httpStatus };

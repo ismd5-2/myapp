@@ -41,3 +41,18 @@ test("Shop uses only the public controller and provides no Admin Commerce messag
   for (const key of ["shop.admin_title", "shop.save_product", "shop.refund_reason"])
     assert.ok(!keys.includes(key), key);
 });
+
+test("modular dictionaries keep lazy tab keys separate even after a full scan of the same source", () => {
+  const { select } = require("../../services/frontendI18n");
+  const js = "/api/admin/assets/js/";
+  const pages = "frontend.layout_editor.add_page";
+  assert.ok(select([js + "layout-editor.js"]).includes(pages));
+  for (const [parent, child, key] of [
+    ["layout-editor", "studio-pages", pages],
+    ["admin/system", "admin/system-cron", "frontend.system.create_job"],
+    ["core-platform", "core-platform-cache", "frontend.core_platform.no_expiry"]
+  ]) {
+    assert.ok(!select([js + parent + ".js"], [], [], true).includes(key), key);
+    assert.ok(select([js + child + ".js"], [], [], true).includes(key), key);
+  }
+});

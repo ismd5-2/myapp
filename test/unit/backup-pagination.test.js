@@ -8,7 +8,7 @@ test.after(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }));
 const validation = require("../../services/validation");
 const AppError = require("../../services/appError");
 const tablePresentation = require("../../services/tablePresentation");
-const source = fs.readFileSync(require("node:path").join(__dirname, "../../routers/admin.js"), "utf8");
+const source = fs.readFileSync(require("node:path").join(__dirname, "../../routers/adminBackups.js"), "utf8");
 const start = source.indexOf('router.get("/backups",');
 const end = source.indexOf('router.get("/backups/:id/download",', start);
 assert.ok(start > 0 && end > start);

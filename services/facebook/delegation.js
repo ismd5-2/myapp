@@ -71,6 +71,7 @@ const deliveryResult = z.strictObject({
   readAt: z.string().optional(),
   playedAt: z.string().optional(),
   readThrough: z.string().optional(),
+  deliveredThrough: z.string().optional(),
   state: z.enum(["queued", "sending", "sent", "unknown", "expired", "failed", "cancelled"])
 });
 const cursor = z.string().regex(/^[a-f0-9]{24}$/);
@@ -98,7 +99,9 @@ const messagePage = z.strictObject({
         .optional(),
       sentAt: z.iso.datetime(),
       expiresAt: z.iso.datetime(),
-      replied: z.boolean()
+      replied: z.boolean(),
+      replyReserved: z.boolean().optional(),
+      recovered: z.boolean().optional()
     })
   ),
   nextCursor: cursor.nullable()
@@ -245,7 +248,14 @@ function register(server, user, client, beforeSend) {
           readOnlyHint: !send && !ack && !upload,
           destructiveHint: send || ack || upload,
           idempotentHint:
-            !upload && !["facebook_voice_transcribe", "facebook_react", "facebook_chat_action"].includes(name),
+            !upload &&
+            ![
+              "facebook_page_typing",
+              "facebook_page_inbox_sync",
+              "facebook_voice_transcribe",
+              "facebook_react",
+              "facebook_chat_action"
+            ].includes(name),
           openWorldHint:
             send ||
             [

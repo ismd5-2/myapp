@@ -348,6 +348,7 @@ window.renderFacebookAgent = ({ area, item, revision, close, signal, live, t, el
         })
       ).data;
       if (!active()) return;
+      if (action.startsWith("page")) return result;
       if (action === "rules") App.toast(result.intent + " · " + result.language);
       else {
         render(result);
@@ -416,26 +417,129 @@ window.renderFacebookAgent = ({ area, item, revision, close, signal, live, t, el
         .filter(Boolean)
         .join("\n");
       line.append(el("pre", preview, "min-w-0 text-wrap text-break mb-0 flex-grow-1"));
-      if (d.stage === "pending")
-        line.append(
-          button("fbApprove", "primary", () =>
-            run("approve", undefined, d.ref, [t("fbApproveWarning"), item.label, item.account, preview].join("\n"))
+      if (d.stage === "pending") {
+        let proof;
+        const approve = button("fbApprove", "primary", () =>
+          run(
+            "approve",
+            proof ? { proof } : undefined,
+            d.ref,
+            [t("fbApproveWarning"), item.label, item.account, preview].join("\n")
           )
         );
+        if (item.channel === "page" && d.assetRef) {
+          approve.disabled = true;
+          const image = el("img", "", "img-fluid rounded mh-250px");
+          image.alt = t("fbPagePhoto");
+          image.hidden = true;
+          line.prepend(image);
+          line.append(
+            button("fbPagePhoto", "light-primary", async () => {
+              const result = await run("pagePhoto", undefined, d.ref);
+              if (!result || !line.isConnected) return;
+              approve.disabled = true;
+              image.onload = () => {
+                image.hidden = false;
+                proof = result.proof;
+                approve.disabled = false;
+              };
+              image.onerror = () => App.toast(t("failed"), true);
+              image.src = "data:image/png;base64," + result.image;
+            })
+          );
+        }
+        line.append(approve);
+      }
       if (d.stage !== "executing")
         line.append(button("fbDiscard", "light-danger", () => run("reject", undefined, d.ref, t("fbDiscardWarning"))));
       body.append(line);
     }
     section("fbAgentChats");
     const list = box("vstack gap-3 mh-250px overflow-auto");
-    for (const c of chats) {
-      const line = row();
-      line.append(
-        el("span", c.ref + " · " + date(c.at), "text-break flex-grow-1 fs-7"),
-        button(c.human ? "fbResume" : "fbTake", c.human ? "light-success" : "light-warning", () =>
-          run(c.human ? "resume" : "take", undefined, c.ref, t(c.human ? "fbResumeWarning" : "fbTakeWarning"))
-        )
+    if (features.includes("pageInbox")) {
+      const controls = row(),
+        filter = el("select", "", "form-select form-select-solid w-auto"),
+        count = el("input", "", "form-control form-control-solid w-100px"),
+        filters = ["all", "unanswered", "unread", "metaUnknown", "human", "uncertain"];
+      filter.dataset.control = "select2";
+      filter.setAttribute("aria-label", t("fbPageFilter"));
+      for (const key of filters) filter.append(new Option(t("fbInbox_" + key), key));
+      count.type = "number";
+      count.min = 1;
+      count.step = 1;
+      count.placeholder = "10";
+      count.setAttribute("aria-label", t("fbPageCount"));
+      const report = el("span", "", "text-muted fs-7");
+      async function load(cursor, selected = filter.value) {
+        const data = await run("pageList", { filter: selected, cursor });
+        if (!data || !list.isConnected || selected !== filter.value) return;
+        list.replaceChildren();
+        if (!data.conversations.length) list.append(el("span", t("fbPageEmpty"), "text-muted"));
+        for (const c of data.conversations) {
+          const line = row();
+          const labels = [
+            c.conversationRef,
+            date(c.updatedAt),
+            t("fbInbox_" + (c.metaRead === "read" ? "metaRead" : "metaUnknown"))
+          ];
+          for (const key of [
+            ...filters.slice(1, 3),
+            "human",
+            "uncertain",
+            "unverifiedOutbound",
+            "recovered",
+            "partial",
+            "delivered",
+            "readByCustomer"
+          ])
+            if (c[key]) labels.push(t("fbInbox_" + key));
+          labels.push(t("fbPageSynced") + " " + date(c.lastSyncedAt));
+          line.append(el("span", labels.join(" · "), "text-break flex-grow-1 fs-7"));
+          if (c.unread)
+            line.append(
+              button("fbPageSeen", "light-primary", async () => {
+                if (await run("pageSeen", { messageRef: c.latestMessageRef }, c.conversationRef)) await load();
+              })
+            );
+          if (features.includes("handoff")) line.append(handoff(c, c.conversationRef));
+          list.append(line);
+        }
+        if (data.nextCursor) list.append(button("fbPageMore", "light-primary", () => load(data.nextCursor, selected)));
+      }
+      let next;
+      const more = button("fbPageSyncMore", "light-primary", () => sync(next));
+      more.hidden = true;
+      async function sync(cursor) {
+        if (!count.reportValidity()) return;
+        const data = await run("pageSync", { cursor, ...(count.value && { limit: count.valueAsNumber }) });
+        if (!data || !report.isConnected) return;
+        report.textContent = ["scanned", "recovered", "skipped", "incomplete", "effectiveLimit"]
+          .map(k => t("fbInbox_" + k) + " " + data[k])
+          .join(" · ");
+        next = data.nextCursor;
+        more.hidden = !next;
+        await load();
+      }
+      const label = el("label", t("fbPageCount"), "form-label");
+      label.htmlFor = count.id = "fb-page-count";
+      controls.append(
+        filter,
+        button("fbPageLoad", "light-primary", () => load()),
+        label,
+        count,
+        button("fbPageSync", "light-primary", () => sync()),
+        more
       );
+      body.append(note("fbInboxHelp", "info"), controls, report);
+    }
+    function handoff(c, ref) {
+      return button(c.human ? "fbResume" : "fbTake", c.human ? "light-success" : "light-warning", () =>
+        run(c.human ? "resume" : "take", undefined, ref, t(c.human ? "fbResumeWarning" : "fbTakeWarning"))
+      );
+    }
+    for (const c of features.includes("pageInbox") ? [] : chats) {
+      const line = row();
+      line.append(el("span", c.ref + " · " + date(c.at), "text-break flex-grow-1 fs-7"), handoff(c, c.ref));
       list.append(line);
     }
     body.append(list);
@@ -470,7 +574,14 @@ window.renderFacebookAgent = ({ area, item, revision, close, signal, live, t, el
       container.append(block);
       return input;
     }
-    field("mode", p.mode, features.includes("pageHistory") ? ["read", "review"] : ["read", "review", "auto"]);
+    field(
+      "mode",
+      p.mode,
+      features.includes("pageHistory") && !features.includes("pageFaq")
+        ? ["read", "review"]
+        : ["read", "review", "auto"]
+    );
+    if (features.includes("pageFaq")) field("pilotConfirmed", false);
     field("language", p.language, ["auto", "vi", "en"]);
     for (const [name, min, max] of [
       ["delay", 0, 15],
@@ -510,9 +621,11 @@ window.renderFacebookAgent = ({ area, item, revision, close, signal, live, t, el
             settings[key] =
               input.type === "checkbox" ? input.checked : input.type === "number" ? input.valueAsNumber : input.value;
         }
+        const pilot = settings.mode === "auto" && !!inputs.pilotConfirmed;
+        if (pilot && !inputs.pilotConfirmed.checked) return App.toast(t("fbSet_pilotConfirmed"), true);
         run(
           "save",
-          { settings, previous, wait: inputs.wait.valueAsNumber },
+          { settings, previous, wait: inputs.wait.valueAsNumber, ...(pilot && { pilotConfirmed: true }) },
           undefined,
           t(settings.mode === "auto" ? "fbAutoWarning" : "fbSaveWarning")
         );

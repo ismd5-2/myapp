@@ -3,25 +3,6 @@
   window.renderLayoutEditor = async (panel, vi, loadScript) => {
     if (!panel.isConnected) return;
     window.__layoutEditorCleanup?.();
-    if (!window.createStudioProfessional) {
-      if (!window.__studioProfessionalReady)
-        window.__studioProfessionalReady = new Promise((resolve, reject) => {
-          const script = document.createElement("script");
-          script.src =
-            "/api/admin/assets/js/layout-studio-pro.js?v=" +
-            encodeURIComponent(
-              document.querySelector('script[src*="/js/scripts.js?v="]')?.src.split("?v=")[1] || "dev"
-            );
-          script.onload = resolve;
-          script.onerror = () => {
-            window.__studioProfessionalReady = null;
-            reject(new Error(App.t("frontend.admin.unable_to_load_admin_module")));
-          };
-          document.head.append(script);
-        });
-      await window.__studioProfessionalReady;
-    }
-
     const el = (tag, value = "", cls = "") => {
       const n = document.createElement(tag);
       n.textContent = value;
@@ -564,132 +545,37 @@
     const wn = key => App.t(["website_next", key].join("."));
     const tReview = key => App.t(["studio_pro", key].join("."));
     const revisionLabel = rev => App.t("frontend.layout_editor.revision") + (rev ?? "—");
-    const renderHistory = () => {
-      App.ui.unmount(history);
-      history.replaceChildren();
-      if (!modern) history.append(el("h3", App.t("frontend.layout_editor.version_history"), "fs-5 mt-8"));
-      if (!state.history.length)
-        history.append(el("p", App.t("frontend.layout_editor.no_previous_versions"), "text-muted"));
-      else history.append(el("p", tReview("history_snapshot"), "text-muted fs-7"));
-      if (state.history.length) {
-        const search = el("input", "", "form-control form-control-sm my-3");
-        search.type = "search";
-        search.placeholder = wn("versionFilter");
-        search.setAttribute("aria-label", search.placeholder);
-        search.oninput = () => {
-          for (const item of history.querySelectorAll("[data-studio-version]"))
-            item.hidden = !item.firstElementChild.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
-        };
-        history.append(search);
-      }
-      for (const version of state.history) {
-        const row = el(
-          "div",
-          "",
-          "d-flex flex-wrap align-items-center justify-content-between border-bottom py-3 gap-3"
-        );
-        row.dataset.studioVersion = version.id;
-        const label = App.formatDateTime(version.at) + " · " + revisionLabel(version.revision);
-        const caption = el("div", "", "flex-grow-1 text-break min-w-0");
-        caption.append(
-          el("strong", label),
-          el(
-            "div",
-            tReview("history_action") + " · " + (version.actorName || version.actor || tReview("history_unknown")),
-            "text-muted fs-7"
-          )
-        );
-        if (Number.isInteger(version.revision) && version.revision === state.publicationRevision)
-          caption.append(el("span", wn("publicVersion"), "badge badge-light-success"));
-        if (version.note) caption.append(el("div", version.note, "fs-7 text-break"));
-        const actions = [
-          {
-            label: tReview("history_compare"),
-            action: () =>
-              run(async () => {
-                const item = await request("/history/" + encodeURIComponent(version.id));
-                if (disposed || !row.isConnected) return;
-                pro
-                  .showComparison(item.layout, tReview("history_before"), tReview("history_compare") + " · " + label)
-                  .scrollIntoView({ block: "center" });
-              })
-          },
-          {
-            label: tReview("history_preview"),
-            action: () =>
-              run(async () => {
-                previewChanged();
-                const result = await request("/preview", {
-                  historyId: version.id,
-                  slot: "all",
-                  renderMode: "metronic",
-                  theme: pro.previewTheme(),
-                  previewClient,
-                  previewNumber: ++previewNumber
-                });
-                if (disposed || !row.isConnected) return;
-                history.querySelector("[data-version-view]")?.remove();
-                const box = el("section", "", "w-100"),
-                  view = el("iframe", "", "border w-100 rounded bg-white");
-                box.dataset.versionView = version.id;
-                view.dataset.historyPreview = version.id;
-                view.title = tReview("history_snapshot") + " · " + label;
-                view.setAttribute("sandbox", "");
-                view.style.height = "60vh";
-                view.src = result.url;
-                box.append(
-                  el("h4", view.title, "fs-6 mt-3"),
-                  view,
-                  button(tReview("close"), () => box.remove())
-                );
-                row.after(box);
-                box.scrollIntoView({ block: "center" });
-              })
-          }
-        ];
-        if (allowed("layout.code") && allowed("layout.write"))
-          actions.push({
-            label: App.t("frontend.layout_editor.restore_as_draft"),
-            action: () =>
-              run(async () => {
-                if (conflict || !(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version"))))
-                  return;
-                queue.cancel();
-                state = await request("/restore", { revision: state.revision, id: version.id });
-                if (disposed) return;
-                draft = structuredClone(state.draft);
-                resetSaveState();
-                render();
-                renderHistory();
-                App.toast(App.t("frontend.layout_editor.restored_as_draft"));
-              })
-          });
-        row.append(caption, App.actionMenu(actions, { label: App.t("login_security.actions") }));
-        history.append(row);
-      }
-      if (state.history.length >= 20 && !state.historyEnd)
-        history.append(
-          button(App.t("frontend.layout_editor.load_more_versions"), async () => {
-            const last = state.history.at(-1);
-            const items = await request("/history?before=" + encodeURIComponent(last.at + "~" + last.id));
-            const seen = new Set(state.history.map(v => v.id));
-            for (const v of items)
-              if (!seen.has(v._id)) {
-                seen.add(v._id);
-                state.history.push({
-                  id: v._id,
-                  at: v.createdAt,
-                  actor: v.actor,
-                  actorName: v.actorName,
-                  note: v.note,
-                  revision: v.revision
-                });
-              }
-            state.historyEnd = items.length < 50 || last === state.history.at(-1);
-            renderHistory();
-          })
-        );
-    };
+    const renderHistory = () =>
+      window.renderStudioHistory({
+        allowed,
+        button,
+        el,
+        history,
+        modern,
+        previewChanged,
+        previewClient,
+        pro,
+        renderHistory,
+        request,
+        revisionLabel,
+        run,
+        state,
+        tReview,
+        wn,
+        active: () => !disposed && history.isConnected,
+        nextPreview: () => ++previewNumber,
+        async restore(id) {
+          if (conflict || !(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version")))) return;
+          queue.cancel();
+          state = await request("/restore", { revision: state.revision, id });
+          if (disposed) return;
+          draft = structuredClone(state.draft);
+          resetSaveState();
+          render();
+          renderHistory();
+          App.toast(App.t("frontend.layout_editor.restored_as_draft"));
+        }
+      });
     let saveNotice;
     async function save(automatic = false) {
       queue.cancel();
@@ -963,226 +849,6 @@
       }
     }
     let cancelReview = null;
-    function reviewPublication() {
-      const { reviewScope, sameReview } = window.LayoutStudioProfessional;
-      let scope = reviewScope(state.published, state.draft, draft);
-      const shell = el("section", "", "card card-bordered p-5 mb-5 min-w-0");
-      shell.dataset.studioReview = "1";
-      shell.tabIndex = -1;
-      shell.setAttribute("aria-label", tReview("review_stepper"));
-      const trackerNav = el("div", "", "stepper-nav d-flex flex-wrap gap-3 mb-5");
-      const names = ["review_scope", "review_checks", "review_note"];
-      for (const [i, key] of names.entries()) {
-        const item = el("span", i + 1 + " · " + tReview(key), "stepper-item rounded px-3 py-2");
-        item.dataset.ktStepperElement = "nav";
-        trackerNav.append(item);
-      }
-      const body = el("div", "", "mb-5"),
-        controls = el("div", "", "d-flex flex-wrap align-items-center gap-3");
-      const action = (key, caption, tone = "light-primary") => {
-        const node = el("button", tReview(caption), "btn btn-sm btn-" + tone);
-        node.dataset.reviewAction = key;
-        node.type = "button";
-        return node;
-      };
-      const cancel = action("cancel", "review_cancel", "light"),
-        previous = action("back", "review_back"),
-        next = action("next", "review_next"),
-        saveDraft = action("save", "review_save"),
-        confirm = action("publish", "review_confirm", "primary");
-      next.dataset.ktStepperAction = "next";
-      previous.dataset.ktStepperAction = "previous";
-      confirm.dataset.ktStepperAction = "submit";
-      const note = el("input", "", "form-control");
-      note.type = "text";
-      note.dataset.reviewNote = "1";
-      const heading = el("h3", "", "fs-4 mb-4");
-      heading.setAttribute("aria-live", "polite");
-      controls.append(cancel, previous, saveDraft, next, confirm);
-      shell.append(el("h2", tReview("review_stepper"), "fs-3"), trackerNav, heading, body, controls);
-      host.before(shell);
-      let stepper;
-      try {
-        if (window.KTStepper) stepper = new window.KTStepper(shell);
-      } catch {
-        shell.remove();
-        throw new Error(App.t("frontend.admin.unable_to_load_admin_module"));
-      }
-      let step = 1,
-        reviewed = null,
-        working = false,
-        closed = false;
-      const stamp = () => ({ revision: state.revision, edit: editVersion });
-      let snapshot = stamp();
-      const current = () =>
-        !closed &&
-        !disposed &&
-        shell.isConnected &&
-        !conflict &&
-        snapshot.revision === state.revision &&
-        snapshot.edit === editVersion &&
-        !pro.isDirty();
-      const addScope = (name, areas) => {
-        const label = el("h4", tReview(name) + " · " + areas.length, "fs-6 fw-bold");
-        const list = el("ul", "", "mb-4 ps-5 text-break");
-        for (const key of areas) {
-          const line = el("li", pro.compareLabel?.(key) || key);
-          const [area, slug] = key.split(".");
-          const id = area === "pages" && slug ? "page:" + slug : area === "pages[]" ? "pages" : area;
-          const target =
-            document.getElementById("studio-tab-" + encodeURIComponent(id)) ||
-            document.getElementById("studio-tab-pages");
-          if (target && navigation.contains(target)) {
-            const jump = el("button", contextText("go_edit"), "btn btn-sm btn-link ms-3");
-            jump.type = "button";
-            jump.onclick = () => {
-              if (working || closed || !current()) return;
-              cancel.click();
-              target.click();
-              content.scrollIntoView({ block: "nearest" });
-            };
-            line.append(jump);
-          }
-          list.append(line);
-        }
-        body.append(label, list);
-      };
-      const draw = () => {
-        shell.dataset.reviewStep = String(step);
-        stepper?.goTo(step);
-        [...trackerNav.children].forEach((item, i) => {
-          item.classList.toggle("bg-light-primary", i === step - 1);
-          item.classList.toggle("fw-bold", i === step - 1);
-          if (i === step - 1) item.setAttribute("aria-current", "step");
-          else item.removeAttribute("aria-current");
-        });
-        heading.textContent = tReview(names[step - 1]) + " · " + revisionLabel(snapshot.revision);
-        body.replaceChildren();
-        previous.hidden = step === 1;
-        confirm.hidden = step !== 3;
-        next.hidden = step === 3;
-        saveDraft.hidden = step !== 2 || !dirty || !allowed("layout.write");
-        next.textContent = tReview(step === 1 ? "review_next" : "review_check");
-        next.disabled = step === 2 && dirty;
-        if (step === 1) {
-          addScope("review_total", scope.total);
-          addScope("review_unsaved", scope.unsaved);
-          addScope("review_saved", scope.saved);
-        } else if (step === 2) {
-          const ready = tracker.ready() && !lastPreview?.edit;
-          if (visual && visual.dataset.studioVisualReport === String(snapshot.revision))
-            body.append(el("p", visual.dataset.summary, "text-break"));
-          body.append(
-            el(
-              "p",
-              ready ? tReview("review_preview") + " · " + lastPreview.slot : tReview("review_preview_missing"),
-              ready ? "text-success" : "text-muted"
-            )
-          );
-          if (dirty) body.append(el("p", tReview("review_pending"), "text-warning"));
-          else addScope("review_saved", scope.saved);
-        } else {
-          addScope("review_total", scope.total);
-          body.append(el("p", tReview("review_approved"), "text-success"));
-          field(App.t("frontend.layout_editor.version_note_optional"), note, body);
-          body.append(el("p", tReview("history_snapshot"), "text-muted fs-7"));
-        }
-        shell.focus({ preventScroll: true });
-        shell.scrollIntoView({ block: "center" });
-      };
-      return new Promise((resolve, reject) => {
-        const finish = (result, error) => {
-          if (closed) return;
-          closed = true;
-          cancelReview = null;
-          stepper?.destroy();
-          shell.remove();
-          if (error) reject(error);
-          else resolve(result);
-        };
-        cancelReview = () => finish(null);
-        const act = async fn => {
-          if (working || closed) return;
-          working = true;
-          controls.inert = true;
-          try {
-            if (!current())
-              throw new Error(App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving"));
-            await fn();
-          } catch (error) {
-            finish(null, error);
-          } finally {
-            working = false;
-            controls.inert = false;
-          }
-        };
-        cancel.onclick = () => {
-          if (!working) finish(null);
-        };
-        shell.onkeydown = event => {
-          if (!working && event.key === "Escape") finish(null);
-        };
-        const back = () =>
-          act(async () => {
-            if (step > 1) {
-              reviewed = null;
-              step--;
-              draw();
-            }
-          });
-        const advance = () =>
-          act(async () => {
-            if (step === 2) {
-              if (dirty) return;
-              const check = await request("/review?revision=" + snapshot.revision);
-              if (!current() || snapshot.revision !== check.revision || check.normalized)
-                throw new Error(tReview("review_normalized"));
-              reviewed = check.revision;
-            }
-            if (step < 3) {
-              step++;
-              draw();
-            }
-          });
-        if (stepper) {
-          stepper.on("kt.stepper.next", advance);
-          stepper.on("kt.stepper.previous", back);
-        } else {
-          next.onclick = advance;
-          previous.onclick = back;
-        }
-        saveDraft.onclick = () =>
-          act(async () => {
-            if (!allowed("layout.write") || step !== 2 || !dirty) return;
-            const before = structuredClone(draft);
-            if (!(await save()) || closed) {
-              finish(null);
-              return;
-            }
-            if (!sameReview(before, state.draft, snapshot.revision, state.revision)) {
-              finish(null);
-              pro
-                .showComparison(before, tReview("review_prior"), tReview("review_compare"))
-                .scrollIntoView({ block: "center" });
-              App.toast(tReview("review_normalized"), true);
-              return;
-            }
-            snapshot = stamp();
-            scope = reviewScope(state.published, state.draft, draft);
-            draw();
-          });
-        confirm.onclick = () =>
-          act(async () => {
-            if (step === 3 && !dirty && reviewed === snapshot.revision)
-              finish({ revision: reviewed, note: note.value });
-          });
-        try {
-          draw();
-        } catch (error) {
-          finish(null, error);
-        }
-      });
-    }
     const publish = button(
       App.t("frontend.layout_editor.publish"),
       async () => {
@@ -1191,7 +857,33 @@
         if (pro.isDirty()) throw new Error(tReview("review_rich"));
         syncVisual();
         queue.cancel();
-        const approval = await reviewPublication();
+        const version = editVersion;
+        await loadScript("/api/admin/assets/js/studio-publication.js");
+        if (disposed || conflict || !host.isConnected || version !== editVersion || pro.isDirty()) return;
+        const approval = await window.reviewStudioPublication({
+          allowed,
+          content,
+          contextText,
+          el,
+          field,
+          host,
+          navigation,
+          pro,
+          request,
+          revisionLabel,
+          save,
+          tReview,
+          tracker,
+          active: () => !disposed && !conflict,
+          getDraft: () => draft,
+          getEditVersion: () => editVersion,
+          getPreview: () => ({ lastPreview, visual }),
+          getState: () => state,
+          isDirty: () => dirty,
+          onCancel: callback => {
+            cancelReview = callback;
+          }
+        });
         if (!approval || disposed || conflict || dirty || state.revision !== approval.revision) return;
         const submitted = editVersion;
         state = await request("/publish", approval);
@@ -1706,6 +1398,7 @@
     }
     header.after(conflictBox);
     App.ui.mount(contextControls);
+    const pageControls = { allowed, button, changed, content, getDraft: () => draft, el, field, input };
     function render() {
       updatePages();
       previewChanged();
@@ -1730,6 +1423,17 @@
       legalEditorCleanup = null;
       releaseCode();
       const currentRender = ++renderRevision;
+      const active = () => !disposed && host.isConnected && currentRender === renderRevision;
+      async function mountSection(src, mount) {
+        try {
+          await loadScript(src);
+          if (active()) await mount();
+        } catch (error) {
+          if (!active()) return;
+          App.toast(error.message, true);
+          content.replaceChildren(button(App.t("table_controls.retry"), render));
+        }
+      }
       uploadSelection?.destroy();
       uploadSelection = null;
       App.ui.unmount(content);
@@ -1786,292 +1490,66 @@
       workspace?.renderNavigation();
       content.setAttribute("aria-labelledby", "studio-tab-" + encodeURIComponent(slot));
       if (isHtml() || ["css", "js", "head"].includes(slot)) {
-        if (isHtml() && allowed("layout.write")) {
-          // Save and publish replace the draft while these controls stay mounted.
-          const enabled = input(section().enabled, value => (section().enabled = value), "checkbox");
-          enabled.dataset.studioEnabled = "1";
-          const switches = modern ? el("div", "", "studio-switches") : content;
-          if (modern) content.append(switches);
-          const setting = (key, short, control) => {
-            const caption = App.t(["frontend", "layout_editor", key].join("."));
-            if (!modern) return field(caption, control);
-            const label = el("label", "", "form-check form-switch form-check-custom");
-            control.setAttribute("aria-label", caption);
-            label.title = caption;
-            label.append(control, el("span", blockLabel(short), "form-check-label"));
-            switches.append(label);
-          };
-          setting("enable_custom_content", "short_enable", enabled);
-          if (allowed("layout.code")) {
-            const full = input(
-              section().mode === "full",
-              value => {
-                section().mode = value ? "full" : "safe";
-              },
-              "checkbox"
+        window.renderStudioSource({
+          allowed,
+          blockLabel,
+          button,
+          content,
+          active,
+          el,
+          field,
+          input,
+          insertBlock,
+          isHtml,
+          modern,
+          openPreview,
+          pro,
+          request,
+          run,
+          section,
+          setSource,
+          showPreview,
+          slot,
+          source,
+          syncVisual,
+          treeActive,
+          websiteBlocks,
+          wn,
+          getCodeView: () => codeView,
+          getFrame: () => frame,
+          getSelection: () => selected,
+          isCanvas: () => canvas,
+          mountSource() {
+            source.value = getSource();
+            if (slot.startsWith("page:")) treeControls();
+            source.readOnly = treeActive() || !allowed("layout.write") || (!isHtml() && !allowed("layout.code"));
+            source.oninput = () => {
+              canvas = false;
+              setSource(source.value);
+            };
+            field((isHtml() ? "HTML" : slot.toUpperCase()) + App.t("frontend.layout_editor.source"), source);
+            source.parentElement.classList.add("studio-source-field");
+            sourceMeter ||= App.editors?.sourceMeter(source, () =>
+              isHtml() && section()?.mode !== "full" ? state.sourceLimits?.fragment : state.sourceLimits?.code
             );
-            full.disabled = treeActive();
-            full.dataset.studioFull = "1";
-            setting("full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles", "short_full", full);
-          }
-          if (slot.startsWith("page:")) {
-            field(
-              App.t("addons.public_note_title"),
-              input(section().title, value => (section().title = value))
-            );
-            field(
-              App.t("frontend.layout_editor.seo_description"),
-              input(section().description, value => (section().description = value))
-            );
-            field(
-              App.t("frontend.layout_editor.authenticated_visitors_only"),
-              input(
-                section().visibility === "authenticated",
-                value => (section().visibility = value ? "authenticated" : "public"),
-                "checkbox"
-              )
-            );
-          }
-        }
-        source.value = getSource();
-        if (slot.startsWith("page:")) treeControls();
-        source.readOnly = treeActive() || !allowed("layout.write") || (!isHtml() && !allowed("layout.code"));
-        source.oninput = () => {
-          canvas = false;
-          setSource(source.value);
-        };
-        field((isHtml() ? "HTML" : slot.toUpperCase()) + App.t("frontend.layout_editor.source"), source);
-        source.parentElement.classList.add("studio-source-field");
-        sourceMeter ||= App.editors?.sourceMeter(source, () =>
-          isHtml() && section()?.mode !== "full" ? state.sourceLimits?.fragment : state.sourceLimits?.code
-        );
-        if (sourceMeter) {
-          source.after(sourceMeter.output);
-          sourceMeter.refresh();
-        }
-        const editorActions = [
-          {
-            label: App.t("frontend.layout_editor.format"),
-            action: () =>
-              run(async () => {
-                if (source.readOnly) return;
-                const initial = source.value,
-                  start = source.selectionStart,
-                  end = source.selectionEnd,
-                  partial = start !== end;
-                const code = partial ? initial.slice(start, end) : initial;
-                let result;
-                try {
-                  result = await request("/format", { type: isHtml() || slot === "head" ? "html" : slot, code });
-                } catch (error) {
-                  const match = /^STUDIO_FORMAT_LINE_(\d+)$/.exec(error.data?.errorCode);
-                  if (match && currentRender === renderRevision && source.value === initial)
-                    codeView?.mark(
-                      Number(match[1]) + (partial ? initial.slice(0, start).split("\n").length - 1 : 0),
-                      App.t("admin.custom_code_invalid")
-                    );
-                  throw error;
-                }
-                if (disposed || currentRender !== renderRevision || source.value !== initial) return;
-                if (partial)
-                  source.setRangeText(
-                    code.endsWith("\n") ? result.code : result.code.replace(/\n$/, ""),
-                    start,
-                    end,
-                    "select"
-                  );
-                else source.value = result.code;
-                setSource(source.value);
-              })
-          },
-          {
-            label: App.t("frontend.layout_editor.find_and_replace"),
-            action: () =>
-              codeView
-                ? codeView.find()
-                : run(async () => {
-                    if (source.readOnly) return;
-                    const find = await App.prompt(App.t("frontend.layout_editor.find_text"), "");
-                    if (!find) return;
-                    const value = await App.prompt(App.t("frontend.layout_editor.replace_with"), "");
-                    if (value === null || disposed || currentRender !== renderRevision) return;
-                    source.value = source.value.split(find).join(value);
-                    setSource(source.value);
-                  })
-          },
-          { label: App.t("frontend.layout_editor.preview"), action: () => run(() => openPreview()) }
-        ];
-        if (isHtml() && allowed("layout.write")) {
-          editorActions.push({
-            label: App.t("ui_media.rich_block"),
-            action: () => {
-              if (content.querySelector("[data-rich-block]")) return;
-              const box = el("section", "", "card border p-5 mt-4");
-              box.dataset.richBlock = "1";
-              const rich = el("textarea", "", "form-control");
-              rich.dataset.uiRichEditor = "1";
-              rich.setAttribute("aria-label", App.t("ui_media.rich_text"));
-              const actions = el("div", "", "d-flex flex-wrap gap-3 mt-4");
-              const close = () => {
-                App.ui.unmount(box);
-                box.remove();
-              };
-              actions.append(
-                button(App.t("ui_media.insert"), async () => {
-                  if (rich.value.trim() && (await insertBlock("<section>" + rich.value + "</section>"))) close();
-                }),
-                button(App.t("ui_media.cancel"), close, "light")
-              );
-              box.append(el("h4", App.t("ui_media.rich_text"), "fs-5"), rich, actions);
-              content.append(box);
-              App.ui.mount(box);
+            if (sourceMeter) {
+              source.after(sourceMeter.output);
+              sourceMeter.refresh();
             }
-          });
-        }
-        if (isHtml()) {
-          editorActions.push({
-            label: App.t("frontend.layout_editor.visual_editing"),
-            action: () => run(() => (pro ? pro.setMode("canvas") : showPreview(true)))
-          });
-          if (!treeActive() && allowed("layout.write")) {
-            const gallery = el("details", "", "my-4 text-break w-100");
-            gallery.append(
-              el("summary", wn("library"), "fw-bold cursor-pointer"),
-              el("p", wn("dragHint"), "form-text")
-            );
-            for (const key of ["welcome", "faq", "contact"]) {
-              const sample = el("section");
-              sample.append(el("h2", wn(key)), el("p", wn(key + "Copy")));
-              if (key === "faq") sample.append(el("p", wn("contactCopy")));
-              const tile = el("div", "", "border rounded p-4 mb-3");
-              const add = button(wn("append"), () => insertBlock(sample.outerHTML, undefined, true));
-              add.setAttribute("aria-label", wn("append") + " · " + wn(key));
-              tile.append(sample, add);
-              gallery.append(tile);
-            }
-            content.append(gallery);
           }
-          if (!treeActive() && allowed("layout.write") && websiteBlocks.length) {
-            const templates = App.actionMenu(
-              websiteBlocks.map(item => ({
-                label: blockLabel("block_" + item.key),
-                action: () =>
-                  run(() => {
-                    if (!item.modes.includes(section().mode === "full" ? "full" : "safe")) return;
-                    return insertBlock(item.render(), () => {
-                      section().enabled = true;
-                      content.querySelector("[data-studio-enabled]").checked = true;
-                    });
-                  })
-              })),
-              { label: App.t("frontend.layout_editor.insert_block") }
-            );
-            content.append(templates);
-          }
-        }
-        content.append(
-          App.actionMenu(
-            !source.readOnly
-              ? editorActions
-              : editorActions.filter(item => item.label === App.t("frontend.layout_editor.preview")),
-            { label: App.t("frontend.layout_editor.editing_tools") }
-          )
-        );
-        content.append(
-          el(
-            "p",
-            "{{siteName}}, {{siteDescription}}, {{year}}, {{logo}}, {{navigation}}, {{pageTitle}}, {{userName}}, {{accountUrl}} · Ctrl/Cmd+S · Ctrl/Cmd+Enter",
-            "text-muted fs-7 mt-4"
-          )
-        );
-        if (isHtml() && allowed("layout.write")) {
-          const tools = el("div", "", "studio-canvas-tools d-flex flex-wrap gap-3 mt-4");
-          for (const [label, cmd] of [
-            [App.t("frontend.layout_editor.bold"), "bold"],
-            [App.t("frontend.layout_editor.italic"), "italic"],
-            [App.t("frontend.layout_editor.undo"), "undo"],
-            [App.t("frontend.layout_editor.redo"), "redo"]
-          ])
-            tools.append(
-              button(label, () => {
-                if (canvas) {
-                  frame.contentDocument.execCommand(cmd);
-                  syncVisual();
-                }
-              })
-            );
-          tools.append(
-            button(App.t("frontend.layout_editor.move_block_up"), () => {
-              if (canvas && selected?.previousElementSibling) {
-                selected.parentElement.insertBefore(selected, selected.previousElementSibling);
-                syncVisual();
-              }
-            })
-          );
-          tools.append(
-            button(App.t("frontend.layout_editor.move_block_down"), () => {
-              if (canvas && selected?.nextElementSibling) {
-                selected.parentElement.insertBefore(selected.nextElementSibling, selected);
-                syncVisual();
-              }
-            })
-          );
-          const color = input(
-            "#1b84ff",
-            value => {
-              if (canvas && selected) {
-                selected.style.color = value;
-                syncVisual();
-              }
-            },
-            "color"
-          );
-          color.style.width = "60px";
-          color.setAttribute("aria-label", App.t("frontend.layout_editor.element_color"));
-          tools.append(color);
-          tools.append(
-            button(App.t("frontend.layout_editor.edit_element_attributes"), async () => {
-              if (!canvas || !selected) return;
-              const attr = await App.prompt(
-                App.t("frontend.layout_editor.attribute_name_class_style_href_src"),
-                "class"
-              );
-              if (!attr) return;
-              const value = await App.prompt(App.t("admin.value"), selected.getAttribute(attr) || "");
-              if (value === null) return;
-              selected.setAttribute(attr, value);
-              syncVisual();
-            })
-          );
-          content.append(tools);
-        }
+        });
       } else if (slot === "legalPages") {
         const mount = el("div", "", "studio-legal-pages");
         mount.dataset.studioLegalPages = "1";
         content.append(mount);
-        (async () => {
-          if (!window.renderStudioLegalPages) {
-            if (!window.__studioLegalPagesReady)
-              window.__studioLegalPagesReady = new Promise((resolve, reject) => {
-                const script = document.createElement("script");
-                script.src = "/api/admin/assets/js/studio-legal-pages.js";
-                script.onload = resolve;
-                script.onerror = () => {
-                  window.__studioLegalPagesReady = null;
-                  reject(new Error(App.t("frontend.admin.unable_to_load_admin_module")));
-                };
-                document.head.append(script);
-              });
-            await window.__studioLegalPagesReady;
-          }
-          if (disposed || currentRender !== renderRevision) return;
+        mountSection("/api/admin/assets/js/studio-legal-pages.js", async () => {
           const cleanup = await window.renderStudioLegalPages({
             host: mount,
             getDraft: () => draft,
             changed,
             canWrite: () => allowed("layout.write"),
             language: vi ? "vi" : "en",
-            active: () => !disposed && currentRender === renderRevision,
+            active,
             request,
             selectionChanged(key, lang) {
               legalSelection = "legal:" + key + ":" + lang;
@@ -2080,160 +1558,38 @@
             },
             preview: (key, lang) => showPreview(false, true, "legal:" + key + ":" + lang)
           });
-          if (disposed || currentRender !== renderRevision) cleanup?.();
-          else legalEditorCleanup = cleanup;
-        })().catch(error => {
-          if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
+          if (active()) legalEditorCleanup = cleanup;
+          else cleanup?.();
         });
       } else if (slot === "systemPages") {
-        content.append(el("p", App.t("system_studio.help"), "text-gray-600"));
-        const selector = el("select", "", "form-select");
-        selector.dataset.systemPageSelect = "1";
-        for (const key of Object.keys(draft.systemPages)) {
-          const option = el("option", App.t(["system_studio", key].join(".")));
-          option.value = key;
-          option.selected = key === systemSelection;
-          selector.append(option);
-        }
-        selector.onchange = () => {
-          systemSelection = selector.value;
-          render();
-        };
-        field(App.t("system_studio.page"), selector);
-        const pageKey = systemSelection;
-        draft.systemPages[pageKey] = {
-          mode: "safe",
-          html: "{{authContent}}",
-          css: "",
-          js: "",
-          ...draft.systemPages[pageKey]
-        };
-        // Save/undo replaces the draft object; callbacks must use the current page.
-        const item = () => draft.systemPages[pageKey];
-        field(
-          App.t("frontend.layout_editor.enable_custom_content"),
-          input(item().enabled, value => (item().enabled = value), "checkbox")
-        );
-        field(
-          App.t("system_studio.accent"),
-          input(item().accent, value => (item().accent = value), "color")
-        );
-        const layout = el("select", "", "form-select");
-        for (const value of ["split", "center"]) {
-          const option = el("option", App.t(["system_studio", value].join(".")));
-          option.value = value;
-          option.selected = item().layout === value;
-          layout.append(option);
-        }
-        layout.disabled = !allowed("layout.write");
-        layout.onchange = () => {
-          item().layout = layout.value;
-          changed();
-        };
-        field(App.t("system_studio.layout"), layout);
-        for (const lang of ["vi", "en"]) {
-          const group = el("fieldset", "", "border rounded p-5 mb-5");
-          group.append(el("legend", lang.toUpperCase(), "fs-5 fw-bold float-none w-auto px-2"));
-          for (const key of ["title", "description", "content"]) {
-            const control =
-              key === "title"
-                ? input(item()[key][lang], value => (item()[key][lang] = value))
-                : el("textarea", "", "form-control");
-            if (key !== "title") {
-              control.rows = key === "content" ? 6 : 3;
-              control.value = item()[key][lang];
-              control.disabled = !allowed("layout.write");
-              control.oninput = () => {
-                item()[key][lang] = control.value;
-                changed();
-              };
+        mountSection("/api/admin/assets/js/studio-system-pages.js", () =>
+          window.renderStudioSystemPages({
+            ...pageControls,
+            request,
+            runScripts,
+            showPreview,
+            systemSelection,
+            selectPage(key) {
+              systemSelection = key;
+              render();
             }
-            control.dataset.systemField = key + ":" + lang;
-            field(App.t(["system_studio", key].join(".")), control, group);
-          }
-          content.append(group);
-        }
-        const deep = el("fieldset", "", "border rounded p-5 mb-5");
-        deep.dataset.systemDeepEditor = "1";
-        deep.append(el("legend", App.t("system_studio.deep_title"), "fs-5 fw-bold float-none w-auto px-2"));
-        deep.append(el("p", App.t("system_studio.deep_help"), "text-gray-600"));
-        const fullMode = input(
-          item().mode === "full",
-          value => {
-            item().mode = value ? "full" : "safe";
-          },
-          "checkbox"
+          })
         );
-        fullMode.dataset.systemFullMode = "1";
-        fullMode.disabled = !allowed("layout.code") || !allowed("layout.write");
-        field(App.t("system_studio.deep_enable"), fullMode, deep);
-        for (const type of ["html", "css", "js"]) {
-          const editor = el("textarea", "", "form-control font-monospace fs-7");
-          editor.rows = type === "html" ? 14 : 9;
-          editor.spellcheck = false;
-          editor.value = item()[type];
-          editor.dataset.systemCode = type;
-          editor.readOnly = !allowed("layout.code") || !allowed("layout.write");
-          editor.oninput = () => {
-            item()[type] = editor.value;
-            changed();
-          };
-          field(App.t(["system_studio", "code_" + type].join(".")), editor, deep);
-          if (allowed("layout.code") && allowed("layout.write")) {
-            deep.append(
-              button(App.t("system_studio.format_check"), async () => {
-                const formatted = await request("/format", { type, code: editor.value });
-                item()[type] = formatted.code;
-                editor.value = formatted.code;
-                changed();
-                App.toast(App.t("system_studio.syntax_ok"));
-              })
-            );
-          }
-        }
-        content.append(deep);
-        if (allowed("layout.code"))
-          content.append(
-            button(App.t("system_studio.script_preview"), async () => {
-              if (!(await App.confirm(App.t("system_studio.script_preview_confirm")))) return;
-              runScripts.checked = true;
-              await showPreview(false, false);
-            })
-          );
-        content.append(button(App.t("frontend.layout_editor.appearance_preview"), () => showPreview(false, true)));
       } else if (slot === "errorPages") {
         const mount = el("div");
         content.append(el("p", App.t("system_studio.errors_help"), "text-gray-600"), mount);
-        Promise.resolve()
-          .then(async () => {
-            if (!window.renderErrorPageManager) {
-              await new Promise((resolve, reject) => {
-                const script = document.createElement("script");
-                script.src =
-                  "/api/admin/assets/js/admin/error-pages.js?v=" +
-                  encodeURIComponent(
-                    document.querySelector('script[src*="/js/scripts.js?v="]')?.src.split("?v=")[1] || "dev"
-                  );
-                script.onload = resolve;
-                script.onerror = reject;
-                document.head.append(script);
-              });
-            }
-            if (disposed || currentRender !== renderRevision) return;
-            const cleanup = await window.renderErrorPageManager(mount, {
-              App,
-              vi,
-              hasGrant: allowed,
-              studioTools: true,
-              request: async (url, options) => (await App.request(url, options)).data,
-              alive: () => !disposed && currentRender === renderRevision
-            });
-            if (disposed || currentRender !== renderRevision) cleanup?.();
-            else errorManagerCleanup = cleanup;
-          })
-          .catch(error => {
-            if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
+        mountSection("/api/admin/assets/js/admin/error-pages.js", async () => {
+          const cleanup = await window.renderErrorPageManager(mount, {
+            App,
+            vi,
+            hasGrant: allowed,
+            studioTools: true,
+            request: async (url, options) => (await App.request(url, options)).data,
+            alive: active
           });
+          if (active()) errorManagerCleanup = cleanup;
+          else cleanup?.();
+        });
       } else if (slot === "approvals") {
         const active = () => !disposed && host.isConnected && currentRender === renderRevision;
         loadScript("/api/admin/assets/js/studio-reviews.js")
@@ -2391,372 +1747,33 @@
                 value => (draft.design.csp[key] = value.split(/\s+/).filter(Boolean))
               )
             );
-      } else if (slot === "pages") {
-        content.append(
-          button(App.t("frontend.layout_editor.add_page"), async () => {
-            const slug = await App.prompt(App.t("frontend.layout_editor.path_p_page_name"), "");
-            if (!slug) return;
-            if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || draft.pages.some(p => p.slug === slug))
-              throw new Error(App.t("frontend.layout_editor.invalid_or_duplicate_page_name"));
-            draft.pages.push({
-              slug,
-              title: slug,
-              description: "",
-              enabled: true,
-              mode: allowed("layout.code") ? "full" : "safe",
-              html:
-                '<section class="card"><div class="card-body"><h1>' +
-                slug +
-                "</h1><p>" +
-                App.escapeHtml(App.t("frontend.layout_editor.page_content")) +
-                "</p></div></section>",
-              visibility: "public"
-            });
-            changed();
-            slot = "page:" + slug;
-            render();
+      } else if (slot === "pages" || slot === "navigation") {
+        mountSection("/api/admin/assets/js/studio-pages.js", () =>
+          window.renderStudioPages({
+            ...pageControls,
+            slot,
+            render,
+            run,
+            openPage(slug) {
+              slot = "page:" + slug;
+              render();
+            }
           })
         );
-        for (const { slug: pageSlug, title } of draft.pages) {
-          const row = el("div", "", "d-flex justify-content-between border-bottom py-4 gap-4");
-          row.append(el("span", title + " · /p/" + pageSlug));
-          row.append(
-            App.actionMenu(
-              [
-                {
-                  label: App.t("admin.edit"),
-                  action: () => {
-                    slot = "page:" + pageSlug;
-                    render();
-                  }
-                },
-                {
-                  label: App.t("frontend.layout_editor.duplicate"),
-                  action: () =>
-                    run(async () => {
-                      const slug = await App.prompt(App.t("frontend.layout_editor.new_page_name"), pageSlug + "-copy");
-                      if (!slug) return;
-                      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || draft.pages.some(p => p.slug === slug))
-                        throw new Error(App.t("frontend.layout_editor.invalid_or_duplicate_page_name"));
-                      const current = draft.pages.find(p => p.slug === pageSlug);
-                      draft.pages.push({ ...structuredClone(current), slug });
-                      changed();
-                      render();
-                    })
-                },
-                { divider: true },
-                {
-                  label: App.t("frontend.layout_editor.remove_from_draft"),
-                  danger: true,
-                  action: () =>
-                    run(async () => {
-                      if (!(await App.confirm(App.t("frontend.layout_editor.remove_this_page_from_the_draft")))) return;
-                      draft.pages = draft.pages.filter(p => p.slug !== pageSlug);
-                      changed();
-                      render();
-                    })
-                }
-              ],
-              { label: App.t("login_security.actions") }
-            )
-          );
-          content.append(row);
-        }
-      } else if (slot === "navigation") {
-        content.append(
-          button(App.t("frontend.layout_editor.add_menu_item"), () => {
-            draft.navigation.push({ label: App.t("frontend.layout_editor.menu"), href: "/", newTab: false });
-            changed();
-            render();
-          })
-        );
-        draft.navigation.forEach((_, index) => {
-          // Moving or removing a row renders the list again. Saving preserves the order.
-          const item = () => draft.navigation[index];
-          const row = el("div", "", "border rounded p-4 my-4");
-          field(
-            App.t("frontend.layout_editor.label"),
-            input(item().label, value => (item().label = value)),
-            row
-          );
-          field(
-            App.t("frontend.layout_editor.link"),
-            input(item().href, value => (item().href = value)),
-            row
-          );
-          field(
-            App.t("frontend.layout_editor.open_new_tab"),
-            input(item().newTab, value => (item().newTab = value), "checkbox"),
-            row
-          );
-          row.append(
-            App.actionMenu(
-              [
-                {
-                  label: App.t("frontend.layout_editor.move_up"),
-                  action: () => {
-                    if (index) {
-                      [draft.navigation[index - 1], draft.navigation[index]] = [item(), draft.navigation[index - 1]];
-                      changed();
-                      render();
-                    }
-                  }
-                },
-                {
-                  label: App.t("frontend.layout_editor.move_down"),
-                  action: () => {
-                    if (index + 1 < draft.navigation.length) {
-                      [draft.navigation[index + 1], draft.navigation[index]] = [item(), draft.navigation[index + 1]];
-                      changed();
-                      render();
-                    }
-                  }
-                },
-                { divider: true },
-                {
-                  label: App.t("passkey.remove"),
-                  danger: true,
-                  action: () => {
-                    draft.navigation.splice(index, 1);
-                    changed();
-                    render();
-                  }
-                }
-              ],
-              { label: App.t("login_security.actions") }
-            )
-          );
-          content.append(row);
-        });
       } else if (slot === "assets") {
-        const chooser = el("div", "", "mb-4");
-        const file = el("input", "", "form-control");
-        file.type = "file";
-        file.setAttribute("aria-label", App.t("frontend.layout_editor.upload_images_fonts_videos_or_files"));
-        if (!allowed("layout.code")) file.accept = ".png,.jpg,.jpeg,.gif,.webp,.avif,.ico";
-        file.disabled = !allowed("layout.write");
-        chooser.append(file);
-        field(App.t("frontend.layout_editor.upload_images_fonts_videos_or_files"), chooser);
-        uploadSelection = App.media.upload(chooser, {
-          input: file,
-          maxFiles: App.adminEditorUnlimited ? 0 : 5,
-          maxBytes: App.adminEditorUnlimited ? 0 : 10 * 1024 * 1024
-        });
-        const selection = uploadSelection;
-        const uploadButton = button(App.t("frontend.layout_editor.upload"), async () => {
-          if (!allowed("layout.write") || disposed) return;
-          uploadButton.setAttribute("data-kt-indicator", "on");
-          uploadButton.setAttribute("aria-busy", "true");
-          try {
-            let failures = 0;
-            for (const f of selection.files()) {
-              try {
-                selection.progress(f, 0, App.t("ui_media.uploading"));
-                if (disposed || currentRender !== renderRevision) return;
-                const base64 = await new Promise((resolve, reject) => {
-                  const reader = new FileReader();
-                  const abort = () => {
-                    reader.abort();
-                    reject(new DOMException("Aborted", "AbortError"));
-                  };
-                  reads.signal.addEventListener("abort", abort, { once: true });
-                  const release = () => reads.signal.removeEventListener("abort", abort);
-                  reader.onload = () => {
-                    release();
-                    resolve(String(reader.result).split(",")[1]);
-                  };
-                  reader.onerror = () => {
-                    release();
-                    reject(new Error(App.t("ui_media.read_failed")));
-                  };
-                  reader.readAsDataURL(f);
-                });
-                if (disposed || currentRender !== renderRevision) return;
-                const result = (
-                  await App.request("/api/admin/site-assets", { method: "POST", body: { name: f.name, base64 } })
-                ).data;
-                if (disposed || currentRender !== renderRevision) return;
-                selection.remove(f);
-                App.toast(result.url);
-              } catch (error) {
-                if (error.name === "AbortError" || disposed || currentRender !== renderRevision) return;
-                failures++;
-                selection.progress(f, 0, error.message);
-              }
-            }
-            if (failures) App.toast(App.t("nc.upload_partial", { count: failures }), true);
-            else if (!disposed && currentRender === renderRevision) render();
-          } finally {
-            uploadButton.removeAttribute("data-kt-indicator");
-            uploadButton.removeAttribute("aria-busy");
-          }
-        });
-        uploadButton.dataset.ui5Upload = "1";
-        uploadButton.textContent = "";
-        const uploadLabel = el("span", App.t("frontend.layout_editor.upload"), "indicator-label");
-        const uploadProgress = el("span", App.t("ui_media.uploading"), "indicator-progress");
-        uploadProgress.append(el("span", "", "spinner-border spinner-border-sm align-middle ms-2"));
-        uploadButton.append(uploadLabel, uploadProgress);
-        uploadButton.disabled = !allowed("layout.write");
-        content.append(uploadButton);
-        selection.bindAction(uploadButton, { label: App.t("nc.upload_all") });
-        if (allowed("trash.read")) {
-          const trashHost = el("details", "", "border rounded p-3 mt-4");
-          trashHost.append(el("summary", App.t("frontend.trash.media_trash"), "fw-semibold cursor-pointer"));
-          const trashBody = el("div", "", "mt-3");
-          const previewStatus = el("p", "", "text-muted small text-break");
-          const previewButton = el("button", App.t("frontend.trash.retention_preview"), "btn btn-sm btn-light-primary");
-          previewButton.type = "button";
-          previewButton.dataset.mediaRetentionPreview = "";
-          previewStatus.dataset.mediaRetentionResult = "";
-          previewButton.onclick = () =>
-            run(async () => {
-              previewButton.disabled = true;
-              try {
-                const { data } = await App.request("/api/admin/site-assets/trash-retention");
-                if (disposed || currentRender !== renderRevision) return;
-                previewStatus.textContent =
-                  App.t("frontend.trash.retention_preview_result", {
-                    mode: data.mode,
-                    days: data.days,
-                    scanned: data.scanned,
-                    eligible: data.ageEligible,
-                    pending: data.pendingManual
-                  }) +
-                  (!data.valid || !data.supported || data.truncated || !data.scopeMatches
-                    ? " · " + App.t("frontend.trash.retention_preview_blocked")
-                    : "") +
-                  (data.scope ? " · Scope: " + data.scope : "");
-              } finally {
-                previewButton.disabled = false;
-              }
-            });
-          trashHost.append(
-            el("p", App.t("frontend.trash.media_note"), "text-muted fs-7"),
-            previewButton,
-            previewStatus,
-            trashBody
-          );
-          trashHost.addEventListener("toggle", () => {
-            if (!trashHost.open) return;
-            void run(async () => {
-              const result = await App.request("/api/admin/site-assets/trash");
-              if (disposed || currentRender !== renderRevision) return;
-              trashBody.replaceChildren();
-              for (const item of result.data) {
-                const row = el(
-                  "div",
-                  "",
-                  "d-flex flex-wrap gap-2 align-items-center justify-content-between border-bottom py-2"
-                );
-                row.append(el("span", item.name + " · " + App.formatDateTime(item.deletedAt), "text-break"));
-                if (item.state && ["archiving", "restoring", "purging"].includes(item.state))
-                  row.append(el("span", App.t("frontend.trash.media_pending"), "text-warning fs-7"));
-                if (item.restorable && allowed("trash.write") && allowed("layout.write")) {
-                  const restore = el("button", App.t("admin.restore"), "btn btn-sm btn-light-primary");
-                  restore.type = "button";
-                  restore.onclick = () =>
-                    run(async () => {
-                      if (
-                        !(await App.confirm(App.t("frontend.trash.media_restore"))) ||
-                        !(await App.ensureRecentAuth()) ||
-                        disposed ||
-                        currentRender !== renderRevision
-                      )
-                        return;
-                      await App.request("/api/admin/site-assets/trash/" + encodeURIComponent(item.id) + "/restore", {
-                        method: "POST",
-                        body: {}
-                      });
-                      render();
-                    });
-                  row.append(restore);
-                }
-                if (item.purgeAllowed && allowed("trash.write") && allowed("layout.write")) {
-                  const purge = el("button", App.t("frontend.trash.delete_forever"), "btn btn-sm btn-light-danger");
-                  purge.type = "button";
-                  purge.onclick = () =>
-                    run(async () => {
-                      if (
-                        !(await App.confirm(
-                          App.t("frontend.trash.delete_forever_this_cannot_be_undone") + "\n" + item.name
-                        )) ||
-                        !(await App.ensureRecentAuth()) ||
-                        disposed ||
-                        currentRender !== renderRevision
-                      )
-                        return;
-                      purge.disabled = true;
-                      try {
-                        await App.request("/api/admin/site-assets/trash/" + encodeURIComponent(item.id) + "/purge", {
-                          method: "POST",
-                          body: { confirm: "PURGE " + item.id }
-                        });
-                        render();
-                      } finally {
-                        purge.disabled = false;
-                      }
-                    });
-                  row.append(purge);
-                }
-                trashBody.append(row);
-              }
-              if (!trashBody.childElementCount)
-                trashBody.append(
-                  el("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted")
-                );
-            });
+        mountSection("/api/admin/assets/js/studio-assets.js", () => {
+          uploadSelection = window.renderStudioAssets({
+            active,
+            allowed,
+            button,
+            content,
+            el,
+            field,
+            reads,
+            render,
+            run
           });
-          content.append(trashHost);
-        }
-        App.request("/api/admin/site-assets")
-          .then(result => {
-            if (slot !== "assets" || disposed || currentRender !== renderRevision) return;
-            for (const item of result.data) {
-              const row = el("div", "", "d-flex justify-content-between align-items-center border-bottom py-3 gap-3");
-              row.append(el("code", item.url));
-              row.append(
-                App.actionMenu(
-                  [
-                    {
-                      label: App.t("frontend.layout_editor.copy_url"),
-                      action: () =>
-                        run(async () => {
-                          await App.copyText(item.url, { isActive: () => !disposed && host.isConnected });
-                        })
-                    },
-                    { label: App.t("frontend.core_platform.open"), href: item.url, target: "_blank" },
-                    { divider: true },
-                    {
-                      label: App.t("frontend.trash.media_move"),
-                      danger: true,
-                      action: () =>
-                        run(async () => {
-                          if (
-                            !allowed("trash.write") ||
-                            !allowed("layout.write") ||
-                            !(await App.confirm(App.t("frontend.trash.media_confirm"))) ||
-                            !(await App.ensureRecentAuth()) ||
-                            disposed ||
-                            currentRender !== renderRevision
-                          )
-                            return;
-                          await App.request("/api/admin/site-assets/" + encodeURIComponent(item.name), {
-                            method: "DELETE"
-                          });
-                          render();
-                        })
-                    }
-                  ],
-                  { label: App.t("login_security.actions") }
-                )
-              );
-              content.append(row);
-            }
-          })
-          .catch(error => {
-            if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
-          });
+        });
       }
       pro?.onRender();
       dirtyStatus();

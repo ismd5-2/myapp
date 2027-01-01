@@ -195,24 +195,6 @@
     };
     const formatted = value => (value == null ? "" : App.formatDateTime(value, vi ? "vi-VN" : "en-US"));
     const valueText = value => (typeof value === "string" ? value : JSON.stringify(value));
-    const parseValue = (raw, type) => {
-      if (type === "string") return raw;
-      if (type === "null") return null;
-      if (type === "number") {
-        const number = Number(raw);
-        if (!raw.trim() || !Number.isFinite(number)) throw new Error(App.t("frontend.admin.invalid_number"));
-        return number;
-      }
-      if (type === "boolean") {
-        if (raw !== "true" && raw !== "false") throw new Error(App.t("frontend.admin.use_true_or_false"));
-        return raw === "true";
-      }
-      const parsed = JSON.parse(raw);
-      if (type === "array" && !Array.isArray(parsed)) throw new Error(App.t("frontend.admin.expected_array"));
-      if (type === "object" && (parsed === null || Array.isArray(parsed) || typeof parsed !== "object"))
-        throw new Error(App.t("frontend.admin.expected_object"));
-      return parsed;
-    };
     async function summary() {
       const result = await request("/api/admin");
       if (disposed || !root.isConnected) return;
@@ -244,17 +226,15 @@
     };
 
     const lazyScripts = (window.__adminLazyScripts ||= new Map());
-    const versioned =
-      /\/(?:system-tasks|task-center-(?:header|live|v2)|admin-(?:release-progress|updates|email)|core-storage-view|code-editor-preview)\.js$/;
     async function loadScript(src) {
       await window.App?.i18n?.loadModule?.(src);
       if (root.isConnected === false) throw new DOMException("View disposed", "AbortError");
       const release = root.dataset.release || "dev";
-      const key = versioned.test(src) ? src + "?v=" + release : src;
+      const key = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release);
       if (lazyScripts.has(key)) return lazyScripts.get(key);
       const promise = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release);
+        script.src = key;
         script.async = true;
         script.dataset.adminLazy = src;
         const onError = () => {
@@ -290,6 +270,9 @@
       website: "/api/admin/assets/js/admin/website.js",
       seo: "/api/admin/assets/js/admin/seo.js",
       system: "/api/admin/assets/js/admin/system.js",
+      cron: "/api/admin/assets/js/admin/system-cron.js",
+      backups: "/api/admin/assets/js/admin/system-backups.js",
+      journals: "/api/admin/assets/js/admin/system-journals.js",
       codeEditor: "/api/admin/assets/js/admin/code-editor.js",
       mobileApp: "/api/admin/assets/js/admin/mobile-app.js",
       addons: "/api/admin/assets/js/admin/addons.js",
@@ -328,15 +311,15 @@
       health: "system",
       capacity: "system",
       operations: "system",
-      logs: "system",
-      audit: "system",
+      logs: "journals",
+      audit: "journals",
       emails: "system",
       outbox: "system",
       ssh: "system",
-      backups: "system",
+      backups: "backups",
       "release-smoke": "system",
       systemGuide: "system",
-      cron: "system",
+      cron: "cron",
       addons: "addons",
       osint: "addons"
     };
@@ -519,7 +502,6 @@
       empty,
       formatted,
       valueText,
-      parseValue,
       durationText,
       hasGrant,
       canView,

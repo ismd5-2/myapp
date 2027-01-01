@@ -116,14 +116,14 @@ async function adminFile(name, file) {
   return { name: "photo." + photo.format, mime: files.mime[photo.format], data: photo.base64 };
 }
 
-function multipart(peer, { format, base64 }) {
+function multipart(peer, { format, base64 }, metadata) {
   if (!["jpg", "png"].includes(format)) throw Error("unavailable");
   const boundary = id();
   const field = key => "--" + boundary + '\r\nContent-Disposition: form-data; name="' + key + '"';
   const fields = {
     recipient: JSON.stringify({ id: peer }),
     messaging_type: "RESPONSE",
-    message: JSON.stringify({ attachment: { type: "image", payload: { is_reusable: false } } })
+    message: JSON.stringify({ attachment: { type: "image", payload: { is_reusable: false } }, metadata })
   };
   const parts = Object.entries(fields)
     .map(([key, value]) => field(key) + "\r\n\r\n" + value + "\r\n")

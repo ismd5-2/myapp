@@ -15,6 +15,7 @@
 const express = require("express");
 const services = require("../services");
 const authService = services.auth;
+const safeLoginRedirect = require("../services/loginRedirect");
 const adminDeviceTrust = require("../services/adminDeviceTrust");
 const registration = require("../services/registrationPolicy");
 const middleware = require("../middleware");
@@ -61,8 +62,8 @@ const router = express.Router();
 
 function loginRedirect(user, requested) {
   if (user?.emailVerification?.verified !== true) return "/auth/verify-email";
-  if (typeof requested === "string" && requested.startsWith("/") && !requested.startsWith("//")) return requested;
-  return user?.role === "admin" ? "/admin" : "/";
+  if (user?.accountControl?.forcePasswordChange === true) return "/profile?tab=security&forcePassword=1";
+  return safeLoginRedirect(requested, user?.role === "admin" ? "/admin" : "/");
 }
 
 /**
@@ -205,7 +206,11 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
     }
 
     await services.loginCaptcha.passed(identifier, req);
-    return await finishLogin(user, req, res, { remember: req.body?.remember === true, credentialVerified: true });
+    return await finishLogin(user, req, res, {
+      redirect: req.body?.redirect,
+      remember: req.body?.remember === true,
+      credentialVerified: true
+    });
   } catch (error) {
     return next(error);
   }
@@ -291,7 +296,10 @@ router.post("/login/telegram/request", authLimiter, telegramOtpLimiter, async (r
 router.post("/login/telegram/verify", sensitiveLimiter, async (req, res) => {
   const user = await services.telegramLogin.verifyOtp(req.body, req);
   await services.audit.record(req, { action: "auth.telegram_login", resource: "user", target: String(user._id) });
-  return finishLogin(user, req, res, { browserHash: services.socialLogin.hash(req.cookies?.csrf_token || "") });
+  return finishLogin(user, req, res, {
+    redirect: req.body?.redirect,
+    browserHash: services.socialLogin.hash(req.cookies?.csrf_token || "")
+  });
 });
 router.get("/telegram", middleware.auth, async (req, res) => {
   res.set("Cache-Control", "no-store");
@@ -599,7 +607,7 @@ router.post("/login/2fa", sensitiveLimiter, twoFactorChallengeLimiter, async (re
     if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && result.user.role !== "admin") {
       return res.apiError(403, "maintenance.admin_only");
     }
-    const redirect = loginRedirect(result.user);
+    const redirect = loginRedirect(result.user, req.body?.redirect);
     if (result.requiresLoginApproval)
       return res.apiSuccess({
         requiresLoginApproval: true,
@@ -821,7 +829,7 @@ router.post("/login/approval", authLimiter, async (req, res, next) => {
       passkeyId: result.passkeyId,
       credentialVerified: result.credentialVerified
     });
-    const redirect = loginRedirect(result.user);
+    const redirect = loginRedirect(result.user, req.body?.redirect);
     await bindTrustedLoginDevice(result.user, req, res, session);
     csrf.rotateToken(req, res);
     res.cookie(

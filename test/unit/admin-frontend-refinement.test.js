@@ -15,7 +15,7 @@ test("admin analytics and users use compact Metronic dashboard components", () =
     read("admin-assets/js/admin/analytics.js") +
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
-    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-journals.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
   new vm.Script(admin);
@@ -34,7 +34,7 @@ test("admin analytics and users use compact Metronic dashboard components", () =
 });
 
 test("admin users API exposes aggregate summary and presence updates carry online count", () => {
-  const router = read("routers/admin.js");
+  const router = read("routers/adminUsers.js");
   const presence = read("services/userPresence.js");
   const realtime = read("services/realtime.js");
 
@@ -53,7 +53,7 @@ test("connection state is presented as a small status dot without infrastructure
     "admin-assets/js/admin/analytics.js",
     "admin-assets/js/admin/users.js",
     "admin-assets/js/admin/website.js",
-    "admin-assets/js/admin/system.js",
+    "admin-assets/js/admin/system-journals.js",
     "admin-assets/js/system-health.js",
     "admin-assets/js/system-tasks.js",
     "admin-assets/js/audit-log.js",
@@ -78,7 +78,7 @@ test("connection state is presented as a small status dot without infrastructure
   assert.match(read("admin-assets/js/system-health.js"), /bullet bullet-dot bg-warning h-10px w-10px/);
   assert.match(read("admin-assets/js/system-tasks.js"), /bullet bullet-dot bg-success h-10px w-10px/);
   assert.match(read("admin-assets/js/audit-log.js"), /watchJournal\("admin:audit", statusDot/);
-  assert.match(read("admin-assets/js/admin/system.js"), /connected \? "bg-success" : "bg-danger"/);
+  assert.match(read("admin-assets/js/admin/system-journals.js"), /connected \? "bg-success" : "bg-danger"/);
   assert.match(read("admin-assets/js/admin-ssh.js"), /const transportStatus = node/);
   assert.match(read("admin-assets/js/admin-ssh.js"), /socket\?\.on\("connect", onSocketConnect\)/);
 
