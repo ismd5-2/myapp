@@ -15,6 +15,7 @@ async function handleConversation({
   compose,
   signal,
   conversationRef,
+  limit,
   allowMedia = false,
   onResult = () => {}
 }) {
@@ -46,6 +47,26 @@ async function handleConversation({
     return { state: "human" };
   };
   if (latest.intent === "human" || (latest.intent === "price" && !sources.length)) return handoff();
+  const pageHistory = caps.channel === "page" && has("page_conversation_messages");
+  if (pageHistory) {
+    const history = await call("page_conversation_messages", {
+      ...chat,
+      ...(limit !== undefined && { limit }),
+      includeAttachments: allowMedia
+    });
+    const last = history.messages.at(-1);
+    if (
+      history.partial ||
+      last?.direction !== "inbound" ||
+      last.messageRef !== latest.messageRef ||
+      last.revision !== latest.revision ||
+      history.messages.some(
+        m => (!m.text && !m.attachments?.length) || (m.attachmentCount || 0) > (m.attachments?.length || 0)
+      )
+    )
+      return handoff();
+    ctx.turns = history.messages;
+  }
   for (const turn of ctx.turns) {
     for (const file of turn.attachments || []) {
       if (!allowMedia || media.length >= 4) return handoff();
@@ -101,7 +122,8 @@ async function handleConversation({
   const prefix = latest.kind === "group" ? "group_reply_" : "reply_";
   const preview = await call(prefix + "preview", target);
   signal?.throwIfAborted();
-  if (!preview.canSend || caps.mode === "review" || answer.review) {
+  // New Page history is piloted with owner review, even on a previously automated Page.
+  if (pageHistory || !preview.canSend || caps.mode === "review" || answer.review) {
     if (!has("reply_draft")) return handoff();
     const draft = await call("reply_draft", { ...target, eventId });
     await onResult(draft);

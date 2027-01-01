@@ -202,6 +202,7 @@ async function manage(req) {
           (cfg.session && input.settings.groupIds.every(n => !cfg.session.peers.includes(n) && n !== cfg.account))
       );
       check(!input.settings.products.length || cfg.session);
+      check(input.settings.mode !== "auto" || !client || !has(client, "pageHistory"));
       await policy.save(cfg, input.previous, input.settings);
       if (client)
         await Client.updateOne(

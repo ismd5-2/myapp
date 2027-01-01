@@ -7,8 +7,8 @@ const accounts = require("../facebook/accounts");
 const inbox = require("../facebook/inbox");
 const delivery = require("../facebook/delivery");
 const access = require("../mcp/policy");
-const transport = require("../egress/transport");
-const { safeIncoming } = require("../mcp/chatText");
+const graph = require("../facebook/pageGraph");
+const history = require("../facebook/pageHistory");
 
 async function resolve(actor, account) {
   check(eligible(actor) && can(actor, "mcp.read"), "unavailable", 403);
@@ -19,9 +19,10 @@ async function resolve(actor, account) {
   const client = await inbox.active(access, cfg);
   const page = cfg.channel === "page";
   const methods = ["connection"];
-  if (page) methods.push("getPage", "getSubscribedApps");
+  if (page) methods.push("getPage", "getSubscribedApps", "getPageInbox");
   if (client) {
     methods.push("messages");
+    if (page && client.facebookFeatures?.includes("pageHistory")) methods.push("pageConversationMessages");
     if (client.facebookReply) {
       methods.push("replyText", "deliveryStatus");
       if (page && client.facebookPhotos) methods.push("replyPhoto");
@@ -34,6 +35,7 @@ async function resolve(actor, account) {
       row.revision,
       cfg.version,
       cfg.token,
+      cfg.appId,
       cfg.key,
       client?._id,
       client?.generation,
@@ -46,41 +48,16 @@ async function resolve(actor, account) {
     client
   };
 }
-async function graph(cfg, method, guard) {
-  const profile = method === "getPage";
-  const path = profile
-    ? "/me?fields=id,name"
-    : "/" + cfg.account + "/subscribed_apps?fields=subscribed_fields&limit=50";
-  const signal = AbortSignal.timeout(10000);
-  const agent = await transport.agent("facebook", true, signal);
-  check(await guard(), "stale");
-  const response = await transport.fetchJSON(
-    new URL("https://graph.facebook.com/v27.0" + path),
-    {
-      method: "GET",
-      signal,
-      headers: { Authorization: "Bearer " + cfg.token }
-    },
-    agent
-  );
-  check(response.ok, "apiPageError", 502);
-  const result = await response.json();
-  if (profile) {
-    check(result?.id === cfg.account, "apiPageError", 502);
-    return { name: safeIncoming(result.name)?.slice(0, 100) || null, matches: true };
-  }
-  check(Array.isArray(result?.data), "apiPageError", 502);
-  return {
-    applications: result.data.length,
-    messages: result.data.some(
-      app => Array.isArray(app?.subscribed_fields) && app.subscribed_fields.includes("messages")
-    ),
-    more: !!result.paging?.next
-  };
-}
 async function plan({ methods, cfg, client }, method, params) {
   check(methods.includes(method), "invalid", 400);
   const preview = { channel: cfg.channel, account: "••••" + cfg.account.slice(-4) };
+  if (method === "pageConversationMessages") {
+    const args = parse(history.input, params);
+    return {
+      preview: { ...preview, conversationRef: args.conversationRef, limit: args.limit, older: !!args.cursor },
+      run: guard => history.read(cfg, client, args, guard)
+    };
+  }
   if (method === "messages") {
     const { cursor } = parse(
       z.strictObject({
@@ -135,6 +112,6 @@ async function plan({ methods, cfg, client }, method, params) {
   }
   parse(z.strictObject({}), params);
   if (method === "connection") return { preview, run: () => ({ ...preview, linked: !!client, methods }) };
-  return { preview, run: guard => graph(cfg, method, guard) };
+  return { preview, run: guard => graph.inspect(cfg, method, guard) };
 }
 module.exports = { channel: "facebook", resolve, plan };

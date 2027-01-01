@@ -1,4 +1,4 @@
-# Facebook & Messenger · 1.201.1
+# Facebook & Messenger · 1.209.0
 
 Mở **Admin Dashboard → API & Kết nối → Facebook & Messenger** (`/admin?tab=core&coreTab=facebook`). Mỗi bản cài quản lý tối đa 12 Fanpage và 12 tài khoản cá nhân. Mỗi tài khoản có tối đa một đăng ký MCP. MCP không giới hạn tổng số ứng dụng của chủ sở hữu. Ứng dụng AI xử lý tin mới theo từng quyền OAuth. Cầu nối cá nhân tích hợp có thêm quyền tệp, nhóm và bản nháp. Chủ tài khoản cá nhân có thêm công cụ thao tác trực tiếp. Fanpage có thể nhận thêm ảnh, âm thanh, tài liệu và trả lời bằng ảnh khi cấp quyền riêng. Quyền đọc tên và loại hội thoại gần đây được cấp riêng. Mặc định không có kết nối.
 
@@ -9,7 +9,7 @@ Chọn **Trung tâm API** trên từng kết nối để kiểm tra Page, xem h�
 ## Thiết lập trong Admin
 
 1. Quản trị viên cần quyền quản lý MCP và hệ thống, thiết bị tin cậy và xác thực lại theo [chính sách của phiên](ADMIN_REAUTH.md). Người lưu tài khoản đầu tiên sở hữu danh sách cho đến khi gỡ hết. Chỉ dùng HTTPS và phiên của chính mình. Không ghi truy vấn xác minh, cookie, mã, nội dung hay chữ ký vào log.
-2. Chọn **Thêm Fanpage**, đặt tên gợi nhớ, nhập ID Trang, Page Access Token, App Secret và Verify Token. Sao chép URL webhook để cấu hình Meta. Nhiều Trang trong cùng ứng dụng có thể dùng chung App Secret và Verify Token. Mỗi Trang có token truy cập riêng. Máy chủ kiểm tra chữ ký và ID Trang trước khi chuyển tin đến ứng dụng đã đăng ký.
+2. Chọn **Thêm Fanpage**, đặt tên gợi nhớ, nhập ID Trang, Page Access Token, App Secret và Verify Token. Nhập thêm **Meta App ID** để đối chiếu đăng ký webhook của đúng ứng dụng. Sao chép URL webhook để cấu hình Meta. Nhiều Trang trong cùng ứng dụng có thể dùng chung App Secret và Verify Token. Mỗi Trang có token truy cập riêng. Máy chủ kiểm tra chữ ký và ID Trang trước khi chuyển tin đến ứng dụng đã đăng ký.
 3. Chọn **Thêm tài khoản** để dùng cầu nối tích hợp. Chọn **Tài khoản và mật khẩu** hoặc **Cookie phiên** rồi đặt tên gợi nhớ. Với cookie, kiểm tra UID của mình. Mặc định **Trò chuyện với mọi người** được bật. Không cần nhập danh sách UID. Hệ thống kiểm tra ID trong cookie và tự tạo khóa ngẫu nhiên riêng 32 byte. Chỉ chọn **Cầu nối bên ngoài** nếu tự vận hành Python, khi đó chỉ nhập ID và khóa, giữ cookie ở máy riêng.
 4. Tùy chọn báo tin mới cần URL HTTPS công khai và khóa riêng của đầu nhận. Lưu cấu hình mã hóa trong MongoDB. Tên gợi nhớ hiển thị trong Admin, không đặt thông tin nhạy cảm trong tên. Lưu cookie thủ công kiểm tra cấu trúc trước. Đăng nhập bằng mật khẩu xác minh phiên và UID trước khi lưu. Cả hai đều cần cấp quyền AI riêng.
 5. **Kiểm tra kết nối** với cầu nối đã dừng xác thực phiên, ID và kết nối Messenger rồi tự thoát. Không nhận hoặc gửi tin trong lượt thử. Với cầu nối đang chạy, chờ xác nhận tiếp theo từ chính tiến trình đó. **Khởi động** duy trì kết nối tin thường. **Dừng** thu hồi quyền của tiến trình, không thu hồi tin đã truyền. Dùng **Tải lại** khi cần đồng bộ trạng thái. Nếu phiên bị yêu cầu xác minh, dừng và xử lý trong ứng dụng Facebook chính thức.
@@ -152,6 +152,7 @@ Nếu biểu mẫu đã cũ, tải lại trước khi thử lại. Nếu một t
 | --- | --- |
 | `FB_MESSENGER_OWNER_ID` | ID MongoDB 24 ký tự hex thường của quản trị viên được phép đăng ký, có quyền `mcp.write` và `system.write`. |
 | `FB_PAGE_ID` | ID số của Trang. |
+| `FB_PAGE_APP_ID` | ID số của ứng dụng Meta. Tùy chọn với kết nối cũ, cần để dùng `getSubscribedApps`. |
 | `FB_PAGE_APP_SECRET` | App Secret của ứng dụng Meta đã nối với Trang. |
 | `FB_PAGE_ACCESS_TOKEN` | Page Access Token cho đúng Trang và ứng dụng. |
 | `FB_PAGE_VERIFY_TOKEN` | Chuỗi ngẫu nhiên riêng dùng khi Meta xác minh webhook. |
@@ -171,6 +172,7 @@ services:
     environment:
       - FB_MESSENGER_OWNER_ID
       - FB_PAGE_ID
+      - FB_PAGE_APP_ID
       - FB_PAGE_ACCESS_TOKEN
       - FB_PAGE_APP_SECRET
       - FB_PAGE_VERIFY_TOKEN
@@ -190,6 +192,29 @@ Kiểm tra bằng `docker compose -f docker-compose.yml -f /etc/ismd5/messenger.
 4. Khi được cấp quyền gửi, máy chủ dùng `POST https://graph.facebook.com/v27.0/{PAGE-ID}/messages`, Page token trong header, loại `RESPONSE` và PSID lấy từ sự kiện đã xác minh. Giới hạn 24 giờ tính từ chính tin đến. Lệnh trả lời cũ không gia hạn khi có tin mới.
 
 Tài liệu Meta về [đăng ký Trang](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages/), [xác minh webhook](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/) và [nhắn tin](https://developers.facebook.com/docs/messenger-platform/send-messages/).
+
+## Lịch sử Fanpage cho Muse
+
+### Thử nghiệm trên một Trang
+
+1. Chọn một Trang thử được phép, dùng riêng tài khoản nhắn thử. Đối chiếu `pages_manage_metadata`, `pages_read_engagement`, `pages_messaging`, tác vụ `MESSAGING` và mức Advanced Access nếu phục vụ khách ngoài vai trò thử. Kiểm tra callback trong ứng dụng. Tại **Trung tâm API**, chạy `getPage`, `getSubscribedApps` và gửi một tin thử vào Trang. Chỉ ghi nhận đạt khi đúng App ID có trường `messages` và QuangIT nhận đúng tin với chữ ký hợp lệ. `verified` chỉ phản ánh đăng ký trên Trang.
+2. Lưu **Chỉ đọc**. Đăng ký ứng dụng với `context` và `pageHistory`. Quyền mới chỉ có trên Fanpage và cần được cấp riêng. Dùng OAuth PKCE của ứng dụng, kiểm tra `tools/list`, làm mới phiên và thu hồi trên đăng ký thử. Đối chiếu trực tiếp trong Muse xem có thể chờ tin khi chạy nền và thao tác nào yêu cầu xác nhận.
+3. Nhắn hơn 25 tin thử có đánh số sau khi cấp quyền. So sánh mặc định, 5, 15 và 25 với Business Suite. Ghi riêng số mã và số tin có nội dung, kiểm tra tin thứ 21, tin chỉ có ảnh, tin nhân viên và trạng thái đã đọc trước và sau truy vấn. Xác minh mã tin Graph khớp với webhook. [Meta mô tả giới hạn 20 tin chi tiết gần nhất](https://developers.facebook.com/documentation/business-messaging/messenger-platform/conversations). Có mã tin chưa đảm bảo đọc được nội dung.
+4. Muốn kiểm tra bản nháp, cấp thêm quyền trả lời và `draft`, chọn `sources`, `handoff` và lưu **Duyệt trước** với nguồn còn hạn. Kiểm tra bản nháp ngay trong Admin rồi hủy sau thử. Khi có `pageHistory`, máy chủ chặn tự gửi, kể cả nếu Trang trước đó đã lưu chế độ tự động. Thử `/ai off` rồi thu hồi đăng ký. Không đưa token, PSID, tệp hoặc nội dung khách lên báo cáo.
+
+### Lấy N tin gần nhất
+
+Gọi `facebook_page_conversation_messages` với phạm vi `mcp.facebook.page.conversation.messages`. Lấy `conversationRef` từ hộp thư MCP. Bỏ `limit` để lấy tối đa 10 tin. Truyền số nguyên dương an toàn để chọn N. Các giá trị 0, âm, số lẻ, chuỗi và `null` bị từ chối. Ví dụ minh họa tham số cho một cuộc trò chuyện.
+
+```json
+{"conversationRef":"0123456789abcdef01234567","limit":25,"includeAttachments":true}
+```
+
+- QuangIT tìm cuộc trò chuyện một đối một của đúng Trang và khách. Chỉ đọc cuộc còn tin chờ, trong 24 giờ gần nhất và sau mốc cấp quyền, đồng thuận. Máy chủ loại nội dung nhạy cảm, bản ghi bị xóa hoặc đã ACK và kiểm tra lại trước khi trả dữ liệu. Đọc lịch sử không đánh dấu đã xem, ACK, tạo lệnh gửi hay gia hạn cửa sổ trả lời.
+- Máy chủ dùng Graph v27.0, truy vấn `/{PAGE_ID}/conversations` với `platform=messenger` và PSID nội bộ. Tiếp theo là `/{CONVERSATION_ID}/messages` và `/{MESSAGE_ID}` khi cần. Mỗi lượt lấy tối đa 50 bản ghi từ Meta, tiếp tục phân trang tới số tin yêu cầu trong thời gian cho phép. Một tin nhiều ảnh chỉ tính một lần. Tham chiếu tệp cần quyền đọc tệp, `includeAttachments` và bản ghi webhook còn hiệu lực.
+- `effectiveLimit` là N đã áp dụng. `returnedCount` đếm tin đủ điều kiện ở cả hai chiều sau khi loại trùng. `messages` xếp từ cũ tới mới. Đưa `nextCursor` vào `cursor` trong vòng 5 phút để đọc tiếp tin cũ hơn của cùng cuộc và phiên cấp quyền. Mỗi yêu cầu có thể chọn N khác.
+- Hết lịch sử khả dụng thì `nextCursor=null` và `partial=false`. Nếu lịch sử chưa đầy đủ, xem `reason` và dừng soạn tự động. Ví dụ, khi đọc được 20 trong 25 tin rồi Meta chặn, kết quả có `partial=true`. Nếu mất quyền, yêu cầu thất bại và không trả nội dung. `readTag` chỉ ghi nhận thẻ Meta gửi kèm. Thiếu thẻ chưa đủ để kết luận chưa đọc.
+- [Trình xử lý mẫu](../examples/facebook-agent.js) nhận `limit` qua `handleConversation` hoặc `watchFacebook`. Khi quyền mới được cấp, mẫu chỉ tạo nháp cho tin đến mới nhất khớp phiên bản. Nếu ngữ cảnh thiếu hoặc nhân viên đã trả lời, chuyển người kiểm tra. Hai công cụ cũ vẫn dùng giới hạn riêng. `facebook_conversation_messages` trả tin chờ cục bộ, mặc định 5, tối đa 10. `facebook_conversation_context` dùng chính sách 1–30 lượt.
 
 ## Cầu nối ngoài tùy chọn qua fbchat-v2
 
@@ -284,7 +309,7 @@ Ngừng cầu nối, hủy đăng ký Trang nếu cần, thu hồi khóa có li�
 2. Đăng ký ứng dụng với quyền ngữ cảnh, sự kiện, chuyển nhân viên, nguồn, gửi và bản nháp. Chọn ACK nếu muốn xóa nội dung sau xử lý. Quyền gửi và chế độ tự động là hai điều kiện riêng. Ứng dụng cũ giữ quyền đã cấp, cần đăng ký lại để nhận thêm quyền. Ứng dụng có quyền mới mặc định duyệt trước khi chưa lưu quy tắc. Cấu hình chờ theo từng đăng ký trong khoảng 2–300 giây, mặc định 25 giây.
 3. Kết nối OAuth. Lấy công cụ bằng `tools/list`. Chạy [trình xử lý mẫu](../examples/facebook-agent.js) trong ứng dụng Agent với Node 22 trở lên. QuangIT không cài sẵn mô hình hay khóa AI. Agent không cần mở cổng nhận nếu sử dụng luồng chờ. Khi dùng webhook, xác minh chữ ký rồi gọi `facebook_message_get` theo mã tin, dùng chung hàm xử lý hội thoại.
 4. Nhắn thử một câu bình thường. Kiểm tra bản nháp, nguồn và mã hội thoại, chọn **Duyệt và thực hiện**. Tin được cấp một lần cho tiến trình gửi. Khi khách sửa tin, bản nháp cũ mất hiệu lực. Khi khách thu hồi, QuangIT xóa nội dung và hủy phản hồi còn chờ. Có thể dừng riêng một hội thoại bằng **Nhân viên tiếp nhận**. Chỉ chủ tài khoản giao lại cho AI.
-5. Để trả lời tự động, chọn **Tự động**, giới hạn giờ và số lượt. Để dừng, chuyển **Chỉ đọc**, tạm dừng ứng dụng hoặc thu hồi OAuth. Kiểm tra các phản hồi chưa rõ trên Messenger trước khi thao tác tiếp. Khi quay lui, tạm dừng ứng dụng và tiến trình, xử lý hàng đợi, sau đó khôi phục đồng bộ web và worker. Phiên bản trước yêu cầu người nhắn mở AI.
+5. Với đăng ký không dùng `pageHistory` và cho phép tự gửi, chọn **Tự động**, giới hạn giờ và số lượt. Để dừng, chuyển **Chỉ đọc**, tạm dừng ứng dụng hoặc thu hồi OAuth. Kiểm tra các phản hồi chưa rõ trên Messenger trước khi thao tác tiếp. Khi quay lui, tạm dừng ứng dụng và tiến trình, xử lý hàng đợi, sau đó khôi phục đồng bộ web và worker. Phiên bản trước yêu cầu người nhắn mở AI.
 
 ### Chạy ứng dụng
 

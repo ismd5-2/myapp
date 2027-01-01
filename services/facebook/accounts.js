@@ -7,6 +7,7 @@ const { eligible, channels, fromEnv, kind, connectionIssues, goDiagnostic } = re
 const keys = [
   "FB_MESSENGER_OWNER_ID",
   "FB_PAGE_ID",
+  "FB_PAGE_APP_ID",
   "FB_PAGE_APP_SECRET",
   "FB_PAGE_ACCESS_TOKEN",
   "FB_PAGE_VERIFY_TOKEN",

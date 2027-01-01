@@ -112,10 +112,35 @@ test(
       await page.setBypassServiceWorker(true);
       await page.setRequestInterception(true);
       const errors = [];
-      let executions = 0;
+      let executions = 0,
+        simulateHistory = false;
+      const previews = [],
+        conversationRef = "a".repeat(24);
       page.on("pageerror", err => errors.push(err.message));
       page.on("request", req => {
         if (!req.url().startsWith(base + "/") && !/^(data|blob):/.test(req.url())) return void req.abort();
+        if (simulateHistory && req.url().includes("/mcp/facebook/api/page/")) {
+          const action = req.url().split("/").at(-1);
+          const payload = JSON.parse(req.postData() || "{}");
+          const respond = data =>
+            req.respond({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ status: true, code: 200, data })
+            });
+          if (action === "catalog") return void respond({ methods: ["messages", "pageConversationMessages"] });
+          if (action === "preview") {
+            if (payload.method === "pageConversationMessages") previews.push(payload.params);
+            return void respond({ ticket: "example", preview: { limit: payload.params.limit ?? 10 } });
+          }
+          if (action === "execute" && payload.method === "messages")
+            return void respond({
+              messages: [{ conversationRef, sentAt: new Date().toISOString(), text: "Page test" }]
+            });
+          if (action === "execute" && payload.method === "pageConversationMessages")
+            return void respond({ nextCursor: "internalCursor", messages: [], partial: false });
+          return void req.abort();
+        }
         if (req.url().endsWith("/execute")) {
           executions++;
           if (!req.url().endsWith("/page/execute")) return void req.abort();
@@ -169,6 +194,34 @@ test(
       );
       await expectFit();
       assert.equal(executions, 1);
+      simulateHistory = true;
+      await click("[data-api-action=refresh]");
+      await page.waitForFunction(sel => document.querySelector(sel)?.value === "messages", {}, methods);
+      await click(preview);
+      await click(execute);
+      await click(".swal2-confirm");
+      await page.waitForFunction(() => document.body.innerText.includes("Page test"));
+      await page.select(methods, "pageConversationMessages");
+      const count = "[data-api-input=apiHistoryLimit]";
+      await page.waitForSelector(count);
+      assert.equal(await page.$eval(count, n => n.value), "");
+      await click(preview);
+      await page.waitForSelector(execute);
+      assert.deepEqual(previews.at(-1), { conversationRef });
+      await page.type(count, "25");
+      assert.equal(await page.$(execute), null);
+      await click(preview);
+      await page.waitForSelector(execute);
+      assert.deepEqual(previews.at(-1), { conversationRef, limit: 25 });
+      await click(execute);
+      await click(".swal2-confirm");
+      const next = "[data-api-action=apiNext]";
+      await page.waitForSelector(next);
+      assert.ok(!(await page.content()).includes("internalCursor"));
+      await expectFit();
+      await click(next);
+      await page.waitForSelector(execute);
+      assert.deepEqual(previews.at(-1), { conversationRef, limit: 25, cursor: "internalCursor" });
       assert.deepEqual(errors, []);
       await context.close();
     }

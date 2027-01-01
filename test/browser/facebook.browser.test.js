@@ -128,6 +128,7 @@ test(
           await enter("label", channel === "page" ? "Office" : "Personal");
           await enter("account", channel === "page" ? settings.FB_PAGE_ID : settings.FB_PERSONAL_ID);
           if (channel === "page") {
+            await enter("appId", "123456789000");
             await enter("token", settings.FB_PAGE_ACCESS_TOKEN);
             await enter("appSecret", settings.FB_PAGE_APP_SECRET);
             await enter("verify", settings.FB_PAGE_VERIFY_TOKEN);
@@ -419,6 +420,10 @@ test(
         assert.equal(await page.$eval(channel, n => n.value), "page");
         assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), false);
         assert.equal(await page.$eval("#mcp-facebookPhotos", n => n.disabled), true);
+        await click("#mcp-fbGrant_pageHistory");
+        assert.equal(await page.$eval("#mcp-fbGrant_context", n => n.checked), true);
+        await click("#mcp-fbGrant_context");
+        assert.equal(await page.$eval("#mcp-fbGrant_pageHistory", n => n.checked), false);
         await click("#mcp-facebookAttachments");
         await click("#mcp-facebookReply");
         await click("#mcp-facebookPhotos");
@@ -427,6 +432,7 @@ test(
         await click("#mcp-facebookNotify");
         await page.select(channel, "personal");
         assert.equal(await page.$eval("#mcp-facebookNotify", n => n.disabled), true);
+        assert.ok(await page.$eval("#mcp-fbGrant_pageHistory", n => n.disabled && !n.offsetWidth));
         await click("#mcp-facebookConversations");
         await click("#mcp-facebookRecent");
         for (const option of ["Attachments", "Photos"])
