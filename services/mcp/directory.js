@@ -29,6 +29,7 @@ const special = {
       ])
     )
   ),
+  chatgpt_exchange: ["role=admin", "system.write", "secrets.write"],
   task_status: ["tasks.read"],
   task_watchlist: ["tasks.read"],
   system_health: ["system.read"],
@@ -92,6 +93,7 @@ function directory(user, enabled = false, actions = {}, facebookChannels) {
             "mika_task_cancel",
             "task_retry_request",
             "notifyvn_send",
+            "chatgpt_exchange",
             "facebook_reply_send",
             ...facebook.writes,
             "facebook_photo_upload",

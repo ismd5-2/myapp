@@ -58,7 +58,10 @@ window.renderMcp = (panel, active) => {
   root.append(review, message, summary, workspace);
   panel.replaceChildren(root);
   const handle = /^#mcp-request=([\w-]{43})$/.exec(location.hash)?.[1];
-  if (handle) history.replaceState(history.state, "", location.pathname + location.search);
+  const planCallback = location.hash.startsWith("#chatgpt=")
+    ? Object.fromEntries(new URLSearchParams(location.hash.slice(9)))
+    : null;
+  if (handle || planCallback) history.replaceState(history.state, "", location.pathname + location.search);
   let timer,
     expires,
     clearPreview,
@@ -274,6 +277,13 @@ window.renderMcp = (panel, active) => {
     const redirect = input("redirectUri", 512, "url");
     redirect.placeholder = "https://app.example.com/callback";
     hint(redirect, "redirectHint");
+    if (data.canChatgpt && data.endpoint)
+      redirect.parentElement.append(
+        button("cg_preset", "light-primary", () => {
+          redirect.value = new URL(data.endpoint).origin + "/mcp/chatgpt/local";
+          if (!name.value) name.value = t("chatgpt");
+        })
+      );
     const choices = el("fieldset", "", "col-12");
     choices.append(el("legend", t("choose"), "form-label required"));
     const options = box("row g-3");
@@ -1093,7 +1103,13 @@ window.renderMcp = (panel, active) => {
         pane.append(container);
       }
     }
-    if (data.canManage && !sending && !client.parameters && client.tool !== "task_retry_request") {
+    if (
+      data.canManage &&
+      !sending &&
+      !client.parameters &&
+      client.tool !== "task_retry_request" &&
+      client.tool !== "chatgpt_exchange"
+    ) {
       const preview = tab("preview");
       if (canPreview(client)) {
         const result = box("mt-4");
@@ -1534,6 +1550,7 @@ window.renderMcp = (panel, active) => {
       if (client.parameters) card.append(note(client.tool + "Hint", "warning"));
       if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
+      if (client.tool === "chatgpt_exchange") card.append(note("chatgpt_exchangeHint"));
       const background = (client.durationHours ?? 8) !== 8;
       card.append(note(background ? "longWarning" : "loginWarning", background ? "warning" : "info"));
       const decide = accept =>
@@ -1602,7 +1619,19 @@ window.renderMcp = (panel, active) => {
   socket?.on("permissions:changed", permissionsChanged);
   for (const event of ["mcp:changed", "connect"]) socket?.on(event, changed);
   loading();
-  refresh().then(inspect);
+  refresh().then(async () => {
+    if (planCallback && data?.canChatgpt && live()) {
+      const pane = root.querySelector("#mcp-nav-chatgpt");
+      await act({
+        perform: async () => {
+          const state = await request("/chatgpt/view", "POST", {});
+          const res = await request("/chatgpt/finish", "POST", { ...planCallback, revision: state.revision });
+          App.toast(t(res.error ? "cg_" + res.error : "cg_connected"), !!res.error);
+        }
+      });
+      if (live() && pane) window.bootstrap.Tab.getOrCreateInstance(pane).show();
+    } else await inspect();
+  });
   return () => {
     controller.abort();
     closeForm();

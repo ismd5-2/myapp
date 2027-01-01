@@ -348,6 +348,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           loadScript("/api/admin/assets/js/mcp.js"),
           loadScript("/api/admin/assets/js/mcp-zalo.js"),
           loadScript("/api/admin/assets/js/mcp-desk.js"),
+          loadScript("/api/admin/assets/js/mcp-chatgpt.js"),
           loadScript("/api/admin/assets/js/mcp-workspace.js")
         ]);
         const active = () => !destroyed && current === id && generation === viewGeneration && host.isConnected;

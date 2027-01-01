@@ -251,6 +251,7 @@ async function dispatch(req, origin, signal) {
             "facebook_messages_list",
             "zalo_group_send",
             "notifyvn_send",
+            "chatgpt_exchange",
             "task_retry_request",
             "mika_task_propose"
           ].includes(client.tool))

@@ -57,6 +57,9 @@ function loadDictionary(lang) {
   Object.assign(dictionary.mcp, telegram.mcp);
   dictionary.core_help.mcp.controls += "\n" + telegram.mcp.telegram_group_sendHint;
   for (const [field, value] of Object.entries(telegram.mcpHelp)) dictionary.core_help.mcp[field] += "\n" + value;
+  const chatgpt = read("chatgpt/" + lang + ".json");
+  Object.assign(dictionary.mcp, chatgpt.mcp);
+  for (const [field, value] of Object.entries(chatgpt.help)) dictionary.core_help.mcp[field] += "\n" + value;
   const facebook = read("facebook/" + lang + ".json");
   Object.assign(dictionary.mcp, facebook.mcp);
   dictionary.egress.facebook = facebook.mcp.fbTitle;

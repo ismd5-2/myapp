@@ -1075,6 +1075,17 @@ for (const platform of ["many", false, true, "ops"])
               };
             });
             const read = (tool, args = {}) => catalog.read(subject, { tool, owner: subject._id }, args);
+            const agent = require("../../services/mcp/chatgpt/store");
+            assert.equal(await read("chatgpt_status"), null);
+            const data = agent.initial();
+            data.tasks.push({ state: "draft", text: "PRIVATE_DRAFT", expires: Date.now() + 60000 });
+            const account = await agent.Account.create({
+              _id: subject._id,
+              enabled: false,
+              secret: require("../../services/secretCrypto").encrypt(JSON.stringify(data))
+            });
+            t.after(() => account.deleteOne());
+            assert.equal((await read("chatgpt_status")).pending, 1);
             const { items } = await read("cloudflare_zones");
             assert.equal(await read("dns_list", { zoneRef: "0".repeat(16) }), null);
             assert.equal(dns.mock.callCount(), 0);

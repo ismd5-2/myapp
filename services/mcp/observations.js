@@ -648,6 +648,8 @@ function advanced(...args) {
   add(...args);
   tools[args[0]].advanced = true;
 }
+require("./chatgpt/status").install(advanced);
+tools.chatgpt_status.adminOnly = true;
 require("./evidence").install(advanced);
 require("./infrastructure").install(advanced, { nodes, digest, tools });
 require("./dataHealth").install(advanced, { digest });
