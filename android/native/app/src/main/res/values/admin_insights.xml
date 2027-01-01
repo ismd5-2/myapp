@@ -1,0 +1,30 @@
+<resources>
+    <string name="ops_manual">Manual</string>
+    <string name="ops_scheduled">Scheduled</string>
+    <string name="ops_release">Release</string>
+    <string name="ops_recovery">Recovery</string>
+    <string name="ops_import">Imported</string>
+    <string name="ops_other">Other</string>
+    <string name="ops_idle">Idle</string>
+    <string name="ops_success">Succeeded</string>
+    <string name="ops_interrupted">Interrupted</string>
+    <string name="ops_action">Action</string>
+    <string name="ops_resource">Resource</string>
+    <string name="ops_request">Request ID</string>
+    <string name="ops_enabled">Enabled</string>
+    <string name="ops_disabled">Disabled</string>
+    <string name="ops_next">Next run · %1$s</string>
+    <string name="ops_history">Run history</string>
+    <string name="ops_actor">Performed by %1$s</string>
+    <string name="ops_ready">Verified for recovery</string>
+    <string name="ops_unready">Recovery checks incomplete</string>
+    <string name="ops_unknown">No verification record</string>
+    <string name="ops_checked">Last check · %1$s</string>
+    <string name="ops_rollout">Rollout · %1$s%%</string>
+    <string name="ops_preview">Check access</string>
+    <string name="ops_account">User ID (blank for my account)</string>
+    <string name="ops_incidents">Open incidents on this release · %1$d</string>
+    <string name="ops_transition">Change incident status</string>
+    <string name="ops_note">Note for the incident timeline</string>
+    <string name="ops_unknown_state">Unknown</string>
+</resources>

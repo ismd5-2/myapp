@@ -160,9 +160,37 @@ internal class MemberActions(
         val ui = read()
         val viewer = ui.session as? SessionSnapshot.Verified ?: return
         if (!foreground() || ui.busy || ui.inboxOpen || ui.screen != Screen.DASHBOARD ||
-            !ui.adminSection.permitted(viewer.admin) || ui.adminSection !in setOf(AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT) ||
+            !ui.adminSection.permitted(viewer.admin) || ui.adminSection !in DeskFilter.searchable ||
             !filter.valid(ui.adminSection)) return
         write(ui.copy(deskFilter = filter, adminPage = 1, adminContent = null, selectedOperation = null, adminError = false))
+    }
+
+    fun drill(command: AdminDrill?) {
+        val ui = read()
+        val user = ui.session as? SessionSnapshot.Verified ?: return
+        val content = ui.adminContent ?: return
+        if (!foreground() || ui.busy || ui.inboxOpen || ui.screen != Screen.DASHBOARD ||
+            !ui.adminSection.permitted(user.admin)) return
+        if (command == null) {
+            write(ui.copy(adminContent = content.copy(drill = null)))
+            return
+        }
+        operation {
+            val result = try {
+                withContext(Dispatchers.IO) { api.drill(ui.adminSection, user.admin, user.userId, content, command) }
+            } catch (_: DeskChanged) { null }
+            catch (e: HttpFailure) {
+                if (e.code !in setOf(404, 409)) throw e
+                null
+            }
+            if (active(user.userId) && read().screen == Screen.DASHBOARD && read().adminContent === content) {
+                when (result) {
+                    null -> write(read().copy(adminContent = null, noticeId = R.string.order_changed))
+                    DrillResult.Updated -> write(read().copy(adminContent = null, noticeId = R.string.desk_saved))
+                    else -> write(read().copy(adminContent = content.copy(drill = result)))
+                }
+            }
+        }
     }
 
     fun deskAction(item: DeskItem, command: DeskAction) {

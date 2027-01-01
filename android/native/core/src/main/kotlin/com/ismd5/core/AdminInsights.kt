@@ -1,0 +1,105 @@
+package com.ismd5.core
+
+import kotlinx.serialization.json.*
+
+private val featureKey = Regex("[a-z][a-z0-9_.-]{2,80}")
+private fun JsonObject.percent() = (get("rollout") as? JsonPrimitive)
+    ?.takeUnless { it.isString }?.doubleOrNull?.takeIf { it in 0.0..100.0 } ?: throw ProtocolFailure()
+
+sealed interface Insight {
+    data class Schedule(val id: String, val enabled: Boolean, val status: String, val next: String) : Insight
+    data class Archive(val origin: String, val bytes: Long?, val sha: String, val checked: String, val ready: Boolean?) : Insight
+    data class Flag(val key: String, val enabled: Boolean, val rollout: Double) : Insight
+    data class Audit(val actor: String, val request: String) : Insight
+}
+
+internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (section) {
+    AdminSection.CRON -> Insight.Schedule(row.id("_id"), row.flag("enabled"), row.display("lastStatus", 20), row.display("nextRunAt", 40))
+    AdminSection.AUDIT -> Insight.Audit((row["actor"] as? JsonObject)?.display("name", 100)
+        .orEmpty().ifBlank { (row["actorSnapshot"] as? JsonObject)?.display("name", 100).orEmpty() },
+        row.display("requestId", 160).takeIf { Regex("[a-zA-Z0-9_.:-]{1,160}").matches(it) }.orEmpty())
+    AdminSection.FEATURES -> Insight.Flag(row.text("key").takeIf(featureKey::matches) ?: throw ProtocolFailure(),
+        row.flag("enabled"), row.percent())
+    AdminSection.BACKUPS -> {
+        val proof = row["evidence"] as? JsonObject
+        Insight.Archive(row.display("origin", 20), row.amount("sizeBytes"),
+            row.display("releaseSha", 41).takeIf { it.matches(Regex("[a-f0-9]{40}")) }.orEmpty(),
+            proof?.display("checkedAt", 40).orEmpty(),
+            proof?.let { it.flag("intact") && it.flag("recoveryReady") })
+    }
+    else -> null
+}
+
+sealed interface AdminDrill {
+    data class Runs(val job: String, val page: Int = 1, val status: String = "") : AdminDrill
+    data class Preview(val key: String, val user: String = "") : AdminDrill
+    data class Transition(val incident: DeskItem, val state: String, val note: String) : AdminDrill
+    companion object {
+        val transitions = listOf("investigating", "monitoring", "resolved", "open")
+        val outcomes = listOf("", "failed", "interrupted", "success", "running")
+    }
+}
+
+data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
+sealed interface DrillResult {
+    data class History(val query: AdminDrill.Runs, val rows: List<RunSummary>, val more: Boolean) : DrillResult
+    data class Evaluation(val key: String, val user: String, val enabled: Boolean, val rollout: Double,
+                          val incidents: Long?) : DrillResult
+    data object Updated : DrillResult
+}
+
+fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
+                    content: AdminContent, command: AdminDrill): DrillResult {
+    require(section.permitted(access) && objectId.matches(viewer))
+    return when (command) {
+        is AdminDrill.Runs -> {
+            require(section == AdminSection.CRON && objectId.matches(command.job) && command.page in 1..10000 &&
+                command.status in AdminDrill.outcomes &&
+                content.rows.count { (it.insight as? Insight.Schedule)?.id == command.job } == 1)
+            val result = request(section.path + "/" + command.job + "/runs", extraQuery = buildList {
+                add("page" to command.page.toString())
+                add("limit" to "10")
+                if (command.status.isNotEmpty()) add("status" to command.status)
+            })
+            val rows = result.items()
+            if (rows.size > 10) throw ProtocolFailure()
+            DrillResult.History(command, rows.map {
+                if (it.id("job") != command.job) throw ProtocolFailure()
+                RunSummary(it.display("startedAt", 40), it.display("status", 24), it.display("trigger", 16), it.amount("durationMs"))
+            }, result.number("total") > command.page * 10)
+        }
+        is AdminDrill.Preview -> {
+            require(section == AdminSection.FEATURES && featureKey.matches(command.key) &&
+                content.rows.count { (it.insight as? Insight.Flag)?.key == command.key } == 1 &&
+                (command.user.isEmpty() || access.can("users.read") && objectId.matches(command.user)))
+            val user = command.user.ifBlank { viewer }
+            val result = request(section.path + "/" + command.key + "/preview",
+                query = if (command.user.isEmpty()) null else "userId" to user)
+            if (result.id("userId") != user || result.text("key") != command.key) throw ProtocolFailure()
+            DrillResult.Evaluation(command.key, user, result.flag("enabled"), result.percent(),
+                result.amount("openOnRelease")?.takeIf { access.can("incidents.read") })
+        }
+        is AdminDrill.Transition -> {
+            val old = command.incident
+            require(section == AdminSection.INCIDENTS && access.can("incidents.write") &&
+                old.section == section && objectId.matches(old.id) && content.rows.count { it.desk == old } == 1 &&
+                command.state in AdminDrill.transitions && command.state != old.status &&
+                command.note.length <= 500 && command.note.none(Char::isISOControl))
+            // The server freezes this single incident's revision, checks for active repairs and rejects stale writes.
+            val plan = request(section.path + "/bulk/preview", buildJsonObject {
+                putJsonArray("ids") { add(old.id) }
+                put("action", "status")
+                put("status", command.state)
+                put("note", command.note.trim())
+            })
+            val id = plan.id()
+            if ("chunked" in plan || plan.number("total") != 1L || plan.text("status") != command.state) throw DeskChanged()
+            val fresh = DeskItem.from(section, request(section.path + "/" + old.id).obj("item"))
+            if (fresh == null || fresh.copy(ownerLabel = old.ownerLabel) != old) throw DeskChanged()
+            val result = request(section.path + "/bulk/" + id + "/apply", buildJsonObject {})
+            if (result.number("updated") != 1L || result.number("skipped") != 0L || result.number("unchanged") != 0L)
+                throw DeskChanged()
+            DrillResult.Updated
+        }
+    }
+}

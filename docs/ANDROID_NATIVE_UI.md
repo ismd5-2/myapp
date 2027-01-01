@@ -36,6 +36,14 @@ Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, x
 - Lọc tác vụ theo tên, mã hoặc trạng thái. Khi có quyền đọc và ghi hàng đợi, kiểm tra kỹ tác động cũ trước khi xác nhận chạy lại tác vụ lỗi hoặc đã hủy. Chỉ lệnh đang chờ mới có thể hủy. Ứng dụng đọc lại trước khi ghi và không gửi lại lệnh nếu mất phản hồi.
 - Lọc phiếu theo trạng thái ở cả hai giao diện. Admin có thể kết hợp từ khóa với phiếu chưa phân công hoặc của chính mình.
 
+## Điều tra và vận hành
+
+- Trong Nhật ký, tìm theo từ khóa hoặc chọn hành động, tài nguyên hay mã yêu cầu để tra cứu chính xác. Dữ liệu chỉ gồm tóm tắt và người thao tác.
+- Trong Cron, lọc lịch theo lần chạy gần nhất. Mở lịch sử của từng lịch và lọc kết quả để xem nguồn kích hoạt, thời điểm và thời lượng.
+- Trong Sao lưu, tìm mã hoặc lọc nguồn tạo. Đối chiếu dung lượng, phiên bản và lần xác minh. Chỉ coi là sẵn sàng khôi phục khi máy chủ xác nhận cả tính toàn vẹn và khả năng phục hồi.
+- Trong Tính năng, kiểm tra hiệu lực cho chính mình. Cần thêm quyền đọc người dùng để nhập mã tài khoản khác. Thao tác này không sửa cấu hình triển khai.
+- Trong Sự cố, chọn đổi trạng thái, thêm ghi chú nếu cần rồi xác nhận. Mỗi lần chỉ xử lý một sự cố có quyền ghi. Nếu dữ liệu đã đổi, xem lại trước khi thao tác tiếp.
+
 ## Quản trị cửa hàng
 
 - Với quyền `commerce.read`, tìm sản phẩm theo từ khóa kết hợp loại sản phẩm và lọc đơn đã giao hoặc đã hoàn. Đơn Telegram Stars hiển thị đơn vị XTR. Danh sách quản trị loại bỏ nội dung bàn giao.

@@ -1,0 +1,30 @@
+<resources>
+    <string name="ops_manual">Thủ công</string>
+    <string name="ops_scheduled">Theo lịch</string>
+    <string name="ops_release">Phát hành</string>
+    <string name="ops_recovery">Khôi phục</string>
+    <string name="ops_import">Nhập vào</string>
+    <string name="ops_other">Khác</string>
+    <string name="ops_idle">Chưa chạy</string>
+    <string name="ops_success">Thành công</string>
+    <string name="ops_interrupted">Gián đoạn</string>
+    <string name="ops_action">Hành động</string>
+    <string name="ops_resource">Tài nguyên</string>
+    <string name="ops_request">Mã yêu cầu</string>
+    <string name="ops_enabled">Đang bật</string>
+    <string name="ops_disabled">Đang tắt</string>
+    <string name="ops_next">Lần chạy tới · %1$s</string>
+    <string name="ops_history">Lịch sử chạy</string>
+    <string name="ops_actor">Người thao tác · %1$s</string>
+    <string name="ops_ready">Đã xác minh đủ điều kiện khôi phục</string>
+    <string name="ops_unready">Chưa đủ điều kiện khôi phục</string>
+    <string name="ops_unknown">Chưa có kết quả xác minh</string>
+    <string name="ops_checked">Lần kiểm tra · %1$s</string>
+    <string name="ops_rollout">Tỷ lệ triển khai · %1$s%%</string>
+    <string name="ops_preview">Kiểm tra áp dụng</string>
+    <string name="ops_account">Mã người dùng (để trống nếu kiểm tra cho tôi)</string>
+    <string name="ops_incidents">Sự cố đang mở của phiên bản này · %1$d</string>
+    <string name="ops_transition">Đổi trạng thái sự cố</string>
+    <string name="ops_note">Ghi chú trong lịch sử sự cố</string>
+    <string name="ops_unknown_state">Chưa xác định</string>
+</resources>

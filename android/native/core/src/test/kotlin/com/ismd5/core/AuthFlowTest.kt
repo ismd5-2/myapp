@@ -877,4 +877,92 @@ class AuthFlowTest {
         assertEquals("Legacy", result.sessions.single().agent)
     }
 
+
+    @Test fun auditAndBackupUseSummaryFiltersAndOnlyDiscloseSafeFields() {
+        server.enqueue(response(data = """{"items":[{"action":"user.edit","requestId":"ref-1","actor":{"name":"A"},"metadata":"private"}],"total":21}"""))
+        val audit = api.adminPage(AdminSection.AUDIT, 1, "", null, desk = DeskFilter("user.edit","action"))
+        val query = server.takeRequest().requestUrl!!
+        assertEquals("summary", query.queryParameter("view"))
+        assertEquals("user.edit", query.queryParameter("action"))
+        assertTrue(audit.hasNext)
+        assertFalse(audit.toString().contains("private"))
+        assertEquals(Insight.Audit("A", "ref-1"), audit.rows.single().insight)
+        server.enqueue(response(data = """{"items":[{"id":"2026-12-31T00-00-00.000Z","origin":"manual","sizeBytes":120,"evidence":{"intact":false,"recoveryReady":true},"path":"private"}],"total":1}"""))
+        val data = api.adminPage(AdminSection.BACKUPS, 1, "", null, desk = DeskFilter("2026", "manual"))
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("manual", url.queryParameter("origin"))
+        assertNull(url.queryParameter("status"))
+        assertFalse(data.toString().contains("private"))
+        assertEquals(false, (data.rows.single().insight as Insight.Archive).ready)
+    }
+
+    @Test fun scheduledHistoryBindsRowsToJobAndHidesRequestBodies() {
+        val grant = AdminAccess(true,setOf("cron.read"))
+        server.enqueue(response(data = """{"items":[{"_id":"$sku","name":"Backup","enabled":true,"request":"hidden"}]}"""))
+        val list = api.adminContent(AdminSection.CRON)
+        server.takeRequest()
+        assertFalse(list.toString().contains("hidden"))
+        val cmd = AdminDrill.Runs(sku,2,"failed")
+        assertThrows(IllegalArgumentException::class.java) { api.drill(AdminSection.CRON,grant,customer,list,cmd.copy(job=customer)) }
+        server.enqueue(response(data = """{"items":[{"job":"$sku","status":"failed","message":"hidden","durationMs":20}],"total":21}"""))
+        val result = api.drill(AdminSection.CRON,grant,customer,list,cmd) as DrillResult.History
+        assertTrue(result.more)
+        assertFalse(result.toString().contains("hidden"))
+        assertEquals("/api/admin/cron/$sku/runs?page=2&limit=10&status=failed",server.takeRequest().path)
+        server.enqueue(response(data = """{"items":[{"job":"$customer"}],"total":1}"""))
+        assertThrows(ProtocolFailure::class.java) { api.drill(AdminSection.CRON,grant,customer,list,cmd) }
+    }
+
+    @Test fun flagPreviewRejectsCrossAccountResultsAndRequiresUsersRead() {
+        val grant = AdminAccess(true,setOf("features.read"))
+        val section = AdminSection.FEATURES
+        val flags = (1..21).joinToString(",") { """{"name":"Test","key":"test.$it","enabled":true,"rollout":50,"users":["hidden"]}""" }
+        server.enqueue(response(data = "[$flags]"))
+        val list = api.adminContent(section,2)
+        assertEquals(section.path,server.takeRequest().path)
+        assertEquals(1,list.rows.size)
+        assertFalse(list.toString().contains("hidden"))
+        val cmd = AdminDrill.Preview("test.21")
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,grant,customer,list,cmd.copy(user=sku)) }
+        val result = """{"key":"test.21","userId":"$sku","enabled":false,"rollout":50,"openOnRelease":7}"""
+        server.enqueue(response(data = result))
+        assertThrows(ProtocolFailure::class.java) { api.drill(section,grant,customer,list,cmd) }
+        server.takeRequest()
+        server.enqueue(response(data = result))
+        val preview = api.drill(section,AdminAccess(true,grant.allowed+"users.read"),customer,list,cmd.copy(user=sku)) as DrillResult.Evaluation
+        assertFalse(preview.enabled)
+        assertNull(preview.incidents)
+        assertEquals("/api/admin/core/features/test.21/preview?userId=$sku", server.takeRequest().path)
+    }
+
+    @Test fun incidentTransitionVerifiesPlanAndAbortsWhenChanged() {
+        guest()
+        val section = AdminSection.INCIDENTS
+        val grant = AdminAccess(true, setOf("incidents.write"))
+        val row = """{"_id":"$sku","title":"Outage","status":"open","count":3}"""
+        server.enqueue(response(data = """{"items":[$row]}"""))
+        val list = api.adminContent(section)
+        server.takeRequest()
+        val cmd = AdminDrill.Transition(list.rows.single().desk!!, "resolved","done")
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,AdminAccess(true,setOf("incidents.read")),customer,list,cmd) }
+        for (changed in listOf(true,false)) {
+            server.enqueue(response(data = """{"id":"$customer","status":"resolved","total":1}"""))
+            val detail = if (changed) row.replace("open","monitoring") else row
+            server.enqueue(response(data = """{"item":$detail}"""))
+            if (changed) assertThrows(DeskChanged::class.java) { api.drill(section,grant,customer,list,cmd) }
+            else {
+                server.enqueue(response(data = """{"updated":1,"unchanged":0,"skipped":0}"""))
+                assertEquals(DrillResult.Updated,api.drill(section,grant,customer,list,cmd))
+            }
+            val plan = server.takeRequest()
+            assertEquals("/api/admin/core/incidents/bulk/preview",plan.path)
+            assertTrue(plan.body.readUtf8().contains(""""ids":["$sku"]"""))
+            assertEquals("/api/admin/core/incidents/$sku",server.takeRequest().path)
+            if (!changed) {
+                val apply = server.takeRequest()
+                assertEquals("/api/admin/core/incidents/bulk/$customer/apply",apply.path)
+                assertEquals("csrf-one",apply.getHeader("X-CSRF-Token"))
+            }
+        }
+    }
 }
