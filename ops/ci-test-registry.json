@@ -24,6 +24,7 @@
     "android/agent/app/src/test/java/com/ismd5/agent/LocalToolsTest.kt",
     "android/agent/app/src/test/java/com/ismd5/agent/MorpheUpdateScreenTest.kt",
     "android/agent/app/src/test/java/com/ismd5/agent/NotificationRelayTest.kt",
+    "android/agent/app/src/test/java/com/ismd5/agent/RecorderSessionTest.kt",
     "android/agent/app/src/test/java/com/ismd5/agent/UpdateExperienceTest.kt",
     "android/native/app/src/test/java/com/ismd5/app/MorpheComposeTest.kt",
     "android/native/app/src/test/java/com/ismd5/app/NativeUpdatesTest.kt",

@@ -79,7 +79,8 @@ class UiShellService : IUiShell.Stub() {
         }
     }
 
-    override fun capture(): String {
+    override fun capture(): String = captureSized(480)
+    @Synchronized override fun captureSized(maxWidth:Int): String {
         checkShell()
         val file = File("/data/local/tmp/uiagent-screen-${Process.myPid()}.png")
         try {
@@ -87,19 +88,7 @@ class UiShellService : IUiShell.Stub() {
             check(file.length() in 1..32_000_000) { "Capture unavailable" }
             val original = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: error("Capture unavailable")
             try {
-                val width = minOf(480, original.width)
-                val height = (original.height.toLong() * width / original.width).toInt()
-                val scaled = android.graphics.Bitmap.createScaledBitmap(original, width, height, true)
-                try {
-                    val bytes = java.io.ByteArrayOutputStream()
-                    for (quality in listOf(55, 35, 20, 10)) {
-                        bytes.reset(); scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, bytes)
-                        if (bytes.size() < 65000) break
-                    }
-                    check(bytes.size() < 65000) { "Frame too large" }
-                    return org.json.JSONObject().put("jpeg", android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP))
-                        .put("width", width).put("height", height).put("screenWidth", original.width).put("screenHeight", original.height).toString()
-                } finally { if (scaled !== original) scaled.recycle() }
+                return FrameEncoder.encode(original,maxWidth)
             } finally { original.recycle() }
         } finally { file.delete() }
     }

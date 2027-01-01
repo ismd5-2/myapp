@@ -11,5 +11,6 @@ interface IUiShell {
     String diagnoseApp(String packageName) = 8;
     String launchApp(String packageName) = 9;
     String captureForOcr() = 10;
+    String captureSized(int maxWidth) = 11;
     void destroy() = 16777114;
 }

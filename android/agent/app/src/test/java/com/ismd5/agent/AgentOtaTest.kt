@@ -58,6 +58,7 @@ class AgentOtaTest {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity=controller.get()
         val root=activity.findViewById<ViewGroup>(android.R.id.content)
+        children(root).first {it.isClickable && it.contentDescription==activity.getString(R.string.nav_more)}.performClick()
         val tab=children(root).first { it.isClickable &&
             it.contentDescription==activity.getString(R.string.ui_tab_settings) }
         tab.performClick()

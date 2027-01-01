@@ -47,11 +47,11 @@ Android Agent, NotifyVN và Native Android đều dùng chuẩn docs/MORPHE_OTA_
 
 ## Android Agent — Postman mở rộng, Recorder, footer Morphe (2026-10-24)
 
-Từ v0.6.14, Android Agent có **6 mục footer** với **Postman** và **Tự động hóa** tách thành hai mục chính, điều hướng qua lại được ngay cả khi nhập request/kịch bản. Không quay lại UI tab bằng button hoặc nhét hai mục trong Cài đặt. Phong cách Android Morphe, vi/en, theme tùy chỉnh, safe-area, responsive 320/390.
+Từ v0.7.0, Android Agent có **5 mục điều hướng** gồm **Tổng quan, Kết nối, Tự động hóa, Postman, Thêm**. Thêm mở Network Inspector, Thông báo và Cài đặt. Giữ bản nháp khi chuyển mục và giữ đường dẫn cập nhật cũ. Không quay lại UI tab bằng button hoặc nhét hai mục trong Cài đặt. Phong cách Android Morphe, vi/en, theme tùy chỉnh, safe-area, responsive 320/390.
 
 **API Client gần Postman PC:** giữ HTTP methods, Basic/Bearer, API Key header/query, OAuth2 token thủ công, Query Params, JSON/raw/form-urlencoded/multipart text-file SAF/GraphQL, cookies phiên, redirects, Collection Runner có xác nhận, status/substring/JSONPath assertions và biến trích xuất, lịch sử không lưu response body, import/export Postman v2.1 có giới hạn. Khóa và request lưu Android Keystore, clipboard export luôn cảnh báo. Không được báo full parity nếu OAuth2 code flow/PKCE, gRPC/WebSocket, Postman scripting/monitor chưa triển khai. Không tắt xác thực TLS, không âm thầm phát request thay đổi dữ liệu.
 
-**Recorder UIAutomation:** chỉ khi người dùng chủ động bật Accessibility recording, thông báo trạng thái đang ghi và tùy chọn Stop/Discard. Thu sự kiện click/scroll thành bước tọa độ/độ trễ để người dùng duyệt/chỉnh/sửa/xóa trước khi chạy, không thu text/password/screenshot hay các thao tác bên trong Agent. Ghi mẫu yêu cầu AutomationGate khóa local; Admin workflow không được chạy đồng thời. Do Accessibility chỉ thấy semantic events, không hứa ghi được mọi cử chỉ raw touch, Canvas/game, hoặc bàn phím. Không triển khai ghi bí mật/chạy kịch bản ngay khi dừng.
+**Ghi thao tác.** Mỗi lúc chỉ có một nguồn ghi. Trên máy, Trợ năng thu chạm và cuộn có thanh nổi, trên Dashboard chỉ nhận lệnh đã xác nhận theo phiên. Giữ bản nháp cho người dùng duyệt, loại chữ nhập và ảnh khỏi các bước. Chỉ bật video khi người dùng đồng ý qua MediaProjection cho phiên đó trên điện thoại. Lưu MP4 không âm thanh trong vùng riêng, xuất thủ công.
 
 Tài liệu chi tiết: [docs/ANDROID_AGENT_POSTMAN_RECORDER.md](docs/ANDROID_AGENT_POSTMAN_RECORDER.md), tiếp tục [docs/ANDROID_AGENT_LOCAL_TOOLS.md](docs/ANDROID_AGENT_LOCAL_TOOLS.md). Kiểm thử Native/Gradle + Fast CI + Android Agent CI, ký cùng signer trên VPS2, không Full CI nếu chưa có yêu cầu.
 
