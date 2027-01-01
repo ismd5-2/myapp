@@ -122,6 +122,16 @@ Cả năm màn hình chỉ đọc. Làm mới để lấy dữ liệu mới nh�
 - **Vận hành → Tình trạng SMTP** phân trang lịch sử theo con trỏ, tách lần kiểm tra kết nối, lần gửi và xác nhận cảnh báo. Xem cần `system.read`, kiểm tra kết nối cần thêm `email.write`.
 - **Website → Ứng dụng di động** tách cấu hình TWA khỏi ISMD5 Native. Kiểm tra khai báo App Links và Passkey theo đúng gói, chứng thư phát hành và quan hệ trong tệp công khai của website. Không thay đổi danh sách tin cậy. Kết quả khai báo không bảo đảm thiết bị đã xác minh tên miền hay đăng nhập được.
 
+## Quản trị → Kết nối → Ứng dụng thời gian thực
+
+- **Tìm ứng dụng** theo tên, mã ứng dụng hoặc mã chủ sở hữu trên máy chủ. Cần `api.read` và Website đã cấu hình Pusher.
+- **Theo dõi kết nối** đối chiếu số kết nối với hạn mức, sự kiện và số lần từ chối tại thời điểm tải. Chọn tải lại để cập nhật. Thiếu mẫu không có nghĩa là không có lưu lượng.
+- **Lịch sử sử dụng** xem 1 giờ theo phút, 24 giờ hoặc 168 giờ theo giờ. Mỗi trang tối đa 12 mẫu, mới nhất trước.
+- **Chặn hoặc bỏ chặn** theo từng ứng dụng. Bỏ chặn không tự bật ứng dụng đã được chủ sở hữu tạm dừng.
+- **Hạn mức** kiểm tra kết nối đồng thời, lượt phát và đọc mỗi giây, dung lượng và số kênh mỗi sự kiện.
+
+Khi chặn hoặc sửa hạn mức cần `api.write`, xác thực gần đây và lý do thay đổi. Đối chiếu đúng mã ứng dụng trước khi xác nhận vì thay đổi có thể ngắt kết nối. Nếu phiên bản đã thay đổi, tải lại để xem số liệu mới.
+
 ## Quản trị → Kết nối → API
 
 Các màn hình cần `api.read`. Khi có thêm `api.write`, hãy đọc tác động và xác nhận trước khi thay đổi. Nếu cấu hình đã đổi, tải lại để kiểm tra.
@@ -170,7 +180,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Sáu nhóm điều hướng và 76 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 77 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.

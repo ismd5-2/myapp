@@ -81,6 +81,7 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.MCP -> listOf("", "paused", "originChanged", "quota")
             AdminSection.API_KEYS -> listOf("", "active", "expired", "revoked")
             AdminSection.API_ROUTES -> listOf("", "enabled", "disabled", "protected")
+            AdminSection.STREAMS -> listOf("")
             AdminSection.FCM -> listOf("", "logs")
             else -> emptyList()
         }

@@ -61,6 +61,9 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.STREAMS -> AdminContent(emptyList(),listOf(AdminRow("","",stream=StreamUsage(
+                    StreamApp("1".repeat(12),"Demo",1,false,false,StreamLimits(25,10,5,10,5)),4,200,2,false))),
+                    streamState="online")
                 AdminSection.LANGUAGES -> AdminContent(emptyList(),listOf(AdminRow("vi","",setting=
                     SettingEntry.Language("vi","Tiếng Việt",true,true,2000,21,5))))
                 AdminSection.MAIL_SERVER -> AdminContent(emptyList(),listOf(AdminRow("SMTP","",setting=

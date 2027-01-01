@@ -31,6 +31,8 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    data class StreamHistory(val app: StreamApp, val hours: Int = 24) : AdminDrill
+    data class EditStream(val change: StreamChange) : AdminDrill
     data class UserReview(val target: AdminUser, val revoke: AccountReport? = null) : AdminDrill
     data class Clock(val before: SiteClock, val zone: String, val format: String) : AdminDrill
     data class ToggleApi(val expected: ApiControl) : AdminDrill
@@ -53,6 +55,7 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class StreamReport(val query: AdminDrill.StreamHistory, val samples: List<StreamSample>) : DrillResult
     data class Account(val report: AccountReport) : DrillResult
     data class Files(val query: AdminDrill.Files, val rows: List<StoredFile>, val more: Boolean) : DrillResult
     data class History(val query: AdminDrill.Runs, val rows: List<RunSummary>, val more: Boolean) : DrillResult
@@ -67,6 +70,8 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
     return when (command) {
         is AdminDrill.ToggleApi -> changeApiControl(section, access, content, command.expected)
         is AdminDrill.UserReview -> reviewUser(section, access, viewer, content, command)
+        is AdminDrill.StreamHistory -> streamHistory(section,content,command)
+        is AdminDrill.EditStream -> updateStream(section,access,content,command.change)
         is AdminDrill.Clock -> saveClock(section, access, content, command)
         is AdminDrill.CancelDelivery -> cancelDelivery(section, content, command.item)
         is AdminDrill.Connection -> updateChannel(section,access,content,command)
