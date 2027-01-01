@@ -50,6 +50,7 @@ internal fun deskLabel(value: String) = when (value) {
     val incidents = section == AdminSection.INCIDENTS
     val support = section == AdminSection.SUPPORT
     val states = when {
+        section.group == AdminGroup.CONNECTIONS -> DeskFilter.channelStates(section)
         section.group == AdminGroup.INFRA -> DeskFilter.infraStates(section)
         section == AdminSection.STORAGE -> listOf("", "files")
         section == AdminSection.SECURITY -> listOf("", "quarantines")
@@ -86,6 +87,7 @@ internal fun deskLabel(value: String) = when (value) {
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
                     { Text(when {
                         section in setOf(AdminSection.TRASH, AdminSection.LOGS, AdminSection.EVENTS, AdminSection.WEBHOOKS) -> activityLabel(state)
+                        section.group == AdminGroup.CONNECTIONS -> channelLabel(section,state)
                         section.group == AdminGroup.INFRA -> infraLabel(state)
                         support -> stateName(state)
                         section == AdminSection.SECURITY -> stringResource(if (state.isEmpty()) R.string.mon_events else R.string.mon_quarantines)

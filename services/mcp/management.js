@@ -149,6 +149,7 @@ async function overview(req) {
   } catch {
     /* Keep stop and removal available after a site URL error. */
   }
+  const summary = req.query?.view === "summary";
   const items = await mapClients(clients, async client => {
     if (sessions.managed(client)) {
       const live =
@@ -170,10 +171,26 @@ async function overview(req) {
         !(await access.principal(client, client.grant)))
     )
       item.authorizedUntil = null;
+    if (summary) {
+      return {
+        id: item.id,
+        name: item.name,
+        tool: item.tool,
+        paused: item.paused,
+        pauseId: item.pauseId,
+        originChanged: item.originChanged,
+        calls: item.calls,
+        lastUsedAt: item.lastUsedAt,
+        authorizedUntil: item.authorizedUntil,
+        dailyUsed: item.dailyUsed,
+        perDay: item.perDay
+      };
+    }
     const bot = botFor(client.tool);
     if (bot && bot.adapter.permit(req.user)) item[bot.key] = await bot.settings.describe(req.user, client);
     return item;
   });
+  if (summary) return { enabled: server.enabled, canManage: access.scoped(req.user), clients: items };
   const options = {};
   for (const { key, adapter, policy } of channels) {
     const choices = server.operations ? await adapter.available(req.user) : { bots: [], groups: [] };
