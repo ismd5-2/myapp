@@ -1650,4 +1650,72 @@ class AuthFlowTest {
             api.adminPage(AdminSection.CSP,1,"",null,desk=DeskFilter(state="expired"))
         }
     }
+
+    @Test fun websiteAnalyticsRequiresBothGrantsAndDoesNotTreatOptOutAsZero() {
+        for (section in listOf(AdminSection.INSTALLS, AdminSection.WEB_ERRORS)) {
+            assertFalse(section.permitted(AdminAccess(true, setOf("settings.read"))))
+            assertFalse(section.permitted(AdminAccess(true, setOf("analytics.read"))))
+            assertTrue(section.permitted(AdminAccess(true, setOf("settings.read", "analytics.read"))))
+        }
+        server.enqueue(response(data = """{"enabled":false,"total":0}"""))
+        assertNull((api.adminContent(AdminSection.INSTALLS).rows.single().website as WebsiteRecord.Installs).count)
+        assertEquals("/api/admin/mobile-app/installs", server.takeRequest().path)
+        server.enqueue(response(data = """{"enabled":true,"items":[
+            {"_id":500,"total":20,"recent":10,"previous":8,"spike":true},
+            {"_id":404,"total":9,"recent":3,"previous":5,"spike":false}]}"""))
+        val errors = api.adminPage(AdminSection.WEB_ERRORS,1,"",null,desk=DeskFilter(state="spike"))
+        assertEquals("HTTP 500",errors.rows.single().title)
+        assertEquals("/api/admin/error-pages/insights",server.takeRequest().path)
+    }
+
+    @Test fun websiteRevisionsShowOnlyFieldNamesAndScope() {
+        server.enqueue(response(data = """[{"scope":"general","changed":["theme","appName"],
+            "actor":"private_value","previous":{"theme":"private_value"}}]"""))
+        val page = api.adminPage(AdminSection.SITE_HISTORY,1,"",null,desk=DeskFilter("theme","general"))
+        assertEquals(2,(page.rows.single().website as WebsiteRecord.Revision).fields.size)
+        assertFalse(page.toString().contains("private_value"))
+        assertEquals("/api/admin/site-settings/history",server.takeRequest().path)
+    }
+
+    @Test fun tableSettingsResolveOverridesThenApplyVariantLimits() {
+        server.enqueue(response(data = """{"defaults":{"mode":"page","pageSize":50,"batchSize":25,"preset":"basic"},
+            "sizes":[10,25,50,100],"tables":{"admin.users":"users","admin.redis-keys":"operations"},
+            "variants":{"admin.redis-keys":{"sizes":[10],"modes":["scroll"]}},
+            "value":{"global":{"pageSize":100},"sections":{"operations":{"preset":"advanced"}},
+            "tables":{"admin.redis-keys":{"batchSize":50}}}}"""))
+        val rows = api.adminPage(AdminSection.TABLES,1,"",null,desk=DeskFilter(state="override")).rows
+        assertEquals(WebsiteRecord.Table("operations","scroll",10,10,"advanced",true),rows.single().website)
+        assertEquals("/api/admin/table-presentation",server.takeRequest().path)
+    }
+
+    @Test fun cancellationNeedsVisibleUnchangedPendingDeliveryAndMatchingReceipt() {
+        guest()
+        val id = "a".repeat(64)
+        val viewer = "b".repeat(24)
+        val grant = AdminAccess(true, setOf("notifications.write"))
+        val section = AdminSection.DELIVERIES
+        val item = """{"id":"$id","status":"pending","title":"private_value","total":15,"processed":0,"skipped":0}"""
+        server.enqueue(response(data = "[$item]"))
+        val content = api.adminContent(section)
+        assertFalse(content.toString().contains("private_value"))
+        assertEquals("/api/admin/notifications/history", server.takeRequest().path)
+        val command = AdminDrill.CancelDelivery(content.rows.single().website as WebsiteRecord.Delivery)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true, emptySet()),viewer,content,command)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,grant,viewer,content,AdminDrill.CancelDelivery(command.item.copy(id="../cancel")))
+        }
+        server.enqueue(response(data = "[$item]".replace("pending","processing")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,grant,viewer,content,command) }
+        assertEquals("GET",server.takeRequest().method)
+        server.enqueue(response(data = "[$item]"))
+        server.enqueue(response(data = item.replace("pending","cancelled")))
+        assertEquals(DrillResult.Updated,api.drill(section,grant,viewer,content,command))
+        assertEquals("GET",server.takeRequest().method)
+        val post = server.takeRequest()
+        assertEquals("POST",post.method)
+        assertEquals("/api/admin/notifications/$id/cancel",post.path)
+        assertEquals("csrf-one",post.getHeader("X-CSRF-Token"))
+    }
 }

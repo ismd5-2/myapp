@@ -61,6 +61,13 @@ Trong Quản trị → Vận hành, các mục xuất hiện theo quyền hiện
 - **Nhật ký hệ thống** lọc theo cảnh báo, lỗi và nhóm mã HTTP. Dùng mã yêu cầu để đối chiếu với mục **Sự kiện nền**, nơi có thể tra mã liên kết, tên và nguồn. Màn hình ẩn nội dung thô, đường dẫn và dữ liệu gửi đi.
 - **Thùng rác** hỗ trợ khôi phục từng sản phẩm, lịch Cron, webhook hoặc sự cố khi máy chủ xác nhận có thể ghi và người dùng có cả hai quyền. Sản phẩm, lịch và webhook được khôi phục ở trạng thái tắt. Không có lệnh xóa vĩnh viễn trong ứng dụng.
 
+## Quản trị → Website
+
+- **Lịch sử Website** cần `settings.read`. Xem 20 lần thay đổi gần nhất. Lọc cài đặt chung hoặc thông báo, tìm theo tên trường như `appName` hay `theme`. Ứng dụng chỉ hiển thị tên trường đã đổi và thời gian.
+- **Lịch gửi thông báo** cần `notifications.write`. Tra cứu 20 lượt gửi gần nhất của chính tài khoản theo tiêu đề và trạng thái. Số đã xử lý bao gồm số người bị bỏ qua. Kiểm tra tiêu đề, giờ và số người nhận trước khi xác nhận **Hủy gửi**. Chỉ lượt đang chờ và chưa xử lý mới được hủy. Máy chủ kiểm tra chủ sở hữu và trạng thái khi ghi. Không thể hoàn tác. Nếu mất kết nối, tải lại để kiểm tra trước khi thao tác tiếp.
+- **Lỗi HTTP** và **Lượt cài ứng dụng web** cần cả `settings.read` lẫn `analytics.read`. Khi tắt thống kê, màn hình báo tắt. Lọc lỗi theo 4xx, 5xx hoặc cảnh báo tăng đột biến của máy chủ. So sánh số lỗi trong 5 phút gần đây, 30 phút liền trước và 24 giờ qua. Số liệu cài đặt là sự kiện cài ứng dụng web có sự đồng ý thống kê trong 30 ngày, không bao gồm tải APK.
+- **Cấu hình bảng** cần `settings.read`. Tìm theo mã bảng hoặc nhóm. Chọn phân trang, cuộn tải thêm hoặc cấu hình riêng. Số dòng hiệu lực theo cài đặt chung, nhóm, từng bảng và giới hạn của bảng. Màn hình này chỉ đọc.
+
 ## Chẩn đoán tác vụ và báo cáo CSP trong Quản trị → Hạ tầng
 
 - **Tác vụ nghi bị kẹt** cần `tasks.read` hoặc `system.read`. Lọc theo tình trạng hết hạn giữ khóa hoặc thiếu tín hiệu. Máy chủ xét tối đa 100 ứng viên trước khi kiểm tra quyền từng tác vụ. Đối chiếu mã và thời điểm cập nhật trên máy chạy trước khi can thiệp. Tín hiệu trễ không chứng minh tác vụ đã dừng.
@@ -127,7 +134,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Sáu nhóm điều hướng và 59 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 64 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.

@@ -7,11 +7,14 @@ import org.junit.Test
 class AdminExpansionTest {
     @Test fun sectionsUseFixedHttpsApiPathsAndGatedAccess() {
         val all = AdminAccess(true, setOf("*"))
-        assertEquals(59, AdminSection.entries.size)
+        assertEquals(64, AdminSection.entries.size)
         assertTrue(AdminSection.entries.all { it.path.startsWith("/api/admin/") || it.path == "/api/admin" })
         assertTrue(AdminSection.entries.all { it.path.matches(Regex("/api/admin(?:/[a-z0-9-]+)*")) })
         assertTrue(AdminSection.entries.all { it.permitted(all) })
         assertTrue(AdminSection.entries.all { !it.permitted(AdminAccess(false, setOf("*"))) })
+        assertFalse(AdminSection.DOCKER.permitted(AdminAccess(true, setOf("docker.read"))))
+        assertFalse(AdminSection.DOCKER.permitted(AdminAccess(true, setOf("system.read"))))
+        assertTrue(AdminSection.DOCKER.permitted(AdminAccess(true, setOf("system.read", "docker.read"))))
         val commerce = AdminAccess(true, setOf("wallets.write", "commerce.read"))
         assertTrue(AdminSection.WALLETS.permitted(commerce))
         assertTrue(AdminSection.ORDERS.permitted(commerce))

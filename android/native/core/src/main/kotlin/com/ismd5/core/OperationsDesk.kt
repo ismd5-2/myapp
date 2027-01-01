@@ -11,6 +11,7 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.INCIDENTS -> state in incidentStates && assignment in assignments
             AdminSection.SUPPORT -> state in ticketStates && assignment in ticketOwners
             in channels -> state in channelStates(section) && assignment.isEmpty()
+            in websiteFilters -> assignment.isEmpty() && state in websiteStates(section)
             in taskReports -> assignment.isEmpty() && state in infraStates(section)
             in dataSections -> assignment.isEmpty() && state in infraStates(section) &&
                 (section != AdminSection.REDIS_HISTORY || query.isEmpty())
@@ -80,7 +81,15 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             else -> emptyList()
         }
         private val releaseFilters = setOf(AdminSection.RELEASES,AdminSection.SMOKE,AdminSection.BALANCER)
-        val searchable = taskReports + dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
+        private val websiteFilters = websiteSections - AdminSection.INSTALLS
+        fun websiteStates(section: AdminSection) = when (section) {
+            AdminSection.SITE_HISTORY -> listOf("", "general", "announcement")
+            AdminSection.DELIVERIES -> listOf("", "pending", "processing", "completed", "failed", "cancelled")
+            AdminSection.WEB_ERRORS -> listOf("", "spike", "4xx", "5xx")
+            AdminSection.TABLES -> listOf("", "page", "scroll", "override")
+            else -> emptyList()
+        }
+        val searchable = websiteFilters + taskReports + dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
             AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
             AdminSection.CRON, AdminSection.BACKUPS, AdminSection.AUDIT)
         val auditFields = listOf("", "action", "resource", "requestId")

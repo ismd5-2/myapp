@@ -61,6 +61,22 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.SITE_HISTORY, AdminSection.DELIVERIES, AdminSection.WEB_ERRORS,
+                AdminSection.INSTALLS, AdminSection.TABLES -> {
+                    val at = "2027-01-01T08:00:00.000Z"
+                    val row = when (section) {
+                        AdminSection.SITE_HISTORY -> AdminRow("general","",website =
+                            WebsiteRecord.Revision("general", at, listOf("appName", "theme")))
+                        AdminSection.DELIVERIES -> AdminRow("","",website =
+                            WebsiteRecord.Delivery("a".repeat(64),"Bảo trì định kỳ","pending",at,84,0,0))
+                        AdminSection.WEB_ERRORS -> AdminRow("HTTP 503","",website =
+                            WebsiteRecord.ErrorCount(503,110,27,45,true))
+                        AdminSection.INSTALLS -> AdminRow("PWA","",website = WebsiteRecord.Installs(212))
+                        else -> AdminRow("admin.users","users",website =
+                            WebsiteRecord.Table("users","page",50,25,"advanced",true))
+                    }
+                    AdminContent(emptyList(), listOf(row))
+                }
                 AdminSection.STUCK, AdminSection.LOCKS, AdminSection.TASK_STATS,
                 AdminSection.COVERAGE, AdminSection.CSP -> {
                     val at = "2027-01-01T08:00:00.000Z"
@@ -276,6 +292,7 @@ class MorpheComposeTest {
                     "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
+                    "site_history", "deliveries", "web_errors", "installs", "tables",
                     "stuck", "locks", "task_stats", "coverage", "csp",
                     "db_health", "db_queries", "redis_history", "repairs", "imports",
                     "releases", "smoke", "balancer", "smtp", "mobile",
@@ -337,6 +354,7 @@ class MorpheComposeTest {
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
             "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage",
+            "site_history", "deliveries", "web_errors", "installs", "tables",
             "stuck", "locks", "task_stats", "coverage", "csp",
             "db_health", "db_queries", "redis_history", "repairs", "imports",
             "releases", "smoke", "balancer", "smtp", "mobile",
