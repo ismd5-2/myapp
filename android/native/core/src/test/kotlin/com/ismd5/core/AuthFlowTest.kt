@@ -1045,4 +1045,100 @@ class AuthFlowTest {
             assertThrows(ProtocolFailure::class.java) { api.drill(section,access,customer,page,query) }
         }
     }
+
+    @Test fun outboxBlocksUnknownBatchesAndChangedMailAndUsesSummaryOnly() {
+        guest()
+        val access = AdminAccess(true,setOf("email.write"))
+        val section = AdminSection.OUTBOX
+        val source = """{"_id":"$sku","kind":"notify","updatedAt":"2027-01-01T00:00:00.000Z","subject":"hidden","status":"failed","attempts":2}"""
+        val data = """{"items":[$source],"nextCursor":null}"""
+        server.enqueue(response(data=data))
+        val page = api.adminContent(section)
+        assertEquals("/api/admin/outbox?limit=20",server.takeRequest().path)
+        val item = page.rows.single().activity!!
+        assertFalse(item.toString().contains("hidden"))
+        assertTrue(item.copy(state="unknown").choices(access).isEmpty())
+        assertTrue(item.copy(batch=true).choices(access).isEmpty())
+        assertTrue(item.choices(AdminAccess(true,setOf("email.read"))).isEmpty())
+        val cmd = AdminDrill.Change(item,ActivityChange.RETRY_MAIL)
+        server.enqueue(response(data=data.replace("failed","sent")))
+        assertThrows(DeskChanged::class.java) { api.drill(section, access,customer,page,cmd) }
+        assertEquals(sku,server.takeRequest().requestUrl!!.queryParameter("q"))
+        for ((action,path,state) in listOf(Triple(ActivityChange.RETRY_MAIL,"retry","pending"),
+            Triple(ActivityChange.CANCEL_MAIL,"cancel","cancelled"))) {
+            server.enqueue(response(data=data))
+            server.enqueue(response(data="""{"_id":"$sku","status":"$state"}"""))
+            assertEquals(DrillResult.Updated,api.drill(section,access,customer,page,cmd.copy(action=action)))
+            assertEquals("/api/admin/outbox",server.takeRequest().requestUrl!!.encodedPath)
+            val request = server.takeRequest()
+            assertEquals("/api/admin/outbox/$sku/$path",request.path)
+            assertEquals("csrf-one",request.getHeader("X-CSRF-Token"))
+            assertEquals("{}",request.body.readUtf8())
+        }
+    }
+
+    @Test fun webhookRejectsProbeAndMismatchedReplayAndDoesNotExposePayload() {
+        guest()
+        val section = AdminSection.WEBHOOKS
+        val access = AdminAccess(true,setOf("webhooks.write"))
+        val record = """{"_id":"$sku","event":"user.created","eventId":"$customer","endpoint":"$sku","updatedAt":"2027-01-01T00:00:00.000Z","url":"hidden","body":"hidden","status":"failed","statusCode":503}"""
+        val data = """{"items":[$record],"total":1}"""
+        server.enqueue(response(data=data.replace(""""url"""",""""probeKey"""")))
+        assertTrue(api.adminContent(section).rows.single().activity!!.choices(access).isEmpty())
+        server.takeRequest()
+        server.enqueue(response(data=data))
+        val page = api.adminPage(section,1,"",null,desk=DeskFilter("user","failed"))
+        assertEquals("failed",server.takeRequest().requestUrl!!.queryParameter("status"))
+        assertFalse(page.toString().contains("hidden"))
+        val cmd = AdminDrill.Change(page.rows.single().activity!!,ActivityChange.RETRY_HOOK)
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,access,customer,page,cmd.copy(action=ActivityChange.RETRY_MAIL)) }
+        for (endpoint in listOf(customer,sku)) {
+            server.enqueue(response(data=data))
+            server.enqueue(response(202,data="""{"_id":"$customer","endpoint":"$endpoint","eventId":"$customer","status":"queued"}"""))
+            if (endpoint == customer) assertThrows(ProtocolFailure::class.java) { api.drill(section,access,customer,page,cmd) }
+            else assertEquals(DrillResult.Updated,api.drill(section,access,customer,page,cmd))
+            server.takeRequest()
+            assertEquals("/api/admin/core/webhooks/deliveries/$sku/retry",server.takeRequest().path)
+        }
+    }
+
+    @Test fun trashRequiresServerResourceGrantAndBoundDeletionId() {
+        guest()
+        val id = "003d3949-872c-45b7-8705-f6945cb059d4"
+        val section = AdminSection.TRASH
+        val all = AdminAccess(true,setOf("trash.write","commerce.write"))
+        for (writable in listOf(false,true)) {
+            server.enqueue(response(data="""{"resources":[{"resource":"core.products","available":true,"writable":$writable}],
+                "items":[{"resource":"core.products","id":"$id","snapshot":{"name":"Tea","secret":"hidden"}}],"total":1}"""))
+            val page = api.adminContent(section)
+            server.takeRequest()
+            val row = page.rows.single().activity!!
+            assertFalse(row.toString().contains("hidden"))
+            assertTrue(row.choices(AdminAccess(true,setOf("trash.write"))).isEmpty())
+            assertTrue(row.copy(source="core.users").choices(all).isEmpty())
+            assertTrue(row.copy(id="../").choices(all).isEmpty())
+            assertEquals(writable,row.choices(all).isNotEmpty())
+            if (!writable) continue
+            server.enqueue(response())
+            api.drill(section,all,customer,page,AdminDrill.Change(row,ActivityChange.RESTORE))
+            assertEquals("/api/admin/core/trash/core.products/$id/restore",server.takeRequest().path)
+        }
+    }
+
+    @Test fun logAndEventFiltersAreDistinctAndNeverRetainRawDetails() {
+        for (section in listOf(AdminSection.LOGS,AdminSection.EVENTS)) {
+            val logs = section == AdminSection.LOGS
+            val filter = if (logs) DeskFilter("req.1","error","5xx") else DeskFilter("req.1","requestId")
+            server.enqueue(response(data="""{"total":21,"items":[{"_id":"$sku","name":"event","level":"error","message":"hidden","path":"hidden","payload":"hidden","requestId":"req.1","jobDeliveries":["hidden"]}]}"""))
+            val page = api.adminPage(section,1,"",null,desk=filter)
+            val url = server.takeRequest().requestUrl!!
+            assertEquals("req.1",url.queryParameter(if (logs) "q" else "requestId"))
+            assertEquals(if (logs) "5xx" else null,url.queryParameter("status"))
+            assertEquals(if (logs) "error" else null,url.queryParameter("level"))
+            assertTrue(page.hasNext)
+            assertEquals("req.1",page.rows.single().activity!!.requestId)
+            assertFalse(page.toString().contains("hidden"))
+            assertThrows(IllegalArgumentException::class.java) { api.adminPage(section,1,"",null,desk=DeskFilter("","unauthorized")) }
+        }
+    }
 }

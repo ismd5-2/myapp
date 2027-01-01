@@ -54,6 +54,11 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.INCIDENTS -> R.string.admin_incidents
     AdminSection.STORAGE -> R.string.admin_storage
     AdminSection.SECURITY -> R.string.admin_security
+    AdminSection.OUTBOX -> R.string.act_outbox
+    AdminSection.WEBHOOKS -> R.string.act_hooks
+    AdminSection.LOGS -> R.string.act_logs
+    AdminSection.EVENTS -> R.string.act_events
+    AdminSection.TRASH -> R.string.act_trash
     AdminSection.MIGRATIONS -> R.string.admin_migrations
 }
 internal fun groupLabel(group: AdminGroup) = when (group) {
@@ -449,6 +454,9 @@ internal fun metricLabel(key: String) = when (key) {
         (section in setOf(AdminSection.PRODUCTS, AdminSection.ORDERS) && access.can("commerce.write")) ||
         (section == AdminSection.INCIDENTS && access.can("incidents.write")) ||
         (section == AdminSection.JOBS && access.can("jobs.write")) ||
+        (section == AdminSection.OUTBOX && access.can("email.write")) ||
+        (section == AdminSection.WEBHOOKS && access.can("webhooks.write")) ||
+        (section == AdminSection.TRASH && access.can("trash.write")) ||
         (section == AdminSection.DEPOSITS && access.can("deposits.write")) ||
         (section == AdminSection.AFFILIATE && access.can("affiliate.write")) ||
         (section == AdminSection.USERS && canWriteUsers)
@@ -551,6 +559,9 @@ internal fun metricLabel(key: String) = when (key) {
                                     DeskReview(item, access, currentUserId, busy, runDesk)
                                     if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
                                         IncidentTransition(item, busy, drill)
+                                }
+                                row.activity != null -> key(row.activity, access, currentUserId) {
+                                    ActivityCard(requireNotNull(row.activity), access, busy, drill)
                                 }
                                 row.monitor != null -> key(row.monitor, row.title, currentUserId) {
                                     MonitoringCard(row, busy, drill)

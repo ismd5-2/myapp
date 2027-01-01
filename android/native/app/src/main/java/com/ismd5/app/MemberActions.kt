@@ -162,7 +162,7 @@ internal class MemberActions(
         if (!foreground() || ui.busy || ui.inboxOpen || ui.screen != Screen.DASHBOARD ||
             !ui.adminSection.permitted(viewer.admin) || ui.adminSection !in DeskFilter.searchable ||
             !filter.valid(ui.adminSection)) return
-        write(ui.copy(deskFilter = filter, adminPage = 1, adminContent = null, selectedOperation = null, adminError = false))
+        write(ui.copy(deskFilter = filter, adminPage = 1, cursors = emptyList(), adminContent = null, selectedOperation = null, adminError = false))
     }
 
     fun drill(command: AdminDrill?) {
@@ -186,7 +186,7 @@ internal class MemberActions(
             if (active(user.userId) && read().screen == Screen.DASHBOARD && read().adminContent === content) {
                 when (result) {
                     null -> write(read().copy(adminContent = null, noticeId = R.string.order_changed))
-                    DrillResult.Updated -> write(read().copy(adminContent = null, noticeId = R.string.desk_saved))
+                    DrillResult.Updated -> write(read().copy(adminPage = 1, cursors = emptyList(), adminContent = null, noticeId = R.string.desk_saved))
                     else -> write(read().copy(adminContent = content.copy(drill = result)))
                 }
             }

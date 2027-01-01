@@ -37,6 +37,11 @@ enum class AdminSection(
     INCIDENTS(AdminGroup.OPERATIONS, "incidents.read", "/api/admin/core/incidents", true),
     STORAGE(AdminGroup.OPERATIONS, "storage.read", "/api/admin/core/storage", true),
     SECURITY(AdminGroup.OPERATIONS, "security.read", "/api/admin/security-defense", true),
+    OUTBOX(AdminGroup.OPERATIONS, "email.read", "/api/admin/outbox", true),
+    WEBHOOKS(AdminGroup.OPERATIONS, "webhooks.read", "/api/admin/core/webhooks/deliveries", true),
+    LOGS(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/logs", true),
+    EVENTS(AdminGroup.OPERATIONS, "jobs.read", "/api/admin/core/events", true),
+    TRASH(AdminGroup.OPERATIONS, "trash.read", "/api/admin/core/trash", true),
     MIGRATIONS(AdminGroup.OPERATIONS, "migrations.read", "/api/admin/core/migrations", true);
 
     fun permitted(access: AdminAccess): Boolean =
@@ -45,7 +50,8 @@ enum class AdminSection(
 
 data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null,
                     val order: AdminOrder? = null, val product: CatalogItem? = null, val desk: DeskItem? = null,
-                    val insight: Insight? = null, val monitor: MonitorRecord? = null)
+                    val insight: Insight? = null, val monitor: MonitorRecord? = null,
+                    val activity: ActivityEntry? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
