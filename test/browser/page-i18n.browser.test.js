@@ -157,7 +157,18 @@ test(
       for (const lang of ["vi", "en"]) {
         await page.setCookie({ name: "lang", value: lang, url: origin });
         await page.goto(origin + "/admin?tab=languages", { waitUntil: "networkidle0" });
-        await page.waitForSelector("[data-translation-key]");
+        await page.waitForSelector("[data-catalog-key]");
+        assert.equal(await page.$("[data-translation-key]"), null);
+        assert.equal(await page.$("[data-delete-key]"), null);
+        await page.waitForFunction(() => document.querySelector('[data-language-row="vi"] img')?.naturalWidth > 0);
+        assert.equal(
+          await page.$eval('[data-language-row="vi"] img', image => image.getAttribute("src")),
+          "/media/flags/vietnam.svg"
+        );
+        await page.click("[data-edit-key]");
+        assert.equal((await page.$$("[data-translation-key]")).length, 1);
+        await page.click("[data-edit-key]");
+        assert.equal(await page.$("[data-translation-key]"), null);
         await page.$eval("[data-lara-import]", input => (input.closest("details").open = true));
         assert.equal(
           await page.$eval("[data-lara-import]", input => input.closest("label").querySelector("span").textContent),
@@ -180,7 +191,7 @@ test(
               const panel = document.querySelector("[data-language-editor]");
               return {
                 overflow: panel.scrollWidth - panel.clientWidth,
-                count: panel.querySelectorAll("[data-translation-key]").length
+                count: panel.querySelectorAll("[data-catalog-key]").length
               };
             }, mode);
             assert.equal(layout.count, 25);
@@ -223,6 +234,7 @@ test(
       assert.deepEqual(await publicLanguages(), ["vi", "en"]);
       const selector = '[data-translation-key="auth.remember_me"]';
       const search = "[data-translation-search]";
+      await page.click("[data-translation-edit-mode]");
       await page.type(search, "auth.remember_me");
       await page.waitForSelector(selector);
       await page.$eval(selector, input => {
@@ -243,6 +255,10 @@ test(
       await page.waitForSelector("[data-language-publish]", { visible: true });
       assert.notEqual(i18n.translate("vi", "auth.remember_me"), "Draft A");
       await page.reload({ waitUntil: "networkidle0" });
+      await page.waitForSelector("[data-view-language-draft]", { visible: true });
+      assert.equal(await page.$("[data-translation-key]"), null);
+      await page.click("[data-view-language-draft]");
+      await page.click("[data-translation-edit-mode]");
       await page.waitForSelector("[data-language-publish]", { visible: true });
       assert.equal(await page.$eval(selector, input => input.value), "Draft A");
       assert.equal(await page.$eval(password, input => input.value), "Draft B {{min}}");
@@ -251,7 +267,7 @@ test(
       await page.click(".swal2-confirm");
       await page.waitForFunction(
         () =>
-          document.querySelector("[data-language-publish]")?.parentElement.hidden &&
+          !document.querySelector("[data-language-publish]") &&
           !document.querySelector("[data-language-editor]").inert &&
           !document.querySelector(".swal2-container")
       );
@@ -447,6 +463,7 @@ test(
       const importing = saveSettings();
       await passwordDialog();
       assert.deepEqual(await importing, refs.slice(1));
+      await exerciseLanguageControls(page);
       assert.deepEqual(errors, []);
       console.log("PASS: vi/en × 320/390/1280, scoped wallet/shop AJAX, Admin/guest scope isolation");
     } finally {
@@ -464,3 +481,106 @@ test(
     }
   }
 );
+
+async function exerciseLanguageControls(page) {
+  const store = require("../../services/localeStore");
+  const { fingerprint } = require("../../services/languagePublication");
+  const confirm = async (accept = true) => {
+    const selector = accept ? ".swal2-confirm" : ".swal2-cancel";
+    await page.waitForSelector(selector, { visible: true });
+    await page.click(selector);
+    await page.waitForSelector(".swal2-container", { hidden: true });
+  };
+  const ready = () => page.waitForFunction(() => !document.querySelector("[data-language-editor]").inert);
+  await ready();
+  await page.click("[data-add-language]");
+  const picker = "[data-language-country]";
+  await page.waitForSelector(picker + " + .select2 .select2-selection", { visible: true });
+  assert.ok(
+    await page.$eval(picker, input => input.options.length > 190 && input.querySelector('[value="vi"]').disabled)
+  );
+  await page.click(picker + " + .select2 .select2-selection");
+  await page.type(".select2-container--open .select2-search__field", "fr-CA");
+  await page.waitForSelector('.select2-results__option img[src="/media/flags/canada.svg"]');
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("[data-language-code]").value === "fr-CA");
+  assert.ok(await page.$eval("[data-language-name]", input => /Canada/.test(input.value)));
+  await page.click('[data-translation-mode="manual"]');
+  await page.click("[data-language-save]");
+  await page.waitForSelector('[data-language-row="fr-CA"]');
+  await ready();
+  assert.equal(store.read().languages["fr-CA"].translation.mode, "manual");
+  assert.equal(await page.$(picker + " + .select2"), null);
+
+  const english = '[data-language-row="en"]';
+  const pause = english + " [data-translation-pause]";
+  await page.click(pause);
+  await page.waitForFunction(
+    selector => document.querySelector(selector).textContent === App.t("language_catalog.resume"),
+    {},
+    pause
+  );
+  assert.equal(store.read().languages.en.translation.manualPause, true);
+  await page.click(pause);
+  await confirm();
+  await page.waitForFunction(
+    selector => document.querySelector(selector).textContent === App.t("language_catalog.pause"),
+    {},
+    pause
+  );
+  assert.equal(store.read().languages.en.translation.manualPause, false);
+  await page.click(english + " [data-translation-off]");
+  await confirm();
+  await page.waitForSelector(pause, { hidden: true });
+  assert.equal(store.read().languages.en.translation.mode, "manual");
+  assert.equal(await page.$eval(english + " [data-language-enabled]", toggle => toggle.checked), true);
+
+  store.update(state => {
+    const suggestions = (state.languages["fr-CA"].suggestions = {});
+    for (const key of ["demo.first", "demo.second", "demo.third"]) {
+      state.keys.push({ key, values: { vi: "Title" } });
+      suggestions[key] = { value: "Titre " + key, sourceHash: fingerprint("Title") };
+    }
+  });
+  await page.reload({ waitUntil: "networkidle0" });
+  const pending = '[data-pending-review="fr-CA"]';
+  await page.waitForSelector(pending);
+  await page.click(pending);
+  await page.waitForSelector("[data-review-key]");
+  assert.equal(await page.$("[data-translation-key]"), null);
+  await page.click("[data-review-page]");
+  await page.click('[data-review-key="demo.third"]');
+  await page.click("[data-review-selected]");
+  await page.waitForSelector("[data-language-publish]", { visible: true });
+  assert.equal((await page.$$(".website-comparison")).length, 2);
+  assert.match(await page.$eval(".website-comparison", row => row.textContent), /Title.*Titre demo\.first/);
+  assert.equal(i18n.translate("fr-CA", "demo.first"), "Title");
+  await page.click("[data-language-publish]");
+  await confirm();
+  await page.waitForSelector("[data-language-publish]", { hidden: true });
+  await ready();
+  assert.equal(i18n.translate("fr-CA", "demo.first"), "Titre demo.first");
+  assert.equal(i18n.translate("fr-CA", "demo.third"), "Title");
+  await page.click(pending);
+  await page.waitForSelector("[data-review-all]", { visible: true });
+  await page.click("[data-review-all]");
+  await page.waitForSelector("[data-language-publish]", { visible: true });
+  await page.click("[data-language-publish]");
+  await confirm();
+  await page.waitForSelector(pending, { hidden: true });
+  await ready();
+  assert.equal(i18n.translate("fr-CA", "demo.third"), "Titre demo.third");
+  await page.select("[data-translation-filter]", "custom");
+  const remove = '[data-delete-key="demo.first"]';
+  await page.waitForSelector(remove);
+  await page.click(remove);
+  await confirm(false);
+  await ready();
+  assert.equal(i18n.has("vi", "demo.first"), true);
+  await page.click(remove);
+  await confirm();
+  await page.waitForSelector(remove, { hidden: true });
+  assert.equal(i18n.has("vi", "demo.first"), false);
+  assert.equal(i18n.has("fr-CA", "demo.second"), true);
+  assert.ok(await require("../../models/AuditLog").exists({ action: "language.key.remove", target: "demo.first" }));
+}
