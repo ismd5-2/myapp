@@ -95,6 +95,14 @@ internal fun deskLabel(value: String) = when (value) {
                     }) },
                     enabled = !busy && !tooShort && (state != "resource" || text.length <= 80))
         }
+        if (section == AdminSection.PACKAGES) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (scope in listOf("", "soketi")) {
+                    FilterChip(value.assignment == scope, { apply(value.copy(assignment = scope)) },
+                        { Text(if (scope.isEmpty()) stringResource(R.string.obs_core) else "Soketi") }, enabled = !busy)
+                }
+            }
+        }
         if (section == AdminSection.LOGS) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (band in DeskFilter.httpGroups)

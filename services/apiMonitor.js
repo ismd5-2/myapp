@@ -395,6 +395,8 @@ async function history(query = {}) {
   if (conditions.length) filter.$and = conditions;
   const result = await tablePresentation.mongoPage(Event, filter, query, {
     limit,
+    // The mobile history list never needs a response body or actor metadata.
+    select: query.view === "summary" ? "at method route statusCode success durationMs traceId category" : undefined,
     maxTimeMS: 2500,
     serialize: row => ({ ...row, category: row.category || categoryFor(row.route || "") })
   });

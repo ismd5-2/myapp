@@ -1219,4 +1219,80 @@ class AuthFlowTest {
         assertEquals(DrillResult.Updated,api.drill(section,grant,customer,page,command))
         assertEquals(put.path,server.takeRequest().path)
     }
+
+    @Test fun apiSummaryFiltersExactTraceAndDropsActorAndResponse() {
+        val trace = "a".repeat(32)
+        val sample = """{"recording":false,"items":[{"traceId":"$trace","method":"GET","route":"/api/test/:id?hidden","response":{"value":"hidden"},"actor":{"name":"hidden"},"url":"hidden","ip":"hidden","statusCode":502,"durationMs":51.7}],"total":41}"""
+        server.enqueue(response(data=sample))
+        val page = api.adminPage(AdminSection.API_HISTORY,2,"",null,desk=DeskFilter(trace,"error"))
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/admin/core/api-monitor/history",url.encodedPath)
+        assertEquals("summary",url.queryParameter("view"))
+        assertEquals("2",url.queryParameter("page"))
+        assertEquals("error",url.queryParameter("result"))
+        assertEquals(trace,url.queryParameter("traceId"))
+        assertNull(url.queryParameter("q"))
+        assertTrue(page.hasNext)
+        assertEquals(false,page.recording)
+        assertFalse(page.toString().contains("hidden"))
+        assertEquals("GET /api/test/:id",page.rows.single().title)
+        assertEquals(Diagnostic.Request(502,51.7,"",trace,false),page.rows.single().infra)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.API_HISTORY,1,"",null,desk=DeskFilter(state="incompatible"))
+        }
+    }
+
+    @Test fun slowApiAlertsUseTheirOwnGrantAndNeverAcceptAnInvalidTrace() {
+        val access = AdminAccess(true,setOf("system.read"))
+        assertTrue(AdminSection.TRACING.permitted(access))
+        assertFalse(AdminSection.API_HISTORY.permitted(access))
+        server.enqueue(response(data="""{"items":[{"level":"error","method":"POST","path":"/api/test/123","traceId":"hidden","details":"hidden","durationMs":3312}],"total":1}"""))
+        val page = api.adminPage(AdminSection.TRACING,1,"",null,desk=DeskFilter("test"))
+        assertEquals("POST /api/test/:id",page.rows.single().title)
+        assertEquals(Diagnostic.Request(null,3312.0,"","",true),page.rows.single().infra)
+        assertFalse(page.toString().contains("hidden"))
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/admin/core/tracing/alerts",url.encodedPath)
+        assertEquals("test",url.queryParameter("q"))
+        assertNull(url.queryParameter("view"))
+    }
+
+    @Test fun capacityUsesHostReservesAndDoesNotForecastOnStaleData() {
+        val host = """{"host":{"label":"VPS1","address":"hidden"},"state":"available","data":{"cpuPercent":12.5,"memory":{"MemAvailableBytes":120},"mounts":[{"state":"available","data":{"availableBytes":500,"path":"hidden"}}]},"forecast":{"state":"available","daysToFull":2.8}}"""
+        val sample = """{"policy":{"minimumDiskReserveBytes":600},"items":[$host]}"""
+        server.enqueue(response(data=sample))
+        val selected = api.adminPage(AdminSection.CAPACITY,1,"",null,desk=DeskFilter("VPS","attention"))
+        assertEquals(Diagnostic.Host("available",12.5,120,500,"",2.8,true),selected.rows.single().infra)
+        assertFalse(selected.toString().contains("hidden"))
+        server.enqueue(response(data=sample.replaceFirst("available","stale")))
+        assertNull((api.adminContent(AdminSection.CAPACITY).rows.single().infra as Diagnostic.Host).days)
+    }
+
+    @Test fun workersExposePartialSnapshotAndVersionDriftWithoutActivity() {
+        val sample = """{"state":"stale","data":{"total":3,"items":[{"nodeId":"worker1","state":"idle"},{"nodeId":"worker2","state":"busy","differentRelease":true,"activity":["hidden"],"host":"hidden","concurrency":4}]}}"""
+        server.enqueue(response(data=sample))
+        val page = api.adminPage(AdminSection.WORKERS,1,"",null,desk=DeskFilter(state="different"))
+        assertTrue(page.partial)
+        assertEquals("stale",page.snapshotState)
+        assertEquals("worker2",page.rows.single().title)
+        assertFalse(page.toString().contains("hidden"))
+        server.enqueue(response(data="""{"state":"unavailable","data":null}"""))
+        assertEquals("unavailable",api.adminContent(AdminSection.WORKERS).snapshotState)
+    }
+
+    @Test fun dependencyInventoryBindsScopeAndOnlyShowsKnownPackageFields() {
+        val dep = """{"name":"@org/lib","version":"1.0.0","latest":"2.0.0","section":"dependencies","advisory":{"via":"hidden"},"kind":"major","path":"hidden"}"""
+        val sample = """{"scope":"soketi","rows":[${List(21) { dep }.joinToString()}],"error":"hidden"}"""
+        val filter = DeskFilter("lib","advisory","soketi")
+        server.enqueue(response(data=sample))
+        val page = api.adminPage(AdminSection.PACKAGES,2,"",null,desk=filter)
+        assertEquals("soketi",server.takeRequest().requestUrl!!.queryParameter("scope"))
+        assertTrue((page.rows.single().infra as Diagnostic.Dependency).direct)
+        assertFalse(page.toString().contains("hidden"))
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.PACKAGES,1,"",null,desk=filter.copy(assignment="../core"))
+        }
+        server.enqueue(response(data=sample))
+        assertThrows(ProtocolFailure::class.java) { api.adminContent(AdminSection.PACKAGES) }
+    }
 }
