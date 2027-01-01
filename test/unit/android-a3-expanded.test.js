@@ -11,7 +11,7 @@ test("native A3 menu only includes server gated, fixed read-only API sections", 
   const sections = [
     ...contract.matchAll(/^\s{4}([A-Z_]+)\(AdminGroup\.\w+, (?:null|"[^"]+"), "(\/api\/admin[^"]*)"/gm)
   ];
-  assert.equal(sections.length, 64);
+  assert.equal(sections.length, 69);
   assert.equal(new Set(sections.map(item => item[2])).size, sections.length);
   const gate = contract.split("fun permitted(access: AdminAccess): Boolean =")[1].split("\n}")[0];
   assert.match(gate, /^\s*access\.available &&/);
@@ -65,7 +65,7 @@ test("every native section matches the backend grant registry", () => {
     .filter(line => line.includes("AdminGroup."))
     .map(line => line.match(/^\s+([A-Z_]+)\(AdminGroup\.\w+, (null|"[^"]+"), "([^"]+)"/))
     .filter(Boolean);
-  assert.equal(sections.length, 64);
+  assert.equal(sections.length, 69);
   // These grants are enforced by the handler or its service after middleware admission.
   const handlerGrants = new Map([
     ["/api/admin/system/tasks/list", "tasks.read"],

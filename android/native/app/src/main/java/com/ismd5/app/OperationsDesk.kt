@@ -62,6 +62,8 @@ internal fun deskLabel(value: String) = when (value) {
         section == AdminSection.OUTBOX || section == AdminSection.EMAILS -> emptyList()
         section == AdminSection.MIGRATIONS -> DeskFilter.migrations
         section == AdminSection.CRON -> DeskFilter.cronStates
+        section == AdminSection.RECOVERY -> emptyList()
+        section == AdminSection.POINTS -> DeskFilter.pointStates
         section == AdminSection.BACKUPS -> DeskFilter.origins
         section == AdminSection.AUDIT -> DeskFilter.auditFields
         incidents -> DeskFilter.incidentStates
@@ -88,6 +90,7 @@ internal fun deskLabel(value: String) = when (value) {
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
                     { Text(when {
                         section in setOf(AdminSection.TRASH, AdminSection.LOGS, AdminSection.EVENTS, AdminSection.WEBHOOKS) -> activityLabel(state)
+                        section == AdminSection.POINTS -> pointLabel(state)
                         section.group == AdminGroup.WEBSITE -> websiteLabel(state)
                         section.group == AdminGroup.CONNECTIONS -> channelLabel(section,state)
                         section == AdminSection.REDIS_HISTORY -> stringResource(if (state.isEmpty()) R.string.db_5min else R.string.db_hour)

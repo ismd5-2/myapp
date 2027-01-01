@@ -1718,4 +1718,71 @@ class AuthFlowTest {
         assertEquals("/api/admin/notifications/$id/cancel",post.path)
         assertEquals("csrf-one",post.getHeader("X-CSRF-Token"))
     }
+
+    @Test fun backupStorageDoesNotInferForecastOrAssumeAllSizesKnown() {
+        server.enqueue(response(data="""{"local":{"count":5,"pinned":2,"duplicate":1,"unknown":1,"bytes":3500000000000},
+            "disk":{"free":700000000000,"used":3600000000000,"threshold":80},"daysLeft":null,
+            "stores":{"r2":"private_value"}}"""))
+        val row = api.adminContent(AdminSection.BACKUP_SPACE).rows.single()
+        val space = row.recovery as RecoveryRecord.Space
+        assertEquals(3500000000000L,space.bytes)
+        assertNull(space.days)
+        assertEquals(1L,space.unknown)
+        assertFalse(row.toString().contains("private_value"))
+        assertEquals("/api/admin/backups/library/dashboard",server.takeRequest().path)
+    }
+
+    @Test fun incrementalPointsFilterBeforePagingAndKeepUnreadableManifests() {
+        val items = (1..23).map { """{"id":"2027-01-01T00-00-00-$it","full":false,"depth":1,"bytes":101,"saved":50}""" }
+        val body = (listOf("""{"id":"2026-12-31T10-20-31Z","damaged":true}""") + items).joinToString(",","[","]")
+        server.enqueue(response(data=body))
+        val page = api.adminPage(AdminSection.POINTS,2,"",null,desk=DeskFilter("2027","delta"))
+        assertEquals(3,page.rows.size)
+        assertFalse(page.hasNext)
+        assertEquals("/api/admin/backups/library/points",server.takeRequest().path)
+        server.enqueue(response(data=body))
+        val damaged = api.adminPage(AdminSection.POINTS,1,"",null,desk=DeskFilter(state="damaged"))
+        assertNull((damaged.rows.single().recovery as RecoveryRecord.Point).bytes)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.POINTS,1,"",null,desk=DeskFilter(state="delete"))
+        }
+    }
+
+    @Test fun recoveryHistorySearchIsServerSideWithoutRawDiagnostics() {
+        val id = "a".repeat(32)
+        server.enqueue(response(data="""{"items":[{"id":"$id","status":"failed","scope":"database",
+            "backupId":"2026-12-31T10-20-31Z","error":"private_value"}],"total":21}"""))
+        val page = api.adminPage(AdminSection.RECOVERY,2,"",null,desk=DeskFilter("failed"))
+        val req = server.takeRequest()
+        assertEquals("GET",req.method)
+        assertEquals("2",req.requestUrl!!.queryParameter("page"))
+        assertEquals("failed",req.requestUrl!!.queryParameter("q"))
+        assertEquals(id,(page.rows.single().recovery as RecoveryRecord.Job).id)
+        assertFalse(page.toString().contains("private_value"))
+        assertFalse(page.hasNext)
+    }
+
+    @Test fun copyIsNotVerificationAndDispatchHoldRemainsVisible() {
+        val id = "2026-12-31T10-20-31Z"
+        server.enqueue(response(data="""{"latest":"$id","lastCopy":{"id":"$id"},"verified":null,
+            "offsite":null,"recovery":null,"checkedAt":"2027-01-01T00:00:00Z","dispatchHeld":true}"""))
+        val overview = api.adminContent(AdminSection.CONTINUITY).rows.single().recovery as RecoveryRecord.Overview
+        assertEquals(id,overview.copied)
+        assertNull(overview.offsite)
+        assertTrue(overview.held)
+    }
+
+    @Test fun labEvidenceIsNotProductionReadiness() {
+        val body = """{"targets":{"rpoHours":24,"rtoMinutes":120},"checkedAt":"2027-01-01T00:00:00Z",
+            "local":{"verifiedRpoMet":true},"offsite":{"rpoMet":true},"escrow":{"note":"private_value"},
+            "operations":{"state":"blocked","blockers":["lab_evidence_only"],
+            "serviceRto":{"state":"lab","minutes":45.5,"met":true}}}"""
+        server.enqueue(response(data=body))
+        val report = api.adminContent(AdminSection.DR_STATUS).rows.single().recovery as RecoveryRecord.Readiness
+        assertEquals("lab",report.state)
+        assertEquals(listOf("lab_evidence_only"),report.blockers)
+        assertFalse(report.toString().contains("private_value"))
+        server.enqueue(response(data=body.replace("blocked","ready")))
+        assertThrows(ProtocolFailure::class.java) { api.adminContent(AdminSection.DR_STATUS) }
+    }
 }
