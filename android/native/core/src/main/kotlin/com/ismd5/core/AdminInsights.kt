@@ -33,6 +33,8 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 sealed interface AdminDrill {
     data class Connection(val item: AdminConnection, val action: ChannelAction) : AdminDrill
     data class Push(val config: PushConfig, val action: ChannelAction) : AdminDrill
+    data class CheckProvider(val provider: ReleaseEntry.Provider) : AdminDrill
+    data object CheckSmtp : AdminDrill
     data class Retention(val policy: Infrastructure.Policy, val days: Int) : AdminDrill
     data class Change(val item: ActivityEntry, val action: ActivityChange) : AdminDrill
     data class Files(val space: String, val page: Int = 1, val search: String = "") : AdminDrill
@@ -60,6 +62,7 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
     return when (command) {
         is AdminDrill.Connection -> updateChannel(section,access,content,command)
         is AdminDrill.Push -> updatePush(section,access,content,command)
+        is AdminDrill.CheckProvider, AdminDrill.CheckSmtp -> runReleaseCheck(section, access, content, command)
         is AdminDrill.Retention -> saveRetention(section, access, content, command)
         is AdminDrill.Change -> applyActivity(section, access, content, command)
         is AdminDrill.Files -> {

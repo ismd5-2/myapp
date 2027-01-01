@@ -25,6 +25,13 @@ import com.ismd5.core.*
     "advisory" -> R.string.obs_advisory
     "incompatible" -> R.string.obs_incompatible
     "deprecated" -> R.string.obs_deprecated
+    "current" -> R.string.rel_current
+    "history" -> R.string.rel_history
+    "runs" -> R.string.rel_runs
+    "required" -> R.string.rel_required
+    "fail" -> R.string.rel_fail
+    "activeNode" -> R.string.rel_active
+    "unlinked" -> R.string.rel_unlinked
     "attention" -> R.string.inf_attention
     "exited" -> R.string.inf_exited
     "misses" -> R.string.inf_misses

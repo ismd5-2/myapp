@@ -65,6 +65,11 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.FACEBOOK -> R.string.channel_facebook
     AdminSection.MCP -> R.string.channel_mcp
     AdminSection.FCM -> R.string.channel_fcm
+    AdminSection.RELEASES -> R.string.rel_releases
+    AdminSection.SMOKE -> R.string.rel_smoke
+    AdminSection.BALANCER -> R.string.rel_balancer
+    AdminSection.SMTP -> R.string.rel_smtp
+    AdminSection.MOBILE -> R.string.rel_mobile
     AdminSection.API_HISTORY -> R.string.obs_api
     AdminSection.TRACING -> R.string.obs_trace
     AdminSection.CAPACITY -> R.string.obs_capacity
@@ -474,6 +479,10 @@ internal fun metricLabel(key: String) = when (key) {
         (section.group == AdminGroup.CONNECTIONS && (data?.rows?.any {
             it.connection?.actions(access)?.isNotEmpty() == true
         } == true || data?.fcm?.actions(access)?.isNotEmpty() == true)) ||
+        (section == AdminSection.SMTP && access.can("email.write")) ||
+        (section == AdminSection.SMOKE && data?.releaseStatus?.commit?.isNotBlank() == true && data.rows.any {
+            (it.release as? com.ismd5.core.ReleaseEntry.Provider)?.canRun(access) == true
+        } == true) ||
         (section == AdminSection.RETENTION && access.can("retention.write")) ||
         (section == AdminSection.OUTBOX && access.can("email.write")) ||
         (section == AdminSection.WEBHOOKS && access.can("webhooks.write")) ||
@@ -542,6 +551,7 @@ internal fun metricLabel(key: String) = when (key) {
                         OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
                     }
                 } else if (data != null) {
+                    data.releaseStatus?.let { MorphePanel { ReleaseStatusCard(it,access,busy,drill) } }
                     data.fcm?.let { config -> MorphePanel { PushConfigCard(config,access,busy,drill) } }
                     if (data.recording == false) Caption(stringResource(R.string.obs_not_recording))
                     data.snapshotState?.let { if (it != "available") Text(infraLabel(it), color = MaterialTheme.colorScheme.error) }
@@ -587,6 +597,9 @@ internal fun metricLabel(key: String) = when (key) {
                                     DeskReview(item, access, currentUserId, busy, runDesk)
                                     if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
                                         IncidentTransition(item, busy, drill)
+                                }
+                                row.release != null -> key(row,access,currentUserId) {
+                                    ReleaseRow(row,access,busy,data.releaseStatus?.commit.orEmpty(),drill)
                                 }
                                 row.connection != null -> key(row.connection,access,currentUserId) {
                                     ChannelCard(requireNotNull(row.connection),access,busy,drill)
