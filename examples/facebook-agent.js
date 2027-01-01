@@ -17,6 +17,8 @@ async function handleConversation({
   conversationRef,
   limit,
   allowMedia = false,
+  allowPageFaq = false,
+  allowPageTyping = false,
   onResult = () => {}
 }) {
   const call = api((name, args) => {
@@ -37,7 +39,7 @@ async function handleConversation({
   }
   if (!ctx.ready) throw Error("Still receiving messages");
   const latest = ctx.turns.find(m => m.messageRef === ctx.latestMessageRef);
-  if (!latest || latest.replied || latest.text === undefined) return { state: "handled" };
+  if (!latest || latest.replied || latest.replyReserved || latest.text === undefined) return { state: "handled" };
   const sources = has("answer_sources") ? (await call("answer_sources")).sources : [];
   const assets = has("assets_list") ? (await call("assets_list")).assets : [];
   const media = [];
@@ -82,8 +84,41 @@ async function handleConversation({
       media.push({ messageRef: turn.messageRef, data });
     }
   }
-  const typing = has("chat_action") && latest.kind === "private";
-  const indicate = enabled => call("chat_action", { messageRef: latest.messageRef, enabled }).catch(() => {});
+  const eventId = "reply-" + latest.messageRef + "-" + latest.revision;
+  if (
+    pageHistory &&
+    allowPageFaq &&
+    has("page_faq_reply") &&
+    caps.mode === "auto" &&
+    caps.withinHours &&
+    !latest.recovered &&
+    !latest.attachments?.length
+  ) {
+    const match = sources.filter(
+      s =>
+        Date.parse(s.until) > Date.now() &&
+        s.title.trim().normalize("NFC").toLowerCase() === latest.text.trim().normalize("NFC").toLowerCase()
+    );
+    if (match.length === 1) {
+      let receipt;
+      try {
+        receipt = await call("page_faq_reply", {
+          replyToMessageRef: latest.messageRef,
+          expectedRevision: latest.revision,
+          sourceRef: match[0].sourceRef,
+          eventId,
+          ...(limit !== undefined && { limit })
+        });
+      } catch (error) {
+        signal?.throwIfAborted();
+        return handoff();
+      }
+      return confirmReceipt(receipt, [latest]);
+    }
+  }
+  const action = pageHistory && allowPageTyping && has("page_typing") ? "page_typing" : "chat_action";
+  const typing = has(action) && latest.kind === "private";
+  const indicate = enabled => call(action, { messageRef: latest.messageRef, enabled }).catch(() => {});
   if (typing) await indicate(true);
   let answer;
   try {
@@ -118,35 +153,40 @@ async function handleConversation({
     ...(assetRef && { assetRef }),
     ...(sourceRef && { sourceRef })
   };
-  const eventId = "reply-" + latest.messageRef + "-" + latest.revision;
   const prefix = latest.kind === "group" ? "group_reply_" : "reply_";
   const preview = await call(prefix + "preview", target);
   signal?.throwIfAborted();
-  // New Page history is piloted with owner review, even on a previously automated Page.
+  // Model-written Page answers always require a reviewer.
   if (pageHistory || !preview.canSend || caps.mode === "review" || answer.review) {
     if (!has("reply_draft")) return handoff();
-    const draft = await call("reply_draft", { ...target, eventId });
+    const draft = await call("reply_draft", {
+      ...target,
+      eventId,
+      ...(has("page_conversations") && limit !== undefined && { limit })
+    });
     await onResult(draft);
     return draft;
   }
-  const receipt = await call(prefix + "send", { ...target, eventId });
-  await onResult(receipt);
-  // ACK only after confirmation. Never automatically repeat a provider call.
-  for (let i = 0; i < 10 && ["queued", "sending"].includes(receipt.state); i++) {
-    await sleep(2500, undefined, { signal });
-    Object.assign(receipt, await call("delivery_status", { requestId: receipt.requestId }));
-  }
-  await onResult(receipt);
-  if (receipt.state === "sent" && has("messages_ack")) {
-    const ids = ctx.turns.filter(m => m.text !== undefined && !m.replied).map(m => m.messageRef);
-    while (ids.length) {
-      signal?.throwIfAborted();
-      const messageRefs = ids.splice(0, 10);
-      const ack = await call("messages_ack", { messageRefs });
-      if (messageRefs.some(ref => !ack.acknowledged.includes(ref))) throw Error("Incomplete Messenger ACK");
+  return confirmReceipt(await call(prefix + "send", { ...target, eventId }), ctx.turns);
+  async function confirmReceipt(receipt, turns) {
+    await onResult(receipt);
+    // ACK only after confirmation. Never automatically repeat a provider call.
+    for (let i = 0; i < 10 && ["queued", "sending"].includes(receipt.state); i++) {
+      await sleep(2500, undefined, { signal });
+      Object.assign(receipt, await call("delivery_status", { requestId: receipt.requestId }));
     }
+    await onResult(receipt);
+    if (receipt.state === "sent" && has("messages_ack")) {
+      const ids = turns.filter(m => m.messageRef && m.text !== undefined && !m.replied).map(m => m.messageRef);
+      while (ids.length) {
+        signal?.throwIfAborted();
+        const messageRefs = ids.splice(0, 10);
+        const ack = await call("messages_ack", { messageRefs });
+        if (messageRefs.some(ref => !ack.acknowledged.includes(ref))) throw Error("Incomplete Messenger ACK");
+      }
+    }
+    return receipt;
   }
-  return receipt;
 }
 
 async function watchFacebook(options) {

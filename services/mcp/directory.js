@@ -74,7 +74,7 @@ function directory(user, enabled = false, actions = {}, facebookChannels) {
     const allowed =
       (!Object.hasOwn(facebook.scopes, name) || enabled) &&
       (name !== "facebook_recent_conversations" || !!facebookChannels?.some(c => c.managed)) &&
-      (name !== "facebook_page_conversation_messages" || !!facebookChannels?.some(c => c.channel === "page")) &&
+      (!name.startsWith("facebook_page_") || !!facebookChannels?.some(c => c.channel === "page")) &&
       (!bot || (enabled && required.every(k => permissions.can(user, k)))) &&
       (!proposals.has(name) || !!actions[name]) &&
       (enabled || !tools[name]?.advanced) &&

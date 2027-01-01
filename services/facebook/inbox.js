@@ -170,14 +170,16 @@ async function takeOver(client, contact, human = true, fromEcho = false) {
   // Owner echoes may precede the first incoming message, or arrive after opt-out.
   if (fromEcho && !changed.matchedCount) return;
   check(changed.matchedCount);
-  if (human)
-    await Promise.all([
-      Message.updateMany(
-        { ...scope(client), contact, state: "queued" },
-        { $set: { state: "cancelled" }, $unset: { reply: 1 } }
-      ),
-      Work.deleteMany({ ...scope(client), contact, stage: "pending" })
-    ]);
+  if (human) await cancelPending(client, contact);
+}
+async function cancelPending(client, contact) {
+  await Promise.all([
+    Message.updateMany(
+      { ...scope(client), contact, state: "queued" },
+      { $set: { state: "cancelled" }, $unset: { reply: 1 } }
+    ),
+    Work.deleteMany({ ...scope(client), contact, stage: "pending" })
+  ]);
 }
 async function update(cfg, client, data, contact) {
   const { peer, mid, mode, kind, timestamp, emoji } = data;
@@ -222,6 +224,7 @@ async function update(cfg, client, data, contact) {
     const set = {
       revision: revision + 1,
       editedAt: at,
+      ...(data.editNumber && { editNumber: data.editNumber }),
       ...(hide ? { removed: true, acknowledged: true } : { body: wrap(clean.text), intent: clean.intent })
     };
     const unset = {
@@ -240,14 +243,21 @@ async function update(cfg, client, data, contact) {
         _id: row._id,
         revision: row.revision,
         state: row.state ?? { $exists: false },
-        ...(kind === "edit" && { $or: [{ editedAt: { $lt: at } }, { editedAt: { $exists: false } }] })
+        ...(kind === "edit" && {
+          $or: data.editNumber
+            ? [{ editNumber: { $lt: data.editNumber } }, { editNumber: { $exists: false } }]
+            : [{ editedAt: { $lt: at } }, { editedAt: { $exists: false } }]
+        })
       },
       { $set: set, $unset: unset }
     );
     if (!r.modifiedCount) return;
     row.revision = set.revision;
     if (!hide) {
-      await Consent.updateOne({ _id: contact, latest: row.messageRef }, { $max: { lastAt: at } });
+      await Consent.updateOne(
+        { _id: contact, latest: row.messageRef },
+        { $max: { lastAt: at }, ...(data.editNumber && { $unset: { pageSeen: 1, pageReadRef: 1 } }) }
+      );
       if (clean.intent === "human" && has(client, "handoff")) await takeOver(client, contact);
     }
     await Work.deleteMany({ ...scope(client), messageRef: row.messageRef, stage: "pending" });
@@ -368,7 +378,7 @@ async function ingest(cfg, client, data) {
       attachments: media.map(f => ({ attachmentRef: id(), type: f.type, bytes: f.bytes })),
       media: wrap(media)
     }),
-    ...(client.facebookNotify && { wakeAt: new Date(), attempts: 0 }),
+    ...(data.recovered ? { recovered: true } : client.facebookNotify && { wakeAt: new Date(), attempts: 0 }),
     sentAt: new Date(timestamp),
     receivedAt: new Date(),
     expires: new Date(Math.min(timestamp + day, +consent.expires)),
@@ -392,7 +402,12 @@ async function ingest(cfg, client, data) {
     return;
   }
   await Consent.updateOne(
-    { _id: contact, enabled: true, $or: [{ lastAt: { $lte: row.sentAt } }, { lastAt: { $exists: false } }] },
+    {
+      _id: contact,
+      enabled: true,
+      since: row.since,
+      $or: [{ lastAt: { $lte: row.sentAt } }, { lastAt: { $exists: false } }]
+    },
     {
       $min: { firstAt: row.sentAt },
       $set: {
@@ -404,12 +419,34 @@ async function ingest(cfg, client, data) {
       }
     }
   );
-  await publish(client, row, "message");
+  if (mode === "page" && has(client, "pageHistory")) {
+    const current = await Consent.exists({
+      ...context,
+      _id: contact,
+      latest: row.messageRef,
+      enabled: true,
+      since: row.since
+    });
+    if (current) {
+      const prior = { ...context, contact, messageRef: { $ne: row.messageRef }, sentAt: { $lte: row.sentAt } };
+      await Message.updateMany({ ...prior, state: "queued" }, { $set: { state: "cancelled" }, $unset: { reply: 1 } });
+      await Work.deleteMany({
+        ...context,
+        contact,
+        kind: "reply",
+        stage: "pending",
+        messageRef: { $ne: row.messageRef },
+        created: { $lte: row.receivedAt }
+      });
+    }
+  }
+  if (!data.recovered) await publish(client, row, "message");
   await meter(cfg, "received");
   if (clean.intent === "human" && has(client, "handoff")) {
     await takeOver(client, contact);
     await meter(cfg, "handoffs");
   }
+  return row.messageRef;
 }
 
 async function describe(client, row) {
@@ -419,7 +456,8 @@ async function describe(client, row) {
     ...contents(row, client),
     sentAt: row.sentAt.toISOString(),
     expiresAt: row.expires.toISOString(),
-    replied: !!row.requestId
+    replied: has(client, "pageHistory") ? row.state === "sent" : !!row.requestId,
+    ...(has(client, "pageHistory") && { replyReserved: !!row.requestId, recovered: !!row.recovered })
   };
   if (!client.facebookFeatures?.length) return result;
   const quote =
@@ -551,6 +589,7 @@ module.exports = {
   attachment,
   history,
   takeOver,
+  cancelPending,
   publish,
   sourceKey
 };
