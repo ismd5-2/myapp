@@ -59,7 +59,7 @@ class AgentPostmanWorkspaceTest {
             assertEquals("preserved",field.text.toString())
         } finally {controller.pause().stop().destroy()}
     }
-    @Test fun localFooterPlacesSettingsAfterPostmanAndAutomation() {
+    @Test fun sharedFooterKeepsSeparateAutomationAndPostmanDestinations() {
         val controller=Robolectric.buildActivity(LocalToolsActivity::class.java,
             Intent().putExtra("page","api")).setup()
         try {
@@ -67,9 +67,10 @@ class AgentPostmanWorkspaceTest {
             val root=activity.findViewById<android.widget.FrameLayout>(android.R.id.content).getChildAt(0) as LinearLayout
             val footer=root.getChildAt(root.childCount-1) as LinearLayout
             assertEquals(activity.getString(R.string.local_footer_postman),footer.getChildAt(3).contentDescription)
-            assertEquals(activity.getString(R.string.local_footer_automation),footer.getChildAt(4).contentDescription)
-            assertEquals(activity.getString(R.string.ui_tab_settings),footer.getChildAt(5).contentDescription)
-            footer.getChildAt(4).performClick()
+            assertEquals(activity.getString(R.string.local_footer_automation),footer.getChildAt(2).contentDescription)
+            assertEquals(5,footer.childCount)
+            assertEquals(activity.getString(R.string.nav_more),footer.getChildAt(4).contentDescription)
+            footer.getChildAt(2).performClick()
             footer.getChildAt(3).performClick()
             assertTrue(footer.getChildAt(3).isClickable)
         } finally {controller.pause().stop().destroy()}

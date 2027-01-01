@@ -1,3 +1,7 @@
+## [Android Agent P0 đến P1.4 · 1.213.0](ANDROID_AGENT_POSTMAN_RECORDER.md)
+
+Đã triển khai giao diện Morphe, ảnh thích ứng, ghi độc quyền từ hai nguồn, chỉnh sửa bước và video tùy chọn. Nghiệm thu thiết bị còn cần Samsung Android 16 dùng ADB Wireless. Đo trung vị và p95 trong 100 thao tác cho mỗi điều kiện mạng, kiểm tra 10 lần ngắt kết nối, tạm dừng, thu hồi MediaProjection, bộ nhớ đầy và xuất MP4. Đối chiếu APK do VPS2 ký trước khi xác nhận OTA.
+
 ## [Nghiệm thu cửa hàng · 1.212.0](COMMERCE_M3.md)
 
 Trên bản phát hành, kiểm tra quyền xem ảnh bản nháp, sửa mã bị trùng, lọc và mở lại liên kết chi tiết, tăng giảm số lượng và thanh toán. Thử hủy thao tác xóa, khôi phục sản phẩm rồi bật bán lại. Xác nhận danh mục có sản phẩm vẫn được bảo vệ. Kiểm tra thêm bàn phím và thanh điều hướng dưới trên điện thoại thật.

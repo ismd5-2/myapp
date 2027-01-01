@@ -1,4 +1,4 @@
-> Cập nhật v0.6.17: mở **Postman** hoặc **Tự động hóa** trực tiếp từ footer; **Cài đặt** ở cuối. WebSocket nằm trong Postman → Thao tác khác. Xem hướng dẫn hiện hành tại [Postman và Recorder](ANDROID_AGENT_POSTMAN_RECORDER.md). Nội dung v0.6.13 bên dưới giữ để tham khảo lịch sử; các giới hạn hỗ trợ đã được mở rộng ở v0.6.14–0.6.17.
+> Từ v0.7.0, mở **Postman** hoặc **Tự động hóa** ở thanh dưới. **Thêm** chứa Cài đặt. Xem [hướng dẫn ghi và chỉnh kịch bản](ANDROID_AGENT_POSTMAN_RECORDER.md). Các đường dẫn cũ bên dưới thuộc v0.6.13.
 
 # Android Agent v0.6.13 — API Client và kịch bản cục bộ
 
