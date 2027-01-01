@@ -1,6 +1,10 @@
 "use strict";
 const { Work, Consent, Message, Segment } = require("../../models/Facebook");
 const { Client } = require("../../models/Mcp");
+const sharp = require("sharp");
+const pageInbox = require("./pageInbox");
+const pageGraph = require("./pageGraph");
+const segments = require("./segments");
 const { id, ref, z, unwrap, wrap } = require("../zaloBot/common");
 const { eligible, slotPattern, tool } = require("./config");
 const access = require("../mcp/policy");
@@ -14,7 +18,21 @@ const { check, has } = policy;
 const command = z.strictObject({
   slot: z.string().regex(slotPattern),
   revision: z.string().max(64),
-  action: z.enum(["view", "save", "take", "resume", "approve", "reject", "upload", "removeAsset", "rules"]),
+  action: z.enum([
+    "pageList",
+    "pageSync",
+    "pageSeen",
+    "pagePhoto",
+    "view",
+    "save",
+    "take",
+    "resume",
+    "approve",
+    "reject",
+    "upload",
+    "removeAsset",
+    "rules"
+  ]),
   ref: ref.optional(),
   values: z.unknown().optional()
 });
@@ -68,6 +86,57 @@ async function view(cfg, client, p) {
     )
   };
 }
+async function photoReview(cfg, client, ref, proof, guard) {
+  const draft = await Work.findOne({
+    ...inbox.live(client),
+    ...policy.visible(cfg),
+    _id: ref,
+    kind: "reply",
+    stage: "pending"
+  })
+    .select("+sealed")
+    .lean();
+  check(draft);
+  const { args } = unwrap(draft.sealed);
+  if (!args.assetRef) return null;
+  const row = await Message.findOne({
+    ...inbox.live(client),
+    mode: "page",
+    messageRef: draft.messageRef,
+    revision: draft.revision,
+    assetRef: args.assetRef,
+    assetUntil: { $gt: new Date() },
+    acknowledged: false,
+    removed: { $ne: true },
+    requestId: { $exists: false }
+  })
+    .select("+reply")
+    .lean();
+  check(row && client.facebookPhotos && (await inbox.consented(row)) && (await guard()));
+  if (proof !== undefined) {
+    const ticket = unwrap(z.string().max(2048).parse(proof));
+    check(
+      ticket.expires > Date.now() &&
+        ticket.ref === ref &&
+        ticket.asset === args.assetRef &&
+        ticket.generation === client.generation
+    );
+    return true;
+  }
+  const staged = unwrap(row.reply);
+  check(staged.assetRef === args.assetRef && staged.replyToMessageRef === row.messageRef);
+  const photo = await segments.read(client._id, staged.photo);
+  const bytes = await sharp(Buffer.from(photo.base64, "base64"))
+    .resize(480, 480, { fit: "inside", withoutEnlargement: true })
+    .png()
+    .toBuffer();
+  check((await guard()) && (await inbox.consented(row)));
+  return {
+    image: bytes.toString("base64"),
+    proof: wrap({ ref, generation: client.generation, asset: args.assetRef, expires: Date.now() + 300000 })
+  };
+}
+
 async function decide(cfg, client, ref, approve, guard) {
   const where = { ...inbox.live(client), ...policy.visible(cfg), _id: ref };
   if (!approve) {
@@ -188,22 +257,73 @@ async function manage(req) {
     cfg = accounts.resolve(row, slot);
   if (!cfg || cfg.owner !== String(user._id)) throw new AppError(403, "errors.forbidden");
   if ((row.revision || "host") !== revision) throw new AppError(409, "mcp.stale");
-  const client = await Client.findOne({ tool, owner: user._id, facebookChannel: slot }).lean();
+  const client = await Client.findOne({ tool, owner: user._id, facebookChannel: slot })
+    .select("+grant +binding")
+    .lean();
   const p = await policy.settings(cfg, client);
   const audit = decision => access.receipt(req, "facebook_agent_" + action, null, decision, cfg.channel);
   await audit("admit");
   try {
+    const guard = async () =>
+      eligible(await access.adminActor(req)) &&
+      !!client &&
+      (await inbox.active(access, cfg))?.generation === client.generation;
+    if (["pageList", "pageSync", "pageSeen", "pagePhoto"].includes(action)) {
+      check(cfg.channel === "page" && client && (await guard()));
+      let result;
+      if (action === "pagePhoto") {
+        check(ref);
+        result = await photoReview(cfg, client, ref, undefined, guard);
+        check(result);
+      } else {
+        check(has(client, "pageInbox"));
+        if (action === "pageSync") result = await pageInbox.sync(cfg, client, values || {}, guard);
+        if (action === "pageList") result = await pageInbox.list(client, values || {});
+        if (action === "pageSeen") {
+          check(ref);
+          await pageInbox.seen(
+            client,
+            ref,
+            z.strictObject({ messageRef: z.string().length(24) }).parse(values).messageRef
+          );
+          result = { seen: true };
+        }
+      }
+      check(await guard());
+      await audit("allow");
+      return result;
+    }
     if (action === "save") {
       const input = z
-        .strictObject({ previous: z.string().max(32), settings: policy.schema, wait: z.number().int().min(2).max(300) })
+        .strictObject({
+          previous: z.string().max(32),
+          settings: policy.schema,
+          wait: z.number().int().min(2).max(300),
+          pilotConfirmed: z.literal(true).optional()
+        })
         .parse(values);
       check(
         !input.settings.groupIds.length ||
           (cfg.session && input.settings.groupIds.every(n => !cfg.session.peers.includes(n) && n !== cfg.account))
       );
       check(!input.settings.products.length || cfg.session);
-      check(input.settings.mode !== "auto" || !client || !has(client, "pageHistory"));
-      await policy.save(cfg, input.previous, input.settings);
+      const pilot = input.settings.mode === "auto" && client && has(client, "pageHistory");
+      if (pilot) {
+        check(input.pilotConfirmed && has(client, "pageFaq") && cfg.appId && (await guard()));
+        check(input.settings.sources.some(s => Date.parse(s.until) > Date.now()));
+        const subscription = await pageGraph.inspect(cfg, "getSubscribedApps", guard);
+        check(subscription.verified && subscription.echoes && (await guard()));
+      }
+      await policy.save(cfg, input.previous, input.settings, pilot ? client : null);
+      if (client && cfg.channel === "page" && has(client, "pageHistory") && input.settings.mode !== "auto")
+        await Message.updateMany(
+          {
+            ...inbox.scope(client),
+            state: "queued",
+            ...(input.settings.mode !== "read" && { approved: { $ne: true } })
+          },
+          { $set: { state: "cancelled" }, $unset: { reply: 1 } }
+        );
       if (client)
         await Client.updateOne(
           { _id: client._id, generation: client.generation },
@@ -225,8 +345,8 @@ async function manage(req) {
       await inbox.takeOver(client, c._id, action === "take");
     } else if (action === "approve" || action === "reject") {
       check(client && ref);
-      const guard = async () =>
-        eligible(await access.adminActor(req)) && (await inbox.active(access, cfg))?.generation === client.generation;
+      if (action === "approve" && cfg.channel === "page")
+        await photoReview(cfg, client, ref, values?.proof ?? null, guard);
       await decide(cfg, client, ref, action === "approve", guard);
     } else if (action === "rules") {
       const c = policy.classify(z.string().max(2000).parse(values));

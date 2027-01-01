@@ -1,6 +1,6 @@
 # Rà soát dung lượng và độ dài mã nguồn
 
-Mốc đối chiếu là `da60c373` của `ismd5-2/myapp`. Trong 6.992 tệp Git quản lý có 2.196 tệp mã nguồn, 1.067 tệp kiểm thử, 702 tệp thư viện và gói dựng sẵn, 478 tệp dữ liệu và cấu hình, 349 tài liệu cùng 2.200 tài nguyên khác. Tổng dung lượng đầu vào là 157.509.259 byte.
+Mốc đối chiếu là `87a42325` của `ismd5-2/myapp`. Trong 6.996 tệp Git quản lý có 2.199 tệp mã nguồn, 1.068 tệp kiểm thử, 702 tệp thư viện và gói dựng sẵn, 478 tệp dữ liệu và cấu hình, 349 tài liệu cùng 2.200 tài nguyên khác. Tổng dung lượng đầu vào là 157.585.263 byte.
 
 Đếm số dòng vật lý, kể cả dòng trống và chú thích. Xếp mẫu giao diện và CSS cùng mã nguồn. Tách riêng các bộ kiểm thử, thư mục vendor, thư viện đóng gói, mã nén, tệp dịch và dữ liệu. Dùng mốc 1.000 dòng để rà soát và ưu tiên các tệp JavaScript từ 2.000 dòng có nhiều nhóm chức năng độc lập. Các mốc này chỉ dùng cho lần rà soát này.
 
