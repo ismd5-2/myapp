@@ -9,6 +9,23 @@ test("Admin script lock lifecycle commands are recognized but cannot accept args
     assert.deepEqual(result, { requestId, name, args: {} });
   }
 });
+test("record lifecycle and command receipts are scoped to the recording", () => {
+  const recordId = crypto.randomUUID();
+  for (const name of ["record_begin", "record_pause", "record_resume", "record_stop", "record_cancel"]) {
+    for (const bad of [undefined, "", 42, "short", [recordId]])
+      assert.throws(() => p.command({ name, requestId, recordId: bad }));
+    assert.deepEqual(p.command({ name, requestId, recordId, args: { video: true, text: "secret" } }), {
+      requestId,
+      name,
+      recordId,
+      args: {}
+    });
+  }
+  const tap = { requestId, name: "tap", args: { x: 25, y: 20 } };
+  const digest = p.digest(p.command({ ...tap, recordId }));
+  assert.notEqual(digest, p.digest(p.command(tap)));
+  assert.notEqual(digest, p.digest(p.command({ ...tap, recordId: crypto.randomUUID() })));
+});
 test("Android commands reject shell execution, malformed identities and unsafe coordinates", () => {
   for (const name of ["shell", "exec", "launch", "", null]) assert.throws(() => p.command({ requestId, name }));
   for (const x of [-1, 12001, 0.5, "12", NaN])

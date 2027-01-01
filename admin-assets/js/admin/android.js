@@ -28,6 +28,199 @@
       refreshDue = false,
       inFlight = null;
     const issued = new Map();
+    let recorder = null;
+    let connectionEpoch = 0;
+    let waitingForFrame = false;
+    let quality = null;
+    const recordOperations = {
+      tap: "ui.tap",
+      swipe: "ui.swipe",
+      back: "navigation.back",
+      home: "navigation.home",
+      recent: "navigation.recent"
+    };
+    function makeRecorder(host, device, version) {
+      const card = ctx.node("section", "", "card card-body mb-5");
+      const toolbar = ctx.node("div", "", "d-flex flex-wrap gap-2 mb-3");
+      const rows = ctx.node("ol", "", "ps-5 mb-3");
+      rows.style.maxHeight = "250px";
+      rows.style.overflowY = "auto";
+      const status = ctx.node("h4", "", "mb-2");
+      card.append(status, ctx.node("p", t("record_note"), "text-muted fs-7"), toolbar, rows);
+      host.append(card);
+      const live = () => active() && selected === device && version === generation;
+      let token = null,
+        paused = false,
+        last = 0,
+        saving = false,
+        needsPause = false,
+        draft = [],
+        totalWait = 0;
+      const title = step =>
+        step.type === "sleep"
+          ? t("record_delay") + " · " + step.ms
+          : t(Object.keys(recordOperations).find(key => recordOperations[key] === step.operation)) +
+            " " +
+            Object.values(step.args).join(", ");
+      function finish() {
+        token = null;
+        needsPause = false;
+        last = 0;
+        paused = false;
+        draw();
+      }
+      function clear() {
+        draft = [];
+        totalWait = 0;
+        finish();
+      }
+      async function save() {
+        if (saving || token || !draft.length || !live()) return;
+        saving = true;
+        draw();
+        try {
+          const name = (await App.prompt(t("record_title"), t("record_draft")))?.trim();
+          if (!name || !live() || !(await App.ensureRecentAuth()) || !live()) return;
+          const workflow = {
+            formatVersion: 1,
+            id: "rec_" + crypto.randomUUID(),
+            title: name,
+            scopes: ["ui.control"],
+            steps: draft
+          };
+          await ctx.request("/api/admin/android-automation/import", { method: "POST", body: { workflow } });
+          if (live()) {
+            clear();
+            App.toast(t("record_saved"));
+          }
+        } finally {
+          saving = false;
+          if (live()) draw();
+        }
+      }
+      function draw() {
+        if (!live()) return;
+        status.textContent =
+          t(token ? (paused ? "record_paused" : "record_running") : draft.length ? "record_review" : "record_begin") +
+          " · " +
+          draft.length +
+          "/60 " +
+          t("record_count");
+        toolbar.replaceChildren();
+        rows.replaceChildren();
+        const add = (key, handler, primary = false) => {
+          const control = button(t(key), handler, primary ? "btn btn-sm btn-primary" : "btn btn-sm btn-light");
+          control.dataset.agentCommand = key;
+          if (saving || (key === "record_resume" && draft.length >= 60)) control.dataset.recordLocked = "";
+          control.disabled = !!(control.hasAttribute("data-record-locked") || inFlight || sending || uncertain);
+          toolbar.append(control);
+        };
+        if (token) {
+          const key = paused ? "record_resume" : "record_pause";
+          add(key, () => command(key));
+          add("record_stop", () => command("record_stop"), true);
+        } else if (draft.length) add("record_save", save, true);
+        else add("record_begin", () => command("record_begin"), true);
+        if (token || draft.length)
+          add("record_cancel", async () => {
+            if (!(await App.confirm(t("record_discard"))) || !live() || saving) return;
+            if (token) await command("record_cancel");
+            else clear();
+          });
+        draft.forEach((step, i) => {
+          const row = ctx.node("li", title(step), "mb-2");
+          if (!token && !saving)
+            row.append(
+              button(
+                t("record_remove"),
+                () => {
+                  if (saving) return;
+                  if (step.type === "sleep") totalWait -= step.ms;
+                  draft.splice(i, 1);
+                  draw();
+                },
+                "btn btn-sm btn-light-danger ms-3"
+              )
+            );
+          rows.append(row);
+        });
+      }
+      draw();
+      return {
+        get id() {
+          return token;
+        },
+        finish,
+        syncPause() {
+          if (!needsPause || !token || !live() || sending || inFlight || uncertain) return;
+          needsPause = false;
+          command("record_pause");
+        },
+        prepare(body) {
+          if (body.name === "record_begin") {
+            body.recordId = crypto.randomUUID();
+            body.viewerId = App.socket?.id;
+          } else if (token) body.recordId = token;
+          const info = { name: body.name, token: body.recordId };
+          if (!token || paused || body.name.startsWith("record_")) return info;
+          const op = recordOperations[body.name];
+          if (op) {
+            info.step = { type: "command", operation: op, args: { ...body.args } };
+            info.at = performance.now();
+          } else if (["tap_element", "text", "app_launch"].includes(body.name)) info.excluded = true;
+          return info;
+        },
+        result(entry, state) {
+          if (!live() || !entry.token || entry.handled) return;
+          entry.handled = true;
+          if (state !== "succeeded") {
+            if (state === "unknown" && token) {
+              paused = true;
+              last = 0;
+              draw();
+            }
+            return;
+          }
+          if (entry.name === "record_begin") {
+            token = entry.token;
+            paused = false;
+            last = 0;
+            draw();
+            return;
+          }
+          if (token !== entry.token) return;
+          if (entry.name === "record_stop") return finish();
+          if (entry.name === "record_cancel") return clear();
+          if (entry.name === "record_pause" || entry.name === "record_resume") {
+            paused = entry.name === "record_pause";
+            last = 0;
+          } else if (entry.excluded) ctx.note(t("record_excluded"), true);
+          else if (entry.step && !paused) {
+            const delay = last ? Math.round(entry.at - last) : 0;
+            const wait = delay >= 900 ? delay : 0;
+            if (draft.length + (wait ? 2 : 1) > 60 || wait > 10000 || totalWait + wait > 30000) {
+              paused = true;
+              last = 0;
+              needsPause = true;
+              ctx.note(t("record_limit"), true);
+            } else {
+              if (wait) {
+                draft.push({ type: "sleep", ms: wait });
+                totalWait += wait;
+              }
+              draft.push(entry.step);
+              last = performance.now();
+              if (draft.length === 60) {
+                paused = true;
+                needsPause = true;
+                ctx.note(t("record_limit"), true);
+              }
+            }
+          }
+          draw();
+        }
+      };
+    }
     let networkInfinite = null,
       networkBody = null,
       networkStatus = null,
@@ -61,7 +254,17 @@
     function updateBusy() {
       ctx.panel
         .querySelectorAll("[data-agent-command]")
-        .forEach(b => (b.disabled = !!(sending || inFlight || uncertain)));
+        .forEach(
+          b =>
+            (b.disabled = !!(
+              b.hasAttribute("data-record-locked") ||
+              sending ||
+              inFlight ||
+              uncertain ||
+              (waitingForFrame &&
+                !["inspect", "capture", "record_save", "record_cancel"].includes(b.dataset.agentCommand))
+            ))
+        );
     }
     async function removeDevice(id) {
       if (!(await App.confirm(t("confirm_delete"))) || !(await App.ensureRecentAuth())) return;
@@ -113,11 +316,14 @@
       progress.textContent = t(data.state);
       if (["succeeded", "failed", "unknown"].includes(data.state)) {
         if (inFlight === data.requestId) inFlight = null;
+        if (uncertain?.body.requestId === data.requestId) uncertain = null;
+        recorder?.result(entry, data.state);
         ctx.note(
           t(entry.name) + ": " + t(data.state) + (data.errorCode ? " — " + t("reason_" + data.errorCode) : ""),
           data.state !== "succeeded"
         );
         updateBusy();
+        recorder?.syncPause();
         flushRefresh();
       }
     }
@@ -584,6 +790,12 @@
       networkUpdates?.destroy();
       networkUpdates = null;
       cancelRefresh();
+      connectionEpoch++;
+      sending = false;
+      uncertain = null;
+      recorder = null;
+      quality = null;
+      waitingForFrame = false;
       issued.clear();
       inFlight = null;
       overlay = null;
@@ -605,22 +817,28 @@
     }
     async function command(name, args = {}) {
       if (!selected) return;
+      if (waitingForFrame && !["capture", "inspect", "record_stop", "record_cancel"].includes(name)) {
+        ctx.note(t("record_reconnect"), true);
+        return;
+      }
       if (sending || uncertain || inFlight) {
         ctx.note(t("locked"), true);
         return;
       }
       const id = selected,
-        version = generation;
+        version = generation,
+        epoch = connectionEpoch;
+      const live = () => active() && selected === id && generation === version && connectionEpoch === epoch;
       sending = true;
       updateBusy();
       try {
         if (!(await App.ensureRecentAuth())) return;
-        if (!active() || selected !== id || generation !== version) return;
+        if (!live()) return;
         await ensureLease(id);
-        if (!active() || selected !== id || generation !== version) return;
+        if (!live()) return;
         const body = { requestId: crypto.randomUUID(), name, args };
         if (name === "inspect") cancelRefresh();
-        issued.set(body.requestId, { name, state: "prepared" });
+        issued.set(body.requestId, { ...(recorder?.prepare(body) || { name }), state: "prepared" });
         if (issued.size > 256) issued.delete(issued.keys().next().value);
         inFlight = body.requestId;
         if (["tap", "tap_element"].includes(name)) {
@@ -635,9 +853,11 @@
         // Preserve the exact request for an explicit retry if HTTP response is lost.
         uncertain = { id, body };
         const result = await post("/" + id + "/commands", body);
+        if (!live()) return;
         uncertain = null;
-        if (active() && selected === id && generation === version) receiveResult(result);
+        receiveResult(result);
       } catch (error) {
+        if (!live()) return;
         if (Number(error.status || error.statusCode) >= 400 && Number(error.status || error.statusCode) < 500) {
           uncertain = null;
           inFlight = null;
@@ -647,20 +867,24 @@
         fail(error);
         if (uncertain) {
           const retry = await App.confirm(t("retry_same"));
-          if (retry && active() && selected === uncertain.id) {
+          if (retry && live() && uncertain?.id === id) {
             try {
               const result = await post("/" + uncertain.id + "/commands", uncertain.body);
+              if (!live()) return;
               uncertain = null;
-              if (active() && selected === id && generation === version) receiveResult(result);
+              receiveResult(result);
             } catch (e) {
               fail(e);
             }
           }
         }
       } finally {
-        sending = false;
-        updateBusy();
-        flushRefresh();
+        if (live()) {
+          sending = false;
+          updateBusy();
+          recorder?.syncPause();
+          flushRefresh();
+        }
       }
     }
     const visibleElements = () =>
@@ -1013,7 +1237,7 @@
       for (const name of ["inspect", "capture", "ocr", "back", "home", "recent"])
         if (ctx.hasGrant("android.write")) {
           const b = button(t(name), () => command(name));
-          b.dataset.agentCommand = "";
+          b.dataset.agentCommand = name;
           controls.append(b);
         }
       if (ctx.hasGrant("android.write")) {
@@ -1154,8 +1378,14 @@
         if (!frame || !ctx.hasGrant("android.write")) return;
         const r = image.getBoundingClientRect();
         pointer = {
-          x: Math.round(((event.clientX - r.left) / r.width) * frame.screenWidth),
-          y: Math.round(((event.clientY - r.top) / r.height) * frame.screenHeight),
+          x: Math.min(
+            frame.screenWidth - 1,
+            Math.max(0, Math.round(((event.clientX - r.left) / r.width) * frame.screenWidth))
+          ),
+          y: Math.min(
+            frame.screenHeight - 1,
+            Math.max(0, Math.round(((event.clientY - r.top) / r.height) * frame.screenHeight))
+          ),
           at: Date.now()
         };
         image.setPointerCapture(event.pointerId);
@@ -1166,8 +1396,14 @@
         pointer = null;
         const r = image.getBoundingClientRect();
         const end = {
-          x: Math.round(((event.clientX - r.left) / r.width) * frame.screenWidth),
-          y: Math.round(((event.clientY - r.top) / r.height) * frame.screenHeight)
+          x: Math.min(
+            frame.screenWidth - 1,
+            Math.max(0, Math.round(((event.clientX - r.left) / r.width) * frame.screenWidth))
+          ),
+          y: Math.min(
+            frame.screenHeight - 1,
+            Math.max(0, Math.round(((event.clientY - r.top) / r.height) * frame.screenHeight))
+          )
         };
         if (Math.hypot(start.x - end.x, start.y - end.y) < 15) command("tap", end);
         else
@@ -1183,6 +1419,9 @@
         pointer = null;
       });
       screen.append(image, overlay);
+      quality = ctx.node("span", "", "badge badge-light-primary mb-2");
+      left.append(quality);
+      if (ctx.hasGrant("android.write")) recorder = makeRecorder(right, item.id, version);
       left.append(screen, ctx.node("p", t("overlay_hint"), "text-muted fs-7 mt-2"));
       elements = ctx.node("div", "", "overflow-auto");
       elements.style.maxHeight = "70vh";
@@ -1202,7 +1441,7 @@
       if (ctx.hasGrant("android.write")) {
         heartbeat = setInterval(() => {
           if (active() && selected === item.id && !document.hidden)
-            post("/" + item.id + "/claim")
+            post("/" + item.id + "/claim", recorder?.id ? { recordId: recorder.id } : {})
               .then(() => {
                 if (selected === item.id) leaseUntil = Date.now() + 45000;
               })
@@ -1291,7 +1530,7 @@
       });
       await infinite.ready;
     }
-    const onFrame = data => {
+    const onFrame = (data, ack) => {
       if (active() && data.id === selected && image) {
         if (frame && (frame.screenWidth !== data.screenWidth || frame.screenHeight !== data.screenHeight)) {
           snapshot = null;
@@ -1299,7 +1538,26 @@
           renderElements();
         }
         frame = data;
-        image.src = "data:image/jpeg;base64," + data.jpeg;
+        const target = image;
+        target.src = "data:image/jpeg;base64," + data.jpeg;
+        if (quality)
+          quality.textContent = data.width
+            ? (data.adaptive ? t("stream_auto") + " · " : "") + data.width + " × " + data.height
+            : "";
+        target
+          .decode()
+          .then(() => {
+            if (target !== image || data !== frame) return;
+            if (!data.cached && waitingForFrame) {
+              waitingForFrame = false;
+              progress.textContent = t("online");
+              updateBusy();
+            }
+            if (typeof ack === "function") ack(true);
+          })
+          .catch(() => {
+            if (typeof ack === "function") ack(false);
+          });
         renderOverlay();
       }
     };
@@ -1315,6 +1573,7 @@
         if (!issued.has(data.requestId)) progress.textContent = t(data.state);
         receiveResult(data);
         if (data.state === "offline") {
+          onDisconnect();
           if (networkStatus) networkStatus.textContent = t("offline");
           cancelRefresh();
           inFlight = null;
@@ -1325,6 +1584,36 @@
           renderElements();
         }
       }
+    };
+    const onRecordingEnd = data => {
+      if (active() && data.id === selected) {
+        recorder?.finish();
+        updateBusy();
+      }
+    };
+    const onDisconnect = () => {
+      if (!active() || !selected) return;
+      waitingForFrame = true;
+      connectionEpoch++;
+      sending = false;
+      leasePromise = null;
+      pointer = null;
+      frame = null;
+      snapshot = null;
+      leaseUntil = 0;
+      image?.removeAttribute("src");
+      if (progress) progress.textContent = t("record_reconnect");
+      if (quality) quality.textContent = "";
+      recorder?.finish();
+      if (inFlight) {
+        const entry = issued.get(inFlight);
+        if (entry) entry.handled = true;
+      }
+      inFlight = null;
+      uncertain = null;
+      cancelRefresh();
+      renderElements();
+      updateBusy();
     };
     const onConnect = () => {
       if (active() && selected) {
@@ -1397,6 +1686,8 @@
     App.socket?.on("android:progress", onProgress);
     App.socket?.on("android:changed", onChanged);
     App.socket?.on("connect", onConnect);
+    App.socket?.on("disconnect", onDisconnect);
+    App.socket?.on("android:recording-ended", onRecordingEnd);
     return {
       views: { android },
       cleanup() {
@@ -1415,6 +1706,8 @@
         App.socket?.off("android:progress", onProgress);
         App.socket?.off("android:changed", onChanged);
         App.socket?.off("connect", onConnect);
+        App.socket?.off("disconnect", onDisconnect);
+        App.socket?.off("android:recording-ended", onRecordingEnd);
       }
     };
   });

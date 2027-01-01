@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
@@ -87,6 +88,9 @@
             </intent-filter>
         </activity>
         <activity android:name=".LocalWebSocketActivity" android:exported="false" />
+        <service android:name=".VideoCaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <activity android:name=".RecorderActivity" android:exported="false" />
+        <activity android:name=".RecordingLibraryActivity" android:exported="false" />
         <activity android:name=".LocalToolsActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

@@ -67,6 +67,7 @@ const errorCodes = new Set([
   "OCR_UNAVAILABLE",
   "OCR_TIMEOUT",
   "CAPTURE_UNAVAILABLE",
+  "ON_DEVICE_CONFIRMATION",
   "AUTOMATION_BUSY"
 ]);
 const receiptUpdate = {
@@ -115,14 +116,17 @@ async function watch(socket, id) {
   watchers.set(socket, id);
   observation(id);
   const agent = agents.get(id);
-  if (agent?.frame) socket.emit("android:frame", { id, ...agent.frame });
+  if (agent?.frame) socket.emit("android:frame", { id, ...agent.frame, cached: true });
   if (agent?.snapshot) socket.emit("android:snapshot", { id, ...agent.snapshot });
   if (agent?.network) socket.emit("android:network", { id, ...agent.network, flows: [] });
 }
 function unwatch(socket) {
   const id = watchers.get(socket);
   watchers.delete(socket);
-  if (id) observation(id);
+  if (!id) return;
+  const agent = agents.get(id);
+  if (agent?.recording?.viewer === socket) finishRecording(id, agent, agent.recording.token);
+  observation(id);
 }
 async function list(req) {
   assert(req, "android.read");
@@ -173,6 +177,7 @@ async function revokeInternal(req, id) {
   );
   await mika.Schedule.updateMany({ device: id }, { $set: { enabled: false } });
   const agent = agents.get(id);
+  if (agent?.recording) finishRecording(id, agent, agent.recording.token);
   agents.delete(id);
   agent?.socket.emit("revoked");
   agent?.socket.disconnect(true);
@@ -184,6 +189,21 @@ async function revokeInternal(req, id) {
   await Command.updateMany({ device: id, state: { $in: ["prepared", "running"] } }, { $set: { state: "unknown" } });
   require("./realtime").emitLocalPermission("android.read", "android:changed", { id, revoked: true, online: false });
   return { revoked: true };
+}
+// A recorder lives only for the authenticated controller and this exact Agent connection.
+function finishRecording(id, agent, token) {
+  if (!agent?.recording || agent.recording.token !== token) return;
+  clearTimeout(agent.recording.timer);
+  agent.recording = null;
+  agent.socket.emit("recorder_end", token);
+  if (agents.get(id) === agent) emit(id, "android:recording-ended", {});
+}
+function renewRecording(id, agent) {
+  const recording = agent.recording;
+  clearTimeout(recording.timer);
+  recording.timer = setTimeout(() => finishRecording(id, agent, recording.token), 60000);
+  recording.timer.unref();
+  agent.socket.emit("recorder_renew", recording.token);
 }
 async function claim(req, id) {
   assert(req, "android.write");
@@ -200,12 +220,16 @@ async function claim(req, id) {
     { returnDocument: "after" }
   );
   if (!row) throw new AppError(409, "android_agent.locked");
+  const agent = agents.get(id);
+  if (agent?.recording?.owner === owner && req.body?.recordId === agent.recording.token) renewRecording(id, agent);
   return { claimed: true };
 }
 async function release(req, id) {
   assert(req, "android.write");
   protocol.deviceId(id);
   await Device.updateOne({ _id: id, controller: session(req) }, { $set: { controller: null, controllerUntil: null } });
+  const agent = agents.get(id);
+  if (agent?.recording?.owner === session(req)) finishRecording(id, agent, agent.recording.token);
   return { released: true };
 }
 async function history(req, id) {
@@ -238,6 +262,23 @@ async function dispatchInternal(req, id) {
   }
   const agent = agents.get(id);
   if (!agent?.ready || !agent.socket.connected) throw new AppError(409, "android_agent.offline");
+  const viewer =
+    cmd.name === "record_begin" &&
+    [...watchers].find(
+      ([s, watched]) =>
+        watched === id &&
+        s.id &&
+        s.id === req.body.viewerId &&
+        s.data.authSessionId === owner &&
+        s.connected &&
+        canWatch(s) &&
+        permissions.can(s.data.user, "android.write")
+    )?.[0];
+  if (cmd.name === "record_begin" && !viewer) throw new AppError(409, "android_agent.locked");
+  if (agent.recording) {
+    if (agent.recording.owner !== owner || agent.recording.token !== cmd.recordId || cmd.name === "record_begin")
+      throw new AppError(409, "android_agent.locked");
+  } else if (cmd.recordId && cmd.name !== "record_begin") throw new AppError(409, "android_agent.locked");
   try {
     await Command.create({
       device: id,
@@ -295,12 +336,38 @@ async function dispatchInternal(req, id) {
     agent.snapshot = null;
     agent.inspectRequestId = null;
   }
+  if (
+    viewer &&
+    viewer.connected &&
+    watchers.get(viewer) === id &&
+    canWatch(viewer) &&
+    permissions.can(viewer.data.user, "android.write") &&
+    !agent.recording
+  ) {
+    agent.recording = { owner, viewer, token: cmd.recordId, first: cmd.requestId };
+    renewRecording(id, agent);
+  }
+  if (
+    agent.recording?.token !== cmd.recordId ||
+    (cmd.name === "record_begin" && agent.recording?.first !== cmd.requestId)
+  ) {
+    await Device.updateOne({ _id: id, busy: cmd.requestId }, { $set: { busy: null } });
+    await Command.updateOne({ requestId: cmd.requestId }, { $set: { state: "failed", finishedAt: new Date() } });
+    return { requestId: cmd.requestId, state: "failed" };
+  }
+  if (["record_stop", "record_cancel"].includes(cmd.name)) agent.recording.last = cmd.requestId;
   agent.socket.emit("command", cmd);
   const timer = setTimeout(async () => {
     timers.delete(cmd.requestId);
-    await Command.updateOne({ requestId: cmd.requestId, state: "running" }, { $set: { state: "unknown" } }).catch(
-      () => {}
-    );
+    const expired = await Command.updateOne(
+      { requestId: cmd.requestId, state: "running" },
+      { $set: { state: "unknown" } }
+    ).catch(() => null);
+    if (!expired?.modifiedCount) return;
+    if (cmd.recordId && agent.recording?.token === cmd.recordId) {
+      if (cmd.name.startsWith("record_")) finishRecording(id, agent, cmd.recordId);
+      else agent.socket.emit("recorder_hold", cmd.recordId);
+    }
     changed(id);
     emit(id, "android:progress", { requestId: cmd.requestId, state: "unknown" });
   }, 30000);
@@ -344,6 +411,7 @@ function init(io) {
       lastNetwork: 0
     };
     agents.set(id, agent);
+    if (prior?.recording) finishRecording(id, prior, prior.recording.token);
     prior?.socket.disconnect(true);
     const guarded =
       fn =>
@@ -396,12 +464,31 @@ function init(io) {
       })
     );
     socket.on(
+      "recorder_closed",
+      guarded(token => finishRecording(id, agent, token))
+    );
+    socket.on(
       "frame",
       guarded(data => {
-        if (!agent.ready || Date.now() - agent.lastFrame < 450) return;
+        const adaptive = Number.isSafeInteger(data?.seq) && data.seq > 0;
+        if (!agent.ready || Date.now() - agent.lastFrame < (adaptive ? 85 : 450)) return;
         agent.lastFrame = Date.now();
         agent.frame = protocol.frame(data);
-        emit(id, "android:frame", agent.frame);
+        if (!adaptive) return emit(id, "android:frame", agent.frame);
+        const seq = data.seq;
+        let replied = false;
+        for (const [viewer, watched] of watchers) {
+          if (!canWatch(viewer)) {
+            unwatch(viewer);
+            continue;
+          }
+          if (watched !== id) continue;
+          viewer.volatile.timeout(2100).emit("android:frame", { id, ...agent.frame, adaptive: true }, (err, ok) => {
+            if (err || replied || agents.get(id) !== agent || watchers.get(viewer) !== id || !canWatch(viewer)) return;
+            replied = true;
+            socket.emit("frame_ack", { seq, ok: ok === true });
+          });
+        }
       })
     );
     socket.on(
@@ -523,13 +610,21 @@ function init(io) {
             { _id: id, busy: record.requestId, connectionId: socket.id },
             { $set: { busy: null, lastSeen: new Date() } }
           );
+          if (state === "unknown" && agent.recording) agent.socket.emit("recorder_hold", agent.recording.token);
           emit(id, "android:progress", { requestId: record.requestId, state, action: record.action, errorCode });
+          if (
+            agent.recording &&
+            (record.requestId === agent.recording.last ||
+              (record.requestId === agent.recording.first && state !== "succeeded"))
+          )
+            finishRecording(id, agent, agent.recording.token);
           changed(id);
         })
       )
     );
     socket.on("disconnect", () => {
       if (agents.get(id) !== agent) return;
+      if (agent.recording) finishRecording(id, agent, agent.recording.token);
       agents.delete(id);
       Device.updateOne(
         { _id: id, connectionId: socket.id },
@@ -545,6 +640,7 @@ function init(io) {
   });
 }
 function close() {
+  for (const [id, agent] of agents) if (agent.recording) finishRecording(id, agent, agent.recording.token);
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
   activations.clear();
