@@ -30,6 +30,7 @@ async function mount(page, url, width, language, dark) {
     window.config = { analytics: { enabled: false } };
   });
   await page.addScriptTag({ path: path.join(root, "public/plugins/global/plugins.bundle.js") });
+  await page.addScriptTag({ path: path.join(root, "public/js/ui-feedback.js") });
   await page.addScriptTag({ path: path.join(root, "public/js/scripts.js") });
   const { frontend, setup, admin, activity } = require("../../locales/" + language + ".json");
   await page.evaluate(
