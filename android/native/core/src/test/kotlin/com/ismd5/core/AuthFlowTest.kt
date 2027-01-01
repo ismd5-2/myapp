@@ -1399,4 +1399,108 @@ class AuthFlowTest {
         assertEquals("/api/admin/core/fcm/state",put.path)
         assertEquals("""{"revision":"rev1","enabled":true}""",put.body.readUtf8())
     }
+
+    @Test fun releaseHistoryBindsFullCommitAndSeparatesEvidenceFromDeployments() {
+        val sha = "a".repeat(40)
+        val data = """{"runtime":{"coreVersion":"1.2.3","releaseSha":"$sha"},"status":"available","history":[{"action":"deploy","sha":"$sha","status":"success","notes":"hidden"}],"runs":[{"source":"ci","sha":"$sha","result":"failure"},{"sha":"aaaaaaaaaaaa","result":"success"}]}"""
+        server.enqueue(response(data=data))
+        val page = api.adminPage(AdminSection.RELEASES,1,"",null,desk=DeskFilter(state="current"))
+        assertEquals(2,page.rows.size)
+        assertEquals("failure",(page.rows.last().release as ReleaseEntry.Build).status)
+        assertFalse(page.toString().contains("hidden"))
+        assertEquals("/api/admin/core/operations/release-dossier",server.takeRequest().path)
+        server.enqueue(response(data=data.replace(sha,"")))
+        assertTrue(api.adminPage(AdminSection.RELEASES,1,"",null,desk=DeskFilter(state="current")).rows.isEmpty())
+    }
+
+    @Test fun smokeChecksRequireCurrentEvidenceAndNeverDispatchBrowserOrDisabledProviders() {
+        guest()
+        val sha = "a".repeat(40)
+        val old = "b".repeat(40)
+        val data = """{"release":{"releaseSha":"$sha"},"ready":true,"providers":[{"id":"smtp","label":"SMTP","enabled":true,"fresh":true,"status":"pass","evidence":{"releaseSha":"$old","details":"hidden"}}]}"""
+        server.enqueue(response(data=data))
+        val section = AdminSection.SMOKE
+        val page = api.adminContent(section)
+        server.takeRequest()
+        assertEquals("pending",page.releaseStatus?.state)
+        assertFalse(page.toString().contains("hidden"))
+        val item = page.rows.single().release as ReleaseEntry.Provider
+        assertEquals("stale",item.state)
+        val admin = AdminAccess(true,setOf("*"))
+        assertFalse(item.copy(key="browser_ci").canRun(admin))
+        assertFalse(item.copy(external=true).canRun(admin))
+        assertFalse(item.copy(required=false).canRun(admin))
+        assertFalse(item.copy(key="../run").canRun(admin))
+        assertFalse(item.canRun(AdminAccess(true,setOf("system.write"))))
+        val check = AdminDrill.CheckProvider(item)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,admin,customer,page,check.copy(provider=item.copy(key="turnstile")))
+        }
+        server.enqueue(response(data="""{"provider":"smtp","status":"pass","releaseSha":"$old"}"""))
+        assertThrows(DeskChanged::class.java) { api.drill(section,admin,customer,page,check) }
+        val call = server.takeRequest()
+        assertEquals("/api/admin/system/release-smoke/smtp/run",call.path)
+        assertEquals("{}",call.body.readUtf8())
+        assertEquals("csrf-one",call.getHeader("X-CSRF-Token"))
+    }
+
+    @Test fun staleLoadBalancerNeverClaimsLiveRoutingAndUnmatchedSamplesRemainVisible() {
+        val sample = """{"configuration":{"nodes":[{"name":"A","slot":"a","instanceId":"node-1","address":"hidden","notes":"hidden"}]},"controller":{"available":true,"configured":true,"controllerFresh":false,"nodes":[{"id":"a","routed":true}]},"observed":[{"label":"B","instanceId":"node-2","state":"active"},{"label":"A","instanceId":"node-1","state":"active"}]}"""
+        server.enqueue(response(data=sample))
+        val page = api.adminContent(AdminSection.BALANCER)
+        assertEquals("stale",page.releaseStatus?.state)
+        assertNull((page.rows.first().release as ReleaseEntry.Node).routed)
+        assertTrue((page.rows.first().release as ReleaseEntry.Node).linked)
+        assertFalse((page.rows.last().release as ReleaseEntry.Node).linked)
+        assertFalse(page.toString().contains("hidden"))
+        server.enqueue(response(data=sample.replace("false","true")))
+        val live = api.adminContent(AdminSection.BALANCER)
+        assertEquals(true,(live.rows.first().release as ReleaseEntry.Node).routed)
+    }
+
+    @Test fun smtpHistoryRejectsWrongCursorAndChecksOnlyWithEmailWrite() {
+        guest()
+        val body = """{"items":[{"_id":"$sku","source":"probe","status":"up","latencyMs":81,"reason":"hidden"}],"nextCursor":"$sku"}"""
+        val section = AdminSection.SMTP
+        server.enqueue(response(data=body))
+        val page = api.adminContent(section)
+        assertEquals(sku,page.nextCursor)
+        assertFalse(page.toString().contains("hidden"))
+        server.takeRequest()
+        server.enqueue(response(data=body))
+        assertThrows(ProtocolFailure::class.java) { api.adminPage(section,2,"",sku) }
+        assertEquals(sku,server.takeRequest().requestUrl!!.queryParameter("cursor"))
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,setOf("system.write")),customer,page,AdminDrill.CheckSmtp)
+        }
+        server.enqueue(response(data="""{"smtp":{"status":"up"}}"""))
+        val writer = AdminAccess(true,setOf("system.read","email.write"))
+        assertEquals(DrillResult.Updated,api.drill(section,writer,customer,page,AdminDrill.CheckSmtp))
+        val check = server.takeRequest()
+        assertEquals("/api/admin/system/health/smtp",check.path)
+        assertEquals("POST",check.method)
+    }
+
+    @Test fun mobileChecksOnlyDeclaredNativeCertificateRelationsWithoutCookiesOrRedirects() {
+        guest()
+        val fingerprint = List(32) { "AA" }.joinToString(":")
+        val config = """{"packageName":"pro.quangit.app","fingerprints":["hidden"],"currentRelease":{},"assetLinksUrl":"https://elsewhere.invalid"}"""
+        val entry = """{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.ismd5.app","sha256_cert_fingerprints":["$fingerprint"]}}"""
+        val other = entry.replace("com.ismd5.app","org.other").replace("handle_all_urls","get_login_creds")
+        server.enqueue(response(data=config))
+        server.enqueue(MockResponse().setHeader("Content-Type","application/json").setBody("[$entry,$other]"))
+        val page = api.adminContent(AdminSection.MOBILE)
+        val mobile = page.rows.single().release as ReleaseEntry.Mobile
+        assertEquals(setOf("aa".repeat(32)),mobile.links)
+        assertTrue(mobile.credentials!!.isEmpty())
+        assertFalse(page.toString().contains("hidden"))
+        server.takeRequest()
+        val public = server.takeRequest()
+        assertEquals("/.well-known/assetlinks.json",public.path)
+        assertNull(public.getHeader("Cookie"))
+        server.enqueue(response(data=config))
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location","https://elsewhere.invalid"))
+        val missing = api.adminContent(AdminSection.MOBILE)
+        assertNull((missing.rows.single().release as ReleaseEntry.Mobile).links)
+    }
 }

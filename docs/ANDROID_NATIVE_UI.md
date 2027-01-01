@@ -61,6 +61,14 @@ Trong Quản trị → Vận hành, các mục xuất hiện theo quyền hiện
 - **Nhật ký hệ thống** lọc theo cảnh báo, lỗi và nhóm mã HTTP. Dùng mã yêu cầu để đối chiếu với mục **Sự kiện nền**, nơi có thể tra mã liên kết, tên và nguồn. Màn hình ẩn nội dung thô, đường dẫn và dữ liệu gửi đi.
 - **Thùng rác** hỗ trợ khôi phục từng sản phẩm, lịch Cron, webhook hoặc sự cố khi máy chủ xác nhận có thể ghi và người dùng có cả hai quyền. Sản phẩm, lịch và webhook được khôi phục ở trạng thái tắt. Không có lệnh xóa vĩnh viễn trong ứng dụng.
 
+## Kiểm tra phát hành và kết nối dịch vụ
+
+- **Hạ tầng → Hồ sơ phát hành** hiển thị phiên bản và commit đang chạy. Lọc lịch sử và lượt CI theo commit đầy đủ. Mã trống hoặc chỉ trùng tiền tố không được coi là cùng bản.
+- **Hạ tầng → Kiểm tra phát hành** đánh dấu bằng chứng cũ, thiếu hoặc khác commit. Có thể xác nhận chạy riêng một dịch vụ đang bật nếu có quyền. Kết quả trình duyệt do CI cung cấp chỉ xem được. Không chạy cả bộ, không triển khai hoặc khôi phục.
+- **Hạ tầng → Cân bằng tải** ghép máy theo mã phiên bản chạy (instance ID), đối chiếu vị trí định tuyến và đánh dấu máy chưa khớp. Dữ liệu bộ điều khiển cũ không dùng để kết luận máy đang nhận lưu lượng.
+- **Vận hành → Tình trạng SMTP** phân trang lịch sử theo con trỏ, tách lần kiểm tra kết nối, lần gửi và xác nhận cảnh báo. Xem cần `system.read`, kiểm tra kết nối cần thêm `email.write`.
+- **Website → Ứng dụng di động** tách cấu hình TWA khỏi ISMD5 Native. Kiểm tra khai báo App Links và Passkey theo đúng gói, chứng thư phát hành và quan hệ trong tệp công khai của website. Không thay đổi danh sách tin cậy. Kết quả khai báo không bảo đảm thiết bị đã xác minh tên miền hay đăng nhập được.
+
 ## Quản trị → Kết nối
 
 - Zalo và Telegram tách theo quyền từng kênh. Tổng quan gọn chỉ gồm thông tin bot, hạn mức, số nhóm, trạng thái và lần kiểm tra gần nhất. Kiểm tra webhook yêu cầu quyền quản lý bot và xác nhận vì nhà cung cấp có thể từ chối webhook, dẫn đến ngừng bot.
@@ -99,7 +107,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Sáu nhóm điều hướng và 44 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 49 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.
