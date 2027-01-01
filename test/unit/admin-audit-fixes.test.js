@@ -59,6 +59,7 @@ test("admin bugfix UI includes stale-render guard, loader retry, hidden secrets 
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
     read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-backups.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
   const scripts = read("public/js/scripts.js");
@@ -100,6 +101,7 @@ test("admin human traffic excludes probes/bots and backup/error UI exposes usefu
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
     read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-backups.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
 

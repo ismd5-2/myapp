@@ -18,13 +18,13 @@ test("HTTP cron can opt in to bounded response history", () => {
 
 test("cron execution, admin API and Metronic UI wire run history", () => {
   const service = read("services/cron.js");
-  const router = read("routers/admin.js");
+  const router = read("routers/adminCron.js");
   const frontend =
     read("admin-assets/js/admin.js") +
     read("admin-assets/js/admin/analytics.js") +
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
-    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-cron.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
   assert.match(service, /CronRun\.create/);
@@ -62,7 +62,7 @@ test("cron response history is bounded at one megabyte end-to-end", () => {
     read("admin-assets/js/admin/analytics.js") +
     read("admin-assets/js/admin/users.js") +
     read("admin-assets/js/admin/website.js") +
-    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-cron.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
 

@@ -557,32 +557,51 @@
         b.tabIndex = b.dataset.section === value ? 0 : -1;
         b.setAttribute("aria-selected", String(b.dataset.section === value));
       });
-      let next;
-      if (value === "website") next = await window.renderLayoutEditor(sectionHost, ctx.vi, ctx.loadScript);
-      else if (value === "email") next = await window.renderDocumentStudio(sectionHost, { ...ctx, section: "email" });
-      else {
-        const layout = el("div", "", "mb-5"),
-          pages = el("div");
-        pages.dataset.httpPagesStudio = "1";
-        sectionHost.append(layout, pages);
-        const a = await window.renderDocumentStudio(layout, { ...ctx, section: "http" });
-        if (stopped || n !== generation) {
-          a?.();
-          return;
+      try {
+        let next;
+        if (value === "website") {
+          await ctx.loadScripts([
+            "/api/admin/assets/js/layout-studio-pro.js",
+            "/api/admin/assets/js/studio-theme.js",
+            "/api/admin/assets/js/studio-blocks.js",
+            "/api/admin/assets/js/studio-history.js",
+            "/api/admin/assets/js/studio-source.js",
+            "/api/admin/assets/js/layout-editor.js"
+          ]);
+          if (stopped || n !== generation || !sectionHost.isConnected) return;
+          next = await window.renderLayoutEditor(sectionHost, ctx.vi, ctx.loadScript);
+        } else if (value === "email")
+          next = await window.renderDocumentStudio(sectionHost, { ...ctx, section: "email" });
+        else {
+          await ctx.loadScript("/api/admin/assets/js/admin/error-pages.js");
+          if (stopped || n !== generation || !sectionHost.isConnected) return;
+          const layout = el("div", "", "mb-5"),
+            pages = el("div");
+          pages.dataset.httpPagesStudio = "1";
+          sectionHost.append(layout, pages);
+          const a = await window.renderDocumentStudio(layout, { ...ctx, section: "http" });
+          if (stopped || n !== generation) {
+            a?.();
+            return;
+          }
+          const b = await window.renderErrorPageManager(pages, {
+            ...ctx,
+            studioTools: true,
+            alive: () => !stopped && n === generation && current === "http"
+          });
+          next = () => {
+            a?.();
+            b?.();
+          };
+          next.isDirty = () => a?.isDirty?.() || b?.isDirty?.();
         }
-        const b = await window.renderErrorPageManager(pages, {
-          ...ctx,
-          studioTools: true,
-          alive: () => !stopped && n === generation && current === "http"
-        });
-        next = () => {
-          a?.();
-          b?.();
-        };
-        next.isDirty = () => a?.isDirty?.() || b?.isDirty?.();
+        if (stopped || n !== generation) next?.();
+        else cleanup = next;
+      } catch (error) {
+        if (stopped || n !== generation) return;
+        current = "";
+        throw error;
       }
-      if (stopped || n !== generation) next?.();
-      else cleanup = next;
     };
     nav.setAttribute("role", "tablist");
     nav.setAttribute("aria-label", App.t("frontend.layout_editor.website_studio"));
@@ -625,8 +644,7 @@
       () => stopped || current === "website" || !cleanup?.isDirty?.() || App.confirm(t("studio_discard_confirm"))
     );
     host.replaceChildren(nav, pane);
-    await select(sections.includes(initial) ? initial : "website");
-    return () => {
+    const dispose = () => {
       if (stopped) return;
       stopped = true;
       release?.();
@@ -634,5 +652,12 @@
       generation++;
       cleanup?.();
     };
+    try {
+      await select(sections.includes(initial) ? initial : "website");
+      return dispose;
+    } catch (error) {
+      dispose();
+      throw error;
+    }
   };
 })();

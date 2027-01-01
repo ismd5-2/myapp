@@ -118,7 +118,7 @@ test("Module Registry API and Metronic UI expose recovery state without a second
   const services = read("services/index.js");
   const server = read("server.js");
   const router = read("routers/coreAdmin.js");
-  const ui = read("admin-assets/js/core-platform.js");
+  const ui = read("admin-assets/js/core-platform-modules.js");
 
   assert.match(services, /const moduleAutoRecovery = require\("\.\/moduleAutoRecovery"\)/);
   assert.match(services, /moduleAutoRecovery,/);

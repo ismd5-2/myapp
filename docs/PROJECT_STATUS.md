@@ -6,6 +6,10 @@ P1 có lọc cuộc trò chuyện, đồng bộ bù theo số tin yêu cầu, đ
 
 QuangIT đối chiếu đúng ứng dụng đã đăng ký nhận tin, đọc số liệu hộp thư của Trang và cung cấp `facebook_page_conversation_messages` qua quyền riêng. Trung tâm API và ví dụ Agent dùng chung quy tắc lấy N tin, mặc định 10. Đăng ký mới có quyền lịch sử chỉ dùng chế độ đọc hoặc duyệt trước. Thử nghiệm dùng Graph mô phỏng, webhook có chữ ký, OAuth PKCE và MongoDB riêng. Chưa xác nhận độ sâu lịch sử, trạng thái chưa đọc từng cuộc hoặc khả năng chạy nền của Muse trên tài khoản thật.
 
+## [Tải mã Admin theo tab](LARGE_FILES.md)
+
+Admin tải riêng Cron, sao lưu, nhật ký, cài đặt website và chín tab hệ thống nâng cao. Studio tải trình quản lý trang, tài nguyên và duyệt xuất bản khi mở chức năng tương ứng. Các nhóm API Admin giữ chung bước đăng nhập và phân quyền.
+
 ## [Sức khỏe hệ thống · 1.208.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
 
 Admin theo dõi tài nguyên trong tối đa 5 phút của phiên xem, lọc dịch vụ cần kiểm tra và tìm nhóm lỗi theo nội dung, mã hoặc ID yêu cầu. Trang giữ trạng thái đang xem khi nhận mẫu mới, báo khi cập nhật gián đoạn và cho biết khi nhật ký lấy từ bộ nhớ. Dùng các API và kết nối thời gian thực hiện có.

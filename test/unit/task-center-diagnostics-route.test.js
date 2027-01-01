@@ -4,11 +4,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const permissions = require("../../services/permissionEngine");
 
-const router = fs.readFileSync("routers/admin.js", "utf8");
+const router = fs.readFileSync("routers/adminTasks.js", "utf8");
 
 test("diagnostics ZIP route generates per request, audits before response, and disables caching", () => {
   const start = router.indexOf('router.get("/system/tasks/:id/diagnostics.zip"');
-  const nextRoute = router.slice(start).search(/\nrouter\.post\(\s*"\/system\/tasks\/:id\/actions\/:action"/);
+  const nextRoute = router.slice(start).search(/\n\s*router\.post\(\s*"\/system\/tasks\/:id\/actions\/:action"/);
   assert.ok(start >= 0 && nextRoute > 0, "ZIP route must be explicit and bounded by its next route");
   const handler = router.slice(start, start + nextRoute);
   assert.match(handler, /readModel\.diagnostics\(\{ user: req\.user, id: req\.params\.id \}\)/);

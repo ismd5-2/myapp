@@ -8,6 +8,10 @@
 
 Đối chiếu số đo và thời gian trên hai mẫu liên tiếp. Mở chi tiết khôi phục, tìm lỗi theo ID yêu cầu, thử mất kết nối rồi kết nối lại và rời trang trong khi đang tải. Kiểm tra tài khoản chỉ đọc không thể thực hiện thao tác SMTP. Lịch sử tài nguyên dài hạn và dự báo dung lượng nằm ngoài phiên xem này.
 
+## [Nghiệm thu tải mã theo tab](LARGE_FILES.md)
+
+Đo dung lượng và thời gian tải lần đầu trên mạng di động. Khi đổi tab nhanh, kiểm tra tab vừa rời không ghi đè nội dung, người chỉ đọc nhận đúng quyền và lần mở lại dùng được mã của cùng phiên bản. Đo riêng lần tải đầu và khi trình duyệt đã có bộ nhớ đệm.
+
 ## [Nghiệm thu tự động thêm tuyến · 1.207.0](OUTBOUND_PROXY_VPN.md)
 
 Trên máy thử, mở Định tuyến rồi cài tiện ích có quyền mạng. Kiểm tra mỗi mã có một dòng, đặt quy tắc, gỡ và cài lại. Thử dịch vụ mới ở worker khi chưa có quy tắc, xác nhận tìm được sau khi khởi động lại. Chọn VPN thử, kiểm tra IP đích nhận và chặn gửi khi ngắt tuyến nghiêm ngặt. Kiểm tra riêng Graph API và Webhook với Fanpage thử được phép.

@@ -29,6 +29,7 @@ on:
       - 'admin-assets/js/api-monitor.js'
       - 'admin-assets/js/admin-navigation.js'
       - 'admin-assets/js/core-platform.js'
+      - 'admin-assets/js/core-platform-cache.js'
       - 'test/browser/api-monitor.browser.test.js'
       - 'test/integration/api-monitor-mongo.test.js'
       - 'routers/coreApi.js'

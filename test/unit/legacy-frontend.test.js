@@ -73,7 +73,16 @@ test("AJAX navigation falls back to full page for HTTP errors", () => {
 
 test("auth pages bypass smooth AJAX navigation", () => {
   const script = read("public/js/scripts.js");
-  assert.match(script, /NATIVE_PAGE_PREFIXES/);
+  const policy = script.slice(
+    script.indexOf("const NATIVE_PAGE_PATHS ="),
+    script.indexOf("function scrollToFragment(")
+  );
+  const canLoadPage = require("node:vm").runInNewContext(policy + "\ncanLoadPage", {
+    URL,
+    location: new URL("https://example.com/"),
+    document: { querySelector: () => ({}) }
+  });
+  assert.equal(canLoadPage("/account"), true);
   for (const route of [
     "/auth/login",
     "/auth/register",
@@ -81,7 +90,7 @@ test("auth pages bypass smooth AJAX navigation", () => {
     "/auth/reset-password",
     "/auth/verify-email"
   ]) {
-    assert.match(script, new RegExp(route.replace("/", "\\/")));
+    assert.equal(canLoadPage(route), false, route);
   }
   assert.match(script, /<!doctype html/i);
 });

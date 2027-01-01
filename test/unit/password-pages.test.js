@@ -60,7 +60,7 @@ test("reset page requires a token and matching password inputs", async () => {
 });
 
 test("browser sends password confirmation and displays forgot success", () => {
-  const script = fs.readFileSync(path.join(root, "public/js/scripts.js"), "utf8");
+  const script = fs.readFileSync(path.join(root, "public/js/auth-forms.js"), "utf8");
   assert.match(script, /confirmPassword: data.confirmPassword/);
   assert.match(script, /App\.toast\(form.dataset.successMessage\)/);
   assert.match(script, /location.href = "\/auth\/login"/);

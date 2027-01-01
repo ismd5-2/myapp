@@ -84,7 +84,7 @@ test("CC4 keeps existing read access and mounts only a read-only monitor", () =>
   assert.match(router, /services\.cacheMonitoring\.snapshot\(\)/);
   const services = fs.readFileSync(path.join(root, "services/index.js"), "utf8");
   assert.match(services, /cacheMonitoring/);
-  const core = fs.readFileSync(path.join(root, "admin-assets/js/core-platform.js"), "utf8");
+  const core = fs.readFileSync(path.join(root, "admin-assets/js/core-platform-cache.js"), "utf8");
   assert.match(core, /renderAdminCacheMonitor/);
   const monitorUi = fs.readFileSync(path.join(root, "admin-assets/js/admin-cache-monitor.js"), "utf8");
   assert.match(monitorUi, /off\("cache:monitor"/);

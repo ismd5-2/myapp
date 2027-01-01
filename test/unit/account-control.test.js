@@ -84,7 +84,7 @@ test("forced password change is enforced by API and page guards and clears after
 });
 
 test("admin account-control APIs audit changes, revoke sessions and protect the current admin", () => {
-  const admin = read("routers/admin.js");
+  const admin = read("routers/adminUsers.js");
   const service = read("services/accountControl.js");
 
   assert.match(admin, /"\/users\/:id\/account-control"/);
@@ -120,7 +120,7 @@ test("admin Metronic user editor exposes timed lock, reason, forced password swi
 });
 
 test("post-login flow sends forced-password users directly to Security", () => {
-  const client = read("public/js/scripts.js");
+  const client = read("public/js/auth-forms.js");
   assert.match(client, /function postLoginRedirect/);
   assert.match(client, /forcePasswordChange === true/);
   assert.match(client, /\/profile\?tab=security&forcePassword=1/);

@@ -9,14 +9,13 @@ const root = path.resolve(__dirname, "../..");
 const read = file => localizedSource(viewSource(file));
 
 test("shared UI helpers provide Metronic dropdown actions and nearby result alerts", () => {
-  const scripts = read("public/js/scripts.js");
-  assert.match(scripts, /function actionMenu\(/);
-  assert.match(scripts, /dropdown-menu dropdown-menu-end shadow-sm/);
   const feedback = read("public/js/ui-feedback.js");
+  assert.match(feedback, /function actionMenu\(/);
+  assert.match(feedback, /dropdown-menu dropdown-menu-end shadow-sm/);
   assert.match(feedback, /actionNotice:/);
   assert.match(feedback, /app-toast-error/);
   assert.match(feedback, /app-toast-success/);
-  assert.match(scripts, /actionMenu,/);
+  assert.match(feedback, /actionMenu,/);
   assert.match(feedback, /toast,/);
   assert.match(feedback, /clearActionNotice:/);
 });
@@ -33,6 +32,8 @@ test("resource-heavy screens use dropdown action menus instead of button cluster
     read("admin-assets/js/admin/website.js") +
     read("admin-assets/js/admin/config-center.js") +
     read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-cron.js") +
+    read("admin-assets/js/admin/system-backups.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
   const qr = read("examples/addons/qr-studio/assets/qr-studio.js");
@@ -63,6 +64,8 @@ test("save and edit results use shared feedback helpers", () => {
     read("admin-assets/js/admin/website.js") +
     read("admin-assets/js/admin/config-center.js") +
     read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/system-cron.js") +
+    read("admin-assets/js/admin/system-backups.js") +
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
   const profile = read("views/themes/default/account/content.ejs");

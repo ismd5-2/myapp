@@ -11,7 +11,7 @@ const systemTasks = fs.readFileSync("admin-assets/js/system-tasks.js", "utf8");
 const systemModule = fs.readFileSync("admin-assets/js/admin/system.js", "utf8");
 const adminContent = fs.readFileSync("views/themes/default/users/content.ejs", "utf8");
 const adminAccess = fs.readFileSync("admin-assets/js/admin-access.js", "utf8");
-const adminRouter = fs.readFileSync("routers/admin.js", "utf8");
+const adminRouter = fs.readFileSync("routers/adminTasks.js", "utf8");
 
 test("Task Center v2 assets load through the permission-checked Dashboard registry", () => {
   assert.deepEqual(assets.lookup("js/task-center-v2.js").grants, ["system.read", "tasks.read"]);
@@ -106,7 +106,7 @@ test("Task Center settings and preview routes share the dedicated settings grant
 
 test("legacy task deletion keeps archive protections at the handler boundary", () => {
   const start = adminRouter.indexOf('router.delete("/system/tasks/:id"');
-  const end = adminRouter.indexOf("\n});", start);
+  const end = adminRouter.indexOf("\n  });", start);
   assert.ok(start >= 0 && end > start);
   const handler = adminRouter.slice(start, end);
   assert.match(handler, /permissions\.can\(req\.user, "system\.write"\)/);
