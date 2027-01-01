@@ -30,10 +30,15 @@ const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).
 const { escapeRegex } = require("./validation");
 const categories = require("./commerceCategories");
 function productInput(x) {
+  const sku = typeof x?.sku === "string" ? x.sku.trim().toLowerCase() : "";
+  if (!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(sku)) throw new AppError(400, "shop.code_hint");
   if (
-    !x ||
-    typeof x.sku !== "string" ||
-    !/^[a-z0-9][a-z0-9_-]{1,59}$/.test(x.sku) ||
+    x.active === true &&
+    ["digital", "service"].includes(x.kind) &&
+    (typeof x.delivery !== "string" || !x.delivery.trim())
+  )
+    throw new AppError(400, "shop.delivery_required");
+  if (
     typeof x.name !== "string" ||
     !x.name.trim() ||
     x.name.trim().length > 160 ||
@@ -53,12 +58,11 @@ function productInput(x) {
     typeof x.requirePurchase !== "boolean" ||
     (x.kind === "digital" && x.days !== 0) ||
     (x.kind === "addon" && !/^[a-z][a-z0-9-]{2,49}$/.test(x.addon)) ||
-    (x.kind !== "addon" && (x.addon || x.requirePurchase)) ||
-    (x.active && x.kind !== "addon" && !x.delivery.trim())
+    (x.kind !== "addon" && (x.addon || x.requirePurchase))
   )
     throw new AppError(400, "shop.invalid_product");
   return {
-    sku: x.sku,
+    sku,
     name: x.name.trim(),
     description: x.description.trim(),
     kind: x.kind,
@@ -77,6 +81,7 @@ function productView(p, admin = false) {
     sku: p.sku,
     name: p.name,
     description: p.description,
+    imageUrl: p.hasImage ? `/api/${admin ? "admin/commerce" : "shop"}/products/${p._id}/image?v=${p.revision}` : null,
     category: p.category ? String(p.category) : null,
     kind: p.kind,
     price: p.price,
@@ -125,6 +130,7 @@ async function atomic(work) {
       );
       return result;
     } catch (e) {
+      if (e.code === 11000 && e.keyPattern?.sku) throw new AppError(409, "shop.duplicate_sku");
       if (e.code === 11000 && attempt < 3) continue;
       throw e;
     } finally {
@@ -225,12 +231,45 @@ async function catalog(req, admin = false) {
   const nextCursor = rows.length > pageLimit ? String(rows[pageLimit - 1]._id) : null;
   return { items, nextCursor, hasMore: Boolean(nextCursor) };
 }
-async function customerProduct(req, productId) {
-  const product = await Product.findOne({ _id: id(productId), active: true, _trash: { $exists: false } }).lean();
+async function visibleProduct(req, productId, admin, image = false) {
+  if (admin && !permissions.can(req.user, "commerce.read")) throw new AppError(403, "errors.forbidden");
+  const query = Product.findOne({ _id: id(productId), ...(!admin && { active: true }), _trash: { $exists: false } });
+  if (image) query.select("kind addon +image");
+  const product = await query.exec();
   if (!product) throw new AppError(404, "errors.fragment_not_found");
-  if (product.kind === "addon" && !(await visibleAddonIds(req.user, [product])).has(product.addon))
+  if (!admin && product.kind === "addon" && !(await visibleAddonIds(req.user, [product])).has(product.addon))
     throw new AppError(404, "errors.fragment_not_found");
-  return productView(product);
+  return product;
+}
+async function customerProduct(req, productId) {
+  return productView(await visibleProduct(req, productId, false));
+}
+async function productImage(req, productId, admin = false) {
+  const product = await visibleProduct(req, productId, admin, true);
+  if (!product.image?.length) throw new AppError(404, "errors.fragment_not_found");
+  return product.image;
+}
+async function processImage(upload) {
+  if (upload === null) return { image: null, hasImage: false };
+  const invalid = () => new AppError(400, "shop.image_invalid");
+  if (typeof upload !== "string" || upload.length > 2800000) throw invalid();
+  const match = /^data:image\/(jpeg|png|webp);base64,([a-zA-Z0-9+/]+={0,2})$/.exec(upload);
+  if (!match) throw invalid();
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.length > 2 * 1024 * 1024) throw invalid();
+  try {
+    const source = require("sharp")(bytes, { limitInputPixels: 16000000, failOn: "warning" });
+    const info = await source.metadata();
+    if (info.format !== match[1] || info.pages > 1) throw invalid();
+    const image = await source
+      .rotate()
+      .resize(1200, 900, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .toBuffer();
+    return { image, hasImage: true };
+  } catch {
+    throw invalid();
+  }
 }
 async function adminProduct(req, productId) {
   if (!permissions.can(req.user, "commerce.read")) throw new AppError(403, "errors.forbidden");
@@ -244,6 +283,7 @@ async function saveProduct(req, productId, input) {
   if (!permissions.can(req.user, "commerce.write")) throw new AppError(403, "errors.forbidden");
   const values = productInput(input);
   if (productId) id(productId);
+  if (Object.hasOwn(input, "imageUpload")) Object.assign(values, await processImage(input.imageUpload));
   const result = await atomic(async session => {
     const old = productId
       ? await Product.findOne({ _id: productId, _trash: { $exists: false } })
@@ -294,28 +334,39 @@ async function saveProduct(req, productId, input) {
   changed(null);
   return result;
 }
-async function discardProduct(req, productId) {
+async function discardProduct(req, productId, input = {}) {
+  if (!permissions.can(req.user, "commerce.write") || !permissions.can(req.user, "trash.write"))
+    throw new AppError(403, "errors.forbidden");
+  const unpublish = input?.unpublish === true;
+  const revision = input?.revision;
+  if ((unpublish || revision !== undefined) && (!Number.isSafeInteger(revision) || revision < 1))
+    throw new AppError(400, "errors.validation");
   const _id = new mongoose.Types.ObjectId(id(productId));
+  // Index creation on a cold start must finish before the product write lock.
+  const trash = require("./trash");
+  await trash.ensureProvider("core.products");
   let afterCommit;
   return atomic(async session => {
     // Fence Affiliate policy creation and product edits against the same document.
     const row = await Product.findOne({
       _id,
       _trash: { $exists: false },
-      active: false,
+      active: unpublish,
+      ...(revision !== undefined && { revision }),
       sales: 0,
       kind: { $in: ["digital", "service"] }
     })
       .session(session)
       .lean();
-    if (!row) throw new AppError(409, "errors.validation");
+    if (!row) throw new AppError(409, "shop.delete_locked");
     if (
       await require("../models/AffiliatePolicy")
         .exists({ _id: String(_id) })
         .session(session)
     )
-      throw new AppError(409, "errors.validation");
-    return require("./trash").discard("core.products", { _id }, req, false, {
+      throw new AppError(409, "shop.affiliate_locked");
+    if (unpublish) await Product.updateOne({ _id, revision }, { $set: { active: false } }, { session });
+    return trash.discard("core.products", { _id }, req, false, {
       session,
       afterCommit: cb => {
         afterCommit = cb;
@@ -755,6 +806,7 @@ async function refund(req, orderId, input) {
 module.exports = {
   catalog,
   customerProduct,
+  productImage,
   adminProduct,
   saveProduct,
   discardProduct,
