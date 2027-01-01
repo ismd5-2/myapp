@@ -28,6 +28,7 @@ import com.ismd5.core.CatalogItem
 import com.ismd5.core.DeskFilter
 import com.ismd5.core.DeskItem
 import com.ismd5.core.DeskAction
+import com.ismd5.core.AdminDrill
 
 internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
@@ -415,8 +416,10 @@ internal fun metricLabel(key: String) = when (key) {
     refund: (AdminOrder, String) -> Unit = { _, _ -> },
     saveItem: (CatalogItem, String, Long, Boolean) -> Unit = { _, _, _, _ -> },
     deskFilter: DeskFilter = DeskFilter(), filterDesk: (DeskFilter) -> Unit = {},
-    runDesk: (DeskItem, DeskAction) -> Unit = { _, _ -> }
+    runDesk: (DeskItem, DeskAction) -> Unit = { _, _ -> },
+    drill: (AdminDrill?) -> Unit = {}
 ) {
+    data?.drill?.let { InsightDialog(it, busy, drill) }
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -494,7 +497,7 @@ internal fun metricLabel(key: String) = when (key) {
                     }
                 }
                 SectionBanner(section, editable, busy, retry)
-                if (section in setOf(AdminSection.JOBS, AdminSection.INCIDENTS, AdminSection.SUPPORT))
+                if (section in DeskFilter.searchable)
                     DeskFilters(section, deskFilter, busy, filterDesk)
                 if (section == AdminSection.PRODUCTS || section == AdminSection.ORDERS)
                     ShopFilterPanel(section, shopFilter, shopKind, busy, filterShop)
@@ -538,7 +541,13 @@ internal fun metricLabel(key: String) = when (key) {
                         MorphePanel {
                             when {
                                 row.desk != null -> key(row.desk, currentUserId) {
-                                    DeskReview(requireNotNull(row.desk), access, currentUserId, busy, runDesk)
+                                    val item = requireNotNull(row.desk)
+                                    DeskReview(item, access, currentUserId, busy, runDesk)
+                                    if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
+                                        IncidentTransition(item, busy, drill)
+                                }
+                                row.insight != null -> key(row.insight, currentUserId) {
+                                    InsightCard(row, access, busy, drill)
                                 }
                                 row.order != null -> key(row.order, currentUserId) {
                                     OrderReview(requireNotNull(row.order), access, busy, refund)

@@ -488,4 +488,19 @@ class MorpheComposeTest {
         compose.onNodeWithText(activity.getString(R.string.admin_group_website)).assertDoesNotExist()
         compose.onNodeWithText(activity.getString(R.string.admin_group_business)).assertDoesNotExist()
     }
+
+    @Test fun statusChangeRequiresExplicitSelectionAndConfirmation() {
+        var change: AdminDrill? = null
+        activity.setContent { NativeTheme { Column { IncidentTransition(sampleIncident, false) { change = it } } } }
+        compose.onNodeWithText(activity.getString(R.string.ops_transition)).performClick()
+        val review = compose.onNodeWithText(activity.getString(R.string.ops_review))
+        review.assertIsNotEnabled()
+        compose.onNodeWithText(activity.getString(R.string.desk_investigating)).performClick()
+        review.performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_cancel)).performClick()
+        compose.runOnIdle { Assert.assertNull(change) }
+        review.performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals("investigating", (change as AdminDrill.Transition).state) }
+    }
 }

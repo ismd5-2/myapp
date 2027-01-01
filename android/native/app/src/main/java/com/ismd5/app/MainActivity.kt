@@ -1205,7 +1205,7 @@ class MainActivity : ComponentActivity() {
                     vm::updateAdminUser, ui.selectedOperation, vm::inspectOperation, vm::closeOperation, vm::openInbox,
                     vm::goHome, vm::openTicket, { browser("https://${BuildConfig.SITE_HOST}/admin") }, vm.member::review,
                     ui.shopFilter, ui.shopKind, vm.member::filterShop, vm.member::refund, vm.member::saveItem,
-                    ui.deskFilter, vm.member::deskFilter, vm.member::deskAction)
+                    ui.deskFilter, vm.member::deskFilter, vm.member::deskAction, vm.member::drill)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, stringResource(R.string.app_name)) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.

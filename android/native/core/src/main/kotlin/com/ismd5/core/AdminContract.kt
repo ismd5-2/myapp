@@ -15,13 +15,13 @@ enum class AdminSection(
     USERS(AdminGroup.HOME, "users.read", "/api/admin/users", true),
     ADDONS(AdminGroup.HOME, "addons.manage", "/api/admin/addons"),
     SUPPORT(AdminGroup.HOME, "support.write", "/api/admin/support/tickets", true),
-    AUDIT(AdminGroup.HOME, "audit.read", "/api/admin/audit"),
+    AUDIT(AdminGroup.HOME, "audit.read", "/api/admin/audit", true),
     PERMISSIONS(AdminGroup.HOME, "permissions.read", "/api/admin/core/permissions"),
 
     SITE(AdminGroup.WEBSITE, "settings.read", "/api/admin/site-settings"),
     SEO(AdminGroup.WEBSITE, "seo.read", "/api/admin/seo"),
     ANALYTICS(AdminGroup.WEBSITE, "analytics.read", "/api/admin/analytics/dashboard"),
-    FEATURES(AdminGroup.WEBSITE, "features.read", "/api/admin/core/features"),
+    FEATURES(AdminGroup.WEBSITE, "features.read", "/api/admin/core/features", true),
 
     WALLETS(AdminGroup.BUSINESS, "wallets.read", "/api/admin/wallets", true),
     DEPOSITS(AdminGroup.BUSINESS, "deposits.read", "/api/admin/deposits", true),
@@ -30,8 +30,8 @@ enum class AdminSection(
     AFFILIATE(AdminGroup.BUSINESS, "affiliate.read", "/api/admin/affiliate/commissions", true),
 
     SYSTEM(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/monitor"),
-    CRON(AdminGroup.OPERATIONS, "cron.read", "/api/admin/cron"),
-    BACKUPS(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups"),
+    CRON(AdminGroup.OPERATIONS, "cron.read", "/api/admin/cron", true),
+    BACKUPS(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups", true),
     EMAILS(AdminGroup.OPERATIONS, "email.read", "/api/admin/emails"),
     JOBS(AdminGroup.OPERATIONS, "jobs.read", "/api/admin/core/jobs", true),
     INCIDENTS(AdminGroup.OPERATIONS, "incidents.read", "/api/admin/core/incidents", true),
@@ -44,7 +44,8 @@ enum class AdminSection(
 }
 
 data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null,
-                    val order: AdminOrder? = null, val product: CatalogItem? = null, val desk: DeskItem? = null)
+                    val order: AdminOrder? = null, val product: CatalogItem? = null, val desk: DeskItem? = null,
+                    val insight: Insight? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -175,7 +176,8 @@ data class AdminUserActivity(val lastLoginAt: String, val lastSeenAt: String,
 
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
     val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null,
-    val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(), val nextCursor: String? = null)
+    val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(), val nextCursor: String? = null,
+    val drill: DrillResult? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
@@ -223,7 +225,8 @@ object AdminContract {
         val users = if (section == AdminSection.USERS) source.take(20).mapNotNull { element ->
             AdminUser.from(element.obj() ?: throw ProtocolFailure())
         } else emptyList()
-        val rows = source.take(20).mapNotNull { entry ->
+        val offset = if (section == AdminSection.FEATURES) (page - 1) * 20 else 0
+        val rows = source.drop(offset).take(20).mapNotNull { entry ->
             val record = entry.obj() ?: throw ProtocolFailure()
             val row = when (section) {
                 AdminSection.USERS -> item(record.first("name", "username", "email"),
@@ -270,6 +273,11 @@ object AdminContract {
                 val desk = DeskItem.from(section, record)
                 if (desk != null) return@mapNotNull row?.copy(id = desk.id, desk = desk)
             }
+            val info = insight(section, record)
+            if (info != null) {
+                val backup = record.first("id")?.takeIf { section == AdminSection.BACKUPS && NativeOperation.validId("backup", it) }
+                return@mapNotNull row?.copy(id = backup, insight = info)
+            }
             val review = PendingReview.from(section, record)
             if (review != null) return@mapNotNull row?.copy(review = review)
             val id = record.first("_id", "id")
@@ -280,6 +288,7 @@ object AdminContract {
         val cursor = obj?.first("nextCursor", "next")?.takeIf(objectId::matches)
         val more = section.pageable && when {
             section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT) -> cursor != null
+            section == AdminSection.FEATURES -> source.size > offset + 20
             total != null -> page * 20 < total
             else -> source.size >= 20
         }

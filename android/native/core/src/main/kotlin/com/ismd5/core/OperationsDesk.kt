@@ -6,10 +6,13 @@ enum class DeskAction { CLAIM, RELEASE, RETRY, CANCEL }
 
 data class DeskFilter(val query: String = "", val state: String = "", val assignment: String = "") {
     fun valid(section: AdminSection): Boolean {
-        if (query.length > 100 || query.any(Char::isISOControl)) return false
+        if (query.length > (if (section == AdminSection.AUDIT && state == "resource") 80 else 100) || query.any(Char::isISOControl)) return false
         return when (section) {
             AdminSection.INCIDENTS -> state in incidentStates && assignment in assignments
             AdminSection.SUPPORT -> state in ticketStates && assignment in ticketOwners
+            AdminSection.AUDIT -> state in auditFields && assignment.isEmpty()
+            AdminSection.CRON -> state in cronStates && assignment.isEmpty()
+            AdminSection.BACKUPS -> state in origins && assignment.isEmpty()
             AdminSection.JOBS -> state in jobStates && assignment.isEmpty()
             else -> this == DeskFilter()
         }
@@ -18,6 +21,11 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
         val incidentStates = listOf("", "active", "open", "investigating", "mitigating", "monitoring", "resolved", "ignored")
         val ticketStates = listOf("", "new", "working", "waiting", "resolved", "closed")
         val ticketOwners = listOf("", "me", "unassigned")
+        val searchable = setOf(AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
+            AdminSection.CRON, AdminSection.BACKUPS, AdminSection.AUDIT)
+        val auditFields = listOf("", "action", "resource", "requestId")
+        val cronStates = listOf("", "running", "failed", "success", "idle")
+        val origins = listOf("", "manual", "scheduled", "release", "recovery", "import", "other")
         val jobStates = listOf("", "failed", "running", "queued", "retry", "completed", "cancelled")
         val assignments = listOf("", "mine", "unassigned", "overdue")
     }

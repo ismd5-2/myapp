@@ -374,13 +374,19 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
         val byteLimit = if (section in setOf(AdminSection.ORDERS, AdminSection.PRODUCTS)) MAX_ORDER_BYTES else MAX_BYTES
         val url = base.newBuilder().encodedPath(section.path).apply {
-            if (section.pageable) {
+            if (section.pageable && section != AdminSection.FEATURES) {
                 if (!byCursor) addQueryParameter("page", page.toString())
                 cursor?.let { addQueryParameter(if (section in setOf(AdminSection.DEPOSITS, AdminSection.AFFILIATE)) "before" else "cursor", it) }
                 if (section == AdminSection.ORDERS) addQueryParameter("limit", ORDER_LIMIT)
                 else addQueryParameter("limit", "20")
-                if (desk.query.isNotBlank()) addQueryParameter(if (section == AdminSection.SUPPORT) "search" else "q", desk.query.trim())
-                if (desk.state.isNotEmpty()) addQueryParameter("status", desk.state)
+                if (section == AdminSection.AUDIT) addQueryParameter("view", "summary")
+                if (desk.query.isNotBlank()) addQueryParameter(when (section) {
+                    AdminSection.SUPPORT -> "search"
+                    AdminSection.AUDIT -> desk.state.ifEmpty { "q" }
+                    else -> "q"
+                }, desk.query.trim())
+                if (desk.state.isNotEmpty() && section != AdminSection.AUDIT)
+                    addQueryParameter(if (section == AdminSection.BACKUPS) "origin" else "status", desk.state)
                 if (desk.assignment.isNotEmpty()) addQueryParameter(if (section == AdminSection.SUPPORT) "assignee" else "assignment", desk.assignment)
                 if (kind.isNotEmpty()) addQueryParameter("kind", kind)
                 if (status.isNotEmpty()) addQueryParameter("status", status)

@@ -14,7 +14,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ismd5.core.*
 
-private fun deskLabel(value: String) = when (value) {
+internal fun deskLabel(value: String) = when (value) {
+    "manual" -> R.string.ops_manual
+    "scheduled" -> R.string.ops_scheduled
+    "release" -> R.string.ops_release
+    "recovery" -> R.string.ops_recovery
+    "import" -> R.string.ops_import
+    "other" -> R.string.ops_other
+    "idle" -> R.string.ops_idle
+    "success" -> R.string.ops_success
+    "interrupted" -> R.string.ops_interrupted
+    "action" -> R.string.ops_action
+    "resource" -> R.string.ops_resource
+    "requestId" -> R.string.ops_request
     "active" -> R.string.desk_active
     "open" -> R.string.desk_open
     "investigating" -> R.string.desk_investigating
@@ -38,6 +50,9 @@ private fun deskLabel(value: String) = when (value) {
     val incidents = section == AdminSection.INCIDENTS
     val support = section == AdminSection.SUPPORT
     val states = when {
+        section == AdminSection.CRON -> DeskFilter.cronStates
+        section == AdminSection.BACKUPS -> DeskFilter.origins
+        section == AdminSection.AUDIT -> DeskFilter.auditFields
         incidents -> DeskFilter.incidentStates
         support -> DeskFilter.ticketStates
         else -> DeskFilter.jobStates
@@ -49,7 +64,7 @@ private fun deskLabel(value: String) = when (value) {
         submit(filter.copy(query = text.trim()))
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(text, { if (it.length <= 100 && it.none(Char::isISOControl)) text = it },
+        OutlinedTextField(text, { if (it.length <= (if (section == AdminSection.AUDIT && value.state == "resource") 80 else 100) && it.none(Char::isISOControl)) text = it },
             Modifier.fillMaxWidth(), singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.desk_search)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { apply(value) }),
@@ -57,7 +72,8 @@ private fun deskLabel(value: String) = when (value) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (state in states)
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
-                    { Text(if (support) stateName(state) else stringResource(deskLabel(state))) }, enabled = !busy)
+                    { Text(if (support) stateName(state) else stringResource(deskLabel(state))) },
+                    enabled = !busy && (state != "resource" || text.length <= 80))
         }
         if (incidents || support) {
             if (incidents) Caption(stringResource(R.string.desk_filter_owner))
