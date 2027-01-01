@@ -1867,4 +1867,67 @@ class AuthFlowTest {
         assertEquals("PATCH",patch.method)
         assertEquals("""{"enabled":true,"mode":"read","revision":2}""",patch.body.readUtf8())
     }
+
+    @Test fun clockEditsAreRevisionGuardedAndDoNotWriteOtherSiteFields() {
+        guest()
+        val revision = "a".repeat(64)
+        val initial = """{"timeZone":"UTC","dateTimeFormat":"DD/MM/YYYY HH:mm","websiteRevisions":{"general":"$revision"},
+            "appName":"Demo","description":"","theme":"system","pageLoader":"skeleton","language":"vi"}"""
+        val section = AdminSection.SITE
+        val grant = AdminAccess(true,setOf("settings.write"))
+        val viewer = "b".repeat(24)
+        server.enqueue(response(data=initial))
+        val page = api.adminContent(section)
+        assertEquals("/api/admin/site-settings",server.takeRequest().path)
+        val clock = page.clock!!
+        val command = AdminDrill.Clock(clock,"Asia/Ho_Chi_Minh",clock.format)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,grant,viewer,page,command.copy(zone="test/invalid"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,setOf("settings.read")),viewer,page,command)
+        }
+        server.enqueue(response(data=initial.replace(revision,"b".repeat(64))))
+        assertThrows(DeskChanged::class.java) { api.drill(section,grant,viewer,page,command) }
+        assertEquals("GET",server.takeRequest().method)
+        server.enqueue(response(data=initial))
+        server.enqueue(response(data=initial.replace("UTC",command.zone).replace(revision,"b".repeat(64))))
+        assertEquals(DrillResult.Updated,api.drill(section,grant,viewer,page,command))
+        assertEquals("GET",server.takeRequest().method)
+        val save = server.takeRequest()
+        assertEquals("PUT",save.method)
+        assertEquals("csrf-one",save.getHeader("X-CSRF-Token"))
+        assertEquals("""{"websiteRevision":"$revision","timeZone":"Asia/Ho_Chi_Minh"}""",save.body.readUtf8())
+    }
+
+    @Test fun compactLanguageCatalogAndSmtpOmitProviderDetails() {
+        server.enqueue(response(data="""{"total":20,"defaultLanguage":"vi","languages":[
+            {"name":"Việt","code":"vi","enabled":true,"translation":{"missing":1,"review":3}},
+            {"name":"English","code":"en","enabled":true,"translation":{"missing":0,"review":0}}]}"""))
+        val page = api.adminPage(AdminSection.LANGUAGES,1,"",null,desk=DeskFilter(state="review"))
+        assertTrue((page.rows.single().setting as SettingEntry.Language).default)
+        assertEquals("/api/admin/languages/schema?compact=1",server.takeRequest().path)
+        server.enqueue(response(data="""{"port":587,"secure":false,"username":"private_value","host":"private_value",
+            "hasPassword":true,"fromEmail":"private_value"}"""))
+        val mail = api.adminContent(AdminSection.MAIL_SERVER)
+        assertTrue((mail.rows.single().setting as SettingEntry.Mail).sender)
+        assertFalse(mail.toString().contains("private_value"))
+    }
+
+    @Test fun configurationSearchStaysOnServerAndNeverProjectsValuesOrNotes() {
+        server.enqueue(response(data="""{"total":21,"items":[{"key":"smtp_password","type":"string","public":false,
+            "revision":10,"source":"db","value":"private_value","meta":{"sensitive":true}}]}"""))
+        val page = api.adminPage(AdminSection.CONFIG_KEYS,2,"",null,desk=DeskFilter("smtp","sensitive"))
+        val req = server.takeRequest().requestUrl!!
+        assertEquals("smtp",req.queryParameter("q"))
+        assertEquals("true",req.queryParameter("sensitive"))
+        assertEquals("2",req.queryParameter("page"))
+        assertFalse(page.toString().contains("private_value"))
+        assertTrue((page.rows.single().setting as SettingEntry.Config).sensitive)
+        server.enqueue(response(data="""{"total":1,"items":[{"keys":["smtp_host"],"createdAt":"2027-01-01T00:00:00Z",
+            "note":"private_value","encrypted":"private_value"}]}"""))
+        val change = api.adminContent(AdminSection.CONFIG_CHANGES)
+        assertEquals(listOf("smtp_host"),(change.rows.single().setting as SettingEntry.Change).keys)
+        assertFalse(change.toString().contains("private_value"))
+    }
 }
