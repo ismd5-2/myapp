@@ -61,6 +61,17 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.SYSTEM -> AdminContent(emptyList(), listOf(
+                    AdminRow("", "", monitor = MonitorRecord.Health("warning", "2027-01-01T01:00:00.000Z", listOf(
+                        HealthReading("disk","warning",91.2,90.0), HealthReading("memory","ok",48.0,85.0))))))
+                AdminSection.STORAGE -> AdminContent(listOf(AdminRow("files","162"), AdminRow("bytes","43000000")),
+                    listOf(AdminRow("images/products", "", monitor = MonitorRecord.Space(135,35000000,43000000,true))))
+                AdminSection.SECURITY -> AdminContent(emptyList(), listOf(
+                    AdminRow("traffic.spike","",monitor = MonitorRecord.Security("192.0.2.1", "suspicious","2027-01-01T01:00:00.000Z",56,false))))
+                AdminSection.EMAILS -> AdminContent(emptyList(), listOf(
+                    AdminRow("a".repeat(24),"",monitor = MonitorRecord.Mail("sent","accepted","delivered","2027-01-01T01:00:00.000Z",1,0))))
+                AdminSection.MIGRATIONS -> AdminContent(emptyList(), listOf(
+                    AdminRow("catalog_index","",monitor = MonitorRecord.Migration("applied",false,true,130,"2027-01-01T01:00:00.000Z"))))
                 AdminSection.USERS -> AdminContent(listOf(AdminRow("total", "3")), emptyList(), users = people)
                 AdminSection.SITE -> AdminContent(listOf(AdminRow("appName", "ISMD5"),
                     AdminRow("language", "vi")), emptyList(), sitePreferences = SitePreferences(
@@ -156,7 +167,8 @@ class MorpheComposeTest {
                     "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
-                    "users", "site", "seo", "orders", "jobs", "incidents" ->
+                    "admin_security" -> DashboardFixture(section = AdminSection.SECURITY)
+                    "users", "site", "seo", "orders", "jobs", "incidents", "system", "emails", "migrations", "storage" ->
                         DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "settings" -> CompositionLocalProvider(LocalNativeUpdates provides controller) {
                         Box(Modifier.fillMaxSize().morpheBackdrop(), contentAlignment = Alignment.Center) {
@@ -208,7 +220,7 @@ class MorpheComposeTest {
             "installing", "available", "settings", "site", "seo", "orders", "jobs", "incidents", "email_required", "device", "action",
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
-            "catalog", "json", "qr")) {
+            "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage")) {
             compose.runOnIdle {screen=name}
             compose.waitForIdle()
             if (name == "login") compose.onNodeWithText(activity.getString(R.string.forgot)).assertIsDisplayed()
@@ -502,5 +514,24 @@ class MorpheComposeTest {
         review.performClick()
         compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
         compose.runOnIdle { Assert.assertEquals("investigating", (change as AdminDrill.Transition).state) }
+    }
+
+    @Test fun healthHistoryShowsWarningsBeforeExpandingOtherReadings() {
+        activity.setContent { NativeTheme { DashboardFixture(section = AdminSection.SYSTEM) } }
+        compose.onNodeWithText(activity.getString(R.string.mon_disk)).assertExists()
+        compose.onNodeWithText(activity.getString(R.string.mon_memory)).assertDoesNotExist()
+        compose.onNodeWithText(activity.getString(R.string.mon_more)).performScrollTo().performClick()
+        compose.onNodeWithText(activity.getString(R.string.mon_memory)).assertExists()
+    }
+
+    @Test fun localFileResultsOnlyShowNamesAndSupportSearch() {
+        val query = AdminDrill.Files("images")
+        val data = DrillResult.Files(query, listOf(StoredFile("product.png", 300, "2027-01-01T00:00:00.000Z")),true)
+        var next: AdminDrill? = null
+        activity.setContent { NativeTheme { FileListScreen(data, false, PaddingValues()) { next = it } } }
+        compose.onNodeWithText("product.png").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("product")
+        compose.onNodeWithText(activity.getString(R.string.find_now)).performClick()
+        compose.runOnIdle { Assert.assertEquals(query.copy(search = "product"), next) }
     }
 }

@@ -29,15 +29,15 @@ enum class AdminSection(
     ORDERS(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/orders", true),
     AFFILIATE(AdminGroup.BUSINESS, "affiliate.read", "/api/admin/affiliate/commissions", true),
 
-    SYSTEM(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/monitor"),
+    SYSTEM(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/monitor", true),
     CRON(AdminGroup.OPERATIONS, "cron.read", "/api/admin/cron", true),
     BACKUPS(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups", true),
-    EMAILS(AdminGroup.OPERATIONS, "email.read", "/api/admin/emails"),
+    EMAILS(AdminGroup.OPERATIONS, "email.read", "/api/admin/emails", true),
     JOBS(AdminGroup.OPERATIONS, "jobs.read", "/api/admin/core/jobs", true),
     INCIDENTS(AdminGroup.OPERATIONS, "incidents.read", "/api/admin/core/incidents", true),
-    STORAGE(AdminGroup.OPERATIONS, "storage.read", "/api/admin/core/storage"),
-    SECURITY(AdminGroup.OPERATIONS, "security.read", "/api/admin/security-defense"),
-    MIGRATIONS(AdminGroup.OPERATIONS, "migrations.read", "/api/admin/core/migrations");
+    STORAGE(AdminGroup.OPERATIONS, "storage.read", "/api/admin/core/storage", true),
+    SECURITY(AdminGroup.OPERATIONS, "security.read", "/api/admin/security-defense", true),
+    MIGRATIONS(AdminGroup.OPERATIONS, "migrations.read", "/api/admin/core/migrations", true);
 
     fun permitted(access: AdminAccess): Boolean =
         access.available && (grant == null || access.can(grant))
@@ -45,7 +45,7 @@ enum class AdminSection(
 
 data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null,
                     val order: AdminOrder? = null, val product: CatalogItem? = null, val desk: DeskItem? = null,
-                    val insight: Insight? = null)
+                    val insight: Insight? = null, val monitor: MonitorRecord? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -177,7 +177,7 @@ data class AdminUserActivity(val lastLoginAt: String, val lastSeenAt: String,
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
     val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null,
     val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(), val nextCursor: String? = null,
-    val drill: DrillResult? = null)
+    val drill: DrillResult? = null, val partial: Boolean = false)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject

@@ -121,6 +121,7 @@ import com.ismd5.core.*
                 }
             }
         }
+        is DrillResult.Files -> Unit
         DrillResult.Updated -> Unit
     }
 }

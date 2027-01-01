@@ -94,7 +94,8 @@ private fun metricIcon(key: String) = when (key) {
                         MorpheCard(Modifier.weight(1f).fillMaxHeight()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 IconTile(metricIcon(item.title))
-                                Text(item.detail, style = if (item.detail.length > 9) MaterialTheme.typography.titleMedium
+                                val text = if (item.title == "bytes") item.detail.toLongOrNull()?.let { formattedSize(it) } ?: item.detail else item.detail
+                                Text(text, style = if (text.length > 9) MaterialTheme.typography.titleMedium
                                     else MaterialTheme.typography.headlineSmall)
                                 Text(stringResource(metricLabel(item.title)), style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
