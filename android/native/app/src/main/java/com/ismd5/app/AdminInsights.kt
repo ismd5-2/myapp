@@ -121,6 +121,7 @@ import com.ismd5.core.*
                 }
             }
         }
+        is DrillResult.Account -> Unit // Shown only while its selected user remains visible.
         is DrillResult.Files -> Unit
         DrillResult.Updated -> Unit
     }

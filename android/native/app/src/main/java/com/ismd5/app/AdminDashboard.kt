@@ -478,7 +478,12 @@ internal fun metricLabel(key: String) = when (key) {
         FileListScreen(files, busy, padding, drill)
         return
     }
-    data?.drill?.let { InsightDialog(it, busy, drill) }
+    data?.drill?.let {
+        if (it is com.ismd5.core.DrillResult.Account) {
+            if (section == AdminSection.USERS && selectedUser == it.report.user && section.permitted(access))
+                AccountReviewDialog(it.report,access,currentUserId,busy,drill)
+        } else InsightDialog(it, busy, drill)
+    }
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -624,6 +629,10 @@ internal fun metricLabel(key: String) = when (key) {
                             UsersPanel(data.users, userQuery, selectedUser, userActivity, userActivityError,
                                 busy, searchUsers, selectUser, backToUsers, retryUserActivity,
                                 canWriteUsers, currentUserId, updateUser)
+                            if (selectedUser != null && com.ismd5.core.ReviewArea.entries.any { access.can(it.grant) })
+                                OutlinedButton({ drill(AdminDrill.UserReview(selectedUser)) },enabled=!busy) {
+                                    Text(stringResource(R.string.ur_open))
+                                }
                         }
                     }
                     if (section != AdminSection.USERS) data.rows.forEach { row ->

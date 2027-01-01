@@ -1930,4 +1930,62 @@ class AuthFlowTest {
         assertEquals(listOf("smtp_host"),(change.rows.single().setting as SettingEntry.Change).keys)
         assertFalse(change.toString().contains("private_value"))
     }
+
+    @Test fun userReportRequiresVisibleUserAndFiltersEachGrantIndependently() {
+        val target = AdminUser("a".repeat(24),"Demo","demo@example.org","user","active",true)
+        val content = AdminContent(emptyList(),emptyList(),users=listOf(target))
+        val command = AdminDrill.UserReview(target)
+        val section = AdminSection.USERS
+        val viewer = "b".repeat(24)
+        val body = """{"id":"${target.id}","user":{"role":"user","status":"active"},"sections":{
+            "tickets":[{"subject":"Test","status":"working"}],"orders":[{"reference":"ABC","status":"fulfilled","total":200,"currency":"VND"}],
+            "entitlements":[{"sku":"plus","status":"active","units":2}],"addons":[{"addon":"qr","enabled":true}],
+            "wallet":[{"amount":500,"type":"debit","currency":"VND","source":"order_payment"}],
+            "sessions":[{"token":"private_value","createdAt":"2027-01-01T00:00:00Z"}]}}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,setOf("users.read")),viewer,content,command)
+        }
+        for (grant in ReviewArea.entries.map { it.grant }.distinct()) {
+            val access = AdminAccess(true,setOf("users.read",grant))
+            server.enqueue(response(data=body))
+            val result = api.drill(section,access,viewer,content,command) as DrillResult.Account
+            assertEquals(ReviewArea.entries.filter { it.grant == grant }.toSet(),result.report.parts.keys)
+            assertEquals("/api/admin/users/${target.id}/summary",server.takeRequest().path)
+            assertFalse(result.toString().contains("private_value"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,setOf("*")),viewer,content,command.copy(target=target.copy(id="../x")))
+        }
+    }
+
+    @Test fun sessionRevocationNeedsConfirmationContextAndAnUnchangedNonSelfTarget() {
+        guest()
+        val target = AdminUser("d".repeat(24),"Test","test@example.org","user","active",true)
+        val content = AdminContent(emptyList(),emptyList(),users=listOf(target))
+        val section = AdminSection.USERS
+        val grant = AdminAccess(true,setOf("users.write"))
+        val actor = "a".repeat(24)
+        val body = """{"id":"${target.id}","user":{"role":"user","status":"active"},
+            "sections":{"sessions":[{"createdAt":"2027-01-01T00:00:00Z"}]}}"""
+        server.enqueue(response(data=body))
+        val result = api.drill(section,grant,actor,content,AdminDrill.UserReview(target)) as DrillResult.Account
+        assertEquals("GET",server.takeRequest().method)
+        val page = content.copy(drill=result)
+        val revoke = AdminDrill.UserReview(target,result.report)
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,grant,actor,content,revoke) }
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,grant,target.id,page,revoke) }
+        server.enqueue(response(data=body.replace("2027","2026")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,grant,actor,page,revoke) }
+        assertEquals("GET",server.takeRequest().method)
+        server.enqueue(response(data=body))
+        server.enqueue(response(data="""{"revoked":11}"""))
+        val after = api.drill(section,grant,actor,page,revoke) as DrillResult.Account
+        assertEquals(11L,after.report.revoked)
+        assertFalse(after.report.mayRevoke(actor))
+        assertEquals("GET",server.takeRequest().method)
+        val post = server.takeRequest()
+        assertEquals("/api/admin/users/${target.id}/revoke-sessions",post.path)
+        assertEquals("POST",post.method)
+        assertEquals("csrf-one",post.getHeader("X-CSRF-Token"))
+    }
 }

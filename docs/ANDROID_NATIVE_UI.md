@@ -30,6 +30,16 @@ Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, x
 - Tạo và trả lời phiếu hỗ trợ, mở lại phiếu đã giải quyết hoặc chấm điểm. Dùng bộ chọn của hệ thống để đính kèm lần lượt tối đa năm ảnh. Bản nháp chỉ giữ trong bộ nhớ. Quản trị có thể ghi chú nội bộ khi có quyền.
 - Quản trị xem yêu cầu nạp tiền và hoa hồng theo quyền đọc. Chỉ người có quyền duyệt tương ứng được xác nhận quyết định. Đối soát khoản tiền thực nhận trước khi duyệt nạp.
 
+## Quản trị → Người dùng → Tra cứu hoạt động tài khoản
+
+Mở một tài khoản từ danh sách rồi chọn **Tra cứu hoạt động tài khoản**. Cần `users.read` và quyền tương ứng với từng nhóm. Chạm tên mục để xem tối đa 10 bản ghi gần nhất. Số trong ngoặc là số mục đã tải.
+
+- Phiếu hỗ trợ cần `support.write`.
+- Đơn hàng và quyền sử dụng đã cấp cần `commerce.read`. Mỗi danh sách có giới hạn riêng.
+- Giao dịch ví cần `wallets.read`. Kiểm tra chiều giao dịch trước khi đối chiếu số tiền.
+- Tiện ích đã gắn cần `addons.manage`.
+- Phiên còn hiệu lực cần `users.write`. Chỉ có thể thu hồi phiên của tài khoản người dùng thường khác đang hoạt động. Kiểm tra tài khoản và xác nhận. Máy chủ yêu cầu xác thực gần đây và sẽ đăng xuất **tất cả thiết bị**, kể cả phiên ngoài danh sách. Nếu danh sách vừa tải thay đổi, hãy tra cứu lại trước khi tiếp tục.
+
 ## Sự cố, hàng đợi và hỗ trợ
 
 - Trong Quản trị, chọn Vận hành. Tìm sự cố theo từ khóa, trạng thái và phân công. Khi có quyền đọc và ghi sự cố, có thể nhận sự cố còn mở chưa ai phụ trách hoặc trả lại sự cố của mình. Thời hạn được giữ nguyên. Máy chủ kiểm tra phiên bản phân công trước khi lưu.
