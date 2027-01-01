@@ -17,16 +17,18 @@ const transport = require("../../services/egress/transport");
 const uri = process.env.MONGO_URI || "";
 const secret = () => randomBytes(32).toString("base64url");
 const callback = "https://client.example.invalid/facebook";
-for (const managed of [false, true, "multiple", "combined"])
+for (const managed of [false, true, "multiple", "combined", "history"])
   test(
     "Messenger Page + personal bridge with signed hooks, OAuth, consent, scoped replies and revocation · " +
-      (managed === "combined"
-        ? "combined listener"
-        : managed === "multiple"
-          ? "isolated accounts and managed processes"
-          : managed
-            ? "Admin"
-            : "host"),
+      (managed === "history"
+        ? "Page history and draft review"
+        : managed === "combined"
+          ? "combined listener"
+          : managed === "multiple"
+            ? "isolated accounts and managed processes"
+            : managed
+              ? "Admin"
+              : "host"),
     {
       timeout: managed === true ? 180000 : 60000,
       skip: !/^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
@@ -160,6 +162,16 @@ for (const managed of [false, true, "multiple", "combined"])
         notify: { url: settings.FB_MCP_EVENT_URL, key: settings.FB_MCP_EVENT_SECRET }
       };
       const pageSetup = { action: "save", channel: "page", revision: "new", values };
+      if (managed === "history")
+        return require("../helpers/facebook-page-history")(t, {
+          base,
+          q,
+          connect,
+          callback,
+          pageSetup,
+          callTool: (name, args) => sdk.callTool({ name, arguments: args }),
+          listTools: () => sdk.listTools()
+        });
       if (managed === "combined")
         return require("../helpers/facebook-combined-wait")(t, {
           endpoint,
@@ -287,6 +299,7 @@ for (const managed of [false, true, "multiple", "combined"])
         );
       await create("page", { facebookRecent: true }, 400);
       await create("personal", { facebookAttachments: true }, 400);
+      await create("personal", { facebookFeatures: ["context", "pageHistory"] }, 400);
       await create("page", { facebookPhotos: true }, 400);
       const app = await create("page", {
         facebookConversations: true,

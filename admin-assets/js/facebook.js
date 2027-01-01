@@ -341,6 +341,11 @@ window.renderFacebook = (panel, active) => {
     actions.append(cancel, submit);
     let monitor, resetSession;
     if (page) {
+      const appId = field(identity, "appId", "fbAppId", "text");
+      appId.inputMode = "numeric";
+      appId.pattern = account.pattern;
+      appId.required = false;
+      appId.parentElement.querySelector("label").classList.remove("required");
       field(inputs, "token", "fbPageToken");
       field(inputs, "appSecret", "fbAppSecret");
       field(inputs, "verify", "fbVerify");
@@ -438,6 +443,7 @@ window.renderFacebook = (panel, active) => {
             return false;
           const values = Object.fromEntries(new FormData(form));
           delete values.method;
+          if (values.appId === "") delete values.appId;
           if (notify.checked) values.notify = { url: values.url, key: values.key };
           delete values.url;
           delete values.key;

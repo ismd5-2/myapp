@@ -477,11 +477,17 @@ window.renderMcp = (panel, active) => {
     const facebookNotify = data.facebookNotify && option("facebookNotify");
     facebook.append(note("fbAgentHelp", "info"));
     const flags = Object.fromEntries(
-      "context events handoff draft sources health media transcribe assets typing react read manage groups groupSend requests market notifications posts reports"
+      "context pageHistory events handoff draft sources health media transcribe assets typing react read manage groups groupSend requests market notifications posts reports"
         .split(" ")
         .map(key => [key, option("fbGrant_" + key)])
     );
-    const dependencies = { groupSend: "groups", draft: "context", handoff: "context", transcribe: "media" };
+    const dependencies = {
+      groupSend: "groups",
+      draft: "context",
+      handoff: "context",
+      pageHistory: "context",
+      transcribe: "media"
+    };
     const commerce = ["posts", "market", "notifications", "reports", "health"];
     const managedOnly = [
       "groups",
@@ -501,6 +507,7 @@ window.renderMcp = (panel, active) => {
       for (const [key, field] of Object.entries(flags)) {
         const visible =
           slot &&
+          (key !== "pageHistory" || slot.channel === "page") &&
           (key !== "media" || slot.managed) &&
           (key !== "transcribe" || slot.managed || slot.channel === "page") &&
           (!managedOnly.includes(key) || slot.managed) &&

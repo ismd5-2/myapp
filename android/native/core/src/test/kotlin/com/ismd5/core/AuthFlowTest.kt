@@ -1219,4 +1219,184 @@ class AuthFlowTest {
         assertEquals(DrillResult.Updated,api.drill(section,grant,customer,page,command))
         assertEquals(put.path,server.takeRequest().path)
     }
+
+    @Test fun apiSummaryFiltersExactTraceAndDropsActorAndResponse() {
+        val trace = "a".repeat(32)
+        val sample = """{"recording":false,"items":[{"traceId":"$trace","method":"GET","route":"/api/test/:id?hidden","response":{"value":"hidden"},"actor":{"name":"hidden"},"url":"hidden","ip":"hidden","statusCode":502,"durationMs":51.7}],"total":41}"""
+        server.enqueue(response(data=sample))
+        val page = api.adminPage(AdminSection.API_HISTORY,2,"",null,desk=DeskFilter(trace,"error"))
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/admin/core/api-monitor/history",url.encodedPath)
+        assertEquals("summary",url.queryParameter("view"))
+        assertEquals("2",url.queryParameter("page"))
+        assertEquals("error",url.queryParameter("result"))
+        assertEquals(trace,url.queryParameter("traceId"))
+        assertNull(url.queryParameter("q"))
+        assertTrue(page.hasNext)
+        assertEquals(false,page.recording)
+        assertFalse(page.toString().contains("hidden"))
+        assertEquals("GET /api/test/:id",page.rows.single().title)
+        assertEquals(Diagnostic.Request(502,51.7,"",trace,false),page.rows.single().infra)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.API_HISTORY,1,"",null,desk=DeskFilter(state="incompatible"))
+        }
+    }
+
+    @Test fun slowApiAlertsUseTheirOwnGrantAndNeverAcceptAnInvalidTrace() {
+        val access = AdminAccess(true,setOf("system.read"))
+        assertTrue(AdminSection.TRACING.permitted(access))
+        assertFalse(AdminSection.API_HISTORY.permitted(access))
+        server.enqueue(response(data="""{"items":[{"level":"error","method":"POST","path":"/api/test/123","traceId":"hidden","details":"hidden","durationMs":3312}],"total":1}"""))
+        val page = api.adminPage(AdminSection.TRACING,1,"",null,desk=DeskFilter("test"))
+        assertEquals("POST /api/test/:id",page.rows.single().title)
+        assertEquals(Diagnostic.Request(null,3312.0,"","",true),page.rows.single().infra)
+        assertFalse(page.toString().contains("hidden"))
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/admin/core/tracing/alerts",url.encodedPath)
+        assertEquals("test",url.queryParameter("q"))
+        assertNull(url.queryParameter("view"))
+    }
+
+    @Test fun capacityUsesHostReservesAndDoesNotForecastOnStaleData() {
+        val host = """{"host":{"label":"VPS1","address":"hidden"},"state":"available","data":{"cpuPercent":12.5,"memory":{"MemAvailableBytes":120},"mounts":[{"state":"available","data":{"availableBytes":500,"path":"hidden"}}]},"forecast":{"state":"available","daysToFull":2.8}}"""
+        val sample = """{"policy":{"minimumDiskReserveBytes":600},"items":[$host]}"""
+        server.enqueue(response(data=sample))
+        val selected = api.adminPage(AdminSection.CAPACITY,1,"",null,desk=DeskFilter("VPS","attention"))
+        assertEquals(Diagnostic.Host("available",12.5,120,500,"",2.8,true),selected.rows.single().infra)
+        assertFalse(selected.toString().contains("hidden"))
+        server.enqueue(response(data=sample.replaceFirst("available","stale")))
+        assertNull((api.adminContent(AdminSection.CAPACITY).rows.single().infra as Diagnostic.Host).days)
+    }
+
+    @Test fun workersExposePartialSnapshotAndVersionDriftWithoutActivity() {
+        val sample = """{"state":"stale","data":{"total":3,"items":[{"nodeId":"worker1","state":"idle"},{"nodeId":"worker2","state":"busy","differentRelease":true,"activity":["hidden"],"host":"hidden","concurrency":4}]}}"""
+        server.enqueue(response(data=sample))
+        val page = api.adminPage(AdminSection.WORKERS,1,"",null,desk=DeskFilter(state="different"))
+        assertTrue(page.partial)
+        assertEquals("stale",page.snapshotState)
+        assertEquals("worker2",page.rows.single().title)
+        assertFalse(page.toString().contains("hidden"))
+        server.enqueue(response(data="""{"state":"unavailable","data":null}"""))
+        assertEquals("unavailable",api.adminContent(AdminSection.WORKERS).snapshotState)
+    }
+
+    @Test fun dependencyInventoryBindsScopeAndOnlyShowsKnownPackageFields() {
+        val dep = """{"name":"@org/lib","version":"1.0.0","latest":"2.0.0","section":"dependencies","advisory":{"via":"hidden"},"kind":"major","path":"hidden"}"""
+        val sample = """{"scope":"soketi","rows":[${List(21) { dep }.joinToString()}],"error":"hidden"}"""
+        val filter = DeskFilter("lib","advisory","soketi")
+        server.enqueue(response(data=sample))
+        val page = api.adminPage(AdminSection.PACKAGES,2,"",null,desk=filter)
+        assertEquals("soketi",server.takeRequest().requestUrl!!.queryParameter("scope"))
+        assertTrue((page.rows.single().infra as Diagnostic.Dependency).direct)
+        assertFalse(page.toString().contains("hidden"))
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.PACKAGES,1,"",null,desk=filter.copy(assignment="../core"))
+        }
+        server.enqueue(response(data=sample))
+        assertThrows(ProtocolFailure::class.java) { api.adminContent(AdminSection.PACKAGES) }
+    }
+
+    @Test fun botSummaryAndChecksRespectEachChannelAndIgnoreMessages() {
+        guest()
+        for (section in listOf(AdminSection.ZALO,AdminSection.TELEGRAM)) {
+            val channel = section.name.lowercase()
+            val manager = AdminAccess(true,setOf("$channel.write","$channel.bots.manage"))
+            val other = if (section == AdminSection.ZALO) AdminSection.TELEGRAM else AdminSection.ZALO
+            assertFalse(other.permitted(manager))
+            server.enqueue(response(data="""{"canManage":true,"messages":["hidden"],"bots":[{"id":"$sku","name":"Alerts","active":true,"verified":true,"mcp":false,"limit":20,"used":20,"groups":1,"token":"hidden"}]}"""))
+            val page = api.adminPage(section,1,"",null,desk=DeskFilter("Alerts","quota"))
+            assertFalse(page.toString().contains("hidden"))
+            assertEquals("/api/admin/core/$channel?view=summary",server.takeRequest().path)
+            val item = page.rows.single().connection as AdminConnection.Bot
+            val command = AdminDrill.Connection(item,ChannelAction.VERIFY)
+            assertTrue(item.copy(active=false).actions(manager).isEmpty())
+            assertTrue(item.copy(managed=false).actions(manager).isEmpty())
+            assertThrows(IllegalArgumentException::class.java) {
+                api.drill(section,AdminAccess(true,setOf("$channel.write")),customer,page,command)
+            }
+            server.enqueue(response(data="""{"verified":true}"""))
+            assertEquals(DrillResult.Updated,api.drill(section,manager,customer,page,command))
+            val check = server.takeRequest()
+            assertEquals("/api/admin/core/$channel/test",check.path)
+            assertEquals("""{"bot":"$sku"}""",check.body.readUtf8())
+            assertEquals("csrf-one",check.getHeader("X-CSRF-Token"))
+        }
+    }
+
+    @Test fun facebookBridgeIsPersonalOnlyAndBoundToExactSlotAndRevision() {
+        guest()
+        val admin = AdminAccess(true,setOf("mcp.write","system.write"))
+        val section = AdminSection.FACEBOOK
+        assertFalse(section.permitted(AdminAccess(true,setOf("mcp.write"))))
+        server.enqueue(response(data="""{"setup":{"external":false,"revision":"$customer","channels":[{"slot":"personal-$sku","channel":"personal","label":"Office","configured":true,"managed":true,"running":false,"state":"stopped","account":"hidden"},{"slot":"page","channel":"page","configured":true}]}}"""))
+        val page = api.adminContent(section)
+        server.takeRequest()
+        assertFalse(page.toString().contains("hidden"))
+        assertTrue(page.rows.last().connection!!.actions(admin).isEmpty())
+        val item = page.rows.first().connection as AdminConnection.Facebook
+        val start = AdminDrill.Connection(item,ChannelAction.START)
+        assertTrue(item.copy(slot="personal/../page").actions(admin).isEmpty())
+        assertTrue(item.copy(managed=false).actions(admin).isEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,admin,customer,page,start.copy(item=item.copy(slot="personal")))
+        }
+        server.enqueue(response(409))
+        assertThrows(HttpFailure::class.java) { api.drill(section,admin,customer,page,start) }
+        val post = server.takeRequest()
+        assertEquals("/api/admin/core/mcp/facebook/accounts",post.path)
+        assertEquals("""{"channel":"personal","slot":"personal-$sku","revision":"$customer","action":"start"}""",post.body.readUtf8())
+    }
+
+    @Test fun mcpResumeRejectsChangedOriginAndDoesNotReuseStalePause() {
+        guest()
+        val admin = AdminAccess(true,setOf("mcp.write"))
+        val section = AdminSection.MCP
+        val id = "mcpc_"+"z".repeat(43)
+        val key = "b".repeat(64)
+        server.enqueue(response(data="""{"enabled":true,"canManage":true,"clients":[{"id":"$id","name":"Report","calls":7,"tool":"report","paused":true,"originChanged":false,"pauseId":"$key","redirectUri":"hidden","sessions":["hidden"]}]}"""))
+        val page = api.adminContent(section)
+        assertEquals("/api/admin/core/mcp?view=summary",server.takeRequest().path)
+        val item = page.rows.single().connection as AdminConnection.Client
+        assertFalse(page.toString().contains(key))
+        assertFalse(page.toString().contains("hidden"))
+        assertTrue(item.copy(changed=true).actions(admin).isEmpty())
+        assertTrue(item.copy(id="../").actions(admin).isEmpty())
+        assertTrue(item.copy(enabled=false).actions(admin).isEmpty())
+        val command = AdminDrill.Connection(item,ChannelAction.RESUME)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,admin,customer,page,command.copy(item=item.copy(pauseId="a".repeat(64))))
+        }
+        server.enqueue(response(data="""{"id":"$id","paused":false}"""))
+        assertEquals(DrillResult.Updated,api.drill(section,admin,customer,page,command))
+        val resume = server.takeRequest()
+        assertEquals("/api/admin/core/mcp/clients/$id/resume",resume.path)
+        assertEquals("""{"pauseId":"$key"}""",resume.body.readUtf8())
+    }
+
+    @Test fun notifyVnRequiresCheckedConfigAndNeverRetainsDeviceTokensOrProjectIds() {
+        guest()
+        val section = AdminSection.FCM
+        val admin = AdminAccess(true,setOf("secrets.write"))
+        val config = """{"configured":true,"enabled":false,"checkedOk":true,"canWrite":true,"devices":2,"revision":"rev1","projectId":"hidden"}"""
+        server.enqueue(response(data=config))
+        server.enqueue(response(data="""{"total":21,"items":[{"label":"Phone","connected":true,"blocked":false,"token":"hidden"}]}"""))
+        val page = api.adminContent(section)
+        assertTrue(page.hasNext)
+        assertEquals(section.path,server.takeRequest().path)
+        assertEquals("/api/admin/core/fcm/devices",server.takeRequest().requestUrl!!.encodedPath)
+        assertFalse(page.toString().contains("hidden"))
+        val push = page.fcm!!
+        assertFalse(ChannelAction.ENABLE in push.copy(valid=false).actions(admin))
+        assertTrue(push.actions(AdminAccess(true,setOf("secrets.read"))).isEmpty())
+        val enable = AdminDrill.Push(push,ChannelAction.ENABLE)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,admin,customer,page,enable.copy(config=push.copy(revision="rev2")))
+        }
+        server.enqueue(response(data=config.replace("rev1","rev2").replace("false","true")))
+        assertEquals(DrillResult.Updated,api.drill(section,admin,customer,page,enable))
+        val put = server.takeRequest()
+        assertEquals("PUT",put.method)
+        assertEquals("/api/admin/core/fcm/state",put.path)
+        assertEquals("""{"revision":"rev1","enabled":true}""",put.body.readUtf8())
+    }
 }

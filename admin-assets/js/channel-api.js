@@ -186,7 +186,20 @@ window.renderChannelApi = (host, { channel, account, label, targets = [], signal
     const typing = method === "sendChatAction";
     const destructive = method === "deleteWebhook";
     const fields = fieldset(form);
-    let target, text, sticker, upload, requestId;
+    let target, text, sticker, upload, requestId, conversation, limit;
+    if (method === "pageConversationMessages") {
+      note(fields, "apiHistoryHelp");
+      if (!available.length) {
+        button(fields, "apiMethod_messages", () => choose("messages"));
+        return;
+      }
+      conversation = input(fields, "apiConversation", "select");
+      for (const ref of new Set(available.map(m => m.conversationRef))) conversation.add(new Option(ref, ref));
+      limit = input(fields, "apiHistoryLimit", "number");
+      limit.min = "1";
+      limit.step = "1";
+      limit.max = String(Number.MAX_SAFE_INTEGER);
+    }
     if (destructive) note(fields, "deleteWebhookAsk");
     if (method === "getUpdates") note(fields, "getUpdatesAsk");
     if (method === "setWebhook") note(fields, "apiHookHelp");
@@ -244,12 +257,20 @@ window.renderChannelApi = (host, { channel, account, label, targets = [], signal
     };
     fields.oninput = fields.onchange = invalidate;
     const preview = async after => {
+      // Commit a focused numeric input before issuing the ticket. Opening the
+      // confirmation dialog otherwise fires change and invalidates the preview.
+      limit?.blur();
       invalidate();
       const snapshot = version;
       const valid = () => alive() && snapshot === version && view.isConnected;
       if (!(await auth()) || !valid()) return;
       const params = {};
       if (after) params.cursor = after;
+      if (conversation) {
+        if (!limit.reportValidity()) return;
+        params.conversationRef = conversation.value;
+        if (limit.value !== "") params.limit = limit.valueAsNumber;
+      }
       if (target) params[reply ? "replyToMessageRef" : "target"] = target.value;
       if (requestId) params.requestId = requestId.value.trim();
       if (text?.value) params.text = text.value.normalize("NFC");
@@ -315,8 +336,16 @@ window.renderChannelApi = (host, { channel, account, label, targets = [], signal
               }
             }
             if (cursor) button(view, "apiNext", () => preview(cursor));
+          } else if (method === "pageConversationMessages") {
+            const { nextCursor, ...page } = done;
+            output(view, page);
+            if (page.partial) note(view, "apiHistoryPartial");
+            if (nextCursor) button(view, "apiNext", () => preview(nextCursor));
+          } else if (method === "getPageInbox") {
+            output(view, { unread: done.unread ?? t("apiCountUnknown"), unseen: done.unseen ?? t("apiCountUnknown") });
           } else output(view, done);
-          if (done.verified === false || ["unknown", "failed"].includes(done.state)) App.toast(t("failed"), true);
+          if (done.partial) App.toast(t("apiHistoryPartial"), true);
+          else if (done.verified === false || ["unknown", "failed"].includes(done.state)) App.toast(t("failed"), true);
           else App.toast(t(done.state === "queued" ? "queued" : "apiComplete"));
         },
         destructive ? "danger" : "primary"

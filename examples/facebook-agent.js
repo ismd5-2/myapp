@@ -2,7 +2,7 @@
 // Node 22+. Inject the authenticated MCP SDK client and the owner's model.
 // The model receives data only. It cannot choose tools, destinations or credentials.
 const { setTimeout: sleep } = require("node:timers/promises");
-const { listener } = require("./inbox-listener");
+const { listener, httpStatus } = require("./inbox-listener");
 function api(callTool) {
   return async function call(name, args = {}, blocks = false) {
     const result = await callTool("facebook_" + name, args);
@@ -15,12 +15,13 @@ async function handleConversation({
   compose,
   signal,
   conversationRef,
+  limit,
   allowMedia = false,
   onResult = () => {}
 }) {
   const call = api((name, args) => {
     signal?.throwIfAborted();
-    return callTool(name, args);
+    return callTool(name, args, signal);
   });
   const caps = await call("capabilities_get"),
     has = name => caps.tools.includes("facebook_" + name);
@@ -46,6 +47,26 @@ async function handleConversation({
     return { state: "human" };
   };
   if (latest.intent === "human" || (latest.intent === "price" && !sources.length)) return handoff();
+  const pageHistory = caps.channel === "page" && has("page_conversation_messages");
+  if (pageHistory) {
+    const history = await call("page_conversation_messages", {
+      ...chat,
+      ...(limit !== undefined && { limit }),
+      includeAttachments: allowMedia
+    });
+    const last = history.messages.at(-1);
+    if (
+      history.partial ||
+      last?.direction !== "inbound" ||
+      last.messageRef !== latest.messageRef ||
+      last.revision !== latest.revision ||
+      history.messages.some(
+        m => (!m.text && !m.attachments?.length) || (m.attachmentCount || 0) > (m.attachments?.length || 0)
+      )
+    )
+      return handoff();
+    ctx.turns = history.messages;
+  }
   for (const turn of ctx.turns) {
     for (const file of turn.attachments || []) {
       if (!allowMedia || media.length >= 4) return handoff();
@@ -101,7 +122,8 @@ async function handleConversation({
   const prefix = latest.kind === "group" ? "group_reply_" : "reply_";
   const preview = await call(prefix + "preview", target);
   signal?.throwIfAborted();
-  if (!preview.canSend || caps.mode === "review" || answer.review) {
+  // New Page history is piloted with owner review, even on a previously automated Page.
+  if (pageHistory || !preview.canSend || caps.mode === "review" || answer.review) {
     if (!has("reply_draft")) return handoff();
     const draft = await call("reply_draft", { ...target, eventId });
     await onResult(draft);
@@ -128,30 +150,45 @@ async function handleConversation({
 }
 
 async function watchFacebook(options) {
-  const { loadCursor = async () => null, saveCursor = async () => {} } = options;
-  const agent = listener("facebook", "private", options);
+  const { kind = "private", loadCursor = async () => null, saveCursor = async () => {} } = options;
+  if (!["private", "group", "all"].includes(kind)) throw new Error("Invalid conversation kind");
+  const combined = kind === "all";
+  const agent = listener("facebook", kind, options);
   const { url, signal } = agent;
+  if (kind !== "private") url.searchParams.set("kind", kind);
   let cursor = await loadCursor();
   const processed = new Set();
+  const persistCursor = async value => {
+    await saveCursor(value);
+    cursor = value;
+  };
   while (!signal.aborted) {
-    if (cursor) url.searchParams.set("cursor", cursor);
-    else url.searchParams.delete("cursor");
-    const { status, page, stopped, interrupted } = await agent.wait(302000);
+    const params = combined ? { privateCursor: cursor?.private, groupCursor: cursor?.group } : { cursor };
+    const hasCursor = Object.values(params).some(Boolean);
+    for (const [key, value] of Object.entries(params)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    const { status, page, stopped, interrupted } = await agent.wait(combined ? 32000 : 302000);
     if (stopped || signal.aborted) return;
-    if (cursor && (status === 400 || page?.reason === "cursor_expired")) {
-      cursor = null;
-      await saveCursor(null);
+    if (hasCursor && (status === 400 || (status === 200 && interrupted))) {
+      await persistCursor(null);
       continue;
     }
     if (status !== 200) return { stopped: status };
     if (page.reason === "insufficient_scope") return { stopped: 403 };
-    // Re-read unacknowledged events after an interruption, with the same
-    // message/revision keys and the same provider eventId for every replay.
-    if (interrupted && cursor) {
-      cursor = null;
-      await saveCursor(null);
+    if (page.reason === "cursor_expired") {
+      if (!hasCursor) throw new Error("Inbox cursor expired without a saved cursor");
+      const next = combined ? { private: cursor.private ?? null, group: cursor.group ?? null } : null;
+      if (combined) {
+        const expired = page.expiredKinds?.filter(source => next[source] && ["private", "group"].includes(source));
+        if (!expired?.length) throw new Error("Missing expired inbox cursor");
+        for (const source of expired) next[source] = null;
+      }
+      await persistCursor(next);
       continue;
     }
+    if (combined && (page.kind !== "all" || !page.nextCursors)) throw new Error("Invalid combined inbox page");
     const chats = new Map();
     for (const event of page.events) {
       if (!["message", "edit"].includes(event.kind || "message")) continue;
@@ -163,10 +200,10 @@ async function watchFacebook(options) {
     try {
       if (chats.size)
         await agent.processPage(async stop => {
-          const callTool = (name, args) =>
+          const callTool = (name, args, callSignal) =>
             name === "facebook_messages_ack"
-              ? agent.safeCall(() => options.callTool(name, args), stop)
-              : options.callTool(name, args);
+              ? agent.safeCall(() => options.callTool(name, args, callSignal), stop)
+              : options.callTool(name, args, callSignal);
           for (const [conversationRef, keys] of chats) {
             stop.throwIfAborted();
             await handleConversation({ ...options, signal: stop, callTool, conversationRef });
@@ -175,12 +212,12 @@ async function watchFacebook(options) {
             while (processed.size > 1000) processed.delete(processed.values().next().value);
           }
         });
-      if (page.nextCursor) {
-        await saveCursor(page.nextCursor);
-        cursor = page.nextCursor;
-      }
+      const next = combined ? page.nextCursors : page.nextCursor;
+      if (next) await persistCursor(next);
     } catch (error) {
       if (signal.aborted) return;
+      const status = httpStatus(error);
+      if (status === 401 || status === 403) return { stopped: status };
       await agent.retry(error, error.retryAfter);
     }
   }

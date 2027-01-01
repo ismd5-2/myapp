@@ -1,6 +1,6 @@
 # Rà soát dung lượng và độ dài mã nguồn
 
-Mốc đối chiếu là `4e41ce1c` của `ismd5-2/myapp`. Trong 6.977 tệp Git quản lý có 2.190 tệp mã nguồn, 1.063 tệp kiểm thử, 702 tệp thư viện và gói dựng sẵn, 473 tệp dữ liệu và cấu hình, 349 tài liệu cùng 2.200 tài nguyên khác. Tổng dung lượng đầu vào là 157.373.439 byte.
+Mốc đối chiếu là `da60c373` của `ismd5-2/myapp`. Trong 6.992 tệp Git quản lý có 2.196 tệp mã nguồn, 1.067 tệp kiểm thử, 702 tệp thư viện và gói dựng sẵn, 478 tệp dữ liệu và cấu hình, 349 tài liệu cùng 2.200 tài nguyên khác. Tổng dung lượng đầu vào là 157.509.259 byte.
 
 Đếm số dòng vật lý, kể cả dòng trống và chú thích. Xếp mẫu giao diện và CSS cùng mã nguồn. Tách riêng các bộ kiểm thử, thư mục vendor, thư viện đóng gói, mã nén, tệp dịch và dữ liệu. Dùng mốc 1.000 dòng để rà soát và ưu tiên các tệp JavaScript từ 2.000 dòng có nhiều nhóm chức năng độc lập. Các mốc này chỉ dùng cho lần rà soát này.
 
@@ -40,6 +40,22 @@ Cộng số byte của các tệp thay đổi cần nạp khi mở trực tiếp
 | Trang không có biểu mẫu xác thực, `public/js/scripts.js` và `public/js/ui-feedback.js` |    108.956 |   97.052 |     29.136 |   26.797 |         8,0% |
 
 Một số tab cần thêm yêu cầu HTTP ở lần mở đầu. Trình duyệt dùng lại script trong cùng phiên bản. Dịch vụ dịch lưu các chuỗi và đường dẫn đã phân tích từ mã tĩnh trong bộ nhớ tiến trình. Nó vẫn chọn khóa và kiểm tra quyền cho từng yêu cầu. Khi thử trên cùng mười tệp công khai với Node 22, hai phiên bản cùng trả về 151 khóa. Trung vị thời gian chọn khóa sau 5 lần làm nóng và 60 lượt đo xen kẽ giảm từ 5,54 xuống 1,84 ms trên máy thử. Cần đo riêng tốc độ tải trang trên mạng thực.
+
+## Số liệu trên trình duyệt
+
+Dùng Chromium với tài khoản Admin thử nghiệm tiếng Việt, cửa sổ 1.280 × 850 và tắt bộ nhớ đệm. Mở trực tiếp từng màn hình trong phiên mới. Cộng `decodedBodySize` của các lượt tải script dưới `/api/admin/assets/js/` sau khi trang ngừng gửi yêu cầu. Mỗi bên đo một lần, trên hai commit `4e41ce1c` và `d42fa4bb`. Các số dưới đây bao gồm cả tệp Admin không đổi. Chúng không bao gồm mã công khai, từ điển, CSS hay API.
+
+| Màn hình          | Số script trước → sau | Byte trước | Byte sau |  Giảm |
+| ----------------- | --------------------: | ---------: | -------: | ----: |
+| Sức khỏe hệ thống |                 9 → 9 |    275.341 |  154.490 | 43,9% |
+| Lịch sử email     |                 8 → 8 |    264.762 |  143.911 | 45,6% |
+| Cron              |                 7 → 7 |    239.129 |  160.557 | 32,9% |
+| Sao lưu           |               11 → 11 |    378.885 |  287.832 | 24,0% |
+| Sự cố             |               12 → 13 |    337.617 |  244.667 | 27,5% |
+| SMTP              |                 7 → 7 |    199.194 |  139.434 | 30,0% |
+| Cài đặt website   |                9 → 10 |    218.890 |  197.875 |  9,6% |
+| Studio            |               14 → 15 |    474.690 |  354.081 | 25,4% |
+| Cập nhật          |                9 → 11 |    365.783 |  245.783 | 32,8% |
 
 ## Những tệp cần xem xét tiếp
 

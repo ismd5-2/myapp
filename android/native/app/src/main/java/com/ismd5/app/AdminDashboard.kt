@@ -60,6 +60,16 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.EVENTS -> R.string.act_events
     AdminSection.TRASH -> R.string.act_trash
     AdminSection.DOCKER -> R.string.inf_docker
+    AdminSection.ZALO -> R.string.channel_zalo
+    AdminSection.TELEGRAM -> R.string.channel_telegram
+    AdminSection.FACEBOOK -> R.string.channel_facebook
+    AdminSection.MCP -> R.string.channel_mcp
+    AdminSection.FCM -> R.string.channel_fcm
+    AdminSection.API_HISTORY -> R.string.obs_api
+    AdminSection.TRACING -> R.string.obs_trace
+    AdminSection.CAPACITY -> R.string.obs_capacity
+    AdminSection.WORKERS -> R.string.obs_workers
+    AdminSection.PACKAGES -> R.string.obs_packages
     AdminSection.TASKS -> R.string.inf_tasks
     AdminSection.MODULES -> R.string.inf_modules
     AdminSection.CACHE -> R.string.inf_cache
@@ -70,6 +80,7 @@ internal fun groupLabel(group: AdminGroup) = when (group) {
     AdminGroup.HOME -> R.string.admin_group_home
     AdminGroup.WEBSITE -> R.string.admin_group_website
     AdminGroup.BUSINESS -> R.string.admin_group_business
+    AdminGroup.CONNECTIONS -> R.string.channel_title
     AdminGroup.INFRA -> R.string.inf_title
     AdminGroup.OPERATIONS -> R.string.admin_group_operations
 }
@@ -460,6 +471,9 @@ internal fun metricLabel(key: String) = when (key) {
         (section in setOf(AdminSection.PRODUCTS, AdminSection.ORDERS) && access.can("commerce.write")) ||
         (section == AdminSection.INCIDENTS && access.can("incidents.write")) ||
         (section == AdminSection.JOBS && access.can("jobs.write")) ||
+        (section.group == AdminGroup.CONNECTIONS && (data?.rows?.any {
+            it.connection?.actions(access)?.isNotEmpty() == true
+        } == true || data?.fcm?.actions(access)?.isNotEmpty() == true)) ||
         (section == AdminSection.RETENTION && access.can("retention.write")) ||
         (section == AdminSection.OUTBOX && access.can("email.write")) ||
         (section == AdminSection.WEBHOOKS && access.can("webhooks.write")) ||
@@ -528,7 +542,14 @@ internal fun metricLabel(key: String) = when (key) {
                         OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
                     }
                 } else if (data != null) {
-                    if (data.partial) Text(stringResource(if (section == AdminSection.DOCKER) R.string.inf_partial else R.string.mon_partial_scan), color = MaterialTheme.colorScheme.error)
+                    data.fcm?.let { config -> MorphePanel { PushConfigCard(config,access,busy,drill) } }
+                    if (data.recording == false) Caption(stringResource(R.string.obs_not_recording))
+                    data.snapshotState?.let { if (it != "available") Text(infraLabel(it), color = MaterialTheme.colorScheme.error) }
+                    if (data.partial) Text(stringResource(when (section) {
+                        AdminSection.DOCKER -> R.string.inf_partial
+                        AdminSection.WORKERS -> R.string.obs_partial
+                        else -> R.string.mon_partial_scan
+                    }), color = MaterialTheme.colorScheme.error)
                     if (selectedUser == null) MetricGrid(data.metrics)
                     if (section == AdminSection.OVERVIEW) QuickAccess(allowed, busy, select)
                     if (section == AdminSection.SITE && access.can("settings.write") && sitePreferences != null) {
@@ -567,8 +588,17 @@ internal fun metricLabel(key: String) = when (key) {
                                     if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
                                         IncidentTransition(item, busy, drill)
                                 }
+                                row.connection != null -> key(row.connection,access,currentUserId) {
+                                    ChannelCard(requireNotNull(row.connection),access,busy,drill)
+                                }
                                 row.infra != null -> key(row.infra, row.title, access, currentUserId) {
-                                    InfrastructureCard(row, access, busy, drill)
+                                    val diagnostic = row.infra as? com.ismd5.core.Diagnostic
+                                    if (diagnostic != null) {
+                                        DiagnosticCard(row, diagnostic, access, busy) { trace ->
+                                            select(AdminSection.API_HISTORY)
+                                            filterDesk(DeskFilter(trace))
+                                        }
+                                    } else InfrastructureCard(row, access, busy, drill)
                                 }
                                 row.activity != null -> key(row.activity, access, currentUserId) {
                                     ActivityCard(requireNotNull(row.activity), access, busy, drill)

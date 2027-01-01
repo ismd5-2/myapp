@@ -269,3 +269,41 @@ test("Zalo media enforces pinned HTTPS host rules, image integrity, safe filenam
   assert.equal(media.limit("aac"), 16 * 1024 * 1024);
   assert.equal(media.limit("webp"), 10 * 1024 * 1024);
 });
+
+test("bot summaries keep owner scope and omit messages, group aliases and credentials on both channels", async t => {
+  const admin = require("../../services/zaloBot/admin");
+  const owner = "1".repeat(24);
+  for (const [api, models] of [
+    [admin, require("../../models/Zalo")],
+    [admin.telegram, require("../../models/TelegramBot")]
+  ]) {
+    const botId = id();
+    for (const [model, data] of [
+      [
+        models.Target,
+        [
+          { bot: botId, kind: "GROUP", alias: "private" },
+          { bot: botId, kind: "PRIVATE" }
+        ]
+      ],
+      [models.Bot, [{ _id: botId, name: "Alerts", active: false, token: "private", hookHint: "private" }]],
+      [models.Meter, []]
+    ]) {
+      t.mock.method(model, "find", filter => {
+        if (model !== models.Meter) assert.equal(filter.owner, owner);
+        return {
+          select() {
+            return this;
+          },
+          lean: async () => data
+        };
+      });
+    }
+    const result = await api.overview({ _id: owner, role: "admin" }, true, true);
+    assert.equal(result.canManage, true);
+    assert.equal(result.bots[0].groups, 1);
+    assert.equal(result.bots[0].id, botId);
+    assert.equal(JSON.stringify(result).includes("private"), false);
+    assert.deepEqual(Object.keys(result).sort(), ["bots", "canManage"]);
+  }
+});

@@ -163,6 +163,7 @@ test("MCP grants require a source permission and expose no generic tools", () =>
     "facebook_message_get",
     "facebook_conversation_context",
     "facebook_conversation_state",
+    "facebook_page_conversation_messages",
     "facebook_events_list",
     "facebook_handoff_request",
     "facebook_reply_draft",
@@ -632,6 +633,7 @@ test("MCP version describes only the release, including an unknown SHA or editor
       "mcp.facebook.message.get",
       "mcp.facebook.conversation.context",
       "mcp.facebook.conversation.state",
+      "mcp.facebook.page.conversation.messages",
       "mcp.facebook.events.list",
       "mcp.facebook.handoff.request",
       "mcp.facebook.reply.draft",
@@ -1016,4 +1018,47 @@ test("Only exact OAuth asset routes ignore ambient sessions and MCP bounds concu
   assert.equal(typeof next, "function");
   next();
   second();
+});
+
+test("MCP summary keeps pause binding but excludes redirect URLs, sessions, policies and inputs", async t => {
+  const access = require("../../services/mcp/policy");
+  const owner = "1".repeat(24);
+  t.mock.method(access, "policy", async () => ({ enabled: true, revision: "r1" }));
+  t.mock.method(access, "origin", () => "https://example.org");
+  t.mock.method(models.Client, "find", filter => {
+    assert.equal(filter.owner, owner);
+    return {
+      sort() {
+        return this;
+      },
+      select() {
+        return this;
+      },
+      lean() {
+        return this;
+      },
+      cursor: () => [
+        {
+          _id: "mcpc_" + "x".repeat(43),
+          tool: "bundle",
+          name: "Reports",
+          origin: "https://example.org",
+          paused: true,
+          generation: "private",
+          redirectUri: "private",
+          allowedIps: ["private"],
+          sessions: [{ ref: "private" }]
+        }
+      ]
+    };
+  });
+  const result = await require("../../services/mcp/management").overview({
+    user: { _id: owner, role: "admin" },
+    query: { view: "summary" }
+  });
+  assert.deepEqual(Object.keys(result).sort(), ["canManage", "clients", "enabled"]);
+  assert.equal(result.clients[0].paused, true);
+  assert.match(result.clients[0].pauseId, /^[a-f0-9]{64}$/);
+  assert.equal(result.clients[0].originChanged, false);
+  assert.equal(JSON.stringify(result).includes("private"), false);
 });

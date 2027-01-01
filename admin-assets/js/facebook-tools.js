@@ -470,7 +470,7 @@ window.renderFacebookAgent = ({ area, item, revision, close, signal, live, t, el
       container.append(block);
       return input;
     }
-    field("mode", p.mode, ["read", "review", "auto"]);
+    field("mode", p.mode, features.includes("pageHistory") ? ["read", "review"] : ["read", "review", "auto"]);
     field("language", p.language, ["auto", "vi", "en"]);
     for (const [name, min, max] of [
       ["delay", 0, 15],

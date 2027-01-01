@@ -10,6 +10,9 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
         return when (section) {
             AdminSection.INCIDENTS -> state in incidentStates && assignment in assignments
             AdminSection.SUPPORT -> state in ticketStates && assignment in ticketOwners
+            in channels -> state in channelStates(section) && assignment.isEmpty()
+            in diagnostics -> state in infraStates(section) && (assignment.isEmpty() ||
+                section == AdminSection.PACKAGES && assignment == "soketi")
             in infraSections -> state in infraStates(section) && assignment.isEmpty() &&
                 (section != AdminSection.TASKS || query.isEmpty() || query.trim().length in 2..80 && query.length <= 80)
             AdminSection.STORAGE -> state in setOf("", "files") && assignment.isEmpty()
@@ -38,6 +41,11 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
         val httpGroups = listOf("", "5xx", "4xx", "3xx", "2xx", "none")
         val resources = listOf("", "core.products", "core.cron-jobs", "core.webhooks", "core.incidents")
         fun infraStates(section: AdminSection) = when (section) {
+            AdminSection.API_HISTORY -> listOf("", "error", "success")
+            AdminSection.TRACING -> listOf("")
+            AdminSection.WORKERS -> listOf("", "busy", "idle", "offline", "draining", "different")
+            AdminSection.CAPACITY -> listOf("", "attention", "available", "stale")
+            AdminSection.PACKAGES -> listOf("", "direct", "upgrade", "advisory", "incompatible", "deprecated")
             AdminSection.DOCKER -> listOf("", "attention","running","exited")
             AdminSection.TASKS -> listOf("", "running","failed","timed_out","waiting","queued","blocked","success",
                 "scheduled","retrying","rolling_back","partial_success","rolled_back","interrupted","cancelled","unknown","skipped")
@@ -46,7 +54,15 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.RETENTION -> listOf("", "candidates")
             else -> emptyList()
         }
-        val searchable = activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
+        private val channels = AdminSection.entries.filter { it.group == AdminGroup.CONNECTIONS }
+        fun channelStates(section: AdminSection) = when (section) {
+            AdminSection.ZALO, AdminSection.TELEGRAM -> listOf("", "active", "inactive", "quota")
+            AdminSection.FACEBOOK -> listOf("", "page", "personal", "attention")
+            AdminSection.MCP -> listOf("", "paused", "originChanged", "quota")
+            AdminSection.FCM -> listOf("", "logs")
+            else -> emptyList()
+        }
+        val searchable = channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
             AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
             AdminSection.CRON, AdminSection.BACKUPS, AdminSection.AUDIT)
         val auditFields = listOf("", "action", "resource", "requestId")

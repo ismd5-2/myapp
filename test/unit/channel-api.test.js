@@ -47,7 +47,7 @@ test("Zalo summaries do not return callback addresses or provider tokens", async
 });
 test("Page checks use fixed Graph API paths, reject revoked access and never expose paging tokens", async t => {
   const methods = ["getPage", "getSubscribedApps"];
-  const cfg = { channel: "page", account: "2222", token: id() + id() };
+  const cfg = { channel: "page", account: "2222", appId: "7777", token: id() + id() };
   const requests = [];
   t.mock.method(transport, "agent", async scope => {
     assert.equal(scope, "facebook");
@@ -61,9 +61,13 @@ test("Page checks use fixed Graph API paths, reject revoked access and never exp
     return {
       ok: true,
       json: async () => ({
-        id: "other",
-        data: [{ subscribed_fields: ["messages"], access_token: cfg.token }],
-        paging: { next: cfg.token }
+        id: cfg.account,
+        data: url.searchParams.has("after")
+          ? [{ id: cfg.appId, subscribed_fields: ["message_echoes"] }]
+          : [{ id: "3333", subscribed_fields: ["messages"], access_token: cfg.token }],
+        paging: url.searchParams.has("after")
+          ? {}
+          : { next: "https://example.invalid/" + cfg.token, cursors: { after: "cursor" } }
       })
     };
   });
@@ -73,11 +77,26 @@ test("Page checks use fixed Graph API paths, reject revoked access and never exp
     { statusCode: 409 }
   );
   assert.equal(requests.length, 0);
-  assert.deepEqual(await subscribe.run(() => true), { applications: 1, messages: true, more: true });
+  assert.deepEqual(await subscribe.run(() => true), {
+    applications: 2,
+    appMatched: true,
+    messages: false,
+    echoes: true,
+    more: false,
+    verified: false
+  });
+  assert.deepEqual(requests, ["/v27.0/me", "/v27.0/2222/subscribed_apps", "/v27.0/2222/subscribed_apps"]);
+  cfg.appId = "3333";
+  assert.equal((await subscribe.run(() => true)).verified, true);
+  delete cfg.appId;
+  await assert.rejects(
+    subscribe.run(() => true),
+    { i18nKey: "zalo.apiPageAppRequired" }
+  );
+  t.mock.method(transport, "fetchJSON", async () => ({ ok: true, json: async () => ({ id: "other" }) }));
   const profile = await facebook.plan({ methods, cfg }, "getPage", {});
   await assert.rejects(
     profile.run(() => true),
     { statusCode: 502 }
   );
-  assert.deepEqual(requests, ["/v27.0/2222/subscribed_apps", "/v27.0/me"]);
 });

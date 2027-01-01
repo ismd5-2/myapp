@@ -50,6 +50,7 @@ internal fun deskLabel(value: String) = when (value) {
     val incidents = section == AdminSection.INCIDENTS
     val support = section == AdminSection.SUPPORT
     val states = when {
+        section.group == AdminGroup.CONNECTIONS -> DeskFilter.channelStates(section)
         section.group == AdminGroup.INFRA -> DeskFilter.infraStates(section)
         section == AdminSection.STORAGE -> listOf("", "files")
         section == AdminSection.SECURITY -> listOf("", "quarantines")
@@ -86,6 +87,7 @@ internal fun deskLabel(value: String) = when (value) {
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
                     { Text(when {
                         section in setOf(AdminSection.TRASH, AdminSection.LOGS, AdminSection.EVENTS, AdminSection.WEBHOOKS) -> activityLabel(state)
+                        section.group == AdminGroup.CONNECTIONS -> channelLabel(section,state)
                         section.group == AdminGroup.INFRA -> infraLabel(state)
                         support -> stateName(state)
                         section == AdminSection.SECURITY -> stringResource(if (state.isEmpty()) R.string.mon_events else R.string.mon_quarantines)
@@ -94,6 +96,14 @@ internal fun deskLabel(value: String) = when (value) {
                         else -> stringResource(deskLabel(state))
                     }) },
                     enabled = !busy && !tooShort && (state != "resource" || text.length <= 80))
+        }
+        if (section == AdminSection.PACKAGES) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (scope in listOf("", "soketi")) {
+                    FilterChip(value.assignment == scope, { apply(value.copy(assignment = scope)) },
+                        { Text(if (scope.isEmpty()) stringResource(R.string.obs_core) else "Soketi") }, enabled = !busy)
+                }
+            }
         }
         if (section == AdminSection.LOGS) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

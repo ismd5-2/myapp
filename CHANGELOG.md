@@ -2,6 +2,10 @@
 
 - [Tối ưu tải mã](docs/LARGE_FILES.md) cho Admin và Studio theo tab. Các trang dùng chung chỉ nạp biểu mẫu xác thực khi cần. Máy chủ tái sử dụng kết quả phân tích mã tĩnh khi chọn bản dịch.
 
+- [Messenger Fanpage 1.209.0](docs/FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse) thêm đối chiếu đăng ký qua Meta App ID, số liệu hộp thư Trang và đọc lịch sử hai chiều theo quyền riêng từ Admin hoặc MCP. Bỏ `limit` lấy tối đa 10 tin, truyền N lấy tối đa N tin và báo khi dữ liệu thiếu. Ứng dụng có quyền lịch sử cần duyệt trước khi gửi. Bản standalone có thêm biến tùy chọn `FB_PAGE_APP_ID`.
+
+- [Mẫu Agent MCP](docs/MCP_SERVER.md#tự-phục-hồi-hộp-thư) giữ trạng thái đọc bù qua lượt chờ hết hạn, nhận diện lỗi HTTP của SDK khi thử lại ACK và dừng khi mất quyền. Mẫu Messenger hỗ trợ chờ nhóm hoặc chờ cả chat riêng và nhóm với hai cursor độc lập.
+
 - [Sức khỏe hệ thống 1.208.0](docs/ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống) hiển thị xu hướng và đỉnh CPU, RAM, ổ đĩa trong phiên xem. Admin có thể lọc dịch vụ cần kiểm tra, xem số kết nối, nhận biết dữ liệu gián đoạn và tìm trong các nhóm lỗi gần đây bằng tiếng Việt không dấu. Bấm mã yêu cầu để mở nhật ký tương ứng. Giữ nguyên phân quyền và ngưỡng cảnh báo.
 
 - [Proxy & VPN 1.207.0](docs/OUTBOUND_PROXY_VPN.md) tự thêm dịch vụ dùng bộ gửi HTTP/HTTPS chung và tiện ích đã cài có quyền mạng vào Định tuyến. Tuyến mới kế thừa cấu hình hiện có. Có thể tìm theo tên hoặc mã, đặt tuyến riêng cho Facebook & Messenger và Quản lý Package. Quy tắc tiện ích vẫn còn khi gỡ và cài lại.

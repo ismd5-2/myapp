@@ -6,7 +6,7 @@ import java.io.IOException
 class SiteSettingsConflict : IOException("Website settings changed on server")
 class AdminUserConflict : IOException("User changed on server")
 
-enum class AdminGroup { HOME, WEBSITE, BUSINESS, OPERATIONS, INFRA }
+enum class AdminGroup { HOME, WEBSITE, BUSINESS, OPERATIONS, INFRA, CONNECTIONS }
 
 enum class AdminSection(
     val group: AdminGroup, val grant: String?, val path: String, val pageable: Boolean = false
@@ -42,6 +42,16 @@ enum class AdminSection(
     LOGS(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/logs", true),
     EVENTS(AdminGroup.OPERATIONS, "jobs.read", "/api/admin/core/events", true),
     TRASH(AdminGroup.OPERATIONS, "trash.read", "/api/admin/core/trash", true),
+    ZALO(AdminGroup.CONNECTIONS, "zalo.read", "/api/admin/core/zalo", true),
+    TELEGRAM(AdminGroup.CONNECTIONS, "telegram.read", "/api/admin/core/telegram", true),
+    FACEBOOK(AdminGroup.CONNECTIONS, "mcp.read", "/api/admin/core/mcp/facebook/accounts", true),
+    MCP(AdminGroup.CONNECTIONS, "mcp.read", "/api/admin/core/mcp", true),
+    FCM(AdminGroup.CONNECTIONS, "secrets.read", "/api/admin/core/fcm", true),
+    API_HISTORY(AdminGroup.INFRA, "api.read", "/api/admin/core/api-monitor/history", true),
+    TRACING(AdminGroup.INFRA, "system.read", "/api/admin/core/tracing/alerts", true),
+    CAPACITY(AdminGroup.INFRA, "capacity.read", "/api/admin/core/operations/capacity", true),
+    WORKERS(AdminGroup.INFRA, "jobs.read", "/api/admin/core/operations/workers", true),
+    PACKAGES(AdminGroup.INFRA, "updates.read", "/api/admin/core/packages", true),
     TASKS(AdminGroup.INFRA, "tasks.read", "/api/admin/system/tasks/list", true),
     DOCKER(AdminGroup.INFRA, "docker.read", "/api/admin/core/docker/inventory", true),
     CACHE(AdminGroup.INFRA, "cache.read", "/api/admin/core/cache", true),
@@ -50,14 +60,15 @@ enum class AdminSection(
     MIGRATIONS(AdminGroup.OPERATIONS, "migrations.read", "/api/admin/core/migrations", true);
 
     fun permitted(access: AdminAccess): Boolean =
-        access.available && (grant == null || access.can(grant) || this == TASKS && access.can("system.read"))
+        access.available && (this != FACEBOOK || access.can("mcp.write") && access.can("system.write")) &&
+            (grant == null || access.can(grant) || this == TASKS && access.can("system.read"))
 }
 
 data class AdminRow(val title: String, val detail: String, val id: String? = null, val review: PendingReview? = null,
                     val order: AdminOrder? = null, val product: CatalogItem? = null, val desk: DeskItem? = null,
                     val insight: Insight? = null, val monitor: MonitorRecord? = null,
                     val activity: ActivityEntry? = null,
-                    val infra: Infrastructure? = null)
+                    val infra: Infrastructure? = null, val connection: AdminConnection? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -189,7 +200,8 @@ data class AdminUserActivity(val lastLoginAt: String, val lastSeenAt: String,
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
     val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null,
     val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(), val nextCursor: String? = null,
-    val drill: DrillResult? = null, val partial: Boolean = false)
+    val drill: DrillResult? = null, val partial: Boolean = false, val recording: Boolean? = null,
+    val snapshotState: String? = null, val fcm: PushConfig? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject

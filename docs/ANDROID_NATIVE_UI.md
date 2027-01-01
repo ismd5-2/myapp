@@ -61,7 +61,19 @@ Trong Quản trị → Vận hành, các mục xuất hiện theo quyền hiện
 - **Nhật ký hệ thống** lọc theo cảnh báo, lỗi và nhóm mã HTTP. Dùng mã yêu cầu để đối chiếu với mục **Sự kiện nền**, nơi có thể tra mã liên kết, tên và nguồn. Màn hình ẩn nội dung thô, đường dẫn và dữ liệu gửi đi.
 - **Thùng rác** hỗ trợ khôi phục từng sản phẩm, lịch Cron, webhook hoặc sự cố khi máy chủ xác nhận có thể ghi và người dùng có cả hai quyền. Sản phẩm, lịch và webhook được khôi phục ở trạng thái tắt. Không có lệnh xóa vĩnh viễn trong ứng dụng.
 
+## Quản trị → Kết nối
+
+- Zalo và Telegram tách theo quyền từng kênh. Tổng quan gọn chỉ gồm thông tin bot, hạn mức, số nhóm, trạng thái và lần kiểm tra gần nhất. Kiểm tra webhook yêu cầu quyền quản lý bot và xác nhận vì nhà cung cấp có thể từ chối webhook, dẫn đến ngừng bot.
+- Facebook & Messenger phân biệt Fanpage và cá nhân. Chỉ cầu nối cá nhân do hệ thống quản lý mới có nút kiểm tra, khởi động hoặc dừng. Gửi đúng tài khoản và phiên bản cấu hình, không nhập cookie hoặc khóa. Máy chủ xác minh chủ tài khoản và phiên Admin.
+- Ứng dụng MCP có trạng thái, hạn mức và lượt gọi. Tạm dừng sẽ kết thúc các phiên, tiếp tục yêu cầu mã của đúng lần tạm dừng. Không khôi phục phiên cũ.
+- FCM NotifyVN có cấu hình, danh sách thiết bị và nhật ký phân trang. Kiểm tra và bật/tắt theo quyền, phiên bản cấu hình và kết quả xác minh. Đây là dịch vụ của NotifyVN. Thông báo thời gian thực của ISMD5 Native vẫn dùng Socket.IO.
+- Thao tác cần xác nhận trong ứng dụng và chịu kiểm tra của máy chủ. Khi xung đột phải đọc lại. Không tự gửi lại yêu cầu.
+
 ## Quản trị → Hạ tầng
+
+- Lịch sử API (`api.read`) yêu cầu máy chủ chỉ gửi bản tóm tắt, lọc kết quả và tìm theo Trace ID. Cảnh báo API chậm (`system.read`) phân biệt độ trễ nghiêm trọng và cho phép chuyển sang lịch sử theo Trace ID nếu có quyền. Mỗi trang tối đa 20 mục. Không hiển thị nội dung phản hồi, người gọi hay URL gốc.
+- Tài nguyên máy chủ (`capacity.read`) hiển thị CPU, RAM, dung lượng đĩa, cảnh báo dưới mức dự phòng và ước tính ngày đầy đĩa khi mẫu còn mới. Tiến trình nền (`jobs.read`) đánh dấu bản phát hành khác, dữ liệu cũ hoặc danh sách chưa đầy đủ. Bộ lọc áp dụng trên dữ liệu máy chủ trả về.
+- Gói phần mềm (`updates.read`) tách hệ thống và Soketi. Đối chiếu phiên bản đã khóa, đã cài và mới nhất, lọc gói trực tiếp, có bản mới, đã ngừng hỗ trợ, không tương thích hoặc có cảnh báo. Chỉ dùng kết quả quét sẵn có. Không chạy cài đặt hay cập nhật.
 
 - **Tác vụ hệ thống** dùng phạm vi dữ liệu do máy chủ cấp. Lọc trạng thái hoặc nhập ít nhất hai ký tự để tìm theo loại, mã tác vụ, mã nguồn hoặc mã liên kết. Tác vụ chưa xác định tiến độ không hiện phần trăm.
 - **Docker** tìm container theo tên, dự án hoặc dịch vụ. Chọn nhóm cần chú ý để xem tình trạng container. Khi không kết nối được, tải lại trước khi kết luận.
@@ -87,7 +99,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Năm nhóm điều hướng và 34 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 44 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.

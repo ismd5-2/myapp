@@ -122,7 +122,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
   const fields =
     "name active groups verified mcp limit groupRate daily diagnostic tested actions privateLink language quietStart quietEnd fallback cpu ram disk ask origin" +
     (channel === "zalo" ? " accountName accountType hookUpdated hookHint" : "");
-  async function overview(user, admin) {
+  async function overview(user, admin, summary = false) {
     const owner = user._id;
     const targets = await Target.find({ owner, ...(admin ? {} : { kind: "PRIVATE" }) })
       .select("bot kind alias state topics verifiedAt expires addon agent")
@@ -154,6 +154,22 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     const filter = { owner, bot: { $in: ids } };
     const meters = await Meter.find({ _id: { $in: bots.map(b => outbox.budget(b)) } }).lean();
     for (const b of bots) b.used = meters.find(m => m._id === outbox.budget(b))?.count || 0;
+    if (admin && summary) {
+      return {
+        canManage: allowed["bots.manage"],
+        bots: bots.map(({ _id, name, verified, active, limit, used, tested, mcp }) => ({
+          id: _id,
+          name,
+          verified: !!verified,
+          active,
+          limit,
+          used,
+          tested,
+          mcp: !!mcp,
+          groups: targets.filter(t => t.bot === _id && t.kind === "GROUP").length
+        }))
+      };
+    }
     allowed["private.reply"] &&= can(user, channel + ".messages.read");
     allowed.aiControls = controls.permitted(user);
     const server = await controls.read(allowed.aiControls && allowed["audit.read"]);
@@ -473,7 +489,7 @@ module.exports = forChannels(({ channel, label, models, select }) => {
     if (admin && channel === "telegram") r.use("/api", require("../telegramBot/api/router").router());
     if (admin && channel === "telegram") r.use("/roles", require("../telegramBot/roleRouter").router());
     if (admin && channel === "telegram") r.use("/shop", require("../telegramBot/console").router());
-    r.get("/", async (req, res) => res.apiSuccess(await overview(req.user, admin)));
+    r.get("/", async (req, res) => res.apiSuccess(await overview(req.user, admin, req.query.view === "summary")));
     if (admin)
       r.post(
         "/stagePart",
