@@ -508,6 +508,7 @@ internal fun metricLabel(key: String) = when (key) {
                         OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
                     }
                 } else if (data != null) {
+                    if (data.partial) Text(stringResource(R.string.mon_partial_scan), color = MaterialTheme.colorScheme.error)
                     if (selectedUser == null) MetricGrid(data.metrics)
                     if (section == AdminSection.OVERVIEW) QuickAccess(allowed, busy, select)
                     if (section == AdminSection.SITE && access.can("settings.write") && sitePreferences != null) {
@@ -546,6 +547,9 @@ internal fun metricLabel(key: String) = when (key) {
                                     if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
                                         IncidentTransition(item, busy, drill)
                                 }
+                                row.monitor != null -> key(row.monitor, row.title, currentUserId) {
+                                    MonitoringCard(row, busy, drill)
+                                }
                                 row.insight != null -> key(row.insight, currentUserId) {
                                     InsightCard(row, access, busy, drill)
                                 }
@@ -571,7 +575,7 @@ internal fun metricLabel(key: String) = when (key) {
                             }
                         }
                     }
-                    if (section != AdminSection.USERS && data.metrics.isEmpty() && data.rows.isEmpty())
+                    if (section != AdminSection.USERS && data.rows.isEmpty() && (data.metrics.isEmpty() || section.pageable))
                         MorphePanel { Text(stringResource(R.string.admin_empty)) }
                     if (section.pageable && selectedUser == null) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,

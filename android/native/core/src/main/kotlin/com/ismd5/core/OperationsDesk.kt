@@ -10,6 +10,10 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
         return when (section) {
             AdminSection.INCIDENTS -> state in incidentStates && assignment in assignments
             AdminSection.SUPPORT -> state in ticketStates && assignment in ticketOwners
+            AdminSection.STORAGE -> state in setOf("", "files") && assignment.isEmpty()
+            AdminSection.SECURITY -> state in setOf("", "quarantines") && assignment.isEmpty()
+            AdminSection.EMAILS -> state.isEmpty() && assignment.isEmpty()
+            AdminSection.MIGRATIONS -> state in migrations && assignment.isEmpty()
             AdminSection.AUDIT -> state in auditFields && assignment.isEmpty()
             AdminSection.CRON -> state in cronStates && assignment.isEmpty()
             AdminSection.BACKUPS -> state in origins && assignment.isEmpty()
@@ -21,7 +25,9 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
         val incidentStates = listOf("", "active", "open", "investigating", "mitigating", "monitoring", "resolved", "ignored")
         val ticketStates = listOf("", "new", "working", "waiting", "resolved", "closed")
         val ticketOwners = listOf("", "me", "unassigned")
-        val searchable = setOf(AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
+        val migrations = listOf("", "drift", "pending", "failed", "interrupted", "running", "applied")
+        val searchable = setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
+            AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
             AdminSection.CRON, AdminSection.BACKUPS, AdminSection.AUDIT)
         val auditFields = listOf("", "action", "resource", "requestId")
         val cronStates = listOf("", "running", "failed", "success", "idle")

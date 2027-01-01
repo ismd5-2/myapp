@@ -44,6 +44,14 @@ Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, x
 - Trong Tính năng, kiểm tra hiệu lực cho chính mình. Cần thêm quyền đọc người dùng để nhập mã tài khoản khác. Thao tác này không sửa cấu hình triển khai.
 - Trong Sự cố, chọn đổi trạng thái, thêm ghi chú nếu cần rồi xác nhận. Mỗi lần chỉ xử lý một sự cố có quyền ghi. Nếu dữ liệu đã đổi, xem lại trước khi thao tác tiếp.
 
+## Giám sát trong Quản trị → Vận hành
+
+- **Hệ thống** hiển thị lịch sử kiểm tra. Xem cảnh báo trước, mở từng lần kiểm tra để so sánh chỉ số với ngưỡng. Khi dịch vụ lịch sử không khả dụng, chọn thử lại.
+- **Bảo mật** cho phép tìm sự kiện hoặc IP còn trong thời gian cách ly, xem điểm rủi ro và hạn. Không thay đổi quy tắc chặn trên điện thoại.
+- **Lưu trữ** sắp xếp thư mục theo dung lượng hoặc số tệp, hiển thị cảnh báo nếu quét chưa đủ. Với kho cục bộ, chọn thư mục rồi tìm tên tệp để xem dung lượng và ngày sửa. Không mở hoặc xóa tệp.
+- **Di chuyển dữ liệu** lọc theo mã và trạng thái. Kiểm tra riêng trường hợp lệch mã kiểm tra hay thiếu tệp trước khi xử lý trên website. Khả năng hoàn tác là thông tin khai báo.
+- **Email** tìm theo thông tin thư, xem kết quả SMTP, số địa chỉ được chấp nhận hoặc từ chối và tình trạng phát thư. SMTP tiếp nhận thư chưa chứng minh thư đã phát thành công. Màn hình ẩn địa chỉ, tiêu đề và nội dung.
+
 ## Quản trị cửa hàng
 
 - Với quyền `commerce.read`, tìm sản phẩm theo từ khóa kết hợp loại sản phẩm và lọc đơn đã giao hoặc đã hoàn. Đơn Telegram Stars hiển thị đơn vị XTR. Danh sách quản trị loại bỏ nội dung bàn giao.

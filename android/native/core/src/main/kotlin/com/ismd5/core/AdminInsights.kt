@@ -31,6 +31,7 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    data class Files(val space: String, val page: Int = 1, val search: String = "") : AdminDrill
     data class Runs(val job: String, val page: Int = 1, val status: String = "") : AdminDrill
     data class Preview(val key: String, val user: String = "") : AdminDrill
     data class Transition(val incident: DeskItem, val state: String, val note: String) : AdminDrill
@@ -42,6 +43,7 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class Files(val query: AdminDrill.Files, val rows: List<StoredFile>, val more: Boolean) : DrillResult
     data class History(val query: AdminDrill.Runs, val rows: List<RunSummary>, val more: Boolean) : DrillResult
     data class Evaluation(val key: String, val user: String, val enabled: Boolean, val rollout: Double,
                           val incidents: Long?) : DrillResult
@@ -52,6 +54,10 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
                     content: AdminContent, command: AdminDrill): DrillResult {
     require(section.permitted(access) && objectId.matches(viewer))
     return when (command) {
+        is AdminDrill.Files -> {
+            require(section == AdminSection.STORAGE)
+            files(content, command)
+        }
         is AdminDrill.Runs -> {
             require(section == AdminSection.CRON && objectId.matches(command.job) && command.page in 1..10000 &&
                 command.status in AdminDrill.outcomes &&

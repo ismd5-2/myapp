@@ -64,7 +64,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
-            if (data == null && path in setOf("/api/addons", "/api/support/categories")) {
+            if (data == null && path in setOf("/api/addons", "/api/support/categories", AdminSection.MIGRATIONS.path)) {
                 val entries = envelopeAny(response.code, text) as? JsonArray ?: throw ProtocolFailure()
                 return buildJsonObject { put("items", entries) }
             }
@@ -364,13 +364,14 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         desk: DeskFilter = DeskFilter()): AdminContent {
         require(desk.valid(section))
         require(page in 1..10000)
-        val byCursor = section in setOf(AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
+        val byCursor = section in setOf(AdminSection.SYSTEM, AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
         require(cursor == null || byCursor && objectId.matches(cursor))
         require(!byCursor || (page == 1) == (cursor == null))
         require(search.length <= 100 && search.none(Char::isISOControl))
         require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
         require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
+        if (section in monitoring) return monitorPage(section, page, cursor, desk)
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
         val byteLimit = if (section in setOf(AdminSection.ORDERS, AdminSection.PRODUCTS)) MAX_ORDER_BYTES else MAX_BYTES
         val url = base.newBuilder().encodedPath(section.path).apply {

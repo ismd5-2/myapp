@@ -50,6 +50,10 @@ internal fun deskLabel(value: String) = when (value) {
     val incidents = section == AdminSection.INCIDENTS
     val support = section == AdminSection.SUPPORT
     val states = when {
+        section == AdminSection.STORAGE -> listOf("", "files")
+        section == AdminSection.SECURITY -> listOf("", "quarantines")
+        section == AdminSection.EMAILS -> emptyList()
+        section == AdminSection.MIGRATIONS -> DeskFilter.migrations
         section == AdminSection.CRON -> DeskFilter.cronStates
         section == AdminSection.BACKUPS -> DeskFilter.origins
         section == AdminSection.AUDIT -> DeskFilter.auditFields
@@ -72,7 +76,13 @@ internal fun deskLabel(value: String) = when (value) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (state in states)
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
-                    { Text(if (support) stateName(state) else stringResource(deskLabel(state))) },
+                    { Text(when {
+                        support -> stateName(state)
+                        section == AdminSection.SECURITY -> stringResource(if (state.isEmpty()) R.string.mon_events else R.string.mon_quarantines)
+                        section == AdminSection.STORAGE -> stringResource(if (state.isEmpty()) R.string.mon_size else R.string.mon_files)
+                        section == AdminSection.MIGRATIONS && state.isNotEmpty() -> monitoringLabel(state)
+                        else -> stringResource(deskLabel(state))
+                    }) },
                     enabled = !busy && (state != "resource" || text.length <= 80))
         }
         if (incidents || support) {

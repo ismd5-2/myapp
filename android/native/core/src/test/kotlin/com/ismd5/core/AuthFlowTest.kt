@@ -965,4 +965,84 @@ class AuthFlowTest {
             }
         }
     }
+
+    @Test fun healthCursorBindsToLastRowAndUnavailableDataIsNotHealthy() {
+        val report = """{"id":"$sku","status":"warning","source":"hidden","checks":{"disk":{"status":"warning","value":92.5,"limit":90},"internal":{"status":"hidden"}}}"""
+        server.enqueue(response(data = """{"items":[$report],"available":true,"nextCursor":"$sku"}"""))
+        val page = api.adminContent(AdminSection.SYSTEM)
+        assertEquals("/api/admin/system/monitor/history?limit=10",server.takeRequest().path)
+        assertTrue(page.hasNext)
+        assertFalse(page.toString().contains("hidden"))
+        assertEquals(HealthReading("disk","warning",92.5,90.0),(page.rows.single().monitor as MonitorRecord.Health).readings.single())
+        server.enqueue(response(data = """{"items":[],"available":false}"""))
+        assertThrows(ProtocolFailure::class.java) { api.adminPage(AdminSection.SYSTEM,2,"",page.nextCursor) }
+        assertEquals(sku,server.takeRequest().requestUrl!!.queryParameter("cursor"))
+        server.enqueue(response(data = """{"items":[$report],"available":true,"nextCursor":"$customer"}"""))
+        assertThrows(ProtocolFailure::class.java) { api.adminContent(AdminSection.SYSTEM) }
+    }
+
+    @Test fun securityFiltersSelectOnlyApprovedRoutesAndEmailFieldsNeverExposeOtps() {
+        val section = AdminSection.SECURITY
+        assertThrows(IllegalArgumentException::class.java) { api.adminPage(section,1,"",null,desk=DeskFilter("", "../admin")) }
+        for (state in listOf("", "quarantines")) {
+            val data = """{"type":"traffic.spike","ip":"192.0.2.1","score":32,"mode":"block","level":"attack","metadata":"hidden","reason":"hidden"}"""
+            server.enqueue(response(data = """{"items":[$data],"total":21}"""))
+            val page = api.adminPage(section,1,"",null,desk=DeskFilter("a & b",state))
+            val url = server.takeRequest().requestUrl!!
+            assertEquals(section.path + "/" + state.ifEmpty { "events" },url.encodedPath)
+            assertEquals("a & b",url.queryParameter("q"))
+            assertEquals(state.isNotEmpty(),(page.rows.single().monitor as MonitorRecord.Security).quarantine)
+            assertFalse(page.toString().contains("hidden"))
+            assertTrue(page.hasNext)
+        }
+        val mail = """{"_id":"$sku","subject":"OTP 123456","to":["hidden"],"accepted":["hidden"],"rejected":[],"response":"hidden","status":"sent","transportOutcome":"accepted","deliveryStatus":"bounced"}"""
+        server.enqueue(response(data = """{"items":[$mail],"total":1}"""))
+        val data = api.adminPage(AdminSection.EMAILS,1,"",null,desk=DeskFilter("demo"))
+        assertEquals("demo",server.takeRequest().requestUrl!!.queryParameter("q"))
+        assertFalse(data.toString().contains("hidden"))
+        assertFalse(data.toString().contains("123456"))
+        assertEquals(MonitorRecord.Mail("sent","accepted","bounced","",1,0),data.rows.single().monitor)
+    }
+
+    @Test fun migrationFilterChecksAllRecordsAndDropsInternalErrors() {
+        val data = (1..23).joinToString(",") {
+            val drift = it == 23
+            """{"id":"step_$it","status":"applied","drift":$drift,"rollbackSafe":true,"error":"hidden","workerId":"hidden"}"""
+        }
+        server.enqueue(response(data = "[$data]"))
+        val page = api.adminPage(AdminSection.MIGRATIONS,1,"",null,desk=DeskFilter("step","drift"))
+        assertEquals("/api/admin/core/migrations",server.takeRequest().path)
+        assertFalse(page.toString().contains("hidden"))
+        assertEquals("step_23",page.rows.single().title)
+        assertTrue((page.rows.single().monitor as MonitorRecord.Migration).drift)
+    }
+
+    @Test fun storageRequiresCurrentLocalFolderAndOmitsUrls() {
+        val access = AdminAccess(true,setOf("storage.read"))
+        val section = AdminSection.STORAGE
+        val query = AdminDrill.Files("images/chat",1,"a+b")
+        for (driver in listOf("local","s3")) {
+            val source = """{"driver":"$driver","files":11,"bytes":80,"root":"hidden","namespaces":[{"namespace":"images/chat","files":11,"bytes":80}]}"""
+            server.enqueue(response(data = source))
+            val page = api.adminContent(section)
+            server.takeRequest()
+            assertFalse(page.toString().contains("hidden"))
+            assertThrows(IllegalArgumentException::class.java) { api.drill(section,access,customer,page,query.copy(space="../files")) }
+            assertThrows(IllegalArgumentException::class.java) { api.drill(section,AdminAccess(true,emptySet()),customer,page,query) }
+            if (driver == "s3") {
+                assertThrows(IllegalArgumentException::class.java) { api.drill(section,access,customer,page,query) }
+                continue
+            }
+            server.enqueue(response(data = """{"namespace":"images/chat","items":[{"name":"asset.png","url":"hidden","bytes":20}],"total":11}"""))
+            val result = api.drill(section,access,customer,page,query) as DrillResult.Files
+            assertTrue(result.more)
+            assertFalse(result.toString().contains("hidden"))
+            val url = server.takeRequest().requestUrl!!
+            assertEquals("1",url.queryParameter("browse"))
+            assertEquals("a+b",url.queryParameter("q"))
+            assertEquals("images/chat",url.queryParameter("namespace"))
+            server.enqueue(response(data = """{"namespace":"other","items":[],"total":0}"""))
+            assertThrows(ProtocolFailure::class.java) { api.drill(section,access,customer,page,query) }
+        }
+    }
 }
