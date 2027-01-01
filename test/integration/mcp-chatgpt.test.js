@@ -30,18 +30,18 @@ test(
     const bridge = require("../../services/mcp/chatgpt/bridge");
     const access = require("../../services/mcp/policy");
     const clients = require("../../services/mcp/management");
-    const { Client } = require("../../models/Mcp");
-    const p = {
+    const { Client, Policy } = require("../../models/Mcp");
+    const p = await Policy.create({
+      _id: access.key,
       enabled: true,
       operations: true,
       revision: access.nonce(),
       operationsRevision: access.nonce(),
       emergencyEpoch: access.nonce()
-    };
+    });
     const receipts = [];
     t.mock.method(access, "origin", () => "https://owner.example.test");
     t.mock.method(require("../../services/loginMethodsSettings"), "origin", access.origin);
-    t.mock.method(access, "policy", async () => ({ ...p }));
     t.mock.method(access, "receipt", async (r, a, c, d, reason, info) => receipts.push({ a, d, reason, info }));
     t.mock.method(access, "adminActor", async req => req.user);
     t.mock.method(access, "backgroundActor", async (owner, key) =>
@@ -92,6 +92,8 @@ test(
     const secret = store.load(raw);
     assert.equal(secret.links.length, 1);
     const local = secret.links[0];
+    assert.notEqual(local.version, link.version);
+    assert.equal(local.version, access.hash((await Client.findById(client.id).lean()).generation));
     assert(!JSON.stringify(connected).includes(local.token.access_token));
     const ctx = { guard: async () => user, owner: user._id, signal: new AbortController().signal };
     assert.equal((await bridge.session(ctx, local)).client._id, client.id);
@@ -116,6 +118,7 @@ test(
     );
     assert.equal((await call("view")).enabled, false);
     p.emergencyEpoch = access.nonce();
+    await p.save();
     assert.equal((await call("view")).ready, false);
     assert.equal((await call("resume", { revision: 7, background: true })).error, "stopped");
     assert.doesNotMatch(JSON.stringify(receipts), /fake-refresh|fake-access|verifier|issued|sub-a/);

@@ -91,9 +91,21 @@ async function link(ctx, req, input) {
     },
     client.origin
   );
+  // Exchanging the code rotates the registration generation. Bind only to
+  // the generation authenticated by the newly issued access token.
+  const issued = await transport.authenticate(access.hash(token.access_token), client.origin, local, ctx.signal);
+  check(
+    issued &&
+      issued._id === client._id &&
+      String(issued.owner) === String(user._id) &&
+      issued.redirectUri === callback() &&
+      issued.tool === client.tool &&
+      catalog.scope(issued) === token.scope,
+    "binding"
+  );
   data.links.push({
     id: client._id,
-    version: input.version,
+    version: access.hash(issued.generation),
     name: client.name,
     media: client.facebookFeatures?.includes("media") === true,
     tool: client.tool,
