@@ -74,11 +74,13 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.RETENTION -> listOf("", "candidates")
             else -> emptyList()
         }
-        private val channels = AdminSection.entries.filter { it.group == AdminGroup.CONNECTIONS }
+        private val channels = AdminSection.entries.filter { it.group == AdminGroup.CONNECTIONS && it != AdminSection.JOURNEY }
         fun channelStates(section: AdminSection) = when (section) {
             AdminSection.ZALO, AdminSection.TELEGRAM -> listOf("", "active", "inactive", "quota")
             AdminSection.FACEBOOK -> listOf("", "page", "personal", "attention")
             AdminSection.MCP -> listOf("", "paused", "originChanged", "quota")
+            AdminSection.API_KEYS -> listOf("", "active", "expired", "revoked")
+            AdminSection.API_ROUTES -> listOf("", "enabled", "disabled", "protected")
             AdminSection.FCM -> listOf("", "logs")
             else -> emptyList()
         }

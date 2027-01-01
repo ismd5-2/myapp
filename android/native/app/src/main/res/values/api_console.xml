@@ -1,0 +1,35 @@
+<resources>
+    <string name="ac_keys">API keys</string>
+    <string name="ac_routes">API routes</string>
+    <string name="ac_journey">User journey checks</string>
+    <string name="ac_expired">Expired</string>
+    <string name="ac_revoked">Revoked</string>
+    <string name="ac_enabled">Enabled</string>
+    <string name="ac_disabled">Disabled</string>
+    <string name="ac_protected">Protected route</string>
+    <string name="ac_record">API recording · %1$s</string>
+    <string name="ac_counters">Current process · %1$d active · %2$d requests · %3$d errors</string>
+    <string name="ac_record_on">Start recording API requests</string>
+    <string name="ac_record_off">Stop recording API requests</string>
+    <string name="ac_schedule">Every %2$d min · %1$s</string>
+    <string name="ac_read">Read checks on the sign-in page and API</string>
+    <string name="ac_test">Test mode signs in with a test account and checks file transfer</string>
+    <string name="ac_running">A check is running</string>
+    <string name="ac_cleanup">Test data cleanup pending</string>
+    <string name="ac_schedule_on">Enable scheduled checks</string>
+    <string name="ac_schedule_off">Disable scheduled checks</string>
+    <string name="ac_record_note">This changes API request logging for the entire system. Existing logs are kept.</string>
+    <string name="ac_stop_note">Future scheduled checks will stop. A check in progress can finish.</string>
+    <string name="ac_start_note">Automatic checks can open or resolve incidents. Recent authentication is required.</string>
+    <string name="ac_expiry">Expires · %1$s</string>
+    <string name="ac_quota">%1$d requests per %2$d min</string>
+    <string name="ac_scopes">Scopes · %1$s</string>
+    <string name="ac_volume">24 h · %1$d requests · %2$d errors · %3$d rate limited</string>
+    <string name="ac_duration">Average · %1$d ms</string>
+    <string name="ac_failed">First failure · %1$s</string>
+    <string name="ac_recovered">Recovered</string>
+    <string name="ac_ok">Check passed</string>
+    <string name="ac_auto">Scheduled · %1$s</string>
+    <string name="ac_manual">Manual · %1$s</string>
+    <string name="ac_step">%1$s · %2$d ms · %3$s</string>
+</resources>
