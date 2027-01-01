@@ -176,10 +176,68 @@ test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay,
     const events = [],
       watcher = {
         connected: true,
-        data: { userId: String(actor), expiresAt: Date.now() + 60000, user: { grants: ["android.read"] } },
+        id: "viewer-1",
+        volatile: {
+          timeout() {
+            return {
+              emit(name, data, reply) {
+                events.push([name, data]);
+                reply(null, true);
+              }
+            };
+          }
+        },
+        data: {
+          authSessionId: req().authSessionId,
+          userId: String(actor),
+          expiresAt: Date.now() + 60000,
+          user: { grants: ["android.read", "android.write"] }
+        },
         emit: (name, data) => events.push([name, data])
       };
     await service.watch(watcher, paired.id);
+    const seq = 123;
+    agent.send("frame", { seq, jpeg: "YWJj", width: 10, height: 20, screenWidth: 100, screenHeight: 200 });
+    await waitFor(() => agent.messages.some(([name, value]) => name === "frame_ack" && value.seq === seq && value.ok));
+    events.length = 0;
+    const recordId = crypto.randomUUID();
+    const begin = { name: "record_begin", requestId: crypto.randomUUID(), recordId, viewerId: watcher.id };
+    await assert.rejects(
+      service.dispatch(req(undefined, undefined, { ...begin, viewerId: "other" }), paired.id),
+      /locked/
+    );
+    await service.dispatch(req(undefined, undefined, begin), paired.id);
+    agent.send("result", { requestId: begin.requestId, ok: true, data: {} });
+    const settled = cmd =>
+      waitFor(() =>
+        events.some(
+          ([name, value]) =>
+            name === "android:progress" && value.requestId === cmd.requestId && value.state === "succeeded"
+        )
+      );
+    await settled(begin);
+    const move = { requestId: crypto.randomUUID(), name: "back", recordId };
+    await assert.rejects(
+      service.dispatch(req(undefined, undefined, { ...move, recordId: crypto.randomUUID() }), paired.id),
+      /locked/
+    );
+    await assert.rejects(service.dispatch(req("admin-session-b", undefined, move), paired.id), /locked/);
+    await service.dispatch(req(undefined, undefined, move), paired.id);
+    agent.send("result", { requestId: move.requestId, ok: true, data: {} });
+    await settled(move);
+    assert.equal((await service.dispatch(req(undefined, undefined, move), paired.id)).state, "succeeded");
+    assert.equal(
+      agent.messages.filter(([name, value]) => name === "command" && value.requestId === move.requestId).length,
+      1
+    );
+    service.unwatch(watcher);
+    await waitFor(() => agent.messages.some(([name, value]) => name === "recorder_end" && value === recordId));
+    await assert.rejects(
+      service.dispatch(req(undefined, undefined, { ...move, requestId: crypto.randomUUID() }), paired.id),
+      /locked/
+    );
+    await service.watch(watcher, paired.id);
+    events.length = 0;
     const inspect = { requestId: crypto.randomUUID(), name: "inspect" };
     await service.dispatch(req(undefined, undefined, inspect), paired.id);
     agent.send("result", {
@@ -346,6 +404,7 @@ test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay,
       assert.equal((await Command.findOne({ requestId: rejected.requestId }).lean()).errorCode, errorCode);
     }
     // Grant revocation removes watchers before a frame is emitted.
+    events.length = 0;
     watcher.data.user.grants = [];
     agent.send("frame", { jpeg: "YWJj", width: 10, height: 20, screenWidth: 100, screenHeight: 200 });
     await new Promise(resolve => setTimeout(resolve, 80));

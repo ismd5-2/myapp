@@ -40,7 +40,7 @@ class AgentAccessibilityService:AccessibilityService() {
     }
     override fun onInterrupt() {}
     override fun onDestroy() {
-        LocalActionRecorder.cancel()
+        if(active===this && LocalActionRecorder.isRecording()) RecordingSession.finish(false)
         if(active===this) active=null
         images.shutdown();super.onDestroy()
     }
@@ -94,8 +94,9 @@ class AgentAccessibilityService:AccessibilityService() {
             out.toString().also {check(it.toByteArray(Charsets.UTF_8).size<700000) {"UI_TOO_LARGE"}}
         }
         override fun capture():String = captureFrame(false)
+        override fun captureSized(maxWidth:Int)=captureFrame(false,maxWidth)
         override fun captureForOcr():String = captureFrame(true)
-        private fun captureFrame(ocr:Boolean):String {
+        private fun captureFrame(ocr:Boolean,maxWidth:Int=480):String {
             allowed()
             val done=CountDownLatch(1);val result=AtomicReference<String?>();val failure=AtomicReference<String?>()
             takeScreenshot(Display.DEFAULT_DISPLAY,images,object:TakeScreenshotCallback {
@@ -105,7 +106,7 @@ class AgentAccessibilityService:AccessibilityService() {
                         val bitmap=Bitmap.wrapHardwareBuffer(buffer,screenshot.colorSpace) ?: error("CAPTURE_UNAVAILABLE")
                         try {
                             val software=bitmap.copy(Bitmap.Config.ARGB_8888,false) ?: error("CAPTURE_UNAVAILABLE")
-                            try {result.set(if(ocr) FrameEncoder.encodeForOcr(software) else FrameEncoder.encode(software))}
+                            try {result.set(if(ocr) FrameEncoder.encodeForOcr(software) else FrameEncoder.encode(software,maxWidth))}
                             finally {software.recycle()}
                         } finally {bitmap.recycle()}
                     } catch(_:Exception) {failure.set("CAPTURE_UNAVAILABLE")} finally {buffer.close();done.countDown()}

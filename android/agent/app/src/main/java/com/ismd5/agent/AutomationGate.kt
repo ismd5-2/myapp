@@ -8,6 +8,20 @@ import android.os.SystemClock
  */
 object AutomationGate {
     private var owner: String? = null
+    private var recording:String?=null
+    @Synchronized fun recordBegin(id:String):Boolean {
+        refresh()
+        if(id.isBlank() || owner!=null || remoteInFlight>0) return false
+        owner="recorder"
+        recording=id
+        return true
+    }
+    @Synchronized fun recordEnd(id:String) {
+        if(owner=="recorder" && recording==id) {
+            owner=null
+            recording=null
+        }
+    }
     private var remoteUntilMs = 0L
     private var remoteInFlight = 0
     private var pendingEnd = false
@@ -45,9 +59,9 @@ object AutomationGate {
             else {owner=null;remoteUntilMs=0;pendingEnd=false}
         }
     }
-    @Synchronized fun remoteEnter():Boolean {
+    @Synchronized fun remoteEnter(recordId:String?=null):Boolean {
         refresh()
-        if(owner=="local") return false
+        if(owner=="local" || recordId!=recording) return false
         remoteInFlight++
         if(owner=="admin") remoteUntilMs=SystemClock.elapsedRealtime()+10*60_000L
         return true
@@ -63,6 +77,6 @@ object AutomationGate {
         return owner ?: if(remoteInFlight>0) "admin" else "idle"
     }
     @Synchronized fun reset() {
-        owner=null;remoteUntilMs=0;remoteInFlight=0;pendingEnd=false
+        owner=null;recording=null;remoteUntilMs=0;remoteInFlight=0;pendingEnd=false
     }
 }

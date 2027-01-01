@@ -1,3 +1,7 @@
+## [Tổng quan và điều khiển Android Agent · 1.213.0](ANDROID_AGENT_POSTMAN_RECORDER.md)
+
+Agent 0.7.0 (mã 29) tách trạng thái ADB và Dashboard, giữ bản nháp khi đổi mục, có thanh nổi Trợ năng và cho phép chỉnh, thử từng bước. Dashboard chỉ lưu lệnh xác nhận sau khi người dùng duyệt và tạo kịch bản đang tắt. Video MP4 do điện thoại quản lý. Bản web, APK do VPS2 ký và nghiệm thu Samsung Android 16 là ba kết quả cần kiểm tra riêng.
+
 ## [Cửa hàng và quản lý danh mục · 1.212.0](COMMERCE_M3.md)
 
 Giao diện web có ảnh sản phẩm, trang chi tiết và giỏ hàng cho phép chỉnh số lượng trực tiếp. Admin tạo và sửa sản phẩm trên biểu mẫu riêng, quản lý danh mục và chuyển sản phẩm đủ điều kiện vào thùng rác. Ảnh tải lên dùng cùng quyền xem với sản phẩm. Ảnh minh họa mặc định áp dụng cả cho dữ liệu cũ. Không cần đổi cấu hình hoặc chạy migration.
