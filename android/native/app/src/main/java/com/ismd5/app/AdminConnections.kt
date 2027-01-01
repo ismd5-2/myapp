@@ -11,6 +11,11 @@ import com.ismd5.core.*
 @Composable internal fun channelLabel(section: AdminSection, key: String): String = when (key) {
     "" -> if (section == AdminSection.FCM) stringResource(R.string.channel_devices) else infraLabel("")
     "active" -> stringResource(R.string.channel_active)
+    "expired" -> stringResource(R.string.ac_expired)
+    "revoked" -> stringResource(R.string.ac_revoked)
+    "enabled" -> stringResource(R.string.ac_enabled)
+    "disabled" -> stringResource(R.string.ac_disabled)
+    "protected" -> stringResource(R.string.ac_protected)
     "inactive" -> stringResource(R.string.channel_inactive)
     "quota" -> stringResource(R.string.channel_quota)
     "page" -> stringResource(R.string.channel_page)
