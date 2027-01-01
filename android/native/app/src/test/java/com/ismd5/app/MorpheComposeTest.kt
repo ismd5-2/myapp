@@ -61,6 +61,12 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.NGINX_HOSTS -> AdminContent(emptyList(),listOf(AdminRow("","",hosting=
+                    HostingItem.Host("Primary","production",true))))
+                AdminSection.NGINX_RUNS -> AdminContent(emptyList(),listOf(AdminRow("","",hosting=
+                    HostingItem.Operation("primary","web","reload","success","2027-01-01T08:00:00Z"))))
+                AdminSection.ZONES -> AdminContent(emptyList(),listOf(AdminRow("","",hosting=
+                    HostingItem.Zone("a".repeat(32),"example.org",true,false,false,true))))
                 AdminSection.STREAMS -> AdminContent(emptyList(),listOf(AdminRow("","",stream=StreamUsage(
                     StreamApp("1".repeat(12),"Demo",1,false,false,StreamLimits(25,10,5,10,5)),4,200,2,false))),
                     streamState="online")

@@ -77,6 +77,9 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.LANGUAGES -> R.string.cfg_languages
     AdminSection.MAIL_SERVER -> R.string.cfg_mail
     AdminSection.STREAMS -> R.string.rt_apps
+    AdminSection.NGINX_HOSTS -> R.string.hst_hosts
+    AdminSection.NGINX_RUNS -> R.string.hst_operations
+    AdminSection.ZONES -> R.string.hst_zones
     AdminSection.FCM -> R.string.channel_fcm
     AdminSection.STUCK -> R.string.tr_stuck
     AdminSection.LOCKS -> R.string.tr_locks
@@ -651,6 +654,7 @@ internal fun metricLabel(key: String) = when (key) {
                                 row.apiEntry != null -> ApiEntryCard(requireNotNull(row.apiEntry))
                                 row.setting != null -> SettingsCard(requireNotNull(row.setting))
                                 row.stream != null -> StreamCard(requireNotNull(row.stream),access,busy,drill)
+                                row.hosting != null -> HostingCard(requireNotNull(row.hosting),busy,drill)
                                 row.website != null -> key(row.website, access, currentUserId) {
                                     WebsiteCard(row, requireNotNull(row.website), access, busy, drill)
                                 }
