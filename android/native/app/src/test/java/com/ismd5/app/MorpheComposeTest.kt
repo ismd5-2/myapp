@@ -61,6 +61,16 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.TASKS -> AdminContent(emptyList(), listOf(AdminRow("backup.verify","",
+                    infra = Infrastructure.Task("running",62.0,"2027-01-01T04:00:00.000Z","b".repeat(24)))))
+                AdminSection.DOCKER -> AdminContent(emptyList(),listOf(AdminRow("worker-1","",
+                    infra = Infrastructure.Container("running","worker","ismd5","healthy"))))
+                AdminSection.MODULES -> AdminContent(emptyList(),listOf(AdminRow("Database","database",
+                    infra = Infrastructure.Module("degraded",true,emptyList(),listOf("mail","web")))))
+                AdminSection.CACHE -> AdminContent(emptyList(),listOf(AdminRow("catalog","",
+                    infra = Infrastructure.Cache(109,500,420,55,false))))
+                AdminSection.RETENTION -> AdminContent(emptyList(),listOf(AdminRow("audit","",
+                    infra = Infrastructure.Policy("audit",90,"default",83,4500000,2,"2026-10-03T04:00:00.000Z"))))
                 AdminSection.OUTBOX, AdminSection.WEBHOOKS, AdminSection.TRASH, AdminSection.EVENTS, AdminSection.LOGS -> {
                     val sample = ActivityEntry(section, "b".repeat(24), "failed", "2027-01-01T04:00:00.000Z", "order.created",
                         "c".repeat(24), correlation = "a".repeat(24), attempts = 2, actionable = true)
@@ -181,6 +191,7 @@ class MorpheComposeTest {
                     "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
+                    "tasks", "docker", "modules", "cache", "retention" -> DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "admin_security" -> DashboardFixture(section = AdminSection.SECURITY)
                     "outbox", "webhooks", "logs", "events", "trash" -> DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
                     "users", "site", "seo", "orders", "jobs", "incidents", "system", "emails", "migrations", "storage" ->
@@ -236,7 +247,7 @@ class MorpheComposeTest {
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
             "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage",
-            "outbox", "webhooks", "logs", "events", "trash")) {
+            "outbox", "webhooks", "logs", "events", "trash", "docker", "modules", "tasks", "retention", "cache")) {
             compose.runOnIdle {screen=name}
             compose.waitForIdle()
             if (name == "login") compose.onNodeWithText(activity.getString(R.string.forgot)).assertIsDisplayed()
@@ -567,5 +578,25 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertNull(command) }
         compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
         compose.runOnIdle { Assert.assertEquals(AdminDrill.Change(mail,ActivityChange.RETRY_MAIL),command) }
+    }
+
+    @Test fun retentionEditorConfirmsNewDaysAndRejectsInvalidBounds() {
+        val policy = Infrastructure.Policy("audit",90,"default",null,null,null,"")
+        var result: AdminDrill? = null
+        activity.setContent { NativeTheme { MorphePanel {
+            InfrastructureCard(AdminRow("audit","",infra=policy), AdminAccess(true,setOf("retention.write")),false) { result = it }
+        } } }
+        compose.onNodeWithText(activity.getString(R.string.inf_edit)).performClick()
+        val input = compose.onNode(hasSetTextAction())
+        val review = compose.onNodeWithText(activity.getString(R.string.ops_review))
+        review.assertIsNotEnabled()
+        input.performTextReplacement("3651")
+        review.assertIsNotEnabled()
+        input.performTextReplacement("30")
+        review.performClick()
+        compose.onNodeWithText(activity.getString(R.string.inf_warning)).assertExists()
+        compose.runOnIdle { Assert.assertNull(result) }
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.Retention(policy,30),result) }
     }
 }

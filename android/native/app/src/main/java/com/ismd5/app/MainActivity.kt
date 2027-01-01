@@ -987,7 +987,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             delta !in setOf(-1, 1) || delta == 1 && state.adminContent?.hasNext != true) return
         val next = state.adminPage + delta
         if (next !in 1..10000) return
-        val cursors = if (state.adminSection !in setOf(AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.DEPOSITS, AdminSection.AFFILIATE, AdminSection.SUPPORT)) emptyList()
+        val cursors = if (state.adminSection !in setOf(AdminSection.TASKS, AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.DEPOSITS, AdminSection.AFFILIATE, AdminSection.SUPPORT)) emptyList()
             else if (delta == 1) state.cursors + (state.adminContent?.nextCursor ?: return) else state.cursors.dropLast(1)
         mutable.value = state.copy(adminPage = next, cursors = cursors, adminContent = null, adminError = false,
             userSelection = null, userActivity = null, userActivityError = false)

@@ -59,12 +59,18 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.LOGS -> R.string.act_logs
     AdminSection.EVENTS -> R.string.act_events
     AdminSection.TRASH -> R.string.act_trash
+    AdminSection.DOCKER -> R.string.inf_docker
+    AdminSection.TASKS -> R.string.inf_tasks
+    AdminSection.MODULES -> R.string.inf_modules
+    AdminSection.CACHE -> R.string.inf_cache
+    AdminSection.RETENTION -> R.string.inf_retention
     AdminSection.MIGRATIONS -> R.string.admin_migrations
 }
 internal fun groupLabel(group: AdminGroup) = when (group) {
     AdminGroup.HOME -> R.string.admin_group_home
     AdminGroup.WEBSITE -> R.string.admin_group_website
     AdminGroup.BUSINESS -> R.string.admin_group_business
+    AdminGroup.INFRA -> R.string.inf_title
     AdminGroup.OPERATIONS -> R.string.admin_group_operations
 }
 internal fun metricLabel(key: String) = when (key) {
@@ -454,6 +460,7 @@ internal fun metricLabel(key: String) = when (key) {
         (section in setOf(AdminSection.PRODUCTS, AdminSection.ORDERS) && access.can("commerce.write")) ||
         (section == AdminSection.INCIDENTS && access.can("incidents.write")) ||
         (section == AdminSection.JOBS && access.can("jobs.write")) ||
+        (section == AdminSection.RETENTION && access.can("retention.write")) ||
         (section == AdminSection.OUTBOX && access.can("email.write")) ||
         (section == AdminSection.WEBHOOKS && access.can("webhooks.write")) ||
         (section == AdminSection.TRASH && access.can("trash.write")) ||
@@ -521,7 +528,7 @@ internal fun metricLabel(key: String) = when (key) {
                         OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
                     }
                 } else if (data != null) {
-                    if (data.partial) Text(stringResource(R.string.mon_partial_scan), color = MaterialTheme.colorScheme.error)
+                    if (data.partial) Text(stringResource(if (section == AdminSection.DOCKER) R.string.inf_partial else R.string.mon_partial_scan), color = MaterialTheme.colorScheme.error)
                     if (selectedUser == null) MetricGrid(data.metrics)
                     if (section == AdminSection.OVERVIEW) QuickAccess(allowed, busy, select)
                     if (section == AdminSection.SITE && access.can("settings.write") && sitePreferences != null) {
@@ -559,6 +566,9 @@ internal fun metricLabel(key: String) = when (key) {
                                     DeskReview(item, access, currentUserId, busy, runDesk)
                                     if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
                                         IncidentTransition(item, busy, drill)
+                                }
+                                row.infra != null -> key(row.infra, row.title, access, currentUserId) {
+                                    InfrastructureCard(row, access, busy, drill)
                                 }
                                 row.activity != null -> key(row.activity, access, currentUserId) {
                                     ActivityCard(requireNotNull(row.activity), access, busy, drill)

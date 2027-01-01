@@ -64,7 +64,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
-            if (data == null && path in setOf("/api/addons", "/api/support/categories", AdminSection.MIGRATIONS.path)) {
+            if (data == null && path in setOf("/api/addons", "/api/support/categories", AdminSection.MIGRATIONS.path, AdminSection.RETENTION.path)) {
                 val entries = envelopeAny(response.code, text) as? JsonArray ?: throw ProtocolFailure()
                 return buildJsonObject { put("items", entries) }
             }
@@ -364,13 +364,15 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         desk: DeskFilter = DeskFilter()): AdminContent {
         require(desk.valid(section))
         require(page in 1..10000)
-        val byCursor = section in setOf(AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
-        require(cursor == null || byCursor && objectId.matches(cursor))
+        val byCursor = section in setOf(AdminSection.TASKS, AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
+        require(cursor == null || byCursor && (if (section == AdminSection.TASKS)
+            cursor.length <= 2048 && taskCursor.matches(cursor) else objectId.matches(cursor)))
         require(!byCursor || (page == 1) == (cursor == null))
         require(search.length <= 100 && search.none(Char::isISOControl))
         require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
         require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
+        if (section in infraSections) return infrastructure(section, page, cursor, desk)
         if (section in activitySections) return activityPage(section, page, cursor, desk)
         if (section in monitoring) return monitorPage(section, page, cursor, desk)
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
