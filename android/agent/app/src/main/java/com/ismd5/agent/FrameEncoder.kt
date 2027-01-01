@@ -25,8 +25,8 @@ object FrameEncoder {
         } finally {if(scaled !== original) scaled.recycle()}
     }
 
-    fun encode(original:Bitmap):String {
-        val width=minOf(480,original.width)
+    fun encode(original:Bitmap,maxWidth:Int=480):String {
+        val width=minOf(maxWidth.coerceIn(240,640),original.width)
         val height=(original.height.toLong()*width/original.width).toInt()
         val scaled=Bitmap.createScaledBitmap(original,width,height,true)
         try {

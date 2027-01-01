@@ -28,6 +28,11 @@ function command(input = {}) {
       "home",
       "recent",
       "network_stop",
+      "record_begin",
+      "record_pause",
+      "record_resume",
+      "record_stop",
+      "record_cancel",
       "automation_begin",
       "automation_end",
       "automation_renew"
@@ -48,6 +53,10 @@ function command(input = {}) {
   } else if (["app_diagnose", "app_launch"].includes(name)) {
     args = { packageName: packageName(a.packageName) };
   } else invalid();
+  if (name.startsWith("record_") || input.recordId !== undefined) {
+    if (typeof input.recordId !== "string" || !uuidPattern.test(input.recordId)) invalid();
+    return { requestId: input.requestId, name, args, recordId: input.recordId };
+  }
   return { requestId: input.requestId, name, args };
 }
 function packageName(value) {
@@ -74,7 +83,7 @@ function hash(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
 function digest(cmd) {
-  return hash(JSON.stringify([cmd.name, cmd.args]));
+  return hash(JSON.stringify(cmd.recordId ? [cmd.name, cmd.args, cmd.recordId] : [cmd.name, cmd.args]));
 }
 function frame(input) {
   if (!input || typeof input.jpeg !== "string" || input.jpeg.length > 90000 || !/^[A-Za-z0-9+/]+=*$/.test(input.jpeg))
