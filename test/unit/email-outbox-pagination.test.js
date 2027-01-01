@@ -6,7 +6,7 @@ const path = require("node:path");
 const validation = require("../../services/validation");
 const tablePresentation = require("../../services/tablePresentation");
 
-const source = fs.readFileSync(path.join(__dirname, "../../routers/admin.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../routers/adminEmail.js"), "utf8");
 const start = source.indexOf('router.get("/outbox",');
 const end = source.indexOf('router.get("/outbox/:id",', start);
 assert.ok(start >= 0 && end > start, "outbox route found");

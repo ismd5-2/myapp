@@ -83,7 +83,10 @@ test("contextual guides navigate through the existing authenticated core view", 
   assert.match(help, /App\.navigate\(target\)/);
   assert.match(help, /url\.searchParams\.delete\("guide"\)/);
   assert.match(security, /guide: \["\/api\/admin\/assets\/js\/core-platform-guide\.js"\]/);
-  assert.match(security, /await ctx\.loadScripts\(scripts\[selected\] \|\| \[\]\)/);
+  assert.match(
+    security,
+    /await ctx\.loadScripts\(\["\/api\/admin\/assets\/js\/core-platform\.js", \.\.\.dependencies\]\)/
+  );
 });
 
 test("guide content uses translation service and DOM text instead of HTML injection", () => {

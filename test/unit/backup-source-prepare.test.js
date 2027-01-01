@@ -7,9 +7,9 @@ const path = require("node:path");
 const os = require("node:os");
 const AppError = require("../../services/appError");
 
-const source = require("node:fs").readFileSync(path.join(__dirname, "../../routers/admin.js"), "utf8");
+const source = require("node:fs").readFileSync(path.join(__dirname, "../../routers/adminBackups.js"), "utf8");
 const start = source.indexOf('router.post("/backups/source-deploy",');
-const end = source.indexOf('router.post(\n  "/backups/disaster-recovery/drill",', start);
+const end = source.indexOf('router.post(\n    "/backups/disaster-recovery/drill",', start);
 assert.ok(start > 0 && end > start);
 
 function route({ resolver, normalizer, backup, audit }) {

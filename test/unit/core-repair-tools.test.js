@@ -223,7 +223,7 @@ test("Metronic Repair tab previews candidates and confirms destructive actions",
   assert.match(ui, /\["repair", App\.t\("frontend.core_platform.repair"\), "repair\.read"\]/);
   assert.match(ui, /async function renderRepair/);
   assert.match(read("admin-assets/js/repair-center.js"), /\/api\/admin\/core\/repair/);
-  assert.match(ui, /await App\.confirm/);
+  assert.match(read("admin-assets/js/repair-center.js"), /await App\.confirm/);
   assert.match(read("admin-assets/js/repair-center.js"), /plan\.destructive/);
   assert.match(ui, /else if \(id === "repair"\) await renderRepair\(\)/);
 });

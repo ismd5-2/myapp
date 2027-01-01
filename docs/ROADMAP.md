@@ -1,3 +1,7 @@
+## [Nghiệm thu tải mã theo tab](LARGE_FILES.md)
+
+Đo dung lượng và thời gian tải lần đầu trên mạng di động. Khi đổi tab nhanh, kiểm tra tab vừa rời không ghi đè nội dung, người chỉ đọc nhận đúng quyền và lần mở lại dùng được mã của cùng phiên bản. Đo riêng lần tải đầu và khi trình duyệt đã có bộ nhớ đệm.
+
 ## [Nghiệm thu Sức khỏe hệ thống · 1.208.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
 
 Đối chiếu số đo và thời gian trên hai mẫu liên tiếp. Mở chi tiết khôi phục, tìm lỗi theo ID yêu cầu, thử mất kết nối rồi kết nối lại và rời trang trong khi đang tải. Kiểm tra tài khoản chỉ đọc không thể thực hiện thao tác SMTP. Lịch sử tài nguyên dài hạn và dự báo dung lượng nằm ngoài phiên xem này.

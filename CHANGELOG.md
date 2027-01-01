@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Tối ưu tải mã](docs/LARGE_FILES.md) cho Admin và Studio theo tab. Các trang dùng chung chỉ nạp biểu mẫu xác thực khi cần. Máy chủ tái sử dụng kết quả phân tích mã tĩnh khi chọn bản dịch.
+
 - [Sức khỏe hệ thống 1.208.0](docs/ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống) hiển thị xu hướng và đỉnh CPU, RAM, ổ đĩa trong phiên xem. Admin có thể lọc dịch vụ cần kiểm tra, xem số kết nối, nhận biết dữ liệu gián đoạn và tìm trong các nhóm lỗi gần đây bằng tiếng Việt không dấu. Bấm mã yêu cầu để mở nhật ký tương ứng. Giữ nguyên phân quyền và ngưỡng cảnh báo.
 
 - [Proxy & VPN 1.207.0](docs/OUTBOUND_PROXY_VPN.md) tự thêm dịch vụ dùng bộ gửi HTTP/HTTPS chung và tiện ích đã cài có quyền mạng vào Định tuyến. Tuyến mới kế thừa cấu hình hiện có. Có thể tìm theo tên hoặc mã, đặt tuyến riêng cho Facebook & Messenger và Quản lý Package. Quy tắc tiện ích vẫn còn khi gỡ và cài lại.

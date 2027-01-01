@@ -636,7 +636,10 @@ async function checkRepeatedSaves(browser, cookies, base, admin) {
         "repeated saves keep one confirmation"
       );
     }
+    assert.equal(await page.evaluate(() => typeof window.renderStudioPages), "undefined");
     await page.$eval("#studio-tab-navigation", tab => tab.click());
+    await page.waitForSelector("#studio-main-panel input");
+    assert.equal(await page.evaluate(() => typeof window.renderStudioPages), "function");
     for (const value of ["A", "B", "C"]) {
       await page.$eval(
         "#studio-main-panel",
@@ -667,6 +670,7 @@ async function checkRepeatedSaves(browser, cookies, base, admin) {
     await page.waitForSelector("#studio-main-panel input");
     assert.equal(await page.$$eval("#studio-main-panel input", fields => fields[3].value), "C");
     await page.$eval("#studio-tab-pages", tab => tab.click());
+    await page.waitForSelector("#studio-main-panel .dropdown-item");
     await save();
     await page.$eval("#studio-main-panel", panel =>
       [...panel.querySelectorAll(".dropdown-item")]

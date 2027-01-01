@@ -225,7 +225,7 @@ test("GitHub Center renders configuration only and cannot embed update/deploy UI
   const ui = fs.readFileSync(path.join(root, "admin-assets/js/admin-github-center.js"), "utf8");
   const configuration = fs.readFileSync(path.join(root, "admin-assets/js/admin-github-configuration.js"), "utf8");
   const updates = fs.readFileSync(path.join(root, "admin-assets/js/admin-updates.js"), "utf8");
-  const router = fs.readFileSync(path.join(root, "routers/admin.js"), "utf8");
+  const router = fs.readFileSync(path.join(root, "routers/adminUpdates.js"), "utf8");
   const host = fs.readFileSync(path.join(root, "scripts/production-updates.php"), "utf8");
   assert.match(ui, /renderGithubConfiguration/);
   assert.match(configuration, /github-center-repository/);

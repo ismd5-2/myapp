@@ -141,7 +141,10 @@ test("core administration API is centralized and audited", () => {
 });
 
 test("Metronic core platform UI exposes managed core tabs with DataTables", async () => {
-  const ui = read("admin-assets/js/core-platform.js");
+  const ui =
+    read("admin-assets/js/core-platform.js") +
+    read("admin-assets/js/core-platform-storage.js") +
+    read("admin-assets/js/core-platform-incidents.js");
   new vm.Script(ui);
   for (const id of ["permissions", "modules", "cache", "storage", "migrations", "features", "incidents"])
     assert.ok(ui.includes(`["${id}"`), id);
@@ -174,7 +177,7 @@ test("Metronic core platform UI exposes managed core tabs with DataTables", asyn
   assert.match(admin, /\["notifications", App\.t\("frontend.website.user_notifications_tab"\)/);
   assert.match(admin, /\["layout", App\.t\("admin.layout"\)/);
   assert.doesNotMatch(adminView, /\/js\/core-platform\.js/);
-  assert.match(admin, /loadScript\("\/api\/admin\/assets\/js\/core-platform\.js"\)/);
+  assert.match(admin, /loadScripts\(\["\/api\/admin\/assets\/js\/core-platform\.js", \.\.\.dependencies\]\)/);
 });
 
 test("Task Center system event timeline correlates requests, actors and resources with deep links", () => {

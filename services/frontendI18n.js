@@ -53,12 +53,21 @@ function asset(value) {
     return null;
   }
 }
-function readSource(name) {
+function sourceReferences(name) {
   if (!sources.has(name)) {
     const file = name.startsWith(adminAssets.prefix + "/")
       ? path.join(adminAssets.directory, name.slice(adminAssets.prefix.length + 1))
       : path.join(root, name);
-    sources.set(name, fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+    // Cache only static source references. Custom keys and access are resolved for each request.
+    const source = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+    // This registry lists globally mounted scripts, not lazy dependencies.
+    const { literals, prefixes } = references(source.replace(/const GLOBAL_SCRIPT_PATHS = \[[\s\S]*?\];/, ""));
+    const unique = [...new Set(literals)];
+    sources.set(name, {
+      literals: unique,
+      prefixes: [...new Set(prefixes)],
+      dependencies: unique.map(asset).filter(Boolean)
+    });
   }
   return sources.get(name);
 }
@@ -82,21 +91,17 @@ function select(files, inline = [], addonScripts = [], modular = files.includes(
     const name = asset(pending.pop());
     if (!name || visited.has(name)) continue;
     visited.add(name);
-    let source = readSource(name);
-    // This registry lists globally mounted scripts, not lazy dependencies.
-    source = source.replace(/const GLOBAL_SCRIPT_PATHS = \[[\s\S]*?\];/, "");
-    const { literals, prefixes } = references(source);
-    for (const value of literals) {
-      if (known.has(value)) keys.add(value);
-      const dependency = asset(value);
-      if (!dependency) continue;
+    const { literals, prefixes, dependencies } = sourceReferences(name);
+    for (const value of literals) if (known.has(value)) keys.add(value);
+    for (const dependency of dependencies) {
       // Dashboard scripts loaded by loadScript receive their own authorized bundle.
       // Studio still creates some script elements directly.
       if (
         modular &&
         dependency.startsWith(adminAssets.prefix + "/") &&
         name !== adminEntry &&
-        !/\/(layout-editor|document-studio|document-studio-tools|error-pages)\.js$/.test(name)
+        !(/\/(document-studio|error-pages)\.js$/.test(name) && dependency.endsWith("/document-studio-tools.js")) &&
+        !(name.endsWith("/document-studio-tools.js") && dependency.endsWith("/layout-studio-pro.js"))
       )
         continue;
       pending.push(dependency);
