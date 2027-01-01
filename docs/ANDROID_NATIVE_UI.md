@@ -69,7 +69,7 @@ Trong Quản trị → Vận hành, các mục xuất hiện theo quyền hiện
 - **Thư chờ gửi** hỗ trợ tìm kiếm, xem trạng thái và số lần thử. Chỉ hủy thư đơn đang chờ hoặc lỗi. Chỉ thử gửi lại thư đơn bị lỗi. Mở website để xem trường hợp gửi hàng loạt hoặc chưa rõ kết quả.
 - **Lịch sử webhook** lọc theo trạng thái và tìm theo sự kiện hoặc điểm nhận. Trước khi gửi lại một lượt lỗi hoặc đã hủy, xác minh bên nhận chưa xử lý. Gửi lại sẽ tạo lượt mới. Không tự lặp lại nếu mất mạng.
 - **Nhật ký hệ thống** lọc theo cảnh báo, lỗi và nhóm mã HTTP. Dùng mã yêu cầu để đối chiếu với mục **Sự kiện nền**, nơi có thể tra mã liên kết, tên và nguồn. Màn hình ẩn nội dung thô, đường dẫn và dữ liệu gửi đi.
-- **Thùng rác** hỗ trợ khôi phục từng sản phẩm, lịch Cron, webhook hoặc sự cố khi máy chủ xác nhận có thể ghi và người dùng có cả hai quyền. Sản phẩm, lịch và webhook được khôi phục ở trạng thái tắt. Không có lệnh xóa vĩnh viễn trong ứng dụng.
+- **Thùng rác** hỗ trợ khôi phục từng sản phẩm, danh mục sản phẩm, lịch Cron, webhook hoặc sự cố khi máy chủ xác nhận có thể ghi và người dùng có cả hai quyền. Sản phẩm, lịch và webhook được khôi phục ở trạng thái tắt. Không có lệnh xóa vĩnh viễn trong ứng dụng.
 
 ## Quản trị → Vận hành → Sao lưu và khôi phục
 
@@ -182,6 +182,9 @@ Các màn hình cần `api.read`. Khi có thêm `api.write`, hãy đọc tác đ
 
 - Với quyền `commerce.read`, tìm sản phẩm theo từ khóa kết hợp loại sản phẩm và lọc đơn đã giao hoặc đã hoàn. Đơn Telegram Stars hiển thị đơn vị XTR. Danh sách quản trị loại bỏ nội dung bàn giao.
 - Với cả `commerce.write`, có thể sửa tên, giá và trạng thái bán. Ứng dụng đọc lại sản phẩm trước khi lưu, gửi phiên bản hiện tại để máy chủ phát hiện xung đột. Các trường bàn giao và quyền sử dụng được giữ nguyên.
+- Chọn **Tạo sản phẩm ẩn** để nhập mã, tên, giá, mô tả và nội dung giao cho người mua. Sản phẩm số không hết hạn. Với dịch vụ, có thể đặt 0–3650 ngày, trong đó 0 là không hết hạn. Kiểm tra danh mục trước khi mở bán.
+- **Mô tả sản phẩm** cho phép sửa riêng phần khách hàng nhìn thấy. **Thay nội dung bàn giao** chỉ áp dụng cho các đơn mới của sản phẩm số và dịch vụ. Nội dung cũ không hiển thị trong biểu mẫu. Mọi người mua đều nhận cùng nội dung. Không dùng mật khẩu cá nhân.
+- **Đưa vào thùng rác** cần thêm `trash.write` và xác nhận. Chỉ áp dụng với sản phẩm số hoặc dịch vụ đang ẩn, chưa bán và không vướng liên kết tiếp thị. Danh mục phải trống, kể cả khi kiểm tra sản phẩm trong thùng rác. Lọc theo sản phẩm hoặc danh mục trong **Thùng rác** để khôi phục. Sản phẩm khôi phục vẫn ẩn.
 - Chỉ đơn VND đã giao mới có nút hoàn vào ví. Đọc lại mã đơn, tài khoản, số tiền và lý do trước khi xác nhận. Nếu dữ liệu thay đổi, tải lại để xem bản mới. Xác thực lại theo yêu cầu của máy chủ. Sau khi mất kết nối hãy đối chiếu lịch sử trước khi quyết định thử lại. Không tự phát lại lệnh ghi.
 
 ## Passkey

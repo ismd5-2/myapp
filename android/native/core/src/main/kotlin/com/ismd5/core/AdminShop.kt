@@ -45,7 +45,8 @@ data class CatalogItem(val id: String, val sku: String, val name: String, val ki
         internal fun from(row: JsonObject): CatalogItem {
             if (row.text("currency") != "VND" || row.text("kind") !in productKinds) throw ProtocolFailure()
             return CatalogItem(row.id(), row.text("sku"), row.text("name"), row.text("kind"), row.number("price", 1),
-                row.flag("active"), row.number("revision"), row.number("sales"), row.display("description", 2000),
+                row.flag("active"), row.number("revision"), row.number("sales"), (row["description"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    .filterNot { it.isISOControl() && it !in "\n\r\t" }.take(2000),
                 if ("category" !in row || row["category"] == JsonNull) null else row.id("category"))
         }
     }
@@ -56,12 +57,13 @@ fun NativeApi.updateCatalogItem(access: AdminAccess, item: CatalogItem, name: St
     writeCatalogItem(access,item,name,price,active,item.category)
 
 internal fun NativeApi.writeCatalogItem(access: AdminAccess, item: CatalogItem, name: String, price: Long,
-                                        active: Boolean, category: String?): CatalogItem {
+                                        active: Boolean, category: String?,
+                                        copy: AdminDrill.EditCopy? = null): CatalogItem {
     require(AdminSection.PRODUCTS.permitted(access) && access.can("commerce.write") && objectId.matches(item.id))
     val label = name.trim()
     require(label.length in 1..160 && label.none(Char::isISOControl) && price in 1..VND_LIMIT)
     require(category == null || objectId.matches(category))
-    require(label != item.name || price != item.price || active != item.active || category != item.category)
+    require(copy != null || label != item.name || price != item.price || active != item.active || category != item.category)
     val path = AdminSection.PRODUCTS.path + "/" + item.id
     val current = request(path)
     if (CatalogItem.from(current) != item) throw ShopChanged()
@@ -70,10 +72,15 @@ internal fun NativeApi.writeCatalogItem(access: AdminAccess, item: CatalogItem, 
         put("name", label); put("price", price); put("active", active); put("revision", item.revision)
         if (category != item.category) put("category", category?.let { JsonPrimitive(it) } ?: JsonNull)
         put("sku", item.sku); put("kind", item.kind)
-        for (key in listOf("description", "delivery", "addon")) put(key, current.text(key))
+        put("description",if (copy != null && !copy.delivery) copy.value.trim() else current.text("description"))
+        put("delivery",if (copy != null && copy.delivery) copy.value.trim() else current.text("delivery"))
+        put("addon",current.text("addon"))
         put("days", current.number("days", 0, 3650)); put("requirePurchase", current.flag("requirePurchase"))
     }
-    val saved = CatalogItem.from(request(path, body, method = "PUT"))
+    val updated = request(path, body, method = "PUT")
+    if (copy != null && (updated.text("description") != body.text("description") ||
+            updated.text("delivery") != body.text("delivery"))) throw ProtocolFailure()
+    val saved = CatalogItem.from(updated)
     if (saved.id != item.id || saved.sku != item.sku || saved.kind != item.kind || saved.revision <= item.revision ||
         saved.name != label || saved.price != price || saved.active != active || saved.category != category) throw ProtocolFailure()
     return saved

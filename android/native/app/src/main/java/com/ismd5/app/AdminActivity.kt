@@ -15,6 +15,7 @@ import com.ismd5.core.*
         "requestId" -> R.string.ops_request
         "correlationId" -> R.string.act_link
         "core.products" -> R.string.admin_products
+        "core.product-categories" -> R.string.cat_title
         "core.incidents" -> R.string.admin_incidents
         "core.cron-jobs" -> R.string.admin_cron
         "core.webhooks" -> R.string.act_hooks
@@ -94,7 +95,7 @@ import com.ismd5.core.*
                 ActivityChange.RETRY_HOOK, ActivityChange.RETRY_MAIL ->
                     Text(stringResource(R.string.act_duplicate), color = MaterialTheme.colorScheme.error)
                 ActivityChange.CANCEL_MAIL -> Text(stringResource(R.string.act_cancel_warning))
-                ActivityChange.RESTORE -> if (item.source != "core.incidents") Text(stringResource(R.string.act_off))
+                ActivityChange.RESTORE -> if (item.source !in setOf("core.incidents","core.product-categories")) Text(stringResource(R.string.act_off))
             }
         }
     }

@@ -596,6 +596,8 @@ internal fun metricLabel(key: String) = when (key) {
                     }
                 } else if (data != null) {
                     data.apiSummary?.let { MorphePanel { ApiSummaryCard(it,access,busy,drill) } }
+                    if (section == AdminSection.PRODUCTS && access.can("commerce.write"))
+                        MorphePanel { CatalogTools(access,busy,drill) }
                     if (section == AdminSection.CATEGORIES && access.can("commerce.write"))
                         MorphePanel { CategoryCard(null,access,busy,drill) }
                     data.clock?.let { MorphePanel { SiteClockEditor(it,access,busy,drill) } }
@@ -690,10 +692,14 @@ internal fun metricLabel(key: String) = when (key) {
                                 row.order != null -> key(row.order, currentUserId) {
                                     OrderReview(requireNotNull(row.order), access, busy, refund)
                                 }
-                                row.category != null -> CategoryCard(requireNotNull(row.category),access,busy,drill)
+                                row.category != null -> key(row.category,currentUserId) {
+                                    CategoryCard(requireNotNull(row.category),access,busy,drill)
+                                    CatalogTools(access,busy,drill,category=requireNotNull(row.category))
+                                }
                                 row.product != null -> key(row.product, currentUserId) {
                                     val product = requireNotNull(row.product)
                                     ProductReview(product, access, busy, saveItem)
+                                    CatalogTools(access,busy,drill,item=product)
                                     if (access.can("commerce.write"))
                                         OutlinedButton({ drill(AdminDrill.PickCategory(product)) },enabled=!busy) {
                                             Text(stringResource(if (product.category == null) R.string.cat_select else R.string.cat_change))
