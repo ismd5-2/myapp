@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/backup-recovery-acceptance.yml"
       - "routers/admin.js"
+      - "routers/adminBackups.js"
       - "services/backup*.js"
       - "services/disasterRecovery.js"
       - "services/recovery*.js"
@@ -25,6 +26,7 @@ on:
       - "admin-assets/js/admin-backup-library.js"
       - "admin-assets/css/backup-center.css"
       - "admin-assets/js/admin/system.js"
+      - "admin-assets/js/admin/system-backups.js"
       - "locales/vi.json"
       - "locales/en.json"
       - "test/integration/backup-*-mongo.test.js"
@@ -40,6 +42,7 @@ on:
     paths:
       - ".github/workflows/backup-recovery-acceptance.yml"
       - "routers/admin.js"
+      - "routers/adminBackups.js"
       - "services/backup*.js"
       - "services/disasterRecovery.js"
       - "services/recovery*.js"
@@ -58,6 +61,7 @@ on:
       - "admin-assets/js/admin-backup-library.js"
       - "admin-assets/css/backup-center.css"
       - "admin-assets/js/admin/system.js"
+      - "admin-assets/js/admin/system-backups.js"
       - "locales/vi.json"
       - "locales/en.json"
       - "test/integration/backup-*-mongo.test.js"
