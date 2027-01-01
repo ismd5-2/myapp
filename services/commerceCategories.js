@@ -68,7 +68,7 @@ async function save(req, categoryId, value) {
       }
     );
   } catch (error) {
-    if (error.code === 11000) throw new AppError(409, "errors.validation");
+    if (error.code === 11000) throw new AppError(409, "shop.duplicate_slug");
     throw error;
   }
 }
@@ -91,6 +91,6 @@ async function fence(category, session) {
     { $inc: { assignmentRevision: 1 } },
     { session }
   );
-  if (result.matchedCount !== 1) throw new AppError(409, "shop.stale");
+  if (result.matchedCount !== 1) throw new AppError(409, "shop.category_missing");
 }
 module.exports = { list, save, discard, fence, input };

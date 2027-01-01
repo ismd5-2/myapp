@@ -1,5 +1,20 @@
 # Cửa hàng — M3 (1.58.0, 2026-10-12)
 
+## Quản lý sản phẩm và danh mục trên web · 1.212.0
+
+1. Vào **Quản trị → Sản phẩm và đơn hàng → Danh mục sản phẩm**. Dùng **Thêm danh mục** để đặt tên, mã và mô tả. Có thể sửa mã gợi ý trước khi lưu. Tìm theo tên hoặc mã rồi mở **Thao tác** để sửa hoặc xóa.
+2. Trong **Sản phẩm**, bấm **Tạo sản phẩm**, đặt tên, kiểm tra mã, chọn loại và danh mục. Mã gồm 2–60 ký tự ASCII, bắt đầu bằng chữ hoặc số, cho phép thêm dấu gạch ngang và gạch dưới. Hệ thống chuyển chữ hoa thành chữ thường. Mã phải duy nhất, kể cả trong thùng rác.
+3. Ảnh đại diện là tùy chọn. Chọn ảnh tĩnh JPG, PNG hoặc WebP tối đa 2 MiB và 16 triệu điểm ảnh. Tệp được định hướng, thu nhỏ vừa khung 1200 × 900, chuyển sang WebP và lưu cùng sản phẩm trong MongoDB. **Xóa ảnh** sẽ dùng lại hình minh họa theo loại sau khi lưu.
+4. Đặt giá nguyên theo VND. Bật **Đang bán** để hiển thị sản phẩm. Sản phẩm số và gói dịch vụ đang bán cần nội dung bàn giao. Chỉ đưa thông tin giới thiệu vào ảnh và mô tả. Lưu khi tắt **Đang bán** để giữ bản nháp. Khách có thể bấm ảnh hoặc tên để mở `/shop?tab=catalog&product=<id>`, quay lại bộ lọc hoặc thêm vào giỏ.
+5. Dùng ô tìm kiếm, bộ lọc danh mục và loại sản phẩm để tìm đúng dòng. Mở **Thao tác → Xóa sản phẩm** và xác nhận. Cần cả `commerce.write` và `trash.write` để xóa sản phẩm hoặc danh mục. Chỉ có thể đưa sản phẩm số và dịch vụ chưa có lượt bán và không có chính sách hoa hồng vào thùng rác. Việc ngừng bán và đưa vào thùng rác chạy trong cùng giao dịch. Khôi phục xong cần bật bán lại. Với sản phẩm đã bán, có chính sách hoa hồng hoặc gắn với tiện ích, hãy tắt **Đang bán**. Danh mục chỉ xóa được khi không còn sản phẩm tham chiếu, kể cả sản phẩm trong thùng rác.
+
+### API bổ sung
+
+- Các API sản phẩm trả `imageUrl` hoặc `null`. Ảnh được đọc qua `GET /api/shop/products/:id/image` hoặc `GET /api/admin/commerce/products/:id/image` theo quyền xem. Không gửi dữ liệu nhị phân trong danh sách.
+- POST và PUT sản phẩm nhận `imageUpload` dạng data URL base64 của ảnh. Bỏ qua trường để giữ ảnh, gửi `null` để gỡ ảnh. `category` nhận ID hoặc `null` để bỏ phân loại.
+- `DELETE /api/admin/commerce/products/:id` nhận `revision` và `unpublish`. Xóa sản phẩm đang bán phải gửi đúng phiên bản và `unpublish: true`. Yêu cầu cũ không có thân chỉ áp dụng cho sản phẩm đã ngừng bán.
+- `GET /api/shop/categories` và `GET /api/admin/commerce/categories` hỗ trợ `limit` và `cursor`. Tạo bằng `POST /api/admin/commerce/categories` với `name`, `slug`, `description`. Sửa hoặc xóa bằng PUT hoặc DELETE đường dẫn có thêm `/:id`, kèm `revision` hiện tại.
+
 ## Phạm vi
 User /shop: sản phẩm, thêm/xóa/đổi số lượng giỏ, xác nhận tổng tiền, thanh toán ví, lịch sử đơn/nội dung/quyền đã cấp.
 Admin /admin?tab=commerce: sản phẩm/giá/trạng thái/nội dung riêng và đơn hàng/hoàn tiền toàn bộ có lý do. commerce.read/write riêng, write cần recent-auth/CSRF.

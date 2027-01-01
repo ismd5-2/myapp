@@ -1,3 +1,7 @@
+## [Cửa hàng và quản lý danh mục · 1.212.0](COMMERCE_M3.md)
+
+Giao diện web có ảnh sản phẩm, trang chi tiết và giỏ hàng cho phép chỉnh số lượng trực tiếp. Admin tạo và sửa sản phẩm trên biểu mẫu riêng, quản lý danh mục và chuyển sản phẩm đủ điều kiện vào thùng rác. Ảnh tải lên dùng cùng quyền xem với sản phẩm. Ảnh minh họa mặc định áp dụng cả cho dữ liệu cũ. Không cần đổi cấu hình hoặc chạy migration.
+
 ## Chuyển trang sau đăng nhập · 1.211.1
 
 Biểu mẫu mật khẩu và Telegram gửi đích nội bộ cho API xác thực. Trình duyệt giữ đích trong từng tab qua 2FA và duyệt thiết bị. Máy chủ kiểm tra lại đường dẫn sau khi chuẩn hóa, kể cả khi phiên đã đăng nhập. Nếu thiếu đích hợp lệ, đăng nhập bằng mật khẩu về `/` với người dùng và `/admin` với quản trị viên.
