@@ -121,7 +121,7 @@ import com.ismd5.core.*
                 }
             }
         }
-        is DrillResult.Files -> FileListDialog(result, busy, drill)
+        is DrillResult.Files -> Unit
         DrillResult.Updated -> Unit
     }
 }

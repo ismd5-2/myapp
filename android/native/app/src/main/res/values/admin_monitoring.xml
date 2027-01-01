@@ -47,7 +47,7 @@
     <string name="mon_transport">SMTP response · %1$s</string>
     <string name="mon_delivery">Delivery · %1$s</string>
     <string name="mon_counts">Accepted %1$d · Rejected %2$d</string>
-    <string name="mon_total">%1$d files · %2$s</string>
+    <string name="mon_total">Files · %1$d  /  %2$s</string>
     <string name="mon_browse">Browse file list</string>
     <string name="mon_rollback">Migration declares safe rollback</string>
     <string name="mon_unsafe">No safe rollback declared</string>

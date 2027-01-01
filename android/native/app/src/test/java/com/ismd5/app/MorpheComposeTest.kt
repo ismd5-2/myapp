@@ -523,4 +523,15 @@ class MorpheComposeTest {
         compose.onNodeWithText(activity.getString(R.string.mon_more)).performScrollTo().performClick()
         compose.onNodeWithText(activity.getString(R.string.mon_memory)).assertExists()
     }
+
+    @Test fun localFileResultsOnlyShowNamesAndSupportSearch() {
+        val query = AdminDrill.Files("images")
+        val data = DrillResult.Files(query, listOf(StoredFile("product.png", 300, "2027-01-01T00:00:00.000Z")),true)
+        var next: AdminDrill? = null
+        activity.setContent { NativeTheme { FileListScreen(data, false, PaddingValues()) { next = it } } }
+        compose.onNodeWithText("product.png").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("product")
+        compose.onNodeWithText(activity.getString(R.string.find_now)).performClick()
+        compose.runOnIdle { Assert.assertEquals(query.copy(search = "product"), next) }
+    }
 }

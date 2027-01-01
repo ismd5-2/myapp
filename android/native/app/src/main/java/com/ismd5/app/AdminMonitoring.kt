@@ -1,6 +1,9 @@
 package com.ismd5.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -116,10 +119,15 @@ import com.ismd5.core.*
     }
 }
 
-@Composable internal fun FileListDialog(result: DrillResult.Files, busy: Boolean, drill: (AdminDrill?) -> Unit) {
+@Composable internal fun FileListScreen(result: DrillResult.Files, busy: Boolean, padding: PaddingValues, drill: (AdminDrill?) -> Unit) {
     val query = result.query
     key(query) {
-        DetailDialog(query.space, { drill(null) }) {
+        BackHandler { if (!busy) drill(null) }
+        Column(Modifier.fillMaxSize().morpheBackdrop().padding(padding).consumeWindowInsets(padding).imePadding()
+            .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton({ drill(null) }, enabled = !busy) { Text(stringResource(R.string.admin_storage)) }
+            Text(query.space, style = MaterialTheme.typography.titleLarge)
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             var text by remember { mutableStateOf(query.search) }
             OutlinedTextField(text, { if (it.length <= 100 && it.none(Char::isISOControl)) text = it },
                 label = { Text(stringResource(R.string.desk_search)) }, singleLine = true, enabled = !busy,
@@ -128,9 +136,10 @@ import com.ismd5.core.*
                 } })
             if (result.rows.isEmpty()) Caption(stringResource(R.string.admin_empty))
             for (row in result.rows) {
-                Text(row.name, style = MaterialTheme.typography.titleSmall)
-                Caption(formattedSize(row.bytes) + " · " + localTime(row.modified))
-                HorizontalDivider()
+                MorphePanel {
+                    Text(row.name, style = MaterialTheme.typography.titleSmall)
+                    Caption(formattedSize(row.bytes) + " · " + localTime(row.modified))
+                }
             }
             Text(stringResource(R.string.admin_page, query.page))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

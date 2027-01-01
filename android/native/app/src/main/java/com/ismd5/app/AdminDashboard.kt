@@ -419,6 +419,11 @@ internal fun metricLabel(key: String) = when (key) {
     runDesk: (DeskItem, DeskAction) -> Unit = { _, _ -> },
     drill: (AdminDrill?) -> Unit = {}
 ) {
+    val files = data?.drill as? com.ismd5.core.DrillResult.Files
+    if (files != null && section == AdminSection.STORAGE && section.permitted(access)) {
+        FileListScreen(files, busy, padding, drill)
+        return
+    }
     data?.drill?.let { InsightDialog(it, busy, drill) }
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
