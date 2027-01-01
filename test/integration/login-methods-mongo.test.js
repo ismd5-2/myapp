@@ -670,6 +670,7 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
         { _id: user._id },
         {
           $set: {
+            "emailVerification.verified": true,
             "settings.f2a.active": true,
             "settings.f2a.secret": require("../../services/secretCrypto").encrypt(secret)
           }
@@ -680,8 +681,10 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       let request = await c.request("/api/auth/login/telegram/request", { identifier: user.email });
       let challenge = request.payload.data.challenge,
         code = await waitOtp(challenge);
-      let verified = await c.request("/api/auth/login/telegram/verify", { challenge, code });
+      const redirect = "/support/tickets";
+      let verified = await c.request("/api/auth/login/telegram/verify", { challenge, code, redirect });
       assert.equal(verified.status, 200);
+      assert.equal(verified.payload.data.redirect, redirect);
       assert.equal(verified.payload.data.requiresTwoFactor, true);
       assert.equal(Object.hasOwn(c.jar, "auth_token"), false);
       const foreign = await client();
@@ -691,10 +694,13 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
           .status,
         401
       );
-      assert.equal(
-        (await c.request("/api/auth/login/2fa", { challenge: verified.payload.data.challenge, code: totp })).status,
-        200
-      );
+      const completed = await c.request("/api/auth/login/2fa", {
+        challenge: verified.payload.data.challenge,
+        code: totp,
+        redirect
+      });
+      assert.equal(completed.status, 200);
+      assert.equal(completed.payload.data.redirect, redirect);
       sent.length = 0;
       request = await c.request("/api/auth/login/telegram/request", { identifier: user.email });
       challenge = request.payload.data.challenge;

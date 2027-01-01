@@ -1,3 +1,7 @@
+## Chuyển trang sau đăng nhập · 1.211.1
+
+Biểu mẫu mật khẩu và Telegram gửi đích nội bộ cho API xác thực. Trình duyệt giữ đích trong từng tab qua 2FA và duyệt thiết bị. Máy chủ kiểm tra lại đường dẫn sau khi chuẩn hóa, kể cả khi phiên đã đăng nhập. Nếu thiếu đích hợp lệ, đăng nhập bằng mật khẩu về `/` với người dùng và `/admin` với quản trị viên.
+
 ## [Hộp thư và FAQ Fanpage · 1.210.0](FACEBOOK_MESSENGER.md#hộp-thư-fanpage-cho-muse)
 
 P1 có lọc cuộc trò chuyện, đồng bộ bù theo số tin yêu cầu, đối soát echo và biên nhận, tạm dừng khi nhân viên trả lời, kiểm tra lại Graph và xem ảnh trước khi duyệt. P2 bổ sung quyền báo đang nhập và trả lời nguyên văn FAQ khi quản trị viên bật riêng trên đúng Trang và phiên cấp quyền. Đã thử qua OAuth, MongoDB riêng và Graph mô phỏng. Còn nghiệm thu trên Trang thử với Muse. Chưa bật thí điểm trên tài khoản thật.
