@@ -1,3 +1,7 @@
+## [Nghiệm thu quản lý ngôn ngữ · 1.212.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12120)
+
+Kiểm tra tên và cờ theo thị trường thực tế. Khi mở thêm ngôn ngữ, kiểm tra chi phí dịch trước khi bật, duyệt thử một nhóm qua nhiều trang và đối chiếu nội dung đã xuất bản. Trước khi xóa khóa tự tạo, kiểm tra nơi đang dùng khóa và giữ bản sao bản dịch.
+
 ## Kiểm tra hồi quy đăng nhập · 1.211.1
 
 Từ phiên khách, mở `/support/tickets` và đăng nhập bằng tài khoản thường hoặc quản trị viên đã xác minh. Kiểm tra cả liên kết có tham số và phần sau dấu `#`, phiên đã đăng nhập, 2FA, duyệt thiết bị và đích ngoài website. Giữ thứ tự xác minh email, đổi mật khẩu bắt buộc rồi mới về trang đích.

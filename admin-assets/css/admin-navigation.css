@@ -973,6 +973,65 @@ body[data-mobile-shell="true"] .admin-mobile-navigation {
   grid-column: 1 / -1;
   margin: 0 !important;
 }
+[data-language-editor] .language-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+[data-language-editor] .language-info {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  flex: 1 1 21rem;
+  min-width: 0;
+}
+[data-language-editor] .language-info > div,
+[data-language-editor] .language-key-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-language-editor] .language-info progress {
+  height: .45rem;
+  border: 0;
+  border-radius: 1rem;
+  background-color: var(--bs-gray-200);
+  accent-color: var(--bs-success);
+  overflow: hidden;
+}
+[data-language-editor] progress::-webkit-progress-bar {
+  background-color: var(--bs-gray-200);
+}
+[data-language-editor] progress::-webkit-progress-value {
+  background-color: var(--bs-success);
+}
+[data-language-editor] .language-key-label {
+  flex-basis: 12rem;
+}
+[data-language-editor] .website-translation {
+  margin-top: .6rem;
+}
+[data-language-editor] [hidden] {
+  display: none !important;
+}
+@media (max-width: 767.98px) {
+  [data-language-editor] .language-toolbar h2 {
+    flex-basis: 100%;
+  }
+  [data-language-editor] .language-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  [data-language-editor] .language-controls .language-automation {
+    order: 1;
+    width: 100%;
+  }
+  [data-language-editor] .language-controls [data-translation-pause],
+  [data-language-editor] .language-controls [data-translation-off] {
+    flex: 1 1 auto;
+    padding-inline: .5rem !important;
+  }
+}
 [data-admin-root] .website-seo-tabs {
   align-items: end;
   padding-bottom: .5rem;

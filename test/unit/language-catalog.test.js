@@ -1,6 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const catalog = require("../../services/languageCatalog");
 const i18n = require("../../services/i18n");
 const tags = require("../../services/languageTags");
@@ -83,6 +85,111 @@ test("compact catalog paginates and returns only the requested module", t => {
   assert.equal(catalog.page("fr", { module: "custom", q: "news" }).rows[0].key, "custom.title");
   assert.equal(catalog.missing("fr", {}).length, 500);
   assert.throws(() => catalog.page("zz"), { statusCode: 404 });
+});
+test("country presets use unique canonical tags, matching regions and local flag assets", t => {
+  fixture(t);
+  assert.equal(catalog.summary().countries, undefined);
+  const { countries } = catalog.summary(true);
+  assert.ok(Object.keys(countries).length >= 190);
+  assert.deepEqual(countries.VN, ["vietnam", "vi"]);
+  assert.ok(countries.CA.includes("fr-CA"));
+  assert.ok(countries.BR.includes("pt-BR"));
+  const seen = new Set();
+  for (const [region, [icon, ...codes]] of Object.entries(countries)) {
+    assert.match(region, /^[A-Z]{2}$/);
+    assert.ok(codes.length);
+    if (icon) {
+      assert.match(icon, /^[a-z0-9-]+$/);
+      assert.ok(fs.existsSync(path.join(__dirname, "../../public/media/flags", icon + ".svg")), icon);
+    }
+    for (const code of codes) {
+      assert.equal(tags.canonical(code), code);
+      assert.equal(new Intl.Locale(code).maximize().region, region, code);
+      assert.ok(!seen.has(code), code);
+      seen.add(code);
+    }
+  }
+});
+
+test("review selected keys or all filtered pages privately, rechecking sources and suggestions on publish", t => {
+  fixture(t);
+  const keys = Array.from({ length: 28 }, (_, i) => "extra.title_" + i);
+  store.update(state => {
+    const suggestions = (state.languages.fr.suggestions = {});
+    for (const key of keys) {
+      state.keys.push({ key, values: { vi: "Title" } });
+      suggestions[key] = { value: "Titre " + key, sourceHash: translation.fingerprint("Title") };
+    }
+    suggestions["custom.title"] = { value: "Autre", sourceHash: translation.fingerprint("Bản tin") };
+    suggestions[keys[0]].sourceHash = "old";
+  });
+  const draft = review =>
+    catalog.saveDraft("fr", "A", {
+      generation: "gen",
+      revision: 0,
+      draftId: "",
+      review
+    });
+  const filtered = { all: true, module: "extra", q: "titre", count: 27 };
+  assert.equal(catalog.page("fr", { filter: "review", module: "extra" }).rows.length, 25);
+  assert.throws(() => draft({ ...filtered, count: 28 }), conflict);
+  assert.throws(() => draft({ keys: [keys[0]], count: 1 }), conflict);
+  assert.throws(() => draft({ keys: [keys[1], keys[1]], count: 2 }), { statusCode: 400 });
+  assert.throws(() => draft({ keys: ["__proto__"], count: 1 }), { statusCode: 400 });
+  const chosen = draft({ keys: [keys[1], keys[26]], count: 2 });
+  assert.equal(chosen.changes.length, 2);
+  assert.equal(catalog.draft("fr", "B"), null);
+  assert.throws(() => draft(filtered), conflict);
+  store.update(state => (state.languages.fr.suggestions[keys[1]].value = "Nouveau titre"));
+  assert.throws(() => catalog.publish("fr", "A", chosen), conflict);
+  assert.equal(i18n.translate("fr", keys[26]), "Title");
+  catalog.saveDraft("fr", "A", { draftId: chosen.id, discard: true });
+  const all = draft(filtered);
+  assert.equal(all.changes.length, 27);
+  assert.equal(i18n.translate("fr", keys[1]), "Title");
+  assert.equal(catalog.publish("fr", "A", all).count, 27);
+  assert.equal(i18n.translate("fr", keys[1]), "Nouveau titre");
+  assert.equal(i18n.translate("fr", keys[0]), "Title");
+  assert.deepEqual(
+    catalog.page("fr", { filter: "review" }).rows.map(row => row.key),
+    ["custom.title"]
+  );
+  assert.ok(catalog.history("fr").every(entry => entry.actor === "A" && entry.reviewed));
+});
+
+test("deleting a custom key is guarded across locales, preserves other drafts and rejects late job results", async t => {
+  const { save, publish } = fixture(t);
+  const key = "custom.title";
+  const version = () => catalog.page("vi", { filter: "custom" }).rows[0].keyVersion;
+  const initial = version();
+  assert.throws(() => catalog.removeKey("login", initial), { i18nKey: "languages.custom_only" });
+  assert.throws(() => catalog.removeKey(key, undefined), conflict);
+  publish("fr", key, "Nouvelles");
+  assert.throws(() => catalog.removeKey(key, initial), conflict);
+  const saved = save("en", key, "Newsletter");
+  const other = save("fr", "login", "Entrer", "B");
+  assert.throws(() => catalog.removeKey(key, version()), { i18nKey: "languages.key_in_draft" });
+  catalog.saveDraft("en", "A", { draftId: saved.id, discard: true });
+  store.update(state => {
+    state.languages["fr-CA"].suggestions = {
+      [key]: { value: "Nouvelles", sourceHash: translation.fingerprint("Bản tin") }
+    };
+    state.languages["fr-CA"].enabled = false;
+    state.languages.fr.inherit = { [key]: true };
+  });
+  await translation.enqueue("ar", [key]);
+  const payload = queue.enqueue.mock.calls[0].arguments[1];
+  t.mock.method(translation, "translate", async () => {
+    catalog.removeKey(key, version());
+    return "Too late";
+  });
+  assert.equal((await translation.run(payload)).translated, 0);
+  assert.equal(i18n.has("fr", key), false);
+  assert.equal(catalog.history("fr").length, 0);
+  assert.equal(catalog.page("fr-CA", { filter: "review" }).total, 0);
+  assert.ok(!JSON.stringify(store.read()).includes(key));
+  assert.equal(catalog.publish("fr", "B", other).count, 1);
+  assert.equal(i18n.translate("fr", "login"), "Entrer");
 });
 test("private drafts preserve other edits and reject concurrent changes on the same key, replay and invalid variables", t => {
   const { save, publish } = fixture(t);

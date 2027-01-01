@@ -1,3 +1,7 @@
+## [Ngôn ngữ · 1.212.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12120)
+
+Admin có danh sách quốc gia, cờ và mã ngôn ngữ. Tạm dừng, tiếp tục và tắt dịch tự động tách riêng với hiển thị trên website. Các khóa mặc định thu gọn. Duyệt nhiều đề xuất dùng bản nháp riêng và xác nhận xuất bản. Chỉ xóa được khóa tự tạo đã kiểm tra phiên bản và không còn trong bản nháp.
+
 ## Chuyển trang sau đăng nhập · 1.211.1
 
 Biểu mẫu mật khẩu và Telegram gửi đích nội bộ cho API xác thực. Trình duyệt giữ đích trong từng tab qua 2FA và duyệt thiết bị. Máy chủ kiểm tra lại đường dẫn sau khi chuẩn hóa, kể cả khi phiên đã đăng nhập. Nếu thiếu đích hợp lệ, đăng nhập bằng mật khẩu về `/` với người dùng và `/admin` với quản trị viên.
