@@ -1,3 +1,7 @@
+## Android Agent OTA · 0.7.0 · 02/01/2027
+
+Dùng [quy trình GitHub Actions và GitHub Releases](docs/ANDROID_AGENT_OTA.md) cho APK Agent. Kênh OTA tại `quangit.pro` dùng chứng chỉ mới từ versionCode 29. Thiết bị dùng khóa cũ cần xuất dữ liệu trước khi gỡ và cài lại.
+
 ## [Proxy & VPN · 1.197.0–1.207.0](docs/OUTBOUND_PROXY_VPN.md)
 
 Sao lưu MongoDB và khóa. Cập nhật đồng bộ web/worker.

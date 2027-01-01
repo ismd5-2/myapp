@@ -1,3 +1,5 @@
+> Historical pipeline through 0.6.x. For Android Agent 0.7.0 and later use [GitHub Actions and Releases](ANDROID_AGENT_OTA.md). Do not start the old VPS2 timer for this channel.
+
 # Android Agent release pipeline (VPS2)
 
 One-time setup on VPS2:
