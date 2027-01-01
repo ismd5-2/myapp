@@ -947,12 +947,14 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.USERS ||
             !verified.admin.can("users.read") || current.busy) return
         val selected = current.adminContent?.users?.firstOrNull { it.id == id } ?: return
-        mutable.value = current.copy(userSelection = selected, userActivity = null, userActivityError = false)
+        mutable.value = current.copy(userSelection = selected, userActivity = null, userActivityError = false,
+            adminContent = current.adminContent?.copy(drill = null))
         loadAdminUserActivity()
     }
     fun clearAdminUser() {
         if (mutable.value.busy) return
-        mutable.value = mutable.value.copy(userSelection = null, userActivity = null, userActivityError = false)
+        mutable.value = mutable.value.copy(userSelection = null, userActivity = null, userActivityError = false,
+            adminContent = mutable.value.adminContent?.copy(drill = null))
     }
     fun loadAdminUserActivity() {
         val current = mutable.value
