@@ -61,6 +61,27 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.RELEASES, AdminSection.SMOKE, AdminSection.BALANCER, AdminSection.MOBILE, AdminSection.SMTP -> {
+                    val sha = "a82f" + "5".repeat(36)
+                    val now = "2027-01-01T04:00:00.000Z"
+                    val row = when (section) {
+                        AdminSection.SMOKE -> AdminRow("Google OAuth","",release =
+                            ReleaseEntry.Provider("google_oauth","stale",true,false,now,780,"b".repeat(40)))
+                        AdminSection.BALANCER -> AdminRow("Worker 1","",release =
+                            ReleaseEntry.Node("a","active",true,now,sha,true))
+                        AdminSection.MOBILE -> AdminRow("pro.quangit.app","",release =
+                            ReleaseEntry.Mobile(2,setOf(BuildConfig.PASSKEY_CERT_SHA256),setOf(BuildConfig.PASSKEY_CERT_SHA256)))
+                        AdminSection.SMTP -> AdminRow("SMTP","",release = ReleaseEntry.Mail("probe","up",now,277))
+                        else -> AdminRow("deploy","",release = ReleaseEntry.Build(sha,"b".repeat(40),"success",now,false,true))
+                    }
+                    val status = when (section) {
+                        AdminSection.SMOKE -> ReleaseStatus(section,"pending","1.209.0",sha,now)
+                        AdminSection.SMTP -> ReleaseStatus(section,"")
+                        AdminSection.BALANCER -> ReleaseStatus(section,"available",at=now)
+                        else -> ReleaseStatus(section,"","1.209.0",sha)
+                    }
+                    AdminContent(emptyList(),listOf(row),releaseStatus=status)
+                }
                 AdminSection.ZALO, AdminSection.TELEGRAM -> AdminContent(emptyList(),listOf(
                     AdminRow("Alerts","",connection = AdminConnection.Bot("Thông báo vận hành",section,
                         "a".repeat(24),true,true,true,87,200,4,"2027-01-01T04:00:00.000Z"))))
@@ -212,6 +233,7 @@ class MorpheComposeTest {
                     "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
+                    "releases", "smoke", "balancer", "smtp", "mobile",
                     "zalo", "telegram", "facebook", "mcp", "fcm",
                     "api_history", "tracing", "workers", "capacity", "packages",
                     "tasks", "docker", "modules", "cache", "retention" -> DashboardFixture(section = AdminSection.valueOf(screen.uppercase()))
@@ -270,6 +292,7 @@ class MorpheComposeTest {
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
             "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage",
+            "releases", "smoke", "balancer", "smtp", "mobile",
             "zalo", "telegram", "facebook", "mcp", "fcm",
             "api_history", "tracing", "workers", "capacity", "packages",
             "outbox", "webhooks", "logs", "events", "trash", "docker", "modules", "tasks", "retention", "cache")) {
@@ -656,5 +679,21 @@ class MorpheComposeTest {
         compose.onNodeWithText(pause).performClick()
         compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
         compose.runOnIdle { Assert.assertEquals(AdminDrill.Connection(client,ChannelAction.PAUSE),sent) }
+    }
+
+    @Test fun singleProviderCheckNeedsExplicitConfirmation() {
+        val info = ReleaseEntry.Provider("telegram_otp","stale",true,false,"",null,"")
+        val row = AdminRow("Telegram OTP","",release=info)
+        var sent: AdminDrill? = null
+        activity.setContent { NativeTheme { MorphePanel {
+            ReleaseRow(row,AdminAccess(true,setOf("system.write")),false,"a".repeat(40)) { sent = it }
+        } } }
+        val run = activity.getString(R.string.rel_check)
+        compose.onNodeWithText(run).performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_cancel)).performClick()
+        compose.runOnIdle { Assert.assertNull(sent) }
+        compose.onNodeWithText(run).performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.CheckProvider(info),sent) }
     }
 }

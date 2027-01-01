@@ -364,7 +364,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         desk: DeskFilter = DeskFilter()): AdminContent {
         require(desk.valid(section))
         require(page in 1..10000)
-        val byCursor = section in setOf(AdminSection.TASKS, AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
+        val byCursor = section in setOf(AdminSection.SMTP, AdminSection.TASKS, AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
         require(cursor == null || byCursor && (if (section == AdminSection.TASKS)
             cursor.length <= 2048 && taskCursor.matches(cursor) else objectId.matches(cursor)))
         require(!byCursor || (page == 1) == (cursor == null))
@@ -372,6 +372,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
         require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
+        if (section in releaseSections) return releasePage(section,page,cursor,desk)
         if (section.group == AdminGroup.CONNECTIONS) return connections(section,page,desk)
         if (section in diagnostics) return diagnosticsPage(section,page,desk)
         if (section in infraSections) return infrastructure(section, page, cursor, desk)
@@ -566,6 +567,19 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     private fun ticket(data: JsonObject, handoff: CaptchaHandoff?) = JsonObject(data + if (handoff == null) emptyMap() else
         mapOf("nativeCaptcha" to fields("id" to handoff.id, "proof" to handoff.proof)))
+    // Public declarations are fetched from the configured origin only, without session cookies.
+    internal fun publicBindings(): JsonArray {
+        val url = base.newBuilder().encodedPath("/.well-known/assetlinks.json").build()
+        val request = Request.Builder().url(url).header("Accept","application/json").header("Cache-Control","no-store").build()
+        client.newBuilder().cookieJar(CookieJar.NO_COOKIES).build().newCall(request).execute().use { response ->
+            val body = response.body ?: throw ProtocolFailure()
+            if (response.code != 200 || body.contentType()?.type != "application" || body.contentType()?.subtype != "json" ||
+                body.source().request(MAX_BYTES + 1L)) throw ProtocolFailure()
+            return try { Json.parseToJsonElement(body.string()) as? JsonArray ?: throw ProtocolFailure() }
+            catch (_: IllegalArgumentException) { throw ProtocolFailure() }
+        }
+    }
+
     @Synchronized fun nativePasskeys(): Boolean = request("/api/auth/native/capabilities", nativePasskey = true).flag("passkeys")
     @Synchronized fun purchasePasskeyOptions() = NativePasskeyChallenge.from(
         request("/api/auth/reauthenticate/passkey/options", fields(), nativePasskey = true), base.host)
