@@ -5,6 +5,7 @@ const AuthSession = require("../models/AuthSession");
 const LoginFlow = require("../models/LoginFlow");
 const SocialIdentity = require("../models/SocialIdentity");
 const settings = require("./loginMethodsSettings");
+const safeRedirect = require("./loginRedirect");
 const secretCrypto = require("./secretCrypto");
 const http = require("./authHttp");
 const jwksCache = require("./jwksCache");
@@ -18,11 +19,6 @@ const browserHash = req => hash(req.cookies?.oauth_browser || "");
 const freshUser = id => User.findById(id).select("+passwordHash +settings.f2a.secret");
 const credentialHash = user =>
   hash([user.passwordHash, user.settings?.f2a?.active, user.settings?.f2a?.secret || ""].join(":"));
-function safeRedirect(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x1f\x7f]/.test(value))
-    return "/";
-  return value;
-}
 function enabled(provider) {
   if (!["google", "facebook"].includes(provider) || !settings.publicSettings()[provider])
     throw new AppError(403, "login_methods.disabled");

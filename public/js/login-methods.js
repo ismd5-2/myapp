@@ -148,7 +148,7 @@
     if (!stage) return false;
     const result = await App.request("/api/auth/login/telegram/verify", {
       method: "POST",
-      body: { challenge: stage.challenge, code: data.telegramCode }
+      body: { challenge: stage.challenge, code: data.telegramCode, redirect: requestedLoginRedirect() }
     });
     stage = null;
     clearCode();

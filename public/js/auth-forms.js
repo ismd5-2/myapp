@@ -1,15 +1,25 @@
 "use strict";
 
 // Shared by the sign-in, registration and password recovery forms.
-function safeAuthRedirect(value) {
+function safeAuthRedirect(value, fallback = "/") {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x1f\x7f]/.test(value))
-    return "/";
+    return fallback;
   try {
     const url = new URL(value, location.origin);
-    return url.origin === location.origin ? url.pathname + url.search + url.hash : "/";
+    if (
+      url.origin !== location.origin ||
+      url.pathname.startsWith("//") ||
+      /^\/(?:auth\/)?login\/?$/i.test(url.pathname)
+    )
+      return fallback;
+    return url.pathname + url.search + url.hash;
   } catch {
-    return "/";
+    return fallback;
   }
+}
+
+function requestedLoginRedirect() {
+  return safeAuthRedirect(new URLSearchParams(location.search).get("redirect"), null);
 }
 
 function postLoginRedirect(result, fallback) {
@@ -53,13 +63,18 @@ async function completeLoginApproval(code) {
   }
   loginApprovalInFlight = (async () => {
     try {
+      const redirect = sessionStorage.getItem("auth_approval_redirect");
       const result = await App.request("/api/auth/login/approval", {
         method: "POST",
-        body: { challenge, code: code || undefined, remember: rememberedLogin() }
+        body: {
+          challenge,
+          code: code || undefined,
+          remember: rememberedLogin(),
+          redirect
+        }
       });
       if (!result?.data?.requiresLoginApproval) {
         loginApprovalComplete = true;
-        const redirect = sessionStorage.getItem("auth_approval_redirect");
         sessionStorage.removeItem("auth_approval_challenge");
         sessionStorage.removeItem("auth_approval_redirect");
         sessionStorage.removeItem("auth_login_remember");
@@ -112,23 +127,25 @@ document.addEventListener("submit", async event => {
           location.href = "/auth/login";
           return;
         }
+        const redirect = sessionStorage.getItem("auth_2fa_redirect");
         const result = await App.request("/api/auth/login/2fa", {
           method: "POST",
-          body: { challenge, code: data.twoFactorCode, remember: rememberedLogin() }
+          body: {
+            challenge,
+            code: data.twoFactorCode,
+            remember: rememberedLogin(),
+            redirect
+          }
         });
         if (result?.data?.requiresLoginApproval) {
           sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
-          sessionStorage.setItem(
-            "auth_approval_redirect",
-            safeAuthRedirect(sessionStorage.getItem("auth_2fa_redirect"))
-          );
+          sessionStorage.setItem("auth_approval_redirect", safeAuthRedirect(redirect));
           sessionStorage.removeItem("auth_2fa_challenge");
           sessionStorage.removeItem("auth_2fa_redirect");
           location.href = "/auth/login?approval=1";
           return;
         }
         sessionStorage.removeItem("auth_2fa_challenge");
-        const redirect = sessionStorage.getItem("auth_2fa_redirect");
         sessionStorage.removeItem("auth_2fa_redirect");
         sessionStorage.removeItem("auth_login_remember");
         location.href = postLoginRedirect(result, redirect);
@@ -140,7 +157,13 @@ document.addEventListener("submit", async event => {
       sessionStorage.setItem("auth_login_remember", remember ? "1" : "0");
       const result = await App.request("/api/auth/login", {
         method: "POST",
-        body: { identifier: data.username, password: data.password, captchaToken, remember }
+        body: {
+          identifier: data.username,
+          password: data.password,
+          captchaToken,
+          remember,
+          redirect: requestedLoginRedirect()
+        }
       });
       continueLogin(result);
     } else if (isRegister) {

@@ -1,3 +1,7 @@
+## Kiểm tra hồi quy đăng nhập · 1.211.1
+
+Từ phiên khách, mở `/support/tickets` và đăng nhập bằng tài khoản thường hoặc quản trị viên đã xác minh. Kiểm tra cả liên kết có tham số và phần sau dấu `#`, phiên đã đăng nhập, 2FA, duyệt thiết bị và đích ngoài website. Giữ thứ tự xác minh email, đổi mật khẩu bắt buộc rồi mới về trang đích.
+
 ## [Muse và Messenger Fanpage · 1.210.0](FACEBOOK_MESSENGER.md#hộp-thư-fanpage-cho-muse)
 
 - **P0 · Q01–Q04.** Nghiệm thu T01–T05 bằng một Trang thử và một ứng dụng Muse được phép. Xác minh webhook, OAuth, chạy nền, số mã và nội dung thực đọc được khi yêu cầu 5, 15, 25 tin, dấu đã xem và nháp có duyệt. Đã có luồng thử phía máy chủ và phần lấy N tin của Q06A, Q09A.
