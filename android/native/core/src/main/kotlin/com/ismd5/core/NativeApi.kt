@@ -42,7 +42,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         if (nativePasskey) builder.header("X-Native-Passkey", "native")
         builder.header("User-Agent", NATIVE_AGENT)
         val byteLimit = if (path == AdminSection.MCP.path || path == AdminSection.PACKAGES.path || path == "/api/shop/checkout" || path == AccountList.ORDERS.path ||
-            path == AdminSection.DB_HEALTH.path || path == AdminSection.DB_QUERIES.path ||
+            path == AdminSection.DB_HEALTH.path || path == AdminSection.DB_QUERIES.path || path == AdminSection.API_ROUTES.path ||
             path.startsWith("/api/shop/orders/") || path == AdminSection.ORDERS.path ||
             path.startsWith("/api/admin/commerce/orders/")) MAX_ORDER_BYTES else MAX_BYTES
         client.newCall(builder.build()).execute().use { response ->
@@ -65,7 +65,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
-            if (data == null && path in setOf(AdminSection.SITE_HISTORY.path, AdminSection.DELIVERIES.path, "/api/addons", "/api/support/categories", AdminSection.MIGRATIONS.path, AdminSection.RETENTION.path)) {
+            if (data == null && path in setOf(AdminSection.POINTS.path, AdminSection.SITE_HISTORY.path, AdminSection.DELIVERIES.path, "/api/addons", "/api/support/categories", AdminSection.MIGRATIONS.path, AdminSection.RETENTION.path)) {
                 val entries = envelopeAny(response.code, text) as? JsonArray ?: throw ProtocolFailure()
                 return buildJsonObject { put("items", entries) }
             }
@@ -373,6 +373,8 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
         require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
+        if (section in apiScreens) return apiConsole(section, page, desk)
+        if (section in recoverySections) return recoveryPage(section, page, desk)
         if (section in websiteSections) return websitePage(section, page, desk)
         if (section in taskReports) return taskReport(section, page, desk)
         if (section in dataSections) return dataPage(section, page, desk)

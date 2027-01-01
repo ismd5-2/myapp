@@ -61,6 +61,26 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.API_KEYS -> AdminContent(emptyList(),listOf(AdminRow("","",apiEntry=
+                    ApiEntry.Credential("Demo","active",listOf("profile.read"),60,1,"",80,2,1,57))))
+                AdminSection.API_ROUTES -> AdminContent(emptyList(),listOf(AdminRow("","",apiEntry=
+                    ApiEntry.Route("GET","/api/admin",true,true))),apiSummary=ApiSummary(ApiControl.Recording(false)))
+                AdminSection.JOURNEY -> AdminContent(emptyList(),listOf(AdminRow("","",apiEntry=
+                    ApiEntry.Run("2027-01-01T08:00:00Z",true,false,"api",listOf(ProbeStep("api",55,"TIMEOUT"))))),
+                    apiSummary=ApiSummary(ApiControl.Schedule(true,2,"read",5)))
+                AdminSection.BACKUP_SPACE, AdminSection.POINTS, AdminSection.RECOVERY,
+                AdminSection.CONTINUITY, AdminSection.DR_STATUS -> {
+                    val at = "2027-01-01T08:00:00.000Z"
+                    val id = "2027-01-01T08-00-00-000Z"
+                    val report = when (section) {
+                        AdminSection.BACKUP_SPACE -> RecoveryRecord.Space(12,1,2,10000,0,5000,20000,10,80)
+                        AdminSection.POINTS -> RecoveryRecord.Point(id,false,2000,500,3)
+                        AdminSection.RECOVERY -> RecoveryRecord.Job("a".repeat(32),id,"queued",at,"database")
+                        AdminSection.CONTINUITY -> RecoveryRecord.Overview(at,id,null,null,id,true,null)
+                        else -> RecoveryRecord.Readiness(at,24,120,true,false,listOf("offsite_not_configured"),"lab",32.0,true)
+                    }
+                    AdminContent(emptyList(), listOf(AdminRow("","",recovery=report)))
+                }
                 AdminSection.SITE_HISTORY, AdminSection.DELIVERIES, AdminSection.WEB_ERRORS,
                 AdminSection.INSTALLS, AdminSection.TABLES -> {
                     val at = "2027-01-01T08:00:00.000Z"

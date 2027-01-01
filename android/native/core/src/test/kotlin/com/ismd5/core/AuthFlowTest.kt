@@ -1718,4 +1718,153 @@ class AuthFlowTest {
         assertEquals("/api/admin/notifications/$id/cancel",post.path)
         assertEquals("csrf-one",post.getHeader("X-CSRF-Token"))
     }
+
+    @Test fun backupStorageDoesNotInferForecastOrAssumeAllSizesKnown() {
+        server.enqueue(response(data="""{"local":{"count":5,"pinned":2,"duplicate":1,"unknown":1,"bytes":3500000000000},
+            "disk":{"free":700000000000,"used":3600000000000,"threshold":80},"daysLeft":null,
+            "stores":{"r2":"private_value"}}"""))
+        val row = api.adminContent(AdminSection.BACKUP_SPACE).rows.single()
+        val space = row.recovery as RecoveryRecord.Space
+        assertEquals(3500000000000L,space.bytes)
+        assertNull(space.days)
+        assertEquals(1L,space.unknown)
+        assertFalse(row.toString().contains("private_value"))
+        assertEquals("/api/admin/backups/library/dashboard",server.takeRequest().path)
+    }
+
+    @Test fun incrementalPointsFilterBeforePagingAndKeepUnreadableManifests() {
+        val items = (1..23).map { """{"id":"2027-01-01T00-00-00-$it","full":false,"depth":1,"bytes":101,"saved":50}""" }
+        val body = (listOf("""{"id":"2026-12-31T10-20-31Z","damaged":true}""") + items).joinToString(",","[","]")
+        server.enqueue(response(data=body))
+        val page = api.adminPage(AdminSection.POINTS,2,"",null,desk=DeskFilter("2027","delta"))
+        assertEquals(3,page.rows.size)
+        assertFalse(page.hasNext)
+        assertEquals("/api/admin/backups/library/points",server.takeRequest().path)
+        server.enqueue(response(data=body))
+        val damaged = api.adminPage(AdminSection.POINTS,1,"",null,desk=DeskFilter(state="damaged"))
+        assertNull((damaged.rows.single().recovery as RecoveryRecord.Point).bytes)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.adminPage(AdminSection.POINTS,1,"",null,desk=DeskFilter(state="delete"))
+        }
+    }
+
+    @Test fun recoveryHistorySearchIsServerSideWithoutRawDiagnostics() {
+        val id = "a".repeat(32)
+        server.enqueue(response(data="""{"items":[{"id":"$id","status":"failed","scope":"database",
+            "backupId":"2026-12-31T10-20-31Z","error":"private_value"}],"total":21}"""))
+        val page = api.adminPage(AdminSection.RECOVERY,2,"",null,desk=DeskFilter("failed"))
+        val req = server.takeRequest()
+        assertEquals("GET",req.method)
+        assertEquals("2",req.requestUrl!!.queryParameter("page"))
+        assertEquals("failed",req.requestUrl!!.queryParameter("q"))
+        assertEquals(id,(page.rows.single().recovery as RecoveryRecord.Job).id)
+        assertFalse(page.toString().contains("private_value"))
+        assertFalse(page.hasNext)
+    }
+
+    @Test fun copyIsNotVerificationAndDispatchHoldRemainsVisible() {
+        val id = "2026-12-31T10-20-31Z"
+        server.enqueue(response(data="""{"latest":"$id","lastCopy":{"id":"$id"},"verified":null,
+            "offsite":null,"recovery":null,"checkedAt":"2027-01-01T00:00:00Z","dispatchHeld":true}"""))
+        val overview = api.adminContent(AdminSection.CONTINUITY).rows.single().recovery as RecoveryRecord.Overview
+        assertEquals(id,overview.copied)
+        assertNull(overview.offsite)
+        assertTrue(overview.held)
+    }
+
+    @Test fun labEvidenceIsNotProductionReadiness() {
+        val body = """{"targets":{"rpoHours":24,"rtoMinutes":120},"checkedAt":"2027-01-01T00:00:00Z",
+            "local":{"verifiedRpoMet":true},"offsite":{"rpoMet":true},"escrow":{"note":"private_value"},
+            "operations":{"state":"blocked","blockers":["lab_evidence_only"],
+            "serviceRto":{"state":"lab","minutes":45.5,"met":true}}}"""
+        server.enqueue(response(data=body))
+        val report = api.adminContent(AdminSection.DR_STATUS).rows.single().recovery as RecoveryRecord.Readiness
+        assertEquals("lab",report.state)
+        assertEquals(listOf("lab_evidence_only"),report.blockers)
+        assertFalse(report.toString().contains("private_value"))
+        server.enqueue(response(data=body.replace("blocked","ready")))
+        assertThrows(ProtocolFailure::class.java) { api.adminContent(AdminSection.DR_STATUS) }
+    }
+
+    @Test fun apiKeysSearchServerAndKeepCredentialsOutOfTheProjection() {
+        server.enqueue(response(data="""{"total":1,"page":1,"limit":20,"items":[{"status":"expired",
+            "name":"Demo","prefix":"private_value","key":"private_value","user":{"name":"private_value"},
+            "rateLimit":60,"rateLimitWindowMinutes":1,"scopes":["users.read"],
+            "usage":{"requests":50,"errors":1,"limited":2,"averageMs":33}}]}"""))
+        val page = api.adminPage(AdminSection.API_KEYS,1,"",null,desk=DeskFilter("Demo","expired"))
+        val item = page.rows.single().apiEntry as ApiEntry.Credential
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("Demo",url.queryParameter("q"))
+        assertEquals("expired",url.queryParameter("status"))
+        assertEquals(2L,item.limited)
+        assertEquals(listOf("users.read"),item.scopes)
+        assertFalse(item.toString().contains("private_value"))
+        assertFalse(page.toString().contains("Demo"))
+    }
+
+    @Test fun routeCatalogOverDefaultLimitIsBoundedAndFilteredBeforePaging() {
+        val routes = (1..2500).joinToString(",") {
+            """{"method":"GET","path":"/api/module/$it","enabled":true,"protected":false,"source":"core","category":"other","id":"GET /api/module/$it"}"""
+        }
+        server.enqueue(response(data="""{"settings":{"record":false},"stats":{"total":0,"active":0,"failed":0},"routes":[$routes]}"""))
+        val content = api.adminPage(AdminSection.API_ROUTES,1,"",null,desk=DeskFilter("module/2500"))
+        assertFalse(content.hasNext)
+        assertEquals("/api/module/2500",(content.rows.single().apiEntry as ApiEntry.Route).path)
+    }
+
+    @Test fun apiRouteFiltersAndRecordingChangeRequireVisibleCurrentSettings() {
+        guest()
+        val data = """{"settings":{"record":false},"stats":{"total":80,"active":2,"failed":3},"routes":[
+            {"method":"GET","path":"/api/admin","enabled":true,"protected":true},
+            {"method":"POST","path":"/api/sample","enabled":false,"protected":false}]}"""
+        server.enqueue(response(data=data))
+        val section = AdminSection.API_ROUTES
+        val content = api.adminPage(section,1,"",null,desk=DeskFilter("GET","protected"))
+        assertEquals("/api/admin",(content.rows.single().apiEntry as ApiEntry.Route).path)
+        assertEquals("/api/admin/core/api-monitor/overview",server.takeRequest().path)
+        val command = AdminDrill.ToggleApi(content.apiSummary!!.control)
+        val actor = "b".repeat(24)
+        val grant = AdminAccess(true,setOf("api.write"))
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,setOf("api.read")),actor,content,command)
+        }
+        server.enqueue(response(data="""{"settings":{"record":true}}"""))
+        assertThrows(DeskChanged::class.java) { api.drill(section,grant,actor,content,command) }
+        assertEquals("GET",server.takeRequest().method)
+        server.enqueue(response(data=data))
+        server.enqueue(response(data="""{"record":true}"""))
+        assertEquals(DrillResult.Updated,api.drill(section,grant,actor,content,command))
+        assertEquals("GET",server.takeRequest().method)
+        val patch = server.takeRequest()
+        assertEquals("/api/admin/core/api-monitor/settings",patch.path)
+        assertEquals("PATCH",patch.method)
+        assertEquals("""{"record":true}""",patch.body.readUtf8())
+        assertEquals("csrf-one",patch.getHeader("X-CSRF-Token"))
+    }
+
+    @Test fun journeyHistoryAndScheduleStayBoundToTheModeAndRevision() {
+        guest()
+        val data = """{"mode":"read","minutes":5,"revision":2,"enabled":false,"running":false,
+            "pendingCleanup":true,"history":[{"started":"2027-01-01T00:00:00Z","failed":"page",
+            "scheduled":false,"recovered":false,"steps":[{"name":"page","ms":10,"code":"HTTP_503"}]}]}"""
+        val section = AdminSection.JOURNEY
+        server.enqueue(response(data=data))
+        val content = api.adminContent(section)
+        assertEquals("/api/admin/core/api-monitor/journey",server.takeRequest().path)
+        assertEquals("page",(content.rows.single().apiEntry as ApiEntry.Run).failure)
+        val command = AdminDrill.ToggleApi(content.apiSummary!!.control)
+        val actor = "b".repeat(24)
+        val grant = AdminAccess(true,setOf("api.write"))
+        server.enqueue(response(data=data.replace("read","test")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,grant,actor,content,command) }
+        assertEquals("GET",server.takeRequest().method)
+        server.enqueue(response(data=data))
+        server.enqueue(response(data="""{"mode":"read","minutes":5,"revision":3,"enabled":true}"""))
+        assertEquals(DrillResult.Updated,api.drill(section,grant,actor,content,command))
+        assertEquals("GET",server.takeRequest().method)
+        val patch = server.takeRequest()
+        assertEquals("/api/admin/core/api-monitor/journey/schedule",patch.path)
+        assertEquals("PATCH",patch.method)
+        assertEquals("""{"enabled":true,"mode":"read","revision":2}""",patch.body.readUtf8())
+    }
 }

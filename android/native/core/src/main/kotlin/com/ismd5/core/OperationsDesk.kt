@@ -11,6 +11,8 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.INCIDENTS -> state in incidentStates && assignment in assignments
             AdminSection.SUPPORT -> state in ticketStates && assignment in ticketOwners
             in channels -> state in channelStates(section) && assignment.isEmpty()
+            AdminSection.RECOVERY -> state.isEmpty() && assignment.isEmpty()
+            AdminSection.POINTS -> state in pointStates && assignment.isEmpty()
             in websiteFilters -> assignment.isEmpty() && state in websiteStates(section)
             in taskReports -> assignment.isEmpty() && state in infraStates(section)
             in dataSections -> assignment.isEmpty() && state in infraStates(section) &&
@@ -72,11 +74,13 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.RETENTION -> listOf("", "candidates")
             else -> emptyList()
         }
-        private val channels = AdminSection.entries.filter { it.group == AdminGroup.CONNECTIONS }
+        private val channels = AdminSection.entries.filter { it.group == AdminGroup.CONNECTIONS && it != AdminSection.JOURNEY }
         fun channelStates(section: AdminSection) = when (section) {
             AdminSection.ZALO, AdminSection.TELEGRAM -> listOf("", "active", "inactive", "quota")
             AdminSection.FACEBOOK -> listOf("", "page", "personal", "attention")
             AdminSection.MCP -> listOf("", "paused", "originChanged", "quota")
+            AdminSection.API_KEYS -> listOf("", "active", "expired", "revoked")
+            AdminSection.API_ROUTES -> listOf("", "enabled", "disabled", "protected")
             AdminSection.FCM -> listOf("", "logs")
             else -> emptyList()
         }
@@ -89,7 +93,8 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.TABLES -> listOf("", "page", "scroll", "override")
             else -> emptyList()
         }
-        val searchable = websiteFilters + taskReports + dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
+        val pointStates = listOf("", "full", "delta", "damaged")
+        val searchable = setOf(AdminSection.RECOVERY, AdminSection.POINTS) + websiteFilters + taskReports + dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
             AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
             AdminSection.CRON, AdminSection.BACKUPS, AdminSection.AUDIT)
         val auditFields = listOf("", "action", "resource", "requestId")
