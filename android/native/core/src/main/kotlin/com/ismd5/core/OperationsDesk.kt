@@ -85,11 +85,14 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             else -> emptyList()
         }
         private val releaseFilters = setOf(AdminSection.RELEASES,AdminSection.SMOKE,AdminSection.BALANCER)
-        private val websiteFilters = websiteSections - AdminSection.INSTALLS
+        private val websiteFilters = (websiteSections - AdminSection.INSTALLS) + (settingsScreens - AdminSection.MAIL_SERVER)
         fun websiteStates(section: AdminSection) = when (section) {
             AdminSection.SITE_HISTORY -> listOf("", "general", "announcement")
             AdminSection.DELIVERIES -> listOf("", "pending", "processing", "completed", "failed", "cancelled")
             AdminSection.WEB_ERRORS -> listOf("", "spike", "4xx", "5xx")
+            AdminSection.LANGUAGES -> listOf("", "missing", "review", "disabled")
+            AdminSection.CONFIG_KEYS -> listOf("", "stored", "defaults", "sensitive", "public")
+            AdminSection.CONFIG_CHANGES -> listOf("")
             AdminSection.TABLES -> listOf("", "page", "scroll", "override")
             else -> emptyList()
         }

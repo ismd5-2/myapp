@@ -31,6 +31,7 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    data class Clock(val before: SiteClock, val zone: String, val format: String) : AdminDrill
     data class ToggleApi(val expected: ApiControl) : AdminDrill
     data class CancelDelivery(val item: WebsiteRecord.Delivery) : AdminDrill
     data class Connection(val item: AdminConnection, val action: ChannelAction) : AdminDrill
@@ -63,6 +64,7 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
     require(section.permitted(access) && objectId.matches(viewer))
     return when (command) {
         is AdminDrill.ToggleApi -> changeApiControl(section, access, content, command.expected)
+        is AdminDrill.Clock -> saveClock(section, access, content, command)
         is AdminDrill.CancelDelivery -> cancelDelivery(section, content, command.item)
         is AdminDrill.Connection -> updateChannel(section,access,content,command)
         is AdminDrill.Push -> updatePush(section,access,content,command)

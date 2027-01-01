@@ -373,6 +373,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         require(section in setOf(AdminSection.USERS, AdminSection.PRODUCTS) || search.isEmpty())
         require(kind.isEmpty() || section == AdminSection.PRODUCTS && kind in productKinds)
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
+        if (section in settingsScreens) return settingsPage(section, page, desk)
         if (section in apiScreens) return apiConsole(section, page, desk)
         if (section in recoverySections) return recoveryPage(section, page, desk)
         if (section in websiteSections) return websitePage(section, page, desk)
