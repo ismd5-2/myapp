@@ -21,7 +21,7 @@
     <string name="db_pool_failed">Failed checkouts since startup · %1$d</string>
     <string name="db_storage">Storage · %1$s</string>
     <string name="db_indexes">Indexes · %1$s</string>
-    <string name="db_requests">Calls · %1$d   Errors · %2$d</string>
+    <string name="db_requests">Calls %1$d · Errors %2$d</string>
     <string name="db_p95">P95 · %1$.2f ms</string>
     <string name="db_max">Peak · %1$.2f ms</string>
     <string name="db_memory">Memory · %1$s</string>
@@ -31,7 +31,7 @@
     <string name="db_progress">Progress · %1$d%%</string>
     <string name="db_created">Created · %1$s</string>
     <string name="db_finished">Finished · %1$s</string>
-    <string name="db_plan">New · %1$d   Updates · %2$d   Unchanged · %3$d</string>
+    <string name="db_plan">New %1$d · Updates %2$d · Unchanged %3$d</string>
     <string name="db_applied">Changes applied · %1$d</string>
     <string name="db_expires">Expires · %1$s</string>
     <string name="db_cache_rebuild">Rebuild cache</string>

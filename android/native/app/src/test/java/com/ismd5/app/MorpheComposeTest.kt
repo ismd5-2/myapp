@@ -61,6 +61,26 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.STUCK, AdminSection.LOCKS, AdminSection.TASK_STATS,
+                AdminSection.COVERAGE, AdminSection.CSP -> {
+                    val at = "2027-01-01T08:00:00.000Z"
+                    val start = "2026-12-25T08:00:00.000Z"
+                    val row = when (section) {
+                        AdminSection.STUCK -> AdminRow("backup.restore", "1234567890abcdef12345678",
+                            diagnostic=TaskRecord.Stalled("waiting",true,at,at))
+                        AdminSection.LOCKS -> AdminRow("deploy","",diagnostic=TaskRecord.Lease(false,"active",at,""))
+                        AdminSection.TASK_STATS -> AdminRow("backup","failed",diagnostic=TaskRecord.Count("failed",4))
+                        AdminSection.COVERAGE -> AdminRow("BK","",diagnostic=TaskRecord.Group(20,12,4,2,0,2,0))
+                        else -> AdminRow("script-src","",diagnostic=TaskRecord.Violation("report",23,start,at))
+                    }
+                    val summary = when (section) {
+                        AdminSection.TASK_STATS -> TaskReport.Stats(start,at,430,200,420,30,955)
+                        AdminSection.COVERAGE -> TaskReport.Coverage(true,false,110)
+                        AdminSection.CSP -> TaskReport.Policy(325,70,50)
+                        else -> TaskReport.Scan(at,false)
+                    }
+                    AdminContent(emptyList(), listOf(row), report=summary)
+                }
                 AdminSection.DB_HEALTH, AdminSection.DB_QUERIES, AdminSection.REDIS_HISTORY,
                 AdminSection.REPAIRS, AdminSection.IMPORTS -> {
                     val at = "2027-01-01T08:00:00.000Z"
@@ -256,6 +276,7 @@ class MorpheComposeTest {
                     "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
+                    "stuck", "locks", "task_stats", "coverage", "csp",
                     "db_health", "db_queries", "redis_history", "repairs", "imports",
                     "releases", "smoke", "balancer", "smtp", "mobile",
                     "zalo", "telegram", "facebook", "mcp", "fcm",
@@ -316,6 +337,7 @@ class MorpheComposeTest {
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
             "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage",
+            "stuck", "locks", "task_stats", "coverage", "csp",
             "db_health", "db_queries", "redis_history", "repairs", "imports",
             "releases", "smoke", "balancer", "smtp", "mobile",
             "zalo", "telegram", "facebook", "mcp", "fcm",
