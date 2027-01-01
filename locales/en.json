@@ -14598,6 +14598,14 @@
     "reason": "Recovery delay",
     "review": "Inspect the AWS journal and safety checks. Preserve the data and deployment lock.",
     "observation": "The monitor is recording observations. Check the journal before deploying again.",
-    "wait": "Verification is in progress. You can wait for the result here."
+    "wait": "Verification is in progress. You can wait for the result here.",
+    "main_sha_changed": "The main branch advanced during deployment.",
+    "main_changed_before_activation": "The main branch advanced before activation.",
+    "public_recovery_source_ci_unverified": "CI has not verified the recovery tools yet.",
+    "github_ci_unavailable": "GitHub CI evidence is unavailable.",
+    "recovery_route_pending": "Traffic routing is awaiting verification.",
+    "recovery_data_changed": "A data container or volume has changed.",
+    "recovery_migration_incompatible": "Database migration compatibility could not be confirmed.",
+    "recovery_attempts_exhausted": "Recovery stopped at the service retry limit."
   }
 }

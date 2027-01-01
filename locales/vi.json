@@ -14598,6 +14598,14 @@
     "reason": "Lý do khôi phục chưa xong",
     "review": "Kiểm tra nhật ký AWS và điều kiện an toàn. Giữ nguyên dữ liệu và khóa triển khai.",
     "observation": "Bộ giám sát chỉ ghi nhận tình trạng. Kiểm tra nhật ký trước khi triển khai tiếp.",
-    "wait": "Hệ thống đang đối chiếu bằng chứng. Không cần gửi lại yêu cầu."
+    "wait": "Hệ thống đang đối chiếu bằng chứng. Không cần gửi lại yêu cầu.",
+    "main_sha_changed": "Nhánh main đã có bản mới trong khi triển khai.",
+    "main_changed_before_activation": "Nhánh main đã đổi trước khi kích hoạt.",
+    "public_recovery_source_ci_unverified": "CI chưa xác nhận bộ công cụ khôi phục.",
+    "github_ci_unavailable": "Chưa đọc được kết quả CI từ GitHub.",
+    "recovery_route_pending": "Đang chờ xác nhận điều hướng lưu lượng.",
+    "recovery_data_changed": "Container hoặc ổ lưu trữ dữ liệu đã thay đổi.",
+    "recovery_migration_incompatible": "Chưa xác nhận được tính tương thích của cơ sở dữ liệu.",
+    "recovery_attempts_exhausted": "Đã dừng để bảo vệ dịch vụ sau các lần thử."
   }
 }

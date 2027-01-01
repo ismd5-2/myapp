@@ -223,8 +223,8 @@
     const head = node("div", "d-flex flex-wrap align-items-center gap-3 mb-2");
     head.append(
       node("strong", "text-gray-900", label(state)),
-      node("span", "badge badge-light-" + color, label("mode_" + recovery.mode)),
-      node("span", "fs-8 text-muted", "#" + recovery.runId + " · " + recovery.attempt)
+      node("span", "badge bg-body text-gray-800", label("mode_" + recovery.mode)),
+      node("span", "fs-8 text-gray-700", "#" + recovery.runId + " · " + recovery.attempt)
     );
     const fields = node("dl", "row g-3 mb-2");
     const shortSha = value => value?.slice(0, 8) || "—";
@@ -237,11 +237,32 @@
     ];
     if (recovery.pendingSha) items.push(["pending", shortSha(recovery.pendingSha)]);
     if (recovery.nextCheck) items.push(["next_check", date(recovery.nextCheck)]);
-    if (recovery.failure) items.push(["original", [recovery.step, recovery.failure].filter(Boolean).join(" · ")]);
-    if (recovery.reason) items.push(["reason", recovery.reason]);
-    for (const [key, value] of items) {
-      const col = node("div", "col-6 col-lg-4");
-      col.append(node("dt", "fs-8 text-muted", label(key)), node("dd", "fw-semibold text-break mb-0", value));
+    const explain = code => {
+      const reason = code.split(":").pop();
+      return [
+        "main_sha_changed",
+        "main_changed_before_activation",
+        "public_recovery_source_ci_unverified",
+        "github_ci_unavailable",
+        "recovery_route_pending",
+        "recovery_data_changed",
+        "recovery_migration_incompatible",
+        "recovery_attempts_exhausted"
+      ].includes(reason)
+        ? label(reason)
+        : code;
+    };
+    if (recovery.failure)
+      items.push([
+        "original",
+        explain(recovery.failure),
+        [recovery.step, recovery.failure].filter(Boolean).join(" · ")
+      ]);
+    if (recovery.reason) items.push(["reason", explain(recovery.reason), recovery.reason]);
+    for (const [key, value, code] of items) {
+      const col = node("div", code ? "col-12 col-lg-4" : "col-6 col-lg-4");
+      col.append(node("dt", "fs-8 text-gray-700", label(key)), node("dd", "fw-semibold text-break mb-0", value));
+      if (code && code !== value) col.append(node("small", "text-break text-gray-700", code));
       fields.append(col);
     }
     panel.append(head, fields);

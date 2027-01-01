@@ -145,6 +145,7 @@ class Recovery:
         # The timer never executes a path taken from a journal or a newly fetched commit.
         a, r = self.a, self.r
         private(self.state, True)
+        self.mode()  # Reject invalid policy before beginning a transaction.
         root = self.state / ("watch-" + r.sha)
         root.mkdir(mode=0o700, exist_ok=True)
         private(root, True)
@@ -297,7 +298,8 @@ class Recovery:
                  "transaction": Path(j["directory"]).name[-32:], "mode": mode, "phase": phase,
                  "attempts": action["attempts"], "observedAt": iso(now),
                  "nextCheck": iso(action["next"]) if action.get("next") else None,
-                 "sourceSha": action.get("source"), "failure": j.get("failure"), "reason": reason,
+                 "sourceSha": action.get("source"), "failure": j.get("failure"),
+                 "reason": reason or (j.get("recoveryFailure", "") if phase not in ("active", "rolled_back") else ""),
                  "alert": phase == "blocked" or (phase not in ("active", "rolled_back") and
                                                 now - action.get("since", now) >= 900)}
         try:
@@ -438,6 +440,11 @@ class Recovery:
     def reconcile(self, j, mode):
         a, r = self.a, self.r
         self.check_identity(j)
+        directory = Path(j["directory"])
+        a.require(directory.parent == self.state and re.fullmatch(j["sha"] + "-[a-f0-9]{32}", directory.name),
+                  "recovery_record_invalid")
+        private(directory, True)
+        a.require(record(directory / "recovery-seal.json")["sha256"] == self.seal(j), "recovery_record_changed")
         if j["state"] in ("active", "rolled_back"):
             # A committed activation is never a candidate for another service operation.
             if j["state"] == "active":
@@ -447,21 +454,24 @@ class Recovery:
                     self.publish(j, "post_verification_pending", mode)
                     return
                 self.observe_activation(j, mode)
+            else:
+                a.require(j["recovery"].get("phase") == "rolled_back" and j["recovery"].get("verifiedAt"),
+                          "recovery_receipt_changed")
+                evidence = r.scope_runtime(j["old_sha"])
+                if (evidence.get("state") != "VERIFIED" or evidence.get("deployedSha") != j["old_sha"]
+                        or evidence.get("image") != j["old_images"]["app"] or not evidence.get("recoveryRouted")):
+                    self.publish(j, "blocked", mode, "recovery_route_pending")
+                    return
             self.publish(j, j["state"], mode)
             if mode != "observe" and j["state"] == "rolled_back":
                 self.receipt(j)
             return
         a.require(j["state"] in ("transitioning", "recovery_required"), "recovery_record_invalid")
-        directory = Path(j["directory"])
-        a.require(directory.parent == self.state and re.fullmatch(j["sha"] + "-[a-f0-9]{32}", directory.name),
-                  "recovery_record_invalid")
-        private(directory, True)
-        a.require(record(directory / "recovery-seal.json")["sha256"] == self.seal(j), "recovery_record_changed")
-        if mode == "observe":
-            self.recover(j, mode)
-            return
         if j["recovery"].get("blocked") or j["recovery"].get("next", 0) > int(time.time()):
             self.publish(j, j["recovery"]["phase"], mode, j.get("recoveryFailure", ""))
+            return
+        if mode == "observe":
+            self.recover(j, mode)
             return
         j.setdefault("failure", {"step": "interrupted", "reason": "release_interrupted"})
         self.recover(j, mode)

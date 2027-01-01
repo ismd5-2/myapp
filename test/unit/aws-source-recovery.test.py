@@ -65,7 +65,7 @@ class RecoveryLab(unittest.TestCase):
         j = self.current()
         j["failure"] = {"step": "fleet_end", "reason": "fleet_release_end_blocked:main_sha_changed"}
         self.engine.check.return_value = False
-        self.r.scope_runtime.side_effect = [{"recoveryRouted": False}, {"recoveryRouted": False}] + [self.evidence] * 3
+        self.r.scope_runtime.side_effect = [{"recoveryRouted": False}, {"recoveryRouted": False}] + [self.evidence] * 5
         self.r.finish_recovery_fleet.side_effect = [
             release.Blocked("fleet_release_end_blocked:github_ci_unavailable"), None]
         with self.assertRaisesRegex(release.Blocked, "github_ci_unavailable"):
@@ -160,10 +160,12 @@ class RecoveryLab(unittest.TestCase):
         self.r.scope_runtime.return_value = {"state": "VERIFIED", "deployedSha": B, "image": IMAGE}
         for n in ("1", "1", "2"):
             j["productionAttempt"]["runId"] = n
+            release.atomic(self.directory / "recovery-seal.json", release.canonical({"sha256": self.engine.seal(j)}))
             self.engine.reconcile(j, "observe")
         with self.assertRaises(release.Blocked):
             self.engine.mode()
         j["productionAttempt"]["runId"] = "3"
+        release.atomic(self.directory / "recovery-seal.json", release.canonical({"sha256": self.engine.seal(j)}))
         self.engine.reconcile(j, "observe")
         self.assertEqual(self.engine.mode(), "restore")
         self.r.scope_runtime.return_value = {"state": "UNKNOWN"}
