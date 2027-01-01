@@ -61,6 +61,29 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.DB_HEALTH, AdminSection.DB_QUERIES, AdminSection.REDIS_HISTORY,
+                AdminSection.REPAIRS, AdminSection.IMPORTS -> {
+                    val at = "2027-01-01T08:00:00.000Z"
+                    val id = "1234567890abcdef12345678"
+                    val row = when (section) {
+                        AdminSection.DB_HEALTH -> AdminRow("events", "", record =
+                            DataRecord.Collection(8000, 2097152, 4194304, true))
+                        AdminSection.DB_QUERIES -> AdminRow("orders", "", record =
+                            DataRecord.Query("find", 420, 3, 122.0, 1001.2, at))
+                        AdminSection.REDIS_HISTORY -> AdminRow(at, "", record =
+                            DataRecord.Redis(25165824, 17, 1.2, 0, null))
+                        AdminSection.REPAIRS -> AdminRow("cache_rebuild", id, record =
+                            DataRecord.Repair("running", 60, at, ""))
+                        else -> AdminRow(id, "", record = DataRecord.Import("failed", at,
+                            "2027-01-02T08:00:00.000Z", 2, 4, 7, 3))
+                    }
+                    val summary = when (section) {
+                        AdminSection.DB_HEALTH -> DatabaseSummary("degraded", at, 14500, 3, 1, 0)
+                        AdminSection.DB_QUERIES -> DatabaseSummary("available", at, poolUsed=7, poolFailures=0)
+                        else -> null
+                    }
+                    AdminContent(listOf(AdminRow("total","1")), listOf(row), database=summary)
+                }
                 AdminSection.RELEASES, AdminSection.SMOKE, AdminSection.BALANCER, AdminSection.MOBILE, AdminSection.SMTP -> {
                     val sha = "a82f" + "5".repeat(36)
                     val now = "2027-01-01T04:00:00.000Z"
@@ -233,6 +256,7 @@ class MorpheComposeTest {
                     "qr" -> LocalToolPanel(LocalTool.CODE, "Tạo mã QR", {}, "https://example.org/")
                     "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons" ->
                         AuthScreen(shopFixture(screen), vm, "vi") {}
+                    "db_health", "db_queries", "redis_history", "repairs", "imports",
                     "releases", "smoke", "balancer", "smtp", "mobile",
                     "zalo", "telegram", "facebook", "mcp", "fcm",
                     "api_history", "tracing", "workers", "capacity", "packages",
@@ -292,6 +316,7 @@ class MorpheComposeTest {
             "guest", "home", "profile", "security", "passkeys", "approval", "preferences",
             "products", "purchases", "cart", "deposits", "wallet", "support", "new_ticket", "affiliate", "addons",
             "catalog", "json", "qr", "admin_security", "system", "emails", "migrations", "storage",
+            "db_health", "db_queries", "redis_history", "repairs", "imports",
             "releases", "smoke", "balancer", "smtp", "mobile",
             "zalo", "telegram", "facebook", "mcp", "fcm",
             "api_history", "tracing", "workers", "capacity", "packages",

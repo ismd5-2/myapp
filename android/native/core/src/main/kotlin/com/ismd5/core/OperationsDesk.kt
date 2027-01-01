@@ -11,6 +11,8 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.INCIDENTS -> state in incidentStates && assignment in assignments
             AdminSection.SUPPORT -> state in ticketStates && assignment in ticketOwners
             in channels -> state in channelStates(section) && assignment.isEmpty()
+            in dataSections -> assignment.isEmpty() && state in infraStates(section) &&
+                (section != AdminSection.REDIS_HISTORY || query.isEmpty())
             in releaseFilters -> state in infraStates(section) && assignment.isEmpty()
             in diagnostics -> state in infraStates(section) && (assignment.isEmpty() ||
                 section == AdminSection.PACKAGES && assignment == "soketi")
@@ -42,6 +44,11 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
         val httpGroups = listOf("", "5xx", "4xx", "3xx", "2xx", "none")
         val resources = listOf("", "core.products", "core.cron-jobs", "core.webhooks", "core.incidents")
         fun infraStates(section: AdminSection) = when (section) {
+            AdminSection.DB_HEALTH -> listOf("", "unavailable", "largeIndex")
+            AdminSection.DB_QUERIES -> listOf("", "error", "slow")
+            AdminSection.REDIS_HISTORY -> listOf("", "1h")
+            AdminSection.REPAIRS -> listOf("", "queued", "running", "success", "partial", "failed", "unknown")
+            AdminSection.IMPORTS -> listOf("")
             AdminSection.RELEASES -> listOf("", "current", "history", "runs")
             AdminSection.SMOKE -> listOf("", "required", "attention", "fail", "stale")
             AdminSection.BALANCER -> listOf("", "attention", "activeNode", "unlinked")
@@ -67,7 +74,7 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             else -> emptyList()
         }
         private val releaseFilters = setOf(AdminSection.RELEASES,AdminSection.SMOKE,AdminSection.BALANCER)
-        val searchable = releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
+        val searchable = dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
             AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
             AdminSection.CRON, AdminSection.BACKUPS, AdminSection.AUDIT)
         val auditFields = listOf("", "action", "resource", "requestId")

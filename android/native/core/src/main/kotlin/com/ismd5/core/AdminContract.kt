@@ -42,6 +42,11 @@ enum class AdminSection(
     LOGS(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/logs", true),
     EVENTS(AdminGroup.OPERATIONS, "jobs.read", "/api/admin/core/events", true),
     TRASH(AdminGroup.OPERATIONS, "trash.read", "/api/admin/core/trash", true),
+    DB_HEALTH(AdminGroup.INFRA, "database.read", "/api/admin/core/database-health", true),
+    DB_QUERIES(AdminGroup.INFRA, "database.performance.read", "/api/admin/core/operations/database/performance", true),
+    REDIS_HISTORY(AdminGroup.INFRA, "cache.read", "/api/admin/core/operations/redis/history", true),
+    REPAIRS(AdminGroup.INFRA, "repair.read", "/api/admin/core/repair/history", true),
+    IMPORTS(AdminGroup.INFRA, "transfer.read", "/api/admin/core/data-transfer/history", true),
     RELEASES(AdminGroup.INFRA, "updates.read", "/api/admin/core/operations/release-dossier", true),
     SMOKE(AdminGroup.INFRA, "system.read", "/api/admin/system/release-smoke", true),
     BALANCER(AdminGroup.INFRA, "loadbalancer.read", "/api/admin/core/load-balancer", true),
@@ -74,7 +79,7 @@ data class AdminRow(val title: String, val detail: String, val id: String? = nul
                     val insight: Insight? = null, val monitor: MonitorRecord? = null,
                     val activity: ActivityEntry? = null,
                     val infra: Infrastructure? = null, val connection: AdminConnection? = null,
-                    val release: ReleaseEntry? = null)
+                    val release: ReleaseEntry? = null, val record: DataRecord? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -208,7 +213,7 @@ data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, v
     val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(), val nextCursor: String? = null,
     val drill: DrillResult? = null, val partial: Boolean = false, val recording: Boolean? = null,
     val snapshotState: String? = null, val fcm: PushConfig? = null,
-    val releaseStatus: ReleaseStatus? = null)
+    val releaseStatus: ReleaseStatus? = null, val database: DatabaseSummary? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
