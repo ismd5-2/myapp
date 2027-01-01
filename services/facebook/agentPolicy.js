@@ -6,6 +6,7 @@ const { safeIncoming } = require("../mcp/chatText");
 const has = (c, key) => c.facebookFeatures?.includes(key) === true;
 const features = [
   "context",
+  "pageHistory",
   "events",
   "handoff",
   "draft",
@@ -75,7 +76,10 @@ async function settings(cfg, client) {
     return { ...defaults, mode: !client || client.facebookFeatures?.length ? "review" : "auto", revision: "new" };
   const doc = unwrap(row.sealed);
   check(row.owner === cfg.owner && doc.key === row._id && row.revision === doc.revision);
-  return { ...schema.parse(doc.values), revision: row.revision };
+  const values = schema.parse(doc.values);
+  // A new Page history grant must not inherit automatic sending from a prior client.
+  if (client && has(client, "pageHistory") && values.mode === "auto") values.mode = "review";
+  return { ...values, revision: row.revision };
 }
 async function save(cfg, previous, values) {
   const _id = key(cfg),

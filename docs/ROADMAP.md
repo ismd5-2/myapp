@@ -1,3 +1,9 @@
+## [Muse và Messenger Fanpage · 1.209.0](FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse)
+
+- **P0 · Q01–Q04.** Nghiệm thu T01–T05 bằng một Trang thử và một ứng dụng Muse được phép. Xác minh webhook, OAuth, chạy nền, số mã và nội dung thực đọc được khi yêu cầu 5, 15, 25 tin, dấu đã xem và nháp có duyệt. Đã có luồng thử phía máy chủ và phần lấy N tin của Q06A, Q09A.
+- **P1 · Q05–Q12.** Sau P0, bổ sung đối chiếu sự kiện gửi, sửa, giao và đọc, đồng bộ bù, hủy nháp khi nhân viên trả lời, tách bộ lọc chưa đọc và chưa trả lời, đối soát gửi chữ và ảnh. Kiểm tra lấy N tin với dữ liệu đồng bộ, khôi phục sau gián đoạn và thử có giám sát.
+- **P2 · Q13–Q14.** Chỉ xem xét tự gửi cho câu hỏi đã duyệt khi P1 đạt và Muse có quyền. Thử riêng thao tác mở rộng và khả năng dừng từng Trang.
+
 ## [Nghiệm thu Sức khỏe hệ thống · 1.208.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
 
 Đối chiếu số đo và thời gian trên hai mẫu liên tiếp. Mở chi tiết khôi phục, tìm lỗi theo ID yêu cầu, thử mất kết nối rồi kết nối lại và rời trang trong khi đang tải. Kiểm tra tài khoản chỉ đọc không thể thực hiện thao tác SMTP. Lịch sử tài nguyên dài hạn và dự báo dung lượng nằm ngoài phiên xem này.

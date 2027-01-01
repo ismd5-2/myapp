@@ -30,7 +30,13 @@ const cookieInput = z
   .max(8192)
   .regex(/^[ -~]+$/);
 const schema = {
-  page: z.strictObject({ ...common, token: key, appSecret: key, verify: key }),
+  page: z.strictObject({
+    ...common,
+    appId: z.string().refine(numeric).optional(),
+    token: key,
+    appSecret: key,
+    verify: key
+  }),
   personal: z.union([
     z.strictObject({ ...common, bridgeSecret: key }),
     z.strictObject({ ...common, ...personalOptions, session: cookieInput })
@@ -92,6 +98,7 @@ function credentials(channel, slot, values, row, owner) {
     channel === "page"
       ? {
           FB_PAGE_ID: data.account,
+          FB_PAGE_APP_ID: data.appId,
           FB_PAGE_APP_SECRET: data.appSecret,
           FB_PAGE_ACCESS_TOKEN: data.token,
           FB_PAGE_VERIFY_TOKEN: data.verify

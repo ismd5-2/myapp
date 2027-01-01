@@ -1,3 +1,7 @@
+## [Đọc lịch sử Fanpage cho Muse · 1.209.0](FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse)
+
+QuangIT đối chiếu đúng ứng dụng đã đăng ký nhận tin, đọc số liệu hộp thư của Trang và cung cấp `facebook_page_conversation_messages` qua quyền riêng. Trung tâm API và ví dụ Agent dùng chung quy tắc lấy N tin, mặc định 10. Đăng ký mới có quyền lịch sử chỉ dùng chế độ đọc hoặc duyệt trước. Thử nghiệm dùng Graph mô phỏng, webhook có chữ ký, OAuth PKCE và MongoDB riêng. Chưa xác nhận độ sâu lịch sử, trạng thái chưa đọc từng cuộc hoặc khả năng chạy nền của Muse trên tài khoản thật.
+
 ## [Sức khỏe hệ thống · 1.208.0](ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống)
 
 Admin theo dõi tài nguyên trong tối đa 5 phút của phiên xem, lọc dịch vụ cần kiểm tra và tìm nhóm lỗi theo nội dung, mã hoặc ID yêu cầu. Trang giữ trạng thái đang xem khi nhận mẫu mới, báo khi cập nhật gián đoạn và cho biết khi nhật ký lấy từ bộ nhớ. Dùng các API và kết nối thời gian thực hiện có.

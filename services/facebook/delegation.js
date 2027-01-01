@@ -246,7 +246,13 @@ function register(server, user, client, beforeSend) {
           destructiveHint: send || ack || upload,
           idempotentHint:
             !upload && !["facebook_voice_transcribe", "facebook_react", "facebook_chat_action"].includes(name),
-          openWorldHint: send || name === "facebook_recent_conversations" || name === "facebook_attachment_read"
+          openWorldHint:
+            send ||
+            [
+              "facebook_recent_conversations",
+              "facebook_attachment_read",
+              "facebook_page_conversation_messages"
+            ].includes(name)
         }
       },
       async input => {

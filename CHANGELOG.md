@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- [Messenger Fanpage 1.209.0](docs/FACEBOOK_MESSENGER.md#lịch-sử-fanpage-cho-muse) thêm đối chiếu đăng ký qua Meta App ID, số liệu hộp thư Trang và đọc lịch sử hai chiều theo quyền riêng từ Admin hoặc MCP. Bỏ `limit` lấy tối đa 10 tin, truyền N lấy tối đa N tin và báo khi dữ liệu thiếu. Ứng dụng có quyền lịch sử cần duyệt trước khi gửi. Bản standalone có thêm biến tùy chọn `FB_PAGE_APP_ID`.
+
 - [Sức khỏe hệ thống 1.208.0](docs/ADMIN_SYSTEM_USER_GUIDE.md#22-sức-khỏe-hệ-thống) hiển thị xu hướng và đỉnh CPU, RAM, ổ đĩa trong phiên xem. Admin có thể lọc dịch vụ cần kiểm tra, xem số kết nối, nhận biết dữ liệu gián đoạn và tìm trong các nhóm lỗi gần đây bằng tiếng Việt không dấu. Bấm mã yêu cầu để mở nhật ký tương ứng. Giữ nguyên phân quyền và ngưỡng cảnh báo.
 
 - [Proxy & VPN 1.207.0](docs/OUTBOUND_PROXY_VPN.md) tự thêm dịch vụ dùng bộ gửi HTTP/HTTPS chung và tiện ích đã cài có quyền mạng vào Định tuyến. Tuyến mới kế thừa cấu hình hiện có. Có thể tìm theo tên hoặc mã, đặt tuyến riêng cho Facebook & Messenger và Quản lý Package. Quy tắc tiện ích vẫn còn khi gỡ và cài lại.

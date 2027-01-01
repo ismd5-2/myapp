@@ -684,6 +684,7 @@
     "test/unit/error-pages-ep3.test.js",
     "test/unit/facebook-agent.test.js",
     "test/unit/facebook-go-startup.test.js",
+    "test/unit/facebook-page.test.js",
     "test/unit/facebook.test.js",
     "test/unit/file-manager-sharing.test.js",
     "test/unit/files-layout-roles.test.js",

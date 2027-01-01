@@ -91,13 +91,15 @@ function config(channel, env = process.env) {
   if (channel === "page") {
     const {
       FB_PAGE_ID: account,
+      FB_PAGE_APP_ID: appId,
       FB_PAGE_ACCESS_TOKEN: token,
       FB_PAGE_APP_SECRET: key,
       FB_PAGE_VERIFY_TOKEN: verify
     } = env;
     if (!numeric(account) || ![token, key, verify].every(secret) || new Set([token, key, verify]).size !== 3)
       return null;
-    return { owner, channel, account, token, key, verify };
+    if (appId && !numeric(appId)) return null;
+    return { owner, channel, account, token, key, verify, ...(appId && { appId }) };
   }
   if (channel === "personal") {
     const { FB_PERSONAL_ID: account, FB_PERSONAL_BRIDGE_SECRET: key } = env;
