@@ -61,6 +61,24 @@ class MorpheComposeTest {
             section = section, page = 1,
             data = when (section) {
                 AdminSection.OVERVIEW -> overview
+                AdminSection.STREAMS -> AdminContent(emptyList(),listOf(AdminRow("","",stream=StreamUsage(
+                    StreamApp("1".repeat(12),"Demo",1,false,false,StreamLimits(25,10,5,10,5)),4,200,2,false))),
+                    streamState="online")
+                AdminSection.LANGUAGES -> AdminContent(emptyList(),listOf(AdminRow("vi","",setting=
+                    SettingEntry.Language("vi","Tiếng Việt",true,true,2000,21,5))))
+                AdminSection.MAIL_SERVER -> AdminContent(emptyList(),listOf(AdminRow("SMTP","",setting=
+                    SettingEntry.Mail(587,false,true,true,true,true))))
+                AdminSection.CONFIG_KEYS -> AdminContent(emptyList(),listOf(AdminRow("","",setting=
+                    SettingEntry.Config("site_language","string",true,false,false,2))))
+                AdminSection.CONFIG_CHANGES -> AdminContent(emptyList(),listOf(AdminRow("","",setting=
+                    SettingEntry.Change("2027-01-01T08:00:00Z",listOf("site_language")))))
+                AdminSection.API_KEYS -> AdminContent(emptyList(),listOf(AdminRow("","",apiEntry=
+                    ApiEntry.Credential("Demo","active",listOf("profile.read"),60,1,"",80,2,1,57))))
+                AdminSection.API_ROUTES -> AdminContent(emptyList(),listOf(AdminRow("","",apiEntry=
+                    ApiEntry.Route("GET","/api/admin",true,true))),apiSummary=ApiSummary(ApiControl.Recording(false)))
+                AdminSection.JOURNEY -> AdminContent(emptyList(),listOf(AdminRow("","",apiEntry=
+                    ApiEntry.Run("2027-01-01T08:00:00Z",true,false,"api",listOf(ProbeStep("api",55,"TIMEOUT"))))),
+                    apiSummary=ApiSummary(ApiControl.Schedule(true,2,"read",5)))
                 AdminSection.BACKUP_SPACE, AdminSection.POINTS, AdminSection.RECOVERY,
                 AdminSection.CONTINUITY, AdminSection.DR_STATUS -> {
                     val at = "2027-01-01T08:00:00.000Z"
@@ -213,7 +231,8 @@ class MorpheComposeTest {
                 AdminSection.USERS -> AdminContent(listOf(AdminRow("total", "3")), emptyList(), users = people)
                 AdminSection.SITE -> AdminContent(listOf(AdminRow("appName", "ISMD5"),
                     AdminRow("language", "vi")), emptyList(), sitePreferences = SitePreferences(
-                    "ISMD5", "Trang chủ ISMD5", "system", "skeleton", "vi"))
+                    "ISMD5", "Trang chủ ISMD5", "system", "skeleton", "vi"),
+                    clock=SiteClock("Asia/Ho_Chi_Minh","DD/MM/YYYY HH:mm:ss","a".repeat(64)))
                 AdminSection.SEO -> AdminContent(listOf(AdminRow("revision", "12"),
                     AdminRow("publishedRevision", "11")), emptyList(), seoDraft = SeoDraftSummary(
                     12, 11, "ISMD5", "Tin tức và hướng dẫn sử dụng dịch vụ."))

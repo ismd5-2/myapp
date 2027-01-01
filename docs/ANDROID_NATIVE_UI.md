@@ -30,6 +30,16 @@ Mục Hồ sơ cho phép đổi tên và mật khẩu, quản lý thông báo, x
 - Tạo và trả lời phiếu hỗ trợ, mở lại phiếu đã giải quyết hoặc chấm điểm. Dùng bộ chọn của hệ thống để đính kèm lần lượt tối đa năm ảnh. Bản nháp chỉ giữ trong bộ nhớ. Quản trị có thể ghi chú nội bộ khi có quyền.
 - Quản trị xem yêu cầu nạp tiền và hoa hồng theo quyền đọc. Chỉ người có quyền duyệt tương ứng được xác nhận quyết định. Đối soát khoản tiền thực nhận trước khi duyệt nạp.
 
+## Quản trị → Người dùng → Tra cứu hoạt động tài khoản
+
+Mở một tài khoản từ danh sách rồi chọn **Tra cứu hoạt động tài khoản**. Cần `users.read` và quyền tương ứng với từng nhóm. Chạm tên mục để xem tối đa 10 bản ghi gần nhất. Số trong ngoặc là số mục đã tải.
+
+- Phiếu hỗ trợ cần `support.write`.
+- Đơn hàng và quyền sử dụng đã cấp cần `commerce.read`. Mỗi danh sách có giới hạn riêng.
+- Giao dịch ví cần `wallets.read`. Kiểm tra chiều giao dịch trước khi đối chiếu số tiền.
+- Tiện ích đã gắn cần `addons.manage`.
+- Phiên còn hiệu lực cần `users.write`. Chỉ có thể thu hồi phiên của tài khoản người dùng thường khác đang hoạt động. Kiểm tra tài khoản và xác nhận. Máy chủ yêu cầu xác thực gần đây và sẽ đăng xuất **tất cả thiết bị**, kể cả phiên ngoài danh sách. Nếu danh sách vừa tải thay đổi, hãy tra cứu lại trước khi tiếp tục.
+
 ## Sự cố, hàng đợi và hỗ trợ
 
 - Trong Quản trị, chọn Vận hành. Tìm sự cố theo từ khóa, trạng thái và phân công. Khi có quyền đọc và ghi sự cố, có thể nhận sự cố còn mở chưa ai phụ trách hoặc trả lại sự cố của mình. Thời hạn được giữ nguyên. Máy chủ kiểm tra phiên bản phân công trước khi lưu.
@@ -73,6 +83,12 @@ Năm mục dưới đây cần `backups.read`. Chọn tải lại để lấy s�
 
 ## Quản trị → Website
 
+- **Ngày giờ Website** trong Thiết lập website cần `settings.read`. Để thay đổi, cần `settings.write`. Tìm múi giờ theo thành phố, chọn định dạng, kiểm tra ví dụ và xác nhận. Nếu cấu hình chung vừa thay đổi, tải lại trước khi chỉnh tiếp.
+- **Ngôn ngữ** cần `languages.read`. Lọc ngôn ngữ tắt, còn thiếu bản dịch hoặc đang chờ duyệt. Số đã dịch tính theo tổng số khóa trừ số còn thiếu.
+- **Cấu hình SMTP** cần `email.read`. Đối chiếu cổng, TLS và các trường đã đặt. Mở lịch sử SMTP trong Vận hành để kiểm tra kết nối nếu có `system.read`.
+- **Cấu hình theo khóa** cần `settings.read`. Tìm theo tên hoặc mô tả, lọc theo nguồn, tính công khai hoặc độ nhạy. Giá trị cấu hình không được hiển thị.
+- **Lịch sử cấu hình** cần `settings.read`. Tìm trên máy chủ theo khóa, ghi chú hoặc mã người thao tác. Mở rộng để xem đầy đủ tên khóa đã đổi.
+
 - **Lịch sử Website** cần `settings.read`. Xem 20 lần thay đổi gần nhất. Lọc cài đặt chung hoặc thông báo, tìm theo tên trường như `appName` hay `theme`. Ứng dụng chỉ hiển thị tên trường đã đổi và thời gian.
 - **Lịch gửi thông báo** cần `notifications.write`. Tra cứu 20 lượt gửi gần nhất của chính tài khoản theo tiêu đề và trạng thái. Số đã xử lý bao gồm số người bị bỏ qua. Kiểm tra tiêu đề, giờ và số người nhận trước khi xác nhận **Hủy gửi**. Chỉ lượt đang chờ và chưa xử lý mới được hủy. Máy chủ kiểm tra chủ sở hữu và trạng thái khi ghi. Không thể hoàn tác. Nếu mất kết nối, tải lại để kiểm tra trước khi thao tác tiếp.
 - **Lỗi HTTP** và **Lượt cài ứng dụng web** cần cả `settings.read` lẫn `analytics.read`. Khi tắt thống kê, màn hình báo tắt. Lọc lỗi theo 4xx, 5xx hoặc cảnh báo tăng đột biến của máy chủ. So sánh số lỗi trong 5 phút gần đây, 30 phút liền trước và 24 giờ qua. Số liệu cài đặt là sự kiện cài ứng dụng web có sự đồng ý thống kê trong 30 ngày, không bao gồm tải APK.
@@ -105,6 +121,26 @@ Cả năm màn hình chỉ đọc. Làm mới để lấy dữ liệu mới nh�
 - **Hạ tầng → Cân bằng tải** ghép máy theo mã phiên bản chạy (instance ID), đối chiếu vị trí định tuyến và đánh dấu máy chưa khớp. Dữ liệu bộ điều khiển cũ không dùng để kết luận máy đang nhận lưu lượng.
 - **Vận hành → Tình trạng SMTP** phân trang lịch sử theo con trỏ, tách lần kiểm tra kết nối, lần gửi và xác nhận cảnh báo. Xem cần `system.read`, kiểm tra kết nối cần thêm `email.write`.
 - **Website → Ứng dụng di động** tách cấu hình TWA khỏi ISMD5 Native. Kiểm tra khai báo App Links và Passkey theo đúng gói, chứng thư phát hành và quan hệ trong tệp công khai của website. Không thay đổi danh sách tin cậy. Kết quả khai báo không bảo đảm thiết bị đã xác minh tên miền hay đăng nhập được.
+
+## Quản trị → Kết nối → Ứng dụng thời gian thực
+
+- **Tìm ứng dụng** theo tên, mã ứng dụng hoặc mã chủ sở hữu trên máy chủ. Cần `api.read` và Website đã cấu hình Pusher.
+- **Theo dõi kết nối** đối chiếu số kết nối với hạn mức, sự kiện và số lần từ chối tại thời điểm tải. Chọn tải lại để cập nhật. Thiếu mẫu không có nghĩa là không có lưu lượng.
+- **Lịch sử sử dụng** xem 1 giờ theo phút, 24 giờ hoặc 168 giờ theo giờ. Mỗi trang tối đa 12 mẫu, mới nhất trước.
+- **Chặn hoặc bỏ chặn** theo từng ứng dụng. Bỏ chặn không tự bật ứng dụng đã được chủ sở hữu tạm dừng.
+- **Hạn mức** kiểm tra kết nối đồng thời, lượt phát và đọc mỗi giây, dung lượng và số kênh mỗi sự kiện.
+
+Khi chặn hoặc sửa hạn mức cần `api.write`, xác thực gần đây và lý do thay đổi. Đối chiếu đúng mã ứng dụng trước khi xác nhận vì thay đổi có thể ngắt kết nối. Nếu phiên bản đã thay đổi, tải lại để xem số liệu mới.
+
+## Quản trị → Kết nối → API
+
+Các màn hình cần `api.read`. Khi có thêm `api.write`, hãy đọc tác động và xác nhận trước khi thay đổi. Nếu cấu hình đã đổi, tải lại để kiểm tra.
+
+- **Khóa API** tìm theo tên hoặc tiền tố và lọc trạng thái trên máy chủ. Xem phạm vi quyền, hạn mức, thời điểm hết hạn và mức sử dụng 24 giờ. Không hiển thị giá trị khóa.
+- **Tuyến API** tìm theo phương thức hoặc đường dẫn. Lọc tuyến đang bật, đang tắt hoặc được bảo vệ. Bộ đếm yêu cầu thuộc tiến trình hiện tại.
+- **Ghi nhật ký API** bật hoặc tắt trong màn hình Tuyến API. Thay đổi áp dụng toàn hệ thống và giữ lại lịch sử cũ.
+- **Kiểm tra luồng người dùng** xem tối đa 20 lượt gần nhất, lỗi đầu tiên, thời gian từng bước và trạng thái dọn dữ liệu thử.
+- **Lịch kiểm tra** bật hoặc tắt khi vừa xác thực. Đối chiếu chế độ đọc hoặc thử nghiệm trước khi bật. Hệ thống có thể cập nhật sự cố sau mỗi lượt.
 
 ## Quản trị → Kết nối
 
@@ -144,7 +180,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Sáu nhóm điều hướng và 69 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 77 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.

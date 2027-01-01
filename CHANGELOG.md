@@ -1,6 +1,8 @@
 ## Chưa phát hành
 
-- [Ngôn ngữ 1.212.0](docs/FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12120) thêm cờ và danh sách quốc gia theo mã ngôn ngữ. Admin có thể tạm dừng hoặc tắt dịch tự động riêng từng ngôn ngữ, duyệt hàng loạt qua bản nháp và xóa khóa tự tạo sau khi xác nhận. Danh sách khóa chỉ mở nội dung khi chọn xem hoặc sửa.
+- [Ngôn ngữ 1.213.0](docs/FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130) thêm cờ và danh sách quốc gia theo mã ngôn ngữ. Admin có thể tạm dừng hoặc tắt dịch tự động riêng từng ngôn ngữ, duyệt hàng loạt qua bản nháp và xóa khóa tự tạo sau khi xác nhận. Danh sách khóa chỉ mở nội dung khi chọn xem hoặc sửa.
+
+- [Cửa hàng 1.212.0](docs/COMMERCE_M3.md) có ảnh đại diện, trang chi tiết, lọc theo danh mục và giỏ hàng hiển thị số dư. Quản trị có biểu mẫu tạo và sửa sản phẩm, gợi ý mã từ tên, chấp nhận mã viết hoa, báo mã trùng và nhắc nhập nội dung bàn giao. Có thể ngừng bán và đưa sản phẩm đủ điều kiện vào thùng rác trong một lần xác nhận. Tab Danh mục sản phẩm có tìm kiếm, thêm, sửa và xóa.
 
 - **Đăng nhập 1.211.1** giữ đích nội bộ trong `redirect` cho cả người dùng và quản trị viên khi đăng nhập bằng mật khẩu hoặc mã Telegram, kể cả qua 2FA và duyệt thiết bị. Mở lại liên kết khi đã đăng nhập cũng về đúng trang. Các bước xác minh email và đổi mật khẩu bắt buộc vẫn được ưu tiên.
 

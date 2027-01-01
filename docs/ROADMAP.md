@@ -1,6 +1,10 @@
-## [Nghiệm thu quản lý ngôn ngữ · 1.212.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12120)
+## [Nghiệm thu quản lý ngôn ngữ · 1.213.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130)
 
 Kiểm tra tên và cờ theo thị trường thực tế. Khi mở thêm ngôn ngữ, kiểm tra chi phí dịch trước khi bật, duyệt thử một nhóm qua nhiều trang và đối chiếu nội dung đã xuất bản. Trước khi xóa khóa tự tạo, kiểm tra nơi đang dùng khóa và giữ bản sao bản dịch.
+
+## [Nghiệm thu cửa hàng · 1.212.0](COMMERCE_M3.md)
+
+Trên bản phát hành, kiểm tra quyền xem ảnh bản nháp, sửa mã bị trùng, lọc và mở lại liên kết chi tiết, tăng giảm số lượng và thanh toán. Thử hủy thao tác xóa, khôi phục sản phẩm rồi bật bán lại. Xác nhận danh mục có sản phẩm vẫn được bảo vệ. Kiểm tra thêm bàn phím và thanh điều hướng dưới trên điện thoại thật.
 
 ## Kiểm tra hồi quy đăng nhập · 1.211.1
 

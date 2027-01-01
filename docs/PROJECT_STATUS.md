@@ -1,6 +1,10 @@
-## [Ngôn ngữ · 1.212.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12120)
+## [Ngôn ngữ · 1.213.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130)
 
 Admin có danh sách quốc gia, cờ và mã ngôn ngữ. Tạm dừng, tiếp tục và tắt dịch tự động tách riêng với hiển thị trên website. Các khóa mặc định thu gọn. Duyệt nhiều đề xuất dùng bản nháp riêng và xác nhận xuất bản. Chỉ xóa được khóa tự tạo đã kiểm tra phiên bản và không còn trong bản nháp.
+
+## [Cửa hàng và quản lý danh mục · 1.212.0](COMMERCE_M3.md)
+
+Giao diện web có ảnh sản phẩm, trang chi tiết và giỏ hàng cho phép chỉnh số lượng trực tiếp. Admin tạo và sửa sản phẩm trên biểu mẫu riêng, quản lý danh mục và chuyển sản phẩm đủ điều kiện vào thùng rác. Ảnh tải lên dùng cùng quyền xem với sản phẩm. Ảnh minh họa mặc định áp dụng cả cho dữ liệu cũ. Không cần đổi cấu hình hoặc chạy migration.
 
 ## Chuyển trang sau đăng nhập · 1.211.1
 

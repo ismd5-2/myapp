@@ -22,7 +22,7 @@
 7. Trong **Dịch tự động**, chọn ngôn ngữ đích và **Chế độ dịch**. Khi thêm ngôn ngữ, chế độ được lưu cùng ngôn ngữ. Để thay đổi chế độ hiện tại, bấm **Áp dụng chế độ dịch**. **Dịch hàng loạt** dùng nhóm và ô tìm kiếm của trình sửa, ẩn khi chọn dịch thủ công hoặc tắt ngôn ngữ. Cấu hình dịch vụ dùng chung có nút **Lưu** riêng.
 8. API `PUT /api/admin/languages/:code/enabled` nhận `enabled` kiểu boolean và `generation` từ schema quản trị. Các mục cũ mặc định đang bật. Tải lại khi nhận 409.
 
-### Quản lý khóa và dịch tự động từ 1.212.0
+### Quản lý khóa và dịch tự động từ 1.213.0
 
 - Trong **Thêm ngôn ngữ**, tìm quốc gia, ngôn ngữ hoặc mã rồi chọn dòng có cờ tương ứng. Chẳng hạn, Canada có cả `en-CA` và `fr-CA`. Kiểm tra tên hiển thị, mã và chế độ dịch trước khi lưu. Bạn vẫn có thể nhập thủ công. Các mã đã thêm được đánh dấu trong danh sách. Cờ theo vùng của mã. Với mã không ghi vùng, trình duyệt chọn vùng thông dụng.
 - **Tạm dừng dịch** ngăn các lượt dịch mới của ngôn ngữ đó và giữ chế độ hiện tại. **Tiếp tục dịch** kiểm tra lại phần thiếu, gồm cả khóa thêm trong lúc dừng. **Tắt dịch tự động** chuyển sang dịch thủ công sau khi xác nhận. Các thao tác này giữ nguyên công tắc hiển thị, nội dung đã xuất bản và đề xuất. Để bật lại, chọn chế độ tự xuất bản hoặc chờ duyệt trong **Dịch tự động** rồi áp dụng. Nhà cung cấp vẫn có thể tính phí cho yêu cầu đã gửi.

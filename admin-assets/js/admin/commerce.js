@@ -8,7 +8,10 @@
     const params = new URLSearchParams(location.search);
     const requested = params.get("shopTab");
     const canReconcile = ctx.hasGrant("wallets.read");
-    const view = requested === "orders" || (canReconcile && requested === "reconciliation") ? requested : "products";
+    const view =
+      requested === "categories" || requested === "orders" || (canReconcile && requested === "reconciliation")
+        ? requested
+        : "products";
     const reviewText = key => App.t(["admin_roadmap", key].join("."));
     const label = key => (key === "reconciliation" ? App.t("admin_roadmap.commerce_reconciliation") : t(key));
     let disposed = false,
@@ -16,13 +19,21 @@
       dirty = false,
       refreshing = null,
       pager,
-      productDraft,
-      editing,
+      draft,
+      editor,
+      createButton,
+      heading,
+      filters,
+      categoryFilter,
+      kindFilter,
+      categorySearch,
       body,
       tabs;
     let addons = [],
       categories = [],
       categoryHost;
+    const controller = new AbortController();
+    const read = url => request(url, { signal: controller.signal });
     const toast = (...messages) => {
       if (!disposed) App.toast(...messages);
     };
@@ -50,6 +61,9 @@
           options ? "form-select form-select-sm" : "form-control form-control-sm"
         );
       el.name = key;
+      if (options) el.dataset.uiSelect = key === "kind" ? "" : "search";
+      if (type === "textarea") el.dataset.uiAutosize = "";
+      if ((type === "text" && !options) || type === "textarea") el.dataset.uiMaxlength = "";
       if (options)
         for (const [v, text] of options) {
           const o = node("option", text);
@@ -61,7 +75,12 @@
         el.className = "form-check-input";
         el.checked = !!value;
       } else el.value = value;
-      label.append(node("span", t(key), "form-label d-block"), el);
+      const caption = node("span", t(key), "form-label d-block");
+      if (type === "checkbox") {
+        label.className = "form-check form-switch form-check-custom mb-3 gap-3";
+        caption.className = "form-check-label fw-semibold text-gray-800";
+        label.append(el, caption);
+      } else label.append(caption, el);
       form.append(label);
       return el;
     }
@@ -96,7 +115,7 @@
       const result = [];
       let cursor = null;
       do {
-        const page = await request(
+        const page = await read(
           base + "/categories?" + new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) })
         );
         result.push(...page.items);
@@ -105,21 +124,159 @@
       } while (cursor && !disposed);
       return result;
     }
-    async function editCategory(category = null) {
-      if (busy || disposed || !write) return;
+    function image(product) {
+      const img = node("img", "", "commerce-thumb");
+      img.alt = "";
+      img.loading = "lazy";
+      const fallback = "/media/shop/" + product.kind + ".svg";
+      img.src = product.imageUrl || fallback;
+      if (product.imageUrl)
+        img.addEventListener(
+          "error",
+          () => {
+            img.src = fallback;
+          },
+          { once: true }
+        );
+      return img;
+    }
+    function showEditor(form, title) {
+      editor = form;
+      body.hidden = true;
+      createButton.hidden = true;
+      heading.textContent = title;
+      panel.append(form);
+      App.ui?.mount(form);
+      draft = App.watchFormDraft?.(form);
+      heading.scrollIntoView({ block: "nearest" });
+      form.querySelector('input[name="name"], input[name="category_name"]')?.focus({ preventScroll: true });
+    }
+    function closeEditor() {
+      if (!editor) return;
+      cover?.cleanup();
+      cover = null;
+      draft?.destroy();
+      draft = null;
+      App.ui?.unmount(editor);
+      editor.remove();
+      editor = null;
+      createButton.hidden = false;
+      body.hidden = false;
+      heading.textContent = t("admin_title");
+      createButton.focus({ preventScroll: true });
+    }
+    function footer(form, save) {
+      const bar = node("div", "", "commerce-form-footer");
+      const cancel = button(App.t("common.cancel"), async () => {
+        if (busy || (draft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes"))))) return;
+        if (!disposed && !busy) closeEditor();
+      });
+      cancel.className = "btn btn-sm btn-light";
+      bar.append(cancel, save);
+      form.append(bar);
+    }
+    function setupCode(name, code, creating) {
+      name.required = code.required = true;
+      name.maxLength = 160;
+      code.maxLength = 60;
+      code.placeholder = t("autosku");
+      code.parentElement.append(node("span", t("code_hint"), "form-text d-block"));
+      let auto = creating;
+      const suggest = () =>
+        name.value
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/đ/g, "d")
+          .replace(/[^a-z0-9]+/g, "-")
+          .slice(0, 60)
+          .replace(/^-|-$/g, "");
+      name.addEventListener("input", () => {
+        if (auto) code.value = suggest();
+      });
+      code.addEventListener("input", () => {
+        auto = !code.value;
+      });
+      code.addEventListener("blur", () => {
+        code.value = code.value.trim().toLowerCase() || (auto ? suggest() : "");
+      });
+    }
+    function checkName(name, code) {
+      if (!name.value.trim()) {
+        name.focus();
+        toast(t("invalid_name"), true);
+        return false;
+      }
+      code.value = code.value.trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(code.value)) {
+        code.focus();
+        toast(t("code_hint"), true);
+        return false;
+      }
+      return true;
+    }
+    function editCategory(category = null) {
+      if (busy || disposed || !write || editor) return;
+      const form = node("form", "", "commerce-form");
+      form.dataset.shopCategoryForm = "";
+      const group = node("div", "", "commerce-section");
+      const name = field(group, "category_name", category?.name || "");
+      const slug = field(group, "category_slug", category?.slug || "");
+      setupCode(name, slug, !category);
+      const description = field(group, "description", category?.description || "", "textarea");
+      description.maxLength = 500;
+      description.rows = 4;
+      form.append(group);
+      const save = node("button", t("category_save"), "btn btn-sm btn-primary");
+      save.type = "submit";
+      footer(form, save);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (busy || disposed || !checkName(name, slug)) return;
+        busy = save.disabled = true;
+        try {
+          if (!(await App.ensureRecentAuth()) || disposed) return;
+          const data = {
+            name: name.value.trim(),
+            slug: slug.value,
+            description: description.value,
+            ...(category ? { revision: category.revision } : {})
+          };
+          name.disabled = slug.disabled = description.disabled = true;
+          await request(base + "/categories" + (category ? "/" + category.id : ""), {
+            method: category ? "PUT" : "POST",
+            body: data
+          });
+          if (disposed) return;
+          closeEditor();
+          toast(t("category_saved"));
+          await refresh();
+        } catch (error) {
+          if (error.data?.messageKey === "shop.stale") toast(t("category_changed"), true);
+          else fail(error);
+        } finally {
+          busy = save.disabled = name.disabled = slug.disabled = description.disabled = false;
+        }
+      });
+      showEditor(form, t(category ? "category_edit" : "category_new"));
+    }
+    async function discard(item, category = false) {
+      if (busy || disposed || editor || !write || !hasGrant("trash.write")) return;
       busy = true;
       try {
-        const name = await App.prompt(App.t("shop.category_name"), category?.name || "");
-        if (typeof name !== "string" || !name.trim()) return;
-        const slug = await App.prompt(App.t("shop.category_slug"), category?.slug || "");
-        if (typeof slug !== "string" || !slug.trim()) return;
-        const description = await App.prompt(App.t("shop.description"), category?.description || "");
-        if (typeof description !== "string" || !(await App.ensureRecentAuth()) || disposed) return;
-        await request(base + "/categories" + (category ? "/" + encodeURIComponent(category.id) : ""), {
-          method: category ? "PUT" : "POST",
-          body: { name, slug: slug.trim(), description, ...(category ? { revision: category.revision } : {}) }
+        const key = category ? "shop.category_confirm" : item.active ? "shop.confirm_unpublish" : "shop.confirm_delete";
+        if (
+          !(await App.confirm(App.t(key, { name: item.name }), { signal: controller.signal, waitForClose: true })) ||
+          disposed ||
+          !(await App.ensureRecentAuth()) ||
+          disposed
+        )
+          return;
+        await request(base + (category ? "/categories/" : "/products/") + item.id, {
+          method: "DELETE",
+          body: { revision: item.revision, ...(!category && { unpublish: item.active }) }
         });
-        toast(t("saved"));
+        toast(App.t("frontend.trash.moved_to_trash"));
         await refresh();
       } catch (error) {
         fail(error);
@@ -129,51 +286,102 @@
     }
     function renderCategories() {
       if (!categoryHost || disposed) return;
+      const term = categorySearch.value.trim().toLowerCase();
       categoryHost.replaceChildren();
-      if (write) categoryHost.append(button(App.t("shop.category_new"), () => editCategory()));
       for (const item of categories) {
-        const row = node(
-          "div",
-          "",
-          "d-flex flex-wrap gap-2 align-items-center justify-content-between border-bottom py-2"
-        );
-        row.append(node("span", item.name + " · " + item.slug, "text-break"));
+        if (term && ![item.name, item.slug].some(value => value.toLowerCase().includes(term))) continue;
+        const row = node("article", "", "commerce-category");
+        row.dataset.shopCategory = item.id;
+        const icon = node("i", "", "ki-outline ki-category fs-2 text-primary");
+        icon.setAttribute("aria-hidden", "true");
+        const details = node("div", "", "flex-grow-1 min-w-0");
+        details.append(node("h3", item.name, "fs-5 mb-1"), node("code", item.slug, "text-muted"));
+        if (item.description) details.append(node("p", item.description, "mt-2 mb-0 text-gray-700"));
+        row.append(icon, details);
         if (write) {
           const menu = [{ label: t("edit"), action: () => editCategory(item) }];
           if (hasGrant("trash.write"))
-            menu.push({
-              label: App.t("frontend.trash.category_move"),
-              danger: true,
-              action: async () => {
-                if (busy || disposed) return;
-                busy = true;
-                try {
-                  if (
-                    !(await App.confirm(App.t("frontend.trash.category_confirm"))) ||
-                    !(await App.ensureRecentAuth()) ||
-                    disposed
-                  )
-                    return;
-                  await request(base + "/categories/" + encodeURIComponent(item.id), {
-                    method: "DELETE",
-                    body: { revision: item.revision }
-                  });
-                  toast(App.t("frontend.trash.moved_to_trash"));
-                  await refresh();
-                } catch (error) {
-                  fail(error);
-                } finally {
-                  busy = false;
-                }
-              }
-            });
+            menu.push({ label: t("category_delete"), danger: true, action: () => discard(item, true) });
           row.append(App.actionMenu(menu));
         }
         categoryHost.append(row);
       }
+      if (!categoryHost.childElementCount)
+        categoryHost.append(
+          node("p", t(term ? "category_no_results" : "category_empty"), "text-muted text-center py-8")
+        );
     }
-    function productForm() {
-      let target = editing;
+    function imageField(parent, product, kind) {
+      const preview = image(product);
+      preview.className = "commerce-preview";
+      const input = node("input", "", "visually-hidden");
+      input.type = "file";
+      input.name = "imageUpload";
+      input.accept = "image/jpeg,image/png,image/webp";
+      const label = node("label", t("image_choose"), "btn btn-sm btn-light-primary");
+      label.append(input);
+      const remove = button(t("image_remove"), () => {
+        input.value = "";
+        cleared.checked = true;
+        cleared.dispatchEvent(new Event("change", { bubbles: true }));
+        update();
+      });
+      remove.className = "btn btn-sm btn-light-danger";
+      const cleared = node("input");
+      cleared.type = "checkbox";
+      cleared.name = "removeImage";
+      cleared.hidden = true;
+      const actions = node("div", "", "d-flex flex-wrap gap-2");
+      actions.append(label, remove, cleared);
+      parent.append(preview, actions, node("span", t("image_hint"), "form-text d-block mb-4"));
+      let original = product.imageUrl;
+      let localUrl;
+      function update() {
+        if (localUrl) URL.revokeObjectURL(localUrl);
+        const file = input.files[0];
+        localUrl = file ? URL.createObjectURL(file) : null;
+        const src = localUrl || (!cleared.checked && original);
+        preview.src = src || "/media/shop/" + kind.value + ".svg";
+        remove.hidden = !src;
+      }
+      input.addEventListener("change", () => {
+        if (input.files.length) {
+          const file = input.files[0];
+          if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+            input.value = "";
+            toast(t("image_invalid"), true);
+          } else cleared.checked = false;
+        }
+        update();
+      });
+      kind.addEventListener("change", update);
+      update();
+      return {
+        input,
+        remove,
+        refresh(url) {
+          original = url;
+          update();
+        },
+        cleanup() {
+          if (localUrl) URL.revokeObjectURL(localUrl);
+        },
+        async payload() {
+          if (!input.files.length) return cleared.checked ? { imageUpload: null } : {};
+          return {
+            imageUpload: await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(new Error(t("image_invalid")));
+              reader.readAsDataURL(input.files[0]);
+            })
+          };
+        }
+      };
+    }
+    let cover;
+    function productForm(target = null) {
+      if (busy || disposed || !write || editor) return;
       const p = target || {
         sku: "",
         name: "",
@@ -186,32 +394,27 @@
         days: 0,
         requirePurchase: false
       };
-      const form = node("form", "", "card card-body bg-light mb-5");
+      const form = node("form", "", "commerce-form");
       form.dataset.shopProductForm = "1";
-      form.append(node("h2", t(target ? "edit" : "new_product"), "fs-3"));
-      const group = key => {
-        const section = node("fieldset", "", "border-top pt-4 mt-3");
-        section.append(node("legend", t(key), "float-none w-auto fs-5 fw-semibold pe-3"));
-        const fields = node("div", "", "row row-cols-1 row-cols-md-2");
-        section.append(fields);
-        form.append(section);
-        return fields;
+      const layout = node("div", "", "commerce-fields");
+      const left = node("div"),
+        right = node("div");
+      layout.append(left, right);
+      form.append(layout);
+      const group = (parent, key) => {
+        const section = node("fieldset", "", "commerce-section");
+        section.append(node("legend", t(key), "float-none fs-5 fw-bold mb-4"));
+        parent.append(section);
+        return section;
       };
-      const info = group("product_information");
-      const pricing = group("product_pricing");
-      const fulfillment = group("product_fulfillment");
+      const info = group(left, "product_information");
+      const fulfillment = group(left, "product_fulfillment");
+      const picture = group(right, "image");
+      const pricing = group(right, "product_pricing");
       const fields = {};
-      for (const [section, key, type] of [
-        [info, "sku", "text"],
-        [info, "name", "text"],
-        [info, "description", "textarea"],
-        [pricing, "price", "number"],
-        [pricing, "active", "checkbox"],
-        [fulfillment, "delivery", "textarea"],
-        [fulfillment, "days", "number"],
-        [fulfillment, "requirePurchase", "checkbox"]
-      ])
-        fields[key] = field(section, key, p[key], type);
+      fields.name = field(info, "name", p.name);
+      fields.sku = field(info, "sku", p.sku);
+      setupCode(fields.name, fields.sku, !target);
       fields.kind = field(
         info,
         "kind",
@@ -223,6 +426,17 @@
         ["", App.t("shop.category_none")],
         ...categories.map(category => [category.id, category.name])
       ]);
+      fields.description = field(info, "description", p.description, "textarea");
+      fields.description.rows = 3;
+      fields.delivery = field(fulfillment, "delivery", p.delivery, "textarea");
+      fields.delivery.rows = 3;
+      fields.delivery.parentElement.append(node("span", t("delivery_hint"), "form-text d-block"));
+      fields.price = field(pricing, "price", p.price, "number");
+      fields.active = field(pricing, "active", p.active, "checkbox");
+      pricing.append(node("span", t("sale_hint"), "form-text d-block"));
+      fields.days = field(fulfillment, "days", p.days, "number");
+      fields.requirePurchase = field(fulfillment, "requirePurchase", p.requirePurchase, "checkbox");
+      cover = imageField(picture, p, fields.kind);
       fields.addon = field(fulfillment, "addon", p.addon, "text", [
         ["", t("none")],
         ...addons.map(a => [a._id, (a.manifest?.name || a._id) + (a.enabled ? "" : " (" + t("inactive") + ")")])
@@ -231,12 +445,8 @@
       fields.price.max = "1000000000000";
       fields.days.min = "0";
       fields.days.max = "3650";
-      fields.sku.maxLength = 60;
-      fields.name.maxLength = 160;
       fields.description.maxLength = 2000;
       fields.delivery.maxLength = 10000;
-      fields.sku.required = true;
-      fields.name.required = true;
       fields.price.required = true;
       const sync = () => {
         for (const [key, hidden] of [
@@ -244,14 +454,19 @@
           ["requirePurchase", fields.kind.value !== "addon"],
           ["days", fields.kind.value === "digital"]
         ]) {
-          fields[key].disabled = hidden;
+          fields[key].disabled = hidden || (key === "addon" && !!target?.sales);
           fields[key].parentElement.classList.toggle("d-none", hidden);
         }
+        fields.sku.disabled = fields.kind.disabled = !!target?.sales;
         fields.addon.required = fields.kind.value === "addon";
+        fields.delivery.required = fields.active.checked && fields.kind.value !== "addon";
       };
       fields.kind.addEventListener("change", sync);
+      fields.active.addEventListener("change", sync);
       sync();
-      form.append(node("p", t("product_hint"), "text-gray-700 fs-7"));
+      if (target?.sales) info.append(node("p", t("identity_locked"), "form-text"));
+      const addonNote = node("p", t("product_hint"), "form-text");
+      fields.addon.parentElement.append(addonNote);
       const save = node("button", t("save_product"), "btn btn-sm btn-primary align-self-start");
       save.type = "submit";
       save.dataset.shopSave = "1";
@@ -264,7 +479,7 @@
         if (!target || disposed) return;
         loadLatest.disabled = true;
         try {
-          const latest = await request(base + "/products/" + encodeURIComponent(target.id));
+          const latest = await read(base + "/products/" + encodeURIComponent(target.id));
           if (disposed || !form.isConnected) return;
           for (const [key, control] of Object.entries(fields)) {
             if (control.type === "checkbox") {
@@ -273,7 +488,7 @@
               control.value = String(latest[key] ?? "");
             }
           }
-          sync();
+          cover.refresh(latest.imageUrl);
           comparison.replaceChildren(
             ...Object.keys(fields)
               .filter(key => target[key] !== latest[key])
@@ -293,7 +508,7 @@
               })
           );
           target = latest;
-          editing = latest;
+          sync();
           save.disabled = false;
           message.textContent = t("review_product_revision");
           loadLatest.hidden = true;
@@ -304,10 +519,17 @@
         }
       });
       conflict.append(message, comparison, loadLatest);
-      form.append(conflict, save);
+      form.append(conflict);
+      footer(form, save);
       form.addEventListener("submit", async event => {
         event.preventDefault();
-        if (busy || disposed || save.disabled) return;
+        if (busy || disposed || save.disabled || !checkName(fields.name, fields.sku)) return;
+        if (fields.delivery.required && !fields.delivery.value.trim()) {
+          fields.delivery.focus();
+          return toast(t("delivery_required"), true);
+        }
+        if (fields.description.value.length > 2000 || fields.delivery.value.length > 10000)
+          return toast(t("invalid_product"), true);
         busy = true;
         save.disabled = true;
         try {
@@ -327,25 +549,26 @@
             requirePurchase: fields.kind.value === "addon" && fields.requirePurchase.checked,
             ...(target ? { revision: target.revision } : {})
           };
-          const disabled = Object.values(fields).map(control => control.disabled);
-          Object.values(fields).forEach(control => {
+          const controls = [...Object.values(fields), cover.input, cover.remove];
+          const previous = controls.map(control => control.disabled);
+          controls.forEach(control => {
             control.disabled = true;
           });
           try {
+            Object.assign(data, await cover.payload());
+            if (disposed) return;
             await request(base + "/products" + (target ? "/" + target.id : ""), {
               method: target ? "PUT" : "POST",
               body: data
             });
           } finally {
-            Object.values(fields).forEach((control, i) => {
-              control.disabled = disabled[i];
+            controls.forEach((control, i) => {
+              control.disabled = previous[i];
             });
           }
-          productDraft?.markClean();
-          editing = null;
-          delete form.dataset.shopRevision;
-          form.remove();
-          toast(t("saved"));
+          if (disposed) return;
+          closeEditor();
+          toast(t(data.active ? "product_saved" : "product_hidden"));
           await refresh();
         } catch (e) {
           if (target && e.status === 409 && e.data?.messageKey === "shop.stale") {
@@ -354,30 +577,17 @@
             comparison.replaceChildren();
             message.textContent = e.message;
             loadLatest.hidden = false;
-          } else fail(e);
+          } else {
+            if (e.data?.messageKey === "shop.duplicate_sku") fields.sku.focus();
+            if (e.data?.messageKey === "shop.category_missing") await refresh().catch(fail);
+            fail(e);
+          }
         } finally {
           busy = false;
           save.disabled = !conflict.hidden && !loadLatest.hidden;
-          render();
         }
       });
-      body.append(form);
-      productDraft = App.watchFormDraft?.(form);
-    }
-    async function openProduct(target = null) {
-      if (busy || disposed) return;
-      if (target?.id !== editing?.id) {
-        if (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes")))) return;
-        if (busy || disposed) return;
-        productDraft?.destroy();
-        productDraft = null;
-        editing = target;
-        body.querySelector("[data-shop-product-form]")?.remove();
-        render();
-      }
-      const firstField = body.querySelector("[data-shop-product-form] input");
-      firstField?.scrollIntoView({ block: "center" });
-      firstField?.focus({ preventScroll: true });
+      showEditor(form, t(target ? "edit_product" : "new_product"));
     }
     function renderProduct(p, target) {
       const row = node("tr");
@@ -390,8 +600,12 @@
           "badge text-gray-800 " + (p.active ? "badge-light-success" : "badge-light")
         )
       );
+      const name = node("td", "", "ps-4");
+      const title = node("div", "", "d-flex gap-3 align-items-center fw-semibold text-break");
+      title.append(image(p), node("span", p.name));
+      name.append(title);
       row.append(
-        node("td", p.name, "fw-semibold text-break ps-4"),
+        name,
         node("td", p.sku, "font-monospace text-break"),
         node(
           "td",
@@ -403,27 +617,11 @@
       );
       if (write) {
         const actions = node("td");
-        const menu = [{ label: t("edit"), action: () => openProduct(p) }];
-        if (hasGrant("trash.write") && !p.active && p.sales === 0 && p.kind !== "addon")
-          menu.push({
-            label: App.t("frontend.trash.move_product"),
-            danger: true,
-            action: async () => {
-              try {
-                if (
-                  !(await App.confirm(App.t("frontend.trash.confirm_move_product"))) ||
-                  !(await App.ensureRecentAuth()) ||
-                  disposed
-                )
-                  return;
-                await request(base + "/products/" + encodeURIComponent(p.id), { method: "DELETE" });
-                toast(App.t("frontend.trash.moved_to_trash"));
-                await refresh();
-              } catch (error) {
-                fail(error);
-              }
-            }
-          });
+        const menu = [{ label: t("edit"), action: () => productForm(p) }];
+        if (p.active) menu.push({ label: t("product_preview"), href: "/shop?tab=catalog&product=" + p.id });
+        if (hasGrant("trash.write") && p.sales === 0 && p.kind !== "addon") {
+          menu.push({ divider: true }, { label: t("delete_product"), danger: true, action: () => discard(p) });
+        }
         actions.append(App.actionMenu(menu));
         row.append(actions);
       }
@@ -476,21 +674,24 @@
       list.append(card);
     }
     const list = node(view === "products" ? "tbody" : "div", "", view === "orders" ? "d-flex flex-column gap-3" : "");
-    function render() {
-      if (disposed || view !== "products") return;
-      const form = body.querySelector("[data-shop-product-form]");
-      if (
-        form?.dataset.shopRevision ||
-        productDraft?.isDirty() ||
-        (form?.contains(document.activeElement) && document.activeElement.tagName !== "BUTTON")
-      )
-        return;
-      productDraft?.destroy();
-      productDraft = null;
-      form?.remove();
-      if (write) productForm();
+    function refreshOptions() {
+      const selected = categoryFilter.value;
+      categoryFilter.replaceChildren(
+        new Option(t("category_all"), ""),
+        ...categories.map(item => new Option(item.name, item.id))
+      );
+      categoryFilter.value = categories.some(item => item.id === selected) ? selected : "";
+      if (!editor || view !== "products") return;
+      const select = editor.elements.namedItem("category");
+      const current = select.value;
+      select.replaceChildren(
+        new Option(t("category_none"), ""),
+        ...categories.map(item => new Option(item.name, item.id))
+      );
+      if (current && !categories.some(item => item.id === current))
+        select.append(new Option(t("category_missing"), current));
+      select.value = current;
     }
-
     async function refresh() {
       dirty = true;
       if (refreshing) return refreshing;
@@ -498,11 +699,15 @@
         do {
           dirty = false;
           if (view === "products") {
-            [addons, categories] = await Promise.all([request(base + "/addons"), loadCategories()]);
+            [addons, categories] = await Promise.all([write ? read(base + "/addons") : [], loadCategories()]);
+            refreshOptions();
+          } else if (view === "categories") {
+            categories = await loadCategories();
             renderCategories();
           }
           if (disposed) return;
-          render();
+          if (createButton) createButton.disabled = false;
+          if (view === "categories") continue;
           if (pager) await (view === "products" ? pager.refresh() : pager.reload());
           else {
             pager = createPager();
@@ -523,7 +728,7 @@
       tabs = node("nav", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 gap-3 mb-5");
       tabs.setAttribute("role", "tablist");
       tabs.dataset.uiTablist = "";
-      for (const key of ["products", "orders", ...(canReconcile ? ["reconciliation"] : [])]) {
+      for (const key of ["products", "categories", "orders", ...(canReconcile ? ["reconciliation"] : [])]) {
         const url = new URL(location.href);
         url.searchParams.set("shopTab", key);
         url.searchParams.delete("focusOrder");
@@ -536,20 +741,42 @@
         tabs.append(link);
       }
       const toolbar = node("div", "", "admin-view-heading mb-5");
-      toolbar.append(node("h2", t("admin_title"), "me-auto mb-0"));
-      toolbar.append(button(t("refresh"), changed));
-      if (view === "products" && write) {
-        const create = button(t("new_product"), () => openProduct());
-        create.className = "btn btn-sm btn-primary";
-        toolbar.append(create);
+      heading = node("h2", t("admin_title"), "me-auto mb-0");
+      toolbar.append(heading, button(t("refresh"), changed));
+      if (write && (view === "products" || view === "categories")) {
+        createButton = button(t(view === "products" ? "new_product" : "category_new"), () =>
+          view === "products" ? productForm() : editCategory()
+        );
+        createButton.dataset.shopCreate = view;
+        createButton.className = "btn btn-sm btn-primary";
+        createButton.prepend(node("i", "", "ki-outline ki-plus fs-4"));
+        createButton.disabled = true;
+        toolbar.append(createButton);
       }
       body = node("div");
-      if (view === "products") {
-        const categoryPanel = node("details", "", "card border p-4 mb-4");
-        categoryPanel.append(node("summary", App.t("shop.categories"), "fw-semibold cursor-pointer"));
-        categoryHost = node("div", "", "mt-3");
-        categoryPanel.append(categoryHost);
-        body.append(categoryPanel);
+      if (view === "categories") {
+        categorySearch = node("input", "", "form-control form-control-sm mb-3");
+        categorySearch.type = "search";
+        categorySearch.placeholder = t("category_search");
+        categorySearch.setAttribute("aria-label", t("category_search"));
+        categorySearch.addEventListener("input", renderCategories);
+        categoryHost = node("div");
+        body.append(categorySearch, categoryHost);
+      } else if (view === "products") {
+        body.className = "commerce-list";
+        filters = node("div", "", "commerce-filters");
+        const filter = (label, options) => {
+          const select = node("select", "", "form-select form-select-sm");
+          select.setAttribute("aria-label", t(label));
+          select.dataset.uiSelect = label === "category" ? "search" : "";
+          for (const [value, key] of options) select.append(new Option(t(key), value));
+          select.addEventListener("change", () => pager?.reload().catch(fail));
+          filters.append(select);
+          return select;
+        };
+        categoryFilter = filter("category", [["", "category_all"]]);
+        kindFilter = filter("kind", [["", "all_kinds"], ...["digital", "service", "addon"].map(key => [key, key])]);
+        body.append(filters);
         const wrapper = node("div", "", "table-responsive mb-5");
         wrapper.tabIndex = 0;
         wrapper.setAttribute("role", "region");
@@ -569,9 +796,10 @@
       } else body.append(list);
       panel.append(toolbar, tabs, body);
       App.ui?.mount(tabs);
+      if (filters) App.ui?.mount(filters);
       if (view === "products") list.dataset.ui3ShopProducts = "1";
       else if (view === "orders") list.dataset.ui3ShopOrders = "1";
-      else list.dataset.commerceReconciliation = "1";
+      else if (view === "reconciliation") list.dataset.commerceReconciliation = "1";
       App.socket?.on("admin:commerce-changed", changed);
       App.socket?.on("connect", changed);
       await refresh();
@@ -610,6 +838,8 @@
                 new URLSearchParams({
                   limit,
                   q: query.q || "",
+                  ...(kindFilter.value && { kind: kindFilter.value }),
+                  ...(categoryFilter.value && { category: categoryFilter.value }),
                   ...(numbered ? { page } : cursor ? { cursor } : {})
                 }),
               { signal }
@@ -643,8 +873,12 @@
       cleanup() {
         disposed = true;
         if (tabs) App.ui?.unmount(tabs);
+        if (filters) App.ui?.unmount(filters);
         pager?.destroy();
-        productDraft?.destroy();
+        controller.abort();
+        draft?.destroy();
+        cover?.cleanup();
+        if (editor) App.ui?.unmount(editor);
         App.socket?.off("admin:commerce-changed", changed);
         App.socket?.off("connect", changed);
       }

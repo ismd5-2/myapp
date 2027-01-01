@@ -66,6 +66,14 @@ enum class AdminSection(
     TELEGRAM(AdminGroup.CONNECTIONS, "telegram.read", "/api/admin/core/telegram", true),
     FACEBOOK(AdminGroup.CONNECTIONS, "mcp.read", "/api/admin/core/mcp/facebook/accounts", true),
     MCP(AdminGroup.CONNECTIONS, "mcp.read", "/api/admin/core/mcp", true),
+    API_KEYS(AdminGroup.CONNECTIONS, "api.read", "/api/admin/core/api-management", true),
+    API_ROUTES(AdminGroup.CONNECTIONS, "api.read", "/api/admin/core/api-monitor/overview", true),
+    JOURNEY(AdminGroup.CONNECTIONS, "api.read", "/api/admin/core/api-monitor/journey"),
+    LANGUAGES(AdminGroup.WEBSITE, "languages.read", "/api/admin/languages/schema", true),
+    MAIL_SERVER(AdminGroup.WEBSITE, "email.read", "/api/admin/smtp"),
+    CONFIG_KEYS(AdminGroup.WEBSITE, "settings.read", "/api/admin/configs/center/items", true),
+    CONFIG_CHANGES(AdminGroup.WEBSITE, "settings.read", "/api/admin/configs/center/history", true),
+    STREAMS(AdminGroup.CONNECTIONS, "api.read", "/api/admin/realtime/apps", true),
     FCM(AdminGroup.CONNECTIONS, "secrets.read", "/api/admin/core/fcm", true),
     API_HISTORY(AdminGroup.INFRA, "api.read", "/api/admin/core/api-monitor/history", true),
     TRACING(AdminGroup.INFRA, "system.read", "/api/admin/core/tracing/alerts", true),
@@ -100,7 +108,8 @@ data class AdminRow(val title: String, val detail: String, val id: String? = nul
                     val infra: Infrastructure? = null, val connection: AdminConnection? = null,
                     val release: ReleaseEntry? = null, val record: DataRecord? = null,
                     val diagnostic: TaskRecord? = null, val website: WebsiteRecord? = null,
-                    val recovery: RecoveryRecord? = null)
+                    val recovery: RecoveryRecord? = null, val apiEntry: ApiEntry? = null,
+                    val setting: SettingEntry? = null, val stream: StreamUsage? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -235,7 +244,8 @@ data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, v
     val drill: DrillResult? = null, val partial: Boolean = false, val recording: Boolean? = null,
     val snapshotState: String? = null, val fcm: PushConfig? = null,
     val releaseStatus: ReleaseStatus? = null, val database: DatabaseSummary? = null,
-    val report: TaskReport? = null)
+    val report: TaskReport? = null, val apiSummary: ApiSummary? = null, val clock: SiteClock? = null,
+    val streamState: String? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
@@ -350,6 +360,7 @@ object AdminContract {
             total != null -> page * 20 < total
             else -> source.size >= 20
         }
-        return AdminContent(metrics, rows, more, sitePreferences, seoDraft, announcement, users, cursor)
+        return AdminContent(metrics, rows, more, sitePreferences, seoDraft, announcement, users, cursor,
+            clock = if (section == AdminSection.SITE && obj != null) SiteClock.from(obj) else null)
     }
 }

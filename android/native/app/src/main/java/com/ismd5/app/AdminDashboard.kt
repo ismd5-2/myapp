@@ -69,6 +69,14 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.TELEGRAM -> R.string.channel_telegram
     AdminSection.FACEBOOK -> R.string.channel_facebook
     AdminSection.MCP -> R.string.channel_mcp
+    AdminSection.API_KEYS -> R.string.ac_keys
+    AdminSection.API_ROUTES -> R.string.ac_routes
+    AdminSection.JOURNEY -> R.string.ac_journey
+    AdminSection.CONFIG_KEYS -> R.string.cfg_keys
+    AdminSection.CONFIG_CHANGES -> R.string.cfg_changes
+    AdminSection.LANGUAGES -> R.string.cfg_languages
+    AdminSection.MAIL_SERVER -> R.string.cfg_mail
+    AdminSection.STREAMS -> R.string.rt_apps
     AdminSection.FCM -> R.string.channel_fcm
     AdminSection.STUCK -> R.string.tr_stuck
     AdminSection.LOCKS -> R.string.tr_locks
@@ -471,7 +479,12 @@ internal fun metricLabel(key: String) = when (key) {
         FileListScreen(files, busy, padding, drill)
         return
     }
-    data?.drill?.let { InsightDialog(it, busy, drill) }
+    data?.drill?.let {
+        if (it is com.ismd5.core.DrillResult.Account) {
+            if (section == AdminSection.USERS && selectedUser == it.report.user && section.permitted(access))
+                AccountReviewDialog(it.report,access,currentUserId,busy,drill)
+        } else InsightDialog(it, busy, drill)
+    }
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -492,6 +505,8 @@ internal fun metricLabel(key: String) = when (key) {
     val seoDraft = data?.seoDraft
     val announcement = data?.announcement
     val editable = (section == AdminSection.SITE && access.can("settings.write")) ||
+        (section == AdminSection.STREAMS && access.can("api.write") && data?.rows?.isNotEmpty() == true) ||
+        (data?.apiSummary != null && access.can("api.write")) ||
         (section == AdminSection.DELIVERIES && access.can("notifications.write") && data?.rows?.any {
             (it.website as? com.ismd5.core.WebsiteRecord.Delivery)?.cancellable == true
         } == true) ||
@@ -576,6 +591,9 @@ internal fun metricLabel(key: String) = when (key) {
                         OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
                     }
                 } else if (data != null) {
+                    data.apiSummary?.let { MorphePanel { ApiSummaryCard(it,access,busy,drill) } }
+                    data.clock?.let { MorphePanel { SiteClockEditor(it,access,busy,drill) } }
+                    data.streamState?.let { Caption(stringResource(streamStatus(it))) }
                     data.report?.let { MorphePanel { TaskReportCard(it) } }
                     data.database?.let { MorphePanel { DatabaseCard(it, section) } }
                     data.releaseStatus?.let { MorphePanel { ReleaseStatusCard(it,access,busy,drill) } }
@@ -614,6 +632,10 @@ internal fun metricLabel(key: String) = when (key) {
                             UsersPanel(data.users, userQuery, selectedUser, userActivity, userActivityError,
                                 busy, searchUsers, selectUser, backToUsers, retryUserActivity,
                                 canWriteUsers, currentUserId, updateUser)
+                            if (selectedUser != null && com.ismd5.core.ReviewArea.entries.any { access.can(it.grant) })
+                                OutlinedButton({ drill(AdminDrill.UserReview(selectedUser)) },enabled=!busy) {
+                                    Text(stringResource(R.string.ur_open))
+                                }
                         }
                     }
                     if (section != AdminSection.USERS) data.rows.forEach { row ->
@@ -626,6 +648,9 @@ internal fun metricLabel(key: String) = when (key) {
                                         IncidentTransition(item, busy, drill)
                                 }
                                 row.recovery != null -> RecoveryCard(requireNotNull(row.recovery))
+                                row.apiEntry != null -> ApiEntryCard(requireNotNull(row.apiEntry))
+                                row.setting != null -> SettingsCard(requireNotNull(row.setting))
+                                row.stream != null -> StreamCard(requireNotNull(row.stream),access,busy,drill)
                                 row.website != null -> key(row.website, access, currentUserId) {
                                     WebsiteCard(row, requireNotNull(row.website), access, busy, drill)
                                 }
