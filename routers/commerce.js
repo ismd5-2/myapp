@@ -13,6 +13,9 @@ api.use((req, res, next) => {
 api.get("/categories", async (req, res) => res.apiSuccess(await categories.list(req)));
 api.get("/products", async (req, res) => res.apiSuccess(await service.catalog(req)));
 api.get("/products/:id", async (req, res) => res.apiSuccess(await service.customerProduct(req, req.params.id)));
+api.get("/products/:id/image", async (req, res) =>
+  res.type("image/webp").send(await service.productImage(req, req.params.id))
+);
 api.get("/cart", async (req, res) => res.apiSuccess(await service.getCart(req)));
 api.put("/cart", rateLimit({ windowMs: 60000, max: 30, scope: "shop-cart" }), async (req, res) =>
   res.apiSuccess(await service.setCart(req, req.body))
@@ -42,12 +45,15 @@ admin.delete("/categories/:id", recentAuth, async (req, res) =>
 );
 admin.get("/products", async (req, res) => res.apiSuccess(await service.catalog(req, true)));
 admin.get("/products/:id", async (req, res) => res.apiSuccess(await service.adminProduct(req, req.params.id)));
+admin.get("/products/:id/image", async (req, res) =>
+  res.type("image/webp").send(await service.productImage(req, req.params.id, true))
+);
 admin.post("/products", recentAuth, async (req, res) => res.apiSuccess(await service.saveProduct(req, null, req.body)));
 admin.put("/products/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await service.saveProduct(req, req.params.id, req.body))
 );
 admin.delete("/products/:id", recentAuth, async (req, res) =>
-  res.apiSuccess(await service.discardProduct(req, req.params.id))
+  res.apiSuccess(await service.discardProduct(req, req.params.id, req.body))
 );
 admin.get("/reconciliation", async (req, res) =>
   res.apiSuccess(await require("../services/adminReview").reconcile(req, req.query))

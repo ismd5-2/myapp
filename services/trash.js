@@ -269,7 +269,7 @@ async function discard(resource, filter, req, own = false, options = {}) {
     if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");
     // Includes soft-deleted products, so restoring one cannot introduce a dangling category.
     if (await require("../models/CommerceProduct").exists({ category: current._id }).session(options.session))
-      throw new AppError(409, "errors.validation");
+      throw new AppError(409, "shop.category_in_use");
   }
   if (resource === "core.permission-roles") {
     if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");

@@ -1,3 +1,7 @@
+## [Nghiệm thu cửa hàng · 1.212.0](COMMERCE_M3.md)
+
+Trên bản phát hành, kiểm tra quyền xem ảnh bản nháp, sửa mã bị trùng, lọc và mở lại liên kết chi tiết, tăng giảm số lượng và thanh toán. Thử hủy thao tác xóa, khôi phục sản phẩm rồi bật bán lại. Xác nhận danh mục có sản phẩm vẫn được bảo vệ. Kiểm tra thêm bàn phím và thanh điều hướng dưới trên điện thoại thật.
+
 ## Kiểm tra hồi quy đăng nhập · 1.211.1
 
 Từ phiên khách, mở `/support/tickets` và đăng nhập bằng tài khoản thường hoặc quản trị viên đã xác minh. Kiểm tra cả liên kết có tham số và phần sau dấu `#`, phiên đã đăng nhập, 2FA, duyệt thiết bị và đích ngoài website. Giữ thứ tự xác minh email, đổi mật khẩu bắt buộc rồi mới về trang đích.

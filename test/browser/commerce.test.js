@@ -9,6 +9,53 @@ const createApp = require("../../app"),
   Order = require("../../models/CommerceOrder"),
   services = require("../../services"),
   commerce = require("../../services/commerce");
+
+async function manageCategoriesAndDeleteProduct(page, row) {
+  const click = async selector => {
+    await page.waitForSelector(selector, { visible: true });
+    await page.$eval(selector, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.locator(selector).click();
+  };
+  const submit = async (selector, method, resource) => {
+    const response = page.waitForResponse(
+      res => res.request().method() === method && res.url().includes("/api/admin/commerce/" + resource)
+    );
+    await click(selector);
+    assert.equal((await response).status(), 200);
+  };
+  await page.waitForSelector("[data-shop-product-form]", { hidden: true });
+  await page.waitForNetworkIdle({ idleTime: 300 });
+  await click(row + " .dropdown-toggle");
+  await click(row + " .dropdown-item.text-danger");
+  await click(".swal2-cancel");
+  await page.waitForSelector(".swal2-container", { hidden: true });
+  assert.ok(await page.$(row));
+  await click(row + " .dropdown-toggle");
+  await click(row + " .dropdown-item.text-danger");
+  await submit(".swal2-confirm", "DELETE", "products/");
+  await page.waitForSelector(".swal2-container", { hidden: true });
+  await page.waitForSelector(row, { hidden: true });
+  await click('[data-shop-tab="categories"]');
+  await click('[data-shop-create="categories"]:not(:disabled)');
+  const form = "[data-shop-category-form]";
+  await page.locator(form + " [name=category_name]").fill("Đồ họa");
+  assert.equal(await page.$eval(form + " [name=category_slug]", el => el.value), "do-hoa");
+  await submit(form + " [type=submit]", "POST", "categories");
+  const item = "[data-shop-category]";
+  await page.waitForSelector(item);
+  await page.waitForNetworkIdle({ idleTime: 300 });
+  await click(item + " .dropdown-toggle");
+  await click(item + " .dropdown-item");
+  await page.locator(form + " [name=category_name]").fill("Thiết kế");
+  await submit(form + " [type=submit]", "PUT", "categories/");
+  await page.waitForFunction(() => document.querySelector("[data-shop-category]")?.textContent.includes("Thiết kế"));
+  await page.waitForNetworkIdle({ idleTime: 300 });
+  await click(item + " .dropdown-toggle");
+  await click(item + " .dropdown-item.text-danger");
+  await submit(".swal2-confirm", "DELETE", "categories/");
+  await page.waitForSelector(".swal2-container", { hidden: true });
+  await page.waitForSelector(item, { hidden: true });
+}
 test(
   "shop Metronic vi/en 390/1280: product form, cart, wallet purchase, private text, realtime, cancellation, refund and lost response retry",
   { timeout: 600000 },
@@ -100,14 +147,18 @@ test(
             url: base
           });
           await admin.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
-          await admin.waitForSelector("[data-shop-product-form]");
+          await admin.waitForSelector('[data-shop-create="products"]:not(:disabled)');
           await admin.waitForNetworkIdle({ idleTime: 300 });
           assert.ok(adminScripts.has("/api/admin/assets/js/admin/commerce.js"));
           assert.ok(!adminScripts.has("/js/shop.js"));
           if (lang === "vi" && width === 390 && matrixTheme === "light") {
-            await admin.locator('[name="sku"]').fill("browser_created");
+            await admin.locator('[data-shop-create="products"]').click();
+            await admin.waitForSelector("[data-shop-product-form]", { visible: true });
+            await admin.locator('[name="sku"]').fill("BROWSER_CREATED");
             await admin.locator('[name="name"]').fill("Created through UI");
             await admin.locator('[name="delivery"]').fill("Private receipt");
+            await (await admin.$('[name="imageUpload"]')).uploadFile("public/media/illustrations/lake.png");
+            await admin.waitForFunction(() => document.querySelector(".commerce-preview")?.src.startsWith("blob:"));
             // The fixed mobile footer is outside viewport intersection checks.
             // Scroll the real submit button clear of the footer, then verify its hit target.
             await admin.$eval("[data-shop-save]", el => el.scrollIntoView({ block: "center" }));
@@ -132,6 +183,8 @@ test(
             await admin.waitForNetworkIdle({ idleTime: 300 });
             const created = (await commerce.catalog({}, true)).find(item => item.sku === "browser_created");
             const row = '[data-shop-product="' + created.id + '"]';
+            assert.ok(created.imageUrl);
+            await admin.waitForFunction(sel => document.querySelector(sel + " img")?.naturalWidth > 0, {}, row);
             assert.equal(await admin.$eval(row, el => el.tagName), "TR");
             await admin.$eval(row + " .dropdown-toggle", el => el.scrollIntoView({ block: "center" }));
             await admin.locator(row + " .dropdown-toggle").click();
@@ -166,6 +219,7 @@ test(
             assert.equal((await retried).status(), 200);
             assert.equal((await commerce.adminProduct({ user: users[0] }, created.id)).name, "My unsaved change");
             assert.equal((await commerce.adminProduct({ user: users[0] }, created.id)).price, 12500);
+            await manageCategoriesAndDeleteProduct(admin, row);
           }
           require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
@@ -218,6 +272,20 @@ test(
           await page.waitForFunction(() => !document.querySelector("[data-shop-add]")?.disabled);
           await page.locator('[data-shop-tab="cart"]').click();
           await page.waitForSelector("[data-shop-cart-item]");
+          if (lang === "vi" && width === 390 && matrixTheme === "light") {
+            for (const [selector, count] of [
+              ["last-child", 2],
+              ["first-child", 1]
+            ]) {
+              await clickVisibleControl(".shop-stepper button:" + selector);
+              await page.waitForFunction(
+                value => document.querySelector(".shop-stepper input")?.value === String(value),
+                {},
+                count
+              );
+              assert.equal((await commerce.getCart({ user: users[1] })).total, count * 100);
+            }
+          }
           await clickCheckout();
           await page.waitForSelector(".swal2-cancel");
           await page.locator(".swal2-cancel").click();
@@ -391,6 +459,7 @@ test(
       await reader.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
       await reader.waitForSelector("[data-shop-product]");
       assert.equal(await reader.$("[data-shop-product-form]"), null);
+      assert.equal(await reader.$("[data-shop-create]"), null);
       assert.deepEqual(errors, []);
       assert.equal((await services.wallet.get(users[1]._id)).balance, 10000);
     } finally {
