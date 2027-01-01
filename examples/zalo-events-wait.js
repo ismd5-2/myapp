@@ -40,7 +40,7 @@ async function watchBot(channel, options) {
   const completed = new Set();
   let cursor = null;
   async function processPage(stop) {
-    const callTool = (name, args) => agent.safeCall(() => options.callTool(name, args), stop);
+    const callTool = (name, args) => agent.safeCall(() => options.callTool(name, args, stop), stop);
     const structured = async (name, args) => {
       const result = await callTool(name, args);
       if (result.isError) throw new Error(names[channel] + " tool failed: " + name);
