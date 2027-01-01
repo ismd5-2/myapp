@@ -494,6 +494,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     edited();
   }
   function showFilter(value) {
+    clearTimeout(timer);
     selectedKeys.clear();
     search.value = "";
     area.value = "";
@@ -1159,11 +1160,14 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       container.replaceChildren();
       for (const row of stored.changes.slice(offset, offset + pageSize)) {
         const box = node("div", "", "website-comparison text-break");
-        box.append(
-          node("strong", row.key),
-          node("span", row.base || "—"),
-          node("span", row.next || row.value || tr("fallback"))
-        );
+        const before = node("span", row.base || "—");
+        if (!row.base && row.source) {
+          before.replaceChildren(
+            node("small", App.t("frontend.language_editor.reference_text"), "d-block text-muted"),
+            row.source
+          );
+        }
+        box.append(node("strong", row.key), before, node("span", row.next || row.value || tr("fallback")));
         container.append(box);
       }
       if (offset) container.append(button(App.t("frontend.language_editor.previous"), () => render(offset - pageSize)));
@@ -1229,6 +1233,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   });
   for (const control of [filter, area, source, search])
     control.addEventListener(control === search ? "input" : "change", () => {
+      ++requestId;
       page = 0;
       selectedKeys.clear();
       reviewTools.hidden = true;

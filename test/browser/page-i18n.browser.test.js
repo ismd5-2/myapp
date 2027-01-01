@@ -553,6 +553,7 @@ async function exerciseLanguageControls(page) {
   await page.click("[data-review-selected]");
   await page.waitForSelector("[data-language-publish]", { visible: true });
   assert.equal((await page.$$(".website-comparison")).length, 2);
+  assert.match(await page.$eval(".website-comparison", row => row.textContent), /Title.*Titre demo\.first/);
   assert.equal(i18n.translate("fr-CA", "demo.first"), "Title");
   await page.click("[data-language-publish]");
   await confirm();
