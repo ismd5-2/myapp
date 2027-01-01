@@ -52,6 +52,11 @@ enum class AdminSection(
     BALANCER(AdminGroup.INFRA, "loadbalancer.read", "/api/admin/core/load-balancer", true),
     SMTP(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/health/smtp/history", true),
     MOBILE(AdminGroup.WEBSITE, "settings.read", "/api/admin/mobile-app"),
+    SITE_HISTORY(AdminGroup.WEBSITE, "settings.read", "/api/admin/site-settings/history", true),
+    DELIVERIES(AdminGroup.WEBSITE, "notifications.write", "/api/admin/notifications/history", true),
+    WEB_ERRORS(AdminGroup.WEBSITE, "settings.read", "/api/admin/error-pages/insights", true),
+    INSTALLS(AdminGroup.WEBSITE, "settings.read", "/api/admin/mobile-app/installs"),
+    TABLES(AdminGroup.WEBSITE, "settings.read", "/api/admin/table-presentation", true),
     ZALO(AdminGroup.CONNECTIONS, "zalo.read", "/api/admin/core/zalo", true),
     TELEGRAM(AdminGroup.CONNECTIONS, "telegram.read", "/api/admin/core/telegram", true),
     FACEBOOK(AdminGroup.CONNECTIONS, "mcp.read", "/api/admin/core/mcp/facebook/accounts", true),
@@ -75,7 +80,9 @@ enum class AdminSection(
     MIGRATIONS(AdminGroup.OPERATIONS, "migrations.read", "/api/admin/core/migrations", true);
 
     fun permitted(access: AdminAccess): Boolean =
-        access.available && (this != FACEBOOK || access.can("mcp.write") && access.can("system.write")) &&
+        access.available && (this != DOCKER || access.can("system.read")) &&
+            (this != FACEBOOK || access.can("mcp.write") && access.can("system.write")) &&
+            ((this != INSTALLS && this != WEB_ERRORS) || access.can("analytics.read")) &&
             (grant == null || access.can(grant) ||
                 this in setOf(TASKS, STUCK, TASK_STATS, COVERAGE) && access.can("system.read") ||
                 this == COVERAGE && access.can("tasks.read"))
@@ -87,7 +94,7 @@ data class AdminRow(val title: String, val detail: String, val id: String? = nul
                     val activity: ActivityEntry? = null,
                     val infra: Infrastructure? = null, val connection: AdminConnection? = null,
                     val release: ReleaseEntry? = null, val record: DataRecord? = null,
-                    val diagnostic: TaskRecord? = null)
+                    val diagnostic: TaskRecord? = null, val website: WebsiteRecord? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(

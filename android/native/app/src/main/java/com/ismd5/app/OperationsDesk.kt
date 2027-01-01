@@ -50,6 +50,7 @@ internal fun deskLabel(value: String) = when (value) {
     val incidents = section == AdminSection.INCIDENTS
     val support = section == AdminSection.SUPPORT
     val states = when {
+        section.group == AdminGroup.WEBSITE -> DeskFilter.websiteStates(section)
         section.group == AdminGroup.CONNECTIONS -> DeskFilter.channelStates(section)
         section.group == AdminGroup.INFRA -> DeskFilter.infraStates(section)
         section == AdminSection.STORAGE -> listOf("", "files")
@@ -87,6 +88,7 @@ internal fun deskLabel(value: String) = when (value) {
                 FilterChip(state == value.state, { apply(value.copy(state = state)) },
                     { Text(when {
                         section in setOf(AdminSection.TRASH, AdminSection.LOGS, AdminSection.EVENTS, AdminSection.WEBHOOKS) -> activityLabel(state)
+                        section.group == AdminGroup.WEBSITE -> websiteLabel(state)
                         section.group == AdminGroup.CONNECTIONS -> channelLabel(section,state)
                         section == AdminSection.REDIS_HISTORY -> stringResource(if (state.isEmpty()) R.string.db_5min else R.string.db_hour)
                         section.group == AdminGroup.INFRA -> infraLabel(state)

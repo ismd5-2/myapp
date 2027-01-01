@@ -49,6 +49,8 @@ test("A3 tabs use native API and gate visibility using server grants", () => {
   const dashboard = source("android/native/app/src/main/java/com/ismd5/app/AdminDashboard.kt");
   const contract = source("android/native/core/src/main/kotlin/com/ismd5/core/AdminContract.kt");
   assert.match(dashboard, /AdminSection\.entries\.filter \{ it\.permitted\(access\) \}/);
-  assert.match(contract, /access\.available && \(grant == null \|\| access\.can\(grant\)\)/);
+  const gate = contract.split("fun permitted(access: AdminAccess): Boolean =")[1].split("\n}")[0];
+  assert.match(gate, /^\s*access\.available &&/);
+  assert.match(gate, /&&\s*\(grant == null \|\| access\.can\(grant\) \|\|/);
   assert.doesNotMatch(dashboard, /WebView|loadUrl/);
 });

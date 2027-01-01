@@ -80,6 +80,11 @@ internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.BALANCER -> R.string.rel_balancer
     AdminSection.SMTP -> R.string.rel_smtp
     AdminSection.MOBILE -> R.string.rel_mobile
+    AdminSection.SITE_HISTORY -> R.string.ws_history
+    AdminSection.DELIVERIES -> R.string.ws_deliveries
+    AdminSection.WEB_ERRORS -> R.string.ws_errors
+    AdminSection.INSTALLS -> R.string.ws_installs
+    AdminSection.TABLES -> R.string.ws_tables
     AdminSection.API_HISTORY -> R.string.obs_api
     AdminSection.TRACING -> R.string.obs_trace
     AdminSection.CAPACITY -> R.string.obs_capacity
@@ -482,6 +487,9 @@ internal fun metricLabel(key: String) = when (key) {
     val seoDraft = data?.seoDraft
     val announcement = data?.announcement
     val editable = (section == AdminSection.SITE && access.can("settings.write")) ||
+        (section == AdminSection.DELIVERIES && access.can("notifications.write") && data?.rows?.any {
+            (it.website as? com.ismd5.core.WebsiteRecord.Delivery)?.cancellable == true
+        } == true) ||
         (section == AdminSection.SEO && access.can("seo.write")) ||
         (section in setOf(AdminSection.PRODUCTS, AdminSection.ORDERS) && access.can("commerce.write")) ||
         (section == AdminSection.INCIDENTS && access.can("incidents.write")) ||
@@ -550,6 +558,8 @@ internal fun metricLabel(key: String) = when (key) {
                     }
                 }
                 SectionBanner(section, editable, busy, retry)
+                if (section == AdminSection.DELIVERIES || section == AdminSection.SITE_HISTORY)
+                    Caption(stringResource(R.string.ws_recent_only))
                 if (section in DeskFilter.searchable)
                     DeskFilters(section, deskFilter, busy, filterDesk)
                 if (section == AdminSection.PRODUCTS || section == AdminSection.ORDERS)
@@ -565,7 +575,7 @@ internal fun metricLabel(key: String) = when (key) {
                     data.database?.let { MorphePanel { DatabaseCard(it, section) } }
                     data.releaseStatus?.let { MorphePanel { ReleaseStatusCard(it,access,busy,drill) } }
                     data.fcm?.let { config -> MorphePanel { PushConfigCard(config,access,busy,drill) } }
-                    if (data.recording == false) Caption(stringResource(R.string.obs_not_recording))
+                    if (data.recording == false) Caption(stringResource(if (section == AdminSection.WEB_ERRORS) R.string.ws_disabled else R.string.obs_not_recording))
                     data.snapshotState?.let { if (it != "available") Text(infraLabel(it), color = MaterialTheme.colorScheme.error) }
                     if (data.partial) Text(stringResource(when (section) {
                         AdminSection.DOCKER -> R.string.inf_partial
@@ -609,6 +619,9 @@ internal fun metricLabel(key: String) = when (key) {
                                     DeskReview(item, access, currentUserId, busy, runDesk)
                                     if (section == AdminSection.INCIDENTS && access.can("incidents.write"))
                                         IncidentTransition(item, busy, drill)
+                                }
+                                row.website != null -> key(row.website, access, currentUserId) {
+                                    WebsiteCard(row, requireNotNull(row.website), access, busy, drill)
                                 }
                                 row.diagnostic != null -> TaskReportRow(row, requireNotNull(row.diagnostic))
                                 row.record != null -> DataCard(row, requireNotNull(row.record))
