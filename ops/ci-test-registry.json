@@ -541,6 +541,7 @@
     "test/unit/auth-layout.test.js",
     "test/unit/auth-links.test.js",
     "test/unit/auth-redirect.test.js",
+    "test/unit/aws-source-recovery.test.py",
     "test/unit/aws-source-release.test.js",
     "test/unit/aws-source-release.test.py",
     "test/unit/backup-archive-stream.test.js",

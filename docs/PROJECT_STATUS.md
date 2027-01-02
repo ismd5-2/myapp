@@ -1,3 +1,10 @@
+## [Khôi phục triển khai AWS · 1.214.0](AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140)
+
+Bộ điều khiển lưu riêng lỗi triển khai và lỗi quay lui. Bộ giám sát dùng chung khóa, kiểm tra bằng chứng phiên bản và mặc định chỉ quan sát. Xem biên nhận thực tế trước khi kết luận về trạng thái AWS.
+
+## [Ngôn ngữ · 1.213.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130)
+
+Admin có danh sách quốc gia, cờ và mã ngôn ngữ. Tạm dừng, tiếp tục và tắt dịch tự động tách riêng với hiển thị trên website. Các khóa mặc định thu gọn. Duyệt nhiều đề xuất dùng bản nháp riêng và xác nhận xuất bản. Chỉ xóa được khóa tự tạo đã kiểm tra phiên bản và không còn trong bản nháp.
 ## [Tổng quan và điều khiển Android Agent · 1.213.0](ANDROID_AGENT_POSTMAN_RECORDER.md)
 
 Agent 0.7.0 (mã 29) tách trạng thái ADB và Dashboard, giữ bản nháp khi đổi mục, có thanh nổi Trợ năng và cho phép chỉnh, thử từng bước. Dashboard chỉ lưu lệnh xác nhận sau khi người dùng duyệt và tạo kịch bản đang tắt. Video MP4 do điện thoại quản lý. Bản web, APK do VPS2 ký và nghiệm thu Samsung Android 16 là ba kết quả cần kiểm tra riêng.
