@@ -690,7 +690,7 @@ function productionObserveRun(array $run, bool $withJournal = false): array
     if (!isset($run['runId'], $run['attempt'])) return $run;
     $file = PRODUCTION_UPDATE_STATE . '/runs/' . $run['runId'] . '-' . $run['attempt'];
     if (productionActive($run['status']) || !isset($run['outcome']) ||
-        in_array($run['outcome'], ['success_unverified', 'post_verification_pending', 'recovery_coordinator_pending'], true)) {
+        in_array($run['outcome'], ['success_unverified', 'post_verification_pending', 'recovery_coordinator_pending', 'recovery_required'], true)) {
         $event = productionRead($file . '.json');
         $release = ($event['phase'] ?? '') === 'post_verification_pending' && function_exists('updateReleaseState')
             ? updateReleaseState() : [];
@@ -712,9 +712,58 @@ function productionObserveRun(array $run, bool $withJournal = false): array
     return $run;
 }
 
+function productionRecoveryRecord(string $path): array
+{
+    $st = @lstat($path);
+    if (!$st || $st['uid'] !== 0 || ($st['mode'] & 0170077) !== 0100000 ||
+        $st['size'] > 262144 || $st['nlink'] !== 1) return [];
+    return productionRead($path);
+}
+
+function productionRecoveryView(array $event, array $source, array $ticket): ?array
+{
+    // Never forward the private transaction journal, raw errors, backup paths or CI credentials.
+    if (($event['environment'] ?? '') !== 'production' ||
+        ($event['repositoryId'] ?? 0) < 1 || ($event['repositoryId'] ?? 0) !== ($source['repositoryId'] ?? null) ||
+        ($event['repository'] ?? '') !== ($source['repository'] ?? null) ||
+        !preg_match('/^[a-f0-9]{32}$/D', (string) ($event['transaction'] ?? '')) ||
+        !preg_match('/^[1-9][0-9]{0,15}$/D', (string) ($event['runId'] ?? '')) ||
+        !preg_match('/^[1-9][0-9]{0,3}$/D', (string) ($event['attempt'] ?? '')) ||
+        !productionSha((string) ($event['targetSha'] ?? '')) || !productionSha((string) ($event['baselineSha'] ?? '')) ||
+        !in_array($event['attempts'] ?? null, [0, 1, 2], true) ||
+        !in_array($event['mode'] ?? '', ['observe', 'confirm', 'restore', 'queue'], true) ||
+        !in_array($event['phase'] ?? '', ['active', 'rolled_back', 'checking', 'confirming', 'restoring',
+            'blocked', 'waiting_ci', 'waiting', 'providers_verified', 'fleet_verified', 'writers_fenced',
+            'post_verification_pending', 'needs_restore', 'would_confirm', 'would_restore'], true)) return null;
+    $view = array_intersect_key($event, array_flip(['repositoryId', 'repository', 'transaction', 'mode', 'phase',
+        'targetSha', 'baselineSha', 'attempts']));
+    $view['runId'] = (int) $event['runId'];
+    $view['attempt'] = (int) $event['attempt'];
+    $view['alert'] = ($event['alert'] ?? false) === true;
+    foreach (['observedAt', 'nextCheck'] as $key) {
+        $at = is_string($event[$key] ?? null) ? strtotime($event[$key]) : false;
+        $view[$key] = $at ? gmdate('c', $at) : null;
+    }
+    if (!$view['observedAt']) return null;
+    $view['sourceSha'] = productionSha((string) ($event['sourceSha'] ?? '')) ? $event['sourceSha'] : null;
+    foreach (['reason' => $event['reason'] ?? '', 'failure' => $event['failure']['reason'] ?? '',
+              'step' => $event['failure']['step'] ?? ''] as $key => $value) {
+        $view[$key] = is_string($value) && preg_match('/^[a-z0-9_:-]{1,100}$/D', $value) ? $value : null;
+    }
+    if (($ticket['state'] ?? '') === 'waiting' && ($ticket['environment'] ?? '') === 'production' &&
+        ($ticket['repository'] ?? '') === $view['repository'] && ($ticket['repositoryId'] ?? 0) === $view['repositoryId'] &&
+        ($ticket['transaction'] ?? '') === $view['transaction'] && ($ticket['created'] ?? 0) >= time() - 1800 &&
+        productionSha((string) ($ticket['sha'] ?? ''))) $view['pendingSha'] = $ticket['sha'];
+    return $view;
+}
+
 function productionObserveRuns(array $snapshot): array
 {
     $snapshot['runs'] = array_map(static fn ($run) => productionObserveRun($run, true), $snapshot['runs'] ?? []);
+    $event = productionRecoveryRecord(PRODUCTION_UPDATE_STATE . '/source-recovery.json');
+    $recovery = productionRecoveryView($event, $snapshot,
+        productionRecoveryRecord('/var/lib/quangit-release/aws-source/pending-deploy.json'));
+    if ($recovery) $snapshot['recovery'] = $recovery;
     return $snapshot;
 }
 
@@ -855,6 +904,12 @@ function productionDispatch(string $target, callable $releaseState): array
             if (productionActive($run['status'])) {
                 return ['started' => false, 'reason' => 'already_running', 'job' => $run];
             }
+        }
+        $recovery = productionRecoveryView(
+            productionRecoveryRecord(PRODUCTION_UPDATE_STATE . '/source-recovery.json'), $source, []);
+        if ($recovery && !in_array($recovery['phase'], ['active', 'rolled_back'], true) &&
+            ($recovery['mode'] !== 'queue' || $recovery['phase'] === 'blocked')) {
+            throw new ProductionUpdateFailure('check_deploy_sha', 'unfinished_release_requires_recovery', 409);
         }
         $file = PRODUCTION_UPDATE_STATE . '/dispatch.json';
         $pending = productionPending(productionRead($file), $runs, $source);

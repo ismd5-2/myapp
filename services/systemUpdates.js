@@ -722,6 +722,8 @@ function publishProduction(data) {
 }
 
 function productionRunning(data) {
+  if (data?.recovery && !data.recovery.stale && !["active", "rolled_back", "blocked"].includes(data.recovery.phase))
+    return true;
   return data?.runs?.some(run =>
     ["queued", "in_progress", "waiting", "pending", "requested", "requested_unconfirmed"].includes(run.status)
   );

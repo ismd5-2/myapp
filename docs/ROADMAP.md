@@ -1,3 +1,14 @@
+## [Khôi phục triển khai AWS · 1.214.0](AWS_SOURCE_RELEASE.md#automatic-source-recovery-12140)
+
+Đối chiếu ít nhất ba lượt triển khai bình thường sau khi cài bộ giám sát. Chỉ mở lần lượt xác nhận, quay lui dịch vụ và hàng đợi sau khi kiểm tra dữ liệu, định tuyến, hạn mức và cảnh báo.
+
+## [Nghiệm thu quản lý ngôn ngữ · 1.213.0](FRONTEND_I18N.md#quản-lý-khóa-và-dịch-tự-động-từ-12130)
+
+Kiểm tra tên và cờ theo thị trường thực tế. Khi mở thêm ngôn ngữ, kiểm tra chi phí dịch trước khi bật, duyệt thử một nhóm qua nhiều trang và đối chiếu nội dung đã xuất bản. Trước khi xóa khóa tự tạo, kiểm tra nơi đang dùng khóa và giữ bản sao bản dịch.
+## [Android Agent P0 đến P1.4 · 1.213.0](ANDROID_AGENT_POSTMAN_RECORDER.md)
+
+Đã triển khai giao diện Morphe, ảnh thích ứng, ghi độc quyền từ hai nguồn, chỉnh sửa bước và video tùy chọn. Nghiệm thu thiết bị còn cần Samsung Android 16 dùng ADB Wireless. Đo trung vị và p95 trong 100 thao tác cho mỗi điều kiện mạng, kiểm tra 10 lần ngắt kết nối, tạm dừng, thu hồi MediaProjection, bộ nhớ đầy và xuất MP4. Đối chiếu APK do VPS2 ký trước khi xác nhận OTA.
+
 ## [Nghiệm thu cửa hàng · 1.212.0](COMMERCE_M3.md)
 
 Trên bản phát hành, kiểm tra quyền xem ảnh bản nháp, sửa mã bị trùng, lọc và mở lại liên kết chi tiết, tăng giảm số lượng và thanh toán. Thử hủy thao tác xóa, khôi phục sản phẩm rồi bật bán lại. Xác nhận danh mục có sản phẩm vẫn được bảo vệ. Kiểm tra thêm bàn phím và thanh điều hướng dưới trên điện thoại thật.

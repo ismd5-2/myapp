@@ -111,6 +111,9 @@ def main():
                 release.scope(self.base, json.loads(release.COMPOSE.read_text()), self.base["services"]["app"]["image"])
             def fleet(self, action):
                 print("LAB_FLEET_HOOK " + action, flush=True)
+                if action == "end" and getattr(self, "advance_main", False):
+                    self.advance_main = False
+                    raise release.Blocked("fleet_release_end_blocked:main_sha_changed")
             def restart_watch(self):
                 pass
             def reserve(self):
@@ -225,6 +228,26 @@ def main():
             if str(error) != "injected_after_candidate_ready":
                 raise
         runtime.ready("app", base_sha)
+        runtime.verify_data()
+        # Late Fleet rejection *after* the real candidate passed readiness and provider smoke.
+        # Keep all data markers and IDs through a second transition; never contact GitHub.
+        runtime.inject_failure = False
+        runtime.advance_main = True
+        runtime.states = runtime.inspect_services()[1]
+        runtime.base = copy.deepcopy(config)
+        try:
+            release.rollout(runtime, image, args.sha)
+            raise RuntimeError("late_fleet_rejection_did_not_fire")
+        except release.Blocked as error:
+            if str(error) != "fleet_release_end_blocked:main_sha_changed":
+                raise
+        closed = json.loads((release.STATE / "state.json").read_bytes())
+        if (closed.get("state") != "rolled_back" or closed.get("old_sha") != base_sha
+                or closed.get("failure", {}).get("step") != "fleet_end"):
+            raise RuntimeError("interrupted_release_receipt_mismatch")
+        for name in release.DATA:
+            if runtime.inspect_services()[1][name]["Id"] != closed["data_ids"][name]:
+                raise RuntimeError("lab_data_replaced")
         runtime.verify_data()
         print("AWS_SOURCE_FULL_STACK_ROLLOUT_ROLLBACK_FAILURE_RECOVERY_PASS", flush=True)
     finally:

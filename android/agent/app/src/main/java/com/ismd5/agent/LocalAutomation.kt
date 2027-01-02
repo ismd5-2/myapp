@@ -23,6 +23,7 @@ object LocalAutomation {
     fun validate(script:JSONObject):JSONObject {
         require(script.toString().toByteArray().size<=60000) {"Script too large"}
         require(script.getString("name").length in 1..80) {"Name required"}
+        if(script.has("onError")) require(script.get("onError") in setOf("stop","ask"))
         val repeat=script.opt("repeat") ?: 1
         require(repeat=="forever" || (repeat is Int && repeat in 1..100000)) {"Invalid repeat"}
         val steps=script.getJSONArray("steps")
@@ -30,6 +31,7 @@ object LocalAutomation {
         for(i in 0 until steps.length()) {
             val step=steps.getJSONObject(i)
             val type=step.getString("type")
+            if(step.has("ifResourceId")) require(step.get("ifResourceId") is String && value(step,"ifResourceId",300).isNotBlank())
             require(type in actions) {"Unknown step: $type"}
             when(type) {
                 "tap" -> {number(step,"x",0..12000); number(step,"y",0..12000)}
@@ -55,6 +57,7 @@ object LocalAutomation {
         return script
     }
     fun run(script:JSONObject,control:IUiShell,stopped:()->Boolean,onStep:(String)->Unit,
+            confirmSkip:(Int)->Boolean={false}, skipped:(Int)->Unit={},
             sendApi:(String)->Int = { error("API client unavailable") }):Int {
         validate(script)
         val steps=script.getJSONArray("steps")
@@ -95,6 +98,16 @@ object LocalAutomation {
                 val step=steps.getJSONObject(i)
                 val type=step.getString("type")
                 onStep("${iteration+1} · ${i+1}/${steps.length()} · $type")
+                try {
+                    if(step.has("ifResourceId")) {
+                        val id=step.getString("ifResourceId")
+                        if(inspect().elements.none { it.resourceId==id && !it.password && it.enabled &&
+                                it.x2>it.x1 && it.y2>it.y1 }) {
+                            skipped(i+1)
+                            continue
+                        }
+                        ensureRunning()
+                    }
                 when(type) {
                     "tap" -> control.tap(step.getInt("x"),step.getInt("y"))
                     "swipe" -> control.swipe(step.getInt("x1"),step.getInt("y1"),step.getInt("x2"),step.getInt("y2"),step.getInt("durationMs"))
@@ -132,6 +145,12 @@ object LocalAutomation {
                     }
                 }
                 executed++
+                } catch(e:Exception) {
+                    if(e is InterruptedException || e is CancellationException) throw e
+                    ensureRunning()
+                    if(script.optString("onError")!="ask" || !confirmSkip(i+1)) throw e
+                    skipped(i+1)
+                }
             }
             iteration++
             // Cooperative yielding even for a deliberately unlimited loop.

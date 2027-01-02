@@ -30,13 +30,19 @@ class LocalToolsActivity : Activity() {
     private lateinit var ui: AgentUi
     private lateinit var content: LinearLayout
     private var selectedPage = ""
-    private val footerTabs=mutableListOf<LinearLayout>()
+    private lateinit var navigation:MorpheNavigation
+    private lateinit var scroll:ScrollView
+    private lateinit var heading:TextView
     private val background=Executors.newSingleThreadExecutor()
     private var receiverActive=false
     private var runStatus: TextView?=null
     private var selectedFile:Uri?=null
     private var fileLabel:TextView?=null
-    private var apiDraft:JSONObject?=null
+    // Never put request secrets or unsaved script text in an Activity state Bundle.
+    private companion object {
+        var apiDraft:JSONObject?=null
+        var scriptDraft:String?=null
+    }
     private var applyOAuthToken:((String,String)->Unit)?=null
     private var captureDraft:(()->Unit)?=null
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
@@ -73,49 +79,21 @@ class LocalToolsActivity : Activity() {
             background=MorpheStyle.backdrop(ui.color(R.color.agent_background),ui.accent)
             setPadding(ui.dp(16),ui.dp(22),ui.dp(16),ui.dp(10))
         }
-        root.addView(ui.label(getString(R.string.local_tools_title),24f,true))
+        heading=ui.label(getString(R.string.local_tools_title),24f,true)
+        root.addView(heading)
         ui.space(root,8)
-        val scroll=ScrollView(this).apply {isFillViewport=true;clipToPadding=false}
+        scroll=ScrollView(this).apply {isFillViewport=true;clipToPadding=false}
         content=ui.column()
         scroll.addView(content)
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        val footer=LinearLayout(this).apply {
-            background=ui.shape(ui.color(R.color.agent_surface),34,ui.color(R.color.agent_stroke))
-            setPadding(ui.dp(4),ui.dp(4),ui.dp(4),ui.dp(4))
-        }
-        val names=listOf(R.string.ui_tab_connection,R.string.network_title,R.string.ui_tab_notifications,
-            R.string.local_footer_postman,R.string.local_footer_automation,R.string.ui_tab_settings)
-        val icons=listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,
-            R.drawable.ic_api_tools,R.drawable.ic_automation,R.drawable.ic_settings)
-        for(i in names.indices) {
-            val cell=ui.column().apply {
-                gravity=Gravity.CENTER
-                isClickable=true;isFocusable=true
-                contentDescription=getString(names[i])
-                addView(android.widget.ImageView(this@LocalToolsActivity).apply {
-                    setImageResource(icons[i])
-                    imageTintList=android.content.res.ColorStateList.valueOf(ui.muted)
-                },LinearLayout.LayoutParams(ui.dp(20),ui.dp(20)))
-                addView(ui.label(getString(names[i]),10f,true,ui.muted).apply {
-                    gravity=Gravity.CENTER;maxLines=2
-                })
-                setOnClickListener {
-                    if(i==3) { if(selectedPage!="api") showApi() }
-                    else if(i==4) { if(selectedPage!="scripts") showScripts() }
-                    else {
-                        startActivity(Intent(this@LocalToolsActivity,MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                            .putExtra("open_tab",if(i==5) 3 else i))
-                        @Suppress("DEPRECATION")
-                        overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out)
-                        finish()
-                    }
-                }
+        navigation=MorpheNavigation(ui) { dest ->
+            when(dest) {
+                Destination.POSTMAN -> if(selectedPage!="api") showApi()
+                Destination.SCRIPTS -> if(selectedPage!="scripts") showScripts()
+                else -> { captureDraft?.invoke(); dest.open(ui) }
             }
-            footerTabs.add(cell)
-            footer.addView(cell,LinearLayout.LayoutParams(0,ui.dp(68),1f))
         }
-        root.addView(footer)
+        root.addView(navigation.bar)
         setContentView(root)
         WindowCompat.setDecorFitsSystemWindows(window,false)
         WindowCompat.getInsetsController(window,root).isAppearanceLightStatusBars=!AgentAppearance.isDark(this)
@@ -126,14 +104,28 @@ class LocalToolsActivity : Activity() {
                 ui.dp(16)+bars.right,ui.dp(10)+maxOf(bars.bottom,ime.bottom))
             insets
         }
-        if(intent?.getStringExtra("page")=="scripts") showScripts() else showApi()
+        val target=savedInstanceState?.getString("page") ?: intent.getStringExtra("page")
+        if(target=="scripts" || target=="record") {
+            showScripts()
+            if(target=="record") startActivity(Intent(this,RecorderActivity::class.java))
+        } else showApi()
+    }
+    override fun onSaveInstanceState(out:Bundle) {
+        captureDraft?.invoke()
+        out.putString("page",selectedPage)
+        super.onSaveInstanceState(out)
     }
     override fun onStart() {
         super.onStart()
         ContextCompat.registerReceiver(this,receiver,IntentFilter(AgentService.ACTION_STATUS),ContextCompat.RECEIVER_NOT_EXPORTED)
         receiverActive=true
     }
+    override fun onResume() {
+        super.onResume()
+        if(selectedPage=="scripts" && RecordingSession.draft!=null) showScripts()
+    }
     override fun onStop() {
+        captureDraft?.invoke()
         if(receiverActive) {unregisterReceiver(receiver);receiverActive=false}
         super.onStop()
     }
@@ -191,14 +183,10 @@ class LocalToolsActivity : Activity() {
             .apply {isSingleLine=false;minLines=lines;maxLines=12;setHorizontallyScrolling(false);gravity=Gravity.TOP}
     }
     private fun highlight(api:Boolean) {
-        footerTabs.forEachIndexed {i,cell->
-            val selected=i==if(api) 3 else 4
-            cell.background=ui.shape(if(selected) ui.color(R.color.agent_soft)
-                else android.graphics.Color.TRANSPARENT,26)
-            (cell.getChildAt(0) as android.widget.ImageView).imageTintList=
-                android.content.res.ColorStateList.valueOf(if(selected) ui.accent else ui.muted)
-            (cell.getChildAt(1) as TextView).setTextColor(if(selected) ui.accent else ui.muted)
-        }
+        val dest=if(api) Destination.POSTMAN else Destination.SCRIPTS
+        heading.text=getString(dest.title)
+        navigation.highlight(dest)
+        scroll.scrollTo(0,0)
     }
     private fun animateDestination() {
         content.animate().cancel()
@@ -561,24 +549,99 @@ class LocalToolsActivity : Activity() {
         highlight(false)
         animateDestination()
         val scripts=LocalToolStore(this,"scripts")
-        val card=ui.card(content,getString(R.string.local_script_title))
-        val editor=multiline(card,R.string.local_script_json,10).apply {
-            setText("""{
-  "name": "Demo",
-  "repeat": 1,
-  "steps": [
-    {"type": "wait", "ms": 1000},
-    {"type": "home"}
-  ]
-}""")
+        val record=ui.card(content,getString(R.string.quick_record))
+        ui.button(record,getString(if(LocalActionRecorder.isRecording()) R.string.local_record_running else R.string.local_record_start),true) {
+            startActivity(Intent(this,RecorderActivity::class.java))
         }
+        ui.item(record,R.drawable.ic_monitor,getString(R.string.rec_videos)) {
+            startActivity(Intent(this,RecordingLibraryActivity::class.java))
+        }
+        val library=ui.card(content,getString(R.string.script_store))
+        val state=ui.card(content,getString(R.string.local_status))
+        runStatus=ui.label(when(AutomationGate.current()) {
+            "local" -> getString(if(LocalActionRecorder.isRecording()) R.string.local_record_running else R.string.local_script_running)
+            "recorder" -> getString(R.string.rec_remote)
+            "admin" -> getString(R.string.local_automation_busy)
+            else -> getString(R.string.local_idle)
+        },13f,true,ui.accent)
+        state.addView(runStatus)
+        ui.button(state,getString(R.string.local_script_stop)) {
+            startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_LOCAL_STOP))
+        }
+        val card=ui.card(content,getString(R.string.local_script_title))
+        val advanced=ui.column()
+        val editor=multiline(advanced,R.string.local_script_json,10)
+        val empty=JSONObject().put("name",getString(R.string.script_new)).put("repeat",1).put("steps",JSONArray())
+        val pending=RecordingSession.draft
+        val opened=pending!=null && (scriptDraft==null || scriptDraft==empty.toString(2))
+        if(opened) {
+            scriptDraft=pending.toString(2)
+            RecordingSession.takeDraft(pending)
+            scroll.post {scroll.smoothScrollTo(0,card.top)}
+        }
+        editor.setText(scriptDraft ?: empty.toString(2))
+        captureDraft={ scriptDraft=editor.text.toString() }
+        StepEditor(ui,card,editor)
+        fun load(value:JSONObject) {
+            fun applyDraft() {
+                RecordingSession.takeDraft(value)
+                editor.setText(value.toString(2))
+                captureDraft?.invoke()
+                scroll.post { scroll.smoothScrollTo(0,card.top) }
+            }
+            if(editor.text.toString()!=empty.toString(2) && editor.text.toString()!=value.toString(2))
+                android.app.AlertDialog.Builder(this).setMessage(R.string.script_replace)
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(android.R.string.ok) {_,_->applyDraft()}.show()
+            else applyDraft()
+        }
+        RecordingSession.draft?.let {draft->
+            ui.item(record,R.drawable.ic_record,getString(R.string.rec_draft)) { load(draft) }
+        }
+        val names=runCatching { scripts.names() }.getOrElse {error(it); emptyList()}
+        names.asReversed().forEach {name->
+            ui.item(library,R.drawable.ic_steps,name) {scripts.get(name)?.let {load(it)}}
+        }
+        ui.button(library,getString(R.string.script_new)) { load(empty) }
+        intent.getStringExtra("scriptName")?.let {name->
+            intent.removeExtra("scriptName")
+            scripts.get(name)?.let {load(it)}
+        }
+        fun save(run:Boolean) {
+            try {
+                val script=LocalAutomation.validate(JSONObject(editor.text.toString()))
+                val name=script.getString("name")
+                fun saveNow() {
+                    try {
+                        scripts.put(script)
+                        if(run) startForegroundService(Intent(this,AgentService::class.java)
+                            .setAction(AgentService.ACTION_LOCAL_RUN).putExtra(AgentService.EXTRA_LOCAL_NAME,name))
+                        else notice(getString(R.string.local_saved))
+                        if(name !in names) showScripts()
+                    } catch(e:Exception) {error(e)}
+                }
+                val previous=scripts.get(name)
+                if(previous!=null && previous.toString()!=script.toString())
+                    android.app.AlertDialog.Builder(this).setMessage(getString(R.string.script_overwrite,name))
+                        .setNegativeButton(android.R.string.cancel,null)
+                        .setPositiveButton(android.R.string.ok) {_,_->saveNow()}.show()
+                else saveNow()
+            } catch(e:Exception) {error(e)}
+        }
+        ui.button(card,getString(R.string.local_save)) {save(false)}
+        ui.button(card,getString(R.string.local_script_start),true) {save(true)}
+        ui.button(card,getString(R.string.advanced_json)) {
+            advanced.visibility=if(advanced.visibility==android.view.View.GONE) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        advanced.visibility=android.view.View.GONE
+        card.addView(advanced)
         // Visual step builder: every action is editable as JSON before execution.
         val visual=ui.card(content,getString(R.string.local_builder_title))
         val operations=listOf("tap","swipe","wait","tapText","waitText","text",
             "back","home","recent","ocrContains","launchApp","apiRequest")
         var operation=operations.first()
         ui.select(visual,operations) {operation=operations[it]}
-        val first=ui.field(visual,getString(R.string.local_builder_value),"100,200 or text",
+        val first=ui.field(visual,getString(R.string.local_builder_value),getString(R.string.rec_hint),
             InputType.TYPE_CLASS_TEXT)
         val second=ui.field(visual,getString(R.string.local_builder_extra),"",InputType.TYPE_CLASS_TEXT)
         ui.button(visual,getString(R.string.local_builder_add),true) {
@@ -621,72 +684,17 @@ class LocalToolsActivity : Activity() {
             try {
                 val script=JSONObject(editor.text.toString())
                 val steps=script.getJSONArray("steps")
-                if(steps.length()>1) {steps.remove(steps.length()-1);editor.setText(script.toString(2))}
+                if(steps.length()>0) {steps.remove(steps.length()-1);editor.setText(script.toString(2))}
             } catch(e:Exception) {error(e)}
         }
-        val recorder=ui.card(content,getString(R.string.local_record_title),
-            getString(R.string.local_record_privacy))
-        val recording=ui.label(getString(if(LocalActionRecorder.isRecording())
-            R.string.local_record_running else R.string.local_idle),13f,true,ui.accent)
-        recorder.addView(recording)
-        ui.button(recorder,getString(R.string.local_record_start),true) {
-            if(AgentAccessibilityService.active==null) {
-                notice(getString(R.string.local_record_permission))
-            } else if(!getSystemService(android.app.NotificationManager::class.java)
-                    .areNotificationsEnabled()) {
-                notice(getString(R.string.local_record_notifications))
-            } else if(!LocalActionRecorder.start(this)) {
-                notice(getString(R.string.local_automation_busy))
-            } else {
-                recording.text=getString(R.string.local_record_running)
-            }
-        }
-        ui.button(recorder,getString(R.string.local_record_stop)) {
-            try {
-                val script=LocalActionRecorder.stop(getString(R.string.local_record_name))
-                require(script.getJSONArray("steps").length()>0) {
-                    getString(R.string.local_record_empty)
-                }
-                LocalAutomation.validate(script)
-                editor.setText(script.toString(2))
-                recording.text=getString(R.string.local_record_ready,script.getJSONArray("steps").length())
-                notice(getString(R.string.local_record_review))
-            } catch(e:Exception) {error(e)}
-        }
-        ui.button(recorder,getString(R.string.local_record_cancel)) {
-            LocalActionRecorder.cancel()
-            recording.text=getString(R.string.local_idle)
-        }
-        val names=scripts.names()
+        val manage=ui.card(content,getString(R.string.script_store))
         var selected=""
-        ui.select(card,listOf(getString(R.string.local_choose))+names) {pos->
+        ui.select(manage,listOf(getString(R.string.local_choose))+names) {pos->
             selected=if(pos>0) names[pos-1] else ""
         }
-        ui.button(card,getString(R.string.local_load)) {
-            scripts.get(selected)?.let {editor.setText(it.toString(2))}
-        }
-        ui.button(card,getString(R.string.local_save)) {
-            try {
-                val script=LocalAutomation.validate(JSONObject(editor.text.toString()))
-                scripts.put(script)
-                notice(getString(R.string.local_saved))
-            } catch(e:Exception) {error(e)}
-        }
-        ui.button(card,getString(R.string.local_script_start),true) {
-            try {
-                val script=LocalAutomation.validate(JSONObject(editor.text.toString()))
-                scripts.put(script)
-                startForegroundService(Intent(this,AgentService::class.java)
-                    .setAction(AgentService.ACTION_LOCAL_RUN)
-                    .putExtra(AgentService.EXTRA_LOCAL_NAME,script.getString("name")))
-            } catch(e:Exception) {error(e)}
-        }
-        ui.button(card,getString(R.string.local_script_stop)) {
-            startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_LOCAL_STOP))
-        }
-        ui.button(card,getString(R.string.local_export)) {exportItems("scripts",scripts)}
-        ui.button(card,getString(R.string.local_import)) {importItems("scripts",scripts) {showScripts()}}
-        ui.button(card,getString(R.string.local_delete)) {
+        ui.button(manage,getString(R.string.local_export)) {exportItems("scripts",scripts)}
+        ui.button(manage,getString(R.string.local_import)) {importItems("scripts",scripts) {showScripts()}}
+        ui.button(manage,getString(R.string.local_delete)) {
             if(selected.isNotEmpty()) {
                 android.app.AlertDialog.Builder(this)
                     .setMessage(getString(R.string.local_confirm_delete,selected))
@@ -695,12 +703,5 @@ class LocalToolsActivity : Activity() {
                     .show()
             }
         }
-        val state=ui.card(content,getString(R.string.local_status))
-        runStatus=ui.label(when(AutomationGate.current()) {
-            "local" -> getString(R.string.local_script_running)
-            "admin" -> getString(R.string.local_automation_busy)
-            else -> getString(R.string.local_idle)
-        },13f,true,ui.accent)
-        state.addView(runStatus)
     }
 }

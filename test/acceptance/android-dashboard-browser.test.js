@@ -62,8 +62,11 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
               state
             });
           window.App = {
+            formatDateTime: value => new Date(value).toLocaleString(),
             t: key => key.split(".").reduce((obj, part) => obj?.[part], messages) || key,
+            toast: message => (window.lastToast = message),
             socket: {
+              id: "dashboard-viewer",
               on: (key, fn) => (window.handlers[key] = fn),
               off: key => delete window.handlers[key],
               emit: (key, value, ack) => {
@@ -435,6 +438,69 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
           await page.evaluate(() => window.calls.filter(c => c.url.endsWith("/claim")).length),
           1,
           "one cached control lease for successive commands"
+        );
+        // Exercise the real recorder with out-of-order and duplicate acknowledgements.
+        const drive = async (key, state = "succeeded") => {
+          const before = await page.evaluate(key => {
+            const count = window.calls.filter(c => c.options?.body?.name).length;
+            const b = [...document.querySelectorAll("button")].find(
+              b => b.textContent === window.messages.android_agent[key]
+            );
+            if (!b || b.disabled) throw Error("unavailable control " + key);
+            b.click();
+            return count;
+          }, key);
+          await page.waitForFunction(n => window.calls.filter(c => c.options?.body?.name).length === n + 1, {}, before);
+          return page.evaluate(state => {
+            const c = window.calls.filter(c => c.options?.body?.name).at(-1);
+            window.finishCommand(c, state);
+            window.finishCommand(c, "succeeded");
+            return c.options.body;
+          }, state);
+        };
+        const start = await drive("record_begin");
+        assert.equal(start.viewerId, "dashboard-viewer");
+        assert.equal((await drive("home")).recordId, start.recordId);
+        await drive("text");
+        await drive("record_pause");
+        await drive("recent");
+        await drive("record_resume");
+        await drive("back", "failed");
+        await drive("recent", "unknown");
+        await drive("record_resume");
+        await drive("back");
+        await drive("record_stop");
+        await page.evaluate(() =>
+          [...document.querySelectorAll("button")]
+            .find(b => b.textContent === window.messages.android_agent.record_save)
+            .click()
+        );
+        await page.waitForFunction(() => window.lastToast === window.messages.android_agent.record_saved);
+        const workflow = await page.evaluate(
+          () => window.calls.find(c => c.url.endsWith("/android-automation/import")).options.body.workflow
+        );
+        const valid = require("../../services/androidAutomationWorkflow").validateWorkflow(workflow);
+        assert.deepEqual(
+          valid.steps.map(step => step.operation),
+          ["navigation.home", "navigation.back"]
+        );
+        assert.equal(JSON.stringify(workflow.steps).includes("Tiếng Việt"), false);
+        await drive("record_begin");
+        await drive("home");
+        await page.evaluate(() => window.handlers.disconnect());
+        assert.ok(
+          await page.evaluate(() =>
+            [...document.querySelectorAll("button")].some(
+              b => b.textContent === window.messages.android_agent.record_save && !b.disabled
+            )
+          )
+        );
+        assert.ok(
+          await page.evaluate(() =>
+            [...document.querySelectorAll("button")].some(
+              b => b.textContent === window.messages.android_agent.back && b.disabled
+            )
+          )
         );
         await page.evaluate(() =>
           Array.from(document.querySelectorAll("button"))

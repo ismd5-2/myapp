@@ -21,9 +21,20 @@ class AgentUiTest {
     private fun exercise(suffix:String) {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity=controller.get(); val root=activity.findViewById<ViewGroup>(android.R.id.content)
-        val tabs=listOf(R.string.ui_tab_connection,R.string.network_title,R.string.ui_tab_notifications,R.string.ui_tab_settings)
+        val tabs=listOf(R.string.nav_home,R.string.ui_tab_connection,R.string.nav_more,R.string.network_title,R.string.ui_tab_notifications,R.string.ui_tab_settings)
         for((index,title) in tabs.withIndex()) {
+            if(title in listOf(R.string.network_title,R.string.ui_tab_notifications,R.string.ui_tab_settings))
+                descendants(root).first {it.isClickable && it.contentDescription==activity.getString(R.string.nav_more)}.performClick()
             descendants(root).first { it.isClickable && it.contentDescription==activity.getString(title) }.performClick()
+            if(title==R.string.ui_tab_connection) {
+                val adaptive=descendants(root).filterIsInstance<Switch>()
+                    .single {it.contentDescription==activity.getString(R.string.stream_auto)}
+                assertTrue(adaptive.isChecked)
+                adaptive.performClick()
+                assertFalse(AgentControlPrefs(activity).adaptive)
+            }
+            // Advance the virtual clock past the 190 ms screen transition before drawing.
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
             root.measure(View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2340,View.MeasureSpec.EXACTLY));root.layout(0,0,1080,2340)
             assertTrue(descendants(root).filterIsInstance<TextView>().any { it.text==activity.getString(title) })
             for(select in descendants(root).filterIsInstance<Spinner>()) {
@@ -58,8 +69,10 @@ class AgentUiTest {
         prefs.control=false
         // Simulate an existing in-flight restore: enabling waits for its result, not a popup.
         org.robolectric.util.ReflectionHelpers.setField(activity,"restoringControl",true)
-        val control=descendants(activity.findViewById(android.R.id.content))
-            .filterIsInstance<Switch>().last()
+        val root=activity.findViewById<ViewGroup>(android.R.id.content)
+        descendants(root).first {it.isClickable && it.contentDescription==activity.getString(R.string.ui_tab_connection)}.performClick()
+        val control=descendants(root).filterIsInstance<Switch>()
+            .single {it.contentDescription==activity.getString(R.string.ui_ui_control)}
         control.isChecked=true
         assertTrue(prefs.control)
         assertTrue(org.robolectric.util.ReflectionHelpers.getField<Boolean>(activity,"promptOnEmbeddedFailure"))
@@ -148,9 +161,11 @@ class AgentUiTest {
     @Test fun connectionUsesSwitchesAndServerFieldsLiveOnlyInSettings() {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity=controller.get();val root=activity.findViewById<ViewGroup>(android.R.id.content)
+        descendants(root).first {it.isClickable && it.contentDescription==activity.getString(R.string.ui_tab_connection)}.performClick()
         assertTrue(descendants(root).filterIsInstance<RadioButton>().isEmpty())
-        assertEquals(2,descendants(root).filterIsInstance<Switch>().size)
+        assertEquals(4,descendants(root).filterIsInstance<Switch>().size)
         assertFalse(descendants(root).filterIsInstance<TextView>().any {it.text==activity.getString(R.string.ui_server_config)})
+        descendants(root).first {it.isClickable && it.contentDescription==activity.getString(R.string.nav_more)}.performClick()
         descendants(root).first {it.isClickable && it.contentDescription==activity.getString(R.string.ui_tab_settings)}.performClick()
         assertTrue(descendants(root).filterIsInstance<TextView>().any {it.text==activity.getString(R.string.ui_server_config)})
         assertTrue(descendants(root).filterIsInstance<Button>().none {it.text==activity.getString(R.string.select_keyboard)})

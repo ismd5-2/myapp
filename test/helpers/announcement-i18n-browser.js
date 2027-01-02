@@ -58,6 +58,11 @@ async function main() {
         );
         return;
       }
+      if (url.pathname.startsWith("/media/flags/")) {
+        res.setHeader("Content-Type", "image/svg+xml");
+        res.end(fs.readFileSync("public" + url.pathname));
+        return;
+      }
       if (url.pathname.startsWith("/public/") || url.pathname === "/api/admin/assets/js/language-editor.js") {
         const file =
           url.pathname === "/api/admin/assets/js/language-editor.js"
@@ -101,7 +106,11 @@ async function main() {
         return;
       }
       if (url.pathname === "/api/admin/languages/schema") {
-        res.end(JSON.stringify(url.searchParams.has("compact") ? catalog.summary() : languages.schema()));
+        res.end(
+          JSON.stringify(
+            url.searchParams.has("compact") ? catalog.summary(url.searchParams.has("countries")) : languages.schema()
+          )
+        );
         return;
       }
       const match = url.pathname.match(
@@ -189,9 +198,9 @@ async function main() {
             .find(button => button.textContent === App.t("language_catalog.import"))
             .click();
         });
-        await page.waitForFunction(
-          () => document.querySelector('[data-translation-key="login"]')?.value === "ログイン"
-        );
+        await page.waitForSelector('[data-edit-key="login"]');
+        await page.click('[data-edit-key="login"]');
+        assert.equal(await page.$eval('[data-translation-key="login"]', input => input.value), "ログイン");
         assert.equal(state.languages.ja.messages.login, undefined);
         await page.$eval("[data-automatic-translation]", panel => (panel.open = true));
         await page.select("[data-translation-target]", "zh");
@@ -225,15 +234,17 @@ async function main() {
         );
         await page.waitForFunction(() => !document.querySelector("[data-language-code]").disabled);
         await page.click('[data-translation-mode="auto"]');
-        await page.type("[data-language-code]", "de");
-        await page.type("[data-language-name]", "Deutsch");
+        await page.select("[data-language-country]", "de");
+        assert.equal(await page.$eval("[data-language-code]", input => input.value), "de");
+        assert.equal(await page.$eval("[data-language-name]", input => input.value), "Deutsch");
         await page.click("[data-language-save]");
         await page.waitForFunction(
           () =>
             document.querySelector("[data-language-code]").disabled &&
             notices.some(item => item.text === App.t("frontend.language_editor.language_saved")) &&
-            document.querySelector("textarea[data-translation-key]")
+            document.querySelector("[data-catalog-key]")
         );
+        await page.$eval("[data-automatic-translation]", panel => (panel.open = true));
         assert.equal(jobs.at(-1).code, "de");
         assert.equal(jobs.at(-1).mode, "auto");
         assert.equal(state.languages.de.translation.mode, "auto");
@@ -242,6 +253,7 @@ async function main() {
         await page.waitForFunction(() => notices.some(item => item.text === App.t("language_auto.saved")));
         await page.waitForFunction(() => document.querySelector("[data-apply-mode]").hidden);
         assert.equal(state.languages.de.translation.mode, "manual");
+        await page.click("[data-translation-edit-mode]");
         const keys = await page.evaluate(() =>
           [...document.querySelectorAll("textarea[data-translation-key]")]
             .filter(input => !input.placeholder.includes("{{"))
@@ -279,7 +291,7 @@ async function main() {
         await page.waitForFunction(
           () =>
             notices.some(item => item.text === App.t("frontend.language_editor.language_saved")) &&
-            document.querySelector("[data-language-publish]")?.parentElement.hidden
+            !document.querySelector("[data-language-publish]")
         );
         assert.equal(require("../../services/i18n").translate("de", keys[0]), "Manual draft");
       }

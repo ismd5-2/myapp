@@ -86,6 +86,26 @@ test("mode per locale, key fan-out and machine publication share the catalog and
     ["fr", "de"]
   );
 });
+test("pause works before the first job and turning translation off keeps the language visible", async t => {
+  const { jobs, change, create } = fixture(t);
+  assert.throws(() => translation.pause("en", true, "outdated"), { statusCode: 409 });
+  translation.pause("en", true, "builtin");
+  assert.equal(translation.status("en").manualPause, true);
+  assert.equal(i18n.translate("en", "login"), i18n.baseDictionary("en").login);
+  await translation.retry("en", "builtin");
+  assert.equal(translation.status("en").manualPause, false);
+  await create("fr", "review");
+  translation.pause("fr", true);
+  assert.equal(await translation.enqueue("fr", ["login"]), null);
+  await assert.rejects(translation.retry("fr", "old"), { statusCode: 409 });
+  assert.equal(translation.status("fr").manualPause, true);
+  await change("fr", "manual");
+  assert.throws(() => translation.pause("fr", true), { statusCode: 409 });
+  assert.deepEqual(await translation.run(jobs[0].payload), { obsolete: true });
+  assert.equal(i18n.normalize("fr"), "fr");
+  assert.equal(await translation.retry("fr"), null);
+  assert.equal(jobs.length, 1);
+});
 test("startup finds new built-in keys, skips paused locales and respects drafts and manual overrides", async t => {
   const { jobs, create } = fixture(t);
   await create("fr", "auto");

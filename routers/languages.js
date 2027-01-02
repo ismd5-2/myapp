@@ -102,7 +102,7 @@ router.put("/:code/mode", async (req, res) => {
   res.apiSuccess(item);
 });
 router.post("/:code/pause", async (req, res) => {
-  translation.pause(req.params.code, true);
+  translation.pause(req.params.code, true, req.body?.generation);
   await audit.record(req, { action: "language.translation.pause", resource: "language", target: req.params.code });
   res.apiSuccess();
 });
@@ -152,14 +152,21 @@ router.post("/:code/batch", async (req, res) => {
 });
 router.post("/:code/translate", async (req, res, next) => {
   try {
-    const item = await translation.retry(req.params.code);
+    const item = await translation.retry(req.params.code, req.body?.generation);
     await audit.record(req, { action: "language.translation.retry", resource: "language", target: req.params.code });
     res.apiSuccess(item);
   } catch (error) {
     next(error);
   }
 });
-router.get("/schema", (req, res) => res.apiSuccess(req.query.compact === "1" ? catalog.summary() : languages.schema()));
+router.get("/schema", (req, res) =>
+  res.apiSuccess(req.query.compact === "1" ? catalog.summary(req.query.countries === "1") : languages.schema())
+);
+router.delete("/keys/:key", async (req, res) => {
+  catalog.removeKey(req.params.key, req.body?.version);
+  await audit.record(req, { action: "language.key.remove", resource: "language", target: req.params.key });
+  res.apiSuccess();
+});
 router.post("/keys", async (req, res, next) => {
   try {
     const item = await languages.addKey(req.body);

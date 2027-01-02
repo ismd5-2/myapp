@@ -69,3 +69,12 @@ test("production image explicitly includes every assistant runbook while other d
     if (document.startsWith("docs/")) assert.ok(dockerignore.split("\n").includes("!" + document), document);
   }
 });
+
+test("AWS recovery watchdog handles main movement, crashes, bounded retries and queue identities", () => {
+  const result = spawnSync("python3", ["-IB", path.join(__dirname, "aws-source-recovery.test.py")], {
+    encoding: "utf8",
+    timeout: 30000
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stderr, /test_1068_abc_ci_recovers_then_confirms_once_without_restart.*\.\.\. ok/);
+});

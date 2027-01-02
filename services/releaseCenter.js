@@ -290,6 +290,7 @@ async function observe(lease) {
   const now = Date.now(),
     resource = resources(),
     current = identity.current();
+  const recovering = production.recovery && !["active", "rolled_back"].includes(production.recovery.phase);
   const running = production.runs.some(active);
   const latest = production.runs[0];
   const last = history[0];
@@ -386,7 +387,12 @@ async function observe(lease) {
     (monitor.key !== last?.key || current.releaseSha !== last?.sha || monitor.until < now)
   )
     monitor.status = "review";
-  if (!running && (p.notify || ["patch", "scheduled"].includes(p.mode)) && monitor?.status !== "watching") {
+  if (
+    !running &&
+    !recovering &&
+    (p.notify || ["patch", "scheduled"].includes(p.mode)) &&
+    monitor?.status !== "watching"
+  ) {
     const candidate = await updates.run("update-email-status");
     if (
       candidate.source?.generation !== production.generation ||
@@ -467,6 +473,33 @@ async function observe(lease) {
   const due = scheduled ? state.due : 0;
   if (enabled && (!banner || banner.due !== due || banner.until < now + 60000)) setBanner({ due, until: now + 180000 });
   if (!enabled && banner) setBanner(null);
+  const recovery = production.recovery;
+  if (recovery && (recovery.alert || !["active", "post_verification_pending"].includes(recovery.phase))) {
+    const kind = recovery.alert
+      ? "recovery_blocked"
+      : recovery.phase === "rolled_back"
+        ? "restored"
+        : "recovery_started";
+    const key = [recovery.transaction, kind].join(":");
+    if (state.lastRecovery !== key) {
+      await admission(null, "recovery_observed", recovery.targetSha, {
+        transaction: recovery.transaction,
+        runId: recovery.runId,
+        attempt: recovery.attempt,
+        phase: recovery.phase,
+        attempts: recovery.attempts,
+        stale: recovery.stale
+      });
+      state.lastRecovery = key;
+      require("./realtime").emitLocalPermission("updates.read", "system:updates:center", {});
+    }
+    const recoveryKey = kind + ":" + recovery.runId + "-" + recovery.attempt;
+    if (p.notify && !(state.sent || []).includes(recoveryKey)) {
+      state.sent = [...(state.sent || []), recoveryKey].slice(-80);
+      await persist();
+      await notice(kind, p, recovery.targetSha, recoveryKey);
+    }
+  }
   const noticeKey = event + ":" + code;
   const send =
     p.notify &&
