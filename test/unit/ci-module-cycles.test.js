@@ -157,9 +157,10 @@ test("Auto Merge stops for a cycle, a stale merge ref, or a base advance after s
             *) return 99 ;;
           esac
         }
-        npm() { [[ "$*" == "ci --ignore-scripts --prefer-offline --no-audit" ]]; }
+        npm() { [[ ! -v GH_TOKEN && "$*" == "ci --ignore-scripts --prefer-offline --no-audit" ]]; }
         rm -f final-pr
         ${workflow.slice(start, end)}
+        [[ "$GH_TOKEN" == fixture ]]
         echo would-merge`
       ],
       {
@@ -169,6 +170,7 @@ test("Auto Merge stops for a cycle, a stale merge ref, or a base advance after s
           PATH: process.env.PATH,
           NODE_PATH: path.dirname(path.dirname(require.resolve("typescript/package.json"))),
           REPO: "example/test",
+          GH_TOKEN: "fixture",
           PR_NUMBER: "123",
           HEAD_SHA: prHead,
           INITIAL_BASE: first,
@@ -194,6 +196,50 @@ test("Auto Merge stops for a cycle, a stale merge ref, or a base advance after s
   const clean = run(cleanCandidate, cleanHead);
   assert.equal(clean.status, 0, clean.stderr);
   assert.match(clean.stdout, /would-merge/);
+});
+
+test("Auto Merge only dispatches main CI for a squash with the checked parent and tree", t => {
+  const { dir, git, common, first, candidate, squashed } = splitPullRequests(t);
+  const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/auto-merge.yml"), "utf8");
+  const start = workflow.indexOf("          # --match-head-commit");
+  const end = workflow.indexOf("          EXISTING=", start);
+  assert.ok(start > workflow.indexOf('          gh pr merge "$PR_NUMBER"') && end > start);
+  const run = (parent, tree) =>
+    spawnSync(
+      "bash",
+      [
+        "-c",
+        `set -euo pipefail
+        gh() {
+          [[ "$*" == "api repos/example/test/git/commits/$MERGED_SHA" ]] || return 99
+          [[ -n "$RESPONSE" ]] || return 1
+          echo "$RESPONSE"
+        }
+        ${workflow.slice(start, end)}
+        echo would-dispatch`
+      ],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          PATH: process.env.PATH,
+          REPO: "example/test",
+          BASE_SHA: first,
+          CANDIDATE_SHA: candidate,
+          MERGED_SHA: squashed,
+          RESPONSE: parent ? JSON.stringify({ parents: [{ sha: parent }], tree: { sha: tree } }) : ""
+        }
+      }
+    );
+  const tree = git("rev-parse", squashed + "^{tree}");
+  const valid = run(git("rev-parse", squashed + "^"), tree);
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(valid.stdout, /would-dispatch/);
+  for (const invalid of [run(common, tree), run(first, git("rev-parse", first + "^{tree}")), run()]) {
+    assert.equal(invalid.status, 1, invalid.stderr);
+    assert.match(invalid.stdout, /Cannot verify the squash/);
+    assert.doesNotMatch(invalid.stdout, /would-dispatch/);
+  }
 });
 
 test("main CI checks the actual squashed commit on push and workflow dispatch", t => {
