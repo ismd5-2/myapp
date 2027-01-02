@@ -1,0 +1,36 @@
+<resources>
+    <string name="clock_archived">Archived</string>
+    <string name="clock_backup">Backup</string>
+    <string name="clock_backup_verify">Verify backup</string>
+    <string name="clock_disaster_recovery_drill">Recovery drill</string>
+    <string name="clock_http">HTTP request</string>
+    <string name="clock_tmproxy">TMProxy</string>
+    <string name="clock_backup_cleanup">Clean up backups</string>
+    <string name="clock_audit_cleanup">Clean up audit logs</string>
+    <string name="clock_analytics_cleanup">Clean up analytics</string>
+    <string name="clock_email_cleanup">Clean up email</string>
+    <string name="clock_system_log_cleanup">Clean up system logs</string>
+    <string name="clock_retention_cleanup">Retention cleanup</string>
+    <string name="clock_interval">Interval</string>
+    <string name="clock_daily">Daily</string>
+    <string name="clock_weekly">Weekly</string>
+    <string name="clock_monthly">Monthly</string>
+    <string name="clock_scope">Schedule scope</string>
+    <string name="clock_task">Task type</string>
+    <string name="clock_details">Schedule details</string>
+    <string name="clock_seconds">Every %1$d seconds</string>
+    <string name="clock_weekdays">Sun|Mon|Tue|Wed|Thu|Fri|Sat</string>
+    <string name="clock_expiry">Expires · %1$s</string>
+    <string name="clock_last">Last run · %1$s</string>
+    <string name="clock_elapsed">Duration · %1$d ms</string>
+    <string name="clock_forecast">Preview next 5 times</string>
+    <string name="clock_query">Search status or message</string>
+    <string name="clock_trigger">Run trigger</string>
+    <string name="clock_note">Calculated from now using the selected schedule, even when disabled. Times use the device time zone. This preview does not run the job.</string>
+    <string name="clock_total">Total in scope</string>
+    <string name="clock_enabled">Enabled</string>
+    <string name="clock_running">Running</string>
+    <string name="clock_failed">Last run failed</string>
+    <string name="clock_overview">Scope totals precede search and filters. The result count reflects matches.</string>
+    <string name="clock_matches">Results</string>
+</resources>

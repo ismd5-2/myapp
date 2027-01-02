@@ -280,6 +280,11 @@ object AdminContract {
         val announcement = if (section == AdminSection.SITE) SiteAnnouncement.from(data) else null
         val metrics = when (section) {
             AdminSection.OVERVIEW -> metric(obj, "users", "admins", "cronJobs", "backups")
+            AdminSection.CRON -> {
+                val summary = obj?.get("summary").obj()
+                metric(obj,"total").map { it.copy(title="cron_matches") } + if (summary == null) emptyList() else
+                    listOf("total","enabled","running","failed").map { AdminRow("cron_"+it,summary.number(it).toString()) }
+            }
             AdminSection.SITE -> metric(obj, "appName", "theme", "language", "pageLoader", "maintenance")
             AdminSection.SEO -> metric(obj, "revision", "publishedRevision", "publishedAt")
             AdminSection.ANALYTICS -> metric(obj?.get("stats").obj(), "visitors", "sessions", "pageViews")

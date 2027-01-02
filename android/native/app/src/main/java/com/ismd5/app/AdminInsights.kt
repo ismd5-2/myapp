@@ -22,6 +22,7 @@ import com.ismd5.core.*
         is Insight.Schedule -> {
             Text(enabledLabel(info.enabled) + " · " + runLabel(info.status))
             if (info.enabled && info.next.isNotEmpty()) Caption(stringResource(R.string.ops_next, localTime(info.next)))
+            CronDetails(info,busy,drill)
             FilledTonalButton({ drill(AdminDrill.Runs(info.id)) }, enabled = !busy) { Text(stringResource(R.string.ops_history)) }
         }
         is Insight.Audit -> {
@@ -97,9 +98,15 @@ import com.ismd5.core.*
             Text(stringResource(R.string.ops_rollout, result.rollout.toString()))
             result.incidents?.let { Text(stringResource(R.string.ops_incidents, it)) }
         }
+        is DrillResult.CronTimes -> DetailDialog(stringResource(R.string.clock_forecast),{ drill(null) }) {
+            Caption(stringResource(R.string.clock_note))
+            if (result.times.isEmpty()) Text(stringResource(R.string.admin_empty))
+            result.times.forEach { Text(localTime(it)) }
+        }
         is DrillResult.History -> key(result.query) {
             DetailDialog(stringResource(R.string.ops_history), { drill(null) }) {
                 val query = result.query
+                CronHistoryFilters(query,busy,drill)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (s in AdminDrill.outcomes) FilterChip(query.status == s,
                         { drill(query.copy(page = 1, status = s)) }, { Text(stringResource(deskLabel(s))) }, enabled = !busy)
