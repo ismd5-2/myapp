@@ -365,7 +365,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         desk: DeskFilter = DeskFilter()): AdminContent {
         require(desk.valid(section))
         require(page in 1..10000)
-        val byCursor = section in setOf(AdminSection.SMTP, AdminSection.TASKS, AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
+        val byCursor = section in setOf(AdminSection.CATEGORIES, AdminSection.SMTP, AdminSection.TASKS, AdminSection.OUTBOX, AdminSection.SYSTEM, AdminSection.DEPOSITS, AdminSection.ORDERS, AdminSection.PRODUCTS, AdminSection.AFFILIATE, AdminSection.SUPPORT)
         require(cursor == null || byCursor && (if (section == AdminSection.TASKS)
             cursor.length <= 2048 && taskCursor.matches(cursor) else objectId.matches(cursor)))
         require(!byCursor || (page == 1) == (cursor == null))
@@ -375,6 +375,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
         if (section in settingsScreens) return settingsPage(section, page, desk)
         if (section == AdminSection.STREAMS) return streamPage(page,desk)
+        if (section == AdminSection.CATEGORIES) return categoryList(cursor)
         if (section in hostingScreens) return hostingPage(section,page,desk)
         if (section in apiScreens) return apiConsole(section, page, desk)
         if (section in recoverySections) return recoveryPage(section, page, desk)

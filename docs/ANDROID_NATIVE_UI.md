@@ -170,6 +170,14 @@ Các màn hình cần `api.read`. Khi có thêm `api.write`, hãy đọc tác đ
 - **Bộ nhớ đệm** hiển thị số mục, giới hạn, số lần trúng và trượt. Ưu tiên kiểm tra vùng trượt nhiều hơn trúng. Không hiển thị giá trị cache.
 - **Thời hạn lưu** hiển thị số mục đến hạn theo chính sách hiện tại. Người có quyền ghi nhập từ 1 đến 3650 ngày rồi kiểm tra và xác nhận. Rút ngắn thời hạn có thể làm tăng lượng dữ liệu bị xóa trong lần dọn tiếp theo. Khi có xung đột, tải lại và xem thay đổi. Ứng dụng không kích hoạt dọn dữ liệu.
 
+## Quản trị → Cửa hàng → Danh mục sản phẩm
+
+- Xem danh mục theo trang 20 mục với quyền `commerce.read`. Chọn **Xem sản phẩm** để tìm theo tên, mã hoặc mô tả trong đúng danh mục. Mỗi trang có tối đa 10 sản phẩm.
+- Tạo danh mục bằng mã đường dẫn, tên và mô tả. Mã gồm 2–60 ký tự, bắt đầu bằng chữ thường hoặc số. Có thể dùng thêm dấu gạch nối hoặc gạch dưới.
+- Chọn **Sửa danh mục** để cập nhật thông tin. Kiểm tra lại trước khi xác nhận. Nếu người khác vừa sửa, hãy tải lại dữ liệu mới nhất.
+- Trong **Sản phẩm**, chọn **Chọn danh mục** hoặc **Đổi danh mục**. Đối chiếu tên và mã trước khi xác nhận. Dùng **Bỏ gán danh mục** để đưa sản phẩm ra khỏi danh mục hiện tại.
+- Thao tác ghi cần `commerce.write` và xác thực gần đây. Thay đổi có hiệu lực trên cửa hàng. Đóng hộp thoại khi chưa xác nhận để hủy.
+
 ## Quản trị cửa hàng
 
 - Với quyền `commerce.read`, tìm sản phẩm theo từ khóa kết hợp loại sản phẩm và lọc đơn đã giao hoặc đã hoàn. Đơn Telegram Stars hiển thị đơn vị XTR. Danh sách quản trị loại bỏ nội dung bàn giao.
@@ -188,7 +196,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Sáu nhóm điều hướng và 80 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 81 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.

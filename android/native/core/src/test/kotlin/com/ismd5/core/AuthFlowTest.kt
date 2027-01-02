@@ -2089,4 +2089,99 @@ class AuthFlowTest {
         assertEquals("failed",search.queryParameter("state"))
         assertEquals("example.org",search.queryParameter("hostname"))
     }
+
+    @Test fun categoriesArePagedAndWritesRemainBoundToVisibleRevision() {
+        guest()
+        val actor = "c".repeat(24)
+        val section = AdminSection.CATEGORIES
+        val item = """{"id":"$sku","slug":"tools","name":"Tools","description":"","revision":2}"""
+        server.enqueue(response(data="""{"items":[$item],"hasMore":false,"nextCursor":null}"""))
+        val page = api.adminContent(section)
+        assertEquals("/api/admin/commerce/categories?limit=20",server.takeRequest().path)
+        val category = page.rows.single().category!!
+        val draft = CategoryDraft(category,"tools","New tools","")
+        assertFalse(draft.copy(slug="../tools").valid())
+        val command = AdminDrill.SaveCategory(draft)
+        assertThrows(IllegalArgumentException::class.java) { api.drill(section,commerceRead,actor,page,command) }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,commerceWrite,actor,page.copy(rows=emptyList()),command)
+        }
+        server.enqueue(response(data=item.replace("Tools","New tools").replace(":2}",":3}")))
+        assertEquals(DrillResult.Updated,api.drill(section,commerceWrite,actor,page,command))
+        val put = server.takeRequest()
+        assertEquals("PUT",put.method)
+        assertEquals("/api/admin/commerce/categories/$sku",put.path)
+        assertEquals("csrf-one",put.getHeader("X-CSRF-Token"))
+        assertTrue(put.body.readUtf8().contains("\"revision\":2"))
+        server.enqueue(response(data=item.replace(":2}",":1}")))
+        val create = AdminDrill.SaveCategory(CategoryDraft(null,"tools","Tools",""))
+        assertEquals(DrillResult.Updated,api.drill(section,commerceWrite,actor,page.copy(rows=emptyList()),create))
+        val post = server.takeRequest()
+        assertEquals("POST",post.method)
+        assertFalse(post.body.readUtf8().contains("revision"))
+    }
+
+    @Test fun categoryProductFilterAndAssignmentKeepDeliveryOutOfScreenState() {
+        guest()
+        val actor = "c".repeat(24)
+        val id = "a".repeat(24)
+        val category = ShopCategory(id,"tools","Tools","",1)
+        val page = AdminContent(emptyList(),listOf(AdminRow("","",category=category)))
+        val text = """{"id":"$sku","sku":"demo","name":"Demo","description":"","category":"$id","price":50,
+            "kind":"digital","active":true,"revision":2,"sales":0,"currency":"VND","delivery":"private_value",
+            "days":0,"requirePurchase":false,"addon":""}"""
+        server.enqueue(response(data="""{"items":[$text],"total":1}"""))
+        val report = api.drill(AdminSection.CATEGORIES,commerceRead,actor,page,
+            AdminDrill.CategoryProducts(category,1,"Demo")) as DrillResult.CategoryItems
+        val query = server.takeRequest().requestUrl!!
+        assertEquals(id,query.queryParameter("category"))
+        assertEquals("Demo",query.queryParameter("q"))
+        assertFalse(report.toString().contains("private_value"))
+        val product = report.items.single()
+        val products = AdminContent(emptyList(),listOf(AdminRow("","",product=product)))
+        val remove = AdminDrill.AssignCategory(product,null)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(AdminSection.PRODUCTS,commerceWrite,actor,products,remove)
+        }
+        val visible = products.copy(drill=DrillResult.CategoryPicker(product,listOf(category),emptyList(),null))
+        server.enqueue(response(data=text))
+        server.enqueue(response(data=text.replace("\"$id\"","null").replace("\"revision\":2","\"revision\":3")))
+        assertEquals(DrillResult.Updated,api.drill(AdminSection.PRODUCTS,commerceWrite,actor,visible,remove))
+        assertEquals("GET",server.takeRequest().method)
+        val write = server.takeRequest()
+        assertEquals("PUT",write.method)
+        assertTrue(write.body.readUtf8().contains("\"category\":null"))
+    }
+
+    @Test fun assigningACategoryRequiresAnUnchangedSelectionAndPreservesDeliveryFields() {
+        guest()
+        val actor = "c".repeat(24)
+        val id = "a".repeat(24)
+        val category = ShopCategory(id,"tools","Tools","",1)
+        val product = CatalogItem(sku,"example","Demo","digital",50,true,2,0,"")
+        val section = AdminSection.PRODUCTS
+        val content = AdminContent(emptyList(),listOf(AdminRow("","",product=product)),
+            drill=DrillResult.CategoryPicker(product,listOf(category),emptyList(),null))
+        val assign = AdminDrill.AssignCategory(product,category)
+        val categories = """{"items":[{"id":"$id","slug":"tools","name":"Tools","description":"","revision":1}],
+            "hasMore":false,"nextCursor":null}"""
+        server.enqueue(response(data=categories.replace("Tools","Different")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,commerceWrite,actor,content,assign) }
+        assertEquals("GET",server.takeRequest().method)
+        val text = """{"id":"$sku","sku":"example","name":"Demo","description":"","category":null,"price":50,
+            "kind":"digital","active":true,"revision":2,"sales":0,"currency":"VND","delivery":"fixture",
+            "days":0,"requirePurchase":false,"addon":""}"""
+        server.enqueue(response(data=categories))
+        server.enqueue(response(data=text))
+        server.enqueue(response(data=text.replace("null","\"$id\"").replace("\"revision\":2","\"revision\":3")))
+        assertEquals(DrillResult.Updated,api.drill(section,commerceWrite,actor,content,assign))
+        assertEquals("GET",server.takeRequest().method)
+        assertEquals("GET",server.takeRequest().method)
+        val update = server.takeRequest()
+        assertEquals("PUT",update.method)
+        val body = update.body.readUtf8()
+        assertTrue(body.contains("\"category\":\"$id\""))
+        assertTrue(body.contains("\"delivery\":\"fixture\""))
+        assertFalse(body.contains("imageUpload"))
+    }
 }
