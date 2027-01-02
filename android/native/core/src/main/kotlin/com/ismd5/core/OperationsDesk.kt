@@ -4,8 +4,9 @@ import kotlinx.serialization.json.*
 
 enum class DeskAction { CLAIM, RELEASE, RETRY, CANCEL }
 
-data class DeskFilter(val query: String = "", val state: String = "", val assignment: String = "") {
+data class DeskFilter(val query: String = "", val state: String = "", val assignment: String = "", val cronTask: String = "") {
     fun valid(section: AdminSection): Boolean {
+        if (section != AdminSection.CRON && cronTask.isNotEmpty()) return false
         if (query.length > (if (section == AdminSection.AUDIT && state == "resource") 80 else 100) || query.any(Char::isISOControl)) return false
         return when (section) {
             AdminSection.INCIDENTS -> state in incidentStates && assignment in assignments
@@ -32,7 +33,7 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.OUTBOX, AdminSection.EMAILS -> state.isEmpty() && assignment.isEmpty()
             AdminSection.MIGRATIONS -> state in migrations && assignment.isEmpty()
             AdminSection.AUDIT -> state in auditFields && assignment.isEmpty()
-            AdminSection.CRON -> state in cronStates && assignment.isEmpty()
+            AdminSection.CRON -> state in cronStates && assignment in cronScopes && cronTask in cronTasks
             AdminSection.BACKUPS -> state in origins && assignment.isEmpty()
             AdminSection.JOBS -> state in jobStates && assignment.isEmpty()
             else -> this == DeskFilter()

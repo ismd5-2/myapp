@@ -2254,4 +2254,56 @@ class AuthFlowTest {
             assertEquals("""{"revision":2}""", request.body.readUtf8())
         }
     }
+
+    @Test fun cronOverviewScopesForecastAndHistoryNeverReplayHttpConfiguration() {
+        guest()
+        val section = AdminSection.CRON
+        val grant = AdminAccess(true,setOf("cron.read"))
+        val filter = DeskFilter("invoice","failed","archived","http")
+        assertFalse(filter.copy(cronTask="../").valid(section))
+        assertFalse(DeskFilter(cronTask="http").valid(AdminSection.AUDIT))
+        val data = """{"summary":{"total":7,"enabled":0,"running":0,"failed":3},"total":1,
+            "items":[{"_id":"$sku","name":"invoice","task":"http","lastStatus":"failed","enabled":false,
+            "schedule":{"type":"weekly","time":"08:00","timezone":"Asia/Ho_Chi_Minh","weekdays":[1,4],"headers":"hidden"},
+            "request":{"url":"hidden","body":"hidden"}}]}"""
+        server.enqueue(response(data=data))
+        val page = api.adminPage(section,1,"",null,desk=filter)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("1",url.queryParameter("overview"))
+        assertEquals("1",url.queryParameter("archived"))
+        assertEquals("http",url.queryParameter("task"))
+        assertNull(url.queryParameter("assignment"))
+        assertEquals("7",page.metrics.single { it.title=="cron_total" }.detail)
+        assertEquals("1",page.metrics.single { it.title=="cron_matches" }.detail)
+        assertFalse(page.toString().contains("hidden"))
+        val job = page.rows.single().insight as Insight.Schedule
+        assertEquals(listOf(1,4),job.plan!!.days)
+        val preview = AdminDrill.Forecast(job)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,grant,customer,page,preview.copy(job=job.copy(id=customer)))
+        }
+        val times = """{"times":["2027-01-04T01:00:00.000Z","2027-01-07T01:00:00.000Z"]}"""
+        server.enqueue(response(data=times))
+        val result = api.drill(section,grant,customer,page,preview) as DrillResult.CronTimes
+        assertEquals(2,result.times.size)
+        val request = server.takeRequest()
+        assertEquals("/api/admin/cron/preview",request.path)
+        assertEquals("POST",request.method)
+        assertEquals("csrf-one",request.getHeader("X-CSRF-Token"))
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("\"weekdays\":[1,4]"))
+        assertFalse(body.contains("hidden") || body.contains("request") || body.contains(sku))
+        server.enqueue(response(data=times.replace("01-07","01-02")))
+        assertThrows(ProtocolFailure::class.java) { api.drill(section,grant,customer,page,preview) }
+        server.takeRequest()
+        val runs = AdminDrill.Runs(job.id,1,"failed","manual","invoice")
+        val responseText = """{"items":[{"job":"$sku","status":"failed","trigger":"manual","message":"hidden"}],"total":1}"""
+        server.enqueue(response(data=responseText))
+        assertFalse(api.drill(section,grant,customer,page,runs).toString().contains("hidden"))
+        val query = server.takeRequest().requestUrl!!
+        assertEquals("manual",query.queryParameter("trigger"))
+        assertEquals("invoice",query.queryParameter("q"))
+        server.enqueue(response(data=responseText.replace("manual","scheduled")))
+        assertThrows(ProtocolFailure::class.java) { api.drill(section,grant,customer,page,runs) }
+    }
 }
