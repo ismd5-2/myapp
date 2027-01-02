@@ -10,7 +10,7 @@ Các lệnh dưới đây dùng GitHub Raw. Trước lần kích hoạt đầu t
 
 Từ gói Standalone 1.166.1, sau khi xác minh HTTPS, bộ cài online và offline tự cài `quangit-vpn.timer`, bật khởi động cùng VPS và kiểm tra trạng thái. Khi tiếp tục cài đặt, bộ cài thực hiện lại bước này cho đúng dự án. Đặt `QUANGIT_VPN_ENABLED=0` trong môi trường của mỗi lần chạy nếu muốn bỏ qua. Tùy chọn này giữ nguyên dịch vụ đã có. Lệnh `--check` và `--dry-run` không cài dịch vụ.
 
-Timer đồng bộ khoảng 45 giây một lần. Chỉ hồ sơ VPN đã bật mới có container riêng. Cài bộ điều phối không đổi đường ra mặc định của ứng dụng. Kết quả JSON có trường `vpn` với giá trị `managed`, `disabled` hoặc `pending`. Nếu thấy `pending`, web vẫn dùng được. Kiểm tra image hỗ trợ VPN, `systemctl is-enabled quangit-vpn.timer`, `systemctl is-active quangit-vpn.timer` và `journalctl -u quangit-vpn.service`, sau đó chạy lại bộ cài cho cùng dự án. Xem [hướng dẫn Proxy & VPN](../docs/OUTBOUND_PROXY_VPN.md).
+Timer đồng bộ khoảng 45 giây một lần. Từ bản 1.216.0, các VPN đang bật dùng chung một container với tiến trình và vùng mạng riêng cho từng hồ sơ. Tắt VPN cuối cùng sẽ thu hồi container ở lần đồng bộ tiếp theo. Cài bộ điều phối không đổi đường ra mặc định của ứng dụng. Kết quả JSON có trường `vpn` với giá trị `managed`, `disabled` hoặc `pending`. Nếu thấy `pending`, web vẫn dùng được. Kiểm tra image hỗ trợ VPN, `systemctl is-enabled quangit-vpn.timer`, `systemctl is-active quangit-vpn.timer` và `journalctl -u quangit-vpn.service`, sau đó chạy lại bộ cài cho cùng dự án. Xem [hướng dẫn Proxy & VPN](../docs/OUTBOUND_PROXY_VPN.md).
 
 ## Pusher trên VPS cài mới
 

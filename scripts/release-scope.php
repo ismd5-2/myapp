@@ -30,6 +30,8 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    // Shared VPN gateway changes only the capability label. Build exclusions are unchanged.
+    ['0fbc3f39af05402dbd7d2ab72bc3155ee4f67473', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
     // The verified Messenger Go binary adds no documentation or test inputs.
     ['db3572e7e75ae04bdb3bd2e82c51a5bd6d30d9d4', 'c90be925de66ec6bb4d2ded193ab38cbb36a761c'],
     // Messenger installs the pinned Python runtime. Test and docs exclusions and shipped runbooks are unchanged.

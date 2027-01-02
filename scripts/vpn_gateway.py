@@ -1,4 +1,4 @@
-"""QuangIT single-profile VPN. Runs only inside its isolated Docker network namespace."""
+"""Restricted VPN importer, internal CONNECT dispatcher and isolated tunnel worker."""
 import asyncio
 import base64
 import configparser
@@ -116,16 +116,28 @@ def run(*args, data=None):
                           text=True, input=data, timeout=10).stdout
 
 
-def activate(profile):
-    host, port, proto, config, address = parse(profile)
-    remote = public(socket.gethostbyname(host))
-    gateway = ipaddress.IPv4Address(run("ip", "-4", "route", "show", "default").split()[2])
+def identity(profile):
+    return profile["id"] + "." + profile["generation"]
+
+
+def channel(name):
+    require(re.fullmatch(r"[a-f0-9-]{36}\.[a-f0-9-]{36}", name))
+    return RUN / (name + ".sock")
+
+
+def activate(profile, remote, gateway):
+    _, port, proto, config, address = parse(profile)
     dev = "wg0" if address else "tun0"
-    run("ip", "route", "replace", remote + "/32", "via", str(gateway), "dev", "eth0")
+    # This namespace has no Docker interface or cleartext default route.
+    os.environ["XTABLES_LOCKFILE"] = str(RUN / (identity(profile) + ".lock"))
+    if Path("/proc/net/if_inet6").exists():
+        run("ip6tables", "-P", "OUTPUT", "DROP")
     run("iptables", "-P", "OUTPUT", "DROP")
-    for rule in (["-o", dev], ["-o", "lo"], ["-o", "eth0", "-p", proto, "-d", remote, "--dport", str(port)],
-                 ["-o", "eth0", "-p", "tcp", "--sport", "8181", "-m", "conntrack", "--ctstate", "ESTABLISHED"]):
-        run("iptables", "-A", "OUTPUT", *rule, "-j", "ACCEPT")
+    run("iptables", "-A", "OUTPUT", "-o", dev, "-j", "ACCEPT")
+    run("iptables", "-A", "OUTPUT", "-o", "uplink", "-p", proto, "-d", remote, "--dport", str(port), "-j", "ACCEPT")
+    run("ip", "address", "add", str(ipaddress.IPv4Address(gateway) + 1) + "/30", "dev", "uplink")
+    run("ip", "link", "set", "uplink", "up")
+    run("ip", "route", "add", remote + "/32", "via", gateway, "dev", "uplink")
     process = None
     if address:
         run("ip", "link", "add", dev, "type", "wireguard")
@@ -136,10 +148,10 @@ def activate(profile):
         opts = ["openvpn", "--config", "/dev/stdin", "--client", "--dev", dev, "--proto",
                 "tcp-client" if proto == "tcp" else "udp", "--remote", remote, str(port), "--nobind",
                 "--remote-cert-tls", "server", "--script-security", "1", "--route-nopull", "--auth-nocache",
-                "--connect-retry-max", "2", "--ping", "10", "--ping-exit", "60", "--verb", "0"]
+                "--pull-filter", "ignore", "ping", "--connect-retry-max", "2", "--ping", "10", "--ping-exit", "60", "--verb", "0"]
         if profile.get("username"):
             require(all(not re.search(r"[\r\n\x00]", profile[k]) for k in ("username", "password")))
-            auth = RUN / "credentials"
+            auth = RUN / (identity(profile) + ".auth")
             auth.write_text(profile["username"] + "\n" + profile["password"] + "\n")
             opts.extend(["--auth-user-pass", str(auth)])
         process = subprocess.Popen(opts, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -147,13 +159,13 @@ def activate(profile):
         process.stdin.close()
         for _ in range(60):
             require(process.poll() is None)
-            if Path("/sys/class/net/tun0").exists() and " inet " in run("ip", "-4", "address", "show", dev):
+            if any(name == dev for _, name in socket.if_nameindex()) and has_address(dev):
                 break
             time.sleep(.5)
         else:
             raise RuntimeError("VPN timeout")
     run("ip", "route", "replace", "default", "dev", dev)
-    return dev, remote, process
+    return dev, process
 
 
 async def relay(reader, writer):
@@ -197,15 +209,68 @@ async def connect(reader, writer, dev, remote, auth):
         writer.close()
 
 
-async def serve(profile):
-    dev, remote, process = activate(profile)
-    auth = "Proxy-Authorization: Basic " + base64.b64encode(("gateway:" + profile["token"]).encode()).decode()
-    async def handle(reader, writer):
-        await connect(reader, writer, dev, remote, auth)
-    server = await asyncio.start_server(handle, "0.0.0.0", 8181, limit=8192)
+async def dispatch(reader, writer):
+    """The listener has no capabilities. Only the selected worker can open an upstream socket."""
+    worker = None
+    try:
+        request = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 6)
+        headers = request.decode("ascii").split("\r\n")
+        credentials = [h.split(" ", 2)[2] for h in headers if h.startswith("Proxy-Authorization: Basic ")]
+        require(len(credentials) == 1)
+        username, token = base64.b64decode(credentials[0], validate=True).decode("ascii").split(":")
+        require(re.fullmatch("[a-f0-9]{64}", token))
+        # Never construct a path from an unchecked username. The worker checks
+        # the complete header in constant time before establishing a connection.
+        response, worker = await asyncio.wait_for(asyncio.open_unix_connection(channel(username)), 2)
+        worker.write(request)
+        await worker.drain()
+        await asyncio.gather(relay(reader, worker), relay(response, writer))
+    except Exception:
+        if not worker:
+            writer.write(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
+    finally:
+        if worker:
+            worker.close()
+        writer.close()
+
+
+def has_address(dev):
+    links = json.loads(run("ip", "-j", "-4", "address", "show", "dev", dev))
+    return bool(links and "UP" in links[0]["flags"] and links[0]["addr_info"])
+
+
+def check_tunnel(dev, process, started):
+    if process:
+        require(process.poll() is None)
+        # A paused OpenVPN process cannot run its own ping timeout.
+        require(Path(f"/proc/{process.pid}/stat").read_text().rsplit(")", 1)[1].split()[0] not in ("T", "t", "Z"))
+    else:
+        # PersistentKeepalive drives initial handshakes and rekeying even while idle.
+        latest = int(run("wg", "show", dev, "latest-handshakes").split()[1])
+        require(time.time() - latest <= 210 if latest else time.monotonic() - started <= 90)
+    require(has_address(dev))
+
+
+async def serve(job):
+    if job is None:
+        server = await asyncio.start_server(dispatch, "0.0.0.0", 8181, limit=8192)
+    else:
+        profile, remote, gateway = job
+        dev, process = activate(profile, remote, gateway)
+        name = identity(profile)
+        auth = "Proxy-Authorization: Basic " + base64.b64encode((name + ":" + profile["token"]).encode()).decode()
+
+        async def handle(reader, writer):
+            await connect(reader, writer, dev, remote, auth)
+
+        server = await asyncio.start_unix_server(handle, channel(name), limit=8192)
+    started = time.monotonic()
     async with server:
-        while not process or process.poll() is None:
-            await asyncio.sleep(3)
+        while True:
+            if job is not None:
+                check_tunnel(dev, process, started)
+            print("alive", flush=True)
+            await asyncio.sleep(5)
 
 
 if __name__ == "__main__":
@@ -213,14 +278,12 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["check"]:
             parse(json.load(sys.stdin))
+        elif sys.argv[1:] == ["worker"]:
+            print("isolated", flush=True)
+            asyncio.run(serve(json.load(sys.stdin)))
+        elif sys.argv[1:] == ["dispatch"]:
+            asyncio.run(serve(None))
         else:
-            incoming = RUN / "profile"
-            for _ in range(60):
-                if incoming.exists():
-                    break
-                time.sleep(.5)
-            profile = json.loads(incoming.read_text())
-            incoming.unlink()
-            asyncio.run(serve(profile))
+            sys.exit(2)
     except Exception:
         sys.exit("VPN profile or tunnel unavailable")

@@ -1,4 +1,4 @@
-"""Host reconciliation of private, per-profile gateways with the verified running app image."""
+"""Host reconciliation of a single private VPN gateway with the verified running app image."""
 import json
 import os
 from pathlib import Path
@@ -10,6 +10,8 @@ import tempfile
 ROOT = Path("/var/lib/quangit-vpn")
 UNITS = Path("/etc/systemd/system")
 OWNER = "pro.quangit.vpn.owner"
+SHARED = "pro.quangit.vpn.shared"
+SUPERVISOR = "/app/scripts/vpn_supervisor.py"
 GEN = "pro.quangit.vpn.generation"
 HEX = re.compile(r"[a-f0-9]{64}")
 UUID = re.compile(r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
@@ -36,55 +38,108 @@ def current(project):
     app = json.loads(docker("inspect", cid))[0]
     image = app["Image"]
     require(re.fullmatch("sha256:[a-f0-9]{64}", image))
-    require(app["Config"]["Labels"].get("pro.quangit.vpn") == "1")
+    require(app["Config"]["Labels"].get("pro.quangit.vpn") == "2")
     nets = app["NetworkSettings"]["Networks"]
     network = next((name for name in (project + "_frontend", project + "_default") if name in nets), None)
     require(network)
     return cid, image, network
 
 
-def launch(project, image, network, row):
-    cid = docker("run", "-d", "--pull=never", "--network", network, "--network-alias", "qit-vpn-" + row["id"],
-                 "--name", project + "-vpn-" + row["id"], "--label", OWNER + "=" + project,
-                 "--label", GEN + "=" + row["generation"], "--user", "0:0", "--read-only",
-                 "--cap-drop=ALL", "--cap-add=NET_ADMIN", "--security-opt=no-new-privileges",
-                 "--sysctl", "net.ipv6.conf.all.disable_ipv6=1", "--memory", "96m", "--pids-limit", "32",
-                 "--cpus", "0.35", "--tmpfs", "/run/qit:rw,noexec,nosuid,nodev,mode=0700,size=2m",
+def limits(count):
+    # Keep headroom for the supervisor, dispatcher and the sync client.
+    return {"Memory": (96 + 64 * count) * 1024 * 1024, "PidsLimit": 32 + 12 * count,
+            "NanoCpus": min((os.cpu_count() or 1) * 10**9, 350000000 * (count + 1))}
+
+
+def resources(target):
+    return ("--memory", str(target["Memory"]), "--memory-swap", str(target["Memory"]),
+            "--pids-limit", str(target["PidsLimit"]), "--cpus", str(target["NanoCpus"] / 10**9))
+
+
+def launch(project, image, network, target, tun):
+    cid = docker("run", "-d", "--pull=never", "--network", network, "--network-alias", "qit-vpn-gateway",
+                 "--name", project + "-vpn-gateway", "--label", OWNER + "=" + project,
+                 "--label", SHARED + "=2", "--user", "0:0", "--read-only", "--init",
+                 "--restart=unless-stopped", "--cap-drop=ALL", "--cap-add=NET_ADMIN", "--cap-add=SYS_ADMIN",
+                 "--security-opt=no-new-privileges", "--sysctl", "net.ipv6.conf.all.disable_ipv6=1",
+                 "--sysctl", "net.ipv4.ip_forward=1", *resources(target),
+                 "--tmpfs", "/run/qit:rw,noexec,nosuid,nodev,mode=0700,size=8m",
                  "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,mode=0700,size=2m",
-                 *(["--device", "/dev/net/tun"] if row["type"] == "openvpn" else []),
-                 "--entrypoint", "/usr/bin/python3", image, "-I", "/app/scripts/vpn_gateway.py")
+                 *(["--device", "/dev/net/tun"] if tun else []),
+                 "--entrypoint", "/usr/bin/python3", image, "-IB", SUPERVISOR)
     require(HEX.fullmatch(cid))
-    docker("exec", "-i", cid, "sh", "-c", "umask 077 && cat >/run/qit/new && mv /run/qit/new /run/qit/profile",
-           data=json.dumps(row))
+    return cid
+
+
+def inventory(project):
+    ids = docker("ps", "-aq", "--no-trunc", "--filter", "label=" + OWNER + "=" + project)
+    legacy, shared = [], None
+    prefix = "/" + project + "-vpn-"
+    for cid in ids.splitlines():
+        require(HEX.fullmatch(cid))
+        info = json.loads(docker("inspect", cid))[0]
+        labels = info["Config"]["Labels"]
+        name = info["Name"]
+        require(name.startswith(prefix) and labels.get(OWNER) == project)
+        if name == prefix + "gateway":
+            require(shared is None and labels.get(SHARED) == "2")
+            shared = (cid, info)
+        else:
+            require(UUID.fullmatch(name[len(prefix):]) and UUID.fullmatch(labels.get(GEN, "")))
+            legacy.append(cid)
+    return shared, legacy
 
 
 def sync(project):
-    cid, image, network = current(project)
-    rows = json.loads(docker("exec", cid, "node", "scripts/vpn-profiles.js", "--host-pipe"))
+    app, image, network = current(project)
+    payload = docker("exec", app, "node", "scripts/vpn-profiles.js", "--host-pipe")
+    rows = json.loads(payload)
     require(isinstance(rows, list))
-    wanted = {}
+    seen = set()
     for row in rows:
         require(row["type"] in ("openvpn", "wireguard") and UUID.fullmatch(row["id"])
                 and UUID.fullmatch(row["generation"]) and HEX.fullmatch(row["token"]))
-        require(row["id"] not in wanted)
-        wanted[row["id"]] = row
-    ids = docker("ps", "-aq", "--no-trunc", "--filter", "label=" + OWNER + "=" + project)
-    for old in ids.splitlines():
-        require(HEX.fullmatch(old))
-        info = json.loads(docker("inspect", old))[0]
-        labels = info["Config"]["Labels"]
-        prefix = "/" + project + "-vpn-"
-        name = info["Name"]
-        require(name.startswith(prefix) and labels.get(OWNER) == project and UUID.fullmatch(name[len(prefix):]))
-        key = name[len(prefix):]
-        row = wanted.get(key)
-        if (row and info["Image"] == image and info["State"]["Running"] and
-                labels.get(GEN) == row["generation"] and network in info["NetworkSettings"]["Networks"]):
-            wanted.pop(key)
+        require(row["id"] not in seen)
+        seen.add(row["id"])
+
+    shared, legacy = inventory(project)
+    if rows:
+        target = limits(len(rows))
+        tun = Path("/dev/net/tun").is_char_device()
+        if shared:
+            cid, info = shared
+            config = info["HostConfig"]
+            attached = any(d["PathInContainer"] == "/dev/net/tun" for d in config.get("Devices") or [])
+            if (info["Image"] != image or network not in info["NetworkSettings"]["Networks"]
+                    or (tun and not attached and any(r["type"] == "openvpn" for r in rows))):
+                docker("rm", "-f", cid)
+                shared = None
+        if not shared:
+            cid = launch(project, image, network, target, tun)
         else:
-            docker("rm", "-f", old)
-    for row in wanted.values():
-        launch(project, image, network, row)
+            # Grow in place. Shrinking a live cgroup can kill an unrelated tunnel.
+            if any(config[k] < v for k, v in target.items()):
+                # Rootless Docker without a cgroup driver records limits on
+                # creation but rejects every live update. Keep reconciling.
+                if docker("info", "--format", "{{.CgroupDriver}}") == "none":
+                    print("VPN · Docker cgroups unavailable, resource limits not enforced.", file=sys.stderr)
+                else:
+                    docker("update", *resources({k: max(v, config[k]) for k, v in target.items()}), cid)
+            if not info["State"]["Running"]:
+                docker("start", cid)
+        try:
+            docker("exec", "-i", cid, "python3", "-IB", SUPERVISOR, "sync", data=payload)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 75:
+                raise
+            # A stalled supervisor cannot restart itself. Rehydrate its empty tmpfs after restart.
+            docker("restart", "-t", "5", cid)
+            docker("exec", "-i", cid, "python3", "-IB", SUPERVISOR, "sync", data=payload)
+    elif shared:
+        docker("rm", "-f", shared[0])
+    # Never retire an old per-profile gateway on a partial export or failed handoff.
+    for old in legacy:
+        docker("rm", "-f", old)
 
 
 def write(path, text):
@@ -152,7 +207,7 @@ def enabled():
 
 def preview():
     if enabled():
-        print("VPN · Cài bộ điều phối quangit-vpn.timer sau khi xác minh HTTPS. Chỉ tạo container cho hồ sơ đã bật.")
+        print("VPN · Cài bộ điều phối quangit-vpn.timer sau khi xác minh HTTPS. Dùng chung một container khi có VPN đang bật.")
     else:
         print("VPN · Bỏ qua cài bộ điều phối theo QUANGIT_VPN_ENABLED.")
 

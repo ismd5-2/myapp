@@ -255,31 +255,38 @@ test("saved profiles, members, groups and scopes have no inventory quota, only e
   assert.equal(Object.keys(state.rules).length, 105);
 });
 
-test("host reconciler accepts more than six gateways and rejects duplicate identities before Docker mutations", () => {
-  const result = spawnSync(
-    "python3",
-    [
-      "-IB",
-      "-c",
-      `
-import json,runpy,uuid
-scope=runpy.run_path("standalone-installer/vpn_host.py")
-sync=scope["sync"]
-rows=[dict(type="wireguard",id=str(uuid.uuid4()),generation=str(uuid.uuid4()),token="0"*64) for _ in range(9)]
-launched=[]
-sync.__globals__.update(current=lambda p: ("app","image","network"),docker=lambda op,*args: json.dumps(rows) if op=="exec" else "",launch=lambda *args: launched.append(args[-1]))
-sync("fixture")
-assert launched==rows
-rows.append(rows[0])
-try:
-    sync("fixture")
-    raise AssertionError("duplicate accepted")
-except ValueError:
-    assert len(launched)==9
-`
-    ],
-    { encoding: "utf8" }
-  );
+test("shared gateway routes CONNECT by profile and generation and rejects ambiguous DNS", async t => {
+  const credentials = [];
+  const addresses = [{ address: "172.18.0.4", family: 4 }];
+  t.mock.method(dns, "lookup", async name => {
+    assert.equal(name, "qit-vpn-gateway");
+    return addresses;
+  });
+  const proxy = http.createServer();
+  proxy.on("connect", (req, client) => {
+    credentials.push(Buffer.from(req.headers["proxy-authorization"].split(" ")[1], "base64").toString());
+    client.end("HTTP/1.1 200 Connection Established\r\n\r\n");
+  });
+  const port = await listen(t, proxy);
+  const original = http.request;
+  t.mock.method(http, "request", opts => {
+    assert.equal(opts.hostname, "172.18.0.4");
+    assert.equal(opts.port, 8181);
+    return original({ ...opts, hostname: "127.0.0.1", port });
+  });
+  const open = p => transport.tunnel(p, { host: "8.8.8.8", port: 443 }, AbortSignal.timeout(3000));
+  const p = { type: "wireguard", id: "first", generation: "old", token: "one" };
+  (await open(p)).destroy();
+  (await open({ type: "openvpn", id: "second", generation: "new", token: "two" })).destroy();
+  addresses.push({ address: "172.18.0.5", family: 4 });
+  await assert.rejects(open(p), /egress.unavailable/);
+  addresses.splice(0, 2, { address: "8.8.8.8", family: 4 });
+  await assert.rejects(open(p), /egress.unavailable/);
+  assert.deepEqual(credentials, ["first.old:one", "second.new:two"]);
+});
+
+test("VPN host reconciliation, worker isolation and recovery", () => {
+  const result = spawnSync("python3", ["-IB", "test/unit/vpn_workers.py"], { encoding: "utf8", timeout: 20000 });
   assert.equal(result.status, 0, result.stderr);
 });
 
