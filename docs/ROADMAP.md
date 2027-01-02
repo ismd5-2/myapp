@@ -1,3 +1,7 @@
+## Nghiệm thu Fleet · 1.216.1
+
+Kiểm tra mất đầu dò một và hai vòng với Nginx tách biệt, phục hồi, sai SHA, hết hạn mẫu, lỗi backend và trạng thái rút node. Sau triển khai đối chiếu SHA của Fleet và ứng dụng, nhật ký watcher và trạng thái truy cập công khai.
+
 ## [Nghiệm thu gateway VPN dùng chung · 1.216.0](OUTBOUND_PROXY_VPN.md)
 
 Trên VPS thử có hỗ trợ WireGuard, chạy đồng thời WireGuard và OpenVPN với hồ sơ được phép sử dụng. Đối chiếu IP từng tuyến, thử mất bắt tay, tắt một hồ sơ và khởi động lại toàn bộ gateway. Kiểm tra số container sau chuyển đổi và đo RAM, CPU dưới cùng tải.

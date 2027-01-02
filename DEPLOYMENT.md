@@ -1,3 +1,9 @@
+## Fleet · 1.216.1 · 03/01/2027
+
+Watcher giữ tuyến tối đa một vòng khi đầu dò báo `probe_unreachable`. Mẫu trước phải sẵn sàng, cùng tuyến, cùng phiên bản và không quá 12 giây. Fleet kiểm tra lại trực tiếp `/api/system/ready` qua cổng loopback của từng backend, song song với thời hạn 750 ms. Chỉ HTTP 200, SHA khớp và các điều kiện readiness đạt mới được giữ tuyến. Lần mất liên lạc thứ hai liên tiếp sẽ loại tuyến. Một lần kiểm tra chính thành công đặt lại ngưỡng.
+
+Kết quả gốc vẫn nằm trong `nodes` của `status.json`. Trường `retainedRoutes` liệt kê các tuyến được giữ tạm. Sai SHA, lỗi dịch vụ, rút node, canary và kiểm tra khi triển khai hoặc quay lui vẫn áp dụng ngay. Nếu kiểm tra bổ sung bị giới hạn tần suất hoặc mất kết nối, Fleet loại tuyến ngay. Dùng quy trình cập nhật host agent hiện có. Xác minh watcher chạy bản mới, SHA và readiness sau cập nhật. Khi quay lui dùng bản phát hành đã xác minh trước đó.
+
 ## Android Agent OTA · 0.7.0 · 02/01/2027
 
 Dùng [quy trình GitHub Actions và GitHub Releases](docs/ANDROID_AGENT_OTA.md) cho APK Agent. Kênh OTA tại `quangit.pro` dùng chứng chỉ mới từ versionCode 29. Thiết bị dùng khóa cũ cần xuất dữ liệu trước khi gỡ và cài lại.
