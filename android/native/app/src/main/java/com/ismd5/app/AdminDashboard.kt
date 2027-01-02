@@ -492,7 +492,7 @@ internal fun metricLabel(key: String) = when (key) {
         if (it is com.ismd5.core.DrillResult.Account) {
             if (section == AdminSection.USERS && selectedUser == it.report.user && section.permitted(access))
                 AccountReviewDialog(it.report,access,currentUserId,busy,drill)
-        } else InsightDialog(it, busy, drill)
+        } else InsightDialog(it, access, busy, drill)
     }
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
