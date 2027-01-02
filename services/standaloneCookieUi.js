@@ -32,6 +32,8 @@ async function decorate(html, data = {}) {
   ]);
 
   let output = html.replace(/<\/head\s*>/i, headAssets + "\n</head>");
+  if (data.systemData?.loggedin && data.systemData.dataUser?.role === "admin")
+    output = output.replace(/<body\b/i, '$& data-app-full-admin="true"');
   output = output.replace(/<body\b[^>]*>/i, match => match + "\n" + noJavaScript);
   // The standalone page does not load the application shell. Attach only the
   // server-issued visit, without serializing a session or a visitor identifier.

@@ -223,13 +223,13 @@
   // or a disconnect enables HTTP, never a slow initial handshake.
   let updateSocket,
     fallback = false,
-    adminLogin = false,
+    updateExempt = document.body?.dataset?.appFullAdmin === "true",
     retryDelay = 15000,
     pending,
     timer;
   function canCheck() {
     return (
-      fallback && !updateSocket?.connected && !adminLogin && !document.hidden && typeof window.fetch === "function"
+      fallback && !updateSocket?.connected && !updateExempt && !document.hidden && typeof window.fetch === "function"
     );
   }
   function cancelCheck() {
@@ -279,12 +279,13 @@
     cancelCheck();
   }
   function bindProductionUpdate(socket) {
-    if (updateSocket) return;
+    // The rendered role is available before the handshake, even on anonymous standalone sockets.
+    if (updateSocket || updateExempt) return;
     updateSocket = socket;
     if (!socket) return startFallback();
     stopFallback();
     socket.on("release:update", (active, options) => {
-      adminLogin = options?.adminLogin === true;
+      updateExempt = options?.adminLogin === true;
       setProductionUpdate(active);
     });
     socket.on("connect", stopFallback);
@@ -294,7 +295,7 @@
   function observeResponse(response) {
     if (![502, 503, 504].includes(response.status)) return false;
     if (response.headers.get("X-Production-Update") !== "1") return false;
-    if (!adminLogin && !updateDialog) {
+    if (!updateExempt && !updateDialog) {
       cancelCheck();
       setProductionUpdate(true);
       // A delayed gateway response can arrive after the final release:update.

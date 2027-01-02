@@ -1,5 +1,6 @@
 ## Chưa phát hành
 
+- [Cập nhật hệ thống 1.216.3](docs/PRODUCTION_UPDATE.md) cho phép Admin tiếp tục theo dõi hệ thống khi triển khai. Hộp thoại “Hệ thống đang cập nhật” vẫn bảo vệ bản nháp của người dùng thường và khách.
 - [Proxy & VPN 1.216.2](docs/OUTBOUND_PROXY_VPN.md) giảm RAM khi chạy nhiều VPN, kiểm tra trạng thái giao diện mạng trực tiếp trong kernel và gộp các truy vấn DNS đồng thời cho cùng tên máy. Mỗi VPN vẫn được phục hồi độc lập.
 - Fleet 1.216.1 giảm lỗi 503 khi đầu dò tạm mất kết nối. Chỉ giữ tuyến đang chạy thêm một vòng nếu backend xác nhận đúng SHA và sẵn sàng. Sai phiên bản vẫn bị chặn ngay.
 - [Proxy & VPN 1.216.0](docs/OUTBOUND_PROXY_VPN.md) gộp các VPN đang bật vào một container cho mỗi dự án Compose. Mỗi hồ sơ có tiến trình, vùng mạng và tường lửa riêng. Khi tiến trình dừng hoặc bị treo, bộ giám sát khởi động lại riêng VPN đó. Cần cập nhật đồng bộ web, worker và bộ điều phối trên VPS.

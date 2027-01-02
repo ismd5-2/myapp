@@ -1,3 +1,7 @@
+## [Kiểm tra hộp thoại cập nhật · 1.216.3](PRODUCTION_UPDATE.md)
+
+Trong lần triển khai kế tiếp, theo dõi tiến trình bằng tài khoản Admin trên điện thoại và giữ một bản nháp ở phiên người dùng thường. Kiểm tra Admin vẫn dùng được trang sau khi kết nối lại và người dùng tiếp tục nhập đúng vị trí khi hộp thoại tự đóng.
+
 ## [Theo dõi Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
 
 Sau cập nhật, đối chiếu số hồ sơ đang bật với các tiến trình `vpn-worker`, IP đầu ra và lần bắt tay WireGuard. So sánh RAM bằng cùng công cụ trong các khoảng tải tương đương. Dùng môi trường thử riêng khi mô phỏng lỗi đường hầm.
