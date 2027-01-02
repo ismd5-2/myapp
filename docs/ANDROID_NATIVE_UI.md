@@ -49,7 +49,9 @@ Mở một tài khoản từ danh sách rồi chọn **Tra cứu hoạt động 
 ## Điều tra và vận hành
 
 - Trong Nhật ký, tìm theo từ khóa hoặc chọn hành động, tài nguyên hay mã yêu cầu để tra cứu chính xác. Dữ liệu chỉ gồm tóm tắt và người thao tác.
-- Trong Cron, lọc lịch theo lần chạy gần nhất. Mở lịch sử của từng lịch và lọc kết quả để xem nguồn kích hoạt, thời điểm và thời lượng.
+- Trong **Cron**, đối chiếu số lịch đang bật, đang chạy, lần cuối lỗi và tổng số trước khi lọc. Tổng kết quả phản ánh bộ lọc. Chọn loại tác vụ và phạm vi đang bật, đang tắt hoặc đã lưu trữ. Phạm vi mặc định loại trừ lịch lưu trữ và thùng rác.
+- **Chi tiết lịch** hiển thị múi giờ, chu kỳ, ngày chạy, hạn cuối và lần chạy gần nhất khi có dữ liệu. Chọn **Xem trước 5 mốc chạy** để mô phỏng từ hiện tại theo lịch. Lịch đang tắt cũng có thể xem trước. Giờ dự báo hiển thị theo thiết bị. Chỉ gửi thiết lập thời gian, không gửi cấu hình yêu cầu HTTP hoặc gọi chạy tác vụ.
+- Mở lịch sử riêng của từng lịch, tìm theo trạng thái hoặc thông báo và lọc theo lần chạy thủ công hay tự động. Kết quả chỉ hiển thị trạng thái, nguồn, thời điểm và thời lượng.
 - Trong Sao lưu, tìm mã hoặc lọc nguồn tạo. Đối chiếu dung lượng, phiên bản và lần xác minh. Chỉ coi là sẵn sàng khôi phục khi máy chủ xác nhận cả tính toàn vẹn và khả năng phục hồi.
 - Trong Tính năng, kiểm tra hiệu lực cho chính mình. Cần thêm quyền đọc người dùng để nhập mã tài khoản khác. Thao tác này không sửa cấu hình triển khai.
 - Trong Sự cố, chọn đổi trạng thái, thêm ghi chú nếu cần rồi xác nhận. Mỗi lần chỉ xử lý một sự cố có quyền ghi. Nếu dữ liệu đã đổi, xem lại trước khi thao tác tiếp.

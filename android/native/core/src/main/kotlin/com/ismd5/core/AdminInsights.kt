@@ -7,14 +7,17 @@ private fun JsonObject.percent() = (get("rollout") as? JsonPrimitive)
     ?.takeUnless { it.isString }?.doubleOrNull?.takeIf { it in 0.0..100.0 } ?: throw ProtocolFailure()
 
 sealed interface Insight {
-    data class Schedule(val id: String, val enabled: Boolean, val status: String, val next: String) : Insight
+    data class Schedule(val id: String, val enabled: Boolean, val status: String, val next: String,
+        val task: String = "", val plan: CronPlan? = null, val last: String = "", val duration: Long? = null) : Insight
     data class Archive(val origin: String, val bytes: Long?, val sha: String, val checked: String, val ready: Boolean?) : Insight
     data class Flag(val key: String, val enabled: Boolean, val rollout: Double) : Insight
     data class Audit(val actor: String, val request: String) : Insight
 }
 
 internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (section) {
-    AdminSection.CRON -> Insight.Schedule(row.id("_id"), row.flag("enabled"), row.display("lastStatus", 20), row.display("nextRunAt", 40))
+    AdminSection.CRON -> Insight.Schedule(row.id("_id"), row.flag("enabled"), row.display("lastStatus", 20), row.display("nextRunAt", 40),
+        row.display("task",40).takeIf { it in cronTasks }.orEmpty(), CronPlan.from(row),
+        row.display("lastRunAt",40).takeIf { it.matches(Regex("[0-9T:Z.-]{20,30}")) }.orEmpty(),row.amount("lastDurationMs"))
     AdminSection.AUDIT -> Insight.Audit((row["actor"] as? JsonObject)?.display("name", 100)
         .orEmpty().ifBlank { (row["actorSnapshot"] as? JsonObject)?.display("name", 100).orEmpty() },
         row.display("requestId", 160).takeIf { Regex("[a-zA-Z0-9_.:-]{1,160}").matches(it) }.orEmpty())
@@ -52,7 +55,8 @@ sealed interface AdminDrill {
     data class Retention(val policy: Infrastructure.Policy, val days: Int) : AdminDrill
     data class Change(val item: ActivityEntry, val action: ActivityChange) : AdminDrill
     data class Files(val space: String, val page: Int = 1, val search: String = "") : AdminDrill
-    data class Runs(val job: String, val page: Int = 1, val status: String = "") : AdminDrill
+    data class Forecast(val job: Insight.Schedule) : AdminDrill
+    data class Runs(val job: String, val page: Int = 1, val status: String = "", val trigger: String = "", val term: String = "") : AdminDrill
     data class Preview(val key: String, val user: String = "") : AdminDrill
     data class Transition(val incident: DeskItem, val state: String, val note: String) : AdminDrill
     companion object {
@@ -63,6 +67,7 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class CronTimes(val times: List<String>) : DrillResult
     data class CategoryItems(val query: AdminDrill.CategoryProducts,val items: List<CatalogItem>,val total: Long): DrillResult
     data class CategoryPicker(val product: CatalogItem,val categories: List<ShopCategory>,val cursors: List<String>,val next: String?): DrillResult
     data class ZonePage(val query: ZoneQuery, val rows: List<ZoneRow>, val more: Boolean) : DrillResult
@@ -102,19 +107,24 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
             require(section == AdminSection.STORAGE)
             files(content, command)
         }
+        is AdminDrill.Forecast -> previewCron(section,content,command.job)
         is AdminDrill.Runs -> {
             require(section == AdminSection.CRON && objectId.matches(command.job) && command.page in 1..10000 &&
-                command.status in AdminDrill.outcomes &&
+                command.status in AdminDrill.outcomes && command.trigger in cronTriggers &&
+                command.term.length <= 100 && command.term.none(Char::isISOControl) &&
                 content.rows.count { (it.insight as? Insight.Schedule)?.id == command.job } == 1)
             val result = request(section.path + "/" + command.job + "/runs", extraQuery = buildList {
                 add("page" to command.page.toString())
                 add("limit" to "10")
                 if (command.status.isNotEmpty()) add("status" to command.status)
+                if (command.trigger.isNotEmpty()) add("trigger" to command.trigger)
+                if (command.term.isNotBlank()) add("q" to command.term.trim())
             })
             val rows = result.items()
             if (rows.size > 10) throw ProtocolFailure()
             DrillResult.History(command, rows.map {
-                if (it.id("job") != command.job) throw ProtocolFailure()
+                if (it.id("job") != command.job || (command.trigger.isNotEmpty() && it.text("trigger") != command.trigger) ||
+                    (command.status.isNotEmpty() && it.text("status") != command.status)) throw ProtocolFailure()
                 RunSummary(it.display("startedAt", 40), it.display("status", 24), it.display("trigger", 16), it.amount("durationMs"))
             }, result.number("total") > command.page * 10)
         }

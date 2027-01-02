@@ -126,6 +126,11 @@ internal fun metricLabel(key: String) = when (key) {
     "checkedAt" -> R.string.metric_checked
     "users" -> R.string.metric_users
     "admins" -> R.string.metric_admins
+    "cron_total" -> R.string.clock_total
+    "cron_enabled" -> R.string.clock_enabled
+    "cron_running" -> R.string.clock_running
+    "cron_failed" -> R.string.clock_failed
+    "cron_matches" -> R.string.clock_matches
     "cronJobs" -> R.string.metric_cron
     "backups" -> R.string.metric_backups
     "total" -> R.string.metric_total
@@ -613,6 +618,8 @@ internal fun metricLabel(key: String) = when (key) {
                         AdminSection.WORKERS -> R.string.obs_partial
                         else -> R.string.mon_partial_scan
                     }), color = MaterialTheme.colorScheme.error)
+                    if (section == AdminSection.CRON && data.metrics.any { it.title == "cron_total" })
+                        Caption(stringResource(R.string.clock_overview))
                     if (selectedUser == null) MetricGrid(data.metrics)
                     if (section == AdminSection.OVERVIEW) QuickAccess(allowed, busy, select)
                     if (section == AdminSection.SITE && access.can("settings.write") && sitePreferences != null) {
