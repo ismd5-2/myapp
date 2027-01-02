@@ -97,7 +97,7 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
       }),
       true
     );
-    const contact = '#kt_app_content_container a[href="/support/contact"]';
+    const contact = '#kt_app_content_container a[href="/contact"]';
     // The preferences panel changes size before the cookie ResizeObserver
     // publishes the matching document scroll offset.
     await page.waitForFunction(

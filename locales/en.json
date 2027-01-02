@@ -1,4 +1,22 @@
 {
+  "contact_page": {
+    "title": "Contact us",
+    "intro": "Need help or have feedback? Send a request so we can reply and you can follow its progress.",
+    "send": "Send a request",
+    "email": "Email us",
+    "copy": "Copy email",
+    "copied": "Copied",
+    "failed": "Please copy manually",
+    "tickets": "Track a request",
+    "follow": "Read replies and add details to a request you’ve already sent.",
+    "help": "Account support",
+    "access": "Find out how to get help if you can’t sign in.",
+    "studio_help": "Edit HTML for each language. CSS and JavaScript apply only to /contact. Enable customization to use the code on publication. Turn it off to show the default page and keep your edits.",
+    "studio_tokens": "Public email, email link, new request and tracking links",
+    "studio_warning": "Use trusted JavaScript only. Published code runs in the visitor’s session.",
+    "studio_open": "Open contact page",
+    "studio_readonly": "Editing this page requires layout write and code permissions."
+  },
   "packages": {
     "security": "Package advisories",
     "eta": "Estimated finish based on history",

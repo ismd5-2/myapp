@@ -154,15 +154,18 @@ module.exports = (req, res, next) => {
       ? "camera=(self), microphone=(self), geolocation=()"
       : "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
-    "X-App-CSP-Scope": supportCaptchaPage
-      ? "support-access"
-      : strictScript
-        ? isMobileShellPath(req.path)
-          ? "protected"
-          : req.path.startsWith("/profile/")
-            ? "profile"
-            : "protected"
-        : "appearance"
+    // Contact can run its own published JS. Cross this boundary with a fresh document.
+    "X-App-CSP-Scope": /^\/contact\/?$/i.test(req.path)
+      ? "contact"
+      : supportCaptchaPage
+        ? "support-access"
+        : strictScript
+          ? isMobileShellPath(req.path)
+            ? "protected"
+            : req.path.startsWith("/profile/")
+              ? "profile"
+              : "protected"
+          : "appearance"
   });
 
   if (MODE === "report-only") {

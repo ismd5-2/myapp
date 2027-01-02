@@ -1,4 +1,5 @@
 /** Appearance data shared by publishing, public rendering and the visual editor. */
+const contactPage = require("./contactPage");
 const AppError = require("./appError");
 const { checkSource } = require("./studioSnapshots");
 const escape = value =>
@@ -13,6 +14,7 @@ function defaults() {
     js: "",
     head: "",
     pages: [],
+    contact: contactPage.defaults(),
     systemPages: require("./systemPageAppearance").defaults(),
     legalPages: Object.fromEntries(["about", "terms", "privacy"].map(key => [key, { vi: "", en: "" }])),
     navigation: [],
@@ -232,6 +234,7 @@ function normalize(input, section) {
       require("./siteLayout").cleanHtml(value)
     ),
     legalPages: normalizeLegalPages(input.legalPages ?? {}),
+    contact: contactPage.normalize(input.contact),
     pages: normalizedPages
   };
 }
@@ -243,9 +246,22 @@ function selectPage(project, slug, user) {
   if (page.visibility === "authenticated" && !user) return { status: "login" };
   return { status: "visible", page };
 }
-function variables(html, project, context = {}) {
+function contact(project, context) {
+  const page = contactPage.source(project.contact, context.lang, context.t, escape);
+  const email = context.contactEmail || "";
+  const links = {
+    contactEmail: email,
+    contactMailto: email ? "mailto:" + encodeURIComponent(email).replace("%40", "@") : "",
+    newTicketUrl: context.user ? "/support/tickets/new" : "/support/access?mode=new",
+    ticketsUrl: context.user ? "/support/tickets" : "/support/access?mode=existing"
+  };
+  page.html = variables(page.html, project, context, links);
+  return page;
+}
+function variables(html, project, context = {}, links) {
   const c = globalThis.configs || {};
   const values = {
+    ...links,
     siteName: c.app_name || process.env.APP_NAME || "ISMD5",
     siteDescription: c.siteDescription || "",
     year: new Date().getFullYear(),
@@ -261,8 +277,8 @@ function variables(html, project, context = {}) {
     )
     .join("");
   return String(html || "").replace(
-    /\{\{(siteName|siteDescription|year|logo|pageTitle|userName|accountUrl|navigation)\}\}/g,
-    (_, key) => (key === "navigation" ? menu : escape(values[key]))
+    /\{\{(siteName|siteDescription|year|logo|pageTitle|userName|accountUrl|navigation|contactEmail|contactMailto|newTicketUrl|ticketsUrl)\}\}/g,
+    (token, key) => (key === "navigation" ? menu : Object.hasOwn(values, key) ? escape(values[key]) : token)
   );
 }
 function css(project, { tokens = process.env.STUDIO_THEME_TOKENS_DISABLED !== "1" } = {}) {
@@ -285,6 +301,7 @@ function css(project, { tokens = process.env.STUDIO_THEME_TOKENS_DISABLED !== "1
   return style + "\n" + (project?.css || "");
 }
 function codeChanged(next, previous) {
+  if (contactPage.codeChanged(next.contact, previous?.contact)) return true;
   if (require("./systemPageAppearance").codeChanged(next.systemPages, previous?.systemPages)) return true;
   if (["css", "js", "head"].some(key => next[key] !== previous?.[key])) return true;
   if (JSON.stringify(next.design?.csp) !== JSON.stringify(previous?.design?.csp)) return true;
@@ -299,6 +316,7 @@ function codeChanged(next, previous) {
   );
 }
 module.exports = {
+  contact,
   selectPage,
   defaults,
   normalize,

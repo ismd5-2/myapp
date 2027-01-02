@@ -274,3 +274,50 @@ window.renderStudioSource = ({
     content.append(tools);
   }
 };
+
+window.renderStudioContact = ({ allowed, content, el, input, current, getPage, select }) => {
+  const writable = allowed("layout.write") && allowed("layout.code");
+  const toggle = input(getPage().enabled, enabled => (getPage().enabled = enabled), "checkbox");
+  toggle.disabled = !writable;
+  toggle.dataset.contactEnabled = "1";
+  const row = el("div", "", "d-flex flex-wrap align-items-baseline gap-4");
+  const label = el("label", "", "form-check form-switch form-check-custom");
+  label.append(toggle, el("span", App.t("frontend.layout_editor.enable_custom_content"), "form-check-label"));
+  row.classList.add("mb-3");
+  row.append(label);
+  const link = el("a", App.t("contact_page.studio_open"), "link-primary");
+  link.href = "/contact";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  row.append(link);
+  content.append(row, el("p", App.t("contact_page.studio_help"), "text-gray-700"));
+  if (!writable) content.append(el("p", App.t("contact_page.studio_readonly"), "text-warning"));
+  const nav = el("div", "", "nav nav-tabs gap-2 mb-4");
+  nav.setAttribute("role", "group");
+  nav.setAttribute("aria-label", App.t("legal.public_contact"));
+  for (const [key, name] of [
+    ["vi", "HTML · VI"],
+    ["en", "HTML · EN"],
+    ["css", "CSS"],
+    ["js", "JavaScript"]
+  ]) {
+    const tab = el("button", name, "nav-link" + (current === key ? " active" : ""));
+    tab.type = "button";
+    tab.dataset.contactField = key;
+    tab.setAttribute("aria-pressed", String(current === key));
+    tab.onclick = () => select(key);
+    nav.append(tab);
+  }
+  content.append(nav);
+  if (current === "js") content.append(el("p", App.t("contact_page.studio_warning"), "text-warning"));
+  if (current === "vi" || current === "en") {
+    content.append(
+      el("p", App.t("contact_page.studio_tokens"), "form-text mb-1"),
+      el(
+        "p",
+        "{{contactEmail}} · {{contactMailto}} · {{newTicketUrl}} · {{ticketsUrl}}",
+        "text-break font-monospace fs-7"
+      )
+    );
+  }
+};

@@ -246,7 +246,7 @@
       [...oldPages.keys()].filter(k => newPages.has(k)),
       [...newPages.keys()].filter(k => oldPages.has(k))
     );
-    for (const key of ["systemPages", "legalPages"]) localized(key, published[key] || {}, draft[key] || {});
+    for (const key of ["systemPages", "legalPages", "contact"]) localized(key, published[key] || {}, draft[key] || {});
     return changes;
   }
   function createPreviewTracker(read) {
@@ -311,7 +311,10 @@
       ["brand", { design: "palette", themes: "swatchbook", assets: "images" }],
       ["code", { css: "paintbrush", js: "code", head: "magnifying-glass" }],
       ["manage", { approvals: "clipboard-check", workspaces: "folder-open" }],
-      ["pages", { systemPages: "gear", legalPages: "scale-balanced", errorPages: "triangle-exclamation" }]
+      [
+        "pages",
+        { systemPages: "gear", contact: "envelope", legalPages: "scale-balanced", errorPages: "triangle-exclamation" }
+      ]
     ];
     const searchBox = make("div", "studio-search");
     const search = make("input", "form-control form-control-sm");

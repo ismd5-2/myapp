@@ -233,6 +233,7 @@ async function checkedPublication(draft) {
   const published = normalize(draft);
   await require("./systemPageAppearance").validateCode(published.systemPages);
   await Promise.all([
+    require("./contactPage").validateCode(published.contact),
     customCode.format("css", published.css, { limit: false, checkOnly: true }),
     customCode.format("js", published.js, { limit: false, checkOnly: true })
   ]);
@@ -388,11 +389,14 @@ function resolve(layout = {}, context = {}) {
   );
 }
 async function published(context = {}) {
-  if (Layout.db.readyState !== 1) return resolve({});
-  const doc = await Layout.findById("site").select("published revision publicationRevision").lean();
+  const doc =
+    Layout.db.readyState === 1
+      ? await Layout.findById("site").select("published revision publicationRevision").lean()
+      : null;
   const project = (await openPublished(doc?.published)) || {};
   return {
     ...resolve(project, context),
+    ...(context.contact ? { contact: appearance.contact(project, context) } : {}),
     head: appearance.variables(project.head, project, context),
     design: project.design || {},
     legalPages: appearance.normalizeLegalPages(project.legalPages || {}),

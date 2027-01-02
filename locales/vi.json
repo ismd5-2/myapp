@@ -1,4 +1,22 @@
 {
+  "contact_page": {
+    "title": "Liên hệ",
+    "intro": "Bạn cần trợ giúp hay muốn góp ý? Gửi yêu cầu để chúng tôi có thể phản hồi và cùng bạn theo dõi tiến độ.",
+    "send": "Gửi yêu cầu",
+    "email": "Email liên hệ",
+    "copy": "Sao chép email",
+    "copied": "Đã sao chép",
+    "failed": "Hãy sao chép thủ công",
+    "tickets": "Tra cứu yêu cầu",
+    "follow": "Xem phản hồi và bổ sung thông tin cho yêu cầu đã gửi.",
+    "help": "Hỗ trợ tài khoản",
+    "access": "Tìm cách liên hệ khi bạn không đăng nhập được.",
+    "studio_help": "Chỉnh HTML riêng cho từng ngôn ngữ. CSS và JavaScript chỉ dùng trên /contact. Bật tùy chỉnh để áp dụng mã khi xuất bản. Tắt để dùng mẫu mặc định và giữ lại mã đã sửa.",
+    "studio_tokens": "Email công khai, liên kết gửi thư, tạo yêu cầu và tra cứu",
+    "studio_warning": "Chỉ dùng JavaScript đáng tin cậy. Mã đã xuất bản chạy trong phiên của khách truy cập.",
+    "studio_open": "Mở trang Liên hệ",
+    "studio_readonly": "Cần quyền ghi giao diện và chỉnh sửa mã để thay đổi trang này."
+  },
   "packages": {
     "security": "Cảnh báo Package",
     "eta": "Dự kiến hoàn tất theo lịch sử",

@@ -198,7 +198,14 @@ function page(pageName, title, options = {}) {
         !pageName.startsWith("mobile/") &&
         !AUTH_MAP[pageName]
       )
-        data.siteLayout = await require("./siteLayout").published({ user: req.user, title: resolvedTitle });
+        data.siteLayout = await require("./siteLayout").published({
+          user: req.user,
+          title: resolvedTitle,
+          contact: mapped === "contact/content",
+          t: data.t,
+          lang: data.lang,
+          contactEmail: data.systemData.dynamicConfig.site_contact_email
+        });
       if (data.siteLayout?.publicationRevision)
         data.systemData.dynamicConfig.custom_code_version = data.siteLayout.publicationRevision;
       const standalone = Boolean(AUTH_MAP[pageName]) || pageName === "maintenance";
