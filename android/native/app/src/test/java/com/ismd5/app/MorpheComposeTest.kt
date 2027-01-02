@@ -527,6 +527,21 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertEquals(50000L, price) }
     }
 
+    @Test fun staleTranslationDraftCannotBePublished() {
+        val language = SettingEntry.Language("fr","French",true,false,1,1,0,"builtin",3,"review")
+        val line = DraftLine("app.title","Trang chính","Accueil","Page principale")
+        val draft = LanguageDraft("fixture",listOf(line),false)
+        var sent: AdminDrill? = null
+        activity.setContent { NativeTheme {
+            TranslationReview(DrillResult.DraftPage(language,draft),false) { sent=it }
+        } }
+        compose.onNodeWithText(activity.getString(R.string.tr_publish)).assertIsNotEnabled()
+        compose.onNodeWithText(activity.getString(R.string.tr_discard)).performScrollTo().performClick()
+        compose.runOnIdle { Assert.assertNull(sent) }
+        compose.onNodeWithText(activity.getString(R.string.admin_cancel)).performClick()
+        compose.runOnIdle { Assert.assertNull(sent) }
+    }
+
     @Test fun languageVisibilityRequiresWriteAccessAndConfirmation() {
         var canWrite by mutableStateOf(false)
         var sent: AdminDrill? = null

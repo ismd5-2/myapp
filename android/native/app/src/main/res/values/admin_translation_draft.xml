@@ -1,0 +1,16 @@
+<resources>
+    <string name="tr_my_draft">My translation draft</string>
+    <string name="tr_review_count">Review selected suggestions (%1$d)</string>
+    <string name="tr_select">Select suggestion for %1$s</string>
+    <string name="tr_save">Save private draft</string>
+    <string name="tr_private">An existing draft will be kept. Publish separately after reviewing the changes.</string>
+    <string name="tr_edit">Edit translation</string>
+    <string name="tr_empty">No private draft for this language.</string>
+    <string name="tr_conflict">The source or draft has changed. Please review it on the website.</string>
+    <string name="tr_before">Current translation</string>
+    <string name="tr_after">Proposed translation</string>
+    <string name="tr_publish">Publish translations</string>
+    <string name="tr_discard">Discard draft</string>
+    <string name="tr_live">Publish %1$d changes to the website now?</string>
+    <string name="tr_remove">Permanently discard %1$d changes in your private draft?</string>
+</resources>
