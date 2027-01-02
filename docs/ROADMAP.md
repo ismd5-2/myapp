@@ -1,3 +1,7 @@
+## [Nghiệm thu Trung tâm phòng thủ · 1.217.0](ADMIN_SYSTEM_USER_GUIDE.md#23-trung-tâm-phòng-thủ)
+
+Sau triển khai, đối chiếu tiến trình, mốc đồng bộ và trạng thái Cloudflare trên các máy phục vụ. Thử tra IP có địa chỉ gần giống nhau và lọc theo mức độ với quyền chỉ đọc. So sánh số liệu trong cùng cửa sổ thời gian. Dùng môi trường thử riêng để kiểm tra thao tác thay đổi chính sách.
+
 ## [Theo dõi Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
 
 Sau cập nhật, đối chiếu số hồ sơ đang bật với các tiến trình `vpn-worker`, IP đầu ra và lần bắt tay WireGuard. So sánh RAM bằng cùng công cụ trong các khoảng tải tương đương. Dùng môi trường thử riêng khi mô phỏng lỗi đường hầm.

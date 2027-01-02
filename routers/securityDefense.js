@@ -76,7 +76,15 @@ for (const kind of ["quarantines", "events"]) {
     if (cursor !== undefined && (typeof cursor !== "string" || !/^[a-f0-9]{24}$/i.test(cursor)))
       throw new AppError(400, "errors.validation");
     return res.apiSuccess(
-      await services.securityDefense.page(kind, { limit, cursor, page: req.query.page, q: req.query.q })
+      await services.securityDefense.page(kind, {
+        limit,
+        cursor,
+        page: req.query.page,
+        q: req.query.q,
+        ip: req.query.ip,
+        level: req.query.level,
+        source: req.query.source
+      })
     );
   });
 }

@@ -1,3 +1,7 @@
+## [Trung tâm phòng thủ · 1.217.0](ADMIN_SYSTEM_USER_GUIDE.md#23-trung-tâm-phòng-thủ)
+
+Admin có năm thẻ, biểu đồ RPS và tỷ lệ lỗi từ tối đa 60 mẫu đã kết thúc, trạng thái đồng bộ IP và xác minh Cloudflare. Bảng cách ly và sự kiện tải riêng theo nhu cầu, hỗ trợ lọc trên máy chủ với cả hai chế độ phân trang và cuộn. Giao diện giữ bản nháp khi nhận dữ liệu mới. Quyền, ngưỡng và cơ chế thực thi giữ nguyên.
+
 ## [Giảm bộ nhớ Proxy & VPN · 1.216.2](OUTBOUND_PROXY_VPN.md)
 
 Gateway nạp Python một lần để tạo tiến trình VPN độc lập. Trong Docker cô lập, cùng 5 đường hầm OpenVPN và 200 yêu cầu HTTP qua CONNECT, tổng PSS sau tải giảm từ 104,5 xuống 57,4 MiB. PSS phân bổ trang bộ nhớ dùng chung theo số tiến trình sử dụng. Số đo này chỉ áp dụng cho bài thử. Đã thử mất tiến trình khởi tạo, bộ tiếp nhận, một worker và một đường hầm. Địa chỉ DNS chỉ được chia sẻ lúc truy vấn còn chờ.

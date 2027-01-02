@@ -1137,6 +1137,17 @@ async function page(kind, query = {}) {
   const model = quarantines ? Quarantine : DefenseEvent;
   const filter = quarantines ? { expiresAt: { $gt: new Date() } } : {};
   if (cursor) filter._id = { $lt: cursor };
+  if (query.ip !== undefined && query.ip !== "") {
+    if (typeof query.ip !== "string" || !net.isIP(query.ip) || query.ip.includes("%"))
+      throw new AppError(400, "errors.validation");
+    filter.ip = query.ip;
+  }
+  for (const key of ["level", "source"]) {
+    const value = query[key];
+    if (value === undefined || value === "") continue;
+    if (!model.schema.path(key)?.enumValues.includes(value)) throw new AppError(400, "errors.validation");
+    filter[key] = value;
+  }
   const tablePresentation = require("./tablePresentation");
   const match = tablePresentation.pattern(query.q);
   if (match) {

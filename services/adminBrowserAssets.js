@@ -297,6 +297,8 @@ const files = {
     grants: ["retention.read"]
   },
   "js/url-blocklist.js": { grants: ["security.read"] },
+  "css/security-defense.css": { grants: ["security.read"] },
+  "js/defense-overview.js": { grants: ["security.read"] },
   "js/security-defense.js": {
     grants: ["security.read"]
   },

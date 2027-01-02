@@ -16,7 +16,7 @@ Phạm vi mã nguồn: `public/js/admin.js` (nhóm `system`), `public/js/admin/s
 
 | ID | Menu | Renderer/source | Quyền đọc điển hình |
 | --- | --- | --- | --- |
-| `defense` | Phòng vệ bảo mật | `security-defense.js` | `security.read` |
+| `defense` | Trung tâm phòng thủ | `security-defense.js`, `defense-overview.js`, `url-blocklist.js` | `security.read` |
 | `tasks` | Trung tâm tác vụ | `system-tasks.js`, `task-center-v2.js`, `task-center-operations.js` | `system.read` hoặc `tasks.read` + quyền danh mục tương ứng. `jobs.read` mở Hàng đợi và Sự kiện hệ thống. |
 | `docker` | Docker | `admin-docker*.js` | `docker.read` |
 | `updates` | Cập nhật / Full CI | `admin-updates.js` | `updates.read` |
@@ -63,6 +63,16 @@ Mở `/admin?tab=health` với quyền `system.read`. Chấm cạnh giờ kiểm
 4. Lọc **Lỗi** hoặc **Cảnh báo**, tìm theo nội dung, đường dẫn, mã HTTP, mã lỗi hoặc ID yêu cầu đang hiển thị. Có thể gõ tiếng Việt không dấu. Bấm ID yêu cầu có liên kết để mở Nhật ký đã lọc theo mã đó. Số đếm là số nhóm trong mẫu gần nhất, giới hạn 8 nhóm từ tối đa 50 bản ghi trong vòng 24 giờ. Nếu MongoDB không phản hồi, dữ liệu tạm chỉ phản ánh bộ nhớ tiến trình. Mở **Xem nhật ký hệ thống** để tra cứu thêm.
 
 Bộ lọc và các dòng đang mở được giữ trong lúc nhận dữ liệu. Rời trang hủy yêu cầu đọc, bỏ theo dõi và xóa mẫu trong bộ nhớ trình duyệt. Kiểm tra SMTP đã gửi vẫn có thể hoàn tất.
+
+### 2.3. Trung tâm phòng thủ
+
+Mở **Hệ thống nâng cao → Hạ tầng & phòng vệ → Trung tâm phòng thủ** tại `/admin?tab=defense` với quyền `security.read`.
+
+1. Ở **Tổng quan**, kiểm tra chế độ phòng thủ, tiến trình, trạng thái kết nối và thời điểm đồng bộ cách ly. Chọn **RPS** hoặc **Tỷ lệ lỗi** để xem tối đa 60 cửa sổ đã kết thúc. Đỉnh và mẫu mới nhất có thể khác số đo hiện tại. Điểm đe dọa dùng thang 0–200. Mức nghiêm trọng theo ngưỡng của chính sách. Khi tắt thu thập, các chỉ số lưu lượng hiện dấu gạch ngang.
+2. Chọn **IP cách ly**, lọc nguồn tự động hoặc thủ công. Bấm địa chỉ IP để mở **Sự kiện** cho đúng IP. Lọc tiếp theo mức độ, từ khóa hoặc mã yêu cầu. Dấu × chỉ bỏ điều kiện IP. **Xóa bộ lọc** đặt lại toàn bộ điều kiện của bảng hiện tại.
+3. **Làm mới** tải trạng thái và bảng đang mở. Khi mất kết nối, kiểm tra trạng thái sau khi kết nối lại. Dữ liệu trực tiếp giữ nguyên bộ lọc và nội dung đang sửa. Khi đổi thẻ, bảng được tải lại từ đầu với bộ lọc đã chọn.
+4. **Chính sách** tách cấu hình cục bộ, Cloudflare và giới hạn request. Cần `security.write` và xác minh quản trị gần đây để thay đổi. Kiểm tra cấu hình đã lưu sau mỗi lần sửa. **Học lại mức cơ sở** sẽ xóa lịch sử mẫu của tiến trình khi xác nhận. Kiểm tra riêng trạng thái yêu cầu và mức thực tế trên Cloudflare.
+5. **Phòng thủ khẩn cấp** trong Tổng quan cho phép tạm dừng đăng ký hoặc tải tệp từ 1 đến 1440 phút khi có thêm `settings.write`. Kiểm tra thời điểm hết hạn sau khi xác nhận. Chọn **Mở lại** để kết thúc sớm. **Danh sách chặn URL** giữ các công cụ [quản lý và kiểm tra quy tắc](URL_BLOCKLIST.md).
 
 ## 3. Cấu trúc và độ sâu của mỗi hướng dẫn
 
