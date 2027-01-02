@@ -31,7 +31,7 @@ test("production maintenance survives restart and does not overwrite manual main
   assert.equal(policy.enabled(), true);
   assert.equal(globalThis.configs.maintenance, false);
   assert.deepEqual(events, [["production-viewers", "release:update", true]]);
-  for (const role of ["guest", "user", "admin"]) {
+  for (const role of ["guest", "user"]) {
     const rooms = [];
     const messages = [];
     const handlers = {};
@@ -56,6 +56,22 @@ test("production maintenance survives restart and does not overwrite manual main
   assert.deepEqual(events.at(-1), ["production-viewers", "release:update", false]);
   globalThis.configs.maintenance = false;
   assert.equal(policy.enabled(), false);
+});
+
+test("admin sessions and emergency login stay outside the update room and clear stale dialogs", async t => {
+  const { directory, marker, io } = fixture(t);
+  fs.writeFileSync(marker, "");
+  await update.start(io, directory);
+  for (const role of ["admin", "guest"]) {
+    const messages = [];
+    const join = t.mock.fn();
+    update.connected(
+      { data: { role }, join, on: assert.fail, emit: (...data) => messages.push(data) },
+      role === "guest"
+    );
+    assert.equal(join.mock.callCount(), 0);
+    assert.deepEqual(messages, [["release:update", false, { adminLogin: true }]]);
+  }
 });
 
 test("gate, cancellation and host handover keep one maintenance interval per deployment", async t => {
