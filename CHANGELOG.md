@@ -1,5 +1,6 @@
 ## Chưa phát hành
 
+- Fleet 1.216.1 giảm lỗi 503 khi đầu dò tạm mất kết nối. Chỉ giữ tuyến đang chạy thêm một vòng nếu backend xác nhận đúng SHA và sẵn sàng. Sai phiên bản vẫn bị chặn ngay.
 - [Proxy & VPN 1.216.0](docs/OUTBOUND_PROXY_VPN.md) gộp các VPN đang bật vào một container cho mỗi dự án Compose. Mỗi hồ sơ có tiến trình, vùng mạng và tường lửa riêng. Khi tiến trình dừng hoặc bị treo, bộ giám sát khởi động lại riêng VPN đó. Cần cập nhật đồng bộ web, worker và bộ điều phối trên VPS.
 
 - [Liên hệ 1.215.0](docs/CORE_STUDIO.md#trang-liên-hệ) thêm trang công khai `/contact`. Studio cho phép sửa HTML Việt và Anh, CSS và JavaScript riêng, xem trước và khôi phục phiên bản. Trang dùng email công khai và luồng phiếu hỗ trợ hiện có.

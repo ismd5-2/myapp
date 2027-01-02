@@ -241,6 +241,85 @@ esac
     assert.equal((await evaluate()).nodes.primary.readinessReason, "mongodb_not_ready");
     mongoose.connection.readyState = 1;
 
+    // Lose both private sockets. The watcher may retain a previously verified route
+    // once, but the release gate and the raw status must report the failed probe.
+    const watch = () => php("echo json_encode(vpTick(true));");
+    const missing = socket + ".missing";
+    const probeWatch = (before = "") =>
+      php(
+        "$p=vpProfile(); $r=vpRuntime(); $nodes=vpProbes($p,$r); $old=$nodes;" +
+          'foreach($old as &$n){$n["healthy"]=$n["ready"]=true; $n["readinessReason"]=null;} unset($n);' +
+          '$last=["nodes"=>$old,"release"=>$r["release"],"state"=>$p["state"],"ingressActive"=>true];' +
+          before +
+          "$routes=vpWatchRoutes($nodes,$last,$p,$r);" +
+          'echo json_encode([$routes["primary"]["ready"],$nodes["primary"]["ready"],vpWatchRoutes($nodes,array_replace($last,["nodes"=>$nodes]),$p,$r)["primary"]["ready"]]);'
+      );
+    if (nginxBinary) assert.equal((await watch()).nodes.primary.ready, true);
+    await fs.rename(socket, missing);
+    try {
+      // The exhausted public quota cannot substitute for positive SHA evidence.
+      assert.deepEqual(await probeWatch(), [false, false, false]);
+      rateLimit.reset();
+      assert.deepEqual(await probeWatch(), [true, false, false]);
+      assert.equal((await evaluate()).scope.reason, "primary_runtime_unhealthy");
+      if (nginxBinary) {
+        const first = await watch();
+        assert.equal(first.nodes.primary.ready, false);
+        assert.equal(first.nodes.primary.healthy, false);
+        assert.equal(first.nodes.primary.readinessReason, "probe_unreachable");
+        assert.deepEqual(first.retainedRoutes.sort(), [peer, "primary"].sort());
+        const httpStatus = async () => {
+          const res = await fetch(fleetUrl, { headers: { Connection: "close" } });
+          await res.text();
+          return res.status;
+        };
+        assert.equal(await httpStatus(), 200);
+        assert.deepEqual((await watch()).retainedRoutes, []);
+        assert.equal(await httpStatus(), 503);
+        assert.deepEqual((await watch()).retainedRoutes, []);
+      }
+      rateLimit.reset();
+      state.sha = otherSha;
+      assert.deepEqual(await probeWatch(), [false, false, false]);
+      state.sha = sha;
+      state.addons = false;
+      assert.deepEqual(await probeWatch(), [false, false, false]);
+      state.addons = true;
+      for (const changed of [
+        '$last["nodes"]=[];',
+        '$last["nodes"]["primary"]["measuredAt"]=gmdate("c",time()-13);',
+        '$last["nodes"]["primary"]["port"]++;',
+        '$last["release"]["image"]="changed";',
+        '$p["primarySha"]=str_repeat("b",40);',
+        '$p["traffic"]=["stage"=>"canary"];',
+        '$nodes["primary"]["excluded"]=true;',
+        '$nodes["primary"]["readinessReason"]="release_sha_mismatch";',
+        '$nodes["primary"]["readinessReason"]="node_draining";',
+        '$nodes["primary"]["readinessReason"]="mongodb_not_ready";'
+      ]) {
+        rateLimit.reset();
+        assert.deepEqual(await probeWatch(changed), [false, false, false], changed);
+      }
+    } finally {
+      await fs.rename(missing, socket);
+    }
+    if (nginxBinary) {
+      rateLimit.reset();
+      assert.equal((await watch()).nodes.primary.ready, true);
+      await fs.rename(socket, missing);
+      try {
+        assert.ok((await watch()).retainedRoutes.includes("primary"));
+      } finally {
+        await fs.rename(missing, socket);
+      }
+      assert.equal((await watch()).nodes.primary.ready, true);
+    }
+    // Restore the exhausted quota for the legacy-image assertion below.
+    for (let i = 0; i < 11; i++) {
+      const response = await fetch("http://127.0.0.1:" + port + "/api/system/ready");
+      await response.text();
+    }
+
     await fs.unlink(peerSocket);
     outcome = await evaluate();
     assert.equal(outcome.nodes[peer].readinessReason, "probe_unreachable");
