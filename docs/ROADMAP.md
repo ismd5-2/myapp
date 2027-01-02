@@ -365,7 +365,7 @@ Trên Chrome di động, chuyển từ Người dùng qua Thiết lập và SEO 
 
 ## Theo dõi sau giai đoạn 5
 
-Khi Fast CI báo `New module cycle`, xác minh đường đi trong PR và sửa liên kết gây vòng. Ghi nhận báo nhầm bằng ví dụ tối thiểu trước khi điều chỉnh cách phân giải đường dẫn. Tiếp tục đánh giá thủ công các cảnh báo về kích thước và thời gian.
+Khi Fast CI báo `New module cycle`, xác minh đường đi trên cây hợp nhất thử và sửa liên kết gây vòng. Theo dõi trường hợp hai PR riêng lẻ đều đạt nhưng tạo vòng khi cùng vào `main`. Ghi nhận báo nhầm bằng ví dụ tối thiểu trước khi điều chỉnh cách phân giải đường dẫn. Tiếp tục đánh giá thủ công các cảnh báo về kích thước và thời gian.
 
 ## Kiểm tra cấu trúc sau giai đoạn 3
 

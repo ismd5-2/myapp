@@ -11,7 +11,7 @@ test("hosted and isolated admission are mutually exclusive using a single workfl
   assert.match(source, /admission_backend: \$\{\{ steps\.admission-route\.outputs\.backend \}\}/);
   assert.match(
     source,
-    /if: github\.event_name == 'pull_request' && needs\.native-contract\.outputs\.admission_backend != 'isolated'/
+    /if: github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft && needs\.native-contract\.outputs\.admission_backend != 'isolated'/
   );
   const job = source.split("  feature-admission:\n")[1].split("\n  native-contract:")[0];
   assert.match(job, /needs: \[native-contract, fast\]/);

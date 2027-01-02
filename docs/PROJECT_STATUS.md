@@ -371,7 +371,7 @@ Tám trang giữ nguyên đường dẫn. Các biểu mẫu Thiết lập gửi 
 
 ## Giai đoạn 5 · Vòng phụ thuộc mới
 
-Fast CI kiểm tra đường nạp mô-đun mới giữa hai bản Git. Bước này bao gồm CommonJS dùng `require()` ở cấp mô-đun. Báo cáo chất lượng từ giai đoạn 4 tiếp tục chạy độc lập khi các bước trước đạt. Xem [quy tắc CI](CI_POLICY.md).
+Fast CI kiểm tra vòng phụ thuộc mới trên cây hợp nhất thử của PR. Auto Merge quét lại với `main` hiện tại và đối chiếu commit cha cùng cây Git sau khi squash. CI trên `main` kiểm tra commit đã hợp nhất trước khi phát hành. Bước này bao gồm CommonJS dùng `require()` ở cấp mô-đun. Báo cáo chất lượng từ giai đoạn 4 tiếp tục chạy độc lập khi các bước trước đạt. Xem [quy tắc CI](CI_POLICY.md).
 
 ## Giai đoạn 4 · Cảnh báo chất lượng mã
 
