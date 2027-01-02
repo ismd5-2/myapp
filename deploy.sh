@@ -115,7 +115,7 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
             echo "ERROR: Public source requires the verified AWS workflow and exact main SHA." >&2
             exit 1
         }
-        git archive "$AWS_TARGET" scripts/verify-release-ci.php | tar -xf - -C "$AWS_BUNDLE"
+        git archive "$AWS_TARGET" scripts/verify-release-ci.php scripts/ci/aws-source-recovery.py | tar -xf - -C "$AWS_BUNDLE"
     elif { [ -e "$vault/github-app.json" ] || [ -L "$vault/github-app.json" ] ||
          [ -e "$vault/github-app.pem" ] || [ -L "$vault/github-app.pem" ]; } &&
        ! grep -Fq 'function releaseCiUsesGithubApp()' /www/server/app-update/verify-release-ci.php; then

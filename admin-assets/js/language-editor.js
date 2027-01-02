@@ -14,8 +14,36 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     ctx
       ? ctx.request("/api/admin/languages" + path, options)
       : (await App.request("/api/admin/languages" + path, options)).data;
-  let schema = await request("/schema?compact=1");
+  let schema = await request("/schema?compact=1&countries=1");
   if (ctx && !ctx.isActive("languages")) return;
+  const { countries } = schema;
+  const tr = (key, vars) => App.t(["language_catalog", key].join("."), vars);
+  const uiLanguage = App.i18n?.language || document.documentElement.lang || "en";
+  const regionNames = new Intl.DisplayNames(uiLanguage, { type: "region" });
+  const languageNames = new Intl.DisplayNames(uiLanguage, { type: "language" });
+  const regionOf = tag => {
+    try {
+      return new Intl.Locale(tag.replaceAll("_", "-")).maximize().region;
+    } catch {
+      return null;
+    }
+  };
+  const emoji = region =>
+    countries[region] ? String.fromCodePoint(...[...region].map(letter => 127397 + letter.charCodeAt(0))) : "🌐";
+  function flag(tag, size = 32) {
+    const region = regionOf(tag);
+    const slug = countries[region]?.[0];
+    const icon = node(slug ? "img" : "span", "", "rounded-circle flex-shrink-0 fs-3");
+    icon.setAttribute("aria-hidden", "true");
+    if (region) icon.title = regionNames.of(region);
+    if (slug) {
+      icon.alt = "";
+      icon.src = "/media/flags/" + slug + ".svg";
+      icon.width = icon.height = size;
+      icon.loading = "lazy";
+    } else icon.textContent = emoji(region);
+    return icon;
+  }
   const root = node("section");
   root.dataset.languageEditor = "1";
   panel.replaceChildren(root);
@@ -25,15 +53,15 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     page = 0,
     saving = false;
   const pageSize = 25;
-  const toolbar = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mb-5");
-  toolbar.append(node("h2", App.t("frontend.language_editor.manage_languages"), "fs-2 mb-0"));
+  const toolbar = node("div", "", "language-toolbar d-flex flex-wrap align-items-center gap-3 mb-5");
+  toolbar.append(node("h2", App.t("frontend.language_editor.manage_languages"), "fs-2 me-auto mb-0"));
   const button = (text, action, cls = "btn btn-sm btn-light") => {
     const element = node("button", text, cls);
     element.type = "button";
     element.addEventListener("click", action);
     return element;
   };
-  const list = node("div", "", "d-flex flex-column gap-3 mb-7");
+  const list = node("div", "", "d-flex flex-column gap-3 mb-5");
   const form = node("form", "", "border rounded p-4 p-md-6");
   const heading = node("h3", "", "fs-3 mb-5");
   heading.tabIndex = -1;
@@ -53,8 +81,68 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   name.required = true;
   if (!App.adminEditorUnlimited) name.maxLength = 80;
   name.dataset.languageName = "1";
-  field(App.t("language_catalog.code"), code);
+  const countryWrap = node("div", "", "col-12");
+  const country = node("select", "", "form-select");
+  country.dataset.languageCountry = "1";
+  country.dataset.uiNative = "1";
+  country.id = "language-country";
+  const countryLabel = node("label", tr("chooseCountry"), "form-label");
+  countryLabel.htmlFor = country.id;
+  countryWrap.append(countryLabel, country);
+  metadata.append(countryWrap);
+  const codeField = node("div", "", "d-flex align-items-center gap-3");
+  const codeFlag = node("span", "", "d-flex");
+  codeField.append(codeFlag, code);
+  field(tr("code"), codeField);
   field(App.t("setup.name"), name);
+  let picker;
+  const setCountry = () => {
+    const tag = country.value;
+    code.value = tag;
+    name.value = tag ? new Intl.DisplayNames(tag, { type: "language", languageDisplay: "standard" }).of(tag) : "";
+    codeFlag.replaceChildren(flag(tag));
+    edited();
+    if (!tag) code.focus();
+  };
+  function resetPicker() {
+    picker?.off(".languageCountry").select2("destroy");
+    picker = null;
+    country.replaceChildren(new Option(tr("manualCountry"), ""));
+    if (selected) return;
+    const existing = new Set(items.map(item => item.code));
+    const presets = Object.entries(countries).flatMap(([region, [, ...tags]]) =>
+      tags.map(tag => {
+        const label = regionNames.of(region) + " · " + languageNames.of(tag.split("-")[0]) + " (" + tag + ")";
+        return { region, tag, label };
+      })
+    );
+    const $ = window.jQuery;
+    const collator = new Intl.Collator(uiLanguage);
+    for (const { tag, label, region } of presets.sort((a, b) => collator.compare(a.label, b.label))) {
+      const option = new Option(($?.fn.select2 ? "" : emoji(region) + " ") + label, tag);
+      option.disabled = existing.has(tag);
+      if (option.disabled) option.text += " · " + tr("alreadyAdded");
+      country.add(option);
+    }
+    if (!$?.fn.select2) return;
+    const format = option => {
+      if (!option.id) return option.text;
+      const label = node("span", "", "d-flex gap-2 align-items-center");
+      label.append(flag(option.id, 22), node("span", option.text, "text-break"));
+      return $(label);
+    };
+    picker = $(country)
+      .select2({
+        width: "100%",
+        selectionCssClass: "form-select",
+        templateResult: format,
+        templateSelection: format,
+        language: { noResults: () => App.t("ui_forms.no_results") }
+      })
+      .on("select2:select.languageCountry", setCountry);
+    picker.data("select2").$selection.attr("aria-label", countryLabel.textContent);
+  }
+  country.addEventListener("change", setCountry);
   const modeText = (key, vars) => App.t(["language_auto", key].join("."), vars);
   const modes = [
     ["auto", "success"],
@@ -66,23 +154,52 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const cards = node("div", "", "row g-3");
   const options = new Map();
   const chosen = () => cards.querySelector("input:checked").value;
-  const applyMode = button(
-    modeText("apply"),
-    () =>
-      perform(async () => {
-        if (!selected || !active || !writable) return;
-        if (dirty) return App.toast(wn("saveFirst"), true);
-        const mode = chosen();
-        if (mode === active.translation.mode || !(await App.confirm(modeText("confirm_" + mode)))) return;
-        await request("/" + selected + "/mode", {
-          method: "PUT",
-          body: { mode, generation: active.generation, revision: active.translation.revision }
-        });
-        pendingRefresh = true;
-        App.toast(modeText("saved"));
-      }),
-    "btn btn-sm btn-light-primary mt-3"
-  );
+  function setMode(item, mode) {
+    return perform(async () => {
+      if (!item || !writable || mode === item.translation.mode) return;
+      if (mode !== "manual" && dirty && item.code === selected) return App.toast(wn("saveFirst"), true);
+      const message = mode === "manual" ? tr("confirmOff", { name: item.name }) : modeText("confirm_" + mode);
+      if (!(await App.confirm(message)) || !root.isConnected) return;
+      await request("/" + item.code + "/mode", {
+        method: "PUT",
+        body: { mode, generation: item.generation, revision: item.translation.revision }
+      });
+      pendingRefresh = true;
+      App.toast(modeText("saved"));
+    });
+  }
+  function controlTranslation(item, pause) {
+    return perform(async () => {
+      if (
+        !pause &&
+        !(await App.confirm(item.translation.mode === "auto" ? modeText("run_auto") : tr("confirmTranslate")))
+      )
+        return;
+      if (!root.isConnected) return;
+      const job = await request("/" + item.code + (pause ? "/pause" : "/translate"), {
+        method: "POST",
+        body: { generation: item.generation }
+      });
+      pendingRefresh = true;
+      App.toast(pause ? tr("paused") : job ? App.t("language_auto.started") : tr("upToDate"));
+    });
+  }
+  function translationControls(item) {
+    const paused = item.translation.manualPause;
+    const controls = node("div", "", "language-automation d-flex gap-2 flex-wrap align-items-center");
+    const pause = button(
+      tr(paused ? "resume" : "pause"),
+      () => controlTranslation(item, !paused),
+      "btn btn-sm " + (paused ? "btn-light-success" : "btn-light-primary")
+    );
+    pause.dataset.translationPause = item.code;
+    const stop = button(tr("turnOff"), () => setMode(item, "manual"), "btn btn-sm btn-light-danger");
+    stop.dataset.translationOff = item.code;
+    controls.append(pause, stop);
+    return controls;
+  }
+  const applyMode = button(modeText("apply"), () => setMode(active, chosen()), "btn btn-sm btn-light-primary mt-3");
+  const translationActions = node("div", "", "mb-4");
   applyMode.dataset.applyMode = "1";
   function renderMode(value) {
     for (const [id, { radio, card, color }] of options) {
@@ -95,6 +212,12 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     batchControls.hidden = !selected || active?.translation.mode === "manual" || choices.disabled;
     translate.disabled = active?.translation.manualPause || !applyMode.hidden;
     unavailable.hidden = !choices.disabled;
+    translationActions.replaceChildren();
+    if (!batchControls.hidden) {
+      if (active.translation.manualPause)
+        translationActions.append(node("p", tr("paused"), "fw-semibold text-warning mb-2"));
+      translationActions.append(translationControls(active));
+    }
   }
   for (const [id, color] of modes) {
     const col = node("div", "", "col-12 col-lg-4");
@@ -126,7 +249,6 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   copy.append(emptyCopy);
   const copyWrap = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-5");
   field(App.t("frontend.language_editor.copy_translations_from"), copy, copyWrap, "flex-grow-1");
-  const tr = (key, vars) => App.t(["language_catalog", key].join("."), vars);
   const edits = new Map();
 
   let active,
@@ -147,7 +269,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   const unavailable = node("p", tr("enableFirst"), "text-muted fs-7");
   const batchControls = node("div", "", "border-top pt-4");
   const batchScope = node("div", "", "fs-7 text-muted mb-3 text-break");
-  automatic.append(choices, unavailable, batchControls);
+  automatic.append(choices, unavailable, translationActions, batchControls);
   target.addEventListener("change", () => {
     const item = items.find(row => row.code === target.value);
     target.value = selected || "";
@@ -157,7 +279,9 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       });
   });
   function renderTargets() {
-    target.replaceChildren(...items.map(item => new Option(item.name + " (" + item.code + ")", item.code)));
+    target.replaceChildren(
+      ...items.map(item => new Option(emoji(regionOf(item.code)) + " " + item.name + " (" + item.code + ")", item.code))
+    );
     if (!selected) target.add(new Option(App.t("frontend.language_editor.add_language"), ""), 0);
     target.value = selected || "";
     target.disabled = !selected;
@@ -174,6 +298,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     ["invalid", w("invalid")],
     ...["review", "stale", "base", "manual", "machine", "custom"].map(value => [value, tr(value)])
   ]);
+  filter.dataset.translationFilter = "1";
   const source = select([
     ["vi", App.t("frontend.language_editor.vietnamese")],
     ["en", App.t("frontend.language_editor.english")]
@@ -186,7 +311,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   field(App.t("frontend.language_editor.reference_text"), source, tools);
   const counter = node("div", "", "my-3 text-muted");
   counter.setAttribute("aria-live", "polite");
-  const rows = node("div", "", "d-flex flex-column gap-4");
+  const rows = node("div", "", "d-flex flex-column gap-2");
   rows.dataset.translationRows = "1";
   const prev = button(App.t("frontend.language_editor.previous"), () => {
     page--;
@@ -212,20 +337,79 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     perform(async () => {
       if (!(await canDiscard()) || (draftId && !(await App.confirm(tr("discard"))))) return;
       if (draftId) await request("/" + selected + "/draft", { method: "PUT", body: { draftId, discard: true } });
-      await open(active);
+      await open(active || items[0]);
     })
   );
-  let suggestions = [];
-  const acceptPage = button(tr("acceptPage"), () => {
-    for (const item of suggestions) {
-      if (!edits.has(item.key) && !conflicts.has(item.key))
-        edits.set(item.key, { ...item, base: item.value, value: item.suggestion });
-    }
-    edited();
-    void draw();
+  actions.append(discard, jump, showConflicts, save);
+  const editMode = node("input", "", "form-check-input");
+  editMode.type = "checkbox";
+  editMode.setAttribute("role", "switch");
+  editMode.dataset.translationEditMode = "1";
+  const modeSwitch = node("label", "", "form-check form-switch form-check-custom form-check-solid gap-2");
+  modeSwitch.append(editMode, node("span", tr(writable ? "editMode" : "showContent"), "fw-semibold"));
+  const rowOverrides = new Set();
+  editMode.addEventListener("change", () => {
+    rowOverrides.clear();
+    for (const toggle of rows.querySelectorAll("[data-edit-key]"))
+      if ((toggle.getAttribute("aria-expanded") === "true") !== editMode.checked) toggle.click();
   });
-  acceptPage.hidden = true;
-  actions.append(discard, jump, showConflicts, acceptPage, save);
+  const rowTools = node("div", "", "d-flex justify-content-between flex-wrap gap-3 align-items-center mb-3");
+  rowTools.tabIndex = -1;
+  rowTools.append(node("h4", tr("translationKeys"), "fs-5 mb-0"), modeSwitch);
+  const selectedKeys = new Set();
+  const reviewTools = node("div", "", "bg-light-primary p-3 rounded mb-3");
+  reviewTools.hidden = true;
+  const selectPage = node("input", "", "form-check-input");
+  selectPage.type = "checkbox";
+  selectPage.dataset.reviewPage = "1";
+  const pageLabel = node("label", "", "form-check form-check-custom gap-2");
+  pageLabel.append(selectPage, node("span", tr("selectPage")));
+  const approveSelected = button("", () => prepareReview(false), "btn btn-sm btn-primary");
+  approveSelected.dataset.reviewSelected = "1";
+  const approveAll = button("", () => prepareReview(true), "btn btn-sm btn-light-primary");
+  approveAll.dataset.reviewAll = "1";
+  const reviewButtons = node("div", "", "d-flex gap-3 flex-wrap align-items-center");
+  reviewButtons.append(pageLabel, approveSelected, approveAll);
+  const reviewHint = node("div", "", "fs-7 mt-2 text-gray-700");
+  reviewTools.append(reviewButtons, reviewHint);
+  function syncSelection() {
+    const boxes = [...rows.querySelectorAll("[data-review-key]")];
+    const checked = boxes.filter(box => box.checked).length;
+    selectPage.checked = checked > 0 && checked === boxes.length;
+    selectPage.indeterminate = checked > 0 && checked < boxes.length;
+    const busy = !!draftId || dirty || edits.size > 0;
+    approveSelected.textContent = tr("reviewSelected", { count: selectedKeys.size });
+    approveSelected.disabled = busy || !selectedKeys.size;
+    approveAll.disabled = busy;
+    reviewHint.textContent = tr(busy ? "finishDraft" : "reviewHint");
+  }
+  selectPage.addEventListener("change", () => {
+    for (const box of rows.querySelectorAll("[data-review-key]")) {
+      box.checked = selectPage.checked;
+      if (box.checked) selectedKeys.add(box.dataset.reviewKey);
+      else selectedKeys.delete(box.dataset.reviewKey);
+    }
+    syncSelection();
+  });
+  async function prepareReview(all) {
+    await perform(async () => {
+      if (!writable || !active || dirty || draftId || edits.size || filter.value !== "review") return;
+      const review = all
+        ? { all: true, q: search.value.trim(), module: area.value, count: Number(approveAll.dataset.count) }
+        : { keys: [...selectedKeys], count: selectedKeys.size };
+      const stored = await request("/" + selected + "/draft", {
+        method: "PUT",
+        body: { draftId: "", generation: active.generation, revision: active.translation.revision, review }
+      });
+      if (!root.isConnected) return;
+      draftId = stored.id;
+      for (const row of stored.changes) edits.set(row.key, row);
+      showFilter("changed");
+      preview(stored);
+      App.toast(tr("stored"));
+    });
+    if (!review.hidden) review.focus();
+  }
   const bulk = node("details", "", "border p-4 rounded mb-4");
   const batch = node("div", "", "d-flex gap-3 my-3 flex-wrap align-items-center");
   bulk.append(node("summary", tr("bulk"), "fw-bold cursor-pointer"), batch);
@@ -234,7 +418,23 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     App.t("frontend.language_editor.leave_a_translation_empty_to_use_its_fallback_keys_are_read_only_"),
     "text-muted fs-7"
   );
-  form.append(heading, metadata, copyWrap, bulk, history, hint, tools, counter, actions, review, rows, pagination);
+  review.tabIndex = -1;
+  form.append(
+    heading,
+    metadata,
+    copyWrap,
+    bulk,
+    history,
+    tools,
+    counter,
+    actions,
+    review,
+    rowTools,
+    hint,
+    reviewTools,
+    rows,
+    pagination
+  );
   root.append(toolbar, list, form);
   const report = error => {
     if (root.isConnected && error.name !== "AbortError") App.toast(error.message, true);
@@ -284,6 +484,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   function edited() {
     dirty = true;
     review.hidden = true;
+    if (!reviewTools.hidden) syncSelection();
     updateCounter();
   }
   function change(item, value) {
@@ -293,6 +494,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     edited();
   }
   function showFilter(value) {
+    clearTimeout(timer);
+    selectedKeys.clear();
     search.value = "";
     area.value = "";
     filter.value = value;
@@ -308,13 +511,104 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     } else if (row.value !== edit.base || row.source !== edit.source) conflicts.set(row.key, row);
     else conflicts.delete(row.key);
   }
-  function cardFor(item) {
+  function removeKey(item) {
+    return perform(async () => {
+      if (edits.has(item.key)) return App.toast(tr("finishDraft"), true);
+      if (!(await App.confirm(tr("deleteConfirm", { key: item.key }))) || !root.isConnected) return;
+      await request("/keys/" + encodeURIComponent(item.key), { method: "DELETE", body: { version: item.keyVersion } });
+      selectedKeys.delete(item.key);
+      rowOverrides.delete(item.key);
+      history.replaceChildren();
+      pendingRefresh = true;
+      App.toast(tr("deleted", { key: item.key }));
+      await App.refreshTranslations();
+    });
+  }
+  function cardFor(item, index) {
+    const row = edits.get(item.key) || item;
+    const card = node("div", "", "border rounded px-3 py-2");
+    card.dataset.catalogKey = item.key;
+    const header = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+    if (!reviewTools.hidden) {
+      const box = node("input", "", "form-check-input flex-shrink-0");
+      box.type = "checkbox";
+      box.dataset.reviewKey = item.key;
+      box.setAttribute("aria-label", tr("selectKey", { key: item.key }));
+      box.checked = selectedKeys.has(item.key);
+      box.addEventListener("change", () => {
+        if (box.checked) selectedKeys.add(item.key);
+        else selectedKeys.delete(item.key);
+        syncSelection();
+      });
+      header.append(box);
+    }
+    const label = node("div", "", "language-key-label d-flex flex-wrap align-items-center gap-2 flex-grow-1");
+    label.append(node("span", item.key, "fw-semibold text-gray-900 text-break font-monospace fs-7"));
+    const state = node("span", "", "badge text-wrap");
+    const mark = () => {
+      const changed = edits.has(item.key);
+      state.textContent = conflicts.has(item.key)
+        ? w("conflict")
+        : changed
+          ? w("modified")
+          : item.suggestion
+            ? tr("review")
+            : tr(item.origin);
+      const color = conflicts.has(item.key)
+        ? "danger"
+        : changed
+          ? "primary"
+          : item.suggestion
+            ? "warning"
+            : item.origin === "machine"
+              ? "success"
+              : "secondary";
+      state.className = "badge text-wrap badge-light-" + color;
+    };
+    mark();
+    label.append(state);
+    if (row.stale) label.append(node("span", tr("stale"), "badge badge-light-warning"));
+    header.append(label);
+    const body = node("div");
+    body.id = "translation-content-" + index;
+    const toggle = button(
+      "",
+      () => {
+        if (body.hidden === editMode.checked) rowOverrides.delete(item.key);
+        else rowOverrides.add(item.key);
+        render(body.hidden);
+      },
+      "btn btn-sm btn-light-primary"
+    );
+    toggle.dataset.editKey = item.key;
+    toggle.setAttribute("aria-controls", body.id);
+    function render(open) {
+      body.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.textContent = open ? tr("collapse") : writable ? App.t("admin.edit") : tr("view");
+      toggle.setAttribute("aria-label", toggle.textContent + " " + item.key);
+      if (open) body.replaceChildren(editorFor(item, mark));
+      else body.replaceChildren();
+    }
+    render(rowOverrides.has(item.key) ? !editMode.checked : editMode.checked);
+    header.append(toggle);
+    if (writable && selected && item.keyVersion) {
+      const remove = button(tr("deleteKey"), () => removeKey(item), "btn btn-sm btn-light-danger");
+      remove.dataset.deleteKey = item.key;
+      header.append(remove);
+    }
+    card.append(header, body);
+    return card;
+  }
+  function editorFor(item, mark) {
     const row = edits.get(item.key) || item;
     const card = node("div", "", "website-translation");
-    const label = node("div", item.key, "fs-8 text-muted text-break");
-    label.append(node("span", tr(row.origin), "badge badge-light ms-2"));
-    if (row.stale) label.append(node("span", tr("stale"), "badge badge-light-warning ms-2"));
-    card.append(label, node("p", source.value === "vi" ? row.source : row.en, "fw-semibold mb-3 text-break"));
+    const reference = node("p", "", "fw-semibold mb-3 text-break");
+    reference.append(
+      node("span", App.t("frontend.language_editor.reference_text"), "form-label d-block"),
+      source.value === "vi" ? row.source : row.en
+    );
+    card.append(reference);
     const input = node("textarea", "", "form-control");
     input.rows = 2;
     input.dataset.translationKey = item.key;
@@ -330,6 +624,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     };
     input.addEventListener("input", () => {
       change(item, input.value);
+      mark();
       check();
     });
     check();
@@ -385,8 +680,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       module: current.module || tr("allModules"),
       query: current.q || tr("allTerms")
     });
-    acceptPage.hidden = true;
-    suggestions = [];
+    reviewTools.hidden = true;
     const focus = preserve && rows.contains(document.activeElement) ? document.activeElement : null;
     const local =
       ["changed", "conflict"].includes(current.filter) || (current.filter === "invalid" && jump.hidden === false);
@@ -414,13 +708,15 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         );
         for (const row of matching) merge(row);
       }
-      if (writable && current.filter === "review") {
-        suggestions = matching.filter(item => item.suggestion && !edits.has(item.key));
-        acceptPage.hidden = !suggestions.length;
+      if (writable && selected && current.filter === "review" && total) {
+        reviewTools.hidden = false;
+        approveAll.dataset.count = total;
+        approveAll.textContent = tr("reviewAll", { count: total });
       }
       const target = focus === document.activeElement ? focus?.dataset.translationKey : null;
       const pos = target ? [focus.selectionStart, focus.selectionEnd] : null;
       rows.replaceChildren(...matching.map(cardFor));
+      if (!reviewTools.hidden) syncSelection();
       if (!matching.length)
         rows.append(node("p", App.t("frontend.language_editor.no_matching_translations"), "text-muted"));
       prev.disabled = page === 0;
@@ -448,7 +744,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       }
     }
   }
-  async function open(item) {
+  async function open(item, initialFilter = "all") {
     const current = ++session;
     ++requestId;
     clearTimeout(timer);
@@ -459,25 +755,35 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     dirty = false;
     draftId = "";
     review.hidden = true;
+    review.replaceChildren();
     history.replaceChildren();
     rows.replaceChildren();
+    rowOverrides.clear();
+    selectedKeys.clear();
+    editMode.checked = false;
     file.value = "";
-    automatic.hidden = false;
+    automatic.hidden = !selected;
     renderTargets();
-    if (!selected) settings.open = true;
+    if (!selected) {
+      settings.open = false;
+      metadata.after(choices);
+    } else if (choices.parentNode !== automatic) automatic.insertBefore(choices, unavailable);
     bulk.hidden = !selected;
     bulk.open = false;
     renderMode(item?.translation.mode || "review");
     code.disabled = !!item;
     code.value = selected || "";
+    codeFlag.replaceChildren(flag(code.value));
+    countryWrap.hidden = !!selected;
+    resetPicker();
     name.value = item?.name || "";
     heading.textContent = item
-      ? App.t("frontend.language_editor.edit_language") + item.name
+      ? (writable ? App.t("frontend.language_editor.edit_language") : "") + item.name
       : App.t("frontend.language_editor.add_language");
     save.textContent = item ? tr("draft") : App.t("frontend.language_editor.save_language");
     source.value = selected === "vi" ? "en" : "vi";
     copy.value = area.value = search.value = "";
-    filter.value = "all";
+    filter.value = initialFilter;
     page = 0;
     edits.clear();
     conflicts.clear();
@@ -491,8 +797,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
           edits.set(row.key, row);
           merge({ ...row, value: row.current, source: row.currentSource });
         }
-        filter.value = conflicts.size ? "conflict" : "changed";
-        preview(stored);
+        if (initialFilter === "all") filter.value = conflicts.size ? "conflict" : "changed";
+        preview(stored, false);
       }
     }
     await draw();
@@ -538,9 +844,9 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     renderTargets();
     while (copy.options.length > 1) copy.remove(1);
     for (const item of items) {
-      copy.add(new Option(item.name, item.code));
-      const row = node("div", "", "border rounded p-4 d-flex gap-4 align-items-center flex-wrap");
-      const info = node("div", "", "flex-grow-1 text-break");
+      copy.add(new Option(emoji(regionOf(item.code)) + " " + item.name + " (" + item.code + ")", item.code));
+      const row = node("div", "", "language-overview border rounded p-4");
+      const info = node("div", "", "language-info text-break");
       const state = item.translation;
       const title =
         item.name +
@@ -548,7 +854,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         item.code +
         ")" +
         (item.code === schema.defaultLanguage ? App.t("frontend.language_editor.default") : "");
-      const progress = node("progress", "", "w-100");
+      const progress = node("progress", "", "w-100 d-block my-2");
       progress.max = schema.total;
       progress.value = schema.total - state.missing;
       progress.setAttribute("aria-label", title);
@@ -576,20 +882,28 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         "badge badge-light-" + color + " text-wrap text-start"
       );
       const label = node("div", "", "d-flex gap-2 align-items-center flex-wrap mb-2");
-      label.append(node("strong", title), badge);
-      info.append(label, progress, message);
+      label.append(node("strong", item.name, "fs-5 text-gray-900"), node("span", item.code, "text-gray-600 fs-7"));
+      if (item.code === schema.defaultLanguage)
+        label.append(node("span", tr("defaultLanguage"), "badge badge-light-primary"));
+      label.append(badge);
+      const summary = node("div", "", "flex-grow-1");
+      summary.append(label, progress, message);
+      info.append(flag(item.code, 36), summary);
       row.dataset.languageRow = item.code;
-      row.append(info, toggleFor(item));
+      const controlsRow = node("div", "", "language-controls d-flex align-items-center flex-wrap gap-3");
+      row.append(info, controlsRow);
       const show = async section => {
         let focus;
         await perform(async () => {
           if (item.code !== selected || form.hidden) {
             if (!(await canDiscard())) return;
-            await open(item);
-          }
+            await open(item, section === "review" ? "review" : "all");
+          } else if (section === "review") showFilter("review");
           if (section === "auto") {
             settings.open = true;
             focus = target;
+          } else if (section === "review") {
+            focus = rowTools;
           } else if (section === "import") {
             bulk.open = true;
             focus = file;
@@ -597,6 +911,16 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
         });
         focus?.focus();
       };
+      if (state.review) {
+        const reviewLink = button(
+          tr("reviewCount", { count: state.review }),
+          () => show("review"),
+          "btn btn-sm btn-light-warning"
+        );
+        reviewLink.dataset.pendingReview = item.code;
+        controlsRow.append(reviewLink);
+      }
+      controlsRow.append(toggleFor(item));
       const controls = [
         {
           label: App.t(writable ? "admin.edit" : "frontend.language_editor.reference_text"),
@@ -614,26 +938,11 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
           action: () => downloadLanguage(item, format)
         });
       if (writable) {
-        if (item.enabled && state.mode !== "manual")
-          controls.push({
-            label: state.manualPause ? tr("resume") : App.t("language_auto.retry"),
-            action: () =>
-              perform(async () => {
-                if (!(await App.confirm(state.mode === "auto" ? modeText("run_auto") : tr("confirmTranslate")))) return;
-                const job = await request("/" + item.code + "/translate", { method: "POST" });
-                pendingRefresh = true;
-                App.toast(job ? App.t("language_auto.started") : wn("empty"));
-              })
-          });
-        if (item.enabled && state.mode !== "manual" && ["queued", "running"].includes(state.status))
-          controls.push({
-            label: tr("pause"),
-            action: () =>
-              perform(async () => {
-                await request("/" + item.code + "/pause", { method: "POST" });
-                pendingRefresh = true;
-              })
-          });
+        if (item.enabled && state.mode !== "manual") {
+          controlsRow.append(translationControls(item));
+          if (!state.manualPause)
+            controls.push({ label: App.t("language_auto.retry"), action: () => controlTranslation(item, false) });
+        }
         if (item.code !== schema.defaultLanguage)
           controls.push(
             { divider: true },
@@ -655,12 +964,14 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
             }
           );
       }
-      row.append(App.actionMenu(controls, { label: App.t("login_security.actions") }));
+      controlsRow.append(App.actionMenu(controls, { label: App.t("login_security.actions") }));
       list.append(row);
     }
   }
   async function reload() {
-    const previousProvider = schema.translation.provider;
+    // This read already covers socket notifications received before the request.
+    pendingRefresh = false;
+    const prior = schema;
     schema = await request("/schema?compact=1");
     if (
       !saving &&
@@ -669,15 +980,19 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       savedRefs.join() !== schema.translation.laraKeyRefs.join()
     )
       showSavedKeys();
-    else if (previousProvider !== schema.translation.provider) renderUsage();
+    else if (prior.translation.provider !== schema.translation.provider) renderUsage();
     const availability = rows =>
       rows
         .filter(row => row.enabled)
         .map(row => row.code)
         .join();
     const changed = availability(items) !== availability(schema.languages);
+    const listChanged =
+      prior.total !== schema.total ||
+      prior.defaultLanguage !== schema.defaultLanguage ||
+      JSON.stringify(items) !== JSON.stringify(schema.languages);
     items = schema.languages;
-    drawList();
+    if (listChanged) drawList();
     if (changed) await App.refreshTranslations();
     const previous = area.value;
     area.replaceChildren(new Option(tr("allModules"), ""), ...schema.modules.map(key => new Option(key, key)));
@@ -810,9 +1125,15 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     })
   );
   if (writable) batch.append(glossary, file, upload);
-  function preview(stored) {
+  function preview(stored, show = true) {
     review.hidden = false;
     const title = node("h4", tr("preview", { count: stored.changes.length }) + " · " + stored.name);
+    if (!show) {
+      const viewDraft = button(tr("viewDraft"), () => preview(stored), "btn btn-sm btn-light-primary");
+      viewDraft.dataset.viewLanguageDraft = "1";
+      review.replaceChildren(title, viewDraft);
+      return;
+    }
     const container = node("div");
     const publish = button(
       tr("publish"),
@@ -839,11 +1160,14 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
       container.replaceChildren();
       for (const row of stored.changes.slice(offset, offset + pageSize)) {
         const box = node("div", "", "website-comparison text-break");
-        box.append(
-          node("strong", row.key),
-          node("span", row.base || "—"),
-          node("span", row.next || row.value || tr("fallback"))
-        );
+        const before = node("span", row.base || "—");
+        if (!row.base && row.source) {
+          before.replaceChildren(
+            node("small", App.t("frontend.language_editor.reference_text"), "d-block text-muted"),
+            row.source
+          );
+        }
+        box.append(node("strong", row.key), before, node("span", row.next || row.value || tr("fallback")));
         container.append(box);
       }
       if (offset) container.append(button(App.t("frontend.language_editor.previous"), () => render(offset - pageSize)));
@@ -899,26 +1223,36 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     });
   });
   name.addEventListener("input", edited);
-  code.addEventListener("input", edited);
+  code.addEventListener("input", () => {
+    codeFlag.replaceChildren(flag(code.value));
+    if (country.value && country.value !== code.value) {
+      country.value = "";
+      picker?.trigger("change.select2");
+    }
+    edited();
+  });
   for (const control of [filter, area, source, search])
     control.addEventListener(control === search ? "input" : "change", () => {
+      ++requestId;
       page = 0;
+      selectedKeys.clear();
+      reviewTools.hidden = true;
       clearTimeout(timer);
       if (control === search) timer = setTimeout(draw, 180);
       else void draw();
     });
-  toolbar.append(
-    button(
-      App.t("frontend.language_editor.add_language"),
-      async () => {
-        if (!saving && (await canDiscard())) {
-          await open(null);
-          code.focus();
-        }
-      },
-      "btn btn-sm btn-primary"
-    )
+  const addLanguage = button(
+    App.t("frontend.language_editor.add_language"),
+    async () => {
+      if (!saving && (await canDiscard())) {
+        await open(null);
+        (picker?.data("select2").$selection[0] || country).focus();
+      }
+    },
+    "btn btn-sm btn-primary"
   );
+  addLanguage.dataset.addLanguage = "1";
+  toolbar.append(addLanguage);
   const keyForm = node("form", "", "border rounded p-4 p-md-6 mb-6");
   keyForm.hidden = true;
   keyForm.dataset.languageKeyForm = "1";
@@ -980,6 +1314,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
           input.placeholder =
             item.code === "vi" ? App.t("frontend.language_editor.vietnam") : item.code === "en" ? "Vietnam" : "";
           field(item.name + " (" + item.code + ") · " + modeText("mode_" + item.translation.mode), input, keyFields);
+          input.previousElementSibling.prepend(flag(item.code, 20), " ");
         }
         key.focus();
       },
@@ -1320,6 +1655,7 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
     toolbar.querySelectorAll("button").forEach(el => el.remove());
     actions.remove();
     copyWrap.remove();
+    hint.remove();
     name.disabled = true;
     keyForm.remove();
   }
@@ -1428,6 +1764,8 @@ window.renderLanguageEditor = async (panel, vi, writable = true, ctx) => {
   App.socket?.on("admin:languages", onLanguages);
   App.socket?.on("connect", onLanguages);
   const cleanup = () => {
+    picker?.off(".languageCountry").select2("destroy");
+    picker = null;
     ++session;
     ++requestId;
     clearTimeout(timer);

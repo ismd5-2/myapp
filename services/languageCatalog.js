@@ -7,6 +7,7 @@ const languages = require("./languages");
 const translation = require("./languageTranslation");
 const publication = require("./languagePublication");
 const config = require("./config");
+const countries = require("./languageCountries.json");
 const AppError = require("./appError");
 const invalid = () => new AppError(400, "languages.invalid");
 const conflict = () => new AppError(409, "languages.key_conflict");
@@ -14,6 +15,15 @@ const base = Object.fromEntries(i18n.SUPPORTED.map(code => [code, languages.flat
 const sourceKeys = Object.keys(base.vi).sort();
 const pageSize = 25;
 const group = key => (key.includes(".") ? key.split(".")[0] : "common");
+// Deletion affects every locale. A change to the same key anywhere invalidates the confirmation.
+function keyVersion(state, definition) {
+  const values = Object.entries(state.languages).map(([code, row]) => [
+    code,
+    row.customMessages?.[definition.key],
+    row.suggestions?.[definition.key]
+  ]);
+  return publication.fingerprint(JSON.stringify([definition, values]));
+}
 function context(state, code) {
   const language = i18n.managedLanguages(state).find(item => item.code === code);
   if (!language) throw new AppError(404, "errors.not_found");
@@ -53,7 +63,7 @@ function context(state, code) {
       invalid,
       stale,
       source: source(key),
-      origin: meta?.type || (Object.hasOwn(overrides, key) || def ? "manual" : text ? "base" : "missing"),
+      origin: meta?.type || (!text ? "missing" : Object.hasOwn(overrides, key) || def ? "manual" : "base"),
       suggestion: !stale ? suggestion?.value : undefined
     };
   }
@@ -74,14 +84,17 @@ function context(state, code) {
 function metrics(ctx) {
   let missing = 0;
   for (const key of ctx.keys) if (!ctx.value(key).trim()) missing++;
-  const review = Object.keys(ctx.row.suggestions || {}).filter(key => !ctx.describe(key).stale).length;
+  const review = Object.keys(ctx.row.suggestions || {}).filter(
+    key => !ctx.value(key).trim() && !ctx.describe(key).stale
+  ).length;
   const { keys, ...status } = ctx.row.translation || {};
   return { ...status, mode: translation.mode(ctx.row), revision: ctx.revision, missing, review };
 }
-function summary() {
+function summary(includeCountries = false) {
   const state = store.read();
   const keys = [...sourceKeys, ...state.keys.map(row => row.key)];
   return {
+    ...(includeCountries ? { countries } : {}),
     total: keys.length,
     modules: [...new Set(keys.map(group))].sort(),
     defaultLanguage: i18n.normalize(config.get("site_language", "vi")),
@@ -102,7 +115,8 @@ function search(ctx, query = {}) {
     if (query.module && query.module !== group(key)) return false;
     if (filter === "missing" && (ctx.value(key).trim() || (ctx.row.suggestions?.[key] && !ctx.describe(key).stale)))
       return false;
-    if (filter === "review" && (!ctx.row.suggestions?.[key] || ctx.describe(key).stale)) return false;
+    if (filter === "review" && (!ctx.row.suggestions?.[key] || ctx.value(key).trim() || ctx.describe(key).stale))
+      return false;
     if (filter === "stale" && !(ctx.row.origins?.[key] || ctx.row.suggestions?.[key])) return false;
     if (filter === "custom" && !ctx.custom.has(key)) return false;
     if (!term && ["all", "missing", "review", "custom"].includes(filter)) return true;
@@ -122,14 +136,62 @@ function search(ctx, query = {}) {
   });
 }
 function page(code, query = {}) {
-  const ctx = context(store.read(), code);
+  const state = store.read();
+  const ctx = context(state, code);
   const result = search(ctx, query);
   const number = Math.max(0, Math.min(Math.floor(Number(query.page) || 0), Math.ceil(result.length / pageSize) - 1));
   const rows = result.slice(number * pageSize, (number + 1) * pageSize).map(ctx.describe);
+  for (const row of rows) {
+    const definition = ctx.custom.get(row.key);
+    if (definition) row.keyVersion = keyVersion(state, definition);
+  }
   return { rows, total: result.length, page: number, pageSize, revision: ctx.revision, generation: ctx.generation };
 }
 function missing(code, query) {
   return search(context(store.read(), code), { ...query, filter: "missing" }).slice(0, 500);
+}
+function removeKey(key, version) {
+  store.update(state => {
+    const definition = state.keys.find(item => item.key === key);
+    if (!definition || Object.hasOwn(base.vi, key)) throw new AppError(400, "languages.custom_only");
+    if (version !== keyVersion(state, definition)) throw conflict();
+    for (const drafts of Object.values(state.drafts || {}))
+      if (Object.values(drafts).some(draft => draft.changes.some(change => change.key === key)))
+        throw new AppError(409, "languages.key_in_draft");
+    state.keys = state.keys.filter(item => item.key !== key);
+    for (const { code, name } of i18n.managedLanguages(state)) {
+      const row = (state.languages[code] ||= { code, name, messages: {} });
+      for (const field of ["customMessages", "suggestions", "origins", "inherit"])
+        if (row[field]) delete row[field][key];
+      if (row.history) row.history = row.history.filter(item => item.key !== key);
+      const translation = (row.translation ||= {});
+      if (translation.keys) translation.keys = translation.keys.filter(item => item !== key);
+      translation.revision = (translation.revision || 0) + 1;
+    }
+  });
+  translation.notify("");
+}
+
+// Resolve the selection inside the draft write lock. Never accept translation text from a bulk action.
+function reviewChanges(ctx, review) {
+  if (!review || !Number.isSafeInteger(review.count) || review.count < 1) throw invalid();
+  const { keys, q, module } = review;
+  let selected;
+  if (review.all === true) {
+    if (keys !== undefined || typeof q !== "string" || typeof module !== "string") throw invalid();
+    selected = search(ctx, { filter: "review", q, module });
+  } else {
+    if (!Array.isArray(keys) || keys.length > ctx.keys.length || new Set(keys).size !== keys.length) throw invalid();
+    selected = keys;
+  }
+  if (selected.length !== review.count) throw conflict();
+  const allowed = new Set(ctx.keys);
+  return selected.map(key => {
+    if (!allowed.has(key)) throw invalid();
+    const row = ctx.describe(key);
+    if (!row.suggestion || row.value.trim()) throw conflict();
+    return { key, base: row.value, original: row.source, value: row.suggestion, suggestion: row.suggestion };
+  });
 }
 function preview(ctx, input) {
   if (
@@ -189,6 +251,11 @@ function saveDraft(code, actor, input) {
     if (input.discard === true) {
       delete drafts[actor];
       return null;
+    }
+    if (input.review !== undefined) {
+      if (input.draftId || input.revision !== ctx.revision) throw conflict();
+      if (input.changes !== undefined || input.name !== undefined) throw invalid();
+      input = { ...input, changes: reviewChanges(ctx, input.review) };
     }
     const checked = preview(ctx, input);
     const id = crypto.randomUUID();
@@ -299,4 +366,17 @@ function importRows(code, input) {
   languages.validate({ code, name: ctx.name, translations: changed });
   return changed.map(({ key, value }) => ({ ...ctx.describe(key), base: ctx.value(key), value }));
 }
-module.exports = { copy, summary, page, missing, draft, saveDraft, publish, history, exportRows, importRows, context };
+module.exports = {
+  copy,
+  summary,
+  page,
+  missing,
+  removeKey,
+  draft,
+  saveDraft,
+  publish,
+  history,
+  exportRows,
+  importRows,
+  context
+};

@@ -5,6 +5,7 @@ on:
     paths:
       - "android/agent/**"
       - ".github/workflows/android-agent.yml"
+      - ".github/workflows/android-agent-release.yml"
       - "scripts/android-agent-release.cjs"
       - "ops/android-agent-release/**"
   workflow_dispatch:

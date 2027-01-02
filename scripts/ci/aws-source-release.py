@@ -110,6 +110,9 @@ def command_error(args, error):
         context = (name, field, allowed | {"editor_local_requires_single_primary"})
     if len(args) in (4, 5) and tuple(args[:3]) == ("php", str(FLEET), "--release") and args[3] in ("begin", "end"):
         context = ("fleet_release_" + args[3], "error", frozenset((
+            "main_sha_changed", "github_ci_unavailable", "ci_not_passed", "github_app_permissions_missing",
+            "public_recovery_source_ci_unverified", "public_recovery_deploy_unverified",
+            "public_source_run_unverified", "public_source_context_rejected", "source_approval_required",
             "exact_release_ci_required", "editor_local_requires_single_primary", "editor_local_release_invalid",
             "fleet_operation_in_progress", "fleet_auto_update_paused", "fleet_rollout_incomplete",
             "fleet_policy_unavailable", "healthy_peer_required", "host_operation_busy", "routing_reload_not_verified",
@@ -121,6 +124,7 @@ def command_error(args, error):
         str(HOST_UPDATE / "verify-release-ci.php"), str(ROOT / "scripts/verify-release-ci.php"),
     ):
         context = ("release_ci", "reason", frozenset((
+            "github_app_permissions_missing", "source_approval_required",
             "invalid_target", "github_ci_token_missing", "invalid_repository",
             "github_ci_unavailable", "ci_not_passed", "main_sha_changed",
             "public_source_context_rejected", "public_source_repository_rejected", "public_source_run_unverified",
@@ -582,6 +586,12 @@ def production_update():
             Path(lease.name).unlink(missing_ok=True)
 
 
+def failure_code(error):
+    if isinstance(error, Blocked) and re.fullmatch(r"[a-z0-9_.:-]{1,100}", str(error)):
+        return str(error)
+    return "release_operation_failed"
+
+
 def rollout(runtime, image, sha):
     """Shared production/lab transaction. No alternative database-start path."""
     require(bool(SHA.fullmatch(sha)), "target_sha_invalid")
@@ -594,44 +604,64 @@ def rollout(runtime, image, sha):
         runtime.verify_rollback_migrations()
         journal["rollback"] = True
         journal["rollbackSource"] = json.loads(runtime.rollback_source)
+    step = "fleet_begin"
     began = False
     try:
         # The durable recovery fence precedes the first Fleet/container mutation.
         began = True
         runtime.mark(journal, "transitioning")
         runtime.fleet("begin")
+        step = "stop_manager"
         runtime.stop_worker()
+        step = "editor_baseline"
         runtime.editor_baseline()
+        step = "checkout_and_compose"
         update_progress("checkout_and_compose")
         print("AWS_SOURCE_PHASE checkout_and_compose", flush=True)
         if not getattr(runtime, "editor", None):
             runtime.checkout(sha)
         runtime.activate_compose(image)
+        step = "start_app"
         update_progress("start_app")
         print("AWS_SOURCE_PHASE start_app", flush=True)
         runtime.start("app")
         runtime.ready("app", sha)
+        step = "start_manager"
         update_progress("start_manager")
         print("AWS_SOURCE_PHASE start_manager", flush=True)
         runtime.start("vps-manager")
+        step = "verify"
         runtime.verify(image, sha)
+        step = "provider_smoke"
         update_progress("provider_smoke_and_commit")
         print("AWS_SOURCE_PHASE provider_smoke_and_commit", flush=True)
         runtime.smoke(sha)
         if getattr(runtime, "rollback_from", None):
+            step = "fleet_end"
             runtime.fleet("end")
             runtime.install_helpers()
         else:
             if not getattr(runtime, "editor", None):
+                step = "helpers"
                 runtime.install_helpers()
+            step = "fleet_end"
             runtime.fleet("end")
+        step = "commit"
         runtime.mark(journal, "active")
         return journal
-    except Exception:
+    except Exception as issue:
         if began:
             failed_at = time.monotonic()
-            runtime.restore(journal)
-            metrics({"recoveryMs": round((time.monotonic()-failed_at)*1000)})
+            journal["failure"] = {"step": step, "reason": failure_code(issue)}
+            runtime.mark(journal, "recovery_required")
+            try:
+                runtime.restore(journal)
+            except Exception as recovery:
+                journal["recoveryFailure"] = failure_code(recovery)
+                runtime.mark(journal, "recovery_required")
+                raise
+            finally:
+                metrics({"recoveryMs": round((time.monotonic()-failed_at)*1000)})
         raise
 
 
@@ -655,6 +685,9 @@ class Production:
         self.previous_editor = None
         self.running_sha = None
         self.public_recovery_source = None
+        self.recovery = None
+        self.lock_fd = None
+        self.baseline_verifier = None
         self.page_mode = None
         self.rollback_from = None
         self.rollback_source = None
@@ -673,7 +706,7 @@ class Production:
                 return ""
             result = subprocess.run(args, input=data, stdout=None if visible else subprocess.PIPE,
                                     stderr=None if visible else subprocess.PIPE, timeout=timeout,
-                                    check=True, env=env)
+                                    check=True, env=env, pass_fds=(() if self.lock_fd is None else (self.lock_fd,)))
             if len(args) >= 4 and args[:3] == ("php", str(FLEET), "--release"):
                 drain_diagnostics(result.stderr)
             return "" if visible else result.stdout if raw else result.stdout.decode().strip()
@@ -995,7 +1028,9 @@ class Production:
             path = HOST_UPDATE / name
             require(not path.is_symlink(), "helper_symlink")
             if path.exists():
-                atomic(saved / name, path.read_bytes(), path.stat().st_mode & 0o777)
+                # Staging the public verifier must not overwrite the rollback baseline.
+                payload = self.baseline_verifier if name == "verify-release-ci.php" and self.baseline_verifier else path.read_bytes()
+                atomic(saved / name, payload, path.stat().st_mode & 0o777)
             else:
                 absent.append(name)
         self.journal = {"directory": str(directory), "old_sha": self.old, "sha": sha,
@@ -1012,12 +1047,19 @@ class Production:
             self.journal["productionAttempt"] = {
                 "runId": progress[2], "attempt": progress[3], "repository": self.repository,
                 "repositoryId": repository_id()}
+        if self.recovery:
+            self.recovery.arm(self.journal)
         return self.journal
 
     def mark(self, journal, state):
         value = {**journal, "state": state, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        # The primary pointer is the commit point. No exception after a terminal
+        # publication may route a healthy, committed release back into rollback.
         atomic(STATE / "state.json", json.dumps(value).encode())
-        atomic(Path(journal["directory"]) / "state.json", json.dumps(value).encode())
+        try:
+            atomic(Path(journal["directory"]) / "state.json", json.dumps(value).encode())
+        except OSError:
+            print("WARN: recovery journal mirror unavailable", file=sys.stderr)
         print("AWS_SOURCE_RELEASE_STATE " + state)
 
     def fleet(self, action):
@@ -1228,6 +1270,7 @@ class Production:
         require(self.repository == os.environ.get("UPDATE_GITHUB_REPOSITORY") and repository_id() > 0 and os.environ.get("ISMD5_DEPLOY_WORKFLOW") == "1"
                 and os.environ.get("ISMD5_CI_VERIFIED_SHA") == self.sha,
                 "public_source_context_rejected")
+        self.baseline_verifier = (HOST_UPDATE / "verify-release-ci.php").read_bytes()
         self.switch_ci_verifier(cleanup, verify_sha=self.sha)
         self.public_recovery_source = self.sha
 
@@ -1347,6 +1390,16 @@ class Production:
             self.command("systemctl", "restart", watch)
 
     def restore(self, journal):
+        if self.recovery and journal.get("guard"):
+            self.traffic = {}
+            self.recovery.recover(journal, self.recovery.mode(), inline=True)
+            return
+        self.restore_writers(journal)
+        self.finish_recovery_fleet(journal)
+        self.mark(journal, "rolled_back")
+        print("PASS: old source, exact images and Compose restored without database recreation or rebuild")
+
+    def restore_writers(self, journal):
         self.traffic = {}
         self.mark(journal, "recovery_required")
         # Stop BOTH new writers before consulting actual database migration history.
@@ -1356,9 +1409,14 @@ class Production:
         for name, image in journal["old_images"].items():
             require(name in APPLICATION and bool(IMAGE.fullmatch(image)), "old_image_identity_invalid")
             self.command("docker", "image", "inspect", image)
-        self.compose("run", "--rm", "--no-deps", "-T", "-v",
-                     str(directory / "migrations.before") + ":/tmp/migrations.before:ro", "app",
-                     "node", "scripts/check-migration-rollback.js", "/tmp/migrations.before", timeout=90)
+        try:
+            self.compose("run", "--rm", "--no-deps", "-T", "-v",
+                         str(directory / "migrations.before") + ":/tmp/migrations.before:ro", "app",
+                         "node", "scripts/check-migration-rollback.js", "/tmp/migrations.before", timeout=90)
+        except Blocked as exc:
+            if journal.get("guard"):
+                raise Blocked("recovery_migration_incompatible") from exc
+            raise
         old_compose = json.loads((directory / "compose.before.json").read_text())
         self.base = old_compose
         self.journal = journal
@@ -1385,9 +1443,6 @@ class Production:
             c = json.loads(self.command("docker", "inspect", PROJECT + "-" + name + "-1"))[0]
             require(c["Id"] == journal["data_ids"][name], "recovery_data_identity_mismatch")
         self.restart_watch()
-        self.finish_recovery_fleet(journal)
-        self.mark(journal, "rolled_back")
-        print("PASS: old source, exact images and Compose restored without database recreation or rebuild")
 
 
 def main():
@@ -1409,11 +1464,19 @@ def main():
     lock_fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(lock_fd, "r+") as lock, ExitStack() as maintenance, ExitStack() as cleanup:
         require(os.fstat(lock.fileno()).st_uid == 0, "deployment_lock_owner")
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise Blocked("deployment_already_running") from exc
+        # A read-only watchdog observation can briefly own the lock. Only a live
+        # verified dispatch may wait, and it must repeat admission once acquired.
+        deadline = time.monotonic() + (35 if progress_receipt() and not args.recover else 0)
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError as exc:
+                if time.monotonic() >= deadline:
+                    raise Blocked("deployment_already_running") from exc
+                time.sleep(1)
         runtime = Production(args.target)
+        runtime.lock_fd = lock.fileno()
         if args.rollback_from:
             runtime.rollback_from = args.rollback_from
             runtime.rollback_source = args.rollback_source
@@ -1451,6 +1514,11 @@ def main():
             for service in DATA:
                 c = json.loads(runtime.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
                 require(c["Id"] == journal["data_ids"][service], "recovery_data_changed")
+            if journal.get("guard"):
+                require(args.public_recovery_source and not journal.get("rollback"), "public_recovery_context_rejected")
+                require(runtime.git("rev-parse", "origin/main") == args.public_recovery_source,
+                        "public_recovery_context_rejected")
+                runtime.recovery = module("aws-source-recovery").Recovery(sys.modules[__name__], runtime)
             if journal.get("rollback") is True:
                 require(not args.public_recovery_source and isinstance(journal.get("rollbackSource"), dict)
                         and journal.get("old_runtime_sha") == journal["old_sha"], "rollback_context_changed")
@@ -1497,6 +1565,11 @@ def main():
             finally:
                 runtime.release_capacity()
             return
+        if (not args.preflight and os.environ.get("ISMD5_CI_PUBLIC_SOURCE") == "true"
+                and os.environ.get("ISMD5_DEPLOY_WORKFLOW") == "1" and progress_receipt()
+                and os.geteuid() == 0 and socket.gethostname().split(".")[0] == HOST):
+            runtime.recovery = module("aws-source-recovery").Recovery(sys.modules[__name__], runtime)
+            runtime.recovery.wait_for_turn(lock)
         runtime.preflight()
         if args.preflight:
             return
@@ -1518,6 +1591,11 @@ def main():
                 runtime.smoke(args.target)
             runtime.scope_result(decision.lower(), analysis, evidence)
             return
+        if runtime.recovery:
+            if runtime.previous_editor:
+                runtime.recovery = None
+            else:
+                runtime.recovery.admit(analysis)
         runtime.page_mode = "rw"
         runtime.traffic = runtime.traffic_plan(analysis)
         runtime.fleet_gate()
@@ -1531,6 +1609,8 @@ def main():
             capacity_preview(runtime)
             with Observation():
                 image = runtime.image()
+                if runtime.recovery:
+                    runtime.recovery.install()
                 rollout(runtime, image, args.target)
             # Rollout verified readiness and installed the target's helpers.
             cleanup.pop_all()
@@ -1569,6 +1649,7 @@ if __name__ == "__main__":
                     and source.get("attempt") == progress[3] and source.get("repositoryId") == repository_id()
                     and receipt.get("state") in ("rolled_back", "recovery_required")):
                 phase = receipt["state"]
+                code = (receipt.get("failure") or {}).get("reason", code)
                 baseline = receipt.get("old_runtime_sha")
                 result = {"repository": source["repository"], "baselineSha": baseline, "targetSha": progress[1]}
                 checkpoint = (receipt.get("backup") or {}).get("id")

@@ -72,13 +72,18 @@ function entries(code, keys, state = store.read()) {
   }
   return rows;
 }
-function pause(code, paused) {
+function pause(code, paused, generation) {
   store.update(state => {
-    if (!i18n.languages(state).some(item => item.code === code)) throw new AppError(404, "errors.not_found");
-    const row = state.languages[code];
-    if (!row?.translation) throw new AppError(409, "languages.key_conflict");
+    const language = i18n.languages(state).find(item => item.code === code);
+    if (!language) throw new AppError(404, "errors.not_found");
+    const row = (state.languages[code] ||= { code, name: language.name, messages: {} });
+    if (mode(row) === "manual" || (generation !== undefined && generation !== (row.translationGeneration || "builtin")))
+      throw new AppError(409, "languages.key_conflict");
+    row.translation ||= { mode: mode(row) };
     row.translation.manualPause = paused;
     row.translation.status = paused ? "paused" : "completed";
+    row.translation.error = "";
+    row.translation.retryAt = null;
   });
   notify(code);
 }
@@ -372,11 +377,13 @@ async function reconcile() {
 function init() {
   queue.register(JOB, run);
 }
-async function retry(code) {
+async function retry(code, generation) {
   if (!i18n.languages().some(item => item.code === code)) throw new AppError(404, "errors.not_found");
-  if (mode(store.read().languages[code]) === "manual") return null;
-  const current = store.read().languages[code]?.translation;
-  if (current?.manualPause) pause(code, false);
+  const row = store.read().languages[code];
+  if (generation !== undefined && generation !== (row?.translationGeneration || "builtin"))
+    throw new AppError(409, "languages.key_conflict");
+  if (mode(row) === "manual") return null;
+  if (row?.translation?.manualPause) pause(code, false, generation);
   return enqueue(code, undefined, {
     dedupeKey: undefined,
     delayMs: 1
