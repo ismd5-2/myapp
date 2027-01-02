@@ -46,6 +46,15 @@ for (const lang of ["vi", "en"]) {
   });
 }
 
+test("standalone pages identify full admins even when the update socket is anonymous", async () => {
+  for (const role of ["admin", "user"]) {
+    const systemData = { loggedin: true, canAdmin: true, dataUser: { role } };
+    const html = await decorate(example, { systemData });
+    assert.equal(html.includes('data-app-full-admin="true"'), role === "admin");
+    assert.match(html, /data-qit-standalone-update/);
+  }
+});
+
 test("native documents with the i18n runtime keep a single copy", async () => {
   const input = example.replace("</head>", '<script src="/js/i18n.js"></script></head>');
   const output = await decorate(input);

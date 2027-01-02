@@ -157,12 +157,15 @@ function start(io, directory = path.join(__dirname, "..", "locales/runtime")) {
 }
 
 function connected(socket, adminLogin) {
-  if (!adminLogin) {
-    socket.join("production-viewers");
-    const sendStatus = () => socket.emit("release:update", active());
-    socket.on("release:status", sendStatus);
-    sendStatus();
-  } else socket.emit("release:update", false, { adminLogin: true });
+  if (adminLogin || socket.data.role === "admin") {
+    // Clear any active dialog on reconnect, including on older clients.
+    socket.emit("release:update", false, { adminLogin: true });
+    return;
+  }
+  socket.join("production-viewers");
+  const sendStatus = () => socket.emit("release:update", active());
+  socket.on("release:status", sendStatus);
+  sendStatus();
 }
 
 module.exports = {
