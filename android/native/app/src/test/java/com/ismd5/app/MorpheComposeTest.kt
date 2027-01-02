@@ -527,6 +527,15 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertEquals(50000L, price) }
     }
 
+    @Test fun defenseSummaryOnlyRequestsTheSelectedReport() {
+        var sent: AdminDrill? = null
+        activity.setContent { NativeTheme { MorphePanel { DefensePanel(false) { sent=it } } } }
+        compose.onNodeWithText(activity.getString(R.string.def_title)).performClick()
+        compose.runOnIdle { Assert.assertNull(sent) }
+        compose.onNodeWithText(activity.getString(R.string.def_traffic)).performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.Defense(DefenseView.TRAFFIC),sent) }
+    }
+
     @Test fun webhookPeriodKeepsExistingFilters() {
         val filter = DeskFilter("order","failed",hookTarget=HookTarget("b".repeat(24),"Store"))
         var submitted: DeskFilter? = null
