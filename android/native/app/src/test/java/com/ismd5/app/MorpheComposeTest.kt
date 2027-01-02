@@ -527,6 +527,23 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertEquals(50000L, price) }
     }
 
+    @Test fun languageVisibilityRequiresWriteAccessAndConfirmation() {
+        var canWrite by mutableStateOf(false)
+        var sent: AdminDrill? = null
+        val item = SettingEntry.Language("fr","French",true,false,5,0,0,"builtin",1,"manual",false,true)
+        activity.setContent { NativeTheme { MorphePanel {
+            val access = AdminAccess(true,setOf(if (canWrite) "languages.write" else "languages.read"))
+            LanguageTools(item,access,false) { sent=it }
+        } } }
+        val hide = hasClickAction() and hasText(activity.getString(R.string.lang_hide))
+        compose.onNode(hide).assertDoesNotExist()
+        compose.runOnIdle { canWrite=true }
+        compose.onNode(hide).performClick()
+        compose.runOnIdle { Assert.assertNull(sent) }
+        compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.ChangeLanguage(item,LanguageChange.HIDE),sent) }
+    }
+
     @Test fun cronPreviewUsesTheVisibleScheduleOnly() {
         val plan = CronPlan("weekly","UTC","08:00",86400L,listOf(1,3),"")
         val job = Insight.Schedule("b".repeat(24),false,"idle","","http",plan)

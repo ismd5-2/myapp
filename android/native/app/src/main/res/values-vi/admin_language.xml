@@ -1,0 +1,29 @@
+<resources>
+    <string name="lang_missing">Chưa dịch</string>
+    <string name="lang_review">Chờ duyệt</string>
+    <string name="lang_invalid">Sai biến mẫu</string>
+    <string name="lang_stale">Nguồn đã thay đổi</string>
+    <string name="lang_custom">Tùy chỉnh</string>
+    <string name="lang_manual">Thủ công</string>
+    <string name="lang_auto">Tự động xuất bản</string>
+    <string name="lang_machine">Dịch máy</string>
+    <string name="lang_base">Mặc định</string>
+    <string name="lang_show">Hiện ngôn ngữ</string>
+    <string name="lang_hide">Ẩn ngôn ngữ</string>
+    <string name="lang_pause">Tạm dừng dịch</string>
+    <string name="lang_resume">Tiếp tục dịch</string>
+    <string name="lang_mode">Chế độ dịch · %1$s</string>
+    <string name="lang_paused">Đã tạm dừng dịch</string>
+    <string name="lang_open">Tra cứu bản dịch</string>
+    <string name="lang_switch">Chuyển sang %1$s</string>
+    <string name="lang_hide_note">Ngôn ngữ sẽ bị ẩn khỏi website. Các lượt dịch đang chờ sẽ mất hiệu lực. Bản nháp được giữ lại.</string>
+    <string name="lang_show_note">Khách truy cập website có thể chọn ngôn ngữ này.</string>
+    <string name="lang_stop_note">Dừng dịch tự động. Các bản dịch đã xuất bản vẫn được giữ lại.</string>
+    <string name="lang_pause_note">Tạm dừng các lượt dịch của ngôn ngữ này. Có thể tiếp tục sau.</string>
+    <string name="lang_auto_note">Máy chủ có thể gửi phần chưa dịch cho nhà cung cấp và tự động xuất bản kết quả. Có thể phát sinh phí.</string>
+    <string name="lang_review_note">Máy chủ có thể gửi phần chưa dịch cho nhà cung cấp. Kết quả cần được duyệt. Có thể phát sinh phí.</string>
+    <string name="lang_query">Tìm khóa hoặc nội dung</string>
+    <string name="lang_count">Số khóa · %1$d</string>
+    <string name="lang_source">Nội dung gốc</string>
+    <string name="lang_suggestion">Gợi ý chờ duyệt</string>
+</resources>
