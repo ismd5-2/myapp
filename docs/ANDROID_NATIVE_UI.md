@@ -256,3 +256,7 @@ Mở lần lượt trạng thái bảo vệ, lưu lượng, giới hạn yêu c�
 ## Quản trị → Vận hành → Thư chờ gửi → Tiến độ lô thư
 
 Xem số người nhận được chọn, số bị bỏ qua và số lượt theo trạng thái. Chọn một trạng thái hoặc xem danh sách từng trang 10 lượt gửi, tìm theo email và đối chiếu mã từng lượt gửi. Ứng dụng không đưa địa chỉ, tiêu đề hoặc nội dung thư vào kết quả. Với quyền ghi, có thể xác nhận thử lại một lượt lỗi hoặc hủy một lượt đang chờ. Kiểm tra lại trạng thái ngay trước khi gửi lệnh. Không hỗ trợ thao tác hàng loạt hoặc gửi lại khi chưa rõ kết quả.
+
+## Quản trị → Website → Thống kê truy cập
+
+Với quyền `analytics.read`, chọn hôm nay hoặc 7, 15, 30 ngày. Mặc định là 7 ngày. Số khách trực tuyến và kết nối được ghi nhận tại lần làm mới gần nhất. Một người có thể mở nhiều kết nối. Mục Theo ngày hiển thị ngày mới nhất trước, theo lịch của máy chủ. Đổi giữa thiết bị, trình duyệt và hệ điều hành để so sánh lượt xem. Thanh dài nhất biểu thị giá trị lớn nhất trong từng danh sách. Máy chủ chỉ trả tối đa 10 nhóm trình duyệt và 10 nhóm hệ điều hành. Nhãn ngoài danh sách nhận diện được gộp vào Khác. Ứng dụng bỏ qua chi tiết cá nhân, địa chỉ IP và đường dẫn truy cập.

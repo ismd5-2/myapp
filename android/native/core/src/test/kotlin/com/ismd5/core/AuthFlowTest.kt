@@ -2553,4 +2553,35 @@ class AuthFlowTest {
         assertEquals("csrf-one",sent.getHeader("X-CSRF-Token"))
         assertEquals("{}",sent.body.readUtf8())
     }
+
+    @Test fun trafficLimitsPeriodsAndKeepsOnlyKnownAggregates() {
+        guest()
+        val section = AdminSection.ANALYTICS
+        assertFalse(section.permitted(AdminAccess(true, setOf("settings.read"))))
+        assertTrue(section.permitted(AdminAccess(true, setOf("analytics.read"))))
+        assertFalse(DeskFilter(state = "90").valid(section))
+        assertFalse(DeskFilter(query = "ip").valid(section))
+        val data = """{"days":1,"stats":{"visitors":2,"sessions":3,"pageViews":8},
+            "online":{"visitors":1,"connections":2,"items":[{"ip":"private"}]},
+            "daily":[{"date":"2027-01-02","pageViews":8,"visitors":2}],
+            "devices":[{"_id":"mobile","count":8}],
+            "browsers":[{"_id":"Chrome","count":4},{"_id":"private","count":3},{"_id":null,"count":1}],
+            "operatingSystems":[{"_id":"Android","count":8}],"recentVisitors":[{"email":"private"}]}"""
+        fun load(days: String) = api.adminPage(section,1,"",null,desk=DeskFilter(state=days))
+        server.enqueue(response(data=data))
+        val page = load("1")
+        assertEquals(section.path + "?days=1",server.takeRequest().path)
+        assertFalse(page.toString().contains("private"))
+        val report = requireNotNull(page.traffic)
+        assertEquals(2L,report.connections)
+        assertEquals(8L,report.daily.single().views)
+        assertEquals("mobile",report.devices.single().name)
+        assertEquals(4L,report.browsers.single { it.name == null }.views)
+        assertEquals("Android",report.systems.single().name)
+        server.enqueue(response(data=data))
+        assertThrows(ProtocolFailure::class.java) { load("") }
+        assertEquals("7",server.takeRequest().requestUrl!!.queryParameter("days"))
+        server.enqueue(response(data=data.replace("2027-01-02","2027-02-30")))
+        assertThrows(ProtocolFailure::class.java) { load("1") }
+    }
 }

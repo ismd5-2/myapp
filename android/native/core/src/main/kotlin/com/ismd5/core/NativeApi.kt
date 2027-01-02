@@ -393,6 +393,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
         val byteLimit = if (section in setOf(AdminSection.ORDERS, AdminSection.PRODUCTS)) MAX_ORDER_BYTES else MAX_BYTES
         val url = base.newBuilder().encodedPath(section.path).apply {
+            if (section == AdminSection.ANALYTICS) addQueryParameter("days", desk.state.ifEmpty { "7" })
             if (section.pageable && section != AdminSection.FEATURES) {
                 if (!byCursor) addQueryParameter("page", page.toString())
                 cursor?.let { addQueryParameter(if (section in setOf(AdminSection.DEPOSITS, AdminSection.AFFILIATE)) "before" else "cursor", it) }
@@ -438,7 +439,10 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
-            return AdminContract.parse(section, envelopeAny(response.code, text), page)
+            val content = AdminContract.parse(section, envelopeAny(response.code, text), page)
+            if (section == AdminSection.ANALYTICS && content.traffic?.daily?.size != desk.state.ifEmpty { "7" }.toInt())
+                throw ProtocolFailure()
+            return content
         }
     }
     // One guarded edit of a regular user; admin/moderator roles and login permissions are not mutable here.

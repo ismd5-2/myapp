@@ -1,0 +1,17 @@
+<resources>
+    <string name="traffic_today">Hôm nay</string>
+    <string name="traffic_days">%1$d ngày</string>
+    <string name="traffic_now">%1$d khách trực tuyến · %2$d kết nối</string>
+    <string name="traffic_snapshot">Tại lần làm mới gần nhất, không phụ thuộc khoảng ngày đã chọn.</string>
+    <string name="traffic_daily">Theo ngày</string>
+    <string name="traffic_devices">Thiết bị</string>
+    <string name="traffic_browsers">Trình duyệt</string>
+    <string name="traffic_systems">Hệ điều hành</string>
+    <string name="traffic_scale">Thanh dài nhất ứng với số lượt xem cao nhất trong danh sách.</string>
+    <string name="traffic_day">%1$s · %2$d lượt xem · %3$d khách</string>
+    <string name="traffic_group">%1$s · %2$d lượt xem</string>
+    <string name="traffic_desktop">Máy tính</string>
+    <string name="traffic_mobile">Điện thoại</string>
+    <string name="traffic_tablet">Máy tính bảng</string>
+    <string name="traffic_other">Khác</string>
+</resources>

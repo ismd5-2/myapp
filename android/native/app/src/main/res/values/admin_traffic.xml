@@ -1,0 +1,17 @@
+<resources>
+    <string name="traffic_today">Today</string>
+    <string name="traffic_days">%1$d days</string>
+    <string name="traffic_now">%1$d online · %2$d connections</string>
+    <string name="traffic_snapshot">At last refresh, independent of the date range.</string>
+    <string name="traffic_daily">Daily</string>
+    <string name="traffic_devices">Devices</string>
+    <string name="traffic_browsers">Browsers</string>
+    <string name="traffic_systems">Operating systems</string>
+    <string name="traffic_scale">Bars compare page views with the highest value shown.</string>
+    <string name="traffic_day">%1$s · %2$d views · %3$d visitors</string>
+    <string name="traffic_group">%1$s · %2$d views</string>
+    <string name="traffic_desktop">Computer</string>
+    <string name="traffic_mobile">Phone</string>
+    <string name="traffic_tablet">Tablet</string>
+    <string name="traffic_other">Other</string>
+</resources>

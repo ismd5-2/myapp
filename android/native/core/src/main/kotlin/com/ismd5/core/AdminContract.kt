@@ -251,7 +251,7 @@ data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, v
     val snapshotState: String? = null, val fcm: PushConfig? = null,
     val releaseStatus: ReleaseStatus? = null, val database: DatabaseSummary? = null,
     val report: TaskReport? = null, val apiSummary: ApiSummary? = null, val clock: SiteClock? = null,
-    val streamState: String? = null)
+    val streamState: String? = null, val traffic: TrafficReport? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
@@ -275,6 +275,7 @@ object AdminContract {
     fun parse(section: AdminSection, data: JsonElement, page: Int = 1): AdminContent {
         require(page in 1..10000)
         val obj = data.obj()
+        if (section == AdminSection.ANALYTICS) return trafficContent(obj ?: throw ProtocolFailure())
         val sitePreferences = if (section == AdminSection.SITE) SitePreferences.from(data) else null
         val seoDraft = if (section == AdminSection.SEO) SeoDraftSummary.from(data) else null
         val announcement = if (section == AdminSection.SITE) SiteAnnouncement.from(data) else null
@@ -287,14 +288,13 @@ object AdminContract {
             }
             AdminSection.SITE -> metric(obj, "appName", "theme", "language", "pageLoader", "maintenance")
             AdminSection.SEO -> metric(obj, "revision", "publishedRevision", "publishedAt")
-            AdminSection.ANALYTICS -> metric(obj?.get("stats").obj(), "visitors", "sessions", "pageViews")
             AdminSection.SYSTEM -> metric(obj?.get("latest").obj(), "status", "checkedAt", "reason")
             AdminSection.STORAGE -> metric(obj, "total", "used", "files", "bytes")
             AdminSection.SECURITY -> metric(obj, "total", "blocked", "challenges", "quarantined")
             else -> metric(obj, "total")
         }.take(8)
         if (section in setOf(AdminSection.OVERVIEW, AdminSection.SITE, AdminSection.SEO,
-                AdminSection.ANALYTICS, AdminSection.SYSTEM, AdminSection.STORAGE, AdminSection.SECURITY) &&
+                AdminSection.SYSTEM, AdminSection.STORAGE, AdminSection.SECURITY) &&
             obj == null) throw ProtocolFailure()
         if (section == AdminSection.ADDONS && data !is JsonArray) throw ProtocolFailure()
         val source = when (section) {

@@ -593,7 +593,9 @@ internal fun metricLabel(key: String) = when (key) {
                 SectionBanner(section, editable, busy, retry)
                 if (section == AdminSection.DELIVERIES || section == AdminSection.SITE_HISTORY)
                     Caption(stringResource(R.string.ws_recent_only))
-                if (section in DeskFilter.searchable)
+                if (section == AdminSection.ANALYTICS) {
+                    if (section.permitted(access)) TrafficPeriod(deskFilter, busy, filterDesk)
+                } else if (section in DeskFilter.searchable)
                     DeskFilters(section, deskFilter, busy, filterDesk)
                 if (section == AdminSection.PRODUCTS || section == AdminSection.ORDERS)
                     ShopFilterPanel(section, shopFilter, shopKind, busy, filterShop)
@@ -629,6 +631,8 @@ internal fun metricLabel(key: String) = when (key) {
                     if (section == AdminSection.CRON && data.metrics.any { it.title == "cron_total" })
                         Caption(stringResource(R.string.clock_overview))
                     if (selectedUser == null) MetricGrid(data.metrics)
+                    if (section == AdminSection.ANALYTICS && section.permitted(access))
+                        data.traffic?.let { report -> TrafficPanels(report) }
                     if (section == AdminSection.OVERVIEW) QuickAccess(allowed, busy, select)
                     if (section == AdminSection.SITE && access.can("settings.write") && sitePreferences != null) {
                         MorphePanel {

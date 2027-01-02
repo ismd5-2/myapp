@@ -36,6 +36,8 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.OUTBOX, AdminSection.EMAILS -> state.isEmpty() && assignment.isEmpty()
             AdminSection.MIGRATIONS -> state in migrations && assignment.isEmpty()
             AdminSection.AUDIT -> state in auditFields && assignment.isEmpty()
+            AdminSection.ANALYTICS -> query.isEmpty() && assignment.isEmpty() &&
+                (state.isEmpty() || state in trafficPeriods)
             AdminSection.CRON -> state in cronStates && assignment in cronScopes && cronTask in cronTasks
             AdminSection.BACKUPS -> state in origins && assignment.isEmpty()
             AdminSection.JOBS -> state in jobStates && assignment.isEmpty()
@@ -103,7 +105,7 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             else -> emptyList()
         }
         val pointStates = listOf("", "full", "delta", "damaged")
-        val searchable = hostingScreens + setOf(AdminSection.RECOVERY, AdminSection.POINTS) + websiteFilters + taskReports + dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
+        val searchable = hostingScreens + setOf(AdminSection.ANALYTICS, AdminSection.RECOVERY, AdminSection.POINTS) + websiteFilters + taskReports + dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
             AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
             AdminSection.CRON, AdminSection.BACKUPS, AdminSection.AUDIT)
         val auditFields = listOf("", "action", "resource", "requestId")

@@ -893,4 +893,21 @@ class MorpheComposeTest {
         compose.onNodeWithText(activity.getString(R.string.admin_confirm)).performClick()
         compose.runOnIdle { Assert.assertEquals(AdminDrill.CheckProvider(info),sent) }
     }
+
+    @Test fun trafficPeriodAndBreakdownsSwitchWithoutExposingVisitRecords() {
+        var picked = DeskFilter()
+        val report = TrafficReport(2,3,listOf(TrafficDay("2027-01-02",0,0)),
+            listOf(TrafficGroup("mobile",4)),listOf(TrafficGroup("Chrome",4)),emptyList())
+        activity.setContent { NativeTheme { Column {
+            TrafficPeriod(DeskFilter(),false) { picked = it }
+            TrafficPanels(report)
+        } } }
+        compose.onNodeWithText(activity.getString(R.string.traffic_today)).performClick()
+        compose.runOnIdle { Assert.assertEquals("1", picked.state) }
+        compose.onNodeWithText("2027-01-02", substring=true).assertExists()
+        compose.onNodeWithText(activity.getString(R.string.traffic_browsers)).performClick()
+        compose.onNodeWithText("Chrome", substring=true).assertExists()
+        compose.onNodeWithText(activity.getString(R.string.traffic_systems)).performScrollTo().performClick()
+        compose.onNodeWithText(activity.getString(R.string.admin_empty)).assertExists()
+    }
 }
