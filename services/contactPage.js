@@ -4,7 +4,9 @@ const path = require("node:path");
 const AppError = require("./appError");
 const { checkSource } = require("./studioSnapshots");
 
-const read = extension => fs.readFileSync(path.join(__dirname, "../templates/contact/page." + extension), "utf8");
+// The private staging snapshot includes views, but not arbitrary top-level directories.
+const read = extension =>
+  fs.readFileSync(path.join(__dirname, "../views/themes/default/contact/page." + extension), "utf8");
 const template = read("html");
 // Keep the source in old projects stable even when language overrides change.
 const localized = labels => template.replace(/\[\[(\w+)\]\]/g, (_, key) => labels[key]);

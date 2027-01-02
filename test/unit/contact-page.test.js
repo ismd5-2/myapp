@@ -7,6 +7,21 @@ const layout = require("../../services/siteLayout");
 const appearance = require("../../services/appearance");
 const preview = require("../../services/studioPreview");
 
+test("Contact defaults use the assets shipped beside the view in private staging", () => {
+  const read = extension => fs.readFileSync("views/themes/default/contact/page." + extension, "utf8");
+  const draft = layout.defaults().contact;
+  const template = read("html");
+  for (const lang of ["vi", "en"]) {
+    const labels = require("../../locales/" + lang + ".json").contact_page;
+    const html = template.replace(/\[\[(\w+)\]\]/g, (_, key) => {
+      assert.equal(typeof labels[key], "string", lang + "." + key);
+      return labels[key];
+    });
+    assert.equal(draft[lang], html);
+  }
+  for (const extension of ["css", "js"]) assert.equal(draft[extension], read(extension));
+});
+
 test("Contact works on existing sites, localizes support links and uses only the public email", () => {
   const old = layout.defaults();
   delete old.contact;

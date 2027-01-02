@@ -25,6 +25,7 @@ enum class AdminSection(
 
     WALLETS(AdminGroup.BUSINESS, "wallets.read", "/api/admin/wallets", true),
     DEPOSITS(AdminGroup.BUSINESS, "deposits.read", "/api/admin/deposits", true),
+    CATEGORIES(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/categories", true),
     PRODUCTS(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/products", true),
     ORDERS(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/orders", true),
     AFFILIATE(AdminGroup.BUSINESS, "affiliate.read", "/api/admin/affiliate/commissions", true),
@@ -114,7 +115,7 @@ data class AdminRow(val title: String, val detail: String, val id: String? = nul
                     val diagnostic: TaskRecord? = null, val website: WebsiteRecord? = null,
                     val recovery: RecoveryRecord? = null, val apiEntry: ApiEntry? = null,
                     val setting: SettingEntry? = null, val stream: StreamUsage? = null,
-                    val hosting: HostingItem? = null)
+                    val hosting: HostingItem? = null, val category: ShopCategory? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(

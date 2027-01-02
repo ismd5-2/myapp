@@ -39,34 +39,42 @@ fun NativeApi.refundOrder(access: AdminAccess, selected: AdminOrder, reason: Str
 }
 
 data class CatalogItem(val id: String, val sku: String, val name: String, val kind: String, val price: Long,
-                       val active: Boolean, val revision: Long, val sales: Long, val description: String) {
+                       val active: Boolean, val revision: Long, val sales: Long, val description: String,
+                       val category: String? = null) {
     companion object {
         internal fun from(row: JsonObject): CatalogItem {
             if (row.text("currency") != "VND" || row.text("kind") !in productKinds) throw ProtocolFailure()
             return CatalogItem(row.id(), row.text("sku"), row.text("name"), row.text("kind"), row.number("price", 1),
-                row.flag("active"), row.number("revision"), row.number("sales"), row.display("description", 2000))
+                row.flag("active"), row.number("revision"), row.number("sales"), row.display("description", 2000),
+                if ("category" !in row || row["category"] == JsonNull) null else row.id("category"))
         }
     }
 }
 
 fun NativeApi.updateCatalogItem(access: AdminAccess, item: CatalogItem, name: String, price: Long,
-                                active: Boolean): CatalogItem {
+                                active: Boolean): CatalogItem =
+    writeCatalogItem(access,item,name,price,active,item.category)
+
+internal fun NativeApi.writeCatalogItem(access: AdminAccess, item: CatalogItem, name: String, price: Long,
+                                        active: Boolean, category: String?): CatalogItem {
     require(AdminSection.PRODUCTS.permitted(access) && access.can("commerce.write") && objectId.matches(item.id))
     val label = name.trim()
     require(label.length in 1..160 && label.none(Char::isISOControl) && price in 1..VND_LIMIT)
-    require(label != item.name || price != item.price || active != item.active)
+    require(category == null || objectId.matches(category))
+    require(label != item.name || price != item.price || active != item.active || category != item.category)
     val path = AdminSection.PRODUCTS.path + "/" + item.id
     val current = request(path)
     if (CatalogItem.from(current) != item) throw ShopChanged()
     // Whitelist the API's required fields. Do not keep delivery text in screen state.
     val body = buildJsonObject {
         put("name", label); put("price", price); put("active", active); put("revision", item.revision)
+        if (category != item.category) put("category", category?.let { JsonPrimitive(it) } ?: JsonNull)
         put("sku", item.sku); put("kind", item.kind)
         for (key in listOf("description", "delivery", "addon")) put(key, current.text(key))
         put("days", current.number("days", 0, 3650)); put("requirePurchase", current.flag("requirePurchase"))
     }
     val saved = CatalogItem.from(request(path, body, method = "PUT"))
     if (saved.id != item.id || saved.sku != item.sku || saved.kind != item.kind || saved.revision <= item.revision ||
-        saved.name != label || saved.price != price || saved.active != active) throw ProtocolFailure()
+        saved.name != label || saved.price != price || saved.active != active || saved.category != category) throw ProtocolFailure()
     return saved
 }
