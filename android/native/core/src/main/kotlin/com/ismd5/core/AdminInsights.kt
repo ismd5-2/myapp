@@ -34,6 +34,9 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    data class Catalog(val language: SettingEntry.Language, val filter: String = "all",
+                       val term: String = "", val page: Int = 0) : AdminDrill
+    data class ChangeLanguage(val language: SettingEntry.Language,val action: LanguageChange) : AdminDrill
     class CreateDraft(val draft: CatalogDraft) : AdminDrill
     class EditCopy(val item: CatalogItem, val value: String, val delivery: Boolean) : AdminDrill
     data class ArchiveListing(val item: CatalogItem? = null, val category: ShopCategory? = null) : AdminDrill
@@ -67,6 +70,7 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class CatalogPage(val query: AdminDrill.Catalog,val lines: List<TranslationLine>,val total: Long) : DrillResult
     data class CronTimes(val times: List<String>) : DrillResult
     data class CategoryItems(val query: AdminDrill.CategoryProducts,val items: List<CatalogItem>,val total: Long): DrillResult
     data class CategoryPicker(val product: CatalogItem,val categories: List<ShopCategory>,val cursors: List<String>,val next: String?): DrillResult
@@ -84,6 +88,8 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
                     content: AdminContent, command: AdminDrill): DrillResult {
     require(section.permitted(access) && objectId.matches(viewer))
     return when (command) {
+        is AdminDrill.Catalog -> readLanguage(section,content,command)
+        is AdminDrill.ChangeLanguage -> controlLanguage(section,access,content,command)
         is AdminDrill.ToggleApi -> changeApiControl(section, access, content, command.expected)
         is AdminDrill.UserReview -> reviewUser(section, access, viewer, content, command)
         is AdminDrill.StreamHistory -> streamHistory(section,content,command)
