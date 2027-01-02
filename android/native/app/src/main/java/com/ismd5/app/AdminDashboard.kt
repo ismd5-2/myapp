@@ -514,6 +514,7 @@ internal fun metricLabel(key: String) = when (key) {
     val seoDraft = data?.seoDraft
     val announcement = data?.announcement
     val editable = (section == AdminSection.SITE && access.can("settings.write")) ||
+        (section == AdminSection.LANGUAGES && access.can("languages.write")) ||
         (section == AdminSection.STREAMS && access.can("api.write") && data?.rows?.isNotEmpty() == true) ||
         (data?.apiSummary != null && access.can("api.write")) ||
         (section == AdminSection.DELIVERIES && access.can("notifications.write") && data?.rows?.any {
@@ -664,7 +665,12 @@ internal fun metricLabel(key: String) = when (key) {
                                 }
                                 row.recovery != null -> RecoveryCard(requireNotNull(row.recovery))
                                 row.apiEntry != null -> ApiEntryCard(requireNotNull(row.apiEntry))
-                                row.setting != null -> SettingsCard(requireNotNull(row.setting))
+                                row.setting != null -> key(row.setting,currentUserId) {
+                                    val entry = requireNotNull(row.setting)
+                                    SettingsCard(entry)
+                                    if (entry is com.ismd5.core.SettingEntry.Language)
+                                        LanguageTools(entry,access,busy,drill)
+                                }
                                 row.stream != null -> StreamCard(requireNotNull(row.stream),access,busy,drill)
                                 row.hosting != null -> HostingCard(requireNotNull(row.hosting),busy,drill)
                                 row.website != null -> key(row.website, access, currentUserId) {

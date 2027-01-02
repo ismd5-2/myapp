@@ -130,6 +130,7 @@ import com.ismd5.core.*
         }
         is DrillResult.Account -> Unit // Shown only while its selected user remains visible.
         is DrillResult.StreamReport -> StreamReportDialog(result,busy,drill)
+        is DrillResult.CatalogPage -> CatalogDialog(result,busy,drill)
         is DrillResult.CategoryPicker -> CategoryPickerDialog(result,busy,drill)
         is DrillResult.CategoryItems -> CategoryProductsDialog(result,busy,drill)
         is DrillResult.ZonePage -> ZoneDialog(result,busy,drill)

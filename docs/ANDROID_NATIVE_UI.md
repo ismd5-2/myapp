@@ -87,6 +87,8 @@ Năm mục dưới đây cần `backups.read`. Chọn tải lại để lấy s�
 
 - **Ngày giờ Website** trong Thiết lập website cần `settings.read`. Để thay đổi, cần `settings.write`. Tìm múi giờ theo thành phố, chọn định dạng, kiểm tra ví dụ và xác nhận. Nếu cấu hình chung vừa thay đổi, tải lại trước khi chỉnh tiếp.
 - **Ngôn ngữ** cần `languages.read`. Lọc ngôn ngữ tắt, còn thiếu bản dịch hoặc đang chờ duyệt. Số đã dịch tính theo tổng số khóa trừ số còn thiếu.
+- Chọn **Tra cứu bản dịch** để tìm khóa hoặc nội dung theo trang 25 dòng. Chạm tên khóa để đối chiếu với nguồn và gợi ý. Lọc theo sai biến mẫu, nguồn đã đổi, khóa tùy chỉnh hoặc loại bản dịch. Không dùng lại gợi ý đã lỗi thời.
+- Với `languages.write`, có thể hiện hoặc ẩn ngôn ngữ, chọn chế độ dịch thủ công, chờ duyệt hoặc tự động xuất bản, tạm dừng và tiếp tục dịch. Không thể ẩn ngôn ngữ mặc định hoặc ngôn ngữ cuối cùng đang bật. Kiểm tra tên và mã trước khi xác nhận. Chuyển chế độ hoặc tiếp tục dịch có thể gửi nội dung cho nhà cung cấp và phát sinh phí. Khi dữ liệu thay đổi, tải lại trước khi quyết định.
 - **Cấu hình SMTP** cần `email.read`. Đối chiếu cổng, TLS và các trường đã đặt. Mở lịch sử SMTP trong Vận hành để kiểm tra kết nối nếu có `system.read`.
 - **Cấu hình theo khóa** cần `settings.read`. Tìm theo tên hoặc mô tả, lọc theo nguồn, tính công khai hoặc độ nhạy. Giá trị cấu hình không được hiển thị.
 - **Lịch sử cấu hình** cần `settings.read`. Tìm trên máy chủ theo khóa, ghi chú hoặc mã người thao tác. Mở rộng để xem đầy đủ tên khóa đã đổi.

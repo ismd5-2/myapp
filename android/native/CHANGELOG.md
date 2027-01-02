@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- Tra cứu bản dịch theo bộ lọc, đối chiếu nguồn và gợi ý, ẩn hoặc hiện ngôn ngữ, chọn chế độ dịch, tạm dừng hoặc tiếp tục dịch. Chặn ẩn ngôn ngữ mặc định hoặc cuối cùng và xác nhận các thao tác có thể phát sinh phí.
 - Xem thống kê Cron, lọc theo tác vụ và trạng thái, xem chi tiết lịch, dự báo 5 mốc chạy tiếp theo và tìm lịch sử theo nguồn hoặc từ khóa. Chỉ gửi thiết lập thời gian cho API dự báo. Không chạy tác vụ hoặc gửi cấu hình HTTP.
 - Tạo bản nháp sản phẩm ẩn, sửa mô tả, thay nội dung bàn giao cho đơn mới, đưa sản phẩm ẩn chưa bán hoặc danh mục trống vào thùng rác. Kiểm tra phiên bản khi sửa, xác nhận trước khi gửi và yêu cầu cả commerce.write lẫn trash.write khi đưa vào thùng rác. Không xóa vĩnh viễn.
 ## Android 0.11.0 · Mã phiên bản 21 · 31/12/2026

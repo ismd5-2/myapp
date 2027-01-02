@@ -1,0 +1,29 @@
+<resources>
+    <string name="lang_missing">Untranslated</string>
+    <string name="lang_review">Review</string>
+    <string name="lang_invalid">Placeholder mismatch</string>
+    <string name="lang_stale">Outdated source</string>
+    <string name="lang_custom">Custom</string>
+    <string name="lang_manual">Manual</string>
+    <string name="lang_auto">Auto-publish</string>
+    <string name="lang_machine">Machine</string>
+    <string name="lang_base">Built-in</string>
+    <string name="lang_show">Show language</string>
+    <string name="lang_hide">Hide language</string>
+    <string name="lang_pause">Pause translation</string>
+    <string name="lang_resume">Resume translation</string>
+    <string name="lang_mode">Translation mode · %1$s</string>
+    <string name="lang_paused">Translation paused</string>
+    <string name="lang_open">Browse translations</string>
+    <string name="lang_switch">Switch to %1$s</string>
+    <string name="lang_hide_note">This hides the language on the website and invalidates pending translations. Drafts are kept.</string>
+    <string name="lang_show_note">Website visitors will be able to select this language.</string>
+    <string name="lang_stop_note">Stop automated translation and keep published translations.</string>
+    <string name="lang_pause_note">Pause translation jobs for this language. You can resume them later.</string>
+    <string name="lang_auto_note">Missing text may be sent to the provider and published automatically. Charges may apply.</string>
+    <string name="lang_review_note">Missing text may be sent to the provider. Suggestions require review. Charges may apply.</string>
+    <string name="lang_query">Search keys or text</string>
+    <string name="lang_count">Keys · %1$d</string>
+    <string name="lang_source">Source text</string>
+    <string name="lang_suggestion">Pending suggestion</string>
+</resources>

@@ -43,7 +43,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         }
         if (nativePasskey) builder.header("X-Native-Passkey", "native")
         builder.header("User-Agent", NATIVE_AGENT)
-        val byteLimit = if (path == AdminSection.MCP.path || path == AdminSection.PACKAGES.path || path == "/api/shop/checkout" || path == AccountList.ORDERS.path ||
+        val byteLimit = if (localeCatalog.matches(path) || path == AdminSection.MCP.path || path == AdminSection.PACKAGES.path || path == "/api/shop/checkout" || path == AccountList.ORDERS.path ||
             path == AdminSection.DB_HEALTH.path || path == AdminSection.DB_QUERIES.path || path == AdminSection.API_ROUTES.path ||
             path.startsWith("/api/shop/orders/") || path == AdminSection.ORDERS.path ||
             path.startsWith("/api/admin/commerce/orders/")) MAX_ORDER_BYTES else MAX_BYTES

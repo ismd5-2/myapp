@@ -23,7 +23,9 @@ data class SiteClock(val zone: String, val format: String, val revision: String)
 
 sealed interface SettingEntry {
     data class Language(val code: String, val name: String, val enabled: Boolean, val default: Boolean,
-        val total: Long, val missing: Long, val review: Long): SettingEntry
+        val total: Long, val missing: Long, val review: Long, val generation: String = "",
+        val revision: Long? = null, val mode: String = "", val paused: Boolean = false,
+        val canHide: Boolean = false): SettingEntry
     data class Mail(val port: Long, val secure: Boolean, val host: Boolean, val user: Boolean,
         val passwordSet: Boolean, val sender: Boolean): SettingEntry
     data class Config(val key: String, val kind: String, val stored: Boolean, val visible: Boolean,
@@ -31,14 +33,17 @@ sealed interface SettingEntry {
     data class Change(val at: String, val keys: List<String>): SettingEntry
 }
 
-private fun JsonObject.languageRows(filter: DeskFilter): List<AdminRow> {
+internal fun JsonObject.languageRows(filter: DeskFilter): List<AdminRow> {
     val total = number("total")
     val site = text("defaultLanguage")
     val term = filter.query.trim()
-    return items("languages").map {
+    val languages = items("languages")
+    val canHide = languages.count { it.flag("enabled") } > 1
+    return languages.map {
         val status = it.obj("translation")
         SettingEntry.Language(it.text("code"),it.display("name",100),it.flag("enabled"),site == it.text("code"),
-            total,status.number("missing",0,total),status.number("review"))
+            total,status.number("missing",0,total),status.number("review"),it.display("generation",64),
+            status.amount("revision"),status.display("mode",12),status["manualPause"] == JsonPrimitive(true),canHide)
     }.filter {
         (it.name.contains(term,true) || it.code.contains(term,true)) && when (filter.state) {
             "disabled" -> !it.enabled
