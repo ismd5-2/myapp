@@ -55,6 +55,15 @@ function vpCheckPeer(string $id, array $node, string $sha): void
     vfError("node_not_ready");
   }
 }
+function vpAwaitProbes(CurlMultiHandle $multi): void
+{
+  do {
+    $status = curl_multi_exec($multi, $running);
+    if ($running) {
+      curl_multi_select($multi, 0.1);
+    }
+  } while ($running && $status === CURLM_OK);
+}
 function vpProbes(array $profile, ?array $runtime = null): array
 {
   if (!function_exists("curl_multi_init")) {
@@ -80,12 +89,7 @@ function vpProbes(array $profile, ?array $runtime = null): array
     $handles[$id] = $curl;
   }
   $primary = $privatePrimary ? vfPrivateReadinessResponse($runtime["app"]["Id"]) : [];
-  do {
-    $status = curl_multi_exec($multi, $running);
-    if ($running) {
-      curl_multi_select($multi, 0.1);
-    }
-  } while ($running && $status === CURLM_OK);
+  vpAwaitProbes($multi);
   $result = [];
   $storagePort = (int) ($profile["ports"]["storage"] ?? 47049);
   $storageReady = vpRoutingListener($storagePort);
@@ -473,21 +477,74 @@ function vpApplied(array $nodes, array $old): void
   } while (microtime(true) < $deadline);
   vfError("routing_reload_not_verified");
 }
-function vpTick(): array
+// Only the periodic watcher can retain an existing route for one missed probe.
+// status.json always contains the raw result, so a second miss cannot reuse the first.
+function vpWatchRoutes(array $nodes, array $last, array $profile, array $runtime): array
 {
-  return vfLocked(vpRoot() . "/proxy.lock", fn() => vpTickUnlocked(), 10000);
+  $routes = vpRoutingNodes($nodes);
+  if (!empty($profile["traffic"]) || !empty($profile["editorLocal"]) || empty($profile["ingressActive"]) ||
+      empty($last["ingressActive"]) || ($last["state"] ?? null) !== $profile["state"] ||
+      ($last["release"]["sha"] ?? null) !== $runtime["release"]["sha"] ||
+      ($last["release"]["image"] ?? null) !== $runtime["release"]["image"] ||
+      ($profile["primarySha"] ?? null) !== $runtime["release"]["sha"]) {
+    return $routes;
+  }
+  if (!is_array($last["nodes"] ?? null)) return $routes;
+  $previous = vpRoutingNodes($last["nodes"]);
+  $handles = [];
+  $storageReady = null;
+  foreach ($nodes as $id => $node) {
+    if ($node["readinessReason"] !== "probe_unreachable" || !empty($node["excluded"]) ||
+        ($node["role"] ?? "app") !== "app" || empty($previous[$id]["ready"]) ||
+        empty($previous[$id]["healthy"]) || !empty($last["nodes"][$id]["readinessReason"]) ||
+        (!empty($profile["promotedSha"]) && $node["sha"] !== $profile["promotedSha"])) continue;
+    $age = time() - (int) strtotime($last["nodes"][$id]["measuredAt"] ?? "");
+    $candidate = array_replace($routes[$id], ["healthy" => true, "ready" => true]);
+    if ($age < 0 || $age > 12 || $candidate !== $previous[$id]) continue;
+    if ($id !== "primary") {
+      $storageReady ??= vpRoutingListener((int) ($profile["ports"]["storage"] ?? 47049));
+      if (!$storageReady) continue;
+    }
+
+    // Verify the actual loopback upstream independently. Never admit a node from cached health.
+    $curl = vpReadinessHandle($id, ["port" => $node["port"]]);
+    curl_setopt($curl, CURLOPT_TIMEOUT_MS, 750);
+    $handles[$id] = $curl;
+  }
+  if (!$handles) return $routes;
+  // Bound the extra wait across the cluster, including simultaneous peer failures.
+  $multi = curl_multi_init();
+  foreach ($handles as $curl) curl_multi_add_handle($multi, $curl);
+  vpAwaitProbes($multi);
+  foreach ($handles as $id => $curl) {
+    $body = curl_multi_getcontent($curl);
+    $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    if (curl_errno($curl) === 0 && is_string($body) &&
+        vfReadinessReason($status, json_decode($body, true), $nodes[$id]["sha"]) === null) {
+      $routes[$id] = $previous[$id];
+    }
+    curl_multi_remove_handle($multi, $curl);
+  }
+  curl_multi_close($multi);
+  return $routes;
 }
-function vpTickUnlocked(): array
+function vpTick(bool $watch = false): array
+{
+  return vfLocked(vpRoot() . "/proxy.lock", fn() => vpTickUnlocked($watch), 10000);
+}
+function vpTickUnlocked(bool $watch = false): array
 {
   $profile = vpProfile();
   if (!$profile || empty($profile["proxyStarted"])) {
     return ["configured" => false, "state" => $profile["state"] ?? "unconfigured"];
   }
-  $nodes = vpProbes($profile);
+  $runtime = vpRuntime();
+  $nodes = vpProbes($profile, $runtime);
   $root = vpRoot();
+  $last = vfRead($root . "/status.json");
   $before = is_file($root . "/nginx.conf") ? (string) file_get_contents($root . "/nginx.conf") : "";
   // Keep probe diagnostics out of the routing revision.
-  $stable = vpRoutingNodes($nodes);
+  $stable = $watch ? vpWatchRoutes($nodes, $last, $profile, $runtime) : vpRoutingNodes($nodes);
   $next = vpNginxConfig($stable);
   if ($next !== $before) {
     vfFile($root . "/nginx.conf", $next);
@@ -507,11 +564,12 @@ function vpTickUnlocked(): array
     "configured" => true,
     "state" => $profile["state"],
     "nodes" => $nodes,
-    "release" => empty($profile["editorLocal"]) ? vpRuntime()["release"] : ($profile["release"] ?? null),
+    "retainedRoutes" => array_keys(array_filter($stable, fn($route, $id) =>
+      !empty($route["ready"]) && empty($nodes[$id]["ready"]), ARRAY_FILTER_USE_BOTH)),
+    "release" => empty($profile["editorLocal"]) ? $runtime["release"] : ($profile["release"] ?? null),
     "checkedAt" => gmdate("c"),
     "ingressActive" => !empty($profile["ingressActive"]),
   ];
-  $last = vfRead($root . "/status.json");
   vfWrite($root . "/status.json", $result);
   foreach ($nodes as $id => $node) {
     $reason = $node["readinessReason"];
@@ -1381,7 +1439,7 @@ function vpMain(): void
   if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--watch") {
     while (true) {
       try {
-        vpTick();
+        vpTick(true);
       } catch (Throwable $e) {
         vfWrite(vpRoot() . "/watch-error.json", ["code" => $e->getMessage(), "at" => gmdate("c")]);
       }
