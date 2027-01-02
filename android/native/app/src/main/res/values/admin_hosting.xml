@@ -1,0 +1,16 @@
+<resources>
+    <string name="hst_hosts">Nginx hosts</string>
+    <string name="hst_operations">Nginx operations</string>
+    <string name="hst_zones">Cloudflare zones</string>
+    <string name="hst_config">Management connection configured · %1$s</string>
+    <string name="hst_features">DNS management · %1$s · Cache management · %2$s</string>
+    <string name="hst_defense">Linked to site protection</string>
+    <string name="hst_records">DNS records</string>
+    <string name="hst_history">Zone history</string>
+    <string name="hst_unavailable">No read connection is configured</string>
+    <string name="hst_exact">Exact host name</string>
+    <string name="hst_search">Search by record name</string>
+    <string name="hst_auto">Automatic TTL</string>
+    <string name="hst_ttl">TTL · %1$d s</string>
+    <string name="hst_proxy">Proxied · %1$s</string>
+</resources>

@@ -2042,4 +2042,51 @@ class AuthFlowTest {
         assertThrows(DeskChanged::class.java) { save(block.copy(limits=app.limits.copy(connections=50))) }
         assertTrue(server.takeRequest().body.readUtf8().contains("\"connections\":50"))
     }
+
+    @Test fun nginxHostAndRunViewsOnlyExposeOperationalFields() {
+        server.enqueue(response(data="""{"items":[{"label":"Web","environment":"production","configured":true,
+            "address":"private_value","fingerprint":"private_value"}]}"""))
+        val hosts = api.adminPage(AdminSection.NGINX_HOSTS,1,"",null,desk=DeskFilter("prod"))
+        assertEquals("Web",(hosts.rows.single().hosting as HostingItem.Host).name)
+        assertFalse(hosts.toString().contains("private_value"))
+        assertEquals("/api/admin/nginx/hosts",server.takeRequest().path)
+        server.enqueue(response(data="""{"total":21,"items":[{"host":"primary","action":"reload","status":"success",
+            "receipt":"private_value","error":"private_value"}]}"""))
+        val runs = api.adminPage(AdminSection.NGINX_RUNS,2,"",null,desk=DeskFilter("reload"))
+        assertFalse(runs.toString().contains("private_value"))
+        assertFalse(runs.hasNext)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("2",url.queryParameter("page"))
+        assertEquals("reload",url.queryParameter("q"))
+    }
+
+    @Test fun zoneDetailsBindToVisibleZoneAndNeverProjectRecordContent() {
+        val id = "a".repeat(32)
+        val section = AdminSection.ZONES
+        val grant = AdminAccess(true,setOf("cloudflare.read","system.read"))
+        server.enqueue(response(data="""{"items":[{"id":"$id","name":"example.org","hasReader":true,"dnsEnabled":false,
+            "cacheEnabled":false,"defenseLinked":false,"metadata":"private_value"}]}"""))
+        val page = api.adminContent(section)
+        assertFalse(page.toString().contains("private_value"))
+        assertEquals("/api/admin/cloudflare-manager/zones",server.takeRequest().path)
+        val zone = page.rows.single().hosting as HostingItem.Zone
+        fun read(query: ZoneQuery) = api.drill(section,grant,"b".repeat(24),page,AdminDrill.Zone(query)) as DrillResult.ZonePage
+        assertThrows(IllegalArgumentException::class.java) { read(ZoneQuery(zone.copy(id="../bad"),false)) }
+        assertThrows(IllegalArgumentException::class.java) { read(ZoneQuery(zone,false,filter="failed")) }
+        server.enqueue(response(data="""{"page":1,"perPage":10,"total":null,"items":[{"type":"TXT","name":"example.org",
+            "ttl":1,"content":"private_value","comment":"private_value"}]}"""))
+        val records = read(ZoneQuery(zone,false,term="example",filter="TXT"))
+        assertFalse(records.toString().contains("private_value"))
+        assertNull(records.rows.single().proxied)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("TXT",url.queryParameter("type"))
+        assertEquals("example",url.queryParameter("query"))
+        server.enqueue(response(data="""{"page":1,"perPage":10,"total":1,"items":[{"zone":"$id","state":"failed",
+            "action":"create","error":"private_value","before":{"content":"private_value"}}]}"""))
+        val history = read(ZoneQuery(zone,true,term="example.org",filter="failed"))
+        assertFalse(history.toString().contains("private_value"))
+        val search = server.takeRequest().requestUrl!!
+        assertEquals("failed",search.queryParameter("state"))
+        assertEquals("example.org",search.queryParameter("hostname"))
+    }
 }

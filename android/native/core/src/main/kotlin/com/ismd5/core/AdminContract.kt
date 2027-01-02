@@ -90,10 +90,14 @@ enum class AdminSection(
     CACHE(AdminGroup.INFRA, "cache.read", "/api/admin/core/cache", true),
     MODULES(AdminGroup.INFRA, "modules.read", "/api/admin/core/modules", true),
     RETENTION(AdminGroup.INFRA, "retention.read", "/api/admin/core/retention", true),
+    NGINX_HOSTS(AdminGroup.INFRA, "nginx.read", "/api/admin/nginx/hosts", true),
+    NGINX_RUNS(AdminGroup.INFRA, "nginx.read", "/api/admin/nginx/history", true),
+    ZONES(AdminGroup.INFRA, "cloudflare.read", "/api/admin/cloudflare-manager/zones", true),
     MIGRATIONS(AdminGroup.OPERATIONS, "migrations.read", "/api/admin/core/migrations", true);
 
     fun permitted(access: AdminAccess): Boolean =
-        access.available && (this != DOCKER || access.can("system.read")) &&
+        access.available && (this != ZONES || access.can("system.read")) &&
+            (this != DOCKER || access.can("system.read")) &&
             (this != FACEBOOK || access.can("mcp.write") && access.can("system.write")) &&
             ((this != INSTALLS && this != WEB_ERRORS) || access.can("analytics.read")) &&
             (grant == null || access.can(grant) ||
@@ -109,7 +113,8 @@ data class AdminRow(val title: String, val detail: String, val id: String? = nul
                     val release: ReleaseEntry? = null, val record: DataRecord? = null,
                     val diagnostic: TaskRecord? = null, val website: WebsiteRecord? = null,
                     val recovery: RecoveryRecord? = null, val apiEntry: ApiEntry? = null,
-                    val setting: SettingEntry? = null, val stream: StreamUsage? = null)
+                    val setting: SettingEntry? = null, val stream: StreamUsage? = null,
+                    val hosting: HostingItem? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(

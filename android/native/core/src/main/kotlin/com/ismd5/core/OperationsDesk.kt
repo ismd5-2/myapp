@@ -14,6 +14,7 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             AdminSection.RECOVERY -> state.isEmpty() && assignment.isEmpty()
             AdminSection.POINTS -> state in pointStates && assignment.isEmpty()
             in websiteFilters -> assignment.isEmpty() && state in websiteStates(section)
+            in hostingScreens -> state.isEmpty() && assignment.isEmpty()
             in taskReports -> assignment.isEmpty() && state in infraStates(section)
             in dataSections -> assignment.isEmpty() && state in infraStates(section) &&
                 (section != AdminSection.REDIS_HISTORY || query.isEmpty())
@@ -98,7 +99,7 @@ data class DeskFilter(val query: String = "", val state: String = "", val assign
             else -> emptyList()
         }
         val pointStates = listOf("", "full", "delta", "damaged")
-        val searchable = setOf(AdminSection.RECOVERY, AdminSection.POINTS) + websiteFilters + taskReports + dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
+        val searchable = hostingScreens + setOf(AdminSection.RECOVERY, AdminSection.POINTS) + websiteFilters + taskReports + dataSections + releaseFilters + channels.toSet() + diagnostics + activitySections + infraSections + setOf(AdminSection.SECURITY, AdminSection.EMAILS, AdminSection.MIGRATIONS, AdminSection.STORAGE,
             AdminSection.INCIDENTS, AdminSection.JOBS, AdminSection.SUPPORT,
             AdminSection.CRON, AdminSection.BACKUPS, AdminSection.AUDIT)
         val auditFields = listOf("", "action", "resource", "requestId")

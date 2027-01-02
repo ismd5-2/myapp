@@ -1,0 +1,16 @@
+<resources>
+    <string name="hst_hosts">Máy chủ Nginx</string>
+    <string name="hst_operations">Lịch sử Nginx</string>
+    <string name="hst_zones">Vùng Cloudflare</string>
+    <string name="hst_config">Đã cấu hình kết nối quản trị · %1$s</string>
+    <string name="hst_features">Quản lý DNS · %1$s · Quản lý bộ nhớ đệm · %2$s</string>
+    <string name="hst_defense">Đã liên kết bảo vệ Website</string>
+    <string name="hst_records">Bản ghi DNS</string>
+    <string name="hst_history">Lịch sử vùng</string>
+    <string name="hst_unavailable">Chưa cấu hình kết nối đọc</string>
+    <string name="hst_exact">Tên máy chủ chính xác</string>
+    <string name="hst_search">Tìm theo tên bản ghi</string>
+    <string name="hst_auto">TTL tự động</string>
+    <string name="hst_ttl">TTL · %1$d giây</string>
+    <string name="hst_proxy">Qua proxy · %1$s</string>
+</resources>

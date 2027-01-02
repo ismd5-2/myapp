@@ -375,6 +375,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         require(status.isEmpty() || section == AdminSection.ORDERS && status in setOf("fulfilled", "refunded"))
         if (section in settingsScreens) return settingsPage(section, page, desk)
         if (section == AdminSection.STREAMS) return streamPage(page,desk)
+        if (section in hostingScreens) return hostingPage(section,page,desk)
         if (section in apiScreens) return apiConsole(section, page, desk)
         if (section in recoverySections) return recoveryPage(section, page, desk)
         if (section in websiteSections) return websitePage(section, page, desk)

@@ -104,6 +104,14 @@ Năm mục dưới đây cần `backups.read`. Chọn tải lại để lấy s�
 
 Bộ lọc chỉ áp dụng cho danh sách máy chủ vừa gửi. Số liệu tổng hợp ở đầu trang giữ nguyên. Làm mới để kiểm tra lại. Không có thao tác ghi trong năm màn hình này.
 
+## Quản trị → Hạ tầng → Nginx và Cloudflare
+
+- **Máy chủ Nginx** tìm theo tên và môi trường. Máy chủ chỉ trả về các máy đã cấp quyền. Trạng thái đã cấu hình không xác nhận dịch vụ đang chạy.
+- **Lịch sử Nginx** tìm theo máy, phiên bản dịch vụ, hành động hoặc trạng thái. Cần `nginx.read` cho cả hai mục Nginx.
+- **Vùng Cloudflare** cần `cloudflare.read` và `system.read`. Tìm theo tên vùng và kiểm tra khả năng quản lý DNS, bộ nhớ đệm và liên kết bảo vệ Website.
+- **Bản ghi DNS** cần vùng có kết nối đọc. Tìm theo một phần tên và lọc loại bản ghi. Chỉ hiển thị tên, loại, TTL và trạng thái proxy nếu có.
+- **Lịch sử vùng** tìm theo tên máy chủ chính xác và lọc trạng thái. Bản ghi và lịch sử được tải theo trang 10 mục từ máy chủ.
+
 ## Theo dõi dữ liệu trong Quản trị → Hạ tầng
 
 - **Sức khỏe MongoDB** cần `database.read`. Tìm theo tên bộ sưu tập, lọc mục thiếu số liệu hoặc mục có chỉ mục lớn hơn dung lượng lưu. Kiểm tra thời điểm đo, độ trễ, số tài liệu và cảnh báo chỉ mục trước khi xử lý trên web.
@@ -180,7 +188,7 @@ Sau triển khai kiểm tra cả hai URL trên tên miền chính. Phản hồi 
 
 - Biểu tượng ISMD5 mới. Màn đăng nhập, tạo tài khoản, khôi phục, xác minh email, phê duyệt, CAPTCHA, phiên và trạng thái kết nối dùng chung bố cục. Nút hình mắt điều khiển hiển thị mật khẩu.
 - Dashboard có thanh công cụ cho thông báo, cài đặt và menu tài khoản. Trong menu này có kiểm tra lại phiên và đăng xuất. Nút làm mới nằm bên cạnh tiêu đề từng mục.
-- Sáu nhóm điều hướng và 77 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
+- Sáu nhóm điều hướng và 80 mục được lọc theo quyền hiện hành. Khi chỉ có một nhóm, màn hình ẩn thanh chuyển nhóm. Các lối tắt chỉ xuất hiện khi tài khoản có quyền. Số cột thống kê thay đổi theo chiều rộng và cỡ chữ.
 - Màn Người dùng có ô tìm kiếm và nút chi tiết từng tài khoản. Nút Quay lại của Android trở về danh sách. Chỉnh sửa tài khoản, Website, thông báo và bản nháp SEO vẫn cần xác nhận.
 - Hộp thư tìm theo từ khóa, nhóm và trạng thái chưa đọc trên máy chủ, giữ bộ lọc khi tải thêm. Tổng số chưa đọc tính cho cả hộp thư. Lệnh đánh dấu tất cả đã đọc yêu cầu xác nhận và áp dụng cả ngoài bộ lọc.
 - Mở Cài đặt ứng dụng để xem thử chế độ sáng, tối, theo hệ thống và màu tùy chỉnh. Lưu để áp dụng. Đóng để hủy. Màn cập nhật hiển thị phiên bản, ghi chú, tiến độ và số MB. Đóng màn hình vẫn giữ lượt tải nền.

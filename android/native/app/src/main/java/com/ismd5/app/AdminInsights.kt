@@ -123,6 +123,7 @@ import com.ismd5.core.*
         }
         is DrillResult.Account -> Unit // Shown only while its selected user remains visible.
         is DrillResult.StreamReport -> StreamReportDialog(result,busy,drill)
+        is DrillResult.ZonePage -> ZoneDialog(result,busy,drill)
         is DrillResult.Files -> Unit
         DrillResult.Updated -> Unit
     }
