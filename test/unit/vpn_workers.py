@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import signal
 import subprocess
+import struct
 import sys
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -39,6 +40,8 @@ class Host(unittest.TestCase):
     def docker(self, *args, data=None):
         if args[0] == "exec" and args[1] == "app":
             return json.dumps(self.rows)
+        if args[0] == "info":
+            return getattr(self, "driver", "systemd")
         if args[0] == "ps":
             return "\n".join(self.inventory)
         if args[0] == "inspect":
@@ -74,6 +77,13 @@ class Host(unittest.TestCase):
         self.sync()
         self.assertEqual([c[0] for c in self.commands], ["exec", "update", "exec", "rm"])
 
+    def test_rootless_daemon_keeps_worker_sync_without_cgroups(self):
+        self.inventory[self.cid] = [self.info]
+        self.driver = "none"
+        self.rows.append(profile())
+        self.sync()
+        self.assertEqual([c[0] for c in self.commands], ["exec"])
+
     def test_identity_rejected_before_mutations(self):
         self.rows.append(self.rows[0])
         with self.assertRaises(ValueError):
@@ -108,6 +118,17 @@ class Host(unittest.TestCase):
 
 
 class Workers(unittest.IsolatedAsyncioTestCase):
+    def test_control_refuses_connections_from_workers_and_dispatcher(self):
+        stream = Mock()
+        stream.getsockopt.return_value = struct.pack("3i", 10, 0, 0)
+        with patch.object(Path, "read_text") as status:
+            for effective in ("0000000000001000", "0000000000000000"):
+                status.return_value = "CapEff:\t" + effective + "\n"
+                with self.assertRaises(ValueError):
+                    supervisor.check_controller(stream)
+            status.return_value = "CapEff:\t0000000000201000\n"
+            supervisor.check_controller(stream)
+
     async def test_reconcile_only_changed_workers(self):
         first, second = profile(), profile()
         manager = supervisor.Supervisor()

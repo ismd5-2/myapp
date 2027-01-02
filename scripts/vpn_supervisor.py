@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import signal
 import socket
+import struct
 import sys
 import time
 
@@ -23,6 +24,8 @@ def child(role):
     # Only the launcher needs SYS_ADMIN for CLONE_NEWNET. Drop it before
     # reading any credentials or listening. Docker no-new-privileges prevents
     # execve from restoring capabilities (including in OpenVPN and iproute2).
+    # Fail closed if an operator removed the required Docker security option.
+    vpn.require(re.search(r"^NoNewPrivs:\s*1$", Path("/proc/self/status").read_text(), re.M))
     if role == "worker":
         os.unshare(os.CLONE_NEWNET)
     net_admin = 1 << 12 if role == "worker" else 0
@@ -100,6 +103,16 @@ async def supervise(profile, slot):
         delay = min(60, delay * 2)
 
 
+def check_controller(stream):
+    # Workers and the dispatcher share the tmpfs but have dropped SYS_ADMIN.
+    # Only the host's docker exec process may replace the desired inventory.
+    pid, uid, _ = struct.unpack("3i", stream.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    vpn.require(uid == 0 and pid > 0)
+    status = Path(f"/proc/{pid}/status").read_text()
+    effective = re.search(r"^CapEff:\s*([0-9a-f]+)$", status, re.M)
+    vpn.require(effective and int(effective[1], 16) & (1 << 21))
+
+
 class Supervisor:
     def __init__(self):
         self.workers = {}
@@ -132,6 +145,7 @@ class Supervisor:
 
     async def receive(self, reader, writer):
         try:
+            check_controller(writer.get_extra_info("socket"))
             payload = await asyncio.wait_for(reader.read(), 15)
             await self.apply(json.loads(payload))
             writer.write(b"ok")

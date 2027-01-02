@@ -119,7 +119,12 @@ def sync(project):
         else:
             # Grow in place. Shrinking a live cgroup can kill an unrelated tunnel.
             if any(config[k] < v for k, v in target.items()):
-                docker("update", *resources({k: max(v, config[k]) for k, v in target.items()}), cid)
+                # Rootless Docker without a cgroup driver records limits on
+                # creation but rejects every live update. Keep reconciling.
+                if docker("info", "--format", "{{.CgroupDriver}}") == "none":
+                    print("VPN · Docker cgroups unavailable, resource limits not enforced.", file=sys.stderr)
+                else:
+                    docker("update", *resources({k: max(v, config[k]) for k, v in target.items()}), cid)
             if not info["State"]["Running"]:
                 docker("start", cid)
         try:
