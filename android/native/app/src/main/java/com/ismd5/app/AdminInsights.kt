@@ -128,6 +128,7 @@ import com.ismd5.core.*
                 }
             }
         }
+        is DrillResult.Defense -> DefenseDialog(result.report) { drill(null) }
         is DrillResult.HookTargets -> Unit // The dashboard applies the chosen endpoint to its active filter.
         is DrillResult.HookHistory -> HookHistoryDialog(result) { drill(null) }
         is DrillResult.HookTrend -> HookTrendDialog(result) { drill(null) }

@@ -2468,4 +2468,47 @@ class AuthFlowTest {
         assertFalse(history.toString().contains("private-value"))
         assertEquals(503L,history.attempts.single().http)
     }
+
+    @Test fun defenseSummaryProjectsOnlySafeMetricsAndKeepsMissingSamplesDistinct() {
+        val access = AdminAccess(true,setOf("security.read"))
+        val section = AdminSection.SECURITY
+        val content = AdminContent(emptyList(),emptyList())
+        val at = "2027-01-02T01:02:03.000Z"
+        val snapshot = """{"state":{"mode":"active","level":"normal","score":0,
+            "nodeId":"internal-value","quarantineSyncStatus":"stale","cloudflareProxyObserved":false},
+            "settings":{"allowlist":["internal-value"]},"metrics":{"quarantined":2,"baselineRps":1.2},
+            "history":[{"at":"$at","requests":0,"errorRate":0,"rps":0}],
+            "requestLimits":{"revision":3,"limits":[{"scope":"auth","requests":5,"windowMinutes":5,
+            "defaults":{"requests":10,"windowMinutes":2}}]},
+            "emergency":[{"feature":"registration","active":false,"until":0},
+            {"feature":"file-upload","active":true,"until":1798800000000}],
+            "deploymentData":false,"markers":[{"kind":"policy","at":"$at","before":0,"after":null}]}"""
+        val query = AdminDrill.Defense(DefenseView.STATUS)
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,emptySet()),customer,content,query)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(AdminSection.CRON,AdminAccess(true,setOf("*")),customer,content,query)
+        }
+        for (view in DefenseView.entries) {
+            server.enqueue(response(data=snapshot))
+            val result = api.drill(section,access,customer,content,AdminDrill.Defense(view)) as DrillResult.Defense
+            val req = server.takeRequest()
+            assertEquals("GET",req.method)
+            assertEquals("/api/admin/security-defense?summary=1",req.path)
+            assertFalse(result.toString().contains("internal-value"))
+            when (val value = result.report) {
+                is DefenseReport.Status -> assertFalse(value.synced)
+                is DefenseReport.Traffic -> assertNull(value.samples.single().errors)
+                is DefenseReport.Limits -> assertEquals(10L,value.rules.single().defaultRequests)
+                is DefenseReport.Emergency -> assertTrue(value.switches.last().active)
+                is DefenseReport.Changes -> {
+                    assertEquals(0.0,requireNotNull(value.markers.single().before),0.0)
+                    assertNull(value.markers.single().after)
+                }
+            }
+        }
+        server.enqueue(response(data=snapshot.replace("\"score\":0","\"score\":201")))
+        assertThrows(ProtocolFailure::class.java) { api.drill(section,access,customer,content,query) }
+    }
 }
