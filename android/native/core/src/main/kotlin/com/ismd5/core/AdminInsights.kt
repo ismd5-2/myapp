@@ -34,6 +34,12 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    sealed interface Hook : AdminDrill {
+        data object Summary : Hook
+        data class Targets(val term: String = "") : Hook
+        data class Trend(val days: Int) : Hook
+        data class Attempts(val delivery: ActivityEntry) : Hook
+    }
     sealed interface Translation : AdminDrill {
         val language: SettingEntry.Language
         class Open(override val language: SettingEntry.Language) : Translation
@@ -77,6 +83,10 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class HookSummary(val at: String,val counts: Map<String,Long>) : DrillResult
+    data class HookTargets(val term: String,val targets: List<HookTarget>) : DrillResult
+    data class HookTrend(val days: List<HookDay>) : DrillResult
+    data class HookHistory(val delivery: String,val attempts: List<HookAttempt>) : DrillResult
     data class DraftPage(val language: SettingEntry.Language, val draft: LanguageDraft?) : DrillResult
     data class CatalogPage(val query: AdminDrill.Catalog,val lines: List<TranslationLine>,val total: Long) : DrillResult
     data class CronTimes(val times: List<String>) : DrillResult
@@ -96,6 +106,7 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
                     content: AdminContent, command: AdminDrill): DrillResult {
     require(section.permitted(access) && objectId.matches(viewer))
     return when (command) {
+        is AdminDrill.Hook -> webhookInfo(section,content,command)
         is AdminDrill.Translation -> translationDraft(section,access,content,command)
         is AdminDrill.Catalog -> readLanguage(section,content,command)
         is AdminDrill.ChangeLanguage -> controlLanguage(section,access,content,command)

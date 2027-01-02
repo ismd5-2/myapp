@@ -4,8 +4,11 @@ import kotlinx.serialization.json.*
 
 enum class DeskAction { CLAIM, RELEASE, RETRY, CANCEL }
 
-data class DeskFilter(val query: String = "", val state: String = "", val assignment: String = "", val cronTask: String = "") {
+data class DeskFilter(val query: String = "", val state: String = "", val assignment: String = "", val cronTask: String = "",
+                      val hookTarget: HookTarget? = null, val hookDay: Boolean = false) {
     fun valid(section: AdminSection): Boolean {
+        if (section != AdminSection.WEBHOOKS && (hookDay || hookTarget != null)) return false
+        if (hookTarget != null && !objectId.matches(hookTarget.id)) return false
         if (section != AdminSection.CRON && cronTask.isNotEmpty()) return false
         if (query.length > (if (section == AdminSection.AUDIT && state == "resource") 80 else 100) || query.any(Char::isISOControl)) return false
         return when (section) {

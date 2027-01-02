@@ -244,3 +244,7 @@ Nếu cần hoàn tác trước khi phát hành, hoàn tác thay đổi giao di�
 ## Quản trị → Website → Bản dịch nháp cá nhân
 
 Trong **Website → Ngôn ngữ**, người có quyền `languages.write` có thể chỉnh một bản dịch hoặc chọn gợi ý trên cùng một trang rồi lưu nháp. Không ghi đè nháp sẵn có. Nếu máy chủ báo xung đột, mở **Bản dịch nháp của tôi** để kiểm tra. Đối chiếu nguồn, giá trị hiện tại và giá trị mới trước khi xác nhận xuất bản hoặc hủy. Ứng dụng đọc lại đúng mã và nội dung nháp trước khi gửi. Dùng web cho bản nháp đổi tên, đặt lại giá trị, hơn 25 thay đổi hoặc nội dung dài bị rút gọn.
+
+## Quản trị → Vận hành → Giám sát webhook
+
+Với quyền đọc webhook, xem tổng hợp 24 giờ toàn hệ thống và xu hướng 7 hoặc 30 ngày theo giờ Việt Nam. Ngày chưa có lượt gửi hoàn tất được tách khỏi ngày có lỗi. Số liệu tổng hợp không phụ thuộc các bộ lọc danh sách bên dưới. Chọn bộ lọc 24 giờ, tìm điểm nhận theo phần đầu của tên rồi đối chiếu mã trước khi chọn. Xem tối đa 10 lần thử gần nhất của từng lượt gửi. Ứng dụng chỉ hiển thị thời điểm, số thứ tự, mã HTTP và thời gian xử lý của mỗi lần thử. Xem lịch sử không gửi lại webhook.
