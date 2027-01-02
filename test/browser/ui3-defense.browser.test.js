@@ -491,12 +491,13 @@ test(
       await page.setCookie(...(await sessionCookies(base, auth.token)));
       await page.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
       await page.waitForFunction(() => !!document.querySelector("[data-defense-settings] input:not(:disabled)"));
+      await open(page, "policy");
       await page.$eval("[data-defense-settings] input[type=number]", el => {
         el.value = "18";
         el.closest("form").requestSubmit();
       });
       await page.waitForSelector('.swal2-popup input[autocomplete="one-time-code"]', { visible: true });
-      await page.click(".swal2-cancel");
+      await page.locator(".swal2-cancel").click();
       await page.waitForSelector(".swal2-popup", { hidden: true });
       assert.notEqual(defense.settings().perIpRps, 18);
       await page.$eval("[data-defense-settings] input[type=number]", el => {
@@ -506,7 +507,7 @@ test(
       await page.waitForSelector('.swal2-popup input[autocomplete="one-time-code"]', { visible: true });
       await page.type('.swal2-popup input[type="password"]', password);
       await page.type('.swal2-popup input[autocomplete="one-time-code"]', totp.totpAt(secret, Date.now()));
-      await page.click(".swal2-confirm");
+      await page.locator(".swal2-confirm").click();
       await until(() => defense.settings().perIpRps === 18);
       await page.waitForNetworkIdle({ idleTime: 200 });
       await open(page, "quarantines");
@@ -525,18 +526,18 @@ test(
       await press(page, "[data-defense-quarantine] .dropdown-item", "frontend.security_defense.release");
       await page.waitForSelector(".swal2-confirm", { visible: true });
       assert.ok((await page.$eval(".swal2-popup", el => el.textContent)).includes("203.0.113.210"));
-      await page.click(".swal2-confirm");
+      await page.locator(".swal2-confirm").click();
       await until(async () => !(await Quarantine.exists({ ip: "203.0.113.210" })));
       await page.waitForNetworkIdle({ idleTime: 200 });
       await open(page, "policy");
       await press(page, "[data-defense-settings] button", "frontend.security_defense.reset_baseline");
       await page.waitForSelector(".swal2-cancel", { visible: true });
-      await page.click(".swal2-cancel");
+      await page.locator(".swal2-cancel").click();
       await page.waitForSelector(".swal2-popup", { hidden: true });
       assert.equal(await require("../../models/AuditLog").exists({ action: "security.baseline_reset" }), null);
       await press(page, "[data-defense-settings] button", "frontend.security_defense.reset_baseline");
       await page.waitForSelector(".swal2-confirm", { visible: true });
-      await page.click(".swal2-confirm");
+      await page.locator(".swal2-confirm").click();
       await page.waitForNetworkIdle({ idleTime: 200 });
       assert.ok(await require("../../models/AuditLog").exists({ action: "security.baseline_reset" }));
       await page.$eval("[data-defense-cloudflare]", form => {
