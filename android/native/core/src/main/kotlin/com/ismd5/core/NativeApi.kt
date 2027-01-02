@@ -406,7 +406,12 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 }, desk.query.trim())
                 if (desk.state.isNotEmpty() && section != AdminSection.AUDIT)
                     addQueryParameter(if (section == AdminSection.BACKUPS) "origin" else "status", desk.state)
-                if (desk.assignment.isNotEmpty()) addQueryParameter(if (section == AdminSection.SUPPORT) "assignee" else "assignment", desk.assignment)
+                if (section == AdminSection.CRON) {
+                    addQueryParameter("overview","1")
+                    if (desk.cronTask.isNotEmpty()) addQueryParameter("task",desk.cronTask)
+                    if (desk.assignment == "archived") addQueryParameter("archived","1")
+                    else if (desk.assignment.isNotEmpty()) addQueryParameter("enabled",(desk.assignment == "enabled").toString())
+                } else if (desk.assignment.isNotEmpty()) addQueryParameter(if (section == AdminSection.SUPPORT) "assignee" else "assignment", desk.assignment)
                 if (kind.isNotEmpty()) addQueryParameter("kind", kind)
                 if (status.isNotEmpty()) addQueryParameter("status", status)
                 if (search.isNotBlank()) addQueryParameter("q", search.trim())

@@ -527,6 +527,19 @@ class MorpheComposeTest {
         compose.runOnIdle { Assert.assertEquals(50000L, price) }
     }
 
+    @Test fun cronPreviewUsesTheVisibleScheduleOnly() {
+        val plan = CronPlan("weekly","UTC","08:00",86400L,listOf(1,3),"")
+        val job = Insight.Schedule("b".repeat(24),false,"idle","","http",plan)
+        var command: AdminDrill? = null
+        activity.setContent { NativeTheme { MorphePanel {
+            CronDetails(job,false) { command=it }
+        } } }
+        compose.onNodeWithText(activity.getString(R.string.clock_forecast)).assertDoesNotExist()
+        compose.onNodeWithText(activity.getString(R.string.clock_details)).performClick()
+        compose.onNodeWithText(activity.getString(R.string.clock_forecast)).performClick()
+        compose.runOnIdle { Assert.assertEquals(AdminDrill.Forecast(job),command) }
+    }
+
     @Test fun incidentClaimRequiresWriteAndConfirmation() {
         var allowed by mutableStateOf(false)
         var claims = 0

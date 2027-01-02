@@ -103,6 +103,7 @@ internal fun deskLabel(value: String) = when (value) {
                     }) },
                     enabled = !busy && !tooShort && (state != "resource" || text.length <= 80))
         }
+        if (section == AdminSection.CRON) CronFilters(value,busy) { apply(it) }
         if (section == AdminSection.PACKAGES) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (scope in listOf("", "soketi")) {
