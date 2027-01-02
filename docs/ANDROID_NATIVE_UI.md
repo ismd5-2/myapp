@@ -240,3 +240,7 @@ Với tài khoản thử, kiểm tra thông báo trực tiếp khi khóa màn h�
 Trước khi đóng [A4](ANDROID_A4_ACCEPTANCE.md), kiểm tra đăng ký mở và đóng, thiết bị mới, khôi phục phiên sau khi khởi động lại, thu hồi quyền, CAPTCHA, email, mã 2FA và Passkey với đúng chứng chỉ và tài khoản kiểm thử. Kết quả mô phỏng không thay thế kiểm thử trực tiếp trên điện thoại.
 
 Nếu cần hoàn tác trước khi phát hành, hoàn tác thay đổi giao diện trên nhánh nguồn. Sau phát hành, dùng lại mã giao diện đã ổn định với mã phiên bản cao hơn và cùng chứng chỉ. Thực hiện [quy trình OTA](MORPHE_OTA_STANDARD.md).
+
+## Quản trị → Website → Bản dịch nháp cá nhân
+
+Trong **Website → Ngôn ngữ**, người có quyền `languages.write` có thể chỉnh một bản dịch hoặc chọn gợi ý trên cùng một trang rồi lưu nháp. Không ghi đè nháp sẵn có. Nếu máy chủ báo xung đột, mở **Bản dịch nháp của tôi** để kiểm tra. Đối chiếu nguồn, giá trị hiện tại và giá trị mới trước khi xác nhận xuất bản hoặc hủy. Ứng dụng đọc lại đúng mã và nội dung nháp trước khi gửi. Dùng web cho bản nháp đổi tên, đặt lại giá trị, hơn 25 thay đổi hoặc nội dung dài bị rút gọn.

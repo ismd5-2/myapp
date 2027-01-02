@@ -34,6 +34,13 @@ internal fun insight(section: AdminSection, row: JsonObject): Insight? = when (s
 }
 
 sealed interface AdminDrill {
+    sealed interface Translation : AdminDrill {
+        val language: SettingEntry.Language
+        class Open(override val language: SettingEntry.Language) : Translation
+        class Save(override val language: SettingEntry.Language, val lines: List<TranslationLine>,
+                   val value: String? = null) : Translation
+        class Finish(override val language: SettingEntry.Language, val id: String, val publish: Boolean) : Translation
+    }
     data class Catalog(val language: SettingEntry.Language, val filter: String = "all",
                        val term: String = "", val page: Int = 0) : AdminDrill
     data class ChangeLanguage(val language: SettingEntry.Language,val action: LanguageChange) : AdminDrill
@@ -70,6 +77,7 @@ sealed interface AdminDrill {
 
 data class RunSummary(val start: String, val state: String, val trigger: String, val duration: Long?)
 sealed interface DrillResult {
+    data class DraftPage(val language: SettingEntry.Language, val draft: LanguageDraft?) : DrillResult
     data class CatalogPage(val query: AdminDrill.Catalog,val lines: List<TranslationLine>,val total: Long) : DrillResult
     data class CronTimes(val times: List<String>) : DrillResult
     data class CategoryItems(val query: AdminDrill.CategoryProducts,val items: List<CatalogItem>,val total: Long): DrillResult
@@ -88,6 +96,7 @@ fun NativeApi.drill(section: AdminSection, access: AdminAccess, viewer: String,
                     content: AdminContent, command: AdminDrill): DrillResult {
     require(section.permitted(access) && objectId.matches(viewer))
     return when (command) {
+        is AdminDrill.Translation -> translationDraft(section,access,content,command)
         is AdminDrill.Catalog -> readLanguage(section,content,command)
         is AdminDrill.ChangeLanguage -> controlLanguage(section,access,content,command)
         is AdminDrill.ToggleApi -> changeApiControl(section, access, content, command.expected)

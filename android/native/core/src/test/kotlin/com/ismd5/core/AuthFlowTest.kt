@@ -2372,4 +2372,57 @@ class AuthFlowTest {
             assertEquals(action==LanguageChange.MANUAL,body.contains("\"revision\":3"))
         }
     }
+
+    @Test fun privateTranslationDraftChecksSnapshotAndDoesNotOverwriteAnotherEditor() {
+        guest()
+        val section = AdminSection.LANGUAGES
+        val write = AdminAccess(true,setOf("languages.write"))
+        val language = SettingEntry.Language("fr","French",true,false,1,1,0,"builtin",3,"review")
+        val row = TranslationLine("home","Home","","Accueil",false,false,true)
+        val content = AdminContent(emptyList(),listOf(AdminRow("","",setting=language)),
+            drill=DrillResult.CatalogPage(AdminDrill.Catalog(language),listOf(row),1))
+        val id = "510e5050-cec1-4aa0-a271-a5d2a821beae"
+        val snapshot = """{"name":"French","baseName":"French","generation":"builtin","revision":3,"id":"$id",
+            "changes":[{"key":"home","current":"","base":"","currentSource":"Home","original":"Home",
+            "next":"Accueil","value":"Accueil"}]}"""
+        val save = AdminDrill.Translation.Save(language,listOf(row))
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,AdminAccess(true,setOf("languages.read")),customer,content,save)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            api.drill(section,write,customer,content,AdminDrill.Translation.Save(language,listOf(row.copy(key="other"))))
+        }
+        assertFalse(row.copy(stale=true).canReview())
+        server.enqueue(response(409))
+        assertThrows(HttpFailure::class.java) {
+            api.drill(section,write,customer,content,AdminDrill.Translation.Save(language,listOf(row),"Entrée"))
+        }
+        val manual = server.takeRequest().body.readUtf8()
+        assertTrue(manual.contains("\"draftId\":\"\"") && manual.contains("Entrée"))
+        server.enqueue(response(data="""{"id":"$id"}"""))
+        server.enqueue(response(data=snapshot))
+        val view = api.drill(section,write,customer,content,save) as DrillResult.DraftPage
+        val put = server.takeRequest()
+        assertEquals("PUT",put.method)
+        assertEquals("csrf-one",put.getHeader("X-CSRF-Token"))
+        val body = put.body.readUtf8()
+        assertTrue(body.contains("\"keys\":[\"home\"]"))
+        assertFalse(body.contains("Accueil"))
+        assertEquals("/api/admin/languages/fr/draft",server.takeRequest().path)
+        val shown = content.copy(drill=view)
+        val publish = AdminDrill.Translation.Finish(language,id,true)
+        server.enqueue(response(data=snapshot.replace("Accueil","Changed")))
+        assertThrows(DeskChanged::class.java) { api.drill(section,write,customer,shown,publish) }
+        assertEquals("GET",server.takeRequest().method)
+        for (send in listOf(false,true)) {
+            server.enqueue(response(data=snapshot))
+            server.enqueue(response(data=if (send) """{"code":"fr","count":1,"revision":4}""" else "null"))
+            assertEquals(DrillResult.Updated,api.drill(section,write,customer,shown,
+                AdminDrill.Translation.Finish(language,id,send)))
+            assertEquals("GET",server.takeRequest().method)
+            val sent = server.takeRequest()
+            assertEquals(if (send) "POST" else "PUT",sent.method)
+            assertTrue(sent.body.readUtf8().contains(id))
+        }
+    }
 }

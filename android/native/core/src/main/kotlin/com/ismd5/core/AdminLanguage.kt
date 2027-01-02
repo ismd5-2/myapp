@@ -11,7 +11,9 @@ enum class LanguageChange(val mode: String = "") {
 }
 
 data class TranslationLine(val key: String, val source: String, val value: String, val suggested: String,
-                           val invalid: Boolean, val stale: Boolean)
+                           val invalid: Boolean, val stale: Boolean, val editable: Boolean = false) {
+    fun canReview() = editable && !stale && value.isBlank() && suggested.isNotBlank()
+}
 
 fun SettingEntry.Language.controls(access: AdminAccess): List<LanguageChange> {
     if (!AdminSection.LANGUAGES.permitted(access) || !access.can("languages.write") ||
@@ -28,7 +30,7 @@ fun SettingEntry.Language.controls(access: AdminAccess): List<LanguageChange> {
     }
 }
 
-private fun localePath(section: AdminSection,content: AdminContent,item: SettingEntry.Language): String {
+internal fun localePath(section: AdminSection,content: AdminContent,item: SettingEntry.Language): String {
     require(section == AdminSection.LANGUAGES && localeTag.matches(item.code) &&
         content.rows.count { it.setting == item } == 1 && localeVersion.matches(item.generation))
     return section.path.removeSuffix("/schema") + "/" + item.code
@@ -61,7 +63,10 @@ internal fun NativeApi.readLanguage(section: AdminSection,content: AdminContent,
         val stale = it.flag("stale")
         TranslationLine(it.display("key",250).takeIf(String::isNotBlank) ?: throw ProtocolFailure(),
             it.plain("source"),it.plain("value"),if (stale) "" else it.plain("suggestion"),
-            it.flag("invalid"),stale)
+            it.flag("invalid"),stale,
+            it.text("key") == it.display("key",250) && it.text("source") == it.plain("source") &&
+                it.text("value") == it.plain("value") &&
+                ("suggestion" !in it || it.text("suggestion") == it.plain("suggestion")))
     }
     return DrillResult.CatalogPage(query,lines,total)
 }

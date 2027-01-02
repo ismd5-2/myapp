@@ -90,7 +90,7 @@ import com.ismd5.core.*
     }
 }
 
-@Composable internal fun InsightDialog(result: DrillResult, busy: Boolean, drill: (AdminDrill?) -> Unit) {
+@Composable internal fun InsightDialog(result: DrillResult, access: AdminAccess, busy: Boolean, drill: (AdminDrill?) -> Unit) {
     when (result) {
         is DrillResult.Evaluation -> DetailDialog(result.key, { drill(null) }) {
             Caption(result.user)
@@ -130,7 +130,8 @@ import com.ismd5.core.*
         }
         is DrillResult.Account -> Unit // Shown only while its selected user remains visible.
         is DrillResult.StreamReport -> StreamReportDialog(result,busy,drill)
-        is DrillResult.CatalogPage -> CatalogDialog(result,busy,drill)
+        is DrillResult.CatalogPage -> CatalogDialog(result,access,busy,drill)
+        is DrillResult.DraftPage -> if (access.can("languages.write")) TranslationReview(result,busy,drill)
         is DrillResult.CategoryPicker -> CategoryPickerDialog(result,busy,drill)
         is DrillResult.CategoryItems -> CategoryProductsDialog(result,busy,drill)
         is DrillResult.ZonePage -> ZoneDialog(result,busy,drill)

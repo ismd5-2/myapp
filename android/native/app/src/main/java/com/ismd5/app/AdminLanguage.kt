@@ -42,6 +42,9 @@ private fun actionTitle(choice: LanguageChange) = when (choice) {
     FilledTonalButton({ drill(AdminDrill.Catalog(item)) },enabled=!busy) {
         Text(stringResource(R.string.lang_open))
     }
+    if (access.can("languages.write")) OutlinedButton({
+        drill(AdminDrill.Translation.Open(item))
+    },enabled=!busy) { Text(stringResource(R.string.tr_my_draft)) }
     if (actions.isEmpty()) return
     Column {
         for (action in actions) OutlinedButton({ pending=action },enabled=!busy) {
@@ -68,9 +71,13 @@ private fun actionTitle(choice: LanguageChange) = when (choice) {
     }
 }
 
-@Composable internal fun CatalogDialog(result: DrillResult.CatalogPage,busy: Boolean,drill: (AdminDrill?) -> Unit) {
+@Composable internal fun CatalogDialog(result: DrillResult.CatalogPage,access: AdminAccess,busy: Boolean,drill: (AdminDrill?) -> Unit) {
     val query = result.query
-    key(result) {
+    key(result,access) {
+        val writable = access.can("languages.write")
+        var selected by remember { mutableStateOf(emptySet<String>()) }
+        val picked = result.lines.filter { it.key in selected && it.canReview() }
+        var check by remember { mutableStateOf(false) }
         var term by remember { mutableStateOf(query.term) }
         var chosen by remember { mutableStateOf<TranslationLine?>(null) }
         fun search(filter: String) = drill(query.copy(term=term.trim(),filter=filter,page=0))
@@ -84,7 +91,15 @@ private fun actionTitle(choice: LanguageChange) = when (choice) {
             }
             Caption(stringResource(R.string.lang_count,result.total))
             if (result.lines.isEmpty()) Caption(stringResource(R.string.admin_empty))
+            if (writable && picked.isNotEmpty()) {
+                Button({ check=true },enabled=!busy) { Text(stringResource(R.string.tr_review_count,picked.size)) }
+            }
             for (line in result.lines) {
+                if (writable && line.canReview()) {
+                    FilterChip(line.key in selected,{
+                        selected=if (line.key in selected) selected-line.key else selected+line.key
+                    },{ Text(stringResource(R.string.tr_select,line.key)) },enabled=!busy)
+                }
                 TextButton({ chosen=if (chosen==line) null else line },enabled=!busy) { Text(line.key) }
                 Text(line.value.ifBlank { stringResource(R.string.lang_missing) },maxLines=if (chosen==line) 100 else 2)
                 if (line.invalid) Text(stringResource(R.string.lang_invalid),color=MaterialTheme.colorScheme.error)
@@ -92,6 +107,7 @@ private fun actionTitle(choice: LanguageChange) = when (choice) {
                 if (chosen==line) {
                     Caption(stringResource(R.string.lang_source))
                     Text(line.source)
+                    if (writable && line.editable) key(line) { TranslationEditor(query.language,line,busy,drill) }
                     if (line.suggested.isNotBlank()) {
                         Caption(stringResource(R.string.lang_suggestion))
                         Text(line.suggested)
@@ -109,6 +125,18 @@ private fun actionTitle(choice: LanguageChange) = when (choice) {
                     enabled=canPage && query.page<9999 && (query.page+1)*25 < result.total) {
                     Text(stringResource(R.string.admin_next))
                 }
+            }
+        }
+        if (check && picked.isNotEmpty()) ConfirmAction(R.string.tr_save,busy,{ check=false },{
+            check=false
+            drill(AdminDrill.Translation.Save(query.language,picked))
+        }) {
+            Text(query.language.name+" · "+query.language.code)
+            Caption(stringResource(R.string.tr_private))
+            for (line in picked) {
+                Text(line.key)
+                Caption(line.source)
+                Text(line.suggested)
             }
         }
     }
